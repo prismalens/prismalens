@@ -1308,7 +1308,7 @@ export class ThreadsService {
 				data: { reason: "running", running: ended.running },
 			});
 		const ends =
-			ended.wakes + ended.watches + ended.crons + ended.running > 0 ||
+			ended.wakes + ended.watches + ended.running > 0 ||
 			ended.worktrees.some((w) => w.action === "remove");
 		// Ending jobs or worktrees takes the permission Stop takes.
 		if (ends && opts.operate === false)
@@ -1342,11 +1342,10 @@ export class ThreadsService {
 				settledBy: JSON.stringify({ by: "person" } satisfies SettledBy),
 				// The preview counts the whole block, so only a thread on its own can say it.
 				settleEnds:
-					ids.length === 1 && ended.wakes + ended.watches + ended.crons
+					ids.length === 1 && ended.wakes + ended.watches
 						? JSON.stringify({
 								wakes: ended.wakes,
 								watches: ended.watches,
-								crons: ended.crons,
 							} satisfies SettleEnds)
 						: null,
 				// A thread settled before keeps its own teardown, as Undo keeps its own state.

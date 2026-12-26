@@ -99,17 +99,23 @@ function nextFire(schedule: string, after: Date): Date | null {
 	return nextSlots(recurrenceOf(schedule), after, 1)[0] ?? null;
 }
 
-/** A job's due times from `first` to `now`, none past its expiry, and the next one after them. */
+type Ends = Pick<CronJobRow, "createdBy" | "recurring" | "expiresAt">;
+
+/** When a job switches itself off: only an agent's recurring one does. */
+const endsAt = (job: Ends): Date | null =>
+	job.createdBy === "agent" && job.recurring ? job.expiresAt : null;
+
+/** A job's due times from `first` to `now`, none past its end, and the next one after them. */
 function dueRange(
-	job: Pick<CronJobRow, "schedule" | "recurring" | "expiresAt">,
+	job: Pick<CronJobRow, "schedule"> & Ends,
 	first: Date,
 	now: Date,
 ): { last: Date; before: Date | null; count: number; next: Date | null } {
 	if (!job.recurring)
 		return { last: first, before: null, count: 1, next: null };
 	const r = recurrenceOf(job.schedule);
-	const inTime = (d: Date | undefined) =>
-		d && !(job.expiresAt && d > job.expiresAt) ? d : null;
+	const ends = endsAt(job);
+	const inTime = (d: Date | undefined) => (d && !(ends && d > ends) ? d : null);
 	let last = first;
 	let before: Date | null = null;
 	let count = 1;
@@ -151,13 +157,18 @@ export function cronView(row: CronJobRow): CronJob {
 		skipIfBusy: row.skipIfBusy,
 		paused,
 		next: paused ? null : (row.nextAt?.toISOString() ?? null),
-		expires: row.expiresAt?.toISOString() ?? null,
+		expires: endsAt(row)?.toISOString() ?? null,
 		pending: row.pendingSince !== null,
 		lastFiredAt: row.lastFiredAt?.toISOString() ?? null,
 		skipped: row.skipped,
 		createdAt: row.createdAt.toISOString(),
 	};
 }
+
+const ended = (job: Ends, at: Date): boolean => {
+	const ends = endsAt(job);
+	return !!ends && at > ends;
+};
 
 /** The text one fire delivers: its name, then the agent's own prompt. */
 export const fireText = (job: Pick<CronJobRow, "name" | "prompt">) =>
@@ -278,9 +289,10 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 					skipIfBusy: input.skipIfBusy ?? false,
 					createdBy,
 					nextAt: next,
-					expiresAt: input.recurring
-						? new Date(now.getTime() + limits.expiresDays * DAY_MS)
-						: null,
+					expiresAt:
+						input.recurring && createdBy === "agent"
+							? new Date(now.getTime() + limits.expiresDays * DAY_MS)
+							: null,
 				},
 			});
 			return { id: row.id, name: row.name, next: next.toISOString() };
@@ -303,7 +315,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		return count > 0;
 	}
 
-	/** The person's own job: a settled thread is refused, a silent one is not. */
+	/** The person's own job: a silent or settled thread takes one too. */
 	async createForUser(
 		threadId: string,
 		input: CronCreateInput,
@@ -358,7 +370,18 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 						? {}
 						: paused
 							? { pausedAt: job.pausedAt ?? now }
-							: { pausedAt: null, stoppedAt: null }),
+							: {
+									pausedAt: null,
+									stoppedAt: null,
+									// Switched on again after its end, it gets a whole new term.
+									...(ended(job, now)
+										? {
+												expiresAt: new Date(
+													now.getTime() + limits.expiresDays * DAY_MS,
+												),
+											}
+										: {}),
+								}),
 					...(schedule && schedule !== job.schedule
 						? { schedule, nextAt: nextFire(schedule, now) }
 						: {}),
@@ -543,17 +566,21 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		now: Date,
 	): Promise<CronJobRow> {
 		if (!job.recurring || !job.nextAt || job.nextAt > now) return job;
-		if (job.expiresAt && job.nextAt > job.expiresAt) return job;
-		const range = dueRange(job, job.nextAt, now);
-		await this.record(tx, job, {
-			dueAt: job.nextAt,
-			lastDueAt: range.last,
-			count: range.count,
-			outcome: "missed",
-		});
+		// What an ended job did not send was never due.
+		const range = ended(job, job.nextAt)
+			? null
+			: dueRange(job, job.nextAt, now);
+		const next = range?.next ?? nextFire(job.schedule, now);
+		if (range)
+			await this.record(tx, job, {
+				dueAt: job.nextAt,
+				lastDueAt: range.last,
+				count: range.count,
+				outcome: "missed",
+			});
 		return tx.cronJob.update({
 			where: { id: job.id },
-			data: { nextAt: range.next },
+			data: { nextAt: next },
 		});
 	}
 
@@ -633,13 +660,18 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	private async openThread(threadId: string): Promise<void> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: threadId },
-			select: { settledAt: true, lastActivityAt: true, updatedAt: true },
+			select: {
+				settledAt: true,
+				lastActivityAt: true,
+				updatedAt: true,
+				teardownAt: true,
+			},
 		});
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: "That thread is gone." });
-		if (isSettled(row))
+		if (isSettled(row) && row.teardownAt)
 			throw new ORPCError("CONFLICT", {
-				message: "This thread is settled; undo the settle first.",
+				message: "This thread is being settled. Try again in a few seconds.",
 			});
 	}
 
@@ -719,14 +751,16 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 						settledAt: true,
 						lastActivityAt: true,
 						updatedAt: true,
+						teardownAt: true,
 					},
 				},
 			},
 		});
 		const threads = new Set<string>();
 		for (const job of due) {
-			// A settled thread's jobs wait for its teardown, or for Undo.
-			if (isSettled(job.investigation)) continue;
+			// While a settle can be undone nothing fires; after that its schedules go on.
+			if (isSettled(job.investigation) && job.investigation.teardownAt)
+				continue;
 			await this.fire(job, now, !isWorkflowTerminal(job.investigation.status));
 			threads.add(job.investigationId);
 		}
@@ -757,15 +791,17 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	): Promise<void> {
 		if (!job.nextAt) return;
 		const due = job.nextAt;
-		// A fire stored past the expiry never happens: the job is retired, not fired.
-		if (job.expiresAt && due > job.expiresAt) {
+		// An agent's job past its end switches off and stays, for the person to switch on again.
+		const off = { nextAt: nextFire(job.schedule, now), pausedAt: now };
+		if (ended(job, due)) {
 			await this.prisma.cronJob.updateMany({
-				where: { id: job.id, nextAt: job.nextAt },
-				data: { nextAt: null },
+				where: { id: job.id, nextAt: job.nextAt, pausedAt: null },
+				data: off,
 			});
 			return;
 		}
 		const range = dueRange(job, due, now);
+		const after = job.recurring && !range.next ? off : { nextAt: range.next };
 		const skipped: CronFireOutcome | null = job.pendingSince
 			? "skipped_waiting"
 			: job.skipIfBusy && running
@@ -782,8 +818,8 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 					pendingSince: job.pendingSince,
 				},
 				data: skipped
-					? { nextAt: range.next, skipped: { increment: 1 } }
-					: { nextAt: range.next, pendingSince: now, lastFiredAt: now },
+					? { ...after, skipped: { increment: 1 } }
+					: { ...after, pendingSince: now, lastFiredAt: now },
 			});
 			if (!count) return;
 			if (range.before)
@@ -809,7 +845,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			const wake = await this.wakes.latest(threadId, "cron", tx);
 			const batch = (wake?.payload.jobs ?? []) as CronWakeJob[];
 			await this.clearCarried(wake, tx);
-			// A one-shot or expired job is gone once its last fire was delivered.
+			// A one-shot job is gone once its fire was delivered.
 			await tx.cronJob.deleteMany({
 				where: { investigationId: threadId, nextAt: null, pendingSince: null },
 			});

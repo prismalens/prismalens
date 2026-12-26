@@ -358,7 +358,7 @@ export const stableGallery: GallerySection[] = [
 		title: "Schedules on a paired device: view only",
 		render: () => (
 			<div className="grid gap-3">
-				<HostOnlyNote hostName="dana-laptop" />
+				<HostOnlyNote />
 				<ListGrid label="Schedules">
 					<ScheduleRow schedule={schedule({})} canEdit={false} />
 				</ListGrid>

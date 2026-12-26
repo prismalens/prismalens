@@ -82,7 +82,6 @@ export const SettleEndsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		wakes: z.number().int().nonnegative(),
 		watches: z.number().int().nonnegative(),
-		crons: z.number().int().nonnegative(),
 		/** When they ended; absent while the settle only says what it will end. */
 		doneAt: DateStringSchema.optional(),
 	}),

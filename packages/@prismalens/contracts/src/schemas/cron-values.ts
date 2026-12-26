@@ -6,7 +6,7 @@
 /**
  * A thread's cron limits (#1334 L10): settings under `threads.list` `cron`, with these
  * defaults. `jobs`: held at once; `minGapMinutes`: least time between two fires of one job;
- * `expiresDays`: a recurring job expires this long after creation, after one last fire.
+ * `expiresDays`: an agent's recurring job switches itself off this long after it was made; a person's never does.
  */
 export const CRON_LIMIT_DEFAULTS = {
 	jobs: 50,

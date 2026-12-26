@@ -193,7 +193,6 @@ export type BuiltInJob = z.infer<typeof BuiltInJobSchema>;
 export const ScheduleAccessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		canEdit: z.boolean(),
-		hostName: z.string(),
 	}),
 );
 
@@ -269,5 +268,6 @@ export const ScheduleIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string() }),
 );
 
-/** Only the owner may create, change or run a schedule (#979; the question is open in #982). */
-export const SCHEDULE_HOST_ONLY = "Only the owner can change schedules.";
+/** Any device that may start threads may create, change or run a schedule; the others look (#982). */
+export const SCHEDULE_VIEW_ONLY =
+	"This device can view schedules, not change them.";

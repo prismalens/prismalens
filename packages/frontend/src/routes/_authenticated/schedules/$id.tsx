@@ -83,7 +83,7 @@ function ScheduleHistoryPage() {
 		);
 	}
 	if (!data) return null;
-	const { schedule: s, ticks, canEdit, hostName } = data;
+	const { schedule: s, ticks, canEdit } = data;
 	const headerCtx = {
 		href: `${window.location.origin}/schedules/${s.id}`,
 		open: () => {},
@@ -138,7 +138,7 @@ function ScheduleHistoryPage() {
 						canEdit={!!canEdit}
 						running={runNow.isPending || !!s.liveRunId}
 					/>
-					{!canEdit && <HostOnlyNote hostName={hostName} />}
+					{!canEdit && <HostOnlyNote />}
 					{!s.enabled && s.pausedReason && (
 						<Note tone="warn" icon={<TriangleAlert />}>
 							{s.pausedReason}

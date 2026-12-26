@@ -67,7 +67,6 @@ function ownSettle({ at, undo }: SettledNow): SettledInfo {
 	const ends = undo && {
 		wakes: undo.ended.wakes,
 		watches: undo.ended.watches,
-		crons: undo.ended.crons,
 	};
 	return {
 		by: "person",

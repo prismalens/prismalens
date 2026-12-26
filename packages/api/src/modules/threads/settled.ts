@@ -21,21 +21,15 @@ export function isSettled(t: {
 export interface Ended {
 	wakes: number;
 	watches: number;
-	crons: number;
-	cronNames: string[];
 }
 
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
 
-/** "Settling ended 2 PR watches and 1 cron job (nightly check). Re-arm what you still need." */
+/** "Settling ended 2 PR watches and 1 scheduled wake. Re-arm what you still need." */
 export function endedLine(e: Ended): string | null {
 	const parts: string[] = [];
 	if (e.watches) parts.push(plural(e.watches, "PR watch", "PR watches"));
-	if (e.crons)
-		parts.push(
-			`${plural(e.crons, "cron job")}${e.cronNames.length ? ` (${e.cronNames.join(", ")})` : ""}`,
-		);
 	if (e.wakes) parts.push(plural(e.wakes, "scheduled wake"));
 	if (!parts.length) return null;
 	const list =

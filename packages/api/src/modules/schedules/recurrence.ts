@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { CRON_LIMIT_DEFAULTS } from "@prismalens/contracts";
 import { Cron } from "croner";
 
 /** A calendar schedule in a time zone, or an elapsed interval that DST never touches (#979). */
@@ -10,7 +11,7 @@ export type Recurrence =
 
 export type CronShape = "fixed" | "repeating";
 
-export const MIN_GAP_MINUTES = 15;
+export const MIN_GAP_MINUTES = CRON_LIMIT_DEFAULTS.minGapMinutes;
 export const DUE_WALK_BOUND = 5000;
 
 const cronOf = (expr: string, timezone?: string) =>

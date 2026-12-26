@@ -98,10 +98,11 @@ export const cronExpiry = define.setting({
 	id: "organizer.cronExpiry",
 	page: "organizer",
 	label: "Repeated prompts last",
-	sentence: "Days a repeated prompt keeps firing before it ends.",
+	sentence:
+		"Days a repeated prompt of an agent's keeps firing before it switches off.",
 	also: "cron expiry expires days schedule",
 	description:
-		"Days a repeated prompt keeps firing before it ends after one last fire, 1 to 365.",
+		"Days a repeated prompt an agent set keeps firing before it switches off, 1 to 365. Yours never do.",
 	default: { value: 30 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.expiresDays" },
