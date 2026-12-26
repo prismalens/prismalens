@@ -150,18 +150,42 @@ export function keptWords(kept: readonly RevertKept[]): string | null {
 	return `Left as you saved them: ${kept.map((k) => `${k.path} (${KEEP_WORDS[k.why]})`).join(", ")}.`;
 }
 
-/** A revert or its undo as a toast: it reads as done only when it wrote a file (#1193). */
+type RevertInput = Omit<RevertChangesInput, "id">;
+
+/** One revert or undo of one target, from whichever place offers it: its success clears its failure. */
+export function revertKey(runId: string, i: RevertInput): string {
+	const of =
+		i.target.kind === "undo" || i.target.kind === "turn"
+			? [i.target]
+			: [i.repo, i.scope, i.turn ?? null, i.target];
+	return `revert:${runId}:${JSON.stringify(of)}`;
+}
+
+type RevertNotice = {
+	key: string;
+	title: string;
+	description?: string;
+	variant?: "destructive";
+};
+
+/** A revert or its undo as a notice: it reads as done only when it wrote a file (#1193). */
 export function revertToast(
 	r: RevertChangesResult,
 	done: string,
 	not: string,
-): { title: string; description?: string; variant?: "destructive" } {
+	key: string,
+): RevertNotice {
 	if (r.state === "refused")
-		return { title: not, description: refusedWords(r), variant: "destructive" };
+		return {
+			key,
+			title: not,
+			description: refusedWords(r),
+			variant: "destructive",
+		};
 	const kept = keptWords(r.kept ?? []) ?? undefined;
 	if (!r.paths.length)
-		return { title: not, description: kept, variant: "destructive" };
-	return kept ? { title: done, description: kept } : { title: done };
+		return { key, title: not, description: kept, variant: "destructive" };
+	return kept ? { key, title: done, description: kept } : { key, title: done };
 }
 
 /** Revert and Undo; refetches every scope after. */
@@ -178,21 +202,23 @@ export function useRevert(runId: string) {
 }
 
 /** Sends a revert or an undo; one that never got an answer says so in a notice and resolves null. */
-export const revertOrSay =
-	(
-		revert: ReturnType<typeof useRevert>,
-		toast: (t: ReturnType<typeof revertToast>) => void,
-		failed: string,
-	) =>
-	(input: Omit<RevertChangesInput, "id">, not = failed) =>
+export function revertOrSay(
+	runId: string,
+	revert: ReturnType<typeof useRevert>,
+	notice: (t: RevertNotice) => void,
+	failed: string,
+) {
+	return (input: RevertInput, not = failed) =>
 		revert.mutateAsync(input).catch((e: unknown) => {
-			toast({
+			notice({
+				key: revertKey(runId, input),
 				title: not,
 				description: getErrorMessage(e),
 				variant: "destructive",
 			});
 			return null;
 		});
+}
 
 /**
  * The snapshot id of the transcript turn that starts at seq `start` and runs until `next`

@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { ProjectList } from "./ProjectList";
 
 const h = vi.hoisted(() => ({
@@ -23,8 +24,6 @@ const h = vi.hoisted(() => ({
 	partial: false,
 	retry: vi.fn(),
 }));
-
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: h.toast }) }));
 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => h.navigate,
@@ -94,7 +93,8 @@ let root: Root;
 beforeEach(() => {
 	h.rows = [];
 	h.navigate.mockClear();
-	h.toast.mockClear();
+	h.toast.mockReset().mockReturnValue({ dismiss: () => {} });
+	sendFeedbackTo(h.toast);
 	h.retry.mockClear();
 	h.failed = false;
 	h.stale = false;
@@ -335,8 +335,9 @@ describe("closing Add project on the Settings page", () => {
 		expect(host.querySelector('[data-testid="add-project-flow"]')).toBeNull();
 		expect(h.navigate).toHaveBeenCalledTimes(1);
 		expect(h.navigate).toHaveBeenCalledWith(replaced);
-		expect(h.toast).toHaveBeenCalledTimes(1);
-		expect(h.toast).toHaveBeenCalledWith({ title: "Added 2 projects" });
+		expect(h.toast.mock.calls.map(([t]) => t.title)).toEqual([
+			"Added 2 projects",
+		]);
 	});
 
 	it("leaves the URL alone when the dialog was opened by the button", async () => {
