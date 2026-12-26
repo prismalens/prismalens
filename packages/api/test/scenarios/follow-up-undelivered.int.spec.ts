@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { installFakeAgent, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 
-vi.setConfig({ testTimeout: 120_000 }); // one answered turn, a second process and one failed open (#1154)
+vi.setConfig({ testTimeout: 240_000 }); // one answered turn, a second process and one failed open (#1154)
 
 const STEP_MS = 30_000;
 const pl = new ScenarioApp();
@@ -173,12 +173,17 @@ async function killableApp(): Promise<() => Promise<void>> {
 		async () => (await pl.fetchAs("PATCH", "/settings/harness", {}).catch(() => null))?.status ?? 0,
 		(status) => status === 200,
 		"the second process to listen",
-		60_000,
+		// Its 3,600 files, cold on a busy disk, took 51 s to load; warm, 8 s.
+		180_000,
 	);
 	return async () => {
 		const exited = new Promise<void>((done) => child.once("exit", () => done()));
 		if (process.platform === "win32")
-			execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+			try {
+				execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+			} catch {
+				// It fails when a child of the app ended by itself first; the app's own exit is awaited below.
+			}
 		else process.kill(-(child.pid as number), "SIGKILL");
 		await exited;
 	};
