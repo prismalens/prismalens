@@ -125,25 +125,35 @@ export function useOpenWith(
  * The folder opener as a split of icons (#1176): the main part opens the default, the
  * chevron lists every opener on this computer and the terminal, the default ticked.
  */
-export function DetailsFolder({ ctx }: { ctx: DetailsCtx }) {
-	return ctx.opener ? (
-		<OpenWithSplit ctx={ctx} opener={ctx.opener} />
+export function DetailsFolder(p: SplitProps) {
+	return p.ctx.opener ? (
+		<OpenWithSplit {...p} opener={p.ctx.opener} />
 	) : (
-		<FolderSplit ctx={ctx} />
+		<FolderSplit {...p} />
 	);
+}
+
+interface SplitProps {
+	ctx: DetailsCtx;
+	/** What it opens, where several stand on one page: it ends the buttons' names. */
+	of?: string;
+	/** The folder, under the hint. */
+	path?: string;
+	/** A button with the word Open, for a page's head. */
+	wide?: boolean;
 }
 
 function OpenWithSplit({
 	ctx,
 	opener,
-}: {
-	ctx: DetailsCtx;
+	...rest
+}: SplitProps & {
 	opener: NonNullable<DetailsCtx["opener"]>;
 }) {
-	return <FolderSplit ctx={useOpenWith(ctx, opener)} />;
+	return <FolderSplit ctx={useOpenWith(ctx, opener)} {...rest} />;
 }
 
-function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
+function FolderSplit({ ctx, of, path, wide }: SplitProps) {
 	const folder = row(entryOf("details.openFolder", ctx));
 	const others = surfaceEntries("thread.details", "more", ctx).length > 0;
 	if (!folder) return null;
@@ -158,18 +168,31 @@ function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 	const app = ctx.editor?.current;
 	const Icon = app && app !== "system" ? FileCodeCorner : Folder;
 	return (
-		<div className="flex shrink-0 items-center" data-part="open" data-is="here">
-			<Hint label={note ?? folder.label} side="bottom">
+		<div
+			className={cn(
+				"flex shrink-0 items-center",
+				wide && "rounded-control bg-control shadow-button",
+			)}
+			data-part="open"
+			data-is="here"
+		>
+			<Hint label={note ?? folder.label} meta={path} side="bottom">
 				<button
 					type="button"
-					aria-label={folder.label}
+					aria-label={of ? `${folder.label}: ${of}` : folder.label}
 					aria-busy={read === "loading"}
 					data-read={read}
-					className={cn(SPLIT, "w-7 touch:w-9")}
+					className={cn(
+						SPLIT,
+						wide
+							? "h-7 gap-1.5 px-2.5 text-body font-medium text-text-1"
+							: "w-7 touch:w-9",
+					)}
 					onClick={folder.onSelect}
 					data-testid="details-open-folder"
 				>
 					<Icon aria-hidden className="size-4" />
+					{wide && "Open"}
 				</button>
 			</Hint>
 			{others && (
@@ -180,8 +203,8 @@ function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 					trigger={
 						<button
 							type="button"
-							aria-label="Open with"
-							className={cn(SPLIT, "w-6 text-text-3 touch:w-9")}
+							aria-label={of ? `Open ${of} with` : "Open with"}
+							className={cn(SPLIT, "w-6 text-text-3 touch:w-9", wide && "h-7")}
 							data-testid="details-open-with"
 						>
 							<ChevronDown aria-hidden className="size-3" />

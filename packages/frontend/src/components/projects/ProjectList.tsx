@@ -1,34 +1,72 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { projectKindOf } from "@prismalens/contracts";
+import type { ProjectActivity, Repository } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { PathTail } from "@/components/shared/PathTail";
-import { ProjectMark } from "@/components/shared/ProjectMark";
-import { Blank, Loading } from "@/components/shared/State";
+import { Plus, Search, SquarePen } from "lucide-react";
+import { type DragEvent, useEffect, useRef, useState } from "react";
+import { Surface } from "@/components/kit/Surface";
+import { PageActions } from "@/components/settings/PageTop";
+import { Hint } from "@/components/shared/Hint";
+import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
+import { Arrive, Holds } from "@/components/shared/Stay";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useOperator } from "@/hooks/use-operator";
 import { useToast } from "@/hooks/use-toast";
+import {
+	useLocateProject,
+	useProjectActivity,
+} from "@/lib/api/hooks/use-project-settings-orpc";
 import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
-import { KIND_ICON, KIND_WORD } from "@/lib/project-source";
+import { useHostImages } from "@/lib/api/hooks/use-sources-orpc";
+import { getErrorMessage } from "@/lib/get-error-message";
+import { shortName } from "@/lib/last-subject";
+import { setListProject, showProjectThreads } from "@/lib/list-project";
+import { isGitUrl } from "@/lib/project-source";
+import { shortAge } from "@/lib/short-text";
+import { cn } from "@/lib/utils";
+import { AddWays, BrowseButton } from "./AddProjectDialog";
 import { AddProjectFlow } from "./AddProjectFlow";
+import { OpenProject, useOpenProject } from "./OpenProject";
+import {
+	lostOf,
+	PullSlot,
+	pathOf,
+	SMALL,
+	SourceLine,
+	WaitSlot,
+	WorkSlot,
+} from "./ProjectParts";
 import { ProjectsProblem } from "./ProjectsProblem";
+import { RemoveProject } from "./RemoveProject";
 
-/** Settings → Projects: every project, a folder or git URL (#1020). */
+/** More rows than this don't show at once, so a filter helps. */
+const FILTER_FROM = 9;
+
+const usedAt = (p: Repository, a: ProjectActivity | undefined) =>
+	Math.max(Date.parse(p.createdAt), a ? Date.parse(a.lastUsedAt) : 0);
+
+/** Settings → Projects: every project, the last used first (#1020). */
 export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	const repos = useAllRepositories();
+	const activity = useProjectActivity();
 	const navigate = useNavigate();
 	const { toast } = useToast();
-	const [open, setOpen] = useState(openAtStart);
+	const [open, setOpen] = useState<{ from?: string; typed?: string } | null>(
+		openAtStart ? {} : null,
+	);
+	const [filter, setFilter] = useState("");
+	const [over, setOver] = useState(false);
 	useEffect(() => {
-		if (openAtStart) setOpen(true);
+		if (openAtStart) setOpen((o) => o ?? {});
 	}, [openAtStart]);
 
 	const addButton = useRef<HTMLButtonElement>(null);
 	// Closing drops `?add=1`, so a reload doesn't reopen the dialog, and hands focus back to Add.
 	const close = () => {
-		setOpen(false);
+		setOpen(null);
 		if (openAtStart)
 			void navigate({
 				to: "/settings",
@@ -38,29 +76,79 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 		requestAnimationFrame(() => addButton.current?.focus());
 	};
 
-	const rows = repos.data?.data ?? [];
-	// The empty page carries the one Add, so the bar waits for the list rather than flashing;
+	const all = repos.data?.data ?? [];
+	const by = new Map(activity.data?.projects.map((a) => [a.repositoryId, a]));
+	const loading = repos.isLoading || (!!repos.data && activity.isLoading);
+	// The empty page carries every way to add, so the bar waits for the list rather than flashing;
 	// a failed list still offers it.
-	const none = !!repos.data && rows.length === 0;
+	const none = !!repos.data && all.length === 0 && !repos.failure;
+	const words = filter.trim().toLowerCase();
+	const rows = useHeldOrder(all, by, loading).filter(
+		(p) =>
+			!words ||
+			`${p.fullName} ${pathOf(p)} ${p.place?.remote?.name ?? ""}`
+				.toLowerCase()
+				.includes(words),
+	);
+	const names = all.map((p) => ({ id: p.id, name: p.fullName }));
+	const drop = {
+		onDragOver: (e: DragEvent) => {
+			if (!e.dataTransfer.types.includes("text/uri-list")) return;
+			e.preventDefault();
+			setOver(true);
+		},
+		onDragLeave: () => setOver(false),
+		onDrop: (e: DragEvent) => {
+			setOver(false);
+			const url = e.dataTransfer.getData("text/uri-list").split("\n")[0] ?? "";
+			if (!isGitUrl(url)) return;
+			e.preventDefault();
+			setOpen({ typed: url.trim() });
+		},
+	};
 	return (
-		<div className="grid gap-4" data-testid="projects-page">
-			{!repos.isLoading && (!none || !!repos.failure) && (
-				<div className="flex flex-wrap items-center gap-2">
+		<div
+			{...drop}
+			className={cn("rounded-dialog", over && "ring-2 ring-accent")}
+			data-testid="projects-page"
+		>
+			{!loading && !none && (
+				<PageActions>
+					{all.length > FILTER_FROM && (
+						<span className="relative flex items-center">
+							<Search
+								aria-hidden
+								className="pointer-events-none absolute left-2 size-3.5 text-text-3"
+							/>
+							<Input
+								aria-label="Filter projects"
+								placeholder="Filter"
+								value={filter}
+								onChange={(e) => setFilter(e.target.value)}
+								className="w-52 pl-7 max-md:w-32"
+								data-testid="projects-filter"
+							/>
+						</span>
+					)}
 					<Button
 						ref={addButton}
-						onClick={() => setOpen(true)}
+						onClick={() => setOpen({})}
 						data-testid="add-project"
 					>
 						<Plus />
 						Add project
 					</Button>
-				</div>
+				</PageActions>
 			)}
 			{open && (
 				<AddProjectFlow
-					onOpenChange={(o) => (o ? setOpen(true) : close())}
+					from={open.from}
+					initialPath={open.typed}
+					onOpenChange={(o) => {
+						if (!o) close();
+					}}
 					onAdded={(id) => {
-						setOpen(false);
+						setOpen(null);
 						void navigate({ to: "/projects/$id", params: { id } });
 					}}
 					// The imported rows land in this list, so the dialog only closes and counts them.
@@ -75,96 +163,235 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 					}}
 				/>
 			)}
-			<div className="grid gap-4">
-				{repos.isLoading ? (
-					<Loading rows={3} />
-				) : repos.failure && !repos.failure.partial ? (
-					<ProjectsProblem failure={repos.failure} />
-				) : none && !repos.failure ? (
-					<Blank
-						title="Add your first project"
-						testId="projects-none"
-						className="pt-[12vh]"
-					>
-						<p className="-mt-2 text-body text-text-2">
-							Give each thread its code.
-						</p>
-						<Button
-							ref={addButton}
-							onClick={() => setOpen(true)}
-							data-testid="add-project"
-						>
-							<Plus />
-							Add project
-						</Button>
-					</Blank>
-				) : (
-					<ul className="grid gap-1" data-testid="project-rows">
-						{rows.map((r) => (
-							<li key={r.id}>
-								<Link
-									to="/projects/$id"
-									params={{ id: r.id }}
-									className="flex min-h-12 items-center gap-2 rounded-control px-2 py-1.5 text-body text-text-1 hover:bg-surface-2"
-									data-testid="project-row"
-								>
-									<ProjectMark
-										name={r.fullName}
-										iconUrl={r.iconUrl}
-										size="sm"
+			{loading ? (
+				<LoadingRows />
+			) : repos.failure && !repos.failure.partial ? (
+				<ProjectsProblem failure={repos.failure} />
+			) : none ? (
+				<AddWays onPick={(from) => setOpen({ from })} />
+			) : rows.length ? (
+				<Holds>
+					<ul className="-mx-2 grid gap-0.5" data-testid="project-rows">
+						{rows.map((p) => (
+							<li key={p.id} className="min-w-0">
+								<Arrive>
+									<ProjectRow
+										p={p}
+										shown={shortName(p.fullName, names)}
+										activity={by.get(p.id)}
 									/>
-									<span className="grid min-w-0 flex-1">
-										<span className="truncate">{r.fullName}</span>
-										<PathTail
-											path={r.subPath ? `${r.url}/${r.subPath}` : r.url}
-											className="font-mono text-meta text-text-3"
-											testId="project-row-url"
-										/>
-									</span>
-									{r.missing && (
-										<span
-											className="text-meta text-warn"
-											data-testid="project-row-missing"
-										>
-											Folder gone
-										</span>
-									)}
-									{r.syncBranch && !r.missing && (
-										<span className="text-meta text-text-3">
-											{r.syncBranch}
-										</span>
-									)}
-									<KindMark kind={projectKindOf(r)} />
-								</Link>
+								</Arrive>
 							</li>
 						))}
 					</ul>
-				)}
-				{repos.failure?.partial && <ProjectsProblem failure={repos.failure} />}
-			</div>
+				</Holds>
+			) : (
+				<p className="py-10 text-center text-body text-text-3">
+					No project matches
+				</p>
+			)}
+			{repos.failure?.partial && <ProjectsProblem failure={repos.failure} />}
 		</div>
 	);
 }
 
-/** A project's kind as its icon and word (#1020). */
-export function KindMark({
-	kind,
-	className,
+/** Last used first, as the page opened: a row never moves from under the pointer. */
+function useHeldOrder(
+	all: Repository[],
+	by: ReadonlyMap<string, ProjectActivity>,
+	loading: boolean,
+): Repository[] {
+	const order = useRef(new Map<string, number>());
+	if (loading) return [];
+	// A project added since has the latest time, so it comes first.
+	for (const p of all)
+		if (!order.current.has(p.id))
+			order.current.set(p.id, usedAt(p, by.get(p.id)));
+	const at = (p: Repository) => order.current.get(p.id) ?? 0;
+	return [...all].sort((a, b) => at(b) - at(a));
+}
+
+const LoadingRows = () => (
+	<div role="status" aria-label="Loading" className="-mx-2 grid gap-0.5">
+		{[46, 30, 38, 52, 34, 42].map((w) => (
+			<div key={w} className="flex h-14 items-center gap-3 px-2">
+				<Skeleton className="size-9 rounded-[9px]" />
+				<span className="grid flex-1 gap-2">
+					<Skeleton className="h-3" style={{ width: `${w * 0.6}%` }} />
+					<Skeleton className="h-2.5" style={{ width: `${w}%` }} />
+				</span>
+			</div>
+		))}
+	</div>
+);
+
+/** One project: who it is, what goes on in it, and the way to start there. */
+export function ProjectRow({
+	p,
+	shown,
+	activity,
 }: {
-	kind: ReturnType<typeof projectKindOf>;
-	className?: string;
+	p: Repository;
+	/** Its name, with the owner only where two would read the same. */
+	shown: string;
+	activity: ProjectActivity | undefined;
 }) {
-	const Icon = KIND_ICON[kind];
+	const navigate = useNavigate();
+	const images = useHostImages();
+	const { managesPairing: host } = useOperator();
+	const open = useOpenProject(p.id);
+	const [removing, setRemoving] = useState(false);
+	const lost = lostOf(p);
+	const folder = p.sourceKind === "folder";
+	const threads = () => {
+		showProjectThreads({ id: p.id, name: p.fullName });
+		void navigate({ to: "/new", search: { project: p.id } });
+	};
+	const waits = activity?.waits ?? 0;
+	const works = activity?.works ?? 0;
 	return (
-		<span
-			className={
-				className ?? "flex shrink-0 items-center gap-1.5 text-meta text-text-3"
-			}
-			data-testid="project-kind"
-			data-kind={kind}
-		>
-			<Icon className="size-4 shrink-0" aria-hidden />
-			<span>{KIND_WORD[kind]}</span>
-		</span>
+		<>
+			<Surface
+				id="project.row"
+				ctx={{
+					path: pathOf(p),
+					newThread: () =>
+						void navigate({ to: "/new", search: { project: p.id } }),
+					threads,
+					open: () => open?.(),
+					changeSign: () =>
+						void navigate({
+							to: "/projects/$id",
+							params: { id: p.id },
+							hash: "sign",
+						}),
+					remove: () => setRemoving(true),
+					facts: { is: { here: !lost, folder, opens: folder && !!open } },
+				}}
+			>
+				<div
+					className="group/project relative flex min-h-14 items-center gap-3 rounded-pool py-1.5 pr-1.5 pl-2 hover:bg-row-hover"
+					data-testid="project-row"
+				>
+					<ProjectMarkView
+						name={p.fullName}
+						iconUrl={p.iconUrl}
+						sign={p.sign}
+						images={images}
+						dim={!!lost}
+						size="xl"
+					/>
+					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+						<Hint label={p.fullName} meta={pathOf(p)}>
+							{/* The whole row is its press; what stands on it lies above. */}
+							<Link
+								to="/projects/$id"
+								params={{ id: p.id }}
+								className="w-fit max-w-full text-body font-medium text-text-1 outline-none wrap-anywhere after:absolute after:inset-0 after:rounded-pool focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset"
+								data-testid="project-row-open"
+							>
+								{shown}
+							</Link>
+						</Hint>
+						<SourceLine p={p} shown={shown} />
+					</span>
+					{lost ? (
+						host && (
+							<span className="relative z-10 flex shrink-0">
+								<FindFolder id={p.id} name={shown} />
+							</span>
+						)
+					) : (
+						<>
+							<span className="flex shrink-0 max-md:hidden">
+								<PullSlot activity={activity} name={shown} />
+							</span>
+							<span className={cn("flex", !waits && "max-md:hidden")}>
+								<WaitSlot n={waits} onPress={threads} />
+							</span>
+							<span className={cn("flex", !!waits && "max-md:hidden")}>
+								<WorkSlot n={works} onPress={threads} />
+							</span>
+						</>
+					)}
+					<span
+						className="w-10 shrink-0 text-right text-meta text-text-3 tabular-nums max-md:hidden"
+						data-testid="project-row-used"
+					>
+						{shortAge(new Date(usedAt(p, activity)), Date.now())}
+					</span>
+					<span
+						className={cn(
+							"relative z-10 flex shrink-0 items-center justify-end md:w-[84px]",
+							lost && "max-md:hidden",
+						)}
+					>
+						{!lost && folder && (
+							<span className="flex opacity-0 group-hover/project:opacity-100 focus-within:opacity-100 has-data-[state=open]:opacity-100 max-md:hidden">
+								<OpenProject id={p.id} name={shown} path={pathOf(p)} />
+							</span>
+						)}
+						{!lost && (
+							<Hint label="New thread">
+								<Link
+									to="/new"
+									search={{ project: p.id }}
+									aria-label={`New thread in ${shown}`}
+									className={cn(
+										SMALL,
+										"w-7 text-text-2 hover:text-text-1 touch:w-11",
+									)}
+									data-testid="project-row-new"
+								>
+									<SquarePen aria-hidden className="size-4" />
+								</Link>
+							</Hint>
+						)}
+					</span>
+				</div>
+			</Surface>
+			{removing && (
+				<RemoveProject
+					id={p.id}
+					name={p.fullName}
+					open
+					onOpenChange={setRemoving}
+					onRemoved={() => {
+						setRemoving(false);
+						setListProject(null);
+					}}
+				/>
+			)}
+		</>
+	);
+}
+
+/** Shows where a project's moved folder is now; its threads and settings stay. */
+export function FindFolder({
+	id,
+	memberId,
+	name,
+}: {
+	id: string;
+	memberId?: string;
+	name: string;
+}) {
+	const locate = useLocateProject();
+	return (
+		<BrowseButton
+			folderOnly
+			size="sm"
+			icon={false}
+			label="Find folder"
+			ariaLabel={`Find folder: ${name}`}
+			disabled={locate.isPending}
+			pending={locate.isPending}
+			error={locate.error ? getErrorMessage(locate.error) : null}
+			onPick={(path) => {
+				locate.reset();
+				return locate.mutateAsync({ id, memberId, path });
+			}}
+			testId="project-locate"
+		/>
 	);
 }

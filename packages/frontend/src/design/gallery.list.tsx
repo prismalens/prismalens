@@ -16,7 +16,10 @@ import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
 import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
-import { RowProjectIcons } from "@/components/shell/RowLines";
+import {
+	type ProjectFaces,
+	RowProjectIcons,
+} from "@/components/shell/RowLines";
 import { ListFilter } from "@/components/shell/ThreadList";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
@@ -299,10 +302,12 @@ const PROJECTS = [
 const projectOf = (n: number) => PROJECTS[n % PROJECTS.length];
 const repoId = (name: string) => `repo-${name.replace("/", "-")}`;
 /** acme/checkout has a logo; the others draw their monogram. */
-export const GALLERY_PROJECT_ICONS: ReadonlyMap<string, string> = new Map([
+export const GALLERY_PROJECT_ICONS: ProjectFaces = new Map([
 	[
 		repoId("acme/checkout"),
-		`data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#2f6f8f"/><circle cx="8" cy="8" r="4" fill="#fff"/></svg>')}`,
+		{
+			iconUrl: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#2f6f8f"/><circle cx="8" cy="8" r="4" fill="#fff"/></svg>')}`,
+		},
 	],
 ]);
 

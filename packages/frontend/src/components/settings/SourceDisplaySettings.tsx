@@ -5,8 +5,13 @@ import type { ThreadContextSettings } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Read } from "@/components/kit/Read";
 import { settingOf } from "@/components/kit/registry";
+import { MutationError } from "@/components/shared/MutationError";
 import { Pool } from "@/components/shared/Row";
-import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
+import {
+	PANEL_ROW,
+	SettingGroup,
+	SettingRow,
+} from "@/components/shared/SettingRow";
 import {
 	Select,
 	SelectContent,
@@ -187,11 +192,9 @@ function DefaultRows({
 			<SettingRow
 				label={setting.label}
 				testId={setting.anchor}
-				description={
-					projectId && !changed
-						? `Using app default. ${setting.sentence}`
-						: setting.sentence
-				}
+				description={setting.sentence}
+				className={projectId ? PANEL_ROW : undefined}
+				besideOnPhone={!!projectId}
 				changed={changed}
 				onReset={disabled ? undefined : () => save(key)}
 			>
@@ -204,12 +207,23 @@ function DefaultRows({
 			</SettingRow>
 		);
 	}
+	const rows = (
+		<>
+			{row("prDraft", settingOf("pullRequests.draft"))}
+			{row("prSettle", settingOf("pullRequests.settle"))}
+		</>
+	);
+	// A project's page holds them in its own panel.
+	if (projectId)
+		return (
+			<>
+				{rows}
+				<MutationError error={update.error} className="px-3.5 pb-2" />
+			</>
+		);
 	return (
-		<SettingGroup title={projectId ? "Pull requests" : "Project defaults"}>
-			<Pool>
-				{row("prDraft", settingOf("pullRequests.draft"))}
-				{row("prSettle", settingOf("pullRequests.settle"))}
-			</Pool>
+		<SettingGroup title="Project defaults">
+			<Pool>{rows}</Pool>
 			{update.isError && <p role="alert">Could not save the default.</p>}
 		</SettingGroup>
 	);

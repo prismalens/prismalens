@@ -16,6 +16,7 @@ export const projects = define.area({
 		"repositories.runBase",
 		"repositories.startGit",
 		"repositories.removal",
+		"repositories.setSign",
 		"sources.gitAccess",
 	],
 	words: {},

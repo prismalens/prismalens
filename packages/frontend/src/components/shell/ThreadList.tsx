@@ -18,7 +18,11 @@ import { fact } from "@/components/kit/fact";
 import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
-import { RowProjectIcons, RowProjectMark } from "@/components/shell/RowLines";
+import {
+	type ProjectFaces,
+	RowProjectIcons,
+	RowProjectMark,
+} from "@/components/shell/RowLines";
 import { ThreadListView } from "@/components/shell/ThreadListView";
 import { Button } from "@/components/ui/button";
 import { useCurrentThread } from "@/hooks/use-current-thread";
@@ -355,8 +359,7 @@ export const ListLoading = () => (
 	</div>
 );
 
-const NO_ICONS: ReadonlyMap<string, string> = new Map();
-/** The rows' project logos load after first content; until then each badge draws its placeholder. */
+/** The rows' project signs load after first content; until then each badge draws its placeholder. */
 const ProjectIconsFeedPart = lazyPart(
 	() => import("./ProjectIconsFeed").then((m) => m.ProjectIconsFeed),
 	null,
@@ -368,7 +371,7 @@ export function RowProviders({ children }: { children: ReactNode }) {
 	// One query watch here, not one per row (#1101 cat 1.8).
 	const defaultAgent = useAgentChoice().effective?.id;
 	const agentNow = useMemo(() => ({ id: defaultAgent }), [defaultAgent]);
-	const [icons, setIcons] = useState<ReadonlyMap<string, string>>(NO_ICONS);
+	const [icons, setIcons] = useState<ProjectFaces | null>(null);
 	return (
 		<DefaultAgent.Provider value={agentNow}>
 			<ProjectIconsFeedPart onIcons={setIcons} />

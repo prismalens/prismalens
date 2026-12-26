@@ -1,46 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type GitAccess,
-	projectKindOf,
-	type Repository,
-} from "@prismalens/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { GitBranchPlus, MessagesSquare, SquarePen } from "lucide-react";
+import type { Repository } from "@prismalens/contracts";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { MessagesSquare, Pencil, SquarePen } from "lucide-react";
 import { useState } from "react";
+import { Status } from "@/components/kit/Status";
 import { BackMark, PageTop } from "@/components/settings/PageTop";
-import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
-import { PathWhole } from "@/components/shared/PathTail";
-import { ProjectMark } from "@/components/shared/ProjectMark";
+import { Hint } from "@/components/shared/Hint";
+import { MutationError } from "@/components/shared/MutationError";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useLandOnHash } from "@/hooks/use-land-on-hash";
-import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
-	repositoryKeys,
-	useGitAccess,
-	useRepository,
-	useRunBase,
-} from "@/lib/api/hooks/use-repositories-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+	useProjectActivity,
+	useProjectSettings,
+	useRenameProject,
+} from "@/lib/api/hooks/use-project-settings-orpc";
+import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { setListProject, showProjectThreads } from "@/lib/list-project";
 import { useTerminalPlace } from "@/lib/terminal/store";
-import { CredentialPicker } from "./CredentialPicker";
-import { ProjectGone } from "./ProjectGone";
-import { ProjectIdentity, RemoveProjectSection } from "./ProjectIdentity";
-import { KindMark } from "./ProjectList";
-import { ProjectRepositories } from "./ProjectRepositories";
+import { OpenProject } from "./OpenProject";
+import { ProjectFolders } from "./ProjectFolders";
+import { lostOf, pathOf } from "./ProjectParts";
 import { ProjectSettingsSection } from "./ProjectSettings";
 import { RemoveProject } from "./RemoveProject";
+import { SignPicker } from "./SignPicker";
 
 /**
- * A project's page (#1020): its name, code and settings. Its threads are in the thread
- * list and a new one starts on New thread; the header opens both.
+ * A project's page (#1020): what it is, the folders it holds and what its new threads start
+ * with. Its threads are in the thread list; the head opens both.
  */
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
@@ -73,17 +65,26 @@ export function ProjectPage({ id }: { id: string }) {
 function LoadedProject({ project: p }: { project: Repository }) {
 	const id = p.id;
 	const settings = useProjectSettings(id);
-	const check = useGitAccess(id);
-	const runBase = useRunBase(id);
-	const [removing, setRemoving] = useState(false);
+	const activity = useProjectActivity().data?.projects.find(
+		(a) => a.repositoryId === id,
+	);
 	const navigate = useNavigate();
 	const frame = useLandOnHash();
-	const kind = projectKindOf(p);
-	const gone = settings.data ? settings.data.missing : !!p.missing;
+	// "Change its sign…" in the list lands here with the sign's panel open.
+	const asked = useLocation({ select: (l) => l.hash === "sign" });
+	const [picking, setPicking] = useState(asked);
+	const [removing, setRemoving] = useState(false);
+	// The settings are read again on focus; the project's own row may be older.
+	const lost = !!lostOf({
+		...p,
+		missing: settings.data?.missing ?? p.missing,
+	});
+	const waits = activity?.waits ?? 0;
+	const works = activity?.works ?? 0;
 	return (
 		<div className="flex h-full flex-col bg-canvas" data-testid="project-page">
 			<RemoveProject
-				id={p.id}
+				id={id}
 				name={p.fullName}
 				open={removing}
 				onOpenChange={setRemoving}
@@ -92,196 +93,142 @@ function LoadedProject({ project: p }: { project: Repository }) {
 					void navigate({ to: "/" });
 				}}
 			/>
-			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-8 [&_section]:mt-0">
+			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-12">
+				<div className="mx-auto flex max-w-(--lane-w) flex-col gap-6 [&_section]:mt-0">
 					<PageTop
-						className="md:-mb-6"
-						title={p.fullName}
+						className="max-md:mb-0 md:mb-0 md:gap-3"
+						title={<ProjectName key={p.fullName} project={p} />}
 						titleTestId="project-name"
-						mark={<ProjectMark name={p.fullName} iconUrl={p.iconUrl} />}
+						mark={
+							<SignPicker
+								project={p}
+								open={picking}
+								onOpenChange={setPicking}
+							/>
+						}
 						back={
 							<Link to="/settings" search={{ tab: "projects" }}>
 								<BackMark />
 							</Link>
 						}
 					>
-						<Button
-							variant="secondary"
-							onClick={() => {
-								showProjectThreads({
-									id,
-									name: p.fullName,
-								});
-								void navigate({ to: "/new", search: { project: id } });
-							}}
-							data-testid="project-go-threads"
+						{!lost && p.sourceKind === "folder" && (
+							<span className="flex max-md:hidden">
+								<OpenProject wide id={id} name={p.fullName} path={pathOf(p)} />
+							</span>
+						)}
+						<Hint
+							label={
+								[waits && `${waits} for you`, works && `${works} working`]
+									.filter(Boolean)
+									.join(", ") || "Its threads, in the sidebar"
+							}
 						>
-							<MessagesSquare className="max-sm:hidden" />
-							Threads
-						</Button>
-						{!gone && (
-							<Button variant="secondary" asChild>
+							<Button
+								variant="secondary"
+								aria-label="Threads"
+								className="max-md:px-2"
+								onClick={() => {
+									showProjectThreads({ id, name: p.fullName });
+									void navigate({ to: "/new", search: { project: id } });
+								}}
+								data-testid="project-go-threads"
+							>
+								{waits ? (
+									<Status kind="question" showWord={false} fact={null} />
+								) : works ? (
+									<Status kind="working" showWord={false} fact={null} />
+								) : (
+									<MessagesSquare />
+								)}
+								<span className="max-md:hidden">Threads</span>
+							</Button>
+						</Hint>
+						{!lost && (
+							<Button asChild className="max-md:px-2">
 								<Link
 									to="/new"
 									search={{ project: id }}
+									aria-label="New thread"
 									data-testid="project-go-new"
 								>
-									<SquarePen className="max-sm:hidden" />
-									New thread
+									<SquarePen />
+									<span className="max-md:hidden">New thread</span>
 								</Link>
 							</Button>
 						)}
 					</PageTop>
-					<section
-						aria-label="Code"
-						className="grid gap-1 text-body"
-						data-testid="project-code"
-					>
-						{/* A folder's path is its Folder row below. */}
-						{(p.sourceKind !== "folder" || p.subPath) && (
-							<span
-								className="text-text-1 wrap-anywhere"
-								data-testid="project-path"
+					<ProjectFolders project={p} />
+					<ProjectSettingsSection project={p} />
+					<div className="flex justify-end px-1">
+						<Hint label="Its files stay where they are" side="left">
+							<Button
+								variant="text"
+								onClick={() => setRemoving(true)}
+								data-testid="project-remove"
 							>
-								<PathWhole path={p.subPath ? `${p.url}/${p.subPath}` : p.url} />
-							</span>
-						)}
-						<span className="flex flex-wrap items-center gap-2 text-meta text-text-3">
-							<KindMark kind={kind} className="flex items-center gap-1.5" />
-							{p.syncError
-								? p.syncError
-								: // The run base read now, so a branch switched since adding never shows stale.
-									[
-										runBase.data ? runBase.data.branch : p.syncBranch,
-										(runBase.data?.head || p.syncHead)?.slice(0, 7),
-									]
-										.filter(Boolean)
-										.join(" ")}
-						</span>
-						{!p.plain && (
-							<GitAccessLine
-								pending={check.isPending}
-								failed={check.isError}
-								fetching={check.isFetching}
-								access={check.data}
-								onRefresh={() => void check.refetch()}
-							/>
-						)}
-						<CredentialPicker repo={p} />
-						{kind === "folder" && <StartGit id={id} />}
-					</section>
-					{gone && (
-						<ProjectGone
-							id={id}
-							path={p.url}
-							canLocate={!!settings.data?.canEdit}
-							onRemove={() => setRemoving(true)}
-						/>
-					)}
-					<ProjectIdentity project={p} gone={gone} />
-					<ProjectSettingsSection id={id} kind={kind} />
-					<PrDefaults projectId={id} />
-					<ProjectRepositories id={id} kind={kind} />
-					<RemoveProjectSection onRemove={() => setRemoving(true)} />
+								Remove project
+							</Button>
+						</Hint>
+					</div>
 				</div>
 			</div>
 		</div>
 	);
 }
 
-/** Who reaches the project's remote, and how; the gallery renders it from fixtures. */
-export function GitAccessLine({
-	pending,
-	failed,
-	fetching,
-	access,
-	onRefresh,
+/** The name in the page's head; a press turns it into a field, Enter keeps it, Escape leaves it. */
+function ProjectName({
+	project: p,
 }: {
-	pending: boolean;
-	failed: boolean;
-	fetching: boolean;
-	access: GitAccess | undefined;
-	onRefresh: () => void;
+	project: Pick<Repository, "id" | "fullName">;
 }) {
+	const rename = useRenameProject();
+	const [draft, setDraft] = useState<string | null>(null);
+	const keep = () => {
+		const name = draft?.trim();
+		if (!name || name === p.fullName) return setDraft(null);
+		// A refused name stays in its field with the reason under it.
+		rename.mutate({ id: p.id, name }, { onSuccess: () => setDraft(null) });
+	};
+	if (draft !== null)
+		return (
+			<span className="flex min-w-0 flex-col gap-1">
+				<Input
+					autoFocus
+					aria-label="Project name"
+					value={draft}
+					maxLength={200}
+					onChange={(e) => setDraft(e.target.value)}
+					onFocus={(e) => e.target.select()}
+					onBlur={keep}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") keep();
+						if (e.key === "Escape") {
+							rename.reset();
+							setDraft(null);
+						}
+					}}
+					className="-ml-2 w-64 max-w-full"
+					data-testid="project-name-field"
+				/>
+				<MutationError error={rename.error} />
+			</span>
+		);
 	return (
-		<div className="flex flex-wrap items-center gap-2 text-meta text-text-2">
-			{pending ? (
-				<Loading rows={1} className="w-32" />
-			) : failed || !access ? (
-				<Problem text="Could not check Git access." onRetry={onRefresh} />
-			) : (
-				<>
-					<span className="min-w-0 wrap-anywhere" aria-live="polite">
-						{[
-							access.host,
-							access.account && `${access.account} via ${access.via}`,
-							access.state === "public" ? "Public repository" : null,
-							access.fix,
-						]
-							.filter(Boolean)
-							.join(" \u00b7 ")}
-					</span>
-					{access.state !== "local" && (
-						<Button
-							variant="text"
-							size="sm"
-							disabled={fetching}
-							onClick={onRefresh}
-						>
-							Refresh
-						</Button>
-					)}
-				</>
-			)}
-			{access?.host && (
-				<Link className="underline" to="/settings" search={{ tab: "gitHosts" }}>
-					Git hosts
-				</Link>
-			)}
-		</div>
-	);
-}
-
-/** Start git here (#1020): host only; the project becomes a Repo after the first commit. */
-function StartGit({ id }: { id: string }) {
-	const { managesPairing: host } = useOperator();
-	const queryClient = useQueryClient();
-	const start = useMutation({
-		...orpc.repositories.startGit.mutationOptions({
-			meta: { ownError: "The line beside its button" },
-		}),
-		onSuccess: () => {
-			void queryClient.invalidateQueries({
-				queryKey: repositoryKeys.detail(id),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: orpc.repositories.runBase.key({ input: { id } }),
-			});
-			void queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
-		},
-	});
-	if (!host) return null;
-	return (
-		<div className="flex flex-wrap items-center gap-2 pt-1">
-			<Button
-				size="sm"
-				variant="secondary"
-				disabled={start.isPending}
-				onClick={() => start.mutate({ id })}
-				data-testid="project-start-git"
+		<Hint label={p.fullName} meta="Press to rename">
+			<button
+				type="button"
+				onClick={() => setDraft(p.fullName)}
+				className="group/name -ml-1 flex min-w-0 items-center gap-1.5 rounded-control px-1 text-left outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent"
+				data-testid="project-rename"
 			>
-				<GitBranchPlus />
-				Start git here
-			</Button>
-			{start.error && (
-				<span
-					className="text-meta text-danger"
-					role="alert"
-					data-testid="project-start-git-error"
-				>
-					{getErrorMessage(start.error)}
-				</span>
-			)}
-		</div>
+				<span className="min-w-0 truncate">{p.fullName}</span>
+				<Pencil
+					aria-hidden
+					className="size-3.5 shrink-0 text-text-3 opacity-0 group-hover/name:opacity-100 group-focus-visible/name:opacity-100 max-md:hidden"
+				/>
+			</button>
+		</Hint>
 	);
 }

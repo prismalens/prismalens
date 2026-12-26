@@ -8,22 +8,27 @@ import {
 	type ProjectSettingKey,
 	type ProjectSettings,
 	type ProjectValues,
+	projectKindOf,
+	type Repository,
 	type WorkIn,
 } from "@prismalens/contracts";
-import { Link } from "@tanstack/react-router";
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Read } from "@/components/kit/Read";
-import { settingOf } from "@/components/kit/registry";
 import {
-	describeField,
-	FIELDS,
+	DEFAULT_PREFIX,
 	FieldEditor,
-	HELP,
 } from "@/components/run-workspace/WorkspaceFields";
+import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
 import { MutationError } from "@/components/shared/MutationError";
-import { Pool } from "@/components/shared/Row";
-import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
+import { PathTail } from "@/components/shared/PathTail";
+import {
+	PANEL_ROW,
+	SettingGroup,
+	SettingRow,
+} from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
 	Select,
 	SelectContent,
@@ -37,6 +42,7 @@ import {
 	useUpdateProjectSettings,
 } from "@/lib/api/hooks/use-project-settings-orpc";
 import { useRead } from "@/lib/api/read";
+import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { BrowseButton } from "./AddProjectDialog";
 
 type FieldKey = Exclude<ProjectSettingKey, "workIn">;
@@ -49,53 +55,59 @@ type MemberField = (typeof MEMBER_FIELDS)[number];
 export const opensSeveral = (members: readonly ProjectMember[]) =>
 	members.some((m) => !m.ignored && m.relative !== "");
 
-/** Saved as picked; the other fields are typed, so they wait for Save. */
-const PICKED: readonly FieldKey[] = ["submodules"];
-
 const ORDER: readonly FieldKey[] = [
-	"location",
 	"branchPrefix",
-	"setup",
-	"teardown",
+	"location",
 	"copyIn",
 	"submodules",
+	"setup",
+	"teardown",
 ];
 
 const WORK_IN: Record<WorkIn, string> = {
 	worktree: "New worktree",
 	checkout: "My checkout",
 };
+const SUBMODULES: Record<ProjectValues["submodules"], string> = {
+	skip: "Skip",
+	"top-level": "Top level",
+	recursive: "All",
+};
 
-/** A whole run-workspace value for the shared editors; only this project's fields are shown. */
-const shared = (values: ProjectValues) => ({
-	...DEFAULT_RUN_WORKSPACE_SETTINGS,
-	...values,
-});
+/** Each row's name and what it does, for its hint. */
+const ABOUT: Record<FieldKey, [label: string, help: string]> = {
+	branchPrefix: ["Branch prefix", "What a new thread's branch starts with."],
+	location: [
+		"Worktrees are made in",
+		"The folder that holds every new worktree.",
+	],
+	copyIn: [
+		"Files copied in",
+		"Files git ignores, such as .env, that a new worktree needs.",
+	],
+	submodules: ["Submodules", "Whether a new worktree checks them out."],
+	setup: [
+		"Setup command",
+		"Runs when a worktree is made, before the agent starts. Cancelled after 5 minutes with no output.",
+	],
+	teardown: [
+		"Teardown command",
+		"Runs before a worktree is removed, for 60 seconds at most.",
+	],
+};
+const OWNER_ONLY =
+	"Only the owner can change these: setup and teardown run commands on the host.";
 
-/** The project's own values over the app's: each says where it comes from and what Reset brings back. */
-export function ProjectSettingsSection({
-	id,
-	kind,
-}: {
-	id: string;
-	kind: ProjectKind;
-}) {
-	const settings = useProjectSettings(id);
+/** What a project's new threads start with; a plain folder has nothing to set. */
+export function ProjectSettingsSection({ project }: { project: Repository }) {
+	const settings = useProjectSettings(project.id);
 	const read = useRead("Project settings", settings);
+	const kind = projectKindOf(project);
 	if (
 		kind === "folder" &&
-		settings.data &&
-		!opensSeveral(settings.data.members)
+		!(settings.data && opensSeveral(settings.data.members))
 	)
-		return (
-			<SettingGroup
-				title="New threads"
-				description="Threads work in this folder itself, so it has no worktree settings."
-				testId="project-new-threads"
-			>
-				{null}
-			</SettingGroup>
-		);
+		return null;
 	return (
 		<Read read={read} failed="Could not load project settings." empty={null}>
 			{(data) => <ProjectSettingsRows data={data} kind={kind} />}
@@ -112,43 +124,18 @@ export function ProjectSettingsRows({
 }) {
 	const local = kind !== "remote";
 	return (
-		<>
-			{local && (
-				<SettingGroup title="New threads" testId="project-new-threads">
-					<Pool>
-						<WorkInRow data={data} />
-					</Pool>
-				</SettingGroup>
-			)}
-			<SettingGroup
-				title="Worktrees"
-				testId="project-worktrees"
-				description={
-					data.canEdit ? (
-						<>
-							For new threads here. Anything not set follows the{" "}
-							<Link
-								to="/settings"
-								search={{ tab: "runs" }}
-								hash="run-workspace-settings"
-								className="text-accent"
-							>
-								app's settings
-							</Link>
-							.
-						</>
-					) : (
-						"Only the owner can change these: setup and teardown run commands on the host."
-					)
-				}
-			>
-				<Pool>
-					{ORDER.filter((f) => local || f !== "copyIn").map((field) => (
-						<ProjectFieldRow key={field} field={field} data={data} />
-					))}
-				</Pool>
-			</SettingGroup>
-		</>
+		<SettingGroup
+			panel
+			title="New threads"
+			testId={PROJECT_SETTINGS_ANCHOR}
+			description={data.canEdit ? undefined : OWNER_ONLY}
+		>
+			{local && <WorkInRow data={data} />}
+			{ORDER.filter((f) => local || f !== "copyIn").map((field) => (
+				<ProjectFieldRow key={field} field={field} data={data} />
+			))}
+			<PrDefaults projectId={data.id} />
+		</SettingGroup>
 	);
 }
 
@@ -190,11 +177,9 @@ function MemberFieldRow({
 				own: member.override[field] !== undefined,
 				value: { ...data.effective, ...member.override },
 				base: data.effective,
-				words: ["From project", "Repository override. Project"],
 				save: (set, base, on) =>
 					update.mutate({ ...at, revision: base ?? at.revision, set }, on),
-				reset: (done) =>
-					update.mutate({ ...at, reset: [field] }, { onSuccess: done }),
+				reset: (on) => update.mutate({ ...at, reset: [field] }, on),
 				pending: update.isPending,
 				error: update.error,
 			}}
@@ -202,101 +187,35 @@ function MemberFieldRow({
 	);
 }
 
-/** "From app", or what Reset would bring back. */
-function Origin({
-	own,
-	app,
-	help,
-	words: [inherits, overrides] = ["From app", "Project override. App"],
-}: {
-	own: boolean;
-	app: string;
-	help: string;
-	words?: readonly [string, string];
-}) {
-	return (
-		<>
-			<span className="text-text-2" data-testid="setting-origin">
-				{own ? `${overrides}: ${app}` : inherits}
-			</span>
-			<span className="block">{help}</span>
-		</>
-	);
-}
-
-/** A pick and the revision it was made on; null once the server refused it, so Save sends the new one. */
-interface Pending<T> {
-	value: T;
-	base: number | null;
-}
-
 function WorkInRow({ data }: { data: ProjectSettings }) {
 	const update = useUpdateProjectSettings(data.id);
-	const entry = settingOf("runs.newThreadsWorkIn");
-	const own = data.override.workIn !== undefined;
 	const { id, revision } = data;
-	const [pick, setPick] = useState<Pending<WorkIn> | null>(null);
-	const shown = data.effective.workIn;
-	useEffect(() => {
-		if (pick && pick.value === shown) setPick(null);
-	}, [pick, shown]);
-	const save = (p: Pending<WorkIn>) =>
-		update.mutate(
-			{ id, revision: p.base ?? revision, set: { workIn: p.value } },
-			{
-				onSuccess: () => setPick((now) => (now === p ? null : now)),
-				onError: () =>
-					setPick((now) => (now === p ? { ...p, base: null } : now)),
-			},
-		);
+	const own = data.override.workIn !== undefined;
 	return (
 		<SettingRow
-			label={entry.label}
-			description={
-				<Origin
-					own={own}
-					app={WORK_IN[data.app.workIn]}
-					help="Picking another when you start a thread changes it here too."
-				/>
-			}
+			className={PANEL_ROW}
+			label="Work in"
+			description="Picking another when you start a thread changes it here too."
 			testId="project-setting-workIn"
-			wholeDescription
 			changed={own}
 			onReset={
 				data.canEdit && !update.isPending
 					? () => update.mutate({ id, revision, reset: ["workIn"] })
 					: undefined
 			}
-			below={
-				<div className="mt-2 grid gap-2">
-					{pick && !update.isPending && (
-						<div className="flex items-center gap-2">
-							<Button
-								size="sm"
-								onClick={() => save(pick)}
-								data-testid="project-setting-workIn-save"
-							>
-								Save
-							</Button>
-							<Button size="sm" variant="text" onClick={() => setPick(null)}>
-								Discard
-							</Button>
-						</div>
-					)}
-					<MutationError error={update.error} />
-				</div>
-			}
+			below={update.error && <MutationError error={update.error} />}
 		>
 			<Select
-				value={pick?.value ?? shown}
+				value={
+					(update.isPending && update.variables?.set?.workIn) ||
+					data.effective.workIn
+				}
 				disabled={!data.canEdit || update.isPending}
-				onValueChange={(v) => {
-					const p = { value: v as WorkIn, base: revision };
-					setPick(p);
-					save(p);
-				}}
+				onValueChange={(v) =>
+					update.mutate({ id, revision, set: { workIn: v as WorkIn } })
+				}
 			>
-				<SelectTrigger aria-label={entry.label}>
+				<SelectTrigger aria-label="Work in">
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
@@ -311,6 +230,12 @@ function WorkInRow({ data }: { data: ProjectSettings }) {
 	);
 }
 
+/** What a finished write calls back. */
+interface Done {
+	onSuccess: () => void;
+	onError: () => void;
+}
+
 /** Where a field's value is kept, and what Reset brings back. */
 interface FieldSource {
 	testId: string;
@@ -318,14 +243,9 @@ interface FieldSource {
 	own: boolean;
 	value: ProjectValues;
 	base: ProjectValues;
-	words?: readonly [string, string];
 	/** `base` is the revision the edit was made on; null sends the current one. */
-	save: (
-		set: Partial<ProjectValues>,
-		base: number | null,
-		on: { onSuccess: () => void; onError: () => void },
-	) => void;
-	reset: (done: () => void) => void;
+	save: (set: Partial<ProjectValues>, base: number | null, on: Done) => void;
+	reset: (on: Done) => void;
 	pending: boolean;
 	error: Error | null;
 }
@@ -350,8 +270,7 @@ function ProjectFieldRow({
 				base: data.app,
 				save: (set, base, on) =>
 					update.mutate({ id, revision: base ?? revision, set }, on),
-				reset: (done) =>
-					update.mutate({ id, revision, reset: [field] }, { onSuccess: done }),
+				reset: (on) => update.mutate({ id, revision, reset: [field] }, on),
 				pending: update.isPending,
 				error: update.error,
 			}}
@@ -359,6 +278,16 @@ function ProjectFieldRow({
 	);
 }
 
+/** What was typed and the revision it was typed on; null once the server refused it, so the next save sends the new one. */
+interface Draft {
+	value: ProjectValues;
+	base: number | null;
+}
+
+const same = (a: unknown, b: unknown) =>
+	JSON.stringify(a) === JSON.stringify(b);
+
+/** One setting: a pick saves at once, and a field when it is left or Enter is pressed. */
 function FieldRow({
 	field,
 	data,
@@ -369,93 +298,212 @@ function FieldRow({
 	from: FieldSource;
 }) {
 	const { canEdit, defaultLocation } = data;
-	const { own, pending, testId } = from;
-	const label = FIELDS.find((f) => f.key === field)?.label ?? field;
-	const saved = JSON.stringify(from.value[field]);
+	const { own, pending, testId, value: saved, base } = from;
+	const [label, help] = ABOUT[field];
 	// Null until something is typed, so a value changed elsewhere shows unless it would cover a draft.
-	const [draft, setDraft] = useState<Pending<ProjectValues> | null>(null);
-	const dirty = !!draft && JSON.stringify(draft.value[field]) !== saved;
+	const [draft, setDraft] = useState<Draft | null>(null);
+	const dirty = !!draft && !same(draft.value[field], saved[field]);
 	useEffect(() => {
-		if (draft && JSON.stringify(draft.value[field]) === saved) setDraft(null);
+		if (draft && same(draft.value[field], saved[field])) setDraft(null);
 	}, [draft, field, saved]);
-	const save = (d: Pending<ProjectValues>) =>
-		from.save({ [field]: d.value[field] }, d.base, {
+	const save = (d: Draft) => {
+		if (pending || same(d.value[field], saved[field])) return setDraft(null);
+		const on: Done = {
 			onSuccess: () => setDraft((now) => (now === d ? null : now)),
 			onError: () =>
 				setDraft((now) => (now === d ? { ...d, base: null } : now)),
-		});
-	const picked = PICKED.includes(field);
-	const change = (values: ProjectValues) => {
-		const d = { value: values, base: draft ? draft.base : data.revision };
+		};
 		setDraft(d);
-		if (picked) save(d);
+		// The inherited value is not the project's own choice: it follows the app again.
+		if (own && same(d.value[field], base[field])) from.reset(on);
+		else from.save({ [field]: d.value[field] }, d.base, on);
 	};
-	const value = {
-		...from.value,
-		...(draft && { [field]: draft.value[field] }),
+	const next = <K extends FieldKey>(v: ProjectValues[K]): Draft => ({
+		value: { ...saved, [field]: v },
+		base: draft ? draft.base : data.revision,
+	});
+	const value = { ...saved, ...(draft && { [field]: draft.value[field] }) };
+	const leave = () => draft && save(draft);
+	const off = !canEdit || pending;
+	const wide = field === "setup" || field === "teardown";
+	const refused = dirty && !pending && !!from.error;
+	const control = {
+		branchPrefix: () => (
+			<span className="flex items-center gap-1 font-mono text-body text-text-3">
+				<Input
+					aria-label={label}
+					value={
+						draft ? value.branchPrefix : value.branchPrefix || DEFAULT_PREFIX
+					}
+					maxLength={60}
+					disabled={!canEdit}
+					onChange={(e) =>
+						setDraft(next<"branchPrefix">(e.target.value.replace(/\s/g, "-")))
+					}
+					onBlur={leave}
+					onKeyDown={(e) => e.key === "Enter" && leave()}
+					className="w-24 text-right font-mono max-md:w-16"
+				/>
+				/fix-login
+			</span>
+		),
+		location: () => (
+			<>
+				<PathTail
+					path={value.location ?? defaultLocation}
+					className="max-w-64 font-mono text-meta text-text-2"
+				/>
+				{canEdit && (
+					<BrowseButton
+						folderOnly
+						size="sm"
+						icon={false}
+						label="Browse…"
+						disabled={pending}
+						onPick={(location) => save(next<"location">(location))}
+						testId="project-location-browse"
+					/>
+				)}
+			</>
+		),
+		copyIn: () => (
+			<CopyIn
+				value={value.copyIn}
+				disabled={off}
+				onChange={(v) => save(next<"copyIn">(v))}
+			/>
+		),
+		submodules: () => (
+			<Select
+				value={value.submodules}
+				disabled={off}
+				onValueChange={(v) =>
+					save(next<"submodules">(v as ProjectValues["submodules"]))
+				}
+			>
+				<SelectTrigger aria-label={label}>
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{(Object.keys(SUBMODULES) as ProjectValues["submodules"][]).map(
+						(k) => (
+							<SelectItem key={k} value={k}>
+								{SUBMODULES[k]}
+							</SelectItem>
+						),
+					)}
+				</SelectContent>
+			</Select>
+		),
 	};
 	return (
 		<SettingRow
+			className={PANEL_ROW}
 			label={label}
-			description={
-				<Origin
-					own={own}
-					app={describeField(field, shared(from.base), defaultLocation)}
-					help={HELP[field]}
-					words={from.words}
-				/>
-			}
+			description={help}
 			testId={testId}
 			anchor={from.anchor}
-			wholeDescription
+			besideOnPhone={field === "branchPrefix"}
 			changed={own}
 			onReset={
-				canEdit && !pending ? () => from.reset(() => setDraft(null)) : undefined
+				canEdit && !pending
+					? () =>
+							from.reset({ onSuccess: () => setDraft(null), onError: () => {} })
+					: undefined
 			}
 			below={
-				<div className="mt-2 grid gap-2">
-					<div className="flex flex-wrap items-center gap-2">
-						<div className="min-w-0 flex-1 basis-64">
-							<FieldEditor
-								field={field}
-								value={shared(value)}
-								defaultLocation={defaultLocation}
-								onChange={(k, v) => change({ ...value, [k]: v })}
-								disabled={!canEdit || pending}
-							/>
-						</div>
-						{field === "location" && canEdit && (
-							<BrowseButton
-								folderOnly
-								disabled={pending}
-								onPick={(location) => change({ ...value, location })}
-								testId="project-location-browse"
-							/>
+				(wide || from.error) && (
+					<div className="grid gap-2">
+						{(field === "setup" || field === "teardown") && (
+							<fieldset
+								aria-label={label}
+								onBlur={(e) => {
+									if (!e.currentTarget.contains(e.relatedTarget)) leave();
+								}}
+								onKeyDown={(e) => e.key === "Enter" && leave()}
+							>
+								<FieldEditor
+									field={field}
+									value={{ ...DEFAULT_RUN_WORKSPACE_SETTINGS, ...value }}
+									defaultLocation={defaultLocation}
+									onChange={(_, v) =>
+										setDraft(next(v as ProjectValues["setup"]))
+									}
+									disabled={!canEdit}
+								/>
+							</fieldset>
+						)}
+						<MutationError error={from.error} />
+						{refused && (
+							<div className="flex items-center gap-2">
+								<Button
+									size="sm"
+									onClick={leave}
+									data-testid={`${testId}-save`}
+								>
+									Save
+								</Button>
+								<Button size="sm" variant="text" onClick={() => setDraft(null)}>
+									Discard
+								</Button>
+							</div>
 						)}
 					</div>
-					{dirty && !(picked && pending) && (
-						<div className="flex items-center gap-2">
-							<Button
-								size="sm"
-								disabled={pending}
-								onClick={() => draft && save(draft)}
-								data-testid={`${testId}-save`}
-							>
-								Save
-							</Button>
-							<Button
-								size="sm"
-								variant="text"
-								disabled={pending}
-								onClick={() => setDraft(null)}
-							>
-								Discard
-							</Button>
-						</div>
-					)}
-					<MutationError error={from.error} />
-				</div>
+				)
 			}
-		/>
+		>
+			{field === "setup" || field === "teardown" ? null : control[field]()}
+		</SettingRow>
+	);
+}
+
+/** The files a new worktree gets: each with its own way out, and a field that adds one. */
+function CopyIn({
+	value,
+	disabled,
+	onChange,
+}: {
+	value: readonly string[];
+	disabled: boolean;
+	onChange: (v: string[]) => void;
+}) {
+	const [typed, setTyped] = useState("");
+	const add = () => {
+		const path = typed.trim();
+		if (!path) return;
+		setTyped("");
+		if (!value.includes(path)) onChange([...value, path]);
+	};
+	return (
+		<span className="flex flex-wrap items-center justify-end gap-1">
+			{value.map((path) => (
+				<span
+					key={path}
+					className="flex h-6 items-center gap-0.5 rounded-control bg-surface-3 pl-2 font-mono text-meta text-text-1 touch:h-9"
+					data-testid="copy-in"
+				>
+					{path}
+					<button
+						type="button"
+						aria-label={`Don't copy ${path}`}
+						disabled={disabled}
+						onClick={() => onChange(value.filter((v) => v !== path))}
+						className="flex size-6 items-center justify-center rounded-control text-text-3 hover:text-text-1 touch:size-9"
+					>
+						<X aria-hidden className="size-3" />
+					</button>
+				</span>
+			))}
+			<Input
+				aria-label="Add a file to copy"
+				placeholder="Add a file"
+				value={typed}
+				disabled={disabled}
+				onChange={(e) => setTyped(e.target.value)}
+				onBlur={add}
+				onKeyDown={(e) => e.key === "Enter" && add()}
+				className="w-28 font-mono"
+			/>
+		</span>
 	);
 }
