@@ -43,6 +43,8 @@ function harness(lines: SteerLine[]) {
 	const log: unknown[] = [];
 	const ends: { ids: string[]; end: End }[] = [];
 	const starts: number[] = [];
+	/** Ends of turns that carried none of the queue's messages, by the prompts the agent had then. */
+	const emptyEnds: number[] = [];
 	const port: QueuePort = {
 		claim: async () => {
 			const next = lines.shift() ?? null;
@@ -56,12 +58,16 @@ function harness(lines: SteerLine[]) {
 			log.push(["started", ids, prompts().length]);
 		},
 		ended: async (ids, end) => {
+			if (!ids.length) {
+				emptyEnds.push(prompts().length);
+				return;
+			}
 			ends.push({ ids, end });
 			log.push(["ended", ids, prompts().length]);
 		},
 		onInterrupt: () => () => {},
 	};
-	return { methods, received, prompts, log, ends, starts, port };
+	return { methods, received, prompts, log, ends, emptyEnds, starts, port };
 }
 type Harness = ReturnType<typeof harness>;
 
@@ -124,6 +130,15 @@ describe("one message a turn", () => {
 			{ sent: true, outcome: "done" },
 		]);
 		expect(events.at(-1)?.kind).toBe("branch_done");
+	}, 30_000);
+
+	it("tells the queue that an opening turn ended which carried none of its messages", async () => {
+		const q = harness([line(A, "alpha")]);
+
+		await run(q);
+
+		expect(q.emptyEnds).toEqual([1]);
+		expect(q.log[0]).toEqual(["claim", A, 1]);
 	}, 30_000);
 
 	it("sends a slash command as its own prompt, alone", async () => {
@@ -329,7 +344,7 @@ describe("how a turn ends", () => {
 			await started(ids, turnId);
 			if (ids[0] !== A) return;
 			poking = (async () => {
-				await vi.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+				await vi.waitUntil(() => q.prompts().length === 1, { timeout: 15_000, interval: 50 });
 				answers.anotherTurn = interrupt(turnId + 1000);
 				await wait(300);
 				answers.endedByAnother = q.ends.length > 0;
@@ -371,7 +386,7 @@ describe("a turn after a stopped one", () => {
 			await started(ids, turnId);
 			if (ids[0] !== A) return;
 			stopped = vi
-				.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 })
+				.waitUntil(() => q.prompts().length === 1, { timeout: 15_000, interval: 50 })
 				.then(() => interrupt(turnId));
 		};
 

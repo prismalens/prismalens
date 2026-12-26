@@ -142,6 +142,7 @@ async function setup(
 		thread?: Record<string, unknown>;
 		wakes?: Record<string, unknown>[];
 		cronJobs?: Record<string, unknown>[];
+		queueItems?: Record<string, unknown>[];
 	} = {},
 ) {
 	const db = fakeDb({
@@ -169,6 +170,7 @@ async function setup(
 		],
 		wakes: opts.wakes,
 		cronJobs: opts.cronJobs,
+		queueItems: opts.queueItems,
 		settings: [],
 	});
 	const credentials = {
@@ -553,14 +555,19 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 				},
 			],
 		},
+		{
+			why: "a message waiting in its line",
+			queueItems: [{ id: "q1", investigationId: RUN, state: "waiting" }],
+		},
 	])(
 		"a confirmed merge of the only open PR leaves the thread unsettled while it has $why",
-		async ({ wakes, cronJobs }) => {
+		async ({ wakes, cronJobs, queueItems }) => {
 			const host = scriptedHost({ pull: pullAt() });
 			const { finish, settledAt } = await setup(host, {
 				openedHere: true,
 				wakes,
 				cronJobs,
+				queueItems,
 			});
 			await expect(finish()).resolves.toEqual({ state: "confirmed" });
 			expect(await settledAt()).toBeNull();

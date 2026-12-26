@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
 	type AttachmentRef,
+	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
 	type MessageHow,
 	type MessageMove,
@@ -20,8 +21,12 @@ import {
 import type { Prisma, QueueItem } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
+
+/** The switch on Settings, Previews that sends new messages through the line. */
+export const QUEUE_PREVIEW = "message-queue";
 
 /** How long a taken-back message can still be put back. */
 export const UNDO_TAKE_BACK_MS = 8_000;
@@ -89,6 +94,21 @@ export const queueOrder = (a: Place, b: Place): number =>
 	rank(a) - rank(b) ||
 	(a.nowOrder ?? 0) - (b.nowOrder ?? 0) ||
 	a.ordinal - b.ordinal;
+
+/** The order the line goes in: an ordinary message goes between two agents' cut-ins, `lastCut` when one went last. */
+export function turnsOf<T extends Place>(line: T[], lastCut: boolean): T[] {
+	const sorted = [...line].sort(queueOrder);
+	const cuts = sorted.filter(cutInByAgent);
+	const persons = sorted.filter((i) => i.nowOrder !== null && !cutInByAgent(i));
+	const ordinary = sorted.filter((i) => i.nowOrder === null);
+	const turns = [...persons];
+	let cutLast = lastCut && !persons.length;
+	while (cuts.length && ordinary.length) {
+		turns.push((cutLast ? ordinary : cuts).shift() as T);
+		cutLast = !cutLast;
+	}
+	return [...turns, ...cuts, ...ordinary];
+}
 
 /** Whether `who` sent this item; a person may act on every one. */
 const mayActOn = (
@@ -258,7 +278,71 @@ export class ThreadQueue {
 		return { item: row, replayed: false };
 	}
 
-	/** What waits on this thread, in the order it goes. */
+	/**
+	 * Whether a message sent to this thread now waits in its line: `on` is the preview's switch. Off, only a
+	 * line that still holds something, or a stopped one, takes more. A hold on an empty line stops everyone
+	 * but the person, whose message ends it.
+	 */
+	async takes(
+		tx: QueueTx,
+		threadId: string,
+		on: boolean,
+		sender: MessageOriginKind,
+	): Promise<boolean> {
+		if (await this.waits(threadId, tx)) return true;
+		const row = await tx.investigation.findUnique({
+			where: { id: threadId },
+			select: { status: true, pausedAt: true },
+		});
+		if (!row) return false;
+		const live = isWorkflowLive(row.status);
+		if (!live && row.pausedAt && sender !== "person") return true;
+		if (!on) return false;
+		if (live) return true;
+		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
+		return !!(await tx.job.count({
+			where: { investigationId: threadId, status: "running" },
+		}));
+	}
+
+	/** Whether anything waits in this thread's line. */
+	async waits(threadId: string, tx: QueueTx = this.prisma): Promise<boolean> {
+		return (
+			(await tx.queueItem.count({
+				where: { investigationId: threadId, state: "waiting" },
+			})) > 0
+		);
+	}
+
+	/** Threads whose line could go on: no run holds them, something waits that no hold stops, and nobody put them away. */
+	async idleWithItems(): Promise<string[]> {
+		const rows = await this.prisma.investigation.findMany({
+			where: {
+				// A pending one may be between two runs; whoever starts it looks at its job.
+				status: { not: "running" },
+				archivedAt: null,
+				deleteAt: null,
+				OR: [
+					{ pausedAt: null, queueItems: { some: { state: "waiting" } } },
+					{ queueItems: { some: { state: "waiting", passesHold: true } } },
+				],
+			},
+			select: { id: true },
+		});
+		return rows.map((r) => r.id);
+	}
+
+	/** What waits on this thread, in the order it goes if nothing in it is passed over. */
+	async inTurn(threadId: string): Promise<QueueItem[]> {
+		const line = await this.waiting(threadId);
+		return turnsOf(
+			line,
+			line.some(cutInByAgent) &&
+				(await this.lastWasCutIn(this.prisma, threadId)),
+		);
+	}
+
+	/** What waits on this thread, by rank and then as stored. */
 	async waiting(
 		threadId: string,
 		tx: QueueTx = this.prisma,
@@ -335,6 +419,29 @@ export class ThreadQueue {
 			select: { item: { select: { nowOrder: true, nowBy: true } } },
 		});
 		return !!last && cutInByAgent(last.item);
+	}
+
+	/** What the person picks for the run a waiting message opens, in place of what it held. */
+	async reopen(id: string, opens: ItemOpening): Promise<void> {
+		await this.prisma.$transaction(async (tx) => {
+			const item = await tx.queueItem.findUnique({ where: { id } });
+			if (item?.state !== "waiting") return;
+			await tx.queueItem.update({
+				where: { id },
+				data: {
+					extras: JSON.stringify({ ...JSON.parse(item.extras ?? "{}"), opens }),
+				},
+			});
+		});
+	}
+
+	/** Whether the turn that runs now was started by an agent's Send now: no other agent's stops it. */
+	async inAgentCutIn(threadId: string, tx: QueueTx): Promise<boolean> {
+		const open = await tx.queueAttempt.findMany({
+			where: { item: { investigationId: threadId }, turnEndedAt: null },
+			select: { item: { select: { nowOrder: true, nowBy: true } } },
+		});
+		return open.some((a) => cutInByAgent(a.item));
 	}
 
 	/** The message a usage limit cut: the limit's resume sends it again, before what waits. */
@@ -598,6 +705,24 @@ export class ThreadQueue {
 		});
 	}
 
+	/** New text for a waiting message PrismaLens wrote itself, which nobody edits. */
+	async rewrite(threadId: string, id: string, text: string): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const where = { id, investigationId: threadId, state: "waiting" };
+			const item = await tx.queueItem.findFirst({ where });
+			if (!item || EDITABLE.includes(item.senderKind as MessageOriginKind))
+				return false;
+			const { parts: _parts, ...extras } = JSON.parse(
+				item.extras ?? "{}",
+			) as ItemExtras;
+			await tx.queueItem.update({
+				where: { id },
+				data: { text, extras: JSON.stringify(extras) },
+			});
+			return true;
+		});
+	}
+
 	/** Runs `change` on a waiting message whose open edit is `held`, or says why not. */
 	private async onEdit(
 		threadId: string,
@@ -624,6 +749,27 @@ export class ThreadQueue {
 		return this.prisma.$transaction((tx) =>
 			this.move(tx, id, "take_back", { threadId }),
 		);
+	}
+
+	/** Takes back what these threads' schedules, wakes and PR watches left waiting, as those end; other senders' messages stay. */
+	async takeBackJobs(tx: QueueTx, threadIds: string[]): Promise<void> {
+		const jobs: MessageOriginKind[] = ["schedule", "wake", "pr"];
+		const rows = await tx.queueItem.findMany({
+			where: {
+				investigationId: { in: threadIds },
+				state: "waiting",
+				senderKind: { in: jobs },
+			},
+			select: { id: true },
+		});
+		for (const { id } of rows) await this.move(tx, id, "take_back");
+	}
+
+	/** How a taken-back message stands: its undo still open, or gone for good; null for any other. */
+	async removal(id: string): Promise<"undoable" | "final" | null> {
+		const row = await this.item(id);
+		if (row?.state !== "taken_back") return null;
+		return row.endedAt && undoable(row.endedAt) ? "undoable" : "final";
 	}
 
 	/** Puts a taken-back message where it was, for a few seconds after. */
@@ -718,6 +864,16 @@ export class ThreadQueue {
 			cause: row.pausedCause === "failed_run" ? "failed_run" : "stop",
 			since: row.pausedAt,
 		};
+	}
+
+	/** A person starts a new turn on a thread whose line is empty: a hold on nothing ends. */
+	async endEmptyHold(tx: QueueTx, threadId: string): Promise<void> {
+		if (!(await this.waits(threadId, tx))) await this.unpause(tx, threadId);
+	}
+
+	/** The failed message runs again: a failure's own hold ends, a Stop's stays. */
+	async endFailedHold(tx: QueueTx, threadId: string): Promise<void> {
+		await this.unpause(tx, threadId, { pausedCause: "failed_run" });
 	}
 
 	private async unpause(

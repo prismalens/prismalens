@@ -17,6 +17,7 @@ import type {
 	LiveTurn,
 	RootCauseCategory,
 	RunChoice,
+	SendInvestigationMessageResult,
 	TurnOutcome,
 	WorkflowStatus,
 } from "@prismalens/contracts";
@@ -27,6 +28,8 @@ import {
 	hasMessage,
 	investigationsContract,
 	placeAttachments,
+	type Quote,
+	type ReferenceRef,
 	RunEndReasonSchema,
 	RunUsageSchema,
 	type RunWorkspace,
@@ -60,6 +63,7 @@ import {
 	type FollowUpSession,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
+import type { ItemWords } from "../../infrastructure/queue/thread-queue.js";
 import type { RootCauseCategory as DtoRootCauseCategory } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
@@ -171,6 +175,93 @@ export class InvestigationsController {
 			});
 		scheduledRunHostOnly(run, request);
 		return run;
+	}
+
+	/** Sends in progress, by message. Static: Nest makes this controller anew for each request. */
+	private static readonly sending = new Map<
+		string,
+		{
+			id: string;
+			mode?: string;
+			answer: Promise<SendInvestigationMessageResult>;
+		}
+	>();
+
+	/** A message sent again with its own id answers what became of the first, and sends nothing. */
+	private oncePerMessage<
+		A extends {
+			input: { id: string; messageId?: string; mode?: string };
+			context: { request?: unknown };
+		},
+	>(
+		send: (
+			a: A & { messageId: string },
+		) => Promise<SendInvestigationMessageResult>,
+	): (a: A) => Promise<SendInvestigationMessageResult> {
+		return async (a) => {
+			const request = a.context.request as Request | undefined;
+			requireOperate(request);
+			const { id, messageId, mode } = a.input;
+			if (!messageId) return send({ ...a, messageId: randomUUID() });
+			await this.queuedOwner(id, request);
+			const { sending } = InvestigationsController;
+			for (
+				let first = sending.get(messageId);
+				first;
+				first = sending.get(messageId)
+			) {
+				if (first.id === id && first.mode === mode) return first.answer;
+				// Send now on a message still being added counts once that is done; another thread's may not take its id.
+				await first.answer.catch(() => null);
+			}
+			const answer = (async () => {
+				const before = await this.dispatchService.sentBefore(id, messageId);
+				if (before === "elsewhere")
+					throw new ORPCError("CONFLICT", {
+						message: "Another thread already has a message with this id.",
+					});
+				if (before === "removed")
+					throw new ORPCError("CONFLICT", {
+						message: "This message was removed before the agent got it.",
+					});
+				if (!before) {
+					const taken = { messageId, ...(await send({ ...a, messageId })) };
+					this.dispatchService.tookMessage(id, messageId);
+					return taken;
+				}
+				if (before === "queued" && mode === "now")
+					await this.dispatchService.sendNow(id, messageId, { kind: "person" });
+				return { state: before, messageId };
+			})().finally(() => sending.delete(messageId));
+			sending.set(messageId, { id, mode, answer });
+			return answer;
+		};
+	}
+
+	/** What an edit holds: its files are the thread's own, each where its chip sat. */
+	private async editedWords(
+		id: string,
+		input: {
+			text: string;
+			attachments?: string[];
+			attachmentsAt?: number[];
+			quotes?: Quote[];
+			references?: ReferenceRef[];
+		},
+	): Promise<ItemWords> {
+		const files = input.attachments?.length
+			? await this.attachments.forRun(id, input.attachments)
+			: [];
+		return {
+			text: input.text,
+			attachments: placeAttachments(
+				files,
+				input.attachments,
+				input.attachmentsAt,
+			).map(({ path: _path, ...file }) => file),
+			quotes: input.quotes ?? [],
+			references: input.references ?? [],
+		};
 	}
 
 	@Implement(investigationsContract)
@@ -432,6 +523,11 @@ export class InvestigationsController {
 					}
 					// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
 					await this.investigationsService.endAgentWakes(input.id);
+					await this.dispatchService.holdLine(
+						input.id,
+						{ kind: "person" },
+						true,
+					);
 					if (investigation.status === "pending") {
 						const cancelledJob = await this.dispatchService.cancelPendingJob(
 							input.id,
@@ -492,10 +588,10 @@ export class InvestigationsController {
 								investigation,
 						);
 					}
-					// The run heard the cancel; return the still-running investigation
-					// unchanged — the terminal "cancelled" state arrives from the run + the
-					// SSE stream's terminal event (the UI refetches on completion).
-					return this.serializeInvestigation(investigation);
+					// The run heard the cancel; the row still runs and now carries the Stop.
+					// "cancelled" arrives from the run and the stream's terminal event.
+					const asked = await this.investigationsService.findById(input.id);
+					return this.serializeInvestigation(asked ?? investigation);
 				},
 			),
 
@@ -735,12 +831,95 @@ export class InvestigationsController {
 						input.id,
 						context?.request as Request | undefined,
 					);
-					const state = this.dispatchService.changeQueued(
+					if (!hasMessage(input))
+						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
+					if (!input.editId && !input.now) {
+						// Without an open edit only the text changes, so files alone are no message.
+						if (!input.text.trim())
+							throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
+						const state = await this.dispatchService.changeQueued(
+							input.id,
+							input.messageId,
+							input.text,
+						);
+						if (!state) throw errors.ALREADY_DELIVERED();
+						if (state === "moved") throw errors.EDIT_MOVED();
+						return { state };
+					}
+					const words = await this.editedWords(input.id, input);
+					const context_ = await this.references.compose(input, {
+						threadId: input.id,
+					});
+					const saved = await this.dispatchService.saveEdit(
 						input.id,
 						input.messageId,
-						input.text,
+						{
+							editId: input.editId ?? null,
+							words: { ...words, addendum: context_?.addendum ?? null },
+							...(input.now ? { now: true } : {}),
+						},
 					);
-					if (!state) throw errors.ALREADY_DELIVERED();
+					if (saved === "gone") throw errors.ALREADY_DELIVERED();
+					if (saved === "moved") throw errors.EDIT_MOVED();
+					await this.references.cite(input.id, input);
+					return { state: "edited" as const };
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/edit - Hold a waiting message to edit it (#1334).
+			openEdit: implement(investigationsContract.openEdit).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const edit = await this.dispatchService.openEdit(
+						input.id,
+						input.messageId,
+						input.replaces,
+					);
+					if (edit === "gone") throw errors.ALREADY_DELIVERED();
+					if (edit === "moved") throw errors.EDIT_MOVED();
+					return edit;
+				},
+			),
+
+			// PUT /threads/:id/messages/:messageId/edit - Keep an edit's unfinished words (#1334).
+			keepEdit: implement(investigationsContract.keepEdit).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const state = await this.dispatchService.keepEdit(
+						input.id,
+						input.messageId,
+						input.editId,
+						await this.editedWords(input.id, input),
+					);
+					if (state === "gone") throw errors.ALREADY_DELIVERED();
+					if (state === "moved") throw errors.EDIT_MOVED();
+					return { state };
+				},
+			),
+
+			// DELETE /threads/:id/messages/:messageId/edit - End an edit without saving (#1334).
+			cancelEdit: implement(investigationsContract.cancelEdit).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const state = await this.dispatchService.cancelEdit(
+						input.id,
+						input.messageId,
+						input.editId,
+					);
+					if (state === "gone") throw errors.ALREADY_DELIVERED();
+					if (state === "moved") throw errors.EDIT_MOVED();
 					return { state };
 				},
 			),
@@ -754,17 +933,65 @@ export class InvestigationsController {
 					input.id,
 					context?.request as Request | undefined,
 				);
-				const state = this.dispatchService.changeQueued(
+				const state = await this.dispatchService.changeQueued(
 					input.id,
 					input.messageId,
 					null,
 				);
-				if (!state) throw errors.ALREADY_DELIVERED();
-				return { state };
+				if (!state || state === "moved") throw errors.ALREADY_DELIVERED();
+				const undoMs = await this.dispatchService.undoTime(input.messageId);
+				return { state, ...(undoMs ? { undoMs } : {}) };
 			}),
 
+			// POST /threads/:id/messages/:messageId/restore - Undo a withdrawal (#1334).
+			restoreMessage: implement(investigationsContract.restoreMessage).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const back = await this.dispatchService.restoreQueued(
+						input.id,
+						input.messageId,
+					);
+					if (!back) throw errors.UNDO_ENDED();
+					return { state: "queued" as const };
+				},
+			),
+
+			// GET /threads/:id/line - What waits for the agent (#1334).
+			line: implement(investigationsContract.line).handler(
+				async ({ input }) => {
+					const thread = await this.investigationsService.findById(input.id);
+					if (!thread)
+						throw new ORPCError("NOT_FOUND", {
+							message: `Thread ${input.id} not found`,
+						});
+					return this.dispatchService.line(thread);
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/now - Send a waiting message next (#1334).
+			sendMessageNow: implement(investigationsContract.sendMessageNow).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const sent = await this.dispatchService.sendNow(
+						input.id,
+						input.messageId,
+						{ kind: "person" },
+					);
+					if (!sent) throw errors.ALREADY_DELIVERED();
+					return { state: "next" as const };
+				},
+			),
+
 			message: implement(investigationsContract.message).handler(
-				async ({ input, context }) => {
+				this.oncePerMessage(async ({ input, context, messageId }) => {
 					requireOperate(context.request);
 					const investigation = await this.investigationsService.findById(
 						input.id,
@@ -819,40 +1046,50 @@ export class InvestigationsController {
 						const chosen = await this.followUpSession(investigation, input);
 						const model = await this.askedModel(investigation, input);
 						const kind = "chat" as const;
-						const resumed = await this.dispatchService
-							.resumeInvestigation(
-								input.id,
-								fromPerson(input.text),
-								input.mode,
-								kind,
-								attachments,
-								{
-									...(input.acceptRating ? { acceptRating: true } : {}),
-									...(input.harness ? { harness: input.harness } : {}),
-									...(input.agentInstance
-										? { agentInstance: input.agentInstance }
-										: {}),
-									...(model !== undefined ? { model } : {}),
-									...(input.effort !== undefined
-										? { effort: input.effort }
-										: {}),
-									...(input.fast !== undefined ? { fast: input.fast } : {}),
-									...(input.accessLevel
-										? { accessLevel: input.accessLevel }
-										: {}),
-								},
-								messageContext ?? undefined,
-								{ ...chosen, pressed: true },
-							)
-							.catch((e: unknown) => {
-								if (e instanceof FollowUpRefused)
-									throw new ORPCError("CONFLICT", { message: e.message });
-								if (e instanceof HarnessSettingsError)
-									throw new ORPCError("PRECONDITION_FAILED", {
-										message: e.message,
-									});
-								throw e;
-							});
+						const to = {
+							...(input.acceptRating ? { acceptRating: true } : {}),
+							...(input.harness ? { harness: input.harness } : {}),
+							...(input.agentInstance
+								? { agentInstance: input.agentInstance }
+								: {}),
+							...(model !== undefined ? { model } : {}),
+							...(input.effort !== undefined ? { effort: input.effort } : {}),
+							...(input.fast !== undefined ? { fast: input.fast } : {}),
+							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
+						};
+						const refused = (e: unknown) => {
+							if (e instanceof FollowUpRefused)
+								throw new ORPCError("CONFLICT", { message: e.message });
+							if (e instanceof HarnessSettingsError)
+								throw new ORPCError("PRECONDITION_FAILED", {
+									message: e.message,
+								});
+							throw e;
+						};
+						const again = input.retry
+							? await this.dispatchService
+									.retryWaiting(input.id, { ...chosen, to })
+									.catch(refused)
+							: null;
+						const resumed =
+							again !== null ||
+							(await this.dispatchService
+								.resumeInvestigation(
+									input.id,
+									fromPerson(input.text),
+									input.mode,
+									kind,
+									attachments,
+									to,
+									messageContext ?? undefined,
+									{
+										...chosen,
+										pressed: true,
+										messageId,
+										...(input.retry ? { retry: true } : {}),
+									},
+								)
+								.catch(refused));
 						if (!resumed)
 							throw new ORPCError("CONFLICT", {
 								message: "A follow-up is already running.",
@@ -864,10 +1101,20 @@ export class InvestigationsController {
 							input.draftRev,
 						);
 						await this.investigationsService.personSpoke(input.id);
-						return { state: "resumed" as const };
+						const goes = again ?? messageId;
+						return (await this.dispatchService.waitsBehind(input.id, goes))
+							? { state: "queued" as const, messageId: goes }
+							: {
+									state: "resumed" as const,
+									...(again ? { messageId: again } : {}),
+								};
 					};
 					if (TERMINAL_STATUSES.has(investigation.status))
 						return followUp(investigation);
+					if (input.retry)
+						throw new ORPCError("CONFLICT", {
+							message: "It is already running again.",
+						});
 					// A message that says what it asks for must match the live turn (#673 w59, OBJ-004).
 					if (input.kind) {
 						const refusal = await this.investigationsService.liveKindRefusal(
@@ -879,27 +1126,26 @@ export class InvestigationsController {
 					// Only a message with quotes or references passes one on.
 					const withContext = messageContext ? [messageContext] : [];
 					// The kind rides with every send, retries included: the turn that receives it checks it.
-					const messageId = randomUUID();
-					let state = this.dispatchService.sendMessage(
-						input.id,
-						fromPerson(input.text),
-						input.mode,
-						attachments,
-						input.kind,
-						messageId,
-						...withContext,
-					);
+					const send = () =>
+						this.dispatchService
+							.sendMessage(
+								input.id,
+								fromPerson(input.text),
+								input.mode,
+								attachments,
+								input.kind,
+								messageId,
+								...withContext,
+							)
+							.catch((e: unknown) => {
+								if (e instanceof FollowUpRefused)
+									throw new ORPCError("CONFLICT", { message: e.message });
+								throw e;
+							});
+					let state = await send();
 					for (let attempt = 0; state === null && attempt < 2; attempt++) {
 						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
-						state = this.dispatchService.sendMessage(
-							input.id,
-							fromPerson(input.text),
-							input.mode,
-							attachments,
-							input.kind,
-							messageId,
-							...withContext,
-						);
+						state = await send();
 					}
 					if (state === "conflict") {
 						const now = await this.investigationsService.findById(input.id);
@@ -931,7 +1177,7 @@ export class InvestigationsController {
 					await consumeAfterSend(this.drafts, input.draftScope, input.draftRev);
 					await this.investigationsService.personSpoke(input.id);
 					return state === "queued" ? { state, messageId } : { state };
-				},
+				}),
 			),
 
 			// PATCH /threads/:id/status - Update status (Worker)

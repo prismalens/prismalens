@@ -50,8 +50,7 @@ export function RowBadges({ t }: { t: Pick<ThreadRow, "pr" | "harness"> }) {
 					data-testid="row-badge-agent"
 					{...fact("agent")}
 				>
-					{/* Never clipped: a brand's own minimum size (OpenCode's 16 by 20) may pass the slot. */}
-					<AgentMark id={t.harness} className="size-3.5" />
+					<AgentMark id={t.harness} size="row" />
 				</span>
 			)}
 		</>

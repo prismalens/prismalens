@@ -238,6 +238,12 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		sendMessage: vi.fn((_threadId: string, _said: OutgoingMessage, _mode: string, _files: unknown, _u: unknown, _wakeId: string) => "queued"),
 		cutByLimit: vi.fn(async () => null),
 		cameFromQueue: vi.fn(async () => false),
+		wakeLine: vi.fn(async () => false),
+		wakeLines: vi.fn(async () => {}),
+		inLine: vi.fn(async () => false),
+		removedFromLine: vi.fn(async () => false),
+		waitInLine: vi.fn(async () => false),
+		providerStopped: async () => false,
 		resumeInvestigation: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _kind: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
 			if (session?.wakeId) {
 				await wakesSvc.finish(session.wakeId, "done", undefined, session.wakeDoneAt ?? now);
@@ -648,6 +654,23 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(scheduled).toHaveLength(1);
 		expect(scheduled[0].body.at).toBeNull();
 		expect(scheduled[0].body.gaveUp).toBe(true);
+	});
+
+	it.each(["agent", "cron"] as const)("a due %s wake on an idle thread whose agent is off ends skipped and never joins its line", async (kind) => {
+		const h = harness();
+		h.harnessSettings.off = ["claude-code"];
+		h.dispatch.waitInLine.mockResolvedValue(true);
+		h.seedThread("thread-off-line", { status: "completed", harness: "claude-code" });
+		const wake = await h.seedWake("thread-off-line", kind, { state: "pending", at: h.now, payload: {} });
+
+		await h.svc.process(h.now);
+
+		const row = h.wakes.get(wake.id);
+		expect([row?.state, (JSON.parse(row?.payload ?? "{}") as { skipped?: string }).skipped]).toEqual([
+			"skipped",
+			"Claude Code is off. Turn it on in Settings → Agents.",
+		]);
+		expect(h.dispatch.waitInLine).not.toHaveBeenCalled();
 	});
 
 	it("a due pending limit wake on an off agent's thread with auto-resume off ends skipped too, so turning the agent on later does not send it", async () => {
