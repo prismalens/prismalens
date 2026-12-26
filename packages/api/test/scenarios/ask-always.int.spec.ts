@@ -94,6 +94,7 @@ describe("Walk: a person always allows a command of an agent that offers no stan
 		});
 		await answer(id, first.askId, { decision: "approve", scope: "always" });
 		expect(saidIn(await finished(id, "The cart tests ran."))).toContain("Permission reply: once.");
+		expect((await list()).map((a) => a.askId)).toEqual([first.askId]);
 
 		const listed = await pl.api<Allowance[]>("/allowances");
 		expect(listed.map(({ kind, rule, place, everywhere }) => ({ kind, rule, place, everywhere }))).toEqual([
@@ -236,37 +237,6 @@ describe("Walk: a person lets an Always allow hold in every project", () => {
 		const reply = await answer(waiting.id, ask.askId, { decision: "approve", scope: "always" });
 		expect(reply).toStrictEqual({ outcome: "approved" });
 		expect(await list()).toEqual(widened);
-	});
-
-	it("Given an ask in a project, When the person always allows it in every project, Then the list names that ask, the agent hears one yes, And another project runs it unasked", async () => {
-		const home = await pl.projectWithRepo("straight-home");
-		const away = await pl.projectWithRepo("straight-away");
-		const first = await held("straight-first", home.id);
-		first.go();
-		const ask = await askNumber(first.id, 1);
-		await answer(first.id, ask.askId, { decision: "approve", scope: "always", everywhere: true });
-		expect(saidIn(await finished(first.id, "The cart tests ran."))).toContain("Permission reply: once.");
-		expect((await list()).map((a) => [a.place.id, a.everywhere, a.askId])).toEqual([
-			[home.id, true, ask.askId],
-		]);
-
-		const other = await held("straight-other", away.id);
-		other.go();
-		await ranUnasked(other.id);
-	});
-
-	it("Given a command held for one project, When another project's waiting ask allows it everywhere, Then each keeps a row of its own", async () => {
-		const home = await pl.projectWithRepo("two-home");
-		const away = await pl.projectWithRepo("two-away");
-		const waiting = await held("two-waiting", away.id);
-		waiting.go();
-		const ask = await askNumber(waiting.id, 1);
-		await allowedIn(home.id);
-		await answer(waiting.id, ask.askId, { decision: "approve", scope: "always", everywhere: true });
-		expect((await list()).map((a) => [a.place.id, a.everywhere])).toEqual([
-			[away.id, true],
-			[home.id, false],
-		]);
 	});
 
 	it("Given two things allowed, When one is widened, Then the list stays newest first, And an id that is not held is not found", async () => {

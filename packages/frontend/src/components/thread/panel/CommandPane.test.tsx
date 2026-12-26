@@ -199,12 +199,15 @@ it.each([
 		await draw([held], [], inProject);
 		expect(
 			[...host.querySelectorAll("[data-ask-answers] button")].map(
-				(b) => b.getAttribute("aria-label") ?? b.textContent,
+				(b) => b.textContent,
 			),
-		).toEqual(["Decline", "Always allow", "Where to always allow", "Approve"]);
+		).toEqual(["Decline", "Always allow", "Approve"]);
 		expect(q("command-always")?.getAttribute("aria-description")).toBe(covers);
+		expect(
+			host.querySelector('[aria-label="Where to always allow"]'),
+		).toBeNull();
 		await act(async () => q("command-always")?.click());
-		expect(mockAnswer.mock.calls).toEqual([
+		expect(mockAnswer.mock.calls).toStrictEqual([
 			[
 				{
 					id: "t1",
@@ -229,26 +232,4 @@ it("names a sub-agent that asks, linking to it, and nothing for the thread's own
 	expect(q("ask-who")?.getAttribute("href")).toBe(
 		"/threads/t1?panel=thread&section=sub-agent%3Asub-7",
 	);
-});
-
-it("Every project from the full view's menu answers with everywhere", async () => {
-	await draw([held], [], true);
-	await act(async () => {
-		q("command-always-where")?.dispatchEvent(
-			new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
-		);
-	});
-	await act(async () =>
-		document
-			.querySelector<HTMLElement>('[data-testid="command-always-where-every"]')
-			?.click(),
-	);
-	expect(mockAnswer.mock.calls.map(([sent]) => sent.answer)).toEqual([
-		{
-			kind: "permission",
-			decision: "approve",
-			scope: "always",
-			everywhere: true,
-		},
-	]);
 });

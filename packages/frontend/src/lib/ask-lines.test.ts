@@ -4,8 +4,7 @@
 import type { PendingAsk } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import {
-	alwaysAnswer,
-	alwaysOffer,
+	alwaysCovers,
 	askHeading,
 	askLang,
 	askLine,
@@ -105,77 +104,45 @@ describe("ask-lines (#1101 category 8)", () => {
 		).toBe(lang);
 	});
 
-	const once = { optionId: "a", name: "Allow", kind: "allow_once" as const };
-	const agentAsk = (permission: object) =>
-		makeAsk({ permission: { options: [once], toolKind: null, ...permission } });
-
-	it.each([
-		["a project", true, "project"],
-		["no project", false, "thread"],
-	] as const)(
-		"alwaysOffer in %s names what PrismaLens would hold, and its own place",
-		(_case, inProject, place) => {
-			const covers = (kind: string, label: string) =>
-				alwaysOffer(agentAsk({ allow: { kind, rule: "r", label } }), inProject);
-			const where = `in this ${place}`;
-			expect(covers("command", "pnpm test")).toEqual({
-				covers: `Every pnpm test command ${where}`,
-				place,
-			});
-			expect(covers("exact", "git push")).toEqual({
-				covers: `This exact command ${where}`,
-				place,
-			});
-			expect(covers("file", "cart.ts")).toEqual({
-				covers: `Edits to cart.ts ${where}`,
-				place,
-			});
-			expect(covers("tool", "search_pages")).toEqual({
-				covers: `Every search_pages call ${where}`,
-				place,
-			});
-			expect(covers("site", "docs.example.com")).toEqual({
-				covers: `Every read from docs.example.com ${where}`,
-				place,
-			});
-		},
-	);
-
-	it("alwaysOffer offers nothing for a plan, or a yes nobody can hold", () => {
-		const allow = { kind: "exact" as const, rule: "h", label: "git commit" };
-		expect(alwaysOffer(makeAsk(), true)).toBeNull();
-		expect(alwaysOffer(agentAsk({ variant: "plan", allow }), true)).toBeNull();
-		expect(alwaysOffer(agentAsk({}), true)).toBeNull();
+	it("alwaysCovers names what a standing yes to an agent's ask covers, and where", () => {
+		const once = { optionId: "a", name: "Allow", kind: "allow_once" as const };
+		const agentAsk = (permission: object) =>
+			makeAsk({ permission: { options: [once], toolKind: null, ...permission } });
+		const command = agentAsk({ allow: { kind: "command", rule: "pnpm test", label: "pnpm test" } });
+		expect(alwaysCovers(command, true)).toBe("Every pnpm test command in this project");
+		expect(alwaysCovers(command, false)).toBe("Every pnpm test command in this thread");
+		const covers = (kind: string, label: string) =>
+			alwaysCovers(agentAsk({ allow: { kind, rule: "r", label } }), true);
+		expect(covers("exact", "git push")).toBe("This exact command in this project");
+		expect(covers("file", "cart.ts")).toBe("Edits to cart.ts in this project");
+		expect(covers("tool", "search_pages")).toBe("Every search_pages call in this project");
+		expect(covers("site", "docs.example.com")).toBe("Every read from docs.example.com in this project");
 	});
 
-	it("alwaysOffer leaves a yes PrismaLens cannot hold to the agent, with no place to choose", () => {
+	it("alwaysCovers offers nothing for a plan, or a yes nobody can hold", () => {
+		const once = { optionId: "a", name: "Allow", kind: "allow_once" as const };
+		const allow = { kind: "exact" as const, rule: "h", label: "git commit" };
+		expect(alwaysCovers(makeAsk(), true)).toBeNull();
+		expect(
+			alwaysCovers(makeAsk({ permission: { options: [once], toolKind: null, variant: "plan", allow } }), true),
+		).toBeNull();
+		expect(alwaysCovers(makeAsk({ permission: { options: [once], toolKind: null } }), true)).toBeNull();
+	});
+
+	it("alwaysCovers leaves an unnamed one to the agent that offers to hold it", () => {
 		const always = { optionId: "b", name: "Always", kind: "allow_always" as const };
-		const allow = { kind: "exact" as const, rule: "h", label: "git commit" };
-		for (const permission of [{}, { allow }])
-			expect(
-				alwaysOffer(
-					makeAsk({ permission: { options: [always], toolKind: null, ...permission } }),
-					true,
-				),
-			).toEqual({ covers: "What the agent finds alike" });
+		expect(alwaysCovers(makeAsk({ permission: { options: [always], toolKind: null } }), true)).toBe(
+			"What the agent finds alike",
+		);
 	});
 
-	it("alwaysOffer names a PrismaLens tool's own rule, with no place to choose", () => {
+	it("alwaysCovers names a PrismaLens tool's own rule", () => {
 		const source = { kind: "tool" as const, tool: "pl_cron_create", requestId: "r1" };
 		const permission = { identity: "id-123", options: [], toolKind: null };
-		expect(alwaysOffer(makeAsk({ source, permission: { ...permission, pattern: "git *" } }), true)).toEqual({
-			covers: "git * in this thread",
-		});
-		expect(alwaysOffer(makeAsk({ source, permission }), true)).toEqual({
-			covers: "This exact action in this thread",
-		});
-	});
-
-	it.each([
-		[false, { kind: "permission", decision: "approve", scope: "always" }],
-		[true, { kind: "permission", decision: "approve", scope: "always", everywhere: true }],
-	])("alwaysAnswer(%s) carries everywhere only when true", (everywhere, answer) => {
-		expect(alwaysAnswer(everywhere)).toStrictEqual(answer);
+		expect(alwaysCovers(makeAsk({ source, permission: { ...permission, pattern: "git *" } }), true)).toBe(
+			"git * in this thread",
+		);
+		expect(alwaysCovers(makeAsk({ source, permission }), true)).toBe("This exact action in this thread");
 	});
 
 	// b03f1e07d: an ask's wait reads in the kit's one relative format.

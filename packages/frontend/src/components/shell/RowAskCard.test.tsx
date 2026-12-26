@@ -6,7 +6,8 @@ import type { PendingAsk } from "@prismalens/contracts";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RowAskState } from "./RowAsk";
+import { renderWithApp } from "@/test/render";
+import { type RowAskState, useRowAsk } from "./RowAsk";
 import { RowAsk } from "./RowAskCard";
 
 (
@@ -261,11 +262,7 @@ describe("Always allow in the sidebar card", () => {
 });
 
 describe("who asks and the answer keys in the sidebar card", () => {
-	const draw = (
-		source: PendingAsk["source"],
-		project: string | null = null,
-		always?: (everywhere: boolean) => void,
-	) =>
+	const draw = (source: PendingAsk["source"], project: string | null = null) =>
 		act(async () =>
 			root.render(
 				createElement(RowAsk, {
@@ -282,7 +279,6 @@ describe("who asks and the answer keys in the sidebar card", () => {
 						},
 						busy: false,
 						onHost: true,
-						always,
 					} as unknown as RowAskState,
 					ended: false,
 					now: Date.parse("2026-11-12T12:00:00.000Z"),
@@ -296,32 +292,6 @@ describe("who asks and the answer keys in the sidebar card", () => {
 		...host.querySelectorAll<HTMLElement>("[data-ask-answers] button"),
 	];
 
-	it.each([
-		["own", false],
-		["every", true],
-	])(
-		"the menu's %s pick answers always with everywhere %s",
-		async (pick, everywhere) => {
-			const always = vi.fn();
-			await draw({ kind: "agent" }, "shop", always);
-			await act(async () => {
-				host
-					.querySelector('[data-testid="row-ask-always-where"]')
-					?.dispatchEvent(
-						new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
-					);
-			});
-			await act(async () =>
-				document
-					.querySelector<HTMLElement>(
-						`[data-testid="row-ask-always-where-${pick}"]`,
-					)
-					?.click(),
-			);
-			expect(always.mock.calls).toEqual([[everywhere]]);
-		},
-	);
-
 	it("orders Decline, Always allow, Approve, and shows no key cap even with Alt held", async () => {
 		await draw({ kind: "agent" });
 		await act(async () => {
@@ -329,12 +299,13 @@ describe("who asks and the answer keys in the sidebar card", () => {
 				new KeyboardEvent("keydown", { key: "Alt", bubbles: true }),
 			);
 		});
-		expect(
-			answers().map((b) => b.getAttribute("aria-label") ?? b.textContent),
-		).toEqual(["Decline", "Always allow", "Where to always allow", "Approve"]);
+		expect(answers().map((b) => b.textContent)).toEqual([
+			"Decline",
+			"Always allow",
+			"Approve",
+		]);
 		expect(answers().map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([
 			"N",
-			null,
 			null,
 			"Y",
 		]);
@@ -366,4 +337,54 @@ describe("who asks and the answer keys in the sidebar card", () => {
 			`/threads/${ask.threadId}?panel=thread&section=sub-agent%3Asub-7`,
 		);
 	});
+});
+
+it("answers a standing yes in one press of Always allow, with no choice of where beside it", async () => {
+	const sent: unknown[] = [];
+	const held = {
+		...ask,
+		permission: {
+			toolKind: "execute",
+			command: "npm test",
+			options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
+			allow: { kind: "exact", rule: "npm test", label: "npm test" },
+		},
+	} as PendingAsk;
+	function Card() {
+		return createElement(RowAsk, {
+			state: useRowAsk({ ask: held, ended: false }),
+			ended: false,
+			now: Date.parse("2026-11-12T12:00:00.000Z"),
+			count: 1,
+			openHref: () => {},
+			project: "shop",
+		});
+	}
+	const app = await renderWithApp(createElement(Card), {
+		api: {
+			"operator.whoami": () => ({
+				via: "local",
+				scopes: ["admin:access"],
+				reason: null,
+			}),
+			"investigations.answerAsk": (req) => {
+				sent.push(req.body);
+				return { outcome: "approved" };
+			},
+		},
+	});
+	const always = () =>
+		app.container.querySelector<HTMLButtonElement>(
+			'[data-testid="row-ask-always"]',
+		);
+	await vi.waitFor(() => expect(always()?.disabled).toBe(false));
+	expect(
+		app.container.querySelector('[aria-label="Where to always allow"]'),
+	).toBeNull();
+	await act(async () => always()?.click());
+	await vi.waitFor(() =>
+		expect(sent).toStrictEqual([
+			{ answer: { kind: "permission", decision: "approve", scope: "always" } },
+		]),
+	);
 });

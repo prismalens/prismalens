@@ -1264,12 +1264,13 @@ describe("the answer buttons at the box", () => {
 
 	it("stand in the order Decline, Always allow, Approve, and only Decline and Approve have a key", async () => {
 		await dock(held());
-		expect(
-			answers().map((b) => b.getAttribute("aria-label") ?? b.textContent),
-		).toEqual(["Decline", "Always allow", "Where to always allow", "Approve"]);
+		expect(answers().map((b) => b.textContent)).toEqual([
+			"Decline",
+			"Always allow",
+			"Approve",
+		]);
 		expect(answers().map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([
 			"Alt+N",
-			null,
 			null,
 			"Alt+Y",
 		]);
@@ -1277,17 +1278,17 @@ describe("the answer buttons at the box", () => {
 
 	it("show the N and Y caps only while Alt is held, and let go on keyup or a window blur", async () => {
 		await dock(held());
-		expect(caps()).toEqual([null, null, null, null]);
+		expect(caps()).toEqual([null, null, null]);
 		await alt("keydown");
-		expect(caps()).toEqual(["N", null, null, "Y"]);
+		expect(caps()).toEqual(["N", null, "Y"]);
 		await alt("keyup");
-		expect(caps()).toEqual([null, null, null, null]);
+		expect(caps()).toEqual([null, null, null]);
 		await alt("keydown");
-		expect(caps()).toEqual(["N", null, null, "Y"]);
+		expect(caps()).toEqual(["N", null, "Y"]);
 		await act(async () => {
 			window.dispatchEvent(new Event("blur"));
 		});
-		expect(caps()).toEqual([null, null, null, null]);
+		expect(caps()).toEqual([null, null, null]);
 	});
 
 	it.each([
@@ -1303,8 +1304,11 @@ describe("the answer buttons at the box", () => {
 			expect(q("ask-dock").textContent).toBe(
 				"npm testDeclineAlways allowApprove",
 			);
+			expect(
+				container.querySelector('[aria-label="Where to always allow"]'),
+			).toBeNull();
 			await act(async () => q("ask-dock-always").click());
-			expect(mockAnswerMutate.mock.calls).toEqual([
+			expect(mockAnswerMutate.mock.calls).toStrictEqual([
 				[
 					{
 						id: THREAD,
@@ -1319,55 +1323,6 @@ describe("the answer buttons at the box", () => {
 			]);
 		},
 	);
-
-	const where = async () => {
-		await act(async () => {
-			q("ask-dock-always-where").dispatchEvent(
-				new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
-			);
-		});
-	};
-	const item = (id: string) =>
-		document.querySelector<HTMLElement>(
-			`[data-testid="ask-dock-always-where-${id}"]`,
-		);
-
-	it.each([
-		["a project", "This project", "own", "shop", {}],
-		["no project", "This thread", "own", null, {}],
-		["a project", "This project", "every", "shop", { everywhere: true }],
-		["no project", "This thread", "every", null, { everywhere: true }],
-	])(
-		"in %s the menu offers %s and Every project, and picking %s answers at once",
-		async (_case, own, pick, project, more) => {
-			await dock(held(), project);
-			await where();
-			expect([item("own")?.textContent, item("every")?.textContent]).toEqual([
-				own,
-				"Every project",
-			]);
-			await act(async () => item(pick)?.click());
-			expect(
-				mockAnswerMutate.mock.calls.map(([sent]) => sent.answer),
-			).toStrictEqual([
-				{ kind: "permission", decision: "approve", scope: "always", ...more },
-			]);
-		},
-	);
-
-	it("has no menu where the agent alone holds the yes", async () => {
-		const ask = held();
-		await dock({
-			...ask,
-			permission: {
-				toolKind: "execute",
-				command: "npm test",
-				options: [{ optionId: "s", name: "Always", kind: "allow_always" }],
-			},
-		});
-		expect(q("ask-dock-always")).not.toBeNull();
-		expect(q("ask-dock-always-where")).toBeNull();
-	});
 
 	it("names a sub-agent that asks, linking to it in the thread's panel", async () => {
 		await dock(
