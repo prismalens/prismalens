@@ -85,8 +85,7 @@ export function permissionLine(
 	if (facts?.modeMechanism === "none")
 		return `${fallback} ${h.label} has no modes.`;
 	const local = h.localDefault?.permission;
-	if (!local)
-		return `${fallback} No level set in ${facts?.settingsFile ?? "its settings"}.`;
+	if (!local) return fallback;
 	if (local.level)
 		return `${ACCESS_LEVEL_LABEL[local.level]}, from ${local.file} ("${local.value}").`;
 	if (local.reason)

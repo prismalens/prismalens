@@ -114,14 +114,13 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		]);
 	});
 
-	it("key absent: '<default label>, PrismaLens's pick. No level set in <file>.'", () => {
+	it("no level picked here or in the agent's file: the level used and whose pick it is", () => {
 		expect(permissionLine(mockHarness("claude-code"), undefined)).toBe(
-			"Ask always, PrismaLens's pick. No level set in ~/.claude/settings.json.",
+			"Ask always, PrismaLens's pick.",
 		);
 		expect(permissionLine(mockHarness("codex"), undefined)).toBe(
-			"Ask always, PrismaLens's pick. No level set in ~/.codex/config.toml.",
+			"Ask always, PrismaLens's pick.",
 		);
-
 	});
 
 	it("mapped: '<label>, from <file> (\"<value>\").'", () => {
