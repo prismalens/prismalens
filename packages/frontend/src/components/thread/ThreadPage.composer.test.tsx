@@ -150,7 +150,7 @@ vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
 			return h.realTranscript ? (
 				<actual.Transcript {...props} />
 			) : (
-				<div data-testid="transcript" />
+				<div data-testid="transcript">{props.tail}</div>
 			);
 		},
 	};
@@ -215,6 +215,7 @@ const invState = vi.hoisted(() => ({
 	events: [] as CanonicalEvent[],
 	pending: [],
 	queued: [],
+	lineAt: 0,
 	unsure: [],
 	handed: [],
 	takesNow: false,
@@ -491,17 +492,40 @@ vi.mock("@/components/investigation/transcript/ChildCards", () => ({
 }));
 
 vi.mock("@/components/investigation/RunDock", () => ({
-	RunDock: (props: {
-		editing?: MessageEditing;
-		asks: unknown[];
-		queued: unknown[];
-	}) => {
-		h.editing = props.editing ?? null;
-		return props.asks.length || props.queued.length ? (
-			<div data-testid="run-dock" />
-		) : null;
-	},
+	RunDock: (props: { asks: unknown[] }) =>
+		props.asks.length ? <div data-testid="run-dock" /> : null,
 }));
+
+// The real list, with its edit handle kept for the cases that open an edit.
+vi.mock("@/components/investigation/WaitingList", async (original) => {
+	const actual =
+		await original<typeof import("@/components/investigation/WaitingList")>();
+	return {
+		...actual,
+		WaitingList: (props: Parameters<typeof actual.WaitingList>[0]) => {
+			h.editing = props.editing ?? null;
+			return <actual.WaitingList {...props} />;
+		},
+	};
+});
+
+// The real hint; what Send says about Enter is also kept where a case can read it.
+vi.mock("@/components/shared/Hint", async (original) => {
+	const actual = await original<typeof import("@/components/shared/Hint")>();
+	return {
+		...actual,
+		Hint: (props: Parameters<typeof actual.Hint>[0]) => (
+			<>
+				<actual.Hint {...props} />
+				{props.meta?.startsWith("Enter") && (
+					<i hidden data-testid="send-hint">
+						{props.meta}
+					</i>
+				)}
+			</>
+		),
+	};
+});
 
 vi.mock("@/components/shell/PanelShell", () => ({
 	RightPanel: ({ children, open }: { children: ReactNode; open: boolean }) => (
@@ -749,42 +773,49 @@ describe("typing while an ask is on the page", () => {
 	};
 	const box = () => q("composer-input")?.textContent;
 
-	it("gives the thread's own draft back after an edit is cancelled", async () => {
+	const waiting = {
+		key: "m1",
+		messageId: "m1",
+		text: "the waiting words",
+		attachments: [],
+	};
+	const field = () => q("edit-input")?.textContent ?? null;
+	/** A draft in the box, and the edit of a waiting message opened beside it. */
+	const editBesideADraft = async () => {
+		invState.queued = [waiting] as never;
 		await render();
-		const field = q("composer-input");
-		if (!field) throw new Error("no composer input");
-		await typeIn(field, "half a thought");
+		const draft = q("composer-input");
+		if (!draft) throw new Error("no composer input");
+		await typeIn(draft, "half a thought");
+		await act(async () => {
+			h.editing?.start(waiting as Parameters<MessageEditing["start"]>[0]);
+			await vi.dynamicImportSettled();
+		});
+		await settleEditor();
+	};
 
-		await act(async () =>
-			h.editing?.start({
-				messageId: "m1",
-				text: "the waiting words",
-				attachments: [],
-			} as unknown as Parameters<MessageEditing["start"]>[0]),
-		);
-		expect(box()).toBe("the waiting words");
+	it("opens an edit in the message's own place and leaves the draft, also after Cancel", async () => {
+		try {
+			await editBesideADraft();
+			expect([field(), box()]).toEqual(["the waiting words", "half a thought"]);
 
-		await act(async () => q("composer-edit-cancel")?.click());
-		expect(box()).toBe("half a thought");
+			await act(async () => q("edit-cancel")?.click());
+			expect([field(), box()]).toEqual([null, "half a thought"]);
+		} finally {
+			invState.queued = [];
+		}
 	});
 
-	it("gives the thread's own draft back after an edit is saved", async () => {
-		await render();
-		const field = q("composer-input");
-		if (!field) throw new Error("no composer input");
-		await typeIn(field, "half a thought");
+	it("saves an edit without sending a message or touching the draft", async () => {
+		try {
+			await editBesideADraft();
+			await act(async () => q("edit-save")?.click());
 
-		await act(async () =>
-			h.editing?.start({
-				messageId: "m1",
-				text: "the waiting words",
-				attachments: [],
-			} as unknown as Parameters<MessageEditing["start"]>[0]),
-		);
-		await type("the better words");
-
-		expect(sendMessage).not.toHaveBeenCalled();
-		expect(box()).toBe("half a thought");
+			expect(sendMessage).not.toHaveBeenCalled();
+			expect(box()).toBe("half a thought");
+		} finally {
+			invState.queued = [];
+		}
 	});
 
 	it("declines a waiting ask with the words, and sends no message", async () => {
@@ -2243,10 +2274,12 @@ describe("the box on a turn that takes messages while it works", () => {
 		if (!field) throw new Error("no composer input");
 		await typeIn(field, text);
 	};
-	const attach = async () => {
+	const attach = async (
+		file = new File(["p99"], "latency.txt", { type: "text/plain" }),
+	) => {
 		const input = q("composer-file-input") as HTMLInputElement;
 		Object.defineProperty(input, "files", {
-			value: [new File(["p99"], "latency.txt", { type: "text/plain" })],
+			value: [file],
 			configurable: true,
 		});
 		await act(async () => {
@@ -2308,11 +2341,11 @@ describe("the box on a turn that takes messages while it works", () => {
 			"Send first, after this turn",
 		],
 		[
-			"a message with a file",
+			"a message with a text file",
 			"read this",
 			true,
-			/Enter sends now and stops Agent's work$/,
-			"Send now, stops Agent's work",
+			/Enter sends now and Agent goes on working$/,
+			"Send now, Agent goes on working",
 		],
 	])(
 		"says what Send now does with %s",
@@ -2321,16 +2354,43 @@ describe("the box on a turn that takes messages while it works", () => {
 			await type(text);
 			if (file) await attach();
 
-			expect(words("composer-note")).toMatch(note);
+			expect(q("send-hint")?.textContent).toMatch(note);
 			expect(await menu()).toContainEqual(expect.stringContaining(name));
 		},
 	);
+
+	it.each([
+		[
+			"stops the work where the line takes no pictures",
+			false,
+			/Enter sends now and stops Agent's work$/,
+			"Send now, stops Agent's work",
+		],
+		[
+			"leaves the work where the line takes pictures",
+			true,
+			/Enter sends now and Agent goes on working$/,
+			"Send now, Agent goes on working",
+		],
+	])("says Send now with a picture %s", async (_what, takes, note, name) => {
+		Object.assign(invState, { takesPictures: takes });
+		try {
+			await open(true);
+			await type("look at this");
+			await attach(new File(["png"], "chart.png", { type: "image/png" }));
+
+			expect(q("send-hint")?.textContent).toMatch(note);
+			expect(await menu()).toContainEqual(expect.stringContaining(name));
+		} finally {
+			delete (invState as Record<string, unknown>).takesPictures;
+		}
+	});
 
 	it("says Send now stops the work where the turn takes no message", async () => {
 		await open(false);
 		await type("check the pool");
 
-		expect(words("composer-note")).toMatch(
+		expect(q("send-hint")?.textContent).toMatch(
 			/Enter sends now and stops Agent's work$/,
 		);
 	});
@@ -2460,7 +2520,7 @@ describe("a message the agent went on after", () => {
 		expect(await menu(row)).toBeNull();
 	});
 
-	// It draws as a "From Helper" node, not as one of the person's rows.
+	// It draws under its sender's name, not as one of the person's rows.
 	it("offers no Send again on another thread's message", async () => {
 		h.realTranscript = true;
 		invState.isActive = false;
@@ -2477,11 +2537,10 @@ describe("a message the agent went on after", () => {
 			}),
 		];
 		await render();
-		const row = [
-			...document.body.querySelectorAll<HTMLElement>(
-				'[data-testid="transcript-node"]',
-			),
-		].find((r) => r.textContent?.includes("From Helper"));
+		const row = document.body.querySelector<HTMLElement>(
+			'[data-testid="tree-message"][data-direction="received"]',
+		);
+		expect(row?.textContent).toContain("Helper");
 		expect(row?.textContent).toContain("alpha");
 
 		await act(async () => {

@@ -178,6 +178,9 @@ const invState = vi.hoisted(() => ({
 	events: [] as CanonicalEvent[],
 	pending: [],
 	queued: [],
+	handed: [],
+	unsure: [],
+	lineAt: 0,
 	steps: [],
 	asks: [],
 	ended: false,
@@ -382,11 +385,13 @@ vi.mock("@/components/shared/Hint", () => ({
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
+		tail?: ReactNode;
 	}) => {
 		rewindState.edit = props.edit ?? null;
 		return (
 			<div data-testid="transcript">
 				<SendTurnProbe />
+				{props.tail}
 			</div>
 		);
 	},
