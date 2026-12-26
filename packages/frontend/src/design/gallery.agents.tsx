@@ -6,13 +6,25 @@ import type {
 	AgentLoadout,
 	SharedServerPreview,
 	SharedSet,
+	ToolServerCan,
+	ToolServerExtras,
 } from "@prismalens/contracts";
 import { AgentLoadoutView } from "@/components/settings/AgentLoadout";
-import { SharedSetOfferView } from "@/components/settings/SharedSetOffer";
+import { SharedInstructionsView } from "@/components/settings/SharedInstructions";
+import { ShareServerForm } from "@/components/settings/ShareServerDialog";
 import {
-	SharedSetView,
-	ShareServerForm,
-} from "@/components/settings/SharedSetSettings";
+	ClientForm,
+	KeyForm,
+	ToolAccess,
+} from "@/components/settings/ToolAccess";
+import {
+	ToolDefinition,
+	ToolDetailView,
+} from "@/components/settings/ToolDetail";
+import {
+	type ToolSource,
+	ToolsView,
+} from "@/components/settings/ToolsSettings";
 import type { GallerySection } from "./gallery";
 
 const noop = () => {};
@@ -91,6 +103,7 @@ const set: SharedSet = {
 	instructions:
 		"Prefer read-only commands. Name the file and line for every claim.",
 	instructionsFor: [A, B],
+	signIn: false,
 	revision: "r1",
 	servers: [
 		{
@@ -130,6 +143,112 @@ const set: SharedSet = {
 	],
 };
 
+const MANY: SharedSet["servers"] = Array.from({ length: 32 }, (_, i) => ({
+	name: i ? `server-${i + 1}` : "internal-knowledge-base-search-staging-2",
+	transport: "http",
+	command: null,
+	argCount: 0,
+	host: i
+		? "mcp.example.com"
+		: "knowledge-base-search.staging.internal.eu-central-1.example-corporation.com",
+	valueNames: [],
+	missingValues: i ? [] : ["AUTHORIZATION"],
+	recipients: [A, B, C],
+	changedInSource: false,
+	fromAgent: null,
+	fromSource: null,
+}));
+
+const live = (over: Partial<ToolServerExtras>): ToolServerExtras => ({
+	revision: "r1",
+	state: "ready",
+	since: null,
+	problem: null,
+	ways: ["sign-in", "client-id", "key"],
+	client: null,
+	returnAddress: "http://localhost:3001/api/mcp/sign-in/tickets/return",
+	signsInAt: null,
+	moreAccess: null,
+	network: [],
+	unattended: null,
+	tools: null,
+	...over,
+});
+const can: ToolServerCan = {
+	addAddress: true,
+	addCommand: true,
+	enterKey: true,
+	signIn: true,
+	because: null,
+	computer: "studio-pc",
+};
+const ASKS: ToolServerExtras["network"] = [
+	{
+		id: "q1",
+		host: "auth.example.com",
+		port: 443,
+		address: "192.168.1.20",
+		what: "sign-in",
+	},
+];
+const STATES: [string, Partial<ToolServerExtras>][] = [
+	["tickets", { state: "signed-in" }],
+	[
+		"issues",
+		{
+			state: "signed-in",
+			moreAccess: { tools: ["create_issue"], access: ["write"] },
+		},
+	],
+	["metrics", { state: "key-saved" }],
+	["wiki", { state: "needs-sign-in", signsInAt: "auth.example.com" }],
+	["chat", { state: "signing-in" }],
+	["errors", { state: "sign-in-ended" }],
+	["code", { state: "needs-key", problem: "no-self-registration" }],
+	["pages", { state: "key-refused" }],
+	["docs", { state: "unreachable", problem: "certificate" }],
+	["old", { state: "unusable", problem: "old-transport", ways: [] }],
+	["intranet", { state: "needs-sign-in", network: ASKS }],
+	["new", { state: "not-checked" }],
+];
+const LIVE: SharedSet = {
+	...set,
+	signIn: true,
+	can,
+	servers: STATES.map(([name, over]) => ({
+		name,
+		transport: "http",
+		command: null,
+		argCount: 0,
+		host: `${name}.example.com`,
+		valueNames: [],
+		missingValues: [],
+		recipients: [A, B, C],
+		changedInSource: false,
+		fromAgent: null,
+		fromSource: null,
+		live: live(over),
+	})),
+};
+
+const sources: ToolSource[] = [
+	...set.servers.flatMap((v) =>
+		v.fromSource ? [{ ...v.fromSource, transport: v.transport }] : [],
+	),
+	{
+		agent: A,
+		path: "~/.config/agent/config.json",
+		key: "browser",
+		transport: "stdio",
+	},
+	{
+		agent: C,
+		path: "~/.config/agent/config.json",
+		key: "metrics",
+		transport: "sse",
+	},
+];
+
 const preview: SharedServerPreview = {
 	source: { agent: B, path: "~/.config/agent/config.json", key: "docs" },
 	transport: "stdio",
@@ -143,7 +262,7 @@ const preview: SharedServerPreview = {
 	revision: "r-docs",
 };
 
-/** Settings → Agents (#1180 §3.1-§3.3): What loads, the PrismaLens set, its share form and the first-run offer. */
+/** Settings → Agents and Tools (#1180 §3.1-§3.3): What loads, shared instructions, the tools and sharing one. */
 export const agentsGallery: GallerySection[] = [
 	{
 		id: "settings-agent-loadout",
@@ -175,52 +294,185 @@ export const agentsGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "settings-shared-set",
-		title:
-			"Agents: the PrismaLens set, a server needing values and one changed at its source",
+		id: "settings-shared-instructions",
+		title: "Agents: shared instructions and who gets them",
 		render: () => (
 			<div className="max-w-[42rem]">
-				<SharedSetView
+				<SharedInstructionsView
 					set={set}
 					agents={AGENTS}
-					labelOf={labelOf}
-					canEdit
 					saving={false}
-					onSaveInstructions={async () => undefined}
-					onShare={noop}
-					onCopyAgain={noop}
-					onRemove={noop}
-					onMember={noop}
+					onSave={async () => undefined}
+					onAgents={noop}
 				/>
 			</div>
 		),
 	},
 	{
-		id: "settings-shared-set-share",
-		title: "Agents: sharing a server, every argument as dots until revealed",
+		id: "settings-tools",
+		title:
+			"Tools: one needing values, one changed at its source, two in an agent's own setup",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={set}
+					sources={sources}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-none",
+		title: "Tools: none yet",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={{ ...set, servers: [] }}
+					sources={[]}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-many",
+		title: "Tools: the most it holds, with a long name and a long address",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={{ ...set, servers: MANY }}
+					sources={[]}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-states",
+		title: "Tools: every state of a server's sign-in or key",
+		render: () => (
+			<div className="max-w-[42rem]">
+				<ToolsView
+					set={LIVE}
+					sources={[]}
+					agents={AGENTS}
+					labelOf={labelOf}
+					onHost
+					adding={false}
+					onAdding={noop}
+					onAdd={async () => undefined}
+					onShare={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-access",
+		title: "Tools: a server's Access, in each state",
+		render: () => (
+			<div className="max-w-[42rem]">
+				{LIVE.servers.map(
+					(server) =>
+						server.live && (
+							<ToolAccess
+								key={server.name}
+								server={server}
+								live={server.live}
+								can={can}
+							/>
+						),
+				)}
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-ways",
+		title: "Tools: entering a key, and the person's own client",
+		render: () => (
+			<div className="max-w-[42rem]">
+				{LIVE.servers.slice(0, 1).map((server) => (
+					<KeyForm
+						key={server.name}
+						server={server}
+						saving={false}
+						onSave={noop}
+						onClient={noop}
+					/>
+				))}
+				<ClientForm
+					returnAddress="http://localhost:3001/api/mcp/sign-in/tickets/return"
+					saving={false}
+					onSave={noop}
+					onKey={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-one",
+		title: "Tools: one tool's page",
+		render: () => (
+			<div className="max-w-[42rem]">
+				{set.servers.slice(0, 1).map((server) => (
+					<ToolDetailView
+						key={server.name}
+						server={server}
+						source={server.fromSource ?? undefined}
+						agents={AGENTS}
+						labelOf={labelOf}
+						onHost
+						owner
+						saveError={null}
+						definition={
+							<ToolDefinition
+								def={{
+									type: "stdio",
+									command: "/usr/local/bin/node",
+									args: ["server.js", { value: "ARG_1" }],
+									env: ["DOCS_TOKEN"],
+								}}
+							/>
+						}
+						onAgents={noop}
+						onShare={noop}
+						onRemove={noop}
+					/>
+				))}
+			</div>
+		),
+	},
+	{
+		id: "settings-tools-share",
+		title: "Tools: sharing a server, every argument as dots until revealed",
 		render: () => (
 			<div className="max-w-[40rem]">
 				<ShareServerForm
-					sources={[{ ...preview.source, transport: "stdio" }]}
 					agents={AGENTS}
-					labelOf={labelOf}
-					initial={preview.source}
+					taken={["docs"]}
 					preview={preview}
-					previewing={false}
-					onPick={noop}
 					onReveal={async () => "server.js"}
 					onApprove={noop}
 					onState={noop}
 				/>
-			</div>
-		),
-	},
-	{
-		id: "settings-shared-set-offer",
-		title: "Agents: the first-run offer",
-		render: () => (
-			<div className="max-w-[42rem]">
-				<SharedSetOfferView pending={false} onAsIs={noop} onShare={noop} />
 			</div>
 		),
 	},

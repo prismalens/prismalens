@@ -4,8 +4,14 @@
 "use client";
 
 /** What loads into each agent, and the one PrismaLens set beside its own (#1180 §3.1-§3.3). */
-import type { AgentLoadoutInput, SharedSet } from "@prismalens/contracts";
+import type {
+	AgentLoadoutInput,
+	SharedMcpServerView,
+	SharedSet,
+	StartSignInInput,
+} from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { desktopBridge } from "@/lib/desktop";
 import { orpc } from "../orpc-client";
 
 export const agentSetupKeys = {
@@ -50,7 +56,18 @@ function useSetChange() {
 		void queryClient.invalidateQueries({
 			queryKey: orpc.settings.agentSetup.loadout.key(),
 		});
+		void queryClient.invalidateQueries({
+			queryKey: orpc.settings.toolServers.definition.key(),
+		});
 	};
+}
+
+/** What one server runs; mounted only while the person has it open, and dropped right after. */
+export function useToolServerDefinition(name: string) {
+	return useQuery({
+		...orpc.settings.toolServers.definition.queryOptions({ input: { name } }),
+		gcTime: 0,
+	});
 }
 
 export function useUpdateSharedSet() {
@@ -66,6 +83,111 @@ export function useApproveSharedServer() {
 	return useMutation({
 		...orpc.settings.agentSetup.approveSharedServer.mutationOptions(),
 		onSuccess: onSet,
+	});
+}
+
+/** A call on one server answers with its changed row, which takes the old one's place. */
+function useRowChange() {
+	const queryClient = useQueryClient();
+	return async (server: SharedMcpServerView) => {
+		const queryKey = agentSetupKeys.sharedSet();
+		await queryClient.cancelQueries({ queryKey });
+		queryClient.setQueryData<SharedSet>(
+			queryKey,
+			(set) =>
+				set && {
+					...set,
+					servers: set.servers.map((s) =>
+						s.name === server.name ? server : s,
+					),
+				},
+		);
+		void queryClient.invalidateQueries({ queryKey });
+		void queryClient.invalidateQueries({
+			queryKey: orpc.settings.agentSetup.loadout.key(),
+		});
+	};
+}
+
+/** The agents one server goes to; the others keep theirs. */
+export function useSetToolServerAgents() {
+	const onRow = useRowChange();
+	return useMutation({
+		...orpc.settings.toolServers.setAgents.mutationOptions(),
+		onSuccess: onRow,
+	});
+}
+
+/** Every change to how one server is signed in to, by call. */
+export function useToolServerCalls() {
+	const queryClient = useQueryClient();
+	const onSuccess = useRowChange();
+	// A refused call often means the row is out of date.
+	const onError = () =>
+		void queryClient.invalidateQueries({
+			queryKey: agentSetupKeys.sharedSet(),
+		});
+	const c = orpc.settings.toolServers;
+	return {
+		saveKey: useMutation({
+			...c.saveKey.mutationOptions(),
+			onSuccess,
+			onError,
+		}),
+		forgetKey: useMutation({
+			...c.forgetKey.mutationOptions(),
+			onSuccess,
+			onError,
+		}),
+		saveClient: useMutation({
+			...c.saveClient.mutationOptions(),
+			onSuccess,
+			onError,
+		}),
+		cancelSignIn: useMutation({
+			...c.cancelSignIn.mutationOptions(),
+			onSuccess,
+			onError,
+		}),
+		signOut: useMutation({
+			...c.signOut.mutationOptions(),
+			onSuccess: ({ server }) => onSuccess(server),
+			onError,
+		}),
+		answerNetwork: useMutation({
+			...c.answerNetwork.mutationOptions(),
+			onSuccess,
+			onError,
+		}),
+	};
+}
+
+/**
+ * Opens the service's page in a new tab. The tab is opened on the press, since a browser blocks
+ * one opened after the answer; the desktop app hands the link to the person's own browser.
+ */
+export function useSignInToTool() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: StartSignInInput) => {
+			const desktop = !!desktopBridge();
+			const tab = desktop ? null : window.open("", "_blank");
+			if (tab) tab.opener = null;
+			try {
+				const { url } = await orpc.settings.toolServers.startSignIn.call(input);
+				if (tab) tab.location.replace(url);
+				else if (desktop) window.open(url, "_blank", "noreferrer");
+				else window.location.assign(url);
+			} catch (e) {
+				tab?.close();
+				throw e;
+			}
+		},
+		meta: { notASave: true },
+		onSettled: () =>
+			void queryClient.invalidateQueries({
+				queryKey: agentSetupKeys.sharedSet(),
+			}),
 	});
 }
 

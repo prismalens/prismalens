@@ -1,0 +1,42 @@
+- 'heading "Tools: a server''s Access, in each state" [level=2]'
+- heading "Access" [level=3]
+- text: Sign-in Signed in
+- button "Sign out"
+- heading "Access" [level=3]
+- text: Sign-in Signed in
+- button "Sign out"
+- text: "Needs more access Refused: create_issue · Asks for: write"
+- button "Give access for issues": Give access
+- heading "Access" [level=3]
+- text: Key Key saved
+- button "Forget"
+- button "Replace"
+- heading "Access" [level=3]
+- text: Sign-in Needs your sign-in Signs in at auth.example.com
+- button "Sign in to wiki"
+- heading "Access" [level=3]
+- text: Sign-in Signing in Finish in the other tab.
+- button "Cancel signing in to chat"
+- heading "Access" [level=3]
+- text: Sign-in Sign-in ended
+- button "Sign in again to errors"
+- heading "Access" [level=3]
+- text: Key Needs a key
+- button "Enter key for code": Enter key
+- heading "Access" [level=3]
+- text: Key Key refused
+- button "Enter key for pages": Enter key
+- heading "Access" [level=3]
+- text: Sign-in Can't be reached Its certificate couldn't be verified.
+- heading "Access" [level=3]
+- text: Sign-in Can't be used It uses an older connection type that PrismaLens doesn't support.
+- heading "Access" [level=3]
+- text: Sign-in Needs your sign-in
+- button "Sign in to intranet"
+- paragraph: /intranet wants to reach auth\.example\.com:\d+ \(\d+\.\d+\.\d+\.\d+\), inside your network\./
+- button "Don't allow"
+- button "Allow"
+- heading "Access" [level=3]
+- text: Sign-in Only if the service asks for one
+- button "Enter key"
+- button "Sign in to new"

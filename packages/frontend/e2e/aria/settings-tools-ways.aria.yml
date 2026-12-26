@@ -1,0 +1,14 @@
+- 'heading "Tools: entering a key, and the person''s own client" [level=2]'
+- text: Key
+- textbox "Key"
+- button "Save" [disabled]
+- button "Use another header"
+- button "Use a client ID"
+- text: "/Create an app at the service with this return address: http:\\/\\/localhost:\\d+\\/api\\/mcp\\/sign-in\\/tickets\\/return/"
+- button "Copy address"
+- text: Client ID
+- textbox "Client ID"
+- text: Client secret, if it has one
+- textbox "Client secret, if it has one"
+- button "Save" [disabled]
+- button "Use a key"

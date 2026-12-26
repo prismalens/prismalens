@@ -321,10 +321,30 @@ describe("the PrismaLens set (#1180 §3.3)", () => {
 			await service.approveSharedServer({ name: `s${i}`, def: docsDef, values: {}, recipients: [], from: null });
 		await expect(
 			service.approveSharedServer({ name: "s32", def: docsDef, values: {}, recipients: [], from: null }),
-		).rejects.toEqual(refused("The PrismaLens set holds at most 32 servers"));
+		).rejects.toEqual(refused("Tools holds at most 32 servers"));
 		await service.approveSharedServer({ name: "s0", def: docsDef, values: {}, recipients: ["codex"], from: null });
 		const set = await service.sharedSet();
 		expect([set.servers.length, set.servers.find((s) => s.name === "s0")?.recipients]).toEqual([32, ["codex"]]);
+	});
+
+	it("changes only who gets a server, keeping its definition and saved values, and drops unknown agents", async () => {
+		await approveDocs(["claude-code"]);
+		const stored = async () => (await service.forRun("codex", env.root))?.hidden ?? [];
+		const before = (await service.sharedSet()).servers[0];
+		const changed = await service.setServerAgents("docs", ["codex", "codex", "not-an-agent"]);
+		expect(changed).toEqual({ ...before, recipients: ["codex"] });
+		expect((await service.sharedSet()).servers).toEqual([changed]);
+		expect(await stored()).toContain(SECRET);
+	});
+
+	it("reads back the approved definition with a secret argument by name only, and No such server for an unknown name", async () => {
+		await approveDocs();
+		expect(await service.serverDefinition("docs")).toEqual(docsDef);
+		await expect(service.serverDefinition("absent")).rejects.toEqual(new AgentSetupError("NOT_FOUND", "No such server"));
+	});
+
+	it("answers No such server for a name it doesn't have", async () => {
+		await expect(service.setServerAgents("absent", ["codex"])).rejects.toEqual(new AgentSetupError("NOT_FOUND", "No such server"));
 	});
 
 	it("the preview masks every argument and the URL path, and never returns sign-in, query or fragment", async () => {
@@ -542,8 +562,8 @@ describe("What loads merges only a matching session's report (#1180 §3.1)", () 
 });
 
 describe("a stored set this version can't read", () => {
-	const MESSAGE = "The saved PrismaLens set can't be read by this version; nothing was changed";
-	const unreadableRow = { kind: "mcp", name: "PrismaLens set", scope: "prismalens", state: "failed", note: "Can't be read by this version" };
+	const MESSAGE = "Your saved tools can't be read by this version; nothing was changed";
+	const unreadableRow = { kind: "mcp", name: "Shared tools", scope: "prismalens", state: "failed", note: "Can't be read by this version" };
 	const webDef = { type: "http" as const, url: "https://mcp.example/v1", query: ["key"], headers: [] };
 	const rows = () =>
 		prisma.setting.findMany({ where: { key: { in: [SHARED_SERVERS_KEY, SHARED_SET_KEY] } }, orderBy: { key: "asc" } });
@@ -616,7 +636,7 @@ describe("a stored set this version can't read", () => {
 				writeFileSync(join(skills, `s${i}`, "SKILL.md"), "x");
 			}
 			const { items } = await service.loadout({ id: "claude-code" });
-			expect([items.length, items.filter((i) => i.name === "PrismaLens set")]).toEqual([
+			expect([items.length, items.filter((i) => i.name === "Shared tools")]).toEqual([
 				500,
 				[{ ...unreadableRow, path: null, disk: false, reported: null }],
 			]);

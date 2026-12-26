@@ -73,7 +73,6 @@ src/components/settings/HarnessSettings.tsx	L12	1
 src/components/settings/HarnessSettings.tsx	L13	9
 src/components/settings/ModelsSettings.tsx	L13	2
 src/components/settings/RunWorkspaceSettings.tsx	L12	2
-src/components/settings/SharedSetSettings.tsx	L13	3
 src/components/settings/ShortcutsSettings.tsx	biome-ignore	1
 src/components/settings/SourceConnectDialog.tsx	biome-ignore	1
 src/components/settings/TelemetrySettings.tsx	L12	2
