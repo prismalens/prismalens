@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { SHUTDOWN_REASON } from "../dispatch/run-abort.js";
+import { runQueue } from "./run-queue.js";
+import { ThreadQueue } from "./thread-queue.js";
+
+vi.setConfig({ testTimeout: 10_000 });
+
+const prisma = new PrismaService();
+const queue = new ThreadQueue(prisma);
+
+beforeAll(async () => {
+	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
+	await prisma.$connect();
+});
+afterAll(async () => {
+	await prisma.$disconnect();
+});
+
+const thread = async () =>
+	(await prisma.investigation.create({ data: { kind: "chat", status: "running", title: "A thread", harness: "claude-code" } })).id;
+type AddInput = Parameters<ThreadQueue["add"]>[1];
+const put = async (threadId: string, text: string, over: Partial<AddInput> = {}) =>
+	(await prisma.$transaction((tx) => queue.add(tx, { threadId, text, sender: { kind: "person" }, ...over }))).item;
+
+type Opts = Parameters<typeof runQueue>[1];
+const portFor = (threadId: string, over: Partial<Opts> = {}) =>
+	runQueue(queue, {
+		threadId,
+		jobId: `job-${threadId}`,
+		signal: new AbortController().signal,
+		onInterrupt: () => () => {},
+		...over,
+	});
+
+const row = (id: string) => prisma.queueItem.findUniqueOrThrow({ where: { id } });
+const attempts = (itemId: string) => prisma.queueAttempt.findMany({ where: { itemId } });
+const texts = async (threadId: string) => (await queue.waiting(threadId)).map((i) => i.text);
+
+/** One claimed and started item, with another behind it. */
+async function running(over: Partial<Opts> = {}) {
+	const t = await thread();
+	const item = await put(t, "first");
+	await put(t, "second");
+	const port = portFor(t, over);
+	expect((await port.claim())?.id).toBe(item.id);
+	await port.started([item.id], 7);
+	return { t, item, port };
+}
+
+describe("runQueue", () => {
+	it("claims the thread's next message for its job", async () => {
+		const t = await thread();
+		const item = await put(t, "go");
+
+		const got = await portFor(t).claim();
+
+		expect(got).toMatchObject({ id: item.id, text: "go", origin: { kind: "person" } });
+		expect((await attempts(item.id)).map((a) => a.jobId)).toEqual([`job-${t}`]);
+	});
+
+	it("puts a message that never went out back to waiting in its old place", async () => {
+		const { t, item, port } = await running();
+
+		await port.ended([item.id], { sent: false, outcome: "failed" });
+
+		expect((await row(item.id)).state).toBe("waiting");
+		expect(await texts(t)).toEqual(["first", "second"]);
+	});
+
+	it.each(["done", "stopped", "failed"] as const)("closes the attempt with %s", async (outcome) => {
+		const { t, item, port } = await running();
+
+		await port.ended([item.id], { sent: true, outcome });
+
+		expect((await attempts(item.id)).map((a) => a.endCause)).toEqual([outcome]);
+		expect(await queue.cutByLimit(t)).toBeNull();
+	});
+
+	it.each(["usage_limit", "rate_limited", "overloaded", "out_of_credit", "key_rejected", "spend_cap"])(
+		"leaves the attempt open as a usage limit after a %s failure",
+		async (mode) => {
+			const { t, item, port } = await running();
+			const failure = { mode } as Parameters<typeof port.ended>[1]["failure"];
+
+			await port.ended([item.id], { sent: true, outcome: "failed", failure });
+
+			expect((await attempts(item.id)).map((a) => a.endCause)).toEqual(["usage_limit"]);
+			expect((await queue.cutByLimit(t))?.id).toBe(item.id);
+		},
+	);
+
+	it.each([
+		{ name: "a finished turn", end: { sent: true, outcome: "done" } },
+		{ name: "an unsent one", end: { sent: false, outcome: "failed" } },
+	] as const)("changes nothing on $name once the signal says shutdown", async ({ end }) => {
+		const stop = new AbortController();
+		const { item, port } = await running({ signal: stop.signal });
+		const before = { item: await row(item.id), attempts: await attempts(item.id) };
+
+		stop.abort(SHUTDOWN_REASON);
+		await port.ended([item.id], end);
+
+		expect({ item: await row(item.id), attempts: await attempts(item.id) }).toEqual(before);
+	});
+
+	it("passes over a next-pause item on the run's first claim and takes it once a turn has started", async () => {
+		const t = await thread();
+		const paused = await put(t, "at the next pause", { extras: { waitForRun: true } });
+		const plain = await put(t, "plain");
+		const port = portFor(t);
+
+		expect((await port.claim())?.id).toBe(plain.id);
+		await port.started([plain.id], 1);
+		await port.ended([plain.id], { sent: true, outcome: "done" });
+
+		expect((await port.claim())?.id).toBe(paused.id);
+	});
+});
+
+describe("what a message's quotes and references add", () => {
+	const quotes = [{ source: { threadId: "22222222-2222-4222-8222-222222222222", kind: "transcript" }, text: "pool" }];
+	const references = [{ kind: "file", id: "src/pool.ts", label: "pool.ts" }];
+	const compose = (async (input, threadId) => ({
+		...input,
+		addendum: `composed for ${threadId}`,
+	})) as NonNullable<Opts["compose"]>;
+
+	it.each([
+		{ name: "quotes, composed now", extras: { quotes }, context: { quotes }, composed: true },
+		{ name: "references, composed now", extras: { references }, context: { references }, composed: true },
+		{ name: "quotes and the addendum they were sent with", extras: { quotes, addendum: "> pool" }, context: { quotes, addendum: "> pool" }, composed: false },
+		{ name: "neither, and no context", extras: {}, context: undefined, composed: false },
+	])("claims an item with $name", async ({ extras, context, composed }) => {
+		const t = await thread();
+		const item = await put(t, "why?", { extras: extras as AddInput["extras"] });
+
+		const got = await portFor(t, { compose }).claim();
+
+		expect(got?.id).toBe(item.id);
+		expect(got?.context).toEqual(composed ? { ...context, addendum: `composed for ${t}` } : context);
+	});
+
+	it("leaves the item waiting and rejects the claim when compose throws", async () => {
+		const t = await thread();
+		const item = await put(t, "why?", { extras: { quotes } as AddInput["extras"] });
+		const compose = (async () => {
+			throw new Error("cannot compose");
+		}) as NonNullable<Opts["compose"]>;
+
+		await expect(portFor(t, { compose }).claim()).rejects.toThrow("cannot compose");
+
+		expect((await row(item.id)).state).toBe("waiting");
+		expect(await texts(t)).toEqual(["why?"]);
+	});
+});

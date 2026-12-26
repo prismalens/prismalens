@@ -76,6 +76,7 @@ import {
 	newGatewayServerName,
 	type PermissionPolicy,
 	prismalensLaunchPolicy,
+	type QueuePort,
 	type RunInvestigationOptions,
 	type StartedBy,
 	type SteerPort,
@@ -220,6 +221,8 @@ export interface JobIo {
 	streamDone(): void | Promise<void>;
 	signal: AbortSignal;
 	steer?: SteerPort;
+	/** The thread's stored queue; this run takes its next messages from it. */
+	queue?: QueuePort;
 	/** Answers the agent's asks; the operator's Approve or Deny (#673 w21). */
 	permission?: PermissionPolicy;
 	/** Questions, inputs and PrismaLens tools' asks, and the agent's commands (#1024). */
@@ -535,6 +538,8 @@ async function runJobInternal(
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(io.steer ? { steer: io.steer } : {}),
+				...(io.queue ? { queue: io.queue } : {}),
+				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -1160,9 +1165,10 @@ async function runFollowUp(
 		if (missed?.full) writeHandoffTranscript(workspace, missed.transcript);
 		const restartAt = clock.date();
 		// A provider-refused prompt with no tool run goes again as it was, never inside a note.
+		// A run that takes its next queued message has no cut turn to speak of.
+		const recovers = data.fromQueue ? undefined : resume.restart;
 		const restartText =
-			resume.restart &&
-			(resume.restart.cause !== "provider" || resume.restart.toolRan)
+			recovers && (recovers.cause !== "provider" || recovers.toolRan)
 				? composeRestartMessage(
 						restartFacts(
 							resume,
@@ -1225,6 +1231,8 @@ async function runFollowUp(
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(io.steer ? { steer: io.steer } : {}),
+				...(io.queue ? { queue: io.queue } : {}),
+				...(data.fromQueue ? { opensFromQueue: true } : {}),
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
@@ -1363,15 +1371,13 @@ async function runFollowUp(
 						...(resume.cause && resume.cause !== "rewind"
 							? { cause: resume.cause }
 							: {}),
-						...(resume.restart
+						...(recovers
 							? {
 									restart: {
-										stoppedAt: resume.restart.stoppedAt,
+										stoppedAt: recovers.stoppedAt,
 										resumedAt: restartAt.toISOString(),
-										by: resume.restart.by,
-										...(resume.restart.cause
-											? { cause: resume.restart.cause }
-											: {}),
+										by: recovers.by,
+										...(recovers.cause ? { cause: recovers.cause } : {}),
 									},
 								}
 							: {}),
