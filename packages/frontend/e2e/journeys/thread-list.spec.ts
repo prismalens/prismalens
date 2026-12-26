@@ -665,6 +665,46 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect.poll(() => pins).toEqual([{ on: true }]);
 	});
 
+	test("i5. a cut title shows whole on hover and on keyboard focus, also on the open thread, and a title that fits does not", async ({
+		page,
+	}) => {
+		const long =
+			"Checkout answers 500 for carts with more than fifty lines after the nightly cache flush";
+		const other = "f7777777-7777-4777-8777-777777777777";
+		await serveFeed(page, () => [
+			threadRow({ title: long, unseen: false }),
+			threadRow({ id: other, title: "Short one", unseen: false }),
+		]);
+		await page.goto("/new");
+		const rows = page.getByTestId("thread-row");
+		await expect(rows).toHaveCount(2);
+		const cut = rows.filter({ hasText: long });
+		const fits = rows.filter({ hasText: "Short one" });
+		const card = page.getByTestId("row-rest-card");
+
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.mouse.move(900, 700);
+		await expect(card).toHaveCount(0);
+
+		// A key first, so the focus counts as the keyboard's.
+		await page.getByTestId("nav-new").focus();
+		await page.keyboard.press("Tab");
+		await fits.focus();
+		// Past the card's own wait.
+		await page.waitForTimeout(900);
+		await expect(card).toHaveCount(0);
+		await cut.focus();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(card).toHaveCount(0);
+
+		await page.goto(`/threads/${RUN_ID}`);
+		await expect(cut).toHaveAttribute("aria-current", "page");
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
