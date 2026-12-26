@@ -953,6 +953,68 @@ describe("where it is sent", () => {
 		expect(remove).toHaveBeenCalledTimes(2);
 		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
+
+	it("after only switching the new one off fails, Save switches it off without creating a second one", async () => {
+		updateCron.mockRejectedValueOnce(new Error("pause refused"));
+		const onMoved = vi.fn();
+		await render({ editing: { ...source, enabled: false }, onMoved });
+		await click("schedule-choice-thread");
+		await click("schedule-thread");
+		await press(q("schedule-thread-option"));
+		await save();
+		await rest(20);
+		expect(document.body.textContent).toContain("pause refused");
+		expect(remove).not.toHaveBeenCalled();
+		await save();
+		await rest(20);
+		expect(createCron).toHaveBeenCalledTimes(1);
+		expect(updateCron.mock.calls.map(([c]) => c)).toEqual([
+			{ id: "t1", jobId: "job-new", paused: true },
+			{ id: "t1", jobId: "job-new", paused: true },
+		]);
+		expect(remove.mock.calls.map(([c]) => c)).toEqual([{ id: "s1" }]);
+		expect(onMoved.mock.calls).toEqual([["job-new"]]);
+	});
+
+	it("after the delete fails and the message changes, Save keeps the changed one alone", async () => {
+		remove.mockRejectedValueOnce(new Error("delete refused"));
+		createCron
+			.mockResolvedValueOnce({ id: "job-first" })
+			.mockResolvedValueOnce({ id: "job-second" });
+		const onMoved = vi.fn();
+		await render({ editing: { ...source, enabled: true }, onMoved });
+		await click("schedule-choice-thread");
+		await click("schedule-thread");
+		await press(q("schedule-thread-option"));
+		await save();
+		await rest(20);
+		await typeIn(q("composer-input"), " today");
+		await save();
+		await rest(20);
+		expect(createCron.mock.calls.map(([c]) => c.prompt)).toEqual([
+			"Look at the pool",
+			"Look at the pool today",
+		]);
+		expect(deleteCron.mock.calls.map(([c]) => c)).toEqual([
+			{ id: "t1", jobId: "job-first" },
+		]);
+		expect(remove).toHaveBeenCalledTimes(2);
+		expect(onMoved.mock.calls).toEqual([["job-second"]]);
+	});
+
+	it("an old schedule that is already gone counts as removed", async () => {
+		remove.mockRejectedValueOnce(
+			Object.assign(new Error("No such schedule."), { code: "NOT_FOUND" }),
+		);
+		const onMoved = vi.fn();
+		await render({ editing: { ...source, enabled: true }, onMoved });
+		await click("schedule-choice-thread");
+		await click("schedule-thread");
+		await press(q("schedule-thread-option"));
+		await save();
+		await rest(20);
+		expect(onMoved.mock.calls).toEqual([["job-new"]]);
+	});
 });
 
 describe("when", () => {

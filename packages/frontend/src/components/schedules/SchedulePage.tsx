@@ -28,15 +28,22 @@ import { useScheduleActs } from "./use-schedule-acts";
 export function SchedulePage({
 	s,
 	canEdit,
+	onAsking,
 }: {
 	s: Scheduled;
 	canEdit: boolean;
+	/** One of its dialogs opened or closed. */
+	onAsking: (asking: boolean) => void;
 }) {
 	const navigate = useNavigate();
 	const acts = useScheduleActs(s);
-	const [asked, setAsked] = useState<"edit" | "duplicate" | "delete" | null>(
+	const [asked, setAct] = useState<"edit" | "duplicate" | "delete" | null>(
 		null,
 	);
+	const setAsked = (act: typeof asked) => {
+		setAct(act);
+		onAsking(act !== null);
+	};
 	const stuck = s.state === "stuck";
 	const on = s.state === "on";
 	const ctx = {

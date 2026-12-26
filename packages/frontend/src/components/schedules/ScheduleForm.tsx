@@ -641,6 +641,12 @@ interface Saved {
  * Writes a draft. A schedule moved to another thread, or between a thread and new threads, is made
  * again there and then removed here; a retry after half of that never makes it twice.
  */
+/** A schedule's id, and its thread's when it messages one. */
+interface Place {
+	id: string;
+	threadId: string | null;
+}
+
 function useSaveDraft({
 	editing,
 	editingThread,
@@ -653,37 +659,59 @@ function useSaveDraft({
 	const enable = useSetScheduleEnabled();
 	const inThread = useThreadSchedules();
 	const navigate = useNavigate();
-	const moved = useRef<string | null>(null);
+	// A move that failed halfway: what it made from which draft, and what is still to be removed.
+	const made = useRef<{ at: Place; from: Draft; off: boolean } | null>(null);
+	const left = useRef<Place[]>([]);
 
-	const make = async (s: Saved, off: boolean) => {
+	const make = async (s: Saved): Promise<Place> => {
 		const { draft: d } = s;
-		if (d.to === "thread") {
-			const id = d.threadId as string;
-			const job = await inThread.create.mutateAsync({
-				id,
-				recurrence: s.recurrence,
-				prompt: s.text,
-				name: s.name,
-				skipIfBusy: d.skipIfBusy,
-				missedPolicy: d.missed,
-			});
-			if (off)
-				await inThread.update.mutateAsync({ id, jobId: job.id, paused: true });
-			return job.id;
+		if (d.to === "new") {
+			const { id } = await create.mutateAsync(scheduleInput(s, copyOf));
+			return { id, threadId: null };
 		}
-		const made = await create.mutateAsync(scheduleInput(s, copyOf));
-		if (off) await enable.mutateAsync({ id: made.id, enabled: false });
-		return made.id;
+		const threadId = d.threadId as string;
+		const { id } = await inThread.create.mutateAsync({
+			id: threadId,
+			recurrence: s.recurrence,
+			prompt: s.text,
+			name: s.name,
+			skipIfBusy: d.skipIfBusy,
+			missedPolicy: d.missed,
+		});
+		return { id, threadId };
+	};
+	const switchOff = ({ id, threadId }: Place): Promise<unknown> =>
+		threadId === null
+			? enable.mutateAsync({ id, enabled: false })
+			: inThread.update.mutateAsync({ id: threadId, jobId: id, paused: true });
+	const clearLeft = async () => {
+		for (let at = left.current[0]; at; at = left.current[0]) {
+			const { id, threadId } = at;
+			await (threadId === null
+				? remove.mutateAsync({ id })
+				: inThread.remove.mutateAsync({ id: threadId, jobId: id })
+			).catch((e: unknown) => {
+				if ((e as { code?: string }).code !== "NOT_FOUND") throw e;
+			});
+			left.current = left.current.slice(1);
+		}
 	};
 
 	return async (s) => {
 		const { draft: d } = s;
+		// Changed since the move failed: what it made then is out of date.
+		if (made.current && made.current.from !== d) {
+			left.current = [...left.current, made.current.at];
+			made.current = null;
+		}
 		if (editing && d.to === "new") {
+			left.current = left.current.filter((at) => at.id !== editing.id);
 			await update.mutateAsync({
 				id: editing.id,
 				revision: editing.revision,
 				schedule: scheduleInput(s, editing),
 			});
+			await clearLeft();
 			return;
 		}
 		if (
@@ -691,6 +719,9 @@ function useSaveDraft({
 			d.to === "thread" &&
 			d.threadId === editingThread.threadId
 		) {
+			left.current = left.current.filter(
+				(at) => at.id !== editingThread.job.id,
+			);
 			await inThread.update.mutateAsync({
 				id: editingThread.threadId,
 				jobId: editingThread.job.id,
@@ -702,23 +733,29 @@ function useSaveDraft({
 					? { recurrence: s.recurrence }
 					: {}),
 			});
+			await clearLeft();
 			return;
 		}
-		if (editing || editingThread) {
-			moved.current ??= await make(
-				s,
-				editing ? !editing.enabled : !!editingThread?.job.paused,
-			);
-			if (editing) await remove.mutateAsync({ id: editing.id });
-			else if (editingThread)
-				await inThread.remove.mutateAsync({
-					id: editingThread.threadId,
-					jobId: editingThread.job.id,
-				});
-			onMoved?.(moved.current);
+		const old: Place | null = editing
+			? { id: editing.id, threadId: null }
+			: editingThread
+				? { id: editingThread.job.id, threadId: editingThread.threadId }
+				: null;
+		if (old) {
+			const off = editing ? !editing.enabled : !!editingThread?.job.paused;
+			made.current ??= { at: await make(s), from: d, off: false };
+			const now = made.current;
+			if (off && !now.off) {
+				await switchOff(now.at);
+				now.off = true;
+			}
+			if (!left.current.some((at) => at.id === old.id))
+				left.current = [old, ...left.current];
+			await clearLeft();
+			onMoved?.(now.at.id);
 			return;
 		}
-		const id = await make(s, false);
+		const { id } = await make(s);
 		// Saved from a thread or anywhere: it says where the schedule went (#1101 walk).
 		notice({
 			title: "Schedule added",

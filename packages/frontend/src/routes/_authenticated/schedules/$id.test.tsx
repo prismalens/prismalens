@@ -245,6 +245,32 @@ describe("a schedule's page by its address", () => {
 		expect(app.calls).not.toContain("schedules.get");
 	});
 
+	it("says a schedule deleted elsewhere no longer exists", async () => {
+		const app = await draw("s1", { schedules: [fresh()] });
+		app.queryClient.setQueriesData<{ schedules: object[] }>(
+			{ predicate: (query) => !!(query.state.data as Listed)?.schedules },
+			(list) => list && { ...list, schedules: [] },
+		);
+		await waitForUi(() =>
+			expect(q("state-not-found")?.textContent).toContain(
+				"This schedule no longer exists.",
+			),
+		);
+	});
+
+	it("keeps an open Edit when the schedule is deleted elsewhere", async () => {
+		const app = await draw("s1", { schedules: [fresh()] });
+		await click(buttons("Edit")[0]);
+		await act(async () => {
+			app.queryClient.setQueriesData<{ schedules: object[] }>(
+				{ predicate: (query) => !!(query.state.data as Listed)?.schedules },
+				(list) => list && { ...list, schedules: [] },
+			);
+		});
+		expect(q("form")?.textContent).toContain("edit new-thread s1");
+		expect(q("state-not-found")).toBeNull();
+	});
+
 	it("says an unknown schedule no longer exists and links back to Schedules", async () => {
 		h.id = "gone";
 		await mount({

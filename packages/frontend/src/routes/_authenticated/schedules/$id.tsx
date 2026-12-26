@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { SchedulePage } from "@/components/schedules/SchedulePage";
 import {
 	ofSchedule,
@@ -29,16 +29,22 @@ function ScheduleRoute() {
 		: inThread
 			? ofThreadSchedule(inThread)
 			: null;
-	// Deleting or moving it leaves this page; until then the page keeps what it showed.
+	// Its own dialog may delete or move it before leaving; under an open one the page keeps what it showed.
+	const [asking, setAsking] = useState(false);
 	const shown = useRef<Scheduled | null>(null);
 	if (now) shown.current = now;
-	const s = now ?? (shown.current?.id === id ? shown.current : null);
+	const s = now ?? (asking && shown.current?.id === id ? shown.current : null);
 	usePageTitle(s?.name ?? "Schedule");
 	return (
 		<div className="h-full overflow-y-auto bg-canvas">
 			<div className="mx-auto w-full max-w-[42rem] px-4 pb-12">
 				{s && data ? (
-					<SchedulePage key={id} s={s} canEdit={data.canEdit} />
+					<SchedulePage
+						key={id}
+						s={s}
+						canEdit={data.canEdit}
+						onAsking={setAsking}
+					/>
 				) : isLoading ? (
 					<Loading />
 				) : error ? (
