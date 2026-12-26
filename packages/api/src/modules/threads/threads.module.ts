@@ -13,6 +13,7 @@ import { RepositoriesModule } from "../repositories/repositories.module.js";
 import { RunWorkspacesModule } from "../run-workspaces/run-workspaces.module.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
+import { IssueLinksService } from "./issue-links.service.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
@@ -53,6 +54,7 @@ import { ThreadsService } from "./threads.service.js";
 		GitActionsService,
 		ThreadsService,
 		PullRequestsService,
+		IssueLinksService,
 		ThreadContextService,
 		LinksService,
 		ThreadWatchesService,

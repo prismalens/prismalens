@@ -254,6 +254,7 @@ model Investigation {
   wakes           ThreadWake[]
   commands        ThreadCommand[]
   pullRequests    PullRequest[]
+  issueLinks      IssueLink[]
   parent          Investigation?       @relation("ThreadTree", fields: [parentId], references: [id], onDelete: SetNull)
   children        Investigation[]      @relation("ThreadTree")
   inbox           ThreadMessage[]
@@ -595,6 +596,31 @@ model PullRequest {
   @@unique([investigationId, url])
   @@index([repositoryId])
   @@map("pull_requests")
+}
+
+/// An issue linked to a thread (GitHub or GitLab); a pull request has its own table, with checks and watches.
+model IssueLink {
+  id              String    @id @default(uuid())
+  investigationId String    @map("threadId")
+  repositoryId    String? // the configured repository the URL matched
+  host            String // github | gitlab
+  repo            String // owner/repo, or GitLab's project path
+  url             String
+  number          Int
+  title           String? // null until the host has answered
+  state           String    @default("unknown") // open | closed | unknown
+  stateReason     String? // why it closed, in the host's word: completed | not_planned | duplicate
+  problem         String? // why the last read gave no state: signin | gone | moved
+  source          String // user | agent
+  etag            String?
+  fetchedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+
+  @@unique([investigationId, url])
+  @@map("issue_links")
 }
 
 /// One thread at a time works in a user's own checkout (#1024): a lease holds until its run's agent has exited.

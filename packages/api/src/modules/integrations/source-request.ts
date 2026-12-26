@@ -14,6 +14,13 @@ export class OffOriginError extends Error {
 	}
 }
 
+/** The source answered with one redirect more than the caller follows. */
+export class TooManyRedirects extends Error {
+	constructor() {
+		super("too many redirects");
+	}
+}
+
 const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:/i;
 
 /** How a request signs in. */
@@ -93,7 +100,7 @@ export function sourceRequestFn(
 			await res.body?.cancel();
 			const next = new URL(location, url);
 			if (next.origin !== origin) throw new OffOriginError(origin);
-			if (hop >= maxRedirects) throw new Error("too many redirects");
+			if (hop >= maxRedirects) throw new TooManyRedirects();
 			url = next;
 		}
 	};
