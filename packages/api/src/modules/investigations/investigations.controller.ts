@@ -181,7 +181,11 @@ export class InvestigationsController {
 	/** Sends in progress, by message. Static: Nest makes this controller anew for each request. */
 	private static readonly sending = new Map<
 		string,
-		{ mode?: string; answer: Promise<SendInvestigationMessageResult> }
+		{
+			id: string;
+			mode?: string;
+			answer: Promise<SendInvestigationMessageResult>;
+		}
 	>();
 
 	/** The thread each lately taken message went to, by the message's id: a run may not have recorded it yet. */
@@ -199,14 +203,19 @@ export class InvestigationsController {
 		) => Promise<SendInvestigationMessageResult>,
 	): (a: A) => Promise<SendInvestigationMessageResult> {
 		return async (a) => {
-			requireOperate(a.context.request as Request | undefined);
+			const request = a.context.request as Request | undefined;
+			requireOperate(request);
 			const { id, messageId, mode } = a.input;
 			if (!messageId) return send({ ...a, messageId: randomUUID() });
+			await this.queuedOwner(id, request);
 			const { sending, told } = InvestigationsController;
-			const key = `${id}:${messageId}`;
-			for (let first = sending.get(key); first; first = sending.get(key)) {
-				if (first.mode === mode) return first.answer;
-				// Send now, pressed while the same message is being added: it counts once that is done.
+			for (
+				let first = sending.get(messageId);
+				first;
+				first = sending.get(messageId)
+			) {
+				if (first.id === id && first.mode === mode) return first.answer;
+				// Send now on a message still being added counts once that is done; another thread's may not take its id.
 				await first.answer.catch(() => null);
 			}
 			const answer = (async () => {
@@ -218,6 +227,10 @@ export class InvestigationsController {
 					throw new ORPCError("CONFLICT", {
 						message: "Another thread already has a message with this id.",
 					});
+				if (before === "removed")
+					throw new ORPCError("CONFLICT", {
+						message: "This message was removed before the agent got it.",
+					});
 				if (!before) {
 					const taken = { messageId, ...(await send({ ...a, messageId })) };
 					told.set(messageId, id);
@@ -228,8 +241,8 @@ export class InvestigationsController {
 				if (before === "queued" && mode === "now")
 					await this.dispatchService.sendNow(id, messageId, { kind: "person" });
 				return { state: before, messageId };
-			})().finally(() => sending.delete(key));
-			sending.set(key, { mode, answer });
+			})().finally(() => sending.delete(messageId));
+			sending.set(messageId, { id, mode, answer });
 			return answer;
 		};
 	}
@@ -830,6 +843,9 @@ export class InvestigationsController {
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
 					if (!input.editId && !input.now) {
+						// Without an open edit only the text changes, so files alone are no message.
+						if (!input.text.trim())
+							throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
 						const state = await this.dispatchService.changeQueued(
 							input.id,
 							input.messageId,

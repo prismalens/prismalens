@@ -35,7 +35,7 @@ export async function lineView(
 ): Promise<ThreadLine> {
 	const [pause, items] = await Promise.all([
 		queue.pauseOf(thread.id),
-		queue.waiting(thread.id),
+		queue.inTurn(thread.id),
 	]);
 	const live = isWorkflowLive(thread.status);
 	const why = (item: QueueItem, ahead: number): WaitingReason => {

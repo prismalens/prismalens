@@ -2037,6 +2037,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: InvestigationKindSchema.optional(),
 			/** The run's first message is the thread's next queued one, picked right before the agent is called (#1334). */
 			fromQueue: z.boolean().optional(),
+			/** With `fromQueue`: the queued message this run was started for. */
+			opensWith: z.string().uuid().optional(),
 			/** With `fromQueue`: the queued message a refused turn had, handed over again before the next one. */
 			again: z.string().uuid().optional(),
 			chat: z

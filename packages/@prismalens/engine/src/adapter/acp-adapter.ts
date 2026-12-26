@@ -577,7 +577,7 @@ export class AcpAdapter {
 			...this.base(),
 			messageId,
 			text,
-			// Who chose Send now, and how long it waited, are known once it goes: its operator_message says both.
+			// Who chose Send now, and an edited one's wait, are known once it goes: its operator_message says both.
 			...senderFields({ origin: sender?.origin, parts: sender?.parts }),
 			...(attachments?.length ? { attachments } : {}),
 			...contextRefs(context),

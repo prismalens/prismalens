@@ -130,6 +130,7 @@ const BETWEEN_TURNS: ReadonlySet<CanonicalEvent["kind"]> = new Set([
 	"message_queued",
 	"message_edited",
 	"message_withdrawn",
+	"thread_message_changed",
 	"resume_scheduled",
 	"resumed",
 	"auto_paused",

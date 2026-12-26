@@ -616,6 +616,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			}
 			return;
 		}
+		if (await this.endIfOff(wake, row)) return;
 		if (await this.joined(wake, row)) return;
 		await this.resume(wake, row, now, wakeMessage(wake), "chat", {}, "wake");
 	}
@@ -694,7 +695,8 @@ export class SessionLifecycleService implements OnModuleInit {
 				}
 				return;
 			}
-			if (seen === "queued" || (await this.joined(fresh, row))) return;
+			if (seen === "queued" || (await this.endIfOff(fresh, row))) return;
+			if (await this.joined(fresh, row)) return;
 			await this.resume(fresh, row, at, wakeMessage(fresh), "chat", {}, "wake");
 		});
 	}

@@ -1242,12 +1242,14 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					await apply();
 					continue;
 				}
-				const changed = await this.dispatch.changeQueued(
-					threadId,
-					wakeId,
-					bundle?.text ?? null,
-				);
-				if (changed === "edited" || changed === "withdrawn") await apply();
+				if (
+					await this.dispatch.rewriteQueued(
+						threadId,
+						wakeId,
+						bundle?.text ?? null,
+					)
+				)
+					await apply();
 			}
 		});
 	}

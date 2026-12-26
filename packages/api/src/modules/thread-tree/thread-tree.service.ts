@@ -53,6 +53,7 @@ import {
 	type LineWait,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
+import type { PromptNote } from "../../infrastructure/queue/run-queue.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
@@ -337,8 +338,11 @@ export class ThreadTreeService
 		@Optional() private readonly rewinds?: RewindService,
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
-		dispatch.addPromptNote?.((id) => this.statusLine(id));
-		dispatch.addPromptNote?.((id) => this.changedLine(id));
+		dispatch.addPromptNote?.(async (id) => {
+			const text = await this.statusLine(id);
+			return text ? { text } : null;
+		});
+		dispatch.addPromptNote?.((id) => this.changedLine(id), { everyTurn: true });
 		dispatch.onThreadMessageChanged?.((item, change) =>
 			this.messageChanged(item, change),
 		);
@@ -1425,16 +1429,14 @@ export class ThreadTreeService
 			});
 	}
 
-	/** What the user changed in this thread's waiting messages since its agent was last prompted. */
-	private async changedLine(sender: string): Promise<string | null> {
+	/** What the user changed in the messages this thread sent since its agent was last told. */
+	private async changedLine(sender: string): Promise<PromptNote | null> {
 		const last = await this.prisma.turnInput.aggregate({
 			where: { investigationId: sender },
 			_max: { seq: true },
 		});
-		const after = Math.max(
-			last._max.seq ?? -1,
-			this.changesTold.get(sender) ?? -1,
-		);
+		const after = this.changesTold.get(sender) ?? last._max.seq ?? -1;
+		this.changesTold.set(sender, after);
 		const rows = await this.prisma.investigationEvent.findMany({
 			where: {
 				investigationId: sender,
@@ -1445,12 +1447,22 @@ export class ThreadTreeService
 			orderBy: { seq: "asc" },
 			select: { seq: true, event: true },
 		});
-		const lines = changedLines(
-			rows.map((r) => JSON.parse(r.event) as MessageChangedEvent),
-		);
 		const seq = rows.at(-1)?.seq;
-		if (seq !== undefined) this.changesTold.set(sender, seq);
-		return lines.length ? lines.join("\n") : null;
+		if (seq === undefined) return null;
+		const events = rows.map((r) => JSON.parse(r.event) as MessageChangedEvent);
+		// The transcript also says what changed in the messages others sent this thread.
+		const own = await this.prisma.threadMessage.findMany({
+			where: { id: { in: events.map((e) => e.messageId) }, fromId: sender },
+			select: { id: true },
+		});
+		const sent = new Set(own.map((m) => m.id));
+		const lines = changedLines(events.filter((e) => sent.has(e.messageId)));
+		return lines.length
+			? {
+					text: lines.join("\n"),
+					told: () => this.changesTold.set(sender, seq),
+				}
+			: null;
 	}
 
 	// ---------- stop notices and the live status line (amendment 2026-11-13) ----------
