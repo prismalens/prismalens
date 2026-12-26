@@ -54,5 +54,6 @@ export const DOCK_ORDER = {
 	ask: 10,
 	usageLimit: 20,
 	interrupted: 25,
+	pausedJobs: 27,
 	coldConversation: 30,
 } as const;

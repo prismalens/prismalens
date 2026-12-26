@@ -24,7 +24,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
 
-**Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. A user's stop or settle ends the agent's wakes.
+**Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. Settling ends them; Stop pauses them until Resume.
 
 **Every message says who sent it.** Only the sending code sets its typed origin. A header line tells the agent when the sender isn't the user; a lone or scheduled slash command runs bare; a batched one goes as headed text.
 

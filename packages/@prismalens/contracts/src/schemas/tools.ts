@@ -131,7 +131,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Repeat a prompt on this thread",
 		describe: withRules(
-			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
+			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. \`skipIfBusy: true\` drops a fire that comes due while the thread is running; by default it waits. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
 			"one later check: use pl_wakeup_schedule. Not for starting new runs: that is a Schedule the user sets in Settings.",
 		),
 	}),
@@ -140,7 +140,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "List this thread's repeated prompts",
 		describe: withRules(
-			"List the cron jobs on this thread: id, name, schedule, prompt, next fire and expiry. Use it before pl_cron_create or pl_cron_delete.",
+			"List the cron jobs on this thread: id, name, schedule, prompt, next fire, expiry, skipIfBusy and what paused it ('stopped': the user stopped the thread, and it waits for their Resume). Use it before pl_cron_create or pl_cron_delete.",
 			"wakes or Schedules: they are not cron jobs.",
 		),
 	}),

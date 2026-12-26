@@ -5,17 +5,30 @@ import {
 	Injectable,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	Optional,
 } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import {
+	CRON_FIRES_KEPT,
 	CRON_LIMIT_DEFAULTS,
 	CRON_USER_QUIET_DAYS,
 	type CronCreateInput,
+	type CronFire,
+	type CronFireOutcome,
+	type CronFirePage,
 	type CronJob,
 	type CronLimits,
+	isWorkflowTerminal,
 	type MessagePart,
+	type ScheduledItem,
+	type ThreadScheduled,
 	ThreadSettingsSchema,
+	type UpdateCronJob,
 } from "@prismalens/contracts";
-import type { CronJob as CronJobRow } from "@prismalens/database";
+import type {
+	CronFire as CronFireRow,
+	CronJob as CronJobRow,
+} from "@prismalens/database";
 import { commandOf } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
@@ -26,7 +39,10 @@ import {
 	recurrenceError,
 } from "../schedules/recurrence.js";
 import { lastPersonMessageAt, personSilent } from "../threads/person-clock.js";
+import { LIVE_SUB_STATES } from "../threads/pr-subscriptions/ends.js";
 import { isSettled } from "../threads/settled.js";
+import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
+import { OPEN_FIRES } from "../wakes/stop-pause.js";
 import { type Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -34,6 +50,13 @@ const DAY_MS = 24 * 60 * 60_000;
 const CRON_EVERY_MS = 30_000;
 /** Fires checked when validating the gap between them. */
 const GAP_SAMPLE = 60;
+/** Due times counted in one range: 30 days of a job every 5 minutes, and some. */
+const RANGE_BOUND = 10_000;
+
+type Tx = Pick<
+	PrismaService,
+	"cronJob" | "cronFire" | "threadWake" | "prSubscription"
+>;
 
 export type CronRefusal = {
 	error: string;
@@ -76,14 +99,58 @@ function nextFire(schedule: string, after: Date): Date | null {
 	return nextSlots(recurrenceOf(schedule), after, 1)[0] ?? null;
 }
 
+/** A job's due times from `first` to `now`, none past its expiry, and the next one after them. */
+function dueRange(
+	job: Pick<CronJobRow, "schedule" | "recurring" | "expiresAt">,
+	first: Date,
+	now: Date,
+): { last: Date; before: Date | null; count: number; next: Date | null } {
+	if (!job.recurring)
+		return { last: first, before: null, count: 1, next: null };
+	const r = recurrenceOf(job.schedule);
+	const inTime = (d: Date | undefined) =>
+		d && !(job.expiresAt && d > job.expiresAt) ? d : null;
+	let last = first;
+	let before: Date | null = null;
+	let count = 1;
+	let next = inTime(nextSlots(r, first, 1)[0]);
+	while (next && next <= now && count < RANGE_BOUND) {
+		before = last;
+		last = next;
+		count++;
+		next = inTime(nextSlots(r, last, 1)[0]);
+	}
+	if (next && next <= now) next = inTime(nextSlots(r, now, 1)[0]);
+	return { last, before, count, next };
+}
+
+export function fireView(row: CronFireRow): CronFire {
+	return {
+		id: row.id,
+		jobId: row.jobId,
+		jobName: row.jobName,
+		dueAt: row.dueAt.toISOString(),
+		lastDueAt: row.lastDueAt.toISOString(),
+		count: row.count,
+		outcome: row.outcome as CronFireOutcome,
+		heldBy: row.heldBy as CronFire["heldBy"],
+		batchId: row.wakeId,
+		runNow: row.runNow,
+	};
+}
+
 export function cronView(row: CronJobRow): CronJob {
+	const paused = row.pausedAt ? "paused" : row.stoppedAt ? "stopped" : null;
 	return {
 		id: row.id,
 		name: row.name,
 		schedule: row.schedule,
 		prompt: row.prompt,
 		recurring: row.recurring,
-		next: row.nextAt?.toISOString() ?? null,
+		createdBy: row.createdBy === "user" ? "user" : "agent",
+		skipIfBusy: row.skipIfBusy,
+		paused,
+		next: paused ? null : (row.nextAt?.toISOString() ?? null),
 		expires: row.expiresAt?.toISOString() ?? null,
 		pending: row.pendingSince !== null,
 		lastFiredAt: row.lastFiredAt?.toISOString() ?? null,
@@ -95,6 +162,11 @@ export function cronView(row: CronJobRow): CronJob {
 /** The text one fire delivers: its name, then the agent's own prompt. */
 export const fireText = (job: Pick<CronJobRow, "name" | "prompt">) =>
 	`Scheduled: ${job.name}\n${job.prompt}`;
+
+const refusal = (r: CronRefusal) =>
+	new ORPCError(r.code === "invalid_input" ? "BAD_REQUEST" : "CONFLICT", {
+		message: r.error,
+	});
 
 interface CronWakeJob {
 	id: string;
@@ -128,6 +200,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly wakes: WakesService,
+		@Optional() private readonly sessions?: SessionLifecycleService,
 	) {}
 
 	onModuleInit(): void {
@@ -153,6 +226,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		threadId: string,
 		input: CronCreateInput,
 		now: Date = clock.date(),
+		createdBy: "agent" | "user" = "agent",
 	): Promise<{ id: string; name: string; next: string } | CronRefusal> {
 		const spoke = await lastPersonMessageAt(this.prisma, threadId);
 		if (!spoke)
@@ -161,7 +235,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				code: "invalid_input",
 				next: "Finish without a cron job.",
 			};
-		if (personSilent(spoke, now))
+		if (createdBy === "agent" && personSilent(spoke, now))
 			return {
 				error: `The user has not written in this thread for ${CRON_USER_QUIET_DAYS} days.`,
 				code: "disabled",
@@ -201,6 +275,8 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 					schedule: input.schedule.trim(),
 					prompt: input.prompt,
 					recurring: input.recurring,
+					skipIfBusy: input.skipIfBusy ?? false,
+					createdBy,
 					nextAt: next,
 					expiresAt: input.recurring
 						? new Date(now.getTime() + limits.expiresDays * DAY_MS)
@@ -227,6 +303,346 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		return count > 0;
 	}
 
+	/** The person's own job: a settled thread is refused, a silent one is not. */
+	async createForUser(
+		threadId: string,
+		input: CronCreateInput,
+	): Promise<CronJob> {
+		await this.openThread(threadId);
+		const made = await this.create(threadId, input, clock.date(), "user");
+		if ("error" in made) throw refusal(made);
+		return cronView(await this.job(threadId, made.id));
+	}
+
+	/** Changes only the fields given. */
+	async update(input: UpdateCronJob): Promise<CronJob> {
+		const { id: threadId, jobId, paused, schedule, ...rest } = input;
+		await this.job(threadId, jobId);
+		const now = clock.date();
+		const limits = await this.limits();
+		const why =
+			schedule && cronScheduleError(schedule, now, limits.minGapMinutes);
+		if (why) throw new ORPCError("BAD_REQUEST", { message: why });
+		await this.prisma.$transaction(async (tx) => {
+			let job = await tx.cronJob.findFirst({
+				where: { id: jobId, investigationId: threadId },
+			});
+			if (!job) return;
+			if (paused === true && !job.pausedAt) {
+				// A fire already on its way to the agent is let go; one still waiting is not.
+				const sent = await this.sentJobs(tx, threadId);
+				if (job.pendingSince && !sent.has(jobId)) {
+					await tx.cronFire.updateMany({
+						where: { jobId, outcome: { in: OPEN_FIRES } },
+						data: { outcome: "cancelled", heldBy: null },
+					});
+					await tx.cronJob.update({
+						where: { id: jobId },
+						data: { pendingSince: null },
+					});
+				}
+			}
+			if (paused === false && (job.pausedAt || job.stoppedAt)) {
+				job = await this.catchUp(tx, job, now);
+				// What waited when the thread was stopped goes out with this job alone.
+				await tx.cronFire.updateMany({
+					where: { jobId, outcome: "held", heldBy: "stop" },
+					data: { outcome: "waiting", heldBy: null },
+				});
+			}
+			await tx.cronJob.update({
+				where: { id: jobId },
+				data: {
+					...rest,
+					...(paused === undefined
+						? {}
+						: paused
+							? { pausedAt: job.pausedAt ?? now }
+							: { pausedAt: null, stoppedAt: null }),
+					...(schedule && schedule !== job.schedule
+						? { schedule, nextAt: nextFire(schedule, now) }
+						: {}),
+				},
+			});
+		});
+		await this.sync(threadId, now);
+		return cronView(await this.job(threadId, jobId));
+	}
+
+	/** One extra fire now, whether or not the job is paused; its own times stay. */
+	async runNow(threadId: string, jobId: string): Promise<CronFire> {
+		await this.openThread(threadId);
+		await this.job(threadId, jobId);
+		const now = clock.date();
+		const row = await this.prisma.$transaction(async (tx) => {
+			const { count } = await tx.cronJob.updateMany({
+				where: { id: jobId, pendingSince: null, stoppedAt: null },
+				data: { pendingSince: now, lastFiredAt: now },
+			});
+			if (!count) return null;
+			const job = await tx.cronJob.findUniqueOrThrow({ where: { id: jobId } });
+			return this.record(tx, job, { dueAt: now, runNow: true });
+		});
+		if (!row) {
+			const { stoppedAt } = await this.job(threadId, jobId);
+			throw new ORPCError("CONFLICT", {
+				message: stoppedAt
+					? "This thread's jobs are paused since it was stopped. Resume them first."
+					: "This job's last fire is still waiting to go out.",
+			});
+		}
+		await this.sync(threadId, now);
+		await this.send(threadId);
+		return fireView(
+			await this.prisma.cronFire.findUniqueOrThrow({ where: { id: row.id } }),
+		);
+	}
+
+	/** A job's last fires, newest first; still readable once the job is gone. */
+	async fires(
+		threadId: string,
+		jobId: string,
+		limit: number,
+		cursor?: string,
+	): Promise<CronFirePage> {
+		const before = cursor ? new Date(cursor) : null;
+		if (before && Number.isNaN(before.getTime()))
+			throw new ORPCError("BAD_REQUEST", { message: "Not a page cursor." });
+		const rows = await this.prisma.cronFire.findMany({
+			where: {
+				investigationId: threadId,
+				jobId,
+				...(before ? { dueAt: { lt: before } } : {}),
+			},
+			orderBy: { dueAt: "desc" },
+			take: limit + 1,
+		});
+		const page = rows.slice(0, limit);
+		return {
+			fires: page.map(fireView),
+			nextCursor:
+				rows.length > limit
+					? (page[page.length - 1]?.dueAt.toISOString() ?? null)
+					: null,
+		};
+	}
+
+	/** Everything that will start a turn on the thread by itself, soonest first. */
+	async scheduled(threadId: string): Promise<ThreadScheduled> {
+		const [jobs, wakes, subs] = await Promise.all([
+			this.prisma.cronJob.findMany({
+				where: { investigationId: threadId },
+				orderBy: { createdAt: "asc" },
+			}),
+			this.prisma.threadWake.findMany({
+				where: {
+					investigationId: threadId,
+					state: "pending",
+					kind: { in: ["agent", "pr_watch"] },
+				},
+			}),
+			this.prisma.prSubscription.findMany({
+				where: {
+					investigationId: threadId,
+					state: { in: [...LIVE_SUB_STATES] },
+				},
+				orderBy: { createdAt: "asc" },
+			}),
+		]);
+		const rows: { item: ScheduledItem; at: Date | null; paused: boolean }[] = [
+			...jobs.map((j) => ({
+				item: { type: "cron" as const, job: cronView(j) },
+				at: j.pendingSince ?? j.nextAt,
+				paused: !!(j.stoppedAt ?? j.pausedAt),
+			})),
+			...wakes.map((w) => ({
+				item: {
+					type: "wake" as const,
+					id: w.id,
+					at: w.at.toISOString(),
+					reason: w.reason,
+					paused: !!w.stoppedAt,
+				},
+				at: w.at,
+				paused: !!w.stoppedAt,
+			})),
+			...subs.map((s) => ({
+				item: {
+					type: "pr" as const,
+					subscriptionId: s.id,
+					prId: s.prId,
+					url: s.url,
+					createdBy: s.createdBy as "agent" | "user" | "auto",
+					lastDeliveredAt: s.lastDeliveredAt?.toISOString() ?? null,
+					paused: !!s.stoppedAt,
+				},
+				at: null,
+				paused: !!s.stoppedAt,
+			})),
+		];
+		const time = (r: { at: Date | null }) =>
+			r.at?.getTime() ?? Number.POSITIVE_INFINITY;
+		// Two events have no time: Infinity - Infinity is NaN, so compare, never subtract.
+		rows.sort((a, b) =>
+			a.paused !== b.paused
+				? Number(a.paused) - Number(b.paused)
+				: time(a) === time(b)
+					? 0
+					: time(a) < time(b)
+						? -1
+						: 1,
+		);
+		return {
+			items: rows.map((r) => r.item),
+			stopped: [...jobs.filter((j) => !j.pausedAt), ...wakes, ...subs].filter(
+				(r) => r.stoppedAt,
+			).length,
+		};
+	}
+
+	/** Brings back what a Stop held; a job the person paused stays paused. */
+	async resumeStopped(threadId: string): Promise<{ resumed: number }> {
+		const now = clock.date();
+		const resumed = await this.prisma.$transaction(async (tx) => {
+			const where = { investigationId: threadId, stoppedAt: { not: null } };
+			const jobs = await tx.cronJob.findMany({ where });
+			for (const job of jobs)
+				if (!job.pausedAt) await this.catchUp(tx, job, now);
+			// One the person paused too stays paused, so it isn't back.
+			const back = jobs.filter((j) => !j.pausedAt).length;
+			await tx.cronJob.updateMany({
+				where,
+				data: { stoppedAt: null },
+			});
+			const subs = await tx.prSubscription.updateMany({
+				where: { ...where, state: { in: [...LIVE_SUB_STATES] } },
+				data: { stoppedAt: null },
+			});
+			const wakes = await tx.threadWake.updateMany({
+				where: { ...where, state: "pending" },
+				data: { stoppedAt: null },
+			});
+			await tx.cronFire.updateMany({
+				where: { investigationId: threadId, outcome: "held", heldBy: "stop" },
+				data: { outcome: "waiting", heldBy: null },
+			});
+			return back + subs.count + wakes.count;
+		});
+		if (resumed) {
+			// A one-shot that came due meanwhile fires here, to share the message with what waited.
+			await this.pass(now, threadId);
+			await this.send(threadId);
+		}
+		return { resumed };
+	}
+
+	/** Times that passed while a recurring job was paused are recorded as one missed range; a one-shot still goes, once. */
+	private async catchUp(
+		tx: Tx,
+		job: CronJobRow,
+		now: Date,
+	): Promise<CronJobRow> {
+		if (!job.recurring || !job.nextAt || job.nextAt > now) return job;
+		if (job.expiresAt && job.nextAt > job.expiresAt) return job;
+		const range = dueRange(job, job.nextAt, now);
+		await this.record(tx, job, {
+			dueAt: job.nextAt,
+			lastDueAt: range.last,
+			count: range.count,
+			outcome: "missed",
+		});
+		return tx.cronJob.update({
+			where: { id: job.id },
+			data: { nextAt: range.next },
+		});
+	}
+
+	/** Writes one fire record and drops the job's oldest past the limit. */
+	private async record(
+		tx: Tx,
+		job: CronJobRow,
+		fire: {
+			dueAt: Date;
+			lastDueAt?: Date;
+			count?: number;
+			outcome?: CronFireOutcome;
+			runNow?: boolean;
+		},
+	): Promise<CronFireRow> {
+		const data = {
+			investigationId: job.investigationId,
+			jobName: job.name,
+			lastDueAt: fire.lastDueAt ?? fire.dueAt,
+			count: fire.count ?? 1,
+			outcome: fire.outcome ?? "waiting",
+			heldBy: null,
+			wakeId: null,
+			runNow: fire.runNow ?? false,
+		};
+		const key = { jobId: job.id, dueAt: fire.dueAt };
+		// An edited schedule can bring a recorded time round again: the newer fire is the one that counts.
+		const row = await tx.cronFire.upsert({
+			where: { jobId_dueAt: key },
+			create: { ...key, ...data },
+			update: data,
+		});
+		const [oldest] = await tx.cronFire.findMany({
+			where: { jobId: job.id },
+			orderBy: { dueAt: "desc" },
+			skip: CRON_FIRES_KEPT,
+			take: 1,
+			select: { dueAt: true },
+		});
+		if (oldest)
+			await tx.cronFire.deleteMany({
+				where: { jobId: job.id, dueAt: { lte: oldest.dueAt } },
+			});
+		return row;
+	}
+
+	/** The jobs whose fires the thread's cron wake already handed over. */
+	private async sentJobs(tx: Tx, threadId: string): Promise<Set<string>> {
+		const wake = await this.wakes.latest(threadId, "cron", tx);
+		if (wake?.state !== "pending" || wake.payload.sentTo === undefined)
+			return new Set();
+		return new Set(
+			((wake.payload.jobs ?? []) as CronWakeJob[]).map((j) => j.id),
+		);
+	}
+
+	/** The person asked just now, so their fire doesn't wait for the next beat. */
+	private async send(threadId: string): Promise<void> {
+		await this.sessions
+			?.fireCron(threadId)
+			.catch((e: unknown) =>
+				this.logger.warn(`Cron for ${threadId} waits: ${String(e)}`),
+			);
+	}
+
+	private async job(threadId: string, jobId: string): Promise<CronJobRow> {
+		const row = await this.prisma.cronJob.findFirst({
+			where: { id: jobId, investigationId: threadId },
+		});
+		if (!row)
+			throw new ORPCError("NOT_FOUND", {
+				message: "That cron job is gone.",
+			});
+		return row;
+	}
+
+	private async openThread(threadId: string): Promise<void> {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id: threadId },
+			select: { settledAt: true, lastActivityAt: true, updatedAt: true },
+		});
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: "That thread is gone." });
+		if (isSettled(row))
+			throw new ORPCError("CONFLICT", {
+				message: "This thread is settled; undo the settle first.",
+			});
+	}
+
 	/** One pass: due jobs fire, then each thread's cron wake is brought up to date. */
 	async tick(now: Date = clock.date()): Promise<void> {
 		if (this.ticking) return;
@@ -236,40 +652,70 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		await this.ticking;
 	}
 
-	/** A wake that is over clears the jobs it carried. */
+	/** A wake that is over clears the jobs it carried, and says how their fires ended. */
 	private async clearCarried(
 		wake: Wake | null,
-		db: Pick<PrismaService, "cronJob">,
+		tx: Pick<PrismaService, "cronJob" | "cronFire">,
 	): Promise<void> {
+		const batch = (wake?.payload.jobs ?? []) as CronWakeJob[];
 		// The person removed its message, so its jobs are not sent again; any other skip keeps them.
-		if (
-			wake?.state === "done" ||
-			(wake?.state === "skipped" && wake.payload.skipped === "removed")
-		)
-			for (const j of (wake.payload.jobs ?? []) as CronWakeJob[])
-				await db.cronJob.updateMany({
+		const removed =
+			wake?.state === "skipped" && wake.payload.skipped === "removed";
+		if (wake?.state === "done" || removed)
+			for (const j of batch) {
+				await tx.cronJob.updateMany({
 					where: { id: j.id, pendingSince: new Date(j.since) },
 					data: { pendingSince: null },
 				});
+				await tx.cronFire.updateMany({
+					where: {
+						jobId: j.id,
+						outcome: { in: OPEN_FIRES },
+						// A later fire of the same job is not in this message.
+						dueAt: { lte: new Date(j.since) },
+					},
+					data: {
+						outcome: removed
+							? "cancelled"
+							: batch.length > 1
+								? "merged"
+								: "delivered",
+						heldBy: null,
+						wakeId: wake.id,
+					},
+				});
+			}
 	}
 
-	private async pass(now: Date): Promise<void> {
+	private async pass(now: Date, investigationId?: string): Promise<void> {
 		const waiting = await this.prisma.cronJob.findMany({
-			where: { nextAt: { lte: now }, pendingSince: { not: null } },
+			where: {
+				investigationId,
+				nextAt: { lte: now },
+				pendingSince: { not: null },
+			},
 			select: { investigationId: true },
 			distinct: ["investigationId"],
 		});
 		// First, or a time that comes due as its last message ends counts as skipped.
-		for (const { investigationId } of waiting)
-			await this.clearCarried(
-				await this.wakes.latest(investigationId, "cron"),
-				this.prisma,
+		for (const w of waiting)
+			await this.prisma.$transaction(async (tx) =>
+				this.clearCarried(
+					await this.wakes.latest(w.investigationId, "cron", tx),
+					tx,
+				),
 			);
 		const due = await this.prisma.cronJob.findMany({
-			where: { nextAt: { lte: now } },
+			where: {
+				investigationId,
+				nextAt: { lte: now },
+				pausedAt: null,
+				stoppedAt: null,
+			},
 			include: {
 				investigation: {
 					select: {
+						status: true,
 						settledAt: true,
 						lastActivityAt: true,
 						updatedAt: true,
@@ -281,11 +727,14 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		for (const job of due) {
 			// A settled thread's jobs wait for its teardown, or for Undo.
 			if (isSettled(job.investigation)) continue;
-			await this.fire(job, now);
+			await this.fire(job, now, !isWorkflowTerminal(job.investigation.status));
 			threads.add(job.investigationId);
 		}
 		const pending = await this.prisma.cronJob.findMany({
-			where: { OR: [{ pendingSince: { not: null } }, { nextAt: null }] },
+			where: {
+				investigationId,
+				OR: [{ pendingSince: { not: null } }, { nextAt: null }],
+			},
 			select: { investigationId: true },
 			distinct: ["investigationId"],
 		});
@@ -298,26 +747,56 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * One fire: the job goes pending, or, when its last fire is still pending, the
-	 * fire is skipped and counted. Missed windows collapse into this one fire.
+	 * fire is skipped and counted. Missed windows collapse into this one fire, and are
+	 * recorded as one range.
 	 */
-	private async fire(job: CronJobRow, now: Date): Promise<void> {
+	private async fire(
+		job: CronJobRow,
+		now: Date,
+		running: boolean,
+	): Promise<void> {
+		if (!job.nextAt) return;
+		const due = job.nextAt;
 		// A fire stored past the expiry never happens: the job is retired, not fired.
-		if (job.nextAt && job.expiresAt && job.nextAt > job.expiresAt) {
+		if (job.expiresAt && due > job.expiresAt) {
 			await this.prisma.cronJob.updateMany({
 				where: { id: job.id, nextAt: job.nextAt },
 				data: { nextAt: null },
 			});
 			return;
 		}
-		let nextAt: Date | null = job.recurring
-			? nextFire(job.schedule, now)
-			: null;
-		if (nextAt && job.expiresAt && nextAt > job.expiresAt) nextAt = null;
-		await this.prisma.cronJob.updateMany({
-			where: { id: job.id, nextAt: job.nextAt },
-			data: job.pendingSince
-				? { nextAt, skipped: { increment: 1 } }
-				: { nextAt, pendingSince: now, lastFiredAt: now },
+		const range = dueRange(job, due, now);
+		const skipped: CronFireOutcome | null = job.pendingSince
+			? "skipped_waiting"
+			: job.skipIfBusy && running
+				? "skipped_busy"
+				: null;
+		await this.prisma.$transaction(async (tx) => {
+			const { count } = await tx.cronJob.updateMany({
+				// Also a Stop, a pause or a Run now that landed since the job was read.
+				where: {
+					id: job.id,
+					nextAt: due,
+					pausedAt: null,
+					stoppedAt: null,
+					pendingSince: job.pendingSince,
+				},
+				data: skipped
+					? { nextAt: range.next, skipped: { increment: 1 } }
+					: { nextAt: range.next, pendingSince: now, lastFiredAt: now },
+			});
+			if (!count) return;
+			if (range.before)
+				await this.record(tx, job, {
+					dueAt: due,
+					lastDueAt: range.before,
+					count: range.count - 1,
+					outcome: "missed",
+				});
+			await this.record(tx, job, {
+				dueAt: range.last,
+				...(skipped ? { outcome: skipped } : {}),
+			});
 		});
 	}
 
@@ -328,16 +807,40 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	async sync(threadId: string, now: Date): Promise<void> {
 		await this.prisma.$transaction(async (tx) => {
 			const wake = await this.wakes.latest(threadId, "cron", tx);
+			const batch = (wake?.payload.jobs ?? []) as CronWakeJob[];
 			await this.clearCarried(wake, tx);
 			// A one-shot or expired job is gone once its last fire was delivered.
 			await tx.cronJob.deleteMany({
 				where: { investigationId: threadId, nextAt: null, pendingSince: null },
 			});
-			if (wake?.state === "pending" && wake.payload.sentTo !== undefined)
-				return;
+			const sent =
+				wake?.state === "pending" && wake.payload.sentTo !== undefined;
+			// A fire whose job is gone goes out only inside a message already sent.
+			const left = await tx.cronJob.findMany({
+				where: { investigationId: threadId, pendingSince: { not: null } },
+				select: { id: true },
+			});
+			await tx.cronFire.updateMany({
+				where: {
+					investigationId: threadId,
+					outcome: { in: OPEN_FIRES },
+					jobId: {
+						notIn: [
+							...left.map((j) => j.id),
+							...(sent ? batch.map((j) => j.id) : []),
+						],
+					},
+				},
+				data: { outcome: "cancelled", heldBy: null },
+			});
+			if (sent) return;
 			// Jobs due in one pass share their `pendingSince`.
 			const pending = await tx.cronJob.findMany({
-				where: { investigationId: threadId, pendingSince: { not: null } },
+				where: {
+					investigationId: threadId,
+					pendingSince: { not: null },
+					stoppedAt: null,
+				},
 				orderBy: [{ pendingSince: "asc" }, { createdAt: "asc" }, { id: "asc" }],
 			});
 			const jobs = nextBatch(pending);

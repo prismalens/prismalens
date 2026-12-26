@@ -329,6 +329,7 @@ export class ThreadStatusService {
 				where: {
 					investigationId: { in: ids },
 					state: "active",
+					stoppedAt: null,
 					createdBy: { not: "auto" },
 					OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 				},
@@ -340,12 +341,15 @@ export class ThreadStatusService {
 					investigationId: { in: ids },
 					kind: "agent",
 					state: "pending",
+					stoppedAt: null,
 				},
 				orderBy: { at: "asc" },
 			}),
 			this.prisma.cronJob.findMany({
 				where: {
 					investigationId: { in: ids },
+					stoppedAt: null,
+					pausedAt: null,
 					OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
 				},
 				orderBy: { nextAt: "asc" },
