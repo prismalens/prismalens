@@ -19,12 +19,12 @@ import { FormDialog } from "@/components/shared/FormDialog";
 import { MutationError } from "@/components/shared/MutationError";
 import { RingTick } from "@/components/shared/RingTick";
 import { Input } from "@/components/ui/input";
-import { useToast } from "@/hooks/use-toast";
 import {
 	useConnectSource,
 	useTestSource,
 } from "@/lib/api/hooks/use-sources-orpc";
 import { validateFieldValues } from "@/lib/credential-schema";
+import { notice } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DynamicCredentialForm } from "./DynamicCredentialForm";
 import { Field } from "./Field";
@@ -79,7 +79,7 @@ export function StepList({
 					>
 						<span
 							className={cn(
-								"grid size-[18px] place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-text-2",
+								"grid size-[18px] place-items-center rounded-full bg-surface-3 text-meta font-semibold text-text-2",
 								on && "bg-accent-solid text-accent-fg",
 								done && "bg-ok/18 text-ok",
 							)}
@@ -187,7 +187,6 @@ export function SourceConnectDialog({
 	const [report, setReport] = useState<ProbeReport | null>(null);
 	const test = useTestSource();
 	const connect = useConnectSource();
-	const { toast } = useToast();
 	const nameId = useId();
 	const urlId = useId();
 	const kind = SOURCE_KINDS.find((k) => k.id === kindId) ?? SOURCE_KINDS[0];
@@ -253,7 +252,7 @@ export function SourceConnectDialog({
 			return false;
 		}
 		onSaved?.(r.connectionId);
-		toast({
+		notice({
 			title: replacing
 				? `Replaced the "${replacing.label}" token`
 				: `Added ${name.trim() || host}`,

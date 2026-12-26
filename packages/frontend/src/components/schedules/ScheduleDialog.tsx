@@ -42,13 +42,13 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
 import { useAllRepositories } from "@/lib/api/hooks";
 import {
 	useCreateSchedule,
 	useSchedulePreview,
 	useUpdateSchedule,
 } from "@/lib/api/hooks/use-schedules-orpc";
+import { notice } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
 	defaultWhen,
@@ -325,7 +325,7 @@ export function ScheduleDialog({
 		else {
 			const made = await create.mutateAsync(schedule);
 			// Saved from a thread or anywhere: it says where the schedule went (#1101 walk).
-			toast({
+			notice({
 				title: "Schedule added",
 				description:
 					(preview.data &&

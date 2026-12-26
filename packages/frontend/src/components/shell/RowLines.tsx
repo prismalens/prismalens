@@ -93,12 +93,18 @@ export function useRest(ms: number) {
 	);
 	const enter = (el: HTMLElement) => {
 		stop();
-		timer.current = setTimeout(() => setAt(el), ms);
+		timer.current = setTimeout(() => {
+			timer.current = null;
+			setAt(el);
+		}, ms);
 		// A list scroll cancels or closes the card; the pointer's next move over `el` starts a new
 		// rest, since a pointer that stays inside it sends no second enter.
 		const onScroll = (e: Event) => {
 			if (!(e.target instanceof Node && e.target.contains(el))) return;
+			// Focus arriving by key scrolls its row into view: wait again rather than give up.
+			const waiting = timer.current !== null;
 			leave();
+			if (waiting && el.contains(document.activeElement)) return enter(el);
 			const again = () => enter(el);
 			el.addEventListener("pointermove", again, { once: true });
 			unlisten.current = () => el.removeEventListener("pointermove", again);

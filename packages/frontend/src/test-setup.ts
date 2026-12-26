@@ -77,3 +77,5 @@ if (typeof window !== "undefined") {
 	afterEach(check);
 	afterAll(check);
 }
+// The presenter's one slot outlives a test; a failure left in it would hide the next test's confirmation.
+afterEach(async () => (await import("@/lib/feedback")).resetFeedback());

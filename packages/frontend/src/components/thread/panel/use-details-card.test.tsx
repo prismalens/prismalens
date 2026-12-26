@@ -10,6 +10,7 @@ import type {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import type { DetailsCtx } from "./details.actions";
 import { useDetailsCard } from "./use-details-card";
 
@@ -18,7 +19,6 @@ const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: { runWorkspaces: { openInEditor: { call: h.open } } },
 }));
-vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
 vi.mock("./DetailsActions", () => ({
 	DetailsActions: ({ ctx }: { ctx: DetailsCtx }) => (
 		<div>
@@ -122,6 +122,13 @@ beforeEach(() => {
 	h.toast.mockReset();
 });
 
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		h.toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
+
 describe("useDetailsCard open failures (#1176)", () => {
 	it("names a missing editor, not the host, when the server answers not found", async () => {
 		h.open.mockRejectedValue({
@@ -165,7 +172,12 @@ describe("useDetailsCard open failures (#1176)", () => {
 			out.current.ctx.opener?.open("vscode");
 		});
 		await vi.waitFor(() =>
-			expect(h.toast).toHaveBeenCalledWith({ title: "Opens only on the host" }),
+			expect(h.toast).toHaveBeenCalledWith(
+				expect.objectContaining({
+					title: "Opens only on the host",
+					variant: "destructive",
+				}),
+			),
 		);
 	});
 });

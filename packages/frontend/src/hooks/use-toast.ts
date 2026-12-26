@@ -159,6 +159,7 @@ function toast({ ...props }: Toast) {
 			id,
 			open: true,
 			onOpenChange: (open) => {
+				props.onOpenChange?.(open);
 				if (!open) dismiss();
 			},
 		},
@@ -169,6 +170,15 @@ function toast({ ...props }: Toast) {
 		dismiss,
 		update,
 	};
+}
+
+const anyOpen = () => memoryState.toasts.some((t) => t.open !== false);
+
+/** Calls back once the slot has emptied and nothing else took it in the same step. */
+function onToastsClosed(cb: () => void): void {
+	listeners.push(() => {
+		if (!anyOpen()) queueMicrotask(() => !anyOpen() && cb());
+	});
 }
 
 function useToast() {
@@ -193,4 +203,4 @@ function useToast() {
 	};
 }
 
-export { toast, useToast };
+export { onToastsClosed, toast, useToast };
