@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PendingAsk } from "@prismalens/contracts";
+import { type PendingAsk, prHostTerms, prLabel } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
-import { FileText, FolderGit2, GitBranch } from "lucide-react";
+import { FileText, FolderGit2, GitBranch, GitPullRequest } from "lucide-react";
+import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import { commandEnds, commandSummary } from "@/lib/ask-command";
+import { commandEnds, commandSummary, lineCount } from "@/lib/ask-command";
 import { alwaysCovers, askSubject } from "@/lib/ask-lines";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +42,8 @@ export function AskCommand({
 	const text = askSubject(ask);
 	if (!text) return null;
 	const ends = commandEnds(text, wide);
+	const lines = lineCount(text);
+	const readAll = lines > 1 ? `Read all ${lines} lines` : "Read all";
 	const what = summary && ask.permission?.command ? commandSummary(text) : null;
 	return (
 		<div className={cn("flex min-w-0 flex-1 flex-col gap-1", className)}>
@@ -73,7 +76,7 @@ export function AskCommand({
 								data-testid="ask-read-all"
 							>
 								<FileText aria-hidden />
-								Read all
+								{readAll}
 							</Link>
 						</Button>
 						<code className={CODE}>{ends.tail}</code>
@@ -88,17 +91,42 @@ export function AskCommand({
 	);
 }
 
-/** PrismaLens names a worktree's folder after its thread, which tells a person nothing. */
-const WORKTREE = /^pl-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** A worktree PrismaLens made, whose folder ends in its thread's whole id. */
+const WORKTREE = /^(pl-[0-9a-f]{8})(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** The folder in a word: its own name, or the worktree and the folders under it. */
+/** The folder's own name; a worktree's shortened, with the folders under it. */
 const folderName = (path: string) => {
 	const parts = path.split(/[\\/]/).filter(Boolean);
 	const at = parts.findIndex((p) => WORKTREE.test(p));
 	return at < 0
 		? (parts.at(-1) ?? path)
-		: ["Worktree", ...parts.slice(at + 1)].join("/");
+		: [parts[at]?.replace(WORKTREE, "$1"), ...parts.slice(at + 1)].join("/");
 };
+
+/** The folder by its name; its full path on a resting pointer, or in its place after a press. */
+function Folder({ path }: { path: string }) {
+	const [whole, setWhole] = useState(false);
+	return (
+		<Hint label={path}>
+			<button
+				type="button"
+				aria-expanded={whole}
+				onClick={() => setWhole((w) => !w)}
+				className="relative inline-flex min-w-0 items-center gap-1 rounded-sm text-left outline-none after:absolute after:-inset-1 after:content-[''] hover:text-text-2 focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-0! max-md:min-w-0! touch:after:-inset-y-3"
+				data-testid="ask-folder"
+			>
+				<FolderGit2 aria-hidden />
+				<span className="sr-only">In folder</span>
+				<span
+					className={whole ? "[overflow-wrap:anywhere]" : "truncate"}
+					data-full-text={whole ? undefined : ""}
+				>
+					{whole ? path : folderName(path)}
+				</span>
+			</button>
+		</Hint>
+	);
+}
 
 /** The agent's own words for the call, under its mark, then the folder and branch it runs in. */
 export function AskContext({
@@ -112,7 +140,7 @@ export function AskContext({
 	/** False when the card already draws its branches. */
 	branch?: boolean;
 }) {
-	const { says, cwd, branch: on } = ask.permission ?? {};
+	const { says, cwd, branch: on, pr } = ask.permission ?? {};
 	return (
 		<>
 			{says && (
@@ -129,24 +157,36 @@ export function AskContext({
 					</q>
 				</p>
 			)}
-			{cwd && (
+			{(cwd || pr) && (
 				<p
 					className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-meta text-text-3 [&_svg]:size-3.5 [&_svg]:shrink-0"
 					data-testid="ask-place"
 				>
-					<Hint label={cwd}>
-						<span className="inline-flex min-w-0 items-center gap-1">
-							<FolderGit2 aria-hidden />
-							<span className="sr-only">In folder</span>
-							<span className="truncate">{folderName(cwd)}</span>
-						</span>
-					</Hint>
+					{cwd && <Folder path={cwd} />}
 					{branch && on && (
 						<span className="inline-flex min-w-0 items-center gap-1">
 							<GitBranch aria-hidden />
 							<span className="sr-only">On branch</span>
 							<span className="truncate">{on}</span>
 						</span>
+					)}
+					{pr && (
+						<a
+							href={pr.url}
+							target="_blank"
+							rel="noreferrer"
+							aria-label={[prLabel(pr.host, pr.number), pr.title]
+								.filter(Boolean)
+								.join(": ")}
+							className="relative inline-flex min-w-0 items-center gap-1 rounded-sm outline-none after:absolute after:-inset-1 after:content-[''] hover:text-text-2 focus-visible:ring-2 focus-visible:ring-accent touch:after:-inset-y-3"
+							data-testid="ask-pr"
+						>
+							<GitPullRequest aria-hidden />
+							<span className="truncate">
+								{prHostTerms(pr.host).numberPrefix}
+								{pr.number} {pr.title}
+							</span>
+						</a>
 					)}
 				</p>
 			)}

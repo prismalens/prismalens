@@ -8,12 +8,16 @@ import {
 	type PendingAsk,
 	projectAsks,
 } from "@prismalens/contracts";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
 import { AskContext } from "@/components/shared/AskCommand";
+import { useRowAsk } from "@/components/shell/RowAsk";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
+import { Button } from "@/components/ui/button";
+import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
+import { actionButton } from "@/lib/ask-action";
 import { commandFile, commandSummary } from "@/lib/ask-command";
-import { askSubject } from "@/lib/ask-lines";
+import { askSubject, onceOffered } from "@/lib/ask-lines";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { PaneUnavailable } from "./PaneBodies";
 
@@ -24,9 +28,12 @@ export function CommandPane({
 	asks,
 	events,
 	agent,
+	onClose,
 }: {
 	threadId: string;
 	askId: string;
+	/** Closes the panel, which covers the thread on a phone. */
+	onClose?: () => void;
 	/** The asks still open. */
 	asks: readonly PendingAsk[];
 	/** The loaded events, which hold the answered ones. */
@@ -39,8 +46,11 @@ export function CommandPane({
 			projectAsks(threadId, events).find((a) => a.ask.askId === askId)?.ask,
 		[asks, events, threadId, askId],
 	);
+	const open = asks.some((a) => a.askId === askId);
 	return ask ? (
-		<WholeCommand ask={ask} agent={agent} />
+		<WholeCommand ask={ask} agent={agent}>
+			{open && <Answers ask={ask} onClose={onClose} />}
+		</WholeCommand>
 	) : (
 		<PaneUnavailable
 			title="Command not found"
@@ -50,12 +60,52 @@ export function CommandPane({
 	);
 }
 
+/** The ask's two answers, under the command they are about. */
+function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
+	const state = useRowAsk({ ask, ended: false, accessLevel: null });
+	const phone = useMediaQuery(PHONE);
+	if (!state.can || ask.kind !== "permission") return null;
+	const action = ask.permission?.action;
+	const then = (answer: () => void) => () => {
+		answer();
+		if (phone) onClose?.();
+	};
+	return (
+		<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-hairline px-3 py-2 max-md:[&_button]:min-h-11 max-md:[&_button]:flex-1">
+			{state.error && (
+				<p role="alert" className="w-full text-meta text-danger">
+					{state.error}
+				</p>
+			)}
+			<Button
+				variant="secondary"
+				disabled={state.busy}
+				onClick={then(() => state.decline())}
+				data-testid="command-decline"
+			>
+				Decline
+			</Button>
+			{onceOffered(ask) && (
+				<Button
+					disabled={state.busy}
+					onClick={then(state.approve)}
+					data-testid="command-approve"
+				>
+					{action ? actionButton(action) : "Approve"}
+				</Button>
+			)}
+		</div>
+	);
+}
+
 function WholeCommand({
 	ask,
 	agent,
+	children,
 }: {
 	ask: PendingAsk;
 	agent?: string | null;
+	children?: ReactNode;
 }) {
 	const { theme } = useTheme();
 	const text = askSubject(ask) ?? "";
@@ -97,6 +147,7 @@ function WholeCommand({
 					/>
 				</section>
 			</WorkerPoolContextProvider>
+			{children}
 		</div>
 	);
 }

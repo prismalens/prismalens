@@ -37,6 +37,7 @@ function AskRule({
 	level: AccessLevel | null;
 }) {
 	const rule = whyAsked(ask, level);
+	if (!rule) return null;
 	const mode = level && ACCESS_LEVEL_LABEL[level];
 	const at = mode ? rule.indexOf(mode) : -1;
 	const word = mode && (

@@ -7,9 +7,9 @@ import {
 	allowanceOf,
 	commandLineOf,
 	folderOfCall,
-	isAllowed,
 	plainSteps,
 	saidOfCall,
+	standingFor,
 } from "./allowance.js";
 
 const CWD = path.resolve("/work/shop");
@@ -107,13 +107,15 @@ describe("allowanceOf, other calls", () => {
 	});
 });
 
-describe("isAllowed", () => {
-	it("lets through only a call whose own rule stands", () => {
-		const standing = [{ kind: "command", rule: "pnpm test" }] as const;
-		expect(isAllowed(run("pnpm test src/a.test.ts"), CWD, standing)).toBe(true);
-		expect(isAllowed(run("pnpm test && git push"), CWD, standing)).toBe(false);
-		expect(isAllowed(run("pnpm build"), CWD, standing)).toBe(false);
-		expect(isAllowed(run("pnpm test"), CWD, [])).toBe(false);
+describe("standingFor", () => {
+	it("names the allowance a call stands on, and none for any other call", () => {
+		const own = { id: "a1", kind: "command", rule: "pnpm test" } as const;
+		expect(standingFor(run("pnpm test src/a.test.ts"), CWD, [own])).toBe(own);
+		expect(standingFor(run("pnpm test && git push"), CWD, [own])).toBe(
+			undefined,
+		);
+		expect(standingFor(run("pnpm build"), CWD, [own])).toBe(undefined);
+		expect(standingFor(run("pnpm test"), CWD, [])).toBe(undefined);
 	});
 });
 

@@ -1815,7 +1815,7 @@ async function* sessionRun(
 					item.askId,
 					item.outcome,
 					item.sync ? item.request.toolCall : undefined,
-					item.reason,
+					{ reason: item.reason, allowanceId: item.allowanceId },
 				);
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();

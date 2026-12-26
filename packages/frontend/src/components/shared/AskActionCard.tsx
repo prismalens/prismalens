@@ -57,7 +57,7 @@ const HOVER_MS = 150;
 const COPIED_MS = 1500;
 /** Rows a popover lists before it says how many more there are. */
 const LISTED = 8;
-/** An undo names its files on the card up to this many; past it they share one count. */
+/** A commit or an undo names its files on the card up to this many; past it they share one count. */
 const FILES_INLINE = 3;
 
 const ICON: Record<AskAction["kind"], [LucideIcon, string]> = {
@@ -278,10 +278,13 @@ function ChangesRef({
 	threadId,
 	turn,
 	from = [],
+	count = false,
 }: {
 	changes: AskActionChanges | undefined;
 	threadId: string;
 	turn?: number;
+	/** Say how many files beside the lines. */
+	count?: boolean;
 	/** What the changes come from, under the files. */
 	from?: DetailsRow[];
 }) {
@@ -301,14 +304,13 @@ function ChangesRef({
 			className="text-body"
 			testId="ask-action-changes"
 		>
-			{lines ? (
-				<Lines add={c.additions} del={c.deletions} />
-			) : (
+			{(!lines || (count && !!c.total)) && (
 				<>
 					<FileDiff aria-hidden className="text-text-3" />
 					{counted(c.total ?? 0, "file")}
 				</>
 			)}
+			{lines && <Lines add={c.additions} del={c.deletions} />}
 		</Ref>
 	);
 }
@@ -638,30 +640,38 @@ function Flow({
 	);
 }
 
-/** What an undo takes back: each file by name while they are few, else one count. */
-function UndoFiles({
+/** What a commit takes in or an undo takes back: each file by name while they are few, else one count. */
+function Files({
 	a,
 	threadId,
 }: {
-	a: Extract<AskAction, { kind: "undo_turn" }>;
+	a: Extract<AskAction, { kind: "undo_turn" | "commit" }>;
 	threadId: string;
 }) {
 	const c = a.changes;
 	if (!c) return null;
 	const total = c.total ?? c.files.length;
-	const from: DetailsRow[] = a.turn
-		? [
-				{
-					id: "turn",
-					group: "facts",
-					icon: Clock3,
-					label: `Changed in turn ${a.turn}`,
-				},
-			]
-		: [];
+	const seq = a.kind === "undo_turn" ? a.seq : undefined;
+	const from: DetailsRow[] =
+		a.kind === "undo_turn" && a.turn
+			? [
+					{
+						id: "turn",
+						group: "facts",
+						icon: Clock3,
+						label: `Changed in turn ${a.turn}`,
+					},
+				]
+			: [];
 	if (total > FILES_INLINE || c.files.length < total || !c.files.length)
 		return (
-			<ChangesRef changes={c} threadId={threadId} turn={a.seq} from={from} />
+			<ChangesRef
+				changes={c}
+				threadId={threadId}
+				turn={seq}
+				from={from}
+				count={a.kind === "commit"}
+			/>
 		);
 	return c.files.map((f) => (
 		<Ref
@@ -678,7 +688,7 @@ function UndoFiles({
 				},
 				...from,
 			]}
-			actions={<ViewChanges threadId={threadId} turn={a.seq} />}
+			actions={<ViewChanges threadId={threadId} turn={seq} />}
 			className="font-mono text-mono text-text-2 hover:text-text-1"
 			testId="ask-action-file"
 		>
@@ -720,7 +730,7 @@ export function AskActionCard({
 	action: AskAction;
 	threadId: string;
 	/** Why it asked, on the action's mark. */
-	why?: string;
+	why?: string | null;
 	/** What the agent sent, word for word, under the reason. */
 	input?: string | null;
 	busy: boolean;
@@ -754,11 +764,20 @@ export function AskActionCard({
 			data-action={a.kind}
 		>
 			<header className="flex min-w-0 items-center gap-2">
-				{why ? (
+				{why || input ? (
 					<Ref
-						label={why}
+						label={why || "What the agent sent"}
 						rows={[
-							{ id: "why", group: "facts", lines: 2, label: why },
+							...(why
+								? [
+										{
+											id: "why",
+											group: "facts",
+											lines: 2,
+											label: why,
+										} satisfies DetailsRow,
+									]
+								: []),
 							...(input
 								? [
 										{
@@ -810,7 +829,7 @@ export function AskActionCard({
 				)}
 			>
 				{a.kind === "undo_turn" ? (
-					<UndoFiles a={a} threadId={threadId} />
+					<Files a={a} threadId={threadId} />
 				) : a.kind === "commit" ? (
 					<>
 						{a.head && (
@@ -822,7 +841,7 @@ export function AskActionCard({
 								testId="ask-action-head"
 							/>
 						)}
-						<ChangesRef changes={a.changes} threadId={threadId} />
+						<Files a={a} threadId={threadId} />
 					</>
 				) : (
 					<>

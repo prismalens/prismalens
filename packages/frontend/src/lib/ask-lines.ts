@@ -49,21 +49,20 @@ export function titleIsCommand(ask: PendingAsk): boolean {
 	);
 }
 
-/** One line: why this asked, from the thread's mode. */
+/** Why this asked, when the thread's mode alone does not say it; null when the mode asks every time. */
 export function whyAsked(
 	ask: PendingAsk,
 	level: AccessLevel | null | undefined,
-): string {
+): string | null {
+	// A thread with no stored level asks as Ask always does.
+	const always = !level || level === "supervised";
 	// A tool that follows the thread's level says why, as an agent's own ask does.
 	if (ask.source.kind === "tool" && !ask.permission?.why)
-		return "PrismaLens tools always ask the host first.";
-	if (ask.kind !== "permission")
-		return "The agent asked you directly; no mode skips a question.";
+		return always ? null : "PrismaLens tools always ask the host first.";
+	if (ask.kind !== "permission") return null;
 	if (ask.permission?.variant === "plan")
 		return "The agent finished planning and waits for your go.";
-	// PrismaLens treats a thread with no stored level as Ask always; an agent has a mode of its own.
-	const held = level ?? (ask.source.kind === "tool" ? "supervised" : null);
-	const mode = held ? ACCESS_LEVEL_LABEL[held] : null;
+	const mode = level ? ACCESS_LEVEL_LABEL[level] : null;
 	// The run's own reason when it kept one (#1193): the thread's mode alone can't explain a card in Full access.
 	switch (ask.permission?.why) {
 		case "not_an_edit":
@@ -79,9 +78,7 @@ export function whyAsked(
 		case "no_allow_option":
 			return "Asked because the agent offered no way to allow it by itself.";
 	}
-	return mode
-		? `Asked because this thread runs in ${mode}.`
-		: "Asked because the agent's own mode asks first.";
+	return always ? null : `Asked because this thread runs in ${mode}.`;
 }
 
 const COVERS: Record<AskAllowance["kind"], (label: string) => string> = {
@@ -93,6 +90,9 @@ const COVERS: Record<AskAllowance["kind"], (label: string) => string> = {
 };
 export const allowanceLine = (a: Pick<AskAllowance, "kind" | "label">) =>
 	COVERS[a.kind](a.label);
+
+/** Where Settings holds one Always allow; a link's hash lands on it. */
+export const allowanceAnchor = (id: string) => `allowance-${id}`;
 
 /** A yes to one commit, merge or new pull request never fits the next one. */
 const ONCE_ONLY = new Set(["commit", "merge", "open_pr", "mark_ready"]);

@@ -8,6 +8,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { allowanceAnchor } from "@/lib/ask-lines";
 import { PermissionsSettings } from "./PermissionsSettings";
 
 (
@@ -94,6 +95,14 @@ it("lists what is always allowed with its project, and Remove takes one back", a
 	});
 	expect(api.remove).toHaveBeenCalledWith({ id: "a2" });
 	expect(rows()).toEqual(["Every pnpm test commandada/shopRemove"]);
+});
+
+it("anchors each rule by its id, where a decided call's link lands", async () => {
+	api.list.mockResolvedValue([allowance("a1", {})]);
+	await show();
+	expect(host.querySelector(`#${allowanceAnchor("a1")}`)?.textContent).toBe(
+		"Every pnpm test commandada/shopRemove",
+	);
 });
 
 it("says when nothing is always allowed", async () => {

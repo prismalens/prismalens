@@ -35,7 +35,8 @@ const SCRIPTS: Record<string, Script> = {
 };
 const NAMES = Object.keys(SCRIPTS).join("|");
 
-const linesOf = (text: string) => text.trim().split(/\r?\n/).length;
+/** How many lines a command is written in. */
+export const lineCount = (text: string) => text.trim().split(/\r?\n/).length;
 
 /** The script a command hands to an interpreter, when that is all the command does. */
 function scriptOf(command: string): { script: Script; lines: number } | null {
@@ -56,15 +57,15 @@ function scriptOf(command: string): { script: Script; lines: number } | null {
 				? [piped[3], piped[2]]
 				: [];
 	const script = name ? SCRIPTS[name] : undefined;
-	return script && body ? { script, lines: linesOf(body) } : null;
+	return script && body ? { script, lines: lineCount(body) } : null;
 }
 
 /** "Runs a 140-line Python script"; null when the command is short enough to say it itself. */
 export function commandSummary(command: string): string | null {
 	const text = command.trim();
-	if (linesOf(text) <= WHOLE_LINES) return null;
+	if (lineCount(text) <= WHOLE_LINES) return null;
 	const found = scriptOf(text);
-	const { script, lines } = found ?? { script: SHELL, lines: linesOf(text) };
+	const { script, lines } = found ?? { script: SHELL, lines: lineCount(text) };
 	return `Runs ${/^(8|11|18)$/.test(String(lines)) ? "an" : "a"} ${lines}-line ${script.name}`;
 }
 

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
+import { DockLeadProvider } from "./dock-lead";
 
 const mockAnswerMutate = vi.fn();
 const mockSecretMutate = vi.fn();
@@ -24,17 +25,19 @@ vi.mock("@tanstack/react-router", async (actual) => ({
 		to,
 		params,
 		search,
+		hash,
 		children,
 		...rest
 	}: {
 		to: string;
-		params: { id: string };
+		params?: { id: string };
 		search: object;
+		hash?: string;
 		children: ReactNode;
 	}) => (
 		<a
 			{...rest}
-			href={`${to.replace("$id", params.id)}?${new URLSearchParams(Object.entries(search))}`}
+			href={`${to.replace("$id", params?.id ?? "")}?${new URLSearchParams(Object.entries(search))}${hash ? `#${hash}` : ""}`}
 		>
 			{children}
 		</a>
@@ -406,6 +409,83 @@ describe("AskDock (#1024)", () => {
 		});
 	};
 
+	const boxed = async (empty: boolean, multiSelect = false) => {
+		const ask = baseAsk({
+			askId: "ask-env",
+			questions: [
+				{
+					id: "env",
+					prompt: "Which environment?",
+					multiSelect,
+					allowOther: true,
+					options: [
+						{ id: "dev", label: "Development" },
+						{ id: "prod", label: "Production" },
+					],
+				},
+			],
+		});
+		await act(async () =>
+			root.render(
+				<TooltipProvider>
+					<DockLeadProvider lead="ask" empty={empty} setAskWaiting={() => {}}>
+						<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
+						<input data-testid="composer-editor" />
+						<input data-testid="another-field" />
+					</DockLeadProvider>
+				</TooltipProvider>,
+			),
+		);
+	};
+	const digit = async (at: string, key: string, more: object = {}) => {
+		const e = new KeyboardEvent("keydown", {
+			key,
+			bubbles: true,
+			cancelable: true,
+			...more,
+		});
+		await act(async () => q(at).dispatchEvent(e));
+		return e.defaultPrevented;
+	};
+
+	it("a shown number key pressed in the empty message box sends that choice at once", async () => {
+		await boxed(true);
+		expect(await digit("composer-editor", "2")).toBe(true);
+		expect(mockAnswerMutate.mock.calls).toEqual([
+			[
+				{
+					id: THREAD,
+					askId: "ask-env",
+					answer: {
+						kind: "question",
+						answers: { env: { options: ["prod"] } },
+					},
+				},
+			],
+		]);
+	});
+
+	it.each([
+		["in a box that holds words", false, "composer-editor", {}],
+		["in another field", true, "another-field", {}],
+		["with Ctrl held", true, "composer-editor", { ctrlKey: true }],
+	])("leaves a digit alone %s", async (_case, empty, at, more) => {
+		await boxed(empty);
+		expect(await digit(at, "1", more)).toBe(false);
+		expect(mockAnswerMutate).not.toHaveBeenCalled();
+	});
+
+	it("where several choices may be picked, the key ticks one and Send beside them sends it", async () => {
+		await boxed(true, true);
+		await digit("composer-editor", "1");
+		expect(mockAnswerMutate).not.toHaveBeenCalled();
+		await act(async () => q("ask-dock-submit").click());
+		expect(mockAnswerMutate.mock.calls[0]?.[0].answer).toEqual({
+			kind: "question",
+			answers: { env: { options: ["dev"] } },
+		});
+	});
+
 	it("a permission offers no Skip and no field for a reason", async () => {
 		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));
 		expect(
@@ -567,7 +647,7 @@ describe("AskDock (#1024)", () => {
 		});
 		expect(q("ask-summary").textContent).toBe("Runs a 30-line shell script");
 		expect(q("ask-dock-subject").textContent).toBe(
-			"echo step 0\necho step 1\necho step 2Read allecho step 28\necho step 29",
+			"echo step 0\necho step 1\necho step 2Read all 30 linesecho step 28\necho step 29",
 		);
 		expect(q("ask-read-all").getAttribute("href")).toBe(
 			`/threads/${THREAD}?panel=command&command=ask-1`,
@@ -603,22 +683,46 @@ describe("AskDock (#1024)", () => {
 	});
 
 	it.each([
-		["", "In folderWorktree"],
-		["/packages/api", "In folderWorktree/packages/api"],
+		["", "In folderpl-ff1df825"],
+		["/packages/api", "In folderpl-ff1df825/packages/api"],
 	])(
-		"names a worktree by what it is, not by its folder's id: %j",
+		"names a worktree's folder in short, and a press shows its whole path: %j",
 		async (under, place) => {
+			const cwd = `/home/ada/worktrees/pl-ff1df825-ec2b-4ffc-86c8-9cb995dd93a1${under}`;
 			const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
 			await dock({
 				...ask,
 				permission: {
 					...ask.permission,
-					cwd: `/home/ada/worktrees/pl-ff1df825-ec2b-4ffc-86c8-9cb995dd93a1${under}`,
+					cwd,
 				} as never,
 			});
 			expect(q("ask-place").textContent).toBe(place);
+			await act(async () => q("ask-folder").click());
+			expect(q("ask-place").textContent).toBe(`In folder${cwd}`);
 		},
 	);
+
+	it("names the thread's own pull request on a command it can't read", async () => {
+		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock({
+			...ask,
+			permission: {
+				...ask.permission,
+				pr: {
+					number: 7,
+					host: "github",
+					url: "https://github.com/acme/shop/pull/7",
+					title: "Round cart totals",
+				},
+			} as never,
+		});
+		expect(q("ask-pr").textContent).toBe("#7 Round cart totals");
+		expect(q("ask-pr").getAttribute("href")).toBe(
+			"https://github.com/acme/shop/pull/7",
+		);
+		expect(q("ask-action")).toBeNull();
+	});
 
 	it("draws an agent's own push by what it does, with the exact command in view", async () => {
 		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
@@ -1066,11 +1170,8 @@ describe("Decided for you (#1101)", () => {
 				</TooltipProvider>,
 			);
 		});
-		expect(q("decided-approved").textContent).toBe("1");
-		expect(q("decided-blocked").textContent).toBe("2");
-		expect(q("decided-toggle").getAttribute("aria-label")).toBe(
-			"Decided for you: 1 approved, 2 blocked",
-		);
+		expect(q("decided-approved").textContent).toBe("1 approved for you");
+		expect(q("decided-blocked").textContent).toBe("2 blocked");
 		expect(q("decided-list")).toBeNull();
 		await act(async () => q("decided-toggle").click());
 		const rows = Array.from(
@@ -1089,6 +1190,28 @@ describe("Decided for you (#1101)", () => {
 				.querySelector('[data-testid="decided-row"] [data-mark="decided"]')
 				?.getAttribute("aria-label"),
 		).toBe("Decided for you: Blocked: nobody was watching this run");
+	});
+
+	it("links a call an Always allow answered to that rule in Settings", async () => {
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<DecidedList
+						open
+						decided={decidedForYou([
+							{
+								...events.find((e) => "askId" in e && e.askId === "a1"),
+								allowanceId: "r7",
+							} as CanonicalEvent,
+						])}
+					/>
+				</TooltipProvider>,
+			);
+		});
+		expect(q("decided-rule").textContent).toBe("pnpm test");
+		expect(q("decided-rule").getAttribute("href")).toBe(
+			"/settings?tab=permissions#allowance-r7",
+		);
 	});
 
 	it("draws nothing when no call was decided for you", async () => {

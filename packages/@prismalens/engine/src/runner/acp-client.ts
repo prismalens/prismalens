@@ -96,6 +96,8 @@ export type AcpStreamItem =
 			/** The person's own words with a refusal. */
 			reason?: string;
 			warn?: string;
+			/** The standing allowance that answered it. */
+			allowanceId?: string;
 			/** The policy answered at once: no `permission_asked` came before it (#673 w21). */
 			sync?: boolean;
 	  }
@@ -2224,9 +2226,12 @@ export class AcpSession {
 					allowed: decision.allow,
 					outcome: decision.outcome,
 					...(decision.allow
-						? decision.warn
-							? { warn: decision.warn }
-							: {}
+						? {
+								...(decision.warn ? { warn: decision.warn } : {}),
+								...(decision.allowanceId
+									? { allowanceId: decision.allowanceId }
+									: {}),
+							}
 						: {
 								why: decision.why,
 								...(decision.reason ? { reason: decision.reason } : {}),

@@ -121,7 +121,7 @@ describe("RowAsk, the ask card", () => {
 			} as unknown as RowAskState,
 		});
 		expect(text("row-ask-subject")).toBe(
-			"echo step 0\necho step 1\necho step 2Read allecho step 28\necho step 29",
+			"echo step 0\necho step 1\necho step 2Read all 30 linesecho step 28\necho step 29",
 		);
 		expect(
 			host.querySelector('[data-testid="ask-read-all"]')?.getAttribute("href"),
@@ -272,12 +272,11 @@ describe("RowAsk, the ask card", () => {
 		expect(text("row-ask-mode")).toBe("Auto");
 	});
 
-	it("says our rule and the thread's mode", async () => {
+	it("gives no reason in a thread that asks every time", async () => {
 		await card({});
-		expect(text("row-ask-why")).toBe(
-			"Asked because this thread runs in Ask always.",
-		);
-		expect(text("row-ask-mode")).toBe("Ask always");
+		const at = (id: string) =>
+			host.querySelectorAll(`[data-testid="${id}"]`).length;
+		expect([at("row-ask-title"), at("row-ask-why")]).toEqual([1, 0]);
 	});
 });
 

@@ -366,6 +366,35 @@ describe("AskActionCard", () => {
 		]);
 	});
 
+	it("names the few files a commit takes in with their lines, and counts them past three", async () => {
+		await draw({
+			kind: "commit",
+			host: "github",
+			repository: "acme/shop",
+			message: "Round cart totals",
+			head: "fix/cart-totals",
+			changes: { total: 2, files: PR.changes.files.slice(0, 2) },
+		});
+		expect(all("ask-action-file").map((f) => f.textContent)).toEqual([
+			"cart.ts+30−6",
+			"totals.ts+8−2",
+		]);
+		await draw({
+			kind: "commit",
+			host: "github",
+			repository: "acme/shop",
+			message: "Round cart totals",
+			changes: {
+				total: 12,
+				additions: 90,
+				deletions: 5,
+				files: [...PR.changes.files],
+			},
+		});
+		expect(all("ask-action-file")).toEqual([]);
+		expect(q("ask-action-changes")?.textContent).toBe("12 files+90−5");
+	});
+
 	it("opens an undo's own turn in Changes, from a file and from the count", async () => {
 		const undo = (total: number) => ({
 			kind: "undo_turn",

@@ -122,6 +122,7 @@ import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
 import { matches as matchesShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
+import { useAskTab } from "./composer/ask-tab";
 import {
 	ComposerMenu,
 	groupHits,
@@ -774,6 +775,17 @@ export function Composer({
 	const command = parts.command;
 	const hasText = !!parts.text;
 	const [askWaiting, setAskWaiting] = useState(false);
+	const [askShown, setAskShown] = useState(false);
+	// Pressed or focused since the ask came. It stays so when focus moves on, or the ask's own
+	// buttons would shift under the pointer.
+	const [boxUsed, setBoxUsed] = useState(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: each ask's coming and going starts anew.
+	useEffect(() => setBoxUsed(false), [askShown]);
+	const onBoxUse = (e: { target: EventTarget }) => {
+		if ((e.target as Element).closest('[data-testid="composer-editor"]'))
+			setBoxUsed(true);
+	};
+	const toAsk = useAskTab(root);
 	const lead = dockLead(askWaiting, hasText);
 	const keptFiles = parts.files.flatMap((f, i) => {
 		const got = !f.refusal && files.get(f.key);
@@ -1826,6 +1838,8 @@ export function Composer({
 			cyclePermission();
 			return true;
 		}
+		if (e.key === "Tab" && !e.shiftKey && !mod && !e.altKey && toAsk())
+			return true;
 		if ((e.key === "Backspace" || e.key === "Delete") && !mod && !e.altKey)
 			if (editorKit().chipDeleteKey(v, e.key)) return true;
 		const chosen = editorKit().selectedChip(v.state);
@@ -2146,11 +2160,14 @@ export function Composer({
 				? `${agentLabel} can't take images. Other files attach.`
 				: "Images: not checked yet. Other files attach.";
 	const docked = !!dock;
+	// On a narrow screen the unused box is one line, so the conversation keeps its room.
+	const folded = askShown && !filled && !boxUsed;
 	return (
 		<DockLeadProvider
 			lead={lead}
 			empty={isEmptyDoc(doc)}
 			setAskWaiting={setAskWaiting}
+			setAskShown={setAskShown}
 			declineWithWords={declineWithWords}
 		>
 			<div
@@ -2276,11 +2293,15 @@ export function Composer({
 						)}
 						<PromptInput
 							data-live={live ? "" : undefined}
+							onFocus={onBoxUse}
+							onPointerDown={onBoxUse}
 							className={cn(
 								"[&>[data-slot=input-group]]:bg-transparent",
 								// The words and Send share one line, so the conversation keeps some room.
 								docked &&
 									"short:[&>[data-slot=input-group]]:flex-row short:[&>[data-slot=input-group]]:items-center",
+								folded &&
+									"max-md:[&>[data-slot=input-group]]:flex-row max-md:[&>[data-slot=input-group]]:items-center",
 							)}
 							onSubmit={() => void submit(false)}
 						>
@@ -2301,6 +2322,7 @@ export function Composer({
 												"min-h-13.5 w-full min-w-0 px-3 pt-2.5",
 												docked &&
 													"short:min-h-9 short:max-h-16 short:overflow-y-auto short:pt-1.5",
+												folded && "max-md:min-h-9 max-md:pt-1.5",
 											)}
 											testId="composer-editor"
 										/>
@@ -2333,13 +2355,18 @@ export function Composer({
 								</p>
 							)}
 							<PromptInputFooter
-								className={cn("-ml-1.5", docked && "short:w-auto short:p-1.5")}
+								className={cn(
+									"-ml-1.5",
+									docked && "short:w-auto short:p-1.5",
+									folded && "max-md:w-auto max-md:p-1.5",
+								)}
 							>
 								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
 								<PromptInputTools
 									className={cn(
 										"min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden [&>*]:shrink-0",
 										docked && "short:hidden",
+										folded && "max-md:hidden",
 									)}
 									data-testid="composer-chips"
 								>
@@ -2465,7 +2492,13 @@ export function Composer({
 					</p>
 				)}
 				{footer && (
-					<div className={cn("contents", docked && "short:hidden")}>
+					<div
+						className={cn(
+							"contents",
+							docked && "short:hidden",
+							folded && "max-md:hidden",
+						)}
+					>
 						{footer}
 					</div>
 				)}

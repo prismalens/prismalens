@@ -1032,9 +1032,11 @@ function levelLine(
 		return {
 			kind: "level",
 			outcome,
-			text: level
-				? `Allowed at ${ACCESS_LEVEL_LABEL[level]}: ${title}`
-				: `Allowed: ${title}`,
+			text: event.allowanceId
+				? `Always allowed: ${title}`
+				: level
+					? `Allowed at ${ACCESS_LEVEL_LABEL[level]}: ${title}`
+					: `Allowed: ${title}`,
 		};
 	}
 	if (outcome === "unattended")

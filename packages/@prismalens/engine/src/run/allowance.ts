@@ -217,15 +217,18 @@ export function allowanceOf(
 	return { kind: "tool", rule: tool, label: clip(short) };
 }
 
-/** True when a person already allowed this always. */
-export function isAllowed(
+/** What stands always allowed: `id` names it where a person can take it back. */
+export type Standing = Pick<AskAllowance, "kind" | "rule"> & { id?: string };
+
+/** The standing allowance a person gave this call, if any. */
+export function standingFor(
 	call: Call | undefined,
 	cwd: string,
-	allowed: readonly Pick<AskAllowance, "kind" | "rule">[],
-): boolean {
-	if (!allowed.length) return false;
+	allowed: readonly Standing[],
+): Standing | undefined {
+	if (!allowed.length) return undefined;
 	const own = allowanceOf(call, cwd);
-	return (
-		!!own && allowed.some((a) => a.kind === own.kind && a.rule === own.rule)
-	);
+	return own
+		? allowed.find((a) => a.kind === own.kind && a.rule === own.rule)
+		: undefined;
 }

@@ -80,7 +80,9 @@ describe("ask-lines (#1101 category 8)", () => {
 	it("whyAsked", () => {
 		// Tool ask
 		const toolAsk = makeAsk({ source: { kind: "tool", tool: "test-tool", requestId: "r1" } });
-		expect(whyAsked(toolAsk, null)).toBe("PrismaLens tools always ask the host first.");
+		expect(whyAsked(toolAsk, "full-access")).toBe("PrismaLens tools always ask the host first.");
+		expect(whyAsked(toolAsk, "supervised")).toBe(null);
+		expect(whyAsked(toolAsk, null)).toBe(null);
 
 		// A tool that follows the thread's level
 		const levelAsk = (why: "level" | "not_an_edit" | "auto_passed_on") =>
@@ -88,15 +90,15 @@ describe("ask-lines (#1101 category 8)", () => {
 				source: { kind: "tool", tool: "pl_pr_finish", requestId: "r1" },
 				permission: { why, options: [], toolKind: "act" },
 			});
-		expect(whyAsked(levelAsk("level"), "supervised")).toBe("Asked because this thread runs in Ask always.");
+		expect(whyAsked(levelAsk("level"), "supervised")).toBe(null);
 		// No stored level asks as Ask always does.
-		expect(whyAsked(levelAsk("level"), null)).toBe("Asked because this thread runs in Ask always.");
+		expect(whyAsked(levelAsk("level"), null)).toBe(null);
 		expect(whyAsked(levelAsk("not_an_edit"), "auto-edits")).toBe("Asked because Auto-accept edits runs only file edits by itself.");
 		expect(whyAsked(levelAsk("auto_passed_on"), "auto")).toBe("Asked because Auto's review left this action to you.");
 
 		// Question ask
 		const questionAsk = makeAsk({ kind: "question" });
-		expect(whyAsked(questionAsk, null)).toBe("The agent asked you directly; no mode skips a question.");
+		expect(whyAsked(questionAsk, null)).toBe(null);
 
 		// Plan variant permission
 		const planAsk = makeAsk({
@@ -109,12 +111,11 @@ describe("ask-lines (#1101 category 8)", () => {
 		});
 		expect(whyAsked(planAsk, null)).toBe("The agent finished planning and waits for your go.");
 
-		// AccessLevel provided
+		// A thread that asks every time needs no reason; another mode does.
 		const askWithLevel = makeAsk();
-		expect(whyAsked(askWithLevel, "supervised")).toBe("Asked because this thread runs in Ask always.");
-
-		// No AccessLevel
-		expect(whyAsked(askWithLevel, null)).toBe("Asked because the agent's own mode asks first.");
+		expect(whyAsked(askWithLevel, "supervised")).toBe(null);
+		expect(whyAsked(askWithLevel, null)).toBe(null);
+		expect(whyAsked(askWithLevel, "auto")).toBe("Asked because this thread runs in Auto.");
 	});
 
 	it("whyAsked says Auto's review left the action to the person, at Auto and when the level is unknown", () => {

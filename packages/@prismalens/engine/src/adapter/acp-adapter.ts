@@ -790,8 +790,8 @@ export class AcpAdapter {
 		askId: string,
 		outcome: PermissionAskOutcome,
 		asked?: { title?: string; toolCallId?: string; kind?: string },
-		/** The person's own words for their no. */
-		reason?: string,
+		/** The person's own words for their no, or the standing allowance that answered. */
+		by: { reason?: string; allowanceId?: string } = {},
 	): CanonicalEvent {
 		const meta = asked?.toolCallId
 			? this.toolMeta.get(asked.toolCallId)
@@ -801,7 +801,8 @@ export class AcpAdapter {
 			...this.base(),
 			askId,
 			outcome,
-			...(reason ? { reason } : {}),
+			...(by.reason ? { reason: by.reason } : {}),
+			...(by.allowanceId ? { allowanceId: by.allowanceId } : {}),
 			...(asked
 				? {
 						title: asked.title?.trim() || meta?.name || "A tool call",

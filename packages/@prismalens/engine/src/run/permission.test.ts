@@ -476,6 +476,36 @@ describe("levelPolicy", () => {
 		signal: new AbortController().signal,
 	};
 
+	it("an allowed operation runs with no card and names the allowance that answered", async () => {
+		const card = vi.fn();
+		const policy = levelPolicy(
+			"supervised",
+			{ policy: card },
+			{
+				allowed: {
+					cwd: "/work",
+					now: () => [{ id: "r7", kind: "command", rule: "pnpm test" }],
+				},
+			},
+		);
+		const run = (command: string) =>
+			policy(
+				{
+					toolCall: { kind: "execute", title: "Bash", rawInput: { command } },
+					options: [{ optionId: "once", kind: "allow_once" }],
+				},
+				{ ...ctx },
+			);
+		expect(await run("pnpm test")).toEqual({
+			allow: true,
+			optionId: "once",
+			outcome: "allowed",
+			allowanceId: "r7",
+		});
+		await run("pnpm build");
+		expect(card).toHaveBeenCalledTimes(1);
+	});
+
 	const levels = [
 		"supervised",
 		"auto-edits",

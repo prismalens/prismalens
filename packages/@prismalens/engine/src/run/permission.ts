@@ -5,7 +5,6 @@ import { createHash, randomUUID } from "node:crypto";
 import type { AccessLevel } from "@prismalens/config/harness";
 import {
 	ASK_TIMEOUT_MS,
-	type AskAllowance,
 	type AskAnswer,
 	type AskWhy,
 	type PermissionAskOutcome,
@@ -16,7 +15,7 @@ import {
  * the operator's Approve or Deny, and nobody answering denies it.
  */
 import * as clock from "../clock.js";
-import { isAllowed } from "./allowance.js";
+import { type Standing, standingFor } from "./allowance.js";
 import {
 	fileChangeInside,
 	namesCredential,
@@ -53,6 +52,8 @@ export type PermissionDecision =
 			optionId: string;
 			outcome: "approved" | "allowed";
 			warn?: string;
+			/** The standing allowance that answered it. */
+			allowanceId?: string;
 	  }
 	| {
 			allow: false;
@@ -164,6 +165,7 @@ function allowed(
 	req: PermissionRequest,
 	ctx: AskContext,
 	card: PermissionPolicy,
+	allowanceId?: string,
 ): PermissionDecision | Promise<PermissionDecision> {
 	// Once-only first, so an approval never becomes a standing rule in the agent.
 	const allow = optionOf(req, "allow");
@@ -171,7 +173,12 @@ function allowed(
 		ctx.why = "no_allow_option";
 		return card(req, ctx);
 	}
-	return { allow: true, optionId: allow.optionId, outcome: "allowed" };
+	return {
+		allow: true,
+		optionId: allow.optionId,
+		outcome: "allowed",
+		...(allowanceId ? { allowanceId } : {}),
+	};
 }
 
 /** An ask a person answered "Always allow" on: its kind and the operation's identity. */
@@ -395,7 +402,7 @@ export function levelVerdict(
 /** What stands always allowed, read at each ask so one taken back stops counting at once. */
 export interface Allowed {
 	cwd: string;
-	now(): readonly Pick<AskAllowance, "kind" | "rule">[];
+	now(): readonly Standing[];
 }
 
 /** The kinds of call an agent never makes below Full access without an ask or the level's leave. */
@@ -413,7 +420,7 @@ export function neededAsk(
 ): boolean {
 	return (
 		ACTS.has(call.kind ?? "") &&
-		!(standing && isAllowed(call, standing.cwd, standing.now())) &&
+		!(standing && standingFor(call, standing.cwd, standing.now())) &&
 		!isRemembered({ options: [], toolCall: call }, remembered) &&
 		levelVerdict(state, call).verdict !== "allow"
 	);
@@ -450,13 +457,11 @@ export function levelPolicy(
 		if (isGatewayToolCall(req, opts.gateway)) return allowed(req, ctx, card);
 		// Only the exact operation a person allowed; anything else goes on to the card below.
 		if (isRemembered(req, opts.remembered)) return allowed(req, ctx, card);
-		if (
-			opts.allowed &&
-			!opts.unattended &&
-			!opts.waitForAsks &&
-			isAllowed(req.toolCall, opts.allowed.cwd, opts.allowed.now())
-		)
-			return allowed(req, ctx, card);
+		const standing =
+			opts.allowed && !opts.unattended && !opts.waitForAsks
+				? standingFor(req.toolCall, opts.allowed.cwd, opts.allowed.now())
+				: undefined;
+		if (standing) return allowed(req, ctx, card, standing.id);
 		const answer = levelVerdict(
 			{
 				level,

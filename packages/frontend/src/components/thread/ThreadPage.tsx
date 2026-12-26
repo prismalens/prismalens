@@ -1432,6 +1432,7 @@ export function ThreadPage({ id }: { id: string }) {
 						asks={openAsks}
 						events={run.events}
 						agent={inv.harness}
+						onClose={closePanel}
 					/>
 				) : null;
 			case "pull-requests":

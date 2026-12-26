@@ -201,11 +201,9 @@ export function AskCard({
 					</pre>
 				</AskFold>
 			)}
-			{!inline && (
+			{!inline && accessLevel && accessLevel !== "supervised" && (
 				<p className="text-meta text-text-3" data-testid="dock-ask-why">
-					{accessLevel
-						? `Asked because this thread runs in ${ACCESS_LEVEL_LABEL[accessLevel]}.`
-						: "Asked because the agent's own mode asks first."}
+					{`Asked because this thread runs in ${ACCESS_LEVEL_LABEL[accessLevel]}.`}
 				</p>
 			)}
 			<div className="flex flex-wrap items-center gap-2">

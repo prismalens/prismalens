@@ -30,6 +30,8 @@ interface DockLeadState {
 	/** Nothing is typed or attached: Ctrl+Enter then belongs to the first waiting message. */
 	empty?: boolean;
 	setAskWaiting: (waiting: boolean) => void;
+	/** An ask's card is drawn in the dock, unfolded. */
+	setAskShown?: (shown: boolean) => void;
 	/** Declines an ask with the words in the box; null when the box holds none it can take. */
 	declineWithWords?: ((askId: string) => void) | null;
 }
@@ -40,6 +42,7 @@ export function DockLeadProvider({
 	lead,
 	empty = false,
 	setAskWaiting,
+	setAskShown,
 	declineWithWords,
 	children,
 }: DockLeadState & { children: ReactNode }) {
@@ -51,11 +54,12 @@ export function DockLeadProvider({
 			lead,
 			empty,
 			setAskWaiting,
+			setAskShown,
 			declineWithWords: words
 				? (askId: string) => latest.current?.(askId)
 				: null,
 		}),
-		[lead, empty, setAskWaiting, words],
+		[lead, empty, setAskWaiting, setAskShown, words],
 	);
 	return (
 		<DockLeadContext.Provider value={value}>
@@ -78,6 +82,16 @@ export function useDeclineWithWords(): ((askId: string) => void) | null {
 /** Whether the message box around this is empty; false outside one. */
 export const useBoxEmpty = (): boolean =>
 	useContext(DockLeadContext)?.empty ?? false;
+
+/** The box gives its room to an ask's card while one is drawn. */
+export function useAskShown(shown: boolean): void {
+	const setAskShown = useContext(DockLeadContext)?.setAskShown;
+	useLayoutEffect(() => {
+		if (!shown || !setAskShown) return;
+		setAskShown(true);
+		return () => setAskShown(false);
+	}, [shown, setAskShown]);
+}
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */
 export function useAskWaiting(waiting: boolean): void {

@@ -35,7 +35,7 @@ import {
 	useAllowances,
 	useRemoveAllowance,
 } from "@/lib/api/hooks/use-allowances-orpc";
-import { allowanceLine } from "@/lib/ask-lines";
+import { allowanceAnchor, allowanceLine } from "@/lib/ask-lines";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 
 /** The one level whose risk the row states and a second confirm guards. */
@@ -133,6 +133,7 @@ function AlwaysAllowed() {
 							description={<>{a.place.name}</>}
 							wholeDescription
 							testId="permissions-always-row"
+							anchor={allowanceAnchor(a.id)}
 						>
 							<Button
 								variant="secondary"

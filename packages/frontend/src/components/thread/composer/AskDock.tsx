@@ -9,6 +9,7 @@ import type {
 	ElicitField,
 	PendingAsk,
 } from "@prismalens/contracts";
+import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
 	type FormEvent,
@@ -48,6 +49,7 @@ import {
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useAskError } from "@/lib/ask-errors";
 import {
+	allowanceAnchor,
 	askSubject,
 	declineLabel,
 	exactInput,
@@ -66,7 +68,9 @@ import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
 import {
+	useAskShown,
 	useAskWaiting,
+	useBoxEmpty,
 	useDeclineWithWords,
 	useDockVariant,
 } from "./dock-lead";
@@ -74,7 +78,8 @@ import {
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
 const DECIDED_WHY: Record<AutoDecision["why"], string> = {
-	mode: "Approved without asking: the thread's mode or a rule allows it",
+	mode: "Approved without asking: the thread's mode allows it",
+	rule: "Approved without asking: you always allow it",
 	"mode-kept": "Blocked: the thread stays in its mode",
 	unattended: "Blocked: nobody was watching this run",
 };
@@ -99,48 +104,44 @@ export function DecidedList({
 	const approved = decided.filter((d) => d.outcome === "approved").length;
 	const blocked = decided.length - approved;
 	const counts = [
-		{ state: "approved", n: approved, word: `${approved} approved` },
+		{ state: "approved", n: approved, word: `${approved} approved for you` },
 		{ state: "blocked", n: blocked, word: `${blocked} blocked` },
 	].filter((c) => c.n > 0);
-	const summary = `Decided for you: ${counts.map((c) => c.word).join(", ")}`;
 	return (
 		<section
 			aria-label="Decided for you"
 			className="flex min-w-0 flex-col gap-0.5"
 			data-testid="decided"
 		>
-			<Hint label={summary} side="top">
-				<button
-					type="button"
-					aria-expanded={open}
-					aria-label={summary}
-					onClick={() => setOpen((o) => !o)}
-					className="inline-flex min-h-6 w-fit items-center gap-2 rounded-control px-1 text-meta text-text-3 outline-none hover:bg-surface-3 hover:text-text-2 focus-visible:ring-2 focus-visible:ring-accent"
-					data-testid="decided-toggle"
-				>
-					{counts.map((c) => {
-						const look = markLook("decided", c.state);
-						return (
-							<span
-								key={c.state}
-								className="inline-flex items-center gap-1 tabular-nums"
-								data-state={c.state}
-								data-testid={`decided-${c.state}`}
-							>
-								<look.icon
-									aria-hidden
-									className={cn("size-3.5 stroke-[1.75]", look.className)}
-								/>
-								{c.n}
-							</span>
-						);
-					})}
-					<ChevronDown
-						aria-hidden
-						className={cn("size-3 transition-transform", open && "rotate-180")}
-					/>
-				</button>
-			</Hint>
+			<button
+				type="button"
+				aria-expanded={open}
+				onClick={() => setOpen((o) => !o)}
+				className="inline-flex min-h-6 w-fit items-center gap-2 rounded-control px-1 text-meta text-text-3 outline-none hover:bg-surface-3 hover:text-text-2 focus-visible:ring-2 focus-visible:ring-accent"
+				data-testid="decided-toggle"
+			>
+				{counts.map((c) => {
+					const look = markLook("decided", c.state);
+					return (
+						<span
+							key={c.state}
+							className="inline-flex items-center gap-1 tabular-nums"
+							data-state={c.state}
+							data-testid={`decided-${c.state}`}
+						>
+							<look.icon
+								aria-hidden
+								className={cn("size-3.5 stroke-[1.75]", look.className)}
+							/>
+							{c.word}
+						</span>
+					);
+				})}
+				<ChevronDown
+					aria-hidden
+					className={cn("size-3 transition-transform", open && "rotate-180")}
+				/>
+			</button>
 			{open && (
 				<ul className="flex min-w-0 flex-col" data-testid="decided-list">
 					{decided.slice(0, DECIDED_SHOWN).map((d) => {
@@ -164,9 +165,23 @@ export function DecidedList({
 									{d.toolKind && (
 										<Mark id="reach" state={reach.state} word={reach.word} />
 									)}
-									<span className="min-w-0 flex-1 truncate font-mono text-text-2">
-										{d.title}
-									</span>
+									{d.allowanceId ? (
+										<Hint label="Open this rule in Settings">
+											<Link
+												to="/settings"
+												search={{ tab: "permissions" }}
+												hash={allowanceAnchor(d.allowanceId)}
+												className="min-w-0 flex-1 truncate rounded-sm font-mono text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
+												data-testid="decided-rule"
+											>
+												{d.title}
+											</Link>
+										</Hint>
+									) : (
+										<span className="min-w-0 flex-1 truncate font-mono text-text-2">
+											{d.title}
+										</span>
+									)}
 									<Hint label={formatDateTimeUtc(d.at)}>
 										<time
 											className="shrink-0 text-text-3 tabular-nums"
@@ -258,6 +273,7 @@ export function AskDock({
 	// its first button, so a second Enter answers nothing; with none left, to the message box.
 	const inside = useRef(false);
 	const shown = hidden ? null : (ask?.askId ?? null);
+	useAskShown(shown !== null);
 	const tellShown = useRef(onShown);
 	tellShown.current = onShown;
 	useEffect(() => {
@@ -280,6 +296,7 @@ export function AskDock({
 	);
 	if (!ask) return null;
 	const refusal = askRefusal(ask, onHost, hostOnlyRun);
+	const why = whyAsked(ask, accessLevel);
 	const subject = askSubject(ask);
 	const reach =
 		ask.kind === "permission" && ask.permission?.toolKind
@@ -429,13 +446,13 @@ export function AskDock({
 					</header>
 					{!bare && what}
 					{context}
-					{!inert && ask.kind === "permission" && (
+					{!inert && why && (
 						// Why it asked, in view, not behind a hover (#1101 cat 8 item 6).
 						<p
 							className="text-meta text-text-3 short:hidden"
 							data-testid="ask-dock-why"
 						>
-							{whyAsked(ask, accessLevel)}
+							{why}
 						</p>
 					)}
 				</>
@@ -462,7 +479,7 @@ export function AskDock({
 						threadId={threadId}
 						locked={!!refusal}
 						corner={corner}
-						why={whyAsked(ask, accessLevel)}
+						why={why}
 						harness={harness}
 						inProject={inProject}
 					/>
@@ -493,7 +510,7 @@ function AskBody({
 	locked?: boolean;
 	/** The dock's pager and fold, for a card that draws its own heading. */
 	corner: ReactNode;
-	why: string;
+	why: string | null;
 }) {
 	const answer = useAnswerAsk();
 	const secret = useAnswerSecret();
@@ -577,7 +594,7 @@ function Approval({
 	busy: boolean;
 	onAnswer: (a: AskAnswer) => void;
 	corner: ReactNode;
-	why: string;
+	why: string | null;
 	harness: string | null;
 	inProject: boolean;
 }) {
@@ -698,6 +715,7 @@ function Questions({
 	onAnswer: (a: AskAnswer) => void;
 }) {
 	const variant = useDockVariant("ask");
+	const boxEmpty = useBoxEmpty();
 	const [own, setPicks] = useState<Picks>({});
 	// A lone question shares its ticks with the list's rows, so one request never holds two answers.
 	const shared = useAskPicks(askId);
@@ -746,12 +764,18 @@ function Questions({
 	const said = (q: AskQuestion) =>
 		(picks[q.id]?.options.length ?? 0) > 0 || !!picks[q.id]?.other?.trim();
 	const ready = questions.every((q) => !q.required || said(q));
-	// Keys 1 to 9 pick the first question's options while focus is not in a text field.
+	// Keys 1 to 9 pick a lone question's options, from the empty message box too: a key on show works
+	// from where the person is. In any other field, or a box with words, a digit is text.
 	useEffect(() => {
 		const q = questions[0];
 		if (!q) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (takesKeys(e.target)) return;
+			if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+			const inBox =
+				!!lone &&
+				boxEmpty &&
+				!!(e.target as Element).closest?.('[data-testid="composer-editor"]');
+			if (takesKeys(e.target) && !inBox) return;
 			// Enter on another thread's row opens that thread.
 			const elsewhere = (e.target as Element).closest?.(
 				"a:not([aria-current]),button,[role=dialog]",
