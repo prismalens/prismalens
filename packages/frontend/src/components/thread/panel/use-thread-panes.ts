@@ -75,33 +75,33 @@ export function useThreadPanes(o: {
 			{
 				id: "thread",
 				label: "Details",
-				detail: "Pull requests, child threads, steps",
+				detail: "PRs, child threads, steps",
 				keys: keysOf("app.paneDetails"),
 			},
 			{
 				id: "changes",
 				label: "Changes",
-				detail: "The diff, by turn or against base",
+				detail: "By turn or against base",
 				keys: keysOf("app.paneChanges"),
 				...(workspace ? {} : { unavailable: noCode }),
 			},
 			{
 				id: "files",
 				label: "Files",
-				detail: "The worktree's files",
+				detail: "In the worktree",
 				keys: keysOf("app.paneFiles"),
 				...(folder ? {} : { unavailable: noCode }),
 			},
 			{
 				id: "browser",
 				label: "Browser",
-				detail: "A browser you and the agent share",
+				detail: "Shared with the agent",
 				keys: keysOf("app.paneBrowser"),
 			},
 			{
 				id: "terminal",
 				label: "Terminal",
-				detail: "A shell on the host, below the thread",
+				detail: "A shell on the host",
 				keys: keysOf("app.terminal"),
 				...(terminal && !terminal.available
 					? { unavailable: TERMINAL_WHY[terminal.reason] }

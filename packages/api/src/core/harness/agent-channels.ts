@@ -84,6 +84,10 @@ export class AgentChannels {
 	private registryDue = 0;
 	private distributions: unknown[] = bundledDistributions;
 	private reading?: Promise<void>;
+	private readonly packuments = new Map<
+		string,
+		Promise<pacote.Packument & pacote.PackumentResult>
+	>();
 	constructor(private readonly options: ChannelOptions) {
 		this.cache = join(options.home, "cache", "agents");
 	}
@@ -176,11 +180,17 @@ export class AgentChannels {
 		};
 	}
 
-	private async packument(name: string) {
-		return pacote.packument(name, {
-			...(await this.npm()),
-			fullMetadata: true,
-		});
+	/** One read at a time: two at once write one npm cache file, which Windows refuses. */
+	private packument(name: string) {
+		const open = this.packuments.get(name);
+		if (open) return open;
+		const read = this.npm()
+			.then((options) =>
+				pacote.packument(name, { ...options, fullMetadata: true }),
+			)
+			.finally(() => this.packuments.delete(name));
+		this.packuments.set(name, read);
+		return read;
 	}
 
 	private async offer(

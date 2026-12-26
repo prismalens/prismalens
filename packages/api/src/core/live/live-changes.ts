@@ -17,6 +17,7 @@ import { eventShape, NON_AGENT_BRANCHES } from "./step-text.js";
 const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	Investigation: "investigations",
 	InvestigationEvent: "threads",
+	QueueItem: "threads",
 	PullRequest: "threads",
 	ThreadGroup: "threads",
 	// The project list, and a thread's panel (threads.context).

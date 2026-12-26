@@ -43,7 +43,7 @@
 - log:
   - list:
     - listitem:
-      - button "PrismaLens carried on without the refused message"
+      - button "PrismaLens left out the refused message"
 - text: Same session, with What it got
 - log:
   - list:

@@ -163,6 +163,7 @@ model Investigation {
   fast              Boolean? // the agent's Fast mode as asked; null leaves it to the agent
   usage             String? // JSON RunUsage: the harness's last ACP usage_update; null when it sent none
   stopRequestedAt   DateTime? // the operator asked it to stop (#743)
+  stoppedBy         String? // JSON StoppedBy: the app or thread that stopped its last turn; null for the user
   acpSessionId      String? // the harness's own session id, set only when it can be loaded again (#747)
   agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
   agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)
@@ -201,6 +202,7 @@ model Investigation {
   settledAt     DateTime?
   reopenedAt    DateTime? // a person reopened it: its quiet days count from here when later than its activity
   teardownAt    DateTime? // when a settle's Undo window closes and its jobs end (#1024 surface F)
+  deleteAt      DateTime? // deleted by a person or agent: hidden now, removed once this Undo deadline passes (#1334 L16)
   autoPause     String? // JSON {reason: ceiling | loop_guard, prId?, since}: automatic updates held until a person acts
   unitsReleasedAt DateTime? // a person released the ceiling: units admitted before it stop counting (#1179)
   endedNote     String? // what a settle's teardown ended; the thread's next turn carries it once
@@ -218,12 +220,19 @@ model Investigation {
   autoSettle     String    @default("default") // `never`: quiet days never settle it (#1334 L2)
   lastPersonMessageAt DateTime? // a person's own send; null reads the event record once (#1334 L10)
   agentPlan String? // JSON PlanEntry[]: the agent's latest ACP plan (#1024)
+  // Its queue holds: nothing waiting is handed over until Resume or the person's next message (#1334)
+  pausedAt    DateTime?
+  pausedBy    String? // JSON {kind, id?, name?}: who stopped it
+  pausedCause String? // stop | failed_run
+  pausedPass  String? // the thread or app whose own Stop still lets one message of its through
 
   // Threads that start threads (#1024 spec F): null on a thread no agent started
   parentId String?
   rootId   String? // the tree's root; set on the root too once it has a child
   role     String? // the role its parent gave it
   depth    Int     @default(0)
+  report     String?   // on_end: PrismaLens sends each finished turn's result to parentId | none; null before reports existed
+  reportedAt DateTime? // the last finished turn was looked at for its result; a new turn clears it
 
   // The person's own arrangement of the list; `parentId` above never means a group
   groupId        String?
@@ -234,15 +243,21 @@ model Investigation {
   settledBy      String? // JSON SettledBy: what wrote settledAt; null when it is not known
   settleEnds     String? // JSON SettleEnds: what that settle ends, then what it ended
 
+  toolClientId String? // the connected app that started it
+
   group           ThreadGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  toolClient      ToolClient?          @relation(fields: [toolClientId], references: [id], onDelete: SetNull)
+  toolClientEvents ToolClientEvent[]
   repository      Repository?          @relation("ProjectThreads", fields: [repositoryId], references: [id], onDelete: SetNull)
   events          InvestigationEvent[]
   turnInputs      TurnInput[]
   wakes           ThreadWake[]
+  commands        ThreadCommand[]
   pullRequests    PullRequest[]
   parent          Investigation?       @relation("ThreadTree", fields: [parentId], references: [id], onDelete: SetNull)
   children        Investigation[]      @relation("ThreadTree")
   inbox           ThreadMessage[]
+  queueItems      QueueItem[]
   citations       MessageCitation[]    @relation("Cites")
   citedIn         MessageCitation[]    @relation("CitedIn")
   treeWaits       ThreadWait[]
@@ -257,17 +272,20 @@ model Investigation {
   prFeeds          PrFeed[]
   prSubscriptions  PrSubscription[]
   cronJobs         CronJob[]
+  cronFires        CronFire[]
   secretsRequested SecretRequested[]
   checkoutLeases  CheckoutLease[]
   roots           ThreadRoot[]
 
   @@index([rootId])
   @@index([parentId])
+  @@index([deleteAt])
   @@index([scheduleId, createdAt])
   @@index([repositoryId, createdAt])
   @@index([status])
   @@index([groupId, listPosition])
   @@index([pinPosition])
+  @@index([toolClientId])
   @@map("threads")
 }
 
@@ -291,6 +309,96 @@ model ThreadGroup {
   @@map("thread_groups")
 }
 
+/// An app outside PrismaLens the person connected, and what it may do. The row stays when the app
+/// is off or removed, so the threads it started keep its name.
+model ToolClient {
+  id          String    @id @default(uuid())
+  name        String    // the person's name for it
+  claimedName String    // what the app calls itself, cleaned; proves nothing
+  kind        String    // claude-code | codex | other
+  address     String    // local | https: the address it signed in through; its tokens work on no other
+  scope       String    // view | work
+  level       String    // the highest access level it may start or steer: supervised | auto-edits | auto | full-access
+  projects    String?   // JSON project ids; null is every project and threads without one
+  signInId    String?   @unique // random, new at each sign-in, never used twice; null when off
+  allowedAt   DateTime  // the latest Allow the app collected
+  lastUsedAt  DateTime?
+  offAt       DateTime?
+  offReason   String?   // disconnected | unused | token_reused | reset
+  removedAt   DateTime? // hidden from the list
+  createdAt   DateTime  @default(now())
+
+  threads  Investigation[]
+  records  ToolClientRecord[]
+  requests ToolClientRequest[]
+  events   ToolClientEvent[]
+
+  @@map("tool_clients")
+}
+
+/// One stored record of the sign-in server: a registration, request, code or token.
+model ToolClientRecord {
+  address      String    // each address has a sign-in server of its own, and never sees the other's records
+  kind         String    // the sign-in library's name for the record
+  hash         String    // SHA-256 of its id; a code or token itself is stored nowhere
+  toolClientId String?   // null until someone allowed it
+  signInId     String?   // ends together with that sign-in
+  payload      String    // JSON, with every raw code and token left out
+  usedAt       DateTime? // set once; a second use ends the sign-in
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  toolClient ToolClient? @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+
+  @@id([address, kind, hash])
+  @@index([signInId])
+  @@index([toolClientId])
+  @@index([expiresAt])
+  @@map("tool_client_records")
+}
+
+/// One acting call from a connected app, written before it acts, so a retry returns the first result.
+model ToolClientRequest {
+  id           String    @id @default(uuid())
+  toolClientId String
+  signInId     String    // the sign-in it came with, checked again when a waiting message goes out
+  key          String    // the caller's own request id
+  tool         String
+  argsHash     String    // the same key with other arguments is refused
+  targetId     String?   // fixed before acting: a crash finds what was started by it
+  state        String    @default("running") // running | done
+  result       String?   // JSON: how far it got, then the answer
+  createdAt    DateTime  @default(now())
+  finishedAt   DateTime?
+
+  toolClient ToolClient @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+
+  @@unique([toolClientId, key])
+  @@index([finishedAt])
+  @@map("tool_client_requests")
+}
+
+/// What a connected app did, or was refused, for the person to read. Never holds a message's text.
+model ToolClientEvent {
+  id           String   @id @default(uuid())
+  toolClientId String
+  at           DateTime
+  by           String   // app | person | prismalens
+  what         String   // connected | disconnected | limits_changed | read | started | sent | stopped | organized | denied
+  threadId     String?
+  reason       String?  // a refusal's code, or why it went off
+  count        Int      @default(1)
+  mergeKey     String?  // equal reads and refusals of one hour are one row
+
+  toolClient ToolClient     @relation(fields: [toolClientId], references: [id], onDelete: Cascade)
+  thread     Investigation? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+
+  @@unique([toolClientId, mergeKey])
+  @@index([toolClientId, at])
+  @@index([threadId])
+  @@map("tool_client_events")
+}
+
 /// A time PrismaLens takes a thread up again (#1024): a usage limit's reset, idle
 /// compaction, or a wake an agent or a PR watch asked for. One pending row per (thread, kind).
 model ThreadWake {
@@ -300,16 +408,113 @@ model ThreadWake {
   at              DateTime
   reason          String
   payload         String? // JSON, per kind
-  state           String    @default("pending") // pending | done | skipped | cancelled
+  state           String    @default("pending") // pending | queued (its message is a queue item) | done | skipped | cancelled
   attempts        Int       @default(1)
   createdAt       DateTime  @default(now())
   doneAt          DateTime?
+  stoppedAt       DateTime? // held by a Stop until Resume
 
   investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
 
   @@index([state, at])
   @@index([investigationId, kind, state])
   @@map("thread_wakes")
+}
+
+/// A command an agent had PrismaLens run outside its turn (#1334 C6). Its output's end and
+/// exit code come from a file its wrapper writes, so a restart loses neither.
+model ThreadCommand {
+  id              String    @id @default(uuid())
+  investigationId String    @map("threadId")
+  actionId        String    @unique // the pending action that started it: a retry finds this row
+  command         String
+  reason          String
+  cwd             String
+  state           String    @default("running") // running | exited | stopped | unknown | failed
+  exitCode        Int?
+  signal          String?
+  output          String? // the end of stdout and stderr together
+  outputBytes     Int?
+  error           String?
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+
+  @@index([investigationId, startedAt])
+  @@index([state])
+  @@map("thread_commands")
+}
+
+/// One message to a thread, whoever sends it (#1334); its states and moves are the contract's `MESSAGE_MOVES`.
+model QueueItem {
+  /// The order. AUTOINCREMENT never gives a number again, also after deletes; a rebuild of this
+  /// table must carry its `sqlite_sequence` row over.
+  ordinal         Int       @id @default(autoincrement())
+  id              String    @unique
+  investigationId String    @map("threadId")
+  kind            String    @default("message") // message | question
+  senderKind      String // MessageOriginKind
+  senderId        String?
+  senderName      String?
+  text            String
+  label           String? // what a row says for a message no person typed
+  extras          String? // JSON: files, quotes, references and the agent choice that go with it
+  how             String    @default("after") // MessageHow
+  nowOrder        Int? // Send now: its place among those sent now, in the order they were asked
+  nowBy           String? // JSON MessageOrigin: who cut in
+  passesHold      Boolean   @default(false) // goes although the thread's line is held
+  editId          String? // the one open edit; its holder names it, and the line passes the item by
+  editDraft       String? // JSON: the words, files and quotes of that edit so far
+  editedAt        DateTime? // when a person last changed it
+  state           String    @default("waiting") // MessageState
+  reason          String? // WaitingReason, UnsureReason or NotSentReason
+  reasonSince     DateTime?
+  dueAt           DateTime? // not before then
+  requestKey      String?   @unique // the sender and its own key: a retry finds the first row
+  requestHash     String? // what was first asked under that key; a later edit leaves it
+  againOf         String? // the message this one sends again
+  wakeId          String?
+  threadMessageId String?
+  cronJobId       String?
+  occurrence      DateTime? // which due time of the job it is
+  createdAt       DateTime  @default(now())
+  endedAt         DateTime?
+
+  investigation Investigation  @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+  attempts      QueueAttempt[]
+
+  @@index([investigationId, state, ordinal])
+  @@index([state, dueAt])
+  @@index([wakeId])
+  @@index([threadMessageId])
+  @@unique([cronJobId, occurrence]) // one fire is one item
+  @@map("queue_items")
+}
+
+/// One hand-over of an item, written before the agent is called and tied to its turn (#1334).
+model QueueAttempt {
+  id           String    @id @default(uuid())
+  itemId       String
+  jobId        String
+  turnSeq      Int? // the turn's id in the transcript
+  handedOverAt DateTime
+  /// What this session could prove, kept so a later version never judges an old hand-over by its own abilities.
+  canProveRead    Boolean @default(false)
+  canShowProgress Boolean @default(false)
+  takenAt      DateTime? // the agent's program answered
+  wentOnAt     DateTime? // the agent took a further step since
+  readAt       DateTime?
+  commandRunAt DateTime?
+  turnEndedAt  DateTime?
+  endCause     String?
+  settledAt    DateTime?
+
+  item QueueItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@index([jobId, turnEndedAt])
+  @@map("queue_attempts")
 }
 
 /// Where the operator has read a thread to (#1101 category 3): the highest commit ordinal
@@ -669,8 +874,9 @@ model ThreadMessage {
   type        String // handoff | blocker | fact | question | reply | result
   text        String
   mode        String    @default("queue") // queue | steer
-  state       String    @default("queued") // queued | delivered | withdrawn
+  state       String    @default("queued") // queued | moved (it is a queue item) | delivered | withdrawn
   requestId   String // the sender's idempotency key; a result's is its child's end
+  stoppedBy   String? // a stop notice's JSON StoppedBy, as it was when the thread stopped
   createdAt   DateTime  @default(now())
   deliveredAt DateTime?
 
@@ -861,6 +1067,7 @@ model PrSubscription {
   lastDeliveredAt DateTime?
   since           DateTime  @default(now())
   endedAt         DateTime?
+  stoppedAt       DateTime? // held by a Stop until Resume
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -946,6 +1153,10 @@ model CronJob {
   expiresAt       DateTime?
   lastFiredAt     DateTime?
   pendingSince    DateTime? // a fire waits for the thread's next cron wake
+  createdBy       String    @default("agent") // agent | user
+  skipIfBusy      Boolean   @default(false)
+  pausedAt        DateTime? // the person's own pause
+  stoppedAt       DateTime? // a Stop's pause; only Resume clears it
   skipped         Int       @default(0)
   createdAt       DateTime  @default(now())
 
@@ -954,6 +1165,29 @@ model CronJob {
   @@index([investigationId])
   @@index([nextAt])
   @@map("cron_jobs")
+}
+
+/// What became of each cron fire: one row per due time, or per missed range. No relation to
+/// the job, so it outlives a one-shot; the last 100 per job are kept.
+model CronFire {
+  id              String   @id @default(uuid())
+  investigationId String   @map("threadId")
+  jobId           String
+  jobName         String
+  dueAt           DateTime
+  lastDueAt       DateTime
+  count           Int      @default(1)
+  outcome         String   @default("waiting") // CronFireOutcomeSchema
+  heldBy          String? // provider | stop
+  wakeId          String? // the cron wake that carried it
+  runNow          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  investigation Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, dueAt])
+  @@index([investigationId, outcome])
+  @@map("cron_fires")
 }
 
 /// A secret a run asked the user for (#1024 spec B): the value is encrypted, never
@@ -973,4 +1207,19 @@ model SecretRequested {
 
   @@index([investigationId])
   @@map("secrets_requested")
+}
+
+/// One action on many threads (#1334 L16): the set counted, then what applying it did to each.
+model ThreadBatch {
+  id        String    @id @default(uuid())
+  action    String // stop | settle | archive | delete
+  state     String    @default("counted") // counted | applied | undone
+  byThread  String? // the thread whose agent asked; null is a person
+  items     String // JSON ThreadBatchItem[]: the fixed set, with each thread's state before
+  at        DateTime? // when it was applied
+  undoUntil DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@map("thread_batches")
 }

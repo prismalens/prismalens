@@ -31,7 +31,7 @@ import { FAMILY_CLASS, SURFACE } from "./Popover";
 // The menus' Radix half: loaded after a page's first content, or on the first open (#1101 category 12).
 
 const ITEM =
-	"relative flex h-8 cursor-default items-center gap-2 rounded-control px-2 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger";
+	"relative flex min-h-8 cursor-default items-center gap-2 rounded-control px-2 py-1 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger";
 
 function Items({
 	entries,
@@ -74,10 +74,10 @@ function Items({
 						)}
 					/>
 				)}
-				<span className="min-w-0 flex-1 truncate">{e.label}</span>
+				<span className="min-w-0 flex-1 break-words">{e.label}</span>
 				{e.disabled && e.why ? (
 					<span
-						className="min-w-0 max-w-[55%] shrink truncate text-meta text-text-3"
+						className="min-w-0 max-w-[55%] shrink break-words text-right text-meta text-text-3"
 						data-testid={`menu-${e.id}-why`}
 					>
 						{e.why}
