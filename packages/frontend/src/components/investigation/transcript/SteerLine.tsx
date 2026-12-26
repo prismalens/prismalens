@@ -23,7 +23,7 @@ export function SteerLine({
 	children?: ReactNode;
 }) {
 	return (
-		<div className={cn(UNDER_MESSAGE, framed ? "pl-[22px]" : "justify-end")}>
+		<div className={cn(UNDER_MESSAGE, framed ? "pl-[18px]" : "justify-end")}>
 			<Hint label={why ?? word} when={!!why}>
 				<span className="px-1" data-testid="steer-line">
 					{word}
