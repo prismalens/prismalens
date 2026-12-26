@@ -11,7 +11,7 @@ lines() {
 }
 added=$(lines)
 fail=0
-gate() { local hits; hits=$(echo "${4:-$added}" | grep -nE "$2" | grep -vE "${3:-^$^}"); if [ -n "$hits" ]; then printf '%s\n%s\n\n' "$1:" "$hits"; fail=1; fi; }
+gate() { local hits; hits=$(echo "${4-$added}" | grep -nE "$2" | grep -vE "${3:-^$^}"); if [ -n "$hits" ]; then printf '%s\n%s\n\n' "$1:" "$hits"; fail=1; fi; }
 gate "em dash in UI" '—'
 # The icon is banned, not the key: only the quoted "ArrowRight" key name is dropped, so an icon
 # or arrow on the same line still fails.
