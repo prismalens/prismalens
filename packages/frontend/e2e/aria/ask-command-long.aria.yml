@@ -7,6 +7,5 @@
     - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=00000000-0000-4000-8000-0000000000a1
   - code: pathlib.Path('totals.txt').write_text(str(total_0)) PY
   - button "Decline"
-  - button "Approve"
   - button "Always allow"
-  - text: This exact command in this project
+  - button "Approve"

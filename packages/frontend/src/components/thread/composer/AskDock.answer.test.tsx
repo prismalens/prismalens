@@ -7,6 +7,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { renderWithApp } from "@/test/render";
 import { AskDock } from "./AskDock";
 import { useHeldAsk } from "./held-ask";
@@ -238,4 +239,89 @@ it("a key held down never goes on to answer the next ask", async () => {
 	await wait(50);
 	expect(sent).toEqual(["ask-repeat-1"]);
 	expect(q("ask-dock")?.dataset.askId).toBe("ask-repeat-2");
+});
+
+/** An agent's command PrismaLens can hold, answered with what the server says it keeps. */
+const always = async (askId: string, reply: object) => {
+	const notices: {
+		title?: unknown;
+		description?: unknown;
+		action?: { props: { "data-testid"?: string; onClick: () => void } };
+	}[] = [];
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		notices.push(t as never);
+		return { id: "n", dismiss: () => {}, update: () => {} };
+	});
+	const removed: string[] = [];
+	await renderWithApp(
+		<Dock
+			ask={{
+				...merge(askId),
+				source: { kind: "agent" },
+				title: "npm test",
+				permission: {
+					toolKind: "execute",
+					command: "npm test",
+					options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
+					allow: { kind: "command", rule: "npm test", label: "npm test" },
+				},
+			}}
+		/>,
+		{
+			api: {
+				"threads.asks": () => ({ asks: [] }),
+				"operator.whoami": () => ({
+					via: "local",
+					scopes: ["admin:access"],
+					reason: null,
+				}),
+				"investigations.answerAsk": () => reply,
+				"allowances.remove": (req: { params: Record<string, string> }) => {
+					removed.push(req.params.id ?? "");
+					return [];
+				},
+			},
+		},
+	);
+	await vi.waitFor(() => expect(q("ask-dock-always")).not.toBeNull());
+	await act(async () => q("ask-dock-always")?.click());
+	await vi.waitFor(() => expect(q("ask-dock-chosen")).not.toBeNull());
+	await wait(50);
+	return { notices, removed };
+};
+
+const RULE = "11111111-1111-4111-8111-111111111111";
+const standing = (id: string | null, place: "project" | "thread") => ({
+	outcome: "approved",
+	standing: { kind: "command", label: "npm test", id, place },
+});
+
+it.each(["project", "thread"] as const)(
+	"says what an Always allow now covers in this %s, and Undo removes that rule",
+	async (place) => {
+		const { notices, removed } = await always(
+			`ask-undo-${place}`,
+			standing(RULE, place),
+		);
+		expect(notices.map((n) => [n.title, n.description])).toEqual([
+			["Always allowed", `Every npm test command in this ${place}`],
+		]);
+		const undo = notices[0]?.action;
+		expect(undo?.props["data-testid"]).toBe("always-undo");
+		expect(removed).toEqual([]);
+		await act(async () => undo?.props.onClick());
+		await vi.waitFor(() => expect(removed).toEqual([RULE]));
+	},
+);
+
+it("offers no Undo for a rule that was held already", async () => {
+	const { notices } = await always("ask-held", standing(null, "project"));
+	expect(notices.map((n) => [n.title, n.description, n.action])).toEqual([
+		["Always allowed", "Every npm test command in this project", undefined],
+	]);
+});
+
+it("says nothing when the server holds no standing yes", async () => {
+	const { notices } = await always("ask-none", { outcome: "approved" });
+	expect(notices).toEqual([]);
 });

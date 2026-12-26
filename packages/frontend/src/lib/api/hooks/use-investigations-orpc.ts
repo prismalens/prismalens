@@ -24,9 +24,11 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { setAskError } from "@/lib/ask-errors";
+import { confirmAlways } from "@/lib/confirm-always";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed } from "@/lib/restart";
 import { orpc } from "../orpc-client";
+import { useRemoveAllowance } from "./use-allowances-orpc";
 
 /**
  * Query key factory for investigations
@@ -156,6 +158,7 @@ export function useSendInvestigationMessage() {
 export function useAnswerAsk() {
 	const client = useQueryClient();
 	const asksKey = orpc.threads.asks.queryKey({ input: {} });
+	const { mutate: remove } = useRemoveAllowance();
 	return useMutation({
 		...orpc.investigations.answerAsk.mutationOptions({
 			meta: { ownError: "The ask's card or the box says why" },
@@ -176,6 +179,7 @@ export function useAnswerAsk() {
 			setAskError(askId, getErrorMessage(e));
 			if (ctx?.before) client.setQueryData(asksKey, ctx.before);
 		},
+		onSuccess: ({ standing }) => standing && confirmAlways(standing, remove),
 		onSettled: () => client.invalidateQueries({ queryKey: orpc.threads.key() }),
 	});
 }

@@ -259,3 +259,81 @@ describe("Always allow in the sidebar card", () => {
 		},
 	);
 });
+
+describe("who asks and the answer keys in the sidebar card", () => {
+	const draw = (source: PendingAsk["source"], project: string | null = null) =>
+		act(async () =>
+			root.render(
+				createElement(RowAsk, {
+					state: {
+						ask: {
+							...ask,
+							source,
+							permission: {
+								toolKind: "execute",
+								command: "npm test",
+								options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
+								allow: { kind: "exact", rule: "npm test", label: "npm test" },
+							},
+						},
+						busy: false,
+						onHost: true,
+					} as unknown as RowAskState,
+					ended: false,
+					now: Date.parse("2026-11-12T12:00:00.000Z"),
+					count: 1,
+					openHref: () => {},
+					project,
+				}),
+			),
+		);
+	const answers = () => [
+		...host.querySelectorAll<HTMLElement>("[data-ask-answers] button"),
+	];
+
+	it("orders Decline, Always allow, Approve, and shows no key cap even with Alt held", async () => {
+		await draw({ kind: "agent" });
+		await act(async () => {
+			document.body.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Alt", bubbles: true }),
+			);
+		});
+		expect(answers().map((b) => b.textContent)).toEqual([
+			"Decline",
+			"Always allow",
+			"Approve",
+		]);
+		expect(answers().map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([
+			"N",
+			null,
+			"Y",
+		]);
+		expect(host.querySelector('[data-testid="ask-key"]')).toBeNull();
+	});
+
+	it.each([
+		["a project", "shop", "This exact command in this project"],
+		["no project", null, "This exact command in this thread"],
+	])(
+		"Always allow in %s describes what it covers",
+		async (_case, project, covers) => {
+			await draw({ kind: "agent" }, project);
+			expect(
+				host
+					.querySelector('[data-testid="row-ask-always"]')
+					?.getAttribute("aria-description"),
+			).toBe(covers);
+		},
+	);
+
+	it("names a sub-agent that asks, linking to it, and nothing for the thread's own agent", async () => {
+		const who = () => host.querySelector('[data-testid="ask-who"]');
+		await draw({ kind: "agent" });
+		expect(who()).toBeNull();
+		await draw({ kind: "subagent", title: "Explore", sessionId: "sub-7" });
+		expect(who()?.textContent).toBe("Explore");
+		expect(who()?.getAttribute("href")).toBe(
+			`/threads/${ask.threadId}?panel=thread&section=sub-agent%3Asub-7`,
+		);
+	});
+});

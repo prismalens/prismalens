@@ -68,9 +68,35 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		});
 		expect({ status: response.status(), body: await response.json() }).toEqual({
 			status: 200,
-			body: { outcome: "approved" },
+			body: {
+				outcome: "approved",
+				standing: {
+					kind: "file",
+					label: "pl-ask-probe.txt",
+					place: "thread",
+					id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+				},
+			},
 		});
 		await expect(dock).toBeHidden({ timeout: 10_000 });
+		await expect(
+			page.getByText("Edits to pl-ask-probe.txt in this thread"),
+		).toBeVisible();
+
+		const removed = page.waitForResponse(
+			(r) =>
+				r.request().method() === "DELETE" &&
+				new URL(r.url()).pathname.startsWith("/api/allowances/"),
+		);
+		await page.getByTestId("always-undo").click();
+		const { standing } = (await response.json()) as {
+			standing: { id: string };
+		};
+		const gone = await removed;
+		expect({
+			status: gone.status(),
+			path: new URL(gone.url()).pathname,
+		}).toEqual({ status: 200, path: `/api/allowances/${standing.id}` });
 	});
 
 	test("a waiting row opens its ask card under the pointer or on Space and its thread on click or Enter, where the ask is in the message box alone", async ({

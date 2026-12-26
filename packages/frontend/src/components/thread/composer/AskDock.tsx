@@ -28,10 +28,10 @@ import { OptionMark } from "@/components/kit/OptionMark";
 import { Surface } from "@/components/kit/Surface";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import {
-	AlwaysAllow,
 	ASK_ANSWERS,
 	AskCommand,
 	AskHeading,
+	AskWho,
 } from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
@@ -54,6 +54,7 @@ import {
 import { useAskError } from "@/lib/ask-errors";
 import {
 	allowanceAnchor,
+	alwaysCovers,
 	askHeading,
 	askSubject,
 	declineLabel,
@@ -250,7 +251,7 @@ function Chosen({ held: { ask, answer } }: { held: HeldAsk }) {
 	return (
 		<p
 			role="status"
-			className="absolute right-2 bottom-1.5 flex h-7 items-center gap-1.5 bg-surface-2 pl-2 text-body text-text-1 max-md:h-11"
+			className="absolute right-2 bottom-1.5 flex h-7 items-center gap-1.5 bg-surface-2 pl-2 text-body text-text-1 touch:h-10"
 			data-testid="ask-dock-chosen"
 		>
 			<look.icon
@@ -271,7 +272,6 @@ export function AskDock({
 	held = null,
 	threadId,
 	agent,
-	harness = null,
 	project = null,
 	focusAskId,
 	ended = false,
@@ -288,8 +288,6 @@ export function AskDock({
 	held?: HeldAsk | null;
 	threadId: string;
 	agent: string;
-	/** The agent's id, for its mark beside its own words. */
-	harness?: string | null;
 	/** The thread's project by name, where an always counts. */
 	project?: string | null;
 	/** `?ask=<id>`: the card a link or push landed on. */
@@ -307,6 +305,8 @@ export function AskDock({
 	const onHost = onHostFixed ?? operator.managesPairing;
 	const [at, setAt] = useState(0);
 	const [hidden, setHidden] = useState(false);
+	// Kept here, so folding the card or paging to another ask loses no answer.
+	const [forms, setForms] = useState<Record<string, Form>>({});
 	const focusAt = focusAskId
 		? list.findIndex((a) => a.askId === focusAskId)
 		: -1;
@@ -404,7 +404,9 @@ export function AskDock({
 		</span>
 	);
 	const heading = askHeading(ask);
-	const from = ask.source.kind === "subagent" ? who(ask, agent) : null;
+	const prompts = ask.questions?.map((q) => q.prompt) ?? [];
+	const stacked = prompts.length > 1 && prompts.includes(ask.title);
+	const form = forms[ask.askId] ?? FRESH;
 	// The exact command or path: never an Approve without it (#1101 cat 8 item 2).
 	const what = subject && (
 		<AskCommand key={ask.askId} ask={ask} wide={68} testId="ask-dock-subject" />
@@ -434,7 +436,7 @@ export function AskDock({
 				e.stopPropagation();
 			}}
 			className={cn(
-				"flex max-h-[50dvh] flex-col gap-1.5 overflow-x-hidden overflow-y-auto rounded-control px-2 py-1.5 outline-none short:max-h-[48dvh] focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11",
+				"flex max-h-[50dvh] flex-col gap-1.5 overflow-x-hidden overflow-y-auto rounded-control px-2 py-1.5 outline-none short:max-h-[48dvh] focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button:not([data-small])]:min-h-11 max-md:[&_button:not([data-small])]:min-w-11 max-md:[&_input]:h-11",
 				held &&
 					"opacity-50 transition-opacity [&_[data-ask-answers]]:invisible",
 			)}
@@ -457,20 +459,29 @@ export function AskDock({
 				}
 			}}
 		>
-			{!heading && from && (
-				<p className="text-meta text-text-3" data-testid="ask-dock-who">
-					{from}
-				</p>
-			)}
+			<AskWho ask={ask} />
 			<header className="flex items-start gap-2">
-				{heading ? (
-					<AskHeading
-						ask={ask}
-						agent={harness}
-						who={from}
-						wide={84}
-						testId="ask-dock-title"
-					/>
+				{stacked ? (
+					<div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
+						{prompts.map((prompt, n) => (
+							<div
+								key={ask.questions?.[n]?.id}
+								className={cn("flex", STACK, n !== form.step && "invisible")}
+								inert={n !== form.step}
+							>
+								<AskHeading
+									ask={ask}
+									text={prompt}
+									wide={84}
+									testId={
+										n === form.step ? "ask-dock-title" : "ask-dock-title-kept"
+									}
+								/>
+							</div>
+						))}
+					</div>
+				) : heading ? (
+					<AskHeading ask={ask} wide={84} testId="ask-dock-title" />
 				) : (
 					what
 				)}
@@ -500,6 +511,13 @@ export function AskDock({
 						locked={!!refusal || !!held}
 						ready={ready}
 						project={project}
+						form={form}
+						onForm={(next) =>
+							setForms((f) => ({
+								...f,
+								[ask.askId]: next(f[ask.askId] ?? FRESH),
+							}))
+						}
 					/>
 				</>
 			)}
@@ -524,10 +542,14 @@ function AskBody({
 	locked = false,
 	ready,
 	project,
+	form,
+	onForm,
 }: {
 	ask: PendingAsk;
 	threadId: string;
 	project: string | null;
+	form: Form;
+	onForm: (next: (now: Form) => Form) => void;
 	locked?: boolean;
 	/** False in the card's first moment in another's place: its keys do nothing yet. */
 	ready: boolean;
@@ -561,6 +583,8 @@ function AskBody({
 				title={ask.title}
 				skips={skippable(ask)}
 				questions={ask.questions}
+				form={form}
+				onForm={onForm}
 				busy={busy}
 				ready={ready}
 				onAnswer={send}
@@ -632,48 +656,64 @@ function Approval({
 		decline: () => ready && decline(),
 	});
 	const variant = useDockVariant("ask");
+	const covers = alwaysCovers(ask, !!project);
 	return (
-		<>
-			<div className={cn("flex", ASK_ANSWERS)}>
-				<AskAnswers
-					busy={busy}
-					keys={KEYS}
-					decline={{
-						label: no,
-						run: decline,
-						testId: "ask-dock-deny",
-						leads: !!words,
-					}}
-					approve={
-						approve && {
-							label: "Approve",
-							variant,
-							run: approve,
-							testId: "ask-dock-allow",
-						}
-					}
-				/>
-			</div>
-			<AlwaysAllow
-				ask={ask}
-				inProject={!!project}
+		<div className={cn("flex", ASK_ANSWERS)}>
+			<AskAnswers
 				busy={busy}
-				onAlways={() =>
-					onAnswer({ kind: "permission", decision: "approve", scope: "always" })
+				keys={KEYS}
+				decline={{
+					label: no,
+					run: decline,
+					testId: "ask-dock-deny",
+					leads: !!words,
+				}}
+				always={
+					covers
+						? {
+								covers,
+								run: () =>
+									onAnswer({
+										kind: "permission",
+										decision: "approve",
+										scope: "always",
+									}),
+								testId: "ask-dock-always",
+							}
+						: undefined
 				}
-				testId="ask-dock-always"
+				approve={
+					approve && {
+						variant,
+						run: approve,
+						testId: "ask-dock-allow",
+					}
+				}
 			/>
-		</>
+		</div>
 	);
 }
 
+/** One pick and what was typed, for each question of a request. */
 type Picks = Record<string, { options: string[]; other: string | null }>;
+
+/** A request of several questions, part answered: which one is on screen, and the answers so far. */
+interface Form {
+	step: number;
+	picks: Picks;
+}
+const FRESH: Form = { step: 0, picks: {} };
+
+/** Everything stacked in one place keeps the height of its tallest, so going between them moves nothing. */
+const STACK = "[grid-area:1/1]";
 
 function Questions({
 	askId,
 	title,
 	skips,
 	questions,
+	form,
+	onForm,
 	busy,
 	ready,
 	onAnswer,
@@ -683,39 +723,40 @@ function Questions({
 	title: string;
 	skips: boolean;
 	questions: AskQuestion[];
+	form: Form;
+	onForm: (next: (now: Form) => Form) => void;
 	busy: boolean;
 	ready: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
 	const variant = useDockVariant("ask");
 	const boxEmpty = useBoxEmpty();
-	const [own, setPicks] = useState<Picks>({});
 	// A lone question shares its ticks with the list's rows, so one request never holds two answers.
 	const shared = useAskPicks(askId);
 	const lone = questions.length === 1 ? questions[0] : undefined;
 	const picks: Picks = lone
-		? {
-				[lone.id]: { options: [...shared], other: own[lone.id]?.other ?? null },
-			}
-		: own;
-	const toggle = (q: AskQuestion, id: string) => {
-		if (lone)
-			return setAskPicks(
-				askId,
-				shared.includes(id) ? shared.filter((o) => o !== id) : [...shared, id],
+		? { [lone.id]: { options: [...shared], other: null } }
+		: form.picks;
+	const step = Math.min(form.step, questions.length - 1);
+	const now = questions[step];
+	const last = step === questions.length - 1;
+	const headed = questions.some((q) => q.prompt === title);
+	const sets = useRef<HTMLDivElement>(null);
+	// A press or key that lands as a question takes another's place was meant for the one before.
+	const moved = useRef(Number.NEGATIVE_INFINITY);
+	const settled = () => performance.now() - moved.current > SWAP_MS;
+	const go = (to: number) => {
+		const inside = sets.current?.parentElement?.contains(
+			document.activeElement,
+		);
+		moved.current = performance.now();
+		onForm((f) => ({ ...f, step: to }));
+		if (inside)
+			requestAnimationFrame(() =>
+				(sets.current?.children[to] as HTMLElement | undefined)?.focus({
+					preventScroll: true,
+				}),
 			);
-		setPicks((p) => {
-			const now = p[q.id] ?? { options: [], other: null };
-			const options = q.multiSelect
-				? now.options.includes(id)
-					? now.options.filter((o) => o !== id)
-					: [...now.options, id]
-				: [id];
-			return {
-				...p,
-				[q.id]: { options, other: q.multiSelect ? now.other : null },
-			};
-		});
 	};
 	const single = singlePick(questions);
 	const submit = (p: Picks) =>
@@ -734,18 +775,41 @@ function Questions({
 				}),
 			),
 		});
+	const pick = (q: AskQuestion, id: string) => {
+		if (single) return submit({ [q.id]: { options: [id], other: null } });
+		if (lone)
+			return setAskPicks(
+				askId,
+				shared.includes(id) ? shared.filter((o) => o !== id) : [...shared, id],
+			);
+		onForm((f) => {
+			const was = f.picks[q.id] ?? { options: [], other: null };
+			const options = !q.multiSelect
+				? [id]
+				: was.options.includes(id)
+					? was.options.filter((o) => o !== id)
+					: [...was.options, id];
+			const other = q.multiSelect ? was.other : null;
+			return { ...f, picks: { ...f.picks, [q.id]: { options, other } } };
+		});
+		if (!q.multiSelect && !last) go(step + 1);
+	};
 	const said = (q: AskQuestion) =>
 		(picks[q.id]?.options.length ?? 0) > 0 || !!picks[q.id]?.other?.trim();
 	const complete = questions.every((q) => !q.required || said(q));
-	// Keys 1 to 9 pick a lone question's options, from the empty message box too: a key on show works
+	const goesOn = last ? complete : !now?.required || said(now);
+	const next = () => {
+		if (busy || !ready || !goesOn || !settled()) return;
+		if (last) submit(picks);
+		else go(step + 1);
+	};
+	// Keys 1 to 9 pick from the question on screen, from the empty message box too: a key on show works
 	// from where the person is. In any other field, or a box with words, a digit is text.
 	useEffect(() => {
-		const q = questions[0];
-		if (!q) return;
+		if (!now) return;
 		const onKey = (e: KeyboardEvent) => {
 			if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
 			const inBox =
-				!!lone &&
 				boxEmpty &&
 				!!(e.target as Element).closest?.('[data-testid="composer-editor"]');
 			if (takesKeys(e.target) && !inBox) return;
@@ -753,100 +817,117 @@ function Questions({
 			const elsewhere = (e.target as Element).closest?.(
 				"a:not([aria-current]),button,[role=dialog]",
 			);
-			if (
-				e.key === "Enter" &&
-				lone &&
-				!single &&
-				shared.length > 0 &&
-				!busy &&
-				!elsewhere
-			) {
+			if (e.key === "Enter" && !single && said(now) && !busy && !elsewhere) {
 				e.preventDefault();
-				if (ready && !e.repeat) submit(picks);
+				if (!e.repeat) next();
 				return;
 			}
 			const n = Number(e.key);
-			const opt = Number.isInteger(n) && n >= 1 ? q.options[n - 1] : undefined;
+			const opt =
+				Number.isInteger(n) && n >= 1 ? now.options[n - 1] : undefined;
 			if (!opt || busy) return;
 			e.preventDefault();
-			if (!ready || e.repeat) return;
-			if (single) submit({ [q.id]: { options: [opt.id], other: null } });
-			else toggle(q, opt.id);
+			if (ready && !e.repeat && settled()) pick(now, opt.id);
 		};
 		return listenKeys(onKey, { target: document });
 	});
 	return (
-		<div className="flex flex-col gap-1.5">
-			{questions.map((q) => (
-				<fieldset
-					key={q.id}
-					className="flex min-w-0 flex-col gap-0.5"
-					aria-label={q.prompt}
-					data-testid="ask-dock-question"
-				>
-					{questions.length > 1 && q.prompt !== title && (
-						<legend className="text-meta text-text-2">
-							<AskFold text={q.prompt} wide={84}>
-								{q.prompt}
-							</AskFold>
-						</legend>
-					)}
-					{q.options.map((o, n) => {
-						const on = picks[q.id]?.options.includes(o.id) ?? false;
-						return (
-							<button
-								key={o.id}
-								type="button"
-								disabled={busy}
-								aria-pressed={on}
-								onClick={() =>
-									single
-										? submit({ [q.id]: { options: [o.id], other: null } })
-										: toggle(q, o.id)
-								}
-								aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
-								className={cn(
-									"flex min-h-7 items-center gap-2 rounded-control px-1.5 py-0.5 text-left text-body text-text-1 hover:bg-surface-4 active:bg-surface-4",
-									on && "bg-surface-4",
-								)}
-								data-testid="ask-dock-option"
-							>
-								<OptionMark on={on} many={q.multiSelect ?? false} />
-								<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-									{o.label}{" "}
-									{o.description && (
-										<span className="ml-1 text-meta text-text-3">
-											{o.description}
-										</span>
+		<div
+			className="flex flex-col gap-1.5"
+			onClickCapture={(e) => {
+				if (settled()) return;
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+		>
+			<div ref={sets} className="grid grid-cols-[minmax(0,1fr)]">
+				{questions.map((q, at) => (
+					<fieldset
+						key={q.id}
+						className={cn(
+							"flex min-w-0 flex-col gap-0.5 outline-none",
+							STACK,
+							at !== step && "invisible",
+						)}
+						inert={at !== step}
+						tabIndex={-1}
+						aria-label={q.prompt}
+						data-testid={
+							at === step ? "ask-dock-question" : "ask-dock-question-kept"
+						}
+					>
+						{!lone && !headed && (
+							<legend className="text-meta text-text-2">
+								<AskFold text={q.prompt} wide={84}>
+									{q.prompt}
+								</AskFold>
+							</legend>
+						)}
+						{q.options.map((o, n) => {
+							const on = picks[q.id]?.options.includes(o.id) ?? false;
+							return (
+								<button
+									key={o.id}
+									type="button"
+									disabled={busy}
+									aria-pressed={on}
+									onClick={() => pick(q, o.id)}
+									aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
+									className={cn(
+										"flex min-h-7 items-center gap-2 rounded-control px-1.5 py-0.5 text-left text-body text-text-1 hover:bg-surface-4 active:bg-surface-4",
+										on && "bg-surface-4",
 									)}
-								</span>
-								{questions.length === 1 && n < 9 && (
-									<Kbd className="max-md:hidden">{String(n + 1)}</Kbd>
-								)}
-							</button>
-						);
-					})}
-					{/* A typed answer goes in the box itself; Send answers this question (#1105). */}
-					{q.allowOther && questions.length > 1 && (
-						<input
-							aria-label={`Your own answer to: ${q.prompt}`}
-							placeholder={OWN_ANSWER_HINT}
-							className={field}
-							value={picks[q.id]?.other ?? ""}
-							onChange={(e) =>
-								setPicks((p) => ({
-									...p,
-									[q.id]: {
-										options: q.multiSelect ? (p[q.id]?.options ?? []) : [],
-										other: e.target.value,
-									},
-								}))
-							}
-							data-testid="ask-dock-other"
-						/>
-					)}
-				</fieldset>
-			))}
+									data-testid="ask-dock-option"
+								>
+									<OptionMark on={on} many={q.multiSelect ?? false} />
+									<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+										{o.label}{" "}
+										{o.description && (
+											<span className="ml-1 text-meta text-text-3">
+												{o.description}
+											</span>
+										)}
+									</span>
+									{n < 9 && (
+										<Kbd className="max-md:hidden">{String(n + 1)}</Kbd>
+									)}
+								</button>
+							);
+						})}
+						{/* A lone question's typed answer goes in the box itself; Send answers it (#1105). */}
+						{q.allowOther && !lone && (
+							<input
+								aria-label={`Your own answer to: ${q.prompt}`}
+								placeholder={OWN_ANSWER_HINT}
+								className={field}
+								disabled={busy}
+								value={picks[q.id]?.other ?? ""}
+								onChange={(e) => {
+									const other = e.target.value;
+									onForm((f) => ({
+										...f,
+										picks: {
+											...f.picks,
+											[q.id]: {
+												options: q.multiSelect
+													? (f.picks[q.id]?.options ?? [])
+													: [],
+												other,
+											},
+										},
+									}));
+								}}
+								onKeyDown={(e) => {
+									if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+									e.preventDefault();
+									if (said(q) && !e.repeat) next();
+								}}
+								data-testid="ask-dock-other"
+							/>
+						)}
+					</fieldset>
+				))}
+			</div>
 			<div
 				className={cn(
 					"flex items-center justify-end gap-1.5 empty:hidden",
@@ -854,19 +935,44 @@ function Questions({
 				)}
 				data-ask-answers
 			>
+				{!lone && (
+					<span
+						className="text-meta text-text-3 tabular-nums"
+						aria-live="polite"
+						data-testid="ask-dock-step"
+					>
+						{step + 1} of {questions.length}
+					</span>
+				)}
 				{skips && (
 					<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
-						Skip
+						{lone ? "Skip" : "Skip all"}
 					</Skip>
+				)}
+				{!lone && (
+					<Button
+						variant="secondary"
+						size="sm"
+						className={cn("ml-auto", step === 0 && "invisible")}
+						disabled={busy}
+						onClick={() => go(step - 1)}
+						data-small=""
+						data-testid="ask-dock-back"
+					>
+						Back
+					</Button>
 				)}
 				{!single && (
 					<Button
-						variant={variant}
-						disabled={busy || !complete}
-						onClick={() => submit(picks)}
-						data-testid="ask-dock-submit"
+						variant={last ? variant : "secondary"}
+						size="sm"
+						className={cn(!lone && "min-w-12")}
+						disabled={busy || !goesOn}
+						onClick={next}
+						data-small=""
+						data-testid={last ? "ask-dock-submit" : "ask-dock-next"}
 					>
-						Send
+						{last ? "Send" : "Next"}
 					</Button>
 				)}
 			</div>
@@ -890,6 +996,7 @@ function Skip({
 			size="sm"
 			disabled={busy}
 			onClick={onSkip}
+			data-small=""
 			data-testid="ask-dock-decline"
 		>
 			{children}
@@ -982,7 +1089,13 @@ function InputForm({
 				<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
 					{required.length ? "Decline" : "Skip"}
 				</Skip>
-				<Button type="submit" variant={variant} disabled={busy}>
+				<Button
+					type="submit"
+					variant={variant}
+					size="sm"
+					disabled={busy}
+					data-small=""
+				>
 					Answer
 				</Button>
 			</div>

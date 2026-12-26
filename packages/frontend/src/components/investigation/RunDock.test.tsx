@@ -169,7 +169,7 @@ describe("RunDock queued messages", () => {
 });
 
 describe("RunDock asks (#820, #673 w5-43)", () => {
-	it("answers the oldest ask with Approve or Deny", async () => {
+	it("answers the oldest ask with Approve or Decline", async () => {
 		await render([ask(1), ask(2)]);
 		await settle();
 		expect(
@@ -189,6 +189,31 @@ describe("RunDock asks (#820, #673 w5-43)", () => {
 			askId: ask(2).askId,
 			decision: "deny",
 		});
+	});
+
+	it("reads Decline and Approve, and shows their N and Y caps only while Alt is held", async () => {
+		await render([ask(1)]);
+		await settle();
+		const both = () => [button("ask-deny"), button("ask-approve")];
+		const caps = () =>
+			both().map(
+				(b) => b?.querySelector('[data-testid="ask-key"]')?.textContent ?? null,
+			);
+		const alt = (type: "keydown" | "keyup") =>
+			act(async () => {
+				document.body.dispatchEvent(
+					new KeyboardEvent(type, { key: "Alt", bubbles: true }),
+				);
+			});
+		expect(both().map((b) => b?.textContent)).toEqual(["Decline", "Approve"]);
+		expect(both().map((b) => b?.getAttribute("aria-keyshortcuts"))).toEqual([
+			"Alt+N",
+			"Alt+Y",
+		]);
+		await alt("keydown");
+		expect(caps()).toEqual(["N", "Y"]);
+		await alt("keyup");
+		expect(caps()).toEqual([null, null]);
 	});
 
 	it("never lets one press answer the next ask: focus moves to what it asks, and the buttons wait", async () => {
@@ -317,6 +342,10 @@ describe("Always allow on a schedule's run (#1020)", () => {
 			);
 		});
 		await settle();
+		expect(button("ask-always")?.getAttribute("aria-description")).toBe(
+			"This exact action in this schedule",
+		);
+		expect(button("ask-always")?.textContent).toBe("Always allow");
 		await act(async () => button("ask-always")?.click());
 		expect(mutateSpy).toHaveBeenLastCalledWith({
 			id: "run-1",

@@ -207,7 +207,8 @@ describe("AskDock (#1024)", () => {
 		});
 
 		const allowBtn = q("ask-dock-allow");
-		expect(allowBtn.textContent).toBe("Approve Alt Y");
+		expect(allowBtn.textContent).toBe("Approve");
+		expect(allowBtn.getAttribute("aria-keyshortcuts")).toBe("Alt+Y");
 		await act(async () => {
 			allowBtn.click();
 		});
@@ -245,7 +246,8 @@ describe("AskDock (#1024)", () => {
 		});
 
 		const denyBtn = q("ask-dock-deny");
-		expect(denyBtn.textContent).toBe("Keep planning Alt N");
+		expect(denyBtn.textContent).toBe("Keep planning");
+		expect(denyBtn.getAttribute("aria-keyshortcuts")).toBe("Alt+N");
 		await act(async () => {
 			denyBtn.click();
 		});
@@ -422,7 +424,7 @@ describe("AskDock (#1024)", () => {
 		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));
 		expect(
 			[...q("ask-dock").querySelectorAll("button")].map((b) => b.textContent),
-		).toEqual(["", "Decline Alt N", "Approve Alt Y"]);
+		).toEqual(["", "Decline", "Approve"]);
 		expect(q("ask-dock").querySelectorAll("input,textarea")).toHaveLength(0);
 	});
 
@@ -452,7 +454,7 @@ describe("AskDock (#1024)", () => {
 		).toHaveLength(2);
 	});
 
-	it("heads each of several questions with its own words, the first in the card's heading alone", async () => {
+	it("heads a request its first question titles with the question on screen, repeating no prompt", async () => {
 		const [first] = oneQuestion().questions ?? [];
 		if (!first) throw new Error("no question");
 		await dock({
@@ -460,19 +462,40 @@ describe("AskDock (#1024)", () => {
 			questions: [first, { ...first, id: "since", prompt: "Since when?" }],
 		});
 		expect(q("ask-dock-title").textContent).toBe("Which environment is slow?");
-		expect(
-			[...q("ask-dock").querySelectorAll("legend")].map((l) => l.textContent),
-		).toEqual(["Since when?"]);
-		expect(
-			[
-				...q("ask-dock").querySelectorAll('[data-testid="ask-dock-question"]'),
-			].map((f) => f.getAttribute("aria-label")),
-		).toEqual(["Which environment is slow?", "Since when?"]);
+		expect(q("ask-dock").querySelectorAll("legend")).toHaveLength(0);
+		await act(async () => q("ask-dock-option").click());
+		expect(q("ask-dock-title").textContent).toBe("Since when?");
+		expect(q("ask-dock-question").getAttribute("aria-label")).toBe(
+			"Since when?",
+		);
+		expect(q("ask-dock").querySelectorAll("legend")).toHaveLength(0);
+	});
+
+	it("keeps a title no question repeats, and heads each question with its own prompt", async () => {
+		const [first] = oneQuestion().questions ?? [];
+		if (!first) throw new Error("no question");
+		await dock({
+			...oneQuestion(),
+			title: "About the slowness",
+			questions: [first, { ...first, id: "since", prompt: "Since when?" }],
+		});
+		expect(q("ask-dock-title").textContent).toBe("About the slowness");
+		expect(q("ask-dock-question").querySelector("legend")?.textContent).toBe(
+			"Which environment is slow?",
+		);
+		await act(async () => q("ask-dock-option").click());
+		expect(q("ask-dock-title").textContent).toBe("About the slowness");
+		expect(q("ask-dock-question").querySelector("legend")?.textContent).toBe(
+			"Since when?",
+		);
 	});
 
 	it("Skip answers a question the agent can do without as declined", async () => {
 		await dock(oneQuestion());
 		expect(q("ask-dock-decline").textContent).toBe("Skip");
+		expect(q("ask-dock-step")).toBeNull();
+		expect(q("ask-dock-back")).toBeNull();
+		expect(q("ask-dock-next")).toBeNull();
 		await act(async () => q("ask-dock-decline").click());
 		expect(mockAnswerMutate.mock.calls.map(([sent]) => sent.answer)).toEqual([
 			{ kind: "decline" },
@@ -637,10 +660,8 @@ describe("AskDock (#1024)", () => {
 				[...container.querySelectorAll("[aria-keyshortcuts]")].map(
 					(b) => b.textContent,
 				),
-			).toEqual(["Decline Alt N", "Approve Alt Y"]);
-			expect(q("ask-dock").textContent).toBe(
-				`${says}${text}Decline Alt NApprove Alt Y`,
-			);
+			).toEqual(["Decline", "Approve"]);
+			expect(q("ask-dock").textContent).toBe(`${says}${text}DeclineApprove`);
 		},
 	);
 
@@ -648,9 +669,7 @@ describe("AskDock (#1024)", () => {
 		"lets a command stand alone when the agent gave no reason, under the title %s",
 		async (title) => {
 			await dock({ ...command("ask-1", "2026-11-11T10:00:00.000Z"), title });
-			expect(q("ask-dock").textContent).toBe(
-				"make releaseDecline Alt NApprove Alt Y",
-			);
+			expect(q("ask-dock").textContent).toBe("make releaseDeclineApprove");
 		},
 	);
 
@@ -664,7 +683,7 @@ describe("AskDock (#1024)", () => {
 		});
 		expect(q("ask-dock-title").textContent).toBe("Merge PR #7");
 		expect(q("ask-dock-subject").textContent).toBe(input);
-		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
+		expect(q("ask-dock-allow").textContent).toBe("Approve");
 	});
 
 	it("draws a short command whole, with no fold", async () => {
@@ -766,7 +785,7 @@ describe("AskDock (#1024)", () => {
 		await dock(
 			onlyAlways({ kind: "tool", tool: "pl_run", requestId: "ask-always" }),
 		);
-		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
+		expect(q("ask-dock-allow").textContent).toBe("Approve");
 		await press("KeyY");
 		expect(mockAnswerMutate.mock.calls.map((c) => c[0])).toEqual([
 			{
@@ -891,8 +910,8 @@ describe("AskDock (#1024)", () => {
 		});
 
 		expect(container.querySelector('[data-testid="ask-dock-host"]')).toBeNull();
-		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
-		expect(q("ask-dock-deny").textContent).toBe("Decline Alt N");
+		expect(q("ask-dock-allow").textContent).toBe("Approve");
+		expect(q("ask-dock-deny").textContent).toBe("Decline");
 	});
 
 	// 90f8ff442 tightens ask dock pager to compact "1/3" format and adds hint tooltips.
@@ -1195,4 +1214,438 @@ describe("Always allow in the dock card", () => {
 			expect(container.textContent?.includes("Always allow")).toBe(shown);
 		},
 	);
+});
+
+describe("the answer buttons at the box", () => {
+	const held = (source: PendingAsk["source"] = { kind: "agent" }) =>
+		baseAsk({
+			askId: "ask-held",
+			kind: "permission",
+			title: "npm test",
+			source,
+			permission: {
+				toolKind: "execute",
+				command: "npm test",
+				options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
+				allow: { kind: "exact", rule: "npm test", label: "npm test" },
+			},
+		});
+	const dock = (ask: PendingAsk, project: string | null = null) =>
+		act(async () =>
+			root.render(
+				<TooltipProvider>
+					<AskDock
+						asks={[ask]}
+						threadId={THREAD}
+						agent="Claude Code"
+						project={project}
+					/>
+				</TooltipProvider>,
+			),
+		);
+	const answers = () => [
+		...container.querySelectorAll<HTMLButtonElement>(
+			"[data-ask-answers] button",
+		),
+	];
+	const caps = () =>
+		answers().map(
+			(b) => b.querySelector('[data-testid="ask-key"]')?.textContent ?? null,
+		);
+	const alt = (type: "keydown" | "keyup") =>
+		act(async () => {
+			document.body.dispatchEvent(
+				new KeyboardEvent(type, { key: "Alt", bubbles: true }),
+			);
+		});
+
+	it("stand in the order Decline, Always allow, Approve, and only Decline and Approve have a key", async () => {
+		await dock(held());
+		expect(answers().map((b) => b.textContent)).toEqual([
+			"Decline",
+			"Always allow",
+			"Approve",
+		]);
+		expect(answers().map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([
+			"Alt+N",
+			null,
+			"Alt+Y",
+		]);
+	});
+
+	it("show the N and Y caps only while Alt is held, and let go on keyup or a window blur", async () => {
+		await dock(held());
+		expect(caps()).toEqual([null, null, null]);
+		await alt("keydown");
+		expect(caps()).toEqual(["N", null, "Y"]);
+		await alt("keyup");
+		expect(caps()).toEqual([null, null, null]);
+		await alt("keydown");
+		expect(caps()).toEqual(["N", null, "Y"]);
+		await act(async () => {
+			window.dispatchEvent(new Event("blur"));
+		});
+		expect(caps()).toEqual([null, null, null]);
+	});
+
+	it.each([
+		["a project", "shop", "This exact command in this project"],
+		["no project", null, "This exact command in this thread"],
+	])(
+		"Always allow in %s describes what it covers, outside the card's words, and sends a standing yes",
+		async (_case, project, covers) => {
+			await dock(held(), project);
+			expect(q("ask-dock-always").getAttribute("aria-description")).toBe(
+				covers,
+			);
+			expect(q("ask-dock").textContent).toBe(
+				"npm testDeclineAlways allowApprove",
+			);
+			await act(async () => q("ask-dock-always").click());
+			expect(mockAnswerMutate.mock.calls).toEqual([
+				[
+					{
+						id: THREAD,
+						askId: "ask-held",
+						answer: {
+							kind: "permission",
+							decision: "approve",
+							scope: "always",
+						},
+					},
+				],
+			]);
+		},
+	);
+
+	it("names a sub-agent that asks, linking to it in the thread's panel", async () => {
+		await dock(
+			held({ kind: "subagent", title: "Explore", sessionId: "sub-7" }),
+		);
+		expect(q("ask-who").textContent).toBe("Explore");
+		expect(q("ask-who").getAttribute("href")).toBe(
+			`/threads/${THREAD}?panel=thread&section=sub-agent%3Asub-7`,
+		);
+		expect(q("ask-dock-who")).toBeNull();
+	});
+
+	it("says nothing of who asks when it is the thread's own agent", async () => {
+		await dock(held());
+		expect(q("ask-who")).toBeNull();
+		expect(q("ask-dock-who")).toBeNull();
+		expect(q("ask-dock").textContent).not.toContain("Claude Code");
+	});
+});
+
+describe("a request of several questions", () => {
+	const options = (...labels: string[]) =>
+		labels.map((label) => ({ id: label.toLowerCase(), label }));
+	const several = (over: Partial<PendingAsk> = {}) =>
+		baseAsk({
+			askId: "ask-3q",
+			title: "Before the deploy",
+			questions: [
+				{
+					id: "env",
+					prompt: "Which environment?",
+					multiSelect: false,
+					allowOther: true,
+					required: true,
+					options: options("Dev", "Prod"),
+				},
+				{
+					id: "checks",
+					prompt: "Which checks?",
+					multiSelect: true,
+					allowOther: false,
+					required: true,
+					options: options("Unit", "Lint"),
+				},
+				{
+					id: "when",
+					prompt: "When?",
+					multiSelect: false,
+					allowOther: false,
+					required: true,
+					options: options("Now", "Tonight"),
+				},
+			],
+			...over,
+		});
+	let now = 0;
+	beforeEach(() => {
+		now = 1_000;
+		vi.spyOn(performance, "now").mockImplementation(() => now);
+	});
+	afterEach(() => vi.restoreAllMocks());
+
+	const dock = (...asks: PendingAsk[]) =>
+		act(async () =>
+			root.render(
+				<TooltipProvider>
+					<DockLeadProvider lead="ask" empty setAskWaiting={() => {}}>
+						<AskDock asks={asks} threadId={THREAD} agent="Claude Code" />
+						<input data-testid="composer-editor" />
+					</DockLeadProvider>
+				</TooltipProvider>,
+			),
+		);
+	/** Past the moment in which a press was meant for the question before. */
+	const later = () => {
+		now += 401;
+	};
+	const shown = () => q("ask-dock-question");
+	const step = () => q("ask-dock-step").textContent;
+	const options3 = () => [
+		...shown().querySelectorAll<HTMLButtonElement>(
+			'[data-testid="ask-dock-option"]',
+		),
+	];
+	const pressed = () => options3().map((o) => o.getAttribute("aria-pressed"));
+	const tap = async (at: number) => {
+		later();
+		await act(async () => options3()[at]?.click());
+	};
+	const click = async (id: string) => {
+		later();
+		await act(async () => q(id).click());
+	};
+	const key = async (k: string, at = "composer-editor") => {
+		later();
+		await act(async () => {
+			q(at).dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: k,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+	};
+	const type = async (text: string) => {
+		const input = shown().querySelector(
+			'[data-testid="ask-dock-other"]',
+		) as HTMLInputElement;
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(input, text);
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+	};
+	const off = (id: string) => q<HTMLButtonElement>(id).disabled;
+	const sent = () => mockAnswerMutate.mock.calls.map(([a]) => a);
+
+	it("shows one question at a time, the others kept in the page, unseen and inert", async () => {
+		await dock(several());
+		expect(step()).toBe("1 of 3");
+		expect(shown().getAttribute("aria-label")).toBe("Which environment?");
+		expect(shown().hasAttribute("inert")).toBe(false);
+		const kept = [
+			...container.querySelectorAll('[data-testid="ask-dock-question-kept"]'),
+		].map((f) => [
+			f.getAttribute("aria-label"),
+			f.hasAttribute("inert"),
+			f.classList.contains("invisible"),
+		]);
+		expect(kept).toEqual([
+			["Which checks?", true, true],
+			["When?", true, true],
+		]);
+		expect(q("ask-dock-back").classList.contains("invisible")).toBe(true);
+		expect(q("ask-dock-submit")).toBeNull();
+	});
+
+	it("goes on by itself on a one-pick question, by Next on a several-pick one, and sends all at the end in one call", async () => {
+		await dock(several());
+		await tap(1);
+		expect(step()).toBe("2 of 3");
+		expect(q("ask-dock-back").classList.contains("invisible")).toBe(false);
+		expect(off("ask-dock-next")).toBe(true);
+		await tap(0);
+		await tap(1);
+		expect(step()).toBe("2 of 3");
+		expect(off("ask-dock-next")).toBe(false);
+		await click("ask-dock-next");
+		expect(step()).toBe("3 of 3");
+		expect(q("ask-dock-next")).toBeNull();
+		expect(off("ask-dock-submit")).toBe(true);
+		await tap(0);
+		expect(step()).toBe("3 of 3");
+		expect(sent()).toEqual([]);
+		await click("ask-dock-submit");
+		expect(sent()).toEqual([
+			{
+				id: THREAD,
+				askId: "ask-3q",
+				answer: {
+					kind: "question",
+					answers: {
+						env: { options: ["prod"] },
+						checks: { options: ["unit", "lint"] },
+						when: { options: ["now"] },
+					},
+				},
+			},
+		]);
+	});
+
+	it("Back returns to a question with its answers kept", async () => {
+		await dock(several());
+		await tap(1);
+		await tap(1);
+		await click("ask-dock-back");
+		expect(step()).toBe("1 of 3");
+		expect(pressed()).toEqual(["false", "true"]);
+		await click("ask-dock-next");
+		expect(pressed()).toEqual(["false", "true"]);
+	});
+
+	it("Enter in the own-answer field goes on, and the typed answer is sent", async () => {
+		await dock(several());
+		expect(off("ask-dock-next")).toBe(true);
+		await type("staging");
+		expect(off("ask-dock-next")).toBe(false);
+		await key("Enter", "ask-dock-other");
+		expect(step()).toBe("2 of 3");
+		await tap(0);
+		await click("ask-dock-next");
+		await tap(1);
+		await click("ask-dock-submit");
+		expect(sent()[0]?.answer).toEqual({
+			kind: "question",
+			answers: {
+				env: { options: [], other: "staging" },
+				checks: { options: ["unit"] },
+				when: { options: ["tonight"] },
+			},
+		});
+	});
+
+	it("number keys pick from the question on screen and Enter goes on, from the empty message box", async () => {
+		await dock(several());
+		await key("2");
+		expect(step()).toBe("2 of 3");
+		await key("2");
+		expect(pressed()).toEqual(["false", "true"]);
+		await key("Enter");
+		expect(step()).toBe("3 of 3");
+		await key("1");
+		await key("Enter");
+		expect(sent().map((a) => a.answer)).toEqual([
+			{
+				kind: "question",
+				answers: {
+					env: { options: ["prod"] },
+					checks: { options: ["lint"] },
+					when: { options: ["now"] },
+				},
+			},
+		]);
+	});
+
+	it.each([
+		["a press on an option", () => act(async () => options3()[0]?.click())],
+		[
+			"a number key",
+			() =>
+				act(async () => {
+					q("composer-editor").dispatchEvent(
+						new KeyboardEvent("keydown", { key: "1", bubbles: true }),
+					);
+				}),
+		],
+	])(
+		"%s within 400 ms of moving to another question does nothing, and works after",
+		async (_case, answer) => {
+			await dock(several());
+			await tap(0);
+			now += 399;
+			await answer();
+			expect(pressed()).toEqual(["false", "false"]);
+			now += 2;
+			await answer();
+			expect(pressed()).toEqual(["true", "false"]);
+		},
+	);
+
+	it("Next within 400 ms of moving to another question does nothing", async () => {
+		await dock(
+			several({
+				questions: several().questions?.map((x) => ({
+					...x,
+					required: false,
+				})),
+			}),
+		);
+		await click("ask-dock-next");
+		now += 399;
+		await act(async () => q("ask-dock-next").click());
+		expect(step()).toBe("2 of 3");
+	});
+
+	it("Back within 400 ms of moving to another question does nothing", async () => {
+		await dock(several());
+		await tap(0);
+		now += 399;
+		await act(async () => q("ask-dock-back").click());
+		expect(step()).toBe("2 of 3");
+	});
+
+	it("Skip all within 400 ms of moving to another question does nothing", async () => {
+		await dock(
+			several({
+				source: { kind: "tool", tool: "pl_ask_user", requestId: "r-1" },
+			}),
+		);
+		await tap(0);
+		now += 399;
+		await act(async () => q("ask-dock-decline").click());
+		expect(sent()).toEqual([]);
+	});
+
+	it("keeps the step and the answers when folded and shown again, and when paged to another ask and back", async () => {
+		const other = command("ask-other", "2026-11-11T11:00:00.000Z");
+		await dock(several(), other);
+		await tap(1);
+		await tap(0);
+		await click("ask-dock-reply");
+		expect(q("ask-dock-question")).toBeNull();
+		await act(async () =>
+			q("ask-dock-hidden").querySelector("button")?.click(),
+		);
+		expect(step()).toBe("2 of 3");
+		expect(pressed()).toEqual(["true", "false"]);
+		const page = (name: string) =>
+			act(async () =>
+				container.querySelector<HTMLElement>(`[aria-label="${name}"]`)?.click(),
+			);
+		await page("Next ask");
+		expect(q("ask-dock").dataset.askId).toBe("ask-other");
+		await page("Previous ask");
+		expect(step()).toBe("2 of 3");
+		expect(pressed()).toEqual(["true", "false"]);
+		await click("ask-dock-back");
+		expect(pressed()).toEqual(["false", "true"]);
+	});
+
+	it("reads Skip all when every question may be left, and declines the request", async () => {
+		await dock(
+			several({
+				questions: several().questions?.map((x) => ({
+					...x,
+					required: false,
+				})),
+			}),
+		);
+		expect(q("ask-dock-decline").textContent).toBe("Skip all");
+		await click("ask-dock-decline");
+		expect(sent().map((a) => a.answer)).toEqual([{ kind: "decline" }]);
+	});
+
+	it("offers no skip when an agent needs an answer", async () => {
+		await dock(several());
+		expect(q("ask-dock-decline")).toBeNull();
+	});
 });

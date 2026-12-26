@@ -5,13 +5,9 @@ import { useState } from "react";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskAnswers } from "@/components/shared/AskAnswers";
-import {
-	AlwaysAllow,
-	AskCommand,
-	AskHeading,
-} from "@/components/shared/AskCommand";
+import { AskCommand, AskHeading, AskWho } from "@/components/shared/AskCommand";
 import { Button } from "@/components/ui/button";
-import { askSubject, waitedFor } from "@/lib/ask-lines";
+import { alwaysCovers, askSubject, waitedFor } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
@@ -23,7 +19,7 @@ const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 /**
  * A waiting ask in the card beside its row (sheet §1; #1101 category 8 item 2): the
  * agent's reason, the exact command or path, Approve and Decline.
- * Its keys (Y, N, 1 to 9) live in the row; each answer names its own.
+ * Its keys (Y, N, 1 to 9) live in the row; an answer's hint names its own.
  */
 export function RowAsk({
 	state,
@@ -31,7 +27,6 @@ export function RowAsk({
 	now,
 	count,
 	openHref,
-	agent,
 	project = null,
 }: {
 	state: RowAskState;
@@ -40,8 +35,6 @@ export function RowAsk({
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
 	openHref: () => void;
-	/** The agent whose mark its own words stand under. */
-	agent?: string | null;
 	/** The thread's project by name, where an always counts. */
 	project?: string | null;
 }) {
@@ -50,17 +43,7 @@ export function RowAsk({
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
-	const always = (
-		<AlwaysAllow
-			ask={ask}
-			inProject={!!project}
-			busy={state.busy}
-			onAlways={state.always}
-			testId="row-ask-always"
-		/>
-	);
-	const who =
-		ask.source.kind === "subagent" ? `${ask.source.title} asks` : "Asks";
+	const covers = alwaysCovers(ask, !!project);
 	return (
 		<div
 			className="flex flex-col gap-2"
@@ -78,13 +61,14 @@ export function RowAsk({
 					kind={ask.kind === "question" ? "question" : "approval"}
 					showWord={false}
 				/>
-				<span className="min-w-0 flex-1 truncate">{who}</span>
+				<span className="min-w-0 flex-1">
+					{ask.source.kind === "subagent" ? <AskWho ask={ask} /> : "Asks"}
+				</span>
 				{count > 1 && <span data-testid="row-ask-count">1 of {count}</span>}
 				<time className="tabular-nums">{waitedFor(ask.openedAt, now)}</time>
 			</p>
 			<AskHeading
 				ask={ask}
-				agent={agent}
 				wide={38}
 				// The question starts where its answers start.
 				className={state.question && "pl-5.5"}
@@ -130,7 +114,6 @@ export function RowAsk({
 					<div className="flex flex-wrap items-center gap-1.5">
 						<AskAnswers
 							busy={state.busy}
-							size="sm"
 							keys={KEYS}
 							decline={{
 								label: "Decline",
@@ -138,13 +121,17 @@ export function RowAsk({
 								testId: "row-ask-decline",
 							}}
 							approve={{
-								label: "Approve",
 								run: state.approve,
 								testId: "row-ask-approve",
 							}}
+							always={
+								covers
+									? { covers, run: state.always, testId: "row-ask-always" }
+									: undefined
+							}
 						/>
 						<span aria-hidden className="basis-full" />
-						{/* Always and a reason are one step away, never in a menu (#1101 cat 8 item 2). */}
+						{/* A reason is one step away, never in a menu (#1101 cat 8 item 2). */}
 						<Button
 							size="sm"
 							variant="text"
@@ -155,8 +142,6 @@ export function RowAsk({
 						>
 							Decline with a reason
 						</Button>
-						<span aria-hidden className="basis-full" />
-						{always}
 					</div>
 				)
 			) : state.question ? (

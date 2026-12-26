@@ -675,7 +675,7 @@ describe("a row's ask card", () => {
 		expect(answer).not.toHaveBeenCalled();
 		const says = q("row-ask-card")?.textContent;
 		expect(says).toContain("Thread a · acme/shop");
-		expect(says).toContain("Tester asks");
+		expect(q("ask-who")?.textContent).toBe("Tester");
 		expect(q("row-ask-count")?.textContent).toBe("1 of 2");
 		expect(says).toContain("4m");
 		expect(says).toContain("Restart the pods");

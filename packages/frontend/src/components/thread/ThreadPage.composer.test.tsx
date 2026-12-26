@@ -961,9 +961,9 @@ describe("typing while an ask is on the page", () => {
 			waits();
 			docked();
 			await render();
-			expect(q("ask-dock-deny")?.textContent).toBe("Decline Alt N");
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline");
 			await write("use pnpm");
-			expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason Alt N");
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
 			await act(async () => q("ask-dock-deny")?.click());
 
 			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
@@ -981,7 +981,7 @@ describe("typing while an ask is on the page", () => {
 		docked();
 		await render();
 		await write("wait for the review");
-		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason Alt N");
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
 		await act(async () => {
 			window.dispatchEvent(
 				new KeyboardEvent("keydown", {
@@ -1098,7 +1098,7 @@ describe("typing while an ask is on the page", () => {
 				getEditor(q("composer-input") as HTMLElement).getJSON();
 			const before = draft();
 			expect(JSON.stringify(before)).toContain('"type":"chip"');
-			expect(q("ask-dock-deny")?.textContent).toBe("Decline Alt N");
+			expect(q("ask-dock-deny")?.textContent).toBe("Decline");
 			await act(async () => q("ask-dock-deny")?.click());
 
 			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
@@ -1117,7 +1117,7 @@ describe("typing while an ask is on the page", () => {
 		docked();
 		await render();
 		await write("/btw what is left");
-		expect(q("ask-dock-deny")?.textContent).toBe("Decline Alt N");
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline");
 		await act(async () => q("ask-dock-deny")?.click());
 
 		expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([

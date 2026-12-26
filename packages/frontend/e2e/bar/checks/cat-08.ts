@@ -496,25 +496,25 @@ export default defineChecks([
 			await open(`/threads/${id}`);
 			await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
 			const covers = await page
-				.getByTestId("ask-dock-always-covers")
-				.allTextContents();
+				.getByTestId("ask-dock-always")
+				.getAttribute("aria-description");
 
 			await open("/new");
 			const card = await openAskCard(page, getThreadRowWrap(page, id));
 			await expect(card.getByTestId("row-ask-approve")).toBeVisible();
 			const rowCovers = await card
-				.getByTestId("row-ask-always-covers")
-				.allTextContents();
+				.getByTestId("row-ask-always")
+				.getAttribute("aria-description");
 
 			const fails: string[] = [];
-			if (rowCovers.join() !== covers.join())
+			if (!covers || rowCovers !== covers)
 				fails.push(
-					`Always allow covers "${covers.join()}" on the dock and "${rowCovers.join()}" on the row`,
+					`Always allow covers "${covers}" on the dock and "${rowCovers}" on the row`,
 				);
 
 			return verdict(
 				fails,
-				`dock and row both say Always allow covers "${covers.join()}"`,
+				`dock and row both say Always allow covers "${covers}"`,
 			);
 		}),
 	},

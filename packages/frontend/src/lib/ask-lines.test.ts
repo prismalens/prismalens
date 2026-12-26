@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	alwaysCovers,
 	askHeading,
+	askLang,
 	askLine,
 	askSubject,
 	waitedFor,
@@ -81,13 +82,26 @@ describe("ask-lines (#1101 category 8)", () => {
 	});
 
 	it.each([
-		["the agent's reason", { says: "Seed the shop", command: "make seed" }, "make seed", { text: "Seed the shop", reason: true }],
-		["a title that says more than the command", { command: "make seed" }, "Seed the shop", { text: "Seed the shop", reason: true }],
+		["the agent's reason", { says: "Seed the shop", command: "make seed" }, "make seed", "Seed the shop"],
+		["a title that says more than the command", { command: "make seed" }, "Seed the shop", "Seed the shop"],
 		["nothing where the title is the command", { command: "make seed" }, "`make seed`", null],
 		["nothing where the title is the tool's name", { command: "make seed" }, "Bash", null],
-		["the title of a call with no command", { input: "{}" }, "Merge PR #7", { text: "Merge PR #7", reason: false }],
+		["the title of a call with no command", { input: "{}" }, "Merge PR #7", "Merge PR #7"],
 	])("askHeading is %s", (_name, permission, title, heading) => {
 		expect(askHeading(makeAsk({ title, permission: { options: [], toolKind: null, ...permission } }))).toEqual(heading);
+	});
+
+	it.each([
+		["a shell command", { command: "git status" }, "bash"],
+		["a PowerShell command", { command: "Get-ChildItem $env:TEMP" }, "ps1"],
+		["an object sent as input", { input: '{"flag": true}' }, "json"],
+		["a list sent as input", { input: "[1, 2]" }, "json"],
+		["a path", { input: "src/pool.ts" }, null],
+		["nothing to approve", {}, null],
+	])("askLang of %s", (_name, permission, lang) => {
+		expect(
+			askLang(makeAsk({ permission: { options: [], toolKind: null, ...permission } })),
+		).toBe(lang);
 	});
 
 	it("alwaysCovers names what a standing yes to an agent's ask covers, and where", () => {

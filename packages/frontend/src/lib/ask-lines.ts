@@ -7,6 +7,7 @@
  */
 import type { AskAllowance, PendingAsk } from "@prismalens/contracts";
 import { relTime } from "@/components/kit/rel-time";
+import { shellLang } from "@/lib/highlight";
 
 /** The exact command, path or input an approval is for; null when the ask names none. */
 export function askSubject(ask: PendingAsk): string | null {
@@ -39,22 +40,25 @@ export function titleIsCommand(ask: PendingAsk): boolean {
 	);
 }
 
+/** What a card's command is written in; null for a path. */
+export function askLang(ask: PendingAsk): string | null {
+	const text = askSubject(ask);
+	if (!text) return null;
+	if (text === ask.permission?.command?.trim()) return shellLang(text);
+	return /^[[{]/.test(text) ? "json" : null;
+}
+
 /**
  * What heads a card: the agent's own reason, else its title where that says more than the command.
  * Null when neither does, so the command stands alone.
  */
-export function askHeading(
-	ask: PendingAsk,
-): { text: string; reason: boolean } | null {
+export function askHeading(ask: PendingAsk): string | null {
 	const p = ask.permission;
-	if (p?.says) return { text: p.says, reason: true };
+	if (p?.says) return p.says;
 	if (titleIsCommand(ask)) return null;
 	// Beside a command, a title of one word is only the tool's name.
 	if (p?.command && !/\s/.test(ask.title.trim())) return null;
-	return {
-		text: ask.title,
-		reason: !!p?.command && ask.source.kind !== "tool",
-	};
+	return ask.title;
 }
 
 const COVERS: Record<AskAllowance["kind"], (label: string) => string> = {

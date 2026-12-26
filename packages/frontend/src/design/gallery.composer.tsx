@@ -337,6 +337,22 @@ const COMMANDS: { id: string; title: string; ask: PendingAsk }[] = [
 		}),
 	},
 	{
+		id: "ask-command-subagent",
+		title: "A sub-agent asks: its name opens its own work",
+		ask: ask({
+			kind: "permission",
+			title: "pnpm test cart",
+			source: { kind: "subagent", sessionId: "ses_1", title: "Cart tests" },
+			permission: {
+				toolKind: "execute",
+				command: "pnpm test cart",
+				options: ONCE,
+				says: "Run the cart tests",
+				allow: { kind: "command", rule: "pnpm test", label: "pnpm test" },
+			},
+		}),
+	},
+	{
 		id: "ask-command-tool",
 		title: "A PrismaLens tool's call",
 		ask: ask({
@@ -558,6 +574,33 @@ const MULTI = ask({
 		},
 	],
 });
+const [ENV, CHECKS, SIZE] = MULTI.questions ?? [];
+const TWO = ask({
+	askId: "7e2b5f4d-0a6c-4183-9d39-4f5e6071829a",
+	title: "Which checks should run after the change?",
+	openedAt: ASK_AT,
+	questions: [CHECKS, SIZE].flatMap((q) => q ?? []),
+});
+const FOUR = ask({
+	askId: "8f3c6a5e-1b7d-4294-8e4a-5a6f718293ab",
+	title: "Before I change the pool, four questions",
+	openedAt: ASK_AT,
+	questions: [
+		...[ENV, CHECKS, SIZE].flatMap((q) => q ?? []),
+		{
+			id: "when",
+			header: "When",
+			prompt: "When may it go out?",
+			multiSelect: false,
+			allowOther: false,
+			options: [
+				{ id: "now", label: "Now" },
+				{ id: "night", label: "Tonight, after 22:00" },
+				{ id: "review", label: "After a review" },
+			],
+		},
+	],
+});
 const ENDED = ask({
 	askId: "5c0f3d2b-8e4a-4f69-8b17-2d3c4e5f6071",
 	openedAt: ASK_AT,
@@ -703,9 +746,19 @@ const composerStates: GallerySection[] = [
 	},
 	{
 		id: "composer-asks-more",
-		title: "Asks at the box: three questions, ended with its run",
+		title: "Asks at the box: several questions, ended with its run",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
+				<Stage id="ask-questions-two" caption="Two questions">
+					<Box>
+						<AskDock asks={[TWO]} threadId={THREAD} agent="Codex" />
+					</Box>
+				</Stage>
+				<Stage id="ask-questions-four" caption="Four questions">
+					<Box>
+						<AskDock asks={[FOUR]} threadId={THREAD} agent="Codex" />
+					</Box>
+				</Stage>
 				<Stage
 					id="ask-questions"
 					caption="Three questions: one pick, several, or other"
@@ -1198,7 +1251,6 @@ export const composerGallery: GallerySection[] = [
 								asks={[c.ask]}
 								threadId={THREAD}
 								agent="Codex"
-								harness="codex"
 								project="acme/shop"
 							/>
 						</Box>
@@ -1217,7 +1269,7 @@ export const composerGallery: GallerySection[] = [
 					askId={COMMANDS[1]?.ask.askId ?? ""}
 					asks={COMMANDS.map((c) => c.ask)}
 					events={[]}
-					agent="codex"
+					inProject
 				/>
 			</div>
 		),

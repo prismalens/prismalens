@@ -4,6 +4,5 @@
   - button "Fold for now"
   - code: pnpm test cart
   - button "Decline"
-  - button "Approve"
   - button "Always allow"
-  - text: Every pnpm test command in this project
+  - button "Approve"

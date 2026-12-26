@@ -3,6 +3,5 @@
   - code: git push origin HEAD:main
   - button "Fold for now"
   - button "Decline"
-  - button "Approve"
   - button "Always allow"
-  - text: This exact command in this project
+  - button "Approve"

@@ -246,6 +246,16 @@ async function answer(
 	expect(res.status(), await res.text()).toBe(200);
 	expect(await res.json()).toEqual({
 		outcome: action === "deny" ? "denied" : "approved",
+		...(action === "always"
+			? {
+					standing: {
+						kind: "exact",
+						label: COMMAND,
+						place: "project",
+						id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+					},
+				}
+			: {}),
 	});
 	await expect
 		.poll(() => storedReplyCount(page, id, message))

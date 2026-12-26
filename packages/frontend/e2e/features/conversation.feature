@@ -48,11 +48,11 @@ Feature: Messages and permissions
       And the ask leaves the dock
       And the thread completes
 
-    Scenario: An ask waits for you: Deny
+    Scenario: An ask waits for you: Decline
       Given a thread waits for approval
       Then the card holds the ask, and the transcript does not repeat it
       And the card names "Write pl-ask-probe.txt"
-      When I click "Deny"
+      When I click "Decline"
       Then the card reads "You declined it"
       And the ask leaves the dock
       And the thread completes

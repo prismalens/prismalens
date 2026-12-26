@@ -203,7 +203,6 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								held={held}
 								threadId={threadId}
 								agent={agent}
-								harness={inv?.harness ?? null}
 								project={project}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
 								onShown={setShownAsk}

@@ -78,6 +78,7 @@ vi.mock("@/components/run/BrowserTab", () => ({
 }));
 vi.mock("@/lib/providers/theme-provider", () => ({
 	useTheme: () => ({ theme: "dark" }),
+	useMode: () => "dark",
 }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: ReactNode }) => children,

@@ -11,11 +11,16 @@ import {
 import { type ReactNode, useMemo } from "react";
 import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
 import { AskAnswers } from "@/components/shared/AskAnswers";
-import { AskHeading } from "@/components/shared/AskCommand";
+import { AskHeading, AskWho } from "@/components/shared/AskCommand";
 import { useRowAsk } from "@/components/shell/RowAsk";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
-import { askSubject, onceOffered } from "@/lib/ask-lines";
+import {
+	alwaysCovers,
+	askLang,
+	askSubject,
+	onceOffered,
+} from "@/lib/ask-lines";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { PaneUnavailable } from "./PaneBodies";
 
@@ -25,7 +30,7 @@ export function CommandPane({
 	askId,
 	asks,
 	events,
-	agent,
+	inProject,
 	onClose,
 }: {
 	threadId: string;
@@ -36,7 +41,8 @@ export function CommandPane({
 	asks: readonly PendingAsk[];
 	/** The loaded events, which hold the answered ones. */
 	events: readonly CanonicalEvent[];
-	agent?: string | null;
+	/** The thread works in a project, where an always counts. */
+	inProject: boolean;
 }) {
 	const ask = useMemo(
 		() =>
@@ -46,8 +52,8 @@ export function CommandPane({
 	);
 	const open = asks.some((a) => a.askId === askId);
 	return ask ? (
-		<WholeCommand ask={ask} agent={agent}>
-			{open && <Answers ask={ask} onClose={onClose} />}
+		<WholeCommand ask={ask}>
+			{open && <Answers ask={ask} inProject={inProject} onClose={onClose} />}
 		</WholeCommand>
 	) : (
 		<PaneUnavailable
@@ -58,17 +64,26 @@ export function CommandPane({
 	);
 }
 
-/** The ask's two answers, under the command they are about. */
-function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
+/** The ask's answers, under the command they are about. */
+function Answers({
+	ask,
+	inProject,
+	onClose,
+}: {
+	ask: PendingAsk;
+	inProject: boolean;
+	onClose?: () => void;
+}) {
 	const state = useRowAsk({ ask, ended: false });
 	const phone = useMediaQuery(PHONE);
+	const covers = alwaysCovers(ask, inProject);
 	if (!state.can || ask.kind !== "permission") return null;
 	const then = (answer: () => void) => () => {
 		answer();
 		if (phone) onClose?.();
 	};
 	return (
-		<div className="flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2 px-3 py-2 max-md:[&_button]:min-h-11">
+		<div className="flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2 px-3 py-2">
 			{state.error && (
 				<p role="alert" className="w-full text-meta text-danger">
 					{state.error}
@@ -81,10 +96,14 @@ function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
 					run: then(() => state.decline()),
 					testId: "command-decline",
 				}}
+				always={
+					covers
+						? { covers, run: then(state.always), testId: "command-always" }
+						: undefined
+				}
 				approve={
 					onceOffered(ask)
 						? {
-								label: "Approve",
 								run: then(state.approve),
 								testId: "command-approve",
 							}
@@ -97,16 +116,18 @@ function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
 
 function WholeCommand({
 	ask,
-	agent,
 	children,
 }: {
 	ask: PendingAsk;
-	agent?: string | null;
 	children?: ReactNode;
 }) {
 	const { theme } = useTheme();
 	const text = askSubject(ask) ?? "";
-	const name = ask.permission?.command ? "command.sh" : "input.json";
+	const lang = askLang(ask);
+	const name =
+		lang === "json"
+			? "input.json"
+			: `command.${lang === "ps1" ? "ps1" : lang ? "sh" : "txt"}`;
 	const file = useMemo<FileContents>(
 		() => ({ name, contents: text, cacheKey: ask.askId }),
 		[ask.askId, name, text],
@@ -114,7 +135,8 @@ function WholeCommand({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="command-pane">
 			<div className="flex shrink-0 flex-col gap-1 px-3 pt-2.5 pb-2 empty:hidden">
-				<AskHeading ask={ask} agent={agent} wide={60} testId="command-reason" />
+				<AskWho ask={ask} />
+				<AskHeading ask={ask} wide={60} testId="command-reason" />
 			</div>
 			<WorkerPoolContextProvider {...POOL}>
 				<section

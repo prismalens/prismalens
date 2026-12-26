@@ -12,6 +12,28 @@ import { CommandPane } from "./CommandPane";
 const mockAnswer = vi.fn();
 let mockPhone = false;
 
+vi.mock("@tanstack/react-router", async (actual) => ({
+	...(await actual<object>()),
+	Link: ({
+		to,
+		params,
+		search,
+		children,
+		...rest
+	}: {
+		to: string;
+		params: { id: string };
+		search: object;
+		children: React.ReactNode;
+	}) => (
+		<a
+			{...rest}
+			href={`${to.replace("$id", params.id)}?${new URLSearchParams(Object.entries(search))}`}
+		>
+			{children}
+		</a>
+	),
+}));
 vi.mock("@pierre/diffs/react", () => ({
 	File: ({ file }: { file: { contents: string } }) => (
 		<pre data-testid="whole">{file.contents}</pre>
@@ -45,6 +67,11 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 const SCRIPT = Array.from({ length: 106 }, (_, i) => `echo step ${i}`).join(
 	"\n",
 );
+const SUB_AGENT = {
+	kind: "subagent" as const,
+	title: "Explore",
+	sessionId: "sub-7",
+};
 const ASK = {
 	askId: "a1",
 	threadId: "t1",
@@ -78,7 +105,11 @@ afterEach(async () => {
 const q = (id: string) =>
 	host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const onClose = vi.fn();
-const draw = async (asks: PendingAsk[], events: object[] = []) => {
+const draw = async (
+	asks: PendingAsk[],
+	events: object[] = [],
+	inProject = true,
+) => {
 	onClose.mockReset();
 	await act(async () =>
 		root.render(
@@ -88,7 +119,7 @@ const draw = async (asks: PendingAsk[], events: object[] = []) => {
 					askId="a1"
 					asks={asks}
 					events={events as never}
-					agent="claude"
+					inProject={inProject}
 					onClose={onClose}
 				/>
 			</TooltipProvider>,
@@ -149,4 +180,53 @@ it("offers no answer once the ask is no longer open", async () => {
 	expect(q("whole")?.textContent).toBe(SCRIPT);
 	expect(q("command-approve")).toBeNull();
 	expect(q("command-decline")).toBeNull();
+});
+
+const held = {
+	...ASK,
+	permission: {
+		...ASK.permission,
+		allow: { kind: "exact", rule: "seed", label: "seed" },
+	},
+} as PendingAsk;
+
+it.each([
+	["a project", true, "This exact command in this project"],
+	["no project", false, "This exact command in this thread"],
+])(
+	"in %s offers Always allow between Decline and Approve, describing what it covers",
+	async (_case, inProject, covers) => {
+		await draw([held], [], inProject);
+		expect(
+			[...host.querySelectorAll("[data-ask-answers] button")].map(
+				(b) => b.textContent,
+			),
+		).toEqual(["Decline", "Always allow", "Approve"]);
+		expect(q("command-always")?.getAttribute("aria-description")).toBe(covers);
+		await act(async () => q("command-always")?.click());
+		expect(mockAnswer.mock.calls).toEqual([
+			[
+				{
+					id: "t1",
+					askId: "a1",
+					answer: { kind: "permission", decision: "approve", scope: "always" },
+				},
+			],
+		]);
+	},
+);
+
+it("offers no Always allow for an ask no standing yes can hold", async () => {
+	await draw([ASK]);
+	expect(q("command-always")).toBeNull();
+});
+
+it("names a sub-agent that asks, linking to it, and nothing for the thread's own agent", async () => {
+	await draw([ASK]);
+	expect(q("ask-who")).toBeNull();
+	await draw([{ ...ASK, source: SUB_AGENT }]);
+	expect(q("ask-who")?.textContent).toBe("Explore");
+	expect(q("ask-who")?.getAttribute("href")).toBe(
+		"/threads/t1?panel=thread&section=sub-agent%3Asub-7",
+	);
 });

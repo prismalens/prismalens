@@ -1431,7 +1431,7 @@ export function ThreadPage({ id }: { id: string }) {
 						askId={tab.key}
 						asks={openAsks}
 						events={run.events}
-						agent={inv.harness}
+						inProject={!!inv.repositoryId}
 						onClose={closePanel}
 					/>
 				) : null;

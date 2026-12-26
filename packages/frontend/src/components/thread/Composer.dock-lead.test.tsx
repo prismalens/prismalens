@@ -319,7 +319,7 @@ describe("composer dock lead (#1345)", () => {
 	it("gives typed words one sender: Decline takes them, and the box keeps Stop alone", async () => {
 		await live({ onDeclineAsk: vi.fn() });
 		await typeFeedback("Not on a Friday");
-		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason Alt N");
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason");
 		expect(q("ask-dock-deny")?.getAttribute("data-variant")).toBe("primary");
 		expect(q("composer-send")).toBeNull();
 		expect(q("composer-stop")).not.toBeNull();
@@ -429,7 +429,7 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["composer-send"]);
 	});
 
-	it("makes Send in the card primary when a multi-question ask is docked and the composer is empty", async () => {
+	it("makes Send in the card primary when a multi-question ask is on its last question and the composer is empty", async () => {
 		await renderComposer({
 			dock: (
 				<AskDock
@@ -440,6 +440,11 @@ describe("composer dock lead (#1345)", () => {
 			),
 		});
 		const box = q("composer-box") as HTMLElement;
+		expect(q("ask-dock-submit")).toBeNull();
+		expect(q("ask-dock-next")?.getAttribute("data-variant")).toBe("secondary");
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
+		expect(primaryControls(box)).toEqual([]);
+		await act(async () => q("ask-dock-option")?.click());
 		expect(q("ask-dock-submit")?.getAttribute("data-variant")).toBe("primary");
 		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
 		expect(primaryControls(box)).toEqual(["ask-dock-submit"]);

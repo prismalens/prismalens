@@ -3,14 +3,13 @@
 
 import type { PendingAsk } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
-import { AgentMark } from "@/components/agent/AgentMark";
+import { Bot, FileText } from "lucide-react";
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
 import { AskFold } from "@/components/shared/AskFold";
 import { Button } from "@/components/ui/button";
 import { commandEnds, lineCount } from "@/lib/ask-command";
-import { alwaysCovers, askHeading, askSubject } from "@/lib/ask-lines";
+import { askHeading, askLang, askSubject } from "@/lib/ask-lines";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +17,7 @@ import { cn } from "@/lib/utils";
 export const ASK_ANSWERS = "sticky -bottom-1.5 z-10 bg-surface-2 py-0.5";
 
 const CODE =
-	"block min-w-0 whitespace-pre-wrap [overflow-wrap:break-word] font-mono text-meta text-text-1";
+	"block min-w-0 bg-transparent p-0 whitespace-pre-wrap [overflow-wrap:break-word] font-mono text-meta text-text-1";
 
 /**
  * The exact command or path an approval is for. A long one keeps its first and last lines and
@@ -36,8 +35,9 @@ export function AskCommand({
 	testId: string;
 	className?: string;
 }) {
-	const text = askSubject(ask);
+	const text = askSubject(ask)?.trim();
 	if (!text) return null;
+	const lang = askLang(ask);
 	const ends = commandEnds(text, wide);
 	const lines = lineCount(text);
 	const readAll = lines > 1 ? `Read all ${lines} lines` : "Read all";
@@ -70,13 +70,15 @@ export function AskCommand({
 			>
 				{ends ? (
 					<>
-						<code className={cn(CODE, "max-md:line-clamp-3")}>{ends.head}</code>
-						<Button
-							asChild
-							variant="text"
-							size="sm"
-							className="-ml-2 max-md:min-h-11"
-						>
+						<code className={cn(CODE, "max-md:line-clamp-3")}>
+							<CommandText
+								text={text}
+								lang={lang}
+								to={ends.head.length - (text.startsWith(ends.head) ? 0 : 1)}
+							/>
+							{!text.startsWith(ends.head) && "…"}
+						</code>
+						<Button asChild variant="text" size="sm" className="-ml-2">
 							<Link
 								to="/threads/$id"
 								params={{ id: ask.threadId }}
@@ -87,11 +89,22 @@ export function AskCommand({
 								{readAll}
 							</Link>
 						</Button>
-						<code className={CODE}>{ends.tail}</code>
+						<code className={CODE}>
+							{!text.endsWith(ends.tail) && "…"}
+							<CommandText
+								text={text}
+								lang={lang}
+								from={
+									text.length -
+									ends.tail.length +
+									(text.endsWith(ends.tail) ? 0 : 1)
+								}
+							/>
+						</code>
 					</>
 				) : (
 					<code className={CODE}>
-						<CommandText text={text} />
+						<CommandText text={text} lang={lang} />
 					</code>
 				)}
 			</div>
@@ -99,102 +112,68 @@ export function AskCommand({
 	);
 }
 
-/** What heads a card: the agent's own reason under its mark, or the plain title of a call with none. */
+/** The sub-agent that asks, by name; it opens there. The thread's own agent needs no line. */
+export function AskWho({
+	ask,
+	className,
+}: {
+	ask: PendingAsk;
+	className?: string;
+}) {
+	if (ask.source.kind !== "subagent") return null;
+	return (
+		<Link
+			to="/threads/$id"
+			params={{ id: ask.threadId }}
+			search={{
+				panel: "thread",
+				section: `sub-agent:${ask.source.sessionId}`,
+			}}
+			className={cn(
+				"relative flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-control text-meta text-text-2 outline-none hover:text-text-1 hover:underline focus-visible:ring-2 focus-visible:ring-accent touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-3 touch:after:content-['']",
+				className,
+			)}
+			data-testid="ask-who"
+		>
+			<Bot aria-hidden className="size-3.5 shrink-0 text-text-3" />
+			<span className="truncate">{ask.source.title}</span>
+		</Link>
+	);
+}
+
+/** What heads a card: the agent's own reason, or the plain title of a call with none. */
 export function AskHeading({
 	ask,
-	agent,
-	who,
+	text = askHeading(ask),
 	wide,
 	className,
 	testId,
 }: {
 	ask: PendingAsk;
-	/** The agent whose mark its reason stands under. */
-	agent?: string | null;
-	/** The sub-agent that asks, when it is one. */
-	who?: string | null;
+	/** A question of several, in place of the ask's own title. */
+	text?: string | null;
 	/** Characters one line holds on a wide screen. */
 	wide: number;
 	className?: string;
 	testId: string;
 }) {
-	const heading = askHeading(ask);
-	if (!heading) return null;
-	const text = heading.reason ? heading.text : toolTitle(heading.text);
+	if (!text) return null;
+	const said = ask.permission?.says ? text : toolTitle(text);
 	return (
 		<AskFold
 			key={ask.askId}
-			text={text}
+			text={said}
 			wide={wide}
 			className={cn("min-w-0 flex-1", className)}
 		>
+			{/* At 200% zoom the command keeps its place; the full view holds the whole reason. */}
 			<p
 				dir="auto"
-				className="flex min-w-0 items-start gap-2 pt-0.5 text-body text-text-1"
-			>
-				{heading.reason && (
-					<span className="flex h-lh shrink-0 items-center">
-						<AgentMark id={agent ?? ""} className="size-4" />
-					</span>
-				)}
-				{/* At 200% zoom the command keeps its place; the full view holds the whole reason. */}
-				<span
-					className="min-w-0 [overflow-wrap:anywhere] max-[280px]:line-clamp-2"
-					data-testid={testId}
-				>
-					{who && (
-						<span className="text-text-3" data-testid="ask-dock-who">
-							{who} ·{" "}
-						</span>
-					)}
-					{text}
-				</span>
-			</p>
-		</AskFold>
-	);
-}
-
-/** Always allow, with what it covers beside it; nothing when no standing yes can be held. */
-export function AlwaysAllow({
-	ask,
-	inProject,
-	busy,
-	onAlways,
-	testId,
-}: {
-	ask: PendingAsk;
-	/** The thread belongs to a project, so the yes counts in all of it. */
-	inProject: boolean;
-	busy: boolean;
-	onAlways: () => void;
-	testId: string;
-}) {
-	const covers = alwaysCovers(ask, inProject);
-	if (!covers) return null;
-	const id = `${testId}-${ask.askId}`;
-	return (
-		<div
-			className="flex min-w-0 flex-wrap items-center gap-x-1"
-			data-ask-answers
-		>
-			<Button
-				variant="text"
-				size="sm"
-				className="-ml-2 touch:min-h-11"
-				disabled={busy}
-				aria-describedby={id}
-				onClick={onAlways}
+				className="min-w-0 pt-0.5 text-body text-text-1 [overflow-wrap:anywhere] max-[280px]:line-clamp-2"
 				data-testid={testId}
 			>
-				Always allow
-			</Button>
-			<span
-				id={id}
-				className="min-w-0 text-meta text-text-3 [overflow-wrap:break-word]"
-				data-testid={`${testId}-covers`}
-			>
-				{covers}
-			</span>
-		</div>
+				{said}
+			</p>
+		</AskFold>
 	);
 }

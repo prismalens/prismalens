@@ -345,7 +345,7 @@ Then(
 );
 
 When(
-	/^(?:I click|clicking) "(Allow once|Deny)"(?: on the ask card)?$/,
+	/^(?:I click|clicking) "(Allow once|Decline)"(?: on the ask card)?$/,
 	async ({ page }, action: string) => {
 		const testId = action === "Allow once" ? "ask-dock-allow" : "ask-dock-deny";
 		await page.getByTestId(testId).click();
