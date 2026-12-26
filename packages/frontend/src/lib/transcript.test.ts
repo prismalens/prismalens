@@ -892,10 +892,9 @@ describe("the spine's PrismaLens calls (#1020)", () => {
 	it("keeps a failed record call as a failed row, since no finding or page came of it", () => {
 		const rows = deriveTranscript([
 			gateway(1, "pl_evidence_record", "refused", true),
-			gateway(2, "pl_hypothesis_record", "refused", true),
-			gateway(3, "pl_artifact_publish", "refused", true),
+			gateway(2, "pl_artifact_publish", "refused", true),
 		]).filter((i) => i.kind === "gateway");
-		expect(rows).toHaveLength(3);
+		expect(rows).toHaveLength(2);
 		expect(rows.every((r) => r.node === "failed" && r.failed)).toBe(true);
 	});
 });

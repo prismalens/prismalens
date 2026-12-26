@@ -123,7 +123,6 @@ describe("KeptWorkspaces", () => {
 		state.workspaces = [
 			{
 				dir: "/worktrees/pl-run-1",
-				serviceId: "svc-1",
 				method: "worktree",
 				keptAt: "2026-10-27T10:00:00.000Z",
 				reason: "changed",
@@ -194,7 +193,6 @@ describe("KeptWorkspaces", () => {
 		state.workspaces = [
 			{
 				dir: "/worktrees/pl-run-1",
-				serviceId: "svc-1",
 				method: "worktree",
 				keptAt: "2026-10-27T10:00:00.000Z",
 				reason: "changed",
@@ -229,7 +227,6 @@ describe("KeptWorkspaces", () => {
 		state.workspaces = [
 			{
 				dir: "/worktrees/pl-run-1",
-				serviceId: "svc-1",
 				method: "worktree",
 				keptAt: "2026-10-27T10:00:00.000Z",
 				reason: "changed",

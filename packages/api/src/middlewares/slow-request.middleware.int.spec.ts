@@ -140,7 +140,7 @@ describe("slow-request middleware", () => {
 			await clock.sleep(200);
 			res.end();
 		});
-		expect(await get(port, "/api/events")).toBe("data: hello\n\n");
+		expect(await get(port, "/api/stream")).toBe("data: hello\n\n");
 		await settle();
 
 		expect(reported).toEqual([]);

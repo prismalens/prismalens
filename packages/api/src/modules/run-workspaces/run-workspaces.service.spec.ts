@@ -101,6 +101,22 @@ describe("RunWorkspacesService", () => {
 		expect(badRes.settings).toEqual(DEFAULT_RUN_WORKSPACE_SETTINGS);
 	});
 
+	it("a removal an older version stored with a service id still lists, without it", async () => {
+		const removal = {
+			runId: "r1",
+			dir: "/w/pl-r1",
+			removed: true,
+			reason: "removed-by-user",
+			at: "2026-01-02T03:04:05.000Z",
+			teardown: null,
+		};
+		mockPrisma.setting.findUnique.mockResolvedValue({
+			key: "runWorkspace.removals",
+			value: JSON.stringify([{ ...removal, serviceId: "old" }]),
+		});
+		expect(await service.removals()).toEqual([removal]);
+	});
+
 	it("a service's saved override still governs that service's kept workspaces and names its location for the sweep", async () => {
 		const { __getSourceCallback } = await import(
 			"../../core/harness/run-worktree.js" as any
@@ -130,7 +146,6 @@ describe("RunWorkspacesService", () => {
 		const mockRemovals: WorkspaceRemoval[] = Array.from({ length: 105 }, (_, i) => ({
 			runId: `run-${i}`,
 			dir: `/tmp/worktree-${i}`,
-			serviceId: "svc-1",
 			removed: true,
 			reason: "removed-by-user",
 			at: new Date(1000 + i).toISOString(),
@@ -220,29 +235,6 @@ describe("RunWorkspacesService", () => {
 		const sweepOpts = vi.mocked(sweepRunWorktrees).mock.calls[0][0];
 		expect(sweepOpts.isInterrupted("run-cut")).toBe(true);
 		expect(sweepOpts.isInterrupted("run-other")).toBe(false);
-	});
-
-	it("listKept() names each kept workspace's run and project, for the over-10 warning", async () => {
-		const { keptWorkspaces } = await import(
-			"../../core/harness/run-worktree.js" as any
-		);
-		keptWorkspaces.mockReturnValueOnce([
-			{ id: "pl-r1", dir: "/w/pl-r1", project: "svc-1", method: "worktree", createdAt: "t0", keptAt: "t1" },
-			{ id: "x", dir: "/w/elsewhere", project: "svc-1", method: "worktree", createdAt: "t0", keptAt: "t1" },
-		]);
-		mockPrisma.repository = { ...mockPrisma.repository, findMany: vi.fn(async () => [{ id: "svc-1", fullName: "acme/auth" }]) };
-
-		expect(await service.listKept()).toEqual([
-			{
-				dir: "/w/pl-r1",
-				serviceId: "svc-1",
-				serviceName: "acme/auth",
-				runId: "r1",
-				method: "worktree",
-				keptAt: "t1",
-				reason: "keep-until-resolved",
-			},
-		]);
 	});
 });
 

@@ -657,7 +657,7 @@ export class ThreadWindowService {
 	}
 }
 
-/** Open asks, the queue and the hypotheses, from the state kinds in display order. */
+/** Open asks and the queue, from the state kinds in display order. */
 export function stateOf(
 	threadId: string,
 	events: readonly CanonicalEvent[],

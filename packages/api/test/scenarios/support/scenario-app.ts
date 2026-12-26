@@ -34,10 +34,6 @@ export interface Investigation {
 	acpSessionId?: string | null;
 	report?: {
 		rootCause: string | null;
-		hypotheses?: Array<{
-			status: string;
-			evidence: Array<{ status: string; direction: string }>;
-		}>;
 	} | null;
 	error?: string | null;
 }

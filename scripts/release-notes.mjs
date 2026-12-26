@@ -27,7 +27,6 @@ export const MIRROR_DOWNLOAD_BASE = "https://downloads.prismalens.io";
 export const MAX_HIGHLIGHTS = 8;
 
 const USER_FACING_SCOPES = new Set([
-	"alerts",
 	"browser",
 	"cli",
 	"composer",
@@ -35,13 +34,11 @@ const USER_FACING_SCOPES = new Set([
 	"frontend",
 	"home",
 	"inbox",
-	"incidents",
 	"install",
 	"picker",
 	"projects",
 	"runs",
 	"schedules",
-	"services",
 	"settings",
 	"shell",
 	"thread",

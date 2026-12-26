@@ -26,7 +26,6 @@ import {
 	type RunWorkspaceSettings,
 	RunWorkspaceSettingsSchema,
 	resolveRunWorkspaceSettings,
-	type ServiceKeptWorkspace,
 	type WorkspaceRemoval,
 	WorkspaceRemovalSchema,
 } from "@prismalens/contracts";
@@ -553,27 +552,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		return { workspaces, freeBytes: await freeBytesAt(defaultWorktreeRoot()) };
 	}
 
-	/** Every project's kept workspaces, for Settings' warning about a project holding too many. */
-	async listKept(): Promise<ServiceKeptWorkspace[]> {
-		const history = await this.removals();
-		const kept = keptWorkspaces().flatMap((w) => {
-			const runId = runIdOf(w.dir);
-			return runId && w.project ? [{ w, runId, serviceId: w.project }] : [];
-		});
-		const plain = await this.plainRuns(kept.map((k) => k.runId));
-		const projects = await this.prisma.repository.findMany({
-			where: { id: { in: [...new Set(kept.map((k) => k.serviceId))] } },
-			select: { id: true, fullName: true },
-		});
-		const names = new Map(projects.map((p) => [p.id, p.fullName] as const));
-		return kept.map(({ w, runId, serviceId }) => ({
-			...this.toKept(w, history, plain.has(runId)),
-			runId,
-			serviceId,
-			serviceName: names.get(serviceId) ?? null,
-		}));
-	}
-
 	private toKept(
 		w: ReturnType<typeof keptWorkspaces>[number],
 		history: WorkspaceRemoval[],
@@ -591,10 +569,9 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					));
 		return {
 			dir: w.dir,
-			serviceId: w.project ?? null,
 			method: w.method,
 			keptAt: w.keptAt ?? w.createdAt,
-			// No thread has an incident to resolve, so it stays until removed (#1101).
+			// Nothing resolves a thread, so the stored rule keeps it until removed (#1101).
 			reason:
 				plain && reason === "keep-until-resolved"
 					? "keep-until-removed"

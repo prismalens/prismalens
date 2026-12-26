@@ -21,10 +21,6 @@ export const RootCauseCategorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["code", "config", "infrastructure", "external", "unknown"]),
 );
 
-export const ExecutionStatusSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["pending", "running", "completed", "failed"]),
-);
-
 export const ToolCategorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["file", "search", "github", "logs", "analysis"]),
 );
@@ -52,15 +48,6 @@ export const EvidenceDirectionSchema = /* @__PURE__ */ lazySchema(() =>
 // Recommendations
 export const RecommendationPrioritySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["critical", "high", "medium", "low"]),
-);
-
-// Settings
-export const SettingTypeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["string", "number", "boolean", "json", "encrypted"]),
-);
-
-export const SettingCategorySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["general", "correlation", "ai", "notifications", "setup"]),
 );
 
 // Integrations
@@ -147,28 +134,11 @@ export const CoerceDateSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// COMMON RESPONSE SCHEMAS
-// =============================================================================
-
-export const SuccessResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		success: z.boolean(),
-	}),
-);
-
-export const MessageResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		message: z.string(),
-	}),
-);
-
-// =============================================================================
 // TYPE EXPORTS
 // =============================================================================
 
 export type WorkflowStatus = z.infer<typeof WorkflowStatusSchema>;
 export type RootCauseCategory = z.infer<typeof RootCauseCategorySchema>;
-export type ExecutionStatus = z.infer<typeof ExecutionStatusSchema>;
 export type ToolCategory = z.infer<typeof ToolCategorySchema>;
 export type HypothesisStatus = z.infer<typeof HypothesisStatusSchema>;
 export type EvidenceStatus = z.infer<typeof EvidenceStatusSchema>;
@@ -176,7 +146,5 @@ export type EvidenceDirection = z.infer<typeof EvidenceDirectionSchema>;
 export type RecommendationPriority = z.infer<
 	typeof RecommendationPrioritySchema
 >;
-export type SettingType = z.infer<typeof SettingTypeSchema>;
-export type SettingCategory = z.infer<typeof SettingCategorySchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
 export type Pagination = z.infer<typeof PaginationSchema>;

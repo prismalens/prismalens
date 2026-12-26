@@ -58,8 +58,6 @@ interface ThreadState {
 async function serveThread(page: Page, state: ThreadState): Promise<void> {
 	const row = () => ({
 		id: THREAD_ID,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: state.repositoryId ?? null,
 		subject: "project",

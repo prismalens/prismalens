@@ -100,7 +100,6 @@ async function reportCase() {
 		method: "POST",
 		body: {
 			name: `Session boundaries ${Date.now()}`,
-			serviceId: null,
 			repositoryId: null,
 			runbook: null,
 			brief: `fake-session:${SESSION}`,

@@ -190,7 +190,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{runId}/workspaces",
-    "9e296454c2081f8978a961ace1e7831c4f75248f11b9a5a09d4973690ddf838b",
+    "d48dc9b8f4e2f86c2467c732d7741eb03252fee184cbe6d5bf04baaf87f204d4",
   ],
   [
     "post",

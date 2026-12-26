@@ -21,7 +21,6 @@ import {
 	ChartLine,
 	CircleAlert,
 	Crosshair,
-	FileCheck2,
 	FilePen,
 	FileText,
 	Globe,
@@ -47,7 +46,6 @@ export type NodeKind =
 	| "evidence"
 	| "suspect"
 	| "artifact"
-	| "report"
 	| "browse"
 	| "failed"
 	| "tool";
@@ -62,7 +60,6 @@ export const NODE_ICON: Record<NodeKind, LucideIcon> = {
 	evidence: Pin,
 	suspect: Crosshair,
 	artifact: PanelsTopLeft,
-	report: FileCheck2,
 	browse: Globe,
 	failed: CircleAlert,
 	tool: Wrench,
@@ -73,10 +70,7 @@ const KIND_NODE: Record<ToolKind, NodeKind> = {
 	lookup: "knowledge",
 	search: "knowledge",
 	file: "read",
-	evidence: "evidence",
-	hypothesis: "suspect",
 	publish: "artifact",
-	report: "report",
 	thread: "knowledge",
 	ask: "knowledge",
 	watch: "knowledge",

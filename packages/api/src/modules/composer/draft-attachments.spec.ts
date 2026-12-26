@@ -24,7 +24,6 @@ type StoredAttachment = {
 	createdAt: Date;
 	draftKey: string | null;
 	investigationId: string | null;
-	incidentId: string | null;
 };
 
 const ATT_1 = "11111111-1111-4111-8111-111111111111";
@@ -163,7 +162,6 @@ describe("composer draft attachments (#1024)", () => {
 				createdAt: new Date(),
 				draftKey: KEY,
 				investigationId: null,
-				incidentId: null,
 			},
 			{
 				id: ATT_2,
@@ -174,7 +172,6 @@ describe("composer draft attachments (#1024)", () => {
 				createdAt: new Date(),
 				draftKey: KEY,
 				investigationId: null,
-				incidentId: null,
 			},
 		);
 
@@ -268,7 +265,6 @@ describe("composer draft attachments (#1024)", () => {
 			createdAt: new Date(),
 			draftKey: OTHER_KEY,
 			investigationId: null,
-			incidentId: null,
 		});
 
 		await drafts.put(
@@ -305,7 +301,6 @@ describe("composer draft attachments (#1024)", () => {
 			createdAt: new Date(),
 			draftKey: KEY,
 			investigationId: null,
-			incidentId: null,
 		});
 
 		writeFileSync(join(dir, "data", "attachments", ATT_2), Buffer.from("pngbytes"));

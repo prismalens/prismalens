@@ -17,8 +17,6 @@ const id = (n: number) =>
 
 const threadRow = (over: Record<string, unknown> = {}) => ({
 	id: RUN_ID,
-	incidentId: null,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	subject: "none",
@@ -349,16 +347,13 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(HOME_URL);
 	});
 
-	// #1101's list is flat (sheet §1): a case's threads are rows of their own, not one block.
-	test("4. A case's threads list as rows of their own, by last activity, each titled by itself and opening its own thread", async ({
+	// #1101's list is flat (sheet §1): a unit's threads are rows of their own, not one block.
+	test("4. A unit's threads list as rows of their own, by last activity, each titled by itself and opening its own thread", async ({
 		page,
 	}) => {
-		const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
 		const t1 = threadRow({
 			id: id(401),
-			incidentId: INCIDENT_ID,
 			title: "Root cause analysis",
-			triggerType: "auto_critical",
 			status: "running",
 			completedAt: null,
 			section: "working",
@@ -366,20 +361,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		});
 		const t2 = threadRow({
 			id: id(402),
-			incidentId: INCIDENT_ID,
 			title: "Mitigation run",
 			lastActivityAt: ago(5 * MIN),
 		});
 		await serveFeed(page, () => [
 			{
 				section: "active",
-				incident: {
-					id: INCIDENT_ID,
-					number: 99,
-					title: "Gateway 502 spike",
-					severity: "critical",
-					status: "investigating",
-				},
 				threads: [t1, t2],
 			},
 			...single([
@@ -396,7 +383,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
 		const at = (n: number) => "/threads/" + id(n);
-		// By last activity: the case's first run, the plain thread, then the case's other run.
+		// By last activity: the unit's first thread, the plain thread, then the unit's other one.
 		await expect(rows).toHaveCount(3);
 		await expect(rows.nth(0)).toHaveAttribute("data-id", id(401));
 		await expect(rows.nth(0)).toHaveAttribute("href", at(401));
@@ -406,7 +393,6 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(rows.nth(2)).toHaveAttribute("href", at(402));
 		await expect(rows.nth(2)).toHaveText("Mitigation run");
 		await expect(page.getByTestId("thread-unit")).toHaveCount(0);
-		await expect(page.getByTestId("thread-incident-chip")).toHaveCount(0);
 		await rows.nth(0).click();
 		await expect(page).toHaveURL(at(401));
 	});
@@ -434,8 +420,6 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(sidebar.getByTestId("nav-projects")).toHaveCount(0);
 		// At full width the list is in the sidebar, so its rail door stays hidden.
 		await expect(sidebar.getByTestId("nav-threads")).toBeHidden();
-		await expect(sidebar.getByTestId("nav-incidents")).toBeHidden();
-		await expect(sidebar.getByTestId("nav-alerts")).toHaveCount(0);
 		// Settings sits at the foot, below the list.
 		const settingsBox = await sidebar.getByTestId("nav-settings").boundingBox();
 		const listBox = await sidebar.getByTestId("thread-list").boundingBox();

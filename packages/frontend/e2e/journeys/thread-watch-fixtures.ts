@@ -179,8 +179,6 @@ export async function serveWatchThread(
 	const at = (s: number) => new Date(t0 + s * 1000).toISOString();
 	const row = () => ({
 		id: WATCH_THREAD_ID,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",

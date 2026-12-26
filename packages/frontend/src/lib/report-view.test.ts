@@ -10,9 +10,9 @@ import {
 	shortPath,
 } from "./report-view";
 
-describe("citation words", () => {
-	it("reads a field path as plain words", () => {
-		expect(commandText("annotations.summary")).toBe("Alert summary");
+describe("commandText", () => {
+	it("shows a source with no arguments as written", () => {
+		expect(commandText("annotations.summary")).toBe("annotations.summary");
 	});
 });
 

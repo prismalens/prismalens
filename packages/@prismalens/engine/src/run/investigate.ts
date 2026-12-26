@@ -249,7 +249,7 @@ export interface RunInvestigationOptions {
 	permission?: PermissionPolicy;
 	/** How long the policy lets an ask wait; the conversation shows when it lapses. Null waits until answered or stopped (#1334). */
 	askTimeoutMs?: number | null;
-	/** An alert started the run: past reads, every ask is refused at once (#818 w5-29). */
+	/** Nobody watches the run: past reads, every ask is refused at once (#818 w5-29). */
 	unattended?: boolean;
 	/** Wait for me: a run nobody watches whose asks still wait for a person (#1020). */
 	waitForAsks?: boolean;
@@ -366,7 +366,7 @@ export interface RunInvestigationOptions {
 		attachments?: JobAttachment[];
 		/** Its quotes and references, and the text they add (#1024). */
 		context?: JobMessageContext;
-		/** A newer run on the incident saw other commits; the prompt says so (#673 w27). */
+		/** A newer run on the thread saw other commits; the prompt says so (#673 w27). */
 		newer?: NewerRun;
 		/**
 		 * Compact with the agent's own command first (#1024); `only` sends no

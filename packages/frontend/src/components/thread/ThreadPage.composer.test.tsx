@@ -292,8 +292,6 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRepository: () => ({ data: null }),
 }));
 
-// The header reads an alert's thread as its incident (#1101).
-
 vi.mock("@/components/shell/ThreadMenu", () => ({ ThreadMenu: () => null }));
 
 // The attention lane's hooks and bell call the API; this file tests sending only.
@@ -1177,7 +1175,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		);
 	});
 
-	it("on a finished alert thread shows Settings' non-default Auto-accept edits level rather than the alert's Auto level", async () => {
+	it("on a finished thread an older version started itself, shows Settings' Auto-accept edits level rather than the run's Auto level", async () => {
 		h.accessLevels = { "claude-code": "auto-edits" };
 		finished({ triggerType: "auto_critical", accessLevel: "auto" });
 		await render();

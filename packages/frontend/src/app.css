@@ -149,7 +149,7 @@
   background-color: oklch(from var(--accent) l c h / 0.3);
 }
 
-/* Routes under an incident cross-fade; the band and run strip hold still (#743). */
+/* Routes cross-fade (#743). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 200ms;

@@ -3,7 +3,13 @@
 
 import type { RunState } from "@prismalens/contracts";
 import { cn } from "@/lib/utils";
-import { runDot } from "./run-facts";
+
+function toneOf(state: RunState): "live" | "ok" | "danger" | "quiet" {
+	if (state === "done") return "ok";
+	if (state === "failed") return "danger";
+	if (state === "stopped") return "quiet";
+	return "live";
+}
 
 /** A run's state as a dot: breathing while live (#811). The sidebar lists threads in ThreadList. */
 export function RunDot({
@@ -18,7 +24,7 @@ export function RunDot({
 	waiting?: boolean;
 	className?: string;
 }) {
-	const tone = waiting ? "warn" : state ? runDot(state) : null;
+	const tone = waiting ? "warn" : state ? toneOf(state) : null;
 	return (
 		<span
 			aria-hidden

@@ -50,7 +50,7 @@ const GRAPH = graphOf([
 	[`${API}/core/settings/settings.module.ts`, `${API}/lib/tree.ts`],
 	[
 		`${FE}/components/settings/Form.tsx`,
-		"packages/@prismalens/contracts/src/contracts/incidents.ts",
+		"packages/@prismalens/contracts/src/contracts/schedules.ts",
 	],
 ]);
 const reach = (/** @type {string[]} */ paths, graph = GRAPH) =>
@@ -63,7 +63,7 @@ test("a changed file, in a workspace package too, reaches the areas whose roots 
 			lib: reach([`${FE}/lib/pane-model.ts`]),
 			shared: reach([`${FE}/lib/shared.ts`]),
 			workspace: reach([
-				"packages/@prismalens/contracts/src/contracts/incidents.ts",
+				"packages/@prismalens/contracts/src/contracts/schedules.ts",
 			]),
 		},
 		{

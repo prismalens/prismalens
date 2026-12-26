@@ -8,7 +8,6 @@ import { REFERENCE_KINDS } from "@prismalens/contracts";
 import { insideRoot, lastAnswer, RecordsProvider } from "./records.provider.js";
 
 const RUN = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
-const INC = "8c8b1c0e-0d55-4f27-9f0a-3e7d1d1b6b11";
 const REPO = "2e3f4051-6b7c-4d8e-9fa0-1b2c3d4e5f60";
 const SCH = "3f405162-7c8d-4e9f-a0b1-2c3d4e5f6071";
 const ATT = "40516273-8d9e-4fa0-b1c2-3d4e5f607182";
@@ -25,7 +24,6 @@ function prisma() {
 							id: RUN,
 							title: "Checkout slow",
 							status: "running",
-							incidentId: INC,
 							repositoryId: REPO,
 							scheduleId: SCH,
 							summary: null,

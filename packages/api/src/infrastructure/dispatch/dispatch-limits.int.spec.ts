@@ -104,7 +104,7 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 			investigationId: name,
 			kind,
 			priority,
-			payload: JSON.stringify({ threadId: name, incidentId: randomUUID(), ...(harness ? { harness } : {}) }),
+			payload: JSON.stringify({ threadId: name, ...(harness ? { harness } : {}) }),
 		});
 	};
 	const queue = async (names: string[], harness?: string, kind?: string) => {

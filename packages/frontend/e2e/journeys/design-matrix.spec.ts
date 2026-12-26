@@ -688,7 +688,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 	const sched = await page.request.post("/api/schedules", {
 		data: {
 			name: "Nightly checkout check",
-			serviceId: null,
 			runbook: null,
 			brief: "Check error rates and slow queries from the last day.",
 			recurrence: { type: "cron", expr: "0 2 * * *", timezone: "UTC" },
