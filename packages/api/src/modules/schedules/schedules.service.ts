@@ -17,6 +17,7 @@ import {
 	type AllowedAsk,
 	AUTO_START_ACCESS_LEVEL,
 	type BuiltInJob,
+	type CanonicalEvent,
 	type InvestigationJobData,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
@@ -102,6 +103,9 @@ type Row = NonNullable<
 	Awaited<ReturnType<PrismaService["schedule"]["findUnique"]>>
 >;
 type Tx = Prisma.TransactionClient;
+
+const accessOf = (s: Row) =>
+	AccessLevelSchema.safeParse(s.accessLevel).data ?? AUTO_START_ACCESS_LEVEL;
 
 /** An interval schedule has no zone; its run titles use the host's, which is the user's (local-first). */
 const zoneOf = (r: Recurrence) => (r.type === "cron" ? r.timezone : undefined);
@@ -254,15 +258,19 @@ export class SchedulesService
 			let outcome = d.outcome;
 			let frozen: Awaited<ReturnType<SchedulesService["freeze"]>> | null = null;
 			let changed = false;
+			let again: string | null = null;
 			if (STARTING.has(outcome)) {
-				const last = await this.lastThread(tx, s.id);
-				if (last === "working" && mode === "run_now")
+				const last = await this.lastThread(tx, s);
+				if (last?.owes === "work" && mode === "run_now")
 					throw new ScheduleError(
 						"CONFLICT",
 						"A run of this schedule is still going.",
 					);
-				if (last && mode === "tick") outcome = "skipped_overlap";
-				else {
+				if (last && mode === "tick") {
+					if (last.owes === "send") again = last.id;
+					else outcome = "skipped_overlap";
+				}
+				if (STARTING.has(outcome)) {
 					frozen = await this.freeze(tx, s);
 					changed = frozen.hash !== s.bindingsHash || moved;
 					if (changed && mode === "run_now")
@@ -339,10 +347,14 @@ export class SchedulesService
 				},
 			});
 			if (!frozen) return { tickId: tick.id, investigationId: null };
-			const investigationId = await this.createRun(tx, s, frozen.run, outcome, {
-				slot: d.slot,
-				now,
-			});
+			const investigationId =
+				again ??
+				(await this.createThread(tx, s, frozen.run, outcome, {
+					slot: d.slot,
+					now,
+				}));
+			if (again) await this.reopen(tx, again);
+			await this.enqueue(tx, s, frozen.run, investigationId);
 			if (frozen.roots)
 				await saveThreadRoots(tx, investigationId, frozen.roots);
 			await tx.scheduleTick.update({
@@ -358,33 +370,83 @@ export class SchedulesService
 	}
 
 	/**
-	 * What the schedule's newest thread still owes: `unanswered` when its message got no answer,
-	 * so no second one is sent. Settling or deleting that thread lets the schedule go on.
+	 * What the schedule's newest thread still owes, so no second message is sent: its `work`, an
+	 * `answer`, or the `send` itself when no prompt ever went out, which runs again in that thread.
+	 * Settling or deleting it, or a changed schedule for an unsent one, lets a new thread start.
 	 */
 	private async lastThread(
 		tx: Tx,
-		scheduleId: string,
-	): Promise<"working" | "unanswered" | null> {
+		s: Pick<Row, "id" | "revision">,
+	): Promise<{ id: string; owes: "work" | "answer" | "send" } | null> {
 		const last = await tx.investigation.findFirst({
-			where: { scheduleId, deleteAt: null },
+			where: { scheduleId: s.id, deleteAt: null },
 			orderBy: { createdAt: "desc" },
-			select: { status: true, settledAt: true },
+			select: {
+				id: true,
+				status: true,
+				settledAt: true,
+				endReason: true,
+				scheduleRevision: true,
+			},
 		});
 		if (!last) return null;
-		if (isWorkflowLive(last.status)) return "working";
-		return last.status === "failed" && !last.settledAt ? "unanswered" : null;
+		if (isWorkflowLive(last.status)) return { id: last.id, owes: "work" };
+		if (last.status !== "failed" || last.settledAt) return null;
+		// A limit's own retry sends it.
+		if (last.endReason === "limited" || (await this.reached(tx, last.id)))
+			return { id: last.id, owes: "answer" };
+		return last.scheduleRevision === s.revision
+			? { id: last.id, owes: "send" }
+			: null;
 	}
 
-	private async createRun(
+	/** Whether an agent may have got a message of this thread, or a person wrote in it since. */
+	private async reached(tx: Tx, threadId: string): Promise<boolean> {
+		const rows = await tx.investigationEvent.findMany({
+			where: {
+				investigationId: threadId,
+				OR: [
+					{ event: { contains: '"kind":"turn_input"' } },
+					{ event: { contains: '"kind":"operator_message"' } },
+				],
+			},
+			select: { event: true },
+		});
+		return rows.some(({ event }) => {
+			const e = JSON.parse(event) as CanonicalEvent;
+			return (
+				e.kind === "turn_input" ||
+				(e.kind === "operator_message" &&
+					!!(e.delivered || e.followUp || e.messageId))
+			);
+		});
+	}
+
+	/** A failed thread whose message never went out, made ready to run it. */
+	private async reopen(tx: Tx, id: string): Promise<void> {
+		await tx.investigation.update({
+			where: { id, status: "failed" },
+			data: {
+				status: "pending",
+				error: null,
+				endReason: null,
+				completedAt: null,
+				cutTurnId: null,
+				cutCause: null,
+				cutLogin: null,
+			},
+		});
+		// Its repositories are picked anew, as for a new thread.
+		await tx.threadRoot.deleteMany({ where: { threadId: id } });
+	}
+
+	private async createThread(
 		tx: Tx,
 		s: Row,
 		scheduled: ScheduledRun,
 		outcome: TickOutcome,
 		at: { slot: Date; now: Date },
 	): Promise<string> {
-		const accessLevel =
-			AccessLevelSchema.safeParse(s.accessLevel).data ??
-			AUTO_START_ACCESS_LEVEL;
 		// The saved text is the first message of a chat that owes an answer (#1020).
 		const run = await tx.investigation.create({
 			data: {
@@ -416,12 +478,21 @@ export class SchedulesService
 				model: s.model,
 				effort: s.effort,
 				fast: s.fast,
-				accessLevel,
+				accessLevel: accessOf(s),
 			},
 			select: { id: true },
 		});
+		return run.id;
+	}
+
+	private async enqueue(
+		tx: Tx,
+		s: Row,
+		scheduled: ScheduledRun,
+		threadId: string,
+	): Promise<void> {
 		const data: OpeningJob = {
-			threadId: run.id,
+			threadId,
 			origin: {
 				kind: "schedule",
 				id: s.id,
@@ -435,7 +506,7 @@ export class SchedulesService
 			unattended: s.whenAsks !== "wait",
 			...(s.whenAsks === "wait" ? { waitForAsks: true } : {}),
 			startedBy: "schedule",
-			accessLevel,
+			accessLevel: accessOf(s),
 			harness: s.harness as HarnessId,
 			...(s.agentInstance ? { agentInstance: s.agentInstance } : {}),
 			...(s.model ? { model: s.model } : {}),
@@ -443,12 +514,11 @@ export class SchedulesService
 			...(s.fast !== null ? { fast: s.fast } : {}),
 		};
 		await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
-			investigationId: run.id,
+			investigationId: threadId,
 			payload: JSON.stringify(data),
 			priority: SCHEDULED_PRIORITY,
 			kind: SCHEDULED_KIND,
 		});
-		return run.id;
 	}
 
 	/**
