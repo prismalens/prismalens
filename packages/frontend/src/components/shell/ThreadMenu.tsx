@@ -295,11 +295,10 @@ export function useThreadCtx(
 		),
 		copyTranscript: done(() => {
 			// The pending copy keeps the click's permission while the transcript loads.
-			void copyPending(
-				allEvents(thread.id).then(transcriptText),
-				undefined,
-				"transcript.txt",
-			).then((ok) => ok && toast({ title: "Transcript copied" }));
+			void copyPending(allEvents(thread.id).then(transcriptText), undefined, {
+				file: "transcript.txt",
+				source: `transcript:${thread.id}`,
+			}).then((ok) => ok && toast({ title: "Transcript copied" }));
 		}),
 		copyLink: done(() => {
 			void copyText(threadUrl(thread)).then(
