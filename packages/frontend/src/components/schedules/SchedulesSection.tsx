@@ -17,6 +17,7 @@ import { Empty, Loading, Problem } from "@/components/shared/State";
 import { HelperThread } from "@/components/thread/HelperThread";
 import { Button } from "@/components/ui/button";
 import {
+	scheduleKey,
 	useRunScheduleNow,
 	useSchedules,
 	useSetScheduleEnabled,
@@ -113,6 +114,7 @@ export function ScheduleRow({
 			{
 				onError: (error) =>
 					notice({
+						key: scheduleKey(s.id, "enabled"),
 						title: "Schedule not updated",
 						description: getErrorMessage(error),
 						variant: "destructive",
@@ -159,6 +161,7 @@ export function ScheduleRow({
 							onSuccess: () => notice({ title: "Run started" }),
 							onError: (error) =>
 								notice({
+									key: scheduleKey(s.id, "run"),
 									title: "Run not started",
 									description: getErrorMessage(error),
 									variant: "destructive",

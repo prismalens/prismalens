@@ -172,6 +172,15 @@ function toast({ ...props }: Toast) {
 	};
 }
 
+const anyOpen = () => memoryState.toasts.some((t) => t.open !== false);
+
+/** Calls back once the slot has emptied and nothing else took it in the same step. */
+function onToastsClosed(cb: () => void): void {
+	listeners.push(() => {
+		if (!anyOpen()) queueMicrotask(() => !anyOpen() && cb());
+	});
+}
+
 function useToast() {
 	const [state, setState] = React.useState<State>(memoryState);
 
@@ -194,4 +203,4 @@ function useToast() {
 	};
 }
 
-export { toast, useToast };
+export { onToastsClosed, toast, useToast };

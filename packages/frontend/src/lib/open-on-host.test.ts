@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { beforeEach, expect, it, vi } from "vitest";
-import { sendFeedbackTo } from "./feedback";
+import { expect, it } from "vitest";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { openOnHost } from "./open-on-host";
 
-const dismiss = vi.fn();
-const said = vi.fn();
 const f = {
 	key: "open:a",
 	what: "No editor opened",
 	next: "Set one under Settings, General.",
 	elsewhere: "Copy the path to open it where you work.",
 };
-
-beforeEach(() => {
-	said.mockReset().mockReturnValue({ dismiss });
-	dismiss.mockReset();
-	sendFeedbackTo(said);
-});
 
 it.each([
 	{
@@ -42,13 +34,10 @@ it.each([
 ])(
 	"marks it a failure with its reason when $when, and clears it once it opens",
 	async ({ call, title, description }) => {
+		const screen = feedbackScreen();
 		await openOnHost(call(), f);
-		expect(
-			said.mock.calls.map(([t]) => [t.title, t.description, t.variant]),
-		).toEqual([[title, description, "destructive"]]);
-		expect(dismiss).toHaveBeenCalledTimes(0);
+		expect(screen.standing()).toBe(`${title}: ${description}`);
 		await openOnHost(Promise.resolve({ opened: true }), f);
-		expect(dismiss).toHaveBeenCalledTimes(1);
-		expect(said).toHaveBeenCalledTimes(1);
+		expect(screen.standing()).toBeNull();
 	},
 );

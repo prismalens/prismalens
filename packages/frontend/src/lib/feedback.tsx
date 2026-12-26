@@ -3,7 +3,7 @@
 
 import type { ReactElement } from "react";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
+import { onToastsClosed, toast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/get-error-message";
 
 /** A button on a notice: Retry, Open, Undo, Save as a file. */
@@ -16,7 +16,7 @@ export interface FeedbackAction {
 /** A failed action in three parts (#1069): what happened, why, and what to do next. */
 export interface Failure {
 	/** The action and its target, e.g. `copy:<path>`: the same action succeeding clears it. */
-	key?: string;
+	key: string;
 	what: string;
 	/** Omitted only when PrismaLens doesn't know. */
 	why?: string;
@@ -113,6 +113,11 @@ export function confirmed(c: Confirmation): void {
 	);
 }
 
+// A toast raised without the presenter takes the one slot: the failure comes back when it is empty again.
+onToastsClosed(() => {
+	if (standing) failed(standing);
+});
+
 /** Clears a failure of this action, when it succeeded with a visible result. */
 export function resolved(key: string): void {
 	if (standing?.key !== key) return;
@@ -131,14 +136,17 @@ export function failedWith(
 }
 
 /** A notice in the older title/description shape: destructive is a failure, else a confirmation. */
-export function notice(n: {
-	key?: string;
-	title: string;
-	description?: string;
-	variant?: "default" | "destructive" | "neutral";
-	action?: FeedbackAction | ReactElement;
-	duration?: number;
-}): void {
+export function notice(
+	n: {
+		title: string;
+		description?: string;
+		action?: FeedbackAction | ReactElement;
+		duration?: number;
+	} & (
+		| { variant: "destructive"; key: string }
+		| { variant?: "default" | "neutral"; key?: string }
+	),
+): void {
 	if (n.variant === "destructive")
 		failed({
 			key: n.key,

@@ -4,6 +4,7 @@
 
 import { act } from "react";
 import { expect, it } from "vitest";
+import { toast } from "@/hooks/use-toast";
 import { confirmed, failed } from "@/lib/feedback";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
@@ -14,15 +15,23 @@ const shown = () =>
 		(t) => t.textContent,
 	);
 
-it("offers a result's Undo while a failure stands, and shows the failure again once it is pressed", async () => {
+// One test: the toast layer finds its corner only on a page's first draw.
+it("shows a failure again once a result's time is up, its Undo is pressed, or a toast raised without the presenter ends", async () => {
 	const undone: string[] = [];
 	await renderWithApp(
 		<Toaster>
 			<p>Page</p>
 		</Toaster>,
 	);
-	await act(async () => failed({ what: "Not copied", why: "Closed." }));
+	await act(async () =>
+		failed({ key: "copy:a", what: "Not copied", why: "Closed." }),
+	);
 	await waitForUi(() => expect(shown()).toEqual(["Not copiedClosed."]));
+
+	await act(async () => confirmed({ what: "Link copied", duration: 300 }));
+	expect(shown()).toEqual(["Link copied"]);
+	await waitForUi(() => expect(shown()).toEqual(["Not copiedClosed."]));
+
 	await act(async () =>
 		confirmed({
 			what: "Turn undone",
@@ -39,4 +48,8 @@ it("offers a result's Undo while a failure stands, and shows the failure again o
 	);
 	expect(undone).toEqual(["undo"]);
 	expect(shown()).toEqual(["Not copiedClosed."]);
+
+	await act(async () => void toast({ title: "Compact view", duration: 300 }));
+	expect(shown()).toEqual(["Compact view"]);
+	await waitForUi(() => expect(shown()).toEqual(["Not copiedClosed."]));
 });

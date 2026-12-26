@@ -363,6 +363,7 @@ describe("the Resume button on the run strip (#981)", () => {
 	it("says a refused Resume failed, why, and where to look, until dismissed", () => {
 		resumeFailed(
 			new Error("The run was not interrupted by a restart, or is live"),
+			{ id: "run-1" },
 		);
 		expect(toast).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({

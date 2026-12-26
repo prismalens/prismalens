@@ -20,8 +20,9 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { setAskError } from "@/lib/ask-errors";
+import { resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { resumeFailed } from "@/lib/restart";
+import { resumeFailed, resumeKey } from "@/lib/restart";
 import { orpc } from "../orpc-client";
 
 /**
@@ -109,6 +110,7 @@ export function useResumeInvestigation(
 		...orpc.investigations.resume.mutationOptions(),
 		// On the mutation, not the click: Home's row can be gone before the refusal lands.
 		onError: refusal === "toast" ? resumeFailed : undefined,
+		onSuccess: (_data, { id }) => resolved(resumeKey(id)),
 		// Pending until the page has re-read the run, so Resume never reads idle while nothing changed
 		// yet; a refusal re-reads it too, so a stale tab drops a Resume whose turn moved on (#1334 L3).
 		onSettled: (_data, _error, { id }) =>
