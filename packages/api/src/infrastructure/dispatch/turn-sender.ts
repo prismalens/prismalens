@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	OutgoingMessage,
-	QueuePort,
-	SteerPort,
-} from "@prismalens/engine";
+import type { OutgoingMessage, QueuePort, SteerPort } from "@prismalens/engine";
 
 type Sent = Pick<OutgoingMessage, "origin"> &
 	Partial<Pick<OutgoingMessage, "parts">>;
