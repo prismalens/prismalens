@@ -269,7 +269,7 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 });
 
 describe("while the line still holds something", () => {
-	it("no result reaches the starter, no finish is recorded and a wait doesn't answer finished; then each happens once", async () => {
+	it("no finish is recorded and a wait doesn't answer finished; then the finish is recorded once", async () => {
 		const starter = await idle();
 		const [first, next] = [word(), word()];
 		const started = await call(starter, "pl_thread_start", {
@@ -281,7 +281,6 @@ describe("while the line still holds something", () => {
 		const child = started.value.id as string;
 		await gets([first], [[first]]);
 		const prisma = await pl.prisma();
-		const results = () => prisma.threadMessage.count({ where: { fromId: child, type: "result" } });
 		const finishes = async () =>
 			(await pl.api<{ events: { threadId: string; kind: string }[] }>("/attention/events?filter=all&limit=50")).events.filter(
 				(e) => e.threadId === child && e.kind === "finished",
@@ -309,15 +308,15 @@ describe("while the line still holds something", () => {
 		await quiet();
 		const wait = await call(starter, "pl_thread_wait", { threads: [child] });
 
-		expect([await results(), await finishes(), wait.text.startsWith("Waiting for 1 thread.")]).toEqual([0, 0, true]);
+		expect([await finishes(), wait.text.startsWith("Waiting for 1 thread.")]).toEqual([0, true]);
 		expect(left.includes("completed")).toBe(false);
 		expect(await statusOf(child)).not.toBe("completed");
 
 		release(next);
 		await completes(child);
-		await eventually(results, (n) => n >= 1, "the result", 20_000);
+		await eventually(finishes, (n) => n >= 1, "the finish", 20_000);
 		await quiet();
-		expect([await results(), await finishes()]).toEqual([1, 1]);
+		expect(await finishes()).toBe(1);
 	});
 });
 

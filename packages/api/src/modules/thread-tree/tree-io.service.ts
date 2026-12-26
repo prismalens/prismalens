@@ -101,13 +101,7 @@ export class TreeIo {
 	async deliver(
 		threadId: string,
 		said: OutgoingMessage,
-		opts: {
-			steer?: boolean;
-			reopen: boolean;
-			messageId?: string;
-			/** Every stored message this one carries, when it is more than `messageId`. */
-			delivers?: string[];
-		},
+		opts: { steer?: boolean; reopen: boolean; messageId?: string },
 	): Promise<Delivery> {
 		// A tree message keeps its own id, so the run's record of it names the message (#1101).
 		const messageId = opts.messageId ?? randomUUID();
@@ -154,7 +148,7 @@ export class TreeIo {
 				[],
 				{},
 				undefined,
-				opts.messageId ? { delivers: opts.delivers ?? [opts.messageId] } : {},
+				opts.messageId ? { delivers: [opts.messageId] } : {},
 			);
 			return resumed ? { state: "delivered", messageId } : { state: "later" };
 		} catch (e) {

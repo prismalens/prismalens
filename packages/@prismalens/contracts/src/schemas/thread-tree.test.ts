@@ -102,8 +102,13 @@ describe("a thread's links", () => {
 });
 
 describe("a started thread's opening line", () => {
-	it.each([true, false])("is left out of the brief a person reads, when reports is %s", (reports) => {
-		const line = startedByLine("Check (the) cart", "/threads/t-1", reports);
+	it.each([
+		["this build", startedByLine("Check (the) cart", "/threads/t-1")],
+		[
+			"an earlier build",
+			"Started by Check (the) cart (/threads/t-1). When you finish, your closing message goes to it by itself. Use pl_thread_send only for what it needs sooner.",
+		],
+	])("is left out of the brief a person reads, as %s wrote it", (_from, line) => {
 		expect(withoutStartedByLine(`${line}\n\nFind the cause.`)).toBe("Find the cause.");
 	});
 

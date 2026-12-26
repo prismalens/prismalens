@@ -2308,7 +2308,6 @@ export class DispatchService
 					data: {
 						status: "pending",
 						completedAt: null,
-						reportedAt: null,
 						error: null,
 						...(session.recreate ? { endReason: null } : {}),
 						stopRequestedAt: null,

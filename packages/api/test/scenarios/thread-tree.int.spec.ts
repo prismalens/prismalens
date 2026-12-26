@@ -127,17 +127,16 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		await (await pl.prisma()).toolAsk.delete({ where: { askId } });
 	});
 
-	it("Then the starter's transcript shows each start, and a started thread that reported by message sends no result", async () => {
+	it("Then the starter's transcript shows each start, and no finish is sent back by itself", async () => {
 		const kinds = (await eventsOf(root)).map((e) => e.kind);
 		expect(kinds.filter((k) => k === "thread_started")).toHaveLength(2);
 		const db = await pl.prisma();
-		const started = await eventually(
-			() => db.investigation.findMany({ where: { parentId: root }, select: { status: true, report: true } }),
+		await eventually(
+			() => db.investigation.findMany({ where: { parentId: root }, select: { status: true } }),
 			(rows) => rows.every((r) => r.status === "completed"),
 			"both started threads to finish",
 			30_000,
 		);
-		expect(started.map((r) => r.report)).toEqual(["on_end", "on_end"]);
 		const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
 		const tree = pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService);
 		await tree?.tick();

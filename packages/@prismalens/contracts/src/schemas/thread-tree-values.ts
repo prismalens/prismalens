@@ -7,14 +7,11 @@
  * A started thread's first prompt opens with this agent-only line; the transcript shows the
  * brief without it, the starter's name already linked above (#1101 - cat 10).
  */
-export function startedByLine(
-	name: string,
-	link: string,
-	reports: boolean,
-): string {
-	return `Started by ${name} (${link}). ${reports ? REPORTS : SILENT}`;
+export function startedByLine(name: string, link: string): string {
+	return `Started by ${name} (${link}). ${SILENT}`;
 }
 
+/** What the line said in earlier builds; threads they started still open with it. */
 const REPORTS =
 	"When you finish, your closing message goes to it by itself. Use pl_thread_send only for what it needs sooner.";
 const SILENT =
@@ -29,7 +26,7 @@ export function withoutStartedByLine(text: string): string {
 	return line ? rest.slice(line.length).replace(/^\n+/, "") : text;
 }
 
-/** A finished thread's report ends with this agent-only line; a reader has the thread's link in the row. */
+/** Reports that earlier builds sent end with this agent-only line; a reader has the thread's link in the row. */
 export function readWholeLine(link: string): string {
 	return `Read the whole thread with pl_thread_read: ${link}`;
 }

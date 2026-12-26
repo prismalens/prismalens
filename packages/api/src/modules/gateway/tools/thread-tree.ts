@@ -42,8 +42,6 @@ export const ThreadStartInput = z.object({
 			path: ["ref"],
 		})
 		.default({ kind: "new_from_parent" }),
-	/** What reaches the starter when the thread finishes a turn. */
-	report: z.enum(["on_end", "none"]).default("on_end"),
 	requestId: REQUEST_ID,
 });
 
