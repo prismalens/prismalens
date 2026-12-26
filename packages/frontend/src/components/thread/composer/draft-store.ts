@@ -45,6 +45,8 @@ export interface Journal extends DraftContent {
 	dirty: boolean;
 	at: number;
 	files: PendingFile[];
+	/** The server never held this text, so a send from another device did not take it. */
+	refused?: true;
 }
 
 export const journalKey = (scope: ComposerScope) => `pl.draft.${scope}`;
@@ -85,6 +87,22 @@ export type DraftResolution =
 	| { kind: "conflict"; journal: Journal; draft: ComposerDraft }
 	| { kind: "none" };
 
+/** Text the server refused, once another device sent the draft it did hold: kept, or offered beside a newer one. */
+const afterSendElsewhere = (
+	journal: Journal,
+	server: ComposerDraft,
+): DraftResolution =>
+	isEmptyDoc(draftDoc(server))
+		? {
+				kind: "journal",
+				journal: {
+					...journal,
+					baseRev: server.rev,
+					generation: server.generation,
+				},
+			}
+		: { kind: "conflict", journal, draft: server };
+
 /**
  * What a load restores (#1024): a journal with unsaved changes against the rev the
  * server still holds is restored without asking; a server rev that moved past the
@@ -98,8 +116,10 @@ export function resolveDraft(
 	if (journal?.dirty) {
 		if (!server) return { kind: "journal", journal };
 		if (server.generation > journal.generation)
-			// The draft was sent since this edit; its text went with it.
-			return { kind: "server", draft: server };
+			return journal.refused
+				? afterSendElsewhere(journal, server)
+				: // The draft was sent since this edit; its text went with it.
+					{ kind: "server", draft: server };
 		if (server.rev > journal.baseRev && !sameDoc(journal.doc, draftDoc(server)))
 			return { kind: "conflict", journal, draft: server };
 		return { kind: "journal", journal };

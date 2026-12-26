@@ -13,6 +13,7 @@ import {
 import { TelemetryConsent } from "@/components/settings/TelemetrySettings";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RerunLine } from "@/components/thread/panel/PrView";
+import { SubagentPane } from "@/components/thread/SubagentPane";
 import { PriceOverrides } from "@/components/usage/PriceOverrides";
 import { operatorQueryOptions } from "@/hooks/use-operator";
 import { resetFeedback } from "@/lib/feedback";
@@ -41,8 +42,12 @@ const PRICE = {
 let screen: ReturnType<typeof feedbackScreen>;
 beforeEach(() => {
 	screen = feedbackScreen();
+	vi.stubGlobal("reportError", vi.fn());
 });
-afterEach(() => resetFeedback());
+afterEach(() => {
+	resetFeedback();
+	vi.unstubAllGlobals();
+});
 
 async function open(ui: ReactNode, api: ApiMap) {
 	const queryClient = new QueryClient({
@@ -141,6 +146,35 @@ describe("a refused save shows the server's reason once", () => {
 			},
 			press: (o: Awaited<ReturnType<typeof open>>) =>
 				o.click('[data-testid="pr-sub-start"]'),
+		},
+		{
+			where: "a sub-agent continued as a thread",
+			ui: (
+				<SubagentPane
+					runId="r1"
+					agent={{
+						sessionId: "s1",
+						parent: [],
+						title: "Check the pool",
+						task: null,
+						state: "completed",
+						canCancel: false,
+						step: null,
+						startedAt: "2026-11-06T10:00:00Z",
+						textCapped: false,
+					}}
+					events={[]}
+					live={false}
+					cwd={null}
+					onOpenSubagent={() => {}}
+				/>
+			),
+			api: {
+				"investigations.subagentEvents": { events: [], capped: false },
+				"threads.continueSubagent": refuse,
+			},
+			press: (o: Awaited<ReturnType<typeof open>>) =>
+				o.click('[data-testid="subagent-continue"]'),
 		},
 	])("$where", async ({ ui, api, press }) => {
 		const o = await open(ui, api);
