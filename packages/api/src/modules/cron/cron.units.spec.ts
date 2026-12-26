@@ -45,6 +45,10 @@ describe("cron seams (#1024 surface F)", () => {
 				lastFiredAt: created,
 				pendingSince: null,
 				skipped: 0,
+				createdBy: "agent",
+				skipIfBusy: false,
+				pausedAt: null,
+				stoppedAt: null,
 				createdAt: created,
 			}),
 		).toEqual({
