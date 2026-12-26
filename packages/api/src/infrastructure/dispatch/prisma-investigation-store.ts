@@ -252,13 +252,9 @@ export function createPrismaInvestigationStore(
 		},
 
 		async flush() {
-			// Synchronous drain for the conductor's cancelled path (which calls neither
-			// finish nor fail): push the buffered tail — incl. the terminal CANCELLED
-			// `error` event — out now, so a cancelled run's durable record is complete
-			// instead of stranded on the unref'd timer. Reuses the same serial flush the
-			// timer/size triggers use, so it can never double-send a batch (doFlush takes
-			// the whole buffer synchronously).
-			await flush();
+			// A cancelled run and a follow-up call neither finish nor fail: their tail is
+			// saved, retried and counted here instead.
+			await drainForEnd();
 		},
 
 		async fail(error: string) {

@@ -394,7 +394,7 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		expect(store.refused()).toBe(true);
 	});
 
-	it("An appendEvents that fails once and then succeeds resends the failed batch in the next flush, and recordLostEvents is never called", async () => {
+	it("An appendEvents that fails once and then succeeds is sent again by the same flush(), and recordLostEvents is never called", async () => {
 		let attempts = 0;
 		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {
 			attempts++;
@@ -410,18 +410,13 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		});
 
 		await store.append(evt(1));
-		// flush() triggers attempt 1 which fails and retains evt(1)
-		await flushOf(store)();
-		expect(appendEvents).toHaveBeenCalledTimes(1);
-
-		// Second event appended and flushed -> both events resent in next flush
 		await store.append(evt(2));
-		await flushOf(store)();
+		await onFakeTime(flushOf(store)());
 
-		expect(appendEvents).toHaveBeenCalledTimes(2);
-		expect(appendEvents.mock.calls[1][1]).toEqual([evt(1), evt(2)]);
-
-		await store.finish();
+		expect(appendEvents.mock.calls.map((c) => c[1])).toEqual([
+			[evt(1), evt(2)],
+			[evt(1), evt(2)],
+		]);
 		expect(ports.recordLostEvents).not.toHaveBeenCalled();
 	});
 

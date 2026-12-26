@@ -676,4 +676,51 @@ describe("ResumableStream", () => {
 			id: undefined,
 		});
 	});
+
+	it("Committed events the relay replays to a resumed stream are acked before it goes live, not only at done", async () => {
+		const source = new FakeStreamSource();
+		source.revision = 2;
+		const events = [1, 2].map((seq) => makeEvent(seq, "main", `step ${seq}`));
+		source.rowList = events.map((e, i) => ({
+			seq: e.seq,
+			branchId: "main",
+			ordinal: i + 1,
+			event: JSON.stringify(e),
+		}));
+		const subscribe = source.subscribe.bind(source);
+		source.subscribe = (threadId, onEvent, onDone, onUnknown) => {
+			const relay = subscribe(threadId, onEvent, onDone, onUnknown);
+			for (const e of events) onEvent(e);
+			return relay;
+		};
+		const sink = new RecordingStreamSink();
+		const stream = new ResumableStream(source, "thread-1", { gen: 0, ordinal: 2 }, sink);
+
+		await stream.start();
+		stream.stop();
+
+		expect(sink.frames.map((f) => f.name)).toEqual(["live", "live", "commit"]);
+		expect((sink.frames[2]?.data as CommitFrame).acks).toEqual([
+			["main:1", 1],
+			["main:2", 2],
+		]);
+	});
+
+	it.each(["head", "committed"] as const)(
+		"An end whose last read of %s fails closes unclean and sends no done, so the client reads on",
+		async (read) => {
+			const source = new FakeStreamSource();
+			const sink = new RecordingStreamSink();
+			const stream = new ResumableStream(source, "thread-1", { gen: 0, ordinal: 0 }, sink);
+			await stream.start();
+			source.onLiveCallback?.(makeEvent(1));
+			await stream.pull();
+			source[read] = () => Promise.reject(new Error("database is locked"));
+
+			source.onDoneCallback?.();
+			await vi.waitFor(() => expect(sink.closed).toBe(false));
+
+			expect(sink.frames.map((f) => f.name)).toEqual(["live"]);
+		},
+	);
 });

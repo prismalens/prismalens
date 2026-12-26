@@ -92,6 +92,8 @@ export class ResumableStream {
 		{ branchId: string; seq: number }
 	>();
 	private readonly committedSent = new BoundedKeys();
+	/** The last read of the record failed: what it holds past the cursor is unknown. */
+	private readFailed = false;
 	private chain: Promise<void> = Promise.resolve();
 	private tick: ReturnType<typeof setInterval> | null = null;
 	private unsubscribe: (() => void)[] = [];
@@ -127,7 +129,10 @@ export class ResumableStream {
 		const held = this.buffered;
 		this.buffered = [];
 		for (const event of held) this.sendLive(event);
+		// The relay replays rows the cursor already covers: acked now, a lost connection can't leave them counted as unsaved.
+		await this.ackReplayed();
 		if (this.terminal) return this.finish(this.terminal);
+		if (this.closed) return;
 		this.tick = clock.setInterval(() => this.pull(), PULL_TICK_MS);
 		this.tick.unref?.();
 	}
@@ -187,7 +192,12 @@ export class ResumableStream {
 
 	/** Read committed rows past what was sent; serialized, so frames leave in ordinal order. */
 	pull(): Promise<void> {
-		this.chain = this.chain.then(() => this.pullOnce()).catch(() => {});
+		this.chain = this.chain.then(async () => {
+			this.readFailed = !(await this.pullOnce().then(
+				() => true,
+				() => false,
+			));
+		});
 		return this.chain;
 	}
 
@@ -240,8 +250,9 @@ export class ResumableStream {
 		if (this.closed || this.unacked.size === 0) return;
 		const rows = await this.source
 			.committed(this.threadId, [...this.unacked.values()])
-			.catch((): { seq: number; branchId: string; ordinal: number }[] => []);
-		if (this.closed || rows.length === 0) return;
+			.catch(() => null);
+		if (!rows) this.readFailed = true;
+		if (this.closed || !rows?.length) return;
 		const frame: CommitFrame = {
 			gen: this.gen,
 			through: this.through,
@@ -257,8 +268,10 @@ export class ResumableStream {
 	/** End after a final pull, so `through` covers every committed event (#1101 cat 12). */
 	private async finish(kind: "done" | "unknown"): Promise<void> {
 		await this.pull();
-		await this.ackReplayed();
+		if (!this.readFailed) await this.ackReplayed();
 		if (this.closed) return;
+		// Ending here would count saved events as lost: the client reconnects and reads them.
+		if (this.readFailed) return this.end(false);
 		if (kind === "unknown") {
 			// No relay buffer: a finished-and-swept run and one mid-restart look alike here; the row decides.
 			const head = await this.source.head(this.threadId);
