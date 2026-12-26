@@ -3,7 +3,9 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
@@ -157,6 +159,30 @@ test("an account's name of two words is read whole", () => {
 		"acme",
 		"Acme",
 		"Blue Sky",
+	]);
+});
+
+test("the whole check refuses an account's two-word name, wrapped over two lines, in a repo's internals", () => {
+	const root = mkdtempSync(join(tmpdir(), "docs-check-"));
+	const files = {
+		"packages/@prismalens/providers/src/agent/acme/acme.provider.ts":
+			'\tname: "Acme",\n\t\tlabel: "Blue Sky account",\n',
+		"packages/@prismalens/config/src/acp-registry.json": "[]",
+		"package.json": '{ "scripts": {} }',
+		"packages/cli/package.json": '{ "keywords": [], "scripts": {} }',
+		".github/positioning.json": '{ "npmKeywords": [] }',
+		"scripts/docs-budgets.json": '{ "budgets": {} }',
+		"docs/internals/02_agents.md":
+			"# Agents\n\nA run signs in to Blue\nSky first.\n",
+	};
+	for (const [file, text] of Object.entries(files)) {
+		mkdirSync(join(root, dirname(file)), { recursive: true });
+		writeFileSync(join(root, file), text);
+	}
+	execFileSync("git", ["init", "-q"], { cwd: root });
+	execFileSync("git", ["add", "."], { cwd: root, stdio: "ignore" });
+	assert.deepEqual(run(root), [
+		"docs/internals/02_agents.md:3: names Blue Sky; state the rule for every agent, code host or service",
 	]);
 });
 
