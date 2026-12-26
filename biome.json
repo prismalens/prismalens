@@ -505,6 +505,7 @@
 				"!packages/frontend/src/components/thread/ThreadPanel.tsx",
 				"!packages/frontend/src/components/thread/panel/ThreadSidePanel.tsx",
 				"!packages/frontend/src/components/TitleBarStrip.tsx",
+				"!packages/frontend/src/components/projects/ProjectList.tsx",
 				"!packages/frontend/src/components/projects/ProjectPage.tsx",
 				"!packages/frontend/src/components/thread/ThreadPage.tsx",
 				"!packages/frontend/src/routes/_authenticated/incidents/$id/conversation.tsx",
