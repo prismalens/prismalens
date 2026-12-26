@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Every Markdown file in the repo has a word budget, and names only paths and pnpm
- * scripts that exist. Agents follow prose literally, so a long or stale doc steers
- * them wrong (#1212). Budgets live in scripts/docs-budgets.json.
+ * Every Markdown file in the repo names only paths and pnpm scripts that exist, and has a
+ * word budget in scripts/docs-budgets.json. Agents follow prose literally, so a long or stale
+ * doc steers them wrong (#1212). docs/internals/ takes no budget: the maintainer approves its text.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -97,11 +97,18 @@ export function retiredKb(file, text) {
 		);
 }
 
+const UNBUDGETED = "docs/internals/";
+
 /** Finds every problem in one doc. `ctx` answers which paths and scripts exist. */
 export function checkDoc(file, text, budget, ctx) {
 	const problems = [];
 	const words = countWords(text);
-	if (budget === undefined)
+	if (file.startsWith(UNBUDGETED)) {
+		if (budget !== undefined)
+			problems.push(
+				`${file}: has a word budget; ${UNBUDGETED} takes none, so remove it from scripts/docs-budgets.json`,
+			);
+	} else if (budget === undefined)
 		problems.push(
 			`${file}: no word budget; add it to scripts/docs-budgets.json (it has ${words} words)`,
 		);
@@ -228,6 +235,6 @@ if (import.meta.main) {
 		process.exit(1);
 	}
 	console.log(
-		"docs: every file within budget, every named path and script exists",
+		"docs: every budgeted file within its budget, every named path and script exists",
 	);
 }

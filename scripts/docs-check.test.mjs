@@ -33,6 +33,37 @@ test("a doc with no budget fails, so a new doc is a deliberate size", () => {
 	]);
 });
 
+test("a doc under docs/internals/ needs no budget, and a budget for one fails", () => {
+	const long = "word ".repeat(5000);
+	assert.deepEqual(
+		checkDoc("docs/internals/00_glossary.md", long, undefined, real),
+		[],
+	);
+	assert.deepEqual(checkDoc("docs/internals/new.md", "a b\n", 100, real), [
+		"docs/internals/new.md: has a word budget; docs/internals/ takes none, so remove it from scripts/docs-budgets.json",
+	]);
+	assert.deepEqual(checkDoc("docs/internals.md", "a b\n", undefined, real), [
+		"docs/internals.md: no word budget; add it to scripts/docs-budgets.json (it has 2 words)",
+	]);
+});
+
+test("a doc under docs/internals/ still fails on a dated line, a missing path and a missing script", () => {
+	const none = { pathExists: () => false, scriptExists: () => false };
+	assert.deepEqual(
+		checkDoc(
+			"docs/internals/03_threads.md",
+			"Since #58, `scripts/gone.mjs` runs `pnpm gone`.\n",
+			undefined,
+			none,
+		),
+		[
+			'docs/internals/03_threads.md:1: "Since #58" is history; state the rule as it stands and leave the story to git or an issue',
+			"docs/internals/03_threads.md:1: names `scripts/gone.mjs`, which does not exist (another repo's file is written `repo:path`)",
+			"docs/internals/03_threads.md:1: names `pnpm gone`, which is not a script",
+		],
+	);
+});
+
 test("a dated policy line fails: the test-first rule that outlived its policy", () => {
 	assert.deepEqual(
 		checkDoc(
