@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** A message that enters a Claude Code, Codex or OpenCode turn while its agent works, over the fake agent. */
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,11 +63,13 @@ interface Setup {
 	caps?: string[];
 	codex?: boolean;
 	opencode?: boolean;
+	/** The agent says at `initialize` that it takes images. */
+	images?: boolean;
 	/** What the agent does with a second prompt after it answered the first. */
 	late?: Step[];
 }
 
-function setup({ turn = working(), codex = false, version, steering, caps = [], opencode = false, late }: Setup = {}) {
+function setup({ turn = working(), codex = false, version, steering, caps = [], opencode = false, late, images = false }: Setup = {}) {
 	const cli = opencode ? "opencode" : codex ? "codex" : "claude";
 	const acp = codex ? "codex-acp" : "claude-agent-acp";
 	const state = tmp("state");
@@ -88,6 +91,7 @@ function setup({ turn = working(), codex = false, version, steering, caps = [], 
 	const installed = version ?? (opencode ? "1.19.6" : codex ? "0.172.0" : "2.1.329");
 	installFakeAgent(bin, { binaries: [cli], stateDir: state, version: installed, ...(opencode ? { session: script } : {}) });
 	mkdirSync(join(state, "caps"), { recursive: true });
+	if (images) setFakeCapability("images", true, state);
 	// OpenCode 1.x, the shipped one, offers no steering.
 	if (steering ?? !opencode) setFakeCapability("steering", true, state);
 	for (const cap of caps) setFakeCapability(cap, true, state);
@@ -105,8 +109,10 @@ function setup({ turn = working(), codex = false, version, steering, caps = [], 
 	const lines: SteerLine[] = [];
 	const calls: unknown[][] = [];
 	let asked = () => {};
+	const takes: unknown[] = [];
 	const midTurn: MidTurnPort = {
-		onAsked: (f) => {
+		onAsked: (f, what) => {
+			takes.push(what);
 			asked = f;
 			return () => {};
 		},
@@ -196,6 +202,9 @@ function setup({ turn = working(), codex = false, version, steering, caps = [], 
 	return {
 		lines,
 		calls,
+		takes,
+		/** The blocks of each message handed to the running turn. */
+		handed: () => (jsonl("steers.jsonl").length ? jsonl("steers.jsonl") : jsonl("prompts.jsonl").slice(1)).map((w) => w.prompt as Record<string, unknown>[]),
 		ended,
 		ends,
 		cancels: () => jsonl("cancels.jsonl").length,
@@ -832,5 +841,122 @@ describe("a second prompt OpenCode 1.x has not answered when the turn's own is",
 
 		expect(r.cancels()).toBe(2);
 		expect(Date.now() - from).toBeLessThan(15_000);
+	});
+});
+
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+/** One file on disk, as a queued line carries it. */
+function file(name: string, mimeType: string, bytes: Buffer | string, at?: number) {
+	const path = join(tmp("file"), name);
+	writeFileSync(path, bytes);
+	return { id: randomUUID(), name, mimeType, size: Buffer.byteLength(bytes), path, ...(at === undefined ? {} : { at }) };
+}
+const three = () => [file("chart.png", "image/png", PNG), file("notes.txt", "text/plain", "pods: 3\n"), file("limits.pdf", "application/pdf", "%PDF-1.4 limits")];
+/** A block with what differs from run to run left out. */
+const block = (b: Record<string, unknown>) =>
+	b.type === "text" ? { type: "text", text: b.text } : b.type === "image" ? { type: "image", data: b.data, mimeType: b.mimeType } : { type: b.type, name: b.name };
+const image = { type: "image", data: PNG.toString("base64"), mimeType: "image/png" };
+
+describe.each([
+	{ agent: "Claude Code", more: {} as Setup },
+	{ agent: "Codex", more: { codex: true } as Setup },
+	{ agent: "OpenCode by a second prompt", more: { opencode: true } as Setup },
+	{ agent: "OpenCode by steering", more: { opencode: true, steering: true, version: "2.6.7" } as Setup },
+])("a message with files sent while $agent works", ({ more }) => {
+	// Claude Code takes a message by the name of the tool that runs; the others by any.
+	const turn = () => [more.codex || more.opencode ? codexTool() : opens("Bash"), hold, read, closes(), words("Done.", "m-2")];
+	const withFiles = (id: string, text: string, attachments: ReturnType<typeof file>[]): SteerLine => ({ ...line(id, text), attachments });
+	async function handed(sent: SteerLine[], extra: Setup = {}) {
+		const r = setup({ turn: turn(), images: true, ...more, ...extra });
+		await r.toolRuns();
+		r.press(...sent);
+		await r.until(() => r.handed().length === sent.length, "the hand-over");
+		return r;
+	}
+
+	it("says it takes images when the agent does", async () => {
+		const r = setup({ turn: turn(), images: true, ...more });
+		await r.toolRuns();
+
+		expect(r.takes.map((t) => (t as { images: boolean }).images)).toEqual([true]);
+	});
+
+	it("says it takes none when the agent doesn't", async () => {
+		const r = setup({ turn: turn(), ...more });
+		await r.toolRuns();
+
+		expect(r.takes.map((t) => (t as { images: boolean }).images)).toEqual([false]);
+	});
+
+	it("goes into the running turn as one message: words, the text file's words, the picture, a link for the PDF", async () => {
+		const r = await handed([withFiles(A, "alpha", three())]);
+		r.release();
+		await r.done;
+
+		expect(r.handed()).toHaveLength(1);
+		const [words, ...rest] = (r.handed()[0] as Record<string, unknown>[]).map(block);
+		const text = (words as { text: string }).text;
+		expect(text.startsWith("[From the user. Sent while you work]\nalpha\n\n<<<ATTACHMENT")).toBe(true);
+		expect(text).toContain("\npods: 3\n\n<<<END ATTACHMENT>>>");
+		expect(rest).toEqual([image, { type: "resource_link", name: "limits.pdf" }]);
+		expect(r.cancels()).toBe(0);
+	});
+
+	it("lists its files on the row in the conversation", async () => {
+		const [png, txt] = [file("chart.png", "image/png", PNG, 2), file("notes.txt", "text/plain", "pods: 3\n")];
+		const r = await handed([withFiles(A, "alpha", [png, txt])]);
+		r.release();
+		await r.done;
+
+		const rows = r.events.flatMap((e) => (e.kind === "operator_message" && e.messageId === A ? [[e.midTurn, e.attachments]] : []));
+		expect(rows).toEqual([[true, [
+			{ id: png.id, name: "chart.png", mimeType: "image/png", size: PNG.length, at: 2 },
+			{ id: txt.id, name: "notes.txt", mimeType: "text/plain", size: 8 },
+		]]]);
+	});
+
+	it("sends a picture over 4 MB and a text file over 256 KB as links", async () => {
+		const big = file("big.png", "image/png", Buffer.concat([PNG, Buffer.alloc(4 * 1024 * 1024)]));
+		const long = file("long.txt", "text/plain", "x".repeat(256 * 1024 + 1));
+		const r = await handed([withFiles(A, "alpha", [big, long])]);
+		r.release();
+		await r.done;
+
+		const parts = r.handed()[0] as Record<string, unknown>[];
+		expect(parts.map((p) => (p.type === "text" ? "text" : [p.type, p.name]))).toEqual(["text", ["resource_link", "big.png"], ["resource_link", "long.txt"]]);
+	});
+
+	it("puts a picture with a place in the text there", async () => {
+		const r = await handed([withFiles(A, "see  here", [file("chart.png", "image/png", PNG, 4)])]);
+		r.release();
+		await r.done;
+
+		const [before, picture, after] = (r.handed()[0] as Record<string, unknown>[]).map(block);
+		expect([before, picture]).toEqual([{ type: "text", text: "[From the user. Sent while you work]\nsee [image: chart.png]" }, image]);
+		expect((after as { text: string }).text.split("\n")[0]).toBe(" here");
+	});
+
+	it("goes in order when two have files", async () => {
+		const r = await handed([withFiles(A, "first", [file("a.txt", "text/plain", "AAA")]), withFiles(B, "second", [file("b.txt", "text/plain", "BBB")])]);
+		r.release();
+		await r.done;
+
+		expect(r.handed().map((p) => r.textOf({ prompt: p as { text?: string }[] }).match(/first|second|AAA|BBB/g))).toEqual([["first", "AAA"], ["second", "BBB"]]);
+		expect(r.calls.filter(([what]) => what === "claim")).toEqual([["claim", A], ["claim", B]]);
+	});
+
+	it("gives a message whose file is gone back to the line, once, and keeps the turn", async () => {
+		const gone = file("gone.png", "image/png", PNG);
+		rmSync(gone.path);
+		const r = setup({ turn: turn(), images: true, ...more });
+		await r.toolRuns();
+		r.press(withFiles(A, "alpha", [gone]));
+		await r.until(() => r.calls.some(([what]) => what === "unused"), "the give-back");
+		await wait(SETTLED);
+
+		expect(r.calls).toEqual([["claim", A], ["unused", A]]);
+		expect([r.handed(), r.lines.map((l) => l.id), r.cancels()]).toEqual([[], [A], 0]);
+		r.abort.abort();
+		await r.done;
 	});
 });

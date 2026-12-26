@@ -188,22 +188,6 @@ describe("Send now while a command runs", () => {
 		expect(order.map((p) => (p.includes(key) ? "command" : "earlier"))).toEqual(["command", "earlier"]);
 	});
 
-	it("stops the turn for a message with a file, and says so on its row beforehand", async () => {
-		const t = await working();
-		const file = await pl.upload(`/threads/${t.id}/attachments`, "pods: 3\n", "steer-notes");
-		const key = word();
-		await post(t.id, { text: `with a file ${key}`, attachments: [file.id] });
-		expect((await lineOf(t.id)).messages.map((m) => m.now)).toEqual(["stops"]);
-		const other = word();
-
-		await post(t.id, { text: `file now ${other}`, attachments: [(await pl.upload(`/threads/${t.id}/attachments`, "a: 1\n", "more-notes")).id], mode: "now" });
-		await got(() => prompts(other), other);
-
-		expect(steers(other)).toEqual([]);
-		// The command was never released: only a stop could have let the next turn start.
-		expect(prompts(other)).toHaveLength(1);
-	});
-
 	it("goes in one at a time, in the order pressed", async () => {
 		const t = await working();
 		const [a, b] = [word(), word()];
