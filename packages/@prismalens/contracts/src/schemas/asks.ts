@@ -148,7 +148,7 @@ export const AskQuestionOptionSchema = /* @__PURE__ */ lazySchema(() =>
 export const AskQuestionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().min(1).max(100),
-		prompt: z.string().min(1).max(2000),
+		prompt: z.string().min(1),
 		header: z.string().max(40).optional(),
 		multiSelect: z.boolean(),
 		/** Adds an "Other" option with free text. */

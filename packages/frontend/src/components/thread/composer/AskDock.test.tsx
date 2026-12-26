@@ -418,7 +418,7 @@ describe("AskDock (#1024)", () => {
 		},
 	);
 
-	it("folds a long command and a long title on a phone, whole behind Show all, with the buttons outside both", async () => {
+	it("folds a long command and a long title, whole behind Show all, with the buttons outside both", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
 			"\n",
 		);
@@ -444,7 +444,22 @@ describe("AskDock (#1024)", () => {
 		await act(async () => toggle?.click());
 		expect(body.getAttribute("data-open")).toBe("true");
 		expect(title.getAttribute("data-open")).toBe("false");
-		expect(toggle?.textContent).toBe("Show less");
+		expect(toggle?.textContent).toBe("Hide");
+		await act(async () => toggle?.click());
+		expect(body.getAttribute("data-open")).toBe("false");
+	});
+
+	it("draws a command of 75,000 characters to its last line, and says no character count", async () => {
+		const long = `${"echo part\n".repeat(7_500)}echo last`;
+		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock({
+			...ask,
+			permission: { ...ask.permission, command: long } as never,
+		});
+		expect(q("ask-dock-subject").textContent).toBe(long);
+		expect(q("ask-dock").textContent?.replace(long, "")).not.toMatch(
+			/character/,
+		);
 	});
 
 	it("draws a short command whole, with no fold", async () => {

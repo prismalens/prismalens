@@ -1192,8 +1192,6 @@ function truncate(s: string, limit: number): string {
 	return s.length > limit ? `${s.slice(0, limit)}…` : s;
 }
 
-const ASK_DETAIL_LIMIT = 2000;
-
 function isTerminal(status: string | undefined): boolean {
 	return status === "completed" || status === "failed";
 }
@@ -1202,13 +1200,11 @@ function isTerminal(status: string | undefined): boolean {
 export function askInput(rawInput: unknown): string | null {
 	const args = toArgs(rawInput);
 	if (Object.keys(args).length === 0) return null;
-	let text: string;
 	try {
-		text = JSON.stringify(args, null, 2);
+		return JSON.stringify(args, null, 2);
 	} catch {
 		return null;
 	}
-	return text.slice(0, ASK_DETAIL_LIMIT);
 }
 
 /** The tool's output text: `content` (Claude Code), else Codex's `rawOutput` or terminal `_meta`. */
@@ -1269,5 +1265,5 @@ export function askDetail(
 						input.path,
 						locations?.[0]?.path,
 					].find((p): p is string => typeof p === "string" && p.length > 0);
-	return text ? text.slice(0, ASK_DETAIL_LIMIT) : null;
+	return text || null;
 }

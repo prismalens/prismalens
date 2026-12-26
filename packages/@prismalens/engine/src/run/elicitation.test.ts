@@ -52,6 +52,13 @@ describe("elicitationAsk (#1024)", () => {
 		});
 	});
 
+	it("keeps a message of 75,000 characters whole, as the title and as the question", () => {
+		const message = "m".repeat(75_000);
+		const ask = elicitationAsk({ ...questionForm, message });
+		expect(ask?.title).toBe(message);
+		expect(ask?.kind === "question" && ask.questions.map((q) => q.prompt)).toEqual([message]);
+	});
+
 	it("a multi-select array field is a multiSelect question", () => {
 		const ask = elicitationAsk({
 			message: "Pick",
