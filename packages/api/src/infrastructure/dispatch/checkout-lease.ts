@@ -6,7 +6,7 @@
  * and one lease per canonical working tree admits one live run at a time.
  */
 import { randomUUID } from "node:crypto";
-import { relative } from "node:path";
+import { relative, resolve } from "node:path";
 import type { BorrowedCheckout } from "@prismalens/contracts";
 import { LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
@@ -172,6 +172,35 @@ export async function checkoutWorktrees(
 		async (t) => ({ ...t, path: (await canonical(t.path)) ?? t.path }),
 	);
 	return trees.filter((t) => t.path !== self);
+}
+
+/**
+ * Whether `path`, a checkout root, is still there and `repo`'s: its own checkout, or another
+ * worktree of the same repository. A read that failed throws CheckoutUnreadable.
+ */
+export async function isCheckoutOf(
+	repo: string,
+	path: string,
+): Promise<boolean> {
+	const own = await checkoutRoot(repo);
+	if (!own) return false;
+	if (sameCheckout(own, path)) return true;
+	const now = await checkoutRoot(path);
+	if (!now || !sameCheckout(now, path)) return false;
+	// Git lists a deleted worktree's path until it is pruned, so another repository there is told by its git folder.
+	const [ours, theirs] = await Promise.all([gitFolder(own), gitFolder(path)]);
+	return sameCheckout(ours, theirs);
+}
+
+/** The git folder every worktree of one repository shares. */
+async function gitFolder(root: string): Promise<string> {
+	try {
+		const out = await checkoutGit(["rev-parse", "--git-common-dir"], root);
+		const dir = resolve(root, out.stdout.trim());
+		return (await canonical(dir)) ?? dir;
+	} catch (e) {
+		throw new CheckoutUnreadable(e instanceof Error ? e.message : String(e));
+	}
 }
 
 /** Counts from `git status --porcelain=v2`; no path or content is kept (#1024). */
