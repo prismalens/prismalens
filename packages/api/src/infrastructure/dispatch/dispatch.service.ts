@@ -2852,11 +2852,11 @@ export class DispatchService
 		const read = events.some(
 			(e) => e.kind === "message_received" && e.seq > input.seq,
 		);
-		if (!later || read) return null;
+		const ids = carried.flatMap((m) => m.messageId ?? []);
+		if (!later || read || (await this.cameFromQueue(ids))) return null;
 		const base = jobFrom(stored, { cut: fromSystem("") });
 		if (!base.resume) return null;
 		const resume = await this.resendRefused(id, base.resume, sent, base);
-		const ids = carried.flatMap((m) => m.messageId ?? []);
 		return {
 			...base,
 			resume: {
