@@ -2407,10 +2407,7 @@ export function ThreadPage({ id }: { id: string }) {
 											: // A send that forks says so on its button; the box always reads Reply.
 												"Reply"))
 							}
-							sendLabel={
-								slots.typing?.sendLabel ??
-								(startsFresh ? "Send to a new thread" : undefined)
-							}
+							sendLabel={startsFresh ? "Send to a new thread" : undefined}
 							choice={{
 								harness:
 									harnesses.find((h) => h.id === nextChoice.harness) ??

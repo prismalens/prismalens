@@ -26,8 +26,8 @@ import {
 	useInvestigation,
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
+import { ownAnswerTo, useAskForm } from "@/lib/ask-form";
 import { askSubject, OWN_ANSWER_HINT } from "@/lib/ask-lines";
-import { askPicks } from "@/lib/ask-picks";
 import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
@@ -84,18 +84,16 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const asks = ctx.asks.filter(docksHere);
 	const answer = useAnswerAsk();
 	const { managesPairing: onHost } = useOperator();
-	// The docked question on screen, when it takes typed words: Send answers it.
+	// The docked question on screen, when it takes an answer of your own.
 	const [shownAsk, setShownAsk] = useState<string | null>(null);
 	const typed = asks.find((a) => a.askId === shownAsk);
 	const held = useHeldAsk(threadId ?? null, asks, shownAsk, ctx.live);
-	const typedQ =
-		typed?.kind === "question" &&
-		typed.questions?.length === 1 &&
-		typed.questions[0]?.allowOther &&
+	const { step } = useAskForm(typed?.askId);
+	const takesOwn =
+		!!typed &&
+		!!ownAnswerTo(typed, step) &&
 		(ctx.live || typed.source.kind === "tool") &&
-		!askRefusal(typed, onHost, !!inv && startedByPrismaLens(inv))
-			? typed.questions[0]
-			: null;
+		!askRefusal(typed, onHost, !!inv && startedByPrismaLens(inv));
 	const onQuote = useCallback(
 		(q: QuoteChip) => {
 			if (threadId) sendQuote(threadId, q);
@@ -160,38 +158,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	);
 	if (!threadId) return {};
 	return {
-		interceptor:
-			typed && typedQ
-				? async (env) => {
-						const text = env.text.trim();
-						// An answer is words alone: with a file, a quote or a reference it is a message.
-						if (
-							!text ||
-							env.attachments.length ||
-							env.quotes.length ||
-							env.references.length
-						)
-							return null;
-						await answer.mutateAsync({
-							id: threadId,
-							askId: typed.askId,
-							answer: {
-								kind: "question",
-								answers: {
-									[typedQ.id]: {
-										// What is ticked in the dock goes with the typed words.
-										options: typedQ.multiSelect
-											? [...askPicks(typed.askId)]
-											: [],
-										other: text,
-									},
-								},
-							},
-						});
-						return { result: "sent" };
-					}
-				: null,
-		typing: typedQ ? { hint: OWN_ANSWER_HINT, sendLabel: "Send answer" } : null,
+		typing: takesOwn ? { hint: OWN_ANSWER_HINT } : null,
 		dock: [
 			asks.length || held
 				? {

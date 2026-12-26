@@ -30,6 +30,19 @@ export interface AskDockState {
 	fold?: () => void;
 	/** The card is an answered one keeping its place: words typed in the box take it. */
 	held?: boolean;
+	/** Decline takes the words typed in the box. */
+	takes?: boolean;
+	/** The box holds the own answer to the card's question, and a draft waits aside. */
+	own?: OwnAnswer;
+}
+
+export interface OwnAnswer {
+	/** Another question, or words changed from the card: the box then reads them again. */
+	key: string;
+	words: () => string;
+	onWords: (words: string) => void;
+	/** The card's own Next or Send. */
+	onSend: () => void;
 }
 
 interface DockLeadState {
@@ -93,15 +106,40 @@ export const useBoxEmpty = (): boolean =>
 export function useAskDock(
 	shown: boolean,
 	fold: () => void,
-	held = false,
+	{
+		held = false,
+		takes = false,
+		own = null,
+	}: { held?: boolean; takes?: boolean; own?: OwnAnswer | null } = {},
 ): void {
 	const setAskDock = useContext(DockLeadContext)?.setAskDock;
 	const latest = useRef(fold);
 	latest.current = fold;
+	const ownNow = useRef(own);
+	if (own) ownNow.current = own;
+	const key = own?.key;
 	useLayoutEffect(() => {
-		setAskDock?.(shown ? { fold: () => latest.current(), held } : {});
+		setAskDock?.(
+			shown
+				? {
+						fold: () => latest.current(),
+						held,
+						takes,
+						...(key
+							? {
+									own: {
+										key,
+										words: () => ownNow.current?.words() ?? "",
+										onWords: (w) => ownNow.current?.onWords(w),
+										onSend: () => ownNow.current?.onSend(),
+									},
+								}
+							: {}),
+					}
+				: {},
+		);
 		return () => setAskDock?.(null);
-	}, [shown, held, setAskDock]);
+	}, [shown, held, takes, key, setAskDock]);
 }
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */

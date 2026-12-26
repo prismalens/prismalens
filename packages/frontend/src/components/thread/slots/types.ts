@@ -40,10 +40,9 @@ export interface DockItem {
 	strip?: true;
 }
 
-/** The box's empty line and Send's name while words go somewhere other than a message. */
+/** The box's empty line while words go somewhere other than a message. */
 export interface Typing {
 	hint: string;
-	sendLabel: string;
 }
 
 /** What one lane puts in a page's slots this render; absent or null shows nothing. */
@@ -52,7 +51,7 @@ export interface LaneSlots {
 	composerFooter?: ReactNode;
 	banner?: ReactNode;
 	interceptor?: SendInterceptor | null;
-	/** What typed words do while this lane's interceptor takes them; the box says it. */
+	/** What typed words do while a card takes them; the box says it. */
 	typing?: Typing | null;
 }
 

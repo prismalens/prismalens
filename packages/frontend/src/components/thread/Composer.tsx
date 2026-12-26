@@ -295,6 +295,8 @@ export interface ComposerEditing extends MessageDoc {
 
 /** After the box empties, a second Ctrl+Enter this soon was meant for the message that just left. */
 const EMPTY_GUARD_MS = 1000;
+/** A key pressed this lately: the person is in the middle of a message. */
+const WRITING_MS = 3_000;
 
 export interface ComposerProps {
 	state: ComposerState;
@@ -804,7 +806,12 @@ export function Composer({
 			setBoxUsed(true);
 	};
 	const toAsk = useAskTab(root);
-	const lead = dockLead(askWaiting, hasText);
+	// The message draft set aside while the box holds the own answer to a question.
+	const [aside, setAside] = useState<ComposerDoc | null>(null);
+	const answering = aside !== null;
+	const ownKey = askDock?.own?.key;
+	const pressedAt = useRef(0);
+	const lead = dockLead(askWaiting, hasText && !answering);
 	const keptFiles = parts.files.flatMap((f, i) => {
 		const got = !f.refusal && files.get(f.key);
 		return got
@@ -1076,10 +1083,19 @@ export function Composer({
 	const [draftKey, setDraftKey] = useState<string | null>(null);
 	const draftKeyNow = useRef(draftKey);
 	draftKeyNow.current = draftKey;
-	const content = useMemo(() => ({ doc, draftKey }), [doc, draftKey]);
+	// What is kept as the draft is always the message: an answer never overwrites it.
+	const draftDoc = aside ?? doc;
+	const content = useMemo(
+		() => ({ doc: draftDoc, draftKey }),
+		[draftDoc, draftKey],
+	);
+	const draftFiles = useMemo(
+		() => (aside ? docParts(aside).files : parts.files),
+		[aside, parts.files],
+	);
 	const pendingFiles = useMemo(
 		() =>
-			parts.files
+			draftFiles
 				.filter((f) => !f.refusal)
 				.map((f) => ({
 					key: f.key,
@@ -1088,7 +1104,7 @@ export function Composer({
 					...(f.id ? { id: f.id } : {}),
 					...(f.pasted ? { pasted: f.pasted } : {}),
 				})),
-		[parts.files],
+		[draftFiles],
 	);
 	const loadFiles = (list: PendingFile[]) => {
 		if (!scope || !list.length) return;
@@ -1120,11 +1136,12 @@ export function Composer({
 			// A restored draft keeps the seed the box opened with, such as an "Ask in a new thread" quote.
 			const opened = seeded.current;
 			seeded.current = null;
+			if (answering) setAside(c.doc);
 			// Letters typed while the draft loaded land after it, in order (#1101 bar 7.16).
 			const early = draft.loaded ? "" : typedText(docNow.current);
 			const typed = early.trim() !== "";
 			// An empty draft adds nothing: the box stays as it is, and so does an Enter that waits on it.
-			if (!(typed && !opened && isEmptyDoc(c.doc)))
+			if (!answering && !(typed && !opened && isEmptyDoc(c.doc)))
 				setContent(
 					withSeed(typed ? appendText(c.doc, early) : c.doc, opened),
 					typed,
@@ -1149,6 +1166,57 @@ export function Composer({
 	const setContentNow = useRef(setContent);
 	setContentNow.current = setContent;
 	const boxReady = !scope || draft.loaded;
+	const onKey = useRef<string | undefined>(undefined);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the question on screen and the box running empty decide; the rest is read as it is then.
+	useLayoutEffect(() => {
+		if (!boxReady) return;
+		const read = (next: ComposerDoc) => {
+			setContentNow.current(next, !!editorNow.current?.isFocused);
+			// Not typed: an answered card keeps its place.
+			wordsSeen.current = docNow.current;
+		};
+		const own = askDock?.own;
+		const was = onKey.current;
+		onKey.current = ownKey;
+		if (!own) {
+			if (aside) {
+				read(aside);
+				setAside(null);
+			}
+			return;
+		}
+		if (aside) {
+			if (was !== ownKey) read(textDoc(own.words()));
+			return;
+		}
+		// Letters on their way into a message stay one, until the box is empty or the card is used.
+		const writing =
+			!!editorNow.current?.isFocused &&
+			Date.now() - pressedAt.current < WRITING_MS;
+		const came = was === undefined;
+		if (!isEmptyDoc(docNow.current) && (came ? writing : was === ownKey))
+			return;
+		setAside(docNow.current);
+		read(textDoc(own.words()));
+	}, [ownKey, boxReady, isEmptyDoc(doc)]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only what is typed.
+	useEffect(() => {
+		const own = askDock?.own;
+		if (!aside || !own || onKey.current !== ownKey) return;
+		if (!hasChips && !command && !parts.files.length) {
+			const words = docText(docNow.current);
+			if (words !== own.words()) own.onWords(words);
+			return;
+		}
+		// An answer is words alone: with a file, a quote or a command the box is a message again.
+		own.onWords("");
+		setAside(null);
+		if (!isEmptyDoc(aside))
+			setContentNow.current(
+				{ ...aside, content: [...aside.content, ...docNow.current.content] },
+				true,
+			);
+	}, [doc]);
 	useEffect(() => {
 		const due = (outside ?? []).filter((x) => x.id > taken.current);
 		const last = due.at(-1);
@@ -1599,6 +1667,12 @@ export function Composer({
 	// The warning the person chose to run past: another agent's, or a changed one, asks again.
 	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false, to = onSend) => {
+		if (answering) {
+			const app = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(parts.text);
+			if (app && runApp(app[1] as string, (app[2] ?? "").trim())) return;
+			if (hasText) askDock?.own?.onSend();
+			return;
+		}
 		if (rating?.broken && (rating.fixed || !acceptRating)) return;
 		if (sendable && waits) {
 			if (sendNeeds?.failed) return;
@@ -1820,6 +1894,7 @@ export function Composer({
 	};
 
 	keys.current = (v, e) => {
+		pressedAt.current = Date.now();
 		const composing = composerKeyOf(e, v.composing).isComposing;
 		if (composing) return false;
 		if (menuOpen && trigger) {
@@ -2037,9 +2112,14 @@ export function Composer({
 
 	const face = line?.face ?? "send";
 	const FaceIcon = SEND_FACE[face].icon;
-	const sendName = face === "send" ? sendLabel : SEND_FACE[face].label;
-	// Decline takes the typed words, so the box has no second button that sends them.
-	const declines = askShown && !!declineWithWords;
+	const sendName = answering
+		? "Send answer"
+		: face === "send"
+			? sendLabel
+			: SEND_FACE[face].label;
+	// The card's own buttons take the typed words, so the box has no second one that sends them.
+	const declines =
+		askShown && (answering || (!!askDock?.takes && !!declineWithWords));
 	const stopOnly = live && (!filled || declines) && !editing;
 	const stop = live && onStop && (
 		<Hint
