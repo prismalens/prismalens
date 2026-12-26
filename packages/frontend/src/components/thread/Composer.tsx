@@ -65,6 +65,7 @@ import {
 } from "@/components/ai/prompt-input";
 import { isMenuKey } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
+import { MutationError } from "@/components/shared/MutationError";
 import { Ring } from "@/components/shared/Ring";
 import {
 	dropStandInText,
@@ -2299,14 +2300,12 @@ export function Composer({
 						</span>
 					</p>
 				)}
-				{draft.refused && draft.refused !== refusal && (
-					<p
-						className="px-3 text-meta text-danger"
-						role="alert"
-						data-testid="composer-draft-refused"
-					>
-						{draft.refused}
-					</p>
+				{draft.refused !== refusal && (
+					<MutationError
+						error={draft.refused}
+						className="px-3 text-meta"
+						testId="composer-draft-refused"
+					/>
 				)}
 				{(hint || draft.unsaved) && (
 					<p
