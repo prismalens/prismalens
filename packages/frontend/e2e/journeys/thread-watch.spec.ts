@@ -52,9 +52,8 @@ test.describe("#1020 S2 — watch a thread work", () => {
 			"Running on the first turn",
 		);
 
-		// The ask waits in the dock; the transcript marks where it was asked and leads there.
+		// The ask waits in the dock.
 		await expect(page.getByTestId("dock-ask")).toBeVisible();
-		await expect(page.getByTestId("transcript-ask-ref")).toBeVisible();
 
 		// The panel is shut until opened; it opens on what it can hold, with no Suspects on a chat.
 		await expect(page.getByTestId("thread-panel")).toHaveCount(0);

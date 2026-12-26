@@ -29,19 +29,17 @@ import {
 	completedTurn,
 	queueRevert,
 	revertCompleted,
-	undoFacts,
+	turnPlace,
 } from "../investigations/turn-revert.js";
 import { WakesService } from "../wakes/wakes.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
-import { FACTS_MS, finishAction } from "./pr-ask.js";
 import {
 	PrSubscriptionsService,
 	type SubscribeInput,
 	type ToolAnswer,
 } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
-import { readThreadContextSettings } from "./thread-context-settings.js";
 import { tryExclusive } from "./thread-gate.js";
 import { recordWatchEvent } from "./watch-events.js";
 
@@ -51,6 +49,15 @@ export {
 	WATCHES_BRANCH,
 	watchMet,
 } from "./watch-events.js";
+
+/** How long an undo's ask waits to name the turn by its number. */
+const PLACE_MS = 5_000;
+const FINISH_KINDS = {
+	merge: "merge",
+	enable: "auto_merge_on",
+	disable: "auto_merge_off",
+	ready: "mark_ready",
+} as const;
 
 /**
  * The agent's `pl_wakeup_schedule`, `pl_pr_link` and its PR subscription tools (#1024 spec B,
@@ -115,13 +122,16 @@ export class ThreadWatchesService implements WatchesData {
 	async toUndo(id: string, turn?: number) {
 		const found = await completedTurn(id, turn);
 		if ("error" in found) return found;
-		const facts = await within(
-			FACTS_MS,
-			undoFacts(id, found.active.ws, found.turn),
+		const place = await within(
+			PLACE_MS,
+			turnPlace(id, found.active.ws, found.turn),
 		);
 		return {
 			turn: found.turn,
-			action: { kind: "undo_turn" as const, seq: found.turn, ...facts },
+			action: {
+				kind: "undo_turn" as const,
+				...(place ? { turn: place } : {}),
+			},
 		};
 	}
 
@@ -172,29 +182,19 @@ export class ThreadWatchesService implements WatchesData {
 	}
 
 	async toFinish(id: string, input: Omit<PrFinishInput, "id">) {
-		const { prId } = input;
-		const follows = (await readThreadContextSettings(this.prisma)).prStatus;
-		const stored = await this.prs.one(id, prId);
+		const stored = await this.prs.one(id, input.prId);
 		if (!stored)
 			return {
 				error: "not_found",
 				message: "Pull request not found.",
 				next: "Link it with pl_pr_link.",
 			} as const;
-		const ask = () => within(FACTS_MS, this.prs.askHost(id, prId));
-		// The files are named by the commit that is stored.
-		if (follows && stored.headSha !== input.headSha) await ask();
-		const files = follows
-			? await within(FACTS_MS, this.prs.files(id, prId, { fresh: true }))
-			: null;
-		// Last: a host reads files by number, so its naming this commit after them ties the two.
-		const now = follows ? await ask() : null;
-		const live = !!now?.answered;
 		return {
-			action: finishAction(now?.pr ?? stored, input, {
-				live,
-				files: live ? files : null,
-			}),
+			action: {
+				kind: FINISH_KINDS[input.action],
+				host: stored.host,
+				number: stored.number,
+			},
 		};
 	}
 

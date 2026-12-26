@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	AskAnswer,
 	AskQuestion,
@@ -27,13 +26,12 @@ import { Mark } from "@/components/kit/Mark";
 import { markLook, reachOf } from "@/components/kit/marks";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Surface } from "@/components/kit/Surface";
-import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import {
 	AlwaysAllow,
 	ASK_ANSWERS,
 	AskCommand,
-	AskContext,
+	AskHeading,
 } from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
@@ -48,7 +46,6 @@ import {
 } from "@/components/ui/select";
 import { useAskKeys } from "@/hooks/use-ask-keys";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
-import { useKnownAction } from "@/hooks/use-known-action";
 import { useOperator } from "@/hooks/use-operator";
 import {
 	useAnswerAsk,
@@ -57,21 +54,18 @@ import {
 import { useAskError } from "@/lib/ask-errors";
 import {
 	allowanceAnchor,
+	askHeading,
 	askSubject,
 	declineLabel,
-	exactInput,
 	OWN_ANSWER_HINT,
 	onceOffered,
 	skippable,
-	titleIsCommand,
-	whyAsked,
 } from "@/lib/ask-lines";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { askRefusal } from "@/lib/ask-refusal";
 import { formatClock, formatDateTimeUtc } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { takesKeys } from "@/lib/takes-keys";
-import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
 import {
@@ -281,7 +275,6 @@ export function AskDock({
 	project = null,
 	focusAskId,
 	ended = false,
-	accessLevel = null,
 	hostOnlyRun,
 	onHost: onHostFixed,
 	onShown,
@@ -290,8 +283,6 @@ export function AskDock({
 	onShown?: (askId: string | null) => void;
 	/** The run is not live: only a PrismaLens tool's ask still takes an answer (#1101 cat 8 item 5). */
 	ended?: boolean;
-	/** The thread's mode, shown on the card (#1101 cat 8 item 7). */
-	accessLevel?: AccessLevel | null;
 	asks: readonly PendingAsk[];
 	/** The ask answered last, keeping its place dimmed while none is open. */
 	held?: HeldAsk | null;
@@ -370,15 +361,8 @@ export function AskDock({
 	);
 	if (!ask) return null;
 	const refusal = askRefusal(ask, onHost, hostOnlyRun);
-	const why = whyAsked(ask, accessLevel);
 	const subject = askSubject(ask);
-	const reach =
-		ask.kind === "permission" && ask.permission?.toolKind
-			? reachOf(ask.permission.toolKind)
-			: null;
 	const inert = ended && ask.source.kind !== "tool";
-	// Its own card says what it would do, so the title, the raw input and the rule give way to it.
-	const action = inert ? undefined : ask.permission?.action;
 	const corner = (
 		<span className="flex shrink-0 items-center gap-0.5 text-meta text-text-3">
 			{list.length > 1 && (
@@ -419,30 +403,12 @@ export function AskDock({
 			</Hint>
 		</span>
 	);
+	const heading = askHeading(ask);
+	const from = ask.source.kind === "subagent" ? who(ask, agent) : null;
 	// The exact command or path: never an Approve without it (#1101 cat 8 item 2).
 	const what = subject && (
-		<div className="flex w-full min-w-0 items-start gap-2">
-			{reach && (
-				<Mark
-					id="reach"
-					state={reach.state}
-					word={reach.word}
-					className="mt-1.5 h-4 items-center max-md:hidden"
-					testId="ask-dock-reach"
-				/>
-			)}
-			<AskCommand
-				key={ask.askId}
-				ask={ask}
-				wide={64}
-				testId="ask-dock-subject"
-			/>
-		</div>
+		<AskCommand key={ask.askId} ask={ask} wide={68} testId="ask-dock-subject" />
 	);
-	const context = !inert && ask.kind === "permission" && (
-		<AskContext ask={ask} agent={harness} project={project} branch={!action} />
-	);
-	const bare = titleIsCommand(ask);
 	if (hidden)
 		return (
 			<div
@@ -458,7 +424,6 @@ export function AskDock({
 	const card = (
 		// The buttons' 44px press areas reach past the last row: the padding holds them, so a card
 		// that fits never scrolls.
-		// biome-ignore lint/a11y/noStaticElementInteractions: Esc anywhere in the card returns to the draft.
 		<section
 			aria-label={`${who(ask, agent)} asks`}
 			inert={!!held}
@@ -492,55 +457,26 @@ export function AskDock({
 				}
 			}}
 		>
-			{action ? (
-				ask.source.kind === "subagent" && (
-					<p className="text-meta text-text-3" data-testid="ask-dock-who">
-						{who(ask, agent)}
-					</p>
-				)
-			) : (
-				<>
-					{/* The ask is the box's top line (#1105): its words, then ?, the pager and hide. */}
-					{bare && ask.source.kind === "subagent" && (
-						<p className="text-meta text-text-3" data-testid="ask-dock-who">
-							{who(ask, agent)}
-						</p>
-					)}
-					<header className="flex items-start gap-2">
-						{bare ? (
-							what
-						) : (
-							<AskFold
-								key={ask.askId}
-								text={ask.title}
-								wide={84}
-								className="flex-1"
-							>
-								<p
-									className="min-w-0 pt-0.5 text-body text-text-1 [overflow-wrap:anywhere]"
-									data-testid="ask-dock-title"
-								>
-									{ask.source.kind === "subagent" && (
-										<span className="text-text-3" data-testid="ask-dock-who">
-											{who(ask, agent)} ·{" "}
-										</span>
-									)}
-									{toolTitle(ask.title)}
-								</p>
-							</AskFold>
-						)}
-						{corner}
-					</header>
-					{!bare && what}
-					{context}
-					{!inert && why && (
-						// Why it asked, in view, not behind a hover (#1101 cat 8 item 6).
-						<p className="text-meta text-text-3" data-testid="ask-dock-why">
-							{why}
-						</p>
-					)}
-				</>
+			{!heading && from && (
+				<p className="text-meta text-text-3" data-testid="ask-dock-who">
+					{from}
+				</p>
 			)}
+			<header className="flex items-start gap-2">
+				{heading ? (
+					<AskHeading
+						ask={ask}
+						agent={harness}
+						who={from}
+						wide={84}
+						testId="ask-dock-title"
+					/>
+				) : (
+					what
+				)}
+				{corner}
+			</header>
+			{heading && what}
 			{inert ? (
 				<p className="text-meta text-text-2" data-testid="ask-dock-ended">
 					Ended with its run; nothing to answer
@@ -563,9 +499,6 @@ export function AskDock({
 						threadId={threadId}
 						locked={!!refusal || !!held}
 						ready={ready}
-						corner={corner}
-						why={why}
-						harness={harness}
 						project={project}
 					/>
 				</>
@@ -590,21 +523,14 @@ function AskBody({
 	threadId,
 	locked = false,
 	ready,
-	corner,
-	why,
-	harness,
 	project,
 }: {
 	ask: PendingAsk;
 	threadId: string;
-	harness: string | null;
 	project: string | null;
 	locked?: boolean;
 	/** False in the card's first moment in another's place: its keys do nothing yet. */
 	ready: boolean;
-	/** The dock's pager and fold, for a card that draws its own heading. */
-	corner: ReactNode;
-	why: string | null;
 }) {
 	const answer = useAnswerAsk();
 	const secret = useAnswerSecret();
@@ -625,9 +551,6 @@ function AskBody({
 				busy={busy}
 				ready={ready}
 				onAnswer={send}
-				corner={corner}
-				why={why}
-				harness={harness}
 				project={project}
 			/>
 		);
@@ -684,18 +607,12 @@ function Approval({
 	busy,
 	ready,
 	onAnswer,
-	corner,
-	why,
-	harness,
 	project,
 }: {
 	ask: PendingAsk;
 	busy: boolean;
 	ready: boolean;
 	onAnswer: (a: AskAnswer) => void;
-	corner: ReactNode;
-	why: string | null;
-	harness: string | null;
 	project: string | null;
 }) {
 	const plan = ask.permission?.variant === "plan";
@@ -714,57 +631,7 @@ function Approval({
 		approve: () => ready && approve?.(),
 		decline: () => ready && decline(),
 	});
-	const always = (
-		<AlwaysAllow
-			ask={ask}
-			inProject={!!project}
-			busy={busy}
-			onAlways={() =>
-				onAnswer({ kind: "permission", decision: "approve", scope: "always" })
-			}
-			testId="ask-dock-always"
-		/>
-	);
 	const variant = useDockVariant("ask");
-	const action = useKnownAction(ask);
-	if (action)
-		return (
-			<AskActionCard
-				action={action}
-				threadId={ask.threadId}
-				why={why}
-				wide={70}
-				input={ask.source.kind === "tool" ? exactInput(ask) : null}
-				busy={busy}
-				variant={variant}
-				keys={KEYS}
-				corner={corner}
-				onApprove={approve}
-				onDecline={decline}
-				declineLabel={no}
-				declineLeads={!!words}
-				call={
-					ask.source.kind !== "tool" && (
-						<>
-							<AskCommand
-								ask={ask}
-								wide={70}
-								summary={false}
-								testId="ask-dock-subject"
-							/>
-							<AskContext
-								ask={ask}
-								agent={harness}
-								project={project}
-								branch={false}
-							/>
-						</>
-					)
-				}
-				foot={always}
-				testIds={{ approve: "ask-dock-allow", decline: "ask-dock-deny" }}
-			/>
-		);
 	return (
 		<>
 			<div className={cn("flex", ASK_ANSWERS)}>
@@ -787,7 +654,15 @@ function Approval({
 					}
 				/>
 			</div>
-			{always}
+			<AlwaysAllow
+				ask={ask}
+				inProject={!!project}
+				busy={busy}
+				onAlways={() =>
+					onAnswer({ kind: "permission", decision: "approve", scope: "always" })
+				}
+				testId="ask-dock-always"
+			/>
 		</>
 	);
 }

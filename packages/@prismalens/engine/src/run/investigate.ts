@@ -275,11 +275,6 @@ export interface RunInvestigationOptions {
 	alwaysAllow?: readonly RememberedAsk[];
 	/** What a person allowed always in this project or thread, read at each ask. */
 	allowances?: () => ReturnType<Allowed["now"]>;
-	/** What this computer knows of the ask for certain: its branch, and what a git or pull request command acts on. */
-	askFacts?: (ask: {
-		command: string | null;
-		cwd: string;
-	}) => Promise<Pick<AskFacts, "branch" | "action">>;
 	/** Whether the agent's own sandbox holds the run's mode here; the report's `enforced` rests on it (#673 w51). */
 	sandboxCheck?: typeof checkSandbox;
 	/** Operator messages to the live session (#743). */
@@ -1773,7 +1768,7 @@ async function* sessionRun(
 							: opts.askTimeoutMs,
 					clamped: false,
 				};
-				const facts = await factsOfAsk(item.request.toolCall, opts);
+				const facts = factsOfAsk(item.request.toolCall, opts);
 				yield adapter.permissionAsk(
 					item.askId,
 					item.request.toolCall,
@@ -3207,30 +3202,13 @@ const REFUSALS: ReadonlySet<string> = new Set([
 	"timed_out",
 ]);
 
-/** An ask is shown without what git and the thread's pull requests, one just opened too, have not said by then. */
-const ASK_FACTS_MS = 4_000;
-
-async function factsOfAsk(
+function factsOfAsk(
 	call: PermissionRequest["toolCall"],
-	opts: Pick<RunInvestigationOptions, "cwd" | "askFacts" | "allowances">,
-): Promise<AskFacts> {
-	const cwd = folderOfCall(call, opts.cwd);
+	opts: Pick<RunInvestigationOptions, "cwd" | "allowances">,
+): AskFacts {
 	const says = saidOfCall(call);
 	const allow = opts.allowances && allowanceOf(call, opts.cwd);
-	let timer: ReturnType<typeof clock.setTimeout> | undefined;
-	const known = await Promise.race([
-		opts.askFacts?.({ command: commandLineOf(call), cwd }).catch(() => ({})),
-		new Promise<undefined>((done) => {
-			timer = clock.setTimeout(() => done(undefined), ASK_FACTS_MS);
-		}),
-	]);
-	clock.clearTimeout(timer);
-	return {
-		cwd,
-		...known,
-		...(says ? { says } : {}),
-		...(allow ? { allow } : {}),
-	};
+	return { ...(says ? { says } : {}), ...(allow ? { allow } : {}) };
 }
 
 /** A refusal and the person's words as one message; the ask's own receipt shows the words. */

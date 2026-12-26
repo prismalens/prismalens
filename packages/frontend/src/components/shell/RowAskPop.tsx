@@ -150,7 +150,6 @@ export function RowAskPop({
 				key={entry.ask.askId}
 				state={ask}
 				ended={entry.ended}
-				accessLevel={entry.accessLevel}
 				now={now}
 				count={count}
 				openHref={onOpen}

@@ -21,12 +21,10 @@ import {
 	holdConversion,
 } from "../../infrastructure/dispatch/folder-lock.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { within } from "../../shared/utils/within.js";
 import type { ToOpen } from "../gateway/tools/watches.js";
 import { originOf, supported } from "../integrations/git-access.js";
 import { GitCredentialService } from "../integrations/git-credential.service.js";
 import { forgetGitState } from "../investigations/git-state.js";
-import { branchFacts } from "./branch-facts.js";
 import {
 	CreateUnconfirmed,
 	fetchBranch,
@@ -48,7 +46,6 @@ import {
 	localGit,
 	mergeBase,
 } from "./git-local.js";
-import { FACTS_MS } from "./pr-ask.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import {
@@ -157,15 +154,7 @@ export class GitActionsService {
 				action: {
 					kind: "open_pr",
 					host: PrHostSchema.safeParse(host && memberOf(host)).data ?? "other",
-					repository: remote.repo,
-					repositoryUrl: `https://${remote.host}/${remote.repo}`,
 					title: input.title,
-					head: input.head,
-					base: input.base,
-					...(await within(
-						FACTS_MS,
-						branchFacts(repo.dir, commit, input.base),
-					)),
 				},
 			};
 		} catch (e) {

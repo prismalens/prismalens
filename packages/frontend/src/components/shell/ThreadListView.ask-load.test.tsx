@@ -76,7 +76,6 @@ const permission = (id: string): RowAskEntry => ({
 		openedAt: ago(1),
 	} as unknown as PendingAsk,
 	ended: false,
-	accessLevel: null,
 });
 const asksFor = (...ids: string[]) =>
 	new Map(ids.map((id) => [id, [permission(id)]]));

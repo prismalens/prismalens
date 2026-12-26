@@ -5,7 +5,6 @@ import { Ban, CircleCheck } from "lucide-react";
 import { useState } from "react";
 import type { RunStep } from "@/components/run/run-steps";
 import { ChangeView } from "@/components/run/step-views";
-import { commandSummary } from "@/lib/ask-command";
 import { shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle } from "@/lib/run-asks";
 import { changeText } from "@/lib/turn-summary";
@@ -13,6 +12,9 @@ import { cn } from "@/lib/utils";
 
 /** More approvals in a row than this read as one count, opened on a press. */
 const APART = 3;
+
+/** More than one line ever shows, and never a whole script read aloud. */
+const LINE = 200;
 
 /** An ask you answered: what you decided, in your own words when you gave some, and on what. */
 export const isAnswered = (ask: AskRecord | undefined): ask is AskRecord =>
@@ -29,7 +31,6 @@ interface Shown {
 function Asked({ ask, step, cwd }: Shown) {
 	const [whole, setWhole] = useState(false);
 	const title = askTitle(ask).replace(/^`([\s\S]*)`$/, "$1");
-	const long = commandSummary(title)?.replace("Runs ", "");
 	const line = (
 		<button
 			type="button"
@@ -37,14 +38,16 @@ function Asked({ ask, step, cwd }: Shown) {
 			onClick={() => setWhole((w) => !w)}
 			className={cn(
 				"min-w-0 rounded-control text-left outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:min-h-0!",
-				(whole || !long) && "font-mono",
+				"font-mono",
 				whole
 					? "basis-full whitespace-pre-wrap [overflow-wrap:anywhere]"
 					: "truncate",
 			)}
 			data-testid="ask-receipt-what"
 		>
-			{whole ? title : (long ?? shortPath(title, cwd).replace(/\s+/g, " "))}
+			{whole
+				? title
+				: shortPath(title, cwd).replace(/\s+/g, " ").slice(0, LINE)}
 		</button>
 	);
 	if (!whole || !step?.change) return line;

@@ -8,9 +8,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { AskActionSchema } from "./ask-action.js";
 import { ASK_OPTIONS_MAX } from "./asks-values.js";
-import { PrHostSchema } from "./pull-request.js";
 
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
@@ -125,23 +123,10 @@ export const AskAllowanceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type AskAllowance = z.infer<typeof AskAllowanceSchema>;
 
-/** Where an agent's call runs and what the agent says of it; absent when not known for certain. */
-export const AskPlaceShape = {
-	/** The folder it runs in. */
-	cwd: z.string().max(4096).optional(),
-	/** The branch checked out there. */
-	branch: z.string().max(300).optional(),
-	/** The agent's own description of the call. */
+/** What an agent's call carries beside itself. */
+export const AskFactsShape = {
+	/** The agent's own reason for the call, when it gave one. */
 	says: z.string().max(500).optional(),
-	/** The open pull request of that branch, on a call that may act on it in a way not read. */
-	pr: z
-		.object({
-			number: z.number().int().positive(),
-			url: z.string().url().max(2000),
-			host: PrHostSchema,
-			title: z.string().max(1000).optional(),
-		})
-		.optional(),
 	allow: AskAllowanceSchema.optional(),
 };
 
@@ -153,9 +138,7 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A mode-switch ask out of plan mode: "Plan ready: Approve / Keep planning". */
 		variant: z.literal("plan").optional(),
 		command: z.string().optional(),
-		...AskPlaceShape,
-		/** What the call would do: a PrismaLens tool's, or an agent's own commit, push or pull request command. */
-		action: AskActionSchema.optional(),
+		...AskFactsShape,
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
 		/** What Always allow will match, shown on its button. */
@@ -171,7 +154,7 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 /** The facts an agent's ask carries beside its call. */
 export type AskFacts = Pick<
 	z.infer<typeof AskPermissionSchema>,
-	keyof typeof AskPlaceShape | "action"
+	keyof typeof AskFactsShape
 >;
 export type AskPermission = z.infer<typeof AskPermissionSchema>;
 

@@ -325,10 +325,11 @@ Given("a thread waits for approval", async ({ page, unique }) => {
 	await openConversation(page);
 });
 Then(
-	'the transcript says "Asked for approval" where it was asked, and the card holds the answer',
+	"the card holds the ask, and the transcript does not repeat it",
 	async ({ page }) => {
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
-		await expect(page.getByTestId("transcript-ask-ref")).toContainText(
+		await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
+		await expect(page.getByTestId("transcript")).not.toContainText(
 			"Asked for approval",
 		);
 	},

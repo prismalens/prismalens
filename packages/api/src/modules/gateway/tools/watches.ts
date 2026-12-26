@@ -2,8 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	type AskAction,
-	askActionTitle,
 	type CreatePr,
 	CreatePrSchema,
 	type GitResult,
@@ -28,6 +26,11 @@ import {
 	registered,
 } from "@prismalens/integrations/harness";
 import { z } from "zod";
+import {
+	type AskAction,
+	askActionDoing,
+	askActionTitle,
+} from "../../asks/ask-action.js";
 import { ANYWHERE } from "./serves.js";
 
 /** The threads module's ThreadWatchesService, reached at call time: it depends on modules that depend on the gateway. */
@@ -133,7 +136,7 @@ const answered = (r: SubscriptionAnswer) =>
 	"error" in r ? refusal(r) : { value: r.value };
 const card = (action: AskAction, pins?: Record<string, string>): AskedCall => ({
 	title: askActionTitle(action),
-	action,
+	doing: askActionDoing(action),
 	...(pins ? { pins } : {}),
 });
 const NO_SNAPSHOTS = {

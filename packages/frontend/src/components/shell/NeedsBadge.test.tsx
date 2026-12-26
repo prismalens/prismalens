@@ -93,7 +93,6 @@ const permission = (threadId: string): RowAskEntry => ({
 		source: { kind: "agent" },
 	} as unknown as PendingAsk,
 	ended: false,
-	accessLevel: null,
 });
 
 let container: HTMLDivElement;

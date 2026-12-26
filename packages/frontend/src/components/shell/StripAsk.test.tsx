@@ -76,7 +76,6 @@ const asked = (
 				permission: { toolKind: "execute", command, options: [] },
 			} as PendingAsk,
 			ended: false,
-			accessLevel: null,
 		},
 	],
 ];

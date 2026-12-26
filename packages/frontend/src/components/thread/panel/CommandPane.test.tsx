@@ -99,7 +99,7 @@ const draw = async (asks: PendingAsk[], events: object[] = []) => {
 it("shows the whole command with the agent's words, and approves it from there", async () => {
 	await draw([ASK]);
 	expect(q("whole")?.textContent).toBe(SCRIPT);
-	expect(q("ask-says")?.textContent).toBe("Seed the shop");
+	expect(q("command-reason")?.textContent).toBe("Seed the shop");
 	expect(
 		["command-decline", "command-approve"].map((id) => q(id)?.textContent),
 	).toEqual(["Decline", "Approve"]);

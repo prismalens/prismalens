@@ -11,12 +11,10 @@ import {
 import { type ReactNode, useMemo } from "react";
 import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
 import { AskAnswers } from "@/components/shared/AskAnswers";
-import { AskContext } from "@/components/shared/AskCommand";
+import { AskHeading } from "@/components/shared/AskCommand";
 import { useRowAsk } from "@/components/shell/RowAsk";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
-import { actionButton } from "@/lib/ask-action";
-import { commandFile, commandSummary } from "@/lib/ask-command";
 import { askSubject, onceOffered } from "@/lib/ask-lines";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { PaneUnavailable } from "./PaneBodies";
@@ -28,7 +26,6 @@ export function CommandPane({
 	asks,
 	events,
 	agent,
-	project,
 	onClose,
 }: {
 	threadId: string;
@@ -40,7 +37,6 @@ export function CommandPane({
 	/** The loaded events, which hold the answered ones. */
 	events: readonly CanonicalEvent[];
 	agent?: string | null;
-	project?: string | null;
 }) {
 	const ask = useMemo(
 		() =>
@@ -50,7 +46,7 @@ export function CommandPane({
 	);
 	const open = asks.some((a) => a.askId === askId);
 	return ask ? (
-		<WholeCommand ask={ask} agent={agent} project={project}>
+		<WholeCommand ask={ask} agent={agent}>
 			{open && <Answers ask={ask} onClose={onClose} />}
 		</WholeCommand>
 	) : (
@@ -64,10 +60,9 @@ export function CommandPane({
 
 /** The ask's two answers, under the command they are about. */
 function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
-	const state = useRowAsk({ ask, ended: false, accessLevel: null });
+	const state = useRowAsk({ ask, ended: false });
 	const phone = useMediaQuery(PHONE);
 	if (!state.can || ask.kind !== "permission") return null;
-	const action = ask.permission?.action;
 	const then = (answer: () => void) => () => {
 		answer();
 		if (phone) onClose?.();
@@ -89,7 +84,7 @@ function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
 				approve={
 					onceOffered(ask)
 						? {
-								label: action ? actionButton(action) : "Approve",
+								label: "Approve",
 								run: then(state.approve),
 								testId: "command-approve",
 							}
@@ -103,28 +98,23 @@ function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
 function WholeCommand({
 	ask,
 	agent,
-	project,
 	children,
 }: {
 	ask: PendingAsk;
 	agent?: string | null;
-	project?: string | null;
 	children?: ReactNode;
 }) {
 	const { theme } = useTheme();
 	const text = askSubject(ask) ?? "";
+	const name = ask.permission?.command ? "command.sh" : "input.json";
 	const file = useMemo<FileContents>(
-		() => ({ name: commandFile(text), contents: text, cacheKey: ask.askId }),
-		[ask.askId, text],
+		() => ({ name, contents: text, cacheKey: ask.askId }),
+		[ask.askId, name, text],
 	);
-	const summary = ask.permission?.command ? commandSummary(text) : null;
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="command-pane">
 			<div className="flex shrink-0 flex-col gap-1 px-3 pt-2.5 pb-2 empty:hidden">
-				{summary && (
-					<p className="text-body font-medium text-text-1">{summary}</p>
-				)}
-				<AskContext ask={ask} agent={agent} project={project} />
+				<AskHeading ask={ask} agent={agent} wide={60} testId="command-reason" />
 			</div>
 			<WorkerPoolContextProvider {...POOL}>
 				<section

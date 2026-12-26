@@ -495,27 +495,26 @@ export default defineChecks([
 			const id = await askingThread(page, "ask", "test-8-6", made);
 			await open(`/threads/${id}`);
 			await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
-			const whyLines = await page.getByTestId("ask-dock-why").allTextContents();
+			const covers = await page
+				.getByTestId("ask-dock-always-covers")
+				.allTextContents();
 
 			await open("/new");
 			const card = await openAskCard(page, getThreadRowWrap(page, id));
-			const rowWhy = card.getByTestId("row-ask-why");
-			await expect(rowWhy).toBeVisible();
-			const rowWhyText = (await rowWhy.textContent())?.trim() ?? "";
+			await expect(card.getByTestId("row-ask-approve")).toBeVisible();
+			const rowCovers = await card
+				.getByTestId("row-ask-always-covers")
+				.allTextContents();
 
 			const fails: string[] = [];
-			if (whyLines.length)
+			if (rowCovers.join() !== covers.join())
 				fails.push(
-					`dock explains an ask that Ask always makes expected: "${whyLines.join(" ")}"`,
-				);
-			if (!/Always (allow lets|allows)/.test(rowWhyText))
-				fails.push(
-					`row card line "${rowWhyText}" does not say what Always keeps`,
+					`Always allow covers "${covers.join()}" on the dock and "${rowCovers.join()}" on the row`,
 				);
 
 			return verdict(
 				fails,
-				`dock says no reason; the row card says "${rowWhyText}"`,
+				`dock and row both say Always allow covers "${covers.join()}"`,
 			);
 		}),
 	},

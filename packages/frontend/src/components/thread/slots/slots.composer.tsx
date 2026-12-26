@@ -21,7 +21,6 @@ import {
 } from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
 import { useOperator } from "@/hooks/use-operator";
-import { knownAccessLevel } from "@/lib/access-levels";
 import {
 	useAnswerAsk,
 	useInvestigation,
@@ -210,7 +209,6 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								onShown={setShownAsk}
 								hostOnlyRun={!!inv && startedByPrismaLens(inv)}
 								ended={!ctx.live}
-								accessLevel={knownAccessLevel(inv?.accessLevel)}
 							/>
 						),
 					}

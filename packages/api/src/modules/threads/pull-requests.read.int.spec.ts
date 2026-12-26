@@ -6,10 +6,6 @@
  * every part of it was read; a partial or failed refresh keeps the last good read, its time,
  * and says it is incomplete. Seam: PullRequestsService.list().
  */
-import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "./__fixtures__/fake-db.js";
@@ -87,10 +83,7 @@ function setup(initial: Record<string, FakeRoute>) {
 		return fakeHost(current).impl(input, init);
 	}) as typeof fetch;
 	const appended: CanonicalEvent[] = [];
-	const dispatch: {
-		onRunSettled(): void;
-		askFacts?: (id: string, ask: { command: string; cwd: string }) => Promise<{ action?: object }>;
-	} = { onRunSettled: () => {} };
+	const dispatch = { onRunSettled: () => {} };
 	Object.assign(db.investigationEvent, { findFirst: async () => null });
 	const svc = new PullRequestsService(
 		db as never,
@@ -118,66 +111,10 @@ function setup(initial: Record<string, FakeRoute>) {
 	const save = (data: object) => {
 		db.prs[0] = Object.assign({}, db.prs[0], data);
 	};
-	return { svc, dispatch, setRoutes: (r: Record<string, FakeRoute>) => (current = r), calls, hook, save, writes: () => writes };
+	return { svc, setRoutes: (r: Record<string, FakeRoute>) => (current = r), calls, hook, save, writes: () => writes };
 }
 
 afterEach(() => vi.useRealTimers());
-
-describe("what an agent's merge acts on", () => {
-	it("a pull request the agent opened a moment ago is read from its host once, so the ask names it", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "pl-ask-pr-"));
-		execFileSync("git", ["init", "-q"], { cwd });
-		execFileSync("git", ["remote", "add", "origin", "https://github.com/cli/cli.git"], { cwd });
-		const pull = { ...(hostFixture("github-pull") as { title: string; head: { ref: string } }), base: { ref: "trunk" } };
-		const { svc, dispatch, calls } = setup(routes({ [`${GH}/pulls/14927`]: { body: pull } }));
-		svc.onModuleInit();
-		await svc.readAgentEvents(RUN, [{ kind: "agent_step", text: `Opened ${PR_URL}` } as CanonicalEvent]);
-		const ask = () => dispatch.askFacts?.(RUN, { command: "gh pr merge 14927 --squash", cwd });
-		const { action } = (await ask()) ?? {};
-		expect(action).toMatchObject({
-			kind: "merge",
-			number: 14927,
-			title: pull.title,
-			head: pull.head.ref,
-			base: "trunk",
-			method: "squash",
-		});
-		const read = calls.length;
-		await ask();
-		expect(calls.length).toBe(read);
-		await rm(cwd, { recursive: true, force: true });
-	});
-});
-
-describe("an agent's merge while its host is slow", () => {
-	it("shows what the command says, and the thread's list is whole once the host answers", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "pl-ask-pr-"));
-		execFileSync("git", ["init", "-q"], { cwd });
-		execFileSync("git", ["remote", "add", "origin", "https://github.com/cli/cli.git"], { cwd });
-		const { svc, dispatch, hook } = setup(routes());
-		let answer = () => {};
-		hook.during = () => new Promise<void>((done) => (answer = done));
-		svc.onModuleInit();
-		await svc.readAgentEvents(RUN, [{ kind: "agent_step", text: `Opened ${PR_URL}` } as CanonicalEvent]);
-		const { action } =
-			(await dispatch.askFacts?.(RUN, { command: "gh pr merge 14927 --repo cli/cli --squash --delete-branch", cwd })) ?? {};
-		expect(action).toEqual({
-			kind: "merge",
-			host: "github",
-			repository: "cli/cli",
-			repositoryUrl: "https://github.com/cli/cli",
-			number: 14927,
-			url: PR_URL,
-			method: "squash",
-			deletesBranch: true,
-		});
-		hook.during = undefined;
-		answer();
-		const { title } = hostFixture("github-pull") as { title: string };
-		await vi.waitFor(async () => expect((await svc.stored(RUN))[0]?.title).toBe(title));
-		await rm(cwd, { recursive: true, force: true });
-	});
-});
 
 describe("PullRequestsService.list: completeness of a read (PRVIEW 1)", () => {
 	it("a read of every part says complete: true, stamped with the read time", async () => {

@@ -86,10 +86,8 @@ const drawn = async (
 	return host.textContent;
 };
 
-it("says once that it waits: a command held for approval is not counted as running", async () => {
-	expect(await drawn([tools(["c2"], 1)], [step(2, null)], [ask])).toBe(
-		"Asked for approvalAnswer",
-	);
+it("leaves a command held for approval to its card, and counts it as neither run nor running", async () => {
+	expect(await drawn([tools(["c2"], 1)], [step(2, null)], [ask])).toBe("");
 });
 
 it("keeps what was done before it waited", async () => {
@@ -99,5 +97,5 @@ it("keeps what was done before it waited", async () => {
 			[step(1, true), step(2, null)],
 			[undefined, ask],
 		),
-	).toBe("Ran 1 commandAsked for approvalAnswer");
+	).toBe("Ran 1 command");
 });

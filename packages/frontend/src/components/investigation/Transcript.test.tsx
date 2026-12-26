@@ -114,7 +114,7 @@ describe("Transcript asks (#820)", () => {
 		);
 	});
 
-	it("names a script by its size, never by its whole text", async () => {
+	it("names a long script by its start, never by its whole text", async () => {
 		const script = Array.from({ length: 60 }, (_, i) => `console.log(${i});`);
 		await show(
 			<Transcript
@@ -131,7 +131,7 @@ describe("Transcript asks (#820)", () => {
 		);
 		expect(
 			container.querySelector('[data-testid="transcript-ask"]')?.textContent,
-		).toBe("You declined a 60-line JavaScript script");
+		).toBe(`You declined ${`node -e " ${script.join(" ")} "`.slice(0, 200)}`);
 	});
 
 	const call = (n: number) => ({

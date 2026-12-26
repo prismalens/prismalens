@@ -389,7 +389,6 @@ const ask = (
 	command?: string,
 ): RowAskEntry => ({
 	ended: false,
-	accessLevel: "supervised",
 	ask: {
 		askId: uuid(900 + n),
 		threadId: uuid(n),

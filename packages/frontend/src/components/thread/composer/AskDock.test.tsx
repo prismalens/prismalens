@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	AskAction,
-	CanonicalEvent,
-	PendingAsk,
-} from "@prismalens/contracts";
+import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,71 +98,7 @@ const command = (askId: string, openedAt: string) =>
 		},
 	});
 
-const MERGE: AskAction = {
-	kind: "merge",
-	host: "github",
-	repository: "acme/shop",
-	number: 7,
-	url: "https://github.com/acme/shop/pull/7",
-	title: "Round cart totals per line",
-	base: "main",
-	method: "squash",
-};
-
-const PUSH: AskAction = {
-	kind: "push",
-	host: "github",
-	repository: "acme/shop",
-};
-
 describe("AskDock (#1024)", () => {
-	it("marks what a command ask can reach beside the command: run, tinted warn", async () => {
-		const ask = baseAsk({
-			askId: "ask-reach",
-			kind: "permission",
-			permission: {
-				toolKind: "execute",
-				command: "rm -rf build",
-				options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
-			},
-		});
-		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
-			);
-		});
-		const mark = q("ask-dock-reach");
-		expect(mark.getAttribute("data-state")).toBe("run");
-		expect(mark.getAttribute("aria-label")).toBe("Reach: Runs a command");
-		expect(mark.querySelector("svg")?.getAttribute("class")).toContain(
-			"text-warn",
-		);
-	});
-
-	it("shows no reach mark on a question", async () => {
-		const ask = baseAsk({
-			questions: [
-				{
-					id: "q1",
-					prompt: "Which?",
-					multiSelect: false,
-					allowOther: false,
-					options: [{ id: "a", label: "A" }],
-				},
-			],
-		});
-		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
-			);
-		});
-		expect(q("ask-dock-reach")).toBeNull();
-	});
-
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("question single-choice click answers with the chosen option", async () => {
 		const ask = baseAsk({
@@ -645,7 +577,7 @@ describe("AskDock (#1024)", () => {
 			title: long,
 			permission: { ...ask.permission, command: long } as never,
 		});
-		expect(q("ask-summary").textContent).toBe("Runs a 30-line shell script");
+		expect(q("ask-dock-title")).toBeNull();
 		expect(q("ask-dock-subject").textContent).toBe(
 			"echo step 0\necho step 1\necho step 2Read all 30 linesecho step 28\necho step 29",
 		);
@@ -667,75 +599,6 @@ describe("AskDock (#1024)", () => {
 		expect(toggle?.textContent).toBe("Hide");
 	});
 
-	it("shows the agent's own words, the folder and the branch the command runs in", async () => {
-		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
-		await dock({
-			...ask,
-			permission: {
-				...ask.permission,
-				cwd: "/home/ada/shop",
-				branch: "fix/cart",
-				says: "Cut the release",
-			} as never,
-		});
-		expect(q("ask-says").textContent).toBe("Cut the release");
-		expect(q("ask-place").textContent).toBe("In foldershopOn branchfix/cart");
-	});
-
-	it.each([
-		["", "acme/shop", "In foldershop · own worktree"],
-		[
-			"/packages/api",
-			"acme/shop",
-			"In folderpackages/api in shop · own worktree",
-		],
-		["", null, "In folderown worktree"],
-	])(
-		"names the thread's own worktree by its project, and a press shows its whole path: %j in %s",
-		async (under, project, place) => {
-			const cwd = `/home/ada/worktrees/pl-ff1df825-ec2b-4ffc-86c8-9cb995dd93a1${under}`;
-			const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
-			await act(async () => {
-				root.render(
-					<TooltipProvider>
-						<AskDock
-							asks={[
-								{ ...ask, permission: { ...ask.permission, cwd } as never },
-							]}
-							threadId={THREAD}
-							agent="Claude Code"
-							project={project}
-						/>
-					</TooltipProvider>,
-				);
-			});
-			expect(q("ask-place").textContent).toBe(place);
-			await act(async () => q("ask-folder").click());
-			expect(q("ask-place").textContent).toBe(`In folder${cwd}`);
-		},
-	);
-
-	it("names the thread's own pull request on a command it can't read", async () => {
-		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
-		await dock({
-			...ask,
-			permission: {
-				...ask.permission,
-				pr: {
-					number: 7,
-					host: "github",
-					url: "https://github.com/acme/shop/pull/7",
-					title: "Round cart totals",
-				},
-			} as never,
-		});
-		expect(q("ask-pr").textContent).toBe("#7 Round cart totals");
-		expect(q("ask-pr").getAttribute("href")).toBe(
-			"https://github.com/acme/shop/pull/7",
-		);
-		expect(q("ask-action")).toBeNull();
-	});
-
 	it.each([
 		["make release", undefined],
 		["set -e\ncd shop\nmake release", "3 lines"],
@@ -752,23 +615,56 @@ describe("AskDock (#1024)", () => {
 		},
 	);
 
-	it("draws an agent's own push by what it does, with the exact command in view", async () => {
-		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+	it.each([
+		["git push --force origin main", "Publish the fix"],
+		["gh pr merge 7 --squash --delete-branch", "Merge the reviewed work"],
+	])(
+		"heads any command with the agent's own reason, then the command as it runs, and says Approve: %s",
+		async (text, says) => {
+			const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+			await dock({
+				...ask,
+				title: text,
+				permission: { ...ask.permission, command: text, says } as never,
+			});
+			const [reason, line] = [q("ask-dock-title"), q("ask-dock-subject")];
+			expect(reason.textContent).toBe(says);
+			expect(line.textContent).toBe(text);
+			expect(reason.compareDocumentPosition(line)).toBe(
+				Node.DOCUMENT_POSITION_FOLLOWING,
+			);
+			expect(
+				[...container.querySelectorAll("[aria-keyshortcuts]")].map(
+					(b) => b.textContent,
+				),
+			).toEqual(["Decline Alt N", "Approve Alt Y"]);
+			expect(q("ask-dock").textContent).toBe(
+				`${says}${text}Decline Alt NApprove Alt Y`,
+			);
+		},
+	);
+
+	it.each(["make release", "Bash"])(
+		"lets a command stand alone when the agent gave no reason, under the title %s",
+		async (title) => {
+			await dock({ ...command("ask-1", "2026-11-11T10:00:00.000Z"), title });
+			expect(q("ask-dock").textContent).toBe(
+				"make releaseDecline Alt NApprove Alt Y",
+			);
+		},
+	);
+
+	it("shows a PrismaLens tool's call by its title and what it was sent", async () => {
+		const input = '{"action":"merge","method":"squash"}';
 		await dock({
-			...ask,
-			title: "git push origin HEAD:main",
-			permission: {
-				...ask.permission,
-				command: "git push origin HEAD:main",
-				branch: "fix/cart",
-				cwd: "/home/ada/shop",
-				action: { ...PUSH, head: "fix/cart", base: "main" },
-			} as never,
+			...command("ask-merge", "2026-11-11T10:00:00.000Z"),
+			title: "Merge PR #7",
+			source: { kind: "tool", tool: "pl_pr_finish", requestId: "ask-merge" },
+			permission: { toolKind: "act", options: [], input },
 		});
-		expect(q("ask-dock-allow").textContent).toBe("Push Alt Y");
-		expect(q("ask-action-base").textContent).toBe("main");
-		expect(q("ask-dock-subject").textContent).toBe("git push origin HEAD:main");
-		expect(q("ask-place").textContent).toBe("In foldershop");
+		expect(q("ask-dock-title").textContent).toBe("Merge PR #7");
+		expect(q("ask-dock-subject").textContent).toBe(input);
+		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
 	});
 
 	it("draws a short command whole, with no fold", async () => {
@@ -849,48 +745,6 @@ describe("AskDock (#1024)", () => {
 		expect(q("ask-dock-subject").textContent).toBe(
 			"pnpm db:migrate --env staging",
 		);
-	});
-
-	it("draws an ask that names its action as that action's card, and its buttons answer it", async () => {
-		await dock({
-			...command("ask-merge", "2026-11-11T10:00:00.000Z"),
-			source: { kind: "tool", tool: "pl_pr_merge", requestId: "ask-merge" },
-			permission: {
-				toolKind: "other",
-				options: [],
-				identity: "merge-7",
-				action: MERGE,
-			},
-		});
-		expect(q("ask-action-title").textContent).toBe(
-			"Round cart totals per line",
-		);
-		expect(q("ask-dock-title")).toBeNull();
-		expect(q("ask-dock-subject")).toBeNull();
-		expect(q("ask-dock-why")).toBeNull();
-		expect(
-			[...container.querySelectorAll("[aria-keyshortcuts]")].map(
-				(b) => b.textContent,
-			),
-		).toEqual(["Decline Alt N", "Squash and merge Alt Y"]);
-		await act(async () => q("ask-dock-allow").click());
-		await act(async () => q("ask-dock-deny").click());
-		await press("KeyY");
-		await press("KeyN");
-		const answer = (decision: "approve" | "deny") => ({
-			id: THREAD,
-			askId: "ask-merge",
-			answer:
-				decision === "approve"
-					? { kind: "permission", decision, scope: "once" }
-					: { kind: "permission", decision },
-		});
-		expect(mockAnswerMutate.mock.calls.map((c) => c[0])).toEqual([
-			answer("approve"),
-			answer("deny"),
-			answer("approve"),
-			answer("deny"),
-		]);
 	});
 
 	it("an agent ask with only a standing allow offers no Allow once, and Alt+Y sends nothing (#1180)", async () => {

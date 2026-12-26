@@ -4,7 +4,6 @@
 import { createHash } from "node:crypto";
 import {
 	type ActRule,
-	type AskAction,
 	PL_TOOLS,
 	type PlToolName,
 	THREAD_SUBJECTS,
@@ -142,9 +141,9 @@ export interface ToolContext {
 /** What the approval card says and what it holds the call to. */
 export interface AskedCall {
 	title: string;
-	/** What the card draws. */
-	action?: AskAction;
-	/** Shown under the title when there is no `action`. */
+	/** The act as it reads after "You approved". */
+	doing?: string;
+	/** Shown under the title. */
 	detail?: string;
 	/** Facts the call must still find when it runs, such as the commit. */
 	pins?: Record<string, string>;

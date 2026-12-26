@@ -730,8 +730,6 @@ export class DispatchService
 
 	/** What stands always allowed for a thread; set by the module that holds it. */
 	allowances?: NonNullable<RunPorts["allowances"]>;
-	/** What an agent's git or pull request command acts on; set by the module that knows pull requests. */
-	askFacts?: NonNullable<RunPorts["askFacts"]>;
 
 	/** Recomposes a message's quote and reference text; set by the module that owns references. */
 	composeContext?: (
@@ -1033,7 +1031,6 @@ export class DispatchService
 				return out;
 			},
 			allowances: async (id) => (await this.allowances?.(id)) ?? (() => []),
-			askFacts: async (id, ask) => (await this.askFacts?.(id, ask)) ?? {},
 			questionTimeoutMs: async () => {
 				const row = await this.prisma.setting.findUnique({
 					where: { key: QUESTION_TIMEOUT_SETTING },

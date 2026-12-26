@@ -1,28 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
-import { ACCESS_LEVEL_LABEL, type PendingAsk } from "@prismalens/contracts";
 import { useState } from "react";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
-import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import {
 	AlwaysAllow,
 	AskCommand,
-	AskContext,
+	AskHeading,
 } from "@/components/shared/AskCommand";
-import { AskFold } from "@/components/shared/AskFold";
 import { Button } from "@/components/ui/button";
-import { useKnownAction } from "@/hooks/use-known-action";
-import {
-	askSubject,
-	exactInput,
-	titleIsCommand,
-	waitedFor,
-	whyAsked,
-} from "@/lib/ask-lines";
+import { askSubject, waitedFor } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
@@ -31,50 +20,14 @@ const KEYS = { approve: "Y", decline: "N" };
 
 const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 
-/** The rule that made it ask, with the thread's mode: inside the sentence when it names it, else after it. */
-function AskRule({
-	ask,
-	level,
-}: {
-	ask: PendingAsk;
-	level: AccessLevel | null;
-}) {
-	const rule = whyAsked(ask, level);
-	if (!rule) return null;
-	const mode = level && ACCESS_LEVEL_LABEL[level];
-	const at = mode ? rule.indexOf(mode) : -1;
-	const word = mode && (
-		<span className="text-text-2" data-testid="row-ask-mode">
-			{mode}
-		</span>
-	);
-	return (
-		<p className="text-meta text-text-3" data-testid="row-ask-why">
-			{mode && at >= 0 ? (
-				<>
-					{rule.slice(0, at)}
-					{word}
-					{rule.slice(at + mode.length)}
-				</>
-			) : (
-				<>
-					{word ? rule.replace(/\.$/, "") : rule}
-					{word && <> · {word}</>}
-				</>
-			)}
-		</p>
-	);
-}
-
 /**
  * A waiting ask in the card beside its row (sheet §1; #1101 category 8 item 2): the
- * exact command or path, Approve and Decline, Always and Deny with reason under ⋯.
+ * agent's reason, the exact command or path, Approve and Decline.
  * Its keys (Y, N, 1 to 9) live in the row; each answer names its own.
  */
 export function RowAsk({
 	state,
 	ended,
-	accessLevel,
 	now,
 	count,
 	openHref,
@@ -83,7 +36,6 @@ export function RowAsk({
 }: {
 	state: RowAskState;
 	ended: boolean;
-	accessLevel: AccessLevel | null;
 	now: number;
 	/** Asks this thread holds; the card shows the oldest. */
 	count: number;
@@ -94,13 +46,10 @@ export function RowAsk({
 	project?: string | null;
 }) {
 	const { ask } = state;
-	const known = useKnownAction(ask);
 	const [reason, setReason] = useState<string | null>(null);
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
-	const action =
-		!ended && !(ask.requiresHost && !state.onHost) ? known : undefined;
 	const always = (
 		<AlwaysAllow
 			ask={ask}
@@ -133,64 +82,16 @@ export function RowAsk({
 				{count > 1 && <span data-testid="row-ask-count">1 of {count}</span>}
 				<time className="tabular-nums">{waitedFor(ask.openedAt, now)}</time>
 			</p>
-			{action ? (
-				<AskActionCard
-					action={action}
-					threadId={ask.threadId}
-					why={whyAsked(ask, accessLevel)}
-					input={ask.source.kind === "tool" ? exactInput(ask) : null}
-					call={
-						ask.source.kind !== "tool" && (
-							<>
-								<AskCommand
-									ask={ask}
-									wide={34}
-									summary={false}
-									testId="row-ask-subject"
-								/>
-								<AskContext
-									ask={ask}
-									agent={agent}
-									project={project}
-									branch={false}
-								/>
-							</>
-						)
-					}
-					foot={always}
-					busy={state.busy}
-					wide={26}
-					keys={KEYS}
-					onApprove={state.approve}
-					onDecline={() => state.decline()}
-					testIds={{ approve: "row-ask-approve", decline: "row-ask-decline" }}
-				/>
-			) : titleIsCommand(ask) ? null : (
-				<AskFold
-					text={ask.title}
-					wide={38}
-					// The question starts where its answers start.
-					className={state.question && "pl-5.5"}
-				>
-					<p
-						data-testid="row-ask-title"
-						className="text-body font-medium text-pretty text-text-1 [overflow-wrap:anywhere]"
-					>
-						{ask.title}
-					</p>
-				</AskFold>
-			)}
-			{!action && subject && (
-				<AskCommand ask={ask} wide={34} testId="row-ask-subject" />
-			)}
-			{!ended && !action && ask.kind === "permission" && (
-				// Why it asked, on the card itself (#1101 cat 8 item 6).
-				<>
-					<AskContext ask={ask} agent={agent} project={project} />
-					<AskRule ask={ask} level={accessLevel} />
-				</>
-			)}
-			{action ? null : ended ? (
+			<AskHeading
+				ask={ask}
+				agent={agent}
+				wide={38}
+				// The question starts where its answers start.
+				className={state.question && "pl-5.5"}
+				testId="row-ask-title"
+			/>
+			{subject && <AskCommand ask={ask} wide={34} testId="row-ask-subject" />}
+			{ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended
 				</p>

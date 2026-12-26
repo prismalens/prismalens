@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type PendingAsk, prHostTerms, prLabel } from "@prismalens/contracts";
+import type { PendingAsk } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
-import { FileText, FolderGit2, GitBranch, GitPullRequest } from "lucide-react";
-import { useState } from "react";
+import { FileText } from "lucide-react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { CommandText } from "@/components/kit/CommandText";
 import { fact } from "@/components/kit/fact";
-import { Hint } from "@/components/shared/Hint";
+import { AskFold } from "@/components/shared/AskFold";
 import { Button } from "@/components/ui/button";
-import { commandEnds, commandSummary, lineCount } from "@/lib/ask-command";
-import { alwaysCovers, askSubject } from "@/lib/ask-lines";
+import { commandEnds, lineCount } from "@/lib/ask-command";
+import { alwaysCovers, askHeading, askSubject } from "@/lib/ask-lines";
+import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 
 /** The answers' row: a card taller than its room scrolls under it. */
 export const ASK_ANSWERS = "sticky -bottom-1.5 z-10 bg-surface-2 py-0.5";
-
-/** The same, for a card whose facts share the answers' row until a phone gives each a row. */
-export const MAX_SM_ANSWERS =
-	"max-sm:sticky max-sm:-bottom-1.5 max-sm:z-10 max-sm:bg-surface-2 max-sm:py-0.5";
 
 const CODE =
 	"block min-w-0 whitespace-pre-wrap [overflow-wrap:break-word] font-mono text-meta text-text-1";
@@ -31,15 +27,12 @@ const CODE =
 export function AskCommand({
 	ask,
 	wide,
-	summary = true,
 	testId,
 	className,
 }: {
 	ask: PendingAsk;
 	/** Characters one line holds on a wide screen. */
 	wide: number;
-	/** Say what a long command is; false when the card's heading does. */
-	summary?: boolean;
 	testId: string;
 	className?: string;
 }) {
@@ -48,19 +41,10 @@ export function AskCommand({
 	const ends = commandEnds(text, wide);
 	const lines = lineCount(text);
 	const readAll = lines > 1 ? `Read all ${lines} lines` : "Read all";
-	const what = summary && ask.permission?.command ? commandSummary(text) : null;
 	// At 200% zoom a command too long for its room has one line, which opens the whole of it.
-	const line = !summary || lines > 2 || text.length > 48;
+	const line = lines > 2 || text.length > 48;
 	return (
 		<div className={cn("flex min-w-0 flex-1 flex-col gap-1", className)}>
-			{what && (
-				<p
-					className="text-body font-medium text-text-1"
-					data-testid="ask-summary"
-				>
-					{what}
-				</p>
-			)}
 			{line && (
 				<Link
 					to="/threads/$id"
@@ -115,120 +99,54 @@ export function AskCommand({
 	);
 }
 
-/** A worktree PrismaLens made, whose folder ends in its thread's whole id. */
-const WORKTREE = /^pl-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-/** The folder in a person's words: the thread's own worktree of its project, else the folder's name. */
-const folderName = (path: string, project?: string | null) => {
-	const parts = path.split(/[\\/]/).filter(Boolean);
-	const at = parts.findIndex((p) => WORKTREE.test(p));
-	if (at < 0) return parts.at(-1) ?? path;
-	const under = parts.slice(at + 1).join("/");
-	const own = [project?.split("/").pop(), "own worktree"]
-		.filter(Boolean)
-		.join(" · ");
-	return under ? `${under} in ${own}` : own;
-};
-
-/** The folder by its name; its full path on a resting pointer, or in its place after a press. */
-function Folder({ path, project }: { path: string; project?: string | null }) {
-	const [whole, setWhole] = useState(false);
-	return (
-		<Hint label={path}>
-			<button
-				type="button"
-				aria-expanded={whole}
-				onClick={() => setWhole((w) => !w)}
-				className="relative inline-flex min-w-0 items-center gap-1 rounded-sm text-left outline-none after:absolute after:-inset-1 after:content-[''] hover:text-text-2 focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-0! max-md:min-w-0! touch:after:-inset-y-3"
-				data-testid="ask-folder"
-			>
-				<FolderGit2 aria-hidden />
-				<span className="sr-only">In folder</span>
-				<span
-					className={whole ? "[overflow-wrap:anywhere]" : "truncate"}
-					data-full-text={whole ? undefined : ""}
-				>
-					{whole ? path : folderName(path, project)}
-				</span>
-			</button>
-		</Hint>
-	);
-}
-
-/** The agent's own words for the call, under its mark, then the folder and branch it runs in. */
-export function AskContext({
+/** What heads a card: the agent's own reason under its mark, or the plain title of a call with none. */
+export function AskHeading({
 	ask,
 	agent,
-	project,
-	branch = true,
+	who,
+	wide,
+	className,
+	testId,
 }: {
 	ask: PendingAsk;
-	/** The thread's project, by name. */
-	project?: string | null;
-	/** The agent whose mark its words stand under. */
+	/** The agent whose mark its reason stands under. */
 	agent?: string | null;
-	/** False when the card already draws its branches. */
-	branch?: boolean;
+	/** The sub-agent that asks, when it is one. */
+	who?: string | null;
+	/** Characters one line holds on a wide screen. */
+	wide: number;
+	className?: string;
+	testId: string;
 }) {
-	const { says, cwd, branch: on, pr } = ask.permission ?? {};
-	// Beside a card's own facts, a phone at 200% zoom keeps these for the opened command.
-	const tiny = !branch && "max-[280px]:hidden";
+	const heading = askHeading(ask);
+	if (!heading) return null;
+	const text = heading.reason ? heading.text : toolTitle(heading.text);
 	return (
-		<>
-			{says && (
-				<p
-					dir="auto"
-					className={cn(
-						"flex min-w-0 items-start gap-1.5 text-meta text-text-2",
-						tiny,
-					)}
-					data-testid="ask-says"
-				>
+		<AskFold
+			key={ask.askId}
+			text={text}
+			wide={wide}
+			className={cn("min-w-0 flex-1", className)}
+		>
+			<p
+				dir="auto"
+				className="flex min-w-0 items-start gap-2 pt-0.5 text-body text-text-1"
+			>
+				{heading.reason && (
 					<span className="flex h-lh shrink-0 items-center">
-						<AgentMark id={agent ?? ""} className="size-3.5" />
+						<AgentMark id={agent ?? ""} className="size-4" />
 					</span>
-					<q className="line-clamp-2 min-w-0 [overflow-wrap:break-word]">
-						{says}
-					</q>
-				</p>
-			)}
-			{(cwd || pr) && (
-				<p
-					className={cn(
-						"flex min-w-0 flex-wrap items-center gap-x-2.5 text-meta text-text-3 [&_svg]:size-3.5 [&_svg]:shrink-0",
-						tiny,
-					)}
-					data-testid="ask-place"
-				>
-					{cwd && <Folder path={cwd} project={project} />}
-					{branch && on && (
-						<span className="inline-flex min-w-0 items-center gap-1">
-							<GitBranch aria-hidden />
-							<span className="sr-only">On branch</span>
-							<span className="truncate">{on}</span>
+				)}
+				<span className="min-w-0 [overflow-wrap:anywhere]" data-testid={testId}>
+					{who && (
+						<span className="text-text-3" data-testid="ask-dock-who">
+							{who} ·{" "}
 						</span>
 					)}
-					{pr && (
-						<a
-							href={pr.url}
-							target="_blank"
-							rel="noreferrer"
-							aria-label={[prLabel(pr.host, pr.number), pr.title]
-								.filter(Boolean)
-								.join(": ")}
-							className="relative inline-flex min-w-0 items-center gap-1 rounded-sm outline-none after:absolute after:-inset-1 after:content-[''] hover:text-text-2 focus-visible:ring-2 focus-visible:ring-accent touch:after:-inset-y-3"
-							data-testid="ask-pr"
-						>
-							<GitPullRequest aria-hidden />
-							<span className="truncate">
-								{prHostTerms(pr.host).numberPrefix}
-								{pr.number} {pr.title}
-							</span>
-						</a>
-					)}
-				</p>
-			)}
-		</>
+					{text}
+				</span>
+			</p>
+		</AskFold>
 	);
 }
 

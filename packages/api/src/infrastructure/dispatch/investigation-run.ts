@@ -248,11 +248,10 @@ async function askOptions(
 ): Promise<
 	Pick<
 		RunInvestigationOptions,
-		"onCommands" | "questionTimeoutMs" | "allowances" | "askFacts"
+		"onCommands" | "questionTimeoutMs" | "allowances"
 	>
 > {
 	const questionTimeoutMs = await ports.questionTimeoutMs?.();
-	const { askFacts } = ports;
 	// A run nobody watches, or whose every action waits for a person, takes no standing yes.
 	const allowances =
 		data.unattended || data.waitForAsks
@@ -260,7 +259,6 @@ async function askOptions(
 			: await ports.allowances?.(runId);
 	return {
 		...(allowances ? { allowances } : {}),
-		...(askFacts ? { askFacts: (ask) => askFacts(runId, ask) } : {}),
 		...(questionTimeoutMs ? { questionTimeoutMs } : {}),
 		...(ports.recordAgentCommands
 			? {

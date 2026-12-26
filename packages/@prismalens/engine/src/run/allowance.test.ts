@@ -8,7 +8,6 @@ import {
 	commandLineOf,
 	folderOfCall,
 	plainSteps,
-	saidSteps,
 	saidOfCall,
 	standingFor,
 } from "./allowance.js";
@@ -147,50 +146,5 @@ describe("what an ask says of its call", () => {
 		expect(plainSteps("git push || true")).toBeNull();
 		expect(plainSteps("echo $HOME")).toBeNull();
 		expect(plainSteps("git add -A &&")).toBeNull();
-	});
-
-	const MESSAGE = 'Fix it; <a@b.c> & "more"\n\nIt\'s done';
-	it.each([
-		["a message of many lines", `git add -A && git commit -m "One\n\nBy <a@b.c> & co"`, "One\n\nBy <a@b.c> & co"],
-		["a here-document", `git add -A && git commit -m "$(cat <<'EOF'\n${MESSAGE}\nEOF\n)"`, MESSAGE],
-		["single quotes over many lines", "git add -A && git commit -m 'One\n\nBy a & co; $x'", "One\n\nBy a & co; $x"],
-		["a PowerShell here-string", `git add -A && git commit -m @'\n${MESSAGE}\n'@`, MESSAGE],
-	])("saidSteps keeps %s as one word", (_case, line, message) => {
-		expect(saidSteps(line)).toEqual([
-			["git", "add", "-A"],
-			["git", "commit", "-m", message],
-		]);
-		expect(plainSteps(line)).toBeNull();
-	});
-
-	it.each([
-		["errors sent with the output", "git push 2>&1"],
-		["errors thrown away", "git push 2>/dev/null"],
-		["PowerShell's nothing", "git push 2>$null"],
-		["only the last lines shown", "git push 2>&1 | tail -n 5"],
-		["PowerShell's text", "git push | Out-String"],
-		["settings that change no act", "GH_PAGER=cat GIT_TERMINAL_PROMPT=0 git push"],
-		["the program's file ending", "git.exe push"],
-	])("saidSteps reads a step past %s", (_case, line) => {
-		expect(saidSteps(line)).toEqual([["git", "push"]]);
-	});
-
-	it.each([
-		["a setting that moves the act", "GIT_DIR=/other git push", [["GIT_DIR=/other", "git", "push"]]],
-		["a message that ends like a pipe", 'git commit -m "x | tail -5"', [["git", "commit", "-m", "x | tail -5"]]],
-	])("saidSteps keeps %s", (_case, line, steps) => {
-		expect(saidSteps(line)).toEqual(steps);
-	});
-
-	it.each([
-		["a second line outside quotes", 'git commit -m "One"\nrm -rf .'],
-		["what a shell expands in quotes", 'git commit -m "$(rm -rf .)"'],
-		["a here-document a shell expands", 'git commit -m "$(cat <<EOF\n$(rm -rf .)\nEOF\n)"'],
-		["marks in single quotes, which cmd.exe acts on", "git commit -m 'a & b'"],
-		["a pipe", 'git commit -m "One" | tee log'],
-		["output written to a file", "git push > log.txt"],
-		["a pipe that shows a file", "git push | cat other.txt"],
-	])("saidSteps reads nothing past %s", (_case, line) => {
-		expect(saidSteps(line)).toBeNull();
 	});
 });

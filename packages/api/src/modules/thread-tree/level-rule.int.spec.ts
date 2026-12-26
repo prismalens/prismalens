@@ -9,10 +9,11 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { AccessLevel } from "@prismalens/config/harness";
-import type { AskAction, AskAnswer, PendingAsk } from "@prismalens/contracts";
+import type { AskAnswer, PendingAsk } from "@prismalens/contracts";
 import { levelPolicy } from "@prismalens/engine";
 import { resultValue } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AskAction } from "../asks/ask-action.js";
 import type { AskAnswerer } from "../asks/asks.contract.js";
 
 vi.setConfig({ testTimeout: 10_000 });
@@ -55,13 +56,11 @@ const MERGE = {
 };
 const OPEN = { title: "Fix the pool", body: "", base: "main", head: "feat", labels: [] };
 
-const WHERE = { host: "github", repository: "acme/shop", head: "feat", base: "main" } as const;
-const REQUEST = { ...WHERE, number: 7, url: "https://github.com/acme/shop/pull/7", title: "Fix the pool" } as const;
 const FACTS: Record<string, AskAction> = {
-	merge: { kind: "merge", ...REQUEST, method: "squash" },
-	enable: { kind: "auto_merge_on", ...REQUEST, method: "squash" },
-	open: { kind: "open_pr", ...WHERE, title: "Fix the pool", commits: 4 },
-	undo: { kind: "undo_turn", turn: 2, changes: { total: 1, additions: 3, deletions: 1, files: [{ path: "a.ts", additions: 3, deletions: 1 }] } },
+	merge: { kind: "merge", host: "github", number: 7 },
+	enable: { kind: "auto_merge_on", host: "github", number: 7 },
+	open: { kind: "open_pr", host: "github", title: "Fix the pool" },
+	undo: { kind: "undo_turn", turn: 2 },
 };
 
 /** What reached git or the host: one line per action that really ran. */
@@ -110,7 +109,6 @@ const ACTIONS = [
 		input: MERGE,
 		title: "Merge PR #7",
 		doing: "merging PR #7",
-		action: FACTS.merge,
 	},
 	{
 		does: "turn on auto-merge",
@@ -120,7 +118,6 @@ const ACTIONS = [
 		input: { ...MERGE, action: "enable" },
 		title: "Turn on auto-merge for PR #7",
 		doing: "turning on auto-merge for PR #7",
-		action: FACTS.enable,
 	},
 	{
 		does: "push and open a pull request",
@@ -130,7 +127,6 @@ const ACTIONS = [
 		input: OPEN,
 		title: "Open PR: Fix the pool",
 		doing: "opening PR: Fix the pool",
-		action: FACTS.open,
 	},
 	{
 		does: "undo a turn",
@@ -140,7 +136,6 @@ const ACTIONS = [
 		input: { turn: 3 },
 		title: "Undo turn 2",
 		doing: "undoing turn 2",
-		action: FACTS.undo,
 	},
 ] as const;
 /** A call reaches the gateway through the agent's own prompt or straight: the thread's level decides both. */
@@ -337,7 +332,6 @@ describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, pro
 			expect(JSON.parse(input ?? "null")).toEqual(action.input);
 			expect(permission).toEqual({
 					toolKind: "act",
-					action: action.action,
 					why: { supervised: "level", "auto-edits": "not_an_edit", auto: "auto_passed_on" }[level as "auto"],
 					options: [
 						{ optionId: "allow", name: "Allow once", kind: "allow_once" },
@@ -499,18 +493,6 @@ describe("the card", () => {
 		const c = await call("pl_pr_create", OPEN);
 		expect(await cards(id)).toHaveLength(1);
 		expect([b, c]).toEqual([a, a]);
-	});
-
-	it("stays the same card when only a fact on it changed, such as a check that finished", async () => {
-		const id = await thread("supervised");
-		const { call } = await run(id, direct);
-		const checks = (running: number) => ({ total: 2, failed: 0, running, passed: 2 - running, failing: [] });
-		watches.toFinish.mockResolvedValueOnce({ action: { ...FACTS.merge, checks: checks(1) } as AskAction });
-		const first = await call("pl_pr_finish", MERGE);
-		const [card] = await cards(id);
-		watches.toFinish.mockResolvedValueOnce({ action: { ...FACTS.merge, checks: checks(0) } as AskAction });
-		expect(await call("pl_pr_finish", MERGE)).toEqual(first);
-		expect((await cards(id)).map((c) => c.askId)).toEqual([card?.askId]);
 	});
 
 	it("is replaced when the branch has a newer commit, and Allow opens that one", async () => {

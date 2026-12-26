@@ -5,10 +5,8 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
 	AccessLevelSchema,
-	type AskAction,
 	type AskAnswer,
 	type AskPermission,
-	askActionDoing,
 	LIVE_WORKFLOW_STATUSES,
 	plTool,
 	plToolName,
@@ -58,7 +56,8 @@ export interface ActExecutor {
 	describe(args: unknown): {
 		title: string;
 		detail?: string;
-		action?: AskAction;
+		/** The act as it reads after "You approved". */
+		doing?: string;
 	};
 	/** It takes the thread's gate itself, exclusively: held shared around it, it would refuse. */
 	takesGate?: boolean;
@@ -281,11 +280,7 @@ export class PendingActionsService {
 				source: { kind: "tool", tool: call.tool, requestId: call.requestId },
 				title: card.title,
 				detail: card.detail,
-				permission: {
-					toolKind: "act",
-					...permission,
-					...(card.action ? { action: card.action } : {}),
-				},
+				permission: { toolKind: "act", ...permission },
 			})
 			.catch(async (e: unknown) => {
 				if (e instanceof AskConflict) return null;
@@ -798,8 +793,8 @@ export class PendingActionsService {
 		if (!followsLevel(row.tool)) return {};
 		try {
 			const executor = this.executors.get(plToolName(row.tool));
-			const action = executor?.describe(JSON.parse(row.args)).action;
-			return action ? { about: askActionDoing(action).slice(0, 300) } : {};
+			const doing = executor?.describe(JSON.parse(row.args)).doing;
+			return doing ? { about: doing.slice(0, 300) } : {};
 		} catch (e) {
 			logger.warn(`Could not describe ${row.tool}: ${(e as Error).message}`);
 			return {};

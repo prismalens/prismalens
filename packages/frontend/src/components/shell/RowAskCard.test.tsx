@@ -75,7 +75,6 @@ describe("RowAsk, the ask card", () => {
 						decline,
 					} as unknown as RowAskState,
 					ended: false,
-					accessLevel: null,
 					now: Date.parse("2026-11-12T12:00:00.000Z"),
 					count: 1,
 					openHref: () => {},
@@ -98,7 +97,6 @@ describe("RowAsk, the ask card", () => {
 				createElement(RowAsk, {
 					state: { ask, busy: false, onHost: true } as unknown as RowAskState,
 					ended: false,
-					accessLevel: "supervised",
 					now: Date.parse("2026-11-12T12:00:00.000Z"),
 					count: 1,
 					openHref: () => {},
@@ -154,78 +152,27 @@ describe("RowAsk, the ask card", () => {
 		).toBe("Reason");
 	});
 
-	it("draws an ask that names its action as the thread's own card does, and answers it from there", async () => {
-		const approve = vi.fn();
-		const decline = vi.fn();
-		await act(async () =>
-			root.render(
-				createElement(RowAsk, {
-					state: {
-						ask: {
-							...ask,
-							permission: {
-								toolKind: "other",
-								options: [],
-								action: { kind: "undo_turn", turn: 3 },
-							},
-						} as PendingAsk,
-						busy: false,
-						onHost: true,
-						approve,
-						decline,
-					} as unknown as RowAskState,
-					ended: false,
-					accessLevel: "supervised",
-					now: Date.parse("2026-11-12T12:00:00.000Z"),
-					count: 1,
-					openHref: () => {},
-				}),
-			),
-		);
-		const q = (id: string) =>
-			host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-		expect(q("ask-action-title")?.textContent).toBe("Turn 3");
-		expect(q("row-ask-why")).toBeNull();
-		expect(host.textContent).not.toContain("Run the migration");
-		expect(q("row-ask-approve")?.textContent).toBe("Undo turn Y");
-		expect(
-			[...host.querySelectorAll("[aria-keyshortcuts]")].map(
-				(b) => b.textContent,
-			),
-		).toEqual(["Decline N", "Undo turn Y"]);
-		await act(async () => q("row-ask-approve")?.click());
-		expect(approve).toHaveBeenCalledTimes(1);
-		await act(async () => q("row-ask-decline")?.click());
-		expect(decline.mock.calls).toEqual([[]]);
-	});
-
-	it("holds an action's exact input behind its mark, not the detail that sums it up", async () => {
+	it("heads a command with the agent's own reason, and says nothing of its own", async () => {
 		await card({
 			state: {
 				ask: {
 					...ask,
-					source: { kind: "tool", tool: "pl_undo", requestId: "r-1" },
-					detail: "Undo turn 3",
+					title: "git push",
 					permission: {
-						toolKind: "act",
+						toolKind: "execute",
 						options: [],
-						input: '{"turn":3}',
-						action: { kind: "undo_turn", turn: 3 },
+						command: "git push",
+						why: "auto_passed_on",
+						says: "Publish the fix",
 					},
 				} as PendingAsk,
 				busy: false,
 				onHost: true,
 			} as unknown as RowAskState,
 		});
-		await act(async () => {
-			host
-				.querySelector<HTMLElement>('[data-testid="ask-action-why"]')
-				?.click();
-			await vi.dynamicImportSettled();
-		});
-		expect(
-			document.querySelector('[data-testid="ask-action-input"]')?.textContent,
-		).toBe('{"turn":3}');
+		expect(text("row-ask-title")).toBe("Publish the fix");
+		expect(text("row-ask-subject")).toBe("git push");
+		expect(host.textContent).not.toContain("Asked because");
 	});
 
 	it("shows a command once when the title only repeats it, and keeps a title that says more", async () => {
@@ -256,32 +203,6 @@ describe("RowAsk, the ask card", () => {
 		await asking("Update the staging database");
 		expect(titles()).toEqual(["Update the staging database"]);
 		expect(text("row-ask-subject")).toBe("pnpm db:migrate --env staging");
-	});
-
-	it("says our rule and the thread's mode beside the agent's message, which carries the agent's name", async () => {
-		const passedOn = {
-			...ask,
-			permission: { why: "unattended", options: [] },
-		} as unknown as PendingAsk;
-		await card({
-			state: {
-				ask: passedOn,
-				busy: false,
-				onHost: true,
-			} as unknown as RowAskState,
-			accessLevel: "auto",
-		});
-		expect(text("row-ask-why")).toBe(
-			"Asked because this run had nobody watching, so it waits for you · Auto",
-		);
-		expect(text("row-ask-mode")).toBe("Auto");
-	});
-
-	it("gives no reason in a thread that asks every time", async () => {
-		await card({});
-		const at = (id: string) =>
-			host.querySelectorAll(`[data-testid="${id}"]`).length;
-		expect([at("row-ask-title"), at("row-ask-why")]).toEqual([1, 0]);
 	});
 });
 
@@ -322,7 +243,6 @@ describe("Always allow in the sidebar card", () => {
 							decline: vi.fn(),
 						} as unknown as RowAskState,
 						ended: false,
-						accessLevel: null,
 						now: Date.parse("2026-11-12T12:00:00.000Z"),
 						count: 1,
 						openHref: () => {},

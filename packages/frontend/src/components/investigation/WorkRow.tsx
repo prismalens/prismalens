@@ -1,14 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	ArrowDown,
-	Brain,
-	MessageCircleQuestion,
-	ShieldAlert,
-	Wrench,
-	X,
-} from "lucide-react";
+import { Brain, Wrench, X } from "lucide-react";
 import {
 	memo,
 	type ReactNode,
@@ -42,9 +35,6 @@ import {
 import { cn } from "@/lib/utils";
 import { FailMark } from "./FailMark";
 import { useFold } from "./fold-state";
-
-const ENTER =
-	"motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200";
 
 /** An opened segment longer than this shows its ends and folds the middle (#811). */
 const FOLD_OVER = 30;
@@ -257,86 +247,6 @@ function ThinkingWord({
 	);
 }
 
-/** The agent's own question, where it stopped for it: the dock holds the answers. */
-function QuestionLine({ askId }: { askId: string }) {
-	return (
-		<WaitLine
-			icon={<MessageCircleQuestion aria-hidden className={WAIT_ICON} />}
-			askId={askId}
-			testId="transcript-question"
-		>
-			Asked a question
-		</WaitLine>
-	);
-}
-
-/** The dock card answering this ask: into view, focus on the answer it leads with. */
-export function goToAsk(askId: string) {
-	const card = document.querySelector<HTMLElement>(
-		`[data-ask-id="${CSS.escape(askId)}"]`,
-	);
-	card?.scrollIntoView({ block: "nearest" });
-	(
-		card?.querySelector<HTMLElement>(
-			'[data-testid="ask-dock-allow"]:not(:disabled)',
-		) ??
-		card?.querySelector<HTMLElement>(
-			"button[aria-keyshortcuts]:not(:disabled)",
-		) ??
-		card?.querySelector<HTMLElement>("button:not(:disabled)")
-	)?.focus();
-}
-
-const WAIT_ICON = "size-3.5 shrink-0 stroke-[1.75]";
-
-/** Where the agent waits on you: one line, and the way to the answer in the dock (#1101 cat 8). */
-function WaitLine({
-	icon,
-	askId,
-	testId,
-	children,
-}: {
-	icon: ReactNode;
-	askId: string;
-	testId: string;
-	children: ReactNode;
-}) {
-	return (
-		<li
-			className={cn(
-				"flex min-h-7 min-w-0 items-center gap-2 max-[280px]:gap-1 text-body text-warn",
-				ENTER,
-			)}
-			data-testid={testId}
-		>
-			{icon}
-			<span className="min-w-0 truncate max-[280px]:text-meta">{children}</span>
-			<button
-				type="button"
-				onClick={() => goToAsk(askId)}
-				className="inline-flex shrink-0 items-center gap-1 rounded-control px-1 max-[280px]:px-0 text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
-				data-testid="transcript-ask-go"
-			>
-				<span className="max-[280px]:sr-only">Answer</span>
-				<ArrowDown aria-hidden className="size-3.5" />
-			</button>
-		</li>
-	);
-}
-
-/** What was asked stands only in the dock while it waits; here is where it was asked. */
-export function AskLine({ ask }: { ask: AskRecord }) {
-	return (
-		<WaitLine
-			icon={<ShieldAlert aria-hidden className={WAIT_ICON} />}
-			askId={ask.askId}
-			testId="transcript-ask-ref"
-		>
-			Asked for approval
-		</WaitLine>
-	);
-}
-
 type ToolsItem = Extract<TranscriptItem, { kind: "tools" }>;
 
 /** Pulls a work row up to the work above it, past the gap every row starts with. */
@@ -388,7 +298,7 @@ export const WorkRow = memo(function WorkRow({
 	const open = expanded || held.current;
 
 	const waiting = asks.find((a) => a?.state === "waiting");
-	// An open request stops the work: the line above it says what is done so far.
+	// An open request stops the work: this line says what is done so far.
 	const thinking = items.find((i) => i.kind === "thinking");
 	const question =
 		working && thinking?.kind === "thinking" ? thinking.question : undefined;
@@ -481,7 +391,7 @@ export const WorkRow = memo(function WorkRow({
 	const only = done.length === 1 && own.length === 1 ? done[0] : undefined;
 	const onlyWords = only && stepWords(only, cwd);
 	const words = only ? "" : workWords(done, cwd);
-	// Stopped at a request with nothing done: that line says it, so this one keeps to the thinking.
+	// Stopped at a request with nothing done: its card says it, so this one keeps to the thinking.
 	const paused =
 		!!(waiting || question) && done.length === 0 && calls.length === 0;
 	const summary = paused
@@ -651,6 +561,9 @@ export const WorkRow = memo(function WorkRow({
 			</li>
 		</Surface>
 	);
+	const bare = paused && !open && !thoughtFor && !thoughts.some((t) => t.text);
+	// Stopped at a request with nothing done, its card at the box says all there is.
+	if (bare) return null;
 	return (
 		<li
 			className={cn(tight && TIGHT)}
@@ -659,18 +572,12 @@ export const WorkRow = memo(function WorkRow({
 			data-live={live ? "" : undefined}
 		>
 			<ul className="m-0 flex list-none flex-col p-0">
-				{paused && !open && !thoughtFor && !thoughts.some((t) => t.text)
-					? null
-					: header}
+				{header}
 				{open && list(true)}
-				{waiting ? (
-					<AskLine ask={waiting} />
-				) : question ? (
-					<QuestionLine askId={question.askId} />
-				) : live &&
-					open &&
-					running.length === 0 &&
-					thinking?.kind === "thinking" ? (
+				{live &&
+				open &&
+				running.length === 0 &&
+				thinking?.kind === "thinking" ? (
 					<li className="flex h-7 items-center gap-2 text-body">
 						<Ring className="size-3.5" />
 						<ThinkingWord item={thinking} waitsOn={waitsOn} />

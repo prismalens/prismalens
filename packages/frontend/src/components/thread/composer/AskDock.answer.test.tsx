@@ -26,16 +26,6 @@ const merge = (askId: string): PendingAsk => ({
 		toolKind: "other",
 		options: [],
 		input: '{"action":"merge"}',
-		action: {
-			kind: "merge",
-			host: "github",
-			repository: "acme/shop",
-			number: 7,
-			url: "https://github.com/acme/shop/pull/7",
-			title: "Round totals",
-			base: "main",
-			method: "squash",
-		},
 	},
 });
 
@@ -126,15 +116,6 @@ it("brings the card back with the reason when its answer does not go through, an
 		expect(q("ask-dock-chosen")?.textContent).toBe("Approved"),
 	);
 	expect(document.querySelector('[role="alert"]')).toBeNull();
-});
-
-it("holds the exact input behind the action's mark", async () => {
-	await app(merge("ask-input"), () => ({ outcome: "answered" }));
-	await act(async () => {
-		q("ask-action-why")?.click();
-		await vi.dynamicImportSettled();
-	});
-	expect(q("ask-action-input")?.textContent).toBe('{"action":"merge"}');
 });
 
 it("tries an answer at once while the browser says it is offline, never holding it to act later", async () => {

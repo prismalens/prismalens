@@ -89,7 +89,6 @@ import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
-import { commandSummary } from "@/lib/ask-command";
 import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
 import { estimateLines } from "@/lib/estimate-lines";
 import { sizeWord } from "@/lib/evidence-files";
@@ -166,13 +165,7 @@ import {
 	type TranscriptWindow,
 	WindowedTranscript,
 } from "./WindowedTranscript";
-import {
-	AskLine,
-	type GroupSteps,
-	type RowSteps,
-	TIGHT,
-	WorkRow,
-} from "./WorkRow";
+import { type GroupSteps, type RowSteps, TIGHT, WorkRow } from "./WorkRow";
 
 export { unfence } from "@/components/run/run-steps";
 
@@ -1686,12 +1679,11 @@ const TranscriptRow = memo(function TranscriptRow({
 		case "thinking":
 			return null;
 		case "ask": {
-			// The dock is the one place to answer; where it was asked, a line points there (#1101 cat 8).
-			if (ask?.state === "waiting" && runId) return <AskLine ask={ask} />;
+			// While it waits its card says it.
+			if (ask?.state === "waiting" && runId) return null;
 			// An ask no step carries keeps its own line where it was (#820).
 			if (!ask || ask.step !== undefined) return null;
 			const end = askEnd(ask);
-			const long = commandSummary(askTitle(ask))?.replace("Runs ", "");
 			return (
 				<li
 					className={cn(
@@ -1703,8 +1695,10 @@ const TranscriptRow = memo(function TranscriptRow({
 					data-state={ask.state}
 				>
 					{askWho(ask, agent)} asked to run{" "}
-					{long ?? shortPath(askTitle(ask), cwd)}:{" "}
-					{end.charAt(0).toLowerCase() + end.slice(1)}
+					<span className="inline-block max-w-full truncate align-bottom">
+						{shortPath(askTitle(ask), cwd)}
+					</span>
+					: {end.charAt(0).toLowerCase() + end.slice(1)}
 				</li>
 			);
 		}

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import type { AskAnswer, PendingAsk } from "@prismalens/contracts";
 import { useEffect, useState } from "react";
 import { KEYCAP } from "@/components/shared/glyph";
@@ -17,7 +16,6 @@ import { cn } from "@/lib/utils";
 export interface RowAskEntry {
 	ask: PendingAsk;
 	ended: boolean;
-	accessLevel: AccessLevel | null;
 }
 
 /** Answering one ask from a list row: the keys and the buttons share this. */

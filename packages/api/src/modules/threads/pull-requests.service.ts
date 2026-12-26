@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
 	Inject,
 	Injectable,
@@ -78,7 +77,6 @@ import {
 	setRemoteHead,
 	workspaceBranches,
 } from "../investigations/remote-heads.js";
-import { agentAskFacts } from "./agent-ask-facts.js";
 import { twgReads } from "./code-hosts/bitbucket.js";
 import { hostPlain } from "./code-hosts/common.js";
 import { codeHost } from "./code-hosts/registry.js";
@@ -125,8 +123,6 @@ export const PR_FETCH = Symbol("PR_FETCH");
 
 export const PR_CACHE_MS = 60_000;
 export const PR_TIMEOUT_MS = 10_000;
-/** How long an ask waits for a host's first answer about a pull request; its own words are on the card without one. */
-export const ASK_READ_MS = 2_000;
 export const PR_MAX_BYTES = 1024 * 1024;
 /** Branch event branchId for what PrismaLens itself records beside the agent's stream. */
 export const LINKS_BRANCH = "__links__";
@@ -361,9 +357,6 @@ export class PullRequestsService implements OnModuleInit {
 		this.dispatch?.onRunSettled(async (id) => {
 			await this.settleMerged(id);
 		});
-		if (this.dispatch)
-			this.dispatch.askFacts = (id, ask) =>
-				agentAskFacts(ask, () => this.known(id));
 		this.investigations.onEventsAppended((id, events) =>
 			this.readAgentEvents(id, events),
 		);
@@ -465,27 +458,6 @@ export class PullRequestsService implements OnModuleInit {
 	/** Stored state only, never a host call: what a list row or a context read shows. */
 	async stored(investigationId: string): Promise<PullRequest[]> {
 		return (await this.rows(investigationId)).map((r) => this.view(r));
-	}
-
-	/**
-	 * The stored PRs, with any the host was never asked about read first: an agent may merge a
-	 * pull request seconds after it opened it, before anything else has read its title or branches.
-	 * A host slower than the ask can wait is read to its end all the same, for the thread's own list.
-	 */
-	private async known(investigationId: string): Promise<PullRequest[]> {
-		const rows = await this.rows(investigationId);
-		const unread = rows.filter((r) => !r.fetchedAt);
-		if (
-			unread.length &&
-			(await readThreadContextSettings(this.prisma)).prStatus
-		)
-			await Promise.race([
-				this.refreshRows(unread, false),
-				sleep(ASK_READ_MS, undefined, { ref: false }),
-			]);
-		return unread.length
-			? this.stored(investigationId)
-			: rows.map((r) => this.view(r));
 	}
 
 	/** Each thread's PRs for its feed row, those still open first, so a newer merged one hides none. */
@@ -641,8 +613,6 @@ export class PullRequestsService implements OnModuleInit {
 		force: boolean,
 		/** Each row whose host did not answer, for a caller that backs off. */
 		failures?: string[],
-		/** Each row whose host did. */
-		answered?: Set<string>,
 	): Promise<PullRequestRow[]> {
 		const remotes = await this.remotes();
 		const out: PullRequestRow[] = [];
@@ -702,7 +672,6 @@ export class PullRequestsService implements OnModuleInit {
 						}),
 					),
 				);
-				answered?.add(row.id);
 				if (read.state === "merged" || read.state === "closed")
 					await this.settleMerged(row.investigationId);
 			} catch (e) {
@@ -930,21 +899,12 @@ export class PullRequestsService implements OnModuleInit {
 		threadId: string,
 		prId: string,
 	): Promise<PullRequest | null> {
-		return (await this.askHost(threadId, prId))?.pr ?? null;
-	}
-
-	/** The same read, and whether the host answered it; without an answer `pr` is what was stored. */
-	async askHost(
-		threadId: string,
-		prId: string,
-	): Promise<{ pr: PullRequest; answered: boolean } | null> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: prId, investigationId: threadId },
 		});
 		if (!row) return null;
-		const answered = new Set<string>();
-		const [fresh] = await this.refreshRows([row], true, undefined, answered);
-		return { pr: this.view(fresh ?? row), answered: answered.has(row.id) };
+		const [fresh] = await this.refreshRows([row], true);
+		return this.view(fresh ?? row);
 	}
 
 	/** A stored PR as a read shows it, or null when the thread has no such PR. */
@@ -1710,12 +1670,7 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/** The files a PR changes, read live and kept 60 s per head commit, never stored (#1176 D14). */
-	async files(
-		investigationId: string,
-		prId: string,
-		/** Skips the kept copy, which may have been read while the branch stood elsewhere. */
-		{ fresh = false } = {},
-	): Promise<PrFiles> {
+	async files(investigationId: string, prId: string): Promise<PrFiles> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: prId, investigationId },
 		});
@@ -1739,7 +1694,7 @@ export class PullRequestsService implements OnModuleInit {
 			);
 		const key = `${prId}:${headSha ?? ""}`;
 		const hit = this.filesCache.get(key);
-		if (!fresh && hit && clock.now() - hit.at < PR_CACHE_MS) return hit.files;
+		if (hit && clock.now() - hit.at < PR_CACHE_MS) return hit.files;
 		let files: PrFiles;
 		try {
 			const read = await host.readFiles(

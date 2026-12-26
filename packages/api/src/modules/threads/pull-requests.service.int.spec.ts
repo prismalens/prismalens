@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	type CanonicalEvent,
-	NO_CHECKS,
 	PR_STACK_MAX,
 	PullRequestSchema,
 } from "@prismalens/contracts";
@@ -23,7 +22,6 @@ import {
 	pullRequestView,
 } from "./pull-requests.service.js";
 import { github } from "./code-hosts/github.js";
-import { ThreadWatchesService } from "./thread-watches.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 713 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -2616,84 +2614,5 @@ describe("shared reads, viewer changes and review writes", () => {
 		expect(a.ok).toBe(true);
 		expect(b.ok).toBe(true);
 		expect(posts).toBe(1);
-	});
-});
-
-describe("the card for finishing a pull request", () => {
-	const FILES_URL = `${GH}/pulls/14927/files?per_page=100&page=1`;
-	const pull = (sha: string) => {
-		const body = hostFixture("github-pull") as { head: object };
-		return { body: { ...body, head: { ...body.head, sha } } };
-	};
-	const file = (filename: string) => ({
-		body: [{ filename, status: "modified", additions: 1, deletions: 0, patch: "@@" }],
-	});
-	const input = {
-		prId: "",
-		headSha: SHA,
-		baseRef: "trunk",
-		account: "alice",
-		method: "squash",
-		action: "merge",
-		confirmKey: "11111111-1111-4111-8111-111111111111",
-	} as const;
-	const stored = (db: ReturnType<typeof fakeDb>) =>
-		db.pullRequest.create({
-			data: {
-				investigationId: RUN,
-				url: PR_URL,
-				host: "github",
-				title: "Stored title",
-				state: "open",
-				headSha: SHA,
-				source: "user",
-				fetchedAt: new Date(),
-				checks: JSON.stringify({ ...NO_CHECKS, state: "passing", total: 1 }),
-				detail: JSON.stringify({ complete: true, checkRuns: [{ name: "build", state: "passing" }], reviewers: [{ login: "bob", state: "approved" }] }),
-			},
-		});
-
-	it("never shows files that were kept while the branch stood at another commit", async () => {
-		const routes: Parameters<typeof fakeHost>[0] = {
-			...recorded(),
-			[`${GH}/pulls/14927`]: pull(SHA),
-			[FILES_URL]: file("other-commit.ts"),
-		};
-		const { svc, db } = setup({ routes });
-		const { id } = await stored(db);
-		// The branch stood elsewhere while the stored row still named this commit.
-		expect((await svc.files(RUN, id)).files.map((f) => f.path)).toEqual(["other-commit.ts"]);
-		routes[FILES_URL] = file("this-commit.ts");
-
-		const watches = new ThreadWatchesService(db as never, svc as never, {} as never, {} as never, {} as never);
-		const answer = await watches.toFinish(RUN, { ...input, prId: id });
-
-		expect(answer).toMatchObject({ action: { changes: { files: [{ path: "this-commit.ts" }] } } });
-	});
-
-	it.each([
-		["answers", {}, true, "Add guided multi-account setup and evaluation"],
-		["fails", { [`${GH}/pulls/14927`]: { status: 500 } }, false, "Stored title"],
-	])("when the host %s, askHost says so, however recent the stored read is", async (_how, over, answered, title) => {
-		const { svc, db } = setup({ routes: { ...recorded(), ...over } });
-		const { id } = await stored(db);
-		const asked = await svc.askHost(RUN, id);
-		expect({ answered: asked?.answered, title: asked?.pr.title }).toEqual({ answered, title });
-	});
-
-	it("a status stored in the same millisecond is not shown as the host's answer when no host could be asked", async () => {
-		vi.useFakeTimers({ toFake: ["Date"], now: CREATED });
-		try {
-			const { svc, db, host } = setup({ repositories: [] });
-			const { id } = await stored(db);
-			const watches = new ThreadWatchesService(db as never, svc as never, {} as never, {} as never, {} as never);
-			const answer = await watches.toFinish(RUN, { ...input, prId: id });
-			expect(answer).toMatchObject({ action: { title: "Stored title" } });
-			expect(answer).not.toHaveProperty("action.checks");
-			expect(answer).not.toHaveProperty("action.reviews");
-			expect(host.calls).toEqual([]);
-		} finally {
-			vi.useRealTimers();
-		}
 	});
 });
