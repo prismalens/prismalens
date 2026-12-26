@@ -665,6 +665,83 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect.poll(() => pins).toEqual([{ on: true }]);
 	});
 
+	test("i5. a cut title shows whole on hover and on keyboard focus, also on the open thread, and a title that fits does not", async ({
+		page,
+	}) => {
+		const long =
+			"Checkout answers 500 for carts with more than fifty lines after the nightly cache flush";
+		const other = "f7777777-7777-4777-8777-777777777777";
+		await serveFeed(page, () => [
+			threadRow({ title: long, unseen: false }),
+			threadRow({ id: other, title: "Short one", unseen: false }),
+		]);
+		await page.goto("/new");
+		const rows = page.getByTestId("thread-row");
+		await expect(rows).toHaveCount(2);
+		const cut = rows.filter({ hasText: long });
+		const fits = rows.filter({ hasText: "Short one" });
+		const card = page.getByTestId("row-rest-card");
+
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.mouse.move(900, 700);
+		await expect(card).toHaveCount(0);
+
+		// A key first, so the focus counts as the keyboard's.
+		await page.getByTestId("nav-new").focus();
+		await page.keyboard.press("Tab");
+		await fits.focus();
+		// Past the card's own wait.
+		await page.waitForTimeout(900);
+		await expect(card).toHaveCount(0);
+		await cut.focus();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(card).toHaveCount(0);
+
+		await page.goto(`/threads/${RUN_ID}`);
+		await expect(cut).toHaveAttribute("aria-current", "page");
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+	});
+
+	test("i6. a cut title shows whole on the row whose focus by arrow key scrolls the list", async ({
+		page,
+	}) => {
+		const title = (i: number) =>
+			`${i} Checkout answers 500 for carts with more than fifty lines after the nightly cache flush`;
+		await serveFeed(page, () =>
+			Array.from({ length: 24 }, (_, i) =>
+				threadRow({
+					id: `f7777777-7777-4777-8777-7777777777${String(i).padStart(2, "0")}`,
+					title: title(i),
+					lastActivityAt: new Date(Date.now() - i * 60_000).toISOString(),
+					unseen: false,
+				}),
+			),
+		);
+		await page.setViewportSize({ width: 1280, height: 500 });
+		await page.goto("/new");
+		const first = page.getByTestId("thread-row").first();
+		await first.focus();
+		const scrolled = () =>
+			page.evaluate(() => {
+				let el: Element | null = document.activeElement;
+				while (el && el.scrollTop === 0) el = el.parentElement;
+				return el !== null;
+			});
+		let at = 0;
+		while (at < 23 && !(await scrolled())) {
+			await page.keyboard.press("ArrowDown");
+			at += 1;
+			await page.waitForTimeout(60);
+		}
+		expect(await scrolled()).toBe(true);
+		await expect(
+			page.getByTestId("row-rest-card").getByText(title(at), { exact: true }),
+		).toBeVisible();
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
