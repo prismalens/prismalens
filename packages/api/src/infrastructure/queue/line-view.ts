@@ -17,7 +17,7 @@ import {
 	type WaitingReason,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
-import { extrasOf, midTurnFit, originOf } from "./run-queue.js";
+import { extrasOf, midTurnFit, originOf, type TurnTakes } from "./run-queue.js";
 import {
 	cutInByAgent,
 	EDITABLE,
@@ -110,8 +110,8 @@ export async function lineView(
 	queue: ThreadQueue,
 	thread: { id: string; status: string; agent: string },
 	providerStopped: boolean,
-	/** The turn that runs takes messages. */
-	takesNow = false,
+	/** What the turn that runs takes. */
+	takes: TurnTakes = null,
 ): Promise<ThreadLine> {
 	const [pause, line] = await Promise.all([
 		queue.pauseOf(thread.id),
@@ -125,8 +125,8 @@ export async function lineView(
 			return item.reason as WaitingReason;
 		if (providerStopped) return "usage_limit";
 		if (ahead) return "behind";
-		if (takesNow)
-			return item.nowOrder !== null && midTurnFit(item) === "joins"
+		if (takes)
+			return item.nowOrder !== null && midTurnFit(item, takes) === "joins"
 				? "next_step"
 				: "after_turn";
 		return live ? "no_steer" : "preparing";
@@ -139,7 +139,7 @@ export async function lineView(
 					since: pause.since.toISOString(),
 				}
 			: null,
-		...(takesNow ? { takesNow } : {}),
+		...(takes ? { takesNow: true as const } : {}),
 		messages: items.map((item, ahead): LineMessage => {
 			const extras = extrasOf(item);
 			const code = why(item, ahead);
@@ -166,7 +166,7 @@ export async function lineView(
 					}),
 				},
 				can: canOf(item, !!pause),
-				...(takesNow ? { now: midTurnFit(item) } : {}),
+				...(takes ? { now: midTurnFit(item, takes) } : {}),
 			};
 		}),
 	};

@@ -505,7 +505,7 @@ export interface QueuePort {
 /** The messages that may enter a running turn, one at a time. */
 export interface MidTurnPort {
 	/** `asked` is called when one is to go in, and when {@link waits} changes; it goes once that cuts nothing off, or after the turn. */
-	onAsked(asked: () => void): () => void;
+	onAsked(asked: () => void, takes: { images: boolean }): () => void;
 	/** Whether any message waits that may start a turn: asked while the session is kept open between turns. */
 	waits(): boolean;
 	/** The agent works on by itself in this turn, which takes no message; null once it is over. */
@@ -785,8 +785,13 @@ export function promptParts(
 const LINKED_FILES_NOTE =
 	"Some attached files are linked below instead of inlined. A file:// link is in a folder you may read; a prismalens://attachment/<id> link is read with the pl_attachment_read tool, in chunks.";
 
+/** Whether the file goes to the agent as a picture, which it must be able to take; a larger one is linked. */
+export function sentAsImage(a: Omit<JobAttachment, "path">): boolean {
+	return a.mimeType.startsWith("image/") && inlines(a);
+}
+
 /** An image to 4 MB or a text file to 256 KB goes inline; anything else is linked (#1024). */
-function inlines(a: JobAttachment): boolean {
+function inlines(a: Omit<JobAttachment, "path">): boolean {
 	const kind = attachmentKind({ name: a.name, type: a.mimeType });
 	if (kind === "image") return a.size <= ATTACHMENT_IMAGE_MAX_BYTES;
 	if (kind === "text") return a.size <= ATTACHMENT_TEXT_MAX_BYTES;
@@ -1967,6 +1972,7 @@ async function* sessionRun(
 			yield adapter.midTurnMessage(
 				line.text,
 				line.id,
+				refsOf(line.attachments),
 				line.context,
 				line,
 				line.wentOn,
@@ -2178,14 +2184,17 @@ async function* sessionRun(
 					enters.keeps.some((m) =>
 						m.endsWith("*") ? tool.startsWith(m.slice(0, -1)) : tool === m,
 					),
-				steer: (line) =>
-					session.steer(
-						promptParts(
-							withAddendum(withSender(line.text, line, true), line.context),
-							undefined,
-							linkOpts(),
+				images: session.takesImages,
+				parts: (line) =>
+					promptParts(
+						withAddendum(
+							withSender(markPlaces(line.text, line.attachments), line, true),
+							line.context,
 						),
+						line.attachments,
+						linkOpts(),
 					),
+				steer: (parts) => session.steer(parts),
 				changed: () => session.nudge(),
 				free: () =>
 					session.takesMessage && !session.asking && !opts.signal?.aborted,

@@ -2938,9 +2938,8 @@ export class DispatchService
 			target = now.turnId;
 			if (target === null) await clock.sleep(NEXT_TURN_EVERY_MS);
 		}
-		const goesOn = this.askTurn(id)?.takes
-			? midTurnFit(item) !== "stops"
-			: keepWork;
+		const takes = this.askTurn(id)?.takes;
+		const goesOn = takes ? midTurnFit(item, takes) !== "stops" : keepWork;
 		if (goesOn) return false;
 		return this.askTurn(id, { turnId: target })?.stopped ?? false;
 	}
@@ -2970,7 +2969,8 @@ export class DispatchService
 		if (item.nowOrder === null) return "turn";
 		const turn = this.askTurn(id);
 		if (turn?.asking) return "question";
-		if (turn?.takes && midTurnFit(item) === "joins") return "next_step";
+		if (turn?.takes && midTurnFit(item, turn.takes) === "joins")
+			return "next_step";
 		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
 	}
 
@@ -3207,7 +3207,7 @@ export class DispatchService
 			this.queue,
 			{ id: thread.id, status: thread.status, agent },
 			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
-			isWorkflowLive(thread.status) && !!this.askTurn(thread.id)?.takes,
+			isWorkflowLive(thread.status) ? this.askTurn(thread.id)?.takes : null,
 		);
 		return { ...line, ...unsure };
 	}
