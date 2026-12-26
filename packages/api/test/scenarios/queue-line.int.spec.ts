@@ -457,10 +457,16 @@ describe("who sent a waiting message before the others", () => {
 	}
 	/** Who the record says sent the message carrying `key` now; null for nobody. */
 	async function nowByOf(threadId: string, key: string) {
-		const rows = await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: threadId } });
-		const said = rows
-			.map((r) => JSON.parse(r.event) as { kind: string; text?: string; nowBy?: { kind: string; id?: string } })
-			.filter((e) => e.kind === "operator_message" && e.text?.includes(key));
+		const prisma = await pl.prisma();
+		const said = await eventually(
+			async () =>
+				(await prisma.investigationEvent.findMany({ where: { investigationId: threadId } }))
+					.map((r) => JSON.parse(r.event) as { kind: string; text?: string; nowBy?: { kind: string; id?: string } })
+					.filter((e) => e.kind === "operator_message" && e.text?.includes(key)),
+			(es) => es.length > 0,
+			"the message on the record",
+			20_000,
+		);
 		return said.map((e) => (e.nowBy ? [e.nowBy.kind, e.nowBy.id ?? null] : null));
 	}
 	const dispatch = async () => {
