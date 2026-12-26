@@ -35,15 +35,34 @@ const dayIn = (timeZone: string, at: Date) =>
 		day: "2-digit",
 	}).format(at);
 
-/** The wall clock's `date` and `time` in `timeZone`, as an instant. */
+/** How far `timeZone` is ahead of UTC at `at`, in milliseconds. */
+function zoneOffset(at: Date, timeZone: string): number {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone,
+		hourCycle: "h23",
+		year: "numeric",
+		month: "numeric",
+		day: "numeric",
+		hour: "numeric",
+		minute: "numeric",
+	}).formatToParts(at);
+	const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+	return (
+		Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute")) -
+		at.getTime()
+	);
+}
+
+/** The wall clock's `date` and `time` in `timeZone`, as an instant; a time the clock skips lands after the gap. */
 function instantAt(date: string, time: string, timeZone: string): Date {
 	const { h, m } = hm(time);
-	const guess = new Date(
+	const wall = Date.parse(
 		`${date}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`,
 	);
-	const wall = new Date(guess.toLocaleString("en-US", { timeZone }));
-	const utc = new Date(guess.toLocaleString("en-US", { timeZone: "UTC" }));
-	return new Date(guess.getTime() - (wall.getTime() - utc.getTime()));
+	const near = new Date(wall - zoneOffset(new Date(wall), timeZone));
+	const offset = zoneOffset(near, timeZone);
+	const at = new Date(wall - offset);
+	return zoneOffset(at, timeZone) === offset ? at : near;
 }
 
 export function recurrenceOf(f: WhenForm, now = new Date()): RecurrenceInput {

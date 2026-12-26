@@ -67,7 +67,10 @@ export function WhenField({
 	const word = "text-body text-text-2";
 	const told = {
 		"aria-describedby": line,
-		"aria-invalid": !!fault || undefined,
+		// With no day chosen it is the days that are wrong, not the time.
+		"aria-invalid":
+			(!!fault && !(when.preset === "weekly" && !when.days.length)) ||
+			undefined,
 	};
 	return (
 		<fieldset className="grid min-w-0 gap-2" data-testid="schedule-when">
