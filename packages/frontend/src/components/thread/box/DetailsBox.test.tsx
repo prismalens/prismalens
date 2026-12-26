@@ -395,7 +395,7 @@ describe("a repository", () => {
 	});
 
 	const place = (app: RenderedApp) =>
-		row(app, "branch")?.querySelector("svg")?.getAttribute("aria-label");
+		row(app, "branch")?.getAttribute("aria-label")?.split(". ").at(-1);
 	it.each([
 		["single", "Its own worktree"],
 		["multi", "Its own worktree"],
@@ -581,6 +581,20 @@ describe("the context", () => {
 		});
 		expect(row(never, "context")).toBeNull();
 	});
+});
+
+it("says a long branch name whole to a screen reader, with whose folder it is", async () => {
+	const name = "fix/orders-payments-retry-with-backoff";
+	const app = await show(contextOf([repo({ branch: name })]));
+	expect(text(app, "branch")).toBe(name);
+	expect(row(app, "branch")?.getAttribute("aria-label")).toBe(
+		`${name}. Its own worktree`,
+	);
+	expect(
+		[...(row(app, "branch")?.children ?? [])].map((c) =>
+			c.getAttribute("aria-hidden"),
+		),
+	).toEqual(["true", "true"]);
 });
 
 describe("sub-agents", () => {

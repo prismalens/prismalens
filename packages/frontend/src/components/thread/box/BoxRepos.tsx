@@ -189,7 +189,7 @@ function RepoLines(
 	);
 }
 
-/** Both ends of a long name stay readable, since branches differ mostly at the end. */
+/** Both ends of a long name stay readable, since branches differ mostly at the end. Its row says it whole. */
 function MiddleCut({ children: name }: { children: string }) {
 	const cut =
 		name.length > 24
@@ -198,7 +198,10 @@ function MiddleCut({ children: name }: { children: string }) {
 				? name.length - 6
 				: name.length;
 	return (
-		<span className="flex min-w-0 pointer-coarse:block pointer-coarse:break-words">
+		<span
+			aria-hidden
+			className="flex min-w-0 pointer-coarse:block pointer-coarse:break-words"
+		>
 			<Text overflow="truncate" told className="pointer-coarse:break-all">
 				{name.slice(0, cut)}
 			</Text>
@@ -228,6 +231,7 @@ function Branch({
 			<span
 				ref={focusable}
 				role="note"
+				aria-label={`${whole}. ${says}`}
 				data-testid="details-branch"
 				data-part="branch"
 				data-is={place === "gone" ? "gone" : loose ? "detached" : "on"}
@@ -238,12 +242,12 @@ function Branch({
 				{...fact("branch")}
 			>
 				<span
+					aria-hidden
 					className={named ? "flex shrink-0" : GLYPH_COL}
 					data-part="place"
 					data-is={place}
 				>
 					<Icon
-						aria-label={says}
 						className={cn(
 							named ? "size-3.5" : GLYPH,
 							place === "gone" ? "text-warn" : "text-text-3",
