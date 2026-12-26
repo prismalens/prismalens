@@ -120,9 +120,11 @@ test("an edit step shows its change under its file name, and a denied edit is ne
 	await expect(
 		kept.getByTestId("step-change").locator(":scope > span"),
 	).toHaveText(["-a = 1", "+a = 2"]);
-	const refused = stepNamed(page, "refused.py");
-	await expect(refused.getByTestId("step-verb")).toHaveText("Declined by you");
-	await refused.getByTestId("step-toggle").click();
+	const refused = page
+		.getByTestId("transcript-ask")
+		.filter({ hasText: "refused.py" });
+	await expect(refused).toContainText("You declined");
+	await refused.getByTestId("ask-receipt-what").click();
 	await expect(
 		refused.getByTestId("step-change").locator(":scope > span"),
 	).toHaveText(["-b = 1", "+b = 2"]);

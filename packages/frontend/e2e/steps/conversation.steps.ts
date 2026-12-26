@@ -352,7 +352,7 @@ When(
 );
 
 Then(
-	/^(?:the )?(?:ask )?card reads "(You approved it|You denied it)"$/,
+	/^(?:the )?(?:ask )?card reads "(You approved it|You declined it)"$/,
 	async ({ page }, text: string) => {
 		const line = page.getByTestId("step-ask");
 		// The run may end while this reads, folding its turn and then its tool group: open

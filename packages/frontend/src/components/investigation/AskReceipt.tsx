@@ -3,9 +3,12 @@
 
 import { Ban, CircleCheck } from "lucide-react";
 import { useState } from "react";
+import type { RunStep } from "@/components/run/run-steps";
+import { ChangeView } from "@/components/run/step-views";
 import { commandSummary } from "@/lib/ask-command";
 import { shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle } from "@/lib/run-asks";
+import { changeText } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 
 /** More approvals in a row than this read as one count, opened on a press. */
@@ -15,12 +18,19 @@ const APART = 3;
 export const isAnswered = (ask: AskRecord | undefined): ask is AskRecord =>
 	ask?.state === "approved" || ask?.state === "denied";
 
-/** What was asked, on one line; a press shows it whole. */
-function Asked({ ask, cwd }: { ask: AskRecord; cwd?: string | null }) {
+interface Shown {
+	ask: AskRecord;
+	/** The step it was about, whose change opens with it. */
+	step?: RunStep;
+	cwd?: string | null;
+}
+
+/** What was asked, on one line; a press shows it whole, with the change an edit would have made. */
+function Asked({ ask, step, cwd }: Shown) {
 	const [whole, setWhole] = useState(false);
 	const title = askTitle(ask).replace(/^`([\s\S]*)`$/, "$1");
 	const long = commandSummary(title)?.replace("Runs ", "");
-	return (
+	const line = (
 		<button
 			type="button"
 			aria-expanded={whole}
@@ -37,9 +47,21 @@ function Asked({ ask, cwd }: { ask: AskRecord; cwd?: string | null }) {
 			{whole ? title : (long ?? shortPath(title, cwd).replace(/\s+/g, " "))}
 		</button>
 	);
+	if (!whole || !step?.change) return line;
+	return (
+		<>
+			{line}
+			<div className="min-w-0 basis-full">
+				<ChangeView
+					text={changeText(step.change)}
+					path={step.path ?? undefined}
+				/>
+			</div>
+		</>
+	);
 }
 
-function Receipt({ ask, cwd }: { ask: AskRecord; cwd?: string | null }) {
+function Receipt({ ask, step, cwd }: Shown) {
 	const yes = ask.state === "approved";
 	const Icon = yes ? CircleCheck : Ban;
 	const by = ask.source?.kind === "subagent" ? ask.source.title : null;
@@ -63,7 +85,7 @@ function Receipt({ ask, cwd }: { ask: AskRecord; cwd?: string | null }) {
 						{yes ? "You approved" : "You declined"}
 					</span>
 				)}{" "}
-				<Asked ask={ask} cwd={cwd} />
+				<Asked ask={ask} step={step} cwd={cwd} />
 				{by && <span className="shrink-0"> for {by}</span>}
 			</span>
 		</div>
@@ -73,9 +95,11 @@ function Receipt({ ask, cwd }: { ask: AskRecord; cwd?: string | null }) {
 /** The answers given one after another, each its own line until there are many approvals. */
 export function AskReceipts({
 	asks,
+	steps,
 	cwd,
 }: {
 	asks: readonly AskRecord[];
+	steps?: readonly RunStep[];
 	cwd?: string | null;
 }) {
 	const [open, setOpen] = useState(false);
@@ -95,7 +119,14 @@ export function AskReceipts({
 				</button>
 			)}
 			{(!many || open) &&
-				asks.map((a) => <Receipt key={a.askId} ask={a} cwd={cwd} />)}
+				asks.map((a) => (
+					<Receipt
+						key={a.askId}
+						ask={a}
+						step={steps?.find((s) => s.n === a.step)}
+						cwd={cwd}
+					/>
+				))}
 		</li>
 	);
 }

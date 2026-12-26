@@ -830,7 +830,7 @@ export const Transcript = memo(function Transcript({
 				key: `ask-${receipts[0]?.askId}`,
 				at: before.length ? (last?.at ?? at) : at,
 				receipts,
-				node: <AskReceipts asks={receipts} cwd={cwd} />,
+				node: <AskReceipts asks={receipts} steps={steps?.all} cwd={cwd} />,
 			});
 			return;
 		}

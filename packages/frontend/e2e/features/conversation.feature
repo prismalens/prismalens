@@ -53,7 +53,7 @@ Feature: Messages and permissions
       Then the transcript says "Asked for approval" where it was asked, and the card holds the answer
       And the card names "Write pl-ask-probe.txt"
       When I click "Deny"
-      Then the card reads "You denied it"
+      Then the card reads "You declined it"
       And the ask leaves the dock
       And the thread completes
 
