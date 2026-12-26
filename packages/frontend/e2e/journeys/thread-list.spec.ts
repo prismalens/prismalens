@@ -371,11 +371,11 @@ test.describe("#1020 — thread list and Home", () => {
 			/Why does checkout cache miss/,
 		);
 		await page.getByTestId("thread-search-input").fill("trig");
-		const triggers = page
+		const schedules = page
 			.getByTestId("thread-search-place")
-			.filter({ hasText: "Triggers" });
-		await expect(triggers).toHaveCount(1);
-		await triggers.click();
+			.filter({ hasText: "Schedules" });
+		await expect(schedules).toHaveCount(1);
+		await schedules.click();
 		await expect(page.getByTestId("thread-search")).toHaveCount(0);
 		await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 	});
@@ -799,7 +799,7 @@ test.describe("#1020 — thread list and Home", () => {
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
 			for (const id of ["list-search", "menu-settings"])
 				await expect(menu.getByTestId(id)).toBeVisible();
-			// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
+			// Home is the strip's New and the mark; Projects and Schedules are Settings pages.
 			for (const id of [
 				"menu-threads",
 				"menu-new",
@@ -827,7 +827,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await matched;
 			await page
 				.getByTestId("thread-search-place")
-				.filter({ hasText: "Triggers" })
+				.filter({ hasText: "Schedules" })
 				.tap();
 			await expect(page).toHaveURL(/\/settings\?tab=triggers/);
 			await expect(page.getByTestId("automation-page")).toBeVisible();

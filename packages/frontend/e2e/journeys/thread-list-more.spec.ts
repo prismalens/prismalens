@@ -419,7 +419,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(HOME_URL);
 		const sidebar = page.getByTestId("sidebar");
 		await expect(sidebar).toBeVisible();
-		// Projects and Triggers are Settings pages, not doors; the mark is the way Home.
+		// Projects and Schedules are Settings pages, not doors; the mark is the way Home.
 		const doors: [string, RegExp][] = [
 			["nav-home", HOME_URL],
 			["nav-new", HOME_URL],

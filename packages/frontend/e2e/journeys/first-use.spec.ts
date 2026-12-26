@@ -39,7 +39,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await resetWorkspace(page);
 	});
 
-	test("opens on /new with the mark, Search and New thread, and no Projects or Triggers door; an unchecked agent reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim and no incident or service exists", async ({
+	test("opens on /new with the mark, Search and New thread, and no Projects or Schedules door; an unchecked agent reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim and no incident or service exists", async ({
 		page,
 		agents,
 	}) => {

@@ -211,11 +211,12 @@ async function scheduleRowMenu(page: Page) {
 					nextRunAt: "2026-09-21T09:00:00.000Z",
 					lastTick: null,
 					liveRunId: null,
+					waitsFor: null,
 					revision: 1,
 					createdAt: "2026-09-19T00:00:00.000Z",
 					updatedAt: "2026-09-19T00:00:00.000Z",
 				})),
-				builtIns: [],
+				inThreads: [],
 				canEdit: true,
 				hostName: "localhost",
 			},
@@ -236,8 +237,10 @@ async function scheduleRowMenu(page: Page) {
 	await expect(menu.getByRole("menuitem")).toHaveText([
 		"Open",
 		"Run now",
+		"Edit",
 		"Pause",
 		"Copy link",
+		"Delete schedule",
 	]);
 	return menu;
 }
@@ -249,18 +252,14 @@ async function scheduleFirstItem(page: Page) {
 	).toBeFocused();
 }
 
-/** `touch` shows every card's actions button, so it is the stop before bravo-check. */
-async function scheduleTabCloses(
-	page: Page,
-	key: "Tab" | "Shift+Tab",
-	touch = false,
-) {
+async function scheduleTabCloses(page: Page, key: "Tab" | "Shift+Tab") {
 	const menu = await scheduleRowMenu(page);
 	const stop = {
-		Tab: page.getByRole("button", { name: "bravo-check actions", exact: true }),
-		"Shift+Tab": touch
-			? page.getByRole("button", { name: "alpha-check actions", exact: true })
-			: page.getByRole("link", { name: "alpha-check", exact: true }),
+		Tab: page.getByRole("button", { name: "Run bravo-check now", exact: true }),
+		"Shift+Tab": page.getByRole("switch", {
+			name: "alpha-check on",
+			exact: true,
+		}),
 	}[key];
 	const open = menu.getByRole("menuitem", { name: "Open", exact: true });
 	await open.focus();
@@ -377,17 +376,17 @@ function at1280() {
 	}) => {
 		await rowTabCloses(page, "Shift+Tab");
 	});
-	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the bravo-check actions button, at 1280×800 @behaviour:menu#tab-closes", async ({
+	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses Run bravo-check now, at 1280×800 @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
 		await scheduleTabCloses(page, "Tab");
 	});
-	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the alpha-check link, at 1280×800 @behaviour:menu#tab-closes", async ({
+	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses the alpha-check switch, at 1280×800 @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
 		await scheduleTabCloses(page, "Shift+Tab");
 	});
-	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Pause, Copy link and focuses Open, at 1280×800 @behaviour:menu#shift-f10", async ({
+	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Edit, Pause, Copy link, Delete schedule and focuses Open, at 1280×800 @behaviour:menu#shift-f10", async ({
 		page,
 	}) => {
 		await scheduleFirstItem(page);
@@ -470,17 +469,17 @@ function at390() {
 	}) => {
 		await rowTabCloses(page, "Shift+Tab");
 	});
-	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the bravo-check actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+	test("Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses Run bravo-check now, at 390×844 with touch @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
 		await scheduleTabCloses(page, "Tab");
 	});
-	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Triggers, and focuses the alpha-check actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+	test("Shift+Tab from Open in the bravo-check schedule row menu closes it, runs nothing, stays on Schedules, and focuses the alpha-check switch, at 390×844 with touch @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
-		await scheduleTabCloses(page, "Shift+Tab", true);
+		await scheduleTabCloses(page, "Shift+Tab");
 	});
-	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Pause, Copy link and focuses Open, at 390×844 with touch @behaviour:menu#shift-f10", async ({
+	test("Shift+F10 on the bravo-check schedule row opens Open, Run now, Edit, Pause, Copy link, Delete schedule and focuses Open, at 390×844 with touch @behaviour:menu#shift-f10", async ({
 		page,
 	}) => {
 		await scheduleFirstItem(page);

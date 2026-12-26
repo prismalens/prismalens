@@ -272,11 +272,11 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		const { id: scheduleId } = (await created.json()) as { id: string };
 
 		try {
-			// /schedules leads to Settings → Triggers
+			// /schedules leads to Settings → Schedules
 			await page.goto("/schedules");
 			await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 
-			// Triggers lists schedules
+			// Schedules lists them
 			await expect(page.getByTestId("automation-page")).toBeVisible({
 				timeout: 15_000,
 			});

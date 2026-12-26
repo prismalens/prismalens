@@ -39,12 +39,12 @@ test.describe("#979 - schedules", () => {
 		expect(created.ok(), await created.text()).toBe(true);
 		const { id } = (await created.json()) as { id: string };
 
-		// Schedules live under Settings → Triggers (#1020).
+		// Schedules live under Settings → Schedules (#1020).
 		await page.goto("/new");
 		await page.getByTestId("sidebar").getByTestId("nav-settings").click();
 		await page.getByTestId("settings-nav-triggers").click();
 		await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
-		await expect(page.getByTestId("settings-title")).toHaveText("Triggers", {
+		await expect(page.getByTestId("settings-title")).toHaveText("Schedules", {
 			timeout: 15_000,
 		});
 
@@ -68,9 +68,6 @@ test.describe("#979 - schedules", () => {
 		await expect(
 			empty.locator("xpath=following-sibling::*[1]"),
 		).toHaveAttribute("data-testid", "schedule-templates");
-		await expect(empty.locator("xpath=following-sibling::*[2]")).toContainText(
-			"Built in",
-		);
 
 		await page.getByTestId("new-schedule").click();
 		const dialog = page.getByTestId("schedule-form");
