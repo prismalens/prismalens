@@ -31,6 +31,7 @@ export function recurrenceLine(
 ): string {
 	if (!r) return "Runs only when started";
 	if (r.type === "cron") return `${r.expr} (${r.timezone})`;
+	if (r.type === "once") return `Once, ${when.format(new Date(r.at))}`;
 	const m = r.everyMinutes;
 	if (m % 1440 === 0)
 		return m === 1440 ? "Every day" : `Every ${m / 1440} days`;

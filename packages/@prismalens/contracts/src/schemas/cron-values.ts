@@ -22,7 +22,7 @@ export const CRON_LIMIT_RANGES = {
 export type CronLimits = { [K in keyof typeof CRON_LIMIT_DEFAULTS]: number };
 /** `pl_cron_create` is refused when the user has not written in the thread for this long. */
 export const CRON_USER_QUIET_DAYS = 7;
-export const CRON_PROMPT_MAX = 2000;
-export const CRON_NAME_MAX = 80;
+export const CRON_PROMPT_MAX = 4000;
+export const CRON_NAME_MAX = 120;
 /** Fire records kept per job. */
 export const CRON_FIRES_KEPT = 100;

@@ -9,7 +9,7 @@ import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
-import { ScheduleDialog } from "@/components/schedules/ScheduleDialog";
+import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { ScheduleTemplates } from "@/components/schedules/schedule-templates";
 import { clock, whenText } from "@/components/schedules/schedule-time";
 import { aboutText, tickLine } from "@/components/schedules/tick-copy";
@@ -44,11 +44,7 @@ export function NewScheduleAction() {
 				<Plus />
 				<span className="max-sm:sr-only">New schedule</span>
 			</Button>
-			<ScheduleDialog
-				open={creating}
-				onOpenChange={setCreating}
-				canSetHostZone
-			/>
+			<ScheduleForm open={creating} onOpenChange={setCreating} />
 		</>
 	);
 }

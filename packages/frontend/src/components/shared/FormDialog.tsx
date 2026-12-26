@@ -22,7 +22,8 @@ import { RingTick, useRingTick } from "./RingTick";
 /** Controls that change a value without typing; `data-no-edit` marks a pick that only moves on. */
 const PICKED =
 	":is([role=checkbox], [role=radio], [role=switch], [role=option], [aria-pressed]):not([data-no-edit])";
-const FIELD = "input:not([type=hidden]), textarea, select, [role=combobox]";
+const FIELD =
+	"input:not([type=hidden], [aria-hidden]), textarea, select, [role=combobox]";
 
 /** A footer action; `false` from it keeps the dialog open (a wizard step, a field to fix). */
 export type FormAction = () => unknown;
@@ -64,6 +65,8 @@ export interface FormDialogProps {
 	/** A short line at the footer's start: why the main button is held. */
 	note?: ReactNode;
 	size?: keyof typeof DIALOG_WIDTH;
+	/** A long form: the whole screen on a phone; elsewhere its top stays put, so it only grows downwards. */
+	long?: boolean;
 	/** Prevent it to leave focus where the dialog's own action put it (a line staged in a terminal). */
 	onCloseAutoFocus?: (event: Event) => void;
 	/** On the dialog; its buttons add `-cancel`, `-second` and `-submit`. */
@@ -89,6 +92,7 @@ export function FormDialog({
 	back,
 	note,
 	size,
+	long = false,
 	onCloseAutoFocus,
 	testId,
 	submitTestId,
@@ -164,12 +168,20 @@ export function FormDialog({
 		<Dialog open={open} onOpenChange={(next) => !next && leave()}>
 			<DialogContent
 				size={size}
-				className="flex flex-col overflow-hidden"
+				className={cn(
+					"flex flex-col overflow-hidden",
+					long &&
+						"max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:translate-0 max-sm:rounded-none sm:top-[10dvh] sm:translate-y-0",
+				)}
 				data-behaviour="form-dialog"
 				data-testid={testId}
 				aria-busy={working}
 				onOpenAutoFocus={(e) => {
-					const field = form.current?.querySelector<HTMLElement>(FIELD);
+					const field = (
+						form.current?.querySelector("[data-first-field]") ?? form.current
+					)?.querySelector<HTMLElement>(
+						`${FIELD}, [data-first-field] [role=radio][data-state=checked]`,
+					);
 					if (!field) return;
 					e.preventDefault();
 					field.focus({ preventScroll: true });

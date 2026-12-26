@@ -292,8 +292,8 @@ export interface ComposerProps {
 	placeholder: string;
 	choice: ComposerChoice;
 	onChoice: (next: Partial<ComposerChoice> & { harnessId?: HarnessId }) => void;
-	/** A turn is running: the chips show its agent and level, read-only, until it ends. */
-	locked?: boolean;
+	/** The chips show the agent and level read-only: a turn is running, or the reason given. */
+	locked?: boolean | string;
 	/** The branch a new thread starts from, above the box; a follow-up's is in the status box. */
 	branch?: string | null;
 	/** The agent's asks, docked on the box. */
@@ -337,6 +337,7 @@ export interface ComposerProps {
 	sendRef?: MutableRefObject<(() => Promise<void>) | null>;
 	/** Access is shown read-only with this reason; the agent chips stay live. */
 	accessHint?: string;
+	/** A message saved for later: no Send, Enter is a new line and Mod+Enter saves the form it stands in. */
 	scheduled?: boolean;
 	/** The message goes to no agent (a note): no agent chips. */
 	agentless?: boolean;
@@ -781,7 +782,9 @@ export function Composer({
 	// A footer choice that can't change now says why, an open ask included (#1101 6 item 4).
 	// The agent picked is why nothing sends: another one can still be picked.
 	const lockedWhy = locked
-		? KEPT
+		? locked === true
+			? KEPT
+			: locked
 		: blocked && !blockedByAgent
 			? (blockedReason ?? null)
 			: null;
@@ -1457,7 +1460,7 @@ export function Composer({
 	const openControl = (part: "agent-picker" | "effort-chip") => {
 		const button = (id: string) =>
 			root.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-		if (locked) setHint(KEPT);
+		if (locked) setHint(lockedWhy);
 		else (button(part) ?? button("agent-picker"))?.click();
 	};
 
@@ -1816,6 +1819,15 @@ export function Composer({
 		);
 		if (!key) return false;
 		e.stopPropagation();
+		if (scheduled && key !== "blur") {
+			const { hardBreak } = v.state.schema.nodes;
+			if (mod) root.current?.closest("form")?.requestSubmit();
+			else if (hardBreak)
+				v.dispatch(
+					v.state.tr.replaceSelectionWith(hardBreak.create()).scrollIntoView(),
+				);
+			return true;
+		}
 		if (key === "stop") onStop?.();
 		else if (key === "blur") v.dom.blur();
 		else void submit(key === "now");
@@ -2185,6 +2197,7 @@ export function Composer({
 											doc={doc}
 											placeholder={placeholder}
 											autoFocus={autoFocus}
+											saved={scheduled}
 											onDoc={setDoc}
 											keyMode={keyMode}
 											onSendKey={(now) => void submit(now)}
@@ -2260,7 +2273,7 @@ export function Composer({
 									)}
 								</PromptInputTools>
 								<div className="ml-auto flex shrink-0 items-center gap-0.5">
-									{action}
+									{scheduled ? null : action}
 								</div>
 							</PromptInputFooter>
 						</PromptInput>
@@ -2363,6 +2376,7 @@ function EditorStandIn({
 	doc,
 	placeholder,
 	autoFocus,
+	saved,
 	onDoc,
 	keyMode,
 	onSendKey,
@@ -2372,6 +2386,8 @@ function EditorStandIn({
 	doc: ComposerDoc;
 	placeholder: string;
 	autoFocus?: boolean;
+	/** Text saved with a form: every key is the field's or the form's own. */
+	saved?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
 	keyMode: KeyMode;
 	onSendKey: (now: boolean) => void;
@@ -2408,6 +2424,7 @@ function EditorStandIn({
 				onPointerDown={onEngage}
 				onKeyDown={(e) => {
 					onEngage();
+					if (saved) return;
 					const send = plainBoxSend(e.nativeEvent, e.currentTarget, keyMode);
 					if (!send) return;
 					e.preventDefault();

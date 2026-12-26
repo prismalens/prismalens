@@ -5,7 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
-import { ScheduleDialog } from "@/components/schedules/ScheduleDialog";
+import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import {
 	Facts,
 	LatestNote,
@@ -195,17 +195,11 @@ function ScheduleHistoryPage() {
 
 			{canEdit && (
 				<>
-					<ScheduleDialog
-						open={editing}
-						onOpenChange={setEditing}
-						editing={s}
-						canSetHostZone
-					/>
-					<ScheduleDialog
+					<ScheduleForm open={editing} onOpenChange={setEditing} editing={s} />
+					<ScheduleForm
 						open={duplicating}
 						onOpenChange={setDuplicating}
 						copyOf={s}
-						canSetHostZone
 					/>
 					<Confirm
 						open={deleting}

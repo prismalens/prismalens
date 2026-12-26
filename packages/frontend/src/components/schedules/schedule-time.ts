@@ -61,3 +61,34 @@ export function durationText(from: string | null, to: string | null): string {
 	const min = Math.round((Date.parse(to) - Date.parse(from)) / 60_000);
 	return min < 60 ? `${Math.max(min, 1)} min` : `${Math.round(min / 60)} h`;
 }
+
+/** "Next: today 21:00, Mon 28 Dec 09:00, 10:00": a day is said once, in the schedule's own zone. */
+export function nextTimesText(
+	next: string[],
+	timeZone: string,
+	now = new Date(),
+): string {
+	if (!next.length) return "No time in sight";
+	const dayOf = new Intl.DateTimeFormat("en-GB", {
+		timeZone,
+		weekday: "short",
+		day: "numeric",
+		month: "short",
+	});
+	const timeOf = new Intl.DateTimeFormat("en-GB", {
+		timeZone,
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	});
+	let last = "";
+	const times = next.map((iso) => {
+		const at = new Date(iso);
+		const day = dayOf.format(at);
+		const said =
+			day === last ? "" : day === dayOf.format(now) ? "today " : `${day} `;
+		last = day;
+		return `${said}${timeOf.format(at)}`;
+	});
+	return `Next: ${times.join(", ")}`;
+}

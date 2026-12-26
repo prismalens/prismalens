@@ -24,3 +24,27 @@ export function useScheduledItems(threadId: string | null) {
 	const items = data?.items ?? [];
 	return { items, stopped: stoppedLine(items), resume };
 }
+
+/** The schedules that message one thread: add, change, delete. */
+export function useThreadSchedules() {
+	const queryClient = useQueryClient();
+	const onSettled = () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.schedules.key() }),
+		]);
+	return {
+		create: useMutation({
+			...orpc.threads.createCron.mutationOptions(),
+			onSettled,
+		}),
+		update: useMutation({
+			...orpc.threads.updateCron.mutationOptions(),
+			onSettled,
+		}),
+		remove: useMutation({
+			...orpc.threads.deleteCron.mutationOptions(),
+			onSettled,
+		}),
+	};
+}

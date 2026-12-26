@@ -35,7 +35,7 @@ import {
 	WorkspacePicker,
 	workspaceFields,
 } from "@/components/run-workspace/WorkspacePicker";
-import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
+import type { SchedulePrefill } from "@/components/schedules/ScheduleForm";
 import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import {

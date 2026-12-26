@@ -28,6 +28,7 @@ export function useSchedulePreview(recurrence: RecurrenceInput | null) {
 		}),
 		enabled: recurrence !== null,
 		staleTime: 60_000,
+		placeholderData: (prev) => prev,
 	});
 }
 
