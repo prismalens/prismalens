@@ -1,5 +1,3 @@
 - text: From another thread, waiting while this one runs
 - list:
-  - listitem:
-    - text: "/Waiting Payments \\d+[hmsp]+ · Waiting: the agent is working 9:\\d+ AM/"
-    - paragraph: /The index is back on the primary; p99 is \d+ ms again\./
+  - listitem: "/Waiting Payments \\d+[hmsp]+ · Waiting: the agent is working 9:\\d+ AM The index is back on the primary; p99 is \\d+ ms again\\./"

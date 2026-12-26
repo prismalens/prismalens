@@ -2,7 +2,8 @@
 - log:
   - list:
     - listitem:
-      - text: /\d+:\d+, brief for Run 2/
+      - 'img "Sent by: Another thread"'
       - link "Pool size review":
         - /url: /threads/22222222-2222-4222-8222-222222222222
+      - text: /\d+:\d+ [AP]M/
       - paragraph: Check whether the orders index still exists.

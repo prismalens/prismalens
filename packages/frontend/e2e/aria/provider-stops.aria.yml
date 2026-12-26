@@ -46,6 +46,41 @@
   - link "Open Anthropic limits":
     - /url: https://platform.claude.com/settings/limits
   - button "Switch agent"
+- text: Its worktree was deleted
+- region "Its folder is gone":
+  - text: "Its folder is gone Committed work comes back. Uncommitted changes in the deleted folder don't. New worktree: api from prismalens/3f2a at 1a2b3c4."
+  - button "Continue in a new worktree"
+  - button "Stop"
+- text: Deleted, with no branch or commit found
+- region "Its folder is gone":
+  - text: "Its folder is gone Later commits were not found. Uncommitted changes in the deleted folder don't come back. New worktree: api from 1a2b3c4, where this thread started."
+  - button "Continue in a new worktree"
+  - button "Stop"
+- text: Several deleted, one without its later commits
+- region "Its folder is gone":
+  - text: "Its folder is gone Later commits were not found in lib. Other committed work comes back. Uncommitted changes in the deleted folders don't. New worktrees: api from prismalens/3f2a at 1a2b3c4; web from prismalens/3f2a at 1a2b3c4;"
+  - button "1 more"
+  - button "Continue in a new worktree"
+  - button "Stop"
+- text: Its worktree is on a drive that does not answer
+- region "Its folder is gone":
+  - text: Can't reach its folder Reconnect the drive, then check again.
+  - button "Check again"
+  - button "Stop"
+- text: A repository did not open
+- region "A repository could not be opened":
+  - text: Couldn't open web its setup command ended with exit code 1
+  - button "Try again"
+  - 'button "Start without it: web"'
+- text: No disk space for its worktrees
+- region "No disk space left for its worktree":
+  - text: ""
+  - button "Free space"
+  - button "Try again"
+- text: Jobs paused by a stop
+- region "3 schedules wait, because the thread was stopped":
+  - text: ""
+  - button "Continue"
 - text: Interrupted by restart
 - region "Interrupted by restart":
   - text: Interrupted by restart Its last command may or may not have finished.
@@ -72,32 +107,38 @@
   - text: "/Interrupted: the provider refused the message Not resumed: Claude Code's model provider refused the message \\(\"Provider refused request \\(\\d+\\): bad message\"\\)\\. Resume sends it again, or carry on without it\\./"
   - button "Resume"
   - button "Carry on without it"
+- text: Settled, still open
+- region "Settled":
+  - text: /Settled after 7 quiet days, Dec \d+, \d+ Ended 2 pull request watches, 1 schedule and 1 wake/
+  - button "Reopen"
+- region "Settled":
+  - text: Settled by
+  - link "“Release notes draft for the next version, with every fix since the last one”":
+    - /url: /threads/t-2
+  - text: /\d+:\d+/
+  - button "Reopen"
 - text: Incoming messages during a limit
 - list:
   - listitem:
     - text: Waiting
     - link "Check 1":
       - /url: "#"
-    - text: /· Waiting for the limit 3:\d+ PM/
-    - paragraph: 2 tests flake in cart.spec.ts
+    - text: /· Waiting for the limit 3:\d+ PM 2 tests flake in cart\.spec\.ts/
   - listitem:
     - text: Waiting
     - link "Check 2":
       - /url: "#"
-    - text: /· Waiting for the limit 3:\d+ PM/
-    - paragraph: Done no flake in payments
+    - text: /· Waiting for the limit 3:\d+ PM Done no flake in payments/
   - listitem:
-    - 'img "Sent by: A thread you started"'
+    - 'img "Sent by: Another thread"'
     - link "Check 3":
       - /url: "#"
-    - text: /3:\d+ PM/
-    - paragraph: All three checks pass after the retry.
+    - text: /3:\d+ PM All three checks pass after the retry\./
   - listitem:
     - text: Failed
     - link "Check 4":
       - /url: "#"
-    - text: /· Not delivered · the thread has ended 3:\d+ PM/
-    - paragraph: Report the flaky tests
+    - text: /· Not delivered · the thread has ended 3:\d+ PM Report the flaky tests/
 - text: Connection lost
 - status "Connection lost":
   - text: /Waiting Reconnecting As of \d+:\d+/

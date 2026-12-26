@@ -1,6 +1,8 @@
 - text: May not have been read, on a device that may only watch
 - list:
   - listitem:
-    - 'img "Delivery: May not have been read: Move the checkout service to the shared connection pool stopped it"'
-    - button "Use the read replica for the report queries"
-    - paragraph: "May not have been read: Move the checkout service to the shared connection pool stopped it"
+    - list:
+      - listitem:
+        - 'img "Delivery: May not have been read: Move the checkout service to the shared connection pool stopped it"'
+        - button "Use the read replica for the report queries"
+        - paragraph: "May not have been read: Move the checkout service to the shared connection pool stopped it"

@@ -14,11 +14,19 @@
   - text: Failed Claude Code is not signed in. Run claude /login, then Retry.
   - button "Sign in"
   - button "Retry"
+- text: "Failed turn, no sign the message was read: Retry sends it again"
+- region "Turn failed":
+  - text: Failed The agent stopped without an answer
+  - button "Send it again"
 - text: "Failed turn: an adapter on PATH speaks another ACP protocol"
 - region "Turn failed":
   - text: Failed Claude Code's ACP adapter at /usr/local/bin/claude-code-acp (0.9.1) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.
   - link "Agent settings":
     - /url: /settings?tab=agent&agent=claude-code
+- text: "Failed turn: the person's own settings lift the permission level"
+- region "Turn failed":
+  - text: Failed Your own OpenCode settings let tools run without asking, so Ask always can't hold. Change "*" in /home/dev/.config/opencode/opencode.json, or run this thread at Full access.
+  - button "Retry"
 - text: "A scheduled run failed and kept no workspace: Retry runs it again"
 - region "Turn failed":
   - text: /Failed checkout-api answered \d+ on every health probe/

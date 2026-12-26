@@ -1,21 +1,23 @@
 - text: "May not have been read: each reason"
 - list:
   - listitem:
-    - 'img "Delivery: May not have been read: you stopped it"'
-    - button "Use the read replica for the report queries"
-    - paragraph: "May not have been read: you stopped it"
-    - button "Send again"
-    - button "Dismiss"
-  - listitem:
-    - 'img "Delivery: May not have been read: the turn ended without a sign it was read"'
-    - 'button "Fix the login page: The staging token is rotated, use the new one"'
-    - paragraph: "May not have been read: the turn ended without a sign it was read"
-    - button "Send again"
-    - button "Dismiss"
-  - listitem:
-    - 'img "Delivery: May not have been read: PrismaLens restarted"'
-    - button "Also check the pool size on checkout-api"
-    - text: "Files: 1"
-    - paragraph: "May not have been read: PrismaLens restarted"
-    - button "Send again"
-    - button "Dismiss"
+    - list:
+      - listitem:
+        - 'img "Delivery: May not have been read: you stopped it"'
+        - button "Use the read replica for the report queries"
+        - paragraph: "May not have been read: you stopped it"
+        - button "Send again"
+        - button "Dismiss"
+      - listitem:
+        - 'img "Delivery: May not have been read: the turn ended without a sign it was read"'
+        - 'button "Fix the login page: The staging token is rotated, use the new one"'
+        - paragraph: "May not have been read: the turn ended without a sign it was read"
+        - button "Send again"
+        - button "Dismiss"
+      - listitem:
+        - 'img "Delivery: May not have been read: PrismaLens restarted"'
+        - button "Also check the pool size on checkout-api"
+        - text: "Files: 1"
+        - paragraph: "May not have been read: PrismaLens restarted"
+        - button "Send again"
+        - button "Dismiss"

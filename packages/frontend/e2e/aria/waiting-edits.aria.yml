@@ -1,23 +1,31 @@
 - text: "Edits: left, elsewhere and here"
 - list:
   - listitem:
-    - button "Also check the pool size on checkout-api"
-    - text: "Files: 1 You are still editing this"
-    - button "Go on editing"
-    - button "Cancel edit"
-    - button "Remove"
-  - listitem:
-    - 'button "Fix the login page: The staging token is rotated, use the new one"'
-    - text: Editing on another device
-    - button "Edit here"
-    - button "Remove"
-  - listitem:
-    - 'img "Sent by: Waiting, 3 of 4: Behind 1 other"'
-    - 'button "Schedule: Nightly check"'
-    - text: /\d+ min/
-    - button "Send now, stops Codex's work"
-    - button "Remove"
-  - listitem:
-    - button "Then write the changelog entry"
-    - text: Editing
-    - button "Remove"
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - text: You are still editing this
+        - button "Go on editing"
+        - button "Cancel edit"
+        - button "Remove"
+      - listitem:
+        - 'img "Sent by: Another thread"'
+        - text: /Fix the login page 9:\d+ AM/
+        - paragraph: The staging token is rotated, use the new one
+        - text: Editing on another device
+        - button "Edit here"
+        - button "Remove"
+      - listitem:
+        - 'img "Sent by: Your schedule"'
+        - text: /Schedule \d+:\d+ AM/
+        - paragraph: Nightly check
+        - button "Stops the current work, then sends"
+        - button "Remove"
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Then write the changelog entry
+        - button "Cancel edit"
+        - button "Remove"

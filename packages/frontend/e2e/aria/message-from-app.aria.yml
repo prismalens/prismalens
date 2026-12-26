@@ -2,10 +2,12 @@
 - log:
   - list:
     - listitem:
-      - text: /\d+:\d+, sent From Claude Code/
+      - 'img "Sent by: A connected app"'
+      - text: /Claude Code \d+:\d+ [AP]M/
       - paragraph: List the open pull requests that touch checkout.
     - listitem:
-      - text: /\d+:\d+ From Claude Code, not delivered/
+      - 'img "Sent by: A connected app"'
+      - text: /Claude Codenot delivered \d+:\d+ [AP]M/
       - paragraph: Then rank them by risk.
     - listitem:
       - text: /\d+:\d+, delivered at the next pause You/

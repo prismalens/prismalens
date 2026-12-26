@@ -1,6 +1,3 @@
 - text: A wake, rate limited and retrying
 - list:
-  - listitem:
-    - text: /Waiting Wake-up · Waiting for the limit 9:\d+ AM/
-    - paragraph: look at the deploy again.
-    - text: /Rate limited · try 2 of 5 at 9:\d+ AM/
+  - listitem: /Waiting Wake-up · Waiting for the limit 9:\d+ AM look at the deploy again\. Rate limited · try 2 of 5 at 9:\d+ AM/

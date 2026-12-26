@@ -1,11 +1,14 @@
 - text: The last run failed
-- status: Waiting, because the last run failed
-- button "Continue (1)"
 - list:
   - listitem:
-    - 'img "Delivery: Waiting, 1 of 1: Behind 1 other"'
-    - button "Also check the pool size on checkout-api"
-    - text: "Files: 1 3 h"
-    - button "Send now, stops Codex's work"
-    - button "Edit"
-    - button "Remove"
+    - list:
+      - listitem:
+        - text: /Written \d+:\d+/
+        - paragraph: Also check the pool size on checkout-api
+        - link "pool.log":
+          - /url: /api/threads/00000000-0000-4000-8000-000000000001/attachments/f1
+        - status: The last run failed
+        - button "Continue (1)"
+        - button "Stops the current work, then sends"
+        - button "Edit"
+        - button "Remove"
