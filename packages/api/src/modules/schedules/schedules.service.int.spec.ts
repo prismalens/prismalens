@@ -363,6 +363,27 @@ describe("SchedulesService (#979)", () => {
 		});
 	});
 
+	it("closing waits for the evaluation in flight, so none of it meets a closed database", async () => {
+		let release = () => {};
+		const held = new Promise<void>((r) => {
+			release = r;
+		});
+		const s = new SchedulesService(
+			prisma,
+			{ startAdmitted: () => {} } as never,
+			{ ensureReady: ready } as never,
+			lifecycle as never,
+			{ process: () => held } as never,
+		);
+		const order: string[] = [];
+		const evaluated = s.kick().then(() => order.push("evaluated"));
+		const closed = Promise.resolve(s.onModuleDestroy()).then(() => order.push("closed"));
+		await new Promise((r) => setTimeout(r, 20));
+		release();
+		await Promise.all([evaluated, closed]);
+		expect(order).toEqual(["evaluated", "closed"]);
+	});
+
 	it("loses nothing and doubles nothing when it crashes while admitting a run", async () => {
 		const created = await scheduler().create(input(), "host", new Date("2026-06-04T08:00:00Z"));
 		const crash = vi.spyOn(PrismaJobStore.prototype, "enqueue").mockRejectedValueOnce(new Error("killed"));
