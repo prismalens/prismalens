@@ -58,6 +58,8 @@ const rewindState = vi.hoisted(() => ({
 
 /** The real composer runs; only what asks the API is stubbed. */
 const h = vi.hoisted(() => ({
+	editQueued: vi.fn(),
+	waits: undefined as string | undefined,
 	previewOn: false,
 	editing: null as MessageEditing | null,
 	realTranscript: false,
@@ -147,6 +149,7 @@ vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
 		...actual,
 		Transcript: (props: Parameters<typeof actual.Transcript>[0]) => {
 			h.openSubagent = props.onOpenSubagent ?? null;
+			h.waits = props.waits;
 			return h.realTranscript ? (
 				<actual.Transcript {...props} />
 			) : (
@@ -297,7 +300,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	}),
 	useEditQueuedMessage: () => ({
 		mutate: vi.fn(),
-		mutateAsync: vi.fn(),
+		mutateAsync: h.editQueued,
 		isPending: false,
 	}),
 	useOpenMessageEdit: () => ({
@@ -806,13 +809,72 @@ describe("typing while an ask is on the page", () => {
 		}
 	});
 
-	it("saves an edit without sending a message or touching the draft", async () => {
+	const editorOf = () => getEditor(q("edit-input") as HTMLElement);
+	const retype = (text: string) =>
+		act(async () => {
+			editorOf().commands.clearContent(true);
+			editorOf().commands.insertContent(text);
+		});
+	const key = (init: KeyboardEventInit) =>
+		act(async () => {
+			q("edit-input")?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					bubbles: true,
+					cancelable: true,
+					...init,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+
+	it.each<[string, () => Promise<unknown>, object]>([
+		["Save", () => act(async () => q("edit-save")?.click()), {}],
+		["Enter", () => key({ key: "Enter" }), {}],
+		["Ctrl+Enter", () => key({ key: "Enter", ctrlKey: true }), { now: true }],
+	])(
+		"saves the new words on %s and keeps the draft",
+		async (_how, press, more) => {
+			h.editQueued.mockReset();
+			try {
+				await editBesideADraft();
+				await retype("better words");
+				await press();
+
+				expect(h.editQueued.mock.calls.map((c) => c[0])).toEqual([
+					{ id: "inv-1", messageId: "m1", text: "better words", ...more },
+				]);
+				expect(sendMessage).not.toHaveBeenCalled();
+				expect([field(), box()]).toEqual([null, "half a thought"]);
+			} finally {
+				invState.queued = [];
+			}
+		},
+	);
+
+	it("leaves the message as it was on Esc, and keeps the draft", async () => {
+		h.editQueued.mockReset();
 		try {
 			await editBesideADraft();
+			await retype("better words");
+			await key({ key: "Escape" });
+
+			expect(h.editQueued).not.toHaveBeenCalled();
+			expect([field(), box()]).toEqual([null, "half a thought"]);
+		} finally {
+			invState.queued = [];
+		}
+	});
+
+	it("keeps the field and says why when a save is refused", async () => {
+		h.editQueued.mockReset();
+		h.editQueued.mockRejectedValue(new Error("The line is full"));
+		try {
+			await editBesideADraft();
+			await retype("better words");
 			await act(async () => q("edit-save")?.click());
 
-			expect(sendMessage).not.toHaveBeenCalled();
-			expect(box()).toBe("half a thought");
+			expect(q("edit-refusal")?.textContent).toBe("The line is full");
+			expect([field(), box()]).toEqual(["better words", "half a thought"]);
 		} finally {
 			invState.queued = [];
 		}
@@ -2580,4 +2642,192 @@ describe("a message the agent went on after", () => {
 			{ title: "Not sent again", description: why, variant: "destructive" },
 		]);
 	});
+});
+
+describe("a message on its way from the line to the conversation", () => {
+	const WORDS = "move me";
+	const waiting = {
+		key: "m-7",
+		messageId: "m-7",
+		text: WORDS,
+		attachments: [],
+	};
+	const given = {
+		messageId: "m-7",
+		text: WORDS,
+		attachments: [],
+		kind: "person",
+		why: "Not read yet",
+		handedAt: "2026-10-11T16:01:00.000Z",
+	};
+	const event = (seq: number, text: string, messageId: string) =>
+		({
+			kind: "operator_message",
+			runId: "run-1",
+			branchId: "run",
+			path: [],
+			seq,
+			ts: "2026-11-26T05:00:00.000Z",
+			text,
+			mode: "queue",
+			origin: { kind: "person" },
+			messageId,
+			// As a message the running turn took is recorded.
+			...(messageId === "m-7" ? { mode: "now", midTurn: true } : {}),
+			delivered: true,
+		}) as unknown as CanonicalEvent;
+	const before = [event(1, "Read the retry code", "m-1")];
+	const after = [...before, event(2, WORDS, "m-7")];
+
+	const listed = { queued: [waiting], lineAt: 1 };
+	const unlisted = { queued: [], lineAt: 2 };
+	const arrived = { events: after };
+	const where = () =>
+		[...document.body.querySelectorAll("p")]
+			.filter((p) => p.textContent === WORDS)
+			.map(
+				(p) =>
+					p
+						.closest(
+							'[data-testid="waiting-row"], [data-testid="handed-row"], [data-testid="transcript-operator"]',
+						)
+						?.getAttribute("data-testid") ?? "elsewhere",
+			);
+	const step = async (state: object) => {
+		Object.assign(invState, state);
+		await render();
+	};
+	const reset = () =>
+		Object.assign(invState, {
+			events: [],
+			queued: [],
+			handed: [],
+			lineAt: 0,
+		});
+
+	it.each<[string, object[]]>([
+		["the line drops it before the conversation has it", [unlisted, arrived]],
+		[
+			"the conversation has it while the line still lists it",
+			[arrived, unlisted],
+		],
+		["both say so at once", [{ ...unlisted, ...arrived }]],
+		[
+			"the agent is given it, then the conversation has it",
+			[{ ...unlisted, handed: [given] }, arrived, { handed: [] }],
+		],
+		[
+			"the line drops it, then lists it as given, then the conversation has it",
+			[unlisted, { handed: [given] }, arrived, { handed: [] }],
+		],
+	])("shows it once, on every draw, when %s", async (_order, steps) => {
+		h.realTranscript = true;
+		const seen: number[] = [];
+		const watch = new MutationObserver(() => seen.push(where().length));
+		try {
+			await step({ ...listed, events: before, handed: [] });
+			expect(where()).toEqual(["waiting-row"]);
+			watch.observe(document.body, {
+				subtree: true,
+				childList: true,
+				characterData: true,
+			});
+
+			for (const next of steps) await step(next);
+			await act(async () => {});
+
+			expect([...new Set(seen)]).toEqual([1]);
+			expect(where()).toEqual(["transcript-operator"]);
+		} finally {
+			watch.disconnect();
+			reset();
+		}
+	});
+
+	it("goes after 10 seconds when it left the line and never arrived", async () => {
+		h.realTranscript = true;
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			await step({ ...listed, events: before });
+			await step(unlisted);
+
+			await act(async () => vi.advanceTimersByTimeAsync(9000));
+			expect(where()).toEqual(["waiting-row"]);
+
+			await act(async () => vi.advanceTimersByTimeAsync(1500));
+			expect(where()).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+			reset();
+		}
+	});
+});
+
+describe("the message box beside waiting messages", () => {
+	const rows = (n: number) =>
+		Array.from({ length: n }, (_, i) => ({
+			key: `m${i}`,
+			messageId: `m${i}`,
+			text: `waiting ${i}`,
+			attachments: [],
+		}));
+	/** Every element of the box, by tag and test id. */
+	const shape = () =>
+		Array.from(
+			q("thread-composer")?.querySelectorAll("*") ?? [],
+			(e) => `${e.tagName} ${e.getAttribute("data-testid") ?? ""}`,
+		);
+	const stop = {
+		by: { kind: "person" },
+		cause: "stop",
+		since: "2026-10-11T16:05:00.000Z",
+	};
+
+	it("holds the same elements with none, one and five waiting, held or not", async () => {
+		const drawn: string[][] = [];
+		const counts: number[] = [];
+		try {
+			// In this order no row leaves the line, so none is kept past its case.
+			for (const [n, linePaused] of [
+				[0, null],
+				[1, null],
+				[1, stop],
+				[5, stop],
+				[5, null],
+			] as const) {
+				Object.assign(invState, { queued: rows(n), linePaused });
+				await render();
+				drawn.push(shape());
+				counts.push(
+					document.body.querySelectorAll('[data-testid="waiting-row"]').length,
+				);
+			}
+			expect(counts).toEqual([0, 1, 1, 3, 3]);
+			expect(drawn[0]).toContain("DIV composer-input");
+			expect(drawn.slice(1)).toEqual([drawn[0], drawn[0], drawn[0], drawn[0]]);
+		} finally {
+			Object.assign(invState, { queued: [] });
+			delete (invState as Record<string, unknown>).linePaused;
+		}
+	});
+
+	it.each<[string, number, object | null, string | undefined]>([
+		["two wait", 2, null, "2 messages wait"],
+		["one waits", 1, null, "1 message waits"],
+		["a Stop holds two", 2, stop, "Stopped, 2 messages wait"],
+		["none waits", 0, null, undefined],
+	])(
+		"names the way back to the end when %s",
+		async (_when, n, linePaused, words) => {
+			try {
+				Object.assign(invState, { queued: rows(n), linePaused });
+				await render();
+
+				expect(h.waits).toBe(words);
+			} finally {
+				Object.assign(invState, { queued: [] });
+				delete (invState as Record<string, unknown>).linePaused;
+			}
+		},
+	);
 });

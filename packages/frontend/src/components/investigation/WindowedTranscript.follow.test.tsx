@@ -269,3 +269,46 @@ it.each([
 		}
 	},
 );
+
+it("names what waits on the button back to the end", () => {
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	const win: TranscriptWindow = {
+		hasBefore: false,
+		hasAfter: true,
+		trimmed: false,
+		edges: { before: "idle", after: "idle" },
+		onBefore: vi.fn(),
+		onAfter: vi.fn(),
+		folded: new Map(),
+		onUnfold: vi.fn(),
+		target: null,
+		earlier: 0,
+		messages: 1,
+		onToTail: vi.fn(),
+		onFollow: vi.fn(),
+		connection: "idle",
+		unsaved: 0,
+		lost: 0,
+	};
+	try {
+		act(() =>
+			root.render(
+				<WindowedTranscript
+					rows={[{ key: "a", at: "run:1", node: <p>Prompt</p> }]}
+					win={win}
+					live
+					waits="Stopped, 2 messages wait"
+				/>,
+			),
+		);
+
+		expect(
+			host.querySelector('[data-testid="transcript-to-end"]')?.textContent,
+		).toBe("Stopped, 2 messages wait");
+	} finally {
+		act(() => root.unmount());
+		host.remove();
+	}
+});

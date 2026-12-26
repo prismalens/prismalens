@@ -21,6 +21,25 @@ import { type ApiMap, renderHookWithApp, renderWithApp } from "@/test/render";
 import { useInvestigationRun } from "./useInvestigationRun";
 import { WaitingList } from "./WaitingList";
 
+// No router runs here: a link is drawn as where it leads.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-router")>()),
+	Link: ({
+		to,
+		params,
+		children,
+		...rest
+	}: {
+		to: string;
+		params?: { id?: string };
+		children?: ReactNode;
+	}) => (
+		<a {...rest} href={to.replace("$id", params?.id ?? "")}>
+			{children}
+		</a>
+	),
+}));
+
 // What a hint says beside its label, with its keys, kept where a case can read it.
 vi.mock("@/components/shared/Hint", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/shared/Hint")>()),
@@ -476,6 +495,85 @@ describe("the waiting rows", () => {
 		await vi.waitFor(() =>
 			expect(asked).toEqual([{ id: ID, messageId: "m2" }]),
 		);
+	});
+});
+
+describe("what a waiting row draws", () => {
+	const picture = {
+		id: "11111111-0000-4000-8000-000000000001",
+		name: "chart.png",
+		mimeType: "image/png",
+		size: 3,
+		width: 800,
+		height: 600,
+	};
+
+	it("shows a picture sent without words, its place held before it loads", async () => {
+		const tall = { ...picture, id: picture.id.replace(/1$/, "2"), width: 600 };
+		await renderWithApp(
+			listed([
+				row(1, {
+					text: "",
+					attachments: [
+						picture,
+						{ ...tall, name: "tall.png", height: 800 },
+					] as WaitingMessage["attachments"],
+				}),
+			]),
+			{ api: api() },
+		);
+		const images = [...(one("waiting-row")?.querySelectorAll("img") ?? [])];
+		expect(images.map((i) => i.alt)).toEqual(["chart.png", "tall.png"]);
+		const [wide, narrow] = images.map((i) => Number.parseFloat(i.style.width));
+		expect(narrow).toBeGreaterThan(0);
+		expect(wide).toBeGreaterThan(narrow as number);
+		expect(images.map((i) => i.classList.contains("h-16"))).toEqual([
+			true,
+			true,
+		]);
+	});
+
+	it("shows the quote a message carries", async () => {
+		await renderWithApp(
+			listed([
+				row(1, {
+					quotes: [
+						{
+							source: { threadId: ID, kind: "transcript" },
+							text: "the pool is exhausted",
+						},
+					] as WaitingMessage["quotes"],
+				}),
+			]),
+			{ api: api() },
+		);
+		expect(one("waiting-row")?.textContent).toContain("the pool is exhausted");
+	});
+
+	it("puts your own on the right and another thread's across the row, linked to it", async () => {
+		const from = "cccccccc-0000-4000-8000-000000000003";
+		await renderWithApp(
+			listed([
+				row(1),
+				row(2, {
+					from: "Fix the login page",
+					kind: "thread",
+					link: `/threads/${from}`,
+				}),
+			]),
+			{ api: api() },
+		);
+		const [own, other] = all("waiting-row");
+		const link = other?.querySelector('[data-testid="transcript-starter"]');
+		expect([link?.textContent, link?.getAttribute("href")]).toEqual([
+			"Fix the login page",
+			`/threads/${from}`,
+		]);
+		expect(
+			[own, other].map(
+				(r) => r?.firstElementChild?.classList.contains("self-end") ?? null,
+			),
+		).toEqual([true, false]);
 	});
 });
 
