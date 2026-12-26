@@ -806,6 +806,21 @@ describe("ScheduledFailedDock", () => {
 });
 
 describe("failedCause", () => {
+	it("reaches the stop card whole when the agent's own words run long", async () => {
+		const said = `The build tool stopped ${"at a step it does not name ".repeat(12)}end`;
+		await act(async () =>
+			root.render(
+				<Providers>
+					<FailedDock cause={failedCause("Claude Code", said, undefined)} />
+				</Providers>,
+			),
+		);
+		expect(
+			container.querySelector('[data-testid="failed-dock-detail"]')
+				?.textContent,
+		).toBe(said);
+	});
+
 	const said = "checkout-api answered 502 on every health probe";
 
 	it("is the agent's words even when its last message says them too", () => {

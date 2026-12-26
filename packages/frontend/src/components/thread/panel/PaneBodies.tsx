@@ -39,7 +39,7 @@ export function NewTabPage({
 			className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pt-2 pb-5"
 			data-testid="new-tab-page"
 		>
-			<ul className="m-0 flex list-none flex-col p-0">
+			<ul className="m-0 grid list-none auto-rows-fr p-0">
 				{tools.map((t) => {
 					const Icon = iconOf(t);
 					return (
@@ -56,11 +56,9 @@ export function NewTabPage({
 								data-testid={`new-tab-open-${t.id}`}
 							>
 								<Icon aria-hidden className="size-4 shrink-0 text-text-2" />
-								<span className="shrink-0 text-body text-text-1">
-									{t.label}
-								</span>
-								<span className="min-w-0 truncate text-meta text-text-3">
-									{t.detail}
+								<span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 py-1 [overflow-wrap:anywhere]">
+									<span className="text-body text-text-1">{t.label}</span>
+									<span className="text-meta text-text-3">{t.detail}</span>
 								</span>
 							</button>
 							{t.unavailable && (
