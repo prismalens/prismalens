@@ -111,7 +111,7 @@ describe("AcpSession: JetBrains Air sessionFailure", () => {
 	});
 });
 
-/** codex-acp 2.17.0 `AccountQuota.ts` and `CodexEventHandler.finishPromptTurn`: a quota stop rejects the prompt. */
+/** codex-acp `AccountQuota.ts` and `CodexEventHandler.finishPromptTurn`: a quota stop rejects the prompt. */
 describe("AcpSession: ACP's -32003, quota exceeded", () => {
 	const air = (title: string) => ({
 		_meta: {
@@ -126,13 +126,14 @@ describe("AcpSession: ACP's -32003, quota exceeded", () => {
 	const pool = { poolId: "codex", meterId: "primary", resetsAt: "2026-12-26T18:30:00.000Z" };
 
 	it.each([
-		["a plan limit in the CLI's words", "You've hit your usage limit. Try again at 3:45 PM.", { ...pool, ...air("You've hit your usage limit. Try again at 3:45 PM.") }, "usage_limit"],
-		["a plan limit in words no rule names", "Allowance exhausted", { ...pool, ...air("Allowance exhausted") }, "usage_limit"],
-		["a limit that refuses the turn before it starts", "Allowance exhausted", pool, "usage_limit"],
-		["a project's spend limit", "Your project has reached its spend limit.", air("Your project has reached its spend limit."), "spend_cap"],
-		["an empty balance", "Your credit balance is too low to access the API.", undefined, "out_of_credit"],
-		["no data and no known words", "Quota exceeded", undefined, "usage_limit"],
-	] as const)("ends the turn as a provider stop, never a refused message: %s", async (_case, message, data, mode) => {
+		["a plan limit in the CLI's words", "You've hit your usage limit. Try again at 3:45 PM.", { ...pool, ...air("You've hit your usage limit. Try again at 3:45 PM.") }, { mode: "usage_limit", retryAt: pool.resetsAt }],
+		["a plan limit in words no rule names", "Allowance exhausted", { ...pool, ...air("Allowance exhausted") }, { mode: "usage_limit", retryAt: pool.resetsAt }],
+		["a limit that refuses the turn before it starts", "Allowance exhausted", pool, { mode: "usage_limit", retryAt: pool.resetsAt }],
+		["a limit whose reset is no time", "Allowance exhausted", { ...pool, resetsAt: "soon" }, { mode: "usage_limit" }],
+		["a project's spend limit", "Your project has reached its spend limit.", air("Your project has reached its spend limit."), { mode: "spend_cap" }],
+		["an empty balance", "Your credit balance is too low to access the API.", undefined, { mode: "out_of_credit" }],
+		["no data and no known words", "Quota exceeded", undefined, { mode: "usage_limit" }],
+	] as const)("ends the turn as a provider stop, never a refused message: %s", async (_case, message, data, stop) => {
 		const { session } = agent(
 			{ protocolVersion: 1 },
 			{ sessionFailure: true, promptError: { code: -32003, message, ...(data ? { data } : {}) } },
@@ -141,7 +142,7 @@ describe("AcpSession: ACP's -32003, quota exceeded", () => {
 		const items: AcpStreamItem[] = [];
 		for await (const item of session.prompt("go")) items.push(item);
 		await session.close();
-		expect(items).toEqual([{ kind: "error", message, failure: { mode, code: "quota_exceeded" } }]);
+		expect(items).toEqual([{ kind: "error", message, failure: { ...stop, code: "quota_exceeded" } }]);
 	});
 
 	it("control: another agent error in the same words is still a refused message", async () => {

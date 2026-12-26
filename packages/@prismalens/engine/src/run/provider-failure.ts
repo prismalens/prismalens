@@ -89,6 +89,9 @@ function byStatus(
 const ACP_QUOTA_EXCEEDED = -32003;
 const QUOTA_EXCEEDED = "quota_exceeded";
 
+/** What an error carried, with the time the provider said its quota resets. */
+type StopFacts = ProviderErrorFacts & Pick<RunFailure, "retryAt">;
+
 /** Which usage window the agent's words name, if any. */
 export function limitWindow(text: string): LimitWindow | undefined {
 	const said = plain(text);
@@ -111,7 +114,7 @@ export function limitWindow(text: string): LimitWindow | undefined {
  */
 export function classifyFailure(
 	text: string | null | undefined,
-	facts: ProviderErrorFacts = {},
+	facts: StopFacts = {},
 ): RunFailure | null {
 	const said = plain(text ?? "");
 	const ids = plain(`${facts.code ?? ""} ${facts.type ?? ""}`);
@@ -153,6 +156,9 @@ export function classifyFailure(
 		...(facts.code ? { code: facts.code } : {}),
 		...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
 		...(window ? { window } : {}),
+		...(mode === "usage_limit" && facts.retryAt
+			? { retryAt: facts.retryAt }
+			: {}),
 	};
 }
 
@@ -281,13 +287,18 @@ export function errorFacts(
 	data?: unknown,
 	/** The JSON-RPC code: Gemini CLI sends the HTTP status there, Codex ACP's own quota code. */
 	rpcCode?: number,
-): ProviderErrorFacts {
-	const facts: ProviderErrorFacts = {};
+): StopFacts {
+	const facts: StopFacts = {};
 	if (rpcCode !== undefined && rpcCode >= 400 && rpcCode <= 599)
 		facts.status = rpcCode;
 	collect(typeof data === "string" ? (quotedJson(data) ?? null) : data, facts);
 	collect(quotedJson(message), facts);
-	if (rpcCode === ACP_QUOTA_EXCEEDED) facts.code ??= QUOTA_EXCEEDED;
+	if (rpcCode === ACP_QUOTA_EXCEEDED) {
+		facts.code ??= QUOTA_EXCEEDED;
+		const resetsAt = Date.parse(String(asRecord(data)?.resetsAt));
+		if (Number.isFinite(resetsAt))
+			facts.retryAt = new Date(resetsAt).toISOString();
+	}
 	if (facts.status === undefined) {
 		const m =
 			/\b(?:api error|status|http|error)[:\s]+([1-5]\d\d)\b/i.exec(message) ??
