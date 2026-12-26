@@ -158,7 +158,7 @@ function setup({ turn = working(), codex = false, version, steering, caps = [], 
 	const done = (async () => {
 		for await (const event of runInvestigation({
 			runId: "11111111-1111-4111-8111-111111111111",
-			context: { mode: "service-check", check: { by: "person" } },
+			context: { mode: "project-chat" },
 			harness: opencode ? "opencode" : codex ? "codex" : "claude-code",
 			binaryPath: join(bin, process.platform === "win32" ? `${cli}.cmd` : cli),
 			descriptor: {
