@@ -39,7 +39,7 @@ export function NewTabPage({
 			className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pt-2 pb-5"
 			data-testid="new-tab-page"
 		>
-			<ul className="m-0 flex list-none flex-col p-0">
+			<ul className="m-0 grid list-none auto-rows-fr p-0">
 				{tools.map((t) => {
 					const Icon = iconOf(t);
 					return (

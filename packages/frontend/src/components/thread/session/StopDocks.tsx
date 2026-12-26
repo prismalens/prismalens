@@ -371,13 +371,13 @@ export function signInOf(
 	return error && failureWords(error).signIn ? login : null;
 }
 
-/** The failed dock's one line, always: the strip carries the cause even when the transcript also says it (#1101). */
+/** The failed dock's cause, never cut: the strip carries the cause even when the transcript also says it (#1101). */
 export function failedCause(
 	agent: string,
 	error: string | null | undefined,
 	hint: string | undefined,
 ): string | null {
-	const s = failureSentence(agent, error, hint);
+	const s = failureSentence(agent, error, hint, Number.POSITIVE_INFINITY);
 	if (!s.words) return s.detail && s.next ? `${s.said} ${s.next}` : s.said;
 	return s.words;
 }
