@@ -1,0 +1,10 @@
+- text: "A sub-agent asks: its name opens its own work"
+- region "Cart tests asks":
+  - link "Cart tests":
+    - /url: /threads/00000000-0000-4000-8000-000000000001?panel=thread&section=sub-agent%3Ases_1
+  - paragraph: Run the cart tests
+  - button "Fold for now"
+  - code: pnpm test cart
+  - button "Decline"
+  - button "Always allow"
+  - button "Approve"

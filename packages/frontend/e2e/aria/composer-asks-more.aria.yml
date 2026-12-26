@@ -1,4 +1,27 @@
-- 'heading "Asks at the box: three questions, ended with its run" [level=2]'
+- 'heading "Asks at the box: several questions, ended with its run" [level=2]'
+- text: Two questions
+- region "Codex asks":
+  - paragraph: Which checks should run after the change?
+  - button "Fold for now"
+  - group "Which checks should run after the change?":
+    - button "Unit tests"
+    - button "Checkout e2e"
+    - button "Load test, 5 min"
+    - button "Lint"
+  - text: 1 of 2
+  - button "Skip all"
+  - button "Next"
+- text: Four questions
+- region "Codex asks":
+  - paragraph: Before I change the pool, four questions
+  - button "Fold for now"
+  - group "Which environment should I check first?":
+    - text: ""
+    - button "Production Where the p99 rise was seen. Reading its pool metrics needs the read-only Grafana token, and nothing there is changed; the query plan is read with EXPLAIN only, never ANALYZE, so no statement runs twice."
+    - button "Staging Has the same deploy and a copy of last week's orders, so the slow query can run there with ANALYZE without touching customers."
+  - text: 1 of 4
+  - button "Skip all"
+  - button "Next"
 - text: "Three questions: one pick, several, or other"
 - region "Codex asks":
   - paragraph: Before I change the pool, three questions
@@ -7,20 +30,9 @@
     - text: ""
     - button "Production Where the p99 rise was seen. Reading its pool metrics needs the read-only Grafana token, and nothing there is changed; the query plan is read with EXPLAIN only, never ANALYZE, so no statement runs twice."
     - button "Staging Has the same deploy and a copy of last week's orders, so the slow query can run there with ANALYZE without touching customers."
-  - group "Which checks should run after the change?":
-    - text: ""
-    - button "Unit tests"
-    - button "Checkout e2e"
-    - button "Load test, 5 min"
-    - button "Lint"
-  - group "What should the pool's max be?":
-    - text: ""
-    - button /\d+/
-    - button /\d+/
-    - 'textbox "Your own answer to: What should the pool''s max be?"':
-      - /placeholder: Type your own answer
-  - button "Skip"
-  - button "Send"
+  - text: 1 of 3
+  - button "Skip all"
+  - button "Next"
 - text: "Its run ended: nothing to answer"
 - region "Codex asks":
   - paragraph: Which environment should I check?

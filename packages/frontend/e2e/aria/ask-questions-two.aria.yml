@@ -1,0 +1,12 @@
+- text: Two questions
+- region "Codex asks":
+  - paragraph: Which checks should run after the change?
+  - button "Fold for now"
+  - group "Which checks should run after the change?":
+    - button "Unit tests"
+    - button "Checkout e2e"
+    - button "Load test, 5 min"
+    - button "Lint"
+  - text: 1 of 2
+  - button "Skip all"
+  - button "Next"

@@ -1,0 +1,11 @@
+- text: Four questions
+- region "Codex asks":
+  - paragraph: Before I change the pool, four questions
+  - button "Fold for now"
+  - group "Which environment should I check first?":
+    - text: ""
+    - button "Production Where the p99 rise was seen. Reading its pool metrics needs the read-only Grafana token, and nothing there is changed; the query plan is read with EXPLAIN only, never ANALYZE, so no statement runs twice."
+    - button "Staging Has the same deploy and a copy of last week's orders, so the slow query can run there with ANALYZE without touching customers."
+  - text: 1 of 4
+  - button "Skip all"
+  - button "Next"
