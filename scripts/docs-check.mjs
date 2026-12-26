@@ -99,6 +99,49 @@ export function retiredKb(file, text) {
 
 const UNBUDGETED = "docs/internals/";
 
+const PROVIDER =
+	/^packages\/@prismalens\/providers\/src\/(?:agent|code-host)\/([\w-]+)\/\1\.provider\.ts$/;
+const ACP_REGISTRY = "packages/@prismalens/config/src/acp-registry.json";
+/** What a product's name adds to its brand; on its own it names no one. */
+const GENERIC = /\b(?:Agent|ACP|Build|CLI|Code)\b|\(.*?\)/g;
+
+/** The outside agents, code hosts and sign-in accounts PrismaLens registers, as whole words. */
+export function outsideNames(files, read) {
+	const names = new Set();
+	for (const f of files) {
+		const id = PROVIDER.exec(f)?.[1];
+		if (!id || id === "local") continue;
+		const source = read(f);
+		const name = /^\tname: "([^"]+)"/m.exec(source)?.[1];
+		if (!name) throw new Error(`${f}: no name to read`);
+		// "cursor" is also an English word, so only the capital names the product.
+		if (id !== "cursor") names.add(id);
+		for (const word of name.replace(GENERIC, " ").split(/\s+/)) names.add(word);
+		for (const m of source.matchAll(/label: "(\w+) account"/g)) names.add(m[1]);
+	}
+	if (!names.size) throw new Error("no registered provider found");
+	for (const { name } of JSON.parse(read(ACP_REGISTRY)))
+		names.add(name.replace(GENERIC, " ").trim());
+	return [...names].filter((n) => n.length > 2);
+}
+
+/** Internals state rules that hold for every agent and host, so they name none (docs/internals only). */
+export function namesOutsiders(file, text, names) {
+	if (!file.startsWith(UNBUDGETED)) return [];
+	const any = new RegExp(
+		`(?<![\\w-])(?:${names.map(RegExp.escape).join("|")})(?![\\w-])`,
+		"g",
+	);
+	return text.split(/\r?\n/).flatMap((line, i) => {
+		const found = [...new Set(line.match(any))];
+		return found.length
+			? [
+					`${file}:${i + 1}: names ${found.join(", ")}; state the rule for every agent, code host or service`,
+				]
+			: [];
+	});
+}
+
 /** Finds every problem in one doc. `ctx` answers which paths and scripts exist. */
 export function checkDoc(file, text, budget, ctx) {
 	const problems = [];
@@ -214,9 +257,12 @@ export function run(root) {
 	const docs = files.filter(
 		(f) => f.endsWith(".md") && !/(^|\/)CHANGELOG\.md$/.test(f),
 	);
-	const problems = docs.flatMap((f) =>
-		checkDoc(f, readFileSync(join(root, f), "utf8"), budgets[f], ctx),
-	);
+	const read = (f) => readFileSync(join(root, f), "utf8");
+	const names = outsideNames(files, read);
+	const problems = docs.flatMap((f) => [
+		...checkDoc(f, read(f), budgets[f], ctx),
+		...namesOutsiders(f, read(f), names),
+	]);
 	for (const f of files.filter((f) => !BINARY.test(f))) {
 		const text = readFileSync(join(root, f), "utf8");
 		problems.push(...privateNotes(f, text), ...retiredKb(f, text));

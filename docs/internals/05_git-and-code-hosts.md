@@ -17,7 +17,7 @@ Host facts such as the CLI, API base and auth scheme live in `packages/@prismale
 
 **One entry, two callers.** `GitActionsService.execute` takes the action and who asked. The UI calls it as the user; the agent calls it through its `pl_pr_create` tool. An agent may only open a pull request, and only while its turn is running. A user action waits while a turn runs, and threads that share a checkout are admitted one at a time.
 
-**A host is an adapter.** GitHub, GitLab and Bitbucket answer the same questions through `CodeHostAdapter`. Adding one is an adapter file, a registry line, its wording in the contract and a pass through `adapters.contract.spec.ts`. Bitbucket runs through the `twg` CLI rather than its REST API. Words such as "merge request" come from the contract, not from UI copy.
+**A host is an adapter.** Every host answers the same questions through `CodeHostAdapter`, whether it is reached by its API or by a command-line tool. Adding one is an adapter file, a registry line, its wording in the contract and a pass through `adapters.contract.spec.ts`. Words such as "merge request" come from the contract, not from UI copy.
 
 **Credentials from the machine.** For each repository the backend tries, in order: a token pinned to it, saved tokens for the host, environment tokens, the host's CLI login (`gh`, `glab`, `twg`), git's own credential helper or SSH, then anonymous. The first that verifies and can read wins. A pinned token that has expired fails loudly; two saved tokens for one host with no pin is refused as ambiguous rather than guessed.
 

@@ -17,7 +17,7 @@ PrismaLens is one local backend with several ways in. The backend owns the work:
 
 **One operation, two callers.** Git and pull request actions are backend operations. The UI calls one from a button; where an agent has the matching `pl_*` tool, such as opening a pull request, it calls the same operation, so both get the same behaviour.
 
-**Agents and code hosts are described, not coded in.** The backend works from what a provider says it can do. Adding an ACP agent, or another code host behind the same adapter shape, is a new description rather than new plumbing. GitHub, GitLab and Bitbucket sit behind that shape today; Bitbucket goes through the `twg` CLI.
+**Agents and code hosts are described, not coded in.** The backend works from what a provider says it can do. Adding an ACP agent, or another code host behind the same adapter shape, is a new description rather than new plumbing. Every host answers the same questions through `CodeHostAdapter`, whether it is reached by its API or by a command-line tool.
 
 **One registry for everything a user touches.** Anything a user can see, run, set or bind is declared once, and the UI, the backend and the agent tools read the same entry. `pnpm registry where <thing>` finds one; [registry.md](../contributing/registry.md) explains them.
 

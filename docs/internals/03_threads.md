@@ -36,7 +36,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 - A follow-up needs the thread's workspace to still exist (for any thread backed by a project or scratch workspace).
 - A thread never moves between the user's checkout and a worktree; that needs a new thread.
-- Threads started by something other than a person get a stricter environment and no GitHub token ([trust](08_trust.md)).
+- Threads started by something other than a person get a stricter environment and no code host token ([trust](08_trust.md)).
 
 ## Names
 

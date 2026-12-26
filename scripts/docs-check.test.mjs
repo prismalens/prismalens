@@ -3,12 +3,15 @@
 
 import "./lib/test-temp.mjs";
 import assert from "node:assert/strict";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
 	checkDoc,
 	countWords,
 	gitFiles,
+	namesOutsiders,
+	outsideNames,
 	privateNotes,
 	repoContext,
 	retiredKb,
@@ -111,6 +114,44 @@ test("a pnpm script the root does not have fails: `pnpm ui:check` lives in the f
 		),
 		["AGENTS.md:1: names `pnpm ui:check`, which is not a script"],
 	);
+});
+
+const repo = dirname(import.meta.dirname);
+const outsiders = outsideNames(gitFiles(repo), (f) =>
+	readFileSync(join(repo, f), "utf8"),
+);
+
+test("a line under docs/internals/ that names an agent, a code host or a sign-in account fails", () => {
+	for (const name of [
+		...["Claude", "Codex", "OpenCode", "Antigravity", "Gemini", "Cursor"],
+		...["Grok", "GitHub", "GitLab", "Bitbucket", "Google", "claude-code"],
+	])
+		assert.deepEqual(
+			namesOutsiders(
+				"docs/internals/02_agents.md",
+				`# Agents\n\nA run on ${name} waits.\n`,
+				outsiders,
+			),
+			[
+				`docs/internals/02_agents.md:3: names ${name}; state the rule for every agent, code host or service`,
+			],
+		);
+});
+
+test("internals may name platforms and what PrismaLens is built with, and other docs may name an agent", () => {
+	const built =
+		"NestJS, Prisma, SQLite, Electron, Playwright, Windows, macOS, Linux; the text cursor, a local agent, a git host.\n";
+	assert.deepEqual(
+		namesOutsiders("docs/internals/01_architecture.md", built, outsiders),
+		[],
+	);
+	assert.deepEqual(namesOutsiders("README.md", "Claude Code\n", outsiders), []);
+});
+
+test("a registry with no provider to read fails instead of allowing every name", () => {
+	assert.throws(() => outsideNames(["a.ts"], () => ""), {
+		message: "no registered provider found",
+	});
 });
 
 test("the repo's own docs pass", () => {

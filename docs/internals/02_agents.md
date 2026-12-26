@@ -6,7 +6,7 @@ An agent is a coding CLI the user already has. PrismaLens starts it as a child p
 
 - **Launch rows**: `packages/@prismalens/agent-host/src/registry/agents/`, one file per agent, plus permission levels in `registry/levels.ts` and isolation in `registry/isolation.ts`. `src/launch.ts` turns a row into a command, an environment and config files; `src/probe.ts` checks readiness.
 - **Descriptors**: `packages/@prismalens/providers/src/agent/<id>/`. Name, sign-in methods, install and update hints, the facts the readiness check found, and a `pin.json` with tested versions. A descriptor names its launch row by id and imports nothing built, so the browser can read it.
-- **Adapters**: `packages/@prismalens/agent-adapters`. Claude Code and Codex don't speak ACP themselves, so PrismaLens ships pinned adapters. The adapter runs the user's own installed CLI, never a bundled copy.
+- **Adapters**: `packages/@prismalens/agent-adapters`. For an agent that doesn't speak ACP itself, PrismaLens ships a pinned adapter. The adapter runs the user's own installed CLI, never a bundled copy.
 
 ## How it works
 
