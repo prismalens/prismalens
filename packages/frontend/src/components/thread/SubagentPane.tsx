@@ -58,7 +58,9 @@ export function SubagentPane({
 }) {
 	const agent = "parent" in given ? given : summaryView(given);
 	const cancel = useMutation(
-		orpc.investigations.cancelSubagent.mutationOptions(),
+		orpc.investigations.cancelSubagent.mutationOptions({
+			meta: { ownError: "The line under Cancel" },
+		}),
 	);
 	const windowed = useMemo(
 		() => subagentEvents(events, agent.sessionId),

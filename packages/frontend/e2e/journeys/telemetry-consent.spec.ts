@@ -170,7 +170,7 @@ test.describe("Usage data consent", () => {
 		await expect(share).toBeVisible();
 		await share.click();
 		await expect(
-			consent.getByText("Not saved. Try again.", { exact: true }),
+			consent.getByText("Not saved: Save failed", { exact: true }),
 		).toBeVisible();
 		await expect(share).toBeEnabled();
 		expect(puts).toEqual([{ choice: "on" }]);

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
+import { getErrorMessage } from "@/lib/get-error-message";
 
 /** The one line on the first-run strip and the Settings row (#673 w45), from the registry. */
 const telemetrySummary = () => settingOf("telemetry.usageData").sentence;
@@ -34,7 +35,9 @@ export function useTelemetrySettings() {
 	const queryClient = useQueryClient();
 	const query = useQuery(orpc.settings.telemetry.get.queryOptions());
 	const update = useMutation({
-		...orpc.settings.telemetry.update.mutationOptions(),
+		...orpc.settings.telemetry.update.mutationOptions({
+			meta: { ownError: "The line beside the choice" },
+		}),
 		onSuccess: (data) =>
 			queryClient.setQueryData(orpc.settings.telemetry.get.queryKey(), data),
 	});
@@ -89,7 +92,9 @@ export function TelemetryConsent() {
 			</p>
 			<div className="flex shrink-0 items-center gap-1">
 				{update.isError && (
-					<span className="mr-2 text-danger">Not saved. Try again.</span>
+					<span className="mr-2 text-danger">
+						Not saved: {getErrorMessage(update.error)}
+					</span>
 				)}
 				<ChoiceButtons update={update} />
 			</div>

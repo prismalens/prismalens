@@ -24,6 +24,7 @@ import { resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed, resumeKey } from "@/lib/restart";
 import { orpc } from "../orpc-client";
+import { compactKey } from "./use-session-orpc";
 
 /**
  * Query key factory for investigations
@@ -107,7 +108,9 @@ export function useResumeInvestigation(
 ) {
 	const queryClient = useQueryClient();
 	const m = useMutation({
-		...orpc.investigations.resume.mutationOptions(),
+		...orpc.investigations.resume.mutationOptions({
+			meta: { ownError: "Its own toast or the caller's line" },
+		}),
 		// On the mutation, not the click: Home's row can be gone before the refusal lands.
 		onError: refusal === "toast" ? resumeFailed : undefined,
 		onSuccess: (_data, { id }) => resolved(resumeKey(id)),
@@ -140,7 +143,11 @@ export function useRestartSummary() {
 
 /** Send the operator's message to a live run (#743): 202 queued or sent, 409 once it ended. */
 export function useSendInvestigationMessage() {
-	return useMutation(orpc.investigations.message.mutationOptions());
+	return useMutation(
+		orpc.investigations.message.mutationOptions({
+			meta: { ownError: "The box keeps the text and says why" },
+		}),
+	);
 }
 
 /** The operator's Approve or Deny for the agent's ask (#673 w21): 409 once it no longer waits. */
@@ -149,7 +156,9 @@ export function useAnswerAsk() {
 	const client = useQueryClient();
 	const asksKey = orpc.threads.asks.queryKey({ input: {} });
 	return useMutation({
-		...orpc.investigations.answerAsk.mutationOptions(),
+		...orpc.investigations.answerAsk.mutationOptions({
+			meta: { ownError: "The ask's card or the box says why" },
+		}),
 		// An answer goes now or says why not: held until the browser is online, it would look sent and act later.
 		networkMode: "always",
 		onMutate: async ({ askId }) => {
@@ -210,26 +219,41 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 /** Hand a run the secret it asked for (#1024): write-only, the value never comes back. */
 export function useAnswerSecret() {
 	return useMutation({
-		...orpc.investigations.answerSecret.mutationOptions(),
+		...orpc.investigations.answerSecret.mutationOptions({
+			meta: { ownError: "The line on the ask's card" },
+		}),
 		networkMode: "always",
 	});
 }
 
 /** Change a queued message's text before the agent reads it (#1024). */
 export function useEditQueuedMessage() {
-	return useMutation(orpc.investigations.editMessage.mutationOptions());
+	return useMutation(
+		orpc.investigations.editMessage.mutationOptions({
+			meta: { ownError: "The line under the queued message" },
+		}),
+	);
 }
 
 /** Take back a queued message before the agent reads it (#1024). */
 export function useWithdrawQueuedMessage() {
-	return useMutation(orpc.investigations.withdrawMessage.mutationOptions());
+	return useMutation(
+		orpc.investigations.withdrawMessage.mutationOptions({
+			meta: { ownError: "The line under the queued message" },
+		}),
+	);
 }
 
 /** `/compact`: the agent's own compaction on a paused thread (#1024). */
 export function useCompactThread(client: QueryClient) {
 	return useMutation(
 		{
-			...orpc.investigations.compact.mutationOptions(),
+			...orpc.investigations.compact.mutationOptions({
+				meta: {
+					ownError: "The box says why",
+					saves: (v) => compactKey((v as { id: string }).id),
+				},
+			}),
 			onSuccess: (_d, v) =>
 				client.invalidateQueries({
 					queryKey: investigationKeys.detail(v.id),

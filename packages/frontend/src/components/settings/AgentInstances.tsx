@@ -93,7 +93,7 @@ const instanceCtx = (
 });
 
 function InstanceRow({ instance: i }: { instance: AgentInstance }) {
-	const check = useCheckHarness();
+	const check = useCheckHarness(undefined, "The line under the login");
 	const remove = useRemoveAgentInstance();
 	const [confirming, setConfirming] = useState(false);
 	const ctx = instanceCtx(i.id, {

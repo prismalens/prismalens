@@ -130,4 +130,52 @@ describe("Draft conflict UI (#1024)", () => {
 
 		expect(onRestore).toHaveBeenCalledWith({ doc: textDoc("theirs") }, []);
 	});
+
+	it.each([3, 0])(
+		"until one is chosen, an edit based on rev %i is saved, sent and kept as that, never as the newer draft's",
+		async (baseRev) => {
+			const scope = "thread:test";
+			const stored = () =>
+				JSON.parse(window.localStorage.getItem(journalKey(scope)) ?? "{}");
+			window.localStorage.setItem(
+				journalKey(scope),
+				JSON.stringify({
+					doc: textDoc("mine"),
+					baseRev,
+					generation: 0,
+					dirty: true,
+					files: [],
+					at: 1,
+				}),
+			);
+			let state!: ReturnType<typeof useComposerDraft>;
+			const app = await renderWithApp(<span />);
+			await app.rerender(
+				<TestHarness
+					client={app.queryClient}
+					scope={scope}
+					onRestore={() => {}}
+					onState={(s) => {
+						state = s;
+					}}
+				/>,
+			);
+			expect(state.conflict?.theirs.rev).toBe(5);
+			const left = vi.fn(async (..._args: unknown[]) => new Response("{}"));
+			vi.stubGlobal("fetch", left);
+			window.dispatchEvent(new Event("pagehide"));
+			vi.unstubAllGlobals();
+			const [, init] = left.mock.calls[0] as [string, { body: string }];
+			expect(JSON.parse(init.body)).toMatchObject({
+				text: "mine",
+				baseRev,
+				generation: 0,
+			});
+			expect([stored().baseRev, stored().dirty]).toEqual([baseRev, true]);
+			expect(await state.sendFields()).toEqual({
+				draftScope: scope,
+				draftRev: baseRev,
+			});
+		},
+	);
 });

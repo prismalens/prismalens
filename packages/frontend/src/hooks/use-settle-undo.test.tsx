@@ -13,6 +13,7 @@ import {
 	UNDO_MS,
 	useSettleUndo,
 } from "./use-settle-undo";
+import { showing } from "./use-toast";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -67,10 +68,13 @@ describe("Settle and Undo on the thread list (#1020)", () => {
 		expect(hook.undo).toBeNull();
 	});
 
-	it("a failed Settle drops its Undo line", async () => {
+	it("a failed Settle drops its Undo line and says why", async () => {
 		await act(async () => hook.settle(row));
-		await act(async () => calls[0]?.opts.onError?.(new Error("x")));
+		await act(async () =>
+			calls[0]?.opts.onError?.(new Error("Its run is still working.")),
+		);
 		expect(hook.undo).toBeNull();
+		expect(showing("Its run is still working.")).toBe(true);
 	});
 
 	it("a failed Undo keeps the previous states for a retry; a good one clears them", async () => {
@@ -80,7 +84,10 @@ describe("Settle and Undo on the thread list (#1020)", () => {
 		);
 		await act(async () => hook.restore());
 		expect(calls[1]?.vars).toEqual({ id: "t1", settled: false, restore: prev });
-		await act(async () => calls[1]?.opts.onError?.(new Error("x")));
+		await act(async () =>
+			calls[1]?.opts.onError?.(new Error("Not from here.")),
+		);
+		expect(showing("Not from here.")).toBe(true);
 		expect(hook.undo?.previous).toBe(prev);
 		expect(hook.undo?.restoring).toBe(false);
 		await act(async () => hook.restore());
@@ -156,6 +163,35 @@ describe("Settle and Undo on the thread list (#1020)", () => {
 			calls[2]?.opts.onSuccess?.({ ids: ["t1"], previous: [] }),
 		);
 		expect(hook.undo).toBeNull();
+	});
+
+	it("an Undo refused as ended leaves a thread that was settled again meanwhile settled", async () => {
+		const answer = (i: number, id: string) =>
+			act(async () =>
+				calls[i]?.opts.onSuccess?.({
+					ids: [id],
+					previous: [{ id, settledAt: null }],
+				}),
+			);
+		await act(async () => hook.settle(row));
+		await answer(0, "t1");
+		await act(async () => hook.restore());
+		await act(async () => hook.settle({ id: "t2", title: "Other" } as never));
+		await answer(2, "t2");
+		await act(async () => hook.settle(row));
+		await answer(3, "t1");
+		await act(async () =>
+			calls[1]?.opts.onError?.(
+				new ORPCError("CONFLICT", { data: { reason: "ended" } }),
+			),
+		);
+		expect(calls.map((c) => [c.vars.id, c.vars.settled])).toEqual([
+			["t1", true],
+			["t1", false],
+			["t2", true],
+			["t1", true],
+		]);
+		expect(hook.undo).toEqual({ id: "t1", title: "Pool", previous: prev });
 	});
 
 	it("an answer that arrives after undoUntil still leaves Undo up for 4 s", async () => {

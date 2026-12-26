@@ -8,6 +8,7 @@ import { useOlderTicks } from "@/components/schedules/use-older-ticks";
 import { failed } from "@/lib/feedback";
 import { feedbackScreen } from "@/test/feedback-screen";
 import { type ApiRequest, renderHookWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import {
 	scheduleKey,
 	useRunScheduleNow,
@@ -15,7 +16,7 @@ import {
 } from "./use-schedules-orpc";
 
 const useAll = () => ({
-	enabled: useSetScheduleEnabled(),
+	enabled: useSetScheduleEnabled(() => {}),
 	run: useRunScheduleNow(),
 	older: useOlderTicks("s1", () => {}),
 });
@@ -73,3 +74,39 @@ it.each([
 		expect(asked).toEqual(sent);
 	},
 );
+
+it("a schedule's refusal is told after its page is gone, and each of two overlapping runs tells its own", async () => {
+	const told: string[] = [];
+	const answers: (() => void)[] = [];
+	const late = (words: string) => () =>
+		new Promise((_, reject) => {
+			answers.push(() => reject(new Error(words)));
+		});
+	let nth = 0;
+	const { result, unmount } = await renderHookWithApp(
+		() => ({
+			enabled: useSetScheduleEnabled((e) => told.push(e.message)),
+			run: useRunScheduleNow((e) => told.push(e.message)),
+		}),
+		{
+			api: {
+				"schedules.setEnabled": late("not enabled"),
+				"schedules.runNow": () => late(`run ${++nth} refused`)(),
+			},
+		},
+	);
+	await act(async () => {
+		result.current.enabled.mutate({ id: "s1", enabled: true });
+		result.current.run.mutate({ id: "s1" });
+		result.current.run.mutate({ id: "s1" });
+	});
+	await waitForUi(() => expect(answers).toHaveLength(3));
+	await unmount();
+	for (const answer of answers) await act(async () => answer());
+	await waitForUi(() => expect(told).toHaveLength(3));
+	expect(told.sort()).toEqual([
+		"not enabled",
+		"run 1 refused",
+		"run 2 refused",
+	]);
+});

@@ -723,12 +723,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await page.setViewportSize({ width: 1280, height: 500 });
 		await page.goto("/new");
 		const first = page.getByTestId("thread-row").first();
-		// A row is redrawn as its menus load, which drops the focus.
-		await expect(async () => {
-			await first.focus();
-			await page.waitForTimeout(400);
-			await expect(first).toBeFocused({ timeout: 100 });
-		}).toPass({ timeout: 15_000 });
+		await first.focus();
 		const scrolled = () =>
 			page.evaluate(() => {
 				let el: Element | null = document.activeElement;

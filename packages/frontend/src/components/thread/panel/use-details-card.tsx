@@ -15,8 +15,8 @@ import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
 import { lazyPart } from "@/lib/lazy";
 import { openOnHost } from "@/lib/open-on-host";
+import { ownError } from "@/lib/save-errors";
 import { agentRequest } from "../send-turn";
-
 import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
 import { branchPr, type GitAction, gitAction, hostOfUrl } from "./git-action";
 
@@ -130,10 +130,13 @@ export function useDetailsCard(o: {
 	// Without an editor the host opens its saved default; the split names and changes it.
 	const open = (editor?: EditorChoice) =>
 		void openOnHost(
-			orpc.runWorkspaces.openInEditor.call({
-				id: o.threadId,
-				...(editor ? { editor } : {}),
-			}),
+			ownError(
+				"openOnHost says what failed",
+				orpc.runWorkspaces.openInEditor.call({
+					id: o.threadId,
+					...(editor ? { editor } : {}),
+				}),
+			),
 			{ key: `open:${o.threadId}`, what: "The folder did not open" },
 		);
 	const gitEnabled = !!work && !!context?.machine.isOwner;

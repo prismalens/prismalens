@@ -13,6 +13,7 @@ import {
 } from "@prismalens/contracts";
 import { createStore, del, get, keys, set } from "idb-keyval";
 import { readStored, writeStored } from "@/hooks/use-persisted-state";
+import { ownError } from "@/lib/save-errors";
 
 /** What the box holds, as the journal and the server keep it: the editor document (#1101). */
 export interface DraftContent {
@@ -44,6 +45,8 @@ export interface Journal extends DraftContent {
 	dirty: boolean;
 	at: number;
 	files: PendingFile[];
+	/** The server never held this text, so a send from another device did not take it. */
+	refused?: true;
 }
 
 export const journalKey = (scope: ComposerScope) => `pl.draft.${scope}`;
@@ -84,6 +87,22 @@ export type DraftResolution =
 	| { kind: "conflict"; journal: Journal; draft: ComposerDraft }
 	| { kind: "none" };
 
+/** Text the server refused, once another device sent the draft it did hold: kept, or offered beside a newer one. */
+const afterSendElsewhere = (
+	journal: Journal,
+	server: ComposerDraft,
+): DraftResolution =>
+	isEmptyDoc(draftDoc(server))
+		? {
+				kind: "journal",
+				journal: {
+					...journal,
+					baseRev: server.rev,
+					generation: server.generation,
+				},
+			}
+		: { kind: "conflict", journal, draft: server };
+
 /**
  * What a load restores (#1024): a journal with unsaved changes against the rev the
  * server still holds is restored without asking; a server rev that moved past the
@@ -97,8 +116,10 @@ export function resolveDraft(
 	if (journal?.dirty) {
 		if (!server) return { kind: "journal", journal };
 		if (server.generation > journal.generation)
-			// The draft was sent since this edit; its text went with it.
-			return { kind: "server", draft: server };
+			return journal.refused
+				? afterSendElsewhere(journal, server)
+				: // The draft was sent since this edit; its text went with it.
+					{ kind: "server", draft: server };
 		if (server.rev > journal.baseRev && !sameDoc(journal.doc, draftDoc(server)))
 			return { kind: "conflict", journal, draft: server };
 		return { kind: "journal", journal };
@@ -117,13 +138,16 @@ export function keepaliveSave(scope: ComposerScope, body: unknown): boolean {
 	const json = JSON.stringify(body);
 	if (new Blob([json]).size > KEEPALIVE_MAX_BYTES) return false;
 	try {
-		void fetch(`/api/drafts/${encodeURIComponent(scope)}`, {
-			method: "PUT",
-			body: json,
-			headers: { "content-type": "application/json" },
-			credentials: "include",
-			keepalive: true,
-		}).catch(() => {});
+		void ownError(
+			"Quiet: the page is leaving, and this browser keeps the draft",
+			fetch(`/api/drafts/${encodeURIComponent(scope)}`, {
+				method: "PUT",
+				body: json,
+				headers: { "content-type": "application/json" },
+				credentials: "include",
+				keepalive: true,
+			}),
+		).catch(() => {});
 		return true;
 	} catch {
 		return false;
