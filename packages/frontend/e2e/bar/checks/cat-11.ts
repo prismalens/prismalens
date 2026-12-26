@@ -67,10 +67,7 @@ export default defineChecks([
 				);
 			}
 
-			const autoTick = meter.getByTestId("context-meter-auto");
-			if ((await autoTick.count()) === 0) {
-				fails.push("context-meter-auto tick is missing from the meter ring");
-			}
+			const ticks = await meter.getByTestId("context-meter-auto").count();
 
 			await meter.click();
 			const autoLine = page.getByTestId("context-meter-auto-line");
@@ -84,10 +81,15 @@ export default defineChecks([
 					`compaction line "${autoText}" mentions neither compaction point nor Compacts by itself`,
 				);
 			}
+			// The tick marks the point the line names; an agent that reports none has no tick.
+			const named = !autoText.includes("not reported");
+			if (ticks !== (named ? 1 : 0)) {
+				fails.push(`${ticks} ticks on the ring beside "${autoText}"`);
+			}
 
 			return verdict(
 				fails,
-				`context meter visible with ratio ${text}, tone "${tone}", auto tick mark, and compaction line "${autoText}"`,
+				`context meter visible with ratio ${text}, tone "${tone}", ${ticks} ticks, and compaction line "${autoText}"`,
 			);
 		},
 	},
@@ -117,8 +119,10 @@ export default defineChecks([
 			const rowData = await rows.evaluateAll((els) =>
 				els.map((el) => {
 					const cat = el.getAttribute("data-category") ?? "";
-					const cells = Array.from(el.querySelectorAll("td")).map((td) =>
-						(td.textContent ?? "").trim(),
+					// A category with items is one button across the row, its three cells inside it.
+					const cells = Array.from(
+						el.querySelectorAll("button > span, td:not(:has(button))"),
+						(c) => (c.textContent ?? "").trim(),
 					);
 					return {
 						cat,

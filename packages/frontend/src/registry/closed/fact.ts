@@ -233,6 +233,10 @@ export const facts = defineClosed(
 				{ places: ["sidebar.row", "composer"], why: ROW_MIRRORS_PAGE },
 				{ places: ["sidebar.row", "sidebar.card"], why: CARD_SPELLS_ROW },
 				{ places: ["sidebar.card", "composer"], why: CARD_SPELLS_ROW },
+				{
+					places: ["composer", "thread.box"],
+					why: "The Context row wears the mark of the agent it measures; the composer's names the agent the next message goes to.",
+				},
 			],
 		},
 		model: { label: "Model", home: "composer" },
