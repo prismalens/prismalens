@@ -25,6 +25,8 @@ const unread = (messageId: string, over: Partial<Unsure> = {}): Unsure => ({
 	at: "2026-12-25T09:00:00.000Z",
 	handedAt: "2026-12-25T09:01:00.000Z",
 	attachments: [],
+	quotes: [],
+	references: [],
 	why: { code: "no_sign", text: WHY },
 	can: ["send_again", "dismiss"],
 	...over,
