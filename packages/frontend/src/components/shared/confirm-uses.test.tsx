@@ -502,7 +502,7 @@ const USES: Use[] = [
 		),
 		api: {
 			"threads.settlePreview": j(
-				'{"wakes":1,"watches":0,"crons":0,"running":0,"worktrees":[]}',
+				'{"wakes":1,"watches":0,"running":0,"worktrees":[]}',
 			),
 		},
 		route: "threads.settle",

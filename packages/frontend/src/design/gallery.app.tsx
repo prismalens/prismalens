@@ -592,7 +592,6 @@ export const appGallery: GallerySection[] = [
 							ends: {
 								wakes: 1,
 								watches: 2,
-								crons: 1,
 								doneAt: "2026-12-20T09:41:00.000Z",
 							},
 						}}

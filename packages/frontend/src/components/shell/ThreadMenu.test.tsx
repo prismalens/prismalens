@@ -36,18 +36,15 @@ describe("ThreadMenu helpers (#1101 category 20)", () => {
 	});
 
 	// fd1fac924: settling never ends the threads it started, so the line counts none.
-	// 3d891b694: a cron reads as a schedule, from the SETTLE_HOLDS words.
-	it("settlePreviewLine({running:0,watches:2,crons:1,wakes:0,worktrees:[]}) === 'Ends 2 pull request watches and 1 schedule'", () => {
+	// Settling keeps schedules, so the line counts none.
+	it("settlePreviewLine({running:0,watches:2,wakes:0,worktrees:[]}) === 'Ends 2 pull request watches'", () => {
 		const preview: SettlePreview = {
 			running: 0,
 			watches: 2,
-			crons: 1,
 			wakes: 0,
 			worktrees: [],
 		};
-		expect(settlePreviewLine(preview)).toBe(
-			"Ends 2 pull request watches and 1 schedule",
-		);
+		expect(settlePreviewLine(preview)).toBe("Ends 2 pull request watches");
 	});
 
 	it("transcriptText", () => {

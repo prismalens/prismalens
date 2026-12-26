@@ -142,6 +142,12 @@ async function turnEnded(id: string) {
 
 const ANSWERED = { status: "completed", lastTurnOutcome: "answered", error: null };
 
+/** A wake a Stop holds: not outstanding work, and ended by a settle's teardown. */
+const heldWake = async (threadId: string) =>
+	(await pl.prisma()).threadWake.create({
+		data: { investigationId: threadId, kind: "agent", at: new Date(Date.now() + DAY), reason: "held", payload: "{}", stoppedAt: new Date() },
+	});
+
 async function agentWake(threadId: string, at: Date, reason: string) {
 	return (await pl.prisma()).threadWake.create({
 		data: { investigationId: threadId, kind: "agent", at, reason, payload: "{}" },
@@ -359,6 +365,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 		const prisma = await pl.prisma();
 		const { id, now } = await quietThread("armed-in-the-gap");
 		const cron = await retiredCron(id, "spent");
+		const held = await heldWake(id);
 		const transaction = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
 		let wakeId = "";
 		const spy = vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (...args: unknown[]) => {
@@ -371,7 +378,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 
 		// "" would mean no teardown transaction ran, so the race was never set up.
 		expect(wakeId).not.toBe("");
-		expect(await wakeState(wakeId)).toBe("pending");
+		expect([await wakeState(wakeId), await wakeState(held.id)]).toEqual(["pending", "pending"]);
 		expect((await prisma.cronJob.findMany({ where: { investigationId: id } })).map((c) => c.id)).toEqual([cron.id]);
 		expect((await prisma.investigation.findUniqueOrThrow({ where: { id } })).endedNote).toBeNull();
 	}, 90_000);
@@ -384,7 +391,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 			const at = new Date(now.getTime() - days * DAY);
 			const { id } = await quietThread(`quiet-${days}-days`, { lastActivityAt: at, updatedAt: at });
 			await retiredCron(id, `spent-${days}`);
-			return id;
+			return { id, wake: (await heldWake(id)).id };
 		};
 		const six = await quietFor(6);
 		const eight = await quietFor(8);
@@ -393,24 +400,25 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 		expect(await pl.resolve<ThreadsService>(ThreadsService)!.getSettings()).toEqual({ settleAfterDays: 7 });
 		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.autoSettle(now);
 
-		expect((await prisma.cronJob.findMany({ where: { investigationId: six } })).map((c) => c.name)).toEqual(["spent-6"]);
-		expect(await prisma.cronJob.findMany({ where: { investigationId: eight } })).toEqual([]);
+		expect([await wakeState(six.wake), await wakeState(eight.wake)]).toEqual(["pending", "cancelled"]);
+		const names = async (id: string) => (await prisma.cronJob.findMany({ where: { investigationId: id } })).map((c) => c.name);
+		expect([await names(six.id), await names(eight.id)]).toEqual([["spent-6"], ["spent-8"]]);
 	}, 90_000);
 
 	it("a thread reopened after its quiet days keeps what it holds until they pass again", async () => {
 		const prisma = await pl.prisma();
 		const at = new Date(Date.now() - 10 * DAY);
 		const { id } = await quietThread("reopened", { lastActivityAt: at, updatedAt: at });
-		const cron = await retiredCron(id, "spent");
+		await retiredCron(id, "spent");
+		const held = await heldWake(id);
 		const before = Date.now();
 		await pl.resolve<ThreadsService>(ThreadsService)!.settle(id, false);
 		const after = Date.now();
-		const crons = async () => (await prisma.cronJob.findMany({ where: { investigationId: id } })).map((c) => c.id);
 
 		await settlePass(new Date(before + 3 * DAY - 1));
-		expect(await crons()).toEqual([cron.id]);
+		expect(await wakeState(held.id)).toBe("pending");
 		await settlePass(new Date(after + 3 * DAY + 1));
-		expect(await crons()).toEqual([]);
+		expect(await wakeState(held.id)).toBe("cancelled");
 	}, 90_000);
 
 	it.each(["reopened", "last active"])("a thread %s exactly the quiet days ago, so already in Settled, ends what it holds", async (what) => {
@@ -424,10 +432,11 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 			...(what === "reopened" ? { reopenedAt: cutoff } : {}),
 		});
 		await retiredCron(id, "spent");
+		const held = await heldWake(id);
 
 		await settlePass(now);
 
-		expect(await prisma.cronJob.findMany({ where: { investigationId: id } })).toEqual([]);
+		expect(await wakeState(held.id)).toBe("cancelled");
 	}, 90_000);
 
 	it("a thread reopened after the pass picked it keeps what it holds", async () => {

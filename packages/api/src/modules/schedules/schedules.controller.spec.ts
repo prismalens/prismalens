@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { SCHEDULE_HOST_ONLY } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { decide, type Gap } from "./decide.js";
 import type { Recurrence } from "./recurrence.js";
@@ -15,7 +13,7 @@ const device = (scopes: string[]) => ({
 	operator: { device: { id: "dev-1", scopes } },
 });
 const PHONE = device(["investigate:read", "investigate:operate"]);
-const HOST = device(["investigate:read", "investigate:operate", ACCESS_SCOPE]);
+const VIEWER = device(["investigate:read"]);
 
 function handlers(service: Partial<SchedulesService>) {
 	const routes = new SchedulesController(service as SchedulesService).routes() as unknown as Record<
@@ -25,7 +23,7 @@ function handlers(service: Partial<SchedulesService>) {
 	return (name: string) => routes[name]?.["~orpc"].handler as Handler;
 }
 
-describe("schedule writes are the host's (#979)", () => {
+describe("schedule writes need a device that may start threads (#979)", () => {
 	const writes = {
 		create: {},
 		update: { id: "s", revision: 1, schedule: {} },
@@ -33,40 +31,45 @@ describe("schedule writes are the host's (#979)", () => {
 		runNow: { id: "s" },
 		remove: { id: "s" },
 	};
+	const spies = () => ({
+		create: vi.fn(async () => ({})),
+		update: vi.fn(async () => ({})),
+		setEnabled: vi.fn(async () => ({})),
+		runNow: vi.fn(async () => ({})),
+		remove: vi.fn(async () => ({})),
+	});
 
-	it("refuses every write from a paired device, and changes nothing", async () => {
-		const service = {
-			create: vi.fn(),
-			update: vi.fn(),
-			setEnabled: vi.fn(),
-			runNow: vi.fn(),
-			remove: vi.fn(),
-		};
-		const h = handlers(service);
-		for (const [name, input] of Object.entries(writes)) {
-			await expect(h(name)({ input, context: { request: PHONE } })).rejects.toMatchObject({
-				code: "FORBIDDEN",
-				message: SCHEDULE_HOST_ONLY,
-			});
-		}
+	it.each(Object.entries(writes))("refuses %s from a device that may only view and answer, and changes nothing", async (name, input) => {
+		const service = spies();
+		await expect(handlers(service as never)(name)({ input, context: { request: VIEWER } })).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "This device can view schedules, not change them.",
+		});
 		for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
 	});
 
-	it("lets the host write, recording its device", async () => {
-		const service = { setEnabled: vi.fn(async () => ({})) };
-		await handlers(service as never)("setEnabled")({ input: writes.setEnabled, context: { request: HOST } });
+	it.each(Object.entries(writes))("lets a paired device with the operate scope %s", async (name, input) => {
+		const service = spies();
+		await handlers(service as never)(name)({ input, context: { request: PHONE } });
+		expect(service[name as keyof typeof service]).toHaveBeenCalledTimes(1);
+	});
+
+	it("records the writing device", async () => {
+		const service = spies();
+		await handlers(service as never)("setEnabled")({ input: writes.setEnabled, context: { request: PHONE } });
 		expect(service.setEnabled).toHaveBeenCalledWith("s", false, "dev-1");
 	});
 
 	it("lets every device read, and tells it whether it can edit", async () => {
-		const service = { list: vi.fn(async () => ({ schedules: [], builtIns: [] })) };
-		const h = handlers(service);
-		await expect(h("list")({ input: {}, context: { request: PHONE } })).resolves.toMatchObject({
-			canEdit: false,
-		});
-		await expect(h("list")({ input: {}, context: { request: HOST } })).resolves.toMatchObject({
-			canEdit: true,
-		});
+		const service = {
+			list: vi.fn(async () => ({ schedules: [], builtIns: [] })),
+			get: vi.fn(async () => ({})),
+		};
+		const h = handlers(service as never);
+		const read = async (name: string, request: unknown) =>
+			((await h(name)({ input: { id: "s" }, context: { request } })) as { canEdit: boolean }).canEdit;
+		expect([await read("list", VIEWER), await read("list", PHONE)]).toEqual([false, true]);
+		expect([await read("get", VIEWER), await read("get", PHONE)]).toEqual([false, true]);
 	});
 });
 

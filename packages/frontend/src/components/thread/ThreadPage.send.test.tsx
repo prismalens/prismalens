@@ -1010,7 +1010,6 @@ describe("a settled thread says so on the message box", () => {
 		ends: {
 			wakes: 0,
 			watches: 1,
-			crons: 0,
 			doneAt: "2026-12-16T10:00:30.000Z",
 		},
 	};
