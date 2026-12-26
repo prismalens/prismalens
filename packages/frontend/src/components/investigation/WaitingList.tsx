@@ -218,7 +218,7 @@ export function WaitingList({
 				{held && (
 					<HeldHeading
 						held={held}
-						count={live.filter((m) => !m.editId).length}
+						count={live.filter((m) => !m.editId && !m.passesHold).length}
 					/>
 				)}
 				<ul

@@ -174,6 +174,7 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 	const key = eventKey(e);
 	switch (e.kind) {
 		case "operator_message":
+			if (e.hidden) return null;
 			if (e.via?.restart)
 				return [
 					key,

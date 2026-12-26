@@ -1138,6 +1138,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			waited: z
 				.object({ since: z.string(), edited: z.string().optional() })
 				.optional(),
+			/** PrismaLens's own words, there only to start the turn: the thread shows no message. */
+			hidden: z.literal(true).optional(),
 			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))

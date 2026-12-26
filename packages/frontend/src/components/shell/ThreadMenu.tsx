@@ -102,10 +102,11 @@ export function settlePreviewLine(p: SettlePreview): string {
 export function transcriptText(events: readonly CanonicalEvent[]): string {
 	const lines: string[] = [];
 	for (const e of events) {
-		if (e.kind === "operator_message")
+		if (e.kind === "operator_message") {
+			if (e.hidden) continue;
 			for (const m of eachPart(e))
 				lines.push(`${senderName(m)}: ${withoutReadWholeLine(m.text)}`);
-		else if (e.kind === "agent_step" && e.text?.trim())
+		} else if (e.kind === "agent_step" && e.text?.trim())
 			lines.push(`Agent: ${e.text.trim()}`);
 	}
 	return lines.join("\n\n");

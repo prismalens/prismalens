@@ -18,7 +18,12 @@ import {
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
 import { extrasOf, midTurnFit, originOf } from "./run-queue.js";
-import { cutInByAgent, EDITABLE, type ThreadQueue } from "./thread-queue.js";
+import {
+	cutInByAgent,
+	EDITABLE,
+	KEPT_ASK,
+	type ThreadQueue,
+} from "./thread-queue.js";
 
 /** A person edits what someone wrote; any waiting message is theirs to take back or send now. */
 const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
@@ -108,10 +113,11 @@ export async function lineView(
 	/** The turn that runs takes messages. */
 	takesNow = false,
 ): Promise<ThreadLine> {
-	const [pause, items] = await Promise.all([
+	const [pause, line] = await Promise.all([
 		queue.pauseOf(thread.id),
 		queue.waiting(thread.id),
 	]);
+	const items = line.filter((i) => i.kind !== KEPT_ASK);
 	const live = isWorkflowLive(thread.status);
 	const why = (item: QueueItem, ahead: number): WaitingReason => {
 		if (pause && !item.passesHold) return "paused";

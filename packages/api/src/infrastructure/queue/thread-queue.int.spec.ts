@@ -6,7 +6,8 @@ import type { MessageOrigin } from "@prismalens/contracts";
 import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { LIMIT_CUT, QueueRequestConflict, ThreadQueue, UNDO_TAKE_BACK_MS } from "./thread-queue.js";
+import { handedView, lineView, unsureView } from "./line-view.js";
+import { KEPT_ASK, LIMIT_CUT, QueueRequestConflict, ThreadQueue, UNDO_TAKE_BACK_MS } from "./thread-queue.js";
 
 vi.setConfig({ testTimeout: 10_000 });
 
@@ -539,5 +540,52 @@ describe("request ids", () => {
 		expect(theirs.replayed).toBe(false);
 		expect(theirs.item.id).not.toBe(mine.item.id);
 		expect(await count(t)).toBe(2);
+	});
+});
+
+describe("the line that asks for a kept message", () => {
+	const keptOne = async () => {
+		const t = await thread();
+		const { id } = await put(t, "check the docs");
+		await claim(t);
+		await prisma.$transaction((tx) => queue.turnEnded(tx, { jobId: "job-1", turnSeq: 1 }, "stopped", false, true));
+		expect(await row(id)).toMatchObject({ state: "unsure", reason: "kept" });
+		return { t, id };
+	};
+	const shown = async (t: string) => {
+		const line = await lineView(queue, { id: t, status: "running", agent: "OpenCode" }, false);
+		const [unsure, handed] = [await unsureView(queue, t, "OpenCode"), await handedView(queue, t)];
+		return [...line.messages, ...(unsure.unsure ?? []), ...(handed.handed ?? [])].map((m) => m.text);
+	};
+
+	it("goes first and is on no list, before it goes, with the agent, or after a Stop", async () => {
+		const { t, id } = await keptOne();
+		await put(t, "later");
+
+		const ask = (await queue.sendAgain(t, id)) as string;
+		expect(await row(ask)).toMatchObject({ kind: KEPT_ASK, text: "Answer the message above.", againOf: id });
+		expect(await shown(t)).toEqual(["later"]);
+
+		expect((await claim(t, { jobId: "job-2" }))?.id).toBe(ask);
+		expect((await queue.lastHandOver("job-2", NOW))?.item.id).toBe(ask);
+		expect(await shown(t)).toEqual(["later"]);
+
+		await prisma.$transaction((tx) => queue.turnEnded(tx, { jobId: "job-2", turnSeq: 1 }, "stopped", false, true));
+		expect((await row(ask)).state).toBe("unsure");
+		expect(await shown(t)).toEqual(["later"]);
+	});
+
+	it("is known by the kept message, also when it is sent again itself", async () => {
+		const { t, id } = await keptOne();
+		const ask = (await queue.sendAgain(t, id)) as string;
+		await claim(t, { jobId: "job-2" });
+		await ended("job-2", 1, "failed");
+		await prisma.queueItem.update({ where: { id: ask }, data: { state: "unsure", reason: "no_sign" } });
+
+		const second = (await queue.sendAgain(t, ask)) as string;
+
+		expect(await row(second)).toMatchObject({ kind: KEPT_ASK, text: "Answer the message above.", againOf: ask });
+		expect((await queue.shownAs(await row(second))).id).toBe(id);
+		expect((await queue.shownAs(await row(id))).id).toBe(id);
 	});
 });

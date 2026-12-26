@@ -16,6 +16,8 @@ export interface OutgoingMessage {
 	nowBy?: MessageOrigin;
 	/** When it was written, and last changed by the person, for one that waited. */
 	waited?: { since: string; edited?: string };
+	/** PrismaLens's own words, there only to start the turn: the agent reads them as they are, and the thread shows no message. */
+	hidden?: boolean;
 }
 
 /** Younger than this, a message can't be older than the work it talks about. */

@@ -825,6 +825,35 @@ describe("deriveTranscript: handoff record", () => {
 		expect(operatorItems).toHaveLength(0);
 	});
 
+	it("draws no row for PrismaLens's own line, and still draws the answer to it", () => {
+		const at = (seq: number) => ({
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq,
+			label: null,
+			ts: `2026-08-22T14:30:0${seq}Z`,
+		});
+		const said = { mode: "queue", delivered: true } as const;
+		const events = [
+			{ kind: "operator_message", ...at(1), ...said, text: "Check the docs" },
+			{
+				kind: "operator_message",
+				...at(2),
+				...said,
+				text: "Answer the message above.",
+				origin: { kind: "system" },
+				hidden: true,
+			},
+			{ kind: "agent_step", ...at(3), text: "They are fine", toolCalls: [] },
+		] as unknown as CanonicalEvent[];
+		const drawn = JSON.stringify(deriveTranscript(events));
+
+		expect(drawn).toContain("Check the docs");
+		expect(drawn).toContain("They are fine");
+		expect(drawn).not.toContain("Answer the message above.");
+	});
+
 	it("without thread_message the operator_message item is drawn (#1024)", () => {
 		const opMsg: CanonicalEvent = {
 			kind: "operator_message",

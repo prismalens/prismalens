@@ -436,6 +436,15 @@ describe("Continue over held messages on the thread page", () => {
 		expect(q("line-continue")?.textContent).toBe("Continue (1)");
 	});
 
+	it("is not shown while the only message is one the Stop does not hold", async () => {
+		const [text, attachments] = ["Answer the message above.", []];
+		await rest(stopped, false, [
+			{ key: "m1", messageId: "m1", text, attachments, passesHold: true },
+		]);
+		expect(q("waiting-row")?.textContent).toContain(text);
+		expect(q("line-held")).toBeNull();
+	});
+
 	it("sends when the hold on screen began", async () => {
 		await rest(stopped);
 		await act(async () => q("line-continue")?.click());
