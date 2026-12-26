@@ -15,7 +15,8 @@ import { AttachmentsService } from "./attachments.service.js";
 import { InvestigationsController } from "./investigations.controller.js";
 import { InvestigationsService } from "./investigations.service.js";
 
-const service = { findById: vi.fn(), findAll: vi.fn() };
+const service = { findById: vi.fn(), findAll: vi.fn(), personSpoke: vi.fn(async () => undefined), updateStatusInternal: vi.fn() };
+const dispatch = { sendMessage: vi.fn(() => "queued") };
 const attachments = { forRun: vi.fn(async () => []) };
 
 function check(over: Record<string, unknown> = {}) {
@@ -52,7 +53,7 @@ describe("InvestigationsController on a scheduled run (#979)", () => {
 			providers: [
 				...composerStubs(),
 				{ provide: InvestigationsService, useValue: service },
-				{ provide: DispatchService, useValue: {} },
+				{ provide: DispatchService, useValue: dispatch },
 				{ provide: TelemetryService, useValue: telemetryStub() },
 				{ provide: AttachmentsService, useValue: attachments },
 				{ provide: HarnessService, useValue: { launchProbe: () => ({}), modeName: () => null } },
@@ -70,17 +71,38 @@ describe("InvestigationsController on a scheduled run (#979)", () => {
 		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
 		(controller.investigations() as Record<string, any>)[name]["~orpc"].handler;
 
-	it("refuses a paired device that messages or re-statuses a scheduled run, and lets the host (adversary OBJ-014)", async () => {
+	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
+	const as = (name: string, input: object, scopes: string[]): Promise<any> =>
+		(handler(name) as (a: unknown) => Promise<unknown>)({
+			input: { id: "inv-check", ...input },
+			context: { request: { operator: { device: { id: "p", scopes } } } },
+		});
+	const VIEW = ["investigate:read"];
+	const OPERATE = [...VIEW, "investigate:operate"];
+
+	it("takes a message from any device that may start threads, and refuses one that may only view and answer", async () => {
 		service.findById.mockResolvedValue(check({ status: "running" }));
-		const phone = { request: { operator: { device: { id: "p", scopes: ["investigate:read", "investigate:operate"] } } } };
-		const calls: Array<[string, Record<string, unknown>]> = [
-			["message", { id: "inv-check", text: "hello", mode: "queue" }],
-			["updateStatus", { id: "inv-check", status: "failed" }],
-		];
-		for (const [name, input] of calls) {
-			const route = (controller.investigations() as Record<string, any>)[name]["~orpc"].handler;
-			await expect(route({ input, context: phone })).rejects.toMatchObject({ code: "FORBIDDEN" });
-		}
+		const message = { text: "hello", mode: "queue" };
+
+		await expect(as("message", message, VIEW)).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "This device can view and answer, not start runs.",
+		});
+		expect(dispatch.sendMessage).not.toHaveBeenCalled();
+
+		await expect(as("message", message, OPERATE)).resolves.toMatchObject({ state: "queued" });
+		expect(dispatch.sendMessage).toHaveBeenCalledTimes(1);
+		expect((dispatch.sendMessage.mock.calls[0] as unknown[])[0]).toBe("inv-check");
+	});
+
+	it.each([
+		["view and answer", VIEW],
+		["start threads", OPERATE],
+	])("refuses to set its status from a device paired to %s: that is the owner's", async (_, scopes) => {
+		service.findById.mockResolvedValue(check({ status: "running" }));
+
+		await expect(as("updateStatus", { status: "failed" }, scopes)).rejects.toMatchObject({ code: "FORBIDDEN" });
+		expect(service.updateStatusInternal).not.toHaveBeenCalled();
 	});
 
 	it("get serialises it with its schedule", async () => {
