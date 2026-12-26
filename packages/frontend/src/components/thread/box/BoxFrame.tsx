@@ -14,9 +14,10 @@ import {
 	useSensors,
 } from "@dnd-kit/core";
 import { SlidersHorizontal } from "lucide-react";
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ContextMenu, Menu, type MenuEntry } from "@/components/kit/Menu";
+import { Holds, usePresence } from "@/components/shared/Stay";
 import { cn } from "@/lib/utils";
 import {
 	type BoxBlockId,
@@ -30,6 +31,7 @@ import {
 	toggleBoxBlock,
 	useBoxPrefs,
 } from "./box-prefs";
+import { useEdge } from "./use-edge";
 
 const labelOf = (id: BoxBlockId) => boxBlock(id).label;
 
@@ -89,6 +91,19 @@ export interface BoxBlockContent {
 	body: ReactNode;
 	/** What its right-click offers above moving and hiding, for a section that is one row. */
 	menu?: MenuEntry[];
+}
+
+/** A section that comes or goes fades; on its way out it holds no height, so the rest closes up. */
+function Part({ block }: { block: ReactNode }) {
+	const p = usePresence(!!block, block);
+	if (p.gone) return null;
+	return (
+		<div inert={p.leaving} className={cn("relative", p.motion)}>
+			<div className={cn(p.leaving && "absolute inset-x-0 top-0")}>
+				<Holds>{p.node}</Holds>
+			</div>
+		</div>
+	);
 }
 
 function Block({
@@ -189,12 +204,16 @@ export function BoxFrame({
 	const sensors = useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
 	);
+	const box = useRef<HTMLElement>(null);
+	const inner = useRef<HTMLDivElement>(null);
+	useEdge(box, inner);
 	const shown = order.filter((b) => blocks[b] && shows(b));
 	const lifted = drag ? shown.indexOf(drag.id) : -1;
 	// Hidden to the last section, the box has no row left to right-click, so it keeps this one.
 	if (!shown.length && boxBlocks.members.every(shows)) return null;
 	return (
 		<section
+			ref={box}
 			aria-label="Details"
 			tabIndex={-1}
 			data-testid="details-card"
@@ -220,21 +239,29 @@ export function BoxFrame({
 						moveBoxBlock(active.id as BoxBlockId, over.id as BoxBlockId);
 				}}
 			>
-				{shown.map((id, i) => (
-					<Block
-						key={id}
-						id={id}
-						block={blocks[id] as BoxBlockContent}
-						shown={shown}
-						line={
-							drag?.over === id && drag.id !== id
-								? lifted < i
-									? "bottom"
-									: "top"
-								: null
-						}
-					/>
-				))}
+				<div ref={inner} className="flex shrink-0 flex-col">
+					{order.map((id) => (
+						<Part
+							key={id}
+							block={
+								shown.includes(id) && (
+									<Block
+										id={id}
+										block={blocks[id] as BoxBlockContent}
+										shown={shown}
+										line={
+											drag?.over === id && drag.id !== id
+												? lifted < shown.indexOf(id)
+													? "bottom"
+													: "top"
+												: null
+										}
+									/>
+								)
+							}
+						/>
+					))}
+				</div>
 				{drag &&
 					createPortal(
 						<DragOverlay dropAnimation={null}>

@@ -3,6 +3,7 @@
 
 import type { RunUsage } from "@prismalens/contracts";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { Count } from "@/components/shared/Stay";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentFacts } from "@/lib/agent-facts";
 import { cn } from "@/lib/utils";
@@ -54,14 +55,14 @@ export function ContextRow({
 						>
 							<span
 								className={cn(
-									"absolute inset-y-0 left-0 rounded-full",
+									"absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-(--dur-slow) ease-(--ease-out)",
 									tone ? BAR[tone] : "bg-text-3",
 								)}
 								style={{ width: `${Math.min(percent, 100)}%` }}
 							/>
 						</span>
-						<span className={cn("w-8 text-right", tone && TEXT[tone])}>
-							{percent}%
+						<span className={cn("flex w-8 justify-end", tone && TEXT[tone])}>
+							<Count>{`${percent}%`}</Count>
 						</span>
 					</span>
 				)

@@ -78,7 +78,7 @@ export function BoxRow({
 			</span>
 			<span
 				className={cn(
-					"flex min-w-0 flex-1 items-center gap-1",
+					"flex min-w-0 flex-1 items-center gap-1 transition-colors duration-(--dur-base) ease-(--ease-out)",
 					quiet ? "text-text-3" : "text-text-2",
 				)}
 			>

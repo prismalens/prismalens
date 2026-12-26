@@ -154,7 +154,7 @@ describe("watched pull requests", () => {
 				pull(6, true, { state: "merged" }),
 			],
 		});
-		expect(chip("watches")?.querySelector(".sr-only")?.textContent).toBe("1");
+		expect(chip("watches")?.textContent).toBe("1");
 		await press(chip("watches"));
 		expect(
 			[...document.querySelectorAll('[data-testid="over-watch"]')].map((e) => [

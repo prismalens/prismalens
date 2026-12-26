@@ -6,6 +6,7 @@ import { AgentMark } from "@/components/agent/AgentMark";
 import { Status, type StatusKind, statusWord } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
+import { Arrive, Swap } from "@/components/shared/Stay";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { agentFacts } from "@/lib/agent-facts";
 import { useAgentRequest } from "../send-turn";
@@ -18,6 +19,14 @@ const STATUS: Record<SubagentSummary["state"], StatusKind> = {
 	completed: "done",
 	cancelled: "stopped",
 };
+
+function StateMark({ state }: { state: SubagentSummary["state"] }) {
+	return (
+		<Swap is={state} pop={state !== "running"}>
+			<Status kind={STATUS[state]} showWord={false} fact={null} />
+		</Swap>
+	);
+}
 
 /** The most lines the sub-agents may take, "N more" included. */
 const MOST = 7;
@@ -56,11 +65,7 @@ export function SubagentRows({
 					id="subagents-more"
 					count={hidden.length}
 					what="sub-agents"
-					mark={
-						worst && (
-							<Status kind={STATUS[worst]} showWord={false} fact={null} />
-						)
-					}
+					mark={worst && <StateMark state={worst} />}
 					onOpen={onOpenAll}
 				/>
 			)}
@@ -94,7 +99,7 @@ function SubagentRow({
 				facts: { is: { openable: true, retryable: s.state === "failed" } },
 			}}
 		>
-			<div data-subagent={s.state}>
+			<Arrive data-subagent={s.state}>
 				<BoxRow
 					id="subagent"
 					part="subagent"
@@ -110,10 +115,10 @@ function SubagentRow({
 					}
 					hint={s.title}
 					meta={`${name}, ${word.toLowerCase()}`}
-					value={<Status kind={STATUS[s.state]} showWord={false} fact={null} />}
+					value={<StateMark state={s.state} />}
 					onOpen={onOpen}
 				/>
-			</div>
+			</Arrive>
 		</Surface>
 	);
 }

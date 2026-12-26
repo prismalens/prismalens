@@ -6,6 +6,7 @@ import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { Text } from "@/components/kit/Text";
 import { Loading } from "@/components/shared/State";
+import { Arrive } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
 import type { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { lazyPart } from "@/lib/lazy";
@@ -61,27 +62,27 @@ export function ScheduleRows({
 					scheduleId={own.id}
 				/>
 			)}
-			{jobs.rows.map(({ row: j, here }) =>
-				here ? (
-					<JobRow
-						key={j.id}
-						job={j}
-						now={now}
-						actions={actions}
-						onRemove={() => jobs.drop(j.id)}
-					/>
-				) : (
-					<BoxRow
-						key={j.id}
-						id="schedule"
-						icon={CalendarClock}
-						label={j.name}
-						value="Ended"
-						hint={j.name}
-						quiet
-					/>
-				),
-			)}
+			{jobs.rows.map(({ row: j, here }) => (
+				<Arrive key={j.id}>
+					{here ? (
+						<JobRow
+							job={j}
+							now={now}
+							actions={actions}
+							onRemove={() => jobs.drop(j.id)}
+						/>
+					) : (
+						<BoxRow
+							id="schedule"
+							icon={CalendarClock}
+							label={j.name}
+							value="Ended"
+							hint={j.name}
+							quiet
+						/>
+					)}
+				</Arrive>
+			))}
 			{cron.isError && !cron.data && (
 				<BoxUnread
 					id="schedule-unread"

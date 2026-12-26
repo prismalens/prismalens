@@ -24,6 +24,7 @@ import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
+import { Count, Stay } from "@/components/shared/Stay";
 import { useWatchPullRequest } from "@/lib/api/hooks/use-thread-pull-requests";
 import { cn } from "@/lib/utils";
 import { checksTitle, watching } from "../panel/PullRequests";
@@ -139,9 +140,18 @@ function RepoLines(
 ) {
 	const { repo: r, card, named } = p;
 	const changes = (
-		<Changes repo={r} onOpen={p.onOpenDiff} onRefresh={p.onRefresh} />
+		<Stay
+			show={!r.missing && (r.additions !== 0 || r.deletions !== 0)}
+			className="shrink-0"
+		>
+			<Changes repo={r} onOpen={p.onOpenDiff} onRefresh={p.onRefresh} />
+		</Stay>
 	);
-	const pull = p.prs.length > 0 && <Pull {...p} prs={p.prs} />;
+	const pull = (
+		<Stay show={p.prs.length > 0} className="shrink-0">
+			<Pull {...p} prs={p.prs} />
+		</Stay>
+	);
 	const line = (
 		<div
 			data-testid="details-repo"
@@ -305,8 +315,16 @@ function Changes({
 				{...at}
 				{...fact("changes")}
 			>
-				{add > 0 && <span className="text-ok">+{count(add)}</span>}
-				{del > 0 && <span className="text-danger">−{count(del)}</span>}
+				{add > 0 && (
+					<span className="text-ok">
+						<Count>{`+${count(add)}`}</Count>
+					</span>
+				)}
+				{del > 0 && (
+					<span className="text-danger">
+						<Count>{`−${count(del)}`}</Count>
+					</span>
+				)}
 			</button>
 		</Hint>
 	);
@@ -394,7 +412,7 @@ function Pull({ prs, ...p }: ReposProps & { prs: PullRequest[] }) {
 							data-is={on ? "on" : "off"}
 							className={cn(
 								SMALL,
-								"w-6 touch:w-9",
+								"w-6 transition-[opacity,color] duration-(--dur-fast) ease-(--ease-out) touch:w-9",
 								on
 									? "text-accent"
 									: "text-text-3 opacity-0 hover:opacity-100 focus-visible:opacity-100 group-hover/pull:opacity-70 touch:pointer-events-none",

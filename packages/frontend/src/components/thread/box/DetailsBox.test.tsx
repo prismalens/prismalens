@@ -222,8 +222,14 @@ async function show(
 	await settle();
 	return app;
 }
+/** What is on its way out is drawn for its fade, out of reach. */
+const stays = (el: Element) => !el.closest("[inert]");
 const row = (app: RenderedApp, id: string) =>
-	app.container.querySelector<HTMLElement>(`[data-testid="details-${id}"]`);
+	[
+		...app.container.querySelectorAll<HTMLElement>(
+			`[data-testid="details-${id}"]`,
+		),
+	].find(stays) ?? null;
 const text = (app: RenderedApp, id: string) => row(app, id)?.textContent;
 /** The rows drawn, top to bottom. */
 const rows = (app: RenderedApp) =>
@@ -232,6 +238,7 @@ const rows = (app: RenderedApp) =>
 			"[data-block] [data-testid^=details-]",
 		),
 	]
+		.filter(stays)
 		.map((r) => r.dataset.testid?.replace("details-", ""))
 		.filter((id) => ROWS.has(id ?? ""));
 const ROWS = new Set([
@@ -253,9 +260,9 @@ const CLEAN = {
 	dirty: false,
 } as const;
 const blocks = (app: RenderedApp) =>
-	[...app.container.querySelectorAll<HTMLElement>("[data-block]")].map(
-		(b) => b.dataset.block,
-	);
+	[...app.container.querySelectorAll<HTMLElement>("[data-block]")]
+		.filter(stays)
+		.map((b) => b.dataset.block);
 const press = (el: Element | null | undefined) =>
 	act(async () => (el as HTMLElement).click());
 
