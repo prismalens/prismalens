@@ -69,9 +69,11 @@ export function useSettleUndo(
 	// Each thread's newest Settle: only its answers, and its Undo's, change the line.
 	const newest = useRef(new Map<string, symbol>());
 	const ours = (id: string) => {
-		const mine = newest.current.get(id);
-		return (u: UndoEntry | null): u is UndoEntry =>
-			u?.id === id && newest.current.get(id) === mine;
+		const token = newest.current.get(id);
+		const latest = () => newest.current.get(id) === token;
+		const mine = (u: UndoEntry | null): u is UndoEntry =>
+			u?.id === id && latest();
+		return { latest, mine };
 	};
 
 	useEffect(() => {
@@ -88,7 +90,7 @@ export function useSettleUndo(
 		if (undo?.id === t.id) return;
 		const id = t.id;
 		newest.current.set(id, Symbol(id));
-		const mine = ours(id);
+		const { mine } = ours(id);
 		setUndo({ id, title: t.title?.trim() || "Thread" });
 		mutate(
 			{ id, settled: true },
@@ -116,7 +118,7 @@ export function useSettleUndo(
 		if (undo && !undo.previous) return setUndo({ ...undo, wanted: true });
 		if (!undo?.previous || undo.restoring) return;
 		const { id, previous } = undo;
-		const mine = ours(id);
+		const { latest, mine } = ours(id);
 		const done = () => setUndo((u) => (mine(u) ? null : u));
 		// The line has room for the thread's name only, so the toast says why.
 		const failed = (e: unknown) => {
@@ -132,6 +134,8 @@ export function useSettleUndo(
 				onSuccess: done,
 				onError: (e) => {
 					if (!windowEnded(e)) return failed(e);
+					// Settled again since: that newer choice stands.
+					if (!latest()) return;
 					// Past the server's window the exact state is gone; the thread still comes back.
 					mutate({ id, settled: false }, { onSuccess: done, onError: failed });
 				},

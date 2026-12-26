@@ -175,7 +175,11 @@ export function useComposerDraft({
 			at.current = { rev: r.draft.rev, generation: r.draft.generation };
 			restore.current(contentOf(r.draft), journal?.files ?? []);
 		} else if (r.kind === "conflict") {
-			at.current = { rev: r.draft.rev, generation: r.draft.generation };
+			// Its own base until the person chooses, so no save or send can take the newer draft's place.
+			at.current = {
+				rev: r.journal.baseRev,
+				generation: r.journal.generation,
+			};
 			restore.current(r.journal, r.journal.files);
 			setConflict({ mine: r.journal, theirs: r.draft });
 		}
@@ -309,7 +313,8 @@ export function useComposerDraft({
 		sendFields: async () => {
 			holding.current = true;
 			await saving.current;
-			return scope && at.current.rev > 0
+			// With no revision the server would clear whatever draft it holds, the unchosen one too.
+			return scope && (at.current.rev > 0 || conflict)
 				? { draftScope: scope, draftRev: at.current.rev }
 				: scope
 					? { draftScope: scope }
