@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type {
-	PullRequest,
 	RunningCommand,
 	ThreadContext,
 	ThreadState,
@@ -23,6 +22,7 @@ import { KitPopover } from "@/components/kit/Popover";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, Problem } from "@/components/shared/State";
+import { Count, Stay } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
 import { agentFacts } from "@/lib/agent-facts";
 import { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
@@ -33,7 +33,7 @@ import { ageWord } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 import { BoxAct, SMALL } from "../box/BoxRow";
 import { PullIcon } from "../box/PullIcon";
-import { watching } from "../panel/PullRequests";
+import { type PullRequestView, watching } from "../panel/PullRequests";
 import { PlanSection } from "../panel/ThreadSections";
 import { useAgentRequest } from "../send-turn";
 import { toolsMissing } from "./tools-missing";
@@ -52,7 +52,7 @@ const CHIP =
 const RECONNECT =
 	"PrismaLens's tools did not connect in your last turn. Check that you can use them now, then carry on.";
 
-type Pull = PullRequest;
+type Pull = PullRequestView;
 
 export interface OverLineProps {
 	threadId: string;
@@ -70,9 +70,9 @@ export function OverLine(p: OverLineProps) {
 		<div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 pr-4 pb-1.5 pl-(--lane-pl)">
 			<div className="mx-auto flex w-full max-w-(--lane-w) justify-end gap-1.5">
 				<span className="mr-auto flex min-w-0">
-					{!p.live && toolsMissing(p.toolConnections) && (
+					<Stay show={!p.live && toolsMissing(p.toolConnections)}>
 						<Tools agent={p.agent} />
-					)}
+					</Stay>
 				</span>
 				<span className="flex w-44 min-w-0 justify-end @max-[36rem]:w-13">
 					<Commands threadId={p.threadId} />
@@ -81,7 +81,9 @@ export function OverLine(p: OverLineProps) {
 					<Watches {...p} />
 				</span>
 				<span className="flex w-13 shrink-0 justify-end touch:w-14">
-					{!!p.plan?.length && <Plan plan={p.plan} />}
+					<Stay show={!!p.plan?.length}>
+						{!!p.plan?.length && <Plan plan={p.plan} />}
+					</Stay>
 				</span>
 			</div>
 		</div>
@@ -197,68 +199,70 @@ function Commands({ threadId }: { threadId: string }) {
 					<span aria-hidden>?</span>
 				</Chip>
 			) : (
-				newest && (
-					<Chip
-						id="commands"
-						is={all.length > 1 ? "several" : "one"}
-						icon={SquareTerminal}
-						says={`${all.length} running ${all.length === 1 ? "command" : "commands"}. Newest: ${newest.command}`}
-						label="Running commands"
-						show="Show commands"
-						entries={[
-							{
-								id: "over-copy",
-								label: "Copy the newest",
-								icon: Copy,
-								onSelect: () => void copyText(newest.command),
-							},
-						]}
-						open={open}
-						onOpenChange={setOpen}
-						className="w-full"
-						content={
-							<ul className="m-0 flex max-h-96 list-none flex-col gap-3 overflow-y-auto p-3">
-								{all.map((c) => (
-									<li key={c.id} className="flex min-w-0 flex-col gap-1">
-										<span className="flex items-start gap-2">
-											<code className="min-w-0 flex-1 font-mono text-mono wrap-anywhere text-text-1">
-												{c.command}
-											</code>
-											<span className="text-meta text-text-3 tabular-nums">
-												{ageWord(Date.parse(c.startedAt), now)}
+				<Stay show={!!newest} className="w-full justify-end">
+					{newest && (
+						<Chip
+							id="commands"
+							is={all.length > 1 ? "several" : "one"}
+							icon={SquareTerminal}
+							says={`${all.length} running ${all.length === 1 ? "command" : "commands"}. Newest: ${newest.command}`}
+							label="Running commands"
+							show="Show commands"
+							entries={[
+								{
+									id: "over-copy",
+									label: "Copy the newest",
+									icon: Copy,
+									onSelect: () => void copyText(newest.command),
+								},
+							]}
+							open={open}
+							onOpenChange={setOpen}
+							className="w-full"
+							content={
+								<ul className="m-0 flex max-h-96 list-none flex-col gap-3 overflow-y-auto p-3">
+									{all.map((c) => (
+										<li key={c.id} className="flex min-w-0 flex-col gap-1">
+											<span className="flex items-start gap-2">
+												<code className="min-w-0 flex-1 font-mono text-mono wrap-anywhere text-text-1">
+													{c.command}
+												</code>
+												<span className="text-meta text-text-3 tabular-nums">
+													{ageWord(Date.parse(c.startedAt), now)}
+												</span>
+												<span className="-my-0.5">
+													<BoxAct
+														label="Stop"
+														hint="Stop this command and everything it started"
+														tone="danger"
+														testId="over-command-stop"
+														onSelect={() => {
+															setOpen(false);
+															setAsking(c);
+														}}
+													/>
+												</span>
 											</span>
-											<span className="-my-0.5">
-												<BoxAct
-													label="Stop"
-													hint="Stop this command and everything it started"
-													tone="danger"
-													testId="over-command-stop"
-													onSelect={() => {
-														setOpen(false);
-														setAsking(c);
-													}}
-												/>
-											</span>
-										</span>
-										<Text overflow="wrap" className="text-body text-text-2">
-											{c.reason}
-										</Text>
-									</li>
-								))}
-							</ul>
-						}
-					>
-						<span className="min-w-0 flex-1 truncate text-left font-mono text-mono @max-[36rem]:hidden">
-							{newest.command}
-						</span>
-						{all.length > 1 && (
-							<span className="shrink-0 text-text-3 @max-[36rem]:hidden">
-								+{all.length - 1}
+											<Text overflow="wrap" className="text-body text-text-2">
+												{c.reason}
+											</Text>
+										</li>
+									))}
+								</ul>
+							}
+						>
+							<span className="min-w-0 flex-1 truncate text-left font-mono text-mono @max-[36rem]:hidden">
+								{newest.command}
 							</span>
-						)}
-						<span className="hidden @max-[36rem]:inline">{all.length}</span>
-					</Chip>
-				)
+							{all.length > 1 && (
+								<span className="shrink-0 text-text-3 @max-[36rem]:hidden">
+									+{all.length - 1}
+								</span>
+							)}
+							<span className="hidden @max-[36rem]:inline">{all.length}</span>
+						</Chip>
+					)}
+				</Stay>
 			)}
 			{asking && (
 				<Confirm
@@ -290,72 +294,73 @@ function Watches({ threadId, pulls, onOpenPr }: OverLineProps) {
 	const on = (x: Pull) => watch.wants(x.id) ?? !!(x.watch && watching(x.watch));
 	const watched = prs.filter(on);
 	// Open, it stays while the last eye is switched off, so the same press can switch it on again.
-	if (!watched.length && !open) return null;
 	return (
-		<Chip
-			id="watches"
-			is="some"
-			icon={Eye}
-			tint="text-accent"
-			says={`${watched.length} watched. This thread may start again by itself`}
-			label="Watched pull requests"
-			show="Show watches"
-			entries={[
-				{
-					id: "over-unwatch",
-					label: "Stop watching all",
-					icon: EyeOff,
-					onSelect: () => {
-						for (const x of watched) watch.set(x.id, false);
+		<Stay show={watched.length > 0 || open}>
+			<Chip
+				id="watches"
+				is="some"
+				icon={Eye}
+				tint="text-accent"
+				says={`${watched.length} watched. This thread may start again by itself`}
+				label="Watched pull requests"
+				show="Show watches"
+				entries={[
+					{
+						id: "over-unwatch",
+						label: "Stop watching all",
+						icon: EyeOff,
+						onSelect: () => {
+							for (const x of watched) watch.set(x.id, false);
+						},
 					},
-				},
-			]}
-			open={open}
-			onOpenChange={setOpen}
-			content={
-				<ul className="m-0 flex list-none flex-col p-1.5">
-					{prs.map((x) => (
-						<li key={x.id} className="flex min-w-0 items-center gap-1">
-							<button
-								type="button"
-								onClick={() => {
-									setOpen(false);
-									onOpenPr(x.id);
-								}}
-								className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-body text-text-2 outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset touch:h-11"
-							>
-								<PullIcon pr={x} />
-								<span className="shrink-0 tabular-nums">
-									{prHostTerms(x.host).numberPrefix}
-									{x.number}
-								</span>
-								<Text overflow="truncate">{x.title}</Text>
-							</button>
-							<button
-								type="button"
-								aria-pressed={on(x)}
-								aria-label={`Watch ${prHostTerms(x.host).numberPrefix}${x.number}`}
-								onClick={() => watch.set(x.id, !on(x))}
-								data-testid="over-watch"
-								className={cn(
-									SMALL,
-									"w-7 touch:w-11",
-									on(x) ? "text-accent" : "text-text-3",
-								)}
-							>
-								{on(x) ? (
-									<Eye aria-hidden className="size-3.5" />
-								) : (
-									<EyeOff aria-hidden className="size-3.5" />
-								)}
-							</button>
-						</li>
-					))}
-				</ul>
-			}
-		>
-			{watched.length}
-		</Chip>
+				]}
+				open={open}
+				onOpenChange={setOpen}
+				content={
+					<ul className="m-0 flex list-none flex-col p-1.5">
+						{prs.map((x) => (
+							<li key={x.id} className="flex min-w-0 items-center gap-1">
+								<button
+									type="button"
+									onClick={() => {
+										setOpen(false);
+										onOpenPr(x.id);
+									}}
+									className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-body text-text-2 outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset touch:h-11"
+								>
+									<PullIcon pr={x} />
+									<span className="shrink-0 tabular-nums">
+										{prHostTerms(x.host).numberPrefix}
+										{x.number}
+									</span>
+									<Text overflow="truncate">{x.title ?? ""}</Text>
+								</button>
+								<button
+									type="button"
+									aria-pressed={on(x)}
+									aria-label={`Watch ${prHostTerms(x.host).numberPrefix}${x.number}`}
+									onClick={() => watch.set(x.id, !on(x))}
+									data-testid="over-watch"
+									className={cn(
+										SMALL,
+										"w-7 touch:w-11",
+										on(x) ? "text-accent" : "text-text-3",
+									)}
+								>
+									{on(x) ? (
+										<Eye aria-hidden className="size-3.5" />
+									) : (
+										<EyeOff aria-hidden className="size-3.5" />
+									)}
+								</button>
+							</li>
+						))}
+					</ul>
+				}
+			>
+				<Count>{String(watched.length)}</Count>
+			</Chip>
+		</Stay>
 	);
 }
 
@@ -394,7 +399,7 @@ function Plan({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
 				</div>
 			}
 		>
-			{done}/{plan.length}
+			<Count>{`${done}/${plan.length}`}</Count>
 		</Chip>
 	);
 }

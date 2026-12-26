@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	NO_CHECKS,
-	type PullRequest,
-	type RunningCommand,
-} from "@prismalens/contracts";
+import { NO_CHECKS, type RunningCommand } from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import type { CaseOf } from "@/components/kit/actions";
@@ -15,6 +11,7 @@ import {
 	type OverLineProps,
 } from "@/components/thread/over/OverLine";
 import type { threadOver } from "@/components/thread/over/over.surface";
+import type { PullRequestView } from "@/components/thread/panel/PullRequests";
 import { orpc } from "@/lib/api/orpc-client";
 import { saveErrors } from "@/lib/save-errors";
 import { cn } from "@/lib/utils";
@@ -37,7 +34,7 @@ const SERVER = command(
 	"Try the fixed query in the running app",
 );
 
-const pull = (n: number, title: string, on: boolean): PullRequest => ({
+const pull = (n: number, title: string, on: boolean): PullRequestView => ({
 	id: `over-pr-${n}`,
 	url: `https://example.com/acme/orders/pull/${n}`,
 	host: "github",
@@ -51,14 +48,14 @@ const pull = (n: number, title: string, on: boolean): PullRequest => ({
 	tone: "open",
 	source: "agent",
 	fetchedAt: "2026-11-05T12:00:00Z",
-	watch: on
-		? {
-				state: "watching",
-				reason: null,
-				since: "2026-11-05T11:00:00Z",
-				until: null,
-			}
-		: null,
+	...(on && {
+		watch: {
+			state: "watching",
+			reason: null,
+			since: "2026-11-05T11:00:00Z",
+			until: null,
+		},
+	}),
 });
 
 const PLAN = [

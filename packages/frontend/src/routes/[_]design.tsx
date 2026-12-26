@@ -48,6 +48,7 @@ export const Route = createFileRoute("/_design")({
 const LANES = {
 	kit: kitGallery,
 	box: boxGallery,
+	over: overSections,
 	blocks: blocksGallery,
 	composer: composerGallery,
 	panel: panelGallery,

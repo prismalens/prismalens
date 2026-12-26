@@ -190,7 +190,6 @@ async function show(
 	o: {
 		links?: ThreadLinks;
 		cron?: unknown;
-		commands?: unknown;
 		props?: Partial<DetailsBoxProps>;
 		running?: boolean;
 		send?: (text: string) => Promise<unknown>;
@@ -209,14 +208,12 @@ async function show(
 				"threads.watchPullRequest": writes("threads.watchPullRequest", {}),
 				"threads.unwatchPullRequest": writes("threads.unwatchPullRequest", {}),
 				"threads.cron": o.cron ?? { jobs: [] },
-				"threads.commands": o.commands ?? { commands: [] },
 				"threads.updateCron": writes("threads.updateCron", {}),
 				"threads.runCron": writes("threads.runCron", {}),
 				"threads.deleteCron": writes("threads.deleteCron", { removed: true }),
 				"threads.resumeScheduled": writes("threads.resumeScheduled", {
 					resumed: 1,
 				}),
-				"threads.stopCommand": writes("threads.stopCommand", { stopped: true }),
 				"settings.editors.list": { editors: [] },
 				"settings.threadContext.get": { prStatus: true, editor: "system" },
 			},
@@ -246,9 +243,6 @@ const ROWS = new Set([
 	"schedule",
 	"subagent",
 	"subagents-more",
-	"command",
-	"plan",
-	"tools",
 ]);
 /** A branch pushed whole, with nothing changed in its folder. */
 const CLEAN = {
@@ -827,43 +821,6 @@ describe("a timed job on the thread", () => {
 	});
 });
 
-describe("a command the agent left running", () => {
-	const command = {
-		id: "c1",
-		command: "pnpm test --watch",
-		reason: "Watch the suite",
-		startedAt: "2026-11-05T11:00:00Z",
-	};
-
-	it("has its own row, and Stop ends it once confirmed", async () => {
-		const app = await show(contextOf([repo()]), {
-			commands: { commands: [command] },
-		});
-		expect(row(app, "command")?.querySelector(".font-mono")?.textContent).toBe(
-			"pnpm test --watch",
-		);
-		await press(row(app, "command-stop"));
-		await settle();
-		expect(written).toEqual([]);
-		await press(
-			[
-				...document.querySelectorAll<HTMLElement>(
-					'[role="alertdialog"] button',
-				),
-			].find((b) => b.textContent === "Stop command"),
-		);
-		await settle();
-		expect(written).toEqual([
-			["threads.stopCommand", { id: "t1", commandId: "c1" }],
-		]);
-	});
-
-	it("leaves no row when none runs", async () => {
-		const app = await show(contextOf([repo()]));
-		expect(row(app, "command")).toBeNull();
-	});
-});
-
 it("leaves out the threads its agent started, and their entry in the list of rows", async () => {
 	const app = await show(contextOf([repo()]), {
 		links: linksOf({
@@ -887,29 +844,6 @@ it("leaves out the threads its agent started, and their entry in the list of row
 	expect(names).not.toContain("Threads started");
 });
 
-describe("a warning", () => {
-	it("says the agent's tools never connected, whatever rows are hidden", async () => {
-		applyPersonSettings({
-			"pl.detailsBox": JSON.stringify({
-				order: [],
-				hidden: ["context", "running"],
-			}),
-		});
-		const app = await show(contextOf([repo()]), {
-			props: { toolConnections: { first: false } },
-		});
-		expect(row(app, "context")).toBeNull();
-		expect(text(app, "tools")).toBe("Tools not connected");
-	});
-
-	it("is absent while one tool connection reached the agent", async () => {
-		const app = await show(contextOf([repo()]), {
-			props: { toolConnections: { first: false, "follow-up": true } },
-		});
-		expect(row(app, "tools")).toBeNull();
-	});
-});
-
 describe("while a turn runs", () => {
 	const job = {
 		id: "j1",
@@ -927,12 +861,6 @@ describe("while a turn runs", () => {
 		skipped: 0,
 		createdAt: "2026-11-04T09:00:00Z",
 	};
-	const command = {
-		id: "c1",
-		command: "pnpm test --watch",
-		reason: "Watch the suite",
-		startedAt: "2026-11-05T11:00:00Z",
-	};
 	/** One thread through its states: each `go` is a fresh read of everything the box shows. */
 	async function thread() {
 		let now = {
@@ -940,12 +868,10 @@ describe("while a turn runs", () => {
 			live: true,
 			links: linksOf(),
 			jobs: [] as unknown[],
-			commands: [] as unknown[],
 		};
 		const app = await show(now.context, {
 			links: (() => now.links) as never,
 			cron: () => ({ jobs: now.jobs }),
-			commands: () => ({ commands: now.commands }),
 			props: { live: true },
 		});
 		return {
@@ -968,26 +894,16 @@ describe("while a turn runs", () => {
 				context: contextOf([repo()]),
 				links: linksOf({ subagents: [agent(1, "running")] }),
 				jobs: [job],
-				commands: [command],
 			}),
-		).toEqual([
-			"place",
-			"branch",
-			"changes",
-			"schedule",
-			"subagent",
-			"command",
-		]);
+		).toEqual(["place", "branch", "changes", "schedule", "subagent"]);
 		const full = await go({
 			context: contextOf([repo(CLEAN)], { pullRequests: [pr(9)] }),
 			links: linksOf({ subagents: [agent(1, "completed")] }),
 			jobs: [],
-			commands: [],
 		});
-		const all = ["place", "branch", "pr", "schedule", "subagent", "command"];
+		const all = ["place", "branch", "pr", "schedule", "subagent"];
 		expect(full).toEqual(all);
 		expect(text(app, "schedule")).toBe("Error rateEnded");
-		expect(text(app, "command")).toBe("pnpm test --watchEnded");
 		expect(await go({ live: false })).toEqual(all);
 		expect(await go({ live: true })).toEqual([
 			"place",

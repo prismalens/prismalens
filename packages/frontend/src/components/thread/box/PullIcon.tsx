@@ -7,11 +7,12 @@ import { MARK_TONE_CLASS, MARKS } from "@/components/kit/marks";
 import { Ring } from "@/components/shared/Ring";
 import { cn } from "@/lib/utils";
 
-export const checksRun = (pr: PullRequest) =>
+type Shown = Pick<PullRequest, "tone" | "checks">;
+export const checksRun = (pr: Shown) =>
 	(pr.tone === "open" || pr.tone === "ready") && pr.checks.pending > 0;
 
 /** The product's own mark for a pull request; checks still running turn as a ring. */
-export function PullIcon({ pr }: { pr: PullRequest }) {
+export function PullIcon({ pr }: { pr: Shown }) {
 	if (checksRun(pr)) return <Ring className="size-3.5 text-accent" />;
 	const mark = MARKS.changeRequest;
 	const Icon =

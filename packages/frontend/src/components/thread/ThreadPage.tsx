@@ -169,6 +169,7 @@ import {
 	statusWithAsks,
 } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
+import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
 import { BoxStandIn } from "./box/BoxStandIn";
@@ -2484,7 +2485,7 @@ export function ThreadPage({ id }: { id: string }) {
 						</p>
 					)}
 				</FaultBoundary>
-				<FaultBoundary place="over the message box">
+				<FaultBoundary place="panel">
 					<OverLine
 						threadId={id}
 						live={run.isActive}

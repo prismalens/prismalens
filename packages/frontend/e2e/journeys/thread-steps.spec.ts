@@ -122,7 +122,7 @@ test("the sideways guard sees a spill inside the thread sheet", async ({
 		/spans \d+ to \d+ of 390/,
 	);
 });
-test("phone Details warns when tools did not reach the model", async ({
+test("on a phone the message box warns when tools did not reach the model", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -141,13 +141,14 @@ test("phone Details warns when tools did not reach the model", async ({
 		},
 	]);
 	await page.goto(url);
-	await page.getByTestId("phone-facts").click();
-	const tools = page.getByTestId("details-tools");
-	await expect(tools).toHaveText("Tools not connected");
-	await expect(tools).toHaveAttribute("data-tone", "warn");
+	const tools = page.getByRole("button", {
+		name: "Tools not connected. Reconnect",
+	});
+	await expect(tools).toHaveText(/Reconnect$/);
+	await expect(tools).toBeVisible();
 });
 
-test("the details box keeps the disconnected warning outside the summary's transcript page", async ({
+test("the message box keeps the disconnected warning outside the summary's transcript page", async ({
 	page,
 }) => {
 	await serveChat(page);
@@ -156,7 +157,7 @@ test("the details box keeps the disconnected warning outside the summary's trans
 	});
 	await page.goto(`${url}#item-2`);
 	await expect(page.locator("#step-1")).toBeVisible();
-	await expect(page.getByTestId("details-tools")).toHaveText(
-		"Tools not connected",
+	await expect(page.getByTestId("over-tools")).toHaveText(
+		"Tools not connectedReconnect",
 	);
 });
