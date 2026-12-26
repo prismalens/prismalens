@@ -22,6 +22,7 @@ import {
 } from "@prismalens/contracts";
 import { Prisma, type ThreadGroup } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
+import { stopThreadScripts } from "../../core/harness/thread-scripts.js";
 import { PrismaService, writeMany } from "../../core/prisma/prisma.service.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { isSettled } from "./settled.js";
@@ -1044,6 +1045,7 @@ export class ThreadGroupsService {
 				);
 			return { ...checked, undoUntil: until, seq: w.seq };
 		});
+		stopThreadScripts(ids);
 		left.push(...late);
 		if (!ids.length) return { settled: null, ids, undoUntil: null, left };
 		this.remember(settleActionId, {

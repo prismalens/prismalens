@@ -24,6 +24,7 @@ import {
 import type { Prisma } from "@prismalens/database";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
+import { stopThreadScripts } from "../../core/harness/thread-scripts.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
@@ -433,6 +434,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				writes.push([item, row]);
 			}
 		}
+		stopThreadScripts(writes.map(([item]) => item.id));
 		await this.keepPrior(batchId, items, at, undoUntil);
 		const settledBy = JSON.stringify(await this.asker(byThread));
 		await this.write(writes, (r) => ({
