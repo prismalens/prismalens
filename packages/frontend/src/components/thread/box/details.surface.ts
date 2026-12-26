@@ -62,7 +62,6 @@ export const threadDetails = defineSurface({
 		"threads.gitAction",
 		"threads.pullRequests",
 		"threads.cron",
-		"threads.commands",
 		"threads.watchPullRequest",
 		"threads.unwatchPullRequest",
 		"threadTree.links",
@@ -261,45 +260,6 @@ export const threadDetails = defineSurface({
 				touch: TAP,
 			},
 		},
-		command: {
-			why: "It runs on after the turn. Moves over the message box once that has its place.",
-			states: {
-				running: "details-full",
-				absent: "details-clean",
-			},
-			reach: {
-				hover: "The whole command and the agent's reason",
-				press: "Nothing: Stop is its one act, on its button",
-				menu: "The section's",
-				drag: "Nothing: it leaves when it ends",
-				keys: "Tab to Stop",
-				touch: "Tap Stop",
-			},
-		},
-		plan: {
-			why: "The agent's own list, shown nowhere else. Moves over the message box once that has its place.",
-			states: { some: "details-planned", absent: "details-clean" },
-			reach: {
-				hover: "Nothing: the press shows all of it",
-				press: "Unfolds the list",
-				menu: "The section's",
-				drag: "Nothing: it stands for several",
-				keys: "Tab, Enter",
-				touch: "Tap",
-			},
-		},
-		tools: {
-			why: "The agent works without its tools. Leaves once the conversation says it with a way to reconnect.",
-			states: { missing: "details-tools", absent: "details-clean" },
-			reach: {
-				hover: "What did not connect",
-				press: "Nothing: there is no reconnect yet",
-				menu: "The section's",
-				drag: "Nothing: it is a warning",
-				keys: "Tab",
-				touch: "Hold for the menu",
-			},
-		},
 		box: {
 			why: "What stands in for the rows until they can be read.",
 			states: { loading: "details-loading", failed: "details-failed" },
@@ -314,6 +274,8 @@ export const threadDetails = defineSurface({
 		},
 	},
 	leftOut: {
+		"Running commands, the plan, tools that did not connect":
+			"Over the message box, where they come and go without moving anything.",
 		"Model, effort, permission": "At the message box, on the same screen.",
 		"Tokens, cost, turns, cache": "On the Usage page, which Context opens.",
 		"Plan limits": "The message box warns near one; Usage has them all.",

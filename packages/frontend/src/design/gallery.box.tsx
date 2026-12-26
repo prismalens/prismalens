@@ -4,7 +4,6 @@
 import {
 	NO_CHECKS,
 	type PullRequest,
-	type RunningCommand,
 	type SubagentSummary,
 	type ThreadContext,
 	type ThreadCron,
@@ -161,7 +160,6 @@ interface BoxState {
 	context?: Omit<ThreadContext, "threadId">;
 	links?: ThreadLinks;
 	cron?: ThreadCron;
-	commands?: RunningCommand[];
 	/** The pull requests whose checks and reviews wake the thread. */
 	watched?: string[];
 	project?: DetailsBoxProps["project"];
@@ -230,14 +228,6 @@ const CASES = {
 		}),
 		links: links({ subagents: SUBAGENTS }),
 		cron: { jobs: [JOB] },
-		commands: [
-			{
-				id: "c1",
-				command: "pnpm --filter checkout test --watch --reporter=dot",
-				reason: "Keep the checkout suite running while the fix lands",
-				startedAt: `${HOUR}20:00Z`,
-			},
-		],
 	},
 	"details-none": {
 		id: "details-none",
@@ -355,27 +345,6 @@ const CASES = {
 		title: "A timer the person paused",
 		context: inRepo([repo(CLEAN)], { usage }),
 		cron: { jobs: [{ ...JOB, paused: "paused", next: null }] },
-	},
-	"details-planned": {
-		id: "details-planned",
-		title: "The agent keeps a plan",
-		context: inRepo([repo(CLEAN)], {
-			usage,
-			plan: [
-				{ content: "Restore the index", status: "completed", priority: "high" },
-				{
-					content: "Run the slow query",
-					status: "pending",
-					priority: "medium",
-				},
-			],
-		} as Partial<ThreadContext>),
-	},
-	"details-tools": {
-		id: "details-tools",
-		title: "None of its tools reached the agent",
-		context: inRepo([repo(CLEAN)], { usage }),
-		props: { toolConnections: { first: false } },
 	},
 	"details-loading": {
 		id: "details-loading",
@@ -515,10 +484,6 @@ export function BoxStage({
 		q.setQueryData(
 			orpc.threads.cron.queryKey({ input: { id: threadId } }),
 			state.cron ?? { jobs: [] },
-		);
-		q.setQueryData(
-			orpc.threads.commands.queryKey({ input: { id: threadId } }),
-			{ commands: state.commands ?? [] },
 		);
 		q.setQueryData(orpc.settings.editors.list.queryKey({ input: {} }), {
 			editors: [{ id: "vscode", label: "VS Code", command: "code" }],

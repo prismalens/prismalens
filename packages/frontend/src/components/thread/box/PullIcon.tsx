@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { PullRequest } from "@prismalens/contracts";
+import type { LucideIcon } from "lucide-react";
+import { MARK_TONE_CLASS, MARKS } from "@/components/kit/marks";
+import { Ring } from "@/components/shared/Ring";
+import { cn } from "@/lib/utils";
+
+export const checksRun = (pr: PullRequest) =>
+	(pr.tone === "open" || pr.tone === "ready") && pr.checks.pending > 0;
+
+/** The product's own mark for a pull request; checks still running turn as a ring. */
+export function PullIcon({ pr }: { pr: PullRequest }) {
+	if (checksRun(pr)) return <Ring className="size-3.5 text-accent" />;
+	const mark = MARKS.changeRequest;
+	const Icon =
+		(mark.icons as Partial<Record<PullRequest["tone"], LucideIcon>>)[pr.tone] ??
+		mark.icon;
+	return (
+		<Icon
+			aria-hidden
+			className={cn("size-3.5", MARK_TONE_CLASS[mark.tones[pr.tone]])}
+		/>
+	);
+}

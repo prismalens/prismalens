@@ -89,8 +89,6 @@ export interface BoxBlockContent {
 	body: ReactNode;
 	/** What its right-click offers above moving and hiding, for a section that is one row. */
 	menu?: MenuEntry[];
-	/** A warning in it shows whether or not the person hid the section. */
-	always?: boolean;
 }
 
 function Block({
@@ -191,9 +189,7 @@ export function BoxFrame({
 	const sensors = useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
 	);
-	const shown = order.filter(
-		(b) => blocks[b] && (shows(b) || blocks[b]?.always),
-	);
+	const shown = order.filter((b) => blocks[b] && shows(b));
 	const lifted = drag ? shown.indexOf(drag.id) : -1;
 	// Hidden to the last section, the box has no row left to right-click, so it keeps this one.
 	if (!shown.length && boxBlocks.members.every(shows)) return null;

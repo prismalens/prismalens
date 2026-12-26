@@ -15,13 +15,12 @@ interface BoxBlock {
 /** The details box's sections in their default order; a person moves the ones that hold still. */
 export const boxBlocks = defineClosed(
 	"boxBlock",
-	["project", "context", "schedules", "subagents", "running"] as const,
+	["project", "context", "schedules", "subagents"] as const,
 	{
 		project: { label: "Project" },
 		context: { label: "Context" },
 		schedules: { label: "Schedules", heading: true },
 		subagents: { label: "Sub-agents", heading: true, last: true },
-		running: { label: "Commands and plan", last: true },
 	} satisfies Record<string, BoxBlock>,
 );
 

@@ -187,6 +187,7 @@ import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
+import { OVER_ROOM, OverLine } from "./over/OverLine";
 import { ParentLink } from "./ParentLink";
 import { type TabRef, useTabHost } from "./panel/open-tab";
 import { PagePane, pageAt } from "./panel/PagePane";
@@ -1399,7 +1400,6 @@ export function ThreadPage({ id }: { id: string }) {
 		usage: inv?.usage,
 		autoAt,
 		meter: meterShown,
-		toolConnections: win?.state?.toolConnections,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>
 			openPanel({ panel: "thread", section: `pull-requests:${prId}` }),
@@ -2416,7 +2416,10 @@ export function ThreadPage({ id }: { id: string }) {
 					}}
 				/>
 			)}
-			<div className="@container relative min-h-0 flex-1" ref={transcriptBox}>
+			<div
+				className={cn("@container relative min-h-0 flex-1", OVER_ROOM)}
+				ref={transcriptBox}
+			>
 				<FaultBoundary place="transcript">
 					{win?.index && settled && (
 						<TranscriptRail
@@ -2480,6 +2483,17 @@ export function ThreadPage({ id }: { id: string }) {
 							{run.isActive ? "Starting the agent" : "Nothing yet"}
 						</p>
 					)}
+				</FaultBoundary>
+				<FaultBoundary place="over the message box">
+					<OverLine
+						threadId={id}
+						live={run.isActive}
+						agent={inv?.harness}
+						plan={context.data?.plan}
+						pulls={card.pulls}
+						toolConnections={win?.state?.toolConnections}
+						onOpenPr={boxProps.onOpenPr}
+					/>
 				</FaultBoundary>
 			</div>
 			<div className="shrink-0 pt-2 pr-4 pb-3 pl-(--lane-pl) max-md:pb-[calc(0.75rem+var(--kb-inset,0px))]">

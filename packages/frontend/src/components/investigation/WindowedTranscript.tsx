@@ -701,7 +701,7 @@ export function WindowedTranscript({
 					data-testid="transcript"
 					data-level={level}
 					data-copy-markdown
-					className="pb-3 [&>ol]:m-0 [&>ol]:list-none [&>ol]:p-0"
+					className="pb-[max(0.75rem,var(--over-h,0px))] [&>ol]:m-0 [&>ol]:list-none [&>ol]:p-0"
 				>
 					<Virtualizer
 						ref={v}
@@ -744,7 +744,9 @@ export function WindowedTranscript({
 							className={cn(
 								"m-0 list-none pt-3 pr-4 pl-(--lane-pl)",
 								// A new row is measured a frame before the list scrolls to it: held to the edge, this doesn't jolt.
-								!away && !win.hasAfter && "sticky bottom-3 bg-canvas",
+								!away &&
+									!win.hasAfter &&
+									"sticky bottom-[max(0.75rem,var(--over-h,0px))] bg-canvas",
 							)}
 							data-testid="transcript-tail"
 						>
@@ -778,7 +780,7 @@ export function WindowedTranscript({
 			)}
 			{(away || win.hasAfter) && (
 				// On a band that fades the text out under it: the button never sits on words (#1101).
-				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-linear-to-t from-canvas from-45% to-transparent pb-2">
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[calc(3.5rem+var(--over-h,0px))] items-end justify-center bg-linear-to-t from-canvas from-45% to-transparent pb-[calc(0.5rem+var(--over-h,0px))]">
 					<button
 						type="button"
 						onClick={(event) => {

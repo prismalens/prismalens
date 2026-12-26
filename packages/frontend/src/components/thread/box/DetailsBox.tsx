@@ -1,46 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	RunUsage,
-	ThreadContext,
-	ThreadState,
-} from "@prismalens/contracts";
+import type { RunUsage, ThreadContext } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import {
-	Bot,
-	Copy,
-	FolderOpen,
-	Gauge,
-	Info,
-	ListChecks,
-	Unplug,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bot, Copy, FolderOpen, Gauge, Info } from "lucide-react";
+import { useEffect } from "react";
 import type { MenuEntry } from "@/components/kit/Menu";
 import { Problem } from "@/components/shared/State";
-import {
-	useThreadCommands,
-	useThreadJobs,
-} from "@/lib/api/hooks/use-scheduled-orpc";
+import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { copyText } from "@/lib/clipboard";
 import { openContextMeter } from "@/lib/context-meter";
 import { cn } from "@/lib/utils";
-import { PlanSection } from "../panel/ThreadSections";
 import type { useDetailsCard } from "../panel/use-details-card";
-import { CommandRows } from "./BoxCommands";
 import { ContextRow } from "./BoxContext";
 import { BoxFrame } from "./BoxFrame";
 import { ProjectLine } from "./BoxProject";
 import { Repos } from "./BoxRepos";
-import { BoxRow, BoxUnread } from "./BoxRow";
+import { BoxUnread } from "./BoxRow";
 import { ScheduleRows } from "./BoxSchedules";
 import { BoxStandIn } from "./BoxStandIn";
 import { SubagentRows } from "./BoxSubagents";
-import { useBoxPrefs } from "./box-prefs";
-import { currentSubagents, toolsMissing } from "./box-readings";
-import { useKeptRows, useLastInTurn, useTurn } from "./turn-rows";
+import { currentSubagents } from "./box-readings";
+import { useKeptRows, useTurn } from "./turn-rows";
 
 export interface DetailsBoxProps {
 	threadId: string;
@@ -61,7 +43,6 @@ export interface DetailsBoxProps {
 	meter: boolean;
 	/** When the person last sent a message, which the sub-agents shown belong to. */
 	lastMessageAt?: string | null;
-	toolConnections?: ThreadState["toolConnections"];
 	/** A list of every sub-agent stands beside the box, so the box doesn't say them twice. */
 	subagentsListed?: boolean;
 	onOpenDiff?: () => void;
@@ -79,22 +60,16 @@ export interface DetailsBoxProps {
  */
 export function DetailsBox(p: DetailsBoxProps) {
 	const { context, card } = p;
-	const { shows } = useBoxPrefs();
 	const links = useThreadLinks(p.threadId, p.live);
-	const commands = useThreadCommands(p.threadId);
 	const jobs = useThreadJobs(p.threadId);
 	const navigate = useNavigate();
 	const turn = useTurn(p.threadId, p.live);
-	const plan = useLastInTurn(context?.plan?.length ? context.plan : null, turn);
 	const timed = useKeptRows(jobs.list.data?.jobs ?? [], turn);
-	const running = useKeptRows(commands.list.data?.commands ?? [], turn);
 	const { onDrawn } = p;
 	// Every row's first read is in, or failed, so the box draws once and whole.
 	const drawn =
 		!!context &&
-		[links, commands.list, jobs.list].every(
-			(q) => !q.isLoading || q.failureCount > 0,
-		);
+		[links, jobs.list].every((q) => !q.isLoading || q.failureCount > 0);
 	useEffect(() => {
 		if (drawn) onDrawn?.();
 	}, [drawn, onDrawn]);
@@ -175,10 +150,6 @@ export function DetailsBox(p: DetailsBoxProps) {
 		context.kind === "schedule" ||
 		timed.rows.length > 0 ||
 		(jobs.list.isError && !jobs.list.data);
-	const going =
-		running.rows.length > 0 || (commands.list.isError && !commands.list.data);
-	const tools = toolsMissing(p.toolConnections);
-	const may = shows("running");
 
 	return (
 		<BoxFrame
@@ -255,54 +226,7 @@ export function DetailsBox(p: DetailsBoxProps) {
 								},
 							}
 						: {}),
-				...((may && (going || plan)) || tools
-					? {
-							running: {
-								always: tools,
-								body: (
-									<>
-										{may && going && (
-											<CommandRows commands={commands} kept={running} />
-										)}
-										{may && plan && <PlanRow plan={plan.value} />}
-										{tools && (
-											<BoxRow
-												id="tools"
-												part="tools"
-												is="missing"
-												icon={Unplug}
-												tone="warn"
-												label="Tools not connected"
-												hint="No tool connection reached the agent in this thread's last turn."
-											/>
-										)}
-									</>
-								),
-							},
-						}
-					: {}),
 			}}
 		/>
-	);
-}
-
-function PlanRow({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
-	const [open, setOpen] = useState(false);
-	const done = plan.filter((e) => e.status === "completed").length;
-	return (
-		<BoxRow
-			id="plan"
-			part="plan"
-			is="some"
-			icon={ListChecks}
-			label="Plan"
-			value={`${done} of ${plan.length}`}
-			open={open}
-			onOpen={() => setOpen((o) => !o)}
-		>
-			<div className="py-1 pl-1">
-				<PlanSection plan={plan} />
-			</div>
-		</BoxRow>
 	);
 }

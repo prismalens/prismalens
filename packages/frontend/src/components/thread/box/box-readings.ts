@@ -6,7 +6,6 @@ import type {
 	RunUsage,
 	SubagentSummary,
 	ThreadContext,
-	ThreadState,
 } from "@prismalens/contracts";
 import { MERGE_WORD, PR_TONE_WORD, REVIEW_WORD } from "../panel/PullRequests";
 import { meterPercent, meterTone } from "../session/session-words";
@@ -115,11 +114,3 @@ export const worstSubagent = (subagents: readonly SubagentSummary[]) =>
 	(["failed", "running"] as const).find((state) =>
 		subagents.some((s) => s.state === state),
 	);
-
-/** The agent was given PrismaLens's tools and none of them reached it. */
-export function toolsMissing(
-	connections: ThreadState["toolConnections"],
-): boolean {
-	const reached = Object.values(connections ?? {});
-	return reached.includes(false) && !reached.includes(true);
-}

@@ -20,16 +20,6 @@ function useInTurn<T>(turn: string, empty: () => T) {
 	return kept.current;
 }
 
-/** A fact as it is now, or as last seen in this turn once it is gone, so its row stays. */
-export function useLastInTurn<T>(
-	now: T | null,
-	turn: string,
-): { value: T; here: boolean } | null {
-	const kept = useInTurn<T | null>(turn, () => null);
-	if (now !== null) kept.value = now;
-	return kept.value === null ? null : { value: kept.value, here: now !== null };
-}
-
 export interface KeptRow<T> {
 	row: T;
 	/** False once it ended; it keeps its place until another turn begins. */

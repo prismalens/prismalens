@@ -19,13 +19,11 @@ import {
 import { useState } from "react";
 import { fact } from "@/components/kit/fact";
 import { focusable, isMenuKey } from "@/components/kit/Menu";
-import { MARK_TONE_CLASS, MARKS } from "@/components/kit/marks";
 import { KitPopover } from "@/components/kit/Popover";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
-import { Ring } from "@/components/shared/Ring";
 import { useWatchPullRequest } from "@/lib/api/hooks/use-thread-pull-requests";
 import { cn } from "@/lib/utils";
 import { checksTitle, watching } from "../panel/PullRequests";
@@ -36,6 +34,7 @@ import { tokenCount } from "../session/session-words";
 import { headerPr, PrSurface } from "../ThreadPrChip";
 import { BoxAct, BoxMore, BoxRow, SMALL } from "./BoxRow";
 import { prSays, prTone, reposOf } from "./box-readings";
+import { checksRun, PullIcon } from "./PullIcon";
 
 type Workspace = NonNullable<ThreadContext["workspace"]>;
 type Repo = Workspace["repos"][number];
@@ -310,24 +309,6 @@ function Changes({
 				{del > 0 && <span className="text-danger">−{count(del)}</span>}
 			</button>
 		</Hint>
-	);
-}
-
-const checksRun = (pr: PullRequest) =>
-	(pr.tone === "open" || pr.tone === "ready") && pr.checks.pending > 0;
-
-/** The product's own mark for a pull request; checks still running turn as a ring. */
-function PullIcon({ pr }: { pr: PullRequest }) {
-	if (checksRun(pr)) return <Ring className="size-3.5 text-accent" />;
-	const mark = MARKS.changeRequest;
-	const Icon =
-		(mark.icons as Partial<Record<PullRequest["tone"], LucideIcon>>)[pr.tone] ??
-		mark.icon;
-	return (
-		<Icon
-			aria-hidden
-			className={cn("size-3.5", MARK_TONE_CLASS[mark.tones[pr.tone]])}
-		/>
 	);
 }
 

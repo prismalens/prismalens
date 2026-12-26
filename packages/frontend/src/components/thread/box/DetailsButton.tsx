@@ -11,7 +11,6 @@ import {
 	contextTone,
 	currentSubagents,
 	prTone,
-	toolsMissing,
 	worstSubagent,
 	worstTone,
 } from "./box-readings";
@@ -32,7 +31,6 @@ function useBoxTone(p: DetailsBoxProps) {
 		shows("subagents") && worstSubagent(subs) === "failed"
 			? "danger"
 			: undefined,
-		toolsMissing(p.toolConnections) ? "warn" : undefined,
 	]);
 }
 
