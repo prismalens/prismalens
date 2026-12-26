@@ -47,8 +47,9 @@ Plugin headers cite these numbers.
 22. The rows of a list share one height, whatever their state: design matrix `rowHeights`. A conversation, prose and card grids are not lists.
 23. Pointing at a row never moves, narrows or covers its title: design matrix `hoverShifts`.
 24. A state's mark has one colour on every page of a theme: design matrix `looks`.
+25. No new raw button, key, input, alert, `<pre>`, DOM title or spin: `scripts/shared-ui.ts`.
 
-Plugins live in `biome-plugins/`. A plugin's exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
+Plugins (`biome-plugins/`): exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
 
 Threads add [THREADS.md](THREADS.md).
 
