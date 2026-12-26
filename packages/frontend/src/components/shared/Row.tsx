@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * A row of a list (design/GUIDELINES.md): `[lead] [label / meta] [trailing]`, 50 px, the
- * meta in two lines at most, the control right and centred; a hairline between rows.
+ * meta in two lines at most unless it holds a warning, the control right and centred; a hairline between rows.
  */
 export function Row({
 	lead,
@@ -78,7 +78,8 @@ export function Row({
 						<div
 							className={cn(
 								"text-meta text-text-3 wrap-anywhere",
-								!wholeMeta && "line-clamp-2",
+								// A warning always shows whole, and the lines around it with it.
+								!wholeMeta && "not-has-[.text-warn,.text-danger]:line-clamp-2",
 							)}
 						>
 							{meta}
