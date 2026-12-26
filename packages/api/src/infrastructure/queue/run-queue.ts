@@ -177,13 +177,14 @@ export function runQueue(
 		},
 		async started(ids, turnId) {
 			turnSeq = turnId;
-			run.onTurn?.(turnId);
 			if (noted && ids.includes(noted.id))
 				for (const note of noted.notes) note.told?.();
 			noted = null;
 			if (again && ids.includes(again.id))
 				await queue.handAgain(again.id, { jobId, turnSeq: turnId });
 			await queue.atTurn(ids, { jobId, turnSeq: turnId });
+			// Last: the engine takes a stop for this turn only once this returns.
+			run.onTurn?.(turnId);
 		},
 		async ended(ids, end) {
 			run.onTurn?.(null);

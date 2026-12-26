@@ -2972,11 +2972,18 @@ export class DispatchService
 	private async finishThread(id: string): Promise<void> {
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId: id },
-			select: { status: true },
+			select: { status: true, finishedAt: true },
 		});
 		// A new thread is pending too, before its first job is stored.
 		if (job?.status === "succeeded")
-			await this.investigationsService.updateStatusInternal(id, "completed");
+			await this.investigationsService.updateStatusInternal(
+				id,
+				"completed",
+				undefined,
+				undefined,
+				undefined,
+				job.finishedAt ? { completedAt: job.finishedAt } : undefined,
+			);
 	}
 
 	/** No job of this thread runs or is about to. */

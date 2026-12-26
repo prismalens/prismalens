@@ -334,6 +334,8 @@ export class InvestigationsService {
 			/** A follow-up `continue` ending: how its message ended (#673 w59). */
 			lastTurnOutcome?: TurnOutcome;
 			endReason?: RunEndReason;
+			/** When it ended, for an end written later than that. */
+			completedAt?: Date;
 		},
 	): Promise<Investigation | null> {
 		const updateData: Record<string, unknown> = {
@@ -348,7 +350,7 @@ export class InvestigationsService {
 		}
 
 		if (isWorkflowTerminal(status)) {
-			updateData.completedAt = clock.date();
+			updateData.completedAt = facts?.completedAt ?? clock.date();
 		}
 
 		if (error) {

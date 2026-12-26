@@ -318,8 +318,11 @@ describe("a message that no longer goes when the run it waited for ends", { time
 			await completes(id);
 
 			expect(left).toBe("pending");
-			const { completedAt } = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
-			expect(completedAt).toBeInstanceOf(Date);
+			const db = await pl.prisma();
+			const { completedAt } = await db.investigation.findUniqueOrThrow({ where: { id } });
+			const { finishedAt } = await db.job.findUniqueOrThrow({ where: { investigationId: id } });
+			expect(finishedAt).not.toBeNull();
+			expect(completedAt).toEqual(finishedAt);
 			expect(sent(b)).toEqual([]);
 		} finally {
 			spy.mockRestore();
@@ -392,6 +395,8 @@ describe("agents that cut in", () => {
 
 		expect(answer.note).toBe(`${answer.link} runs a turn another agent's \`steer\` started: your message goes after it.`);
 		expect(sent(p, a, b)).toEqual([[a]]);
+		// The line shows the order they go in, not the second cut-in first.
+		expect((await waiting(t.id)).map((text) => [p, b].find((k) => text.includes(k)))).toEqual([p, b]);
 
 		release(a);
 		await gets([p, a, b], [[a], [p]]);
