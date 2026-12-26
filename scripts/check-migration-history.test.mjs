@@ -224,6 +224,92 @@ test("CLI rejects a new migration earlier than one the base gained after the bra
 	);
 });
 
+const RECORDED = [
+	"20261224020000_tool_clients",
+	"20261224030000_thread_batches",
+	"20261224040000_cron_fires",
+	"20261224050000_thread_reports",
+	"20261224060000_thread_commands",
+	"20261225000000_message_queue",
+	"20261225130000_queue_hold",
+];
+
+test("only the recorded names may come earlier than the newest on the base", () => {
+	const newest = "20261225140000_settled_why";
+	const others = [
+		"20261224020000_tool_clients2",
+		"20261224020001_tool_clients",
+		"20261225000000_message_queue_again",
+		"20261225130000_other",
+	];
+	assert.deepEqual(
+		misplacedMigrations([newest], [newest, ...RECORDED, ...others]),
+		{ newest, misplaced: others },
+	);
+});
+
+/** A frozen base whose newest migration is later than every recorded name, and a branch on it. */
+function branchAfterRecorded(t) {
+	const { root, migration } = repository(true);
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const git = (...args) =>
+		execFileSync("git", args, { cwd: root, stdio: "pipe" });
+	const write = (name, sql) => {
+		const file = join(root, SCHEMA_DIR, name, "migration.sql");
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, sql);
+	};
+	const commit = (message) => {
+		git("add", ".");
+		git("commit", "-qm", message);
+	};
+	git("config", "core.autocrlf", "false");
+	git("checkout", "-q", "--", migration);
+	write("20261225140000_settled_why", "SELECT 1;\n");
+	commit("newest");
+	git("branch", "-f", "base");
+	const run = () =>
+		spawnSync(
+			process.execPath,
+			[join(root, "scripts/check-migration-history.mjs"), "base"],
+			{ cwd: root, encoding: "utf8" },
+		);
+	return { git, write, commit, run };
+}
+
+test("CLI accepts a recorded name earlier than the newest, and rejects another beside it", (t) => {
+	const { write, commit, run } = branchAfterRecorded(t);
+	write("20261225000000_message_queue", "SELECT 1;\n");
+	commit("recorded");
+	const accepted = run();
+	assert.equal(accepted.stderr, "");
+	assert.equal(accepted.status, 0);
+
+	write("20261225010000_other", "SELECT 1;\n");
+	commit("other");
+	const rejected = run();
+	assert.equal(rejected.status, 1);
+	assert.equal(
+		rejected.stderr.trim(),
+		`${SCHEMA_DIR}/20261225010000_other: not later than 20261225140000_settled_why, the newest on base; rename it to a later time`,
+	);
+});
+
+test("CLI rejects a later edit of a recorded name", (t) => {
+	const { git, write, commit, run } = branchAfterRecorded(t);
+	write("20261225000000_message_queue", "SELECT 1;\n");
+	commit("recorded");
+	git("branch", "-f", "base");
+	write("20261225000000_message_queue", "SELECT 2;\n");
+	commit("edited");
+	const result = run();
+	assert.equal(result.status, 1);
+	assert.equal(
+		result.stderr.split("\n")[0].trim(),
+		`${SCHEMA_DIR}/20261225000000_message_queue/migration.sql: edited after the freeze`,
+	);
+});
+
 for (const [name, added] of [
 	["one later migration", ["20260401000000_later"]],
 	[

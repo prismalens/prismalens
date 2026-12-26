@@ -38,6 +38,20 @@ export function changedHistory(base, head) {
 }
 
 /**
+ * Pre-release builds already recorded these names, so they keep them although the base has a later
+ * one. The list goes when 0.6.0 ships.
+ */
+const RECORDED_EARLY = new Set([
+	"20261224020000_tool_clients",
+	"20261224030000_thread_batches",
+	"20261224040000_cron_fires",
+	"20261224050000_thread_reports",
+	"20261224060000_thread_commands",
+	"20261225000000_message_queue",
+	"20261225130000_queue_hold",
+]);
+
+/**
  * Migrations the base ref lacks that are not later than its newest one. The same time counts as
  * misplaced: the rest of the name would decide the order.
  * @param {string[]} base migration names on the base ref
@@ -50,7 +64,7 @@ export function misplacedMigrations(base, head) {
 	return {
 		newest,
 		misplaced: head
-			.filter((name) => !base.includes(name))
+			.filter((name) => !base.includes(name) && !RECORDED_EARLY.has(name))
 			.filter((name) => name < newest || time(name) === time(newest))
 			.sort(),
 	};
