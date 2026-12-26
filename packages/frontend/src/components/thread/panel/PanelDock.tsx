@@ -23,6 +23,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Hint } from "@/components/shared/Hint";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type DockStore, tabIn } from "./dock-store";
 import type { DockTab } from "./panel-layout";
@@ -135,8 +136,9 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 				/>
 			)}
 			{on && (
-				<button
-					type="button"
+				<Button
+					variant="text"
+					size="icon-sm"
 					// The tab closes with Delete; one stop per tab keeps the row short to walk.
 					tabIndex={-1}
 					aria-label={`Close ${f.name}`}
@@ -145,11 +147,11 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 						e.stopPropagation();
 						dock.close([tab.id]);
 					}}
-					className="grid size-6 shrink-0 place-items-center rounded-control text-text-3 hover:bg-surface-3 hover:text-text-1"
+					className="text-text-3 hover:bg-surface-3"
 					data-testid="panel-tab-close"
 				>
 					<X aria-hidden className="size-3.5" />
-				</button>
+				</Button>
 			)}
 		</div>
 	);
