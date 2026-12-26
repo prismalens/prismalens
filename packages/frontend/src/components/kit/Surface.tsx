@@ -9,21 +9,29 @@ import {
 	type ReactNode,
 	Suspense,
 	useCallback,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
 import { useAfterFirstContent } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
-import type { SurfaceCtx, SurfaceId } from "./actions";
+import type { ActionId, SurfaceCtx, SurfaceId } from "./actions";
 import { setActiveSurface } from "./active-surface";
 import { focusable, type Press, Pressed, useContextTrigger } from "./Menu";
+import type { RowDress } from "./menu-entries";
 import { useRegistry } from "./registry-load";
-import type { SurfaceSection } from "./SurfaceMenus";
+import type { SurfaceListProps, SurfaceSection } from "./SurfaceMenus";
 import { contextIds } from "./surface-menus";
 
 // The menus read the registry; a surface draws without it and loads them when asked
 // (#1101 category 12).
-const menus = () => import("./SurfaceMenus");
+type Menus = typeof import("./SurfaceMenus");
+let loaded: Menus | null = null;
+const menus = () =>
+	import("./SurfaceMenus").then((m) => {
+		loaded = m;
+		return m;
+	});
 const SurfaceMenuAt = lazy(() =>
 	menus().then((m) => ({ default: m.SurfaceMenuAt })),
 );
@@ -39,10 +47,13 @@ const SurfaceMoreMenu = lazy(() =>
 export function Surface<S extends SurfaceId>({
 	id,
 	ctx,
+	dress,
 	children,
 }: {
 	id: S;
 	ctx: SurfaceCtx<S>;
+	/** As on its ⋯ menu, so a right-click says the same. */
+	dress?: Partial<Record<ActionId, RowDress>>;
 	children: ReactElement;
 }) {
 	const latest = useRef(ctx);
@@ -66,7 +77,13 @@ export function Surface<S extends SurfaceId>({
 			</Slot.Root>
 			{at && (
 				<Suspense fallback={null}>
-					<SurfaceMenuAt id={id} ctx={current} at={at} onClose={close} />
+					<SurfaceMenuAt
+						id={id}
+						ctx={current}
+						dress={dress}
+						at={at}
+						onClose={close}
+					/>
 				</Suspense>
 			)}
 		</>
@@ -87,11 +104,14 @@ export function SurfaceMore<S extends SurfaceId>({
 	open,
 	onOpenChange,
 	lead,
+	dress,
 }: {
 	id: S;
 	ctx: SurfaceCtx<S>;
 	/** Other objects' sections first, as a run's header shows its thread's. */
 	lead?: readonly SurfaceSection[];
+	/** Its own name, or why it cannot run here, for some of the rows. */
+	dress?: Partial<Record<ActionId, RowDress>>;
 	/** A custom trigger; the default is the kit's ⋯ button. */
 	trigger?: ReactNode;
 	className?: string;
@@ -140,7 +160,33 @@ export function SurfaceMore<S extends SurfaceId>({
 				defaultOpen={pressed || undefined}
 				handoff={handoff}
 				lead={lead}
+				dress={dress}
 			/>
 		</Suspense>
 	);
+}
+
+/** The rows of the surface's ⋯ menu as a list on the page, the same in look, order and words. */
+export function SurfaceList<S extends SurfaceId>(props: SurfaceListProps<S>) {
+	// No Suspense: React holds a fallback 300 ms, and the page would open blank with the code in hand.
+	const [now, setNow] = useState(loaded);
+	const [failed, setFailed] = useState<Error>();
+	useEffect(() => {
+		if (now) return;
+		let live = true;
+		menus().then(
+			(m) => {
+				if (live) setNow(m);
+			},
+			(e: Error) => {
+				if (live) setFailed(e);
+			},
+		);
+		return () => {
+			live = false;
+		};
+	}, [now]);
+	// The page's fault boundary says so and offers to load it again.
+	if (failed) throw failed;
+	return now && <now.SurfaceRows {...props} />;
 }

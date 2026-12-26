@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { keyText } from "@/components/kit/menu-entries";
+import type { ActionId } from "@/components/kit/actions";
 import { useAppCommand } from "@/lib/app-commands";
-import { bindingOf } from "@/lib/shortcuts";
 import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
-import type { PaneTool } from "./PaneMenu";
+import { TERMINAL_WHY } from "@/lib/terminal/why";
 import {
 	type PaneLayout,
 	type PanelId,
@@ -15,28 +15,27 @@ import {
 	rememberedLayout,
 	rememberLayout,
 } from "./panel-model";
+import { PANEL_TABS, type PanelTabNeed } from "./panel-tabs";
 
-const TERMINAL_WHY = {
-	"not-host": {
-		why: "The terminal opens only on the host.",
-		next: "Open PrismaLens on that machine, or use Copy on any command.",
-	},
-	"no-key": {
-		why: "This browser has no terminal key.",
-		next: "Run pl pair --operator on the host and open its link here.",
-	},
-	unsupported: {
-		why: "The terminal module did not load here.",
-		next: "Use Copy on any command instead.",
-	},
-} as const;
+/** A type `+` offers, and why it cannot open here. */
+export interface PaneTool {
+	id: PanelId | "terminal";
+	label: string;
+	icon: LucideIcon;
+	action: ActionId;
+	/** Set when it cannot open here: why, what to do, and the why in three words for a menu row. */
+	unavailable?: { why: string; next: string; short: string };
+}
 
-/** A tool's keys as the shortcut registry binds them now (`app.pane*`, `app.terminal`). */
-const keysOf = (action: string) => keyText(bindingOf(action)).split("+");
+const NO_CODE = {
+	why: "This thread has no code worktree.",
+	next: "Start a thread from a project to get one.",
+	short: "No code here",
+};
 
 /**
- * A thread's panes (#1101 category 21): the tools the New tab page lists, why each
- * cannot open here, their keys from the shortcut registry, and the layout that comes back with the thread.
+ * A thread's panes (#1101 category 21): what `+` offers, why some of it cannot open here,
+ * the keys that open it, and the layout that comes back with the thread.
  */
 export function useThreadPanes(o: {
 	threadId: string;
@@ -65,60 +64,26 @@ export function useThreadPanes(o: {
 			}),
 		[threadId],
 	);
-	const kind = tabs.find((t) => t.id === "kind");
+	const kind = tabs.some((t) => t.id === "kind");
 	const tools = useMemo<PaneTool[]>(() => {
-		const noCode = {
-			why: "This thread has no code worktree.",
-			next: "Start a thread from a project to get one.",
+		const unavailable = (needs?: PanelTabNeed): PaneTool["unavailable"] => {
+			if (needs === "worktree" && !workspace) return NO_CODE;
+			if (needs === "folder" && !folder) return NO_CODE;
+			if (needs === "terminal" && terminal && !terminal.available)
+				return TERMINAL_WHY[terminal.reason];
 		};
-		return [
-			{
-				id: "thread",
-				label: "Details",
-				detail: "PRs, child threads, steps",
-				keys: keysOf("app.paneDetails"),
-			},
-			{
-				id: "changes",
-				label: "Changes",
-				detail: "By turn or against base",
-				keys: keysOf("app.paneChanges"),
-				...(workspace ? {} : { unavailable: noCode }),
-			},
-			{
-				id: "files",
-				label: "Files",
-				detail: "In the worktree",
-				keys: keysOf("app.paneFiles"),
-				...(folder ? {} : { unavailable: noCode }),
-			},
-			{
-				id: "browser",
-				label: "Browser",
-				detail: "Shared with the agent",
-				keys: keysOf("app.paneBrowser"),
-			},
-			{
-				id: "terminal",
-				label: "Terminal",
-				detail: "A shell on the host",
-				keys: keysOf("app.terminal"),
-				...(terminal && !terminal.available
-					? { unavailable: TERMINAL_WHY[terminal.reason] }
-					: {}),
-			},
-			...(kind
-				? [
-						{
-							id: "kind" as const,
-							label: kind.label,
-							detail: "What this thread is about",
-							keys: keysOf("app.paneKind"),
-						},
-					]
-				: []),
-		];
-	}, [workspace, folder, terminal, kind]);
+		return PANEL_TABS.flatMap(({ pane, label, icon, offer }) => {
+			if (!offer) return [];
+			const why = unavailable(offer.needs);
+			return {
+				id: pane,
+				label,
+				icon,
+				action: offer.action,
+				...(why ? { unavailable: why } : {}),
+			};
+		});
+	}, [workspace, folder, terminal]);
 	const open = useCallback(
 		(id: PaneTool["id"]) => {
 			if (id === "terminal") {
@@ -134,10 +99,11 @@ export function useThreadPanes(o: {
 	);
 	const can = (id: PaneTool["id"]) =>
 		tools.some((t) => t.id === id && !t.unavailable);
-	useAppCommand("paneDetails", () => open("thread"), can("thread"));
 	useAppCommand("paneChanges", () => open("changes"), can("changes"));
 	useAppCommand("paneFiles", () => open("files"), can("files"));
-	useAppCommand("paneBrowser", () => open("browser"), can("browser"));
-	useAppCommand("paneKind", () => open("kind"), can("kind"));
+	useAppCommand("paneBrowser", () => open("browser"));
+	useAppCommand("panePulls", () => open("pull-requests"));
+	useAppCommand("paneSubagents", () => open("sub-agents"));
+	useAppCommand("paneKind", () => open("kind"), kind);
 	return { tools, layout, setLayout, open };
 }

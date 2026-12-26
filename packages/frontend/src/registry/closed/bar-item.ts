@@ -972,7 +972,7 @@ export const barItems = defineClosed(
 		"21.1": {
 			category: "21",
 			mark: "checked",
-			text: "A new-tab page lists every tool with its key.",
+			text: "The empty panel lists every tool with its key.",
 		},
 		"21.2": {
 			category: "21",

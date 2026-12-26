@@ -6,6 +6,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
 import { renderHookWithApp } from "@/test/render";
+import type { PanelTab } from "./panel-model";
 import { useThreadPanes } from "./use-thread-panes";
 
 const API = {
@@ -23,7 +24,7 @@ describe("useThreadPanes", () => {
 			() =>
 				useThreadPanes({
 					threadId: "th-git",
-					tabs: [{ id: "thread", label: "Details" }],
+					tabs: [{ id: "pull-requests", label: "Pull requests" }],
 					workspace: true,
 					onOpen,
 				}),
@@ -54,7 +55,7 @@ describe("useThreadPanes", () => {
 			() =>
 				useThreadPanes({
 					threadId: "th-folder",
-					tabs: [{ id: "thread", label: "Details" }],
+					tabs: [{ id: "pull-requests", label: "Pull requests" }],
 					workspace: false,
 					folder: true,
 					onOpen,
@@ -82,7 +83,7 @@ describe("useThreadPanes", () => {
 			() =>
 				useThreadPanes({
 					threadId: "th-none",
-					tabs: [{ id: "thread", label: "Details" }],
+					tabs: [{ id: "pull-requests", label: "Pull requests" }],
 					workspace: false,
 					onOpen,
 				}),
@@ -97,5 +98,78 @@ describe("useThreadPanes", () => {
 		expect(runAppCommand("paneChanges")).toBe(false);
 		expect(runAppCommand("paneFiles")).toBe(false);
 		expect(onOpen).not.toHaveBeenCalled();
+	});
+
+	it("offers the same six types, in order with the action that opens each, whatever the thread is about", async () => {
+		const listed = async (tabs: PanelTab[]) => {
+			const { result } = await renderHookWithApp(
+				() =>
+					useThreadPanes({
+						threadId: "th-list",
+						tabs,
+						workspace: true,
+						onOpen: vi.fn(),
+					}),
+				{ api: API },
+			);
+			return result.current.tools.map((t) => [t.id, t.label, t.action]);
+		};
+		const six = [
+			["browser", "Browser", "app.paneBrowser"],
+			["terminal", "Terminal", "app.terminal"],
+			["changes", "Changes", "app.paneChanges"],
+			["files", "Files", "app.paneFiles"],
+			["pull-requests", "Pull requests", "app.panePulls"],
+			["sub-agents", "Sub-agents", "app.paneSubagents"],
+		];
+		expect(await listed([{ id: "kind", label: "Project" }])).toEqual(six);
+		expect(await listed([])).toEqual(six);
+	});
+
+	it.each([
+		["panePulls", "pull-requests"],
+		["paneSubagents", "sub-agents"],
+	] as const)(
+		"%s opens the %s list in a thread with no code",
+		async (command, pane) => {
+			const onOpen = vi.fn();
+			await renderHookWithApp(
+				() =>
+					useThreadPanes({
+						threadId: "th-lists",
+						tabs: [],
+						workspace: false,
+						onOpen,
+					}),
+				{ api: API },
+			);
+			act(() => {
+				expect(runAppCommand(command)).toBe(true);
+			});
+			expect(onOpen.mock.calls).toEqual([[pane]]);
+		},
+	);
+
+	it("paneKind opens the kind tab only in a thread that is about something", async () => {
+		const onOpen = vi.fn();
+		const mount = (tabs: PanelTab[]) =>
+			renderHookWithApp(
+				() =>
+					useThreadPanes({
+						threadId: "th-kind",
+						tabs,
+						workspace: false,
+						onOpen,
+					}),
+				{ api: API },
+			);
+		const plain = await mount([]);
+		expect(runAppCommand("paneKind")).toBe(false);
+		await plain.unmount();
+		await mount([{ id: "kind", label: "Project" }]);
+		act(() => {
+			expect(runAppCommand("paneKind")).toBe(true);
+		});
+		expect(onOpen.mock.calls).toEqual([["kind"]]);
 	});
 });

@@ -1,6 +1,6 @@
 - 'heading "Pane tabs: right-click a tab to show, tile or link it" [level=2]'
 - tablist "Panes":
-  - tab "Details"
+  - tab "Pull requests"
   - tab "Changes" [selected]
   - tab "Files"
 - button "Close panel"

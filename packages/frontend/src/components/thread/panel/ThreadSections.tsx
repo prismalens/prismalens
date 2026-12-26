@@ -1,39 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
-import type {
-	HarnessStatus,
-	PlanEntry,
-	ThreadContext,
-	ThreadLinks,
-	ThreadSession,
-	ThreadState,
-} from "@prismalens/contracts";
+import type { PlanEntry, ThreadLinks } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Check, Circle, CircleDot } from "lucide-react";
 import type { ReactNode } from "react";
-import { chipModel, modelName } from "@/components/agent/agent-choice";
 import { linkStates } from "@/components/investigation/transcript/link-states";
-import { fact } from "@/components/kit/fact";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { Status } from "@/components/kit/Status";
-import { toolsWord } from "@/components/run/RunTools";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import { levelSandbox, sandboxLine } from "@/lib/access-levels";
-import { sessionLine } from "@/lib/session-boundary";
 import { cn } from "@/lib/utils";
 import { DetailsStarted } from "./DetailsStarted";
-import {
-	contextWords,
-	costWords,
-	sessionWord,
-	tokenWords,
-} from "./thread-usage";
 
-/** One titled section of the Thread tab; `id` is what `?section=` names. */
+/** One titled section of a panel tab. */
 export function PanelSection({
 	id,
 	title,
@@ -207,169 +188,5 @@ export function PlanSection({ plan }: { plan: PlanEntry[] }) {
 				);
 			})}
 		</ol>
-	);
-}
-
-const OS_WORD = {
-	windows: "Windows",
-	macos: "macOS",
-	linux: "Linux",
-	other: "Other",
-} as const;
-
-/** The session's prompt cache, when known; its status is the header's, never said here (#1101 cat 21). */
-export function cacheWord(session: ThreadSession | undefined): string | null {
-	return session && session.cache !== "unknown"
-		? CACHE_WORD[session.cache]
-		: null;
-}
-const CACHE_WORD: Record<Exclude<ThreadSession["cache"], "unknown">, string> = {
-	warm: "Warm",
-	cold: "Cold",
-};
-
-const ROW_TONE = { warn: "text-warn", danger: "text-danger" } as const;
-
-/** One `dt`/`dd` pair; `hint` holds the detail the few words leave out. */
-function SessionRow({
-	id,
-	label,
-	value,
-	hint,
-	tone,
-}: {
-	id: string;
-	label: string;
-	value: ReactNode;
-	hint?: string | null;
-	tone?: "warn" | "danger" | undefined;
-}) {
-	const dd = (
-		<dd
-			className={cn(
-				"m-0 min-w-0 truncate",
-				tone ? ROW_TONE[tone] : "text-text-1",
-			)}
-			data-testid={`session-row-${id}`}
-		>
-			{value}
-		</dd>
-	);
-	return (
-		<>
-			<dt className="text-text-3">{label}</dt>
-			{hint ? <Hint label={hint}>{dd}</Hint> : dd}
-		</>
-	);
-}
-
-/**
- * The Details tab's Session section (#1176 D10): agent, model, session, context, tokens
- * and cost from stored usage, then the machine and the prompt cache.
- */
-export function SessionSection({
-	context,
-	session,
-	access,
-	toolConnections,
-	harness,
-}: {
-	context: Pick<ThreadContext, "machine" | "agent" | "usage" | "session">;
-	session?: ThreadSession;
-	access?: AccessLevel | null | undefined;
-	toolConnections?: ThreadState["toolConnections"];
-	harness?: HarnessStatus | undefined;
-}) {
-	const { machine, agent, usage } = context;
-	const cache = cacheWord(session);
-	const agentName = (id: string) => (id === harness?.id ? harness.label : id);
-	const model = (id: string) => modelName(harness, id) ?? id;
-	const ctx = contextWords(usage);
-	const tokens = tokenWords(usage);
-	const cost = costWords(usage);
-	const opening = context.session ?? null;
-	const sandbox = access ? levelSandbox(harness, access) : undefined;
-	const connections = Object.values(toolConnections ?? {});
-	return (
-		<dl
-			className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 text-meta"
-			data-testid="session-section"
-		>
-			{agent.harness && (
-				<SessionRow
-					id="agent"
-					label="Agent"
-					value={<span {...fact("agent")}>{agentName(agent.harness)}</span>}
-				/>
-			)}
-			{agent.harness && (
-				<SessionRow
-					id="model"
-					label="Model"
-					value={
-						<span {...fact("model")}>
-							{`${harness ? chipModel(harness, agent.model ?? "") : "Agent default"}${agent.effort ? `, ${agent.effort}` : ""}`}
-						</span>
-					}
-					hint={agent.model ? null : "Agent default"}
-				/>
-			)}
-			<SessionRow
-				id="session"
-				label="Session"
-				value={sessionWord(opening)}
-				hint={
-					opening ? sessionLine(opening, { agent: agentName, model }) : null
-				}
-			/>
-			{sandbox?.state === "none" && (
-				<SessionRow
-					id="sandbox"
-					label="Access"
-					value={sandboxLine(sandbox)}
-					tone="warn"
-				/>
-			)}
-			{connections.includes(false) && !connections.includes(true) && (
-				<SessionRow
-					id="tools"
-					label="Tools"
-					value={toolsWord({ state: "not-reached" })}
-					tone="warn"
-				/>
-			)}
-			<SessionRow
-				id="context"
-				label="Context"
-				value={ctx.text}
-				tone={ctx.tone}
-			/>
-			{tokens && <SessionRow id="tokens" label="Tokens" value={tokens} />}
-			{cost && (
-				<SessionRow id="cost" label="Cost" value={cost.text} hint={cost.hint} />
-			)}
-			<SessionRow
-				id="machine"
-				label="Machine"
-				value={
-					<span data-testid="machine">
-						{machine.hostName} · {OS_WORD[machine.os]}
-						{!machine.isHost && (
-							<span className="text-text-3" data-testid="machine-other">
-								{" "}
-								· Another machine
-							</span>
-						)}
-					</span>
-				}
-			/>
-			{cache && (
-				<SessionRow
-					id="cache"
-					label="Cache"
-					value={<span data-testid="session">{cache}</span>}
-				/>
-			)}
-		</dl>
 	);
 }

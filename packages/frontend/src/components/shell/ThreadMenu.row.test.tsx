@@ -293,7 +293,7 @@ describe("a row's whole menu", () => {
 			expect(
 				Array.from(
 					document.querySelectorAll("[role=menuitem]"),
-					(i) => i.querySelector("span:not([data-testid])")?.textContent,
+					(i) => i.querySelector('[data-slot="name"]')?.textContent,
 				),
 			).toEqual(ALL);
 		},

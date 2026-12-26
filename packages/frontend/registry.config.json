@@ -8,6 +8,11 @@
 	"ratchet": "registry.ratchet.tsv",
 	"ratchetDirs": ["src", "e2e"],
 	"testLint": "biome-plugins/test-lint.json",
+	"ledger": {
+		"file": "stored-ids.tsv",
+		"kind": "panelTab",
+		"field": "stored"
+	},
 	"label": "registry-approved",
 	"protected": [
 		"packages/@prismalens/registry/",
@@ -20,6 +25,7 @@
 		"packages/frontend/registry.config.json",
 		"packages/frontend/registry.ratchet.tsv",
 		"packages/frontend/registry.owed.tsv",
+		"packages/frontend/stored-ids.tsv",
 		"biome.json",
 		".github/CODEOWNERS",
 		".github/workflows/registry-guard.yml"

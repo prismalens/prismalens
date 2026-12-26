@@ -1,19 +1,8 @@
-- 'heading "New tab: every tool with its key, Tile below, and a path to open" [level=2]'
-- list:
-  - listitem:
-    - button "Details PRs, child threads, steps"
-    - button "Tile Details below"
-  - listitem:
-    - button "Changes By turn or against base"
-    - button "Tile Changes below"
-  - listitem:
-    - button "Files In the worktree"
-    - button "Tile Files below"
-  - listitem:
-    - button "Browser Shared with the agent"
-    - button "Tile Browser below"
-  - listitem:
-    - button "Terminal A shell on the host"
-    - button "About terminal"
-- textbox "Open a file at a path and line":
-  - /placeholder: "Open a file: src/app.ts:42"
+- 'heading "The empty panel: the rows of + as a list" [level=2]'
+- toolbar "Open a tab":
+  - button "Browser"
+  - button "Terminal Only on the host" [disabled]
+  - button "Changes"
+  - button "Files"
+  - button "Pull requests"
+  - button "Sub-agents"

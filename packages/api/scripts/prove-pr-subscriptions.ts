@@ -577,7 +577,7 @@ async function shot(
 		try {
 			if (what === "panel") {
 				await page.goto(
-					`${url}/threads/${t.id}?panel=thread&section=pull-requests:${t.prId}`,
+					`${url}/threads/${t.id}?panel=pull-request&key=${t.prId}`,
 				);
 				await page.getByTestId("pr-subscriptions").waitFor({ timeout: 30_000 });
 				await page.waitForTimeout(1500);

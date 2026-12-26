@@ -162,7 +162,7 @@ async function openBrowser(page: Page) {
 	await serve(page, await frameOf(page));
 	await page.setViewportSize({ width: 1600, height: 900 });
 	await page.goto(`/threads/${ID}?panel=new`);
-	await page.getByTestId("new-tab-open-browser").click();
+	await page.getByTestId("panel-open-paneBrowser").click();
 	await page.getByTestId("browser-take-control").click();
 	await expect(page.getByTestId("browser-control-strip")).toHaveAttribute(
 		"data-owner",

@@ -93,7 +93,7 @@ describe("PrStatusNode (#1101)", () => {
 		) => Record<string, unknown>;
 		expect(search({ tab: "x" })).toEqual({
 			tab: "x",
-			panel: "thread",
+			panel: "pull-requests",
 			section: "pull-requests:pr-123",
 		});
 	});

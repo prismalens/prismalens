@@ -289,7 +289,7 @@ export function useThreadCtx(
 				void navigate({
 					to: "/threads/$id",
 					params: { id: thread.id },
-					search: { panel: "thread" },
+					search: { panel: "new" },
 				}),
 		),
 		copyTranscript: done(() => {
