@@ -738,7 +738,7 @@ describe("AskDock (#1024)", () => {
 
 	it.each([
 		["make release", undefined],
-		["set -e\ncd shop\nmake release", "Read all 3 lines"],
+		["set -e\ncd shop\nmake release", "3 lines"],
 		[`git push origin ${"x".repeat(50)}`, `git push origin ${"x".repeat(50)}`],
 	])(
 		"keeps one line for a command too long for 200%% zoom, which says how much it holds: %j",

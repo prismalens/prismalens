@@ -304,19 +304,17 @@ function WaitLine({
 	return (
 		<li
 			className={cn(
-				"flex min-h-7 min-w-0 items-center gap-2 text-body text-warn",
+				"flex min-h-7 min-w-0 items-center gap-2 max-[280px]:gap-1 text-body text-warn",
 				ENTER,
 			)}
 			data-testid={testId}
 		>
 			{icon}
-			<span className="min-w-0 truncate max-[280px]:whitespace-normal">
-				{children}
-			</span>
+			<span className="min-w-0 truncate max-[280px]:text-meta">{children}</span>
 			<button
 				type="button"
 				onClick={() => goToAsk(askId)}
-				className="inline-flex shrink-0 items-center gap-1 rounded-control px-1 text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
+				className="inline-flex shrink-0 items-center gap-1 rounded-control px-1 max-[280px]:px-0 text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
 				data-testid="transcript-ask-go"
 			>
 				<span className="max-[280px]:sr-only">Answer</span>
