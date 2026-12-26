@@ -7,7 +7,8 @@ import { panelLink } from "./panel-places";
 /** The panes as the URL names them (#1024); none open shows the details card (sheet §3). */
 export const PANEL_IDS = [
 	"kind",
-	"thread",
+	"pull-requests",
+	"sub-agents",
 	"changes",
 	"files",
 	"browser",
@@ -23,7 +24,8 @@ export const PANE_VIEW: Readonly<
 	Record<PanelId, { wide: boolean; tile: boolean }>
 > = {
 	kind: { wide: false, tile: true },
-	thread: { wide: false, tile: true },
+	"pull-requests": { wide: false, tile: true },
+	"sub-agents": { wide: false, tile: true },
 	changes: { wide: true, tile: true },
 	files: { wide: false, tile: true },
 	browser: { wide: false, tile: true },
@@ -52,17 +54,6 @@ export function rememberPaneWide(id: PanelId, wide: boolean): void {
 export const DIFF_SCOPES = ["all", "turn", "uncommitted", "outside"] as const;
 export type DiffScope = (typeof DIFF_SCOPES)[number];
 
-/** The Thread tab's sections, top first; each is absent when empty. */
-export const THREAD_SECTIONS = [
-	"pull-requests",
-	"threads",
-	"plan",
-	"steps",
-	"scheduled",
-	"machine",
-] as const;
-export type ThreadSection = (typeof THREAD_SECTIONS)[number];
-
 /**
  * `?panel=<tab>&section=<id>&path=&line=&scope=&turn=&view=&split=`: the panel's state on
  * every thread route. `path=<repo>:<path>&line=N` is the stable "file at line" address; `split`
@@ -82,14 +73,43 @@ export interface PanelSearch {
 	find?: string;
 }
 
+/**
+ * `panel=thread` once named a tab of the thread's details. Its pull requests and sub-agents are
+ * tabs of their own now; an address for the rest opens the thread, or the pane tiled under it.
+ */
+function withoutDetails(
+	search: Record<string, unknown>,
+): Record<string, unknown> {
+	if (search.panel !== "thread" && search.panel !== "details") return search;
+	const { section, split } = search;
+	const at = typeof section === "string" ? section : "";
+	if (/^pull-requests(:|$)/.test(at))
+		return {
+			...search,
+			panel: "pull-requests",
+			section: at === "pull-requests" ? undefined : at,
+		};
+	if (at === "threads" || at.startsWith("sub-agent:"))
+		return {
+			...search,
+			panel: "sub-agents",
+			section: at === "threads" ? undefined : at,
+		};
+	return { ...search, panel: split, section: undefined, split: undefined };
+}
+
 export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
-	const search = panelLink(raw);
+	const search = withoutDetails(panelLink(raw));
 	const panel = PANEL_IDS.find((p) => p === search.panel);
 	const line = Number(search.line);
 	const turn = search.turn === undefined ? Number.NaN : Number(search.turn);
 	const scope = DIFF_SCOPES.find((s) => s === search.scope);
 	const split = PANEL_IDS.find((p) => p === search.split);
 	return {
+		// The router lays this over the raw address, so a name nothing draws is cleared in words.
+		...(raw.panel === undefined
+			? {}
+			: { panel: undefined, section: undefined, split: undefined }),
 		...(panel ? { panel } : {}),
 		...(typeof search.section === "string" && search.section
 			? { section: search.section }
@@ -126,10 +146,13 @@ export interface PanelTab {
 	flagged?: number;
 }
 
-/** Which panes show: one with nothing in it is absent, never disabled. `thread` is the full details. */
+const NEW_TAB: PanelTab = { id: "new", label: "New tab" };
+
+/** Which panes show: one with nothing in it is absent, never disabled. */
 export function panelTabs(o: {
 	kind: ThreadContextKind | null;
-	thread: boolean;
+	pullRequests?: boolean;
+	subagents?: boolean;
 	changes: boolean;
 	browser: boolean;
 	files?: boolean;
@@ -139,11 +162,16 @@ export function panelTabs(o: {
 	const kind = o.kind ? KIND_TAB[o.kind] : null;
 	return [
 		...(kind ? [{ id: "kind" as const, label: kind }] : []),
-		...(o.thread ? [{ id: "thread" as const, label: "Details" }] : []),
+		...(o.pullRequests
+			? [{ id: "pull-requests" as const, label: "Pull requests" }]
+			: []),
+		...(o.subagents
+			? [{ id: "sub-agents" as const, label: "Sub-agents" }]
+			: []),
 		...(o.changes ? [{ id: "changes" as const, label: "Changes" }] : []),
 		...(o.files ? [{ id: "files" as const, label: "Files" }] : []),
 		...(o.browser ? [{ id: "browser" as const, label: "Browser" }] : []),
-		...(o.newTab ? [{ id: "new" as const, label: "New tab" }] : []),
+		...(o.newTab ? [NEW_TAB] : []),
 	];
 }
 
@@ -225,7 +253,7 @@ export function rememberedLayout(threadId: string): PaneLayout {
 	}
 }
 
-/** The tabs a person kept, in the order they moved them; `keep` stays even when closed. */
+/** The tabs a person kept, in the order they moved them, else the New tab page; `keep` stays even when closed. */
 export function arrangeTabs(
 	tabs: PanelTab[],
 	layout: Pick<PaneLayout, "closed" | "order">,
@@ -235,11 +263,12 @@ export function arrangeTabs(
 		const i = layout.order.indexOf(id);
 		return i < 0 ? layout.order.length : i;
 	};
-	return tabs
+	const kept = tabs
 		.filter((t) => !layout.closed.includes(t.id) || keep.includes(t.id))
 		.map((t, i) => ({ t, i }))
 		.sort((a, b) => rank(a.t.id) - rank(b.t.id) || a.i - b.i)
 		.map(({ t }) => t);
+	return kept.length ? kept : [NEW_TAB];
 }
 
 /** The order after moving `id` one place left (-1) or right (1) among `shown`. */

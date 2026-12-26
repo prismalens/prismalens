@@ -167,15 +167,6 @@ export const appExpandAll = define.action({
 });
 
 /** The thread panel's panes by number, in the New tab page's order (#1101 category 21). */
-export const appPaneDetails = define.action({
-	id: "app.paneDetails",
-	label: "Open Details",
-	icon: PanelRight,
-	keys: { combo: "Alt+1", label: "Open the Details pane", group: "Thread" },
-	when: (f) => !!f.is?.paneDetails,
-	run: () => runAppCommand("paneDetails"),
-});
-
 export const appPaneChanges = define.action({
 	id: "app.paneChanges",
 	label: "Open Changes",

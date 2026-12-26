@@ -434,9 +434,7 @@ test.describe("Thread panel navigation", () => {
 					},
 				}),
 		);
-		await setup(page, 1440, `${RUN_URL}?panel=thread`);
-		await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
-		await page.getByTestId("menu-paneAll").click();
+		await setup(page, 1440, `${RUN_URL}?panel=new`);
 		await page.getByTestId("new-tab-browser").click();
 		await expect(page.getByTestId("panel-tab-browser")).toHaveAttribute(
 			"aria-selected",
@@ -567,9 +565,7 @@ test.describe("Thread panel navigation", () => {
 					}),
 				}),
 		);
-		await setup(page, 1440, `${RUN_URL}?panel=thread`);
-		await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
-		await page.getByTestId("menu-paneAll").click();
+		await setup(page, 1440, `${RUN_URL}?panel=new`);
 		await page.getByTestId("new-tab-browser").click();
 		await expect(page.getByTestId("panel-tab-browser")).toHaveAttribute(
 			"aria-selected",
@@ -593,51 +589,37 @@ test.describe("Thread panel navigation", () => {
 test("arrow keys select and focus the adjacent thread panel tab", async ({
 	page,
 }) => {
-	await setup(page, 1440, `${RUN_URL}?panel=thread`);
-	const details = page.getByTestId("panel-tab-thread");
-	await details.focus();
-	await page.keyboard.press("ArrowRight");
+	await setup(page, 1440, `${RUN_URL}?panel=changes`);
 	const changes = page.getByTestId("panel-tab-changes");
+	await changes.focus();
+	await page.keyboard.press("ArrowRight");
+	const files = page.getByTestId("panel-tab-files");
+	await expect(files).toHaveAttribute("aria-selected", "true");
+	await expect(files).toBeFocused();
+	await page.keyboard.press("ArrowLeft");
 	await expect(changes).toHaveAttribute("aria-selected", "true");
 	await expect(changes).toBeFocused();
-	await page.keyboard.press("ArrowLeft");
-	await expect(details).toHaveAttribute("aria-selected", "true");
-	await expect(details).toBeFocused();
-});
-test("Back from a read in Steps returns focus to its row in the phone sheet", async ({
-	page,
-}) => {
-	await setup(page, 390, `${RUN_URL}?panel=thread`);
-	const row = page.locator("#steps-row-1");
-	await row.click();
-	await expect(page.getByTestId("file-view")).toBeVisible();
-	await page.getByTestId("file-view-back").click();
-	await expect(page.getByTestId("file-view")).toBeHidden();
-	await expect(page.getByTestId("run-details-steps")).toBeVisible();
-	await expect(row).toBeFocused();
 });
 for (const width of [320, 360, 390]) {
 	test(`a file fits the sheet at ${width}px`, async ({ page }) => {
-		await setup(page, width, `${RUN_URL}?panel=thread`);
-		await page.locator("#steps-row-1").click();
+		await setup(
+			page,
+			width,
+			`${RUN_URL}?panel=files&path=repo:src/payments/client.ts`,
+		);
 		await expect(page.getByTestId("file-view-code")).toBeVisible();
 		await expect.poll(() => sidewaysFaults(page)).toEqual([]);
 	});
 }
 
-test("opening the same file by path forgets its previous Steps origin", async ({
+test("a file opened by its path on the New tab page goes Back to Files", async ({
 	page,
 }) => {
-	await setup(page, 1440, RUN_URL + "?panel=thread");
-	await page.locator("#steps-row-1").click();
-	const back = page.getByTestId("file-view-back");
-	await expect(back).toHaveText("Steps");
-	await back.click();
-	await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
-	await page.getByTestId("menu-paneAll").click();
+	await setup(page, 1440, `${RUN_URL}?panel=new`);
 	const path = page.getByTestId("new-tab-path");
 	await path.fill("src/payments/client.ts:2");
 	await path.press("Enter");
+	const back = page.getByTestId("file-view-back");
 	await expect(back).toHaveText("Files");
 	await back.click();
 	await expect(page.getByTestId("panel-tab-files")).toHaveAttribute(
@@ -645,3 +627,24 @@ test("opening the same file by path forgets its previous Steps origin", async ({
 		"true",
 	);
 });
+
+for (const width of [1440, 390])
+	test(`an old address or saved layout of the Details tab opens the thread alone at ${width}px`, async ({
+		page,
+	}) => {
+		await page.addInitScript((id) => {
+			localStorage.setItem(`pl.panel.tab.${id}`, "thread");
+			localStorage.setItem(
+				`pl.panel.layout.${id}`,
+				JSON.stringify({ split: "thread", ratio: 0.5, opened: ["thread"] }),
+			);
+		}, RUN_URL.split("/").at(-1));
+		await setup(page, width, `${RUN_URL}?panel=thread&section=machine`);
+		await expect(page.getByTestId("thread-page")).toBeVisible();
+		await expect(page.getByTestId("thread-title")).toBeVisible();
+		await expect(page.getByTestId("thread-panel")).toHaveCount(0);
+		await page.goto(`${RUN_URL}?panel=changes&split=thread`);
+		await expect(page.locator('[data-tab="changes"]')).toBeVisible();
+		await expect(page.getByTestId("panel-split")).toHaveCount(0);
+		await expect(page.getByText("Details", { exact: true })).toHaveCount(0);
+	});

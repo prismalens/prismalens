@@ -9,24 +9,10 @@ import {
 	GitPullRequest,
 	Globe,
 	Layers,
-	PanelRight,
 	SquareTerminal,
 } from "lucide-react";
 import { define } from "@/registry/define";
 import { PANEL_PLACES } from "./panel-places";
-
-export const detailsTab = define.panelTab({
-	id: "details",
-	label: "Details",
-	icon: PanelRight,
-	...PANEL_PLACES.details,
-	offer: {
-		action: "app.paneDetails",
-		detail: "PRs, child threads, steps",
-	},
-	states: { default: "details-full", phone: "details-full" },
-	stored: [{ column: "panel", value: "details" }],
-});
 
 export const changesTab = define.panelTab({
 	id: "changes",

@@ -13,7 +13,6 @@ export type AppCommand =
 	| "help"
 	| "find"
 	| "findMessages"
-	| "paneDetails"
 	| "paneChanges"
 	| "paneFiles"
 	| "paneBrowser"
@@ -27,7 +26,6 @@ const handlers = new Map<AppCommand, () => void>();
 
 /** Commands a key may ask for before the page can run them: a pane key pressed while the thread loads. */
 const HELD: ReadonlySet<AppCommand> = new Set<AppCommand>([
-	"paneDetails",
 	"paneChanges",
 	"paneFiles",
 	"paneBrowser",

@@ -19,7 +19,6 @@ import { findPanelTab, PANEL_TABS, panelTabOf } from "./panel-tabs";
 describe("PANEL_TABS", () => {
 	it("lists the offered types in the New tab page's order", () => {
 		expect(PANEL_TABS.filter((t) => t.offer).map((t) => t.id)).toEqual([
-			"details",
 			"changes",
 			"files",
 			"browser",
@@ -37,16 +36,15 @@ describe("PANEL_TABS", () => {
 				]),
 			),
 		).toEqual({
-			details: "thread",
 			changes: "changes",
 			files: "files",
 			file: "files keyed",
 			browser: "browser",
 			terminal: "terminal",
-			"pull-requests": "thread",
-			"pull-request": "thread keyed",
-			"sub-agents": "thread",
-			"sub-agent": "thread keyed",
+			"pull-requests": "pull-requests",
+			"pull-request": "pull-requests keyed",
+			"sub-agents": "sub-agents",
+			"sub-agent": "sub-agents keyed",
 			kind: "kind",
 		});
 	});
@@ -65,25 +63,20 @@ describe("PANEL_TABS", () => {
 const ROUND_TRIPS = [
 	[
 		{ type: "pull-request", key: "p1" },
-		{ panel: "thread", section: "pull-requests:p1" },
+		{ panel: "pull-requests", section: "pull-requests:p1" },
 		[{ type: "pull-request", key: "p1" }],
 	],
 	[
 		{ type: "pull-requests" },
-		{ panel: "thread", section: "pull-requests" },
+		{ panel: "pull-requests" },
 		[{ type: "pull-requests" }],
 	],
-	[
-		{ type: "sub-agents" },
-		{ panel: "thread", section: "threads" },
-		[{ type: "sub-agents" }],
-	],
+	[{ type: "sub-agents" }, { panel: "sub-agents" }, [{ type: "sub-agents" }]],
 	[
 		{ type: "sub-agent", key: "s1" },
-		{ panel: "thread", section: "sub-agent:s1" },
+		{ panel: "sub-agents", section: "sub-agent:s1" },
 		[{ type: "sub-agent", key: "s1" }],
 	],
-	[{ type: "details" }, { panel: "thread" }, [{ type: "details" }]],
 	[
 		{ type: "file", key: "repo:src/a.ts", params: { line: 42 } },
 		{ panel: "files", path: "repo:src/a.ts", line: 42 },
@@ -125,22 +118,25 @@ describe("searchOfTab and tabsOf", () => {
 	});
 
 	it("tabsOf lists the shown tab first, then the split's", () => {
-		expect(tabsOf({ panel: "changes", split: "thread" })).toEqual([
+		expect(tabsOf({ panel: "changes", split: "sub-agents" })).toEqual([
 			{ type: "changes" },
-			{ type: "details" },
+			{ type: "sub-agents" },
 		]);
 	});
 
 	it("subagentOf gives the sub-agent a search names, else null", () => {
-		expect(subagentOf({ panel: "thread", section: "sub-agent:s1" })).toBe("s1");
-		expect(subagentOf({ panel: "thread", section: "threads" })).toBe(null);
-		expect(subagentOf({ panel: "thread" })).toBe(null);
+		expect(subagentOf({ panel: "sub-agents", section: "sub-agent:s1" })).toBe(
+			"s1",
+		);
+		expect(subagentOf({ panel: "changes", section: "sub-agent:s1" })).toBe(
+			null,
+		);
+		expect(subagentOf({ panel: "sub-agents" })).toBe(null);
 	});
 });
 
 type Host = Parameters<typeof useTabHost>[0];
 const TOOLS: Host["tools"] = [
-	{ id: "thread" },
 	{ id: "changes" },
 	{ id: "files" },
 	{ id: "browser" },
@@ -191,11 +187,12 @@ async function mountPage(over: Partial<Host> = {}, readerThread = "t1") {
 
 describe("openTab with a thread page", () => {
 	it("returns false with no thread page mounted", () => {
-		expect(openTab({ type: "details" })).toBe(false);
+		expect(openTab({ type: "sub-agents" })).toBe(false);
 	});
 
 	it.each([
-		[{ type: "details" }, "thread"],
+		[{ type: "pull-requests" }, "pull-requests"],
+		[{ type: "sub-agents" }, "sub-agents"],
 		[{ type: "changes" }, "changes"],
 		[{ type: "files" }, "files"],
 		[{ type: "browser" }, "browser"],
@@ -214,7 +211,10 @@ describe("openTab with a thread page", () => {
 
 	it.each(
 		ROUND_TRIPS.filter(
-			([tab]) => tab.type !== "details" && tab.type !== "sub-agent",
+			([tab]) =>
+				tab.type !== "pull-requests" &&
+				tab.type !== "sub-agents" &&
+				tab.type !== "sub-agent",
 		),
 	)("%o leaves the sub-agent, then opens its search", async (tab, search) => {
 		const { log, open } = await mountPage();
@@ -227,7 +227,7 @@ describe("openTab with a thread page", () => {
 
 	it("opens the terminal pane and leaves the viewed sub-agent alone", async () => {
 		const { log, open } = await mountPage({
-			search: { panel: "thread" },
+			search: { panel: "sub-agents" },
 			subagentId: "s1",
 		});
 		expect(open({ type: "terminal" })).toBe(true);
@@ -235,7 +235,7 @@ describe("openTab with a thread page", () => {
 	});
 
 	it.each([
-		[{}, "thread"],
+		[{}, "sub-agents"],
 		[{ panel: "changes" }, "changes"],
 	] as const)(
 		"views a sub-agent over search %o in pane %s",
@@ -257,7 +257,6 @@ describe("openTab with a thread page", () => {
 		async (tab) => {
 			const { log, open } = await mountPage({
 				tools: [
-					{ id: "thread" },
 					{ id: "changes", unavailable: { why: "No worktree.", next: "x" } },
 				],
 			});
@@ -273,19 +272,19 @@ describe("openTab with a thread page", () => {
 	] as const)(
 		"returns false and moves nothing for %o when its pane has no tool",
 		async (tab) => {
-			const { log, open } = await mountPage({ tools: [{ id: "thread" }] });
+			const { log, open } = await mountPage({ tools: [] });
 			expect(open(tab)).toBe(false);
 			expect(log).toEqual([]);
 		},
 	);
 
-	it("views the sub-agent a link names and opens the thread pane", async () => {
+	it("views the sub-agent a link names and opens the Sub-agents pane", async () => {
 		const { log } = await mountPage({
-			search: { panel: "thread", section: "sub-agent:s1" },
+			search: { panel: "sub-agents", section: "sub-agent:s1" },
 		});
 		expect(log).toEqual([
 			["viewSubagent", "s1"],
-			["openPanel", { panel: "thread" }],
+			["openPanel", { panel: "sub-agents" }],
 		]);
 	});
 });
@@ -293,9 +292,12 @@ describe("openTab with a thread page", () => {
 describe("useShownTabs", () => {
 	it("gives the tabs the page's search shows for that thread", async () => {
 		const { shown } = await mountPage({
-			search: { panel: "changes", split: "thread" },
+			search: { panel: "changes", split: "sub-agents" },
 		});
-		expect(shown.current).toEqual([{ type: "changes" }, { type: "details" }]);
+		expect(shown.current).toEqual([
+			{ type: "changes" },
+			{ type: "sub-agents" },
+		]);
 	});
 
 	it("is empty for another thread", async () => {
@@ -305,7 +307,7 @@ describe("useShownTabs", () => {
 
 	it("gives only the viewed sub-agent while the panel is open", async () => {
 		const { shown } = await mountPage({
-			search: { panel: "changes", split: "thread" },
+			search: { panel: "changes", split: "sub-agents" },
 			subagentId: "s1",
 		});
 		expect(shown.current).toEqual([{ type: "sub-agent", key: "s1" }]);
@@ -328,7 +330,7 @@ describe("useShownTabs", () => {
 			</>,
 		);
 		expect(shown.current).toEqual([]);
-		expect(open({ type: "details" })).toBe(false);
+		expect(open({ type: "sub-agents" })).toBe(false);
 		expect(log).toEqual([]);
 	});
 });

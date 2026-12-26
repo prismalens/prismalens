@@ -407,7 +407,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 				}),
 		);
 		await page.setViewportSize({ width: 1600, height: 900 });
-		await page.goto(`/threads/${ID}?panel=thread`);
+		await page.goto(`/threads/${ID}?panel=files`);
 		const paneMenu = page.getByTestId("thread-panel").getByTestId("pane-menu");
 		await paneMenu.hover();
 		await expect(
@@ -435,7 +435,9 @@ test.describe("#1101 — the thread's diff and panes", () => {
 			await expect(row).toBeVisible();
 			await expect(row.locator("kbd").first()).toBeVisible();
 		};
-		await listedWithKey("thread");
+		await expect(
+			page.getByTestId("new-tab-page").getByRole("listitem"),
+		).toHaveCount(4);
 		await listedWithKey("changes");
 		await listedWithKey("files");
 		await listedWithKey("browser");

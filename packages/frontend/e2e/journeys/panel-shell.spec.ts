@@ -101,7 +101,7 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(page.getByTestId("panel-right")).toHaveCount(0);
 	});
 
-	test("900 px: details float over the run, take focus, and Escape returns it", async ({
+	test("900 px: the panel floats over the run, takes focus, and Escape returns it", async ({
 		page,
 	}) => {
 		await openRun(page, 900);
@@ -117,12 +117,12 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(page.getByTestId("panel-toggle")).toBeFocused();
 	});
 
-	test("390 px: details are a full-screen modal sheet; focus stays in it and the page behind is hidden", async ({
+	test("390 px: the panel is a full-screen modal sheet; focus stays in it and the page behind is hidden", async ({
 		page,
 	}) => {
 		await openRun(page, 390, 844);
 		await page.getByRole("button", { name: "Thread actions" }).click();
-		await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+		await page.getByRole("menuitem", { name: "Files", exact: true }).click();
 		const sheet = page.getByRole("dialog", { name: /thread panel/i });
 		await expect(sheet).toBeVisible();
 		const box = await sheet.boundingBox();

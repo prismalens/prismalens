@@ -475,8 +475,8 @@ it("gives the terminal the thread's folder once its workspace exists, and none b
 	});
 });
 
-it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {
-	panelState.search = { panel: "thread" };
+it("with the panel open, the header's Details shows a non-host viewer the workspace name and no folder opener", async () => {
+	panelState.search = { panel: "sub-agents" };
 	panelState.context = {
 		kind: "none",
 		threadId: "inv-1",
@@ -495,17 +495,19 @@ it("shows the workspace name in Details for a non-host viewer without a folder o
 		pullRequests: [],
 	};
 	await act(async () => root.render(<ThreadPage id="inv-1" />));
-	const workspace = () =>
-		container.querySelector(
-			'[data-testid="thread-panel"] [data-testid="panel-section-workspace"]',
-		);
+	const button = container.querySelector<HTMLButtonElement>(
+		'[data-testid="phone-facts"]',
+	);
+	expect(button?.getAttribute("aria-label")).toBe("Details");
+	await act(async () => button?.click());
+	const card = () =>
+		document.querySelector('[role="dialog"] [data-testid="details-card"]');
 	await vi.waitFor(() =>
 		expect(
-			workspace()?.querySelector('[data-testid="details-place-name"]')
-				?.textContent,
+			card()?.querySelector('[data-testid="details-place-name"]')?.textContent,
 		).toBe("release-notes"),
 	);
-	expect(workspace()?.querySelectorAll("button")).toHaveLength(0);
+	expect(card()?.querySelectorAll("button")).toHaveLength(0);
 });
 
 describe("ThreadPage send handling (#1024)", () => {
@@ -804,7 +806,7 @@ describe("ThreadPage send handling (#1024)", () => {
 
 describe("ThreadPage pane tabs (#1199)", () => {
 	it("closing the split's tab drops split from the URL and keeps the tab closed", async () => {
-		panelState.search = { panel: "thread", split: "files" };
+		panelState.search = { panel: "sub-agents", split: "files" };
 		await act(async () => {
 			root.render(<ThreadPage id="inv-1" />);
 		});
@@ -814,8 +816,8 @@ describe("ThreadPage pane tabs (#1199)", () => {
 		const nav = navigate.mock.calls.at(-1)?.[0] as {
 			search: (s: Record<string, unknown>) => Record<string, unknown>;
 		};
-		expect(nav.search({ panel: "thread", split: "files" })).toMatchObject({
-			panel: "thread",
+		expect(nav.search({ panel: "sub-agents", split: "files" })).toMatchObject({
+			panel: "sub-agents",
 			split: undefined,
 		});
 		const layout = { closed: [] as string[], split: "files" as string | null };
@@ -841,33 +843,32 @@ describe("ThreadPage pane tabs (#1199)", () => {
 					repos: [],
 				};
 
-				panelState.search = { panel: "thread" };
+				panelState.search = { panel: "sub-agents" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
-				expect(panelState.tab).toBe("thread");
+				expect(panelState.tabs).toEqual([
+					{ id: "sub-agents", label: "Sub-agents" },
+				]);
+				expect(panelState.tab).toBe("sub-agents");
 				expect(panelState.split).toBeUndefined();
 
 				panelState.search = { panel: "files" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual([
-					{ id: "thread", label: "Details" },
-					{ id: "files", label: "Files" },
-				]);
+				expect(panelState.tabs).toEqual([{ id: "files", label: "Files" }]);
 				expect(panelState.tab).toBe("files");
 
-				panelState.search = { panel: "thread", split: "files" };
+				panelState.search = { panel: "sub-agents", split: "files" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
 				expect(panelState.tabs).toEqual([
-					{ id: "thread", label: "Details" },
+					{ id: "sub-agents", label: "Sub-agents" },
 					{ id: "files", label: "Files" },
 				]);
-				expect(panelState.tab).toBe("thread");
+				expect(panelState.tab).toBe("sub-agents");
 				expect(panelState.split?.label).toBe("Files");
 			},
 		);
@@ -878,8 +879,8 @@ describe("ThreadPage pane tabs (#1199)", () => {
 			await act(async () => {
 				root.render(<ThreadPage id="inv-1" />);
 			});
-			expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
-			expect(panelState.tab).toBe("thread");
+			expect(panelState.tabs).toEqual([{ id: "new", label: "New tab" }]);
+			expect(panelState.tab).toBe("new");
 		});
 	});
 });

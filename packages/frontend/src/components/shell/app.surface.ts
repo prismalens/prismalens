@@ -19,7 +19,6 @@ export const appSurface = define.surface({
 			"app.findMessages",
 			"app.transcriptView",
 			"app.expandAll",
-			"app.paneDetails",
 			"app.paneChanges",
 			"app.paneFiles",
 			"app.paneBrowser",
@@ -30,4 +29,14 @@ export const appSurface = define.surface({
 	},
 	states: { default: "help", phone: "settings-shortcuts" },
 	marks: [],
+	data: ["src/lib/app-commands.ts#runAppCommand"],
+	words: {},
+	why: {
+		line: "Every app-wide action has one entry, so its shortcut works, can be changed and is listed from the same place.",
+		issue: 1101,
+	},
+	tests: [
+		"src/components/thread/panel/no-details-tab.test.tsx",
+		"src/lib/shortcuts-actions.test.ts",
+	],
 });

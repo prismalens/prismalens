@@ -10,7 +10,6 @@ export const paneOpen = defineSurface({
 	label: "Add a tab",
 	menus: {
 		more: [
-			"app.paneDetails",
 			"app.paneChanges",
 			"app.paneFiles",
 			"app.paneBrowser",

@@ -84,7 +84,9 @@ function Items({
 					/>
 				)}
 				<span className="flex min-w-0 flex-1 flex-col">
-					<span className="break-words">{e.label}</span>
+					<span className="break-words" data-slot="name">
+						{e.label}
+					</span>
 					{/* Under the name, so a long reason never breaks it. A run's one word stays beside it: no row grows. */}
 					{e.disabled && e.why && !e.pending && why(e.id, e.why)}
 				</span>

@@ -60,7 +60,6 @@ export function PaneMenu({
 	const ctx: AppCtx = {
 		facts: {
 			is: {
-				paneDetails: works("thread"),
 				paneChanges: works("changes"),
 				paneFiles: works("files"),
 				paneBrowser: works("browser"),

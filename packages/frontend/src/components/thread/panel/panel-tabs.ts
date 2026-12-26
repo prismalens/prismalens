@@ -6,7 +6,6 @@ import type { PanelTabId } from "@/registry/registry.gen";
 import {
 	browserTab,
 	changesTab,
-	detailsTab,
 	filesTab,
 	fileTab,
 	kindTab,
@@ -24,7 +23,6 @@ export type PanelTabEntry = PanelTabSpec & { id: PanelTabId };
 
 /** Every registered tab type, in the order the New tab page lists the ones it offers. */
 const TABS: { readonly [Id in PanelTabId]: PanelTabSpec } = {
-	details: detailsTab,
 	changes: changesTab,
 	files: filesTab,
 	file: fileTab,

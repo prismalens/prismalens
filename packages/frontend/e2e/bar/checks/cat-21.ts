@@ -85,8 +85,8 @@ export default defineChecks([
 		async run({ page, open, sim, browser }) {
 			const fails: string[] = [];
 
-			// 1. Panes tile: open with panel=thread and split=changes
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread&split=changes`);
+			// 1. Panes tile: open with panel=files and split=changes
+			await open(`${sim.thread("huge.diff", 0)}?panel=files&split=changes`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 
 			const splitHandle = page.getByTestId("panel-split-handle");
@@ -228,7 +228,7 @@ export default defineChecks([
 		item: "21.5",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
+			await open(`${sim.thread("huge.diff", 0)}?panel=changes`);
 			const panel = page.getByTestId("panel-right");
 			await expect(panel).toBeVisible();
 
@@ -327,7 +327,7 @@ export default defineChecks([
 			}
 
 			// 2. Gives way to the open panel
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
+			await open(`${sim.thread("huge.diff", 0)}?panel=changes`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			await expect(page.getByTestId("thread-panel")).toBeVisible();
 
@@ -348,7 +348,7 @@ export default defineChecks([
 		item: "21.7",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			await open(`${sim.thread("huge.diff", 0)}?panel=thread`);
+			await open(`${sim.thread("huge.diff", 0)}?panel=changes`);
 			const tabNames = () =>
 				page
 					.locator("[data-testid^='panel-tab-']")
@@ -395,7 +395,6 @@ export default defineChecks([
 				.count();
 			if (keyed < 3) fails.push(`pane menu shows keys on ${keyed} rows`);
 			await page.keyboard.press("Escape");
-			await page.keyboard.press("Alt+1");
 			await page.keyboard.press("Alt+2");
 			return verdict(
 				fails,

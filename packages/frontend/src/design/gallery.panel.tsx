@@ -17,7 +17,6 @@ import {
 } from "@/components/kit/details-registry";
 import { keyText } from "@/components/kit/menu-entries";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import type { RunStep } from "@/components/run/run-steps";
 import { Loading, Problem } from "@/components/shared/State";
 import type {
 	DiffFileCtx,
@@ -42,10 +41,8 @@ import {
 } from "@/components/thread/panel/PullRequests";
 import type { PaneCtx } from "@/components/thread/panel/pane.actions";
 import { PANEL_TABS } from "@/components/thread/panel/panel-tabs";
-import { StepsList } from "@/components/thread/panel/ThreadFilesAndSteps";
 import {
 	PlanSection,
-	SessionSection,
 	StartedSection,
 	startedHeading,
 } from "@/components/thread/panel/ThreadSections";
@@ -200,79 +197,6 @@ const base = {
 	plan: null,
 	pullRequests: [],
 };
-
-const TOKENS = {
-	input: 1800,
-	output: 350,
-	cacheRead: 0,
-	cacheWrite: 0,
-	total: 2150,
-};
-/** The Session section's usage in each state (#1176 D10). */
-const USAGES: {
-	caption: string;
-	context: Parameters<typeof SessionSection>[0]["context"];
-}[] = [
-	{
-		caption: "Usage, two currencies, a resumed session",
-		context: {
-			...base,
-			usage: {
-				context: { used: 48_000, size: 200_000, at: "2026-11-05T11:58:00Z" },
-				turns: 3,
-				tokens: TOKENS,
-				costs: [
-					{ amount: 0.15, currency: "USD" },
-					{ amount: 1, currency: "EUR" },
-				],
-				unpricedTurns: 0,
-			},
-			session: {
-				how: "resume",
-				cause: "follow_up",
-				harness: "claude-code",
-				model: "opus",
-			},
-		},
-	},
-	{
-		caption: "Context at 85% (warn), one turn unpriced, a new session",
-		context: {
-			...base,
-			usage: {
-				context: { used: 170_000, size: 200_000, at: "2026-11-05T11:58:00Z" },
-				turns: 4,
-				tokens: TOKENS,
-				costs: [{ amount: 0.42, currency: "USD" }],
-				unpricedTurns: 1,
-			},
-			session: {
-				how: "new",
-				cause: "follow_up",
-				harness: "claude-code",
-				model: "opus",
-			},
-		},
-	},
-	{
-		caption: "Context at 95% (danger), no turn priced",
-		context: {
-			...base,
-			usage: {
-				context: { used: 190_000, size: 200_000, at: "2026-11-05T11:58:00Z" },
-				turns: 2,
-				tokens: TOKENS,
-				costs: [],
-				unpricedTurns: 2,
-			},
-			session: null,
-		},
-	},
-	{
-		caption: "Nothing reported, no session recorded",
-		context: { ...base, session: null },
-	},
-];
 
 const KINDS: ThreadContext[] = [
 	{
@@ -436,61 +360,6 @@ const PLAN: PlanEntry[] = [
 	{ content: "Open a PR", status: "pending" },
 ];
 
-const STEP_AT = "2026-11-05T12:00:00Z";
-const step = (n: number, p: Partial<RunStep>): RunStep => ({
-	n,
-	callId: `c${n}`,
-	title: `rg -n "orders_created_at" services/api`,
-	command: `rg -n "orders_created_at" services/api`,
-	kind: "command",
-	node: "command",
-	verb: "Ran",
-	ok: true,
-	unfinished: false,
-	output: "",
-	at: STEP_AT,
-	took: 0.4,
-	input: null,
-	...p,
-});
-const STEPS: RunStep[] = [
-	step(1, {}),
-	step(2, {
-		title: "Read services/api/list.ts",
-		command: "services/api/list.ts",
-		kind: "file",
-		node: "read",
-		verb: "Read",
-		at: "2026-11-05T12:00:04Z",
-	}),
-	step(3, {
-		title: "pnpm test --filter api",
-		command: "pnpm test --filter api",
-		ok: false,
-		at: "2026-11-05T12:00:31Z",
-	}),
-	step(4, {
-		title: "git log -n 5 --oneline",
-		command: "git log -n 5 --oneline",
-		at: "2026-11-05T12:01:02Z",
-	}),
-];
-
-/** Full access runs this agent unsandboxed, and its tools never connected: both rows read amber. */
-const UNSANDBOXED = {
-	...GALLERY_HARNESS,
-	checked: GALLERY_HARNESS.checked && {
-		...GALLERY_HARNESS.checked,
-		outcome: "answers-acp" as const,
-		sandbox: {
-			[levelModeId(GALLERY_HARNESS, "full-access")]: {
-				state: "none" as const,
-				reason: "full access turns the sandbox off",
-			},
-		},
-	},
-};
-
 const panelStates: GallerySection[] = [
 	{
 		id: "pane-frames",
@@ -522,10 +391,10 @@ const panelStates: GallerySection[] = [
 					</span>
 					<ThreadSidePanel
 						tabs={[
-							{ id: "thread", label: "Details" },
+							{ id: "pull-requests", label: "Pull requests" },
 							{ id: "changes", label: "Changes" },
 						]}
-						tab="thread"
+						tab="pull-requests"
 						onTab={noopFile}
 						onClose={noopFile}
 						content={null}
@@ -574,7 +443,7 @@ const panelStates: GallerySection[] = [
 					<span className="text-meta text-text-3">A pane while it loads</span>
 					<ThreadSidePanel
 						tabs={[
-							{ id: "thread", label: "Details" },
+							{ id: "pull-requests", label: "Pull requests" },
 							{ id: "files", label: "Files" },
 						]}
 						tab="files"
@@ -587,40 +456,11 @@ const panelStates: GallerySection[] = [
 		),
 	},
 	{
-		id: "details-plan-steps",
-		title: "Details: the agent's plan, and the run's steps",
+		id: "details-plan",
+		title: "The agent's plan: two done, one under way, two to go",
 		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				<div className={box} data-kit-state="details-plan">
-					<p className="px-2 text-meta text-text-3">
-						Two done, one under way, two to go
-					</p>
-					<PlanSection plan={PLAN} />
-				</div>
-				<div className={box} data-kit-state="details-steps">
-					<p className="px-2 text-meta text-text-3">
-						Steps, one failed; a filter narrows them
-					</p>
-					<StepsList
-						steps={STEPS}
-						files={{ stepFile: () => null, onOpen: noopFile }}
-						onJump={noopFile}
-					/>
-				</div>
-			</div>
-		),
-	},
-	{
-		id: "session-warnings",
-		title: "Session: no sandbox and no tools, in amber",
-		render: () => (
-			<div className={box} data-kit-state="session-warnings">
-				<SessionSection
-					context={base}
-					access="full-access"
-					harness={UNSANDBOXED}
-					toolConnections={{ first: false }}
-				/>
+			<div className={box}>
+				<PlanSection plan={PLAN} />
 			</div>
 		),
 	},
@@ -634,7 +474,7 @@ export const panelGallery: GallerySection[] = [
 			<div className="h-[160px] w-full max-w-[360px]">
 				<ThreadSidePanel
 					tabs={[
-						{ id: "thread", label: "Details" },
+						{ id: "pull-requests", label: "Pull requests" },
 						{ id: "changes", label: "Changes" },
 						{ id: "files", label: "Files" },
 					]}
@@ -750,7 +590,7 @@ export const panelGallery: GallerySection[] = [
 	},
 	{
 		id: "thread-links",
-		title: "Details: started by, then sub-agents and started threads",
+		title: "Sub-agents tab: started by, then sub-agents and started threads",
 		render: () => (
 			<div className="grid gap-4 md:grid-cols-2">
 				<div className={box}>
@@ -784,13 +624,12 @@ export const panelGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "details-failed",
-		title: "Details: the context, threads and steps reads failed",
+		id: "list-tabs-failed",
+		title: "Pull requests and Sub-agents tabs: the read failed",
 		render: () => (
 			<div className={box}>
-				<Problem text="Details didn't load" onRetry={() => undefined} />
-				<Problem text="Threads didn't load" onRetry={() => undefined} />
-				<Problem text="Steps didn't load" onRetry={() => undefined} />
+				<Problem text="Pull requests didn't load" onRetry={() => undefined} />
+				<Problem text="Sub-agents didn't load" onRetry={() => undefined} />
 			</div>
 		),
 	},
@@ -802,20 +641,6 @@ export const panelGallery: GallerySection[] = [
 				{KINDS.map((c) => (
 					<div key={c.kind} className={box}>
 						<KindTab context={c} />
-					</div>
-				))}
-			</div>
-		),
-	},
-	{
-		id: "session-usage",
-		title: "Session: usage, context tone, cost and the session row",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				{USAGES.map((u) => (
-					<div key={u.caption} className={box}>
-						<p className="px-2 text-meta text-text-3">{u.caption}</p>
-						<SessionSection context={u.context} />
 					</div>
 				))}
 			</div>
@@ -875,43 +700,6 @@ export const panelGallery: GallerySection[] = [
 						/>
 					</div>
 				))}
-			</div>
-		),
-	},
-	{
-		id: "machine",
-		title: "Session: on the host, then from another machine",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				<div className={box}>
-					<SessionSection
-						context={base}
-						session={{
-							lastActivityAt: "2026-11-05T11:58:00Z",
-							cache: "warm",
-							compaction: "none",
-						}}
-					/>
-				</div>
-				<div className={box}>
-					<SessionSection
-						context={{
-							...base,
-							machine: { ...base.machine, isHost: false },
-						}}
-						session={{
-							lastActivityAt: "2026-11-05T09:00:00Z",
-							cache: "unknown",
-							compaction: "none",
-							limit: {
-								since: "2026-11-05T11:00:00Z",
-								resetsAt: "2026-11-05T15:45:00Z",
-								autoResume: true,
-								attempts: 0,
-							},
-						}}
-					/>
-				</div>
 			</div>
 		),
 	},

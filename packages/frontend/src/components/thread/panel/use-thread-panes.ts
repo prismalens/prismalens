@@ -96,7 +96,6 @@ export function useThreadPanes(o: {
 	);
 	const can = (id: PaneTool["id"]) =>
 		tools.some((t) => t.id === id && !t.unavailable);
-	useAppCommand("paneDetails", () => open("thread"), can("thread"));
 	useAppCommand("paneChanges", () => open("changes"), can("changes"));
 	useAppCommand("paneFiles", () => open("files"), can("files"));
 	useAppCommand("paneBrowser", () => open("browser"), can("browser"));
