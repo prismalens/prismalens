@@ -204,6 +204,46 @@ describe("Menu and ContextMenu", () => {
 		expect(renderedIds).toEqual(["menu-first", "menu-second", "menu-remove"]);
 	});
 
+	it("ContextMenu: a touch held on a row inside another opens the inner row's menu alone", async () => {
+		await act(async () => {
+			root.render(
+				<ContextMenu
+					entries={[{ id: "outer", label: "Outer", onSelect: () => {} }]}
+					label="Outer actions"
+				>
+					<div>
+						<ContextMenu
+							entries={[{ id: "inner", label: "Inner", onSelect: () => {} }]}
+							label="Inner actions"
+						>
+							<span data-inner>Row</span>
+						</ContextMenu>
+					</div>
+				</ContextMenu>,
+			);
+		});
+		vi.useFakeTimers();
+		try {
+			await act(
+				async () =>
+					void container.querySelector("[data-inner]")?.dispatchEvent(
+						new PointerEvent("pointerdown", {
+							bubbles: true,
+							pointerType: "touch",
+						}),
+					),
+			);
+			await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+			expect(
+				[...document.querySelectorAll("[role=menu]")].map((m) =>
+					m.getAttribute("aria-label"),
+				),
+			).toEqual(["Inner actions"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("ContextMenu: a touch held 700 ms opens the menu and lifting it clicks nothing under it; a shorter touch stays a tap", async () => {
 		const clicked = vi.fn();
 		const chosen = vi.fn();
