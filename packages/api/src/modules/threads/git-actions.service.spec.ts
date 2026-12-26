@@ -102,7 +102,7 @@ function harness(
 				ref: { url: GITHUB },
 			},
 		]),
-		linkFromUser: vi.fn(async () => undefined),
+		linkFromUser: vi.fn(async (): Promise<{ headSha?: string; stale?: boolean }> => ({})),
 	};
 	const dispatch = {
 		withAdmission: vi.fn(async (_id: string, work: () => Promise<unknown>) =>
@@ -266,7 +266,7 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 		h.credentials.checkAccess.mockResolvedValue(access);
 		h.prs.linkFromUser
 			.mockRejectedValueOnce(new GitActionError("link failed"))
-			.mockResolvedValueOnce(undefined);
+			.mockResolvedValueOnce({});
 
 		expect(await h.service.execute(ID, CREATE_PR)).toEqual({
 			error: true,
@@ -446,6 +446,37 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 
 describe("GitActionsService.execute: agent createPr", () => {
 	const access = { credential: cred("a"), access: ready };
+	const APPROVED = { ...CREATE_PR, expectedHead: "abc123" } as GitCommand;
+	const git = (branch: string, head: string) => async (_cwd: string, args: string[]) =>
+		args[0] === "branch" ? `${branch}\n` : `${head}\n`;
+
+	it.each([
+		["a new commit", git("feat", "def456")],
+		["another branch", git("other", "abc123")],
+	])("%s made while the account is looked up stops an approved request before the push", async (_what, after) => {
+		const h = harness({ status: "running" });
+		h.credentials.checkAccess.mockImplementation(async () => {
+			hoisted.localGit.mockImplementation(after);
+			return access;
+		});
+		expect(await h.service.execute(ID, APPROVED, undefined, "approved")).toEqual({
+			error: true,
+			message: "The branch changed after the user was asked.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+		expect(hoisted.openRequest).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["another commit", { headSha: "def4567890" }, " Its newest commit there is def4567, not the abc123 just pushed."],
+		["the pushed commit", { headSha: "abc123" }, ""],
+		["nothing it could read now", { headSha: "def4567890", stale: true }, ""],
+	])("says so when the opened request's newest commit is %s", async (_what, linked, says) => {
+		const h = harness({ status: "running" });
+		h.credentials.checkAccess.mockResolvedValue(access);
+		h.prs.linkFromUser.mockResolvedValue(linked);
+		expect(await h.service.execute(ID, APPROVED, undefined, "approved")).toEqual({ message: `Opened ${PR}${says}`, url: PR });
+	});
 
 	it("opens and links the request while the agent turn is running", async () => {
 		const h = harness({ status: "running" });
@@ -476,6 +507,66 @@ describe("GitActionsService.execute: agent createPr", () => {
 			error: true,
 			message: "This turn ended.",
 		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+});
+
+describe("GitActionsService: an agent's pull request the user was asked about", () => {
+	const DESTINATION = "github.com/acme/shop";
+	const APPROVED: GitCommand = { ...CREATE_PR, expectedHead: "abc123", expectedDestination: DESTINATION };
+	const input = { title: "Fix pool", body: "", base: "main", head: "feat", labels: [] };
+
+	const action = { kind: "open_pr", host: "github", repository: "acme/shop", repositoryUrl: "https://github.com/acme/shop", title: "Fix pool", head: "feat", base: "main" };
+	it("toOpen names the commit and the repository it would push to, and leaves out counts git did not give", async () => {
+		expect(await harness().service.toOpen(ID, input)).toEqual({ pins: { commit: "abc123", destination: DESTINATION }, action });
+	});
+
+	it("toOpen on GitLab names the project and its host", async () => {
+		expect(await harness({ url: "git@gitlab.com:acme/team/shop.git" }).service.toOpen(ID, input)).toEqual({
+			pins: { commit: "abc123", destination: "gitlab.com/acme/team/shop" },
+			action: { ...action, host: "gitlab", repository: "acme/team/shop", repositoryUrl: "https://gitlab.com/acme/team/shop" },
+		});
+	});
+
+	it.each([
+		["another branch is checked out", {}, { head: "other" }, "The checked-out branch changed. Review it again."],
+		["the base is the same branch", {}, { base: "feat" }, "Choose a different base branch."],
+		["there is no remote it can open on", { url: "https://example.org/acme/shop.git" }, {}, "Add a GitHub, GitLab or Bitbucket remote first."],
+		["the thread has no worktree", { noWorkspace: true }, {}, "This thread has no Git worktree. Open a project thread."],
+		["two repositories and no name", { repos: [repo(GITHUB), { ...repo(GITHUB), name: "two", dir: "C:/work/two" }] }, {}, "Choose the repository by name."],
+	])("toOpen says why nobody should be asked: %s", async (_why, opts, over, message) => {
+		expect(await harness(opts).service.toOpen(ID, { ...input, ...over })).toEqual({ message });
+	});
+
+	it("toOpen says so when git fails", async () => {
+		hoisted.localGit.mockRejectedValue(new Error("fatal: bad object"));
+		expect(await harness().service.toOpen(ID, input)).toEqual({
+			message: "Could not complete the action. Check the worktree and retry.",
+		});
+	});
+
+	it.each(["running", "idle", "completed"])("once allowed it opens with the thread %s, linked as the agent's", async (status) => {
+		const h = harness({ status });
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		expect(await h.service.execute(ID, APPROVED, undefined, "approved")).toEqual({ message: "Opened " + PR, url: PR });
+		expect(h.prs.linkFromUser).toHaveBeenCalledWith(ID, PR, "agent", expect.objectContaining({ openedHere: true }));
+	});
+
+	it.each([
+		["the branch has a newer commit", { ...APPROVED, expectedHead: "old999" }, {}, "The branch changed after the user was asked."],
+		["the remote changed", { ...APPROVED, expectedDestination: "github.com/acme/other" }, {}, "The repository's remote changed after the user was asked."],
+		["the next turn is about to start", APPROVED, { status: "pending" }, BUSY],
+		["a job waits for the ended thread", APPROVED, { status: "idle", jobs: 1 }, BUSY],
+	] as [string, GitCommand, Parameters<typeof harness>[0], string][])("once allowed it still pushes nothing when %s", async (_when, command, opts, message) => {
+		const h = harness(opts);
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		expect(await h.service.execute(ID, command, undefined, "approved")).toEqual({ error: true, message });
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+
+	it("an allowed pull request allows no other Git action", async () => {
+		const h = harness();
+		expect(await h.service.execute(ID, PUSH, undefined, "approved")).toEqual({ error: true, message: "This turn ended." });
 		expect(hoisted.pushHead).not.toHaveBeenCalled();
 	});
 });

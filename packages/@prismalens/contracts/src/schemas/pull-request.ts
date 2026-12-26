@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { DateStringSchema } from "./common.js";
 import { PR_TONES } from "./pull-request-values.js";
 
 export { PR_TONES };
@@ -261,6 +262,8 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 		baseRef: z.string().max(300).optional(),
 		/** The repository the head branch lives in, as the host names it (#1176 D4). */
 		headRepo: z.string().max(300).optional(),
+		/** Commits the PR adds; absent when the host's answer does not count them. */
+		commits: z.number().int().nonnegative().optional(),
 		mergeState: PrMergeStateSchema.optional(),
 		hostReason: z.string().max(300).optional(),
 		mergeMethods: z
@@ -274,6 +277,8 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 		nodeId: z.string().max(300).optional(),
 		openedHere: z.boolean().optional(),
 		settlePending: z.boolean().optional(),
+		/** When its merge was first seen: the latest one names what settled the thread. */
+		mergeSeenAt: DateStringSchema.optional(),
 		finishReceipts: z
 			.object({
 				key: z.string(),

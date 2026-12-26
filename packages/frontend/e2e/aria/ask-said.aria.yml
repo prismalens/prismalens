@@ -1,7 +1,7 @@
 - text: "The agent's last words already ask it: the mark, not the words again"
 - region "Codex asks":
   - paragraph: "Question : Which environment should I check?"
-  - button "Reply instead"
+  - button "Fold for now"
   - group:
     - button "Production"
     - button "Staging"

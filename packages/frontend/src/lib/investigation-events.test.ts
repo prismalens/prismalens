@@ -512,6 +512,51 @@ describe("deriveTranscript: handoff record", () => {
 		expect(items[1]?.kind).toBe("divider");
 	});
 
+	it("shows no row for a waiting message the person removed, and later messages keep theirs", () => {
+		const inbound = (
+			seq: number,
+			messageId: string,
+			state: "waiting" | "delivered" | "failed",
+			cause?: "busy" | "removed" | "settled",
+		): CanonicalEvent => ({
+			kind: "message_inbound",
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq,
+			label: null,
+			ts: "2026-11-17T10:00:00.000Z",
+			messageId,
+			source: "schedule",
+			state,
+			arrivedAt: "2026-11-17T10:00:00.000Z",
+			text: `Check ${messageId}`,
+			line: state,
+			...(cause ? { cause } : {}),
+		});
+		const rows = (events: CanonicalEvent[]) =>
+			deriveTranscript(events).map((i) => (i.kind === "inbound" ? [i.row.messageId, i.row.state] : i.kind));
+		const waiting = [inbound(1, "m1", "waiting", "busy"), inbound(2, "m2", "waiting", "busy")];
+
+		expect(rows([...waiting, inbound(3, "m1", "failed", "removed"), inbound(4, "m2", "delivered")])).toEqual([
+			["m2", "delivered"],
+		]);
+		expect(rows([inbound(3, "m1", "failed", "removed")])).toEqual(["empty"]);
+		const queued = {
+			...inbound(2, "m1", "waiting"),
+			kind: "message_queued",
+			text: "Check m1",
+		} as unknown as CanonicalEvent;
+		const withdrawn = { ...queued, seq: 3, kind: "message_withdrawn" } as unknown as CanonicalEvent;
+		expect(rows([inbound(1, "m1", "waiting", "busy"), queued, withdrawn, inbound(4, "m1", "failed", "removed")])).toEqual([
+			"empty",
+		]);
+		expect(rows([...waiting, inbound(3, "m1", "failed", "settled")])).toEqual([
+			["m1", "failed"],
+			["m2", "waiting"],
+		]);
+	});
+
 	it("preserves prEvents carry-over and inboundAt index when message_inbound updates (#1179)", () => {
 		const prEvents = [
 			{
@@ -588,6 +633,46 @@ describe("deriveTranscript: handoff record", () => {
 		// inboundAt kept it at the original index
 		expect(items[0]?.kind).toBe("inbound");
 		expect(items[0]?.key).toBe("inbound-m_pr");
+	});
+
+	it("says what a settle ended in one quiet line, without the advice meant for the agent", () => {
+		const items = deriveTranscript([
+			{
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				label: null,
+				kind: "jobs_ended",
+				seq: 1,
+				ts: "2026-11-17T10:00:00.000Z",
+				text: "Settling ended 1 PR watch and 1 cron job (nightly v1.2 check). Re-arm what you still need.",
+			},
+		] as unknown as CanonicalEvent[]);
+		expect(items.filter((i) => i.kind === "divider")).toEqual([
+			{
+				kind: "divider",
+				key: "jobs-ended-main-1",
+				text: "Settling ended 1 PR watch and 1 cron job (nightly v1.2 check)",
+			},
+		]);
+	});
+
+	it("keeps a schedule's whole name in that line, whatever it says", () => {
+		const items = deriveTranscript([
+			{
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				label: null,
+				kind: "jobs_ended",
+				seq: 1,
+				ts: "2026-11-17T10:00:00.000Z",
+				text: "Settling ended 1 cron job (Nightly. Re-arm check). Re-arm what you still need.",
+			},
+		] as unknown as CanonicalEvent[]);
+		expect(
+			items.flatMap((i) => (i.kind === "divider" ? [i.text] : [])),
+		).toEqual(["Settling ended 1 cron job (Nightly. Re-arm check)"]);
 	});
 
 	it("two PR messages during a compaction: the compaction's end keeps each message's row lookup on its own row (#1185)", () => {

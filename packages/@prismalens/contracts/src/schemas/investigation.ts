@@ -462,6 +462,8 @@ export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
 		name: z.string().max(200).optional(),
 		/** The sender's path in the app. */
 		link: z.string().max(500).optional(),
+		/** An approval's action, as it reads after "You approved": `merging #128`. */
+		about: z.string().max(300).optional(),
 	}),
 );
 export type MessageOrigin = z.infer<typeof MessageOriginSchema>;
@@ -473,13 +475,14 @@ export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
-/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen. */
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen, or the message was removed. */
 export const INBOUND_CAUSES = [
 	"busy",
 	"ended",
 	"stopped",
 	"settled",
 	"refused",
+	"removed",
 ] as const;
 export type InboundCause = (typeof INBOUND_CAUSES)[number];
 

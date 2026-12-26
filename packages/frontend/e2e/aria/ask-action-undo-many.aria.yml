@@ -1,0 +1,9 @@
+- text: Undo a turn that changed many files
+- region "Codex asks":
+  - region "Undo turn 3":
+    - button "PrismaLens tools always ask the host first."
+    - strong: Turn 3
+    - button "Fold for now"
+    - 'button /Changes: \d+ files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button /Undo \d+ files/

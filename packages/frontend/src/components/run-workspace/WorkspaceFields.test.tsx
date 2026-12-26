@@ -6,7 +6,7 @@ import type { RunWorkspaceSettings } from "@prismalens/contracts";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import { FieldEditor } from "./WorkspaceFields";
+import { describeField, FieldEditor, REASONS } from "./WorkspaceFields";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -23,6 +23,18 @@ const EMPTY: RunWorkspaceSettings = {
 	branch: "detached",
 	branchPrefix: "",
 };
+
+it("a workspace kept with no end date says it stays until you remove it", () => {
+	expect(
+		describeField(
+			"retention",
+			{ ...EMPTY, retention: { kind: "keep-until-resolved" } },
+			"",
+		),
+	).toBe("Keep until you remove it");
+	expect(REASONS["keep-until-resolved"]).toBe("kept until you remove it");
+	expect(REASONS.resolved).toBe("the work it was kept for ended");
+});
 
 it("Files to copy in keeps a new line while typing a second path", async () => {
 	let saved: string[] = [];

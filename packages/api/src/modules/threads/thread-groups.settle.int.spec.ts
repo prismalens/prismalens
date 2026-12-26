@@ -12,6 +12,7 @@ import type {
 import { SETTLE_UNDO_MS } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { ThreadGroupsService } from "./thread-groups.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
 vi.setConfig({ testTimeout: 13_000 });
@@ -112,33 +113,30 @@ const settleGroup = (id: string) => pl.api<SettleGroupResponse>(`/thread-groups/
 const unsettleGroup = (settled: string) => pl.api<UnsettleGroupResponse>("/thread-groups/unsettle", { method: "POST", body: { settled } });
 const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
 
-/** Runs `change` just before the next transaction opens, which is after a settle has picked its threads. */
-async function beforeNextTransaction(change: () => Promise<void>) {
-	const prisma = await pl.prisma();
-	const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
-	let armed = true;
-	return vi.spyOn(prisma, "$transaction", "get").mockReturnValue(((...args: unknown[]) => {
-		if (!armed) return real(...args);
-		armed = false;
-		return change().then(() => real(...args));
-	}) as never);
+type Write = (run: (w: unknown) => Promise<unknown>) => Promise<unknown>;
+
+/** Wraps the groups' next write alone: the app's own loops open transactions of theirs at any time. */
+function onNextWrite(wrap: (write: Write) => Write) {
+	const groups = pl.resolve<ThreadGroupsService>(ThreadGroupsService) as unknown as { write: Write };
+	const real = groups.write.bind(groups) as Write;
+	return vi.spyOn(groups, "write").mockImplementationOnce(wrap(real));
 }
 
-/** Runs the next transaction's callback and then fails it, as a database error before commit does. */
-async function failNextTransaction() {
-	const prisma = await pl.prisma();
-	const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
-	let armed = true;
-	return vi.spyOn(prisma, "$transaction", "get").mockReturnValue(((...args: unknown[]) => {
-		const [run, ...rest] = args;
-		if (!armed || typeof run !== "function") return real(...args);
-		armed = false;
-		return real(async (tx: unknown) => {
-			await (run as (t: unknown) => Promise<unknown>)(tx);
+/** Runs `change` after the settle picked its threads and before its transaction opens. */
+const beforeNextWrite = (change: () => Promise<unknown>) =>
+	onNextWrite((write) => async (run) => {
+		await change();
+		return write(run);
+	});
+
+/** Runs the next write's callback and then fails it, as a database error before commit does. */
+const failNextWrite = () =>
+	onNextWrite((write) => (run) =>
+		write(async (w) => {
+			await run(w);
 			throw new Error("the commit failed");
-		}, ...rest);
-	}) as never);
-}
+		}),
+	);
 
 describe("Settle finished", () => {
 	it("Settles the done and stopped threads of a group and its nested group with one deadline, and leaves every other thread with its one reason and no change", async () => {
@@ -211,6 +209,7 @@ describe("Settle finished", () => {
 		expect(settled.map((r) => [r.settledAt?.getTime(), r.teardownAt?.getTime(), r.updatedAt.getTime()])).toEqual(
 			Array(3).fill([settledAt.getTime(), settledAt.getTime() + SETTLE_UNDO_MS, STAMP.getTime()]),
 		);
+		expect(settled.map((r) => r.settledBy)).toEqual(Array(3).fill('{"by":"person"}'));
 		expect(res.undoUntil).toBe(new Date(settledAt.getTime() + SETTLE_UNDO_MS).toISOString());
 		expect(res.settled).toEqual(expect.any(String));
 		expect(await rowsOf(others)).toEqual(before);
@@ -232,7 +231,7 @@ describe("Settle finished", () => {
 
 		expect(undone.ids.slice().sort()).toEqual(Object.values(t).sort());
 		expect(undone.left).toEqual([]);
-		expect((await rowsOf(Object.values(t))).map((r) => [r.settledAt, r.teardownAt, r.updatedAt.getTime()])).toEqual(Array(2).fill([null, null, STAMP.getTime()]));
+		expect((await rowsOf(Object.values(t))).map((r) => [r.settledAt, r.teardownAt, r.settledBy, r.updatedAt.getTime()])).toEqual(Array(2).fill([null, null, null, STAMP.getTime()]));
 	});
 
 	it("Undo after the deadline answers ended for every thread, whether its teardown is past or already cleared, and leaves them settled", async () => {
@@ -307,7 +306,7 @@ describe("A settle whose write fails or whose threads change under it", () => {
 		const t: Ids = { a: await threadIn(g, "a", 10), b: await threadIn(g, "b", 11) };
 		const before = await rowsOf(Object.values(t));
 
-		const fail = await failNextTransaction();
+		const fail = failNextWrite();
 		let status: number;
 		try {
 			status = (await pl.fetchAs("POST", `/thread-groups/${g}/settle`, {})).status;
@@ -352,9 +351,7 @@ describe("A settle whose write fails or whose threads change under it", () => {
 		const changing = await threadIn(g, "changing", 10);
 		const steady = await threadIn(g, "steady", 11);
 
-		const hook = await beforeNextTransaction(async () => {
-			await change(changing, g);
-		});
+		const hook = beforeNextWrite(() => change(changing, g));
 		let res: SettleGroupResponse;
 		try {
 			res = await settleGroup(g);

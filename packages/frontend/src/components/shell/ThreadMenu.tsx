@@ -31,6 +31,7 @@ import { client, orpc } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { openRow } from "@/lib/open-row";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
@@ -156,7 +157,7 @@ export function useThreadCtx(
 		onRename?: () => void;
 		onSettle?: () => void;
 		/** The page's own echo of Unsettle: null at once, undefined when it failed. */
-		onUnsettled?: (at: null | undefined) => void;
+		onUnsettled?: (at: null | undefined, answered?: boolean) => void;
 		/** Runs before an action, e.g. closing the palette. */
 		onDone?: () => void;
 		/** The open thread's own subject and PR for Add scheduled task. */
@@ -201,6 +202,12 @@ export function useThreadCtx(
 		// The row leaves the list now; the list says itself where the thread is once read again.
 		if (on) archivedNow.set(thread.id, true);
 		const sent = archive(on);
+		// Archived for good: the page's kept row must not bring it back into the list.
+		if (on)
+			void sent.then(
+				() => openRow.left(thread.id),
+				() => {},
+			);
 		const said = on
 			? toast({
 					title: "Thread archived",
@@ -267,10 +274,11 @@ export function useThreadCtx(
 			void threadMenuMutations
 				.settle(queryClient)
 				.mutate({ id: thread.id, settled: false })
+				.then(() => onUnsettled?.(null, true))
 				.catch((e: unknown) => {
 					onUnsettled?.(undefined);
 					toast({
-						title: "Not unsettled",
+						title: "Not reopened",
 						description: getErrorMessage(e),
 						variant: "destructive",
 					});
@@ -394,7 +402,7 @@ export function ThreadMenu({
 		is: { readonly [S in PageState]?: boolean };
 	};
 	scheduleFrom?: ScheduleFrom;
-	onUnsettled?: (at: null | undefined) => void;
+	onUnsettled?: (at: null | undefined, answered?: boolean) => void;
 }) {
 	const base = useThreadCtx(thread, {
 		onRename,

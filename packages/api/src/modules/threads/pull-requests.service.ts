@@ -27,6 +27,7 @@ import type {
 	PrSource,
 	PullRequest,
 	RunWorkspace,
+	SettledBy,
 	ThreadPullRequests,
 	ThreadRowPr,
 	WorkItem,
@@ -612,6 +613,8 @@ export class PullRequestsService implements OnModuleInit {
 		force: boolean,
 		/** Each row whose host did not answer, for a caller that backs off. */
 		failures?: string[],
+		/** Each row whose host did. */
+		answered?: Set<string>,
 	): Promise<PullRequestRow[]> {
 		const remotes = await this.remotes();
 		const out: PullRequestRow[] = [];
@@ -671,6 +674,7 @@ export class PullRequestsService implements OnModuleInit {
 						}),
 					),
 				);
+				answered?.add(row.id);
 				if (read.state === "merged" || read.state === "closed")
 					await this.settleMerged(row.investigationId);
 			} catch (e) {
@@ -898,12 +902,21 @@ export class PullRequestsService implements OnModuleInit {
 		threadId: string,
 		prId: string,
 	): Promise<PullRequest | null> {
+		return (await this.askHost(threadId, prId))?.pr ?? null;
+	}
+
+	/** The same read, and whether the host answered it; without an answer `pr` is what was stored. */
+	async askHost(
+		threadId: string,
+		prId: string,
+	): Promise<{ pr: PullRequest; answered: boolean } | null> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: prId, investigationId: threadId },
 		});
 		if (!row) return null;
-		const [fresh] = await this.refreshRows([row], true);
-		return this.view(fresh ?? row);
+		const answered = new Set<string>();
+		const [fresh] = await this.refreshRows([row], true, undefined, answered);
+		return { pr: this.view(fresh ?? row), answered: answered.has(row.id) };
 	}
 
 	/** A stored PR as a read shows it, or null when the thread has no such PR. */
@@ -1436,7 +1449,7 @@ export class PullRequestsService implements OnModuleInit {
 						...detail,
 						stale: false,
 						...(confirmed && action === "merge" && saved.openedHere
-							? { settlePending: true }
+							? pendingSettle(parseDetail(current.detail))
 							: {}),
 						finishReceipts: [
 							...receipts.filter((r) => r.key !== key),
@@ -1514,9 +1527,13 @@ export class PullRequestsService implements OnModuleInit {
 
 	private async settleMerged(id: string) {
 		const rows = await this.rows(id);
-		const owner = rows.find(
-			(r) => r.state === "merged" && parseDetail(r.detail).settlePending,
-		);
+		const seen = (r: PullRequestRow) => parseDetail(r.detail).mergeSeenAt ?? "";
+		const owner = rows
+			.filter(
+				(r) => r.state === "merged" && parseDetail(r.detail).settlePending,
+			)
+			.sort((a, b) => seen(a).localeCompare(seen(b)))
+			.at(-1);
 		if (
 			!owner ||
 			rows.some((r) => r.state !== "merged" && r.state !== "closed")
@@ -1544,7 +1561,15 @@ export class PullRequestsService implements OnModuleInit {
 				NOT: { OR: OUTSTANDING },
 				pullRequests: { none: { state: { notIn: ["merged", "closed"] } } },
 			},
-			data: { settledAt: clock.date(), settleActionId: randomUUID() },
+			data: {
+				settledAt: clock.date(),
+				settleActionId: randomUUID(),
+				settledBy: JSON.stringify({
+					by: "merge",
+					pr: owner.number,
+				} satisfies SettledBy),
+				settleEnds: null,
+			},
 		});
 		if (changed.count) liveChanges.noteTopic("threads");
 		if (changed.count)
@@ -1560,6 +1585,7 @@ export class PullRequestsService implements OnModuleInit {
 								detail: JSON.stringify({
 									...parseDetail(current.detail),
 									settlePending: undefined,
+									mergeSeenAt: undefined,
 								}),
 							},
 						});
@@ -1693,7 +1719,7 @@ export class PullRequestsService implements OnModuleInit {
 				pr.repo,
 				pr.number,
 			);
-			files = { headSha, ...read, unavailable: null };
+			files = { ...read, unavailable: null };
 		} catch (e) {
 			this.logger.warn(
 				`Could not read files on ${row.url}: ${e instanceof Error ? e.message : String(e)}`,
@@ -1704,7 +1730,9 @@ export class PullRequestsService implements OnModuleInit {
 		}
 		for (const [k, v] of this.filesCache)
 			if (clock.now() - v.at >= PR_CACHE_MS) this.filesCache.delete(k);
-		this.filesCache.set(key, { at: clock.now(), files });
+		// Files of another commit than the stored one are shown once and never kept under its name.
+		if (!files.headSha || files.headSha === headSha)
+			this.filesCache.set(key, { at: clock.now(), files });
 		return files;
 	}
 
@@ -1994,6 +2022,12 @@ export class PullRequestsService implements OnModuleInit {
 	}
 }
 
+/** Marks a merge that may settle the thread; a later read keeps when it was first seen. */
+const pendingSettle = (now: PrDetail) => ({
+	settlePending: true,
+	mergeSeenAt: now.mergeSeenAt ?? clock.date().toISOString(),
+});
+
 /**
  * A host read's detail plus what writers other than the poll keep in the row: the re-run
  * ledger, posted comments and this head's logs, from the row as it is now (#1176 D9).
@@ -2034,7 +2068,7 @@ function keptFrom(
 		...(now.own ? { own: now.own } : {}),
 		...(now.openedHere ? { openedHere: true } : {}),
 		...(now.settlePending || (merged && now.openedHere)
-			? { settlePending: true }
+			? pendingSettle(now)
 			: {}),
 		...(now.finishReceipts ? { finishReceipts: now.finishReceipts } : {}),
 		...(now.reruns ? { reruns: now.reruns } : {}),

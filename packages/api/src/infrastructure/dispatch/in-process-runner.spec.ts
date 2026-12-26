@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { SteerPort } from "@prismalens/engine";
 import { describe, expect, it, vi } from "vitest";
 import type { RunSink } from "./dispatcher.js";
 import { createInProcessRunner } from "./in-process-runner.js";
@@ -208,6 +209,38 @@ describe("createInProcessRunner", () => {
 
 		const outcome = await running.done;
 		expect(outcome).toEqual({ outcome: "succeeded" });
+	});
+
+	it("a refusal's reason goes to the agent as the next message, once, and a bare refusal sends none", async () => {
+		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		let steer: SteerPort | undefined;
+		const decisions: Promise<unknown>[] = [];
+		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+			steer = io.steer;
+			for (const askId of ["ask-1", "ask-2"])
+				decisions.push(
+					Promise.resolve(
+						io.permission!(
+							{ options: [{ optionId: "no", kind: "reject_once" }] },
+							{ askId, signal: io.signal },
+						),
+					),
+				);
+			await Promise.all(decisions);
+			return { success: true, investigationId: "inv-1", findings: {} };
+		});
+		const markAwaitingApproval = vi.fn(async () => {});
+		const runner = createInProcessRunner({ markAwaitingApproval } as unknown as RunPorts);
+		const running = runner(job({ investigationId: "inv-1"}), sink());
+		await vi.waitFor(() => expect(decisions).toHaveLength(2));
+
+		const deny = { kind: "permission", decision: "deny" } as const;
+		expect(running.answer?.("ask-1", deny)).toEqual({ outcome: "denied" });
+		expect(steer?.next()).toBeNull();
+		expect(running.answer?.("ask-2", { ...deny, reason: "use pnpm" })).toEqual({ outcome: "denied", reason: "use pnpm" });
+		expect(steer?.next()).toMatchObject({ text: "use pnpm", origin: { kind: "person" } });
+		expect(steer?.next()).toBeNull();
+		await running.done;
 	});
 
 	it("when the job ends the waiting ask resolves stopped", async () => {

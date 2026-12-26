@@ -296,7 +296,7 @@ export const EVENT_VIEWS = {
 	message_received: hidden,
 	plan: hidden,
 	thought: builtIn,
-	jobs_ended: hidden,
+	jobs_ended: builtIn,
 	auto_paused: hidden,
 	pull_request_linked: hidden,
 	agent_loadout: hidden,
@@ -1249,6 +1249,14 @@ export function deriveTranscript(
 			if (ended) ended.cutOff = true;
 		}
 		switch (event.kind) {
+			case "jobs_ended":
+				// The rest of the line is advice for the agent.
+				items.push({
+					kind: "divider",
+					key: `jobs-ended-${key}`,
+					text: event.text.replace(/\. Re-arm what you still need\.$/, ""),
+				});
+				break;
 			case "pr_watch":
 				if (event.phase === "met" || event.phase === "expired")
 					watchedPr = event.prId;
@@ -1375,7 +1383,9 @@ export function deriveTranscript(
 					break;
 				}
 				const env =
-					authorOf(event) === "system" ? deliveryEnvelope(event.text) : null;
+					authorOf(event) === "system"
+						? deliveryEnvelope(event.text, event.origin?.about)
+						: null;
 				if (env?.from === "outcome") {
 					closeGroup();
 					items.push({
@@ -1642,6 +1652,9 @@ export function deriveTranscript(
 			case "message_queued":
 				queued.set(event.messageId, event);
 				break;
+			case "message_withdrawn":
+				queued.delete(event.messageId);
+				break;
 			case "ask_opened":
 				toolAsks.set(event.ask.askId, event.ask);
 				openAsks.add(event.ask.askId);
@@ -1766,6 +1779,12 @@ export function deriveTranscript(
 			}
 			case "message_inbound": {
 				const at = inboundAt.get(event.messageId);
+				// The person took it out of the thread: no row says so back to them.
+				if (event.state === "failed" && event.cause === "removed") {
+					inboundAt.delete(event.messageId);
+					if (at !== undefined) cutItem(at);
+					break;
+				}
 				const prev = at === undefined ? undefined : items[at];
 				const row = foldInbound(
 					prev?.kind === "inbound" ? prev.row : undefined,

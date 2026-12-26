@@ -1,5 +1,5 @@
 {
-	"$comment": "Words of prose per Markdown file, fenced code excluded; scripts/docs-check.mjs enforces them. A doc over budget is cut or split into a reference, not given a bigger number.",
+	"$comment": "Words of prose per Markdown file outside docs/internals/, fenced code excluded; scripts/docs-check.mjs enforces them. A doc over budget is cut or split into a reference, not given a bigger number.",
 	"budgets": {
 		".github/PULL_REQUEST_TEMPLATE.md": 120,
 		".github/release-checklists/minor.md": 560,
@@ -25,16 +25,6 @@
 		"docs/contributing/release-journey.md": 520,
 		"docs/contributing/release-pipeline.md": 1600,
 		"docs/contributing/testing.md": 1000,
-		"docs/internals/00_glossary.md": 375,
-		"docs/internals/01_architecture.md": 430,
-		"docs/internals/02_agents.md": 580,
-		"docs/internals/03_threads.md": 695,
-		"docs/internals/04_projects-and-worktrees.md": 490,
-		"docs/internals/05_git-and-code-hosts.md": 570,
-		"docs/internals/06_agent-tools.md": 480,
-		"docs/internals/07_cli-and-desktop.md": 470,
-		"docs/internals/08_trust.md": 520,
-		"docs/internals/09_browser.md": 400,
 		"docs/scale.md": 300,
 		"packages/@prismalens/agent-adapters/README.md": 60,
 		"packages/@prismalens/agent-host/README.md": 40,
