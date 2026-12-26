@@ -1,0 +1,16 @@
+- text: "Long names before anything changed: cut where they stay cut"
+- region "Details":
+  - region "Project":
+    - note: orders-and-fulfilment-service-platform
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: acme/orders
+    - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status

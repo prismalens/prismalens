@@ -140,7 +140,7 @@ export function Repos(p: ReposProps) {
 					id="repo-linked"
 					icon={FolderGit2}
 					mark={hostMark(prs[0]?.host)}
-					label={<MiddleCut>{name}</MiddleCut>}
+					label={<RepoName>{name}</RepoName>}
 					hint={name}
 					act={<Pull {...p} prs={prs} />}
 				/>
@@ -211,7 +211,7 @@ function RepoLines(
 					id="repo-name"
 					icon={FolderGit2}
 					mark={hostMark(r.gitRepo && r.gitHost)}
-					label={<MiddleCut>{name}</MiddleCut>}
+					label={<RepoName>{name}</RepoName>}
 					hint={name}
 					act={<span className="min-w-22 shrink-0 pr-1">{changes}</span>}
 				/>
@@ -220,6 +220,14 @@ function RepoLines(
 		</Surface>
 	);
 }
+
+/** The name cut for the eye, and whole for a screen reader. */
+const RepoName = ({ children: name }: { children: string }) => (
+	<>
+		<span className="sr-only">{name}</span>
+		<MiddleCut>{name}</MiddleCut>
+	</>
+);
 
 /** Both ends of a long name stay readable, since branches differ mostly at the end. Its row says it whole. */
 function MiddleCut({ children: name }: { children: string }) {

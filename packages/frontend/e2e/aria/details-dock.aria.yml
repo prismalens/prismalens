@@ -8,12 +8,11 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
+    - text: acme/orders
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note "fix/orders-index. Its own worktree"
     - 'button /PR #\d+, unit tests failed, and 1 more/': /#\d+ \+1/
     - 'button /Watch PR #\d+/'
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
@@ -21,15 +20,15 @@
     - heading "Schedules" [level=3]
     - button "Watch the error rate next Nov 9"
     - button "Pause Watch the error rate"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - region "Sub-agents":
     - heading "Sub-agents" [level=3]
     - button "Read the pool settings Failed"
     - button "Scan the slow log Done"
     - button "Compare the last two releases of the orders service Working"
     - button "Try the index on a copy Stopped"
-  - region "Commands and plan":
-    - text: pnpm --filter checkout test --watch --reporter=dot 26d
-    - button "Stop this command and everything it started"
   - status
 - text: "No room beside the conversation: a button, marked when a row inside fails"
 - button "Details, something failed"

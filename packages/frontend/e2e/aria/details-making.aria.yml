@@ -1,0 +1,11 @@
+- text: "The first message: the worktree is still being made"
+- region "Details":
+  - region "Project":
+    - note: orders
+  - region "Context":
+    - link "Context":
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
