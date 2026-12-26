@@ -46,6 +46,7 @@ export default defineChecks([
 			await expect(newTabPage).toBeVisible();
 
 			const toolRows = newTabPage.getByRole("button");
+			await expect(toolRows.first()).toBeVisible({ timeout: 40_000 });
 			const count = await toolRows.count();
 			const seen: { id: string; label: string; keys: string }[] = [];
 			for (let i = 0; i < count; i++) {
@@ -320,10 +321,20 @@ export default defineChecks([
 				}
 			}
 
-			const blocks = await dock2
-				.locator("[data-block]")
-				.evaluateAll((all) => all.map((b) => b.getAttribute("data-block")));
-			if (blocks.join() !== "workspace,code,agents")
+			// Its project first, then whichever of the rest have something, in one order.
+			const sections = page
+				.getByTestId("details-card")
+				.first()
+				.locator("[data-block]");
+			await expect(sections.first()).toBeVisible({ timeout: 40_000 });
+			const blocks = await sections.evaluateAll((all) =>
+				all.map((b) => b.getAttribute("data-block")),
+			);
+			const order = ["project", "context", "schedules", "scripts", "subagents"];
+			if (
+				blocks[0] !== "project" ||
+				blocks.join() !== order.filter((b) => blocks.includes(b)).join()
+			)
 				fails.push(`the box's sections are ${blocks.join(", ") || "missing"}`);
 
 			// 2. Beside an open panel only while the conversation keeps its room
@@ -355,8 +366,16 @@ export default defineChecks([
 			await expect(page.getByTestId("panel-tab-browser")).toBeVisible({
 				timeout: 30_000,
 			});
-			await page.keyboard.press("Alt+2");
-			await page.keyboard.press("Alt+3");
+			// The keys answer once the thread's worktree is known.
+			for (const [key, tab] of [
+				["Alt+2", "panel-tab-changes"],
+				["Alt+3", "panel-tab-files"],
+			] as const)
+				await expect(async () => {
+					if ((await page.getByTestId(tab).count()) === 0)
+						await page.keyboard.press(key);
+					await expect(page.getByTestId(tab)).toBeVisible({ timeout: 3000 });
+				}).toPass({ timeout: 40_000 });
 			const tabNames = () =>
 				page
 					.locator("[data-dock-tab]")

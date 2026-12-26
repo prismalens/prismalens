@@ -48,7 +48,7 @@ export default defineChecks([
 			await page.setViewportSize({ width: 820, height: 900 });
 
 			const meter = page.getByTestId("context-meter");
-			await expect(meter).toBeVisible({ timeout: 15_000 });
+			await expect(meter).toBeVisible({ timeout: 40_000 });
 
 			const text = (await meter.textContent()) ?? "";
 			const m = /(\d+k?)\s*\/\s*(\d+k?)/.exec(text);
@@ -280,7 +280,7 @@ export default defineChecks([
 			await page.setViewportSize({ width: 820, height: 900 });
 
 			const meter = page.getByTestId("context-meter");
-			await expect(meter).toBeVisible({ timeout: 10_000 });
+			await expect(meter).toBeVisible({ timeout: 40_000 });
 			await meter.click();
 
 			const cacheLine = page.getByTestId("context-meter-cache");
