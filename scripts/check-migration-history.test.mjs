@@ -277,9 +277,15 @@ function branchAfterRecorded(t) {
 	return { git, write, commit, run };
 }
 
-test("CLI accepts a recorded name earlier than the newest, and rejects another beside it", (t) => {
+const REPORTS = "20261224050000_thread_reports";
+const REPORTS_SQL = `-- AlterTable
+ALTER TABLE "threads" ADD COLUMN "report" TEXT;
+ALTER TABLE "threads" ADD COLUMN "reportedAt" DATETIME;
+`;
+
+test("CLI accepts a recorded migration earlier than the newest, and rejects another beside it", (t) => {
 	const { write, commit, run } = branchAfterRecorded(t);
-	write("20261225000000_message_queue", "SELECT 1;\n");
+	write(REPORTS, REPORTS_SQL);
 	commit("recorded");
 	const accepted = run();
 	assert.equal(accepted.stderr, "");
@@ -295,18 +301,34 @@ test("CLI accepts a recorded name earlier than the newest, and rejects another b
 	);
 });
 
-test("CLI rejects a later edit of a recorded name", (t) => {
+for (const [what, sql] of [
+	["other SQL", "SELECT 1;\n"],
+	["other line endings", REPORTS_SQL.replaceAll("\n", "\r\n")],
+])
+	test(`CLI rejects a recorded name that arrives with ${what}`, (t) => {
+		const { write, commit, run } = branchAfterRecorded(t);
+		write(REPORTS, sql);
+		commit("recorded");
+		const result = run();
+		assert.equal(result.status, 1);
+		assert.equal(
+			result.stderr.trim(),
+			`${SCHEMA_DIR}/${REPORTS}/migration.sql: not the file pre-release builds recorded; restore it byte for byte`,
+		);
+	});
+
+test("CLI rejects a later edit of a recorded migration", (t) => {
 	const { git, write, commit, run } = branchAfterRecorded(t);
-	write("20261225000000_message_queue", "SELECT 1;\n");
+	write(REPORTS, REPORTS_SQL);
 	commit("recorded");
 	git("branch", "-f", "base");
-	write("20261225000000_message_queue", "SELECT 2;\n");
+	write(REPORTS, "SELECT 2;\n");
 	commit("edited");
 	const result = run();
 	assert.equal(result.status, 1);
 	assert.equal(
 		result.stderr.split("\n")[0].trim(),
-		`${SCHEMA_DIR}/20261225000000_message_queue/migration.sql: edited after the freeze`,
+		`${SCHEMA_DIR}/${REPORTS}/migration.sql: edited after the freeze`,
 	);
 });
 
