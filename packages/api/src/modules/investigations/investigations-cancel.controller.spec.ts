@@ -28,6 +28,7 @@ const mockDispatchService = {
 	getJobStatus: vi.fn(),
 	cancelPendingJob: vi.fn(),
 	cancelOrphanedRun: vi.fn(),
+	holdLine: vi.fn(async () => {}),
 	restoreFollowUp: vi.fn(async () => false),
 };
 
@@ -107,6 +108,7 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 		expect(mockDispatchService.requestCancel).toHaveBeenCalledWith("inv-1");
 		// A stop also ends the agent's own wakes and PR watches (#1024 spec B).
 		expect(mockInvestigationsService.endAgentWakes).toHaveBeenCalledWith("inv-1");
+		expect(mockDispatchService.holdLine).toHaveBeenCalledExactlyOnceWith("inv-1", { kind: "person" }, true);
 		// A dispatcher received the cancel — it owns the terminal write, not this endpoint.
 		expect(mockInvestigationsService.cancelPending).not.toHaveBeenCalled();
 		// A running run is never cancelled at the row level (it is already claimed).
