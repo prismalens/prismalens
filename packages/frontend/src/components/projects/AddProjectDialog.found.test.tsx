@@ -9,7 +9,12 @@ import { waitForUi } from "@/test/wait-for-ui";
 import { AddProjectDialog } from "./AddProjectDialog";
 
 const h = vi.hoisted(() => ({ navigate: vi.fn() }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => h.navigate,
+	Link: ({ children }: { children?: React.ReactNode }) => (
+		<a href="/">{children}</a>
+	),
+}));
 
 const REPO_URL = "https://github.com/acme/shop.git";
 

@@ -465,6 +465,7 @@ export function AddProjectDialog({
 								autoFocus={!byKey}
 								picked={source}
 								onPick={setRepo}
+								onToken={() => setConnecting(choice)}
 								projects={projects}
 							/>
 						) : (

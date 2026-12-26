@@ -50,7 +50,12 @@ vi.mock("@/hooks/use-operator", () => ({
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: undefined }),
 }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => () => {},
+	Link: ({ children }: { children?: React.ReactNode }) => (
+		<a href="/">{children}</a>
+	),
+}));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useAllRepositories: () => ({ data: undefined }),
 }));

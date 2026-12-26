@@ -11,11 +11,13 @@ import type {
 	HostRepository,
 	Repository,
 } from "@prismalens/contracts";
+import { Link } from "@tanstack/react-router";
 import { Archive, Lock, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Loading, Problem } from "@/components/shared/State";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHostRepositories } from "@/lib/api/hooks/use-app-settings-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
@@ -33,6 +35,8 @@ export interface HostChoice {
 	connected: boolean;
 	access?: GitHostView["access"];
 	unverified?: boolean;
+	/** A token is saved for it: a second one would leave PrismaLens to guess, so Settings changes it. */
+	saved?: boolean;
 }
 
 /**
@@ -47,6 +51,7 @@ export function hostChoices(hosts: readonly GitHostView[]): HostChoice[] {
 			access: h?.access,
 			connected: h?.access ? h.access.state === "ready" : !!(tested || h?.env),
 			unverified: !h?.access && !tested && h?.env ? true : undefined,
+			saved: h?.stored.length ? true : undefined,
 		};
 	};
 	const declared = CODE_HOSTS.map((c) => ({
@@ -74,6 +79,7 @@ export function HostRepoPicker({
 	picked,
 	onPick,
 	projects,
+	onToken,
 	autoFocus = true,
 }: {
 	choice: HostChoice;
@@ -81,6 +87,8 @@ export function HostRepoPicker({
 	picked: string;
 	onPick: (repo: Found | null) => void;
 	projects: readonly Repository[] | undefined;
+	/** Asks for a token, which goes before the account in use. */
+	onToken: () => void;
 	autoFocus?: boolean;
 }) {
 	const [search, setSearch] = useState("");
@@ -95,24 +103,42 @@ export function HostRepoPicker({
 			className="flex min-h-0 flex-1 flex-col gap-2"
 			data-testid="host-repos"
 		>
-			<span className="relative flex shrink-0 items-center">
-				<Search
-					aria-hidden
-					className="pointer-events-none absolute left-2.5 size-3.5 text-text-3"
-				/>
-				<Input
-					autoFocus={autoFocus}
-					value={search}
-					onChange={(e) => {
-						setSearch(e.target.value);
-						onPick(null);
-					}}
-					placeholder={`Search ${choice.label}`}
-					aria-label={`Search ${choice.label} repositories`}
-					className="pl-8"
-					data-testid="host-repos-search"
-				/>
-			</span>
+			<div className="flex shrink-0 items-center gap-2">
+				<span className="relative flex min-w-0 flex-1 items-center">
+					<Search
+						aria-hidden
+						className="pointer-events-none absolute left-2.5 size-3.5 text-text-3"
+					/>
+					<Input
+						autoFocus={autoFocus}
+						value={search}
+						onChange={(e) => {
+							setSearch(e.target.value);
+							onPick(null);
+						}}
+						placeholder={`Search ${choice.label}`}
+						aria-label={`Search ${choice.label} repositories`}
+						className="pl-8"
+						data-testid="host-repos-search"
+					/>
+				</span>
+				{choice.access?.account && (
+					<span className="max-w-40 truncate text-meta text-text-3">
+						{choice.access.account}
+					</span>
+				)}
+				{choice.saved ? (
+					<Button variant="text" size="sm" asChild>
+						<Link to="/settings" search={{ tab: "gitHosts" }}>
+							Change account
+						</Link>
+					</Button>
+				) : (
+					<Button type="button" variant="text" size="sm" onClick={onToken}>
+						Change account
+					</Button>
+				)}
+			</div>
 			{list.isLoading ? (
 				<Loading rows={4} />
 			) : list.error ? (

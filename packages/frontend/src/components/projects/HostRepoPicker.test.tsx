@@ -8,7 +8,13 @@ import type {
 	HostRepository,
 	Repository,
 } from "@prismalens/contracts";
-import { act } from "react";
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HostChoice, HostRepoPicker, hostChoices } from "./HostRepoPicker";
@@ -43,6 +49,16 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
 });
+
+/** `ui` as the one page of a real router, so its links are the app's own. */
+async function routed(ui: ReactNode) {
+	const router = createRouter({
+		routeTree: createRootRoute({ component: () => ui }),
+		history: createMemoryHistory(),
+	});
+	await router.load();
+	return <RouterProvider router={router} />;
+}
 
 describe("HostRepoPicker", () => {
 	it("lists GitHub, GitLab and Bitbucket disconnected when no host has a credential", () => {
@@ -100,6 +116,7 @@ describe("HostRepoPicker", () => {
 				label: "GitLab",
 				kindId: "gitlab",
 				connected: true,
+				saved: true,
 			},
 			{
 				host: "bitbucket.org",
@@ -203,16 +220,16 @@ describe("HostRepoPicker", () => {
 			error: null,
 			refetch: vi.fn(),
 		});
-		await act(async () => {
-			root.render(
-				<HostRepoPicker
-					choice={github_}
-					picked={picked}
-					onPick={onPick}
-					projects={projects}
-				/>,
-			);
-		});
+		const page = await routed(
+			<HostRepoPicker
+				choice={github_}
+				picked={picked}
+				onPick={onPick}
+				onToken={vi.fn()}
+				projects={projects}
+			/>,
+		);
+		await act(async () => root.render(page));
 		return {
 			onPick,
 			rows: () => [
@@ -336,5 +353,124 @@ describe("HostRepoPicker", () => {
 		await show([]);
 		const empty = container.querySelector('[data-testid="host-repos-empty"]');
 		expect(empty?.textContent).toBe("No repositories");
+	});
+
+	describe("the account in use", () => {
+		const change = () =>
+			[...container.querySelectorAll<HTMLElement>("a, button")].find(
+				(e) => e.textContent === "Change account",
+			);
+		/** What stands beside the search. */
+		const beside = () => change()?.parentElement?.textContent;
+		const onToken = vi.fn();
+		const open = async (
+			choice: HostChoice,
+			answer: { error?: Error; repositories?: HostRepository[] },
+		) => {
+			onToken.mockReset();
+			useHostRepositoriesMock.mockReturnValue({
+				data: answer.error
+					? undefined
+					: {
+							credential: "resolved",
+							repositories: answer.repositories ?? [],
+							hasMore: false,
+						},
+				isLoading: false,
+				error: answer.error ?? null,
+				refetch: vi.fn(),
+			});
+			const page = await routed(
+				<HostRepoPicker
+					choice={choice}
+					picked=""
+					onPick={vi.fn()}
+					onToken={onToken}
+					projects={[]}
+				/>,
+			);
+			await act(async () => root.render(page));
+		};
+		const signedIn: HostChoice = {
+			...github_,
+			access: { state: "ready", account: "octocat", via: "gh" },
+		};
+		const saved: HostChoice = { ...signedIn, saved: true };
+		const listed = { repositories: [repo("acme/shop")] };
+
+		/** A button that asks for a token in place: nothing to navigate to. */
+		const asksForToken = async () => {
+			expect(change()?.tagName).toBe("BUTTON");
+			expect(change()?.getAttribute("type")).toBe("button");
+			await act(async () => change()?.click());
+			expect(onToken).toHaveBeenCalledTimes(1);
+		};
+		const linksToSettings = () => {
+			expect(change()?.tagName).toBe("A");
+			expect(change()?.getAttribute("href")).toBe("/settings?tab=gitHosts");
+		};
+
+		it("is named beside the search, with a button that asks for a token when none is saved", async () => {
+			await open(signedIn, listed);
+			expect(beside()).toBe("octocatChange account");
+			await asksForToken();
+		});
+
+		it("is named beside the search, with a link to the Git hosts settings when a token is saved", async () => {
+			await open(saved, listed);
+			expect(beside()).toBe("octocatChange account");
+			linksToSettings();
+			expect(onToken).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			["nothing is said of the access", github_],
+			[
+				"the access names no account",
+				{ ...github_, access: { state: "ready" as const } },
+			],
+		])(
+			"is left out where %s, and the token button stays",
+			async (_name, choice) => {
+				await open(choice, listed);
+				expect(beside()).toBe("Change account");
+				await asksForToken();
+			},
+		);
+
+		const none = [
+			["the list failed to load", { error: new Error("Bad credentials") }],
+			["the list is empty", { repositories: [] }],
+		] as const;
+
+		it.each(none)(
+			"keeps the token button when %s and no token is saved",
+			async (_name, answer) => {
+				await open(signedIn, { ...answer, repositories: [] });
+				expect(container.querySelector('[data-testid="host-repo"]')).toBeNull();
+				expect(beside()).toBe("octocatChange account");
+				await asksForToken();
+			},
+		);
+
+		it.each(none)(
+			"keeps the settings link when %s and a token is saved",
+			async (_name, answer) => {
+				await open(saved, { ...answer, repositories: [] });
+				expect(container.querySelector('[data-testid="host-repo"]')).toBeNull();
+				expect(beside()).toBe("octocatChange account");
+				linksToSettings();
+			},
+		);
+	});
+
+	it.each([
+		["a saved token", [{ status: "ACTIVE" }], true],
+		["no saved token", [], undefined],
+	])("hostChoices marks a host with %s", (_name, stored, saved) => {
+		const [github] = hostChoices([
+			{ host: "github.com", stored, env: null } as unknown as GitHostView,
+		]);
+		expect(github?.saved).toBe(saved);
 	});
 });
