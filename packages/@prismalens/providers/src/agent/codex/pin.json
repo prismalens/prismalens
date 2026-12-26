@@ -1,18 +1,18 @@
 {
 	"cli": {
 		"package": "@openai/codex",
-		"version": "0.172.0",
+		"version": "0.180.0",
 		"channel": "npm",
 		"bin": "codex"
 	},
 	"adapter": {
 		"package": "@agentclientprotocol/codex-acp",
-		"version": "2.12.1"
+		"version": "2.17.0"
 	},
 	"tested": {
-		"version": "2.12.1",
-		"date": "2026-12-01",
-		"companion": "0.172.0"
+		"version": "2.17.0",
+		"date": "2026-12-26",
+		"companion": "0.180.0"
 	},
 	"tier": 1
 }
