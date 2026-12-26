@@ -186,13 +186,13 @@ export class InvestigationsController {
 		const permission = ask?.threadId === threadId ? ask.permission : undefined;
 		if (!permission?.allow || !this.allowances) return null;
 		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
-		const { everywhere, ...once } = { ...answer, scope: "once" as const };
 		return {
-			answer: once,
-			undo: await this.allowances.add(
-				{ threadId, askId, allow: permission.allow },
-				everywhere,
-			),
+			answer: { ...answer, scope: "once" as const },
+			undo: await this.allowances.add({
+				threadId,
+				askId,
+				allow: permission.allow,
+			}),
 		};
 	}
 

@@ -15,7 +15,12 @@ import { AskHeading, AskWho } from "@/components/shared/AskCommand";
 import { useRowAsk } from "@/components/shell/RowAsk";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
-import { alwaysOffer, askLang, askSubject, onceOffered } from "@/lib/ask-lines";
+import {
+	alwaysCovers,
+	askLang,
+	askSubject,
+	onceOffered,
+} from "@/lib/ask-lines";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { PaneUnavailable } from "./PaneBodies";
 
@@ -71,7 +76,7 @@ function Answers({
 }) {
 	const state = useRowAsk({ ask, ended: false });
 	const phone = useMediaQuery(PHONE);
-	const offer = alwaysOffer(ask, inProject);
+	const covers = alwaysCovers(ask, inProject);
 	if (!state.can || ask.kind !== "permission") return null;
 	const then = (answer: () => void) => () => {
 		answer();
@@ -92,11 +97,9 @@ function Answers({
 					testId: "command-decline",
 				}}
 				always={
-					offer && {
-						...offer,
-						run: (everywhere) => then(() => state.always(everywhere))(),
-						testId: "command-always",
-					}
+					covers
+						? { covers, run: then(state.always), testId: "command-always" }
+						: undefined
 				}
 				approve={
 					onceOffered(ask)

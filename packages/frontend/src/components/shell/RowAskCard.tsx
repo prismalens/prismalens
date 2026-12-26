@@ -7,7 +7,7 @@ import { Status } from "@/components/kit/Status";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskCommand, AskHeading, AskWho } from "@/components/shared/AskCommand";
 import { Button } from "@/components/ui/button";
-import { alwaysOffer, askSubject, waitedFor } from "@/lib/ask-lines";
+import { alwaysCovers, askSubject, waitedFor } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
@@ -43,7 +43,7 @@ export function RowAsk({
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
-	const offer = alwaysOffer(ask, !!project);
+	const covers = alwaysCovers(ask, !!project);
 	return (
 		<div
 			className="flex flex-col gap-2"
@@ -125,11 +125,9 @@ export function RowAsk({
 								testId: "row-ask-approve",
 							}}
 							always={
-								offer && {
-									...offer,
-									run: state.always,
-									testId: "row-ask-always",
-								}
+								covers
+									? { covers, run: state.always, testId: "row-ask-always" }
+									: undefined
 							}
 						/>
 						<span aria-hidden className="basis-full" />

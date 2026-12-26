@@ -81,47 +81,25 @@ export const ALWAYS_PLACE = {
 /** Where Settings holds one Always allow; a link's hash lands on it. */
 export const allowanceAnchor = (id: string) => `allowance-${id}`;
 
-/** What Always allow offers on one ask. */
-export interface AlwaysOffer {
-	/** What it covers and where, in a few words. */
-	covers: string;
-	/** The ask's own place, when PrismaLens holds it: every project is then on offer too. */
-	place?: "project" | "thread";
-}
-
 /**
- * Null when this ask offers no Always. PrismaLens holds an agent's, or the agent does when it
- * offers one PrismaLens cannot name.
+ * What Always covers, in a few words; null when this ask offers no Always. PrismaLens holds an
+ * agent's, or the agent does when it offers one PrismaLens cannot name.
  */
-export function alwaysOffer(
+export function alwaysCovers(
 	ask: PendingAsk,
 	inProject: boolean,
-): AlwaysOffer | null {
+): string | null {
 	const p = ask.permission;
 	if (!p || p.variant === "plan") return null;
 	if (ask.source.kind === "tool") {
 		if (!p.identity) return null;
-		return { covers: `${p.pattern ?? "This exact action"} in this thread` };
+		return `${p.pattern ?? "This exact action"} in this thread`;
 	}
 	const offers = (kind: string) => p.options.some((o) => o.kind === kind);
-	const place = inProject ? "project" : "thread";
 	if (p.allow && offers("allow_once"))
-		return {
-			covers: `${allowanceLine(p.allow)} ${ALWAYS_PLACE[place]}`,
-			place,
-		};
-	return offers("allow_always")
-		? { covers: "What the agent finds alike" }
-		: null;
+		return `${allowanceLine(p.allow)} ${ALWAYS_PLACE[inProject ? "project" : "thread"]}`;
+	return offers("allow_always") ? "What the agent finds alike" : null;
 }
-
-/** The answer an Always allow sends. */
-export const alwaysAnswer = (everywhere: boolean) => ({
-	kind: "permission" as const,
-	decision: "approve" as const,
-	scope: "always" as const,
-	...(everywhere ? { everywhere } : {}),
-});
 
 /** The empty box while an approval waits: what typing does. */
 export const DECLINE_HINT = "Type to decline with a reason";

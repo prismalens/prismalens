@@ -1,18 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ChevronDown } from "lucide-react";
 import { KEYCAP } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useHeldKey } from "@/hooks/use-held-key";
-import type { AlwaysOffer } from "@/lib/ask-lines";
 import { cn } from "@/lib/utils";
 
 /** The keys that answer from where the person is, as `aria-keyshortcuts` writes them. */
@@ -40,53 +32,6 @@ function HeldKey({ keys }: { keys?: string }) {
 	);
 }
 
-/** Where Always allow counts: a pick answers at once. */
-function AlwaysWhere({
-	place,
-	busy,
-	run,
-	testId,
-}: {
-	place: NonNullable<AlwaysOffer["place"]>;
-	busy: boolean;
-	run: (everywhere: boolean) => void;
-	testId: string;
-}) {
-	return (
-		<DropdownMenu>
-			<Hint label="Where to always allow">
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant="secondary"
-						size="icon-xs"
-						disabled={busy}
-						aria-label="Where to always allow"
-						className="rounded-l-none"
-						data-small=""
-						data-testid={testId}
-					>
-						<ChevronDown aria-hidden />
-					</Button>
-				</DropdownMenuTrigger>
-			</Hint>
-			<DropdownMenuContent align="end">
-				<DropdownMenuItem
-					onSelect={() => run(false)}
-					data-testid={`${testId}-own`}
-				>
-					{place === "project" ? "This project" : "This thread"}
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					onSelect={() => run(true)}
-					data-testid={`${testId}-every`}
-				>
-					Every project
-				</DropdownMenuItem>
-			</DropdownMenuContent>
-		</DropdownMenu>
-	);
-}
-
 /**
  * An approval's answers. Every place that asks draws them here, no on the left and yes on the
  * right, so the hand never meets the other one where it expects this one.
@@ -107,12 +52,12 @@ export function AskAnswers({
 		variant?: "primary" | "secondary";
 	};
 	/** Absent when no standing yes can be held. */
-	always?:
-		| (AlwaysOffer & {
-				run: (everywhere: boolean) => void;
-				testId: string;
-		  })
-		| null;
+	always?: {
+		run: () => void;
+		testId: string;
+		/** What it covers, in its hint. */
+		covers: string;
+	};
 	decline: {
 		label: string;
 		run: () => void;
@@ -147,30 +92,19 @@ export function AskAnswers({
 				</Button>
 			</Hint>
 			{always && (
-				<span className="flex gap-px">
-					<Hint label={always.covers}>
-						<Button
-							variant="secondary"
-							size="sm"
-							disabled={busy}
-							onClick={() => always.run(false)}
-							aria-description={always.covers}
-							className={cn(always.place && "rounded-r-none")}
-							data-small=""
-							data-testid={always.testId}
-						>
-							Always allow
-						</Button>
-					</Hint>
-					{always.place && (
-						<AlwaysWhere
-							place={always.place}
-							busy={busy}
-							run={always.run}
-							testId={`${always.testId}-where`}
-						/>
-					)}
-				</span>
+				<Hint label={always.covers}>
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={busy}
+						onClick={always.run}
+						aria-description={always.covers}
+						data-small=""
+						data-testid={always.testId}
+					>
+						Always allow
+					</Button>
+				</Hint>
 			)}
 			{approve && (
 				<Hint label="Approve" keys={keys?.approve.split("+")} when={!!keys}>

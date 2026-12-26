@@ -68,33 +68,36 @@ export class AllowancesService {
 		return () => this.held.filter((a) => countsIn(a, place));
 	}
 
-	/** Remembers it for the ask's project, or everywhere; what comes back undoes only this call. */
-	async add(
-		{ threadId, askId, allow }: PendingAllow,
-		everywhere = false,
-	): Promise<() => Promise<void>> {
+	/** Remembers it for the ask's project; what comes back undoes only this call. */
+	async add({
+		threadId,
+		askId,
+		allow,
+	}: PendingAllow): Promise<() => Promise<void>> {
 		const nothing = async () => {};
 		const place = await this.placeOf(threadId);
 		if (!place) return nothing;
 		return this.next(async () => {
 			const held = await this.read();
 			const { kind, rule, label } = allow;
-			const same = held.filter(
-				(a) => a.kind === kind && a.rule === rule && countsIn(a, place),
-			);
-			const [first] = same;
-			if (first && (!everywhere || same.some((a) => a.everywhere)))
+			if (
+				held.some(
+					(a) => a.kind === kind && a.rule === rule && countsIn(a, place),
+				)
+			)
 				return nothing;
-			if (first) {
-				await this.put(first.id, { everywhere, askId });
-				return () =>
-					this.next(() =>
-						this.put(first.id, { everywhere: false, askId: first.askId }),
-					);
-			}
 			const id = randomUUID();
 			const at = clock.date().toISOString();
-			const added = { kind, rule, label, id, place, at, everywhere, askId };
+			const added = {
+				kind,
+				rule,
+				label,
+				id,
+				place,
+				at,
+				everywhere: false,
+				askId,
+			};
 			await this.write([...held, added].slice(-ALLOWANCES_MAX));
 			return () => this.take(id);
 		});
@@ -108,7 +111,9 @@ export class AllowancesService {
 		const found = await this.next(async () => {
 			const held = await this.read();
 			if (!held.some((a) => a.id === id)) return false;
-			await this.put(id, { everywhere });
+			await this.write(
+				held.map((a) => (a.id === id ? { ...a, everywhere } : a)),
+			);
 			return true;
 		});
 		return found ? this.list() : null;
@@ -152,12 +157,6 @@ export class AllowancesService {
 					: [{ ...a, place: { ...a.place, name: name ?? null } }];
 			})
 			.reverse();
-	}
-
-	/** Inside `next`, like every write. */
-	private async put(id: string, change: Partial<Held>): Promise<void> {
-		const held = await this.read();
-		await this.write(held.map((a) => (a.id === id ? { ...a, ...change } : a)));
 	}
 
 	private take(id: string): Promise<void> {
