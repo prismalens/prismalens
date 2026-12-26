@@ -753,8 +753,8 @@ importers:
         specifier: workspace:*
         version: link:../@prismalens/config
       builder-util-runtime:
-        specifier: 10.0.0-alpha.16
-        version: 10.0.0-alpha.16
+        specifier: 10.0.0-alpha.17
+        version: 10.0.0-alpha.17
       electron-context-menu:
         specifier: 5.1.0
         version: 5.1.0
@@ -2502,6 +2502,10 @@ packages:
 
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
+    engines: {node: ^14.21.3 || >=16}
+
+  '@noble/hashes@1.8.2':
+    resolution: {integrity: sha512-VikVyIydzTgljeRv24Tm3dC6OlUzV9maz6WNtXgNsXXqSWsLggZ5SiVRjnIOuPIscCxpV/8PszvRW2mpsVgKBA==}
     engines: {node: ^14.21.3 || >=16}
 
   '@noble/hashes@2.5.0':
@@ -8345,8 +8349,8 @@ packages:
   sanitize-filename@1.6.5:
     resolution: {integrity: sha512-+dVApt46/oAFWRP0KBSnYNLRw1peY7o/b12tmpllPNFpjfwkPuZut1+DiKaD9zYx5r2SHwc+XMLSBaDiyUJw3g==}
 
-  sax@1.6.1:
-    resolution: {integrity: sha512-42tBVwLWnaQvW5zc4HbZrTuWccECCZfBi92FDuwtqxasH+JbPB3/FOKb1m222K42R4WxuxzzMsTswfzgtSu64Q==}
+  sax@1.8.1:
+    resolution: {integrity: sha512-eeTfYeNqx5qwVmnVcjreqzKR0tI7o/eTIKSEUjD3Wwje1jnjM0tJSvt4uCgn3HuXbBe7gC58sGhMklF6uCSOpQ==}
     engines: {node: '>=11.0.0'}
 
   sax@1.8.1:
@@ -10958,6 +10962,8 @@ snapshots:
       reflect-metadata: 0.2.2
 
   '@noble/hashes@1.8.0': {}
+
+  '@noble/hashes@1.8.2': {}
 
   '@noble/hashes@2.5.0': {}
 
@@ -13815,7 +13821,7 @@ snapshots:
       '@electron/rebuild': 4.2.1
       '@electron/universal': 2.0.3
       '@malept/flatpak-bundler': 0.4.0
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@peculiar/webcrypto': 1.7.2
       '@types/fs-extra': 9.0.13
       ajv: 8.20.0
@@ -13999,9 +14005,17 @@ snapshots:
 
   builder-util-runtime@10.0.0-alpha.16:
     dependencies:
-      '@noble/hashes': 2.5.0
+      '@noble/hashes': 2.5.1
       debug: 4.4.3
-      sax: 1.6.1
+      sax: 1.8.1
+    transitivePeerDependencies:
+      - supports-color
+
+  builder-util-runtime@10.0.0-alpha.17:
+    dependencies:
+      '@noble/hashes': 2.5.1
+      debug: 4.4.3
+      sax: 1.8.1
     transitivePeerDependencies:
       - supports-color
 
@@ -14016,7 +14030,7 @@ snapshots:
   builder-util-runtime@9.7.1:
     dependencies:
       debug: 4.4.3
-      sax: 1.6.1
+      sax: 1.8.1
     transitivePeerDependencies:
       - supports-color
 
@@ -17549,7 +17563,7 @@ snapshots:
     dependencies:
       truncate-utf8-bytes: 1.0.2
 
-  sax@1.6.1: {}
+  sax@1.8.1: {}
 
   sax@1.8.1: {}
 
