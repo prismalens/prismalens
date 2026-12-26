@@ -10,7 +10,7 @@ import {
 	textDoc,
 } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import { type DraftContent, readJournal, writeJournal } from "./draft-store";
@@ -96,6 +96,18 @@ const show = async (target: string | DraftContent, scope?: ComposerScope) => {
 	else app = await renderWithApp(ui);
 	_container = app.container;
 };
+/** A box as the page holds it: a restored draft becomes its content. */
+function Reopened({ scope }: { scope: ComposerScope }) {
+	const [held, setHeld] = useState(content(""));
+	api = useComposerDraft({
+		client: useQueryClient(),
+		scope,
+		content: held,
+		files: [],
+		onRestore: ({ doc, draftKey }) => setHeld({ doc, draftKey }),
+	});
+	return <p>{docText(held.doc)}</p>;
+}
 const close = async () => {
 	await app?.unmount();
 	app = undefined;
@@ -212,6 +224,34 @@ describe("saving a draft (#1024)", () => {
 			readJournal(box)?.refused,
 			docText(readJournal(box)?.doc ?? textDoc("")),
 		]).toEqual([true, "ab"]);
+
+		await close();
+		app = await renderWithApp(<Reopened scope={box} />);
+		expect([app.container.textContent, readJournal(box)?.refused]).toEqual([
+			"ab",
+			true,
+		]);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(saves.map((s) => s.text)).toEqual(["a", "ab"]);
+		await act(async () => saves[1]?.done({ rev: 1, generation: 0 }));
+		expect(readJournal(box)?.refused).toBe(undefined);
+	});
+
+	it("a refusal that answers after the box was emptied is dropped, and the same words are tried again", async () => {
+		const box = "thread:refused-after-emptied";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await show("", box);
+		await act(async () =>
+			saves[0]?.fail({ status: 413, message: "Too long." }),
+		);
+		expect([api.refused, readJournal(box)?.refused]).toEqual([
+			undefined,
+			undefined,
+		]);
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(saves.map((s) => s.text)).toEqual(["a", "a"]);
 	});
 
 	it("text refused before the page loaded stays marked until a save lands", async () => {

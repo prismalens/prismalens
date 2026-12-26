@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { byPromise, useSettleUndo } from "@/hooks/use-settle-undo";
 import { resetFeedback } from "@/lib/feedback";
+import { saveErrors } from "@/lib/save-errors";
 import { feedbackScreen } from "@/test/feedback-screen";
 import { type ApiRequest, renderHookWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import {
+	threadMenuMutations,
 	useSettleThread,
 	useThreadStatuses,
 	useThreads,
@@ -110,5 +113,81 @@ it("a refused settle says why though another thread was settled before it answer
 		expect(screen.shown()).toBe("Its run is still working."),
 	);
 	expect(result.current.undo?.id).toBe("t2");
+	resetFeedback();
+});
+
+/** The list's Settle, with each request answered by hand. */
+async function openUndo() {
+	const screen = feedbackScreen();
+	const sent: {
+		id: string;
+		take: (previous: object[]) => void;
+		refuse: (why: string) => void;
+	}[] = [];
+	const queryClient = new QueryClient({ mutationCache: saveErrors() });
+	const { result } = await renderHookWithApp(
+		() =>
+			useSettleUndo(
+				byPromise(useSettleThread("useSettleUndo says it").mutateAsync),
+			),
+		{
+			queryClient,
+			api: {
+				"threads.settle": ({ params }: ApiRequest) =>
+					new Promise((answer, reject) => {
+						const id = String(params.id);
+						sent.push({
+							id,
+							take: (previous) => answer({ ids: [id], previous }),
+							refuse: (why) => reject(new Error(why)),
+						});
+					}),
+			},
+		},
+	);
+	const settle = (id: string) =>
+		act(async () => result.current.settle({ id, title: id } as never));
+	return { screen, sent, queryClient, result, settle };
+}
+
+it("a thread settled again keeps its Undo when its first Settle is refused late", async () => {
+	const { screen, sent, result, settle } = await openUndo();
+	await settle("t1");
+	await settle("t2");
+	await settle("t1");
+	await waitForUi(() =>
+		expect(sent.map((s) => s.id)).toEqual(["t1", "t2", "t1"]),
+	);
+	await act(async () => sent[0]?.refuse("Its run is still working."));
+	await waitForUi(() =>
+		expect(screen.shown()).toBe("Its run is still working."),
+	);
+	const previous = [{ id: "t1", settledAt: null }];
+	await act(async () => sent[2]?.take(previous));
+	await waitForUi(() =>
+		expect(result.current.undo).toEqual({ id: "t1", title: "t1", previous }),
+	);
+	resetFeedback();
+});
+
+it("a refused Undo's reason goes once the thread's menu reopens it", async () => {
+	const { screen, sent, queryClient, result, settle } = await openUndo();
+	await settle("t1");
+	await waitForUi(() => expect(sent).toHaveLength(1));
+	await act(async () => sent[0]?.take([{ id: "t1", settledAt: null }]));
+	await waitForUi(() => expect(result.current.undo?.previous).toHaveLength(1));
+	await act(async () => result.current.restore());
+	await waitForUi(() => expect(sent).toHaveLength(2));
+	await act(async () => sent[1]?.refuse("Not from here."));
+	await waitForUi(() => expect(screen.shown()).toBe("Not from here."));
+	const reopened = threadMenuMutations
+		.settle(queryClient)
+		.mutate({ id: "t1", settled: false });
+	await waitForUi(() => expect(sent).toHaveLength(3));
+	await act(async () => {
+		sent[2]?.take([]);
+		await reopened;
+	});
+	expect(screen.shown()).toBeNull();
 	resetFeedback();
 });

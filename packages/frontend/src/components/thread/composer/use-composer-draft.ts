@@ -91,7 +91,10 @@ const refuseScope = (scope: ComposerScope, c: DraftContent, why: string) => {
 	if (kept) writeJournal(scope, { ...kept, refused: true });
 	for (const hear of refusalSeen) hear();
 };
+/** Counts each box's fresh starts, so a save sent before one can't be refused after it. */
+const fresh = new Map<ComposerScope, number>();
 const endRefusal = (scope: ComposerScope) => {
+	fresh.set(scope, (fresh.get(scope) ?? 0) + 1);
 	if (refusedScopes.delete(scope)) for (const hear of refusalSeen) hear();
 };
 const hearRefusals = (hear: () => void) => {
@@ -193,6 +196,7 @@ export function useComposerDraft({
 	const push = async (retried = false): Promise<void> => {
 		const c = latest.current.content;
 		if (!scope || holding.current || isRefused(scope, c)) return;
+		const began = fresh.get(scope);
 		try {
 			const saved = await save.mutateAsync({
 				scope,
@@ -212,7 +216,7 @@ export function useComposerDraft({
 			const current = conflictCurrent(e);
 			if (!current) {
 				const why = refusalOf(e);
-				if (why) refuseScope(scope, c, why);
+				if (why && fresh.get(scope) === began) refuseScope(scope, c, why);
 				return; // The journal keeps it for the next load.
 			}
 			// Another device sent this draft: saving again would bring its sent text back there (#1193).

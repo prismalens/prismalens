@@ -3,7 +3,7 @@
 
 import { ORPCError } from "@orpc/client";
 import type { SettledState, ThreadRow } from "@prismalens/contracts";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { settleKey } from "@/lib/api/hooks/use-threads-orpc";
 import { tellSaveError } from "@/lib/save-errors";
 
@@ -66,6 +66,13 @@ export function useSettleUndo(
 	mutate: (vars: SettleVars, opts: SettleOpts) => void,
 ): SettleUndo {
 	const [undo, setUndo] = useState<UndoEntry | null>(null);
+	// Each thread's newest Settle: only its answers, and its Undo's, change the line.
+	const newest = useRef(new Map<string, symbol>());
+	const ours = (id: string) => {
+		const mine = newest.current.get(id);
+		return (u: UndoEntry | null): u is UndoEntry =>
+			u?.id === id && newest.current.get(id) === mine;
+	};
 
 	useEffect(() => {
 		if (!undo?.previous || undo.restoring) return;
@@ -80,13 +87,15 @@ export function useSettleUndo(
 	const settle = (t: ThreadRow) => {
 		if (undo?.id === t.id) return;
 		const id = t.id;
+		newest.current.set(id, Symbol(id));
+		const mine = ours(id);
 		setUndo({ id, title: t.title?.trim() || "Thread" });
 		mutate(
 			{ id, settled: true },
 			{
 				onSuccess: ({ previous, undoUntil }) => {
 					setUndo((u) =>
-						u?.id === id
+						mine(u)
 							? {
 									...u,
 									previous,
@@ -96,7 +105,7 @@ export function useSettleUndo(
 					);
 				},
 				onError: (e) => {
-					setUndo((u) => (u?.id === id && !u.previous ? null : u));
+					setUndo((u) => (mine(u) && !u.previous ? null : u));
 					void tellSaveError(e, settleKey({ id, settled: true }));
 				},
 			},
@@ -107,14 +116,13 @@ export function useSettleUndo(
 		if (undo && !undo.previous) return setUndo({ ...undo, wanted: true });
 		if (!undo?.previous || undo.restoring) return;
 		const { id, previous } = undo;
-		const done = () => setUndo((u) => (u?.id === id ? null : u));
+		const mine = ours(id);
+		const done = () => setUndo((u) => (mine(u) ? null : u));
 		// The line has room for the thread's name only, so the toast says why.
 		const failed = (e: unknown) => {
 			void tellSaveError(e, settleKey({ id, settled: false }));
 			setUndo((u) =>
-				u?.id === id
-					? { ...u, restoring: false, wanted: false, failed: true }
-					: u,
+				mine(u) ? { ...u, restoring: false, wanted: false, failed: true } : u,
 			);
 		};
 		setUndo({ ...undo, restoring: true, failed: false });

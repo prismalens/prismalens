@@ -8,9 +8,12 @@ import type {
 	PrReviewThread,
 	ThreadLink,
 } from "@prismalens/contracts";
+import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { onCompose } from "@/lib/compose";
+import { saveErrors } from "@/lib/save-errors";
+import { feedbackScreen } from "@/test/feedback-screen";
 import {
 	type ApiRequest,
 	type RenderedApp,
@@ -552,7 +555,42 @@ describe("PrView Ask appends to the draft (PRVIEW write)", () => {
 		const line = "Could not confirm the change: The host refused it.";
 		await waitForUi(() => expect(said()).toEqual([line]));
 		await press(toggle());
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
 		expect(said()).toEqual([line]);
+		await press(toggle());
+		expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+		expect(
+			container.querySelector('[data-testid="pr-fix-review"]'),
+		).not.toBeNull();
+		expect(said()).toEqual([line]);
+	});
+
+	it("a refused refresh says why in the header, once", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		const screen = feedbackScreen();
+		app = await renderWithApp(<PrView pr={checkPr} own threadId="thread-1" />, {
+			queryClient: new QueryClient({ mutationCache: saveErrors() }),
+			api: {
+				"threads.refreshPullRequests": () => {
+					throw new Error("The host refused it.");
+				},
+			},
+		});
+		container = app.container;
+		const said = () =>
+			container.querySelector('[data-testid="pr-refreshed"]')?.textContent;
+		expect(said()).not.toContain("Refresh failed");
+		await act(async () =>
+			[...container.querySelectorAll("button")]
+				.find((b) =>
+					/^Refresh/.test(b.getAttribute("aria-label") ?? b.textContent ?? ""),
+				)
+				?.click(),
+		);
+		await waitForUi(() =>
+			expect(said()).toMatch(/^Refresh failed.* · The host refused it\.$/),
+		);
+		expect(screen.shown()).toBeNull();
 	});
 
 	it("a double click on a check's Ask appends once", async () => {

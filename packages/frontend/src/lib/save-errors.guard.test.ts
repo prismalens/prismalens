@@ -52,6 +52,10 @@ function unsaid(name: string, text: string): string[] {
 		ts.isCallExpression(node) || ts.isNewExpression(node)
 			? plain(node.expression)
 			: "";
+	/** TanStack's observer takes a client and options; the DOM's one of the same name takes a callback. */
+	const observesSave = (node: ts.Node) =>
+		callee(node) === "MutationObserver" &&
+		(node as ts.NewExpression).arguments?.length === 2;
 	/** Inside a mutation, a query's read, or a write that names where its failure shows. */
 	const covered = (node: ts.Node): boolean => {
 		for (let at = node.parent; at; at = at.parent) {
@@ -82,7 +86,7 @@ function unsaid(name: string, text: string): string[] {
 		)
 			say(node, "shows its own error and a toast too");
 		if (
-			callee(node) === "useMutation" &&
+			(callee(node) === "useMutation" || observesSave(node)) &&
 			!/\b(ownError|mutationKey|mutationOptions|saves)\b/.test(node.getText(file))
 		)
 			say(node, "a save with no name, so no retry clears its failure");
@@ -146,6 +150,10 @@ describe("the check itself", () => {
 			"useMutation({ mutationFn: () => orpc.threads.rename.call({}) })",
 			"a save with no name, so no retry clears its failure",
 		],
+		[
+			"new MutationObserver(c, { mutationFn: () => client.threads.rename({}) })",
+			"a save with no name, so no retry clears its failure",
+		],
 		['fetch("/api/x", { method: "PUT" })', "fetch outside a mutation"],
 		["new QueryClient()", "a query client without saveErrors()"],
 		[
@@ -163,7 +171,8 @@ describe("the check itself", () => {
 
 	it.each([
 		'useMutation({ mutationKey: ["a"], mutationFn: () => orpc.threads.rename.call({}) })',
-		"new MutationObserver(c, { mutationFn: () => client.threads.rename({}) })",
+		"new MutationObserver(c, { mutationKey: [], mutationFn: () => client.threads.rename({}) })",
+		"new MutationObserver(redraw); client.close()",
 		'ownError("The line under it", client.threads.rename({}))',
 		"new QueryClient({ mutationCache: saveErrors() })",
 		"orpc.threads.list.call({})",

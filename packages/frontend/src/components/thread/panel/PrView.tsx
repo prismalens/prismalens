@@ -425,13 +425,14 @@ function PrContent({
 				</div>
 				{threadId && (
 					<div className="flex items-center gap-2 text-meta text-text-3">
-						<span role="status">
+						<span role="status" data-testid="pr-refreshed">
 							{refresh.isError || pr.stale
 								? "Refresh failed"
 								: pr.complete === false
 									? "Partial results"
 									: "Updated"}
 							{pr.fetchedAt ? " " + ago(pr.fetchedAt, now) : ""}
+							{refresh.isError && ` · ${getErrorMessage(refresh.error)}`}
 						</span>
 						<ActionButton
 							variant="text"

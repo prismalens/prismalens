@@ -284,6 +284,50 @@ describe("UsageLimitsPanel reads of two agents at once", () => {
 	});
 });
 
+it("one agent's failed read stays said while another agent's read works", async () => {
+	const screen = feedbackScreen();
+	client = new QueryClient({ mutationCache: saveErrors() });
+	let refusing = true;
+	readLimits.mockImplementation(async ({ agent }) => {
+		if (agent === "claude-code" && refusing)
+			throw new Error("The agent did not answer.");
+		return { agent, windows: [] };
+	});
+	const fresh = {
+		windows: [],
+		empty: "no-run-yet" as const,
+		checkedAt: ago(1),
+	};
+	await render(
+		{
+			agents: [
+				{ agent: "claude-code", ...fresh },
+				{ agent: "codex", ...fresh },
+			],
+		},
+		true,
+	);
+	const refresh = (agent: string) =>
+		act(async () =>
+			container
+				.querySelector<HTMLElement>(`[data-testid="limits-refresh-${agent}"]`)
+				?.click(),
+		);
+	await refresh("claude-code");
+	await settle(() => expect(screen.shown()).toBe("The agent did not answer."));
+	await refresh("codex");
+	await settle(() => expect(text("limits-refresh-codex")).toBe("Refresh"));
+	expect(readLimits.mock.calls.map(([v]) => v.agent)).toEqual([
+		"claude-code",
+		"codex",
+	]);
+	expect(screen.shown()).toBe("The agent did not answer.");
+	refusing = false;
+	await refresh("claude-code");
+	await settle(() => expect(screen.shown()).toBeNull());
+	resetFeedback();
+});
+
 describe("AgentLimitsRow (#1180)", () => {
 	it("shows the agent's Checked time and reads it again when its read is old", async () => {
 		served = {

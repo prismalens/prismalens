@@ -33,6 +33,9 @@ export function useUsageLimits(enabled = true) {
 /** A panel that opens reads an agent's limits again once its newest read is this old (#1180). */
 export const LIMIT_READ_AFTER_MS = 5 * 60 * 1000;
 
+/** One agent's limit read, asked for or not: another agent's never ends its failure. */
+const limitsKey = (v: unknown) => `limits:${(v as { agent: string }).agent}`;
+
 /**
  * On open, one limit read per agent that has one before a run and whose newest read, kept
  * or failed, is absent or older than five minutes; never twice in one mount. `refresh` reads
@@ -55,12 +58,15 @@ export function useLimitReadsOnOpen(
 	};
 	const { mutate: readQuietly } = useMutation({
 		...orpc.usage.readLimits.mutationOptions({
-			meta: { ownError: "Quiet: nobody asked, and the last read's time stays" },
+			meta: {
+				ownError: "Quiet: nobody asked, and the last read's time stays",
+				saves: limitsKey,
+			},
 		}),
 		onSettled,
 	});
 	const { mutate: readAsked } = useMutation({
-		...orpc.usage.readLimits.mutationOptions(),
+		...orpc.usage.readLimits.mutationOptions({ meta: { saves: limitsKey } }),
 		onSettled,
 	});
 	const start = useCallback(

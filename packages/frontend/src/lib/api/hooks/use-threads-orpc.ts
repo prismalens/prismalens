@@ -278,7 +278,10 @@ export const threadMenuMutations = {
 	settle: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...orpc.threads.settle.mutationOptions({
-				meta: { ownError: "The menu shows its own toast" },
+				meta: {
+					ownError: "The menu shows its own toast",
+					saves: (v) => settleKey(v as SettleTarget),
+				},
 			}),
 			// Not awaited: a caller's Undo would wait for the whole list to load.
 			onSettled: () => void refreshSettled(queryClient),

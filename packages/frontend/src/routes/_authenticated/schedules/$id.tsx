@@ -36,12 +36,17 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { runStatusInfo } from "@/lib/thread-status";
 
 export const Route = createFileRoute("/_authenticated/schedules/$id")({
-	component: ScheduleHistoryPage,
+	component: SchedulePage,
 });
 
-/** A schedule and every slot it decided, each linking to its run (#979). */
-function ScheduleHistoryPage() {
+/** Each schedule gets its own page, so a late refusal still names the one it was pressed on. */
+function SchedulePage() {
 	const { id } = Route.useParams();
+	return <ScheduleHistoryPage key={id} id={id} />;
+}
+
+/** A schedule and every slot it decided, each linking to its run (#979). */
+function ScheduleHistoryPage({ id }: { id: string }) {
 	const { data, isLoading, error, refetch } = useSchedule(id);
 	const navigate = useNavigate();
 	const runNow = useRunScheduleNow((e) =>

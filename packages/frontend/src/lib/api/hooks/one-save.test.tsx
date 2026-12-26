@@ -50,9 +50,12 @@ async function open(route: string) {
 	});
 	const run = (save: (h: All) => Promise<unknown>) =>
 		act(async () => {
-			await save(result.current).catch(() => {});
+			await save(result.current);
 		});
-	return { screen, run, accept: () => (refusing = false) };
+	/** The one save that must fail; a later one that fails fails the test. */
+	const refused = (save: (h: All) => Promise<unknown>) =>
+		run((h) => expect(save(h)).rejects.toThrow(REFUSAL));
+	return { screen, run, refused, accept: () => (refusing = false) };
 }
 
 it.each([
@@ -88,8 +91,8 @@ it.each([
 ])(
 	"$what: the reason stays through another one's success and goes with its own",
 	async ({ route, first, other, again }) => {
-		const { screen, run, accept } = await open(route);
-		await run(first);
+		const { screen, run, refused, accept } = await open(route);
+		await refused(first);
 		await waitForUi(() => expect(screen.shown()).toBe(REFUSAL));
 		accept();
 		await run(other);
@@ -105,14 +108,8 @@ it.each([
 ] as const)(
 	"the share dialog's refused %s adds no notice of its own",
 	async (hook, route) => {
-		const { screen, run } = await open(route);
-		let refused = "";
-		await run((h) =>
-			h[hook].mutateAsync({} as never).catch((e: Error) => {
-				refused = e.message;
-			}),
-		);
-		expect(refused).toBe(REFUSAL);
+		const { screen, refused } = await open(route);
+		await refused((h) => h[hook].mutateAsync({} as never));
 		expect(screen.shown()).toBeNull();
 	},
 );

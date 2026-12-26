@@ -527,10 +527,13 @@ describe("AgentDetail Program section updates", () => {
 		});
 		const { container } = await show();
 		await press(button("Cancel"));
+		expect(api.cancel.mock.calls).toEqual([[{ agent: "opencode", id: "run" }]]);
 		expect(
 			plain(container.textContent).split("It is already being put in place.")
 				.length - 1,
 		).toBe(1);
+		expect(plain(container.textContent)).toContain("Downloading");
+		expect(button("Cancel")?.disabled).toBe(false);
 	});
 
 	it("shows a failed update's reason in an alert and retries it", async () => {

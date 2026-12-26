@@ -186,6 +186,8 @@ describe("a refused save shows the server's reason once", () => {
 describe("a refusal that answers late", () => {
 	it("still says why under its field when another field saved meanwhile", async () => {
 		let answer = () => {};
+		const sent: unknown[] = [];
+		const saved: unknown[] = [];
 		const o = await open(<RuntimeFields id="codex" />, {
 			"settings.harnesses.getHarnesses": {
 				harnesses: [
@@ -199,12 +201,15 @@ describe("a refusal that answers late", () => {
 				],
 			},
 			"settings.harnesses.getSettings": { canEditRuntime: true },
-			"settings.harnesses.updateSettings": ({ body }: ApiRequest) =>
-				"binaryPaths" in (body as object)
-					? new Promise((_, reject) => {
-							answer = () => reject(new Error(REFUSAL));
-						})
-					: { canEditRuntime: true },
+			"settings.harnesses.updateSettings": ({ body }: ApiRequest) => {
+				sent.push(body);
+				if ("binaryPaths" in (body as object))
+					return new Promise((_, reject) => {
+						answer = () => reject(new Error(REFUSAL));
+					});
+				saved.push(body);
+				return { canEditRuntime: true };
+			},
 		});
 		const write = async (testId: string) => {
 			const input = (await o.find(
@@ -223,6 +228,14 @@ describe("a refusal that answers late", () => {
 		};
 		await write("runtime-binary-input");
 		await write("runtime-config-dir-input");
+		await waitForUi(() =>
+			expect(saved).toEqual([{ configDirs: { codex: "/x" } }]),
+		);
+		expect(sent).toEqual([
+			{ binaryPaths: { codex: "/x" } },
+			{ configDirs: { codex: "/x" } },
+		]);
+		expect(said(REFUSAL)).toBe(0);
 		await act(async () => answer());
 		const line = await o.find('[data-testid="runtime-binary-error"]');
 		expect(line.textContent).toBe(REFUSAL);
