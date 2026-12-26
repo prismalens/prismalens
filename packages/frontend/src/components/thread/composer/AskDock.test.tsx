@@ -736,6 +736,22 @@ describe("AskDock (#1024)", () => {
 		expect(q("ask-action")).toBeNull();
 	});
 
+	it.each([
+		["make release", undefined],
+		["set -e\ncd shop\nmake release", "Read all 3 lines"],
+		[`git push origin ${"x".repeat(50)}`, `git push origin ${"x".repeat(50)}`],
+	])(
+		"keeps one line for a command too long for 200%% zoom, which says how much it holds: %j",
+		async (text, line) => {
+			const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+			await dock({
+				...ask,
+				permission: { ...ask.permission, command: text } as never,
+			});
+			expect(q("ask-read-line")?.textContent).toBe(line);
+		},
+	);
+
 	it("draws an agent's own push by what it does, with the exact command in view", async () => {
 		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
 		await dock({

@@ -71,7 +71,7 @@ export function AskCommand({
 					data-testid="ask-read-line"
 				>
 					<FileText aria-hidden className="size-3.5 shrink-0 text-text-3" />
-					<span className="truncate">{text.trim().split(/\r?\n/)[0]}</span>
+					<span className="truncate">{lines > 1 ? readAll : text}</span>
 				</Link>
 			)}
 			<div
