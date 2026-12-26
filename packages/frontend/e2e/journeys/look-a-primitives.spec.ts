@@ -309,11 +309,9 @@ test.describe("dialog height lock", () => {
 	test("a dialog grows with its content and never shrinks back while open", async ({
 		page,
 	}) => {
-		await page.goto("/new");
-		await expect(page.getByTestId("composer-subject")).toBeVisible();
-		await page.getByTestId("composer-subject").click();
-		await page.getByRole("option", { name: "Add project" }).click();
-		const dialog = page.getByTestId("add-project-dialog");
+		await page.goto("/settings?tab=gitHosts");
+		await page.getByTestId("git-hosts-add").click();
+		const dialog = page.getByTestId("add-source-dialog");
 		await expect(dialog).toBeVisible();
 		const height = async () => (await dialog.boundingBox())?.height ?? 0;
 		await expect.poll(height).toBeGreaterThan(100);
