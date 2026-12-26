@@ -6,6 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
+import { addOrOpenProject } from "./fresh-workspace";
 import {
 	deliverLive,
 	eventFactory,
@@ -153,9 +154,7 @@ test.describe("#1020 — a project thread", () => {
 
 		// Add a project: a real folder, no service.
 		await page.goto("/settings?tab=projects&add=1");
-		await page.getByTestId("add-project-source").fill(process.cwd());
-		await page.getByTestId("add-project-submit").click();
-		await expect(page.getByTestId("project-page")).toBeVisible();
+		await addOrOpenProject(page, process.cwd());
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
 
 		// Start a thread from the project's New thread.
@@ -328,9 +327,7 @@ test.describe("#1020 — a project thread", () => {
 		});
 
 		await page.goto("/settings?tab=projects&add=1");
-		await page.getByTestId("add-project-source").fill(process.cwd());
-		await page.getByTestId("add-project-submit").click();
-		await expect(page.getByTestId("project-page")).toBeVisible();
+		await addOrOpenProject(page, process.cwd());
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
 		await page.getByTestId("project-go-new").click();
 		await expect(page.getByTestId("composer-input")).toBeVisible();

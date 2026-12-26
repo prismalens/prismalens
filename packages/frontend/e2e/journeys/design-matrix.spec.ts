@@ -271,14 +271,29 @@ const shownFacts = (page: Page) =>
 
 /** The app writes its theme as a host-only cookie, which outlives a domain one: clear both, set one. */
 /**
- * Once the import list shows in the Add project dialog, the body is the one scroller and it has
- * scrolled the count to its top edge; the page and the dialog panel stay put (rule 20).
+ * Once the import list shows in the Add project dialog, one box under the sources scrolls it, with
+ * the count at its top edge; the page, the dialog panel and its body stay put (rule 20).
  */
 async function expectImportAtTop(page: Page) {
 	const body = page.getByTestId("add-project-body");
+	const list = body
+		.locator("> div")
+		.filter({ has: page.getByTestId("import-list") });
 	await expect
-		.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 5_000 })
-		.toBeGreaterThan(0);
+		.poll(
+			() =>
+				body.evaluate((el) =>
+					[el, ...el.querySelectorAll("*")]
+						.filter(
+							(n) =>
+								/auto|scroll/.test(getComputedStyle(n).overflowY) &&
+								n.scrollHeight > n.clientHeight,
+						)
+						.map((n) => !!n.querySelector('[data-testid="import-list"]')),
+				),
+			{ timeout: 5_000 },
+		)
+		.toEqual([true]);
 	expect(
 		await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0),
 		"the page does not scroll",
@@ -287,11 +302,15 @@ async function expectImportAtTop(page: Page) {
 		await page.getByTestId("add-project-dialog").evaluate((el) => el.scrollTop),
 		"the dialog panel does not scroll",
 	).toBe(0);
+	expect(
+		await body.evaluate((el) => el.scrollTop),
+		"the dialog body does not scroll",
+	).toBe(0);
 	await expect
 		.poll(
 			async () => {
 				const count = await page.getByTestId("import-count").boundingBox();
-				const edge = await body.boundingBox();
+				const edge = await list.boundingBox();
 				return count && edge ? Math.abs(count.y - edge.y) : null;
 			},
 			{ timeout: 5_000 },
@@ -526,7 +545,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 			await visit(page, "/new", "home");
 			await page.getByTestId("composer-subject").click();
 			await page.getByRole("option", { name: "Add project" }).click();
-			await page.getByTestId("add-project-row-agents").click();
+			await page.getByRole("tab", { name: /Your agents/ }).click();
 			await expect(page.getByTestId("import-list")).toBeVisible();
 			await expectImportAtTop(page);
 			await shotHere(`dialog-import-long-${DESK.w}x${h}-${t}`);

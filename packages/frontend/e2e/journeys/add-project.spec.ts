@@ -31,7 +31,11 @@ test.describe("#1020 — Add project", () => {
 	}) => {
 		const root = tree();
 		await page.goto("/settings?tab=projects");
-		await page.getByTestId("add-project").click();
+		// With no project yet the page is the ways to add one; otherwise it has the button.
+		await page
+			.getByTestId("add-project")
+			.or(page.getByTestId("add-first-folder"))
+			.click();
 		const dialog = page.getByTestId("add-project-dialog");
 		await dialog.getByTestId("add-project-source").fill(`${root}${sep}`);
 		const entries = dialog.getByTestId("add-project-entry");
@@ -40,20 +44,26 @@ test.describe("#1020 — Add project", () => {
 
 		await entries.filter({ hasText: "notes" }).click();
 		await expect(dialog.getByTestId("add-project-source")).toHaveValue(
-			`${join(root, "notes")}${sep}`,
+			join(root, "notes"),
 		);
-		await expect(dialog.getByTestId("add-project-kind")).toHaveAttribute(
-			"data-kind",
-			"folder",
-		);
+		const found = dialog.getByTestId("add-project-found");
+		await expect(found).toHaveAttribute("data-found", "plain");
+		await expect(found).toContainText("notes");
+		await expect(found).toContainText("No git");
+		await expect(found).toContainText(join(root, "notes"));
 		await dialog.getByTestId("add-project-submit").click();
 
 		await expect(page.getByTestId("project-page")).toBeVisible();
-		await expect(
-			page.getByTestId("project-code").getByTestId("project-kind"),
-		).toHaveAttribute("data-kind", "folder");
+		const row = page.getByTestId("project-repository");
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText("notes");
+		await expect(row.getByTestId("project-folder-branch")).toHaveCount(0);
+		await expect(row.getByTestId("project-folder-word")).toHaveCount(0);
+		// The row's icon names the kind.
+		await row.locator("> span").first().hover();
+		await expect(page.getByRole("tooltip")).toHaveText("Folder without git");
 		await expect(page.getByTestId("project-start-git")).toBeVisible();
-		await expect(page.getByTestId("project-code")).not.toContainText(
+		await expect(page.getByTestId("project-folders")).not.toContainText(
 			"not a git repository",
 		);
 	});
@@ -67,10 +77,10 @@ test.describe("#1020 — Add project", () => {
 			await dialog
 				.getByTestId("add-project-source")
 				.fill(join(root, "shop", sub));
-			await expect(dialog.getByTestId("add-project-kind")).toHaveAttribute(
-				"data-kind",
-				"repo",
-			);
+			const found = dialog.getByTestId("add-project-found");
+			await expect(found).toHaveAttribute("data-found", "inside");
+			await expect(found).toContainText(sub);
+			await expect(found).toContainText("Inside shop");
 			await dialog.getByTestId("add-project-submit").click();
 			await expect(page.getByTestId("project-name")).toHaveText(`shop/${sub}`);
 			ids.push(page.url().split("/projects/")[1] ?? "");

@@ -15,11 +15,11 @@ export function ProjectIconsFeed({
 }: {
 	onIcons: (icons: ProjectFaces) => void;
 }) {
-	const { data, failure } = useAllRepositories();
+	const { data, settled } = useAllRepositories();
 	const images = useHostImages();
 	const faces = useMemo<ProjectFaces | null>(
 		() =>
-			data || failure
+			settled
 				? new Map(
 						(data?.data ?? []).map((r) => [
 							r.id,
@@ -32,7 +32,7 @@ export function ProjectIconsFeed({
 						]),
 					)
 				: null,
-		[data, failure, images],
+		[data, settled, images],
 	);
 	useEffect(() => {
 		if (faces) onIcons(faces);

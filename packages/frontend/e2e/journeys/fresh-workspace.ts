@@ -147,10 +147,34 @@ export async function addProjectFromHome(
 	await expect(dialog).toBeHidden();
 }
 
+/**
+ * Adds `dir` through the open Add dialog, or opens the project it already is: a worker's stack
+ * keeps it between journeys. Leaves the page on the project.
+ */
+export async function addOrOpenProject(page: Page, dir: string): Promise<void> {
+	await page.getByTestId("add-project-source").fill(dir);
+	const open = page.getByTestId("add-project-open");
+	const add = page.getByTestId("add-project-submit");
+	// Add can be pressed before the card knows the folder is a project, so both presses are retried.
+	await expect(async () => {
+		if (await open.isVisible()) await open.click({ timeout: 2_000 });
+		else await add.click({ timeout: 2_000 });
+		await expect(page.getByTestId("project-page")).toBeVisible({
+			timeout: 10_000,
+		});
+	}).toPass({ timeout: 40_000 });
+}
+
 /** Elements whose words come from the person's own project or thread, never from the app. */
 export const USER_WORDS = [
 	'[data-testid="project-name"]',
-	'[data-testid="project-path"]',
+	// A project folder's name and path, its branch, a list row's source, and folder names on disk.
+	'[data-testid="project-repository"] > :nth-child(2) > :first-child',
+	'[data-testid="project-repository"] > :nth-child(2) > span > span:last-child',
+	'[data-testid="project-folder-branch"]',
+	'[data-testid="project-row-source"]',
+	'[data-testid="add-project-entry"]',
+	'[data-testid="add-project-up"]',
 	'[data-testid="thread-title"]',
 	'[data-testid="thread-row"]',
 	'[data-testid="transcript"]',
