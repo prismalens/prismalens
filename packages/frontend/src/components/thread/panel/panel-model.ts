@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadContextKind } from "@prismalens/contracts";
-import { panelLink } from "./open-tab";
+import { panelLink } from "./panel-places";
 
 /** The panes as the URL names them (#1024); none open shows the details card (sheet §3). */
 export const PANEL_IDS = [

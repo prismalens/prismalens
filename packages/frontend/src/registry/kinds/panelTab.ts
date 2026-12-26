@@ -3,10 +3,7 @@
 
 import { defineKind, fieldAt, guard, stringsIn } from "@prismalens/registry";
 import type { LucideIcon } from "lucide-react";
-import type {
-	PanelId,
-	PanelSearch,
-} from "@/components/thread/panel/panel-model";
+import type { PanelPlace } from "@/components/thread/panel/panel-places";
 import { definePanelTab } from "../defines";
 import { galleryStates, labelled } from "../guards";
 import type { ActionId } from "../registry.gen";
@@ -22,16 +19,10 @@ export const PANEL_TAB_NEEDS = [
 export type PanelTabNeed = (typeof PANEL_TAB_NEEDS)[number];
 
 /** One thing the right panel can hold: something outside the conversation, or an agent at work. */
-export interface PanelTabSpec {
+export interface PanelTabSpec extends PanelPlace {
 	id: string;
 	label: string;
 	icon: LucideIcon;
-	/** The pane that draws it; `terminal` is the bottom panel. */
-	pane: PanelId | "terminal";
-	/** Where in that pane it is. */
-	place?: PanelSearch;
-	/** Set when there can be many: opening one names which, and this is where that one is. */
-	placeOf?: (key: string) => PanelSearch;
 	/** Set when `+` lists it: the action whose key opens it, and what it shows. */
 	offer?: { action: ActionId; detail: string; needs?: PanelTabNeed };
 	/** Opened from a list or a link, it gives way to the next one until the person keeps it. */
@@ -123,12 +114,13 @@ export const panelTab = defineKind({
 		imports: [
 			'import { FileText } from "lucide-react";',
 			'import { define } from "@/registry/define";',
+			'import { PANEL_PLACES } from "./panel-places";',
 		],
 		entry: `export const {{name}} = define.panelTab({
 	id: "{{id}}",
 	label: "{{label}}",
 	icon: FileText,
-	pane: "files",
+	...PANEL_PLACES["{{id}}"],
 	states: { default: "{{slug}}", phone: "{{slug}}" },
 	stored: [{ column: "panel", value: "{{id}}" }],
 });`,

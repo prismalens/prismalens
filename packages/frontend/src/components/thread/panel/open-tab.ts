@@ -3,23 +3,13 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { PaneTool } from "./PaneMenu";
-import type { DiffScope, PanelSearch } from "./panel-model";
-import { findPanelTab, type PanelTabId, panelTabOf } from "./panel-tabs";
-
-/** One thing the right panel can show: its type and, where there can be many, which one. */
-export interface TabRef {
-	type: PanelTabId;
-	key?: string;
-}
-
-/** Where to land inside it. */
-export interface TabParams {
-	line?: number;
-	scope?: DiffScope;
-	turn?: number;
-}
-
-export type OpenTab = TabRef & { params?: TabParams };
+import type { PanelSearch } from "./panel-model";
+import {
+	type OpenTab,
+	PANEL_PLACES,
+	searchOfTab,
+	type TabRef,
+} from "./panel-places";
 
 /** A sub-agent's place in the URL, which the thread page opens. */
 const SUBAGENT = "sub-agent:";
@@ -29,35 +19,6 @@ export const subagentOf = (search: PanelSearch): string | null =>
 		: null;
 
 const PULLS = "pull-requests";
-
-/** The panel state that shows a tab; null for a terminal, or a type that needs a key and got none. */
-export function searchOfTab({
-	type,
-	key,
-	params,
-}: OpenTab): PanelSearch | null {
-	const { pane, place, placeOf } = panelTabOf(type);
-	if (pane === "terminal" || (placeOf && !key)) return null;
-	return {
-		panel: pane,
-		...(params?.line ? { line: params.line } : {}),
-		...(params?.scope ? { scope: params.scope } : {}),
-		...(params?.turn === undefined ? {} : { turn: params.turn }),
-		...(placeOf && key ? placeOf(key) : place),
-	};
-}
-
-/** `?panel=<type>&key=<key>` as the panes know it: a link names a thing, whatever draws it. */
-export function panelLink(
-	search: Record<string, unknown>,
-): Record<string, unknown> {
-	const tab = findPanelTab(search.panel);
-	// A pane's own name is read as it always was.
-	if (!tab || tab.id === tab.pane) return search;
-	const key = typeof search.key === "string" ? search.key : undefined;
-	const { key: _, ...rest } = search;
-	return { ...rest, panel: undefined, ...searchOfTab({ type: tab.id, key }) };
-}
 
 /** The tabs a panel state shows, the top one first. */
 export function tabsOf(search: PanelSearch): TabRef[] {
@@ -143,7 +104,7 @@ export function useTabHost(host: {
 			shown: JSON.parse(shown) as TabRef[],
 			open: (tab) => {
 				const h = latest.current;
-				const { pane } = panelTabOf(tab.type);
+				const { pane } = PANEL_PLACES[tab.type];
 				const tool = h.tools.find((t) => t.id === pane);
 				if (!tool || tool.unavailable) return false;
 				if (pane === "terminal") {

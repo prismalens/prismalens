@@ -13,12 +13,13 @@ import {
 	SquareTerminal,
 } from "lucide-react";
 import { define } from "@/registry/define";
+import { PANEL_PLACES } from "./panel-places";
 
 export const detailsTab = define.panelTab({
 	id: "details",
 	label: "Details",
 	icon: PanelRight,
-	pane: "thread",
+	...PANEL_PLACES.details,
 	offer: {
 		action: "app.paneDetails",
 		detail: "PRs, child threads, steps",
@@ -31,7 +32,7 @@ export const changesTab = define.panelTab({
 	id: "changes",
 	label: "Changes",
 	icon: FileCode2,
-	pane: "changes",
+	...PANEL_PLACES.changes,
 	offer: {
 		action: "app.paneChanges",
 		detail: "By turn or against base",
@@ -45,7 +46,7 @@ export const filesTab = define.panelTab({
 	id: "files",
 	label: "Files",
 	icon: FolderTree,
-	pane: "files",
+	...PANEL_PLACES.files,
 	offer: {
 		action: "app.paneFiles",
 		detail: "In the worktree",
@@ -59,9 +60,7 @@ export const fileTab = define.panelTab({
 	id: "file",
 	label: "File",
 	icon: FileText,
-	pane: "files",
-	// `<repo>:<path>`
-	placeOf: (path) => ({ path }),
+	...PANEL_PLACES.file,
 	temporary: true,
 	states: { default: "message-files-code", phone: "message-files-code" },
 	stored: [{ column: "panel", value: "file" }],
@@ -71,7 +70,7 @@ export const browserTab = define.panelTab({
 	id: "browser",
 	label: "Browser",
 	icon: Globe,
-	pane: "browser",
+	...PANEL_PLACES.browser,
 	offer: {
 		action: "app.paneBrowser",
 		detail: "Shared with the agent",
@@ -84,7 +83,7 @@ export const terminalTab = define.panelTab({
 	id: "terminal",
 	label: "Terminal",
 	icon: SquareTerminal,
-	pane: "terminal",
+	...PANEL_PLACES.terminal,
 	offer: {
 		action: "app.terminal",
 		detail: "A shell on the host",
@@ -98,8 +97,7 @@ export const pullRequestsTab = define.panelTab({
 	id: "pull-requests",
 	label: "Pull requests",
 	icon: GitPullRequest,
-	pane: "thread",
-	place: { section: "pull-requests" },
+	...PANEL_PLACES["pull-requests"],
 	states: { default: "pr-tones", phone: "pr-tones" },
 	stored: [{ column: "panel", value: "pull-requests" }],
 });
@@ -108,8 +106,7 @@ export const pullRequestTab = define.panelTab({
 	id: "pull-request",
 	label: "Pull request",
 	icon: GitPullRequest,
-	pane: "thread",
-	placeOf: (id) => ({ section: `pull-requests:${id}` }),
+	...PANEL_PLACES["pull-request"],
 	temporary: true,
 	states: { default: "pr-checks-fix", phone: "pr-checks-fix" },
 	stored: [{ column: "panel", value: "pull-request" }],
@@ -119,9 +116,7 @@ export const subagentsTab = define.panelTab({
 	id: "sub-agents",
 	label: "Sub-agents",
 	icon: Bot,
-	pane: "thread",
-	// Details lists sub-agents under what the thread started.
-	place: { section: "threads" },
+	...PANEL_PLACES["sub-agents"],
 	states: { default: "details-started", phone: "details-started" },
 	stored: [{ column: "panel", value: "sub-agents" }],
 });
@@ -130,8 +125,7 @@ export const subagentTab = define.panelTab({
 	id: "sub-agent",
 	label: "Sub-agent",
 	icon: Bot,
-	pane: "thread",
-	placeOf: (sessionId) => ({ section: `sub-agent:${sessionId}` }),
+	...PANEL_PLACES["sub-agent"],
 	temporary: true,
 	states: { default: "subagent-pane-running", phone: "subagent-pane-running" },
 	stored: [{ column: "panel", value: "sub-agent" }],
@@ -141,7 +135,7 @@ export const kindTab = define.panelTab({
 	id: "kind",
 	label: "Project or schedule",
 	icon: Layers,
-	pane: "kind",
+	...PANEL_PLACES.kind,
 	offer: {
 		action: "app.paneKind",
 		detail: "What this thread is about",

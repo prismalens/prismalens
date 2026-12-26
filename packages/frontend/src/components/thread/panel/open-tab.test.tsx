@@ -7,13 +7,13 @@ import { describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import {
 	openTab,
-	searchOfTab,
 	subagentOf,
 	tabsOf,
 	useShownTabs,
 	useTabHost,
 } from "./open-tab";
 import type { PanelSearch } from "./panel-model";
+import { searchOfTab } from "./panel-places";
 import { findPanelTab, PANEL_TABS, panelTabOf } from "./panel-tabs";
 
 describe("PANEL_TABS", () => {
