@@ -29,7 +29,7 @@ import {
 	MESSAGE_TEXT_MAX,
 } from "./investigation-values.js";
 import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
-import { ThreadRowPrSchema } from "./pull-request.js";
+import { PrToneSchema, ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
 import { RetrySendsSchema } from "./thread-line.js";
@@ -48,6 +48,9 @@ export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
 	]),
 );
 export type ThreadStartSubject = z.infer<typeof ThreadStartSubjectSchema>;
+
+/** Pull requests a project's row can list. */
+export const PROJECT_PULLS_MAX = 20;
 
 /** A project with more repositories than this opens none by itself the first time. */
 export const FIRST_ROOTS_MAX = 8;
@@ -594,3 +597,31 @@ export const UploadThreadAttachmentSchema = /* @__PURE__ */ lazySchema(() =>
 		file: z.file(),
 	}),
 );
+
+/** One project's threads at a glance; the sidebar's own counts for the same threads. */
+export const ProjectActivitySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		repositoryId: z.string(),
+		lastUsedAt: DateStringSchema,
+		/** Threads that need the person. */
+		waits: z.number().int(),
+		works: z.number().int(),
+		/** Its open pull requests, the one that needs most first. */
+		pulls: z
+			.array(
+				z.object({
+					url: z.string(),
+					number: z.number().int(),
+					title: z.string().nullable(),
+					tone: PrToneSchema,
+				}),
+			)
+			.max(PROJECT_PULLS_MAX),
+		pullCount: z.number().int(),
+	}),
+);
+export type ProjectActivity = z.infer<typeof ProjectActivitySchema>;
+export const ProjectActivitiesSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ projects: z.array(ProjectActivitySchema) }),
+);
+export type ProjectActivities = z.infer<typeof ProjectActivitiesSchema>;

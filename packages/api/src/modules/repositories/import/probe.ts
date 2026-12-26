@@ -297,7 +297,7 @@ export function parseGitConfig(text: string): GitConfig {
 }
 
 /** `origin`, else the first remote, with any secret refused by `shownRepoUrl`. */
-function remoteOf(config: GitConfig): string | null {
+export function remoteOf(config: GitConfig): string | null {
 	const pick =
 		config.remotes.find((r) => r.name === "origin") ?? config.remotes[0];
 	if (!pick) return null;

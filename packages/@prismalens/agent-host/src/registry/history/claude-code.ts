@@ -39,8 +39,11 @@ function readProjects(deps: HistoryDeps, projects: string): HistoryResult {
 	for (const { dir } of buckets) {
 		const names = deps.fs.readdir(dir);
 		if (!names) continue;
-		const transcripts = names
-			.filter((n) => n.endsWith(".jsonl"))
+		// An `agent-` file is a subagent's, not a conversation of its own.
+		const all = names.filter(
+			(n) => n.endsWith(".jsonl") && !n.startsWith("agent-"),
+		);
+		const transcripts = all
 			.map((n) => {
 				const path = deps.join(dir, n);
 				return { path, stat: deps.fs.stat(path) };
@@ -48,16 +51,22 @@ function readProjects(deps: HistoryDeps, projects: string): HistoryResult {
 			.filter((t) => t.stat?.isFile)
 			.sort((a, b) => (b.stat?.mtimeMs ?? 0) - (a.stat?.mtimeMs ?? 0))
 			.slice(0, PER_BUCKET);
+		const read: HistoryRow[] = [];
 		for (const t of transcripts) {
 			const got = cwdOf(deps, t.path);
 			if (got === "odd") odd = true;
 			else if (got)
-				rows.push({
+				read.push({
 					path: got,
 					lastUsed: t.stat?.mtimeMs ?? null,
 					sessions: 1,
 				});
 		}
+		// Those past the newest few are counted by name, unless the bucket holds two folders.
+		const [first] = read;
+		if (first && read.every((r) => r.path === first.path))
+			first.sessions += all.length - transcripts.length;
+		rows.push(...read);
 	}
 	return {
 		status: odd ? { state: "unknown-format" } : { state: "found" },

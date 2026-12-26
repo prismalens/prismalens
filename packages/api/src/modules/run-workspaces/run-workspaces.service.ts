@@ -645,6 +645,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		const target = await existingInsideRoot(ws.cwd, input.path);
 		if (!target)
 			throw new RunWorkspaceNotFoundError("No such file in the workspace");
+		return this.openAt(target, input);
+	}
+
+	/** Opens a path in an editor, the file manager, or the saved default; the caller vouches for it. */
+	async openAt(
+		target: string,
+		input: { line?: number; editor?: EditorId | "system" },
+	): Promise<{ opened: boolean; editor: EditorId | "system" }> {
 		const editor =
 			input.editor ?? (await readThreadContextSettings(this.prisma)).editor;
 		const found = detectEditors().find((e) => e.id === editor);
