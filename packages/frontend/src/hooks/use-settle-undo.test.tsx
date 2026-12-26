@@ -84,7 +84,10 @@ describe("Settle and Undo on the thread list (#1020)", () => {
 		);
 		await act(async () => hook.restore());
 		expect(calls[1]?.vars).toEqual({ id: "t1", settled: false, restore: prev });
-		await act(async () => calls[1]?.opts.onError?.(new Error("x")));
+		await act(async () =>
+			calls[1]?.opts.onError?.(new Error("Not from here.")),
+		);
+		expect(showing("Not from here.")).toBe(true);
 		expect(hook.undo?.previous).toBe(prev);
 		expect(hook.undo?.restoring).toBe(false);
 		await act(async () => hook.restore());

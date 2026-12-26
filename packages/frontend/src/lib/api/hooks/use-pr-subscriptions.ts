@@ -59,13 +59,13 @@ export function usePrSubscriptionActions(
 	const id = threadId ?? "";
 	const failed = [create, cancel, retry, poll].find((m) => m.isError)?.error;
 	return {
-		start: (prId: string) => create.mutateAsync({ id, prId }),
+		start: (prId: string) => create.mutate({ id, prId }),
 		resume: (prId: string, fromId: string) =>
-			create.mutateAsync({ id, prId, fromId }),
+			create.mutate({ id, prId, fromId }),
 		cancel: (subscriptionId: string) =>
 			cancel.mutateAsync({ id, subscriptionId }),
-		retry: () => retry.mutateAsync({ id }),
-		poll: () => poll.mutateAsync({ id }),
+		retry: () => retry.mutate({ id }),
+		poll: () => poll.mutate({ id }),
 		busy:
 			create.isPending || cancel.isPending || retry.isPending || poll.isPending,
 		polling: poll.isPending,

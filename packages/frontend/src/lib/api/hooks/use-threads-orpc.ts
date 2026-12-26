@@ -172,10 +172,17 @@ export function useRenameThread(ownError?: OwnError) {
 	});
 }
 
+type SettleTarget = { id: string; settled: boolean };
+/** A thread's settle, or its return, from the list, a dialog or the palette: one save. */
+export const settleKey = ({ id, settled }: SettleTarget) =>
+	`${settled ? "settle" : "unsettle"}:${id}`;
+
 export function useSettleThread(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.settle.mutationOptions({ meta: { ownError } }),
+		...orpc.threads.settle.mutationOptions({
+			meta: { ownError, saves: (v) => settleKey(v as SettleTarget) },
+		}),
 		// Not awaited: a caller's Undo would wait for the whole list to load.
 		onSettled: () => void refreshSettled(queryClient),
 	});

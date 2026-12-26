@@ -28,6 +28,7 @@ import { copyPending } from "@/lib/clipboard";
 import { desktopBridge } from "@/lib/desktop";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { Markdown, type MarkdownComponents } from "@/lib/markdown-render";
+import { tellSaveError } from "@/lib/save-errors";
 import { CommandLine } from "../AboutSettings";
 import {
 	blockedWords,
@@ -140,7 +141,9 @@ export function useDesktopUpdate(about?: About) {
 				<>
 					{failed && !checking && (
 						<p role="status" className="text-body text-text-2 wrap-anywhere">
-							{state.reason ?? "Check your connection and try again."}
+							{action.error
+								? getErrorMessage(action.error)
+								: (state.reason ?? "Check your connection and try again.")}
 						</p>
 					)}
 					{ready && (
@@ -315,6 +318,8 @@ export function UpdateAvailable({
 			await queryClient.refetchQueries({ queryKey: aboutKey() });
 			const fresh = queryClient.getQueryData<About>(aboutKey());
 			if ((fresh?.update.install?.liveTurns ?? 0) > 0) setChoosing(true);
+			// The offer went, and this panel with it.
+			if (!fresh?.update.available) void tellSaveError(error, "update:install");
 		},
 	});
 	// A held install starts on the server's tick, so watch it as closely as one started here,
@@ -479,7 +484,7 @@ export function UpdateAvailable({
 					role="alert"
 					data-testid="about-install-error"
 				>
-					{status.data?.error ?? getErrorMessage(install.error)}
+					{install.error ? getErrorMessage(install.error) : status.data?.error}
 				</p>
 			)}
 			{about.update.notes && (

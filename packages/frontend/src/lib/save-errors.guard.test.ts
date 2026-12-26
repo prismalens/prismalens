@@ -81,6 +81,11 @@ function unsaid(name: string, text: string): string[] {
 			new RegExp(`\\b${plain(node.name)}\\.error\\b`).test(text)
 		)
 			say(node, "shows its own error and a toast too");
+		if (
+			callee(node) === "useMutation" &&
+			!/\b(ownError|mutationKey|mutationOptions|saves)\b/.test(node.getText(file))
+		)
+			say(node, "a save with no name, so no retry clears its failure");
 		if (ts.isPropertyAssignment(node) && plain(node.name) === "ownError")
 			reasoned(node.initializer);
 		const called = callee(node);
@@ -90,7 +95,7 @@ function unsaid(name: string, text: string): string[] {
 				say(node, "ownError gives no reason");
 			else reasoned(why);
 		}
-		if (called === "QueryClient" && !plain(node).includes("mutationCache:"))
+		if (called === "QueryClient" && !plain(node).includes("mutationCache:saveErrors()"))
 			say(node, "a query client without saveErrors()");
 		if (called) {
 			const path = full(called);
@@ -134,11 +139,19 @@ describe("the check itself", () => {
 			"threads.rename outside a mutation",
 		],
 		[
-			"const save = useMutation({}); show(save.error)",
+			"const save = useMutation({ mutationKey: [] }); show(save.error)",
 			"shows its own error and a toast too",
+		],
+		[
+			"useMutation({ mutationFn: () => orpc.threads.rename.call({}) })",
+			"a save with no name, so no retry clears its failure",
 		],
 		['fetch("/api/x", { method: "PUT" })', "fetch outside a mutation"],
 		["new QueryClient()", "a query client without saveErrors()"],
+		[
+			"new QueryClient({ mutationCache: new MutationCache() })",
+			"a query client without saveErrors()",
+		],
 		['useMutation({ meta: { ownError: "" } })', "ownError gives no reason"],
 		[
 			'ownError("quiet", client.threads.rename({}))',
@@ -149,7 +162,7 @@ describe("the check itself", () => {
 	});
 
 	it.each([
-		"useMutation({ mutationFn: () => orpc.threads.rename.call({}) })",
+		'useMutation({ mutationKey: ["a"], mutationFn: () => orpc.threads.rename.call({}) })',
 		"new MutationObserver(c, { mutationFn: () => client.threads.rename({}) })",
 		'ownError("The line under it", client.threads.rename({}))',
 		"new QueryClient({ mutationCache: saveErrors() })",

@@ -24,6 +24,7 @@ import { resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed, resumeKey } from "@/lib/restart";
 import { orpc } from "../orpc-client";
+import { compactKey } from "./use-session-orpc";
 
 /**
  * Query key factory for investigations
@@ -248,7 +249,10 @@ export function useCompactThread(client: QueryClient) {
 	return useMutation(
 		{
 			...orpc.investigations.compact.mutationOptions({
-				meta: { ownError: "The box says why" },
+				meta: {
+					ownError: "The box says why",
+					saves: (v) => compactKey((v as { id: string }).id),
+				},
 			}),
 			onSuccess: (_d, v) =>
 				client.invalidateQueries({

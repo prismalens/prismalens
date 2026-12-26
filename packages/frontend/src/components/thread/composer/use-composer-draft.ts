@@ -15,7 +15,7 @@ import {
 	sameDoc,
 } from "@prismalens/contracts";
 import type { QueryClient } from "@tanstack/react-query";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	fetchServerDraft,
 	useSaveDraft,
@@ -78,6 +78,16 @@ const refusalOf = (e: unknown): string | null => {
 
 /** Boxes whose draft was refused, until the page reloads: this browser keeps the text, and no save goes out. */
 const refusedScopes = new Map<ComposerScope, string>();
+const refusalSeen = new Set<() => void>();
+/** Every box on that draft hears it: the save may be one an earlier visit to the thread started. */
+const refuseScope = (scope: ComposerScope, why: string) => {
+	refusedScopes.set(scope, why);
+	for (const hear of refusalSeen) hear();
+};
+const hearRefusals = (hear: () => void) => {
+	refusalSeen.add(hear);
+	return () => refusalSeen.delete(hear);
+};
 
 /**
  * Keeps the box's draft (#1024): a localStorage journal on every change, a debounced
@@ -103,8 +113,11 @@ export function useComposerDraft({
 	const [loadedScope, setLoadedScope] = useState<ComposerScope | null>(null);
 	const [conflict, setConflict] = useState<DraftConflict | null>(null);
 	const [unsaved, setUnsaved] = useState(false);
-	const [, redraw] = useReducer((n: number) => n + 1, 0);
-	const refused = scope ? refusedScopes.get(scope) : undefined;
+	const refused = useSyncExternalStore(
+		hearRefusals,
+		() => (scope ? refusedScopes.get(scope) : undefined),
+		() => undefined,
+	);
 	const at = useRef({ rev: 0, generation: 0 });
 	// One save at a time: a later one starts from the revision the earlier one returned.
 	const saving = useRef<Promise<void>>(Promise.resolve());
@@ -182,10 +195,7 @@ export function useComposerDraft({
 			const current = conflictCurrent(e);
 			if (!current) {
 				const why = refusalOf(e);
-				if (why) {
-					refusedScopes.set(scope, why);
-					redraw();
-				}
+				if (why) refuseScope(scope, why);
 				return; // The journal keeps it for the next load.
 			}
 			// Another device sent this draft: saving again would bring its sent text back there (#1193).

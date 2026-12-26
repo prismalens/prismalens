@@ -4,7 +4,10 @@
 
 import { act } from "react";
 import { expect, it, vi } from "vitest";
-import { renderHookWithApp } from "@/test/render";
+import { byPromise, useSettleUndo } from "@/hooks/use-settle-undo";
+import { resetFeedback } from "@/lib/feedback";
+import { feedbackScreen } from "@/test/feedback-screen";
+import { type ApiRequest, renderHookWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import {
 	useSettleThread,
@@ -77,4 +80,35 @@ it("a first status read sent before the settle does not land after it", async ()
 			settledAt,
 		}),
 	);
+});
+
+it("a refused settle says why though another thread was settled before it answered", async () => {
+	const screen = feedbackScreen();
+	let refuse = () => {};
+	const { result } = await renderHookWithApp(
+		() =>
+			useSettleUndo(
+				byPromise(useSettleThread("useSettleUndo says it").mutateAsync),
+			),
+		{
+			api: {
+				"threads.settle": ({ params }: ApiRequest) =>
+					params.id === "t1"
+						? new Promise((_, reject) => {
+								refuse = () => reject(new Error("Its run is still working."));
+							})
+						: { ids: ["t2"], previous: [] },
+			},
+		},
+	);
+	const row = (id: string) => ({ id, title: id }) as never;
+	await act(async () => result.current.settle(row("t1")));
+	await act(async () => result.current.settle(row("t2")));
+	await waitForUi(() => expect(result.current.undo?.previous).toEqual([]));
+	await act(async () => refuse());
+	await waitForUi(() =>
+		expect(screen.shown()).toBe("Its run is still working."),
+	);
+	expect(result.current.undo?.id).toBe("t2");
+	resetFeedback();
 });

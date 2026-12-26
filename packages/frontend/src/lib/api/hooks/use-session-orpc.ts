@@ -4,11 +4,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 
+/** One thread's compaction, from the meter, the divider or the box. */
+export const compactKey = (id: string) => `compact:${id}`;
+
 /** Compact a finished thread's session with its agent's own command (#1024). */
 export function useCompactSession(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: ["investigations.compact", id],
+		meta: { saves: compactKey(id) },
 		mutationFn: (instructions?: string) =>
 			orpc.investigations.compact.call({
 				id,

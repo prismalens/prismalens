@@ -16,6 +16,7 @@ import {
 	useSetUsagePrices,
 	useUsagePrices,
 } from "@/lib/api/hooks/use-usage-orpc";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { agentName, modelName } from "./usage-math";
 
 /** The words a price's route reads as: `Any route` when it names no provider. */
@@ -175,14 +176,14 @@ export function PriceForm({
 }
 
 /** A save that the server refused; the form or row stays for a retry. */
-export function SaveFailed() {
+export function SaveFailed({ error }: { error: Error }) {
 	return (
 		<p
 			role="alert"
 			className="text-body text-danger"
 			data-testid="price-save-failed"
 		>
-			Your price did not save.
+			Your price did not save: {getErrorMessage(error)}
 		</p>
 	);
 }
@@ -199,7 +200,7 @@ export function useAddPrice() {
 		blocked,
 		failed: !prices && query.isError,
 		// Cleared by the next save: mutate resets the mutation's error.
-		saveFailed: save.isError,
+		saveError: save.error,
 		retry: () => void query.refetch(),
 		add: (p: ModelPrice, then?: () => void) => {
 			if (!prices || save.isPending) return;
@@ -230,7 +231,7 @@ export function useAddPrice() {
 /** Settings → Usage → Prices: API prices for models whose agent reports no cost (#1180). */
 export function PriceOverrides({ agents }: { agents: readonly string[] }) {
 	const s = settingOf("usage.prices");
-	const { prices, add, remove, blocked, failed, saveFailed, retry } =
+	const { prices, add, remove, blocked, failed, saveError, retry } =
 		useAddPrice();
 	const [adding, setAdding] = useState(false);
 	return (
@@ -253,7 +254,7 @@ export function PriceOverrides({ agents }: { agents: readonly string[] }) {
 		>
 			<Pool>
 				{failed && <Problem text="Your prices did not load." onRetry={retry} />}
-				{saveFailed && <SaveFailed />}
+				{saveError && <SaveFailed error={saveError} />}
 				{prices?.length === 0 && !adding && <Empty text="No prices yet" />}
 				{prices?.map((p) => (
 					<SettingRow

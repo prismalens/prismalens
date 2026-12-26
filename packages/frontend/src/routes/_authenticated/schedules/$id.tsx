@@ -44,8 +44,22 @@ function ScheduleHistoryPage() {
 	const { id } = Route.useParams();
 	const { data, isLoading, error, refetch } = useSchedule(id);
 	const navigate = useNavigate();
-	const runNow = useRunScheduleNow("Its own toast names what failed");
-	const toggle = useSetScheduleEnabled();
+	const runNow = useRunScheduleNow((e) =>
+		notice({
+			key: scheduleKey(id, "run"),
+			title: `Run not started: ${data?.schedule.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
+	const toggle = useSetScheduleEnabled((e) =>
+		notice({
+			key: scheduleKey(id, "enabled"),
+			title: `Schedule not updated: ${data?.schedule.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
 	const remove = useDeleteSchedule();
 	const [editing, setEditing] = useState(false);
 	const [duplicating, setDuplicating] = useState(false);
@@ -88,19 +102,7 @@ function ScheduleHistoryPage() {
 		href: `${window.location.origin}/schedules/${s.id}`,
 		open: () => {},
 		runNow: () => start(),
-		setEnabled: (enabled: boolean) =>
-			toggle.mutate(
-				{ id: s.id, enabled },
-				{
-					onError: (e) =>
-						notice({
-							key: scheduleKey(s.id, "enabled"),
-							title: `Schedule not updated: ${s.name}`,
-							description: getErrorMessage(e),
-							variant: "destructive",
-						}),
-				},
-			),
+		setEnabled: (enabled: boolean) => toggle.mutate({ id: s.id, enabled }),
 		edit: () => setEditing(true),
 		duplicate: () => setDuplicating(true),
 		remove: () => setDeleting(true),
@@ -114,19 +116,7 @@ function ScheduleHistoryPage() {
 		},
 	};
 	const latest = ticks[0];
-	const start = () =>
-		runNow.mutate(
-			{ id: s.id },
-			{
-				onError: (e) =>
-					notice({
-						key: scheduleKey(s.id, "run"),
-						title: `Run not started: ${s.name}`,
-						description: getErrorMessage(e),
-						variant: "destructive",
-					}),
-			},
-		);
+	const start = () => runNow.mutate({ id: s.id });
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">

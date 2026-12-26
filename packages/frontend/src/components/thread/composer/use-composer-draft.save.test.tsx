@@ -166,6 +166,19 @@ describe("saving a draft (#1024)", () => {
 		expect([api.refused, saves.map((s) => s.text)]).toEqual([undefined, ["b"]]);
 	});
 
+	it("a box opened again before the refusal arrives says it too", async () => {
+		const box = "thread:refused-late";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await close();
+		await show("a", box);
+		expect(api.refused).toBeUndefined();
+		await act(async () =>
+			saves[0]?.fail({ status: 403, message: "Not from this device." }),
+		);
+		expect(api.refused).toBe("Not from this device.");
+	});
+
 	it.each([
 		["an unreachable server", new Error("Unable to connect to API server")],
 		["a server fault", { status: 500, message: "Broken" }],

@@ -505,6 +505,34 @@ describe("AgentDetail Program section updates", () => {
 		expect(api.cancel.mock.calls).toEqual([[{ agent: "opencode", id: "run" }]]);
 	});
 
+	it("says once why Cancel was refused while the install goes on", async () => {
+		program.cli.active = null;
+		program.cli.previous = null;
+		readiness = own();
+		api.status.mockReturnValue({
+			jobs: [
+				{
+					agent: "opencode",
+					version: "1.20.0",
+					id: "run",
+					phase: "downloading",
+					source: "",
+					startedAt: "2026-12-14T12:00:00.000Z",
+				},
+			],
+			offer: null,
+		});
+		api.cancel.mockImplementation(() => {
+			throw new Error("It is already being put in place.");
+		});
+		const { container } = await show();
+		await press(button("Cancel"));
+		expect(
+			plain(container.textContent).split("It is already being put in place.")
+				.length - 1,
+		).toBe(1);
+	});
+
 	it("shows a failed update's reason in an alert and retries it", async () => {
 		serve(row());
 		const reason = "This copy didn't pass verification.";

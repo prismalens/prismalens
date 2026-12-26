@@ -154,7 +154,13 @@ export function useSetRepositoryCredential(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		...orpc.repositories.setCredential.mutationOptions({ meta: { ownError } }),
+		...orpc.repositories.setCredential.mutationOptions({
+			// `connectionId` is the token picked, not the project it is picked for.
+			meta: {
+				ownError,
+				saves: (v) => `credential:${(v as { id: string }).id}`,
+			},
+		}),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
 		},

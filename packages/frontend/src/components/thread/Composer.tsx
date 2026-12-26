@@ -2299,7 +2299,7 @@ export function Composer({
 						</span>
 					</p>
 				)}
-				{draft.refused && (
+				{draft.refused && draft.refused !== refusal && (
 					<p
 						className="px-3 text-meta text-danger"
 						role="alert"

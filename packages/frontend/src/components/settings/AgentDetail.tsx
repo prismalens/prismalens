@@ -949,6 +949,11 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 	const canEdit = useCanEditRuntime();
 	const [removing, setRemoving] = useState(false);
 	const agent = data?.harnesses.find((h) => h.id === id);
+	// The promise, not `mutate`'s callbacks: a second field's save drops those of the first.
+	const save = (
+		patch: Parameters<typeof update.mutateAsync>[0],
+		done: { onError: (e: unknown) => void; onSuccess: () => void },
+	) => void update.mutateAsync(patch).then(done.onSuccess, done.onError);
 	if (!agent) return null;
 	if (agentFacts(id)?.commandSetByUser) {
 		const local = settings?.localAgent;
@@ -958,7 +963,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 		) => {
 			const command = next.command ?? local?.command;
 			if (!command) return done.onError(new Error("Set the command first."));
-			update.mutate(
+			save(
 				{ localAgent: { command, args: next.args ?? local?.args ?? [] } },
 				done,
 			);
@@ -1024,7 +1029,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 				value={settings?.binaryPaths?.[id] ?? ""}
 				placeholder={binary}
 				testId="runtime-binary"
-				onSave={(v, done) => update.mutate({ binaryPaths: { [id]: v } }, done)}
+				onSave={(v, done) => save({ binaryPaths: { [id]: v } }, done)}
 			/>
 			{agent.configDir && (
 				<PathField
@@ -1032,7 +1037,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 					description={`Sets ${agent.configDir.envKey}. Empty uses ${agent.configDir.shownDefault}.`}
 					value={settings?.configDirs?.[id] ?? ""}
 					testId="runtime-config-dir"
-					onSave={(v, done) => update.mutate({ configDirs: { [id]: v } }, done)}
+					onSave={(v, done) => save({ configDirs: { [id]: v } }, done)}
 				/>
 			)}
 		</Pool>
@@ -1065,16 +1070,14 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 			return;
 		}
 		if (!value) return;
-		update.mutate(
-			{ env: { [id]: { [key]: value } } },
-			{
-				onError: (err) => setError(errorText(err)),
-				onSuccess: () => {
-					setError(null);
-					setName("");
-					setValue("");
-				},
+		// The promise, not `mutate`'s callbacks: a removal meanwhile drops those.
+		void update.mutateAsync({ env: { [id]: { [key]: value } } }).then(
+			() => {
+				setError(null);
+				setName("");
+				setValue("");
 			},
+			(err) => setError(errorText(err)),
 		);
 	};
 	return (

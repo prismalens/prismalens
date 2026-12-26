@@ -103,24 +103,26 @@ export function ScheduleRow({
 	schedule: Schedule;
 	canEdit: boolean;
 }) {
-	const toggle = useSetScheduleEnabled();
-	const runNow = useRunScheduleNow("Its own toast names what failed");
+	const toggle = useSetScheduleEnabled((e) =>
+		notice({
+			key: scheduleKey(s.id, "enabled"),
+			title: `Schedule not updated: ${s.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
+	const runNow = useRunScheduleNow((e) =>
+		notice({
+			key: scheduleKey(s.id, "run"),
+			title: `Run not started: ${s.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
 	const navigate = useNavigate();
 	const last = s.lastTick ? tickLine(s.lastTick, clock) : null;
 	const unread = s.unreadRuns ?? 0;
-	const setEnabled = (enabled: boolean) =>
-		toggle.mutate(
-			{ id: s.id, enabled },
-			{
-				onError: (error) =>
-					notice({
-						key: scheduleKey(s.id, "enabled"),
-						title: `Schedule not updated: ${s.name}`,
-						description: getErrorMessage(error),
-						variant: "destructive",
-					}),
-			},
-		);
+	const setEnabled = (enabled: boolean) => toggle.mutate({ id: s.id, enabled });
 	// Cadence first, so a card says how often before when next (#1101 bar 22.1).
 	const cadence = cadenceText(s.recurrence) ?? s.description;
 	const when = s.enabled
@@ -159,13 +161,6 @@ export function ScheduleRow({
 						{ id: s.id },
 						{
 							onSuccess: () => notice({ title: "Run started" }),
-							onError: (error) =>
-								notice({
-									key: scheduleKey(s.id, "run"),
-									title: `Run not started: ${s.name}`,
-									description: getErrorMessage(error),
-									variant: "destructive",
-								}),
 						},
 					),
 				setEnabled,

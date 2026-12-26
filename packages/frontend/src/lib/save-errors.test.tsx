@@ -118,6 +118,39 @@ describe("a save that fails", () => {
 		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
 		await run("a", { id: "x", pinned: false });
 		expect(open()).toEqual([]);
+
+		error = new Error(REFUSAL);
+		await run("a", { levels: { codex: "full" } });
+		error = undefined;
+		await run("a", { levels: { claude: "full" } });
+		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
+		await run("a", { levels: { codex: "ask" } });
+		expect(open()).toEqual([]);
+	});
+
+	it("goes when a save of the same name works, whatever else the two wrote", async () => {
+		const queryClient = client();
+		const run = (error: Error | undefined, variables: object) =>
+			act(async () => {
+				void queryClient
+					.getMutationCache()
+					.build(queryClient, {
+						mutationKey: ["pick", variables],
+						mutationFn: async (_: object) => {
+							if (error) throw error;
+						},
+						meta: { saves: (v) => `pick:${(v as { id: string }).id}` },
+					})
+					.execute(variables)
+					.catch(() => {});
+				await vi.advanceTimersByTimeAsync(1);
+			});
+		await renderWithApp(<Save />, { queryClient });
+		await run(new Error(REFUSAL), { id: "x", connectionId: "a" });
+		await run(undefined, { id: "y", connectionId: "b" });
+		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
+		await run(undefined, { id: "x", connectionId: "b" });
+		expect(open()).toEqual([]);
 	});
 
 	it("with a place of its own to say so shows no toast", async () => {
@@ -146,6 +179,33 @@ describe("a save that never reached the server", () => {
 		await press(app);
 		document.documentElement.setAttribute("data-reconnecting", "");
 		await wait(BANNER_WAIT_MS);
+		expect(open()).toEqual([]);
+	});
+
+	it("is not told when the same save works before the wait ends", async () => {
+		let error: Error | undefined = new ConnectionError();
+		const queryClient = client();
+		const run = () =>
+			act(async () => {
+				void queryClient
+					.getMutationCache()
+					.build(queryClient, {
+						mutationKey: ["a"],
+						mutationFn: async () => {
+							if (error) throw error;
+							saved.push("saved");
+						},
+					})
+					.execute(undefined)
+					.catch(() => {});
+				await vi.advanceTimersByTimeAsync(1);
+			});
+		await renderWithApp(<Save />, { queryClient });
+		await run();
+		error = undefined;
+		await run();
+		await wait(BANNER_WAIT_MS);
+		expect(saved).toEqual(["saved"]);
 		expect(open()).toEqual([]);
 	});
 

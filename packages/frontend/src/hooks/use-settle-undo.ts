@@ -4,7 +4,7 @@
 import { ORPCError } from "@orpc/client";
 import type { SettledState, ThreadRow } from "@prismalens/contracts";
 import { useEffect, useEffectEvent, useState } from "react";
-import { resolved } from "@/lib/feedback";
+import { settleKey } from "@/lib/api/hooks/use-threads-orpc";
 import { tellSaveError } from "@/lib/save-errors";
 
 export const UNDO_MS = 8000;
@@ -45,6 +45,13 @@ export interface SettleUndo {
 	restore: () => void;
 }
 
+type Settled = Parameters<NonNullable<SettleOpts["onSuccess"]>>[0];
+/** Answers each call by its own promise: `mutate` drops a call's callbacks when a second one starts. */
+export const byPromise =
+	(send: (vars: SettleVars) => Promise<Settled>) =>
+	(vars: SettleVars, { onSuccess, onError }: SettleOpts) =>
+		void send(vars).then(onSuccess, onError);
+
 /** Only this refusal is safe to follow with a plain unsettle; any other may protect a newer change. */
 const windowEnded = (e: unknown) =>
 	e instanceof ORPCError &&
@@ -78,7 +85,6 @@ export function useSettleUndo(
 			{ id, settled: true },
 			{
 				onSuccess: ({ previous, undoUntil }) => {
-					resolved(`settle:${id}`);
 					setUndo((u) =>
 						u?.id === id
 							? {
@@ -91,7 +97,7 @@ export function useSettleUndo(
 				},
 				onError: (e) => {
 					setUndo((u) => (u?.id === id && !u.previous ? null : u));
-					void tellSaveError(e, `settle:${id}`);
+					void tellSaveError(e, settleKey({ id, settled: true }));
 				},
 			},
 		);
@@ -102,19 +108,22 @@ export function useSettleUndo(
 		if (!undo?.previous || undo.restoring) return;
 		const { id, previous } = undo;
 		const done = () => setUndo((u) => (u?.id === id ? null : u));
-		const failed = () =>
+		// The line has room for the thread's name only, so the toast says why.
+		const failed = (e: unknown) => {
+			void tellSaveError(e, settleKey({ id, settled: false }));
 			setUndo((u) =>
 				u?.id === id
 					? { ...u, restoring: false, wanted: false, failed: true }
 					: u,
 			);
+		};
 		setUndo({ ...undo, restoring: true, failed: false });
 		mutate(
 			{ id, settled: false, restore: previous },
 			{
 				onSuccess: done,
 				onError: (e) => {
-					if (!windowEnded(e)) return failed();
+					if (!windowEnded(e)) return failed(e);
 					// Past the server's window the exact state is gone; the thread still comes back.
 					mutate({ id, settled: false }, { onSuccess: done, onError: failed });
 				},

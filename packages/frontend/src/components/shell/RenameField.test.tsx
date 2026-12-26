@@ -82,6 +82,7 @@ describe("renaming a thread in the list", () => {
 		await field.leave();
 		expect(onDone).not.toHaveBeenCalled();
 		expect(field.input.value).toBe("New name");
+		expect(field.input.readOnly).toBe(false);
 	});
 
 	it("a saved name closes the field once it is saved", async () => {
@@ -93,7 +94,10 @@ describe("renaming a thread in the list", () => {
 				}),
 		);
 		await field.type("New name");
+		expect(field.input.readOnly).toBe(false);
 		await field.enter();
+		// Typing now would be lost when the field closes.
+		expect(field.input.readOnly).toBe(true);
 		await field.leave();
 		expect(onDone).not.toHaveBeenCalled();
 		await act(async () => land({ id: "t1", title: "New name" }));

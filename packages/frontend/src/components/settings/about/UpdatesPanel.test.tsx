@@ -13,6 +13,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { orpc } from "@/lib/api/orpc-client";
+import { resetFeedback } from "@/lib/feedback";
+import { feedbackScreen } from "@/test/feedback-screen";
+import { waitForUi } from "@/test/wait-for-ui";
 import { UpdateAvailable } from "./UpdatesPanel";
 
 (
@@ -277,6 +280,47 @@ describe("UpdateAvailable when the server knows more than the loaded About", () 
 		]);
 		expect(byId("about-install-choice")?.textContent ?? "").toContain(
 			"2 turns are running. Installing now stops them; each can continue once after the restart.",
+		);
+	});
+
+	it("says why Install was refused when the update is no longer offered and its panel is gone", async () => {
+		const screen = feedbackScreen();
+		posted.about.mockResolvedValueOnce(aboutWith({ available: true }));
+		const gone = aboutWith({});
+		posted.about.mockResolvedValue({
+			...gone,
+			update: { ...gone.update, available: false },
+		});
+		posted.install.mockRejectedValue(
+			new ORPCError("CONFLICT", { message: "Update checks are off." }),
+		);
+		await renderFromQuery();
+		await click("about-install");
+		await tick(10);
+		expect(screen.shown()).toBe("Update checks are off.");
+		resetFeedback();
+	});
+
+	it("shows this Install's refusal over what the last one left in the status", async () => {
+		posted.status.mockResolvedValue({
+			phase: "failed",
+			version: LATEST,
+			error: "The download broke.",
+		});
+		posted.install.mockResolvedValueOnce({ phase: "failed", version: LATEST });
+		posted.install.mockRejectedValue(new Error("That version changed."));
+		await render(aboutWith({ available: true }));
+		await click("about-install");
+		await waitForUi(() =>
+			expect(byId("about-install-error")?.textContent).toBe(
+				"The download broke.",
+			),
+		);
+		await click("about-install");
+		await waitForUi(() =>
+			expect(byId("about-install-error")?.textContent).toBe(
+				"That version changed.",
+			),
 		);
 	});
 

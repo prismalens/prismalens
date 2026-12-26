@@ -28,6 +28,7 @@ import { useAgentUpdates } from "@/lib/api/hooks/use-managed-agents";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
 import { formatValue } from "@/lib/format-value";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { openOnHost } from "@/lib/open-on-host";
 import { ownError } from "@/lib/save-errors";
 import {
@@ -203,7 +204,7 @@ function StorageRow() {
 	const status = clean.isPending
 		? "Clearing caches"
 		: clean.isError
-			? "Could not clear caches"
+			? `Could not clear caches: ${getErrorMessage(clean.error)}`
 			: clean.data
 				? clean.data.bytes === 0
 					? "Nothing to clear."

@@ -4,7 +4,6 @@
 import type { RecurrenceInput } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { resolved } from "@/lib/feedback";
-import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 /** A schedule action's failure, shared by the list and the page: a retry from either clears it. */
@@ -58,7 +57,8 @@ export function useUpdateSchedule() {
 	});
 }
 
-export function useSetScheduleEnabled() {
+/** `onError` is the hook's, not one call's: it still runs once the row or page is gone. */
+export function useSetScheduleEnabled(onError: (e: Error) => void) {
 	const invalidate = useInvalidate();
 	return useMutation({
 		...orpc.schedules.setEnabled.mutationOptions({
@@ -68,17 +68,21 @@ export function useSetScheduleEnabled() {
 			resolved(scheduleKey(id, "enabled"));
 			return invalidate();
 		},
+		onError,
 	});
 }
 
-export function useRunScheduleNow(ownError?: OwnError) {
+export function useRunScheduleNow(onError?: (e: Error) => void) {
 	const invalidate = useInvalidate();
 	return useMutation({
-		...orpc.schedules.runNow.mutationOptions({ meta: { ownError } }),
+		...orpc.schedules.runNow.mutationOptions({
+			meta: onError && { ownError: "Its own toast names what failed" },
+		}),
 		onSuccess: (_, { id }) => {
 			resolved(scheduleKey(id, "run"));
 			return invalidate();
 		},
+		onError,
 	});
 }
 

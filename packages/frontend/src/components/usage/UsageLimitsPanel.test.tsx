@@ -7,6 +7,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetFeedback } from "@/lib/feedback";
+import { saveErrors } from "@/lib/save-errors";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { waitForUi } from "@/test/wait-for-ui";
 import { AgentLimitsRow, UsageLimitsPanel } from "./UsageLimitsPanel";
 
@@ -18,6 +21,7 @@ const readLimits = vi.hoisted(() =>
 );
 
 vi.mock("@/lib/api/orpc-client", () => ({
+	ConnectionError: class extends Error {},
 	orpc: {
 		usage: {
 			limits: {
@@ -28,7 +32,11 @@ vi.mock("@/lib/api/orpc-client", () => ({
 				}),
 			},
 			readLimits: {
-				mutationOptions: () => ({ mutationFn: readLimits }),
+				mutationOptions: (options: object = {}) => ({
+					mutationFn: readLimits,
+					mutationKey: ["readLimits"],
+					...options,
+				}),
 			},
 		},
 	},
@@ -112,6 +120,36 @@ describe("UsageLimitsPanel limit reads on open (#1180)", () => {
 		expect(readLimits.mock.calls.map((c) => c[0])).toEqual([
 			{ agent: "claude-code" },
 		]);
+	});
+
+	it("tells a read the person asked for that failed, and not one that opening made", async () => {
+		const screen = feedbackScreen();
+		client = new QueryClient({ mutationCache: saveErrors() });
+		readLimits.mockRejectedValue(new Error("The agent did not answer."));
+		await render(
+			{
+				agents: [
+					{
+						agent: "codex",
+						windows: [],
+						empty: "no-run-yet",
+						checkedAt: ago(6),
+					},
+				],
+			},
+			true,
+		);
+		await settle(() => expect(text("limits-refresh-codex")).toBe("Refresh"));
+		expect([readLimits.mock.calls.length, screen.shown()]).toEqual([1, null]);
+		await act(async () =>
+			container
+				.querySelector<HTMLElement>('[data-testid="limits-refresh-codex"]')
+				?.click(),
+		);
+		await settle(() =>
+			expect(screen.shown()).toBe("The agent did not answer."),
+		);
+		resetFeedback();
 	});
 
 	it("reads an agent that has never been read", async () => {

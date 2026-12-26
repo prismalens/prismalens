@@ -116,7 +116,7 @@ export function ModelCardBody({
 /** An unpriced model's offer of a price, prefilled with its agent and model (#1180). */
 function SetPrice({ agent, model }: { agent: string; model: string }) {
 	const [open, setOpen] = useState(false);
-	const { add, blocked, failed, saveFailed, retry } = useAddPrice();
+	const { add, blocked, failed, saveError, retry } = useAddPrice();
 	if (!open)
 		return (
 			<Button
@@ -131,7 +131,7 @@ function SetPrice({ agent, model }: { agent: string; model: string }) {
 	return (
 		<div className="grid min-w-0">
 			{failed && <Problem text="Your prices did not load." onRetry={retry} />}
-			{saveFailed && <SaveFailed />}
+			{saveError && <SaveFailed error={saveError} />}
 			<PriceForm
 				agents={[agent]}
 				initial={{ agent, model: model === "unknown" ? "" : model }}

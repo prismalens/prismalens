@@ -16,6 +16,7 @@ import {
 	type RenderedApp,
 	renderWithApp,
 } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { SendTurn } from "../send-turn";
 import { PrView } from "./PrView";
 import type { PullRequestView } from "./PullRequests";
@@ -507,6 +508,51 @@ describe("PrView Ask appends to the draft (PRVIEW write)", () => {
 		expect(onAppend.mock.calls).toEqual([[checkFixMessage(checkPr, run, log)]]);
 		expect(send).not.toHaveBeenCalled();
 		expect(drafted).toEqual([]);
+	});
+
+	it("a closed review row whose Resolve failed says why once, and still does open", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		app = await renderWithApp(
+			<PrView
+				pr={{
+					...reviewPr,
+					account: "someone",
+					reviewThreads: reviewPr.reviewThreads?.map((t) => ({
+						...t,
+						canResolve: true,
+					})),
+				}}
+				own
+				threadId="thread-1"
+				initialTab="reviews"
+			/>,
+			{
+				api: {
+					"threads.prReviewResolve": () => {
+						throw new Error("The host refused it.");
+					},
+				},
+			},
+		);
+		container = app.container;
+		const said = () =>
+			[...container.querySelectorAll('[role="alert"]')].map(
+				(e) => e.textContent,
+			);
+		const press = (el: Element | null | undefined) =>
+			act(async () => (el as HTMLElement).click());
+		const toggle = () =>
+			container.querySelector('[data-testid="pr-review-toggle"]');
+		await press(toggle());
+		await press(
+			[...container.querySelectorAll("button")].find(
+				(b) => b.textContent === "Resolve",
+			),
+		);
+		const line = "Could not confirm the change: The host refused it.";
+		await waitForUi(() => expect(said()).toEqual([line]));
+		await press(toggle());
+		expect(said()).toEqual([line]);
 	});
 
 	it("a double click on a check's Ask appends once", async () => {
