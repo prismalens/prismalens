@@ -113,5 +113,5 @@ export const unsureSurface = defineSurface({
 		line: "A message whose turn ended with no sign the agent read it stays at the end of the conversation until you send it again or dismiss it.",
 		issue: 1334,
 	},
-	tests: ["src/components/investigation/RunDock.unsure.test.tsx"],
+	tests: ["src/components/investigation/WaitingList.unsure.test.tsx"],
 });
