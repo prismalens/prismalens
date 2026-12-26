@@ -74,20 +74,24 @@ describe("the constant-shape counts", () => {
 		]);
 	});
 
-	it("names the shot whose box has other blocks, and passes over a page with no box", () => {
+	it("names the shot whose box has its blocks in another order, and passes over one with fewer or none", () => {
 		const box = (...boxBlocks: string[]) => shot({ boxBlocks });
 		expect(
 			boxFaults({
 				home: box(),
 				one: box("workspace", "code"),
 				two: box("workspace", "code"),
+				chat: box("workspace", "agents"),
+				busy: box("workspace", "code", "agents"),
 			}),
 		).toEqual([]);
 		expect(
 			boxFaults({
-				one: box("workspace", "code"),
-				two: box("code", "workspace"),
+				chat: box("agents", "workspace"),
+				one: box("workspace", "code", "agents"),
 			}),
-		).toEqual(["two box: code, workspace, but one has workspace, code"]);
+		).toEqual([
+			"chat box: agents, workspace, but one has workspace, code, agents",
+		]);
 	});
 });
