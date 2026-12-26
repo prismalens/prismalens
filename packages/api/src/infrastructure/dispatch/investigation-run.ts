@@ -2432,9 +2432,10 @@ export async function resolveWorkspace(
 					signal,
 				);
 	const deduped = dedupeRepos(listed);
-	// A plain folder, or a checkout a person chose (#1024), runs in place only in a thread a person started on its project (#1020).
+	// A plain folder runs in place in a thread a person or their schedule started; a checkout a person chose (#1024), only in theirs (#1020).
 	const personal = personStarted(data);
-	const inPlace = personal ? deduped.find((r) => r.repo.plain) : undefined;
+	const inPlace =
+		personal || data.scheduled ? deduped.find((r) => r.repo.plain) : undefined;
 	if (inPlace) return folderWorkspace(runDir, inPlace.repo.url);
 	const borrowing =
 		personal && data.thread?.checkout
@@ -2449,7 +2450,8 @@ export async function resolveWorkspace(
 			.filter((r) => r.repo.plain)
 			.map(({ repo }) => ({
 				repo,
-				reason: "a folder with no git runs only in a thread you start",
+				reason:
+					"a folder with no git runs only in a thread you or a schedule starts",
 			})),
 		...all.slice(WORKSPACE_REPOS_GUARD).map(({ repo }) => ({
 			repo,

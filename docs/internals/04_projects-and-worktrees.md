@@ -23,7 +23,7 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **A project outlives its folder.** When the folder is gone, Locate keeps the project's id, threads and settings, and repairs its worktrees' links.
 
-**Plain folders.** Without git, a run works in place. Starting git waits until no run or lease is near it.
+**Plain folders.** Without git, a run works in place, one at a time; a schedule waits for the folder. Starting git waits until no run or lease is near it.
 
 **One project per folder on disk.** Paths resolve to the disk's own name, so two spellings of one folder are one project.
 
