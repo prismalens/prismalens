@@ -17,7 +17,7 @@ gate "em dash in UI" '—'
 # or arrow on the same line still fails.
 gate "sparkles / trailing arrow" 'Sparkle|ArrowRight|→' '' "$(echo "$added" | sed 's/"ArrowRight"//g')"
 gate "uppercase mini-heading" '\buppercase\b'
-# GUIDELINES rule 26. A leading space: `hover:` and `data-[on]:` fills are not at rest. A later
+# An icon button has no fill at rest. A leading space: `hover:` and `data-[on]:` fills are not at rest. A later
 # `hover:` tells a button from a mark that only shows, so a filled button without one passes.
 gate "icon button filled at rest" 'size-[678] [^"]*justify-center rounded-control[^"]* bg-surface-[234][^"]* hover:'
 # A letter inside a 16 or 20 px mark is part of the mark, so a mark's own class list is dropped first,
