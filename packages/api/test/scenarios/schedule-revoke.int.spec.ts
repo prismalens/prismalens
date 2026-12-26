@@ -42,7 +42,6 @@ async function create(name: string): Promise<{ schedule: Schedule; input: Schedu
 	const input: ScheduleInput = {
 		name: `${name} check`,
 		repositoryId: (await pl.projectWithRepo(name)).id,
-		runbook: null,
 		brief: "Check the service fake-session:ask",
 		recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 		harness: "claude-code",

@@ -209,7 +209,6 @@ export class ScenarioApp {
 		const input: ScheduleInput = {
 			name,
 			repositoryId: null,
-			runbook: null,
 			brief,
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
 			harness: "claude-code",

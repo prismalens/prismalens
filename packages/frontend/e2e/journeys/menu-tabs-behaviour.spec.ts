@@ -195,7 +195,6 @@ async function scheduleRowMenu(page: Page) {
 					serviceName: "",
 					repositoryId: null,
 					repositoryName: null,
-					runbook: null,
 					brief: "Check the checkout",
 					recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 					harness: "opencode",

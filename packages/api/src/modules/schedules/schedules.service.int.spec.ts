@@ -66,7 +66,6 @@ describe("SchedulesService (#979)", () => {
 
 	const input = (over: Record<string, unknown> = {}) => ({
 		name: "Morning check",
-		runbook: null,
 		brief: "Look at the last 12 hours.",
 		recurrence: { type: "cron" as const, expr: "0 9 * * *", timezone: "UTC" },
 		harness: "claude-code" as const,
@@ -735,6 +734,54 @@ describe("SchedulesService (#979)", () => {
 
 		await scheduler().evaluate(new Date("2026-06-06T09:00:05Z"));
 		expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["started", "skipped_overlap"]);
+	});
+
+	/** A schedule for one time, an hour from now: a past one is refused against the real clock. */
+	const onceSoon = async () => {
+		const at = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 3_600_000);
+		const created = await scheduler().create(
+			input({ recurrence: { type: "once", at: at.toISOString() } }),
+			"host",
+		);
+		return { at, created, after: (ms: number) => new Date(at.getTime() + ms) };
+	};
+
+	it("runs a one-time schedule once and never again, also after a restart", async () => {
+		const { at, created, after } = await onceSoon();
+		expect([created.description, created.shape, created.nextRunAt]).toEqual(["Once", "once", at.toISOString()]);
+		const s = scheduler();
+
+		await s.evaluate(after(5_000));
+
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.scheduledFor])).toEqual([["started", at]]);
+		expect(await nextRunAt(created.id)).toBeNull();
+		await setThreads(created.id, { status: "completed" });
+		await s.evaluate(after(3_600_000));
+		// PrismaLens starts again, with a fresh scheduler.
+		await scheduler().evaluate(after(86_400_000));
+		expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["started"]);
+		expect(await prisma.job.count({ where: { kind: "scheduled" } })).toBe(1);
+		expect((await threads(created.id)).length).toBe(1);
+		expect(await nextRunAt(created.id)).toBeNull();
+	});
+
+	it("records a one-time schedule missed past its window, and leaves it no next time", async () => {
+		const { at, created, after } = await onceSoon();
+
+		await scheduler().evaluate(after(7 * 3_600_000));
+
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.scheduledFor])).toEqual([["missed_late", at]]);
+		expect(await nextRunAt(created.id)).toBeNull();
+		expect(await threads(created.id)).toEqual([]);
+	});
+
+	it("refuses a one-time schedule for a time that has passed", async () => {
+		const at = new Date(Date.now() - 60_000).toISOString();
+		await expect(scheduler().create(input({ recurrence: { type: "once", at } }), "host")).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: "That time has passed. Pick a later one.",
+		});
+		expect(await prisma.schedule.findMany()).toEqual([]);
 	});
 
 	it("moves a run in the spring gap to the first valid time, and runs a repeated hour once", async () => {

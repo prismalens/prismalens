@@ -246,7 +246,7 @@ describe("A schedule's messages", () => {
 	it("lists the threads it started that still exist, newest first, under their current titles, a page at a time", async () => {
 		const schedule = await pl.api<{ id: string }>("/schedules", {
 			method: "POST",
-			body: { name: "History", repositoryId: null, runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, accessLevel: null, whenAsks: "decide", missedPolicy: "run_once", catchUpMinutes: 60 },
+			body: { name: "History", repositoryId: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, accessLevel: null, whenAsks: "decide", missedPolicy: "run_once", catchUpMinutes: 60 },
 		});
 		const runs: string[] = [];
 		for (let i = 0; i < 4; i++) {

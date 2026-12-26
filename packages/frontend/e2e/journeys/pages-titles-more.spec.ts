@@ -259,7 +259,6 @@ test.describe("#1020 — pages, titles, schedules", () => {
 			data: {
 				name: scheduleName,
 				serviceId: null,
-				runbook: null,
 				brief: "Check the metrics and report anomalies",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",

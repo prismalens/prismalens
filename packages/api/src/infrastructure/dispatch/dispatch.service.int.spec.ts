@@ -1385,7 +1385,6 @@ describe("scheduled checks never see each other (#979)", () => {
 			scheduleId: "sch-a",
 			revision: 2,
 			subject: "none" as const,
-			runbook: "runbooks/latency.md",
 			repos: [],
 		};
 		const run = await check("sch-a", {

@@ -29,7 +29,6 @@ const create = (name: string, brief: string, repositoryId: string | null) => {
 	const input: ScheduleInput = {
 		name,
 		repositoryId,
-		runbook: null,
 		brief,
 		recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
 		harness: "claude-code",
@@ -181,5 +180,35 @@ describe("A schedule on a folder without git", () => {
 		expect((await ended(id)).status).toBe("completed");
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id } });
 		expect(JSON.parse(row.workspace ?? "{}")).toMatchObject({ layout: "folder", cwd: folder });
+	});
+});
+
+describe("A schedule saved with a runbook path, which is no longer a field", () => {
+	it("loads without it, runs its message at its due time unpaused, and keeps the column through an edit", async () => {
+		const schedule = await create("On call", "Check the pager", null);
+		const prisma = await pl.prisma();
+		await prisma.schedule.update({ where: { id: schedule.id }, data: { runbook: "docs/on-call.md" } });
+		const column = async () => (await prisma.schedule.findUniqueOrThrow({ where: { id: schedule.id } })).runbook;
+
+		const listed = (await pl.api<{ schedules: Schedule[] }>("/schedules")).schedules.find((s) => s.id === schedule.id);
+		expect(listed?.name).toBe("On call");
+		expect(listed).not.toHaveProperty("runbook");
+		expect((await detail(schedule.id)).schedule).not.toHaveProperty("runbook");
+
+		await due(schedule.id, new Date());
+
+		const after = await detail(schedule.id);
+		expect(after.ticks.map((t) => t.outcome)).toEqual(["started"]);
+		expect([after.schedule.enabled, after.schedule.pausedReason]).toEqual([true, null]);
+		const id = after.ticks[0]?.run?.id as string;
+		expect((await ended(id)).status).toBe("completed");
+		const { events } = await pl.api<{ events: { kind: string; text?: string }[] }>(`${threadPath(id)}/events?limit=200`);
+		expect(events.filter((e) => e.kind === "operator_message").map((e) => e.text)).toEqual(["Check the pager"]);
+
+		const { revision, name, repositoryId, brief, recurrence, harness, model, effort, accessLevel, whenAsks, missedPolicy, catchUpMinutes } = after.schedule;
+		const edit: ScheduleInput = { name: `${name} edited`, repositoryId, brief, recurrence, harness, model, effort, accessLevel, whenAsks, missedPolicy, catchUpMinutes };
+		const saved = await pl.api<Schedule>(`/schedules/${schedule.id}`, { method: "PUT", body: { revision, schedule: edit } });
+		expect([saved.name, "runbook" in saved]).toEqual(["On call edited", false]);
+		expect(await column()).toBe("docs/on-call.md");
 	});
 });

@@ -446,13 +446,13 @@ describe("InvestigationContextSchema service-check mode (#979)", () => {
 		const parsed = InvestigationContextSchema.parse({
 			mode: "service-check",
 			service: { name: "checkout" },
-			check: { brief: "Look.", runbook: null },
+			check: { brief: "Look." },
 		});
 		expect(parsed.mode).toBe("service-check");
 	});
 
 	it("builds a service-check context without an alert", () => {
-		const built = serviceCheckContext({ brief: "Look.", runbook: "rb.md" });
+		const built = serviceCheckContext({ brief: "Look." });
 		expect(InvestigationContextSchema.parse(built)).toEqual(built);
 	});
 });

@@ -173,7 +173,6 @@ export default defineChecks([
 				data: {
 					name,
 					serviceId: null,
-					runbook: null,
 					brief: "Check the checkout",
 					recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 					harness: "opencode",

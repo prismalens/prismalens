@@ -689,7 +689,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 		data: {
 			name: "Nightly checkout check",
 			serviceId: null,
-			runbook: null,
 			brief: "Check error rates and slow queries from the last day.",
 			recurrence: { type: "cron", expr: "0 2 * * *", timezone: "UTC" },
 			harness: "claude-code",

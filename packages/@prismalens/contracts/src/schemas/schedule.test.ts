@@ -6,7 +6,6 @@ import { ScheduleInputSchema } from "./schedule.js";
 
 const input = {
 	name: "Morning check",
-	runbook: null,
 	brief: "Look at the last 12 hours.",
 	recurrence: { type: "cron", expr: "0 9 * * *", timezone: "UTC" },
 	harness: "claude-code",

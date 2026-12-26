@@ -1536,7 +1536,6 @@ describe("follow-up on a finished run (#747)", () => {
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
-				runbook: null,
 				repos: [],
 			},
 			resume: { ...data.resume!, to: { harness: "opencode", acceptRating: true } },
@@ -1557,7 +1556,6 @@ describe("follow-up on a finished run (#747)", () => {
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
-				runbook: null,
 				repos: [],
 			},
 		};
@@ -3136,7 +3134,6 @@ describe("a schedule run (#979)", () => {
 	const scheduled = {
 		scheduleId: "sch-1",
 		revision: 3,
-		runbook: "runbooks/latency.md",
 		repos: [
 			{ sourceKind: "url" as const, url: "https://github.com/acme/frozen", defaultBranch: "main", subPath: null, connectionId: null },
 		],
@@ -3212,7 +3209,6 @@ describe("a schedule on a project or nothing (#1020)", () => {
 		subject: "project" as const,
 		repositoryId: "repo-1",
 		projectName: "shop-monorepo",
-		runbook: null,
 		repos: [projectRepo],
 	};
 	const onNothing = { ...onProject, scheduleId: "sch-n", subject: "none" as const, repositoryId: null, projectName: null, repos: [] };
