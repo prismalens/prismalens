@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import {
 	type Allowance,
+	type AnswerAskResult,
 	type AskAllowance,
 	AskAllowanceSchema,
 } from "@prismalens/contracts";
@@ -29,6 +30,10 @@ const HeldSchema = AskAllowanceSchema.extend({
 });
 type Held = z.infer<typeof HeldSchema>;
 type Place = Held["place"];
+interface Added {
+	standing?: AnswerAskResult["standing"];
+	undo: () => Promise<void>;
+}
 
 const samePlace = (a: Place, b: Place) => a.kind === b.kind && a.id === b.id;
 
@@ -57,35 +62,30 @@ export class AllowancesService {
 			place ? this.held.filter((a) => samePlace(a.place, place)) : [];
 	}
 
-	/** Remembers it for the thread's project; the returned function takes back only what this call added. */
-	async add(
-		threadId: string,
-		allow: AskAllowance,
-	): Promise<() => Promise<void>> {
+	/** Remembers it for the thread's project; `undo` takes back only what this call added. */
+	async add(threadId: string, allow: AskAllowance): Promise<Added> {
 		const place = await this.placeOf(threadId);
-		if (!place) return async () => {};
+		if (!place) return { undo: async () => {} };
 		return this.next(async () => {
 			const held = await this.read();
+			const { kind, rule, label } = allow;
 			if (
 				held.some(
 					(a) =>
-						a.kind === allow.kind &&
-						a.rule === allow.rule &&
-						samePlace(a.place, place),
+						a.kind === kind && a.rule === rule && samePlace(a.place, place),
 				)
 			)
-				return async () => {};
-			const added: Held = {
-				kind: allow.kind,
-				rule: allow.rule,
-				label: allow.label,
-				id: randomUUID(),
-				place,
-				at: clock.date().toISOString(),
-			};
+				return {
+					standing: { kind, label, place: place.kind, id: null },
+					undo: async () => {},
+				};
+			const id = randomUUID();
+			const at = clock.date().toISOString();
+			const added: Held = { kind, rule, label, id, place, at };
 			await this.write([...held, added].slice(-ALLOWANCES_MAX));
-			return async () => {
-				await this.take(added.id);
+			return {
+				standing: { kind, label, place: place.kind, id },
+				undo: () => this.take(id),
 			};
 		});
 	}

@@ -187,7 +187,7 @@ export class InvestigationsController {
 		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
 		return {
 			answer: { ...answer, scope: "once" as const },
-			undo: await this.allowances.add(threadId, permission.allow),
+			...(await this.allowances.add(threadId, permission.allow)),
 		};
 	}
 
@@ -711,7 +711,10 @@ export class InvestigationsController {
 							message:
 								"Approved once. The schedule changed, so the grant was not saved.",
 						});
-					return { outcome };
+					return {
+						outcome,
+						...(standing?.standing ? { standing: standing.standing } : {}),
+					};
 				},
 			),
 

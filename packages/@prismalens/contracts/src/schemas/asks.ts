@@ -317,6 +317,13 @@ export function toAskAnswer(input: {
 export const AnswerAskResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		outcome: z.enum(["approved", "denied", "answered", "declined"]),
+		/** What an Always allow now holds; `id` takes it back, and is null when it was held before. */
+		standing: AskAllowanceSchema.pick({ kind: true, label: true })
+			.extend({
+				id: z.string().uuid().nullable(),
+				place: z.enum(["project", "thread"]),
+			})
+			.optional(),
 	}),
 );
 export type AnswerAskResult = z.infer<typeof AnswerAskResultSchema>;

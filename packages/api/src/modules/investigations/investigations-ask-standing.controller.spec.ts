@@ -16,7 +16,10 @@ import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { AllowancesService } from "../asks/allowances.service.js";
+import { AsksService } from "../asks/asks.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { InvestigationsController } from "./investigations.controller.js";
@@ -191,5 +194,136 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 
 			expect(run.waiting).toEqual(["ask-1"]);
 		});
+	});
+});
+
+describe("what an Always allow answers with", () => {
+	const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+	const allow = { kind: "command" as const, rule: "pnpm test", label: "pnpm test" };
+	const held = { kind: "command", label: "pnpm test" };
+	const options = [ONCE_ALLOW, ONCE_REJECT];
+	let controller: InvestigationsController;
+	let allowances: AllowancesService;
+	let row: string | null;
+	let repositoryId: string | null;
+	let asked: { threadId: string; permission: object };
+	let delivered: boolean;
+
+	beforeEach(async () => {
+		row = null;
+		repositoryId = "repo-1";
+		asked = { threadId: "inv-1", permission: { allow, options } };
+		delivered = true;
+		const dispatch = {
+			answerAsk: (_id: string, _askId: string, answer: AskAnswer) =>
+				delivered && answer.kind === "permission"
+					? { outcome: answer.decision === "approve" ? "approved" : "denied" }
+					: null,
+		};
+		const prisma = {
+			investigation: { findUnique: async () => ({ repositoryId }), findMany: async () => [] },
+			repository: { findMany: async () => [] },
+			setting: {
+				findUnique: async () => (row === null ? null : { value: row }),
+				upsert: async ({ update }: { update: { value: string } }) => {
+					row = update.value;
+				},
+			},
+		};
+		const module: TestingModule = await Test.createTestingModule({
+			controllers: [InvestigationsController],
+			providers: [
+				...composerStubs(dispatch),
+				AllowancesService,
+				{ provide: PrismaService, useValue: prisma },
+				{
+					provide: InvestigationsService,
+					useValue: {
+						findById: async () => ({ id: "inv-1", scheduleId: null, triggerType: "manual" }),
+					},
+				},
+				{ provide: DispatchService, useValue: dispatch },
+				{ provide: TelemetryService, useValue: telemetryStub() },
+				{ provide: AttachmentsService, useValue: { forJob: async () => [] } },
+				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
+				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
+			],
+		})
+			.overrideGuard(MutationThrottleGuard)
+			.useValue({ canActivate: () => true })
+			.compile();
+		controller = module.get(InvestigationsController);
+		allowances = module.get(AllowancesService);
+		vi.spyOn(module.get(AsksService), "get").mockImplementation(
+			async () => ({ ask: asked, closed: null }) as never,
+		);
+	});
+
+	const post = (decision: "approve" | "deny", scope: "once" | "always") => {
+		const procs = controller.investigations() as unknown as {
+			answerAsk: {
+				"~orpc": {
+					handler: (a: unknown) => Promise<{ outcome: string; standing?: { id: string | null } }>;
+				};
+			};
+		};
+		return procs.answerAsk["~orpc"].handler({
+			input: { id: "inv-1", askId: "ask-1", answer: { kind: "permission", decision, scope } },
+			context: { request: { operator: { device: { id: "d", scopes: ["admin:access"] } } } },
+		});
+	};
+	const rules = () => (row === null ? [] : (JSON.parse(row) as { id: string }[]).map((r) => r.id));
+
+	it.each([
+		["project", "repo-1"],
+		["thread", null],
+	])("names the rule it now holds, its id and its %s", async (place, repository) => {
+		repositoryId = repository;
+		const result = await post("approve", "always");
+		expect(result).toEqual({
+			outcome: "approved",
+			standing: { ...held, place, id: expect.stringMatching(UUID) },
+		});
+		expect(rules()).toEqual([result.standing?.id]);
+	});
+
+	it("gives no id for a rule it already held, and a new one once that rule is removed", async () => {
+		const first = await post("approve", "always");
+		await expect(post("approve", "always")).resolves.toEqual({
+			outcome: "approved",
+			standing: { ...held, place: "project", id: null },
+		});
+		expect(rules()).toEqual([first.standing?.id]);
+		await allowances.remove(first.standing?.id as string);
+		expect(rules()).toEqual([]);
+		const again = await post("approve", "always");
+		expect(again.standing?.id).toMatch(UUID);
+		expect(again.standing?.id).not.toBe(first.standing?.id);
+	});
+
+	it.each([
+		["a once-only approve", "approve", "once", "approved"],
+		["a once-only deny", "deny", "once", "denied"],
+	] as const)("says nothing stands after %s", async (_name, decision, scope, outcome) => {
+		await expect(post(decision, scope)).resolves.toEqual({ outcome });
+		expect(rules()).toEqual([]);
+	});
+
+	it.each([
+		["an ask with no rule PrismaLens can name", { threadId: "inv-1", permission: { options } }],
+		["another thread's ask", { threadId: "inv-2", permission: { allow, options } }],
+	])("says nothing stands for an always on %s", async (_name, ask) => {
+		asked = ask;
+		await expect(post("approve", "always")).resolves.toEqual({ outcome: "approved" });
+		expect(rules()).toEqual([]);
+	});
+
+	it("keeps no rule when the answer finds the ask gone", async () => {
+		delivered = false;
+		await expect(post("approve", "always")).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: CONFLICT_MESSAGE,
+		});
+		expect(row).toBe("[]");
 	});
 });
