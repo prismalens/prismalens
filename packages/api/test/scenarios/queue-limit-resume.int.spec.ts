@@ -92,6 +92,8 @@ describe("a limit's resume", () => {
 
 		const sent = prompts().slice(before);
 		expect(sent).toHaveLength(1);
+		const receipt = (await events(id)).filter((e) => e.kind === "operator_message" && e.messageId === cut.id).at(-1);
+		expect([receipt?.quotes, receipt?.delivered]).toEqual([[QUOTE], true]);
 		for (const part of [LIMIT_RESET_NOTE.split("\n")[0], "CUT-MESSAGE", "ADDENDUM-OF-THE-QUOTE", FILE.name])
 			expect(sent[0]).toContain(JSON.stringify(part).slice(1, -1));
 		expect(sent[0]).not.toContain("STILL-WAITING");
@@ -140,18 +142,34 @@ describe("a limit's resume", () => {
 				where: { id: wake.id },
 				data: { payload: JSON.stringify({ ...JSON.parse(wake.payload ?? "{}"), message: draft }) },
 			});
+		const fromThread = (text: string) =>
+			prisma.threadMessage.create({
+				data: { rootId: id, fromId: randomUUID(), toId: id, type: "message", text, state: "queued", requestId: randomUUID() },
+			});
+		if (draft) await fromThread("FROM-A-THREAD");
 		const before = prompts().length;
 
 		await fire(id);
 		if (draft)
 			await eventually(() => pl.investigation(id), (i) => i.status === "completed", "the draft's run", 20_000);
 
-		const sent = prompts().slice(before);
+		const sent = prompts().slice(before, before + 1);
 		const after = await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } });
 		const thread = await prisma.investigation.findUniqueOrThrow({ where: { id } });
-		expect(sent.map((p) => [p.includes("THE-DRAFT"), p.includes("From the queue")])).toEqual(
-			draft ? [[true, false]] : [],
+		expect(sent.map((p) => [p.includes("THE-DRAFT"), p.includes("From the queue"), p.includes("FROM-A-THREAD")])).toEqual(
+			draft ? [[true, false, false]] : [],
 		);
 		expect([after.state, thread.endReason, thread.limitResetsAt]).toEqual([draft ? "done" : "cancelled", null, null]);
+
+		// Nothing holds the thread now: what another thread sends next reaches the agent.
+		if (!draft) await fromThread("FROM-A-THREAD fake-session:success");
+		const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
+		await (pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService) as InstanceType<typeof ThreadTreeService>).drain();
+		await eventually(
+			async () => prompts().slice(before + (draft ? 1 : 0)).filter((p) => p.includes("FROM-A-THREAD")).length,
+			(n) => n === 1,
+			"the other thread's message to go",
+			20_000,
+		);
 	});
 });

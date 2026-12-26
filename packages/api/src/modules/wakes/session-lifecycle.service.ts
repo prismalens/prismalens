@@ -758,7 +758,11 @@ export class SessionLifecycleService implements OnModuleInit {
 			await this.wakes.finish(
 				wake.id,
 				"cancelled",
-				{ ...wake.payload, skipped: "nothing cut" },
+				{
+					...wake.payload,
+					skipped: "nothing cut",
+					overSeq: events.at(-1)?.seq,
+				},
 				this.now(),
 			);
 			await this.prisma.investigation.updateMany({
@@ -767,10 +771,12 @@ export class SessionLifecycleService implements OnModuleInit {
 			});
 			return;
 		}
+		// A thread whose messages come from the queue keeps the rest waiting: each has its own turn.
+		const queued = !!cut || over;
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
 		const inbox = (await this.inbox?.queuedTree(row.id)) ?? [];
 		// One the cut turn left unread is queued again too; `turn` already carries its text.
-		const waiting = cut
+		const waiting = queued
 			? []
 			: inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;
@@ -797,7 +803,7 @@ export class SessionLifecycleService implements OnModuleInit {
 						delivers: [...(turn?.delivers ?? []), ...waiting.map((m) => m.id)],
 					}
 				: {}),
-			...(!cut && inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
+			...(!queued && inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
 			...(cut?.id ? { again: cut.id } : {}),
 		};
 		await this.resume(

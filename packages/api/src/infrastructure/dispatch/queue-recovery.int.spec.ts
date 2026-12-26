@@ -112,6 +112,15 @@ const QUOTE = {
 	text: "the quoted line",
 };
 const A_END = new Date("2026-03-01T12:00:00.000Z");
+/** Runs `fn` with the clock at `when`. */
+async function at(when: Date, fn: () => Promise<unknown>) {
+	vi.useFakeTimers({ toFake: ["Date"], now: when });
+	try {
+		await fn();
+	} finally {
+		vi.useRealTimers();
+	}
+}
 const standing = { status: "completed" as const, completedAt: "2026-03-01T11:00:00.000Z", error: null };
 
 async function thread(data: Record<string, unknown> = {}) {
@@ -197,14 +206,38 @@ async function killedBetween() {
 	const job = await openedJob(id);
 	await add(id, "A, the first");
 	await add(id, "B, the second", schedule);
-	vi.useFakeTimers({ toFake: ["Date"] });
-	const real = new Date();
 	await handOver(id, job.id, 1);
-	vi.setSystemTime(A_END);
-	await queue.ended({ jobId: job.id, turnSeq: 1 }, "done");
-	vi.setSystemTime(real);
-	vi.useRealTimers();
+	await at(A_END, () => queue.ended({ jobId: job.id, turnSeq: 1 }, "done"));
 	return { id, job };
+}
+
+/** One of the run's own stored events. */
+async function said(investigationId: string, event: { kind: string; [k: string]: unknown }) {
+	const { _max } = await prisma.investigationEvent.aggregate({ where: { investigationId }, _max: { seq: true } });
+	const seq = (_max.seq ?? 0) + 1;
+	const base = { runId: investigationId, branchId: "run", path: [], seq, label: null, ts: A_END.toISOString() };
+	await prisma.investigationEvent.create({
+		data: { investigationId, seq, branchId: "run", event: JSON.stringify({ ...base, ...event }) },
+	});
+}
+const input = (id: string) => said(id, { kind: "turn_input", inputId: randomUUID(), attempt: 1, chars: 1, partKinds: ["text"] });
+
+/** A's turn ended, then the agent took B, which was sent to the running thread and not through the queue. */
+async function killedDuringDirect(received = false) {
+	const id = await thread();
+	const job = await openedJob(id);
+	const a = await add(id, "A, the first");
+	await add(id, "C, still waiting");
+	await handOver(id, job.id, 0);
+	await said(id, { kind: "operator_message", messageId: a.id, text: "A, the first", mode: "queue", delivered: true, origin: person });
+	await input(id);
+	await said(id, { kind: "message_received", messageIds: [a.id] });
+	await queue.ended({ jobId: job.id, turnSeq: 0 }, "done");
+	const b = randomUUID();
+	await said(id, { kind: "operator_message", messageId: b, text: "B, sent directly", mode: "now", delivered: true, origin: person, attachments: [FILE] });
+	await input(id);
+	if (received) await said(id, { kind: "message_received", messageIds: [b] });
+	return { id, b };
 }
 
 describe("after a kill", () => {
@@ -228,6 +261,47 @@ describe("after a kill", () => {
 		expect([data.fromQueue, data.resume?.text, data.resume?.messageId]).toEqual([true, "", undefined]);
 		expect(data.resume?.origin).toEqual(schedule);
 		expect(data.resume?.restore).toEqual({ status: "completed", completedAt: A_END.toISOString(), error: null });
+		expect(await waiting(id)).toEqual(["B, the second"]);
+	});
+
+	it("during a message sent past the queue after A's end, that message goes again with its file", async () => {
+		const { id, b } = await killedDuringDirect();
+
+		await boot();
+
+		const data = await payload(id);
+		expect([data.fromQueue, data.resume?.text, data.resume?.messageId]).toEqual([undefined, "B, sent directly", b]);
+		expect(data.resume?.origin).toEqual(person);
+		expect(data.resume?.attachments).toEqual([{ ...FILE, path: join(attachmentsDir(), FILE.id) }]);
+		expect(data.resume?.restart?.attempt).toBe(1);
+		expect(await waiting(id)).toEqual(["C, still waiting"]);
+	});
+
+	it("after the agent read a message sent past the queue, the job goes on to the queue's next", async () => {
+		const { id } = await killedDuringDirect(true);
+
+		await boot();
+
+		const data = await payload(id);
+		expect([data.fromQueue, data.resume?.text, data.resume?.messageId]).toEqual([true, "", undefined]);
+		expect(await waiting(id)).toEqual(["C, still waiting"]);
+	});
+
+	it("between the agent's receipt of A and the queue's record of it, A does not go again", async () => {
+		const id = await thread();
+		const job = await openedJob(id);
+		const a = await add(id, "A, the first");
+		await add(id, "B, the second");
+		await handOver(id, job.id, 0);
+		await input(id);
+		await said(id, { kind: "message_received", messageIds: [a.id] });
+
+		await boot();
+
+		const data = await payload(id);
+		expect([data.fromQueue, data.resume?.text, data.resume?.messageId]).toEqual([true, "", undefined]);
+		expect(data.resume?.restore).toEqual({ status: "completed", completedAt: A_END.toISOString(), error: null });
+		expect(await openAttempts(a.id)).toBe(0);
 		expect(await waiting(id)).toEqual(["B, the second"]);
 	});
 
@@ -346,31 +420,31 @@ describe("after a kill", () => {
 
 describe("the last message a job handed over", () => {
 	it.each([
-		{ end: "failed", over: false },
-		{ end: LIMIT_CUT, over: false },
-		{ end: "done", over: true },
-		{ end: "stopped", over: true },
-	])("that ended $end is over: $over", async ({ end, over }) => {
+		{ end: "failed", overAt: null },
+		{ end: LIMIT_CUT, overAt: null },
+		{ end: "done", overAt: A_END },
+		{ end: "stopped", overAt: A_END },
+	])("that ended $end is over at: $overAt", async ({ end, overAt }) => {
 		const id = await thread();
 		const since = new Date(Date.now() - 60_000);
 		const a = await add(id, "A");
 		await handOver(id, "job-1", 1);
-		await queue.ended({ jobId: "job-1", turnSeq: 1 }, end);
+		await at(A_END, () => queue.ended({ jobId: "job-1", turnSeq: 1 }, end));
 
 		const last = await queue.lastHandOver("job-1", since);
 
-		expect([last?.item.id, last?.overAt instanceof Date]).toEqual([a.id, over]);
+		expect([last?.item.id, last?.overAt]).toEqual([a.id, overAt]);
 	});
 
 	it("is not one that was given back", async () => {
 		const id = await thread();
 		const since = new Date(Date.now() - 60_000);
 		const a = await add(id, "A");
-		await add(id, "B");
+		const b = await add(id, "B");
 		await handOver(id, "job-1", 1);
 		await queue.ended({ jobId: "job-1", turnSeq: 1 }, "done");
-		const b = await handOver(id, "job-1", 2);
-		await queue.back(b?.id ?? "");
+		expect((await handOver(id, "job-1", 2))?.id).toBe(b.id);
+		expect(await queue.back(b.id)).toBe(true);
 
 		expect((await queue.lastHandOver("job-1", since))?.item.id).toBe(a.id);
 	});

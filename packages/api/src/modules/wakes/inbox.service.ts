@@ -149,8 +149,14 @@ export class InboxService implements OnModuleInit {
 				event: { contains: '"kind":"error"' },
 			},
 			orderBy: { seq: "desc" },
-			select: { event: true },
+			select: { event: true, seq: true },
 		});
+		// The limit wake ended with nothing to send again: the stop it was for holds nothing any more.
+		if (
+			typeof payload.overSeq === "number" &&
+			(last?.seq ?? 0) <= payload.overSeq
+		)
+			return null;
 		const failure = RunFailureSchema.safeParse(parse(last?.event).failure);
 		if (failure.success)
 			return {

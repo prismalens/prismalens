@@ -1163,7 +1163,7 @@ function wireChannel(
 type FirstMessage = Pick<
 	RunInvestigationOptions,
 	"brief" | "origin" | "attachments" | "messageContext"
-> & { messageId?: string };
+> & { messageId?: string; sentNow?: boolean };
 
 function openingMessage(
 	adapter: AcpAdapter,
@@ -1172,7 +1172,7 @@ function openingMessage(
 ) {
 	return adapter.operatorMessage(
 		opts.brief?.trim() ?? "",
-		"queue",
+		opts.sentNow ? "now" : "queue",
 		false,
 		undefined,
 		refsOf(opts.attachments),
@@ -1912,7 +1912,7 @@ async function* sessionRun(
 	});
 	/** The turn the agent works on, or null between turns. */
 	let working: number | null = null;
-	/** Whether the turn under way began to write its prompt. */
+	/** Whether the turn under way sent its prompt. */
 	let promptWent = false;
 	/** A turn stopped before its prompt went out, when the agent has nothing to cancel yet. */
 	let cutEarly = false;
@@ -2373,7 +2373,12 @@ async function* sessionRun(
 			} finally {
 				working = null;
 				if (ids.length) {
-					if (claimed && ids.includes(claimed)) claimed = null;
+					if (claimed && ids.includes(claimed)) {
+						// The queue has it again, so nothing later writes it as not delivered.
+						if (!promptWent)
+							unsentRows = unsentRows.filter((r) => r.messageId !== claimed);
+						claimed = null;
+					}
 					await opts.queue?.ended(ids, turnEndOf(end, promptWent));
 				}
 			}
@@ -2442,9 +2447,9 @@ async function* sessionRun(
 				if (last) return yield* ended({ error: last }, false);
 				watching = false;
 				let went = false;
-				promptWent = true;
 				const turn = session.prompt(sent, () => {
 					went = true;
+					promptWent = true;
 				});
 				// Runs up to the send. The rows are stored before the agent's first answer, so a
 				// kill while it thinks keeps the person's message.
@@ -2455,9 +2460,10 @@ async function* sessionRun(
 					went =
 						first.done || first.value.kind !== "error" || !first.value.unsent;
 				}
-				if (!went && attempt === 1) promptWent = false;
+				if (went) promptWent = true;
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
+					if (went) adapter.turnIsFor(openingRow.messageId);
 					if (went || !claimed) yield { ...openingRow, delivered: went };
 				}
 				yield* settleRows(went);
@@ -2853,12 +2859,13 @@ async function* sessionRun(
 					attachments: queued.attachments,
 					messageContext: queued.context,
 					messageId: queued.id,
+					sentNow: queued.now,
 				};
 				if (!queuedCommand) openQueued();
 			}
 			const opening = {
 				text: first.brief?.trim() ?? "",
-				origin: briefSender(),
+				origin: queued ? queued.origin : briefSender(),
 			};
 			outcome = yield* say(opening, first.messageContext, first.attachments, {
 				wrap: (said) =>
