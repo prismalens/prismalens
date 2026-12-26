@@ -37,7 +37,7 @@ export const Route = createFileRoute("/_authenticated/settings/")({
 /** What a page is for, behind the ? beside its heading. */
 const INTRO: Partial<Record<SettingsTab, string>> = {
 	projects: "Where your code lives.",
-	triggers: "What starts threads.",
+	triggers: "Messages sent by themselves, at the times you pick.",
 	models: "The agent and model each kind of thread starts on.",
 	permissions: "What an agent may do before it asks you.",
 	organizer: "What threads agents start may do, and how many.",

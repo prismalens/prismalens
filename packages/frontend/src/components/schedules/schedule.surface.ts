@@ -3,7 +3,7 @@
 
 import { defineSurface } from "@/components/kit/actions";
 
-/** A schedule's card: ⋯ and right-click list the same rows (ListCard draws both). */
+/** A schedule's row: right-click, Shift+F10 and a long press list what its buttons do, and more. */
 export const scheduleRow = defineSurface({
 	id: "schedule.row",
 	label: "Schedule actions",
@@ -11,35 +11,31 @@ export const scheduleRow = defineSurface({
 		more: [
 			"schedule.open",
 			"schedule.runNow",
+			"schedule.edit",
 			"schedule.pause",
 			"schedule.resume",
 			"-",
 			"schedule.copyLink",
+			"schedule.delete",
 		],
 	},
 	states: { default: "schedules-list", phone: "schedules-list" },
-	marks: ["status"],
-	data: ["schedules.list", "schedules.runNow", "schedules.setEnabled"],
-	words: {
-		status: [
-			"idle",
-			"working",
-			"waiting",
-			"failed",
-			"limited",
-			"blocked",
-			"stopped",
-			"done",
-		],
-		marks: ["status", "unreadRuns"],
-	},
+	marks: [],
+	data: [
+		"schedules.list",
+		"schedules.runNow",
+		"schedules.setEnabled",
+		"threads.runCron",
+		"threads.updateCron",
+	],
+	words: { status: [], marks: [] },
 	why: {
-		line: "A schedule as a card: how often first, then its last run in words and when it runs next.",
+		line: "A schedule of either kind as a row: its message, how often, its agent or thread, and what holds it.",
 		issue: 1101,
 	},
 	tests: [
 		"src/components/schedules/SchedulesSection.test.tsx",
-		"src/components/schedules/tick-copy.test.ts",
+		"src/components/schedules/scheduled.test.ts",
 		"e2e/journeys/schedules.spec.ts",
 	],
 });

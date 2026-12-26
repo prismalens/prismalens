@@ -2,13 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import type {
+	CronJob,
 	GitAccess,
 	ProjectImportScan,
 	Schedule,
 	ScheduleTick,
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
-import { ListGrid } from "@/components/kit/ListCard";
 import { ImportList } from "@/components/projects/ImportProjects";
 import { GitAccessLine } from "@/components/projects/ProjectPage";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
@@ -18,7 +18,8 @@ import {
 	ScheduleHeader,
 	TickRow,
 } from "@/components/schedules/ScheduleParts";
-import { ScheduleRow } from "@/components/schedules/SchedulesSection";
+import { SchedulesList } from "@/components/schedules/SchedulesSection";
+import { ofSchedule, ofThreadSchedule } from "@/components/schedules/scheduled";
 import { Empty } from "@/components/shared/State";
 import { WelcomeFrame } from "@/components/welcome/Welcome";
 import { PairView } from "@/routes/pair";
@@ -241,7 +242,7 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	nextRunAt: at(300),
 	lastTick: EVERY_TICK[3][0],
 	liveRunId: null,
-	unreadRuns: 0,
+	waitsFor: null,
 	revision: 1,
 	createdAt: at(-6000),
 	updatedAt: at(-60),
@@ -257,9 +258,86 @@ const MANY_SCHEDULES = Array.from({ length: 15 }, (_, i) =>
 				: `Schedule ${i + 1}`,
 		lastTick: EVERY_TICK[i % EVERY_TICK.length][0],
 		enabled: i % 5 !== 4,
-		unreadRuns: i % 3,
 	}),
 );
+
+const inThread = (p: Partial<CronJob>, title = "Fix the checkout timeout") =>
+	ofThreadSchedule({
+		threadId: "t1",
+		title,
+		repositoryId: null,
+		repositoryName: null,
+		description: "Every day at 17:00",
+		job: {
+			id: "j1",
+			name: "Write the daily summary",
+			schedule: "0 17 * * *",
+			recurrence: { type: "cron", expr: "0 17 * * *", timezone: "UTC" },
+			missedPolicy: "run_once",
+			prompt: "Sum up what changed in this thread today, in five lines.",
+			recurring: true,
+			createdBy: "user",
+			skipIfBusy: false,
+			paused: null,
+			next: at(400),
+			expires: null,
+			pending: false,
+			lastFiredAt: null,
+			skipped: 0,
+			createdAt: at(-6000),
+			...p,
+		},
+	});
+
+const STATES = [
+	ofSchedule(schedule({ id: "p0", name: "Dependency check" })),
+	ofSchedule(
+		schedule({
+			id: "p1",
+			name: "Look for slow queries",
+			waitsFor: {
+				threadId: "t2",
+				title: "Look for slow queries",
+				failed: true,
+			},
+		}),
+	),
+	ofSchedule(
+		schedule({
+			id: "p2",
+			name: "Check the payment test",
+			enabled: false,
+			nextRunAt: null,
+			pausedReason:
+				"The project's folder is not where it was saved. Save the schedule again to confirm.",
+		}),
+	),
+	ofSchedule(
+		schedule({
+			id: "p3",
+			name: "Tidy the notes",
+			enabled: false,
+			nextRunAt: null,
+		}),
+	),
+	inThread({}),
+	inThread({ id: "j2", name: "Watch the error rate", pending: true }),
+	inThread({
+		id: "j3",
+		name: "Ask for a review",
+		paused: "stopped",
+		next: null,
+	}),
+	inThread({
+		id: "j4",
+		name: "Remind me to merge",
+		recurring: false,
+		recurrence: { type: "once", at: at(-300) },
+		next: null,
+		lastFiredAt: at(-300),
+	}),
+	inThread({ id: "j5", name: "Read the log", recurrence: null, next: null }),
+];
 
 // --- Projects -------------------------------------------------------------
 
@@ -358,42 +436,20 @@ export const stableGallery: GallerySection[] = [
 		render: () => (
 			<div className="grid gap-3">
 				<HostOnlyNote />
-				<ListGrid label="Schedules">
-					<ScheduleRow schedule={schedule({})} canEdit={false} />
-				</ListGrid>
+				<SchedulesList list={[ofSchedule(schedule({}))]} canEdit={false} />
 			</div>
 		),
 	},
 	{
-		id: "schedules-paused",
-		title: "Schedules: paused by hand, and paused by PrismaLens with why",
-		render: () => (
-			<ListGrid label="Schedules">
-				<ScheduleRow
-					schedule={schedule({ id: "p1", enabled: false })}
-					canEdit
-				/>
-				<ScheduleRow
-					schedule={schedule({
-						id: "p2",
-						enabled: false,
-						pausedReason: "Paused: its repositories or notes changed",
-						lastTick: EVERY_TICK[14][0],
-					})}
-					canEdit
-				/>
-			</ListGrid>
-		),
+		id: "schedules-states",
+		title: "Schedules: every state a row can be in",
+		render: () => <SchedulesList list={STATES} canEdit />,
 	},
 	{
 		id: "schedules-many",
-		title: "Schedules: 15, one long name, every last result",
+		title: "Schedules: 15, one long name, with search",
 		render: () => (
-			<ListGrid label="Schedules">
-				{MANY_SCHEDULES.map((s) => (
-					<ScheduleRow key={s.id} schedule={s} canEdit />
-				))}
-			</ListGrid>
+			<SchedulesList list={MANY_SCHEDULES.map(ofSchedule)} canEdit />
 		),
 	},
 	{

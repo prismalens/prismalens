@@ -183,6 +183,12 @@ export function cronView(row: CronJobRow): CronJob {
 	};
 }
 
+/** When a job sends, in words; null when its stored times can't be read. */
+export const timesText = (job: Times): string | null => {
+	const times = timesOf(job);
+	return times && describeRecurrence(times);
+};
+
 const ended = (job: Ends, at: Date): boolean => {
 	const ends = endsAt(job);
 	return !!ends && at > ends;

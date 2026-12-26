@@ -2,8 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { resolved } from "@/lib/feedback";
 import { stoppedLine } from "../../stopped-items";
 import { orpc } from "../orpc-client";
+import { scheduleKey } from "./use-schedules-orpc";
 
 /** What will start a turn on the thread by itself, and Resume for what a Stop paused; null reads nothing. */
 export function useScheduledItems(threadId: string | null) {
@@ -25,7 +27,7 @@ export function useScheduledItems(threadId: string | null) {
 	return { items, stopped: stoppedLine(items), resume };
 }
 
-/** The schedules that message one thread: add, change, delete. */
+/** The schedules that message one thread: add, change, run, delete. */
 export function useThreadSchedules() {
 	const queryClient = useQueryClient();
 	const onSettled = () =>
@@ -40,6 +42,12 @@ export function useThreadSchedules() {
 		}),
 		update: useMutation({
 			...orpc.threads.updateCron.mutationOptions(),
+			onSuccess: (_, { jobId }) => resolved(scheduleKey(jobId, "enabled")),
+			onSettled,
+		}),
+		runNow: useMutation({
+			...orpc.threads.runCron.mutationOptions(),
+			onSuccess: (_, { jobId }) => resolved(scheduleKey(jobId, "run")),
 			onSettled,
 		}),
 		remove: useMutation({

@@ -15,8 +15,8 @@ export const projectsList = define.setting({
 export const triggersList = define.setting({
 	id: "triggers.list",
 	page: "triggers",
-	label: "Triggers",
-	sentence: "Schedule prompts to run automatically.",
-	also: "automation schedule cron",
+	label: "Schedules",
+	sentence: "Messages sent by themselves, at the times you pick.",
+	also: "automation triggers cron repeat",
 	nav: true,
 });

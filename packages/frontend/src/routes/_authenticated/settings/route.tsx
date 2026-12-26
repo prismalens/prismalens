@@ -101,7 +101,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 					...(search.legacyAgent ? { agent: search.legacyAgent } : {}),
 				})}`
 			: location.searchStr;
-		// Schedules moved to Triggers (#1020); old links still land there.
+		// Schedules moved to Settings (#1020); old links still land there.
 		if (new URLSearchParams(raw).get("tab")?.replace(/"/g, "") === "schedules")
 			throw redirect({
 				to: "/settings",

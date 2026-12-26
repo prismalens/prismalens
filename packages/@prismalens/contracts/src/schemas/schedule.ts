@@ -150,6 +150,15 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ScheduleInput = z.infer<typeof ScheduleInputSchema>;
 
+export const ScheduleWaitSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		threadId: z.string(),
+		title: z.string().nullable(),
+		failed: z.boolean(),
+	}),
+);
+export type ScheduleWait = z.infer<typeof ScheduleWaitSchema>;
+
 export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 	ScheduleInputSchema.extend({
 		id: z.string(),
@@ -166,8 +175,8 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 		lastTick: ScheduleTickSchema.nullable(),
 		/** The run still going, if any; a tick due meanwhile is skipped. */
 		liveRunId: z.string().nullable(),
-		/** Its recent runs whose threads finished unopened (#1101 category 22). */
-		unreadRuns: z.number().int().nonnegative().optional(),
+		/** Its newest thread while that holds the next message: still working, or failed with no answer. */
+		waitsFor: ScheduleWaitSchema.nullable(),
 		revision: z.number().int(),
 		createdAt: DateStringSchema,
 		updatedAt: DateStringSchema,
@@ -175,32 +184,10 @@ export const ScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
-/** Housekeeping PrismaLens runs itself; shown, never edited. */
-export const BuiltInJobSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string(),
-		name: z.string(),
-		description: z.string(),
-		cadence: z.string(),
-		lastRunAt: DateStringSchema.nullable(),
-		lastResult: z.string().nullable(),
-		ok: z.boolean().nullable(),
-		nextRunAt: DateStringSchema.nullable(),
-	}),
-);
-export type BuiltInJob = z.infer<typeof BuiltInJobSchema>;
-
 /** Every device reads the same list; `canEdit` is true only on the host (#979, #982). */
 export const ScheduleAccessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		canEdit: z.boolean(),
-	}),
-);
-
-export const ScheduleListResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	ScheduleAccessSchema.extend({
-		schedules: z.array(ScheduleSchema),
-		builtIns: z.array(BuiltInJobSchema),
 	}),
 );
 

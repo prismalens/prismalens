@@ -1,32 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { BuiltInJob, Schedule } from "@prismalens/contracts";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Lock, Plus } from "lucide-react";
+import { ChevronRight, Lock, Plus } from "lucide-react";
 import { useState } from "react";
-import { ListCard, ListGrid } from "@/components/kit/ListCard";
-import { Mark } from "@/components/kit/Mark";
-import { surfaceEntries } from "@/components/kit/registry";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { ScheduleTemplates } from "@/components/schedules/schedule-templates";
-import { clock, whenText } from "@/components/schedules/schedule-time";
-import { aboutText, tickLine } from "@/components/schedules/tick-copy";
+import { Confirm } from "@/components/shared/Confirm";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { HelperThread } from "@/components/thread/HelperThread";
 import { Button } from "@/components/ui/button";
-import {
-	scheduleKey,
-	useRunScheduleNow,
-	useSchedules,
-	useSetScheduleEnabled,
-} from "@/lib/api/hooks/use-schedules-orpc";
-import { notice } from "@/lib/feedback";
+import { Input } from "@/components/ui/input";
+import { useAllRepositories } from "@/lib/api/hooks";
+import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { cadenceText } from "./schedule-form";
+import { cn } from "@/lib/utils";
+import { ProjectName } from "./ProjectName";
+import { ScheduleRow } from "./ScheduleRow";
+import {
+	byProject,
+	found,
+	inOrder,
+	ofSchedule,
+	ofThreadSchedule,
+	type Scheduled,
+} from "./scheduled";
+import { useScheduleActs } from "./use-schedule-acts";
 
-/** Automation, Schedules: New schedule for the host, View only elsewhere (#979, #1020). */
+/** New schedule for the host, View only elsewhere (#979, #1020). */
 export function NewScheduleAction() {
 	const { data } = useSchedules();
 	const [creating, setCreating] = useState(false);
@@ -49,148 +50,172 @@ export function NewScheduleAction() {
 	);
 }
 
-/** Every device sees the same schedules; only the host changes them (#979). */
+/** From this many schedules on, the page has a search. */
+const SEARCH_FROM = 10;
+
+/** Every device sees the same schedules: those that start a thread each time, and every thread's own (#979). */
 export function SchedulesSection() {
 	const { data, isLoading, error, refetch } = useSchedules();
-	const canEdit = data?.canEdit ?? false;
+	if (isLoading) return <Loading />;
+	if (error)
+		return (
+			<Problem text={getErrorMessage(error)} onRetry={() => void refetch()} />
+		);
+	if (!data) return null;
+	const { canEdit } = data;
+	const list = [
+		...data.schedules.map(ofSchedule),
+		...data.inThreads.map(ofThreadSchedule),
+	];
 	return (
-		<div className="@container mx-auto grid w-full grid-cols-[minmax(0,1fr)] gap-5 pt-1">
-			{data && !canEdit && <HostOnlyNote />}
-			{isLoading ? (
-				<Loading />
-			) : error ? (
-				<Problem text={getErrorMessage(error)} onRetry={() => void refetch()} />
-			) : data && data.schedules.length === 0 ? (
+		<div className="grid w-full grid-cols-[minmax(0,1fr)] gap-5">
+			{!canEdit && <HostOnlyNote />}
+			{list.length === 0 ? (
 				<>
-					<Empty testId="schedules-empty" text={"No schedules yet"} />
+					<Empty testId="schedules-empty" text="No schedules yet" />
 					<ScheduleTemplates />
 					{/* The host starts from a template; the ask-how box is for those who can't. */}
 					{!canEdit && <HelperThread place="schedules" />}
 				</>
 			) : (
-				data && (
-					<ListGrid label="Schedules" testId="schedule-list">
-						{data.schedules.map((s) => (
-							<ScheduleRow key={s.id} schedule={s} canEdit={canEdit} />
-						))}
-					</ListGrid>
-				)
-			)}
-			{data && data.schedules.length > 0 && <ScheduleTemplates />}
-			{data && data.builtIns.length > 0 && (
-				<section className="flex flex-col gap-1.5">
-					<h2 className="ml-1 text-heading text-text-2">Built in</h2>
-					<ListGrid label="Built in">
-						{data.builtIns.map((b) => (
-							<BuiltInRow key={b.id} job={b} />
-						))}
-					</ListGrid>
-				</section>
+				<SchedulesList list={list} canEdit={canEdit} />
 			)}
 		</div>
 	);
 }
 
-/** A schedule as a list card: name, its last run's status in words, when it runs next. */
-export function ScheduleRow({
-	schedule: s,
+/** What can't send leads the page, outside its project, so a folded project never hides it. */
+export function SchedulesList({
+	list,
 	canEdit,
 }: {
-	schedule: Schedule;
+	list: Scheduled[];
 	canEdit: boolean;
 }) {
-	const toggle = useSetScheduleEnabled();
-	const runNow = useRunScheduleNow();
-	const navigate = useNavigate();
-	const last = s.lastTick ? tickLine(s.lastTick, clock) : null;
-	const unread = s.unreadRuns ?? 0;
-	const setEnabled = (enabled: boolean) =>
-		toggle.mutate(
-			{ id: s.id, enabled },
-			{
-				onError: (error) =>
-					notice({
-						key: scheduleKey(s.id, "enabled"),
-						title: `Schedule not updated: ${s.name}`,
-						description: getErrorMessage(error),
-						variant: "destructive",
-					}),
-			},
-		);
-	// Cadence first, so a card says how often before when next (#1101 bar 22.1).
-	const cadence = cadenceText(s.recurrence) ?? s.description;
-	const when = s.enabled
-		? `Next ${whenText(s.nextRunAt)}`
-		: (s.pausedReason ?? "Paused");
+	const { data } = useAllRepositories();
+	const icons = new Map(data?.data.map((p) => [p.id, p.iconUrl] as const));
+	const [query, setQuery] = useState("");
+	const [shut, setShut] = useState<readonly string[]>([]);
+	const [all, setAll] = useState(false);
+	const [editing, setEditing] = useState<Scheduled | null>(null);
+	const [formOpen, setFormOpen] = useState(false);
+	const [deleting, setDeleting] = useState<Scheduled | null>(null);
+	const typed = query.trim();
+	const matching = inOrder(typed ? list.filter((s) => found(s, typed)) : list);
+	const over = matching.filter((s) => s.state === "sent");
+	const stuck = matching.filter((s) => s.state === "stuck");
+	const groups = byProject(
+		matching.filter(
+			(s) => s.state !== "stuck" && (all || typed || s.state !== "sent"),
+		),
+	);
+	const rows = (label: string, of: Scheduled[]) => (
+		<ul aria-label={label} className="m-0 list-none p-0">
+			{of.map((s) => (
+				<ScheduleRow
+					key={s.key}
+					s={s}
+					canEdit={canEdit}
+					onEdit={() => {
+						setEditing(s);
+						setFormOpen(true);
+					}}
+					onDelete={() => setDeleting(s)}
+				/>
+			))}
+		</ul>
+	);
 	return (
-		<ListCard
-			title={s.name}
-			status={!s.enabled ? "idle" : (last?.status ?? "idle")}
-			statusWord={!s.enabled ? "Paused" : (last?.text ?? "No runs yet")}
-			statusVocab="run"
-			meta={
-				unread > 0 ? (
-					<Mark
-						id="unreadRuns"
-						state="any"
-						word={`${unread} unread ${unread === 1 ? "run" : "runs"}`}
-						testId="schedule-unread"
-					>
-						{unread}
-					</Mark>
-				) : undefined
-			}
-			detail={[cadence, when, aboutText(s)].filter(Boolean).join(" · ")}
-			link={(title) => (
-				<Link to="/schedules/$id" params={{ id: s.id }}>
-					{title}
-				</Link>
+		<div className="grid gap-7" data-testid="schedule-list">
+			{list.length >= SEARCH_FROM && (
+				<Input
+					type="search"
+					aria-label="Search schedules"
+					placeholder="Name, project or thread"
+					value={query}
+					onChange={(e) => setQuery(e.target.value)}
+					className="max-sm:h-11"
+				/>
 			)}
-			menu={surfaceEntries("schedule.row", "more", {
-				href: `${window.location.origin}/schedules/${s.id}`,
-				open: () =>
-					void navigate({ to: "/schedules/$id", params: { id: s.id } }),
-				runNow: () =>
-					runNow.mutate(
-						{ id: s.id },
-						{
-							onSuccess: () => notice({ title: "Run started" }),
-							onError: (error) =>
-								notice({
-									key: scheduleKey(s.id, "run"),
-									title: `Run not started: ${s.name}`,
-									description: getErrorMessage(error),
-									variant: "destructive",
-								}),
-						},
-					),
-				setEnabled,
-				facts: {
-					is: {
-						enabled: s.enabled,
-						editable: !!canEdit,
-						busy: toggle.isPending || runNow.isPending,
-					},
-				},
+			{typed && matching.length === 0 && (
+				<Empty testId="schedules-none-found" text="No schedule matches" />
+			)}
+			{stuck.length > 0 && rows("Can't send", stuck)}
+			{groups.map(({ key, name, rows: of }) => {
+				const open = !!typed || !shut.includes(key);
+				return (
+					<section key={key} aria-label={name ?? "No project"}>
+						<h2 className="relative m-0 text-body font-semibold after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-hairline">
+							<button
+								type="button"
+								aria-expanded={open}
+								disabled={!!typed}
+								onClick={() =>
+									setShut((now) =>
+										open ? [...now, key] : now.filter((k) => k !== key),
+									)
+								}
+								className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-control text-left hover:bg-row-hover max-sm:min-h-11 touch:min-h-11"
+							>
+								<ProjectName
+									name={name}
+									iconUrl={icons.get(key)}
+									className="gap-2"
+								/>
+								<ChevronRight
+									aria-hidden
+									className={cn(
+										"size-3.5 shrink-0 text-text-3",
+										open && "rotate-90",
+										typed && "invisible",
+									)}
+								/>
+							</button>
+						</h2>
+						{open && rows(name ?? "No project", of)}
+					</section>
+				);
 			})}
-			testId="schedule-row"
-		/>
+			{over.length > 0 && !all && !typed && (
+				<Button
+					variant="text"
+					className="-mt-4 -ml-2.5 justify-self-start max-sm:h-11"
+					onClick={() => setAll(true)}
+				>
+					Show finished
+				</Button>
+			)}
+			{editing && (
+				<ScheduleForm
+					key={editing.key}
+					open={formOpen}
+					onOpenChange={setFormOpen}
+					{...(editing.of.kind === "new"
+						? { editing: editing.of.schedule }
+						: { editingThread: editing.of.schedule })}
+				/>
+			)}
+			{deleting && (
+				<DeleteSchedule s={deleting} onClose={() => setDeleting(null)} />
+			)}
+		</div>
 	);
 }
 
-function BuiltInRow({ job }: { job: BuiltInJob }) {
+function DeleteSchedule({ s, onClose }: { s: Scheduled; onClose: () => void }) {
+	const { remove } = useScheduleActs(s);
 	return (
-		<ListCard
-			title={job.name}
-			meta={[
-				job.cadence,
-				job.lastResult ??
-					(job.lastRunAt
-						? `Last ran ${whenText(job.lastRunAt)}`
-						: job.nextRunAt
-							? `Next ${whenText(job.nextRunAt)}`
-							: "Not run yet"),
-			].join(" · ")}
+		<Confirm
+			open
+			onOpenChange={(open) => !open && onClose()}
+			title={`Delete ${s.name}?`}
+			description={
+				s.thread
+					? "The messages it sent stay in the thread. It sends no more."
+					: "The threads it started stay. It starts no more."
+			}
+			confirmLabel="Delete"
+			onConfirm={remove}
 		/>
 	);
 }

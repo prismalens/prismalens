@@ -297,6 +297,23 @@ function WorkspaceRow({ about }: { about: About }) {
 				<CopyButton value={about.workspaceDir} variant="text" />
 			</SettingRow>
 			{owner && <StorageRow />}
+			<SettingRow
+				label="Finished run workspaces"
+				description={
+					<>
+						Removed when PrismaLens starts, as{" "}
+						<Link
+							to="/settings"
+							search={{ tab: "runs" }}
+							className="text-accent hover:underline"
+						>
+							Runs
+						</Link>{" "}
+						says
+					</>
+				}
+				testId="about-workspace-sweep"
+			/>
 			{about.channel !== "electron" && (
 				<SettingRow
 					label="Start over"

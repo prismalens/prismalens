@@ -17,6 +17,8 @@ export const schedules = define.area({
 		"schedules.get",
 		"schedules.runNow",
 		"schedules.setEnabled",
+		"threads.runCron",
+		"threads.updateCron",
 		"threads.statuses",
 		"threads.asks",
 	],
@@ -33,7 +35,7 @@ export const schedules = define.area({
 			"done",
 			"idle",
 		],
-		marks: ["status", "unreadRuns"],
+		marks: ["status"],
 	},
 	why: {
 		line: "The host runs a saved prompt on a timetable and every device reads each slot it decided, linked to its run.",
@@ -41,6 +43,7 @@ export const schedules = define.area({
 	},
 	tests: [
 		"src/components/schedules/SchedulesSection.test.tsx",
+		"src/components/schedules/scheduled.test.ts",
 		"src/components/schedules/tick-copy.test.ts",
 		"src/routes/_authenticated/schedules/$id.test.tsx",
 		"e2e/journeys/schedules.spec.ts",

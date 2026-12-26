@@ -13,8 +13,8 @@ import {
 	type Schedule,
 } from "@prismalens/contracts";
 import { PrStatusNode } from "@/components/investigation/transcript/PrStatusNode";
-import { ListGrid } from "@/components/kit/ListCard";
-import { ScheduleRow } from "@/components/schedules/SchedulesSection";
+import { SchedulesList } from "@/components/schedules/SchedulesSection";
+import { ofSchedule } from "@/components/schedules/scheduled";
 import { Problem } from "@/components/shared/State";
 import {
 	GitStateChip,
@@ -206,7 +206,7 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 		},
 	},
 	liveRunId: null,
-	unreadRuns: 2,
+	waitsFor: null,
 	revision: 1,
 	createdAt: at(-6000),
 	updatedAt: at(-60),
@@ -218,7 +218,6 @@ const LIMITED = schedule({
 	name: "Daily digest",
 	subject: "none",
 	description: "Weekdays at 09:00",
-	unreadRuns: 0,
 	lastTick: {
 		id: "k2",
 		scheduledFor: at(-30),
@@ -971,19 +970,14 @@ export const prGallery: GallerySection[] = [
 		id: "schedules-list",
 		title: "Schedules: cadence, next run, last result, unread runs",
 		render: () => (
-			<ListGrid label="Schedules">
-				<ScheduleRow schedule={schedule({})} canEdit />
-				<ScheduleRow schedule={LIMITED} canEdit />
-			</ListGrid>
+			<SchedulesList list={[schedule({}), LIMITED].map(ofSchedule)} canEdit />
 		),
 	},
 	{
 		id: "schedule-limit",
 		title: "A scheduled run that hit a usage limit, with its reset",
 		render: () => (
-			<ListGrid label="Schedules">
-				<ScheduleRow schedule={LIMITED} canEdit={false} />
-			</ListGrid>
+			<SchedulesList list={[ofSchedule(LIMITED)]} canEdit={false} />
 		),
 	},
 	...fixGallery,

@@ -416,7 +416,7 @@ export function Palette({
 				placeholder={
 					actionsFor
 						? `Actions for ${actionsFor.title ?? "thread"}`
-						: "Search threads, messages, triggers"
+						: "Search threads, messages, schedules"
 				}
 				data-testid="thread-search-input"
 			/>

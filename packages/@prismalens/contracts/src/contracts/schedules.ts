@@ -31,7 +31,7 @@ export const schedulesContract = {
 		.route({
 			method: "GET",
 			path: "/schedules",
-			summary: "List schedules and built-in jobs",
+			summary: "List every schedule, those of threads too",
 			tags: ["schedules"],
 		})
 		.input(z.object({}).optional())

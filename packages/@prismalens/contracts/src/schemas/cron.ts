@@ -15,7 +15,12 @@ import {
 	CRON_NAME_MAX,
 	CRON_PROMPT_MAX,
 } from "./cron-values.js";
-import { MissedPolicySchema, RecurrenceSchema } from "./schedule.js";
+import {
+	MissedPolicySchema,
+	RecurrenceSchema,
+	ScheduleAccessSchema,
+	ScheduleSchema,
+} from "./schedule.js";
 
 export const CronCreateInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -62,6 +67,28 @@ export const CronJobSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type CronJob = z.infer<typeof CronJobSchema>;
+
+/** A schedule that messages one existing thread, with that thread. */
+export const ThreadScheduleSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		job: CronJobSchema,
+		/** "Every weekday at 09:00"; null when its times can't be read. */
+		description: z.string().nullable(),
+		threadId: z.string(),
+		title: z.string().nullable(),
+		repositoryId: z.string().nullable(),
+		repositoryName: z.string().nullable(),
+	}),
+);
+export type ThreadSchedule = z.infer<typeof ThreadScheduleSchema>;
+
+/** `GET /schedules`: those that start a new thread each time, and those of every thread. */
+export const ScheduleListResponseSchema = /* @__PURE__ */ lazySchema(() =>
+	ScheduleAccessSchema.extend({
+		schedules: z.array(ScheduleSchema),
+		inThreads: z.array(ThreadScheduleSchema),
+	}),
+);
 
 /** `GET /threads/{id}/cron`: the thread's Scheduled section. */
 export const ThreadCronSchema = /* @__PURE__ */ lazySchema(() =>

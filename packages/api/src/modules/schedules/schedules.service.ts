@@ -16,7 +16,6 @@ import {
 	AccessLevelSchema,
 	type AllowedAsk,
 	AUTO_START_ACCESS_LEVEL,
-	type BuiltInJob,
 	type CanonicalEvent,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
@@ -26,6 +25,7 @@ import {
 	type ScheduleMessagePage,
 	type ScheduleSubject,
 	type ScheduleTick as ScheduleTickDto,
+	type ThreadSchedule,
 	type TickOutcome,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
@@ -49,6 +49,7 @@ import {
 	SCHEDULED_KIND,
 } from "../../infrastructure/dispatch/job-store.js";
 import { type OpeningJob } from "../../infrastructure/dispatch/message-origin.js";
+import { cronView, timesText } from "../cron/cron.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import {
 	isGrouped,
@@ -104,6 +105,10 @@ type Row = NonNullable<
 	Awaited<ReturnType<PrismaService["schedule"]["findUnique"]>>
 >;
 type Tx = Prisma.TransactionClient;
+type ThreadReads = Pick<
+	PrismaService,
+	"investigation" | "investigationEvent" | "job"
+>;
 
 const accessOf = (s: Row) =>
 	AccessLevelSchema.safeParse(s.accessLevel).data ?? AUTO_START_ACCESS_LEVEL;
@@ -119,13 +124,13 @@ function subjectOf(s: { repositoryId: string | null }): ScheduleSubject {
 
 /** A project folder that now resolves elsewhere, through a link, or cannot be read in time (#1020). */
 export const FOLDER_MOVED =
-	"The project's folder is not where it was saved. Review it and resume.";
+	"The project's folder is not where it was saved. Save the schedule again to confirm.";
 
-/** What changed, worded for what the schedule is about; the run stays paused until a host resumes it. */
-function bindingsChanged(subject: ScheduleSubject, fix: string): string {
+/** What changed, worded for what the schedule is about; it stays off until it is saved again or switched on. */
+function bindingsChanged(subject: ScheduleSubject): string {
 	return subject === "project"
-		? `The project's code location changed since this schedule was saved. ${fix}`
-		: `What this schedule runs on changed since it was saved. ${fix}`;
+		? "The project's code location changed since this schedule was saved. Save it again to confirm."
+		: "What this schedule runs on changed since it was saved. Save it again to confirm.";
 }
 
 export const parseRecurrence = (json: string): Recurrence =>
@@ -133,9 +138,6 @@ export const parseRecurrence = (json: string): Recurrence =>
 
 const shapeOf = (r: Recurrence) =>
 	r.type === "cron" ? cronShape(r.expr) : r.type;
-
-/** Recent runs a schedule counts toward its unread mark. */
-const UNREAD_WINDOW = 30;
 
 @Injectable()
 export class SchedulesService
@@ -270,9 +272,7 @@ export class SchedulesService
 					if (changed && mode === "run_now")
 						throw new ScheduleError(
 							"CONFLICT",
-							moved
-								? FOLDER_MOVED
-								: bindingsChanged(subjectOf(s), "Save it again to confirm."),
+							moved ? FOLDER_MOVED : bindingsChanged(subjectOf(s)),
 						);
 					// Another thread works in the folder: the time stays due, and a later pass takes it.
 					if (
@@ -316,9 +316,7 @@ export class SchedulesService
 					where: { id: s.id, revision: s.revision },
 					data: {
 						enabled: false,
-						pausedReason: moved
-							? FOLDER_MOVED
-							: bindingsChanged(subjectOf(s), "Review it and resume."),
+						pausedReason: moved ? FOLDER_MOVED : bindingsChanged(subjectOf(s)),
 					},
 				});
 				await tx.scheduleEvent.create({
@@ -369,14 +367,20 @@ export class SchedulesService
 	 * Settling or deleting it, or a changed schedule for an unsent one, lets a new thread start.
 	 */
 	private async lastThread(
-		tx: Tx,
+		tx: ThreadReads,
 		s: Pick<Row, "id" | "revision">,
-	): Promise<{ id: string; owes: "work" | "answer" | "send" } | null> {
+	): Promise<{
+		id: string;
+		title: string | null;
+		failed: boolean;
+		owes: "work" | "answer" | "send";
+	} | null> {
 		const last = await tx.investigation.findFirst({
 			where: { scheduleId: s.id, deleteAt: null },
 			orderBy: { createdAt: "desc" },
 			select: {
 				id: true,
+				title: true,
 				status: true,
 				settledAt: true,
 				endReason: true,
@@ -384,11 +388,14 @@ export class SchedulesService
 			},
 		});
 		if (!last) return null;
-		if (isWorkflowLive(last.status)) return { id: last.id, owes: "work" };
+		const { id, title } = last;
+		if (isWorkflowLive(last.status))
+			return { id, title, failed: false, owes: "work" };
 		if (last.status !== "failed" || last.settledAt) return null;
 		// A limit's own retry sends it.
-		if (last.endReason === "limited" || (await this.reached(tx, last.id)))
-			return { id: last.id, owes: "answer" };
+		const limited = last.endReason === "limited";
+		if (limited || (await this.reached(tx, id)))
+			return { id, title, failed: !limited, owes: "answer" };
 		// Between two tries of the agent's start the thread reads failed, and its job still waits.
 		const trying = await tx.job.findFirst({
 			where: {
@@ -397,14 +404,14 @@ export class SchedulesService
 			},
 			select: { id: true },
 		});
-		if (trying) return { id: last.id, owes: "work" };
+		if (trying) return { id, title, failed: false, owes: "work" };
 		return last.scheduleRevision === s.revision
-			? { id: last.id, owes: "send" }
+			? { id, title, failed: true, owes: "send" }
 			: null;
 	}
 
 	/** Whether an agent may have got a message of this thread, or a person wrote in it since. */
-	private async reached(tx: Tx, threadId: string): Promise<boolean> {
+	private async reached(tx: ThreadReads, threadId: string): Promise<boolean> {
 		const rows = await tx.investigationEvent.findMany({
 			where: {
 				investigationId: threadId,
@@ -679,14 +686,47 @@ export class SchedulesService
 
 	// --- reads ---------------------------------------------------------------
 
-	async list(): Promise<{ schedules: ScheduleDto[]; builtIns: BuiltInJob[] }> {
-		const rows = await this.prisma.schedule.findMany({
-			orderBy: { createdAt: "asc" },
-		});
+	async list(): Promise<{
+		schedules: ScheduleDto[];
+		inThreads: ThreadSchedule[];
+	}> {
+		const [rows, inThreads] = await Promise.all([
+			this.prisma.schedule.findMany({ orderBy: { createdAt: "asc" } }),
+			this.inThreads(),
+		]);
 		return {
 			schedules: await Promise.all(rows.map((r) => this.toDto(r))),
-			builtIns: this.builtIns(),
+			inThreads,
 		};
+	}
+
+	/** Every thread's own schedules; a deleted thread's are hidden with it. */
+	private async inThreads(): Promise<ThreadSchedule[]> {
+		const jobs = await this.prisma.cronJob.findMany({
+			where: { investigation: { deleteAt: null } },
+			orderBy: { createdAt: "asc" },
+			include: {
+				investigation: {
+					select: {
+						title: true,
+						repositoryId: true,
+						repository: {
+							select: { sourceKind: true, url: true, fullName: true },
+						},
+					},
+				},
+			},
+		});
+		return jobs.map(({ investigation: thread, ...job }) => ({
+			job: cronView(job),
+			description: timesText(job),
+			threadId: job.investigationId,
+			title: thread.title,
+			repositoryId: thread.repositoryId,
+			repositoryName: thread.repository
+				? shownFullName(thread.repository)
+				: null,
+		}));
 	}
 
 	async get(id: string, cursor: string | undefined, limit: number) {
@@ -848,6 +888,8 @@ export class SchedulesService
 						nextRunAt: nextSlots(r, now, 1)[0] ?? null,
 						revision: { increment: 1 },
 						pausedReason: null,
+						// PrismaLens switched it off, not a person: the save that mends it brings it back.
+						...(before.pausedReason ? { enabled: true } : {}),
 					},
 				});
 				if (count === 0)
@@ -1113,7 +1155,7 @@ export class SchedulesService
 
 	private async toDto(row: Row): Promise<ScheduleDto> {
 		const r = parseRecurrence(row.recurrence);
-		const [repository, last, live, recent] = await Promise.all([
+		const [repository, last, live, newest] = await Promise.all([
 			row.repositoryId
 				? this.prisma.repository.findUnique({
 						where: { id: row.repositoryId },
@@ -1132,16 +1174,8 @@ export class SchedulesService
 				},
 				select: { id: true },
 			}),
-			this.prisma.scheduleTick.findMany({
-				where: { scheduleId: row.id, investigationId: { not: null } },
-				orderBy: { decidedAt: "desc" },
-				take: UNREAD_WINDOW,
-				select: { investigationId: true },
-			}),
+			row.enabled ? this.lastThread(this.prisma, row) : null,
 		]);
-		const facts = await this.runFacts(
-			recent.flatMap((t) => (t.investigationId ? [t.investigationId] : [])),
-		);
 		return {
 			...this.inputOf(row),
 			id: row.id,
@@ -1155,7 +1189,14 @@ export class SchedulesService
 			nextRunAt: row.enabled ? (row.nextRunAt?.toISOString() ?? null) : null,
 			lastTick: last ? await this.tickDto(last.id) : null,
 			liveRunId: live?.id ?? null,
-			unreadRuns: [...facts.values()].filter((f) => f.unseen).length,
+			waitsFor:
+				newest && newest.owes !== "send"
+					? {
+							threadId: newest.id,
+							title: newest.title,
+							failed: newest.failed,
+						}
+					: null,
 			revision: row.revision,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
@@ -1251,21 +1292,5 @@ export class SchedulesService
 					}
 				: null,
 		};
-	}
-
-	/** Housekeeping PrismaLens runs itself, read-only; its code stays where it lives (#925). */
-	private builtIns(): BuiltInJob[] {
-		return [
-			{
-				id: "workspace-sweep",
-				name: "Remove finished run workspaces",
-				description: "Your workspace settings decide what is kept",
-				cadence: "When PrismaLens starts",
-				lastRunAt: null,
-				lastResult: null,
-				ok: null,
-				nextRunAt: null,
-			},
-		];
 	}
 }

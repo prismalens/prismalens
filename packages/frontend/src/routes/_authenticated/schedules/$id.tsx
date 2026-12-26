@@ -74,7 +74,7 @@ function ScheduleHistoryPage() {
 				text="This schedule no longer exists."
 				back={
 					<Link to="/settings" search={{ tab: "triggers" }}>
-						Triggers
+						Schedules
 					</Link>
 				}
 			/>
