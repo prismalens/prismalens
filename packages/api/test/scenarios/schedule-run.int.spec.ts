@@ -103,6 +103,39 @@ describe("A schedule whose agent cannot open a session", () => {
 	});
 });
 
+describe("A schedule whose agent never got the message", () => {
+	it("sends it again in the same thread at the next due time, once", async () => {
+		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
+		const schedule = await create("Retry", "Check the queue", null);
+
+		await due(schedule.id, new Date("2026-06-01T09:00:00Z"));
+		const [first] = (await detail(schedule.id)).ticks;
+		const id = first?.run?.id as string;
+		expect(await gaveUp(id)).toMatchObject(GAVE_UP);
+
+		setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
+		await due(schedule.id, new Date("2026-06-02T09:00:00Z"));
+		expect((await ended(id)).status).toBe("completed");
+
+		const { ticks } = await detail(schedule.id);
+		expect(ticks.map((t) => [t.outcome, t.run?.id])).toEqual([
+			["started", id],
+			["started", id],
+		]);
+		const prisma = await pl.prisma();
+		const threads = await prisma.investigation.findMany({ where: { scheduleId: schedule.id }, select: { id: true } });
+		expect(threads).toEqual([{ id }]);
+		const { events } = await pl.api<{ events: { kind: string; text?: string; delivered?: boolean }[] }>(
+			`${threadPath(id)}/events?limit=200`,
+		);
+		expect(events.filter((e) => e.kind === "operator_message").map((e) => [e.text, e.delivered])).toEqual([
+			...Array.from({ length: 4 }, () => ["Check the queue", false]),
+			["Check the queue", true],
+		]);
+		expect(events.filter((e) => e.kind === "turn_input").length).toBe(1);
+	});
+});
+
 describe("A schedule on a folder without git", () => {
 	it("waits for the folder to be free, keeping its due time, then runs in the folder itself", async () => {
 		const folder = join(pl.workspace, "notes");

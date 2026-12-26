@@ -8,6 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Logger } from "@nestjs/common";
 import { withAsk } from "./allowed-asks.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -400,6 +401,37 @@ describe("SchedulesService (#979)", () => {
 	const setThreads = (scheduleId: string, data: Record<string, unknown>) =>
 		prisma.investigation.updateMany({ where: { scheduleId }, data });
 	const nextRunAt = async (id: string) => (await prisma.schedule.findUniqueOrThrow({ where: { id } })).nextRunAt;
+	/** One stored event of a thread's record. */
+	const said = async (investigationId: string, event: { kind: string; [k: string]: unknown }) => {
+		const seq = (await prisma.investigationEvent.count({ where: { investigationId } })) + 1;
+		const base = { runId: investigationId, branchId: "run", path: [], seq, ts: "2026-06-02T09:00:20.000Z" };
+		await prisma.investigationEvent.create({
+			data: { investigationId, seq, branchId: "run", event: JSON.stringify({ ...base, ...event }) },
+		});
+	};
+	const promptOut = (investigationId: string) =>
+		said(investigationId, { kind: "turn_input", inputId: randomUUID(), attempt: 1, chars: 1, partKinds: ["text"] });
+	/** What a run whose agent never opened leaves: a failed thread, its message stored as not delivered, a failed job. */
+	const failUnsent = async (investigationId: string) => {
+		const at = new Date("2026-06-02T09:00:30Z");
+		await prisma.investigation.update({
+			where: { id: investigationId },
+			data: {
+				status: "failed",
+				error: "The agent exited while opening its session.",
+				endReason: "interrupted",
+				completedAt: at,
+				cutTurnId: "turn-1",
+				cutCause: "agent_exit",
+				cutLogin: "{}",
+			},
+		});
+		await said(investigationId, { kind: "operator_message", text: "Look at the last 12 hours.", mode: "queue", delivered: false });
+		await prisma.job.update({
+			where: { investigationId },
+			data: { status: "failed", payload: "{}", attempts: 3, claimedBy: "old-process", claimedAt: at, heartbeatAt: at, finishedAt: at, lastError: "exited" },
+		});
+	};
 
 	it.each(["pending", "running"])(
 		"skips a due time while the newest thread is %s, moves the next time on and refuses run now",
@@ -449,9 +481,10 @@ describe("SchedulesService (#979)", () => {
 			const s = scheduler();
 			const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
 			await s.evaluate(new Date("2026-06-02T09:00:10Z"));
-			await setThreads(created.id, { status: "failed" });
+			await setThreads(created.id, { status: "failed", endReason: limited ? "limited" : null });
+			const [run] = await threads(created.id);
+			if (!limited) await promptOut(run?.id as string);
 			if (limited) {
-				const [run] = await threads(created.id);
 				await prisma.threadWake.create({
 					data: {
 						investigationId: run?.id as string,
@@ -498,9 +531,178 @@ describe("SchedulesService (#979)", () => {
 		const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
 		await s.evaluate(new Date("2026-06-02T09:00:10Z"));
 		await setThreads(created.id, { status: "failed" });
+		await prisma.job.updateMany({ data: { status: "failed" } });
 
 		expect((await s.runNow(created.id, "host", new Date("2026-06-02T10:00:00Z"))).outcome).toBe("run_now");
 		expect((await threads(created.id)).length).toBe(2);
+	});
+
+	it("sends a message no agent got again in the same thread, at each of two due times in a row", async () => {
+		const s = scheduler();
+		const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+		await s.evaluate(new Date("2026-06-02T09:00:10Z"));
+		const [first] = await threads(created.id);
+		const id = first?.id as string;
+
+		const reopened: { threads: Record<string, unknown>[]; jobs: Record<string, unknown>[] }[] = [];
+		for (const day of ["03", "04"]) {
+			await failUnsent(id);
+			await s.evaluate(new Date(`2026-06-${day}T09:00:10Z`));
+			reopened.push({
+				threads: (await threads(created.id)).map((t) => ({
+					id: t.id,
+					status: t.status,
+					error: t.error,
+					endReason: t.endReason,
+					completedAt: t.completedAt,
+					cutTurnId: t.cutTurnId,
+					cutCause: t.cutCause,
+					cutLogin: t.cutLogin,
+				})),
+				jobs: (await prisma.job.findMany()).map((j) => ({
+					investigationId: j.investigationId,
+					kind: j.kind,
+					status: j.status,
+					priority: j.priority,
+					attempts: j.attempts,
+					claimedBy: j.claimedBy,
+					claimedAt: j.claimedAt,
+					heartbeatAt: j.heartbeatAt,
+					finishedAt: j.finishedAt,
+					lastError: j.lastError,
+					threadId: JSON.parse(j.payload).threadId,
+					chat: JSON.parse(j.payload).chat,
+				})),
+			});
+		}
+
+		const expected = {
+			threads: [{ id, status: "pending", error: null, endReason: null, completedAt: null, cutTurnId: null, cutCause: null, cutLogin: null }],
+			jobs: [
+				{
+					investigationId: id,
+					kind: "scheduled",
+					status: "pending",
+					priority: 5,
+					attempts: 0,
+					claimedBy: null,
+					claimedAt: null,
+					heartbeatAt: null,
+					finishedAt: null,
+					lastError: null,
+					threadId: id,
+					chat: { text: "Look at the last 12 hours." },
+				},
+			],
+		};
+		expect(reopened).toEqual([expected, expected]);
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.investigationId])).toEqual([
+			["started", id],
+			["started", id],
+			["started", id],
+		]);
+		expect(started).toEqual([id, id, id]);
+	});
+
+	it("starts a new thread with the new values when the schedule was edited since its message went unsent", async () => {
+		const s = scheduler();
+		const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+		await s.evaluate(new Date("2026-06-02T09:00:10Z"));
+		const [first] = await threads(created.id);
+		const id = first?.id as string;
+		await failUnsent(id);
+		const edited = await s.update(created.id, created.revision, input({ brief: "Look at the last hour." }), "host", new Date("2026-06-02T10:00:00Z"));
+
+		await s.evaluate(new Date("2026-06-03T09:00:10Z"));
+
+		const all = await threads(created.id);
+		const second = all[1]?.id as string;
+		expect(all.map((t) => [t.id, t.status, t.scheduleRevision])).toEqual([
+			[id, "failed", created.revision],
+			[second, "pending", edited.revision],
+		]);
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.investigationId])).toEqual([
+			["started", id],
+			["started", second],
+		]);
+		const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: second } });
+		expect(JSON.parse(job.payload).chat).toEqual({ text: "Look at the last hour." });
+	});
+
+	it.each([
+		["was delivered", { delivered: true }],
+		["is a follow-up that was not delivered", { delivered: false, followUp: true }],
+		["came through the queue and was not delivered", { delivered: false, messageId: "m-1" }],
+	])("skips a due time when a person's message in the unsent thread %s", async (_how, mark) => {
+		const s = scheduler();
+		const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+		await s.evaluate(new Date("2026-06-02T09:00:10Z"));
+		const [first] = await threads(created.id);
+		const id = first?.id as string;
+		await failUnsent(id);
+		await said(id, { kind: "operator_message", text: "Also check the pool.", mode: "queue", ...mark });
+
+		await s.evaluate(new Date("2026-06-03T09:00:10Z"));
+
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.investigationId])).toEqual([
+			["started", id],
+			["skipped_overlap", null],
+		]);
+		expect((await threads(created.id)).map((t) => [t.id, t.status])).toEqual([[id, "failed"]]);
+		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: id } })).status).toBe("failed");
+	});
+
+	it.each(["pending", "running"])(
+		"waits while the thread reads failed and its job is still %s, and refuses run now",
+		async (jobStatus) => {
+			const s = scheduler();
+			const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+			await s.evaluate(new Date("2026-06-02T09:00:10Z"));
+			const [first] = await threads(created.id);
+			const id = first?.id as string;
+			await failUnsent(id);
+			await prisma.job.update({ where: { investigationId: id }, data: { status: jobStatus } });
+			const before = await prisma.job.findMany();
+			const logged = vi.spyOn(Logger.prototype, "error");
+
+			try {
+				await expect(s.evaluate(new Date("2026-06-03T09:00:10Z"))).resolves.toBeUndefined();
+				expect(logged.mock.calls).toEqual([]);
+			} finally {
+				logged.mockRestore();
+			}
+			await expect(s.runNow(created.id, "host", new Date("2026-06-03T10:00:00Z"))).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "A run of this schedule is still going.",
+			});
+
+			expect((await ticks(created.id)).map((t) => [t.outcome, t.investigationId])).toEqual([
+				["started", id],
+				["skipped_overlap", null],
+			]);
+			expect((await threads(created.id)).map((t) => [t.id, t.status])).toEqual([[id, "failed"]]);
+			expect(await prisma.job.findMany()).toEqual(before);
+			expect(started).toEqual([id]);
+		},
+	);
+
+	it("runs now in a new thread though the last one's message went unsent", async () => {
+		const s = scheduler();
+		const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+		await s.evaluate(new Date("2026-06-02T09:00:10Z"));
+		const [first] = await threads(created.id);
+		const id = first?.id as string;
+		await failUnsent(id);
+
+		const tick = await s.runNow(created.id, "host", new Date("2026-06-02T10:00:00Z"));
+
+		const all = await threads(created.id);
+		const second = all[1]?.id as string;
+		expect([tick.outcome, tick.run?.id]).toEqual(["run_now", second]);
+		expect(all.map((t) => [t.id, t.status])).toEqual([
+			[id, "failed"],
+			[second, "pending"],
+		]);
 	});
 
 	it("loses nothing and doubles nothing when it crashes while admitting a run", async () => {
@@ -525,6 +727,8 @@ describe("SchedulesService (#979)", () => {
 		await prisma.job.updateMany({ data: { status: "running", claimedBy: "old-process" } });
 		const failed = await store.failRunning("API restarted while the run was in flight");
 		await prisma.investigation.updateMany({ where: { id: { in: failed } }, data: { status: "failed" } });
+		const [cut] = await threads(created.id);
+		await promptOut(cut?.id as string);
 
 		await scheduler().evaluate(new Date("2026-06-05T09:01:00Z"));
 		expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["started"]);
@@ -561,6 +765,7 @@ describe("SchedulesService (#979)", () => {
 		const created = await s.create(input(), "host", new Date("2026-07-01T08:00:00Z"));
 		await s.evaluate(new Date("2026-07-01T09:00:05Z"));
 		await prisma.investigation.updateMany({ where: { scheduleId: created.id }, data: { status: "failed" } });
+		await prisma.job.updateMany({ data: { status: "failed" } });
 		await s.runNow(created.id, "host", new Date("2026-07-01T09:10:00Z"));
 
 		expect((await ticks(created.id)).map((t) => [t.outcome, t.reason])).toEqual([
