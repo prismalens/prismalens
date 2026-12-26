@@ -32,6 +32,8 @@ function bucket(
 	cost: number | null,
 	turns: number,
 	unpricedTurns = 0,
+	/** What the unpriced turns come to at list prices. */
+	estimate: number | null = null,
 ): UsageBucket {
 	return {
 		turns,
@@ -46,8 +48,8 @@ function bucket(
 			amount: cost,
 			currency: "USD",
 			unpricedTurns,
-			estimate: null,
-			estimatedTurns: 0,
+			estimate,
+			estimatedTurns: estimate === null ? 0 : unpricedTurns,
 		},
 	};
 }
@@ -62,6 +64,7 @@ const scale = (b: UsageBucket, k: number): UsageBucket =>
 		b.cost.amount === null ? null : b.cost.amount * k,
 		Math.max(1, Math.round(b.turns * k)),
 		Math.round(b.cost.unpricedTurns * k),
+		b.cost.estimate === null ? null : b.cost.estimate * k,
 	);
 const SHAPE = [0.05, 0.12, 0, 0.2, 0.18, 0.08, 0.22, 0.15];
 const daysOf = (b: UsageBucket): UsageDay[] =>
@@ -89,6 +92,11 @@ const unpriced = model(
 	"codex",
 	bucket(520_000, 140_000, 0, 0, null, 120, 120),
 );
+const estimated = model(
+	"gpt-6.1-sol",
+	"codex",
+	bucket(520_000, 140_000, 0, 0, null, 120, 120, 2.44),
+);
 
 function sum(models: UsageModel[]): UsageBucket {
 	const t = models.reduce(
@@ -100,6 +108,7 @@ function sum(models: UsageModel[]): UsageBucket {
 			cost: acc.cost + (m.cost.amount ?? 0),
 			turns: acc.turns + m.turns,
 			unpriced: acc.unpriced + m.cost.unpricedTurns,
+			estimate: acc.estimate + (m.cost.estimate ?? 0),
 		}),
 		{
 			input: 0,
@@ -109,6 +118,7 @@ function sum(models: UsageModel[]): UsageBucket {
 			cost: 0,
 			turns: 0,
 			unpriced: 0,
+			estimate: 0,
 		},
 	);
 	return bucket(
@@ -116,9 +126,10 @@ function sum(models: UsageModel[]): UsageBucket {
 		t.output,
 		t.cacheRead,
 		t.cacheWrite,
-		t.cost,
+		models.some((m) => m.cost.amount !== null) ? t.cost : null,
 		t.turns,
 		t.unpriced,
+		models.some((m) => m.cost.estimate !== null) ? t.estimate : null,
 	);
 }
 
@@ -149,6 +160,8 @@ function summary(
 
 const WITH_DATA = summary([sonnet, opus], ["cursor"]);
 const WITH_UNPRICED = summary([sonnet, opus, unpriced]);
+const WITH_ESTIMATE = summary([sonnet, opus, estimated]);
+const ONLY_ESTIMATE = summary([estimated]);
 const EMPTY = summary([], ["codex"]);
 
 const LIMITS: UsageLimits = {
@@ -274,6 +287,16 @@ export const usageGallery: GallerySection[] = [
 		id: "usage-cost-unpriced",
 		title: "Usage: cost with an unpriced model",
 		render: () => panel("cost", WITH_UNPRICED),
+	},
+	{
+		id: "usage-cost-estimate",
+		title: "Usage: reported cost beside an estimate at list prices",
+		render: () => panel("cost", WITH_ESTIMATE),
+	},
+	{
+		id: "usage-cost-estimate-only",
+		title: "Usage: no agent reported a cost, all estimated",
+		render: () => panel("cost", ONLY_ESTIMATE),
 	},
 	{
 		id: "usage-model-card",

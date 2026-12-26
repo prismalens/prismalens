@@ -254,7 +254,9 @@ export function PriceOverrides({ agents }: { agents: readonly string[] }) {
 			<Pool>
 				{failed && <Problem text="Your prices did not load." onRetry={retry} />}
 				{saveFailed && <SaveFailed />}
-				{prices?.length === 0 && !adding && <Empty text="No prices yet" />}
+				{prices?.length === 0 && !adding && (
+					<Empty text="Using the built-in prices" />
+				)}
 				{prices?.map((p) => (
 					<SettingRow
 						key={`${p.agent}:${p.provider ?? ""}:${p.model}`}

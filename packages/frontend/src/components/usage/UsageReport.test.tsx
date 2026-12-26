@@ -56,9 +56,9 @@ const summary = (
 	silentAgents: [],
 });
 
-const view = (s: UsageSummary) => (
+const view = (s: UsageSummary, measure: "tokens" | "cost" = "tokens") => (
 	<TooltipProvider>
-		<UsageReport summary={s} measure="tokens" />
+		<UsageReport summary={s} measure={measure} />
 	</TooltipProvider>
 );
 const card = () =>
@@ -81,6 +81,33 @@ describe("UsageReport's model card (#1180)", () => {
 		expect(card()?.textContent).toContain("API estimate$12.34");
 		await app.rerender(view(summary([{ model: "other", estimate: 1 }])));
 		expect(card()).toBeNull();
+		await app.unmount();
+	});
+});
+
+describe("UsageReport's estimate", () => {
+	it("says on the total and on the row that it is at list prices and not a bill", async () => {
+		const s = summary([{ model: "m", estimate: 2.44 }]);
+		const app = await renderWithApp(
+			view({ ...s, totals: bucket(2.44) }, "cost"),
+		);
+		const tipOf = async (testId: string) => {
+			const el = document.body.querySelector<HTMLElement>(
+				`[data-testid="${testId}"]`,
+			);
+			await act(async () => el?.focus());
+			const tip = document.body.querySelector('[role="tooltip"]')?.textContent;
+			await act(async () => el?.blur());
+			return [el?.textContent, tip];
+		};
+		expect(await tipOf("usage-api-estimate")).toEqual([
+			"≈ $2.44 API estimate",
+			"Estimated at list prices, not a bill",
+		]);
+		expect(await tipOf("usage-row-estimate")).toEqual([
+			"≈ $2.44",
+			"Estimated at list prices, not a bill",
+		]);
 		await app.unmount();
 	});
 });
