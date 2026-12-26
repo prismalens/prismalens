@@ -1226,6 +1226,7 @@ export type ShortcutRemaps = z.infer<typeof ShortcutRemapsSchema>;
  */
 export const PERSON_SETTING_KEYS = [
 	"pl.panelWidth",
+	"pl.temporaryTabs",
 	"pl.transcriptView",
 ] as const;
 

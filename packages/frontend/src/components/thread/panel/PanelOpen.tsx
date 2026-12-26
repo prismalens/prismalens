@@ -2,14 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { Plus } from "lucide-react";
-import { useState } from "react";
 import type { ActionId } from "@/components/kit/actions";
 import type { RowDress } from "@/components/kit/menu-entries";
 import { Surface, SurfaceList, SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
-import { useAppCommand } from "@/lib/app-commands";
 import { confirmed } from "@/lib/feedback";
-import type { PaneTool } from "./use-thread-panes";
 
 /** One type the panel can open. */
 export interface OpenRow {
@@ -96,55 +93,3 @@ export function PanelPlus({
 		</Surface>
 	);
 }
-
-export interface PanelOpenProps {
-	tools: readonly PaneTool[];
-	onOpen: (id: PaneTool["id"]) => void;
-}
-
-function useOpenRows({ tools, onOpen }: PanelOpenProps) {
-	const can = (id: PaneTool["id"]) =>
-		tools.some((t) => t.id === id && !t.unavailable);
-	const rows = tools.map(
-		({ id, label, action, unavailable }): OpenRow => ({
-			id,
-			name: label,
-			action,
-			unavailable,
-			run: () => onOpen(id),
-		}),
-	);
-	const ctx: AppCtx = {
-		facts: {
-			is: {
-				paneBrowser: can("browser"),
-				terminal: can("terminal"),
-				paneChanges: can("changes"),
-				paneFiles: can("files"),
-				panePulls: can("pull-requests"),
-				paneSubagents: can("sub-agents"),
-			},
-		},
-	};
-	return { ctx, rows };
-}
-
-/** The `+` of a thread's panel, which the palette can open too. */
-export function ThreadPlus({
-	open: held = false,
-	...props
-}: PanelOpenProps & {
-	/** Open from the start, for the gallery. */
-	open?: boolean;
-}) {
-	const [open, setOpen] = useState(held);
-	useAppCommand("paneAll", () => setOpen(true));
-	return (
-		<PanelPlus {...useOpenRows(props)} open={open} onOpenChange={setOpen} />
-	);
-}
-
-/** A thread's panel with nothing open in it. */
-export const ThreadEmpty = (props: PanelOpenProps) => (
-	<PanelEmpty {...useOpenRows(props)} />
-);

@@ -14,7 +14,8 @@ import {
 	type RenderedApp,
 	renderWithApp,
 } from "@/test/render";
-import { ThreadSidePanel } from "./panel/ThreadSidePanel";
+import { createDock } from "./panel/dock-store";
+import { ThreadPanel } from "./panel/ThreadPanel";
 import { SubagentList } from "./StatusBox";
 import { SubagentNode } from "./SubagentNode";
 import { SubagentPane } from "./SubagentPane";
@@ -260,15 +261,41 @@ describe("a sub-agent's read-only view (#1025)", () => {
 	});
 
 	it("opens in the thread panel's sub-agent surface", async () => {
+		const dock = createDock({
+			threadId: "t-sub",
+			glances: () => true,
+			title: (t) => t.type,
+		});
+		dock.open({ type: "sub-agent", key: "s1", from: "key" });
+		const nothing = () => {};
 		await render(
-			<ThreadSidePanel
-				tabs={[{ id: "sub-agents", label: "Sub-agents" }]}
-				tab="sub-agents"
-				onTab={vi.fn()}
-				onClose={vi.fn()}
-				content={null}
-				override={pane()}
-				overrideLabel="Sub-agent"
+			<ThreadPanel
+				panel={{
+					dock,
+					view: dock.view(),
+					open: true,
+					show: nothing,
+					moveTo: nothing,
+					placeOf: () => ({ search: {} }),
+					close: nothing,
+					toggle: nothing,
+					reveal: nothing,
+					focus: null,
+					leave: () => false,
+				}}
+				facts={{
+					prs: [],
+					subagents: [
+						{ sessionId: "s1", title: "Check deploys", state: "running" },
+					],
+					subject: null,
+				}}
+				tools={[]}
+				onOpenTool={nothing}
+				body={() => pane()}
+				phone={false}
+				linkOf={() => ""}
+				onLeave={nothing}
 			/>,
 		);
 		expect(q("subagent-pane")).not.toBeNull();
@@ -276,7 +303,7 @@ describe("a sub-agent's read-only view (#1025)", () => {
 			container
 				.querySelector('[data-testid="panel-body"]')
 				?.getAttribute("aria-label"),
-		).toBe("Sub-agent");
+		).toBe("Check deploys");
 	});
 });
 

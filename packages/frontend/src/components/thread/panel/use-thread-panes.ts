@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { ActionId } from "@/components/kit/actions";
 import { useAppCommand } from "@/lib/app-commands";
 import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 import { TERMINAL_WHY } from "@/lib/terminal/why";
-import {
-	type PaneLayout,
-	type PanelId,
-	type PanelTab,
-	rememberedLayout,
-	rememberLayout,
-} from "./panel-model";
+import type { OpenAsk } from "./dock-tabs";
+import type { PanelId, PanelSearch } from "./panel-model";
 import { PANEL_TABS, type PanelTabNeed } from "./panel-tabs";
 
 /** A type `+` offers, and why it cannot open here. */
 export interface PaneTool {
 	id: PanelId | "terminal";
 	label: string;
-	icon: LucideIcon;
 	action: ActionId;
 	/** Set when it cannot open here: why, what to do, and the why in three words for a menu row. */
 	unavailable?: { why: string; next: string; short: string };
@@ -33,38 +26,21 @@ const NO_CODE = {
 	short: "No code here",
 };
 
-/**
- * A thread's panes (#1101 category 21): what `+` offers, why some of it cannot open here,
- * the keys that open it, and the layout that comes back with the thread.
- */
+/** What `+` offers in this thread, why some of it cannot open here, and the keys that open it. */
 export function useThreadPanes(o: {
-	threadId: string;
-	tabs: PanelTab[];
+	/** What the thread is about in a word, such as Project; null when it is about nothing. */
+	subject: string | null;
 	/** A git worktree: Changes has a diff to draw. */
 	workspace: boolean;
 	/** Any folder on disk: Files has something to list. */
-	folder?: boolean;
-	/** Kept for callers; the host browser opens in every app (#1061). */
-	desktopBrowser?: boolean;
-	onOpen: (id: PanelId) => void;
-}) {
-	const { threadId, tabs, workspace, onOpen } = o;
-	const folder = o.folder ?? workspace;
+	folder: boolean;
+	show: (search: PanelSearch, how: { from: OpenAsk["from"] }) => void;
+}): {
+	tools: PaneTool[];
+	open: (id: PaneTool["id"], from?: OpenAsk["from"]) => void;
+} {
+	const { subject, workspace, folder, show } = o;
 	const terminal = useTerminalAvailability();
-	const [layout, setLayoutState] = useState<PaneLayout>(() =>
-		rememberedLayout(threadId),
-	);
-	useEffect(() => setLayoutState(rememberedLayout(threadId)), [threadId]);
-	const setLayout = useCallback(
-		(next: (l: PaneLayout) => PaneLayout) =>
-			setLayoutState((l) => {
-				const out = next(l);
-				rememberLayout(threadId, out);
-				return out;
-			}),
-		[threadId],
-	);
-	const kind = tabs.some((t) => t.id === "kind");
 	const tools = useMemo<PaneTool[]>(() => {
 		const unavailable = (needs?: PanelTabNeed): PaneTool["unavailable"] => {
 			if (needs === "worktree" && !workspace) return NO_CODE;
@@ -72,38 +48,31 @@ export function useThreadPanes(o: {
 			if (needs === "terminal" && terminal && !terminal.available)
 				return TERMINAL_WHY[terminal.reason];
 		};
-		return PANEL_TABS.flatMap(({ pane, label, icon, offer }) => {
+		return PANEL_TABS.flatMap(({ pane, label, offer }) => {
 			if (!offer) return [];
 			const why = unavailable(offer.needs);
 			return {
 				id: pane,
 				label,
-				icon,
 				action: offer.action,
 				...(why ? { unavailable: why } : {}),
 			};
 		});
 	}, [workspace, folder, terminal]);
 	const open = useCallback(
-		(id: PaneTool["id"]) => {
-			if (id === "terminal") {
-				terminalStore.requestOpen();
-				return;
-			}
-			setLayout((l) =>
-				l.opened.includes(id) ? l : { ...l, opened: [...l.opened, id] },
-			);
-			onOpen(id);
+		(id: PaneTool["id"], from: OpenAsk["from"] = "plus") => {
+			if (id === "terminal") terminalStore.requestOpen();
+			else show({ panel: id }, { from });
 		},
-		[onOpen, setLayout],
+		[show],
 	);
 	const can = (id: PaneTool["id"]) =>
 		tools.some((t) => t.id === id && !t.unavailable);
-	useAppCommand("paneChanges", () => open("changes"), can("changes"));
-	useAppCommand("paneFiles", () => open("files"), can("files"));
-	useAppCommand("paneBrowser", () => open("browser"));
-	useAppCommand("panePulls", () => open("pull-requests"));
-	useAppCommand("paneSubagents", () => open("sub-agents"));
-	useAppCommand("paneKind", () => open("kind"), kind);
-	return { tools, layout, setLayout, open };
+	useAppCommand("paneChanges", () => open("changes", "key"), can("changes"));
+	useAppCommand("paneFiles", () => open("files", "key"), can("files"));
+	useAppCommand("paneBrowser", () => open("browser", "key"));
+	useAppCommand("panePulls", () => open("pull-requests", "key"));
+	useAppCommand("paneSubagents", () => open("sub-agents", "key"));
+	useAppCommand("paneKind", () => open("kind", "key"), !!subject);
+	return { tools, open };
 }

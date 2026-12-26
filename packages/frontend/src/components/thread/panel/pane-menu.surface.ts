@@ -3,21 +3,21 @@
 
 import { defineSurface } from "@/components/kit/actions";
 
-/** The panel's `+`: every type it can open. The empty panel lists the same rows. */
+const ROWS = [
+	"app.paneBrowser",
+	"app.terminal",
+	"app.paneChanges",
+	"app.paneFiles",
+	"app.panePulls",
+	"app.paneSubagents",
+] as const;
+
+/** The panel's `+`: a click or a right-click lists the types. */
 export const paneOpen = defineSurface({
 	id: "pane.open",
 	object: "app",
 	label: "Open a tab",
-	menus: {
-		more: [
-			"app.paneBrowser",
-			"app.terminal",
-			"app.paneChanges",
-			"app.paneFiles",
-			"app.panePulls",
-			"app.paneSubagents",
-		],
-	},
+	menus: { context: [...ROWS, "-", "app.reopenTab"], more: ROWS },
 	states: { default: "pane-menu", phone: "pane-menu", empty: "pane-new-tab" },
 	marks: [],
 	data: [
@@ -29,8 +29,5 @@ export const paneOpen = defineSurface({
 		line: "The plus on the tab row opens a tab, and says why a type cannot open here.",
 		issue: 1127,
 	},
-	tests: [
-		"src/components/thread/panel/PanelOpen.test.tsx",
-		"e2e/journeys/diff-panes.spec.ts",
-	],
+	tests: ["src/components/thread/panel/ThreadPanel.test.tsx"],
 });

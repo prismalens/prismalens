@@ -12,7 +12,9 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { type InterfaceFont, useInterfaceFont } from "@/lib/appearance";
+import { setTemporaryTabs, useTemporaryTabs } from "@/lib/glances";
 import { useTheme } from "@/lib/providers/theme-provider";
 import type { ThemeChoice } from "@/lib/theme";
 import {
@@ -50,6 +52,8 @@ export function AppearanceSettings() {
 	const fontSetting = settingOf("appearance.interfaceFont");
 	const viewSetting = settingOf("appearance.transcriptView");
 	const view = useTranscriptView();
+	const tabsSetting = settingOf("appearance.temporaryTabs");
+	const temporary = useTemporaryTabs();
 	return (
 		<>
 			<SettingGroup title={scheme.label} testId={scheme.anchor}>
@@ -126,6 +130,22 @@ export function AppearanceSettings() {
 								))}
 							</SelectContent>
 						</Select>
+					</SettingRow>
+					<SettingRow
+						label={
+							<label htmlFor="appearance-temporary-tabs-switch">
+								{tabsSetting.label}
+							</label>
+						}
+						description={tabsSetting.sentence}
+						testId={tabsSetting.anchor}
+					>
+						<Switch
+							id="appearance-temporary-tabs-switch"
+							checked={temporary}
+							onCheckedChange={setTemporaryTabs}
+							data-testid="appearance-temporary-tabs-switch"
+						/>
 					</SettingRow>
 				</Pool>
 			</SettingGroup>
