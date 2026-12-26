@@ -135,6 +135,8 @@ const unsureRow = (m: { messageId: string; text: string }, why: { code: string; 
 	at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
 	handedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
 	attachments: [],
+	quotes: [],
+	references: [],
 	why,
 	can: ["send_again", "dismiss"],
 });

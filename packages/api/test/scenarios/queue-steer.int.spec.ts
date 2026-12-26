@@ -107,6 +107,8 @@ const handedRow = (messageId: string, text: string) => ({
 	at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
 	handedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
 	attachments: [],
+	quotes: [],
+	references: [],
 	why: expect.objectContaining({ text: expect.any(String) }),
 });
 
