@@ -1064,6 +1064,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			origin: MessageOriginSchema.optional(),
 			/** Set on a batch: each message it holds, with its own sender. */
 			parts: z.array(MessagePartSchema).optional(),
+			/** Who chose Send now for it while it waited: its sender, or the person. */
+			nowBy: MessageOriginSchema.optional(),
+			/** Set when a person changed it while it waited: when it was written and last changed. */
+			waited: z
+				.object({ since: z.string(), edited: z.string().optional() })
+				.optional(),
 			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))

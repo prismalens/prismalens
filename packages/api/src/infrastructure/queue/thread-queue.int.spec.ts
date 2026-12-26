@@ -190,7 +190,7 @@ describe("Send now", () => {
 		expect((await claim(t))?.id).toBe(id);
 	});
 
-	it("lifts a pause when a person sends a waiting message now", async () => {
+	it("hands over only what a person sends now on a held thread, and leaves it held", async () => {
 		const t = await thread();
 		await put(t, "earlier");
 		const item = await put(t, "wanted", { sender: agent });
@@ -198,8 +198,11 @@ describe("Send now", () => {
 
 		expect(await queue.sendNow(t, item.id, person)).toBe(true);
 
-		expect(await queue.pauseOf(t)).toBeNull();
+		expect((await queue.pauseOf(t))?.cause).toBe("stop");
 		expect((await claim(t))?.id).toBe(item.id);
+		await ended("job-1", 1, "done");
+		expect(await claim(t, { jobId: "job-2", turnSeq: 2 })).toBeNull();
+		expect(await texts(t)).toEqual(["earlier"]);
 	});
 });
 
@@ -264,7 +267,7 @@ describe("claim", () => {
 	it("returns the text of an edit made before it", async () => {
 		const t = await thread();
 		const item = await put(t, "draft");
-		expect(await queue.edit(t, item.id, "final")).toBe(true);
+		expect(await queue.saveEdit(t, item.id, null, { text: "final" })).toMatchObject({ id: item.id, text: "final" });
 
 		expect((await claim(t))?.text).toBe("final");
 	});
@@ -293,7 +296,12 @@ describe("claim", () => {
 		const item = await put(t, "gone out");
 		await claim(t);
 
-		expect([await queue.edit(t, item.id, "changed"), await queue.takeBack(t, item.id), await queue.sendNow(t, item.id, person)]).toEqual([false, false, false]);
+		expect([
+			await queue.openEdit(t, item.id, null),
+			await queue.saveEdit(t, item.id, null, { text: "changed" }),
+			await queue.takeBack(t, item.id),
+			await queue.sendNow(t, item.id, person),
+		]).toEqual(["gone", "gone", false, false]);
 
 		expect(await row(item.id)).toMatchObject({ state: "handed_over", text: "gone out" });
 	});
@@ -305,7 +313,12 @@ describe("claim", () => {
 		const item = await put(t, "b");
 		const before = await row(item.id);
 
-		expect([await queue.edit(other, item.id, "x"), await queue.takeBack(other, item.id), await queue.sendNow(other, item.id, person)]).toEqual([false, false, false]);
+		expect([
+			await queue.openEdit(other, item.id, null),
+			await queue.saveEdit(other, item.id, null, { text: "x" }),
+			await queue.takeBack(other, item.id),
+			await queue.sendNow(other, item.id, person),
+		]).toEqual(["gone", "gone", false, false]);
 
 		expect(await row(item.id)).toEqual(before);
 		expect(await texts(t)).toEqual(["a", "b"]);
@@ -427,15 +440,17 @@ describe("a turn's end", () => {
 	});
 
 	it.each([
-		{ name: "a person's", sender: person, after: [closed], named: false },
-		{ name: "a schedule's", sender: schedule, after: [open], named: true },
-	])("drops the cut on $name new message: named after it is $named", async ({ sender, after, named }) => {
+		{ name: "a person's", sender: person },
+		{ name: "a thread's", sender: agent },
+		{ name: "a schedule's", sender: schedule },
+	])("keeps the cut, and its item named, when $name new message joins behind it", async ({ sender }) => {
 		const { t, cut } = await cutThread();
 
 		await put(t, "new words", { sender });
 
-		expect(await turns(cut.id)).toEqual(after);
-		expect((await queue.cutByLimit(t))?.id ?? null).toBe(named ? cut.id : null);
+		expect(await turns(cut.id)).toEqual([open]);
+		expect((await queue.cutByLimit(t))?.id).toBe(cut.id);
+		expect(await texts(t)).toEqual(["behind", "new words"]);
 	});
 });
 
@@ -461,16 +476,32 @@ describe("pause", () => {
 	});
 
 	it.each([
-		{ name: "a schedule's message", over: { sender: schedule }, lifted: false },
-		{ name: "a question", over: { kind: "question" as const }, lifted: false },
-		{ name: "a person's message", over: {}, lifted: true },
-	])("is lifted by $name: $lifted", async ({ over, lifted }) => {
+		{ name: "a schedule's message", over: { sender: schedule } },
+		{ name: "a question", over: { kind: "question" as const } },
+		{ name: "a person's message", over: {} },
+		{ name: "a thread's message", over: { sender: agent } },
+	])("stays when $name is added behind what waits", async ({ over }) => {
 		const t = await thread();
+		await put(t, "waits");
 		await queue.pause(t, person, "stop");
 
 		await put(t, "hello", over);
 
-		expect((await queue.pauseOf(t)) === null).toBe(lifted);
+		expect((await queue.pauseOf(t))?.cause).toBe("stop");
+		expect(await claim(t)).toBeNull();
+	});
+
+	it("holds what was sent past it, after another Stop, until it is pressed again", async () => {
+		const t = await thread();
+		const item = await put(t, "waits");
+		await queue.pause(t, person, "stop");
+		await queue.sendNow(t, item.id, person);
+
+		await queue.pause(t, person, "stop");
+
+		expect(await claim(t)).toBeNull();
+		expect(await queue.sendNow(t, item.id, person)).toBe(true);
+		expect((await claim(t))?.id).toBe(item.id);
 	});
 
 	it("answers true to the resume that lifts it and false to the next", async () => {
@@ -497,7 +528,7 @@ describe("request ids", () => {
 		const again = await add(t, "do it", { sender, requestId });
 		expect([again.replayed, again.item.id]).toEqual([true, first.item.id]);
 
-		await queue.edit(t, first.item.id, "do it differently");
+		await queue.saveEdit(t, first.item.id, null, { text: "do it differently" });
 		const afterEdit = await add(t, "do it", { sender, requestId });
 		expect([afterEdit.replayed, afterEdit.item.id]).toEqual([true, first.item.id]);
 		expect(await count(t)).toBe(1);

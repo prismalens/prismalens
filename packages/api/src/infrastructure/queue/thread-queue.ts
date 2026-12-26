@@ -4,6 +4,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
+	type AttachmentRef,
 	LIVE_WORKFLOW_STATUSES,
 	type MessageHow,
 	type MessageMove,
@@ -12,6 +13,8 @@ import {
 	type MessageState,
 	moveMessage,
 	type NotSentReason,
+	type Quote,
+	type ReferenceRef,
 	type WaitingReason,
 } from "@prismalens/contracts";
 import type { Prisma, QueueItem } from "@prismalens/database";
@@ -22,6 +25,8 @@ export type QueueTx = Prisma.TransactionClient | PrismaService;
 
 /** How long a taken-back message can still be put back. */
 export const UNDO_TAKE_BACK_MS = 8_000;
+const undoable = (endedAt: Date) =>
+	endedAt.getTime() >= clock.now() - UNDO_TAKE_BACK_MS;
 
 export interface NewQueueItem {
 	/** Given by a sender that must find its message again; otherwise made here. */
@@ -66,13 +71,24 @@ export type HandOverCheck = (
 	item: QueueItem,
 ) => Promise<WaitingReason | null>;
 
-/** One line for every sender, in the order stored; those sent now go before it, in the order asked. */
-export const queueOrder = (
-	a: Pick<QueueItem, "nowOrder" | "ordinal">,
-	b: Pick<QueueItem, "nowOrder" | "ordinal">,
-): number =>
-	(a.nowOrder ?? Number.POSITIVE_INFINITY) -
-		(b.nowOrder ?? Number.POSITIVE_INFINITY) || a.ordinal - b.ordinal;
+type Place = Pick<QueueItem, "nowOrder" | "nowBy" | "ordinal">;
+
+/** Sent now by an agent, a connected app or PrismaLens, not by a person. */
+export const cutInByAgent = (
+	item: Pick<QueueItem, "nowOrder" | "nowBy">,
+): boolean =>
+	item.nowOrder !== null &&
+	!!item.nowBy &&
+	(JSON.parse(item.nowBy) as MessageOrigin).kind !== "person";
+
+const rank = (i: Place): number =>
+	i.nowOrder === null ? 2 : cutInByAgent(i) ? 1 : 0;
+
+/** One line for every sender, in the order stored. Sent now goes before it, a person's first, each in the order asked. */
+export const queueOrder = (a: Place, b: Place): number =>
+	rank(a) - rank(b) ||
+	(a.nowOrder ?? 0) - (b.nowOrder ?? 0) ||
+	a.ordinal - b.ordinal;
 
 /** Whether `who` sent this item; a person may act on every one. */
 const mayActOn = (
@@ -81,6 +97,80 @@ const mayActOn = (
 ): boolean =>
 	who.kind === "person" ||
 	(who.kind === item.senderKind && !!who.id && who.id === item.senderId);
+
+/** The mark of a sender whose own Stop lets one message of its through; a person needs none. */
+export const passOf = (by: MessageOrigin): string | null =>
+	(by.kind === "thread" || by.kind === "child") && by.id
+		? `thread:${by.id}`
+		: null;
+
+/**
+ * Holds a thread's line. A person's Stop takes over another's hold; nothing else changes one that
+ * stands. What was sent past an earlier hold and still waits is held with the rest.
+ */
+export async function holdLine(
+	tx: QueueTx,
+	threadId: string,
+	by: MessageOrigin,
+	cause: PauseCause,
+	now: Date = clock.date(),
+): Promise<void> {
+	const takesOver = by.kind === "person" && cause === "stop";
+	await tx.investigation.updateMany({
+		where: { id: threadId, ...(takesOver ? {} : { pausedAt: null }) },
+		data: {
+			pausedAt: now,
+			pausedBy: JSON.stringify(by),
+			pausedCause: cause,
+			pausedPass: cause === "stop" ? passOf(by) : null,
+		},
+	});
+	// Also when the hold was there already: what was let past it has not gone, and waits like the rest.
+	await tx.queueItem.updateMany({
+		where: { investigationId: threadId, state: "waiting", passesHold: true },
+		data: { passesHold: false },
+	});
+}
+
+/**
+ * Whether this sender's message is the one its own Stop lets through: the first it sends after it,
+ * and only that one.
+ */
+export async function usesPass(
+	tx: QueueTx,
+	threadId: string,
+	sender: MessageOrigin,
+): Promise<boolean> {
+	const pass = passOf(sender);
+	if (!pass) return false;
+	const { count } = await tx.investigation.updateMany({
+		where: { id: threadId, pausedAt: { not: null }, pausedPass: pass },
+		data: { pausedPass: null },
+	});
+	return count > 0;
+}
+
+/** Whose messages a person can edit: people's and agents' words, never what PrismaLens wrote for a job. */
+export const EDITABLE: readonly MessageOriginKind[] = [
+	"person",
+	"thread",
+	"child",
+];
+
+const NO_EDIT = { editId: null, editDraft: null } as const;
+
+/** `gone`: the agent has it, or it can't be edited. `moved`: another device edits it now. */
+export type EditRefusal = "gone" | "moved";
+
+/** What an edit changes: a message's text and what goes with it. */
+export interface ItemWords {
+	text: string;
+	attachments: AttachmentRef[];
+	quotes: Quote[];
+	references: ReferenceRef[];
+	/** The text the quotes and references add for the agent. */
+	addendum?: string | null;
+}
 
 /** An attempt with this end is still open: the limit's resume sends its message again. */
 export const LIMIT_CUT = "usage_limit";
@@ -101,8 +191,8 @@ export class ThreadQueue {
 	}
 
 	/**
-	 * Stores a message at the end of the queue; a person's also ends a pause. `replayed`: this
-	 * request was stored before, and nothing was done now.
+	 * Stores a message at the end of the queue, which never ends a hold. `replayed`: this request was
+	 * stored before, and nothing was done now.
 	 */
 	async add(
 		tx: QueueTx,
@@ -124,6 +214,9 @@ export class ThreadQueue {
 			}
 		}
 		const kind = item.kind ?? "message";
+		const passes =
+			(await usesPass(tx, item.threadId, sender)) ||
+			(item.how === "interrupt" && sender.kind === "person");
 		const row = await tx.queueItem.create({
 			data: {
 				id: item.id ?? randomUUID(),
@@ -134,10 +227,13 @@ export class ThreadQueue {
 				senderName: sender.name ?? null,
 				text: item.text,
 				label: item.label ?? null,
-				extras,
+				extras: sender.link
+					? JSON.stringify({ ...item.extras, senderLink: sender.link })
+					: extras,
 				...(item.how === "interrupt"
 					? await this.nowBy(tx, item.threadId, sender)
 					: { how: item.how ?? "after" }),
+				...(passes ? { passesHold: true } : {}),
 				dueAt: item.dueAt ?? null,
 				requestKey,
 				requestHash: requestKey ? requestHash : null,
@@ -149,10 +245,6 @@ export class ThreadQueue {
 				createdAt: clock.date(),
 			},
 		});
-		if (sender.kind === "person" && kind === "message") {
-			await this.unpause(tx, item.threadId);
-			await this.dropCut(tx, item.threadId);
-		}
 		return { item: row, replayed: false };
 	}
 
@@ -168,20 +260,38 @@ export class ThreadQueue {
 	}
 
 	/**
-	 * The item that would go now, or null. Nothing goes on a paused or archived thread. One that is not due, that waits for a run while there is
-	 * none, or that its sender's check holds is passed over; the rest keep their order.
+	 * The item that would go now, or null. A held line lets only what passes its hold go, an archived thread
+	 * nothing. One being edited, not due, waiting for a run while there is none, or held by its sender's
+	 * check is passed over; the rest keep their order.
 	 */
 	async next(
 		tx: Prisma.TransactionClient,
 		threadId: string,
-		opts: { running: boolean },
+		opts: { running: boolean; pastHold?: boolean },
 	): Promise<QueueItem | null> {
-		const open = await tx.investigation.count({
-			where: { id: threadId, pausedAt: null, archivedAt: null },
+		const thread = await tx.investigation.findFirst({
+			where: { id: threadId, archivedAt: null, deleteAt: null },
+			select: { pausedAt: true },
 		});
-		if (!open) return null;
+		if (!thread) return null;
 		const now = clock.date();
-		for (const item of await this.waiting(threadId, tx)) {
+		let line = (await this.waiting(threadId, tx)).filter(
+			(i) =>
+				i.editId === null &&
+				(!thread.pausedAt || i.passesHold || opts.pastHold),
+		);
+		// After an agent's cut-in the oldest ordinary message goes before the next one, so no stream of them holds it back.
+		if (
+			line[0] &&
+			cutInByAgent(line[0]) &&
+			(await this.lastWasCutIn(tx, threadId))
+		)
+			line = [
+				...line.filter((i) => i.nowOrder === null).slice(0, 1),
+				...line.filter((i) => i.nowOrder !== null),
+				...line.filter((i) => i.nowOrder === null).slice(1),
+			];
+		for (const item of line) {
 			if (item.dueAt && item.dueAt > now) continue;
 			if (!opts.running && waitsForRun(item)) continue;
 			const held = await this.checks.get(
@@ -198,6 +308,18 @@ export class ThreadQueue {
 			return item;
 		}
 		return null;
+	}
+
+	private async lastWasCutIn(tx: QueueTx, threadId: string): Promise<boolean> {
+		const last = await tx.queueAttempt.findFirst({
+			where: {
+				item: { investigationId: threadId },
+				OR: [{ endCause: null }, { endCause: { not: "not_sent" } }],
+			},
+			orderBy: { handedOverAt: "desc" },
+			select: { item: { select: { nowOrder: true, nowBy: true } } },
+		});
+		return !!last && cutInByAgent(last.item);
 	}
 
 	/** The message a usage limit cut: the limit's resume sends it again, before what waits. */
@@ -303,7 +425,7 @@ export class ThreadQueue {
 		});
 	}
 
-	/** A person's new message, a rewind or a limit nobody will resume: the cut message isn't sent again. */
+	/** A rewind or a limit nobody will resume: the cut message isn't sent again. */
 	async dropCut(tx: QueueTx, threadId: string): Promise<void> {
 		await this.closeOpen(tx, {
 			item: { investigationId: threadId },
@@ -395,13 +517,87 @@ export class ThreadQueue {
 		else await this.settleAttempts(tx, turn, cause);
 	}
 
-	/** Changes a waiting message's text; false once it was handed over. */
-	async edit(threadId: string, id: string, text: string): Promise<boolean> {
-		const { count } = await this.prisma.queueItem.updateMany({
-			where: { id, investigationId: threadId, state: "waiting" },
-			data: { text },
+	/** Opens an edit on a waiting message, in place of the one the person saw there, if any. */
+	async openEdit(
+		threadId: string,
+		id: string,
+		replaces: string | null,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, replaces, async (tx) =>
+			tx.queueItem.update({ where: { id }, data: { editId: randomUUID() } }),
+		);
+	}
+
+	/** Stores the unfinished words of an open edit. */
+	async keepEdit(
+		threadId: string,
+		id: string,
+		editId: string,
+		draft: ItemWords,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, editId, (tx) =>
+			tx.queueItem.update({
+				where: { id },
+				data: { editDraft: JSON.stringify(draft) },
+			}),
+		);
+	}
+
+	/** Ends an edit without saving. */
+	async cancelEdit(
+		threadId: string,
+		id: string,
+		editId: string,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, editId, (tx) =>
+			tx.queueItem.update({ where: { id }, data: NO_EDIT }),
+		);
+	}
+
+	/** Changes what a waiting message says and ends its edit; `editId` is null when none was open. */
+	async saveEdit(
+		threadId: string,
+		id: string,
+		editId: string | null,
+		words: Pick<ItemWords, "text"> & Partial<ItemWords>,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, editId, (tx, item) => {
+			const { text, ...with_ } = words;
+			const { parts: _parts, ...kept } = JSON.parse(
+				item.extras ?? "{}",
+			) as Record<string, unknown>;
+			return tx.queueItem.update({
+				where: { id },
+				data: {
+					text,
+					extras: JSON.stringify({ ...kept, ...with_ }),
+					editedAt: clock.date(),
+					...NO_EDIT,
+				},
+			});
 		});
-		return count > 0;
+	}
+
+	/** Runs `change` on a waiting message whose open edit is `held`, or says why not. */
+	private async onEdit(
+		threadId: string,
+		id: string,
+		held: string | null,
+		change: (
+			tx: Prisma.TransactionClient,
+			item: QueueItem,
+		) => Promise<QueueItem>,
+	): Promise<QueueItem | EditRefusal> {
+		return this.prisma.$transaction(async (tx) => {
+			const item = await tx.queueItem.findUnique({ where: { id } });
+			if (
+				item?.investigationId !== threadId ||
+				item.state !== "waiting" ||
+				!EDITABLE.includes(item.senderKind as MessageOriginKind)
+			)
+				return "gone";
+			return item.editId === held ? change(tx, item) : "moved";
+		});
 	}
 
 	async takeBack(threadId: string, id: string): Promise<boolean> {
@@ -414,15 +610,15 @@ export class ThreadQueue {
 	async undoTakeBack(threadId: string, id: string): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const row = await tx.queueItem.findUnique({ where: { id } });
-			const since = clock.now() - UNDO_TAKE_BACK_MS;
-			if (!row?.endedAt || row.endedAt.getTime() < since) return false;
+			if (!row?.endedAt || !undoable(row.endedAt)) return false;
 			return this.move(tx, id, "undo_take_back", { threadId });
 		});
 	}
 
 	/**
 	 * A waiting message goes past the line, once the turn it stops has ended: a person's choice for any
-	 * message, another sender's for its own. Only a person's ends a pause. Pressed again, it keeps its place.
+	 * message, another sender's for its own. A person's also passes a hold, which stays on the rest.
+	 * Pressed again, it keeps its place. One being edited is sent by saving it.
 	 */
 	async sendNow(
 		threadId: string,
@@ -434,17 +630,23 @@ export class ThreadQueue {
 			if (
 				item?.investigationId !== threadId ||
 				item.state !== "waiting" ||
+				item.editId !== null ||
 				!mayActOn(by, item)
 			)
 				return false;
+			const byPerson = by.kind === "person";
+			// A person's press on what an agent sent now, or on what a Stop held since, counts as a new one.
+			const placed =
+				item.nowOrder !== null &&
+				!(byPerson && (cutInByAgent(item) || !item.passesHold));
 			await tx.queueItem.update({
 				where: { id },
 				data: {
-					...(item.nowOrder === null ? await this.nowBy(tx, threadId, by) : {}),
 					dueAt: null,
+					...(placed ? {} : await this.nowBy(tx, threadId, by)),
+					...(!placed && byPerson ? { passesHold: true } : {}),
 				},
 			});
-			if (by.kind === "person") await this.unpause(tx, threadId);
 			return true;
 		});
 	}
@@ -461,27 +663,22 @@ export class ThreadQueue {
 		};
 	}
 
-	/** A person's Stop takes over another's pause; nothing else changes one that stands. */
 	async pause(
 		threadId: string,
 		by: MessageOrigin,
 		cause: PauseCause,
 		tx: QueueTx = this.prisma,
 	): Promise<void> {
-		const takesOver = by.kind === "person" && cause === "stop";
-		await tx.investigation.updateMany({
-			where: { id: threadId, ...(takesOver ? {} : { pausedAt: null }) },
-			data: {
-				pausedAt: clock.date(),
-				pausedBy: JSON.stringify(by),
-				pausedCause: cause,
-			},
-		});
+		await holdLine(tx, threadId, by, cause);
 	}
 
-	/** False when nothing was paused: a second press changes nothing. */
-	async resume(threadId: string): Promise<boolean> {
-		return this.unpause(this.prisma, threadId);
+	/** False when nothing was held, or not by the hold of `since`: a late press releases no newer Stop. */
+	async resume(
+		threadId: string,
+		since?: Date,
+		tx: QueueTx = this.prisma,
+	): Promise<boolean> {
+		return this.unpause(tx, threadId, since ? { pausedAt: since } : {});
 	}
 
 	async pauseOf(
@@ -502,10 +699,19 @@ export class ThreadQueue {
 		};
 	}
 
-	private async unpause(tx: QueueTx, threadId: string): Promise<boolean> {
+	private async unpause(
+		tx: QueueTx,
+		threadId: string,
+		only: Prisma.InvestigationWhereInput = {},
+	): Promise<boolean> {
 		const { count } = await tx.investigation.updateMany({
-			where: { id: threadId, pausedAt: { not: null } },
-			data: { pausedAt: null, pausedBy: null, pausedCause: null },
+			where: { AND: [{ id: threadId, pausedAt: { not: null } }, only] },
+			data: {
+				pausedAt: null,
+				pausedBy: null,
+				pausedCause: null,
+				pausedPass: null,
+			},
 		});
 		return count > 0;
 	}
@@ -532,6 +738,7 @@ export class ThreadQueue {
 				state: to,
 				reason: opts.reason ?? null,
 				reasonSince: opts.reason ? now : null,
+				...(move === "take_back" ? NO_EDIT : {}),
 				endedAt: to === "waiting" || to === "handed_over" ? null : now,
 			},
 		});
