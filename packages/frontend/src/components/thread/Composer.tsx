@@ -1437,11 +1437,11 @@ export function Composer({
 	};
 
 	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		// After more editing, only the files it carried go.
+		const v = view();
+		// Words typed after the sent ones stay alone; after any other edit, only the files it carried go.
 		if (stillHolds(sent)) setContent(emptyDoc());
-		else
+		else if (!v || !editorKit().dropSent(v, sent))
 			for (const key of Array.from(sentKeys)) {
-				const v = view();
 				if (v)
 					editorKit().replaceChip(
 						v,

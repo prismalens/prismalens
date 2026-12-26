@@ -79,16 +79,17 @@ export function waitedFor(at: string, now: number | null): string | null {
 	return h < 24 ? `${h} h` : `${Math.floor(h / 24)} d`;
 }
 
-/** The messages past the first rows: how many, and from whom. */
+/** The messages past the first rows: how many, and from whom when not all are yours. */
 export function moreWords(hidden: readonly WaitingMessage[]): string {
 	const yours = hidden.filter((m) => !m.from).length;
 	const others = new Set(hidden.flatMap((m) => (m.from ? [m.from] : [])));
 	const files = hidden.reduce((n, m) => n + m.attachments.length, 0);
-	return `${hidden.length} more: ${[
-		...(yours ? [`${yours} from you`] : []),
+	const says = [
+		...(yours && others.size ? [`${yours} from you`] : []),
 		...others,
 		...(files ? [files === 1 ? "1 file" : `${files} files`] : []),
-	].join(", ")}`;
+	].join(", ");
+	return `${hidden.length} more${says && `: ${says}`}`;
 }
 
 /** A sender's name in a row: at most a third of it, so the message's own words keep the rest. */
