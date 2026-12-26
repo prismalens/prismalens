@@ -27,7 +27,6 @@ test.describe("#979 - schedules", () => {
 			data: {
 				name,
 				serviceId: null,
-				runbook: null,
 				brief: "Check the checkout",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",
@@ -74,33 +73,32 @@ test.describe("#979 - schedules", () => {
 		);
 
 		await page.getByTestId("new-schedule").click();
-		const dialog = page.getByTestId("schedule-dialog");
-		await expect(dialog.getByTestId("schedule-subject")).toHaveText(
+		const dialog = page.getByTestId("schedule-form");
+		await expect(dialog.getByTestId("schedule-project")).toHaveText(
 			"No project",
 		);
-		await expect(
-			dialog.getByRole("button", { name: "Create schedule" }),
-		).toBeDisabled();
+		await dialog.getByTestId("schedule-form-submit").click();
+		await expect(dialog.getByTestId("schedule-box-fault")).toContainText(
+			"Write the message.",
+		);
 		// A schedules read still in flight must not outlive the test's routes.
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	});
 
-	test("a schedule is a saved composer: no project, no Report toggle, Wait for me (#1020)", async ({
+	test("a schedule is a saved composer: no project, no attach, its own name (#1020)", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=triggers");
 		await page.getByTestId("new-schedule").click({ timeout: 15_000 });
-		const dialog = page.getByTestId("schedule-dialog");
+		const dialog = page.getByTestId("schedule-form");
 		const name = `Saved composer ${Date.now()}`;
-		await dialog.getByLabel("Name").fill(name);
+		await dialog.getByTestId("schedule-name").fill(name);
 		const box = dialog.getByTestId("composer-input");
 		await expect(dialog.getByTestId("composer-attach")).toHaveCount(0);
 		await expect(
 			box.locator("xpath=ancestor::form").getByTestId("access-chip"),
 		).toBeVisible();
 		await box.fill("Summarise what changed this week");
-		await expect(dialog.getByTestId("schedule-report")).toHaveCount(0);
-		await dialog.getByTestId("schedule-asks-wait").click();
 		await dialog.getByRole("button", { name: "Create schedule" }).click();
 		await expect(dialog).toBeHidden();
 
@@ -115,7 +113,7 @@ test.describe("#979 - schedules", () => {
 		).find((s) => s.name === name);
 		expect(made).toMatchObject({
 			subject: "none",
-			whenAsks: "wait",
+			whenAsks: "decide",
 		});
 		expect(made).not.toHaveProperty("serviceId");
 		await expect(

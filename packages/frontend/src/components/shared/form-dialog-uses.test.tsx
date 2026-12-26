@@ -5,6 +5,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { AddAgentDialog } from "@/components/settings/AddAgentDialog";
 import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
 import { ShareServerDialog } from "@/components/settings/SharedSetSettings";
@@ -82,7 +83,7 @@ const typeInto_ = (id: string, value: string) =>
 /** The first field a person would type into: an editable input or a textarea. */
 const firstField = () =>
 	dialog()?.querySelector<Field>(
-		"form input:not([type=hidden]):not([readonly]), form textarea",
+		"form input:not([type=hidden]):not([readonly]):not([aria-hidden]), form textarea",
 	) ?? null;
 const submitButton = () =>
 	dialog()?.querySelector<HTMLElement>("button[type=submit]") ?? null;
@@ -197,6 +198,32 @@ const template = j(
 );
 
 const USES: Use[] = [
+	{
+		name: "schedules/ScheduleForm",
+		file: "components/schedules/ScheduleForm.tsx",
+		mount: () => (
+			<Opener>
+				{(open, set) => (
+					<ScheduleForm
+						open={open}
+						onOpenChange={set}
+						prefill={{
+							brief: "Check it",
+							subject: { kind: "none" },
+							harness: "claude-code",
+						}}
+					/>
+				)}
+			</Opener>
+		),
+		api: {
+			...harnessApi([harness]),
+			"repositories.list": { data: [], meta: { total: 0 } },
+			"schedules.preview": { next: [], error: null, dstNote: null },
+		},
+		route: "schedules.create",
+		result: { id: "s1" },
+	},
 	{
 		name: "settings/CustomModelDialog",
 		file: "components/settings/CustomModelDialog.tsx",

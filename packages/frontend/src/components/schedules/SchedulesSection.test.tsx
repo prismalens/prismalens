@@ -27,8 +27,8 @@ vi.mock("@tanstack/react-router", () => ({
 	Link: () => null,
 	useNavigate: () => vi.fn(),
 }));
-vi.mock("@/components/schedules/ScheduleDialog", () => ({
-	ScheduleDialog: () => null,
+vi.mock("@/components/schedules/ScheduleForm", () => ({
+	ScheduleForm: () => null,
 }));
 
 describe("SchedulesSection layout (review of #1031)", () => {

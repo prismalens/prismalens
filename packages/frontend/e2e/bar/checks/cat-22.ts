@@ -14,7 +14,6 @@ async function withSchedule<T>(
 		data: {
 			name,
 			serviceId: null,
-			runbook: null,
 			brief: "Check the checkout",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 			harness: "opencode",
@@ -156,7 +155,7 @@ export default defineChecks([
 						fails.push(`${c}: 'Add scheduled task' is disabled`);
 					} else {
 						await action.click({ timeout: 10_000 });
-						const opened = await expect(page.getByTestId("schedule-dialog"))
+						const opened = await expect(page.getByTestId("schedule-form"))
 							.toBeVisible({ timeout: 10_000 })
 							.then(
 								() => true,
@@ -197,10 +196,10 @@ export default defineChecks([
 
 			// Click Daily digest and verify prefilled dialog
 			await t1.click();
-			const dialog = page.getByTestId("schedule-dialog");
+			const dialog = page.getByTestId("schedule-form");
 			await expect(dialog).toBeVisible();
 
-			const nameInput = dialog.locator("#sch-name");
+			const nameInput = dialog.getByTestId("schedule-name");
 			await expect(nameInput).toBeVisible();
 			const prefilledName = await nameInput.inputValue();
 
