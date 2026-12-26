@@ -9,8 +9,8 @@ import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Blank, Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
+import { confirmed } from "@/lib/feedback";
 import { KIND_ICON, KIND_WORD } from "@/lib/project-source";
 import { AddProjectFlow } from "./AddProjectFlow";
 import { ProjectsProblem } from "./ProjectsProblem";
@@ -19,7 +19,6 @@ import { ProjectsProblem } from "./ProjectsProblem";
 export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	const repos = useAllRepositories();
 	const navigate = useNavigate();
-	const { toast } = useToast();
 	const [open, setOpen] = useState(openAtStart);
 	useEffect(() => {
 		if (openAtStart) setOpen(true);
@@ -66,8 +65,8 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 					// The imported rows land in this list, so the dialog only closes and counts them.
 					onImported={(done) => {
 						close();
-						toast({
-							title:
+						confirmed({
+							what:
 								done.added === 1
 									? "Added 1 project"
 									: `Added ${done.added} projects`,

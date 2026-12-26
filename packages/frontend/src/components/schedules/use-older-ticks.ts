@@ -3,7 +3,9 @@
 
 import type { ScheduleTick } from "@prismalens/contracts";
 import { useState } from "react";
+import { scheduleKey } from "@/lib/api/hooks/use-schedules-orpc";
 import { client } from "@/lib/api/orpc-client";
+import { resolved } from "@/lib/feedback";
 
 /** Pages past the first 30 runs on demand; the first page stays the live query (adversary OBJ-018). */
 export function useOlderTicks(id: string, onError: (e: unknown) => void) {
@@ -17,6 +19,7 @@ export function useOlderTicks(id: string, onError: (e: unknown) => void) {
 			const page = await client.schedules.get({ id, cursor: from, limit: 30 });
 			setTicks((t) => [...t, ...page.ticks]);
 			setCursor(page.nextCursor ?? "");
+			resolved(scheduleKey(id, "older"));
 		} catch (e) {
 			onError(e);
 		} finally {

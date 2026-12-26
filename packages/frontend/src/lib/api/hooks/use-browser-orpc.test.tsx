@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { waitForUi } from "@/test/wait-for-ui";
 import {
 	useBrowserActions,
@@ -13,18 +14,21 @@ import {
 } from "./use-browser-orpc";
 
 const h = vi.hoisted(() => ({
-	toast: vi.fn(),
 	open: vi.fn(),
 	navigate: vi.fn(),
 	control: vi.fn(),
 	close: vi.fn(),
 	setSettings: vi.fn(),
 }));
-vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
 vi.mock("../live-refresh", () => ({ useLiveRefreshInterval: () => false }));
 vi.mock("../orpc-client", () => ({
 	client: { browser: h },
-	orpc: { browser: { status: { key: () => ["status"] } } },
+	orpc: {
+		browser: {
+			status: { key: () => ["status"] },
+			getSettings: { queryKey: () => ["settings"] },
+		},
+	},
 }));
 
 (
@@ -36,6 +40,7 @@ let api: {
 	settings: ReturnType<typeof useUpdateBrowserSettings>;
 };
 let unmount: () => void;
+let screen: ReturnType<typeof feedbackScreen>;
 
 function Probe() {
 	api = {
@@ -46,6 +51,7 @@ function Probe() {
 }
 
 beforeEach(async () => {
+	screen = feedbackScreen();
 	const root = createRoot(document.createElement("div"));
 	await act(async () =>
 		root.render(
@@ -93,14 +99,59 @@ it.each([
 		title: "Could not save the setting",
 	},
 ])(
-	"says $title with the server's sentence when $act is rejected",
+	"says $title with the server's sentence when $act is rejected, and clears it when $act succeeds",
 	async ({ server, run, title }) => {
 		server.mockRejectedValue(new Error("The server said why."));
 		await act(async () => run());
-		await waitForUi(() =>
-			expect(h.toast.mock.calls).toEqual([
-				[{ title, description: "The server said why." }],
-			]),
-		);
+		const said = `${title}: The server said why.`;
+		await waitForUi(() => expect(screen.standing()).toBe(said));
+		server.mockResolvedValue({});
+		await act(async () => run());
+		await waitForUi(() => expect(screen.standing()).toBeNull());
 	},
 );
+
+it.each([
+	{
+		what: "another tab's reload",
+		server: h.navigate,
+		fail: () => api.actions.navigate.mutateAsync({ tab: "a", to: "reload" }),
+		other: () => api.actions.navigate.mutateAsync({ tab: "b", to: "reload" }),
+	},
+	{
+		what: "a reload after an address that did not open",
+		server: h.navigate,
+		fail: () =>
+			api.actions.navigate.mutateAsync({
+				tab: "a",
+				to: "mailto:a@example.com",
+			}),
+		other: () => api.actions.navigate.mutateAsync({ tab: "a", to: "reload" }),
+	},
+	{
+		what: "another tab's control",
+		server: h.control,
+		fail: () => api.actions.control.mutateAsync({ tab: "a", to: "agent" }),
+		other: () => api.actions.control.mutateAsync({ tab: "b", to: "agent" }),
+	},
+	{
+		what: "another tab's close",
+		server: h.close,
+		fail: () => api.actions.close.mutateAsync("a"),
+		other: () => api.actions.close.mutateAsync("b"),
+	},
+	{
+		what: "another setting's save",
+		server: h.setSettings,
+		fail: () => api.settings.mutateAsync({ agentBrowser: false }),
+		other: () => api.settings.mutateAsync({ links: "thread" }),
+	},
+])("keeps a failure through $what", async ({ server, fail, other }) => {
+	server.mockRejectedValueOnce(new Error("No."));
+	await act(async () => void (await fail().catch(() => {})));
+	const said = screen.shown();
+	expect(said?.split(": ")[1]).toBe("No.");
+	server.mockResolvedValue({});
+	await act(async () => void (await other()));
+	expect(screen.standing()).toBe(said);
+});

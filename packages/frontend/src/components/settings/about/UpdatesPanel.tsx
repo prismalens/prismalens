@@ -532,7 +532,13 @@ export function CopyDiagnosticsRow() {
 				.join("\n");
 			return `PrismaLens diagnostics, ${data.ranAt}\n${lines}`;
 		});
-		if (await copyPending(text, undefined, "diagnostics.txt")) setCopied(true);
+		if (
+			await copyPending(text, undefined, {
+				file: "diagnostics.txt",
+				source: "diagnostics",
+			})
+		)
+			setCopied(true);
 	};
 	return (
 		<SettingRow

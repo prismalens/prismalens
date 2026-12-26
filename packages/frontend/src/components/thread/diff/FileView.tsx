@@ -24,8 +24,10 @@ import { Empty, Loading } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { fileExcerptBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { copyPath } from "@/lib/clipboard";
+import { notice } from "@/lib/feedback";
+import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { sendReference } from "../composer/quote";
 import { fileLines } from "./file.blocks";
@@ -66,7 +68,6 @@ export function FileView({
 	onShowChanges?: () => void;
 }) {
 	const { theme } = useTheme();
-	const { toast } = useToast();
 	const now = useScopedChanges(runId, "uncommitted", undefined, live);
 	const latest = now.data?.repos.find((x) => x.repo === repo);
 	const [readable, setReadable] = useState<{
@@ -168,16 +169,7 @@ export function FileView({
 								size="icon"
 								aria-label="Open in editor"
 								onClick={() =>
-									void orpc.runWorkspaces.openInEditor
-										.call({
-											id: runId,
-											path: editorPath,
-											...(line ? { line } : {}),
-										})
-										.then((x) =>
-											x.opened ? null : toast({ title: "No editor opened" }),
-										)
-										.catch(() => toast({ title: "Opens only on the host" }))
+									openInEditor(runId, editorPath, line ?? undefined)
 								}
 								data-testid="file-view-editor"
 							>
@@ -189,11 +181,7 @@ export function FileView({
 								variant="text"
 								size="icon"
 								aria-label="Copy path"
-								onClick={() =>
-									void navigator.clipboard
-										.writeText(editorPath)
-										.then(() => toast({ title: "Path copied" }))
-								}
+								onClick={() => void copyPath(editorPath)}
 								data-testid="file-view-copy"
 							>
 								<Link2 className="size-3.5" />
@@ -210,8 +198,11 @@ export function FileView({
 										id: editorPath,
 										label: path.split("/").pop() ?? path,
 									})
-										? toast({ title: "Attached to your message" })
-										: toast({ title: "Open the composer to attach" })
+										? notice({ title: "Attached to your message" })
+										: notice({
+												title: "Open the composer to attach",
+												variant: "neutral",
+											})
 								}
 								data-testid="file-view-attach"
 							>

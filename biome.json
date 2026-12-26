@@ -277,6 +277,33 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/**/*.test.*",
+				"!packages/frontend/src/hooks/use-toast.ts",
+				"!packages/frontend/src/lib/feedback.tsx",
+				"!packages/frontend/src/components/ui/toast-layer.tsx",
+				"!packages/frontend/src/components/thread/ThreadPage.tsx",
+				"!packages/frontend/src/components/investigation/Transcript.tsx",
+				"!packages/frontend/src/components/shell/ThreadMenu.tsx",
+				"!packages/frontend/src/components/thread/slots/slots.app.tsx"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"@/hooks/use-toast": "report through @/lib/feedback (failed, confirmed, notice): it keeps one slot, keeps failures until dismissed and lets the same action's success clear its own failure."
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	],
 	"tailwind": {
