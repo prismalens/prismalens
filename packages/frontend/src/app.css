@@ -28,6 +28,20 @@
 	}
 }
 
+/* The message box on one line: on a short screen, and on a narrow one while an ask has its room. */
+@custom-variant one-line {
+	@media (max-height: 500px) {
+		:where([data-box="docked"], [data-box="folded"]) & {
+			@slot;
+		}
+	}
+	@media (max-width: 767px) {
+		:where([data-box="folded"]) & {
+			@slot;
+		}
+	}
+}
+
 /* No mouse or trackpad at all, so likely no keyboard: a tablet with one attached keeps its key hints. */
 @custom-variant touch-only {
 	@media not (any-pointer: fine) {

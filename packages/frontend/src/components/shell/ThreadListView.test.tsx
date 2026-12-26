@@ -401,6 +401,8 @@ describe("a row", () => {
 					permission: { options: [], command: "pnpm test\n  --run  shop" },
 				}),
 				asking("b", { kind: "question", title: "Which region?" }),
+				// Its run was stopped: the ask is over, though the list still holds it.
+				["d", [{ ...permission("d"), ended: true }]],
 			]),
 			currentId: "a",
 		});

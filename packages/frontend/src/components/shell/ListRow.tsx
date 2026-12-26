@@ -288,7 +288,7 @@ function ListRowView({
 		if (!phone)
 			box.current?.querySelector<HTMLElement>("[data-list-row]")?.focus();
 	};
-	const asked = asks ? (asking ?? t.waitingAsk?.title) : null;
+	const asked = isAskStatus(status) ? (asking ?? t.waitingAsk?.title) : null;
 	const onKey = (e: KeyboardEvent) => {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const permission = entry?.ask.kind === "permission";

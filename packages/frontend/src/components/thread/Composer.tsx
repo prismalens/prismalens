@@ -2174,6 +2174,7 @@ export function Composer({
 				ref={root}
 				className="flex flex-col gap-1"
 				data-testid="thread-composer"
+				data-box={folded ? "folded" : docked ? "docked" : undefined}
 			>
 				{above}
 				{(top || branch || mode) && (
@@ -2298,10 +2299,7 @@ export function Composer({
 							className={cn(
 								"[&>[data-slot=input-group]]:bg-transparent",
 								// The words and Send share one line, so the conversation keeps some room.
-								docked &&
-									"short:[&>[data-slot=input-group]]:flex-row short:[&>[data-slot=input-group]]:items-center",
-								folded &&
-									"max-md:[&>[data-slot=input-group]]:flex-row max-md:[&>[data-slot=input-group]]:items-center",
+								"one-line:[&>[data-slot=input-group]]:flex-row one-line:[&>[data-slot=input-group]]:items-center one-line:[&>[data-slot=input-group]]:py-1",
 							)}
 							onSubmit={() => void submit(false)}
 						>
@@ -2320,9 +2318,9 @@ export function Composer({
 											// The stand-in's height before the editor draws its first frame, so the chips don't jump.
 											className={cn(
 												"min-h-13.5 w-full min-w-0 px-3 pt-2.5",
-												docked &&
-													"short:min-h-9 short:max-h-16 short:overflow-y-auto short:pt-1.5",
-												folded && "max-md:min-h-9 max-md:pt-1.5",
+												"one-line:max-h-16 one-line:min-h-0 one-line:overflow-y-auto one-line:pt-0",
+												// Ghost text on one line too; the line still fills a finger's 44px.
+												"one-line:[&_.ProseMirror]:py-3 one-line:[&_.is-editor-empty]:overflow-hidden one-line:[&_.is-editor-empty]:whitespace-nowrap",
 											)}
 											testId="composer-editor"
 										/>
@@ -2354,20 +2352,10 @@ export function Composer({
 									{line.note}
 								</p>
 							)}
-							<PromptInputFooter
-								className={cn(
-									"-ml-1.5",
-									docked && "short:w-auto short:p-1.5",
-									folded && "max-md:w-auto max-md:p-1.5",
-								)}
-							>
+							<PromptInputFooter className="-ml-1.5 one-line:mt-0 one-line:w-auto one-line:p-0">
 								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
 								<PromptInputTools
-									className={cn(
-										"min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden [&>*]:shrink-0",
-										docked && "short:hidden",
-										folded && "max-md:hidden",
-									)}
+									className="min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden one-line:hidden [&>*]:shrink-0"
 									data-testid="composer-chips"
 								>
 									{!noFiles && (
@@ -2491,17 +2479,7 @@ export function Composer({
 						)}
 					</p>
 				)}
-				{footer && (
-					<div
-						className={cn(
-							"contents",
-							docked && "short:hidden",
-							folded && "max-md:hidden",
-						)}
-					>
-						{footer}
-					</div>
-				)}
+				{footer && <div className="contents one-line:hidden">{footer}</div>}
 				{undeliverable && (
 					<p
 						className="px-3 text-meta text-danger"

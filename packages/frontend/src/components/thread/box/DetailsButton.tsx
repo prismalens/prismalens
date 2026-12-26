@@ -89,7 +89,7 @@ export function DetailsButton({
 						<PanelRight className="size-3.5" aria-hidden />
 					)}
 					{phone && repos.length > 0 && (
-						<span>
+						<span className="max-[280px]:sr-only">
 							<span className="text-ok">+{sum("additions")}</span>{" "}
 							<span className="text-danger">−{sum("deletions")}</span>
 						</span>

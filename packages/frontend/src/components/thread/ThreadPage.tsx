@@ -1700,7 +1700,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const header = (
 		<header
 			data-title-row
-			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1"
+			className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2 max-sm:gap-1 max-sm:pr-1 max-sm:pl-1 short:py-0"
 		>
 			<Button variant="ghost" size="icon-lg" aria-label={back.label} asChild>
 				<Link to={back.to} search={back.search}>
@@ -1734,7 +1734,7 @@ export function ThreadPage({ id }: { id: string }) {
 			{phone && statusKind && (
 				// The phone keeps the kit's short word beside the icon; colour never stands alone.
 				<span
-					className="flex min-h-11 shrink-0 items-center px-1 text-meta"
+					className="flex min-h-11 shrink-0 items-center px-1 text-meta max-[280px]:[&_[data-status-word]]:sr-only"
 					data-testid="thread-state"
 				>
 					<Status
