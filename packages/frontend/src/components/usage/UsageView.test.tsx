@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { AgentLimits } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
-import { type ApiRequest, renderWithApp } from "@/test/render";
+import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { UsageView } from "./UsageView";
 
@@ -46,7 +47,7 @@ const held = {
 	limit: { resetsAt: null },
 };
 
-const open = async () => {
+const open = async (routes: ApiMap = {}) => {
 	const app = await renderWithApp(<UsageView />, {
 		api: {
 			"usage.summary": {
@@ -75,6 +76,7 @@ const open = async () => {
 				nextCursor: query.limited === "true" ? null : 40,
 				counts: { needs: 1, active: 0, settled: 0, needsThreads: 1 },
 			}),
+			...routes,
 		},
 	});
 	const q = (id: string) =>
@@ -86,7 +88,11 @@ const open = async () => {
 			);
 			q(id)?.click();
 		});
-	return { q, tab };
+	const tabs = () =>
+		[...app.container.querySelectorAll('[role="tab"]')].map(
+			(t) => t.textContent,
+		);
+	return { app, q, tab, tabs };
 };
 
 const SCOPE = ["usage-range", "usage-project", "usage-agent"];
@@ -97,20 +103,111 @@ it("Range, Project and Agent stand on Tokens and Cost, and not on Limits", async
 	expect(shown()).toEqual(SCOPE);
 	await tab("usage-tab-cost");
 	expect(shown()).toEqual(SCOPE);
+	await waitForUi(() => expect(q("usage-tab-limits")).not.toBeNull());
 	await tab("usage-tab-limits");
-	await waitForUi(() =>
-		expect(q("usage-limits")?.textContent).toContain("Not reported"),
-	);
+	expect(q("usage-limits")?.textContent).toContain("Held far down the list");
 	expect(q("usage-range")).toBeNull();
 	expect(q("usage-project")).toBeNull();
 });
 
 it("a thread its agent's limit holds is listed when the thread list's first page does not reach it", async () => {
 	const { q, tab } = await open();
+	await waitForUi(() => expect(q("usage-tab-limits")).not.toBeNull());
 	await tab("usage-tab-limits");
 	await waitForUi(() =>
 		expect(q("usage-waiting")?.textContent).toBe(
 			"Held far down the listBlocked",
 		),
+	);
+});
+
+const nobodyHeld = {
+	"threads.feed": {
+		units: [],
+		nextCursor: null,
+		counts: { needs: 0, active: 0, settled: 0, needsThreads: 0 },
+	},
+};
+const SILENT: AgentLimits[] = [
+	{ agent: "codex", windows: [], empty: "api-key" },
+	{ agent: "opencode", windows: [], empty: "not-reported" },
+];
+
+it("does not offer Limits when no agent has one to show", async () => {
+	const { app, tabs } = await open({
+		...nobodyHeld,
+		"usage.limits": { agents: SILENT },
+	});
+	await waitForUi(() => {
+		expect(app.calls).toContain("usage.limits");
+		expect(app.calls).toContain("threads.feed");
+		expect(app.queryClient.isFetching()).toBe(0);
+	});
+	expect(tabs()).toEqual(["Tokens", "Cost"]);
+});
+
+it("offers Limits once the read on open finds an agent's first limit", async () => {
+	let read = false;
+	const { q, tab, tabs } = await open({
+		...nobodyHeld,
+		"usage.limits": () => ({
+			agents: [
+				read
+					? {
+							agent: "claude-code",
+							windows: [
+								{
+									window: "weekly",
+									type: "seven_day",
+									usedPercent: 12,
+									resetsAt: null,
+									status: null,
+									at: new Date().toISOString(),
+								},
+							],
+							checkedAt: new Date().toISOString(),
+						}
+					: { agent: "claude-code", windows: [], empty: "no-run-yet" },
+				...SILENT,
+			],
+		}),
+		"usage.readLimits": () => {
+			read = true;
+			return { agent: "claude-code", windows: [] };
+		},
+	});
+	await waitForUi(() => expect(tabs()).toEqual(["Tokens", "Cost", "Limits"]));
+	await tab("usage-tab-limits");
+	expect(q("usage-window-used")?.textContent).toBe("12%");
+});
+
+it("offers Limits when the limits did not load, with a retry that brings them", async () => {
+	let down = true;
+	const { app, q, tab } = await open({
+		...nobodyHeld,
+		"usage.limits": () => {
+			if (down) throw new Error("down");
+			return {
+				agents: [
+					{
+						agent: "claude-code",
+						windows: [],
+						empty: "no-run-yet",
+						triedAt: new Date().toISOString(),
+					},
+				],
+			};
+		},
+	});
+	await waitForUi(() => expect(q("usage-tab-limits")).not.toBeNull());
+	await tab("usage-tab-limits");
+	expect(app.container.textContent).toContain("Limits did not load.");
+	down = false;
+	const retry = [...app.container.querySelectorAll("button")].find(
+		(b) => b.textContent === "Retry",
+	);
+	await act(async () => retry?.click());
+	await waitForUi(() =>
+		expect(q("limits-refresh-claude-code")?.textContent).toBe("Refresh"),
 	);
 });

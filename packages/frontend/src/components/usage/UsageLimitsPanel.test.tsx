@@ -8,6 +8,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { waitForUi } from "@/test/wait-for-ui";
+import { useLimitReadsOnOpen } from "@/lib/api/hooks/use-usage-orpc";
 import { AgentLimitsRow, UsageLimitsPanel } from "./UsageLimitsPanel";
 
 const readLimits = vi.hoisted(() =>
@@ -40,6 +41,14 @@ const settle = (check: () => void) => waitForUi(check);
 let served: UsageLimits = { agents: [] };
 const NOW = new Date("2026-11-26T12:00:00.000Z").getTime();
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
+const WEEKLY = {
+	window: "weekly" as const,
+	type: "seven_day",
+	usedPercent: 12,
+	resetsAt: null,
+	status: null,
+	at: ago(1),
+};
 
 let container: HTMLDivElement;
 let root: Root;
@@ -61,11 +70,28 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
+/** The panel as the Usage view holds it: the view reads on open, the panel shows. */
+function Live({ limits }: { limits: UsageLimits }) {
+	const { refresh, reading } = useLimitReadsOnOpen(limits);
+	return (
+		<UsageLimitsPanel
+			limits={limits}
+			now={NOW}
+			onRefresh={refresh}
+			reading={reading}
+		/>
+	);
+}
+
 const render = async (limits: UsageLimits, readOnOpen = false) => {
 	await act(async () => {
 		root.render(
 			<QueryClientProvider client={client}>
-				<UsageLimitsPanel limits={limits} now={NOW} readOnOpen={readOnOpen} />
+				{readOnOpen ? (
+					<Live limits={limits} />
+				) : (
+					<UsageLimitsPanel limits={limits} now={NOW} />
+				)}
 			</QueryClientProvider>,
 		);
 	});
@@ -74,20 +100,57 @@ const render = async (limits: UsageLimits, readOnOpen = false) => {
 const text = (id: string) =>
 	container.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-describe("UsageLimitsPanel empty agents (#1171)", () => {
-	it("says an agent shows after a run, does not report, or has no limits with an API key", async () => {
+const agents = () =>
+	[...container.querySelectorAll('[data-testid="usage-agent"]')].map((a) =>
+		a.getAttribute("aria-label"),
+	);
+
+describe("UsageLimitsPanel agents with no limits to show", () => {
+	it("gives no row to one that waits for a run, uses an API key or reports none", async () => {
 		await render({
 			agents: [
 				{ agent: "claude-code", windows: [], empty: "no-run-yet" },
-				{ agent: "codex", windows: [], empty: "api-key" },
+				{
+					agent: "codex",
+					windows: [],
+					empty: "api-key",
+					checkedAt: ago(1),
+				},
 				{ agent: "opencode", windows: [], empty: "not-reported" },
+				{ agent: "cursor", windows: [WEEKLY] },
 			],
 		});
-		expect(text("limits-empty-claude-code")).toBe("Shows after a run");
-		expect(text("limits-empty-codex")).toBe(
-			"Doesn't report limits: signed in with an API key",
+		expect(agents()).toEqual(["Cursor (legacy)"]);
+	});
+
+	it("keeps the row of a failed read, with when it failed and its retry", async () => {
+		await render(
+			{
+				agents: [
+					{
+						agent: "claude-code",
+						windows: [],
+						empty: "no-run-yet",
+						triedAt: ago(1),
+					},
+					{ agent: "opencode", windows: [], empty: "not-reported" },
+				],
+			},
+			true,
 		);
-		expect(text("limits-empty-opencode")).toBe("Not reported");
+		expect(agents()).toEqual(["Claude Code"]);
+		expect(text("limits-tried-claude-code")).toBe("Last try failed 1m ago");
+		expect(readLimits).not.toHaveBeenCalled();
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>(
+					'[data-testid="limits-refresh-claude-code"]',
+				)
+				?.click(),
+		);
+		expect(readLimits.mock.calls.map((c) => c[0])).toEqual([
+			{ agent: "claude-code" },
+		]);
 	});
 });
 
@@ -208,8 +271,7 @@ describe("UsageLimitsPanel Refresh", () => {
 				agents: [
 					{
 						agent: "claude-code",
-						windows: [],
-						empty: "no-run-yet",
+						windows: [WEEKLY],
 						checkedAt: ago(1),
 					},
 					{ agent: "opencode", windows: [], empty: "not-reported" },
@@ -253,14 +315,12 @@ describe("UsageLimitsPanel reads of two agents at once", () => {
 				agents: [
 					{
 						agent: "claude-code",
-						windows: [],
-						empty: "no-run-yet",
+						windows: [WEEKLY],
 						checkedAt: ago(9),
 					},
 					{
 						agent: "codex",
-						windows: [],
-						empty: "no-run-yet",
+						windows: [WEEKLY],
 						checkedAt: ago(9),
 					},
 				],
