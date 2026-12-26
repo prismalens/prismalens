@@ -721,8 +721,6 @@ export function isCustomModel(
 }
 
 const LEASE_RETRY_MS = 60_000;
-/** Where a repeated send is looked for; reading a long thread's whole history would slow every send. */
-const NEWEST_EVENTS = 500;
 
 /** What let a thread's line go on. */
 interface LineCause {
@@ -3285,6 +3283,30 @@ export class DispatchService
 		return { ...line, ...unsure };
 	}
 
+	/** The thread each message this process took went to: a run may not have recorded it yet. */
+	private readonly taken = new Map<string, string>();
+	/** The message ids each thread's record held when first asked: one long read per thread and start. */
+	private readonly recorded = new Map<string, Promise<Set<string>>>();
+
+	/** A send with this id was accepted, so the same id again sends nothing. */
+	tookMessage(threadId: string, messageId: string): void {
+		this.taken.set(messageId, threadId);
+	}
+
+	private recordedIds(threadId: string): Promise<Set<string>> {
+		const known = this.recorded.get(threadId);
+		if (known) return known;
+		const read = this.prisma.$queryRaw<{ id: string | null }[]>`
+			SELECT DISTINCT json_extract("event", '$.messageId') AS "id"
+			FROM "thread_events"
+			WHERE "threadId" = ${threadId} AND instr("event", '"messageId":"') > 0`.then(
+			(rows) => new Set(rows.flatMap((r) => r.id ?? [])),
+		);
+		this.recorded.set(threadId, read);
+		read.catch(() => this.recorded.delete(threadId));
+		return read;
+	}
+
 	/** What became of a message sent with this id before; null for one never taken. */
 	async sentBefore(
 		threadId: string,
@@ -3303,13 +3325,9 @@ export class DispatchService
 			})
 		)
 			return "sent";
-		// Told straight to a run before a restart. Only the newest events: every new message is looked up here.
-		const [found] = await this.prisma.$queryRaw<{ n: bigint }[]>`
-			SELECT count(*) AS n FROM (
-				SELECT "event" FROM "thread_events" WHERE "threadId" = ${threadId}
-				ORDER BY "ordinal" DESC LIMIT ${NEWEST_EVENTS}
-			) WHERE instr("event", ${name}) > 0`;
-		return found?.n ? "sent" : null;
+		const at = this.taken.get(messageId);
+		if (at) return at === threadId ? "sent" : "elsewhere";
+		return (await this.recordedIds(threadId)).has(messageId) ? "sent" : null;
 	}
 
 	/** Whether the thread's line still has this message, its agent has it now, or its removal can still be undone. */

@@ -44,6 +44,7 @@ const mockDispatchService = {
 	followUpLevel: vi.fn(),
 	afterRestart: vi.fn(),
 	sentBefore: vi.fn(async () => null),
+	tookMessage: vi.fn(),
 	waitsBehind: vi.fn(async () => false),
 };
 
