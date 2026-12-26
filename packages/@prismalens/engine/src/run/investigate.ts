@@ -1941,7 +1941,8 @@ async function* sessionRun(
 		outcome:
 			"error" in end ? "failed" : end.stop === "cancelled" ? "stopped" : "done",
 		// Known of a prompt its program ended itself: not of a command, nor of a program that was killed.
-		...("stop" in end &&
+		...(sent &&
+		"stop" in end &&
 		end.stop === "cancelled" &&
 		!end.forced &&
 		!command &&
