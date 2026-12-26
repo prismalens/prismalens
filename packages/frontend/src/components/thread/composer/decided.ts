@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
-import { isQuietCall } from "@/lib/pl-tools";
+import { askedOf, isQuietCall } from "@/lib/pl-tools";
 
 /** A call the run's mode answered without a card: approved, or blocked (a mode switch, or nobody there). */
 export interface AutoDecision {
@@ -37,7 +37,7 @@ export function decidedForYou(
 		};
 		if (e.outcome === "allowed") {
 			if (toolKind && DECIDED_READS.has(toolKind)) continue;
-			if (isQuietCall(base.title)) continue;
+			if (isQuietCall(base.title) || askedOf(e, events)) continue;
 			out.push({
 				...base,
 				outcome: "approved",

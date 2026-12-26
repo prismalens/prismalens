@@ -8,6 +8,7 @@ import {
 	commandLineOf,
 	folderOfCall,
 	plainSteps,
+	saidSteps,
 	saidOfCall,
 	standingFor,
 } from "./allowance.js";
@@ -146,5 +147,27 @@ describe("what an ask says of its call", () => {
 		expect(plainSteps("git push || true")).toBeNull();
 		expect(plainSteps("echo $HOME")).toBeNull();
 		expect(plainSteps("git add -A &&")).toBeNull();
+	});
+
+	const MESSAGE = 'Fix it; <a@b.c> & "more"\n\nIt\'s done';
+	it.each([
+		["a message of many lines", `git add -A && git commit -m "One\n\nBy <a@b.c> & co"`, "One\n\nBy <a@b.c> & co"],
+		["a here-document", `git add -A && git commit -m "$(cat <<'EOF'\n${MESSAGE}\nEOF\n)"`, MESSAGE],
+	])("saidSteps keeps %s as one word", (_case, line, message) => {
+		expect(saidSteps(line)).toEqual([
+			["git", "add", "-A"],
+			["git", "commit", "-m", message],
+		]);
+		expect(plainSteps(line)).toBeNull();
+	});
+
+	it.each([
+		["a second line outside quotes", 'git commit -m "One"\nrm -rf .'],
+		["what a shell expands in quotes", 'git commit -m "$(rm -rf .)"'],
+		["a here-document a shell expands", 'git commit -m "$(cat <<EOF\n$(rm -rf .)\nEOF\n)"'],
+		["marks in single quotes, which cmd.exe acts on", "git commit -m 'a & b'"],
+		["a pipe", 'git commit -m "One" | tee log'],
+	])("saidSteps reads nothing past %s", (_case, line) => {
+		expect(saidSteps(line)).toBeNull();
 	});
 });

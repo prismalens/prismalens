@@ -77,6 +77,41 @@ export function plainSteps(line: string): string[][] | null {
 	return steps.every((s) => s.length > 0) ? steps : null;
 }
 
+const HELD = "\uE000";
+/** The text a quoted here-document puts in one word: `"$(cat <<'EOF' … EOF)"`, which no shell expands. */
+const HEREDOC =
+	/^"\$\(cat <<-?\s*(['"])(\w+)\1\r?\n([\s\S]*?)\r?\n[ \t]*\2\r?\n?[ \t]*\)"/;
+
+/**
+ * {@link plainSteps} of a line whose double-quoted words may hold lines and marks a shell takes
+ * as they stand, such as a commit's whole message. For saying what a call does, never for
+ * letting it run.
+ */
+export function saidSteps(line: string): string[][] | null {
+	if (line.includes(HELD) || line.includes("\0")) return null;
+	const held: string[] = [];
+	const hold = (text: string) => `"${HELD}${held.push(text) - 1}${HELD}"`;
+	let rest = line;
+	let plain = "";
+	while (rest) {
+		const here = HEREDOC.exec(rest);
+		const quoted = /^'[^']*'|^"((?:[^"\\]|\\[\s\S])*)"/.exec(rest);
+		const [taken] = here ?? quoted ?? rest;
+		if (here) plain += hold(here[3] ?? "");
+		else if (quoted?.[1] !== undefined && !/[$`\\]/.test(quoted[1]))
+			plain += hold(quoted[1]);
+		else plain += taken;
+		rest = rest.slice(taken?.length || 1);
+	}
+	return (
+		plainSteps(plain)?.map((step) =>
+			step.map((word) =>
+				word.replace(/\uE000(\d+)\uE000/g, (_, i) => held[Number(i)] ?? ""),
+			),
+		) ?? null
+	);
+}
+
 const words = (s: string) => new Set(s.split(" "));
 const CHECKS =
 	"test lint build typecheck check format fmt vet clippy tsc coverage";

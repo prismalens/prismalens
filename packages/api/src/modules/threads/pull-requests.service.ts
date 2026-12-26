@@ -360,7 +360,7 @@ export class PullRequestsService implements OnModuleInit {
 		});
 		if (this.dispatch)
 			this.dispatch.askFacts = (id, ask) =>
-				agentAskFacts(ask, () => this.stored(id));
+				agentAskFacts(ask, () => this.known(id));
 		this.investigations.onEventsAppended((id, events) =>
 			this.readAgentEvents(id, events),
 		);
@@ -462,6 +462,23 @@ export class PullRequestsService implements OnModuleInit {
 	/** Stored state only, never a host call: what a list row or a context read shows. */
 	async stored(investigationId: string): Promise<PullRequest[]> {
 		return (await this.rows(investigationId)).map((r) => this.view(r));
+	}
+
+	/**
+	 * The stored PRs, with any the host was never asked about read first: an agent may merge a
+	 * pull request seconds after it opened it, before anything else has read its title or branches.
+	 */
+	private async known(investigationId: string): Promise<PullRequest[]> {
+		const rows = await this.rows(investigationId);
+		const unread = rows.filter((r) => !r.fetchedAt);
+		if (
+			unread.length &&
+			(await readThreadContextSettings(this.prisma)).prStatus
+		)
+			await this.refreshRows(unread, false);
+		return unread.length
+			? this.stored(investigationId)
+			: rows.map((r) => this.view(r));
 	}
 
 	/** Each thread's PRs for its feed row, those still open first, so a newer merged one hides none. */

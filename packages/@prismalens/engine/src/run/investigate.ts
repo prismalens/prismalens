@@ -3207,8 +3207,8 @@ const REFUSALS: ReadonlySet<string> = new Set([
 	"timed_out",
 ]);
 
-/** An ask is shown without what git and the known pull requests have not said by then. */
-const ASK_FACTS_MS = 1_500;
+/** An ask is shown without what git and the thread's pull requests, one just opened too, have not said by then. */
+const ASK_FACTS_MS = 4_000;
 
 async function factsOfAsk(
 	call: PermissionRequest["toolCall"],

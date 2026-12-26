@@ -1162,6 +1162,33 @@ describe("Decided for you (#1101)", () => {
 		).toEqual(["mcp__prismalens__pl_pr_create"]);
 	});
 
+	it("leaves out a PrismaLens call the person was then asked about, for they decided it", () => {
+		const at = "2026-11-12T10:05:00.000Z";
+		const call = answer(
+			"b2",
+			"allowed",
+			"other",
+			"mcp__prismalens__pl_pr_create",
+			at,
+		);
+		const asked = (tool: string, openedAt: string) =>
+			decidedForYou([
+				call,
+				{
+					kind: "ask_opened",
+					ask: baseAsk({
+						openedAt,
+						source: { kind: "tool", tool, requestId: "r1" },
+					}),
+				} as CanonicalEvent,
+			]).length;
+		expect([
+			asked("pl_pr_create", "2026-11-12T10:05:00.200Z"),
+			asked("pl_pr_finish", "2026-11-12T10:05:00.200Z"),
+			asked("pl_pr_create", "2026-11-12T10:04:00.000Z"),
+		]).toEqual([0, 1, 1]);
+	});
+
 	it("folds to approved and blocked counts, and opens to one row per call", async () => {
 		await act(async () => {
 			root.render(

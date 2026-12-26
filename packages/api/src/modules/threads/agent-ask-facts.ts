@@ -12,7 +12,7 @@ import {
 	PrHostSchema,
 	type PullRequest,
 } from "@prismalens/contracts";
-import { plainSteps } from "@prismalens/engine";
+import { saidSteps } from "@prismalens/engine";
 import { copyIndex } from "../../core/harness/copy-index.js";
 import { askChanges } from "../asks/ask-changes.js";
 import { numstat } from "../investigations/worktree-changes.js";
@@ -377,7 +377,7 @@ async function openPrOf(
 	branch: string,
 	prs: () => Promise<readonly PullRequest[]>,
 ): Promise<AskFacts["pr"]> {
-	const open = (await prs().catch(() => [])).filter(
+	const open = (await prs().catch((): PullRequest[] => [])).filter(
 		(p) => p.state === "open" && p.headRef === branch,
 	);
 	const [pr] = open;
@@ -392,8 +392,8 @@ async function openPrOf(
 }
 
 /**
- * What an agent's command acts on, from this checkout and the pull requests the thread holds,
- * with no host asked. A command that does more than one thing, or takes an option not read
+ * What an agent's command acts on, from this checkout and the pull requests the thread holds.
+ * A command that does more than one thing, or takes an option not read
  * here, gets its branch and that branch's pull request alone: naming half of it would mislead.
  */
 export async function agentAskFacts(
@@ -403,7 +403,7 @@ export async function agentAskFacts(
 	const branch =
 		(await git(cwd, "branch", "--show-current").catch(() => "")) || undefined;
 	if (!command) return branch ? { branch } : {};
-	const read = plainSteps(command)?.map(plainGit);
+	const read = saidSteps(command)?.map(plainGit);
 	const steps = read?.every((s) => s !== null) ? (read as string[][]) : null;
 	const place = async () => {
 		const pr = branch && mayReach(steps) && (await openPrOf(branch, prs));

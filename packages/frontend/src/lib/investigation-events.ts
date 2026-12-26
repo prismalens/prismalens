@@ -55,7 +55,7 @@ import { handoffRecord } from "./handoff-line";
  * adopts it, so all three runtimes render the canonical stream identically.
  */
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
-import { isQuietCall, plToolOf } from "./pl-tools";
+import { askedOf, isQuietCall, plToolOf } from "./pl-tools";
 import { NOT_RESUMED, type RestartVia } from "./restart";
 import {
 	endHint,
@@ -1773,6 +1773,7 @@ export function deriveTranscript(
 					asks.set(event.askId, false);
 					break;
 				}
+				if (event.outcome === "allowed" && askedOf(event, events)) break;
 				const line = levelLine(event, run?.accessLevel);
 				if (line) {
 					closeGroup();
