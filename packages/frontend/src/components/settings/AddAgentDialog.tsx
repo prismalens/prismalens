@@ -350,7 +350,7 @@ export function AddAgentDialog({
 									key={h.id}
 									on={picked === h.id}
 									onClick={() => pick(h.id as HarnessId, h)}
-									mark={<AgentMark id={h.id} className="size-5" />}
+									mark={<AgentMark id={h.id} size="title" />}
 									label={h.label}
 									state={tileState(h)}
 									testId={`add-agent-tile-${h.id}`}
@@ -359,7 +359,7 @@ export function AddAgentDialog({
 							<Tile
 								on={local}
 								onClick={() => pick("local")}
-								mark={<AgentMark id="local" className="size-5" />}
+								mark={<AgentMark id="local" size="title" />}
 								label="Local ACP command"
 								state={settings?.localAgent ? "Set up" : ""}
 								testId="add-agent-tile-local"

@@ -290,19 +290,19 @@ const MODEL_OPTIONS: PickerOption[] = [
 	...["Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Fable 5.2"].map((m) => ({
 		id: `claude-${m}`,
 		name: m,
-		mark: <AgentMark id="claude-code" className="size-3.5" />,
+		mark: <AgentMark id="claude-code" size="row" />,
 		group: "Claude Code",
 	})),
 	...["GPT-6.1 Sol", "GPT-6.1 mini"].map((m) => ({
 		id: `codex-${m}`,
 		name: m,
-		mark: <AgentMark id="codex" className="size-3.5" />,
+		mark: <AgentMark id="codex" size="row" />,
 		group: "Codex",
 	})),
 	...["DeepSeek V4.1 Flash", "Qwen 4 Coder", "Kimi K3"].map((m) => ({
 		id: `opencode-${m}`,
 		name: m,
-		mark: <AgentMark id="opencode" className="size-3.5" />,
+		mark: <AgentMark id="opencode" size="row" />,
 		group: "OpenCode",
 	})),
 ];

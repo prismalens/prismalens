@@ -59,7 +59,7 @@ export function NewThreadInList({
 									name={p.name}
 									iconUrl={null}
 									images={false}
-									size="xs"
+									size="row"
 								/>
 							),
 							testId: `new-in-${p.id}`,

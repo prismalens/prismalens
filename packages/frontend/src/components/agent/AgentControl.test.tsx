@@ -520,6 +520,21 @@ describe("the dialog", () => {
 		await press("agent-picker");
 		expect(rail()).toEqual(order);
 	});
+
+	it("draws every face of the agent rail at one size, icons and logos alike", async () => {
+		await draw();
+		await press("agent-picker");
+		const sizes = ["starred", "claude-code", "codex", "add-agent"].map((id) => {
+			const face = q(`rail-${id}`)?.querySelector("svg, [data-brand]");
+			return [id, face?.getAttribute("class")?.match(/\bsize-[\d.]+/)?.[0]];
+		});
+		expect(sizes).toEqual([
+			["starred", "size-3.5"],
+			["claude-code", "size-3.5"],
+			["codex", "size-3.5"],
+			["add-agent", "size-3.5"],
+		]);
+	});
 });
 
 describe("a list that did not load", () => {

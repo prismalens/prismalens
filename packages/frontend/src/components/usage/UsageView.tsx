@@ -156,7 +156,7 @@ export function UsagePanel({
 							...(scope?.agents ?? []).map((id) => ({
 								id,
 								name: agentName(id),
-								mark: <AgentMark id={id} className="size-3.5" />,
+								mark: <AgentMark id={id} size="row" />,
 							})),
 						]}
 						testId="usage-agent"
@@ -231,7 +231,7 @@ function AgentGaps({ summary }: { summary: UsageSummary }) {
 					key={a}
 					className="inline-flex min-w-0 items-center gap-1.5 has-[[data-clear-space]]:gap-2"
 				>
-					<AgentMark id={a} className="size-3.5" />
+					<AgentMark id={a} size="page" />
 					<span className="text-meta text-text-2" {...fact("agent")}>
 						{agentName(a)}
 					</span>

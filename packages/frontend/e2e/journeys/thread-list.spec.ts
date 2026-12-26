@@ -588,7 +588,7 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(sent).toHaveLength(1);
 	});
 
-	test("i2. a row shows OpenCode's mark whole, at its owner's smallest size of 16 by 20", async ({
+	test("i2. a row shows OpenCode's mark whole, in the 14 by 14 box every row mark has", async ({
 		page,
 	}) => {
 		await serveFeed(page, () => [threadRow({ harness: "opencode" })]);
@@ -612,7 +612,7 @@ test.describe("#1020 — thread list and Home", () => {
 			}
 			return { width: right - left, height: bottom - top };
 		});
-		expect(shown).toEqual({ width: 16, height: 20 });
+		expect(shown).toEqual({ width: 14, height: 14 });
 	});
 
 	test("i3. in a narrow window with a mouse, a press on a row's status mark shows why, and its pin takes only its own press", async ({

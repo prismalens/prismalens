@@ -3,6 +3,7 @@
 
 import { Bot } from "lucide-react";
 import { markLook } from "@/components/kit/marks";
+import { MARK_SIZE } from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
 import { AgentMark } from "./AgentMark";
 
@@ -10,20 +11,17 @@ import { AgentMark } from "./AgentMark";
 export function AgentStateMark({
 	agent,
 	state,
-	size = "chip",
 }: {
 	agent: string | undefined;
 	state?: "signIn" | "missing";
-	size?: "chip" | "rail";
 }) {
 	const look = state && markLook("agentReady", state);
-	const box = size === "rail" ? "size-5" : "size-4";
 	return (
 		<span className="relative flex shrink-0">
 			{agent ? (
-				<AgentMark id={agent} className={box} />
+				<AgentMark id={agent} size="row" />
 			) : (
-				<Bot aria-hidden className={cn(box, "text-text-3")} />
+				<Bot aria-hidden className={cn(MARK_SIZE.row, "text-text-3")} />
 			)}
 			{look && (
 				<span

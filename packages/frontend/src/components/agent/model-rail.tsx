@@ -144,7 +144,7 @@ export function useModelRail({
 			id: pickId(r.harness, r.model),
 			name: r.name,
 			group,
-			mark: <AgentMark id={r.harness.id} className="size-3.5" />,
+			mark: <AgentMark id={r.harness.id} size="row" />,
 			...(r.warn ? { warn: true, description: r.warn } : {}),
 			...(r.legacy && !r.warn ? { description: "Legacy" } : {}),
 			trailing: star(r),
@@ -256,7 +256,7 @@ export function useModelRail({
 								{
 									id: pickId(h, ""),
 									name: "Its own model",
-									mark: <AgentMark id={h.id} className="size-3.5" />,
+									mark: <AgentMark id={h.id} size="row" />,
 								},
 							];
 						// Under the shown agent, rows sit under who serves them (#673 w7).
@@ -342,9 +342,7 @@ export function useModelRail({
 				return {
 					id: h.id,
 					name: needs ? `${h.label}: ${needs.word}` : h.label,
-					mark: (
-						<AgentStateMark agent={h.id} state={needs?.state} size="rail" />
-					),
+					mark: <AgentStateMark agent={h.id} state={needs?.state} />,
 					testId: `rail-${h.id}`,
 				};
 			}),

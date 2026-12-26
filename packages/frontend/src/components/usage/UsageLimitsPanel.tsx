@@ -494,7 +494,7 @@ export function UsageLimitsPanel({
 					>
 						<div className="flex min-w-0 items-start gap-2">
 							<div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-								<AgentMark id={a.agent} className="size-4" />
+								<AgentMark id={a.agent} size="page" />
 								<h3
 									className="flex min-h-6 items-center text-body font-medium text-text-1 max-md:min-h-9"
 									{...fact("agent")}
