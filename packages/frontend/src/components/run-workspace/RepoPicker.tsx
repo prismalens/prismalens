@@ -180,8 +180,9 @@ function CheckoutState({
 	projectId: string;
 	row: RepoRow;
 }) {
-	const state = useMemberBranches(projectId, row.id).data;
-	if (!state) return null;
+	const read = useMemberBranches(projectId, row.id);
+	const state = read.data;
+	if (!state) return <BranchesFailed row={row} read={read} />;
 	return (
 		<span
 			className="max-w-[140px] shrink-0 truncate px-1 text-meta text-text-3"
@@ -189,6 +190,32 @@ function CheckoutState({
 			data-testid="repo-checkout"
 		>
 			{checkoutLine(state)}
+		</span>
+	);
+}
+
+/** Said in the row's place for its branch, once the read failed. */
+function BranchesFailed({
+	row,
+	read,
+}: {
+	row: RepoRow;
+	read: { isError: boolean; refetch: () => unknown };
+}) {
+	if (!read.isError) return null;
+	return (
+		<span className="flex shrink-0 items-center gap-1 text-meta text-text-2">
+			Branches did not load.
+			<Button
+				type="button"
+				variant="text"
+				size="sm"
+				aria-label={`Retry ${row.name}'s branches`}
+				onClick={() => void read.refetch()}
+				data-testid="repo-branches-retry"
+			>
+				Retry
+			</Button>
 		</span>
 	);
 }
@@ -205,8 +232,10 @@ function BaseBranch({
 	value: string | null;
 	onChange: (ref: string | null) => void;
 }) {
-	const list = useMemberBranches(projectId, row.id).data;
+	const read = useMemberBranches(projectId, row.id);
+	const list = read.data;
 	const current = list?.current;
+	if (!list && read.isError) return <BranchesFailed row={row} read={read} />;
 	return (
 		<Select
 			value={value ?? CURRENT}

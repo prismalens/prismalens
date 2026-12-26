@@ -10,6 +10,7 @@ import {
 	InternalServerErrorException,
 	Logger,
 	NotFoundException,
+	UnprocessableEntityException,
 } from "@nestjs/common";
 import { repairWorktrees } from "@prismalens/agent-host";
 import {
@@ -27,6 +28,7 @@ import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
+	GitSpawnError,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import {
@@ -35,6 +37,7 @@ import {
 	PlainFolderError,
 	RepoSourceService,
 } from "../../core/harness/repo-source.service.js";
+import { readPreview } from "../../core/previews/preview-state.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	CanonicalBusy,
@@ -97,7 +100,7 @@ export class ProjectSettingsService {
 		return this.view(await this.project(id));
 	}
 
-	/** Local branches, newest commit first; a folder git can't read has none. */
+	/** Local branches, newest commit first, and uncommitted work; refuses a folder git can't read. */
 	async branches(id: string, memberId: string): Promise<MemberBranches> {
 		const member = (await this.project(id)).members.find(
 			(m) => m.id === memberId,
@@ -108,12 +111,13 @@ export class ProjectSettingsService {
 				cwd: member.path,
 				env: gitEnv({ source: "machine" }),
 				timeoutMs: GIT_PROBE_TIMEOUT_MS,
-			}).then(
-				(o) => o.stdout.trim(),
-				() => "",
-			);
+			}).then((o) => o.stdout.trimEnd());
 		const [current, list, status] = await Promise.all([
-			git(["symbolic-ref", "--quiet", "--short", "HEAD"]),
+			// Exit 1 is a detached HEAD.
+			git(["symbolic-ref", "--quiet", "--short", "HEAD"]).catch((error) => {
+				if (error instanceof GitSpawnError && error.exitCode === 1) return "";
+				throw error;
+			}),
 			git([
 				"for-each-ref",
 				"--sort=-committerdate",
@@ -122,7 +126,12 @@ export class ProjectSettingsService {
 				"refs/heads",
 			]),
 			git(["status", "--porcelain=v1", "--untracked-files=normal"]),
-		]);
+		]).catch((error) => {
+			this.logger.warn(`Branches of ${memberId} can't be read: ${error}`);
+			throw new UnprocessableEntityException(
+				"Git couldn't read this repository.",
+			);
+		});
 		const lines = status ? status.split(/\r?\n/) : [];
 		return {
 			current: current || null,
@@ -537,8 +546,9 @@ export class ProjectSettingsService {
 			defaultLocation,
 			missing: !!project.missingAt,
 			partial,
-			grouped: isGrouped(project),
-			lastRoots: lastRootIds(project),
+			...((await readPreview(this.prisma, "choose-repositories")) === "on"
+				? { grouped: isGrouped(project), lastRoots: lastRootIds(project) }
+				: {}),
 			members: [...project.members]
 				.sort((a, b) => a.position - b.position)
 				.map((m) => ({

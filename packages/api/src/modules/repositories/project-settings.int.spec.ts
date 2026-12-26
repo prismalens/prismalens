@@ -121,6 +121,16 @@ async function appWorkIn(value: "checkout" | "worktree") {
 	});
 }
 
+async function choosing(state: "on" | "off") {
+	const key = "preview.choose-repositories";
+	const value = String(state === "on");
+	await prisma.setting.upsert({
+		where: { key },
+		create: { key, value, type: "boolean", category: "previews" },
+		update: { value },
+	});
+}
+
 async function revision(id: string) {
 	return (await service.get(id)).revision;
 }
@@ -340,6 +350,7 @@ describe("repositories in a project's folder", () => {
 	});
 
 	it("reads grouped once a repository besides the folder is found, and the last selection in its saved order", async () => {
+		await choosing("on");
 		const parent = folder("parent");
 		const id = await project(parent, true);
 		const empty = await service.scan(id);
@@ -356,7 +367,7 @@ describe("repositories in a project's folder", () => {
 		expect((await service.get(id)).lastRoots).toEqual([web, api]);
 	});
 
-	it("lists a repository's local branches newest first with the one checked out, and none for a folder git can't read", async () => {
+	it("lists a repository's local branches newest first with the one checked out, and refuses a folder git can't read", async () => {
 		const parent = folder("parent");
 		const web = repo("parent", "web");
 		// Newer than main and later in the alphabet, so only the date order puts it first.
@@ -375,6 +386,12 @@ describe("repositories in a project's folder", () => {
 			branches: ["zeta", "main"],
 			changes: { staged: 0, unstaged: 0, untracked: 0 },
 		});
+		writeFileSync(join(web, "a.txt"), "edited");
+		expect((await service.branches(id, member?.id as string)).changes).toEqual({
+			staged: 0,
+			unstaged: 1,
+			untracked: 0,
+		});
 		// a.txt staged then edited again (in both counts), c.txt edited only, new.txt untracked.
 		writeFileSync(join(web, "c.txt"), "c");
 		git(web, "add", "c.txt");
@@ -389,12 +406,30 @@ describe("repositories in a project's folder", () => {
 			unstaged: 2,
 			untracked: 1,
 		});
+		git(web, "checkout", "-q", "--detach");
+		expect((await service.branches(id, member?.id as string)).current).toBe(null);
 		rmSync(join(web, ".git"), { recursive: true, force: true });
-		expect(await service.branches(id, member?.id as string)).toEqual({
-			current: null,
-			branches: [],
-			changes: { staged: 0, unstaged: 0, untracked: 0 },
+		await expect(service.branches(id, member?.id as string)).rejects.toMatchObject({
+			status: 422,
+			message: "Git couldn't read this repository.",
 		});
+	});
+
+	it("leaves the repository choice out of its answers while that preview is off, and brings it back", async () => {
+		const id = await project(folder("parent"), true);
+		repo("parent", "web");
+		const chosen = async () => {
+			const { grouped, lastRoots } = await service.scan(id);
+			return [grouped, lastRoots];
+		};
+		// Never chosen counts as off.
+		expect(await chosen()).toEqual([undefined, undefined]);
+		await choosing("on");
+		expect(await chosen()).toEqual([true, null]);
+		await choosing("off");
+		expect(await chosen()).toEqual([undefined, undefined]);
+		await choosing("on");
+		expect(await chosen()).toEqual([true, null]);
 	});
 
 	it("keeps two clones named api, each with its own destination, and .claude gets no dot", async () => {

@@ -78,10 +78,10 @@ export const ProjectSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The project's folder was not on disk when last looked for. */
 		missing: z.boolean(),
 		members: z.array(ProjectMemberSchema),
-		/** It opens repositories as a set: one besides its own folder. */
-		grouped: z.boolean(),
+		/** It opens repositories as a set: one besides its own folder. Absent, like `lastRoots`, while choosing them is off. */
+		grouped: z.boolean().optional(),
 		/** The repositories the person's last thread here opened, in order; null before the first. */
-		lastRoots: z.array(z.string()).nullable(),
+		lastRoots: z.array(z.string()).nullable().optional(),
 		/** This scan could not read every folder, so the list may be short. */
 		partial: z.boolean(),
 		/** Only the owner: setup and teardown run commands on this computer. */

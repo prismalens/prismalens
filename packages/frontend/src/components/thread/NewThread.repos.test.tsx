@@ -17,6 +17,9 @@ const h = vi.hoisted(() => ({
 		| undefined,
 	startThread: vi.fn(),
 	navigate: vi.fn(),
+	/** The repository whose branches fail to load. */
+	unread: null as string | null,
+	refetch: vi.fn(),
 }));
 
 // The box itself is not under test: it draws what NewThread hands it and sends on request.
@@ -53,24 +56,24 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	}),
 	defaultAccessOf: () => ({ level: { level: "supervised" } }),
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
+vi.mock("@/lib/api/hooks", () => ({}));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: h.startThread }),
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
 	useThreadSettings: () => ({ data: h.settings }),
 }));
 vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
-	useMemberBranches: () => ({
-		data: {
-			current: "main",
-			branches: ["main", "fix/cart"],
-			changes: { staged: 1, unstaged: 2, untracked: 3 },
-		},
-	}),
+	useMemberBranches: (_id: string, memberId: string) =>
+		memberId === h.unread
+			? { data: undefined, isError: true, refetch: h.refetch }
+			: {
+					data: {
+						current: "main",
+						branches: ["main", "fix/cart"],
+						changes: { staged: 1, unstaged: 2, untracked: 3 },
+					},
+					isError: false,
+				},
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
 vi.mock("./CarryLine", () => ({
@@ -127,6 +130,8 @@ beforeEach(() => {
 	})) as unknown as typeof window.matchMedia;
 	h.send = null;
 	h.settings = undefined;
+	h.unread = null;
+	h.refetch.mockReset();
 	h.startThread.mockReset();
 	h.navigate.mockReset();
 	h.startThread.mockResolvedValue({ investigationId: "t1" });
@@ -384,5 +389,34 @@ describe("a picked repository's starting branch", () => {
 			{ memberId: uuid(1) },
 			{ memberId: uuid(2) },
 		]);
+	});
+
+	it("says one repository's branches did not load, in a new worktree and in My checkout, with its own Retry", async () => {
+		h.unread = uuid(2);
+		const said = () =>
+			[
+				...document.querySelectorAll<HTMLElement>(
+					'[data-testid="repo-branches-retry"]',
+				),
+			].map((b) => [
+				b.getAttribute("aria-label"),
+				b.parentElement?.textContent,
+			]);
+		const failed = [["Retry api's branches", "Branches did not load.Retry"]];
+		await act(async () => root.render(grouped(repos(["web", "api"]))));
+		await openRepos();
+		expect(said()).toEqual(failed);
+		await act(async () =>
+			document
+				.querySelector<HTMLElement>('[data-testid="repo-branches-retry"]')
+				?.click(),
+		);
+		expect(h.refetch).toHaveBeenCalledTimes(1);
+		await act(async () => root.unmount());
+		root = createRoot(container);
+		h.settings = { newThreadsWorkIn: "checkout" };
+		await act(async () => root.render(grouped(repos(["web", "api"]))));
+		await openRepos();
+		expect(said()).toEqual(failed);
 	});
 });
