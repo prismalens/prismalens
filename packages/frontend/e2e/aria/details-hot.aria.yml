@@ -13,10 +13,6 @@
     - button "Move Code"
     - text: fix/orders-index 2 to push, 1 to pull
     - button "Push"
-    - text: No changes
-    - 'button "Commit: Nothing to commit" [disabled]'
-    - text: No pull request
-    - button "Create PR"
   - region "Agents":
     - heading "Agents" [level=3]
     - button "Move Agents"
@@ -24,5 +20,4 @@
     - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+ \+ €\d+\.\d+/
     - link "Session, 5 hours 0% left":
       - /url: /settings?tab=usage
-    - text: No schedule No sub-agents
   - status

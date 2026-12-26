@@ -3,7 +3,6 @@
   - region "Workspace":
     - heading "Workspace" [level=3]
     - button "Choose what shows"
-    - button "Opens only on the thread's own computer" [disabled]
     - button "Move Workspace"
     - text: acme/orders
   - region "Code":
@@ -11,9 +10,4 @@
     - button "Move Code"
     - text: fix/orders-index 2 to push, 1 to pull
     - button /Changes \+\d+ −4/
-    - text: No pull request
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: No context yet No usage yet No plan limits No schedule No sub-agents
   - status

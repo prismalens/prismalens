@@ -27,7 +27,7 @@
       - /url: /settings?tab=usage
     - button "Watch the error rate next Nov 9"
     - button "Pause Watch the error rate"
-    - button "Sub-agents Working 1 Failed 1 Done 1 Stopped 0"
+    - button "Sub-agents Working 1 Failed 1 Done 1"
     - button "Failed Read the pool settings 26d"
     - 'button "Retry: Ask the agent to retry Read the pool settings"'
     - button "Working Compare the last two releases of the orders service 26d"

@@ -104,8 +104,8 @@ export function DetailsBox(p: DetailsBoxProps) {
 		: null;
 	const changed =
 		!!facts?.changes && facts.changes.added + facts.changes.removed > 0;
-	// Work Git counts no lines for, such as an empty new file, can still be committed.
-	const commit = card.canGit && !!card.repo?.dirty;
+	// Work Git counts no lines for, such as an empty new file, shows once it can be committed.
+	const commit = !p.live && card.canGit && !!card.repo?.dirty;
 	const changes = useLastInTurn(changed || commit || null, turn);
 	const plan = useLastInTurn(context?.plan?.length ? context.plan : null, turn);
 	const limit = useLimit(p.agent, limits.data, turn);

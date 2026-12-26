@@ -342,6 +342,17 @@ describe("the code rows", () => {
 		expect(row(app, "open-folder")).toBeNull();
 	});
 
+	it("offer Commit on work with no lines to count, and only between turns", async () => {
+		const empty = contextOf([repo({ ...CLEAN, dirty: true })]);
+		const app = await show(empty);
+		expect(text(app, "changes")).toBe("Changes");
+		expect(
+			app.container.querySelector('[data-action="commit"]')?.textContent,
+		).toBe("Commit");
+		const busy = await show(empty, { props: { live: true }, running: true });
+		expect(row(busy, "changes")).toBeNull();
+	});
+
 	it("never call changes that couldn't be read none", async () => {
 		const app = await show(
 			contextOf([repo({ additions: null, deletions: null })]),

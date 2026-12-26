@@ -1,4 +1,4 @@
-- text: While the agent works, Git steps wait and say why
+- text: While the agent works, Git steps wait in the menu, which says why
 - region "Details":
   - region "Workspace":
     - heading "Workspace" [level=3]
@@ -12,13 +12,4 @@
     - button "More Git actions"
     - button "Move Code"
     - text: fix/orders-index 2 to push, 1 to pull
-    - 'button "Push: Wait for the turn to finish or stop it first." [disabled]'
-    - text: No changes
-    - 'button "Commit: Nothing to commit" [disabled]'
-    - text: No pull request
-    - 'button "Create PR: Wait for the turn to finish or stop it first." [disabled]'
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: No context yet No usage yet No plan limits No schedule No sub-agents
   - status
