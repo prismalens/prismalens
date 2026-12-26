@@ -35,13 +35,15 @@ export type ComposeContext = (
 export const extrasOf = (item: Pick<QueueItem, "extras">): ItemExtras =>
 	item.extras ? (JSON.parse(item.extras) as ItemExtras) : {};
 
-export const originOf = (
+export function originOf(
 	item: Pick<QueueItem, "senderKind" | "senderId" | "senderName">,
-): MessageOrigin => ({
-	kind: item.senderKind as MessageOriginKind,
-	...(item.senderId ? { id: item.senderId } : {}),
-	...(item.senderName ? { name: item.senderName } : {}),
-});
+): MessageOrigin {
+	return {
+		kind: item.senderKind as MessageOriginKind,
+		...(item.senderId ? { id: item.senderId } : {}),
+		...(item.senderName ? { name: item.senderName } : {}),
+	};
+}
 
 /** An item as the engine sends it. One from before the queue has its quotes' text composed now. */
 export async function lineOf(

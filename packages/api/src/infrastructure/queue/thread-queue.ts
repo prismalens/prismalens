@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
 	LIVE_WORKFLOW_STATUSES,
 	type MessageHow,
@@ -16,7 +16,6 @@ import {
 } from "@prismalens/contracts";
 import type { Prisma, QueueItem } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
-// biome-ignore lint/style/useImportType: Nest DI needs the runtime class.
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
@@ -94,7 +93,7 @@ export const LIMIT_CUT = "usage_limit";
 export class ThreadQueue {
 	private readonly checks = new Map<MessageOriginKind, HandOverCheck>();
 
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
 	/** Asked right before a message of this sender is handed over. */
 	checkBefore(sender: MessageOriginKind, check: HandOverCheck): void {
