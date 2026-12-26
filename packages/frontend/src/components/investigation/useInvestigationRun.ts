@@ -450,9 +450,11 @@ export function useInvestigationRun(
 	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
+	const listed = useRef(new Set<string>());
 	const queued = useMemo(() => {
 		// The stored line outlives the run; what only the run held ends with it.
 		const stored = lineMessages(line);
+		for (const m of stored) if (m.messageId) listed.current.add(m.messageId);
 		if (!isActive) return stored;
 		const held = new Set(stored.map((m) => m.messageId));
 		// The server's open queue, then what this page saw since it opened.
@@ -461,8 +463,11 @@ export function useInvestigationRun(
 			: events;
 		return [
 			...stored,
+			// One the line listed before and lists no more is gone, also while its event is still to come.
 			...queuedMessages(seen, pendingItems).filter(
-				(m) => !m.messageId || !held.has(m.messageId),
+				(m) =>
+					!m.messageId ||
+					!(held.has(m.messageId) || listed.current.has(m.messageId)),
 			),
 		];
 	}, [line, isActive, windowed, id, winState, winDelta, events, pendingItems]);

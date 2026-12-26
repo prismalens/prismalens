@@ -201,8 +201,11 @@ export function WindowedTranscript({
 	win,
 	live,
 	level,
+	tail,
 	waits,
 }: {
+	/** What stands after the last row, wherever the reader is. */
+	tail?: ReactNode;
 	/** What waits at the end, in words: the way back there names it. */
 	waits?: string;
 	rows: TranscriptRowNode[];
@@ -487,7 +490,14 @@ export function WindowedTranscript({
 	useEffect(() => {
 		const el = scroller.current;
 		if (!el) return;
-		const mark = () => {
+		const mark = (e: Event) => {
+			// A press or a key on what waits is no scroll: its own change must not leave the tail.
+			if (
+				(e.type === "pointerdown" || e.type === "keydown") &&
+				e.target instanceof Element &&
+				e.target.closest('[data-testid="transcript-tail"]')
+			)
+				return;
 			tailRequested.current = false;
 			holdingItem.current = false;
 			returning.current = false;
@@ -724,6 +734,21 @@ export function WindowedTranscript({
 							</ul>
 						))}
 					</Virtualizer>
+					{/* Not a row: a row whose place changes is hidden until it is measured, a blink on each new step. */}
+					{tail && (
+						<ul
+							className={cn(
+								"m-0 list-none pt-3 pr-4 pl-(--lane-pl)",
+								// A new row is measured a frame before the list scrolls to it: held to the edge, this doesn't jolt.
+								!away && !win.hasAfter && "sticky bottom-3 bg-canvas",
+							)}
+							data-testid="transcript-tail"
+						>
+							<li className="mx-auto w-full max-w-(--lane-w) min-w-0">
+								<ul className="m-0 flex list-none flex-col p-0">{tail}</ul>
+							</li>
+						</ul>
+					)}
 				</div>
 				{!win.hasAfter && (win.unsaved > 0 || win.lost > 0) && (
 					<p

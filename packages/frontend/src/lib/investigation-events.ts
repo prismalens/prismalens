@@ -2399,7 +2399,11 @@ const fromOf = (o: MessageOrigin) =>
 		? {}
 		: {
 				from: nameOf(o),
-				...(o.link ? { link: o.link } : {}),
+				...(o.link
+					? { link: o.link }
+					: (o.kind === "thread" || o.kind === "child") && o.id
+						? { link: `/threads/${o.id}` }
+						: {}),
 				...(o.kind === "app" && o.id ? { app: o.id } : {}),
 			};
 

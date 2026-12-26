@@ -997,9 +997,6 @@ export const Transcript = memo(function Transcript({
 			rows.splice(first, inner.length, area);
 			rowItem.splice(first, inner.length, -1);
 		}
-	// Mounted wherever the reader is: an edit in it keeps its words.
-	if (tail && !window?.hasAfter)
-		rows.push({ key: "waiting", at: null, node: tail, keep: true });
 	if (win)
 		return (
 			<FoldProvider value={fold}>
@@ -1009,6 +1006,7 @@ export const Transcript = memo(function Transcript({
 							<WindowedTranscript
 								rows={rows}
 								win={win}
+								tail={tail}
 								waits={waits}
 								live={!!live}
 								level={level}
@@ -1035,6 +1033,7 @@ export const Transcript = memo(function Transcript({
 									{rows.map((r) => (
 										<Fragment key={r.key}>{r.node}</Fragment>
 									))}
+									{tail}
 								</WaitedMessages.Provider>
 							</ol>
 						</ConversationContent>

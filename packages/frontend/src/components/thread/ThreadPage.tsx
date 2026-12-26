@@ -917,7 +917,8 @@ export function ThreadPage({ id }: { id: string }) {
 	);
 	const given = useMemo(
 		() => [
-			...run.handed,
+			// An older read of the line can still list one the conversation has.
+			...run.handed.filter((m) => !handed.has(m.messageId)),
 			// What Send now put in the running turn, until the server lists it.
 			...run.pending
 				.filter(
@@ -942,10 +943,22 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 		[run.handed, run.pending, run.queued, handed],
 	);
+	const [removedHere, setRemovedHere] = useState<readonly string[]>([]);
+	const settledIds = useMemo(
+		() =>
+			new Set([
+				...handed,
+				...removedHere,
+				...run.events.flatMap((e) =>
+					e.kind === "message_withdrawn" && e.messageId ? [e.messageId] : [],
+				),
+			]),
+		[handed, removedHere, run.events],
+	);
 	const line = useLineCrossing({
 		queued: run.queued,
 		lineAt: run.lineAt,
-		sent: handed,
+		done: settledIds,
 		given: useMemo(
 			() => new Set([...given, ...run.unsure].map((m) => m.messageId)),
 			[given, run.unsure],
@@ -2160,6 +2173,7 @@ export function ThreadPage({ id }: { id: string }) {
 				runId={inv.id}
 				editing={editing}
 				editor={edit}
+				onRemoved={(id) => setRemovedHere((r) => [...r, id])}
 				onSave={() => void saveEdit.current?.()}
 				nowLabel={words?.nowLabel}
 				{...(effects

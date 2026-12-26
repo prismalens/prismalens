@@ -20,19 +20,19 @@ interface Crossing {
 export function useLineCrossing({
 	queued,
 	lineAt,
-	sent,
+	done,
 	given,
 }: {
 	queued: readonly WaitingMessage[];
 	/** When `queued` was read. */
 	lineAt: number;
-	/** The ids the conversation has. */
-	sent: ReadonlySet<string>;
+	/** The ids the conversation has, and the removed ones. */
+	done: ReadonlySet<string>;
 	/** The ids shown as given to the agent, or as maybe unread. */
 	given: ReadonlySet<string>;
 }): { rows: readonly WaitingMessage[]; crossing: ReadonlySet<string> } {
 	const seenAt = useRef(new Map<string, number>());
-	for (const id of sent)
+	for (const id of done)
 		if (!seenAt.current.has(id)) seenAt.current.set(id, Date.now());
 	const waiting = queued.filter(
 		(m) => !m.messageId || (seenAt.current.get(m.messageId) ?? 0) <= lineAt,
@@ -41,7 +41,7 @@ export function useLineCrossing({
 	const [crossings, setCrossings] = useState<readonly Crossing[]>([]);
 	const has = (id: string | undefined) =>
 		!id ||
-		sent.has(id) ||
+		done.has(id) ||
 		given.has(id) ||
 		queued.some((m) => m.messageId === id);
 	// Before paint: the message is never missing for a frame.

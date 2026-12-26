@@ -130,6 +130,7 @@ export function WaitingList({
 	editing,
 	editor,
 	onSave,
+	onRemoved,
 	nowLabel = "Send now",
 	nowLabels,
 }: {
@@ -153,6 +154,7 @@ export function WaitingList({
 	editor?: ReactNode;
 	/** Saves the open edit. */
 	onSave?: () => void;
+	onRemoved?: (messageId: string) => void;
 	/** The name for each thing it can do to a turn that takes messages. */
 	nowLabels?: Partial<Record<"joins" | "waits" | "stops", string>>;
 	/** Names what Send now does to the work. */
@@ -277,6 +279,7 @@ export function WaitingList({
 										onSuccess: () => {
 											setRemoved((r) => new Set(r).add(messageId));
 											editing?.removed(messageId);
+											onRemoved?.(messageId);
 										},
 										onError: fail,
 									},
