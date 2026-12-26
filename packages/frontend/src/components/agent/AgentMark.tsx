@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { HARNESS_REGISTRY, makerLetters } from "@prismalens/config/harness";
-import { Star } from "lucide-react";
 import type { CSSProperties } from "react";
 import { type Brand, brandOf, brandUrl, octiconUrl } from "@/assets/brands";
 import { type FactId, fact as factAttr } from "@/components/kit/fact";
@@ -143,16 +142,6 @@ function Tile({
 					? "rounded-[5px] text-[10px]"
 					: "rounded-[4px] text-[9px]",
 			)}
-		/>
-	);
-}
-
-/** The Starred tile's mark: the one star in the rail. */
-export function StarredMark({ className }: { className?: string }) {
-	return (
-		<Star
-			aria-hidden
-			className={cn("size-4 shrink-0 fill-warn text-warn", className)}
 		/>
 	);
 }
