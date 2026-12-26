@@ -38,9 +38,10 @@ import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ToastAction } from "@/components/ui/toast";
-import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
-import { copyText } from "@/lib/clipboard";
+import { copyPath, copyText } from "@/lib/clipboard";
+import { notice } from "@/lib/feedback";
+import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { quoteOf, sendQuote, sendReference } from "../composer/quote";
 import {
@@ -49,7 +50,6 @@ import {
 	hunkLinesWord,
 	type Note,
 	type OkRepo,
-	openInEditor,
 	SEPARATOR_CSS,
 	SPLIT_MIN_PX,
 	type ViewStyle,
@@ -62,6 +62,7 @@ import { type PatchHunk, patchLines } from "./patch-lines";
 import {
 	filePatchOptions,
 	REVERT_BLOCK_WORDS,
+	revertKey,
 	revertOrSay,
 	revertToast,
 	useFilePatch,
@@ -105,7 +106,6 @@ export function FileDiffPane({
 	wrap: boolean;
 }) {
 	const { theme } = useTheme();
-	const { toast } = useToast();
 	const client = useQueryClient();
 	const scoped = repo.scoped;
 	const [loadAsked, setLoadAsked] = useState(false);
@@ -150,7 +150,7 @@ export function FileDiffPane({
 	} | null>(null);
 	const [added, setAdded] = useState<DiffLineAnnotation<Note>[]>([]);
 	const revert = useRevert(runId);
-	const send = revertOrSay(revert, toast, "Not reverted");
+	const send = revertOrSay(runId, revert, notice, "Not reverted");
 	// A second press would be refused as stale, and its notice would replace the first one's Undo.
 	const reverting = useRef(false);
 	const canRevert = !!scoped && scoped.revert === null && status !== "link";
@@ -297,12 +297,12 @@ export function FileDiffPane({
 					side: side === "deletions" ? "old" : "new",
 				});
 				if (chip && sendQuote(threadId, chip))
-					toast({ title: "Added to your message" });
-				else toast({ title: "Open the composer to add" });
+					notice({ title: "Added to your message" });
+				else notice({ title: "Open the composer to add", variant: "neutral" });
 			},
 			copy: () =>
 				void copyText(textAt(side, n)).then(
-					(ok) => ok && toast({ title: "Line copied" }),
+					(ok) => ok && notice({ title: "Line copied" }),
 				),
 			openEditor: () => openEditor(n),
 			viewFile: () => onViewFile(side === "additions" ? n : undefined),
@@ -325,40 +325,54 @@ export function FileDiffPane({
 						.then((p) => (p.state === "ok" ? p.at : undefined))
 						.catch(() => undefined)
 				: undefined);
-		const r = await send({
+		const input = {
 			repo: repo.repo,
 			scope,
 			...(scoped.turn !== null ? { turn: scoped.turn } : {}),
 			from: scoped.from,
 			target,
 			expect: { [path]: at ?? "absent" },
-		}).finally(() => {
+		};
+		const not = `Not reverted: ${label}`;
+		const r = await send(input, not).finally(() => {
 			reverting.current = false;
 		});
 		if (!r) return;
-		const said = revertToast(r, `Reverted ${label}`, "Not reverted");
+		const said = revertToast(
+			r,
+			`Reverted ${label}`,
+			not,
+			revertKey(runId, input),
+		);
 		// Undo is offered only for a revert that wrote something.
 		if (r.state === "refused" || !r.paths.length) {
-			toast(said);
+			notice(said);
 			return;
 		}
-		toast({
+		const back = {
+			repo: repo.repo,
+			scope,
+			from: scoped.from,
+			target: { kind: "undo" as const, revertId: r.revertId },
+			expect: {},
+		};
+		notice({
 			...said,
 			action: (
 				<ToastAction
 					altText="Undo the revert"
 					onClick={() =>
-						void send(
-							{
-								repo: repo.repo,
-								scope,
-								from: scoped.from,
-								target: { kind: "undo", revertId: r.revertId },
-								expect: {},
-							},
-							"Not undone",
-						).then(
-							(u) => u && toast(revertToast(u, "Revert undone", "Not undone")),
+						void send(back, `Not undone: ${label}`).then(
+							(u) =>
+								u &&
+								notice(
+									revertToast(
+										u,
+										"Revert undone",
+										`Not undone: ${label}`,
+										revertKey(runId, back),
+									),
+								),
 						)
 					}
 					data-testid="diff-undo-revert"
@@ -372,25 +386,21 @@ export function FileDiffPane({
 	const revertFile = () => void doRevert({ kind: "file", path }, path);
 
 	const editorPath = cwdPath(workspace, repo.repo, path);
-	const openEditor = (at?: number) =>
-		openInEditor(toast, runId, editorPath, at);
+	const openEditor = (at?: number) => openInEditor(runId, editorPath, at);
 
 	const file = repo.files.find((f) => f.path === path);
 	const fileCtx: DiffFileCtx = {
 		viewFile: () => onViewFile(),
 		openEditor: () => openEditor(line ?? undefined),
-		copyPath: () =>
-			void copyText(editorPath).then(
-				(ok) => ok && toast({ title: "Path copied" }),
-			),
+		copyPath: () => void copyPath(editorPath),
 		attach: () =>
 			sendReference(threadId, {
 				kind: "file",
 				id: editorPath,
 				label: path.split("/").pop() ?? path,
 			})
-				? toast({ title: "Attached to your message" })
-				: toast({ title: "Open the composer to attach" }),
+				? notice({ title: "Attached to your message" })
+				: notice({ title: "Open the composer to attach", variant: "neutral" }),
 		revert: () => revertFile(),
 		facts: {
 			is: { revertable: !!scoped && canRevert, busy: revert.isPending },
@@ -618,7 +628,10 @@ export function FileDiffPane({
 													if (!chip) return;
 													chip.quote = { ...chip.quote, comment: text };
 													if (!sendQuote(threadId, chip)) {
-														toast({ title: "Open the composer to comment" });
+														notice({
+															title: "Open the composer to comment",
+															variant: "neutral",
+														});
 														return;
 													}
 													setAdded((x) => [

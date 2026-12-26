@@ -27,11 +27,11 @@ import {
 	orderEntries,
 } from "./menu-entries";
 import { FAMILY_CLASS, SURFACE } from "./Popover";
+import { ROW_HEIGHT } from "./row";
 
 // The menus' Radix half: loaded after a page's first content, or on the first open (#1101 category 12).
 
-const ITEM =
-	"relative flex min-h-8 cursor-default items-center gap-2 rounded-control px-2 py-1 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger";
+const ITEM = `relative flex ${ROW_HEIGHT} cursor-default items-center gap-2 rounded-control px-2 py-1 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger`;
 
 const why = (id: string, text: string) => (
 	<span

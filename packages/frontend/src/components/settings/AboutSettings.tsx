@@ -24,12 +24,11 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useOperator } from "@/hooks/use-operator";
-import { useToast } from "@/hooks/use-toast";
 import { useAgentUpdates } from "@/lib/api/hooks/use-managed-agents";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
 import { formatValue } from "@/lib/format-value";
-import { getErrorMessage } from "@/lib/get-error-message";
+import { openOnHost } from "@/lib/open-on-host";
 import {
 	CheckNowButton,
 	CopyDiagnosticsRow,
@@ -272,19 +271,11 @@ function StorageRow() {
 /** Where everything is kept, Open folder on the host, and the command that starts over. */
 function WorkspaceRow({ about }: { about: About }) {
 	const { managesPairing: owner } = useOperator();
-	const { toast } = useToast();
 	const open = () =>
-		void orpc.settings.about.openFolder
-			.call()
-			.then((r) =>
-				r.opened ? null : toast({ title: "The folder did not open" }),
-			)
-			.catch((e: unknown) =>
-				toast({
-					title: "The folder did not open",
-					description: getErrorMessage(e),
-				}),
-			);
+		void openOnHost(orpc.settings.about.openFolder.call(), {
+			key: "open:workspace",
+			what: "The folder did not open",
+		});
 	return (
 		<>
 			<SettingRow

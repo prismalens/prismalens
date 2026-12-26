@@ -10,7 +10,6 @@ import * as hooks from "@/lib/api/hooks/use-repositories-orpc";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ProjectList } from "./ProjectList";
 
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => vi.fn(),
 	Link: ({ children, to, params, ...props }: Record<string, unknown>) => (
