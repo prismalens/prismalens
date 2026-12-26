@@ -279,7 +279,6 @@ export function ScheduleDialog({
 			? {
 					name: name.trim(),
 					repositoryId,
-					runbook: null,
 					brief: text.trim(),
 					recurrence,
 					harness: harness as HarnessId,

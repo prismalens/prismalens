@@ -222,7 +222,6 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s-fixture",
 	name: "Nightly dependency check",
 	repositoryId: "p1",
-	runbook: null,
 	brief: "Check for outdated dependencies and open a PR.",
 	recurrence: { type: "interval", everyMinutes: 1440, anchorAt: at(-6000) },
 	harness: "claude-code",

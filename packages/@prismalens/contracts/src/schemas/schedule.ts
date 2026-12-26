@@ -130,7 +130,6 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** Null: a schedule with no code. */
 		repositoryId: z.string().uuid().nullable().default(null),
-		runbook: z.string().trim().min(1).max(500).nullable(),
 		brief: z.string().trim().min(1).max(4000),
 		recurrence: RecurrenceSchema,
 		harness: z.enum(HARNESS_IDS),

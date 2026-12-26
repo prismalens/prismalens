@@ -1729,8 +1729,6 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 				brief: z.string().optional(),
 				/** Who asked: a person's `/report`, or a schedule when absent. */
 				by: z.enum(["schedule", "person"]).optional(),
-				/** The runbook path the schedule names, if any. */
-				runbook: z.string().nullable().optional(),
 				/** A project schedule's project name (#1020). */
 				project: z.string().optional(),
 			})
@@ -1760,12 +1758,11 @@ export interface InvestigationContextExtras {
 	repos?: string[];
 }
 
-/** A scheduled check: no alert, the schedule's brief and runbook instead (#979). */
+/** A scheduled check: no alert, the schedule's brief instead (#979). */
 export function serviceCheckContext(
 	check: {
 		brief?: string;
 		by?: "schedule" | "person";
-		runbook?: string | null;
 		project?: string;
 	},
 	extras: InvestigationContextExtras = {},
@@ -1815,7 +1812,6 @@ export const ScheduledRunSchema = /* @__PURE__ */ lazySchema(() =>
 		alwaysAllow: z
 			.array(z.object({ kind: z.string().nullable(), identity: z.string() }))
 			.optional(),
-		runbook: z.string().nullable(),
 		repos: z.array(
 			z.object({
 				sourceKind: z.enum(["folder", "url"]),

@@ -259,7 +259,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 						{
 							name: change.name,
 							repositoryId: thread.repositoryId,
-							runbook: null,
 							brief: change.brief,
 							recurrence: {
 								type: "cron",

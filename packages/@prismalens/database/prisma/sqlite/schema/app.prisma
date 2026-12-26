@@ -791,7 +791,7 @@ model Schedule {
   kind           String  @default("service_check")
   /// What it is about (#1020): a project (repositoryId), or neither.
   repositoryId   String?
-  runbook        String? // a runbook path in the service's repo
+  runbook        String? // unused: neither read nor written; kept so installed rows need no migration
   brief          String
   recurrence     String // JSON Recurrence: cron in a time zone, or an elapsed interval
   harness        String

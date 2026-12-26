@@ -536,10 +536,7 @@ export class SchedulesService
 	 */
 	private async freeze(
 		db: Tx | PrismaService,
-		s: Pick<
-			Row,
-			"id" | "repositoryId" | "runbook" | "revision" | "alwaysAllow"
-		>,
+		s: Pick<Row, "id" | "repositoryId" | "revision" | "alwaysAllow">,
 		saving = false,
 	): Promise<{
 		hash: string;
@@ -551,7 +548,6 @@ export class SchedulesService
 		const common = {
 			scheduleId: s.id,
 			revision: s.revision,
-			runbook: s.runbook,
 			...(remembered.length ? { alwaysAllow: remembered } : {}),
 		};
 		if (s.repositoryId) {
@@ -1056,7 +1052,6 @@ export class SchedulesService
 			{
 				id,
 				repositoryId: input.repositoryId,
-				runbook: input.runbook,
 				revision,
 				alwaysAllow,
 			},
@@ -1090,7 +1085,6 @@ export class SchedulesService
 		return {
 			name: input.name,
 			repositoryId: input.repositoryId,
-			runbook: input.runbook,
 			brief: input.brief,
 			recurrence: JSON.stringify(input.recurrence),
 			harness: input.harness,
@@ -1109,7 +1103,6 @@ export class SchedulesService
 		return {
 			name: row.name,
 			repositoryId: row.repositoryId,
-			runbook: row.runbook,
 			brief: row.brief,
 			recurrence: JSON.parse(row.recurrence),
 			harness: row.harness as ScheduleInput["harness"],
