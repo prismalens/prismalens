@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import type { Socket } from "node:net";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -22,12 +22,7 @@ export interface OsCommands {
 }
 
 export type HookStatus =
-	| "ok"
-	| "failed"
-	| "silent"
-	| "capped"
-	| "aborted"
-	| "not-started";
+	"ok" | "failed" | "silent" | "capped" | "aborted" | "not-started";
 
 export interface HookResult {
 	/** The script it was; absent for a plain setup or teardown command. */
@@ -52,6 +47,12 @@ export interface HookStep extends OsCommands {
 	in?: string;
 }
 
+const isFolder = (path: string) =>
+	stat(path).then(
+		(s) => s.isDirectory(),
+		() => false,
+	);
+
 /** Runs every step in order, whatever became of the one before; only an abort ends it. `capMs` is for all of them. */
 export async function runHooks(
 	steps: readonly HookStep[],
@@ -67,7 +68,7 @@ export async function runHooks(
 		const ran: HookResult =
 			left !== null && left <= 0
 				? { status: "capped", exitCode: null, output: "" }
-				: !existsSync(cwd)
+				: !(await isFolder(cwd))
 					? {
 							status: "not-started",
 							exitCode: null,

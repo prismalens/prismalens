@@ -138,7 +138,6 @@ import {
 } from "./checkout-lease.js";
 import { checkoutStatus, readGit } from "./checkout-status.js";
 import { isCanonical } from "./folder-lock.js";
-import { scriptRunBody } from "./script-runs.js";
 import {
 	clearReceipt,
 	type Receipt,
@@ -166,6 +165,7 @@ import {
 import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
 import type { RunPorts, RunRepo } from "./run-ports.js";
+import { scriptRunBody } from "./script-runs.js";
 import { TurnSecretFiles } from "./secret-files.js";
 import { turnSender } from "./turn-sender.js";
 import {
@@ -2062,22 +2062,23 @@ export async function logWorkspaceSetup(
 		if (!fresh.length) return null;
 		seq = (await ports.lastEventSeq(runId)) + 1;
 		const first = seq;
-		const events = fresh
-			.flatMap(({ name, run }) =>
+		const bodies = await Promise.all(
+			fresh.flatMap(({ name, run }) =>
 				run.results.map((result, i) =>
 					scriptRunBody(runId, "worktree-made", run.id, i, result, name),
 				),
-			)
-			.map(
-				(body, i): CanonicalEvent => ({
-					...body,
-					runId,
-					branchId: "workspace",
-					path: [],
-					seq: first + i,
-					ts: clock.date().toISOString(),
-				}),
-			);
+			),
+		);
+		const events = bodies.map(
+			(body, i): CanonicalEvent => ({
+				...body,
+				runId,
+				branchId: "workspace",
+				path: [],
+				seq: first + i,
+				ts: clock.date().toISOString(),
+			}),
+		);
 		seq = first + events.length;
 		for (const event of events) await io.emit(event);
 		await ports.appendEvents(runId, events);
@@ -2116,7 +2117,9 @@ async function scriptsNote(
 			(seen === null || e.seq > seen),
 	);
 	const last = new Map(runs.map((r) => [r.where ?? "", r.batch]));
-	return scriptRunsNote(runs.filter((r) => last.get(r.where ?? "") === r.batch));
+	return scriptRunsNote(
+		runs.filter((r) => last.get(r.where ?? "") === r.batch),
+	);
 }
 
 /**

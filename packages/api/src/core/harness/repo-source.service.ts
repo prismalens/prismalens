@@ -8,9 +8,9 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
 import {
-	type SetupRun,
 	MIRROR_CLONED,
 	MIRROR_TIPS,
+	type SetupRun,
 } from "@prismalens/agent-host";
 import { getAppDataDir } from "@prismalens/config";
 import { rename, rmSync } from "@prismalens/config/held-files";

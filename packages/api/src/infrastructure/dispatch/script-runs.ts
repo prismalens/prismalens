@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { HookResult } from "@prismalens/agent-host";
@@ -18,14 +18,16 @@ const TAIL_LINES = 40;
 const TAIL_CHARS = 4_000;
 
 /** A script's result as its event's own fields; output longer than the event keeps goes to a file in the run's data. */
-export function scriptRunBody(
+export async function scriptRunBody(
 	runId: string,
 	moment: ScriptMoment,
 	batch: string,
 	index: number,
 	result: HookResult,
 	checkout?: string,
-): Omit<ScriptRun, "runId" | "branchId" | "path" | "seq" | "ts" | "label"> {
+): Promise<
+	Omit<ScriptRun, "runId" | "branchId" | "path" | "seq" | "ts" | "label">
+> {
 	const whole = stripVTControlCharacters(result.output).trimEnd();
 	const tail = whole
 		.split(/\r?\n/)
@@ -39,11 +41,12 @@ export function scriptRunBody(
 	)
 		try {
 			const dir = join(homeTree.dataRuns(), runId, "scripts");
-			mkdirSync(dir, { recursive: true });
-			file = join(dir, `${batch}-${index + 1}.log`);
-			writeFileSync(file, whole);
+			await mkdir(dir, { recursive: true });
+			const at = join(dir, `${batch}-${index + 1}.log`);
+			await writeFile(at, whole);
+			file = at;
 		} catch {
-			file = undefined;
+			// The event's own last lines are what is left to show.
 		}
 	const saved = Object.values(SAVED_COMMAND_SCRIPTS).find(
 		(s) => s.moment === moment,

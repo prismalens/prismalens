@@ -51,7 +51,10 @@ import {
 } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
-import { EVENT_BUS, type EventBus } from "../../infrastructure/dispatch/event-bus.js";
+import {
+	EVENT_BUS,
+	type EventBus,
+} from "../../infrastructure/dispatch/event-bus.js";
 import { scriptRunBody } from "../../infrastructure/dispatch/script-runs.js";
 import { recordBranches } from "../../infrastructure/dispatch/thread-worktrees.js";
 import { momentScripts } from "../repositories/project-scripts.js";
@@ -522,7 +525,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					this.prisma,
 					this.bus,
 					r.runId,
-					scriptRunBody(r.runId, "worktree-removed", batch, i, result),
+					await scriptRunBody(r.runId, "worktree-removed", batch, i, result),
 					last.createdAt,
 				);
 		} catch (e) {

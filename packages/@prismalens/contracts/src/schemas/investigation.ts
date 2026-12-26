@@ -50,6 +50,7 @@ import {
 	PR_DELIVERY_MODES,
 	PR_SUB_END_REASONS,
 } from "./pr-subscription-values.js";
+import { SCRIPT_MOMENTS } from "./project-script-values.js";
 import {
 	FailureModeSchema,
 	LimitWindowSchema,
@@ -62,7 +63,6 @@ import {
 	PrStatusMarkSchema,
 	PrToneSchema,
 } from "./pull-request.js";
-import { SCRIPT_MOMENTS } from "./project-script-values.js";
 import { AgentCommandsSchema } from "./references.js";
 import { RunCredentialSchema, WorkInSchema } from "./repository.js";
 import { RevertChangesResultSchema, RunComparisonSchema } from "./run-views.js";
