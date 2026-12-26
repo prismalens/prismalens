@@ -307,7 +307,7 @@ describe("claim", () => {
 		expect(await row(item.id)).toMatchObject({ state: "handed_over", text: "gone out" });
 	});
 
-	it("answers false for another thread's item and changes nothing", async () => {
+	it("refuses another thread's item and changes nothing", async () => {
 		const t = await thread();
 		const other = await thread();
 		await put(t, "a");

@@ -329,7 +329,7 @@ describe("how a turn ends", () => {
 			await started(ids, turnId);
 			if (ids[0] !== A) return;
 			poking = (async () => {
-				await vi.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+				await vi.waitUntil(() => q.prompts().length === 1, { timeout: 15_000, interval: 50 });
 				answers.anotherTurn = interrupt(turnId + 1000);
 				await wait(300);
 				answers.endedByAnother = q.ends.length > 0;
@@ -371,7 +371,7 @@ describe("a turn after a stopped one", () => {
 			await started(ids, turnId);
 			if (ids[0] !== A) return;
 			stopped = vi
-				.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 })
+				.waitUntil(() => q.prompts().length === 1, { timeout: 15_000, interval: 50 })
 				.then(() => interrupt(turnId));
 		};
 
