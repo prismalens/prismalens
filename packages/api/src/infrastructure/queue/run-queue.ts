@@ -9,6 +9,7 @@ import {
 	type JobMessageContext,
 	type MessageOrigin,
 	type MessageOriginKind,
+	type MessagePart,
 	type RunFailure,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
@@ -23,8 +24,14 @@ export interface ItemExtras {
 	quotes?: JobMessageContext["quotes"] | null;
 	references?: JobMessageContext["references"] | null;
 	/** The text the quotes and references added when it was sent. */
-	addendum?: string;
+	addendum?: string | null;
+	/** Several senders' texts, joined into `text`. */
+	parts?: MessagePart[];
+	/** The agent reads the text as it is, with no line on who sent it. */
+	asSent?: true;
 	waitForRun?: true;
+	/** The sender's link, which the agent reads beside its name. */
+	senderLink?: string;
 }
 
 export type ComposeContext = (
@@ -36,12 +43,14 @@ export const extrasOf = (item: Pick<QueueItem, "extras">): ItemExtras =>
 	item.extras ? (JSON.parse(item.extras) as ItemExtras) : {};
 
 export function originOf(
-	item: Pick<QueueItem, "senderKind" | "senderId" | "senderName">,
+	item: Pick<QueueItem, "senderKind" | "senderId" | "senderName" | "extras">,
 ): MessageOrigin {
+	const { senderLink } = extrasOf(item);
 	return {
 		kind: item.senderKind as MessageOriginKind,
 		...(item.senderId ? { id: item.senderId } : {}),
 		...(item.senderName ? { name: item.senderName } : {}),
+		...(senderLink ? { link: senderLink } : {}),
 	};
 }
 
@@ -50,13 +59,14 @@ export async function lineOf(
 	item: QueueItem,
 	compose?: ComposeContext,
 ): Promise<SteerLine> {
-	const { attachments, quotes, references, addendum } = extrasOf(item);
+	const { attachments, quotes, references, addendum, parts, asSent } =
+		extrasOf(item);
 	const asked = {
 		...(quotes?.length ? { quotes } : {}),
 		...(references?.length ? { references } : {}),
 	};
 	const context =
-		addendum !== undefined
+		typeof addendum === "string"
 			? { ...asked, addendum }
 			: quotes?.length || references?.length
 				? await compose?.(asked, item.investigationId)
@@ -65,6 +75,8 @@ export async function lineOf(
 		id: item.id,
 		text: item.text,
 		origin: originOf(item),
+		...(parts?.length ? { parts } : {}),
+		...(asSent ? { asSent } : {}),
 		...(attachments?.length
 			? {
 					attachments: attachments.map((a) => ({
@@ -74,7 +86,12 @@ export async function lineOf(
 				}
 			: {}),
 		...(context ? { context } : {}),
+		waited: {
+			since: item.createdAt.toISOString(),
+			...(item.editedAt ? { edited: item.editedAt.toISOString() } : {}),
+		},
 		...(item.how === "interrupt" ? { now: true } : {}),
+		...(item.nowBy ? { nowBy: JSON.parse(item.nowBy) as MessageOrigin } : {}),
 	};
 }
 
