@@ -68,7 +68,7 @@ function Headline({
 			</span>
 			{measure === "cost" && totals.cost.estimate !== null && (
 				<Hint
-					label={`Your prices, over ${countOf(totals.cost.estimatedTurns, "unpriced turn")}`}
+					label={`Your prices, then the built-in list, over ${countOf(totals.cost.estimatedTurns, "unpriced turn")}`}
 				>
 					<span
 						className="text-body text-text-2 tabular-nums"
