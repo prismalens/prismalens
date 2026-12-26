@@ -106,7 +106,7 @@ describe("the thread names migration", () => {
 		const expected = Object.fromEntries(Object.entries(before).map(([t, rows]) => [t, drop(t, rows)]));
 		const set = (table: string, id: string, values: Row) =>
 			Object.assign(expected[table]?.find((r) => r.id === id) as Row, values);
-		set("threads", "t1", { liveTurn: "answer", triggerType: "scheduled", error: "Thread cancelled" });
+		set("threads", "t1", { liveTurn: "answer", error: "Thread cancelled" });
 		for (const t of ["pairing_link", "device_session"])
 			for (const r of expected[t] as Row[]) r.scopes = String(r.scopes).replaceAll("investigate:", "threads:");
 		expected.push_outbox = (expected.push_outbox as Row[]).filter((r) => r.id !== "p1");

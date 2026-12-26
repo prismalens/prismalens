@@ -169,7 +169,7 @@ model Thread {
   updatedAt         DateTime  @updatedAt
 
   // Trigger tracking
-  triggerType   String? // manual or scheduled
+  triggerType   String? // manual or scheduled; an older version stored others, all started by PrismaLens
   triggerReason String?
 
   agentMode String? // the agent's own ACP mode id PrismaLens set

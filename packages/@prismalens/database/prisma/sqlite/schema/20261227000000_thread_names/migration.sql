@@ -8,8 +8,6 @@ ALTER TABLE "schedules" DROP COLUMN "whenAsks";
 DELETE FROM "push_outbox" WHERE "kind" = 'finding_ready';
 
 UPDATE "threads" SET "liveTurn" = 'answer' WHERE "liveTurn" = 'report';
--- Every other stored type was PrismaLens starting the thread, not a person.
-UPDATE "threads" SET "triggerType" = 'scheduled' WHERE "triggerType" NOT IN ('manual', 'scheduled');
 UPDATE "threads" SET "error" = 'Thread' || substr("error", 14) WHERE "error" LIKE 'investigation cancelled%';
 
 -- A key and value here are structural: the same words inside a person's or an agent's text are escaped.
