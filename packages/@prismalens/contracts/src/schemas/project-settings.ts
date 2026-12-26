@@ -7,7 +7,7 @@ import { lazySchema } from "../lazy-schema.js";
 import { SignChoiceSchema } from "./project-sign.js";
 import { ProjectPlaceSchema, WorkInSchema } from "./repository.js";
 import { RunWorkspaceSettingsSchema } from "./run-workspace.js";
-import { EditorIdSchema } from "./thread-context.js";
+import { FolderAppIdSchema } from "./thread-context.js";
 
 export const ProjectValuesSchema = /* @__PURE__ */ lazySchema(() =>
 	RunWorkspaceSettingsSchema.pick({
@@ -175,7 +175,7 @@ export const OpenProjectFolderSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		...id,
 		memberId: z.string().min(1).max(200).optional(),
-		editor: z.union([EditorIdSchema, z.literal("system")]).optional(),
+		editor: z.union([FolderAppIdSchema, z.literal("system")]).optional(),
 	}),
 );
 export type OpenProjectFolder = z.infer<typeof OpenProjectFolderSchema>;

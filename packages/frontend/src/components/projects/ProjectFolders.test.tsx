@@ -10,12 +10,13 @@ import type {
 	Repository,
 } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	SCAN_EVERY_MS,
 	useProjectSettings,
 } from "@/lib/api/hooks/use-project-settings-orpc";
 import { orpc } from "@/lib/api/orpc-client";
+import { terminalStore } from "@/lib/terminal/store";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ProjectFolders } from "./ProjectFolders";
@@ -151,6 +152,7 @@ interface Start {
 	access?: GitAccess;
 	owner?: boolean;
 	refusal?: string | null;
+	terminal?: boolean;
 }
 
 /** The folders of a project as its owner sees them, with every write recorded. */
@@ -161,6 +163,7 @@ async function folders({
 	access = LOCAL,
 	owner = true,
 	refusal = null,
+	terminal = false,
 }: Start = {}) {
 	const server = {
 		members,
@@ -237,7 +240,9 @@ async function folders({
 				scopes: owner ? ["admin:access"] : [],
 				reason: null,
 			},
-			"terminal.availability": { available: false, reason: "not-host" },
+			"terminal.availability": terminal
+				? { available: true, reason: null }
+				: { available: false, reason: "not-host" },
 			"settings.editors.list": { editors: [], default: null },
 			"settings.threadContext.get": {},
 			"repositories.pickFolderAvailable": { available: false },
@@ -519,7 +524,7 @@ describe("starting git", () => {
 
 describe("a folder's menu", () => {
 	it.each(["more", "rightClick"] as const)(
-		"holds the same rows from %s: open, copy, the host, its commands and leave out",
+		"holds the same rows from %s: open, open in, copy, the host, its commands and leave out",
 		async (how) => {
 			const p = await folders({
 				members: [
@@ -529,6 +534,7 @@ describe("a folder's menu", () => {
 			});
 			expect(await p[how]("api")).toEqual([
 				"Open folder",
+				"Open in",
 				"Copy path",
 				"Open on GitHub",
 				"Its own commands…",
@@ -576,7 +582,11 @@ describe("a folder's menu", () => {
 		const p = await folders({
 			members: [member(1, "/work/shop", { relative: "" })],
 		});
-		expect(await p.more("shop")).toEqual(["Open folder", "Copy path"]);
+		expect(await p.more("shop")).toEqual([
+			"Open folder",
+			"Open in",
+			"Copy path",
+		]);
 	});
 
 	it("offers no leaving out, putting back or removing to a client that cannot edit", async () => {
@@ -901,6 +911,7 @@ describe("looking for repositories while the page is open", () => {
 					"sources.gitAccess": LOCAL,
 					"sources.hostImages": { enabled: false },
 					"operator.whoami": { via: "local", scopes: [], reason: null },
+					"terminal.availability": { available: false, reason: "not-host" },
 				},
 			},
 		);
@@ -962,6 +973,7 @@ describe("looking for repositories while the page is open", () => {
 					"sources.gitAccess": LOCAL,
 					"sources.hostImages": { enabled: false },
 					"operator.whoami": { via: "local", scopes: [], reason: null },
+					"terminal.availability": { available: false, reason: "not-host" },
 				},
 			},
 		);
@@ -1026,5 +1038,32 @@ describe("looking for repositories while the page is open", () => {
 		expect(app.container.querySelector("output")?.textContent).toBe(
 			"7 /work/r7/api",
 		);
+	});
+});
+
+describe("Open terminal here on a repository's row", () => {
+	let release = () => {};
+	beforeEach(() => {
+		release = terminalStore.registerHost();
+	});
+	afterEach(() =>
+		act(async () => {
+			release();
+			for (const tab of terminalStore.get().tabs)
+				terminalStore.closeTab(tab.id);
+		}),
+	);
+
+	it("opens PrismaLens's terminal in that repository, not the project's folder", async () => {
+		const p = await folders({ members: SEVERAL(), terminal: true });
+		await until(async () =>
+			expect(await p.more("api")).toContain("Open terminal here"),
+		);
+		await p.pick("Open terminal here");
+
+		expect(terminalStore.get().tabs.map((t) => t.place)).toEqual([
+			{ project: ID, member: MEMBER(2) },
+		]);
+		expect(p.server.opened).toEqual([]);
 	});
 });

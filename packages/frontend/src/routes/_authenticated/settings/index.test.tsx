@@ -103,9 +103,8 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
 vi.mock("@/components/shared/ProjectMarkView", () => ({
 	ProjectMarkView: () => null,
 }));
-vi.mock("@/components/projects/OpenProject", () => ({
-	OpenProject: () => null,
-	useOpenProject: () => ({ open: () => {}, pending: false }),
+vi.mock("@/components/projects/use-open-project", () => ({
+	useOpenProject: () => undefined,
 }));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ operates: true, managesPairing: true }),

@@ -9,6 +9,7 @@ import { Status } from "@/components/kit/Status";
 import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
+import { OpenFolder } from "@/components/shared/OpenFolder";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,12 +24,12 @@ import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { setListProject, showProjectThreads } from "@/lib/list-project";
 import { useTerminalPlace } from "@/lib/terminal/store";
-import { OpenProject } from "./OpenProject";
 import { ProjectFolders } from "./ProjectFolders";
 import { lostOf, pathOf } from "./ProjectParts";
 import { ProjectSettingsSection } from "./ProjectSettings";
 import { RemoveProject } from "./RemoveProject";
 import { SignPicker } from "./SignPicker";
+import { useOpenProject } from "./use-open-project";
 
 /**
  * A project's page (#1020): what it is, the folders it holds and what its new threads start
@@ -79,6 +80,9 @@ function LoadedProject({ project: p }: { project: Repository }) {
 		...p,
 		missing: settings.data?.missing ?? p.missing,
 	});
+	const opener = useOpenProject(id, {
+		off: lost || p.sourceKind !== "folder",
+	});
 	const waits = activity?.waits ?? 0;
 	const works = activity?.works ?? 0;
 	return (
@@ -112,9 +116,14 @@ function LoadedProject({ project: p }: { project: Repository }) {
 							</Link>
 						}
 					>
-						{!lost && p.sourceKind === "folder" && (
+						{opener && (
 							<span className="flex max-md:hidden">
-								<OpenProject wide id={id} name={p.fullName} path={pathOf(p)} />
+								<OpenFolder
+									wide
+									folder={opener}
+									of={p.fullName}
+									path={pathOf(p)}
+								/>
 							</span>
 						)}
 						<Hint

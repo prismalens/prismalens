@@ -24,6 +24,10 @@ export type MenuEntry =
 			id: string;
 			label: string;
 			icon?: LucideIcon;
+			/** A logo in the icon's place. */
+			mark?: ReactNode;
+			/** The row opens these beside it and runs nothing itself. */
+			items?: MenuEntry[];
 			onSelect: () => void;
 			danger?: boolean;
 			disabled?: boolean;
@@ -75,11 +79,16 @@ export function orderEntries(entries: readonly MenuEntry[]): MenuEntry[] {
 	];
 }
 
-/** The entries a palette lists for an object: its menu rows without separators. */
-export function commandEntries(entries: readonly MenuEntry[]) {
-	return orderEntries(entries).filter(
-		(e): e is Exclude<MenuEntry, { separator: true }> => !("separator" in e),
-	);
+/** The entries a palette lists for an object: its menu rows without separators, a submenu's under its name. */
+export function commandEntries(entries: readonly MenuEntry[]): MenuItemEntry[] {
+	return orderEntries(entries).flatMap((e) => {
+		if ("separator" in e) return [];
+		if (!e.items) return [e];
+		return commandEntries(e.items).map((i) => ({
+			...i,
+			label: `${e.label} ${i.label}`,
+		}));
+	});
 }
 
 export const isMac = () =>

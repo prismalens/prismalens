@@ -29,6 +29,7 @@ export * from "./cron-values.js";
 export * from "./evidence-blob.js";
 export * from "./evidence-blob-values.js";
 export * from "./fix-thread.js";
+export * from "./folder-app-values.js";
 export * from "./git-actions.js";
 export * from "./git-hosts.js";
 export * from "./git-state.js";

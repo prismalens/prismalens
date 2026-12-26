@@ -5,17 +5,24 @@
  * Open in editor (#1024 decision 7): each editor gets an argument array and no
  * shell. On Windows an editor's executable is found through PATH and PATHEXT.
  */
-import { statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { lstatSync, statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
-import type { Editor, EditorId } from "@prismalens/contracts";
+import {
+	type Editor,
+	FOLDER_APPS,
+	type FolderAppId,
+} from "@prismalens/contracts";
 
-interface EditorSpec {
-	id: EditorId;
-	label: string;
+interface AppSpec {
 	/** Executables tried in order; the first on PATH wins. */
-	bins: string[];
+	bins?: string[];
+	/** Where it is when PATH doesn't name it. */
+	find?: (env: PathEnv, exists: (path: string) => boolean) => string | null;
+	/** The only system it is on; absent is any. */
+	on?: NodeJS.Platform;
 	args: (target: string, line?: number) => string[];
 }
 
@@ -24,13 +31,12 @@ const goto = (target: string, line?: number) =>
 const suffix = (target: string, line?: number) =>
 	line ? [`${target}:${line}`] : [target];
 
-export const EDITORS: readonly EditorSpec[] = [
-	{ id: "vscode", label: "VS Code", bins: ["code"], args: goto },
-	{ id: "cursor", label: "Cursor", bins: ["cursor"], args: goto },
-	{ id: "zed", label: "Zed", bins: ["zed", "zeditor"], args: suffix },
-	{
-		id: "jetbrains",
-		label: "JetBrains",
+/** How each app of `FOLDER_APPS` is found and started. */
+export const APPS: Record<FolderAppId, AppSpec> = {
+	vscode: { bins: ["code"], args: goto },
+	cursor: { bins: ["cursor"], args: goto },
+	zed: { bins: ["zed", "zeditor"], args: suffix },
+	jetbrains: {
 		bins: [
 			"idea",
 			"webstorm",
@@ -43,8 +49,50 @@ export const EDITORS: readonly EditorSpec[] = [
 		args: (target, line) =>
 			line ? ["--line", String(line), target] : [target],
 	},
-	{ id: "sublime", label: "Sublime Text", bins: ["subl"], args: suffix },
-];
+	sublime: { bins: ["subl"], args: suffix },
+	"windows-terminal": {
+		on: "win32",
+		bins: ["wt"],
+		// An unescaped `;` starts its next command.
+		args: (target) => ["-d", target.replaceAll(";", "\\;")],
+	},
+	"git-bash": {
+		on: "win32",
+		// Beside the git on PATH: `Git\cmd\git.exe` or `Git\mingw64\bin\git.exe`.
+		find: (env, exists) => {
+			const git = findOnPath("git", env, exists);
+			if (!git) return null;
+			const up = dirname(dirname(git));
+			return (
+				[up, dirname(up)]
+					.map((dir) => join(dir, "git-bash.exe"))
+					.find(exists) ?? null
+			);
+		},
+		args: (target) => [`--cd=${target}`],
+	},
+	"macos-terminal": {
+		on: "darwin",
+		find: () => "open",
+		args: (target) => ["-a", "Terminal", target],
+	},
+	iterm2: {
+		on: "darwin",
+		find: (_env, exists) =>
+			exists("/Applications/iTerm.app/Contents/MacOS/iTerm2") ? "open" : null,
+		args: (target) => ["-a", "iTerm", target],
+	},
+	"gnome-terminal": {
+		on: "linux",
+		bins: ["gnome-terminal"],
+		args: (target) => [`--working-directory=${target}`],
+	},
+	konsole: {
+		on: "linux",
+		bins: ["konsole"],
+		args: (target) => ["--workdir", target],
+	},
+};
 
 export interface PathEnv {
 	platform: NodeJS.Platform;
@@ -55,19 +103,27 @@ export interface PathEnv {
 function isFile(path: string): boolean {
 	try {
 		return statSync(path).isFile();
-	} catch {
-		return false;
+	} catch (e) {
+		// A Windows Store app on PATH is an alias that starts but can't be followed.
+		if ((e as NodeJS.ErrnoException).code !== "EACCES") return false;
+		try {
+			return lstatSync(path).isSymbolicLink();
+		} catch {
+			return false;
+		}
 	}
 }
+
+const hereEnv = (): PathEnv => ({
+	platform: process.platform,
+	PATH: process.env.PATH ?? process.env.Path,
+	PATHEXT: process.env.PATHEXT,
+});
 
 /** The executable `bin` resolves to on PATH; Windows also tries each PATHEXT extension. */
 export function findOnPath(
 	bin: string,
-	env: PathEnv = {
-		platform: process.platform,
-		PATH: process.env.PATH ?? process.env.Path,
-		PATHEXT: process.env.PATHEXT,
-	},
+	env: PathEnv = hereEnv(),
 	exists: (path: string) => boolean = isFile,
 ): string | null {
 	const win = env.platform === "win32";
@@ -82,20 +138,18 @@ export function findOnPath(
 	return null;
 }
 
+/** Every known editor and terminal on this computer, in the menu's order. */
 export function detectEditors(
-	env?: PathEnv,
-	exists?: (path: string) => boolean,
+	env: PathEnv = hereEnv(),
+	exists: (path: string) => boolean = isFile,
 ): Editor[] {
-	const out: Editor[] = [];
-	for (const e of EDITORS)
-		for (const bin of e.bins) {
-			const command = findOnPath(bin, env, exists);
-			if (command) {
-				out.push({ id: e.id, label: e.label, command });
-				break;
-			}
-		}
-	return out;
+	return FOLDER_APPS.flatMap((app) => {
+		const { on, bins = [], find } = APPS[app.id];
+		if (on && on !== env.platform) return [];
+		let command = find?.(env, exists) ?? null;
+		for (const bin of bins) command ??= findOnPath(bin, env, exists);
+		return command ? [{ ...app, command }] : [];
+	});
 }
 
 /** The file or folder inside `root`; null for a path that leaves it. */
@@ -129,28 +183,31 @@ export async function existingInsideRoot(
 	}
 }
 
-/** The command and arguments that open `target`: an editor's own, or the system's default app. */
+/** The command and arguments that open `target`: an app's own, or the system's default. */
 export function editorCommand(
-	editor: EditorId | "system",
+	editor: FolderAppId | "system",
 	target: string,
 	line: number | undefined,
 	opts: { platform: NodeJS.Platform; command?: string },
 ): [string, string[]] {
 	if (editor !== "system") {
-		const spec = EDITORS.find((e) => e.id === editor);
-		if (!spec || !opts.command) throw new Error(`${editor} is not installed`);
-		return [opts.command, spec.args(target, line)];
+		if (!opts.command) throw new Error(`${editor} is not installed`);
+		return [opts.command, APPS[editor].args(target, line)];
 	}
 	if (opts.platform === "win32") return ["explorer.exe", [target]];
 	if (opts.platform === "darwin") return ["open", [target]];
 	return ["xdg-open", [target]];
 }
 
-/** Starts the editor detached; true once it spawned. */
-export function launch(command: string, args: string[]): Promise<boolean> {
+/** Starts the app detached; true once it spawned. `shown` is for a terminal, whose window `spawnProgram` would hide. */
+export function launch(
+	command: string,
+	args: string[],
+	shown = false,
+): Promise<boolean> {
 	return new Promise((done) => {
 		try {
-			const child = spawnProgram(command, args, {
+			const child = (shown ? spawn : spawnProgram)(command, args, {
 				detached: true,
 				stdio: "ignore",
 			});

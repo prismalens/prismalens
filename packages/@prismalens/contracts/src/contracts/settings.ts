@@ -368,13 +368,14 @@ export const settingsContract = {
 			.output(AgentInstanceSchema),
 	},
 
-	/** The editors on this computer's PATH (#1024). */
+	/** The editors and terminals on this computer (#1024). */
 	editors: {
 		list: oc
 			.route({
 				method: "GET",
 				path: "/settings/editors",
-				summary: "List the editors PrismaLens can open files in",
+				summary:
+					"List the editors and terminals PrismaLens can open a folder in",
 				tags: ["settings"],
 			})
 			.output(EditorsSchema),

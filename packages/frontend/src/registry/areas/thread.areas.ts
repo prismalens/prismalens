@@ -156,7 +156,7 @@ export const panel = define.area({
 		"src/components/thread/panel/use-thread-panes.test.tsx",
 		"src/components/thread/panel/panel-model.test.ts",
 		"src/components/thread/panel/use-details-card.test.tsx",
-		"src/components/thread/panel/DetailsActions.test.tsx",
+		"src/components/shared/OpenFolder.test.tsx",
 		"e2e/journeys/panel-shell.spec.ts",
 		"e2e/sim/thread-panel-b.spec.ts",
 	],

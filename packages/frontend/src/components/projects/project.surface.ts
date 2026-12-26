@@ -13,6 +13,8 @@ export const projectRow = defineSurface({
 			"project.threads",
 			"-",
 			"project.open",
+			"project.openIn",
+			"project.openTerminal",
 			"project.copyPath",
 			"project.changeSign",
 			"-",
@@ -45,6 +47,8 @@ export const projectFolderRow = defineSurface({
 	menus: {
 		context: [
 			"projectFolder.open",
+			"projectFolder.openIn",
+			"projectFolder.openTerminal",
 			"projectFolder.copyPath",
 			"projectFolder.openHost",
 			"-",
@@ -55,6 +59,8 @@ export const projectFolderRow = defineSurface({
 		],
 		more: [
 			"projectFolder.open",
+			"projectFolder.openIn",
+			"projectFolder.openTerminal",
 			"projectFolder.copyPath",
 			"projectFolder.openHost",
 			"-",

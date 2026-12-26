@@ -8,6 +8,7 @@ import { type DragEvent, useEffect, useRef, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { PageActions } from "@/components/settings/PageTop";
 import { Hint } from "@/components/shared/Hint";
+import { OpenFolder } from "@/components/shared/OpenFolder";
 import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { Arrive, Holds } from "@/components/shared/Stay";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,6 @@ import { shortAge } from "@/lib/short-text";
 import { cn } from "@/lib/utils";
 import { AddWays, BrowseButton } from "./AddProjectDialog";
 import { AddProjectFlow } from "./AddProjectFlow";
-import { OpenProject, useOpenProject } from "./OpenProject";
 import {
 	lostOf,
 	PullSlot,
@@ -42,6 +42,7 @@ import {
 } from "./ProjectParts";
 import { ProjectsProblem } from "./ProjectsProblem";
 import { RemoveProject } from "./RemoveProject";
+import { useOpenProject } from "./use-open-project";
 
 /** More rows than this don't show at once, so a filter helps. */
 const FILTER_FROM = 9;
@@ -259,10 +260,10 @@ export function ProjectRow({
 	const navigate = useNavigate();
 	const images = useHostImages();
 	const { managesPairing: host } = useOperator();
-	const open = useOpenProject(p.id);
 	const [removing, setRemoving] = useState(false);
 	const lost = lostOf(p);
 	const folder = p.sourceKind === "folder";
+	const opener = useOpenProject(p.id, { off: !folder || !!lost });
 	const threads = () => {
 		showProjectThreads({ id: p.id, name: p.fullName });
 		void navigate({ to: "/new", search: { project: p.id } });
@@ -278,7 +279,7 @@ export function ProjectRow({
 					newThread: () =>
 						void navigate({ to: "/new", search: { project: p.id } }),
 					threads,
-					open: () => open?.(),
+					folder: opener,
 					changeSign: () =>
 						void navigate({
 							to: "/projects/$id",
@@ -286,7 +287,14 @@ export function ProjectRow({
 							hash: "sign",
 						}),
 					remove: () => setRemoving(true),
-					facts: { is: { here: !lost, folder, opens: folder && !!open } },
+					facts: {
+						is: {
+							here: !lost,
+							folder,
+							opens: !!opener,
+							terminal: !!opener?.terminal,
+						},
+					},
 				}}
 			>
 				<div
@@ -346,9 +354,9 @@ export function ProjectRow({
 							lost && "max-md:hidden",
 						)}
 					>
-						{!lost && folder && (
+						{opener && (
 							<span className="flex opacity-0 group-hover/project:opacity-100 focus-within:opacity-100 has-data-[state=open]:opacity-100 max-md:hidden">
-								<OpenProject id={p.id} name={shown} path={pathOf(p)} />
+								<OpenFolder folder={opener} of={shown} path={pathOf(p)} />
 							</span>
 						)}
 						{!lost && (

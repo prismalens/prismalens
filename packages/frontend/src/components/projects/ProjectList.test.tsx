@@ -5,6 +5,7 @@
 import type { ProjectActivity, ProjectPlace } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { terminalStore } from "@/lib/terminal/store";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ProjectList } from "./ProjectList";
@@ -161,6 +162,7 @@ async function list(
 		activity?: ProjectActivity[];
 		add?: boolean;
 		owner?: boolean;
+		terminal?: boolean;
 		fail?: boolean;
 	} = {},
 ) {
@@ -187,7 +189,9 @@ async function list(
 				reason: null,
 			},
 			"sources.hostImages": { enabled: true },
-			"terminal.availability": { available: false, reason: "not-host" },
+			"terminal.availability": start.terminal
+				? { available: true, reason: null }
+				: { available: false, reason: "not-host" },
 			"projectImport.importAvailable": { available: true },
 			"projectSettings.openFolder": ({ params }: ApiRequest) => {
 				opened.push(params.id);
@@ -583,13 +587,14 @@ describe("ProjectList rows", () => {
 		return items;
 	};
 
-	it("offers New thread, Threads, Open folder, Copy path, the sign and Remove on right-click", async () => {
+	it("offers New thread, Threads, Open folder, Open in, Copy path, the sign and Remove on right-click", async () => {
 		const p = await list();
 		const items = await menu(p);
 		expect(items().map((i) => i.textContent)).toEqual([
 			"New thread",
 			"Threads",
 			"Open folder",
+			"Open in",
 			"Copy path",
 			"Change its sign…",
 			"Remove…",
@@ -711,5 +716,41 @@ describe("ProjectList when the list fails", () => {
 		);
 		expect(p.byId("projects-none")).toBeNull();
 		expect(p.byId("add-project")).not.toBeNull();
+	});
+});
+
+describe("Open terminal here on a project's row", () => {
+	let release = () => {};
+	beforeEach(() => {
+		release = terminalStore.registerHost();
+	});
+	afterEach(() =>
+		act(async () => {
+			release();
+			for (const tab of terminalStore.get().tabs)
+				terminalStore.closeTab(tab.id);
+		}),
+	);
+
+	it("is in the row's menu and opens a terminal in the project's folder", async () => {
+		const p = await list({ terminal: true });
+		const items = () => [
+			...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+		];
+		await act(async () => {
+			p.byId("project-row-open")?.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, button: 2 }),
+			);
+		});
+		const row = () =>
+			items().find((i) => i.textContent === "Open terminal here");
+		await waitForUi(() => expect(row()).toBeDefined());
+
+		await p.click(row());
+
+		expect(terminalStore.get().tabs.map((t) => t.place)).toEqual([
+			{ project: "p1" },
+		]);
+		expect(p.opened).toEqual([]);
 	});
 });

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import * as DM from "@radix-ui/react-dropdown-menu";
+import { ChevronRight } from "lucide-react";
 import {
 	type FocusEvent,
 	type KeyboardEvent,
@@ -49,6 +50,33 @@ function Items({
 			);
 		const e = { ...entry, ...liveRow(entry) };
 		const testId = `menu-${e.id}`;
+		if (e.items)
+			return (
+				<DM.Sub key={e.id}>
+					<DM.SubTrigger
+						className={cn(ITEM, "data-[state=open]:bg-surface-3")}
+						disabled={e.disabled}
+						data-testid={testId}
+					>
+						<MenuRow entry={e} testId={testId} wrap />
+						<ChevronRight
+							aria-hidden
+							className="size-3.5 shrink-0 text-text-3"
+						/>
+					</DM.SubTrigger>
+					<DM.Portal>
+						<DM.SubContent
+							sideOffset={4}
+							collisionPadding={{ top: titleRowHeight(), bottom: 8 }}
+							data-float="pop"
+							data-submenu
+							className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
+						>
+							<Items entries={e.items} Item={Item} Separator={Separator} />
+						</DM.SubContent>
+					</DM.Portal>
+				</DM.Sub>
+			);
 		const says = e.disabled ? e.blocked : undefined;
 		return (
 			<Item
@@ -125,7 +153,11 @@ function useMenuKeys(
 function leaveMenu(home: HTMLElement | null, menu: HTMLElement | null) {
 	const at = document.activeElement;
 	// Only this menu's own focus: another menu that just took it keeps it.
-	if (home?.isConnected && at && menu?.contains(at))
+	if (
+		home?.isConnected &&
+		at &&
+		(menu?.contains(at) || at.closest("[data-submenu]"))
+	)
 		home.focus({ preventScroll: true });
 }
 

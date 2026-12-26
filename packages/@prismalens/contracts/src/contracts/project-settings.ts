@@ -152,7 +152,7 @@ export const projectSettingsContract = {
 			method: "POST",
 			path: "/repositories/{id}/open",
 			summary:
-				"Open one of a project's folders in an editor or the file manager here. Host only",
+				"Open one of a project's folders in an app or the file manager here. Host only",
 			tags,
 		})
 		.meta(HOST_BROWSER_ONLY)

@@ -420,7 +420,7 @@ describe("Open folder at a project's head", () => {
 	});
 });
 
-describe("Terminal under Open with", () => {
+describe("Open terminal here under Open in", () => {
 	let release = () => {};
 	beforeEach(() => {
 		release = terminalStore.registerHost();
@@ -434,7 +434,7 @@ describe("Terminal under Open with", () => {
 		}),
 	);
 
-	/** The head's Open with rows; none when there is no second button to press. */
+	/** The head's Open in rows; none when there is no second button to press. */
 	const rows = async (p: Awaited<ReturnType<typeof page>>) => {
 		const head = () =>
 			p.byId("page-header")?.querySelector('[data-testid="details-open-with"]');
@@ -456,7 +456,7 @@ describe("Terminal under Open with", () => {
 		return items();
 	};
 	const terminalRow = async (p: Awaited<ReturnType<typeof page>>) =>
-		(await rows(p)).find((i) => i.textContent === "Terminal");
+		(await rows(p)).find((i) => i.textContent === "Open terminal here");
 
 	it("asks the terminal for this project when pressed", async () => {
 		const asked = vi.fn();

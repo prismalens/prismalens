@@ -78,6 +78,20 @@ export const BRANDS: readonly Brand[] = [
 		source: "https://git-scm.com/downloads/logos",
 	},
 	{
+		id: "vscode",
+		files: { light: "vscode", dark: "vscode" },
+		verbatim: true,
+		source:
+			"https://code.visualstudio.com/assets/branding/visual-studio-code-icons.zip",
+	},
+	{
+		id: "windows-terminal",
+		files: { light: "windows-terminal", dark: "windows-terminal" },
+		verbatim: true,
+		source:
+			"https://github.com/microsoft/terminal/blob/main/res/terminal/Terminal.svg",
+	},
+	{
 		id: "opencode",
 		files: { light: "opencode-light", dark: "opencode-dark" },
 		source:

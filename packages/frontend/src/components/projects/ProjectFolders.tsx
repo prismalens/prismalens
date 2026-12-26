@@ -19,6 +19,7 @@ import { shortPaths } from "@/components/run-workspace/WorkspacePicker";
 import { GitLogin } from "@/components/settings/GitLogin";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
+import { OpenFolder } from "@/components/shared/OpenFolder";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Arrive, Holds, Swap } from "@/components/shared/Stay";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,6 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
 import { BrowseButton } from "./AddProjectDialog";
 import { CredentialPicker } from "./CredentialPicker";
-import { OpenProject, useOpenProject } from "./OpenProject";
 import { FindFolder } from "./ProjectList";
 import {
 	HostLogo,
@@ -51,6 +51,7 @@ import {
 	WRAP,
 } from "./ProjectParts";
 import { MemberSettingsRows, opensSeveral } from "./ProjectSettings";
+import { useOpenProject } from "./use-open-project";
 
 const LINE =
 	"relative after:pointer-events-none after:absolute after:inset-x-3 after:top-0 after:h-px after:bg-hairline first:after:hidden";
@@ -258,7 +259,6 @@ function FolderRow({
 	const [commands, setCommands] = useState(false);
 	const start = useStartGit(p.id);
 	const m = f.member;
-	const open = useOpenProject(p.id, m?.id);
 	const { lost } = f;
 	const quiet = !!m?.ignored;
 	const remote = f.place?.remote;
@@ -275,7 +275,10 @@ function FolderRow({
 					: null;
 	const branch = f.git && !lost && !quiet ? f.place?.branch : null;
 	const local = p.sourceKind === "folder";
-	const opens = local && !lost && !!open;
+	const opener = useOpenProject(p.id, {
+		memberId: m?.id,
+		off: !local || !!lost,
+	});
 	const title = remote && !several ? remote.name : f.name;
 	const Lost = lost && LOST[lost].Icon;
 	const ctx = {
@@ -283,7 +286,7 @@ function FolderRow({
 		...(remote
 			? { web: { host: hostName(remote.host), url: remote.url } }
 			: {}),
-		open: () => open?.(),
+		folder: opener,
 		commands: () => setCommands(!commands),
 		leaveOut: (out: boolean) => m && edit?.ignore(m.id, out),
 		remove: () => m && edit?.remove(m.id),
@@ -291,7 +294,8 @@ function FolderRow({
 		facts: {
 			is: {
 				here: !lost,
-				opens,
+				opens: !!opener,
+				terminal: !!opener?.terminal,
 				hosted: !!remote,
 				several: several && !!m,
 				edits: !!edit && !edit.pending,
@@ -423,14 +427,9 @@ function FolderRow({
 							Start git here
 						</ActionButton>
 					)}
-					{several && opens && !quiet && (
+					{several && opener && !quiet && (
 						<span className="flex max-md:hidden">
-							<OpenProject
-								id={p.id}
-								memberId={m?.id}
-								name={f.name}
-								path={f.path}
-							/>
+							<OpenFolder folder={opener} of={f.name} path={f.path} />
 						</span>
 					)}
 					<SurfaceMore

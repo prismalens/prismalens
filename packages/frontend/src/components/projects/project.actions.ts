@@ -5,7 +5,6 @@ import {
 	Copy,
 	ExternalLink,
 	FolderMinus,
-	FolderOpen,
 	FolderPlus,
 	GitBranchPlus,
 	MessagesSquare,
@@ -19,6 +18,12 @@ import {
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import {
+	type FolderOpener,
+	openFolderRow,
+	openInRow,
+	openTerminalRow,
+} from "@/components/shared/folder-opener";
 import { copyText } from "@/lib/clipboard";
 
 /** A project in the list. */
@@ -27,15 +32,16 @@ export interface ProjectCtx {
 	path: string;
 	newThread: () => void;
 	threads: () => void;
-	open: () => void;
+	/** Its folder on this computer; absent where it can't open here. */
+	folder?: FolderOpener | undefined;
 	changeSign: () => void;
 	remove: () => void;
 	/** `here`: its folder is on this computer and can be reached. */
-	facts: Facts<"here" | "folder" | "opens">;
+	facts: Facts<"here" | "folder" | "opens" | "terminal">;
 }
 export const projectObject = defineObject<
 	ProjectCtx,
-	"here" | "folder" | "opens"
+	"here" | "folder" | "opens" | "terminal"
 >("project");
 
 export const projectNewThread = defineAction({
@@ -53,10 +59,15 @@ export const projectThreads = defineAction({
 });
 export const projectOpen = defineAction({
 	id: "project.open",
-	label: "Open folder",
-	icon: FolderOpen,
-	when: (f) => !!f.is?.here && !!f.is?.opens,
-	run: (c) => c.open(),
+	...openFolderRow,
+});
+export const projectOpenIn = defineAction({
+	id: "project.openIn",
+	...openInRow,
+});
+export const projectOpenTerminal = defineAction({
+	id: "project.openTerminal",
+	...openTerminalRow,
 });
 export const projectCopyPath = defineAction({
 	id: "project.copyPath",
@@ -84,18 +95,32 @@ export interface ProjectFolderCtx {
 	path: string;
 	/** Its repository's page on the code host. */
 	web?: { host: string; url: string };
-	open: () => void;
+	folder?: FolderOpener | undefined;
 	commands: () => void;
 	leaveOut: (out: boolean) => void;
 	remove: () => void;
 	startGit: () => Promise<unknown>;
 	facts: Facts<
-		"here" | "opens" | "hosted" | "several" | "edits" | "added" | "leftOut"
+		| "here"
+		| "opens"
+		| "terminal"
+		| "hosted"
+		| "several"
+		| "edits"
+		| "added"
+		| "leftOut"
 	>;
 }
 export const projectFolderObject = defineObject<
 	ProjectFolderCtx,
-	"here" | "opens" | "hosted" | "several" | "edits" | "added" | "leftOut"
+	| "here"
+	| "opens"
+	| "terminal"
+	| "hosted"
+	| "several"
+	| "edits"
+	| "added"
+	| "leftOut"
 >("projectFolder");
 
 export const folderStartGit = defineAction({
@@ -109,10 +134,15 @@ export const folderStartGit = defineAction({
 
 export const folderOpen = defineAction({
 	id: "projectFolder.open",
-	label: "Open folder",
-	icon: FolderOpen,
-	when: (f) => !!f.is?.here && !!f.is?.opens,
-	run: (c) => c.open(),
+	...openFolderRow,
+});
+export const folderOpenIn = defineAction({
+	id: "projectFolder.openIn",
+	...openInRow,
+});
+export const folderOpenTerminal = defineAction({
+	id: "projectFolder.openTerminal",
+	...openTerminalRow,
 });
 export const folderCopyPath = defineAction({
 	id: "projectFolder.copyPath",

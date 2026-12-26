@@ -13,6 +13,7 @@ import type {
 } from "@/registry/registry.gen";
 import type { Concurrency, RunIo } from "./admission";
 import type { MarkId } from "./marks";
+import type { MenuEntry } from "./menu-entries";
 
 export { defineObject } from "@prismalens/registry";
 
@@ -98,6 +99,8 @@ export interface ActionDef<Id extends ActionId = ActionId> {
 	disabled?: (facts: ActionFacts<Id>) => boolean | string;
 	/** A choice that is on: a tick at the menu row's end. */
 	checked?: (ctx: ActionCtx<Id>) => boolean;
+	/** Its choices, as a submenu; the row itself then runs nothing. */
+	items?: (ctx: ActionCtx<Id>) => MenuEntry[];
 	/**
 	 * Returns the write's Promise so the dispatcher holds admission until it settles;
 	 * `io.step` keeps a declared step's result across a failed attempt.

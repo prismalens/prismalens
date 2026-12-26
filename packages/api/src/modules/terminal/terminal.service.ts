@@ -40,10 +40,11 @@ export class TerminalService implements OnApplicationShutdown {
 		private readonly prisma: PrismaService,
 	) {}
 
-	/** A thread's recorded workspace, or a local project's folder; null for anything else. */
+	/** A thread's recorded workspace, or a local project's folder or one repository of it; null for anything else. */
 	async folderOf(place: {
 		thread: string | null;
 		project: string | null;
+		member: string | null;
 	}): Promise<string | null> {
 		let dir: string | null = null;
 		if (place.thread) {
@@ -58,10 +59,22 @@ export class TerminalService implements OnApplicationShutdown {
 		} else if (place.project) {
 			const repo = await this.prisma.repository.findUnique({
 				where: { id: place.project },
-				select: { sourceKind: true, url: true, subPath: true },
+				select: {
+					sourceKind: true,
+					url: true,
+					subPath: true,
+					members: {
+						where: { id: place.member ?? "" },
+						select: { path: true },
+					},
+				},
 			});
 			if (repo?.sourceKind === "folder")
-				dir = repo.subPath ? join(repo.url, repo.subPath) : repo.url;
+				dir = place.member
+					? (repo.members[0]?.path ?? null)
+					: repo.subPath
+						? join(repo.url, repo.subPath)
+						: repo.url;
 		}
 		return dir && (await isDirectory(dir)) ? dir : null;
 	}

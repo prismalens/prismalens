@@ -13,7 +13,7 @@ import { ensureAppDataDir, getAppDataDir } from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type DiskWorkspace,
-	type EditorId,
+	type FolderAppId,
 	type KeptWorkspace,
 	type MemberOverride,
 	MemberOverrideSchema,
@@ -631,8 +631,8 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		id: string;
 		path?: string;
 		line?: number;
-		editor?: EditorId | "system";
-	}): Promise<{ opened: boolean; editor: EditorId | "system" }> {
+		editor?: FolderAppId | "system";
+	}): Promise<{ opened: boolean; editor: FolderAppId | "system" }> {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: input.id },
 			select: { workspace: true },
@@ -651,8 +651,8 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	/** Opens a path in an editor, the file manager, or the saved default; the caller vouches for it. */
 	async openAt(
 		target: string,
-		input: { line?: number; editor?: EditorId | "system" },
-	): Promise<{ opened: boolean; editor: EditorId | "system" }> {
+		input: { line?: number; editor?: FolderAppId | "system" },
+	): Promise<{ opened: boolean; editor: FolderAppId | "system" }> {
 		const editor =
 			input.editor ?? (await readThreadContextSettings(this.prisma)).editor;
 		const found = detectEditors().find((e) => e.id === editor);
@@ -662,7 +662,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			platform: process.platform,
 			...(found ? { command: found.command } : {}),
 		});
-		const opened = await launch(cmd, args);
+		const opened = await launch(cmd, args, found?.kind === "terminal");
 		if (!opened) this.logger.warn(`Could not start ${cmd} for ${target}`);
 		return { opened, editor };
 	}

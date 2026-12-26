@@ -533,7 +533,9 @@ export function BoxStage({
 			state.cron ?? { jobs: [] },
 		);
 		q.setQueryData(orpc.settings.editors.list.queryKey({ input: {} }), {
-			editors: [{ id: "vscode", label: "VS Code", command: "code" }],
+			editors: [
+				{ id: "vscode", label: "VS Code", kind: "editor", command: "code" },
+			],
 		});
 		q.setQueryData(orpc.settings.threadContext.get.queryKey({ input: {} }), {
 			prStatus: true,
