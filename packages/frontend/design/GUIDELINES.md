@@ -1,14 +1,14 @@
 # App guidelines
 
-The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits that file's rules 8 to 15; this file says how the app differs. Review (`JUDGE.md`) holds the judgement rules, a check the rest.
+The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits rules 8 to 15. Review: `JUDGE.md`.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `pnpm --filter @prismalens/frontend ui:check` when a screen changes: it runs the design matrix and lets no count in `ui-budget.json` rise.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `ui:check` when a screen changes: it runs the design matrix and lets no count in `ui-budget.json` rise.
 
 ## Judgement rules
 
-1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you, an alert, a webhook or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "incident" for a thread the user started; never "investigation" in copy where "run" will do.
+1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you, an alert, a webhook or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "incident" for a thread the user started, nor "investigation" for a run.
 2. **A count comes before the name it counts**, so truncation cuts the name.
-3. **One thing calls for attention.** What waits for you tops the list, marked on its row and counted in the tab's title. Colour marks state, never decoration.
+3. **One thing calls for attention.** What waits for you tops the list, marked on its row and counted in the tab's title. Colour marks only state.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
 5. **The sidebar is the thread list**, the same on every page: Search and New, then pinned threads, groups, the rest and closed Settled. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
 6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box. Completion never moves a reader or steals focus.
@@ -17,9 +17,10 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `p
 
 ## Every surface
 
-These hold on every page, list, card, box, panel and dialog, at every width.
+On every page, list, card, box, panel and dialog, at every width.
 
-- **The shape never changes, only its values do.** Switching items or states moves, resizes and removes nothing. An absent fact keeps its place as a dim "No …", a loading one is a grey bar, and a count of zero stays, dimmed. In a list row an absent slot stays blank.
+- **Nothing to show, nothing shown.** An absent fact has no row, "No …" or zero. "No project" is a fact. Loading is a grey bar; failed reads and empty pages say so. A list row's absent slot is blank.
+- **What is on screen holds still.** While an agent works or a state changes, nothing shown moves, resizes or leaves. News fills room already there or joins the end; what ended leaves at your next press.
 - **Said once.** A fact appears once on the whole screen, not once per surface. Only a list row may share facts with the page it opens, where the page acts on them. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
 - **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. A total equals its shown parts, and two surfaces never disagree.
 - **A problem carries its fix** on its own row, as plain coloured words.
