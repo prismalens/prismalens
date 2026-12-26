@@ -2035,7 +2035,6 @@ export function ThreadPage({ id }: { id: string }) {
 				},
 			);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
-	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
 		const item = items.find((i) => i.key === key);
 		if (item?.kind !== "prose") return;
@@ -2329,7 +2328,7 @@ export function ThreadPage({ id }: { id: string }) {
 								onOpenSubagent={openSubagent}
 								links={links}
 								window={transcriptWindow}
-								onFork={forkable ? forkFrom : undefined}
+								onFork={forkFrom}
 								status={statusInfo?.status}
 								edit={{
 									block: run.isActive
@@ -2435,9 +2434,7 @@ export function ThreadPage({ id }: { id: string }) {
 							fast: nextChoice.fast ?? standing?.fast ?? null,
 							// What the next send runs at.
 							accessLevel:
-								nextChoice.accessLevel ??
-								inv.accessLevel ??
-								"supervised",
+								nextChoice.accessLevel ?? inv.accessLevel ?? "supervised",
 						}}
 						onChoice={(next) => {
 							// Another agent takes the thread over at the next send; its own model, its own effort.

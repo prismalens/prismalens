@@ -329,8 +329,7 @@ export interface LevelState {
 }
 
 export type LevelVerdict =
-	| { verdict: "allow" }
-	| { verdict: "ask"; why: AskWhy };
+	{ verdict: "allow" } | { verdict: "ask"; why: AskWhy };
 
 const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 	const meta = a._meta as

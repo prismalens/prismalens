@@ -200,16 +200,21 @@ const forks = async (t: MenuThread) => {
 	);
 };
 
-describe("a row's menu forks only a thread with no schedule", () => {
-	it("offers Fork here and Side question on a plain thread, and turns both off with why on a schedule's thread", async () => {
-		expect(await forks(thread())).toEqual([
+describe("a row's menu is the same on a schedule's thread", () => {
+	it("offers Fork here and Side question on both", async () => {
+		const on = [
 			["fork", false, null],
 			["aside", false, null],
-		]);
-		expect(await forks(thread({ scheduleId: "s1" }))).toEqual([
-			["fork", true, "Not on scheduled threads"],
-			["aside", true, "Not on scheduled threads"],
-		]);
+		];
+		expect(await forks(thread())).toEqual(on);
+		expect(await forks(thread({ scheduleId: "s1" }))).toEqual(on);
+	});
+
+	it("lists the same actions in the same order", async () => {
+		const own = await ids(thread({ repositoryId: "repo-1" }));
+		expect(
+			await ids(thread({ repositoryId: "repo-1", scheduleId: "s1" })),
+		).toEqual(own);
 	});
 });
 

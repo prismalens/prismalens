@@ -1009,10 +1009,6 @@ export class InvestigationsController {
 						});
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
-					if (input.attachments?.length && investigation.scheduleId)
-						throw new ORPCError("BAD_REQUEST", {
-							message: "Files cannot be attached to a scheduled run.",
-						});
 					const attachments = placeAttachments(
 						input.attachments?.length
 							? await this.attachments.forRun(

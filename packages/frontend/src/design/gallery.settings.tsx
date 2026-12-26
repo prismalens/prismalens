@@ -191,19 +191,6 @@ export const settingsGallery: GallerySection[] = [
 								500
 							</Button>
 						</SettingRow>
-						<SettingRow
-							label="Keep the GitHub token"
-							description={
-								<>
-									Only threads you start.{" "}
-									<span className="text-warn">
-										Risk: a run nobody watches can push and comment as you.
-									</span>
-								</>
-							}
-						>
-							<Switch checked={false} aria-label="Keep the GitHub token" />
-						</SettingRow>
 					</Pool>
 				</SettingGroup>
 			</div>

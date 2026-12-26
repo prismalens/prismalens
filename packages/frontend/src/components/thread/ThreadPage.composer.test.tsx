@@ -1150,12 +1150,12 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		);
 	});
 
-	it("on a finished thread an older version started itself, shows Settings' Auto-accept edits level rather than the run's Auto level", async () => {
+	it("on a finished thread a schedule started, shows the thread's own Auto level, as on a person's", async () => {
 		h.accessLevels = { "claude-code": "auto-edits" };
-		finished({ triggerType: "auto_critical", accessLevel: "auto" });
+		finished({ triggerType: "scheduled", accessLevel: "auto" });
 		await render();
 		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
-			"Permission: Auto-accept edits",
+			"Permission: Auto",
 		);
 	});
 });

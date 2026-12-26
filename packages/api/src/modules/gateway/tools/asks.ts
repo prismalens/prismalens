@@ -74,7 +74,7 @@ export function askQuestions(
 	}));
 }
 
-/** The user's own answers, asked for by the agent; never in search, never for an unwatched run (#1024 spec B). */
+/** The user's own answers, asked for by the agent; never in search (#1024 spec B). */
 export function askTools(data: AsksData): HarnessTool[] {
 	const base = {
 		group: "core",

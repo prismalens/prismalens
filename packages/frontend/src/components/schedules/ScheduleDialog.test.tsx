@@ -354,7 +354,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 		const box = q("composer-input")?.closest("form");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
-		expect(q("access-chip")?.textContent).toBe("auto");
+		expect(q("access-chip")?.textContent).toBe("supervised");
 		expect(box?.contains(q("schedule-subject"))).toBe(false);
 		expect(q("composer-attach")).toBeNull();
 	});

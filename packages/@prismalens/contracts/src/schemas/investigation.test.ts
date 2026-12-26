@@ -6,7 +6,6 @@ import { StartThreadSchema } from "./thread.js";
 import {
 	AnswerAskSchema,
 	CanonicalEventSchema,
-	InvestigationContextSchema,
 	InvestigationJobDataSchema,
 	InvestigationKindSchema,
 	InvestigationSchema,
@@ -14,7 +13,6 @@ import {
 	RunChoiceSchema,
 	RunFidelitySchema,
 	SendInvestigationMessageSchema,
-	serviceCheckContext,
 	SendInvestigationMessageResultSchema,
 } from "./investigation.js";
 import {
@@ -428,26 +426,6 @@ describe("permission_ask and permission_answer events (#673 w21)", () => {
 	});
 });
 
-
-describe("InvestigationContextSchema service-check mode (#979)", () => {
-	it("rejects a context with no mode", () => {
-		expect(() => InvestigationContextSchema.parse({})).toThrow();
-	});
-
-	it("accepts a service-check context", () => {
-		const parsed = InvestigationContextSchema.parse({
-			mode: "service-check",
-			service: { name: "checkout" },
-			check: { brief: "Look.", runbook: null },
-		});
-		expect(parsed.mode).toBe("service-check");
-	});
-
-	it("builds a service-check context without an alert", () => {
-		const built = serviceCheckContext({ brief: "Look.", runbook: "rb.md" });
-		expect(InvestigationContextSchema.parse(built)).toEqual(built);
-	});
-});
 
 describe("plToolName, isPlServerName, and PL_TOOLS (#1101; labels moved to PL_TOOLS by #1125)", () => {
 	it("plToolName maps every PL_LEGACY_TOOL_NAMES entry to pl_+name and leaves pl_cron_list and Bash as they are", () => {

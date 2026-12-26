@@ -163,7 +163,7 @@ describe("SchedulesService (#979)", () => {
 		});
 	});
 
-	describe("any subject, Report and When it asks (#1020)", () => {
+	describe("any subject and level (#1020)", () => {
 		const project = (over: Record<string, unknown> = {}) =>
 			prisma.repository.create({
 				data: { fullName: `org/shop-${randomUUID()}`, sourceKind: "url", url: `https://example.test/${randomUUID()}.git`, subPath: "apps/web", ...over },
@@ -337,7 +337,8 @@ describe("SchedulesService (#979)", () => {
 		expect(job).toMatchObject({ kind: "scheduled", priority: 5 });
 		expect(job.startBy).toEqual(new Date("2026-06-01T15:00:00Z"));
 		const payload = JSON.parse(job.payload);
-		expect(payload).toMatchObject({ accessLevel: "supervised" });
+		// No level chosen: the run takes the person's default from Settings, as their own threads do.
+		expect(payload).not.toHaveProperty("accessLevel");
 		expect(payload).not.toHaveProperty("incidentId");
 		expect(started).toEqual([tick?.investigationId]);
 		const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });

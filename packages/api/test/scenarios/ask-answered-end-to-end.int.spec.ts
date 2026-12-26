@@ -31,18 +31,6 @@ interface InvestigationWithApproval extends Investigation {
 }
 
 describe("Walk: an ask answered end to end (#673 w21)", () => {
-	it("Given a schedule with no access level of its own, When its run asks, Then it records accessLevel auto and runs on without an approval (#673)", async () => {
-		const runId = await pl.scheduledRun("Ledger check", "Check the ledger fake-session:ask");
-		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
-			(i) => i.status === "completed",
-			"the run to complete without waiting for approval",
-			30_000,
-		);
-		expect(done.accessLevel).toBe("auto");
-		expect(done.awaitingApprovalAt).toBeNull();
-	}, 60_000);
-
 	it("Given a supervised chat, When the agent asks permission and operator approves, Then the run completes and a second answer returns 409", async () => {
 		const runId = await pl.startChat("fake-session:ask");
 

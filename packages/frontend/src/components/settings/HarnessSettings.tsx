@@ -8,10 +8,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/config/harness";
-import {
-	ACCESS_LEVEL_LABEL,
-	type HarnessStatus,
-} from "@prismalens/contracts";
+import { ACCESS_LEVEL_LABEL, type HarnessStatus } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";

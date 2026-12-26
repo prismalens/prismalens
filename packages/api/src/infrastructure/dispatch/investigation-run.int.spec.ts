@@ -1535,8 +1535,8 @@ describe("follow-up on a finished run (#747)", () => {
 		const result = await runInvestigationJob({ id: "job-chk", investigationId: "inv-1", attempts: 1 }, check, io(), ports);
 
 		expect(result.success).toBe(true);
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { mode?: string } }];
-		expect(opts.context).toMatchObject({ mode: "project-chat" });
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: unknown }];
+		expect(opts.context).toMatchObject({ thread: { subject: "project" } });
 	});
 
 
@@ -3138,7 +3138,6 @@ describe("a schedule run (#979)", () => {
 		expect(result).toMatchObject({ success: true });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.context).toMatchObject({
-			mode: "project-chat",
 			thread: { subject: "none" },
 		});
 		expect(opts.context.check).toBeUndefined();
@@ -3216,7 +3215,7 @@ describe("a schedule on a project or nothing (#1020)", () => {
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string; brief?: string }];
 		expect(opts.kind).toBe("chat");
 		expect(opts.brief).toBe("Run the tests and say what broke.");
-		expect(opts.context).toMatchObject({ mode: "project-chat", thread: { subject: "project", name: "shop-monorepo" } });
+		expect(opts.context).toMatchObject({ thread: { subject: "project", name: "shop-monorepo" } });
 		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[3]).toMatchObject({ subject: "schedule" });
 	});
 
@@ -3305,7 +3304,7 @@ describe("a project or no-subject thread (#1020)", () => {
 
 		expect(result).toMatchObject({ success: true });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string; brief?: string }];
-		expect(opts.context).toMatchObject({ mode: "project-chat", thread: { subject: "project", name: "shop-monorepo" } });
+		expect(opts.context).toMatchObject({ thread: { subject: "project", name: "shop-monorepo" } });
 		expect(opts.kind).toBe("chat");
 		expect(opts.brief).toBe("Rename the retry helper");
 	});

@@ -1959,7 +1959,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await prisma.checkoutLease.count({ where: { investigationId: row.id } })).toBe(0);
 	});
 
-	it("a cut scheduled job re-armed by Resume stays a scheduled job at its own priority, under the scheduled slot (#1334 L3)", async () => {
+	it("a cut scheduled job re-armed by Resume stays a scheduled job at its own priority, and starts beside another schedule's run (#1334 L3)", async () => {
 		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-s", cutCause: "agent_exit", error: "x" });
 		await prisma.job.create({
 			data: {
@@ -1972,7 +1972,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		});
 		const { service } = recovering();
 
-		// Another schedule's run holds the scheduled slot.
+		// Another schedule's run is going.
 		const holder = await thread({ status: "running", liveTurn: "report" });
 		await prisma.job.create({
 			data: { investigationId: holder.id, kind: SCHEDULED_KIND, priority: 5, payload: "{}", status: "running" },
@@ -1988,8 +1988,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const store = new PrismaJobStore(prisma.job as never);
 		const ours = (j: { investigationId: string }) => j.investigationId === row.id;
 		const later = new Date(Date.now() + 60_000);
-		expect(await store.claim("spec", 10, later, ours)).toEqual([]);
-		await prisma.job.update({ where: { investigationId: holder.id }, data: { status: "succeeded" } });
 		expect((await store.claim("spec", 10, later, ours)).map((j) => j.investigationId)).toEqual([row.id]);
 	});
 

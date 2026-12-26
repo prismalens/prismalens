@@ -102,15 +102,17 @@ describe("InvestigationsController on a scheduled run (#979)", () => {
 		expect(out.data.map((r: { scheduleId: string | null }) => r.scheduleId)).toEqual(["sch-1", null]);
 	});
 
-	it("refuses files on a scheduled follow-up", async () => {
+	it("reads a scheduled follow-up's files, as a person's thread does", async () => {
 		service.findById.mockResolvedValue(check());
+		attachments.forRun.mockRejectedValueOnce(new Error("read"));
 
 		await expect(
 			(handler("message") as (a: unknown) => Promise<unknown>)({
 				input: { id: "inv-check", text: "look", mode: "queue", attachments: ["a1"] },
 				context: { request: { operator: { device: { id: "h", scopes: ["admin:access", "investigate:operate"] } } } },
 			}),
-		).rejects.toMatchObject({ code: "BAD_REQUEST" });
-		expect(attachments.forRun).not.toHaveBeenCalled();
+		).rejects.toThrow("read");
+		expect(attachments.forRun).toHaveBeenCalledWith("inv-check", ["a1"]);
 	});
+
 });

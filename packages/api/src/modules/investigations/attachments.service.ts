@@ -101,15 +101,11 @@ export class AttachmentsService {
 	async uploadForRun(investigationId: string, file: File): Promise<Attachment> {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: investigationId },
-			select: { scheduleId: true },
+			select: { id: true },
 		});
 		if (!run)
 			throw new ORPCError("NOT_FOUND", {
 				message: `Thread ${investigationId} not found`,
-			});
-		if (run.scheduleId)
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Files cannot be attached to a scheduled run.",
 			});
 		return this.uploadOwned({ investigationId }, file);
 	}

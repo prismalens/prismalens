@@ -160,7 +160,7 @@ export function nameFrom(text: string): string {
 
 /**
  * New and Edit schedule (#979, #1020): a saved composer. Above the box what it is about;
- * inside it the text and the agent chips; below, when it runs and when it asks.
+ * inside it the text and the agent chips; below, when it runs.
  */
 export function ScheduleDialog({
 	open,

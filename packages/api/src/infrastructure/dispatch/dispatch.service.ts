@@ -3765,7 +3765,7 @@ export class DispatchService
 			// The cut turn runs again, so the hold its end put on the line is over; a Stop's stays.
 			if (from !== "live" && !from.auto)
 				await this.queue?.endFailedHold(tx, id);
-			// A scheduled job stays one, so it still counts against the scheduled slot.
+			// A scheduled job stays one, behind the runs a person started.
 			const prev = await tx.job.findUnique({
 				where: { investigationId: id },
 				select: { kind: true, priority: true },

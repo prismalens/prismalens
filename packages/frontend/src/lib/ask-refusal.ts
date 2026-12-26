@@ -21,9 +21,7 @@ export function askRefusal(
 	ask: Pick<PendingAsk, "kind" | "requiresHost">,
 	onHost: boolean,
 ): AskRefusal | null {
-	if (onHost || !(ask.requiresHost || ask.kind === "secret"))
-		return null;
-	const reason: AskRefusalReason =
-		ask.kind === "secret" ? "secret" : "toolAsk";
+	if (onHost || !(ask.requiresHost || ask.kind === "secret")) return null;
+	const reason: AskRefusalReason = ask.kind === "secret" ? "secret" : "toolAsk";
 	return { reason, text: ASK_REFUSAL[reason] };
 }

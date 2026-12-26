@@ -20,11 +20,7 @@ import {
 } from "./asks.js";
 import {
 	DateStringSchema,
-	EvidenceDirectionSchema,
-	EvidenceStatusSchema,
-	HypothesisStatusSchema,
 	QueryBooleanSchema,
-	RecommendationPrioritySchema,
 	RootCauseCategorySchema,
 	ToolCategorySchema,
 	WorkflowStatusSchema,
@@ -1771,31 +1767,13 @@ export type InvestigationEventsPage = z.infer<
 
 export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/**
-		 * A scheduled check has no alert; the prompt frames it from `check` (#979).
-		 * A project or no-subject thread is a coding chat framed from `thread` (#1020).
-		 */
-		mode: z.enum(["service-check", "project-chat"]),
-		thread: z
-			.object({
-				subject: z.enum(["project", "none"]),
-				/** The project's name; absent on a no-subject thread. */
-				name: z.string().optional(),
-				/** A no-subject helper's page; the prompt describes it in fixed words, no page data. */
-				place: HelperPlaceSchema.optional(),
-			})
-			.optional(),
-		check: z
-			.object({
-				brief: z.string().optional(),
-				/** Who asked: a person's `/report`, or a schedule when absent. */
-				by: z.enum(["schedule", "person"]).optional(),
-				/** The runbook path the schedule names, if any. */
-				runbook: z.string().nullable().optional(),
-				/** A project schedule's project name (#1020). */
-				project: z.string().optional(),
-			})
-			.optional(),
+		thread: z.object({
+			subject: z.enum(["project", "none"]),
+			/** The project's name; absent on a no-subject thread. */
+			name: z.string().optional(),
+			/** A no-subject helper's page; the prompt describes it in fixed words, no page data. */
+			place: HelperPlaceSchema.optional(),
+		}),
 		/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
 		repos: z.array(z.string()).optional(),
 		/** Several repos, each at its absolute `path` (#747, #918). */
@@ -1816,38 +1794,13 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type InvestigationContext = z.infer<typeof InvestigationContextSchema>;
 
-/** Optional enrichments applied when assembling an InvestigationContext. */
-export interface InvestigationContextExtras {
-	repos?: string[];
-}
-
-/** A scheduled check: no alert, the schedule's brief and runbook instead (#979). */
-export function serviceCheckContext(
-	check: {
-		brief?: string;
-		by?: "schedule" | "person";
-		runbook?: string | null;
-		project?: string;
-	},
-	extras: InvestigationContextExtras = {},
-): InvestigationContext {
-	return {
-		mode: "service-check",
-		check,
-		...(extras.repos ? { repos: extras.repos } : {}),
-	};
-}
-
-/** A project or no-subject thread: a coding chat with no alert, never a made-up one (#1020). */
+/** What a project or no-subject thread is about, for its first prompt (#1020). */
 export function threadChatContext(thread: {
 	subject: "project" | "none";
 	name?: string;
 	place?: HelperPlace;
 }): InvestigationContext {
-	return {
-		mode: "project-chat",
-		thread,
-	};
+	return { thread };
 }
 
 // =============================================================================

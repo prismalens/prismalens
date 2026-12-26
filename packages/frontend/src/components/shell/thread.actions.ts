@@ -75,7 +75,7 @@ export interface ThreadPageControls {
 	find: () => void;
 }
 
-/** `live`: a run is going; `standalone`: not a schedule's thread. */
+/** `live`: a run is going. */
 export type ThreadState =
 	| "pinned"
 	| "archived"
@@ -84,14 +84,11 @@ export type ThreadState =
 	/** It would settle, but it runs or waits on an answer. */
 	| "settleLater"
 	| "settled"
-	| "standalone"
 	/** A title is being made now. */
 	| "naming"
 	/** This device may add schedules; until the list loads, `scheduleLoading`. */
 	| "canSchedule"
 	| "scheduleLoading"
-	/** A project's thread: its fork works in a fresh worktree. */
-	| "project"
 	/** The thread belongs to a project, however it was started. */
 	| "inProject"
 	| PageState;
@@ -127,7 +124,6 @@ export const threadPanel = defineAction({
 	id: "thread.panel",
 	label: "Open with its panel",
 	icon: PanelRight,
-	when: (f) => !!f.is?.standalone,
 	run: (c) => c.openWithPanel(),
 });
 
@@ -321,17 +317,11 @@ export const threadSchedule = defineAction({
 	run: (c) => c.schedule?.(),
 });
 
-// A fork is a child in the tree; scheduled threads fork from their own page.
-const NOT_HERE = "Not on scheduled threads";
-const forkOff = (f: Facts<ThreadState>) =>
-	f.is?.standalone ? false : NOT_HERE;
-
 export const threadFork = defineAction({
 	id: "thread.fork",
 	keys: { combo: "F", label: "Fork the focused thread here", group: "Thread" },
 	label: "Fork here",
 	icon: GitFork,
-	disabled: forkOff,
 	run: (c) => c.fork(),
 });
 
@@ -344,7 +334,6 @@ export const threadAside = defineAction({
 	},
 	label: "Side question",
 	icon: MessageCircleQuestion,
-	disabled: forkOff,
 	run: (c) => c.aside(),
 });
 
@@ -360,8 +349,7 @@ export const threadWorktree = defineAction({
 	icon: FolderGit2,
 	// Shown on every thread so it can be found; it says why where it can't run (#1101 cat 20).
 	disabled: (f) =>
-		forkOff(f) ||
-		(f.is?.project ? false : "Only a project's thread has a repo to check out"),
+		f.is?.inProject ? false : "Only a project's thread has a repo to check out",
 	run: (c) => c.fork(),
 });
 
