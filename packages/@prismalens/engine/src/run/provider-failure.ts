@@ -85,6 +85,10 @@ function byStatus(
 	return null;
 }
 
+/** ACP's `-32003`, "Quota exceeded", and the code it is recorded as: the words beside it say which quota. */
+const ACP_QUOTA_EXCEEDED = -32003;
+const QUOTA_EXCEEDED = "quota_exceeded";
+
 /** Which usage window the agent's words name, if any. */
 export function limitWindow(text: string): LimitWindow | undefined {
 	const said = plain(text);
@@ -125,6 +129,7 @@ export function classifyFailure(
 			mode =
 				wait !== null && wait < SHORT_RETRY_MS ? "rate_limited" : "usage_limit";
 		} else if (CREDIT_WORDS.test(said)) mode = "out_of_credit";
+		else if (facts.code === QUOTA_EXCEEDED) mode = "usage_limit";
 	}
 	if (mode === null) {
 		if (KEY_WORDS.test(said)) mode = "key_rejected";
@@ -274,7 +279,7 @@ function collect(v: unknown, into: ProviderErrorFacts, depth = 0): void {
 export function errorFacts(
 	message: string,
 	data?: unknown,
-	/** The JSON-RPC code: Gemini CLI sends the HTTP status there. */
+	/** The JSON-RPC code: Gemini CLI sends the HTTP status there, Codex ACP's own quota code. */
 	rpcCode?: number,
 ): ProviderErrorFacts {
 	const facts: ProviderErrorFacts = {};
@@ -282,6 +287,7 @@ export function errorFacts(
 		facts.status = rpcCode;
 	collect(typeof data === "string" ? (quotedJson(data) ?? null) : data, facts);
 	collect(quotedJson(message), facts);
+	if (rpcCode === ACP_QUOTA_EXCEEDED) facts.code ??= QUOTA_EXCEEDED;
 	if (facts.status === undefined) {
 		const m =
 			/\b(?:api error|status|http|error)[:\s]+([1-5]\d\d)\b/i.exec(message) ??
