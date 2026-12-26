@@ -1,0 +1,7 @@
+- 'heading "Pull requests and Sub-agents tabs: the read failed" [level=2]'
+- alert:
+  - text: Pull requests didn't load
+  - button "Retry"
+- alert:
+  - text: Sub-agents didn't load
+  - button "Retry"

@@ -94,7 +94,7 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 				to: ".",
 				search: (s: Record<string, unknown>) => ({
 					...s,
-					panel: "thread" as const,
+					panel: "pull-requests" as const,
 					section: `pull-requests:${row.prId}`,
 				}),
 			}),

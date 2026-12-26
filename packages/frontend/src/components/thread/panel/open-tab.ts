@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { PaneTool } from "./PaneMenu";
 import type { PanelSearch } from "./panel-model";
 import {
 	type OpenTab,
@@ -10,15 +9,16 @@ import {
 	searchOfTab,
 	type TabRef,
 } from "./panel-places";
+import type { PaneTool } from "./use-thread-panes";
 
 /** A sub-agent's place in the URL, which the thread page opens. */
 const SUBAGENT = "sub-agent:";
 export const subagentOf = (search: PanelSearch): string | null =>
-	search.panel === "thread" && search.section?.startsWith(SUBAGENT)
+	search.panel === "sub-agents" && search.section?.startsWith(SUBAGENT)
 		? search.section.slice(SUBAGENT.length)
 		: null;
 
-const PULLS = "pull-requests";
+const PULL = "pull-requests:";
 
 /** The tabs a panel state shows, the top one first. */
 export function tabsOf(search: PanelSearch): TabRef[] {
@@ -26,18 +26,14 @@ export function tabsOf(search: PanelSearch): TabRef[] {
 	const top = ((): TabRef | null => {
 		if (!panel || panel === "new") return null;
 		if (panel === "files" && path) return { type: "file", key: path };
-		if (panel !== "thread") return { type: panel };
 		const agent = subagentOf(search);
 		if (agent) return { type: "sub-agent", key: agent };
-		if (section === PULLS) return { type: "pull-requests" };
-		if (section?.startsWith(`${PULLS}:`))
-			return { type: "pull-request", key: section.slice(PULLS.length + 1) };
-		return { type: section === "threads" ? "sub-agents" : "details" };
+		if (panel === "pull-requests" && section?.startsWith(PULL))
+			return { type: "pull-request", key: section.slice(PULL.length) };
+		return { type: panel };
 	})();
 	const under: TabRef | null =
-		!top || !split || split === "new"
-			? null
-			: { type: split === "thread" ? "details" : split };
+		!top || !split || split === "new" ? null : { type: split };
 	return [top, under].filter((t): t is TabRef => !!t);
 }
 
@@ -79,6 +75,8 @@ export function useTabHost(host: {
 	search: PanelSearch;
 	subagentId: string | null;
 	tools: readonly Pick<PaneTool, "id" | "unavailable">[];
+	/** The thread is about a project or a schedule. */
+	kind: boolean;
 	openPanel: (next: PanelSearch) => void;
 	openPane: (id: PaneTool["id"]) => void;
 	viewSubagent: (sessionId: string | null) => void;
@@ -91,7 +89,7 @@ export function useTabHost(host: {
 	useEffect(() => {
 		if (!linked) return;
 		viewSubagent(linked);
-		openPanel({ panel: "thread" });
+		openPanel({ panel: "sub-agents" });
 	}, [linked, openPanel, viewSubagent]);
 	const viewed: TabRef[] =
 		search.panel && subagentId
@@ -105,8 +103,11 @@ export function useTabHost(host: {
 			open: (tab) => {
 				const h = latest.current;
 				const { pane } = PANEL_PLACES[tab.type];
-				const tool = h.tools.find((t) => t.id === pane);
-				if (!tool || tool.unavailable) return false;
+				const can =
+					pane === "kind"
+						? h.kind
+						: h.tools.some((t) => t.id === pane && !t.unavailable);
+				if (!can) return false;
 				if (pane === "terminal") {
 					h.openPane(pane);
 					return true;
@@ -115,7 +116,7 @@ export function useTabHost(host: {
 				if (!next) return false;
 				if (tab.type === "sub-agent" && tab.key) {
 					h.viewSubagent(tab.key);
-					h.openPanel({ panel: h.search.panel ?? "thread" });
+					h.openPanel({ panel: h.search.panel ?? "sub-agents" });
 					return true;
 				}
 				h.viewSubagent(null);

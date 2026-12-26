@@ -31,12 +31,9 @@ export function useTranscriptJumps(
 	setOpenSteps: (f: (o: ReadonlySet<number>) => ReadonlySet<number>) => void,
 	holdLanding: boolean,
 ) {
-	const [target, setTarget] = useState<
-		| (NonNullable<TranscriptWindow["target"]> & {
-				step?: number | undefined;
-		  })
-		| null
-	>(null);
+	const [target, setTarget] = useState<NonNullable<
+		TranscriptWindow["target"]
+	> | null>(null);
 	const [range, setRangeState] = useState<{
 		first: string | null;
 		last: string | null;
@@ -54,34 +51,23 @@ export function useTranscriptJumps(
 	winRef.current = win;
 	const nonce = useRef(0);
 
-	const goTo = useCallback(async (key: string, step?: number) => {
+	const goTo = useCallback(async (key: string) => {
 		const w = winRef.current;
 		if (!w) return;
 		await w.jumpTo(key);
 		nonce.current++;
-		setTarget({ key, nonce: nonce.current, hold: true, step });
+		setTarget({ key, nonce: nonce.current, hold: true });
 	}, []);
 
 	const items = win?.items;
 	const [highlight, setHighlight] = useState<number | null>(null);
-	const jumpStep = (n: number) => {
-		const step = steps.find((s) => s.n === n);
-		if (!step) return;
-		const item =
-			items?.find(
-				(i) =>
-					i.event.kind === "tool_result" &&
-					i.event.result.toolCallId === step.callId,
-			) ?? items?.find((i) => callsOf(i.event).includes(step.callId));
-		if (item) void goTo(item.key, n);
-	};
-
 	const targetItem = target && items?.find((i) => i.key === target.key);
 	const call = targetItem ? callsOf(targetItem.event)[0] : null;
 	const selected = target?.quiet
 		? undefined
-		: (target?.step ??
-			(call ? steps.find((s) => s.callId === call)?.n : undefined));
+		: call
+			? steps.find((s) => s.callId === call)?.n
+			: undefined;
 	useEffect(() => {
 		if (selected === undefined || !target) {
 			setHighlight(null);
@@ -138,5 +124,5 @@ export function useTranscriptJumps(
 		};
 	}, [items]);
 
-	return { highlight, jumpStep, target, range, setRange, goTo, fullFor };
+	return { highlight, target, range, setRange, goTo, fullFor };
 }

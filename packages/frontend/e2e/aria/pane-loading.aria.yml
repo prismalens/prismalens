@@ -1,6 +1,6 @@
 - text: A pane while it loads
 - tablist "Panes":
-  - tab "Details"
+  - tab "Pull requests"
   - tab "Files" [selected]
 - button "Close panel"
 - tabpanel "Files":

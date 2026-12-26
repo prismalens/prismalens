@@ -3,36 +3,34 @@
 
 import { defineSurface } from "@/components/kit/actions";
 
-/** The pane menu (`PaneMenu`), the tab row's `+`: each tool by its app key, then the New tab page. Tiling is on a tab's menu and that page. */
+/** The panel's `+`: every type it can open. The empty panel lists the same rows. */
 export const paneOpen = defineSurface({
 	id: "pane.open",
 	object: "app",
-	label: "Add a tab",
+	label: "Open a tab",
 	menus: {
 		more: [
-			"app.paneDetails",
-			"app.paneChanges",
-			"app.paneFiles",
 			"app.paneBrowser",
 			"app.terminal",
-			"app.paneKind",
-			"-",
-			"app.paneAll",
+			"app.paneChanges",
+			"app.paneFiles",
+			"app.panePulls",
+			"app.paneSubagents",
 		],
 	},
-	states: { default: "pane-menu", phone: "pane-menu" },
+	states: { default: "pane-menu", phone: "pane-menu", empty: "pane-new-tab" },
 	marks: [],
 	data: [
 		"src/components/thread/panel/use-thread-panes.ts#useThreadPanes",
-		"src/components/thread/panel/panel-model.ts#PANEL_IDS",
+		"src/components/thread/panel/panel-tabs.ts#PANEL_TABS",
 	],
 	words: {},
 	why: {
-		line: "The plus on the tab row lists each tool the thread can open here, by its key; the terminal's row says why it can't open, and the New tab page says it for each.",
+		line: "The plus on the tab row opens a tab, and says why a type cannot open here.",
 		issue: 1127,
 	},
 	tests: [
-		"src/components/thread/panel/panel-model.test.ts",
+		"src/components/thread/panel/PanelOpen.test.tsx",
 		"e2e/journeys/diff-panes.spec.ts",
 	],
 });

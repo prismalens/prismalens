@@ -24,7 +24,7 @@ describe("useThreadPanes", () => {
 			() =>
 				useThreadPanes({
 					threadId: "th-git",
-					tabs: [{ id: "thread", label: "Details" }],
+					tabs: [{ id: "pull-requests", label: "Pull requests" }],
 					workspace: true,
 					onOpen,
 				}),
@@ -55,7 +55,7 @@ describe("useThreadPanes", () => {
 			() =>
 				useThreadPanes({
 					threadId: "th-folder",
-					tabs: [{ id: "thread", label: "Details" }],
+					tabs: [{ id: "pull-requests", label: "Pull requests" }],
 					workspace: false,
 					folder: true,
 					onOpen,
@@ -83,7 +83,7 @@ describe("useThreadPanes", () => {
 			() =>
 				useThreadPanes({
 					threadId: "th-none",
-					tabs: [{ id: "thread", label: "Details" }],
+					tabs: [{ id: "pull-requests", label: "Pull requests" }],
 					workspace: false,
 					onOpen,
 				}),
@@ -100,7 +100,7 @@ describe("useThreadPanes", () => {
 		expect(onOpen).not.toHaveBeenCalled();
 	});
 
-	it("lists the tools in order with their label and keys, the kind tool only with a kind tab", async () => {
+	it("offers the same six types, in order with the action that opens each, whatever the thread is about", async () => {
 		const listed = async (tabs: PanelTab[]) => {
 			const { result } = await renderHookWithApp(
 				() =>
@@ -112,20 +112,64 @@ describe("useThreadPanes", () => {
 					}),
 				{ api: API },
 			);
-			return result.current.tools.map((t) => [t.id, t.label, t.keys]);
+			return result.current.tools.map((t) => [t.id, t.label, t.action]);
 		};
-		const always = [
-			["thread", "Details", ["Alt", "1"]],
-			["changes", "Changes", ["Alt", "2"]],
-			["files", "Files", ["Alt", "3"]],
-			["browser", "Browser", ["Alt", "4"]],
-			["terminal", "Terminal", ["Ctrl", "`"]],
+		const six = [
+			["browser", "Browser", "app.paneBrowser"],
+			["terminal", "Terminal", "app.terminal"],
+			["changes", "Changes", "app.paneChanges"],
+			["files", "Files", "app.paneFiles"],
+			["pull-requests", "Pull requests", "app.panePulls"],
+			["sub-agents", "Sub-agents", "app.paneSubagents"],
 		];
+		expect(await listed([{ id: "kind", label: "Project" }])).toEqual(six);
+		expect(await listed([])).toEqual(six);
+	});
 
-		expect(await listed([{ id: "kind", label: "Project" }])).toEqual([
-			...always,
-			["kind", "Project", ["Alt", "5"]],
-		]);
-		expect(await listed([{ id: "thread", label: "Details" }])).toEqual(always);
+	it.each([
+		["panePulls", "pull-requests"],
+		["paneSubagents", "sub-agents"],
+	] as const)(
+		"%s opens the %s list in a thread with no code",
+		async (command, pane) => {
+			const onOpen = vi.fn();
+			await renderHookWithApp(
+				() =>
+					useThreadPanes({
+						threadId: "th-lists",
+						tabs: [],
+						workspace: false,
+						onOpen,
+					}),
+				{ api: API },
+			);
+			act(() => {
+				expect(runAppCommand(command)).toBe(true);
+			});
+			expect(onOpen.mock.calls).toEqual([[pane]]);
+		},
+	);
+
+	it("paneKind opens the kind tab only in a thread that is about something", async () => {
+		const onOpen = vi.fn();
+		const mount = (tabs: PanelTab[]) =>
+			renderHookWithApp(
+				() =>
+					useThreadPanes({
+						threadId: "th-kind",
+						tabs,
+						workspace: false,
+						onOpen,
+					}),
+				{ api: API },
+			);
+		const plain = await mount([]);
+		expect(runAppCommand("paneKind")).toBe(false);
+		await plain.unmount();
+		await mount([{ id: "kind", label: "Project" }]);
+		act(() => {
+			expect(runAppCommand("paneKind")).toBe(true);
+		});
+		expect(onOpen.mock.calls).toEqual([["kind"]]);
 	});
 });

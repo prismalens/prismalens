@@ -9,24 +9,10 @@ import {
 	GitPullRequest,
 	Globe,
 	Layers,
-	PanelRight,
 	SquareTerminal,
 } from "lucide-react";
 import { define } from "@/registry/define";
 import { PANEL_PLACES } from "./panel-places";
-
-export const detailsTab = define.panelTab({
-	id: "details",
-	label: "Details",
-	icon: PanelRight,
-	...PANEL_PLACES.details,
-	offer: {
-		action: "app.paneDetails",
-		detail: "PRs, child threads, steps",
-	},
-	states: { default: "details-full", phone: "details-full" },
-	stored: [{ column: "panel", value: "details" }],
-});
 
 export const changesTab = define.panelTab({
 	id: "changes",
@@ -35,7 +21,6 @@ export const changesTab = define.panelTab({
 	...PANEL_PLACES.changes,
 	offer: {
 		action: "app.paneChanges",
-		detail: "By turn or against base",
 		needs: "worktree",
 	},
 	states: { default: "pane-tabs", phone: "pane-tabs" },
@@ -49,7 +34,6 @@ export const filesTab = define.panelTab({
 	...PANEL_PLACES.files,
 	offer: {
 		action: "app.paneFiles",
-		detail: "In the worktree",
 		needs: "folder",
 	},
 	states: { default: "pane-tabs", phone: "pane-tabs" },
@@ -73,7 +57,6 @@ export const browserTab = define.panelTab({
 	...PANEL_PLACES.browser,
 	offer: {
 		action: "app.paneBrowser",
-		detail: "Shared with the agent",
 	},
 	states: { default: "browser", phone: "browser" },
 	stored: [{ column: "panel", value: "browser" }],
@@ -86,7 +69,6 @@ export const terminalTab = define.panelTab({
 	...PANEL_PLACES.terminal,
 	offer: {
 		action: "app.terminal",
-		detail: "A shell on the host",
 		needs: "terminal",
 	},
 	states: { default: "pane-new-tab", phone: "pane-new-tab" },
@@ -98,6 +80,7 @@ export const pullRequestsTab = define.panelTab({
 	label: "Pull requests",
 	icon: GitPullRequest,
 	...PANEL_PLACES["pull-requests"],
+	offer: { action: "app.panePulls" },
 	states: { default: "pr-tones", phone: "pr-tones" },
 	stored: [{ column: "panel", value: "pull-requests" }],
 });
@@ -117,6 +100,7 @@ export const subagentsTab = define.panelTab({
 	label: "Sub-agents",
 	icon: Bot,
 	...PANEL_PLACES["sub-agents"],
+	offer: { action: "app.paneSubagents" },
 	states: { default: "details-started", phone: "details-started" },
 	stored: [{ column: "panel", value: "sub-agents" }],
 });
@@ -131,16 +115,12 @@ export const subagentTab = define.panelTab({
 	stored: [{ column: "panel", value: "sub-agent" }],
 });
 
+/** The thread's project or schedule. The box and the palette open it; `+` does not list it. */
 export const kindTab = define.panelTab({
 	id: "kind",
 	label: "Project or schedule",
 	icon: Layers,
 	...PANEL_PLACES.kind,
-	offer: {
-		action: "app.paneKind",
-		detail: "What this thread is about",
-		needs: "subject",
-	},
 	states: { default: "kind-scripts", phone: "kind-scripts" },
 	stored: [{ column: "panel", value: "kind" }],
 });

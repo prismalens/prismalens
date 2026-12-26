@@ -14,7 +14,6 @@ block	next.command	a53d7385a6b3	data,words,why,tests
 block	table	0f8cdb562a1e	tests
 surface	agent.detail	3fd63de53ce7	data,words,why,tests
 surface	agent.list	bf5311a55ee3	data,words,why,tests
-surface	app	7d5b378ff515	data,words,why,tests
 surface	block	bbd5a7e9e838	data,words,why,tests
 surface	decision	46515bd0dc84	data,words,why,tests
 surface	diff.tree	09abafc5932e	tests

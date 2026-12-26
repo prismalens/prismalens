@@ -15,6 +15,9 @@ const TREE_STYLE = {
 	"--trees-border-color-override": "transparent",
 	"--trees-bg-override": "transparent",
 	"--trees-font-family-override": "var(--font-sans)",
+	"--trees-input-bg-override": "var(--surface-2)",
+	"--trees-search-bg-override": "var(--surface-2)",
+	"--trees-search-fg-override": "var(--text-1)",
 } as CSSProperties;
 
 /**
@@ -94,7 +97,7 @@ export function RunFileTree({
 		paths,
 		initialExpansion: mode === "touched" ? "open" : "closed",
 		flattenEmptyDirectories: true,
-		search: mode === "all",
+		search: true,
 		density: "compact",
 		renderRowDecoration: ({ item }) => {
 			const mark = marks.current.get(item.path)?.mark;

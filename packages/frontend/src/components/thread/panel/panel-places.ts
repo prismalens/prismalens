@@ -7,8 +7,6 @@ import type { DiffScope, PanelId, PanelSearch } from "./panel-model";
 export interface PanelPlace {
 	/** The pane that draws it; `terminal` is the bottom panel. */
 	pane: PanelId | "terminal";
-	/** Where in that pane it is. */
-	place?: PanelSearch;
 	/** Set when there can be many: opening one names which, and this is where that one is. */
 	placeOf?: (key: string) => PanelSearch;
 }
@@ -18,22 +16,20 @@ export interface PanelPlace {
  * code loads, so it stays apart from the entries in `panel.panelTabs.ts`, which spread it.
  */
 export const PANEL_PLACES: { readonly [Id in PanelTabId]: PanelPlace } = {
-	details: { pane: "thread" },
 	changes: { pane: "changes" },
 	files: { pane: "files" },
 	// `<repo>:<path>`
 	file: { pane: "files", placeOf: (path) => ({ path }) },
 	browser: { pane: "browser" },
 	terminal: { pane: "terminal" },
-	"pull-requests": { pane: "thread", place: { section: "pull-requests" } },
+	"pull-requests": { pane: "pull-requests" },
 	"pull-request": {
-		pane: "thread",
+		pane: "pull-requests",
 		placeOf: (id) => ({ section: `pull-requests:${id}` }),
 	},
-	// Details lists sub-agents under what the thread started.
-	"sub-agents": { pane: "thread", place: { section: "threads" } },
+	"sub-agents": { pane: "sub-agents" },
 	"sub-agent": {
-		pane: "thread",
+		pane: "sub-agents",
 		placeOf: (sessionId) => ({ section: `sub-agent:${sessionId}` }),
 	},
 	kind: { pane: "kind" },
@@ -61,14 +57,14 @@ export function searchOfTab({
 	key,
 	params,
 }: OpenTab): PanelSearch | null {
-	const { pane, place, placeOf }: PanelPlace = PANEL_PLACES[type];
+	const { pane, placeOf }: PanelPlace = PANEL_PLACES[type];
 	if (pane === "terminal" || (placeOf && !key)) return null;
 	return {
 		panel: pane,
 		...(params?.line ? { line: params.line } : {}),
 		...(params?.scope ? { scope: params.scope } : {}),
 		...(params?.turn === undefined ? {} : { turn: params.turn }),
-		...(placeOf && key ? placeOf(key) : place),
+		...(placeOf && key ? placeOf(key) : {}),
 	};
 }
 

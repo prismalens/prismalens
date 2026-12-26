@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Maximize2, Minimize2, Plus, X } from "lucide-react";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import {
 	type KeyboardEvent,
 	type PointerEvent,
@@ -17,12 +17,13 @@ import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { useRightPanelWidth } from "@/components/shell/PanelShell";
 import { Button } from "@/components/ui/button";
 import { bindingOf } from "@/lib/shortcuts";
+import { type PanelOpenProps, ThreadPlus } from "./PanelOpen";
 import type { PaneCtx } from "./pane.actions";
 import { type PanelId, type PanelTab, paneWide } from "./panel-model";
 
 /**
  * The right panel when a pane is asked for (sheet §3): the open panes as kit
- * tabs, the pane menu and Close on their row. With none open the details card
+ * tabs, `+` and Close on their row. With none open the details card
  * shows instead (`kit/DetailsDock`).
  */
 export function ThreadSidePanel({
@@ -34,17 +35,14 @@ export function ThreadSidePanel({
 	override,
 	overrideLabel,
 	closeTestId = "thread-panel-close",
-	paneMenu,
+	opener,
 	split,
 	paneCtx,
-	onNewTab,
 }: {
-	/** Opens the New tab page; the `+` at the tab row's end. */
-	onNewTab?: () => void;
 	/** Each tab's object for its context menu (`pane.tab`). */
 	paneCtx?: (id: PanelId) => PaneCtx;
-	/** The kit pane menu's trigger and menu, on the tab row. */
-	paneMenu?: ReactNode;
+	/** What the `+` on the tab row opens. */
+	opener?: PanelOpenProps;
 	/** A second pane tiled under the shown one; it belongs to the thread. */
 	split?: {
 		label: string;
@@ -108,20 +106,7 @@ export function ThreadSidePanel({
 			</Button>
 		</Hint>
 	);
-	const newTab = onNewTab && tab !== "new" && (
-		<Hint label="New tab">
-			<Button
-				variant="text"
-				size="icon"
-				aria-label="New tab"
-				onClick={onNewTab}
-				className="text-text-3"
-				data-testid="panel-new-tab"
-			>
-				<Plus className="size-3.5" />
-			</Button>
-		</Hint>
-	);
+	const plus = opener && <ThreadPlus {...opener} />;
 	// The divider drags the split; arrows move it by a tenth.
 	const drag = (e: PointerEvent<HTMLDivElement>) => {
 		const box = body.current?.getBoundingClientRect();
@@ -216,8 +201,7 @@ export function ThreadSidePanel({
 						<h2 className="min-w-0 flex-1 truncate px-1 text-heading">
 							{override ? overrideLabel : tabs[0]?.label}
 						</h2>
-						{!override && newTab}
-						{!override && paneMenu}
+						{!override && plus}
 						{widen}
 						{close}
 					</div>
@@ -257,8 +241,7 @@ export function ThreadSidePanel({
 							className="flex shrink-0 items-center gap-0.5 pr-1"
 							data-title-row
 						>
-							{newTab}
-							{paneMenu}
+							{plus}
 							{widen}
 							{close}
 						</div>
