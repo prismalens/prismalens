@@ -6,8 +6,8 @@ import {
 	type PendingAsk,
 	pendingAsks,
 } from "@prismalens/contracts";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useEffect, useMemo } from "react";
 import { orpc } from "../orpc-client";
 import { useAnsweredHere } from "./use-investigations-orpc";
 import { useThreadAskState } from "./use-threads-orpc";
@@ -44,14 +44,15 @@ export function useOpenThreadAsks(
 		return [...pending, ...early];
 	}, [id, projected, events, delta, answeredHere, listed]);
 	// The open thread hears of its ask first: the lists and counts read theirs again then, not at their next turn.
-	const queryClient = useQueryClient();
+	// Read, not required: a page rendered without a provider still draws (tests, previews).
+	const queryClient = useContext(QueryClientContext);
 	const unlisted = openAsks
 		.filter((a) => !listed?.some((l) => l.ask.askId === a.askId))
 		.map((a) => a.askId)
 		.join();
 	useEffect(() => {
 		if (unlisted)
-			void queryClient.invalidateQueries({ queryKey: orpc.threads.key() });
+			void queryClient?.invalidateQueries({ queryKey: orpc.threads.key() });
 	}, [unlisted, queryClient]);
 	return { openAsks, answeredHere };
 }
