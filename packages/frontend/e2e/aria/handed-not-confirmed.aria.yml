@@ -1,0 +1,10 @@
+- text: Sent while Claude works, not read yet
+- list:
+  - listitem:
+    - 'img "Delivery: Sent, not read yet"'
+    - button "The staging token is rotated, use the new one"
+    - paragraph: Sent, not read yet
+  - listitem:
+    - 'img "Delivery: Sent, not read yet"'
+    - 'button "Fix the login page: Use the read replica for the report queries"'
+    - paragraph: Sent, not read yet

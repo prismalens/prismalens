@@ -1,0 +1,4 @@
+- text: "Failed turn, no sign the message was read: Retry sends it again"
+- region "Turn failed":
+  - text: Failed The agent stopped without an answer
+  - button "Send it again"
