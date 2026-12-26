@@ -43,7 +43,7 @@ export const messageSurface = defineSurface({
 	],
 });
 
-/** A message that waits, above the message box: Send now, Edit and Remove, one menu on a phone (`more`). */
+/** A message that waits, at the end of the conversation: Send now, Edit and Remove. */
 export const queuedSurface = defineSurface({
 	id: "message.queued",
 	object: "queued",
@@ -81,7 +81,7 @@ export const queuedSurface = defineSurface({
 	],
 	words: { marks: ["delivery"] },
 	why: {
-		line: "A message that waits stands above the message box, where it can be sent now, edited or removed.",
+		line: "A message that waits stands at the end of the conversation, where it can be sent now, edited or removed.",
 		issue: 1024,
 	},
 	tests: [
@@ -110,7 +110,7 @@ export const unsureSurface = defineSurface({
 	],
 	words: { marks: ["delivery"] },
 	why: {
-		line: "A message whose turn ended with no sign the agent read it stays above the message box until you send it again or dismiss it.",
+		line: "A message whose turn ended with no sign the agent read it stays at the end of the conversation until you send it again or dismiss it.",
 		issue: 1334,
 	},
 	tests: ["src/components/investigation/RunDock.unsure.test.tsx"],

@@ -343,6 +343,10 @@ export function useInvestigationRun(
 				mode,
 				at: new Date().toISOString(),
 				attachments,
+				...(opts?.fields?.quotes?.length ? { quotes: opts.fields.quotes } : {}),
+				...(opts?.fields?.references?.length
+					? { references: opts.fields.references }
+					: {}),
 				...(isActive ? {} : { startsTurn: true }),
 			};
 			setUndeliverable(null);
@@ -415,7 +419,8 @@ export function useInvestigationRun(
 		[messageSend, id, isActive, queryClient, lastSeq, catchUp],
 	);
 
-	const lineRead = useRead("messages", useThreadLine(investigationId));
+	const lineQuery = useThreadLine(investigationId);
+	const lineRead = useRead("messages", lineQuery);
 	const line = lineRead.status === "ready" ? lineRead.data : null;
 	// Once the stored line has a just-sent message, the line alone says where it is.
 	useEffect(() => {
@@ -526,6 +531,8 @@ export function useInvestigationRun(
 		queued,
 		/** Set while the stored line is held until a person resumes it. */
 		linePaused: line?.paused ?? null,
+		/** When the stored line was last read, on this page's clock. */
+		lineAt: lineQuery.dataUpdatedAt,
 		/** What Retry sends on a failed run, when it isn't "Try that again.". */
 		retrySends: line?.retrySends,
 		/** The message that Retry sends again. */
@@ -537,6 +544,7 @@ export function useInvestigationRun(
 		handed,
 		/** The turn takes a message while it works. */
 		takesNow: !!line?.takesNow,
+		takesPictures: !!line?.takesPictures,
 		waiting: queued.length,
 		steps,
 		asks,

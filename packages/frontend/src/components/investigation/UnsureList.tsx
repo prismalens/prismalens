@@ -16,19 +16,18 @@ import {
 import { formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { UnsureRow } from "@/lib/investigation-events";
-import { SENDER, waitedFor } from "@/lib/line-words";
+import { SENDER } from "@/lib/line-words";
 import { cn } from "@/lib/utils";
 import { unsureCtx } from "./message.actions";
 
 /**
- * The messages the agent may not have read (#1334), above the ones that wait: what each says, why
+ * The messages the agent may not have read (#1334), before the ones that wait: what each says, why
  * nobody can tell, and Send again or Dismiss. One the agent kept goes by itself: it offers Send now.
  */
 export function UnsureList({
 	rows,
 	runId,
 	viewOnly = false,
-	handed = false,
 	resends,
 }: {
 	rows: readonly UnsureRow[];
@@ -37,8 +36,6 @@ export function UnsureList({
 	runId: string;
 	/** This device may watch, not send: the rows carry no buttons. */
 	viewOnly?: boolean;
-	/** The agent has these, and works on: each says how long, not that it may be lost. */
-	handed?: boolean;
 }) {
 	const [error, setError] = useState<string | null>(null);
 	const again = useSendMessageAgain();
@@ -54,10 +51,7 @@ export function UnsureList({
 	// Its turn never recorded an end, so nothing can dismiss it yet.
 	const alone = resends && !rows.some((m) => m.messageId === resends.messageId);
 	return (
-		<div
-			className="flex min-w-0 flex-col"
-			data-testid={handed ? "handed-list" : "unsure-list"}
-		>
+		<div className="flex min-w-0 flex-col" data-testid="unsure-list">
 			<ul className="flex max-h-[30vh] flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
 				{(alone ? [resends, ...rows] : rows).map((m) => (
 					<Row
@@ -66,7 +60,6 @@ export function UnsureList({
 						now={now}
 						viewOnly={viewOnly || (alone && m === resends)}
 						resent={m.messageId === resends?.messageId}
-						handed={handed}
 						ctx={unsureCtx(
 							{ pending: again.isPending || dismiss.isPending, kept: !!m.kept },
 							{
@@ -91,7 +84,6 @@ function Row({
 	now,
 	viewOnly = false,
 	resent,
-	handed,
 	ctx,
 }: {
 	m: UnsureRow;
@@ -99,22 +91,16 @@ function Row({
 	viewOnly?: boolean;
 	/** The failure's own button sends this one. */
 	resent: boolean;
-	handed: boolean;
 	ctx: ReturnType<typeof unsureCtx>;
 }) {
 	const [open, setOpen] = useState(false);
-	const age = handed ? waitedFor(m.handedAt, now) : null;
 	const row = (
 		<li
 			className="flex min-w-0 flex-wrap items-start gap-x-2 py-0.5 text-meta"
-			data-testid={handed ? "handed-row" : "unsure-row"}
+			data-testid="unsure-row"
 		>
 			<span className="flex h-6 shrink-0 items-center touch:h-11">
-				<Mark
-					id="delivery"
-					state={handed ? "steered" : m.kept ? "queued" : "unsure"}
-					word={m.why}
-				/>
+				<Mark id="delivery" state={m.kept ? "queued" : "unsure"} word={m.why} />
 			</span>
 			<div className="min-w-0 flex-1 basis-48">
 				<div className="flex min-h-6 min-w-0 items-center gap-2">
@@ -156,7 +142,6 @@ function Row({
 				>
 					<p dir="auto" className="text-text-3" data-testid="unsure-why">
 						{m.why}
-						{age && <span className="tabular-nums">{` · ${age}`}</span>}
 					</p>
 				</Hint>
 			</div>

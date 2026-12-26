@@ -17,7 +17,7 @@ export interface LineWords {
 	nowLabel: string;
 }
 
-/** The line in the box while it holds words, and Send now's name on a menu or a hint. */
+/** What Enter and Send now do, for Send's hint, and Send now's name on a menu or a hint. */
 export function sendWords(
 	moment: LineMoment,
 	agent: string,
@@ -62,9 +62,11 @@ export function sendWords(
 	}
 }
 
-/** The same line while a waiting message is edited. */
-export const editNote = (): string =>
-	`Enter saves. ${nowKey()}+Enter saves and sends now. Esc cancels`;
+/** The waiting messages, for a reader further up. */
+export const waitsWords = (n: number, held: boolean): string => {
+	const words = n === 1 ? "1 message waits" : `${n} messages wait`;
+	return held ? `Stopped, ${words}` : words;
+};
 
 const MIN = 60_000;
 
@@ -81,9 +83,11 @@ export function waitedFor(at: string, now: number | null): string | null {
 export function moreWords(hidden: readonly WaitingMessage[]): string {
 	const yours = hidden.filter((m) => !m.from).length;
 	const others = new Set(hidden.flatMap((m) => (m.from ? [m.from] : [])));
+	const files = hidden.reduce((n, m) => n + m.attachments.length, 0);
 	return `${hidden.length} more: ${[
 		...(yours ? [`${yours} from you`] : []),
 		...others,
+		...(files ? [files === 1 ? "1 file" : `${files} files`] : []),
 	].join(", ")}`;
 }
 

@@ -201,7 +201,10 @@ export function WindowedTranscript({
 	win,
 	live,
 	level,
+	waits,
 }: {
+	/** What waits at the end, in words: the way back there names it. */
+	waits?: string;
 	rows: TranscriptRowNode[];
 	win: TranscriptWindow;
 	live: boolean;
@@ -767,7 +770,7 @@ export function WindowedTranscript({
 						data-testid={fresh > 0 ? "transcript-new" : "transcript-to-end"}
 					>
 						<ArrowDown className="size-3.5" aria-hidden />
-						{fresh > 0 ? "New messages" : "Scroll to end"}
+						{waits ?? (fresh > 0 ? "New messages" : "Scroll to end")}
 					</button>
 				</div>
 			)}

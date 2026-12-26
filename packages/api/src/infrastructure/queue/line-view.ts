@@ -37,6 +37,16 @@ const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
 		: []),
 ];
 
+/** What a message holds beside its words. */
+const carriedBy = (item: QueueItem) => {
+	const { attachments, quotes, references } = extrasOf(item);
+	return {
+		attachments: attachments ?? [],
+		quotes: quotes ?? [],
+		references: references ?? [],
+	};
+};
+
 /** What the agent has and hasn't said it read, for the thread's screen: nothing at all when there is none. */
 export async function handedView(
 	queue: ThreadQueue,
@@ -52,7 +62,7 @@ export async function handedView(
 			origin: originOf(item),
 			at: item.createdAt.toISOString(),
 			handedAt: item.handedAt.toISOString(),
-			attachments: extrasOf(item).attachments ?? [],
+			...carriedBy(item),
 			why: { code: "handed_over", text: handedOverLine("none") },
 		})),
 	};
@@ -84,7 +94,7 @@ export function unreadView(
 	item: QueueItem & { handedAt: Date },
 	agent: string,
 ): HandedMessage {
-	const { attachments, stoppedBy } = extrasOf(item);
+	const { stoppedBy } = extrasOf(item);
 	const code = (item.reason ?? "no_sign") as UnsureReason;
 	return {
 		messageId: item.id,
@@ -93,7 +103,7 @@ export function unreadView(
 		origin: originOf(item),
 		at: item.createdAt.toISOString(),
 		handedAt: item.handedAt.toISOString(),
-		attachments: attachments ?? [],
+		...carriedBy(item),
 		why: {
 			code,
 			text: UNSURE_REASONS[code]({
@@ -140,8 +150,8 @@ export async function lineView(
 				}
 			: null,
 		...(takes ? { takesNow: true as const } : {}),
+		...(takes?.images ? { takesPictures: true as const } : {}),
 		messages: items.map((item, ahead): LineMessage => {
-			const extras = extrasOf(item);
 			const code = why(item, ahead);
 			return {
 				messageId: item.id,
@@ -151,9 +161,7 @@ export async function lineView(
 				at: item.createdAt.toISOString(),
 				how: item.how as LineMessage["how"],
 				nowBy: item.nowBy ? (JSON.parse(item.nowBy) as MessageOrigin) : null,
-				attachments: extras.attachments ?? [],
-				quotes: extras.quotes ?? [],
-				references: extras.references ?? [],
+				...carriedBy(item),
 				editId: item.editId,
 				editedAt: item.editedAt?.toISOString() ?? null,
 				why: {
