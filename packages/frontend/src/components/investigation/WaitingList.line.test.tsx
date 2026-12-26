@@ -550,6 +550,33 @@ describe("what a waiting row draws", () => {
 		expect(one("waiting-row")?.textContent).toContain("the pool is exhausted");
 	});
 
+	it.each(["thread", "child"] as const)(
+		"links a %s's waiting message to it when the line stores no link",
+		async (kind) => {
+			const from = "cccccccc-0000-4000-8000-000000000003";
+			await renderWithApp(
+				listed(
+					lineMessages({
+						paused: null,
+						messages: [
+							stored(FIRST, "first", {
+								origin: { kind, id: from, name: "Fix the login page" },
+							}),
+						],
+					}),
+				),
+				{ api: api() },
+			);
+			const link = one("waiting-row")?.querySelector(
+				'[data-testid="transcript-starter"]',
+			);
+			expect([link?.textContent, link?.getAttribute("href")]).toEqual([
+				"Fix the login page",
+				`/threads/${from}`,
+			]);
+		},
+	);
+
 	it("puts your own on the right and another thread's across the row, linked to it", async () => {
 		const from = "cccccccc-0000-4000-8000-000000000003";
 		await renderWithApp(

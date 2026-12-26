@@ -319,7 +319,9 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		isPending: false,
 	}),
 	useWithdrawQueuedMessage: () => ({
-		mutate: vi.fn(),
+		// The server takes it back at once.
+		mutate: (_input: unknown, on?: { onSuccess?: () => void }) =>
+			on?.onSuccess?.(),
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
@@ -2830,4 +2832,45 @@ describe("the message box beside waiting messages", () => {
 			}
 		},
 	);
+
+	it("drops a message removed here from the count at once", async () => {
+		try {
+			Object.assign(invState, { queued: rows(2), lineAt: 1 });
+			await render();
+			expect(h.waits).toBe("2 messages wait");
+
+			await act(async () => q("queued-remove")?.click());
+
+			// The line this page holds still lists both.
+			expect(invState.queued).toHaveLength(2);
+			expect(h.waits).toBe("1 message waits");
+		} finally {
+			Object.assign(invState, { queued: [], lineAt: 0 });
+		}
+	});
+
+	it("drops a message the conversation says was removed from the count", async () => {
+		try {
+			Object.assign(invState, { queued: rows(2), lineAt: 1 });
+			await render();
+			Object.assign(invState, {
+				events: [
+					{
+						kind: "message_withdrawn",
+						runId: "run-1",
+						branchId: "run",
+						path: [],
+						seq: 1,
+						ts: "2026-11-26T05:00:00.000Z",
+						messageId: "m0",
+					},
+				],
+			});
+			await render();
+
+			expect(h.waits).toBe("1 message waits");
+		} finally {
+			Object.assign(invState, { queued: [], lineAt: 0, events: [] });
+		}
+	});
 });
