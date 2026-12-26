@@ -722,14 +722,20 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove"),
 	},
 	{
-		name: "routes/schedules/$id",
-		file: "routes/_authenticated/schedules/$id.tsx",
+		name: "schedules/ScheduleDialogs delete, on the schedule's page",
+		file: "components/schedules/ScheduleDialogs.tsx",
 		mount: routePage(ScheduleRoute),
 		api: {
 			...chrome,
-			"schedules.get": j(
-				'{"schedule":{"id":"id-1","name":"Check","enabled":true,"subject":"none","description":"Daily","recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"missedPolicy":"skip"},"canEdit":true,"hostName":"host","ticks":[],"nextCursor":null}',
+			"schedules.list": j(
+				'{"canEdit":true,"schedules":[{"id":"id-1","name":"Check","brief":"Look","repositoryId":null,"repositoryName":null,"recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"description":"Every hour","enabled":true,"pausedReason":null,"nextRunAt":"2027-03-03T09:00:00.000Z","lastTick":null,"waitsFor":null,"harness":"opencode","model":null,"effort":null,"accessLevel":null}],"inThreads":[]}',
 			),
+			"schedules.messages": { messages: [], nextCursor: null },
+			"settings.harnesses.getHarnesses": {
+				harnesses: [],
+				instances: [],
+				selection: { harness: "opencode" },
+			},
 		},
 		route: "schedules.remove",
 		sends: { id: "id-1" },

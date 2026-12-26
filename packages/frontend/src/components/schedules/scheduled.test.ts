@@ -79,6 +79,39 @@ describe("a schedule that starts a new thread", () => {
 	});
 });
 
+describe("what a row knows of each kind", () => {
+	it("is found by the schedule's id, and runs with its agent, model, effort and access", () => {
+		const s = ofSchedule(
+			schedule({ model: "m1", effort: "high", accessLevel: "supervised" }),
+		);
+		expect([s.id, s.agent]).toEqual([
+			"s1",
+			{
+				harness: "opencode",
+				model: "m1",
+				effort: "high",
+				access: "supervised",
+			},
+		]);
+	});
+
+	it("gives a schedule with no saved access the automatic runs' level", () => {
+		expect(
+			ofSchedule(schedule({ effort: null, accessLevel: null })).agent,
+		).toEqual({
+			harness: "opencode",
+			model: null,
+			effort: null,
+			access: "auto",
+		});
+	});
+
+	it("is found by the job's id for a thread's own, with no agent of its own", () => {
+		const s = ofThreadSchedule(inThread());
+		expect([s.id, s.agent]).toEqual(["j1", null]);
+	});
+});
+
 describe("a schedule that messages one thread", () => {
 	const gone = { recurring: false, next: null, lastFiredAt: AT };
 

@@ -17,6 +17,12 @@ const h = vi.hoisted(() => ({
 		{ id: "t1", title: "Why the pool", kind: "chat" },
 		{ id: "t2", title: "Checkout down", kind: "report" },
 	] as Array<{ id: string; title: string; kind: string }>,
+	schedules: undefined as
+		| {
+				schedules: { id: string; name: string }[];
+				inThreads: { job: { id: string; name: string } }[];
+		  }
+		| undefined,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -27,7 +33,9 @@ vi.mock("@/hooks/use-layout-prefs", () => ({
 	useLayoutPrefs: () => ({ bottomPanel: false, setBottomPanel: vi.fn() }),
 }));
 vi.mock("@tanstack/react-query", () => ({
-	useQuery: () => ({ data: undefined }),
+	useQuery: ({ queryKey }: { queryKey?: unknown[] }) => ({
+		data: queryKey?.[0] === "schedules.list" ? h.schedules : undefined,
+	}),
 }));
 vi.mock("@/lib/api/orpc-client", () => {
 	const route = (name: string) => ({
@@ -101,6 +109,7 @@ let root: Root;
 const THREADS = [...h.threads];
 beforeEach(() => {
 	h.threads = [...THREADS];
+	h.schedules = undefined;
 	h.navigate.mockClear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -538,6 +547,28 @@ describe("the palette's Projects and Schedules go to Settings pages", () => {
 		await open();
 		await type("triggers");
 		expect(places()).toEqual(["Go to Schedules"]);
+	});
+
+	it.each([
+		["a schedule that starts new threads", "Pool report", "s1"],
+		["a thread's own schedule", "Pool nudge", "j1"],
+	])("finds %s by name and opens its page", async (_, name, id) => {
+		h.schedules = {
+			schedules: [{ id: "s1", name: "Pool report" }],
+			inThreads: [{ job: { id: "j1", name: "Pool nudge" } }],
+		};
+		await open();
+		await type(name);
+		const found = Array.from(
+			document.querySelectorAll<HTMLElement>(
+				'[data-testid="thread-search-schedule"]',
+			),
+		);
+		expect(found.map((f) => f.textContent)).toEqual([name]);
+		await act(async () => found[0]?.click());
+		expect(h.navigate.mock.calls).toEqual([
+			[{ to: "/schedules/$id", params: { id } }],
+		]);
 	});
 
 	it("finds Go to Schedules by its own name", async () => {

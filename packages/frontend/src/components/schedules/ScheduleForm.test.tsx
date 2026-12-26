@@ -22,6 +22,7 @@ import {
 } from "vitest";
 import { pickerList } from "@/components/kit/Picker";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
+import { Toast, ToastProvider, ToastViewport } from "@/components/ui/toast";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { nameFrom } from "./NameField";
 import { ScheduleForm, type ScheduleFormProps } from "./ScheduleForm";
@@ -45,6 +46,7 @@ const createCron = vi.fn();
 const updateCron = vi.fn();
 const deleteCron = vi.fn();
 const notices = vi.fn();
+const navigate = vi.fn();
 type Preview = { next: string[]; error: string | null; dstNote: string | null };
 let preview: Preview | undefined;
 let feed: {
@@ -206,7 +208,7 @@ vi.mock("@/lib/feedback", async (original) => ({
 // The saved toast's Open navigates (5f6a43ee6, the schedule says where it went).
 vi.mock("@tanstack/react-router", () => ({
 	Link: () => null,
-	useNavigate: () => () => {},
+	useNavigate: () => navigate,
 }));
 
 (
@@ -329,6 +331,7 @@ beforeEach(() => {
 	updateCron.mockReset().mockResolvedValue({});
 	deleteCron.mockReset().mockResolvedValue({});
 	notices.mockReset();
+	navigate.mockReset();
 	agents = { harnesses: [claude], effective: undefined, model: "" };
 	reposFailure = null;
 	create.mockReset().mockResolvedValue({ id: "s-new" });
@@ -860,9 +863,14 @@ describe("where it is sent", () => {
 
 	it("moves a paused thread schedule to new threads, off, and removes it from the thread", async () => {
 		ready();
-		await render({ editingThread: onThread({ paused: "user" as never }) });
+		const onMoved = vi.fn();
+		await render({
+			editingThread: onThread({ paused: "user" as never }),
+			onMoved,
+		});
 		await click("schedule-choice-new");
 		await save();
+		expect(onMoved.mock.calls).toEqual([["s-new"]]);
 		expect(create.mock.calls.map(([c]) => c.brief)).toEqual([
 			"Ping the thread",
 		]);
@@ -877,10 +885,12 @@ describe("where it is sent", () => {
 
 	it("moves a schedule to another thread by creating there and deleting on the first", async () => {
 		feed.rows = [row(), row({ id: "t2", title: "Other" })];
-		await render({ editingThread: onThread() });
+		const onMoved = vi.fn();
+		await render({ editingThread: onThread(), onMoved });
 		await click("schedule-thread");
 		await press(document.querySelector('[data-value="t2"]'));
 		await save();
+		expect(onMoved.mock.calls).toEqual([["job-new"]]);
 		expect(createCron.mock.calls.map(([c]) => c.id)).toEqual(["t2"]);
 		expect(deleteCron.mock.calls.map(([c]) => c)).toEqual([
 			{ id: "t1", jobId: "job-1" },
@@ -888,10 +898,46 @@ describe("where it is sent", () => {
 		expect(updateCron).not.toHaveBeenCalled();
 	});
 
+	it("calls onMoved only once the old schedule is removed", async () => {
+		let release!: () => void;
+		remove.mockReturnValueOnce(
+			new Promise<void>((r) => {
+				release = r;
+			}),
+		);
+		const onMoved = vi.fn();
+		await render({ editing: { ...source, enabled: true }, onMoved });
+		await click("schedule-choice-thread");
+		await click("schedule-thread");
+		await press(q("schedule-thread-option"));
+		await save();
+		expect(remove).toHaveBeenCalledTimes(1);
+		expect(onMoved).not.toHaveBeenCalled();
+		await act(async () => release());
+		expect(onMoved.mock.calls).toEqual([["job-new"]]);
+	});
+
+	it.each([
+		["that starts new threads", { editing: source }],
+		["in the same thread", { editingThread: onThread() }],
+	])("an unmoved edit of a schedule %s calls no onMoved", async (_, props) => {
+		const onMoved = vi.fn();
+		await render({ ...props, onMoved });
+		await typeIn(q("composer-input"), " now");
+		await save();
+		expect(update.mock.calls.length + updateCron.mock.calls.length).toBe(1);
+		expect(onMoved).not.toHaveBeenCalled();
+	});
+
 	it("after only the delete fails, Save deletes again without creating a second one", async () => {
 		remove.mockRejectedValueOnce(new Error("delete refused"));
 		const onOpenChange = vi.fn();
-		await render({ editing: { ...source, enabled: true }, onOpenChange });
+		const onMoved = vi.fn();
+		await render({
+			editing: { ...source, enabled: true },
+			onOpenChange,
+			onMoved,
+		});
 		await click("schedule-choice-thread");
 		await click("schedule-thread");
 		await press(q("schedule-thread-option"));
@@ -899,8 +945,10 @@ describe("where it is sent", () => {
 		await rest(20);
 		expect(document.body.textContent).toContain("delete refused");
 		expect(onOpenChange).not.toHaveBeenCalled();
+		expect(onMoved).not.toHaveBeenCalled();
 		await save();
 		await rest(20);
+		expect(onMoved.mock.calls).toEqual([["job-new"]]);
 		expect(createCron).toHaveBeenCalledTimes(1);
 		expect(remove).toHaveBeenCalledTimes(2);
 		expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -1177,6 +1225,35 @@ describe("saving, closing and notices", () => {
 		expect(update).toHaveBeenCalledTimes(1);
 		expect(notices).not.toHaveBeenCalled();
 	});
+
+	it.each([
+		["that starts new threads", undefined, "s-new"],
+		["in a thread", "t1", "job-new"],
+	])(
+		"the added notice's Open goes to the page of a schedule %s",
+		async (_, threadId, id) => {
+			await render({
+				...(threadId ? { threadId } : {}),
+				prefill: brief,
+			});
+			await send();
+			const [added] = notices.mock.calls[0] as [{ action: ReactNode }];
+			remount();
+			await act(async () =>
+				root.render(
+					<ToastProvider>
+						<Toast open>{added.action}</Toast>
+						<ToastViewport />
+					</ToastProvider>,
+				),
+			);
+			expect(navigate).not.toHaveBeenCalled();
+			await press(button("Open"));
+			expect(navigate.mock.calls).toEqual([
+				[{ to: "/schedules/$id", params: { id } }],
+			]);
+		},
+	);
 
 	it("closes an untouched form, and asks before closing a changed one", async () => {
 		const onOpenChange = vi.fn();

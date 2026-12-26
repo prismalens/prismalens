@@ -320,7 +320,7 @@ describe("one list of both kinds", () => {
 		expect(namesIn()).toEqual(["Nudge", "Report", "Loose"]);
 	});
 
-	it("links a new-thread name to its page and a thread's title to the thread", async () => {
+	it("links each name to its schedule's page and a thread's title to the thread", async () => {
 		await both();
 		expect(rowOf("Report").firstElementChild?.getAttribute("href")).toBe(
 			"/schedules/s2",
@@ -329,16 +329,17 @@ describe("one list of both kinds", () => {
 			a.textContent,
 			a.getAttribute("href"),
 		]);
-		expect(links).toEqual([["Cache work", "/threads/thread-of-j1"]]);
+		expect(links).toEqual([
+			["Nudge", "/schedules/j1"],
+			["Cache work", "/threads/thread-of-j1"],
+		]);
 		expect(rowOf("Nudge").textContent).toContain("Nudge message");
 		expect(rowOf("Nudge").textContent).toContain("Daily 09:00");
 		expect(rowOf("Report").textContent).toContain("opencode");
 	});
 
-	it("opens the edit form for each kind, from a thread row's name and from Edit", async () => {
+	it("opens the edit form for each kind from Edit", async () => {
 		await both();
-		await press(rowOf("Nudge").firstElementChild as HTMLElement);
-		expect(one('[data-testid="form"]').textContent).toBe("thread:j1");
 		await press(labelled("Edit Report"));
 		expect(one('[data-testid="form"]').textContent).toBe("new:s2");
 		await press(labelled("Edit Nudge"));
@@ -592,20 +593,22 @@ describe("a row's menu", () => {
 	});
 
 	it.each([
-		["Report", "/schedules/$id", "s1"],
-		["Nudge", "/threads/$id", "thread-of-j1"],
-	])("Open goes to where %s lives", async (name, to, id) => {
+		["Report", "s1"],
+		["Nudge", "j1"],
+	])("Open goes to the page of %s", async (name, id) => {
 		await both();
 		await rightClick(name);
 		await press(item("Open"));
 		await waitForUi(() =>
-			expect(h.navigate.mock.calls).toEqual([[{ to, params: { id } }]]),
+			expect(h.navigate.mock.calls).toEqual([
+				[{ to: "/schedules/$id", params: { id } }],
+			]),
 		);
 	});
 
 	it.each([
 		["Report", "/schedules/s1"],
-		["Nudge", "/threads/thread-of-j1"],
+		["Nudge", "/schedules/j1"],
 	])("Copy link copies the address of %s", async (name, path) => {
 		await both();
 		await rightClick(name);

@@ -4,7 +4,6 @@
 
 import { act } from "react";
 import { expect, it } from "vitest";
-import { useOlderTicks } from "@/components/schedules/use-older-ticks";
 import { failed } from "@/lib/feedback";
 import { feedbackScreen } from "@/test/feedback-screen";
 import { type ApiRequest, renderHookWithApp } from "@/test/render";
@@ -17,7 +16,6 @@ import {
 const useAll = () => ({
 	enabled: useSetScheduleEnabled(),
 	run: useRunScheduleNow(),
-	older: useOlderTicks("s1", () => {}),
 });
 type All = ReturnType<typeof useAll>;
 
@@ -37,12 +35,6 @@ it.each([
 		other: (h: All) => h.run.mutateAsync({ id: "s2" }),
 		sent: [{ id: "s2" }, { id: "s1" }],
 	},
-	{
-		act: "older" as const,
-		same: (h: All) => h.older.more("c1"),
-		other: (h: All) => h.run.mutateAsync({ id: "s1" }),
-		sent: [{ id: "s1" }, { id: "s1", cursor: "c1", limit: "30" }],
-	},
 ])(
 	"a schedule's $act failure stays through another action's success and clears once its own succeeds",
 	async ({ act: what, same, other, sent }) => {
@@ -58,7 +50,6 @@ it.each([
 			api: {
 				"schedules.setEnabled": take({}),
 				"schedules.runNow": take({}),
-				"schedules.get": take({ ticks: [], nextCursor: null }),
 			},
 		});
 		failed({
