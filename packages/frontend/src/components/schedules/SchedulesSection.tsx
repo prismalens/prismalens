@@ -115,7 +115,7 @@ export function ScheduleRow({
 				onError: (error) =>
 					notice({
 						key: scheduleKey(s.id, "enabled"),
-						title: "Schedule not updated",
+						title: `Schedule not updated: ${s.name}`,
 						description: getErrorMessage(error),
 						variant: "destructive",
 					}),
@@ -162,7 +162,7 @@ export function ScheduleRow({
 							onError: (error) =>
 								notice({
 									key: scheduleKey(s.id, "run"),
-									title: "Run not started",
+									title: `Run not started: ${s.name}`,
 									description: getErrorMessage(error),
 									variant: "destructive",
 								}),

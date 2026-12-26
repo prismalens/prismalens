@@ -36,7 +36,7 @@ export interface SendReceipt {
 }
 
 /** What actually sends: uploads and calls the route. Rejects so the box keeps the draft. */
-export type SendForward = (env: SendEnvelope, now: boolean) => Promise<unknown>;
+export type SendForward = (env: SendEnvelope, now: boolean) => Promise<void>;
 
 /**
  * A lane's hook into Send, registered in its slot file. Null lets the send through;

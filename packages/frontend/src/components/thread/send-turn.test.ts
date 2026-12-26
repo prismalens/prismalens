@@ -2,8 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, it, vi } from "vitest";
+import { resolved } from "@/lib/feedback";
 import { feedbackScreen } from "@/test/feedback-screen";
-import { agentRequest } from "./send-turn";
+import { agentRequest, sendKey } from "./send-turn";
 
 const sender = (threadId: string) => {
 	const answer = vi.fn<(text: string) => Promise<unknown>>();
@@ -11,23 +12,16 @@ const sender = (threadId: string) => {
 	return { answer, ask: agentRequest(send) };
 };
 
-it("a message that was not sent stays said until that thread takes it, not when it is refused or another thread's is sent", async () => {
+it("a message that was not sent says so for its own thread and words, and only those clear it", async () => {
 	const screen = feedbackScreen();
 	const a = sender("a");
-	const b = sender("b");
 	a.answer.mockRejectedValueOnce(new Error("Offline."));
 	await a.ask("Commit this");
+	expect(a.answer.mock.calls).toEqual([["Commit this"]]);
 	expect(screen.shown()).toBe("Message not sent: Offline.");
-
-	b.answer.mockResolvedValueOnce(undefined);
-	await b.ask("Commit this");
+	resolved(sendKey("b", "Commit this"));
+	resolved(sendKey("a", "Push this"));
 	expect(screen.standing()).toBe("Message not sent: Offline.");
-
-	a.answer.mockResolvedValueOnce(false);
-	await a.ask("Commit this");
-	expect(screen.standing()).toBe("Message not sent: Offline.");
-
-	a.answer.mockResolvedValueOnce(undefined);
-	await a.ask("Commit this");
+	resolved(sendKey("a", "Commit this"));
 	expect(screen.standing()).toBeNull();
 });

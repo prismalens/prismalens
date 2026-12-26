@@ -53,7 +53,7 @@ function ScheduleHistoryPage() {
 	const older = useOlderTicks(id, (e) =>
 		notice({
 			key: scheduleKey(id, "older"),
-			title: "Could not load older runs",
+			title: `Could not load older runs: ${data?.schedule.name}`,
 			description: getErrorMessage(e),
 			variant: "destructive",
 		}),
@@ -95,7 +95,7 @@ function ScheduleHistoryPage() {
 					onError: (e) =>
 						notice({
 							key: scheduleKey(s.id, "enabled"),
-							title: "Schedule not updated",
+							title: `Schedule not updated: ${s.name}`,
 							description: getErrorMessage(e),
 							variant: "destructive",
 						}),
@@ -121,7 +121,7 @@ function ScheduleHistoryPage() {
 				onError: (e) =>
 					notice({
 						key: scheduleKey(s.id, "run"),
-						title: "Not started",
+						title: `Run not started: ${s.name}`,
 						description: getErrorMessage(e),
 						variant: "destructive",
 					}),

@@ -43,6 +43,7 @@ it("a failed copy whose notice loads after the same copy worked says nothing", a
 	expect(await copyText("pods restarted")).toBe(true);
 	loaded();
 	expect(await first).toBe(false);
+	expect(screen.shown()).toBeNull();
 	expect(screen.standing()).toBeNull();
 });
 

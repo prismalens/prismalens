@@ -140,6 +140,7 @@ import {
 } from "@/lib/composer-send";
 import { desktopBridge } from "@/lib/desktop";
 import { type FileAt, readsOf, stepFile } from "@/lib/evidence-files";
+import { resolved } from "@/lib/feedback";
 import {
 	firstContentOf,
 	later,
@@ -199,7 +200,7 @@ import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { useThreadPanes } from "./panel/use-thread-panes";
 import { SettledLine } from "./SettledLine";
-import { SendTurn } from "./send-turn";
+import { SendTurn, sendKey } from "./send-turn";
 import {
 	FailedDock,
 	failedCause,
@@ -1122,7 +1123,9 @@ export function ThreadPage({ id }: { id: string }) {
 				},
 			});
 			// Refused: the pick stays, since the thread is still on its own agent.
-			if (!taken) return false;
+			if (!taken) return;
+			// However it was sent: from the box, or by a button that failed before.
+			resolved(sendKey(id, env.text));
 			// The chip's turn and the source's "Cited in" come from the rows this send kept (#1195).
 			if (env.quotes.length || env.references.length)
 				void queryClient?.invalidateQueries({
