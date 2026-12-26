@@ -3,7 +3,8 @@
 
 import type { Allowance, CanonicalEvent, OpenThread } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -16,6 +17,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await pl.dispose();
+});
+
+const list = () => pl.api<Allowance[]>("/allowances");
+
+// What one walk holds everywhere would answer the next one's asks.
+afterEach(async () => {
+	for (const a of await list()) await pl.api(`/allowances/${a.id}`, { method: "DELETE" });
 });
 
 const events = async (id: string) =>
@@ -88,8 +96,9 @@ describe("Walk: a person always allows a command of an agent that offers no stan
 		expect(saidIn(await finished(id, "The cart tests ran."))).toContain("Permission reply: once.");
 
 		const listed = await pl.api<Allowance[]>("/allowances");
-		expect(listed.map(({ kind, rule, place }) => ({ kind, rule, place }))).toEqual([
+		expect(listed.map(({ kind, rule, place, everywhere }) => ({ kind, rule, place, everywhere }))).toEqual([
 			{
+				everywhere: false,
 				kind: "command",
 				rule: "pnpm test",
 				place: { kind: "project", id: project.id, name: "repo-always-here" },
@@ -128,5 +137,187 @@ describe("Walk: a person always allows a command of an agent that offers no stan
 		expect(back.state.openAsks.map((a) => a.askId)).toEqual([next.askId]);
 		expect((await window("")).landing).toBe(opening);
 		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
+	});
+});
+
+/** A run held before its ask until `go`: in a project, or with no project. */
+const held = async (key: string, repositoryId: string | null) => {
+	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		method: "POST",
+		body: {
+			subject: repositoryId ? { kind: "project", repositoryId } : { kind: "none" },
+			text: `fake-session:ask-held ${key}`,
+			accessLevel: "supervised",
+		},
+	});
+	// Going, not queued: it has its reader of what is always allowed.
+	await eventually(
+		() => pl.api<{ status: string }>(threadPath(id)),
+		(t) => t.status === "running",
+		`${key} to be running`,
+		30_000,
+	);
+	await eventually(
+		() => pl.api<{ session: unknown }>(threadPath(id)),
+		(t) => !!t.session,
+		`${key} to have a session`,
+		30_000,
+	);
+	return { id, go: () => releaseRun(key, pl.fakeState) };
+};
+
+const ranUnasked = async (id: string) => {
+	const all = await finished(id, "The cart tests ran.");
+	expect(asksOf(all)).toEqual([]);
+	expect(saidIn(all)).toContain("Permission reply: once.");
+};
+
+const asked = async (id: string) => {
+	const ask = await askNumber(id, 1);
+	expect(ask.detail).toBe("pnpm test cart");
+	await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
+};
+
+const widen = (id: string, everywhere: boolean) =>
+	pl.api<Allowance[]>(`/allowances/${id}`, { method: "PATCH", body: { everywhere } });
+
+/** A thread that always allowed the test command, and what it was answered with. */
+const allowedIn = async (repositoryId: string | null) => {
+	const { id, go } = await held(`first-${repositoryId ?? "none"}-${Date.now()}`, repositoryId);
+	go();
+	const ask = await askNumber(id, 1);
+	const reply = await answer(id, ask.askId, { decision: "approve", scope: "always" });
+	await finished(id, "The cart tests ran.");
+	return { id, reply };
+};
+
+describe("Walk: a person lets an Always allow hold in every project", () => {
+	it("Given a command always allowed in one project, When the person makes it hold everywhere while other threads are already running, Then they run it unasked, And set back it counts only in its own project again", async () => {
+		const home = await pl.projectWithRepo("wide-home");
+		const away = await pl.projectWithRepo("wide-away");
+		await allowedIn(home.id);
+		const [mine] = await list();
+		if (!mine) throw new Error("nothing held");
+
+		// Two at a time: a run held before its ask takes one of the dispatch cap's places.
+		for (const [kind, repositoryId] of [
+			["project", away.id],
+			["no-project", null],
+		] as const) {
+			const running = await held(`wide-${kind}`, repositoryId);
+			const after = await held(`narrow-${kind}`, repositoryId);
+			const widened = await widen(mine.id, true);
+			expect(widened.map((a) => [a.id, a.everywhere, a.place.id])).toEqual([[mine.id, true, home.id]]);
+			running.go();
+			await ranUnasked(running.id);
+
+			const narrowed = await widen(mine.id, false);
+			expect(narrowed.map((a) => [a.id, a.everywhere])).toEqual([[mine.id, false]]);
+			after.go();
+			await asked(after.id);
+		}
+		const own = await held("wide-own", home.id);
+		own.go();
+		await ranUnasked(own.id);
+	});
+
+	it("Given a command held everywhere, When it is always allowed again, Then nothing is added and the answer says it holds everywhere", async () => {
+		const home = await pl.projectWithRepo("again-home");
+		const away = await pl.projectWithRepo("again-away");
+		// Asked before the first is widened, answered after.
+		const waiting = await held("again-waiting", away.id);
+		waiting.go();
+		const ask = await askNumber(waiting.id, 1);
+		await allowedIn(home.id);
+		const [mine] = await list();
+		if (!mine) throw new Error("nothing held");
+		await widen(mine.id, true);
+
+		const reply = await answer(waiting.id, ask.askId, { decision: "approve", scope: "always" });
+		expect(reply).toEqual({
+			outcome: "approved",
+			standing: { kind: "command", label: "pnpm test", place: "everywhere", id: null },
+		});
+		expect((await list()).map((a) => a.id)).toEqual([mine.id]);
+	});
+
+	it("Given two things allowed, When one is widened, Then the list stays newest first, And an id that is not held is not found", async () => {
+		const older = await pl.projectWithRepo("order-older");
+		const newer = await pl.projectWithRepo("order-newer");
+		await allowedIn(older.id);
+		await allowedIn(newer.id);
+		const before = await list();
+		expect(before.map((a) => [a.place.id, a.everywhere])).toEqual([
+			[newer.id, false],
+			[older.id, false],
+		]);
+		const oldest = before[1]?.id ?? "";
+		expect((await widen(oldest, true)).map((a) => [a.place.id, a.everywhere])).toEqual([
+			[newer.id, false],
+			[older.id, true],
+		]);
+
+		const res = await pl.fetchAs("PATCH", "/allowances/00000000-0000-4000-8000-0000000000aa", {
+			everywhere: true,
+		});
+		expect({ status: res.status, body: await res.json() }).toMatchObject({
+			status: 404,
+			body: { code: "NOT_FOUND", message: "It is no longer always allowed." },
+		});
+		expect((await list()).map((a) => a.everywhere)).toEqual([false, true]);
+	});
+
+	it("Given a thread with no project, When it always allows, Then it holds in that thread alone", async () => {
+		const { id, reply } = await allowedIn(null);
+		expect(reply).toMatchObject({ standing: { place: "thread" } });
+		expect((await list()).map((a) => [a.place.kind, a.place.id, a.everywhere])).toEqual([
+			["thread", id, false],
+		]);
+		const next = await held("loose-next", null);
+		next.go();
+		await asked(next.id);
+	});
+
+	it("Given two projects that allowed something, When both are removed, Then only the one held everywhere stays listed, unnamed, and can be taken back", async () => {
+		const wide = await pl.projectWithRepo("gone-wide");
+		const narrow = await pl.projectWithRepo("gone-narrow");
+		await allowedIn(wide.id);
+		await allowedIn(narrow.id);
+		const mine = (await list()).find((a) => a.place.id === wide.id);
+		if (!mine) throw new Error("nothing held");
+		await widen(mine.id, true);
+		for (const project of [wide, narrow])
+			await pl.api(`/repositories/${project.id}`, { method: "DELETE", body: {} });
+
+		expect((await list()).map((a) => [a.id, a.everywhere, a.place])).toEqual([
+			[mine.id, true, { kind: "project", id: wide.id, name: null }],
+		]);
+		expect(await pl.api(`/allowances/${mine.id}`, { method: "DELETE" })).toEqual([]);
+	});
+
+	it("Given a list stored before rows said where they hold, When it is read, Then each counts only in its own project", async () => {
+		const home = await pl.projectWithRepo("old-home");
+		const away = await pl.projectWithRepo("old-away");
+		const value = JSON.stringify([
+			{
+				id: "00000000-0000-4000-8000-0000000000bb",
+				kind: "command",
+				rule: "pnpm test",
+				label: "pnpm test",
+				place: { kind: "project", id: home.id },
+				at: "2026-11-01T10:00:00.000Z",
+			},
+		]);
+		const { setting } = await pl.prisma();
+		const row = { value, type: "json", category: "permissions" };
+		await setting.upsert({ where: { key: "ALLOWANCES" }, create: { key: "ALLOWANCES", ...row }, update: row });
+
+		expect((await list()).map((a) => [a.place.id, a.everywhere])).toEqual([[home.id, false]]);
+		const other = await held("old-other", away.id);
+		other.go();
+		await asked(other.id);
+		const own = await held("old-own", home.id);
+		own.go();
+		await ranUnasked(own.id);
 	});
 });

@@ -21,13 +21,20 @@ const allowance = (id: string, over: Partial<Allowance>): Allowance => ({
 	rule: "pnpm test",
 	label: "pnpm test",
 	place: { kind: "project", id: "p1", name: "ada/shop" },
+	everywhere: false,
 	at: "2026-11-12T12:00:00.000Z",
 	...over,
 });
-const api = vi.hoisted(() => ({ list: vi.fn(), remove: vi.fn() }));
+const api = vi.hoisted(() => ({
+	list: vi.fn(),
+	remove: vi.fn(),
+	setEverywhere: vi.fn(),
+}));
 
 vi.mock("@/lib/api/orpc-client", () => ({
-	client: { allowances: { remove: api.remove } },
+	client: {
+		allowances: { remove: api.remove, setEverywhere: api.setEverywhere },
+	},
 	orpc: {
 		allowances: {
 			list: {
@@ -103,6 +110,93 @@ it("anchors each rule by its id, where a decided call's link lands", async () =>
 	expect(host.querySelector(`#${allowanceAnchor("a1")}`)?.textContent).toBe(
 		"Every pnpm test commandada/shopRemove",
 	);
+});
+
+const tick = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+const select = (at = 0) =>
+	host.querySelectorAll<HTMLElement>(
+		'[data-testid="permissions-always-place-select"]',
+	)[at] as HTMLElement;
+const open = async (at = 0) => {
+	await act(async () => {
+		select(at).dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				button: 0,
+				pointerType: "mouse",
+			}),
+		);
+	});
+};
+const offered = () => [
+	...document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+];
+const pick = async (label: string) => {
+	await act(async () => {
+		offered()
+			.find((o) => o.textContent === label)
+			?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			);
+	});
+	await tick();
+};
+
+it.each([
+	["project", { kind: "project" as const, id: "p1", name: "ada/shop" }],
+	["thread", { kind: "thread" as const, id: "t1", name: "Release notes" }],
+])(
+	"a %s's row chooses between its own name and every project, both ways",
+	async (_kind, place) => {
+		const own = allowance("a1", { place });
+		const wide = { ...own, everywhere: true };
+		api.list.mockResolvedValue([own]);
+		api.setEverywhere.mockReset();
+		api.setEverywhere.mockResolvedValueOnce([wide]);
+		api.setEverywhere.mockResolvedValueOnce([own]);
+		await show();
+		expect(select().textContent).toBe(place.name);
+		await open();
+		expect(offered().map((o) => o.textContent)).toEqual([
+			place.name,
+			"Every project",
+		]);
+		await pick("Every project");
+		expect(api.setEverywhere.mock.calls).toEqual([
+			[{ id: "a1", everywhere: true }],
+		]);
+		expect(select().textContent).toBe("Every project");
+		await open();
+		await pick(place.name);
+		expect(api.setEverywhere.mock.calls.at(-1)).toEqual([
+			{ id: "a1", everywhere: false },
+		]);
+		expect(select().textContent).toBe(place.name);
+	},
+);
+
+it("offers only Every project on a row whose project is gone, and can still remove it", async () => {
+	api.list.mockResolvedValue([
+		allowance("a1", {
+			everywhere: true,
+			place: { kind: "project", id: "p1", name: null },
+		}),
+	]);
+	api.remove.mockReset();
+	api.remove.mockResolvedValue([]);
+	await show();
+	expect(rows()).toEqual(["Every pnpm test commandEvery projectRemove"]);
+	await open();
+	expect(offered().map((o) => o.textContent)).toEqual(["Every project"]);
+	await pick("Every project");
+	await act(async () => {
+		host
+			.querySelector<HTMLElement>('[data-testid="permissions-always-remove"]')
+			?.click();
+	});
+	await tick();
+	expect(api.remove).toHaveBeenCalledWith({ id: "a1" });
+	expect(rows()).toEqual([]);
 });
 
 it("says when nothing is always allowed", async () => {

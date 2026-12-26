@@ -7,6 +7,7 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { cancelThreads, waitForAsk } from "../bar/checks/help-L4";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
+import { fixtureRepo } from "./fresh-workspace";
 
 /**
  * A chat thread (`POST /api/threads`, shown at /threads/:id) waits on the fake agent's
@@ -97,6 +98,78 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 			status: gone.status(),
 			path: new URL(gone.url()).pathname,
 		}).toEqual({ status: 200, path: `/api/allowances/${standing.id}` });
+	});
+
+	test("Always allow in every project lets the same command run unasked in a second project", async ({
+		page,
+		unique,
+		release,
+	}) => {
+		/** A thread of a project of its own, whose agent asks for the tests once released. */
+		const testing = async (name: string) => {
+			const added = await page.request.post("/api/repositories/source", {
+				data: { source: fixtureRepo(name) },
+			});
+			expect(added.ok(), await added.text()).toBe(true);
+			const { id: repositoryId } = (await added.json()) as { id: string };
+			const title = unique(name);
+			const res = await page.request.post("/api/threads", {
+				data: {
+					text: `${title} fake-session:ask-held`,
+					subject: { kind: "project", repositoryId },
+					accessLevel: "supervised",
+				},
+			});
+			expect(res.status(), await res.text()).toBe(200);
+			const { investigationId: id } = (await res.json()) as {
+				investigationId: string;
+			};
+			made.push(id);
+			await visit(page, `/threads/${id}`);
+			release(title);
+			return id;
+		};
+		try {
+			const first = await testing("always-first");
+			const answered = page.waitForResponse(
+				(r) =>
+					r.request().method() === "POST" &&
+					new URL(r.url()).pathname.startsWith(
+						`/api${threadPath(first)}/asks/`,
+					),
+			);
+			await page.getByTestId("ask-dock-always").click();
+			expect((await answered).status()).toBe(200);
+
+			await visit(page, "/settings?tab=permissions");
+			const place = page.getByTestId("permissions-always-place-select");
+			await place.click();
+			const widened = page.waitForResponse(
+				(r) =>
+					r.request().method() === "PATCH" &&
+					new URL(r.url()).pathname.startsWith("/api/allowances/"),
+			);
+			await page.getByRole("option", { name: "Every project" }).click();
+			expect((await widened).request().postDataJSON()).toEqual({
+				everywhere: true,
+			});
+			await expect(place).toHaveText("Every project");
+
+			const second = await testing("always-second");
+			await expect(page.getByText("The cart tests ran.")).toBeVisible({
+				timeout: 30_000,
+			});
+			await expect(page.getByTestId("ask-dock")).toHaveCount(0);
+			const events = await page.request.get(
+				`/api${threadPath(second)}/events?limit=200`,
+			);
+			expect(await events.text()).not.toContain('"permission_ask"');
+		} finally {
+			// Held everywhere, it would answer the next scenario's asks.
+			const listed = await page.request.get("/api/allowances");
+			for (const a of (await listed.json()) as { id: string }[])
+				await page.request.delete(`/api/allowances/${a.id}`);
+		}
 	});
 
 	test("a waiting row opens its ask card under the pointer or on Space and its thread on click or Enter, where the ask is in the message box alone", async ({

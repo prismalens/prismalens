@@ -93,6 +93,15 @@ for (const [name, viewport, touch] of [
 			);
 			await box.click();
 			await page.keyboard.type(OWN);
+			const kept = () =>
+				page.evaluate(() =>
+					Object.keys(localStorage).filter((k) => k.startsWith("pl.ask.")),
+				);
+			expect(await kept()).toHaveLength(1);
+			await page.reload();
+			await at(2);
+			await expect(box).toHaveText(OWN);
+			// Question 1's pick is checked on the way back to it.
 			await slide(page, touch, "back");
 			await at(1);
 			await expect(box).toHaveText(DRAFT);
@@ -161,5 +170,6 @@ for (const [name, viewport, touch] of [
 				).slice(1, -1),
 			);
 			await expect(box).toHaveText(DRAFT);
+			expect(await kept()).toEqual([]);
 		});
 	});
