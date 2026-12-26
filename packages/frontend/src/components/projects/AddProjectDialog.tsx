@@ -582,7 +582,7 @@ function SourceList({
 							className={cn(pickClass, "basis-24 disabled:cursor-default")}
 							data-testid={`add-project-row-${c.kindId}`}
 						>
-							<KindIcon kind={hostKind(c.host)} />
+							<KindIcon kind={hostKind(c.host)} size="page" />
 							{c.label}
 							{ready && c.connected && (
 								<span className="min-w-0 truncate text-meta text-text-3">

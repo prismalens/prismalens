@@ -390,6 +390,12 @@ export class ThreadsController {
 				},
 			),
 
+			resumeScheduled: implement(threadsContract.resumeScheduled).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.lifecycle.continueThread(input.id, input.since);
+				},
+			),
 			// POST /threads/:id/title - The user names it; the agent never renames it after
 			rename: implement(threadsContract.rename).handler(({ input }) =>
 				this.threads.rename(input.id, input.title),

@@ -884,9 +884,7 @@ test.describe
 				own.agent.harness as string,
 			);
 			const box = await mark.boundingBox();
-			// DetailsStarted draws size-3.5 (14px); the brand's `min` in assets/brands.ts lifts it, and only OpenCode has one (16×20).
-			const drawn = own.agent.harness === "opencode" ? [16, 20] : [14, 14];
-			expect([box?.width, box?.height]).toEqual(drawn);
+			expect([box?.width, box?.height]).toEqual([14, 14]);
 			await expect(rows.first()).toHaveAttribute("data-state", "failed");
 			const toggle = page.getByTestId("started-finished-toggle");
 			await expect(toggle).toContainText("Finished");

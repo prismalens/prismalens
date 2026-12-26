@@ -555,7 +555,7 @@ function AgentRow({
 			key={harness.id}
 			className={cn("relative", harness.off && "opacity-60")}
 			testId={`harness-row-${harness.id}`}
-			lead={<AgentMark id={harness.id} className="size-5" />}
+			lead={<AgentMark id={harness.id} size="title" />}
 			label={
 				<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 					<Link

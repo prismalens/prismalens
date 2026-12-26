@@ -314,7 +314,7 @@ export class ToolAsksService {
 		const run = await this.investigations.findById(threadId);
 		if (!run) return;
 		if (!TERMINAL.has(run.status)) {
-			const state = this.dispatch.sendMessage(
+			const state = await this.dispatch.sendMessage(
 				threadId,
 				said,
 				"queue",

@@ -4,6 +4,7 @@
 import {
 	ProposalNode,
 	ProposalResolvedNode,
+	ThreadMessageChangedNode,
 	ThreadMessageNode,
 	ThreadStartedNode,
 	ThreadsStoppedNode,
@@ -14,6 +15,7 @@ import type { TranscriptNodes } from "./types";
 export const panelNodes = {
 	thread_started: { Node: ThreadStartedNode },
 	thread_message: { Node: ThreadMessageNode },
+	thread_message_changed: { Node: ThreadMessageChangedNode },
 	threads_stopped: { Node: ThreadsStoppedNode },
 	action_proposed: { Node: ProposalNode },
 	action_resolved: { Node: ProposalResolvedNode },

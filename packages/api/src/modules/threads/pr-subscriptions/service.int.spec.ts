@@ -470,6 +470,49 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(sealedPayload.summary).toBe("rewritten summary");
 	});
 
+	it("rebuild rewrites a wake that waits in the thread's line, and takes it back once nothing is left", async () => {
+		const prisma = await pl.prisma();
+		const threadId = await createThread(prisma, "rebuild in line", "cancelled", { pausedAt: new Date(), pausedCause: "stop" });
+		const pr = await createPr(prisma, threadId, 114);
+		const sub = await prisma.prSubscription.create({
+			data: { investigationId: threadId, prId: pr.id, url: pr.url, createdBy: "agent", spec: JSON.stringify(defaultSpec("agent")), state: "active" },
+		});
+		const wakeId = await pl["app"]!.get(WakesService).schedule(threadId, "pr_status", new Date(), "FIRST and SECOND", { units: 2, summary: "2 new events", prEvents: [] });
+		await prisma.queueItem.create({
+			data: { id: wakeId, investigationId: threadId, senderKind: "pr", senderId: wakeId, text: "FIRST and SECOND", how: "after" },
+		});
+		const delivery = (body: string, member: boolean) =>
+			prisma.prDelivery.create({
+				data: {
+					investigationId: threadId,
+					url: pr.url,
+					dedupeKey: `c:${body}`,
+					kind: "comment",
+					payload: JSON.stringify({ body, author: "someone" }),
+					occurredAt: new Date(),
+					state: "bundled",
+					wakeId,
+					...(member ? { members: { create: [{ subscriptionId: sub.id }] } } : {}),
+				},
+			});
+		const kept = await delivery("FIRST", true);
+		const cut = await delivery("SECOND", false);
+		const service = pl["app"]!.get(PrSubscriptionsService);
+		const item = () => prisma.queueItem.findUniqueOrThrow({ where: { id: wakeId } });
+		const stateOf = async (id: number) => (await prisma.prDelivery.findUniqueOrThrow({ where: { id } })).state;
+
+		await service.rebuild(threadId);
+
+		const { text, state } = await item();
+		expect([text.includes("FIRST"), text.includes("SECOND"), state]).toEqual([true, false, "waiting"]);
+		expect([await stateOf(kept.id), await stateOf(cut.id)]).toEqual(["bundled", "discarded"]);
+
+		await prisma.prDeliveryMember.updateMany({ where: { deliveryId: kept.id }, data: { state: "removed" } });
+		await service.rebuild(threadId);
+
+		expect([(await item()).state, await stateOf(kept.id)]).toEqual(["taken_back", "discarded"]);
+	});
+
 	it("hook vs reconcile marks delivered once without duplicate", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "reconcile once");

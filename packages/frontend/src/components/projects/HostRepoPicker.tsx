@@ -180,7 +180,7 @@ function RepoRow({
 				<ProjectMark
 					name={repo.fullName}
 					iconUrl={repo.ownerAvatarUrl}
-					size="sm"
+					size="page"
 				/>
 				<span className="min-w-0 flex-1 truncate">{repo.fullName}</span>
 				{repo.private && (
