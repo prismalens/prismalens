@@ -1146,7 +1146,9 @@ model CronJob {
   id              String    @id @default(uuid())
   investigationId String @map("threadId")
   name            String
-  schedule        String // five-field cron, host local time
+  schedule        String // five-field cron, host local time; with `recurrence`, only its words
+  recurrence      String? // JSON Recurrence: a time zone, an interval or one time; null: `schedule` alone
+  missedPolicy    String    @default("run_once") // run_once | skip
   prompt          String
   recurring       Boolean   @default(true)
   nextAt          DateTime?

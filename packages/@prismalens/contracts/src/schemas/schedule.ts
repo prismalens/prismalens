@@ -21,16 +21,18 @@ export const RecurrenceSchema = /* @__PURE__ */ lazySchema(() =>
 		}),
 		z.object({
 			type: z.literal("interval"),
-			everyMinutes: z.number().int().min(15).max(10_080),
+			everyMinutes: z.number().int().min(5).max(10_080),
 			anchorAt: DateStringSchema,
 		}),
+		/** One time, then the schedule is finished. */
+		z.object({ type: z.literal("once"), at: DateStringSchema }),
 	]),
 );
 export type RecurrenceInput = z.infer<typeof RecurrenceSchema>;
 
 /** Fixed: one minute and hour, so a repeated autumn hour runs once. Repeating: lists, ranges, steps. */
 export const RecurrenceShapeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["fixed", "repeating", "interval"]),
+	z.enum(["fixed", "repeating", "interval", "once"]),
 );
 
 export const MissedPolicySchema = /* @__PURE__ */ lazySchema(() =>

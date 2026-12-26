@@ -69,6 +69,7 @@ import {
 	nextSlots,
 	type Recurrence,
 	recurrenceError,
+	toRecurrence,
 } from "./recurrence.js";
 import {
 	describeRecurrence,
@@ -107,7 +108,7 @@ type Tx = Prisma.TransactionClient;
 const accessOf = (s: Row) =>
 	AccessLevelSchema.safeParse(s.accessLevel).data ?? AUTO_START_ACCESS_LEVEL;
 
-/** An interval schedule has no zone; its run titles use the host's, which is the user's (local-first). */
+/** Only a cron schedule has a zone; the others' run titles use the host's, which is the user's (local-first). */
 const zoneOf = (r: Recurrence) => (r.type === "cron" ? r.timezone : undefined);
 
 const STARTING = new Set<TickOutcome>(["started", "late_started", "run_now"]);
@@ -127,18 +128,11 @@ function bindingsChanged(subject: ScheduleSubject, fix: string): string {
 		: `What this schedule runs on changed since it was saved. ${fix}`;
 }
 
-export function parseRecurrence(json: string): Recurrence {
-	const r = JSON.parse(json) as Recurrence & { anchorAt?: string | Date };
-	return r.type === "interval"
-		? { ...r, anchorAt: new Date(r.anchorAt as string) }
-		: r;
-}
+export const parseRecurrence = (json: string): Recurrence =>
+	toRecurrence(JSON.parse(json) as ScheduleInput["recurrence"]);
 
-function toRecurrence(input: ScheduleInput["recurrence"]): Recurrence {
-	return input.type === "interval"
-		? { ...input, anchorAt: new Date(input.anchorAt) }
-		: input;
-}
+const shapeOf = (r: Recurrence) =>
+	r.type === "cron" ? cronShape(r.expr) : r.type;
 
 /** Recent runs a schedule counts toward its unread mark. */
 const UNREAD_WINDOW = 30;
@@ -248,7 +242,7 @@ export class SchedulesService
 		d: Pick<Decision, "slot" | "missedCount" | "missedOverflow"> & {
 			outcome: TickOutcome;
 			reason: string | null;
-			next?: Date;
+			next?: Date | null;
 		},
 		mode: "tick" | "run_now",
 	): Promise<ScheduleTickDto | null> {
@@ -758,7 +752,7 @@ export class SchedulesService
 			return { description: null, shape: null, next: [], dstNote: null, error };
 		return {
 			description: describeRecurrence(r),
-			shape: r.type === "interval" ? ("interval" as const) : cronShape(r.expr),
+			shape: shapeOf(r),
 			next: nextSlots(r, now, 3).map((d) => d.toISOString()),
 			dstNote: dstNote(r, now),
 			error: null,
@@ -1155,7 +1149,7 @@ export class SchedulesService
 			repositoryName: repository ? shownFullName(repository) : null,
 			alwaysAllow: allowedAsks(row.alwaysAllow),
 			description: describeRecurrence(r),
-			shape: r.type === "interval" ? "interval" : cronShape(r.expr),
+			shape: shapeOf(r),
 			enabled: row.enabled,
 			pausedReason: row.pausedReason,
 			nextRunAt: row.enabled ? (row.nextRunAt?.toISOString() ?? null) : null,
