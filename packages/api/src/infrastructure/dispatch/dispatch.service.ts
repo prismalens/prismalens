@@ -130,10 +130,9 @@ import {
 	busyReason,
 	CHECKOUT_BUSY,
 	CheckoutUnreadable,
-	checkoutRoot,
+	isCheckoutOf,
 	releaseIfGone,
 	releaseLease,
-	sameCheckout,
 } from "./checkout-lease.js";
 import {
 	Dispatcher,
@@ -2292,16 +2291,15 @@ export class DispatchService
 					select: { url: true },
 				})
 			: null;
-		const now = repo
-			? await checkoutRoot(repo.url).catch((e: unknown) => {
-					// Retryable, unlike a checkout that is gone: a wake tries again.
-					if (e instanceof CheckoutUnreadable)
-						throw new FollowUpRefused(e.message);
-					throw e;
-				})
-			: null;
-		if (!now || !sameCheckout(now, recorded))
-			throw new CheckoutGone(checkoutGoneReason(recorded));
+		const held =
+			!!repo &&
+			(await isCheckoutOf(repo.url, recorded).catch((e: unknown) => {
+				// Retryable, unlike a checkout that is gone: a wake tries again.
+				if (e instanceof CheckoutUnreadable)
+					throw new FollowUpRefused(e.message);
+				throw e;
+			}));
+		if (!held) throw new CheckoutGone(checkoutGoneReason(recorded));
 		return paths;
 	}
 
