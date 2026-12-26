@@ -23,11 +23,7 @@ const WORD: Partial<Record<GitAction, string>> = {
 };
 const RED: ReadonlySet<GitAction> = new Set(["fixChecks", "resolveConflicts"]);
 /** On the open button and the pull request themselves. */
-const NOT_GIT = new Set([
-	"details.openFolder",
-	"details.openTerminal",
-	"details.viewPr",
-]);
+const NOT_GIT = new Set(["openFolder", "openTerminal", "viewPr"]);
 
 /**
  * The thread's one Git button: it names the step that comes next and opens every step, that one
@@ -41,7 +37,7 @@ export function GitButton({
 	live: boolean;
 }) {
 	const { ctx, primary, repos } = card;
-	const id = primary && `details.${primary}`;
+
 	const next =
 		primary && WORD[primary] && !live
 			? entryOf(`details.${primary}`, ctx)
@@ -53,8 +49,8 @@ export function GitButton({
 	const steps = all.filter((e) => !("separator" in e));
 	if (!steps.length) return null;
 	const entries: MenuEntry[] = [
-		...steps.filter((e) => e.id === id),
-		...steps.filter((e) => e.id !== id),
+		...steps.filter((e) => e.id === primary),
+		...steps.filter((e) => e.id !== primary),
 		// The steps are about one repository, so a thread with several says which.
 		...(repos.length > 1
 			? [

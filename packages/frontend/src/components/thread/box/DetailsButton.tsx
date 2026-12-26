@@ -32,7 +32,7 @@ function useBoxTone(p: DetailsBoxProps) {
 		shows("subagents") && worstSubagent(subs) === "failed"
 			? "danger"
 			: undefined,
-		shows("running") && toolsMissing(p.toolConnections) ? "warn" : undefined,
+		toolsMissing(p.toolConnections) ? "warn" : undefined,
 	]);
 }
 

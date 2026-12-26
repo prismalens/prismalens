@@ -38,6 +38,7 @@ import { BoxRow, BoxUnread } from "./BoxRow";
 import { ScheduleRows } from "./BoxSchedules";
 import { BoxStandIn } from "./BoxStandIn";
 import { SubagentRows } from "./BoxSubagents";
+import { useBoxPrefs } from "./box-prefs";
 import { currentSubagents, toolsMissing } from "./box-readings";
 import { useKeptRows, useLastInTurn, useTurn } from "./turn-rows";
 
@@ -78,6 +79,7 @@ export interface DetailsBoxProps {
  */
 export function DetailsBox(p: DetailsBoxProps) {
 	const { context, card } = p;
+	const { shows } = useBoxPrefs();
 	const links = useThreadLinks(p.threadId, p.live);
 	const commands = useThreadCommands(p.threadId);
 	const jobs = useThreadJobs(p.threadId);
@@ -176,6 +178,7 @@ export function DetailsBox(p: DetailsBoxProps) {
 	const going =
 		running.rows.length > 0 || (commands.list.isError && !commands.list.data);
 	const tools = toolsMissing(p.toolConnections);
+	const may = shows("running");
 
 	return (
 		<BoxFrame
@@ -252,15 +255,16 @@ export function DetailsBox(p: DetailsBoxProps) {
 								},
 							}
 						: {}),
-				...(going || plan || tools
+				...((may && (going || plan)) || tools
 					? {
 							running: {
+								always: tools,
 								body: (
 									<>
-										{going && (
+										{may && going && (
 											<CommandRows commands={commands} kept={running} />
 										)}
-										{plan && <PlanRow plan={plan.value} />}
+										{may && plan && <PlanRow plan={plan.value} />}
 										{tools && (
 											<BoxRow
 												id="tools"

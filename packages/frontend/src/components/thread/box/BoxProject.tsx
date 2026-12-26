@@ -31,7 +31,7 @@ export function ProjectLine({
 	live: boolean;
 }) {
 	return (
-		<div className="flex h-7 min-w-0 cursor-grab items-center gap-1 pr-1 pl-2 active:cursor-grabbing touch:h-11">
+		<div className="flex h-7 min-w-0 cursor-grab items-center gap-1 pr-1 pl-2 active:cursor-grabbing touch:h-auto touch:min-h-11 touch:py-1">
 			<ProjectName project={project} path={context.workspace?.cwd} />
 			{card.repo && !card.repo.missing && <GitButton card={card} live={live} />}
 			<Opener context={context} card={card} />

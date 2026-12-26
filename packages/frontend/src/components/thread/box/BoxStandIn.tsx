@@ -30,7 +30,7 @@ export function BoxStandIn({
 		>
 			<div className="px-1.5" data-part="box" data-is="loading">
 				{project ? (
-					<div className="flex h-7 min-w-0 items-center pr-1 pl-2 touch:h-11">
+					<div className="flex h-7 min-w-0 items-center pr-1 pl-2 touch:h-auto touch:min-h-11 touch:py-1">
 						<ProjectName project={project} />
 					</div>
 				) : (

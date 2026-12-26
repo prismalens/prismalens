@@ -9,7 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { DetailsFolder } from "./DetailsActions";
 import type { DetailsCtx } from "./details.actions";
 import "./details.actions";
-import "./details.surface";
+import "../box/details.surface";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

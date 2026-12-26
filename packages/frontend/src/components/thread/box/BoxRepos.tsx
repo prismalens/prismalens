@@ -3,6 +3,7 @@
 
 import {
 	type PullRequest,
+	prHostTerms,
 	prLabel,
 	type ThreadContext,
 } from "@prismalens/contracts";
@@ -146,10 +147,11 @@ function RepoLines(
 		<div
 			data-testid="details-repo"
 			className={cn(
-				"flex min-w-0 items-center",
+				// A finger has no hover, so there a long branch takes its own line whole.
+				"flex min-w-0 items-center touch:flex-wrap",
 				named
-					? "h-6 pr-1 pl-8 text-meta text-text-3 touch:h-9"
-					: "h-7 pr-1 pl-2 text-body text-text-2 touch:h-11",
+					? "h-6 pr-1 pl-8 text-meta text-text-3 touch:h-auto touch:min-h-9"
+					: "h-7 pr-1 pl-2 text-body text-text-2 touch:h-auto touch:min-h-11",
 			)}
 		>
 			<Branch repo={r} workspace={p.workspace} named={named} />
@@ -196,12 +198,8 @@ function MiddleCut({ children: name }: { children: string }) {
 				? name.length - 6
 				: name.length;
 	return (
-		<span className="flex min-w-0">
-			<Text
-				overflow="truncate"
-				told
-				className="pointer-coarse:whitespace-nowrap"
-			>
+		<span className="flex min-w-0 pointer-coarse:block pointer-coarse:break-words">
+			<Text overflow="truncate" told className="pointer-coarse:break-all">
 				{name.slice(0, cut)}
 			</Text>
 			<span className="shrink-0">{name.slice(cut)}</span>
@@ -379,7 +377,8 @@ function Pull({ prs, ...p }: ReposProps & { prs: PullRequest[] }) {
 							)}
 						>
 							<PullIcon pr={lead} />
-							{label}
+							{prHostTerms(lead.host).numberPrefix}
+							{lead.number}
 							{rest.length > 0 && (
 								<span className="text-text-3">+{rest.length}</span>
 							)}

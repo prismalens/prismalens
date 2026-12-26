@@ -4,14 +4,13 @@
 
 import type { ThreadContext } from "@prismalens/contracts";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { DetailsCtx } from "../panel/details.actions";
 import "../panel/details.actions";
 import "./details.surface";
 import { useDetailsCard } from "../panel/use-details-card";
-import { GitStep, MoreGit } from "./BoxGit";
+import { GitButton } from "./BoxGit";
 
 vi.mock("@/lib/api/orpc-client", () => ({ orpc: {} }));
 vi.mock("../panel/GitDialog", () => ({
@@ -60,8 +59,16 @@ const contextOf = (w: Work) =>
 		},
 	}) as unknown as ThreadContext;
 
-function Card({ w, looked }: { w: Work; looked: boolean }) {
-	const { ctx, primary } = useDetailsCard({
+function Card({
+	w,
+	looked,
+	live,
+}: {
+	w: Work;
+	looked: boolean;
+	live: boolean;
+}) {
+	const card = useDetailsCard({
 		threadId: "t1",
 		context: contextOf(w),
 		workspace: null,
@@ -69,22 +76,23 @@ function Card({ w, looked }: { w: Work; looked: boolean }) {
 		terminal: false,
 		openPr: vi.fn(),
 		openTerminal: vi.fn(),
+		running: live,
 	});
 	return (
 		<TooltipProvider>
-			<GitStep row="branch" ctx={ctx} primary={primary} />
-			<GitStep row="changes" ctx={ctx} primary={primary} />
-			<GitStep row="pr" ctx={ctx} primary={primary} />
-			<MoreGit ctx={ctx} />
+			<GitButton card={card} live={live} />
+			{card.gitForm}
 		</TooltipProvider>
 	);
 }
 
-async function show(w: Work, looked = true) {
+let root: Root | undefined;
+async function show(w: Work, looked = true, live = false) {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	await act(async () => {
-		createRoot(host).render(<Card w={w} looked={looked} />);
+		root = createRoot(host);
+		root.render(<Card w={w} looked={looked} live={live} />);
 	});
 	await act(async () => {
 		await vi.dynamicImportSettled();
@@ -92,159 +100,100 @@ async function show(w: Work, looked = true) {
 	return host;
 }
 
-/** The steps on offer, row by row. */
-const visible = (host: HTMLElement) =>
-	[
-		...host.querySelectorAll<HTMLElement>('[data-testid="details-git-action"]'),
-	].map((b) => `${b.dataset.action}:${b.textContent}`);
-const more = (host: HTMLElement) =>
-	host.querySelector<HTMLElement>('[aria-label="More Git actions"]');
-
-describe("the box's Git steps", () => {
-	it("offers Commit when the work is dirty, and Create PR on a pushed branch", async () => {
-		const host = await show({ dirty: true, ahead: 0, gitHost: "github" });
-		expect(visible(host)).toEqual(["createPr:Create PR", "commit:Commit"]);
+const button = (host: HTMLElement) =>
+	host.querySelector<HTMLElement>('[data-testid="details-git"]');
+/** The button's step and word; a button that names none says Git. */
+const step = (host: HTMLElement) => [
+	button(host)?.dataset.action,
+	button(host)?.textContent,
+];
+const menuItems = async (host: HTMLElement) => {
+	await act(async () => {
+		button(host)?.dispatchEvent(
+			new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+		);
+		button(host)?.click();
 	});
+	return [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+};
+afterEach(() => act(async () => root?.unmount()));
 
-	it("shows Push before Create PR while the branch is ahead", async () => {
-		const host = await show({ dirty: false, ahead: 2, gitHost: "github" });
-		expect(visible(host)).toEqual(["push:Push"]);
-	});
-
-	it.each(["github", "bitbucket"] as const)(
-		"shows Create PR for a pushed %s branch with no PR",
-		async (gitHost) => {
-			const host = await show({ dirty: false, ahead: 0, gitHost });
-			expect(visible(host)).toEqual(["createPr:Create PR"]);
+describe("the box's Git button", () => {
+	it.each([
+		[
+			"Commit for changed work",
+			{ dirty: true, ahead: 2, gitHost: "github" },
+			["commit", "Commit"],
+		],
+		[
+			"Push for commits its branch hasn't sent",
+			{ dirty: false, ahead: 2, gitHost: "github" },
+			["push", "Push"],
+		],
+		[
+			"Create PR for a pushed GitHub branch",
+			{ dirty: false, ahead: 0, gitHost: "github" },
+			["createPr", "Create PR"],
+		],
+		[
+			"Create PR for a pushed Bitbucket branch",
+			{ dirty: false, ahead: 0, gitHost: "bitbucket" },
+			["createPr", "Create PR"],
+		],
+		[
+			"Git where only Publish is left",
+			{ dirty: false, ahead: null, gitHost: null },
+			[undefined, "Git"],
+		],
+	] as [string, Work, [string | undefined, string]][])(
+		"says %s",
+		async (_name, work, says) => {
+			expect(step(await show(work))).toEqual(says);
 		},
 	);
 
-	it("shows Publish for a branch with no remote", async () => {
+	it("opens every step, the next one first, and a press opens its form", async () => {
+		const host = await show({ dirty: true, ahead: 2, gitHost: "github" });
+		const steps = await menuItems(host);
+		expect(steps.map((i) => i.textContent)).toEqual([
+			"Commit",
+			"Update from main",
+			"Create branch",
+			"Push",
+			"Create PR",
+		]);
+		await act(async () => steps[0]?.click());
+		await act(async () => vi.dynamicImportSettled());
+		expect(host.querySelector('[data-testid="dialog"]')?.textContent).toBe(
+			"commit",
+		);
+	});
+
+	it("names no step while a turn runs, and the menu's steps wait", async () => {
 		const host = await show(
-			{ dirty: false, ahead: null, gitHost: null },
-			false,
+			{ dirty: true, ahead: 2, gitHost: "github" },
+			true,
+			true,
 		);
-		expect(visible(host)).toEqual(["publish:Publish"]);
-	});
-
-	it("offers each row its own step at once: Push on the branch, Commit on the changes", async () => {
-		const host = await show({ dirty: true, ahead: 2, gitHost: "github" });
-		expect(visible(host)).toEqual(["push:Push", "commit:Commit"]);
-	});
-
-	it("keeps every git action in the More Git actions menu", async () => {
-		const host = await show({ dirty: true, ahead: 2, gitHost: "github" });
-		expect(more(host)).not.toBeNull();
-		await act(async () => {
-			more(host)?.dispatchEvent(
-				new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
-			);
-			more(host)?.click();
-		});
-		const items = [...document.body.querySelectorAll('[role="menuitem"]')].map(
-			(i) => i.textContent,
+		expect(step(host)).toEqual([undefined, "Git"]);
+		const commit = (await menuItems(host)).find((i) =>
+			i.textContent?.startsWith("Commit"),
 		);
-		expect(items).toEqual(
-			expect.arrayContaining(["Commit", "Push", "Create PR", "Create branch"]),
-		);
+		expect(commit?.hasAttribute("data-disabled")).toBe(true);
 	});
-});
-
-describe("details git actions without a supported host", () => {
-	const menuItems = async (host: HTMLElement) => {
-		await act(async () => {
-			more(host)?.dispatchEvent(
-				new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
-			);
-			more(host)?.click();
-		});
-		return [...document.body.querySelectorAll('[role="menuitem"]')].map(
-			(i) => i.textContent,
-		);
-	};
-	const hosts: [string, Work["gitHost"]][] = [
-		["missing gitHost", undefined],
-		["other host", "other"],
-
-		["no remote", null],
-	];
-	for (const [name, gitHost] of hosts) {
-		it(`never offers Create PR for ${name}`, async () => {
-			const host = await show({ dirty: false, ahead: 0, gitHost });
-			expect(visible(host).filter((v) => v.startsWith("createPr"))).toEqual([]);
-			expect(await menuItems(host)).not.toContain("Create PR");
-		});
-	}
-});
-
-describe("a Git step pressed", () => {
-	const ctxOf = (over: Partial<DetailsCtx>): DetailsCtx => ({
-		branch: "fix/a",
-		host: "github",
-		pr: { number: 42, repo: "acme/repo" },
-		ask: vi.fn(),
-		openPr: vi.fn(),
-		openFolder: vi.fn(),
-		openTerminal: vi.fn(),
-		facts: {},
-		...over,
-	});
-	const draw = async (
-		row: "branch" | "changes" | "pr",
-		step: "push" | "createPr" | "commit" | "createBranch" | "fixChecks",
-		over: Partial<DetailsCtx> = {},
-	) => {
-		const host = document.createElement("div");
-		document.body.appendChild(host);
-		await act(async () => {
-			createRoot(host).render(
-				<TooltipProvider>
-					<GitStep
-						row={row}
-						ctx={ctxOf({
-							...over,
-							facts: { is: { [step]: true, ...over.facts?.is } },
-						})}
-						primary={step}
-					/>
-				</TooltipProvider>,
-			);
-		});
-		return host.querySelector("button") as HTMLButtonElement;
-	};
 
 	it.each([
-		["branch", "push", "Push"],
-		["branch", "createPr", "Create PR"],
-		["changes", "commit", "Commit"],
-	] as const)(
-		"on the %s row, %s opens its form and asks the agent nothing",
-		async (row, step, label) => {
-			const ask = vi.fn();
-			const gitDialog = vi.fn();
-			const button = await draw(row, step, { ask, gitDialog });
-			expect(button.textContent).toBe(label);
-			await act(async () => button.click());
-			expect(gitDialog.mock.calls).toEqual([[step]]);
-			expect(ask).not.toHaveBeenCalled();
+		["an unknown host", undefined],
+		["a host it can't use", "other"],
+		["no remote", null],
+	] as [string, Work["gitHost"]][])(
+		"never offers Create PR for %s",
+		async (_name, gitHost) => {
+			const host = await show({ dirty: false, ahead: 0, gitHost });
+			expect(step(host)[0]).not.toBe("createPr");
+			const names = (await menuItems(host)).map((i) => i.textContent);
+			expect(names).toContain("Create branch");
+			expect(names).not.toContain("Create PR");
 		},
 	);
-
-	it("Fix asks the agent to fix the pull request's checks", async () => {
-		const ask = vi.fn();
-		const button = await draw("pr", "fixChecks", { ask });
-		expect(button.textContent).toBe("Fix");
-		await act(async () => button.click());
-		expect(ask.mock.calls).toEqual([
-			[
-				"Checks fail on PR #42 (acme/repo). Find the cause, fix it on this branch and push.",
-			],
-		]);
-	});
-
-	it("is not offered while a turn runs", async () => {
-		expect(
-			await draw("branch", "push", { facts: { is: { running: true } } }),
-		).toBeNull();
-	});
 });

@@ -54,10 +54,10 @@ export const appearanceDetailsBox = define.setting({
 	page: "appearance",
 	label: "Details box",
 	sentence:
-		"Right-click the box beside a thread to choose what it shows; drag a heading to move it.",
-	also: "reorder hide show rows sections workspace code agents reset",
+		"Right-click a section of the box beside a thread to move it or choose what shows.",
+	also: "reorder hide show sections project context schedules sub-agents reset",
 	description:
-		"The order of the details box's sections and which rows show. Unset is the default layout. Follows you across devices.",
+		"The order of the details box's sections and which ones show. Unset is the default layout. Follows you across devices.",
 	default: { follows: "the default layout" },
 	scope: "person",
 	store: { kind: "settings", key: "ui.person", path: "values.pl.detailsBox" },
