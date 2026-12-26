@@ -9,7 +9,6 @@
 - region "Codex asks":
   - paragraph: Run kubectl rollout restart deploy/api
   - button "Fold for now"
-  - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
   - button "Decline"
   - button "Approve"
@@ -26,7 +25,6 @@
 - region "Codex asks":
   - paragraph: Plan ready
   - button "Fold for now"
-  - paragraph: The agent finished planning and waits for your go.
   - button "Keep planning"
   - button "Approve"
 - region "Codex asks":
@@ -46,7 +44,6 @@
 - region "Codex asks":
   - paragraph: Run kubectl rollout restart deploy/api
   - button "Fold for now"
-  - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
   - button "Decline"
   - button "Approve"

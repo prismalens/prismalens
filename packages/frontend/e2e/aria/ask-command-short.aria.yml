@@ -1,12 +1,8 @@
-- text: A command, where it runs and what Always covers
+- text: A command under the agent's reason, and what Always covers
 - region "Codex asks":
-  - 'img "Reach: Runs a command"'
-  - code: pnpm test cart
-  - button "Fold for now"
   - paragraph: Run the cart tests
-  - paragraph:
-    - button "In folder shop"
-    - text: On branch fix/cart-totals
+  - button "Fold for now"
+  - code: pnpm test cart
   - button "Decline"
   - button "Approve"
   - button "Always allow"

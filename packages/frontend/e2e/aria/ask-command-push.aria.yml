@@ -1,14 +1,8 @@
-- text: The agent's own push to another branch
+- text: "A push with no reason: the command alone"
 - region "Codex asks":
-  - region "Push fix/cart-totals":
-    - strong: Push 2 commits
-    - button "Fold for now"
-    - code: git push origin HEAD:main
-    - paragraph:
-      - button "In folder shop"
-    - button "From fix/cart-totals"
-    - button "Into main"
-    - button "Decline"
-    - button "Push"
-    - button "Always allow"
-    - text: This exact command in this project
+  - code: git push origin HEAD:main
+  - button "Fold for now"
+  - button "Decline"
+  - button "Approve"
+  - button "Always allow"
+  - text: This exact command in this project

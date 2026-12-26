@@ -1,9 +1,5 @@
 - heading "A long command, whole, in the right panel" [level=2]
-- paragraph: /Runs a \d+-line Python script/
 - paragraph: Add up every order line and save the total
-- paragraph:
-  - button "In folder shop"
-  - text: On branch fix/cart-totals
 - region "The whole command":
   - code: /1 2 3 4 5 6 7 8 9 \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ python3 - <<'PY' import csv, pathlib rows = list\(csv\.DictReader\(open\('orders\.csv'\)\)\) total_0 = sum\(float\(r\['line_0'\]\) for r in rows\) total_1 = sum\(float\(r\['line_1'\]\) for r in rows\) total_2 = sum\(float\(r\['line_2'\]\) for r in rows\) total_3 = sum\(float\(r\['line_3'\]\) for r in rows\) total_4 = sum\(float\(r\['line_4'\]\) for r in rows\) total_5 = sum\(float\(r\['line_5'\]\) for r in rows\) total_6 = sum\(float\(r\['line_6'\]\) for r in rows\) total_7 = sum\(float\(r\['line_7'\]\) for r in rows\) total_8 = sum\(float\(r\['line_8'\]\) for r in rows\) total_9 = sum\(float\(r\['line_9'\]\) for r in rows\) total_10 = sum\(float\(r\['line_10'\]\) for r in rows\) total_11 = sum\(float\(r\['line_11'\]\) for r in rows\) total_12 = sum\(float\(r\['line_12'\]\) for r in rows\) total_13 = sum\(float\(r\['line_13'\]\) for r in rows\) total_14 = sum\(float\(r\['line_14'\]\) for r in rows\) total_15 = sum\(float\(r\['line_15'\]\) for r in rows\) total_16 = sum\(float\(r\['line_16'\]\) for r in rows\) total_17 = sum\(float\(r\['line_17'\]\) for r in rows\) total_18 = sum\(float\(r\['line_18'\]\) for r in rows\) total_19 = sum\(float\(r\['line_19'\]\) for r in rows\) total_20 = sum\(float\(r\['line_20'\]\) for r in rows\) total_21 = sum\(float\(r\['line_21'\]\) for r in rows\) total_22 = sum\(float\(r\['line_22'\]\) for r in rows\) total_23 = sum\(float\(r\['line_23'\]\) for r in rows\) pathlib\.Path\('totals\.txt'\)\.write_text\(str\(total_0\)\) PY/
 - button "Decline"

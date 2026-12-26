@@ -28,7 +28,6 @@
 - region "Claude Code asks":
   - paragraph: Run a script on the page
   - button "Fold for now"
-  - 'img "Reach: Other action"'
   - code: "{ \"script\": \"() => [...document.querySelectorAll('.panel-title')].map((e) => e.textContent)\" }"
   - button "Decline"
   - button "Approve"

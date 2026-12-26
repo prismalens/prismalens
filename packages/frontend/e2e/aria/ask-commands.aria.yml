@@ -1,57 +1,37 @@
 - heading "An agent's commands" [level=2]
-- text: A command, where it runs and what Always covers
+- text: A command under the agent's reason, and what Always covers
 - region "Codex asks":
-  - 'img "Reach: Runs a command"'
-  - code: pnpm test cart
-  - button "Fold for now"
   - paragraph: Run the cart tests
-  - paragraph:
-    - button "In folder shop"
-    - text: On branch fix/cart-totals
+  - button "Fold for now"
+  - code: pnpm test cart
   - button "Decline"
   - button "Approve"
   - button "Always allow"
   - text: Every pnpm test command in this project
 - text: A long command keeps its two ends
 - region "Codex asks":
-  - 'img "Reach: Runs a command"'
-  - paragraph: /Runs a \d+-line Python script/
+  - paragraph: Add up every order line and save the total
+  - button "Fold for now"
   - code: python3 - <<'PY' import csv, pathlib rows = list(csv.DictReader(open('orders.csv')))
   - link /Read all \d+ lines/:
     - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=00000000-0000-4000-8000-0000000000a1
   - code: pathlib.Path('totals.txt').write_text(str(total_0)) PY
-  - button "Fold for now"
-  - paragraph: Add up every order line and save the total
-  - paragraph:
-    - button "In folder shop"
-    - text: On branch fix/cart-totals
   - button "Decline"
   - button "Approve"
   - button "Always allow"
   - text: This exact command in this project
-- text: The agent's own push to another branch
+- text: "A push with no reason: the command alone"
 - region "Codex asks":
-  - region "Push fix/cart-totals":
-    - strong: Push 2 commits
-    - button "Fold for now"
-    - code: git push origin HEAD:main
-    - paragraph:
-      - button "In folder shop"
-    - button "From fix/cart-totals"
-    - button "Into main"
-    - button "Decline"
-    - button "Push"
-    - button "Always allow"
-    - text: This exact command in this project
-- text: The agent's own commit
+  - code: git push origin HEAD:main
+  - button "Fold for now"
+  - button "Decline"
+  - button "Approve"
+  - button "Always allow"
+  - text: This exact command in this project
+- text: A PrismaLens tool's call
 - region "Codex asks":
-  - region "Commit on fix/cart-totals":
-    - strong: Round totals per line
-    - button "Fold for now"
-    - code: git commit -m "Round totals per line"
-    - paragraph:
-      - button "In folder shop"
-    - button "On fix/cart-totals"
-    - button "src/cart.ts": /cart\.ts \+\d+ −3/
-    - button "Decline"
-    - button "Commit"
+  - paragraph: "Merge PR #7"
+  - button "Fold for now"
+  - code: "{\"action\":\"merge\",\"method\":\"squash\",\"baseRef\":\"main\"}"
+  - button "Decline"
+  - button "Approve"
