@@ -9,10 +9,6 @@ describe("pseudo", () => {
 	it("accents both cases and pads by forty percent", () => {
 		expect(pseudo("aeioucny AEIOUCNY")).toBe("⟦àéïöüçñý ÅÉÎØÛÇÑÝ·······⟧");
 	});
-	it("keeps a single letter, as a project mark draws", () => {
-		expect(pseudo("A")).toBe("A");
-		expect(pseudo("AB")).toBe("⟦ÅB·⟧");
-	});
 	it("preserves whitespace and already localised text", () => {
 		expect(pseudo(" \n ")).toBe(" \n ");
 		expect(pseudo(pseudo("cat"))).toBe("⟦çàt··⟧");
@@ -37,6 +33,14 @@ describe("pseudoLocalise", () => {
 		expect(root.querySelector("p")?.textContent).toBe("cat");
 		expect(added.textContent).toBe("dog");
 		root.remove();
+	});
+	it("keeps a project mark's letter and localises other single characters", () => {
+		const root = document.createElement("div");
+		root.innerHTML = '<span data-mark="monogram">A</span><b>3</b>';
+		const restore = pseudoLocalise(root);
+		expect(root.querySelector("span")?.textContent).toBe("A");
+		expect(root.querySelector("b")?.textContent).toBe("⟦3·⟧");
+		restore();
 	});
 	it("localises character data changes and restores the changed text", async () => {
 		const root = document.createElement("div");

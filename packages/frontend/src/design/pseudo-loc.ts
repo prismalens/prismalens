@@ -26,12 +26,13 @@ const ACCENTS: Record<string, string> = {
  */
 export function pseudo(text: string): string {
 	if (!text.trim() || text.startsWith("⟦")) return text;
-	// A project mark's letter is one letter in every language.
-	if (Array.from(text.trim()).length === 1) return text;
 	const body = Array.from(text, (c) => ACCENTS[c] ?? c).join("");
 	const pad = "·".repeat(Math.ceil(text.length * 0.4));
 	return `⟦${body}${pad}⟧`;
 }
+
+/** A project mark's letter is one letter in every language. */
+const SKIP = "script, style, [data-mark=monogram]";
 
 /**
  * Draws every text node under `root` as `pseudo`, including nodes added later such as a
@@ -43,14 +44,14 @@ export function pseudoLocalise(root: HTMLElement): () => void {
 	const apply = (n: Node) => {
 		if (n.nodeType === Node.TEXT_NODE) {
 			const t = n as Text;
-			if (t.parentElement?.closest("script, style")) return;
+			if (t.parentElement?.closest(SKIP)) return;
 			const next = pseudo(t.data);
 			if (next === t.data) return;
 			originals.set(t, { data: t.data, wrote: next });
 			t.data = next;
 			return;
 		}
-		if (n instanceof Element && n.closest("script, style")) return;
+		if (n instanceof Element && n.closest(SKIP)) return;
 		for (const c of Array.from(n.childNodes)) apply(c);
 	};
 	apply(root);
