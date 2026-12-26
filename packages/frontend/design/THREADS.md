@@ -13,11 +13,11 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - The project is named on every row. A merged pull request shows only in the box.
 
 ## Box
-- Blocks, top to bottom: Workspace, Code, Agents, each with a label and a thin divider. Rows are one line, 28 px, taller on a phone. A thread with several pull requests leads with the same one here and on its sidebar row.
+- Blocks, top to bottom: Workspace, Code, Agents, each labelled, with a thin divider. Rows are one 28 px line, taller on a phone. A thread with several pull requests leads with the same one here and on its sidebar row.
 - Only the sub-agent list under Agents changes length: seven rows at most, the last "N more".
-- The box lists sub-agents and no threads; the sidebar lists threads and no sub-agents.
+- The box lists sub-agents, the sidebar threads; neither lists both.
 - Reorder by dragging a label or its grip, or by Space and arrows. Right-click chooses what shows, with Reset. It holds everywhere.
-- Every thread shows the same `data-block`s in the same order: design matrix `boxBlocks` (rule 25).
+- Rows and blocks with nothing to say are left out, in fixed order: design matrix `boxBlocks` (rule 25). A row stays through its turn.
 
 ## Panel
 - Closed until opened, and never a home for facts: there is no Details or Project tab. `+` offers every tab type. Each sub-agent, pull request, file and page opens as its own tab.
@@ -38,7 +38,7 @@ Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each ju
    - d. A thread joins, leaves and starts a group by drag, right-click, keyboard and (390 px) touch, with Undo.
    - e. A group renames, moves and ungroups without losing a thread.
 10. **The box**
-   - a. The three blocks stand in order on every thread.
+   - a. The blocks shown stand in order, with no "No …" row.
    - b. Each failing row shown carries its fix.
    - c. It lists no thread, and nothing the sidebar or header already says.
    - d. Reorder, hide and Reset work by pointer, keyboard and (390 px) touch, and last on the next thread.
@@ -51,4 +51,4 @@ Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each ju
    - e. It opens with its path, and Back returns to the same query, scroll and row.
 
 ## Not built yet
-Today the sidebar has no groups, the panel holds Details and Project, and the box marks no blocks for rule 25. The change that builds a part drops it here and replaces bar items 1.1 and 21.6, the `threads.flat` lens and its guard.
+Today the sidebar has no groups and the panel holds Details and Project. What builds a part drops it here and replaces bar items 1.1 and 21.6, the `threads.flat` lens and its guard.
