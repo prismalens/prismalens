@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { DetailsCtx } from "../panel/details.actions";
 import "../panel/details.actions";
-import "../panel/details.surface";
+import "./details.surface";
 import { useDetailsCard } from "../panel/use-details-card";
 import { GitStep, MoreGit } from "./BoxGit";
 

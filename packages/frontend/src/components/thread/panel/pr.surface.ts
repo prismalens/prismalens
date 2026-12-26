@@ -14,6 +14,7 @@ export const prChip = defineSurface({
 			"pr.draftFix",
 			"pr.editFix",
 			"pr.openHost",
+			"pr.watch",
 			"-",
 			"pr.copyLink",
 			"pr.refresh",
@@ -24,6 +25,8 @@ export const prChip = defineSurface({
 	data: [
 		"threads.pullRequests",
 		"threads.refreshPullRequests",
+		"threads.watchPullRequest",
+		"threads.unwatchPullRequest",
 		"src/lib/api/hooks/use-thread-pull-requests.ts#usePanelPullRequests",
 	],
 	words: { status: ["failed", "question", "done", "idle", "settled"] },

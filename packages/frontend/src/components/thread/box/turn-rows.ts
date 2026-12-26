@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SubagentSummary } from "@prismalens/contracts";
 import { useRef } from "react";
-import { liveSubagents } from "./box-readings";
 
 /** Names the turn a thread is in or last had; it changes only when another begins. */
 export function useTurn(threadId: string, live: boolean): string {
@@ -67,61 +65,5 @@ export function useKeptRows<T extends { id: string }>(
 		drop: (id: string) => {
 			dropped.value.add(id);
 		},
-	};
-}
-
-/**
- * Which sub-agents the box draws one by one, by session id. A drawn one keeps its line as its
- * state changes; with no line free, a newcomer takes a finished one's, and a failed one a
- * running one's.
- */
-export function seatSubagents(
-	before: readonly string[],
-	subagents: readonly SubagentSummary[],
-	room: number,
-): string[] {
-	const state = new Map(subagents.map((s) => [s.sessionId, s.state]));
-	const seats = before.filter((id) => state.has(id)).slice(0, room);
-	for (const s of liveSubagents(subagents)) {
-		if (seats.includes(s.sessionId)) continue;
-		if (seats.length < room) {
-			seats.push(s.sessionId);
-			continue;
-		}
-		const over = (states: SubagentSummary["state"][]) =>
-			seats.findIndex((id) => {
-				const now = state.get(id);
-				return !!now && states.includes(now);
-			});
-		const ended = over(["completed", "cancelled"]);
-		const at = ended < 0 && s.state === "failed" ? over(["running"]) : ended;
-		if (at >= 0) seats[at] = s.sessionId;
-	}
-	return seats;
-}
-
-export function useSubagentSeats(
-	subagents: readonly SubagentSummary[],
-	total: number,
-	most: number,
-	turn: string,
-): { shown: SubagentSummary[]; more: number } {
-	const kept = useInTurn<{ seats: string[]; more: boolean }>(turn, () => ({
-		seats: [],
-		more: false,
-	}));
-	// The last line is the "N more" row's, once anything live has no line of its own.
-	const seats = seatSubagents(kept.value.seats, subagents, most - 1);
-	const waiting = liveSubagents(subagents).some(
-		(s) => !seats.includes(s.sessionId),
-	);
-	kept.value = { seats, more: kept.value.more || waiting };
-	return {
-		shown: seats.flatMap(
-			(id) => subagents.find((s) => s.sessionId === id) ?? [],
-		),
-		more: kept.value.more
-			? Math.max(total, subagents.length) - seats.length
-			: 0,
 	};
 }

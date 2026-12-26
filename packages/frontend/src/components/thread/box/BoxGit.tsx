@@ -4,129 +4,95 @@
 import { ChevronDown } from "lucide-react";
 import { Menu, type MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
-import { Text } from "@/components/kit/Text";
-import type { DetailsCtx } from "../panel/details.actions";
+import { cn } from "@/lib/utils";
 import type { GitAction } from "../panel/git-action";
-import { BoxAct } from "./BoxRow";
+import type { useDetailsCard } from "../panel/use-details-card";
+import { SMALL } from "./BoxRow";
 
-type GitRow = "branch" | "changes" | "pr";
-
-/** Which steps each row can carry, the most pressing first: a step stands where its fact is. */
-const STEPS: Record<GitRow, readonly GitAction[]> = {
-	branch: [
-		"restoreBranch",
-		"compare",
-		"reread",
-		"branchAndPush",
-		"publish",
-		"push",
-		// Pushed, with no pull request yet: the branch's next step.
-		"createPr",
-	],
-	changes: ["commit"],
-	pr: ["resolveConflicts", "fixChecks", "markReady"],
-};
-/** The row's word where the action's own is longer than the row has room for. */
-const SHORT: Partial<Record<GitAction, string>> = {
-	fixChecks: "Fix",
+/** The button's word for a step that waits; a step without one is rare, so the menu holds it. */
+const WORD: Partial<Record<GitAction, string>> = {
+	commit: "Commit",
+	push: "Push",
+	createPr: "Create PR",
+	markReady: "Mark ready",
+	branchAndPush: "Create branch",
+	fixChecks: "Fix checks",
 	resolveConflicts: "Resolve",
 	restoreBranch: "Restore",
-	reread: "Re-read",
-	branchAndPush: "Create branch",
+	compare: "Compare",
 };
 const RED: ReadonlySet<GitAction> = new Set(["fixChecks", "resolveConflicts"]);
+/** On the open button and the pull request themselves. */
+const NOT_GIT = new Set([
+	"details.openFolder",
+	"details.openTerminal",
+	"details.viewPr",
+]);
 
-/** The one Git step a row offers now; none while a turn runs, when the menu says why. */
-export function GitStep({
-	row,
-	ctx,
-	primary,
+/**
+ * The thread's one Git button: it names the step that comes next and opens every step, that one
+ * first. While the agent works none can run, so it says Git and the menu says why.
+ */
+export function GitButton({
+	card,
+	live,
 }: {
-	row: GitRow;
-	ctx: DetailsCtx;
-	/** The step that comes next for the whole thread: the only one in the accent colour. */
-	primary: GitAction | null;
+	card: ReturnType<typeof useDetailsCard>;
+	live: boolean;
 }) {
-	// A worktree stuck in a Git state has its fix on the message box; the row doesn't say it twice.
-	const id = ctx.git
-		? row === "changes"
-			? STEPS.changes.find((s) => ctx.facts.is?.[s])
-			: undefined
-		: (STEPS[row].find((s) => ctx.facts.is?.[s]) ??
-			(row === "branch" && !ctx.branch && ctx.facts.is?.createBranch
-				? "createBranch"
-				: undefined));
-	const entry = id ? entryOf(`details.${id}`, ctx) : null;
-	if (!id || !entry || entry.disabled) return null;
-	return (
-		<BoxAct
-			label={SHORT[id] ?? entry.label}
-			hint={entry.label}
-			tone={RED.has(id) ? "danger" : id === primary ? "accent" : "quiet"}
-			onSelect={entry.onSelect}
-			testId="details-git-action"
-			action={id}
-		/>
+	const { ctx, primary, repos } = card;
+	const id = primary && `details.${primary}`;
+	const next =
+		primary && WORD[primary] && !live
+			? entryOf(`details.${primary}`, ctx)
+			: null;
+	const word = next && !next.disabled && primary ? WORD[primary] : undefined;
+	const all = surfaceEntries("thread.details", "context", ctx).filter(
+		(e) => "separator" in e || !NOT_GIT.has(e.id),
 	);
-}
-
-const NOT_GIT = new Set(["openFolder", "openTerminal", "viewPr"]);
-
-/** Every Git step open to the thread now, behind the Code label's chevron. */
-export function MoreGit({ ctx }: { ctx: DetailsCtx }) {
-	const entries = surfaceEntries("thread.details", "context", ctx).filter(
-		(e: MenuEntry) => "separator" in e || !NOT_GIT.has(e.id),
-	);
-	if (!entries.some((e) => !("separator" in e))) return null;
-	const button = (
-		<button
-			type="button"
-			aria-label="More Git actions"
-			data-testid="details-more-git"
-			className="flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:size-9"
-		>
-			<ChevronDown aria-hidden className="size-3.5" />
-		</button>
-	);
+	const steps = all.filter((e) => !("separator" in e));
+	if (!steps.length) return null;
+	const entries: MenuEntry[] = [
+		...steps.filter((e) => e.id === id),
+		...steps.filter((e) => e.id !== id),
+		// The steps are about one repository, so a thread with several says which.
+		...(repos.length > 1
+			? [
+					{ id: "sep-repo", separator: true } as const,
+					...repos.map((name) => ({
+						id: `repo-${name}`,
+						label: name,
+						checked: name === card.repo?.name,
+						onSelect: () => card.selectRepo(name),
+					})),
+				]
+			: []),
+	];
 	return (
 		<Menu
-			label="More Git actions"
+			label="Git"
 			align="end"
 			entries={entries}
-			trigger={button}
-		/>
-	);
-}
-
-/** Which of the thread's repositories the Git rows are about. */
-export function RepoPick({
-	repos,
-	current,
-	onPick,
-}: {
-	repos: readonly string[];
-	current: string | undefined;
-	onPick: (name: string) => void;
-}) {
-	return (
-		<Menu
-			label="Git repository"
-			align="end"
-			entries={repos.map((name) => ({
-				id: `repo-${name}`,
-				label: name,
-				checked: name === current,
-				onSelect: () => onPick(name),
-			}))}
 			trigger={
 				<button
 					type="button"
-					aria-label={`Git repository: ${current ?? "none"}`}
-					data-testid="details-repo"
-					className="flex h-6 min-w-0 items-center gap-1 rounded-control px-1.5 text-meta text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9"
+					aria-label={word ? `${word}, and more Git steps` : "Git steps"}
+					data-testid="details-git"
+					data-action={word && primary ? primary : undefined}
+					data-part="git"
+					data-is={word && primary ? "step" : "menu"}
+					className={cn(
+						SMALL,
+						"gap-0.5 px-1.5 font-medium",
+						word && primary
+							? RED.has(primary)
+								? "text-danger"
+								: "text-accent"
+							: "text-text-3 hover:text-text-1",
+					)}
 				>
-					<Text overflow="truncate">{current ?? ""}</Text>
-					<ChevronDown aria-hidden className="size-3 shrink-0" />
+					{word ?? "Git"}
+					<ChevronDown aria-hidden className="size-3" />
 				</button>
 			}
 		/>

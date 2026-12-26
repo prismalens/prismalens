@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type PullRequest,
-	type RunUsage,
-	type SubagentSummary,
-	type ThreadState,
-	type UsageLimits,
-	type UsageWindow,
-	usageWindowState,
+import type {
+	PullRequest,
+	RunUsage,
+	SubagentSummary,
+	ThreadContext,
+	ThreadState,
 } from "@prismalens/contracts";
 import { MERGE_WORD, PR_TONE_WORD, REVIEW_WORD } from "../panel/PullRequests";
 import { meterPercent, meterTone } from "../session/session-words";
@@ -53,24 +51,27 @@ export function prSays(pr: PrFacts): string {
 	return "Checks passed";
 }
 
-/** The agent's plan windows that still count: read, and not past their reset. */
-export function liveWindows(
-	limits: UsageLimits | undefined,
-	agent: string | null | undefined,
-	now: number,
-): UsageWindow[] {
-	return (limits?.agents.find((a) => a.agent === agent)?.windows ?? [])
-		.filter(
-			(w) =>
-				w.usedPercent !== null &&
-				!(w.resetsAt && Date.parse(w.resetsAt) <= now),
-		)
-		.sort((a, b) => (b.usedPercent ?? 0) - (a.usedPercent ?? 0));
-}
+type Repo = NonNullable<ThreadContext["workspace"]>["repos"][number];
 
-export function limitTone(w: UsageWindow): BoxTone | undefined {
-	const state = usageWindowState(w);
-	return state === "full" ? "danger" : state === "near" ? "warn" : undefined;
+/**
+ * Each repository with its pull requests. One alone takes them all; with several, one from a
+ * repository the thread has no folder of stands on its own line.
+ */
+export function reposOf(repos: readonly Repo[], prs: readonly PullRequest[]) {
+	const same = (r: Repo, pr: PullRequest) =>
+		r.gitRepo?.toLowerCase() === pr.repo.toLowerCase() && r.gitHost === pr.host;
+	const loose = new Map<string, PullRequest[]>();
+	if (repos.length !== 1)
+		for (const pr of prs)
+			if (!repos.some((r) => same(r, pr)))
+				loose.set(pr.repo, [...(loose.get(pr.repo) ?? []), pr]);
+	return {
+		repos: repos.map((repo) => ({
+			repo,
+			prs: repos.length === 1 ? [...prs] : prs.filter((pr) => same(repo, pr)),
+		})),
+		loose: [...loose].map(([name, its]) => ({ name, prs: its })),
+	};
 }
 
 export function contextTone(
@@ -92,18 +93,28 @@ export function worstTone(
 			: undefined;
 }
 
-/** Failed first, then running, each newest first: the sub-agents the box draws one by one. */
-export function liveSubagents(
+/**
+ * The sub-agents of the person's last message, oldest first: the ones still running and the ones
+ * that ended after it. With that message not loaded, every one it knows.
+ */
+export function currentSubagents(
 	subagents: readonly SubagentSummary[],
+	lastMessageAt: string | null,
 ): SubagentSummary[] {
-	const newest = (state: SubagentSummary["state"]) =>
-		subagents
-			.filter((s) => s.state === state)
-			.sort((a, b) =>
-				(b.endedAt ?? b.startedAt).localeCompare(a.endedAt ?? a.startedAt),
-			);
-	return [...newest("failed"), ...newest("running")];
+	const since = lastMessageAt ? Date.parse(lastMessageAt) : 0;
+	return subagents
+		.filter(
+			(s) =>
+				s.state === "running" || Date.parse(s.endedAt ?? s.startedAt) >= since,
+		)
+		.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 }
+
+/** The state that presses most among them, for the row that stands for several. */
+export const worstSubagent = (subagents: readonly SubagentSummary[]) =>
+	(["failed", "running"] as const).find((state) =>
+		subagents.some((s) => s.state === state),
+	);
 
 /** The agent was given PrismaLens's tools and none of them reached it. */
 export function toolsMissing(

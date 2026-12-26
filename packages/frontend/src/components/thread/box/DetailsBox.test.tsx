@@ -16,7 +16,7 @@ import { applyPersonSettings } from "@/lib/person-settings";
 import { boxBlocks, boxItems } from "@/registry/closed/box-item";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import "../panel/details.actions";
-import "../panel/details.surface";
+import "./details.surface";
 import { useDetailsCard } from "../panel/use-details-card";
 import { DetailsBox, type DetailsBoxProps } from "./DetailsBox";
 

@@ -128,6 +128,8 @@ function Line({
 		<BoxRow
 			id="schedule"
 			factId="schedule"
+			part="schedule"
+			is="on"
 			icon={CalendarClock}
 			label={label(name, repeats)}
 			value={nextWord(next, now)}
@@ -169,6 +171,8 @@ function JobRow({
 			<BoxRow
 				id="schedule"
 				factId="schedule"
+				part="schedule"
+				is={j.paused ? "paused" : "on"}
 				icon={CalendarClock}
 				label={j.name}
 				value={j.paused ? "Paused" : nextWord(j.next, now)}

@@ -54,6 +54,8 @@ export function CommandRows({
 			<BoxRow
 				key={c.id}
 				id="command"
+				part="command"
+				is="ended"
 				icon={SquareTerminal}
 				label={
 					<span className="flex min-w-0 font-mono text-mono">
@@ -84,6 +86,8 @@ function CommandRow({
 		<>
 			<BoxRow
 				id="command"
+				part="command"
+				is="running"
 				icon={SquareTerminal}
 				label={
 					<span className="flex min-w-0 font-mono text-mono">

@@ -39,6 +39,8 @@ export function BoxRow({
 	onOpen,
 	link,
 	factId,
+	part,
+	is,
 	children,
 }: {
 	id: string;
@@ -61,6 +63,9 @@ export function BoxRow({
 	onOpen?: (() => void) | undefined;
 	link?: LinkProps;
 	factId?: FactId;
+	/** The part of the box it is and the state it is in, as `details.surface.ts` names them. */
+	part?: string;
+	is?: string;
 	children?: ReactNode;
 }) {
 	const body = (
@@ -106,6 +111,8 @@ export function BoxRow({
 		"data-testid": `details-${id}`,
 		"data-quiet": quiet || undefined,
 		"data-tone": tone,
+		"data-part": part,
+		"data-is": is,
 		...fact(factId),
 	};
 	const line = link ? (
@@ -153,6 +160,38 @@ export function BoxRow({
 			</div>
 			{open && children}
 		</div>
+	);
+}
+
+/** A small control on a row: 24 px, and a finger's 36 on touch. */
+export const SMALL =
+	"flex h-6 shrink-0 items-center justify-center rounded-control text-meta outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9";
+
+/** The rows past a list's room, with the state among them that presses most. */
+export function BoxMore({
+	id,
+	count,
+	what,
+	mark,
+	onOpen,
+}: {
+	id: string;
+	count: number;
+	what: string;
+	mark?: ReactNode;
+	onOpen: () => void;
+}) {
+	return (
+		<button
+			type="button"
+			aria-label={`${count} more ${what}`}
+			onClick={onOpen}
+			data-testid={`details-${id}`}
+			className="flex h-7 w-full items-center justify-between rounded-control px-2 pl-8 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset touch:h-11"
+		>
+			{count} more
+			{mark}
+		</button>
 	);
 }
 

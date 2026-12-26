@@ -9,7 +9,7 @@ import type { BoxSection } from "./panel/panel-model";
 const ROW: Record<BoxSection, string> = {
 	workspace: "place",
 	scheduled: "schedule",
-	machine: "machine",
+	machine: "place",
 };
 
 /** How long an address waits for its row; past it the person has moved on. */

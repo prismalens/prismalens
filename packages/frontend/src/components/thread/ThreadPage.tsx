@@ -569,6 +569,12 @@ export function ThreadPage({ id }: { id: string }) {
 				.reverse(),
 		[items],
 	);
+	const lastMessageAt =
+		items
+			.flatMap((i) =>
+				i.kind === "operator" && !i.senders && !i.restart ? [i.at] : [],
+			)
+			.at(-1) ?? null;
 	const subagents = useMemo(
 		() => deriveSubagents(run.events, { ended: !run.isActive }),
 		[run.events, run.isActive],
@@ -1321,13 +1327,20 @@ export function ThreadPage({ id }: { id: string }) {
 		failed: context.isError,
 		onRetry: () => void context.refetch(),
 		card,
-		project: repo.data?.fullName ?? null,
-		source: workspace?.repos[0]?.url ?? null,
+		project: repo.data
+			? {
+					id: repo.data.id,
+					name: repo.data.fullName,
+					iconUrl: repo.data.iconUrl ?? null,
+				}
+			: context.data?.kind === "project"
+				? context.data.project
+				: null,
+		lastMessageAt,
 		agent: inv?.harness,
 		usage: inv?.usage,
 		autoAt,
 		meter: meterShown,
-		session: inv?.session,
 		toolConnections: win?.state?.toolConnections,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>

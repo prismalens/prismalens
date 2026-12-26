@@ -6,7 +6,7 @@ import { defineSurface } from "@/components/kit/actions";
 export const subagentNode = defineSurface({
 	id: "subagent.node",
 	label: "Sub-agent actions",
-	menus: { context: ["subagent.open", "subagent.copyTitle"] },
+	menus: { context: ["subagent.open", "subagent.retry", "subagent.copyTitle"] },
 	states: { default: "subagent-node", phone: "subagent-node" },
 	marks: ["status"],
 	data: [
