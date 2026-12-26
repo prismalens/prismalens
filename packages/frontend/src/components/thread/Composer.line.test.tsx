@@ -15,7 +15,7 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { editNote, type LineMoment, sendWords } from "@/lib/line-words";
+import { type LineMoment, sendWords } from "@/lib/line-words";
 import { Composer, type ComposerLine, type ComposerProps } from "./Composer";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
@@ -38,8 +38,26 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		level: { level: "supervised", from: "prismalens" },
 	}),
 }));
+// What a hint with a key says beside its label is kept where a case can read it.
 vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({ children }: { children: ReactNode }) => children,
+	Hint: ({
+		children,
+		meta,
+		keys,
+	}: {
+		children: ReactNode;
+		meta?: string;
+		keys?: string[];
+	}) => (
+		<>
+			{children}
+			{meta && keys?.[0] === "Enter" && (
+				<i hidden data-testid="send-hint">
+					{meta}
+				</i>
+			)}
+		</>
+	),
 }));
 
 const mockReferenceSearch = vi.fn(
@@ -197,31 +215,21 @@ describe("the send button's face", () => {
 		["limit", "tries Claude now"],
 		["free", "sends now"],
 	])(
-		"notes what the keys do at %s, only with words in the box",
+		"says on Send what the keys do at %s, and writes nothing in the box",
 		async (moment, now) => {
 			await render({ line: queue(sendWords(moment, "Claude")) });
-			const note = () => q("composer-note");
-			expect(note()?.classList.contains("invisible")).toBe(true);
 			await type("check the pool");
-			expect(note()?.classList.contains("invisible")).toBe(false);
-			expect(note()?.textContent).toBe(
+			expect(q("send-hint")?.textContent).toBe(
 				`Enter adds to the queue. Ctrl+Enter ${now}`,
 			);
+			expect(q("composer-note")).toBeNull();
 		},
 	);
 
-	it("notes what the keys do while a message is edited", async () => {
-		await render({ line: { face: "save", note: editNote() } });
-		await type("check the pool");
-		expect(q("composer-note")?.textContent).toBe(
-			"Enter saves. Ctrl+Enter saves and sends now. Esc cancels",
-		);
-	});
-
-	it("has no note where Send is Send", async () => {
+	it("says nothing about Enter where Send is Send", async () => {
 		await render({ line: { face: "send" } });
 		await type("check the pool");
-		expect(q("composer-note")).toBeNull();
+		expect(q("send-hint")).toBeNull();
 	});
 });
 
@@ -312,6 +320,7 @@ describe("Ctrl+Enter in an empty box", () => {
 });
 
 describe("while a waiting message is edited", () => {
+	const field = () => q("edit-input") as HTMLElement;
 	const edit = () => ({
 		doc: textDoc("the waiting words"),
 		uploads: new Map(),
@@ -322,34 +331,50 @@ describe("while a waiting message is edited", () => {
 	it("opens with the message's words and reports what is typed", async () => {
 		const editing = edit();
 		await render({ line: { face: "save" }, editing });
-		expect(getText(box())).toBe("the waiting words");
+		expect(getText(field())).toBe("the waiting words");
 
-		await type("new words");
+		await act(async () => {
+			getEditor(field()).commands.clearContent(true);
+			getEditor(field()).commands.insertContent("new words");
+		});
 
 		expect(editing.onChange.mock.calls.at(-1)?.[0].text).toBe("new words");
 	});
 
-	it.each<[string, () => Promise<void>]>([
-		[
-			"Escape",
-			() =>
-				act(async () => {
-					box().dispatchEvent(
-						new KeyboardEvent("keydown", {
-							key: "Escape",
-							bubbles: true,
-							cancelable: true,
-						}),
-					);
-				}),
-		],
-		["Cancel", () => act(async () => q("composer-edit-cancel")?.click())],
-	])("cancels on %s and never stops the turn", async (_how, press) => {
+	it("draws the field alone: no message box, Send or Stop", async () => {
+		await render({
+			state: "live",
+			onStop: vi.fn(),
+			line: { face: "save" },
+			editing: edit(),
+		});
+
+		expect(
+			[
+				"message-editor",
+				"edit-input",
+				"composer-input",
+				"composer-box",
+				"composer-send",
+				"composer-stop",
+			].map((id) => !!q(id)),
+		).toEqual([true, true, false, false, false, false]);
+	});
+
+	it("cancels on Escape and never stops the turn", async () => {
 		const editing = edit();
 		const onStop = vi.fn();
 		await render({ state: "live", onStop, line: { face: "save" }, editing });
 
-		await press();
+		await act(async () => {
+			field().dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Escape",
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
 
 		expect(editing.onCancel).toHaveBeenCalledTimes(1);
 		expect(onStop).not.toHaveBeenCalled();
@@ -364,7 +389,16 @@ describe("while a waiting message is edited", () => {
 			editing: edit(),
 		});
 
-		await enter(init);
+		await act(async () => {
+			field().dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					bubbles: true,
+					cancelable: true,
+					...init,
+				}),
+			);
+		});
 
 		expect(vi.mocked(onSend).mock.calls.map((c) => [c[0].text, c[1]])).toEqual([
 			["the waiting words", now],

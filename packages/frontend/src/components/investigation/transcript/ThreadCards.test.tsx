@@ -123,7 +123,7 @@ describe("ThreadStartedCard (#1101 cat 10)", () => {
 });
 
 describe("ThreadMessageCard (#1101 cat 10)", () => {
-	it("reads Messaged <title> when sent and From <title> when received, links the peer, and clamps long text", async () => {
+	it("reads Messaged <title> when sent and the title alone when received, links the peer, and clamps long text", async () => {
 		const longText = "First line of long message\n" + "x".repeat(300);
 		await act(async () => {
 			root.render(
@@ -182,7 +182,8 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 			'[data-testid="tree-message"]',
 		);
 		expect(receivedCard?.getAttribute("data-direction")).toBe("received");
-		expect(receivedCard?.textContent).toContain("From Checkout 502s · steered");
+		expect(receivedCard?.textContent).toContain("Checkout 502s · steered");
+		expect(receivedCard?.textContent).not.toContain("Messaged");
 		expect(
 			container.querySelector('[data-testid="tree-message-expand"]'),
 		).toBeNull();
@@ -210,7 +211,9 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 			);
 		});
 		const card = container.querySelector('[data-testid="tree-message"]');
-		expect(card?.querySelector("p.text-body")?.textContent).toBe("Tests pass.");
+		expect(card?.querySelector(".text-body p")?.textContent).toBe(
+			"Tests pass.",
+		);
 		// One line needs no Show all.
 		expect(
 			container.querySelector('[data-testid="tree-message-expand"]'),
@@ -241,7 +244,9 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 		});
 		const card = container.querySelector('[data-testid="tree-message"]');
 		expect(card?.getAttribute("data-held")).toBe("true");
-		expect(card?.textContent).toContain("From db");
+		expect(
+			card?.querySelector("div > div > span:nth-child(2)")?.textContent,
+		).toBe("db");
 		expect(
 			container.querySelector('[data-testid="message-held"]')?.textContent,
 		).toBe(
@@ -267,12 +272,14 @@ describe("ThreadMessageCard on a message sent now", () => {
 		path: [],
 	} as unknown as Parameters<typeof ThreadMessageCard>[0]["event"];
 	const heading = () =>
-		container.querySelector('[data-testid="tree-message"] p span')?.textContent;
+		container.querySelector(
+			'[data-testid="tree-message"] > div > span:nth-child(2)',
+		)?.textContent;
 
 	it.each<[string, string | undefined, string]>([
-		["you", "you", "From Alpha · sent now by you"],
-		["another", "Beta", "From Alpha · sent now by Beta"],
-		["nobody", undefined, "From Alpha"],
+		["you", "you", "Alpha · sent now by you"],
+		["another", "Beta", "Alpha · sent now by Beta"],
+		["nobody", undefined, "Alpha"],
 	])("reads who sent it now: %s", async (_, nowBy, words) => {
 		await act(async () =>
 			root.render(
