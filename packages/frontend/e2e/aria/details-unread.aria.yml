@@ -1,0 +1,15 @@
+- text: Changes that could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - button "Changes didn't load. Read again"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status

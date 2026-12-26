@@ -1,103 +1,65 @@
 - 'heading "Details box: the Git step it offers" [level=2]'
-- text: Commit
-- region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
-    - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index
-    - button "Create PR"
-    - button /Changes \+\d+ −4/
-    - button "Commit"
-  - status
 - text: Push
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Push, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button "Push"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
   - status
 - text: Publish
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index
-    - button "Publish"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
   - status
 - text: Create PR
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index
-    - button "Create PR"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
   - status
 - text: Mark ready
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Mark ready, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index
-    - 'button /PR #\d+ Draft/'
-    - button "Mark ready"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - 'button /PR #\d+, Draft/'
+    - 'button /Watch PR #\d+/'
   - status
 - text: Several repositories
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - 'button "Git repository: api"'
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button "Push"
-    - button /Changes \+\d+ −8/
-    - button "Commit"
+    - text: api
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - text: web
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/order s-list
   - status

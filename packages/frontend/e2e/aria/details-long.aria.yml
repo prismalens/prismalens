@@ -1,29 +1,26 @@
 - text: Long names cut, their hints whole
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders-and-fulfilment-service-platform
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme-international/orders-and-fulfilment-service
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: /feat\/checkout-retries-with-exponential-backoff-and-jitter \d+ to push, \d+ to pull/
-    - button "Push"
-    - button /Changes \+\d+ −\d+/
-    - button "Commit"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
-    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+/
-    - link /Weekly \d+% left/:
+    - note:
+      - img "Its own worktree"
+      - text: feat/checkout-retries-with-exponential-backoff-an d-jitter
+    - 'button /PR #\d+, unit tests failed/'
+    - 'button /Watch PR #\d+/'
+    - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
+  - region "Context":
+    - link /Context \d+%/:
       - /url: /settings?tab=usage
-    - button "Sub-agents Working 1 Failed 1 Done 1"
-    - button "Failed Read the pool settings 26d"
-    - 'button "Retry: Ask the agent to retry Read the pool settings"'
-    - button "Working Compare the last two releases of the orders service 26d"
+  - region "Sub-agents":
+    - heading "Sub-agents" [level=3]
+    - button "Compare release 1 of the orders service with the one before it Working"
+    - button "Compare release 2 of the orders service with the one before it Working"
+    - button "Compare release 3 of the orders service with the one before it Working"
+    - button "Compare release 4 of the orders service with the one before it Working"
+    - button "Compare release 5 of the orders service with the one before it Working"
+    - button "Compare release 6 of the orders service with the one before it Working"
+    - button "3 more sub-agents": 3 more Failed
   - status

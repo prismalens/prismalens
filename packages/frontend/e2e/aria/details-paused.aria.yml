@@ -1,0 +1,18 @@
+- text: A timer the person paused
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Schedules":
+    - heading "Schedules" [level=3]
+    - button "Watch the error rate Paused"
+    - button "Resume Watch the error rate"
+  - status

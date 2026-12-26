@@ -1,0 +1,14 @@
+- text: Near where the agent compacts by itself
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status

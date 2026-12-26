@@ -1,154 +1,346 @@
 - 'heading "Details box: its states" [level=2]'
-- text: "Full: a failing check, sub-agents, a timer"
+- text: A failing check, sub-agents, a timer
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button "Push"
-    - button /Changes \+\d+ −4/
-    - button "Commit"
-    - 'button /PR #\d+ unit tests failed/'
-    - 'button /Fix: Ask the agent to fix PR #\d+/'
-    - button "1 more"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
-    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+/
-    - link /Session, 5 hours \d+% left/:
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - 'button /PR #\d+, unit tests failed, and 1 more/': /#\d+ \+1/
+    - 'button /Watch PR #\d+/'
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+  - region "Context":
+    - link /Context \d+%/:
       - /url: /settings?tab=usage
+  - region "Schedules":
+    - heading "Schedules" [level=3]
     - button "Watch the error rate next Nov 9"
     - button "Pause Watch the error rate"
-    - button "Sub-agents Working 1 Failed 1 Done 1"
-    - button "Failed Read the pool settings 26d"
-    - 'button "Retry: Ask the agent to retry Read the pool settings"'
-    - button "Working Compare the last two releases of the orders service 26d"
+  - region "Sub-agents":
+    - heading "Sub-agents" [level=3]
+    - button "Read the pool settings Failed"
+    - button "Scan the slow log Done"
+    - button "Compare the last two releases of the orders service Working"
+    - button "Try the index on a copy Stopped"
+  - region "Commands and plan":
     - text: pnpm --filter checkout test --watch --reporter=dot 26d
     - button "Stop this command and everything it started"
   - status
-- text: "A new chat before its folder: nothing to show, so no box Every reading near or past its limit"
+- text: A new chat with no project
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
-    - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button "Push"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
-    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+ \+ €\d+\.\d+/
-    - link "Session, 5 hours 0% left":
-      - /url: /settings?tab=usage
+  - region "Project":
+    - note: No project
   - status
-- text: Long names cut, their hints whole
+- text: "On another computer: no Git step, no opener"
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
-    - button "Open with"
-    - button "Move Workspace"
-    - text: acme-international/orders-and-fulfilment-service
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: /feat\/checkout-retries-with-exponential-backoff-and-jitter \d+ to push, \d+ to pull/
-    - button "Push"
-    - button /Changes \+\d+ −\d+/
-    - button "Commit"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
-    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+/
-    - link /Weekly \d+% left/:
-      - /url: /settings?tab=usage
-    - button "Sub-agents Working 1 Failed 1 Done 1"
-    - button "Failed Read the pool settings 26d"
-    - 'button "Retry: Ask the agent to retry Read the pool settings"'
-    - button "Working Compare the last two releases of the orders service 26d"
+  - region "Project":
+    - note: orders
+    - 'img "On another computer: build-box · Linux"'
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
   - status
 - text: "Its folder was removed: nothing offers to act in it"
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Move Workspace"
-    - text: acme/orders Folder removed
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
+  - region "Project":
+    - note: orders
+    - img "The folder was removed"
+    - note:
+      - img "The folder was removed"
+      - text: fix/orders -index
   - status
-- text: A run copy on no branch
+- text: Changes to commit
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: Run copy of main at 9f3c2ab
-    - button "Create branch"
-    - button /Changes \+\d+ −4/
-    - button "Commit"
-  - status
-- text: "Read on another device: no Git step, no opener"
-- region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button /Changes \+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
   - status
 - text: While the agent works, Git steps wait in the menu, which says why
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
   - status
-- text: "Loading: one line, whatever the thread turns out to hold"
-- region "Details": Workspace
+- text: In the person's own folder
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Your own folder"
+      - text: fix/orders -index
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status
+- text: On no branch
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: at 9f3c2ab
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+  - status
+- text: Changes that could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - button "Changes didn't load. Read again"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status
+- text: Nothing changed, no pull request
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status
+- text: Several repositories, each with an open pull request
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: orders
+    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- orders
+    - 'button /PR #\d+, Open/'
+    - 'button /Watch PR #\d+/'
+    - text: storefront
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-stor efront
+    - 'button /PR #\d+, Checks running/'
+    - 'button /Watch PR #\d+/'
+    - text: payments
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-pa yments
+    - 'button /PR #\d+, Ready/'
+    - 'button /Watch PR #\d+/'
+    - text: mailer
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- mailer
+    - 'button /PR #\d+, 2 failing/'
+    - 'button /Watch PR #\d+/ [pressed]'
+    - text: warehouse
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-war ehouse
+    - 'button /PR #\d+, Merge conflict/'
+    - 'button /Watch PR #\d+/ [pressed]'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status
+- text: A draft, and pull requests that ended or could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: orders
+    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- orders
+    - 'button /PR #\d+, Draft/'
+    - 'button /Watch PR #\d+/'
+    - text: storefront
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-stor efront
+    - 'button /PR #\d+, Merged/'
+    - text: payments
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-pa yments
+    - 'button /PR #\d+, Closed/'
+    - text: mailer
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- mailer
+    - 'button /PR #\d+, Unknown/'
+    - 'button /Watch PR #\d+/'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status
+- text: "The first message: the context's first number is on its way"
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link "Context":
+      - /url: /settings?tab=usage
+  - status
+- text: Near where the agent compacts by itself
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status
+- text: The context is full
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status
+- text: A timer the person paused
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Schedules":
+    - heading "Schedules" [level=3]
+    - button "Watch the error rate Paused"
+    - button "Resume Watch the error rate"
+  - status
+- text: The agent keeps a plan
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Commands and plan":
+    - button "Plan 1 of 2"
+  - status
+- text: None of its tools reached the agent
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Commands and plan": Tools not connected
+  - status
+- text: "Loading: the project's name, and no more than it can keep"
+- region "Details":
+  - note: orders
 - text: Its read failed
 - region "Details":
   - alert:
     - text: Details didn't load
     - button "Retry"
+- text: Long names cut, their hints whole
+- region "Details":
+  - region "Project":
+    - note: orders-and-fulfilment-service-platform
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: feat/checkout-retries-with-exponential-backoff-an d-jitter
+    - 'button /PR #\d+, unit tests failed/'
+    - 'button /Watch PR #\d+/'
+    - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Sub-agents":
+    - heading "Sub-agents" [level=3]
+    - button "Compare release 1 of the orders service with the one before it Working"
+    - button "Compare release 2 of the orders service with the one before it Working"
+    - button "Compare release 3 of the orders service with the one before it Working"
+    - button "Compare release 4 of the orders service with the one before it Working"
+    - button "Compare release 5 of the orders service with the one before it Working"
+    - button "Compare release 6 of the orders service with the one before it Working"
+    - button "3 more sub-agents": 3 more Failed
+  - status

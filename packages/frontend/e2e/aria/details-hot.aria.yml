@@ -1,23 +1,14 @@
-- text: Every reading near or past its limit
+- text: The context is full
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button "Push"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
-    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+ \+ €\d+\.\d+/
-    - link "Session, 5 hours 0% left":
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link /Context \d+%/:
       - /url: /settings?tab=usage
   - status

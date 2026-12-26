@@ -1,0 +1,46 @@
+- text: Several repositories, each with an open pull request
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: orders
+    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- orders
+    - 'button /PR #\d+, Open/'
+    - 'button /Watch PR #\d+/'
+    - text: storefront
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-stor efront
+    - 'button /PR #\d+, Checks running/'
+    - 'button /Watch PR #\d+/'
+    - text: payments
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-pa yments
+    - 'button /PR #\d+, Ready/'
+    - 'button /Watch PR #\d+/'
+    - text: mailer
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- mailer
+    - 'button /PR #\d+, 2 failing/'
+    - 'button /Watch PR #\d+/ [pressed]'
+    - text: warehouse
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-war ehouse
+    - 'button /PR #\d+, Merge conflict/'
+    - 'button /Watch PR #\d+/ [pressed]'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status

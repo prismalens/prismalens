@@ -1,0 +1,37 @@
+- text: A draft, and pull requests that ended or could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: orders
+    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- orders
+    - 'button /PR #\d+, Draft/'
+    - 'button /Watch PR #\d+/'
+    - text: storefront
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-stor efront
+    - 'button /PR #\d+, Merged/'
+    - text: payments
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders-pa yments
+    - 'button /PR #\d+, Closed/'
+    - text: mailer
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders- mailer
+    - 'button /PR #\d+, Unknown/'
+    - 'button /Watch PR #\d+/'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - status

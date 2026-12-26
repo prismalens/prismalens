@@ -1,0 +1,14 @@
+- text: "The first message: the context's first number is on its way"
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+  - region "Context":
+    - link "Context":
+      - /url: /settings?tab=usage
+  - status

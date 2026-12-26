@@ -1,13 +1,10 @@
-- text: "Read on another device: no Git step, no opener"
+- text: "On another computer: no Git step, no opener"
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Move Workspace"
-    - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button /Changes \+\d+ −4/
+  - region "Project":
+    - note: orders
+    - 'img "On another computer: build-box · Linux"'
+    - note:
+      - img "Its own worktree"
+      - text: fix/orders -index
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
   - status
