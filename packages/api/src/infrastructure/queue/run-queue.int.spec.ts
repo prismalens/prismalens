@@ -133,22 +133,24 @@ describe("runQueue", () => {
 describe("what a message's quotes and references add", () => {
 	const quotes = [{ source: { threadId: "22222222-2222-4222-8222-222222222222", kind: "transcript" }, text: "pool" }];
 	const references = [{ kind: "file", id: "src/pool.ts", label: "pool.ts" }];
-	// What `compose` is given and answers is not asserted, only whether it is asked.
-	const composer = () => vi.fn(async () => ({ addendum: "> pool" })) as unknown as NonNullable<Opts["compose"]>;
+	const compose = (async (input, threadId) => ({
+		...input,
+		addendum: `composed for ${threadId}`,
+	})) as NonNullable<Opts["compose"]>;
 
 	it.each([
-		{ name: "quotes", extras: { quotes }, calls: 1 },
-		{ name: "references", extras: { references }, calls: 1 },
-		{ name: "quotes and an addendum", extras: { quotes, addendum: "> pool" }, calls: 0 },
-		{ name: "neither", extras: {}, calls: 0 },
-	])("composes $calls time(s) for an item with $name", async ({ extras, calls }) => {
+		{ name: "quotes, composed now", extras: { quotes }, context: { quotes }, composed: true },
+		{ name: "references, composed now", extras: { references }, context: { references }, composed: true },
+		{ name: "quotes and the addendum they were sent with", extras: { quotes, addendum: "> pool" }, context: { quotes, addendum: "> pool" }, composed: false },
+		{ name: "neither, and no context", extras: {}, context: undefined, composed: false },
+	])("claims an item with $name", async ({ extras, context, composed }) => {
 		const t = await thread();
 		const item = await put(t, "why?", { extras: extras as AddInput["extras"] });
-		const compose = composer();
 
-		expect((await portFor(t, { compose }).claim())?.id).toBe(item.id);
+		const got = await portFor(t, { compose }).claim();
 
-		expect(compose).toHaveBeenCalledTimes(calls);
+		expect(got?.id).toBe(item.id);
+		expect(got?.context).toEqual(composed ? { ...context, addendum: `composed for ${t}` } : context);
 	});
 
 	it("leaves the item waiting and rejects the claim when compose throws", async () => {

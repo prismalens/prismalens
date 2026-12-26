@@ -1230,7 +1230,7 @@ function wireChannel(
 type FirstMessage = Pick<
 	RunInvestigationOptions,
 	"brief" | "origin" | "attachments" | "messageContext"
-> & { messageId?: string };
+> & { messageId?: string; sentNow?: boolean };
 
 function openingMessage(
 	adapter: AcpAdapter,
@@ -1239,7 +1239,7 @@ function openingMessage(
 ) {
 	return adapter.operatorMessage(
 		opts.brief?.trim() ?? "",
-		"queue",
+		opts.sentNow ? "now" : "queue",
 		false,
 		undefined,
 		refsOf(opts.attachments),
@@ -2101,7 +2101,7 @@ async function* sessionRun(
 	});
 	/** The turn the agent works on, or null between turns. */
 	let working: number | null = null;
-	/** Whether the turn under way began to write its prompt. */
+	/** Whether the turn under way sent its prompt. */
 	let promptWent = false;
 	/** A turn stopped before its prompt went out, when the agent has nothing to cancel yet. */
 	let cutEarly = false;
@@ -2616,7 +2616,10 @@ async function* sessionRun(
 				if (ids.length || joined.length) {
 					if (claimed && ids.includes(claimed)) {
 						// It goes back to the queue: no opening row says it was never sent.
-						if (!promptWent) firstPending = false;
+						if (!promptWent) {
+							firstPending = false;
+							unsentRows = unsentRows.filter((r) => r.messageId !== claimed);
+						}
 						claimed = null;
 					}
 					unshown = [];
@@ -2732,9 +2735,9 @@ async function* sessionRun(
 				watching = false;
 				lastRefusal = null;
 				let went = false;
-				promptWent = true;
 				const turn = session.prompt(sent, () => {
 					went = true;
+					promptWent = true;
 					// PrismaLens's own turns and a slash command take no message.
 					if (!command && !compacting) midTurn?.turnStarted(turnId);
 				});
@@ -2747,9 +2750,10 @@ async function* sessionRun(
 					went =
 						first.done || first.value.kind !== "error" || !first.value.unsent;
 				}
-				if (!went && attempt === 1) promptWent = false;
+				if (went) promptWent = true;
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
+					if (went) adapter.turnIsFor(openingRow.messageId);
 					if (went || !claimed) yield { ...openingRow, delivered: went };
 				}
 				yield* settleRows(went);
@@ -3223,12 +3227,13 @@ async function* sessionRun(
 					attachments: queued.attachments,
 					messageContext: queued.context,
 					messageId: queued.id,
+					sentNow: queued.now,
 				};
 				if (!queuedCommand) openQueued();
 			}
 			const opening = {
 				text: first.brief?.trim() ?? "",
-				origin: briefSender(),
+				origin: queued ? queued.origin : briefSender(),
 			};
 			if (!opts.opensFromQueue && opts.briefId) carried = [opts.briefId];
 			outcome = yield* say(opening, first.messageContext, first.attachments, {
