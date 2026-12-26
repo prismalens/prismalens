@@ -1493,14 +1493,6 @@ export function deriveTranscript(
 				) {
 					cutItem(items.indexOf(unsent));
 					operators.pop();
-					// A schedule may try for days: the same reason stands once.
-					const [before, last] = items.slice(-2);
-					if (
-						before?.kind === "end" &&
-						last?.kind === "end" &&
-						before.text === last.text
-					)
-						cutItem(items.length - 2);
 				}
 				// The run's first message started it; it never waited for a pause (#673).
 				const brief = !sawAgent && operators.length === 0 && !prior?.operators;
@@ -1771,6 +1763,16 @@ export function deriveTranscript(
 							? {}
 							: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 					});
+					// A schedule may try for days: the same reason stands once, under the message.
+					const [before, unsent, last] = items.slice(-3);
+					if (
+						before?.kind === "end" &&
+						unsent?.kind === "operator" &&
+						unsent.state === "not_delivered" &&
+						last?.kind === "end" &&
+						before.text === last.text
+					)
+						cutItem(items.length - 3);
 					break;
 				}
 				standingAt = items.length;
