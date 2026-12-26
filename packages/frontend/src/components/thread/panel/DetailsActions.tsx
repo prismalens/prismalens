@@ -16,7 +16,7 @@ import { SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
-import { notice } from "@/lib/feedback";
+import { failedWith, resolved } from "@/lib/feedback";
 import { ownError } from "@/lib/save-errors";
 import { cn } from "@/lib/utils";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
@@ -152,13 +152,17 @@ export function useOpenWith(
 				)
 				.then((next) => {
 					queryClient.setQueryData(key, next);
+					resolved("editor-default");
 					// Done: the saved default is the cache's again, so a refreshed one is not shadowed.
 					if (seq.current === mine) sent.current = null;
 				})
-				.catch(() => {
+				.catch((e: unknown) => {
 					// A failed save only drops its own pick; a later one still queued stays the latest.
 					if (seq.current === mine) sent.current = null;
-					notice({ title: "The default did not change" });
+					failedWith(e, {
+						key: "editor-default",
+						what: "The default did not change",
+					});
 				});
 		}
 	};

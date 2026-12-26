@@ -13,8 +13,8 @@ import { Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
-import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { openOnHost } from "@/lib/open-on-host";
 import { ownError } from "@/lib/save-errors";
 import { agentRequest } from "../send-turn";
 import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
@@ -129,25 +129,16 @@ export function useDetailsCard(o: {
 	const folder = !!context?.workspace && !!context.machine.isHost;
 	// Without an editor the host opens its saved default; the split names and changes it.
 	const open = (editor?: EditorChoice) =>
-		void ownError(
-			"Its own toast names what failed",
-			orpc.runWorkspaces.openInEditor.call({
-				id: o.threadId,
-				...(editor ? { editor } : {}),
-			}),
-		)
-			.then((r) =>
-				r.opened ? null : notice({ title: "The folder did not open" }),
-			)
-			.catch((e: unknown) =>
-				// Only the owner-only rejection says host-only; any other failure carries its own text.
-				(e as { code?: string } | null)?.code === "FORBIDDEN"
-					? notice({ title: "Opens only on the host" })
-					: notice({
-							title: "The folder did not open",
-							description: getErrorMessage(e),
-						}),
-			);
+		void openOnHost(
+			ownError(
+				"openOnHost says what failed",
+				orpc.runWorkspaces.openInEditor.call({
+					id: o.threadId,
+					...(editor ? { editor } : {}),
+				}),
+			),
+			{ key: `open:${o.threadId}`, what: "The folder did not open" },
+		);
 	const gitEnabled = !!work && !!context?.machine.isOwner;
 	const canPush =
 		!!branch && work?.gitHost !== null && work?.gitHost !== "other";
@@ -193,7 +184,7 @@ export function useDetailsCard(o: {
 				return;
 			}
 			if (!branch || (git && "branch" in git && branch !== git.branch)) {
-				notice({ title: "Refresh the branch first." });
+				notice({ title: "Refresh the branch first.", variant: "neutral" });
 				return;
 			}
 			const expectedHead = work.tip;

@@ -649,7 +649,9 @@ describe("About workspace", () => {
 				) as HTMLButtonElement
 			).click(),
 		);
-		expect(toast).toHaveBeenCalledWith({ title: "The folder did not open" });
+		expect(toast.mock.calls.map(([t]) => [t.title, t.variant])).toEqual([
+			["The folder did not open", "destructive"],
+		]);
 	});
 });
 

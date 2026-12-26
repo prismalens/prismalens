@@ -79,6 +79,7 @@ export function addToComposer(
 	const done = (ok: boolean) =>
 		notice({
 			title: ok ? "Added to your message" : "Open the composer to add",
+			variant: ok ? "default" : "neutral",
 		});
 	const view = blockSourceView(source);
 	if (view.reference && !selected) {
