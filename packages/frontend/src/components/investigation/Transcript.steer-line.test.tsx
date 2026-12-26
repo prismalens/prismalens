@@ -177,12 +177,15 @@ describe.each(SENDERS)("%s message", (sender) => {
 		expect(d.lines()).toEqual([]);
 	});
 
-	it.each<[string, MessageOrigin, string]>([
-		["you", person, "Steered by you"],
-		["another thread", beta, "Steered by Beta"],
-	])("names %s as who steered it, once", async (_who, nowBy, words) => {
-		// Its own sender sending it now is no news.
-		if (nowBy.kind === "person" && sender === "your own") return;
+	// Its own sender sending it now is no news, so your own message has one case.
+	it.each<[string, MessageOrigin, string]>(
+		(
+			[
+				["you", person, "Steered by you"],
+				["another thread", beta, "Steered by Beta"],
+			] as [string, MessageOrigin, string][]
+		).filter(([who]) => sender !== "your own" || who !== "you"),
+	)("names %s as who steered it, once", async (_who, nowBy, words) => {
 		const d = await show(from(sender, { ...steeredMidTurn, nowBy }));
 
 		expect(d.lines()).toEqual([[words, READ]]);
