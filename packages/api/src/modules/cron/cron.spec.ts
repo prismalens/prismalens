@@ -227,7 +227,7 @@ describe("CronService (#1024 surface F)", () => {
 			recurring: true,
 		}, h.now);
 		expect(tight).toEqual({
-			error: "Fires must be at least 5 minutes apart.",
+			error: "Times must be at least 5 minutes apart.",
 			code: "invalid_input",
 			next: "Pass five cron fields in the host's time zone, at least 5 minutes apart.",
 		});
@@ -271,7 +271,7 @@ describe("CronService (#1024 surface F)", () => {
 			recurring: true,
 		}, h.now);
 		expect(fiftyFirst).toEqual({
-			error: "This thread already has 50 cron jobs, its limit.",
+			error: "This thread already has 50 schedules, its limit.",
 			code: "limit_reached",
 			next: "Delete one with `pl_cron_delete`.",
 		});
@@ -294,7 +294,7 @@ describe("CronService (#1024 surface F)", () => {
 		});
 
 		expect(await make("*/5 * * * *", "Too close")).toEqual({
-			error: "Fires must be at least 10 minutes apart.",
+			error: "Times must be at least 10 minutes apart.",
 			code: "invalid_input",
 			next: "Pass five cron fields in the host's time zone, at least 10 minutes apart.",
 		});
@@ -303,7 +303,7 @@ describe("CronService (#1024 surface F)", () => {
 		expect(lived(kept.id)).toBe(after(2));
 		expect(await make("0 5 * * *", "Third", false)).toMatchObject({ name: "Third" });
 		expect(await make("0 6 * * *", "Fourth")).toEqual({
-			error: "This thread already has 3 cron jobs, its limit.",
+			error: "This thread already has 3 schedules, its limit.",
 			code: "limit_reached",
 			next: "Delete one with `pl_cron_delete`.",
 		});

@@ -124,7 +124,7 @@ describe("POST a job", () => {
 			expect(await refusal(await kit.send("POST", `/threads/${id}/cron`, create))).toEqual({
 				status: 409,
 				code: "CONFLICT",
-				message: "This thread already has 1 cron jobs, its limit.",
+				message: "This thread already has 1 schedule, its limit.",
 			});
 			expect((await kit.send("POST", `/threads/${id}/cron/${job.id}/run`)).status).toBe(200);
 		});
@@ -154,7 +154,11 @@ describe("Run now", () => {
 		const job = await kit.job(id, "waiting", { nextAt: new Date(Date.now() - 1000) });
 		await kit.tick(new Date());
 
-		expect((await kit.send("POST", `/threads/${id}/cron/${job.id}/run`)).status).toBe(409);
+		expect(await refusal(await kit.send("POST", `/threads/${id}/cron/${job.id}/run`))).toEqual({
+			status: 409,
+			code: "CONFLICT",
+			message: "Its last message is still waiting to be sent.",
+		});
 		expect((await kit.fires(id, job.id)).map((f) => f.outcome)).toEqual(["waiting"]);
 	});
 
@@ -163,8 +167,26 @@ describe("Run now", () => {
 		const job = await kit.job(id, "stopped");
 		await kit.stop(id);
 
-		expect((await kit.send("POST", `/threads/${id}/cron/${job.id}/run`)).status).toBe(409);
+		expect(await refusal(await kit.send("POST", `/threads/${id}/cron/${job.id}/run`))).toEqual({
+			status: 409,
+			code: "CONFLICT",
+			message: "Stop paused this thread's schedules. Resume them first.",
+		});
 		expect(await kit.fires(id, job.id)).toEqual([]);
+	});
+});
+
+describe("A schedule that was deleted", () => {
+	it("refuses Run now with 404 and says it is gone", async () => {
+		const id = await idle();
+		const job = await kit.job(id, "deleted");
+		expect((await kit.send("DELETE", `/threads/${id}/cron/${job.id}`)).status).toBe(200);
+
+		expect(await refusal(await kit.send("POST", `/threads/${id}/cron/${job.id}/run`))).toEqual({
+			status: 404,
+			code: "NOT_FOUND",
+			message: "That schedule is gone.",
+		});
 	});
 });
 

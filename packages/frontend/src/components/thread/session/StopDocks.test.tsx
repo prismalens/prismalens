@@ -1222,7 +1222,7 @@ describe("DiskDock", () => {
 
 describe("PausedJobsDock", () => {
 	const render = (props: {
-		count: number;
+		line: string;
 		onResume?: () => void;
 		pending?: boolean;
 		error?: string;
@@ -1244,19 +1244,18 @@ describe("PausedJobsDock", () => {
 			'[data-testid="paused-jobs-dock-resume"]',
 		) as HTMLButtonElement;
 
-	it.each([
-		[1, "1 job paused"],
-		[3, "3 jobs paused"],
-	])("says %i as %s", async (count, words) => {
-		await render({ count });
+	it("shows the line it is given, with no alert", async () => {
+		await render({ line: "2 schedules and 1 pull request watch paused" });
 
-		expect(container.textContent).toContain(words);
+		expect(container.textContent).toBe(
+			"2 schedules and 1 pull request watch pausedResume",
+		);
 		expect(container.querySelector('[role="alert"]')).toBeNull();
 	});
 
 	it("calls onResume once from its Resume button", async () => {
 		const onResume = vi.fn();
-		await render({ count: 2, onResume });
+		await render({ line: "2 schedules paused", onResume });
 		expect([button().textContent, button().disabled]).toEqual([
 			"Resume",
 			false,
@@ -1268,7 +1267,7 @@ describe("PausedJobsDock", () => {
 	});
 
 	it("is disabled and says Resuming… while pending", async () => {
-		await render({ count: 2, pending: true });
+		await render({ line: "2 schedules paused", pending: true });
 
 		expect([button().textContent, button().disabled]).toEqual([
 			"Resuming…",
@@ -1277,7 +1276,7 @@ describe("PausedJobsDock", () => {
 	});
 
 	it("announces its error", async () => {
-		await render({ count: 2, error: "The server is off." });
+		await render({ line: "2 schedules paused", error: "The server is off." });
 
 		expect(container.querySelector('[role="alert"]')?.textContent).toBe(
 			"The server is off.",

@@ -296,7 +296,7 @@ describe("cron limits are settings (#1334 L10)", () => {
 			isError: true,
 			body: {
 				error: "invalid_input",
-				message: "Fires must be at least 5 minutes apart.",
+				message: "Times must be at least 5 minutes apart.",
 				next: "Pass five cron fields in the host's time zone, at least 5 minutes apart.",
 			},
 		});
@@ -320,7 +320,7 @@ describe("cron limits are settings (#1334 L10)", () => {
 			isError: true,
 			body: {
 				error: "limit_reached",
-				message: "This thread already has 50 cron jobs, its limit.",
+				message: "This thread already has 50 schedules, its limit.",
 				next: "Delete one with `pl_cron_delete`.",
 			},
 		});
@@ -337,7 +337,7 @@ describe("cron limits are settings (#1334 L10)", () => {
 			isError: true,
 			body: {
 				error: "invalid_input",
-				message: "Fires must be at least 10 minutes apart.",
+				message: "Times must be at least 10 minutes apart.",
 				next: "Pass five cron fields in the host's time zone, at least 10 minutes apart.",
 			},
 		});
@@ -346,7 +346,7 @@ describe("cron limits are settings (#1334 L10)", () => {
 			isError: true,
 			body: {
 				error: "limit_reached",
-				message: "This thread already has 2 cron jobs, its limit.",
+				message: "This thread already has 2 schedules, its limit.",
 				next: "Delete one with `pl_cron_delete`.",
 			},
 		});

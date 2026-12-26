@@ -314,7 +314,7 @@ describe("Cron job limit", () => {
 			const answers = await Promise.all([create("second"), create("third")]);
 			expect(answers.filter((x) => !x.isError)).toHaveLength(1);
 			expect(answers.filter((x) => x.isError).map((x) => x.value)).toEqual([
-				{ error: "limit_reached", message: "This thread already has 2 cron jobs, its limit.", next: "Delete one with `pl_cron_delete`." },
+				{ error: "limit_reached", message: "This thread already has 2 schedules, its limit.", next: "Delete one with `pl_cron_delete`." },
 			]);
 			const made = answers[0]?.isError ? "third" : "second";
 			expect(answers.find((x) => !x.isError)?.value.name).toBe(made);
