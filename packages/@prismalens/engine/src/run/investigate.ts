@@ -669,13 +669,7 @@ export function isCancelledError(message: string): boolean {
 
 /** What the conversation shows of a message's files. */
 function refsOf(attachments: JobAttachment[] | undefined): AttachmentRef[] {
-	return (attachments ?? []).map(({ id, name, mimeType, size, at }) => ({
-		id,
-		name,
-		mimeType,
-		size,
-		...(at !== undefined ? { at } : {}),
-	}));
+	return (attachments ?? []).map(({ path: _path, ...ref }) => ref);
 }
 
 const PLACE_OPEN = "";

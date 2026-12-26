@@ -774,6 +774,9 @@ export const AttachmentRefSchema = /* @__PURE__ */ lazySchema(() =>
 		size: z.number().int().min(0),
 		/** Its offset into the message text; the agent and the transcript place it there (#1101). */
 		at: z.number().int().min(0).optional(),
+		/** A picture's own size, as it shows: its place is kept before it loads. */
+		width: z.number().int().min(1).optional(),
+		height: z.number().int().min(1).optional(),
 	}),
 );
 export type AttachmentRef = z.infer<typeof AttachmentRefSchema>;
