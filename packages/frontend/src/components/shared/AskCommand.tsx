@@ -137,7 +137,11 @@ export function AskHeading({
 						<AgentMark id={agent ?? ""} className="size-4" />
 					</span>
 				)}
-				<span className="min-w-0 [overflow-wrap:anywhere]" data-testid={testId}>
+				{/* At 200% zoom the command keeps its place; the full view holds the whole reason. */}
+				<span
+					className="min-w-0 [overflow-wrap:anywhere] max-[280px]:line-clamp-2"
+					data-testid={testId}
+				>
 					{who && (
 						<span className="text-text-3" data-testid="ask-dock-who">
 							{who} ·{" "}
