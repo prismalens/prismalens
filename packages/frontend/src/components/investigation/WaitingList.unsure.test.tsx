@@ -3,14 +3,14 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/client";
-/** The messages the agent may not have read, as the box above the message field shows them. */
+/** The messages the agent may not have read, as the end of the conversation shows them. */
 import type { ThreadLine } from "@prismalens/contracts";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { lineMessages, unsureMessages } from "@/lib/investigation-events";
 import { type ApiMap, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
-import { RunDock } from "./RunDock";
+import { WaitingList } from "./WaitingList";
 
 type Unsure = NonNullable<ThreadLine["unsure"]>[number];
 
@@ -61,13 +61,11 @@ async function dock(
 		pending: false,
 	};
 	const app = await renderWithApp(
-		<RunDock
+		<WaitingList
 			editing={editing}
-			asks={[]}
 			unsure={unsureMessages(line)}
 			queued={lineMessages(line)}
 			runId="run-1"
-			agent="Codex"
 			viewOnly={viewOnly}
 		/>,
 		{ api },
@@ -220,7 +218,7 @@ describe("a message the agent may not have read", () => {
 
 		const order = [
 			...d.container.querySelectorAll(
-				'[data-testid="unsure-text"], [data-testid="waiting-text"]',
+				'[data-testid="unsure-text"], [data-testid="waiting-text"] p',
 			),
 		];
 		expect(order.map((el) => el.textContent)).toEqual([

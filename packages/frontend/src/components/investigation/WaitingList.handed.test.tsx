@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** The box above the message field for a message the agent was given while it works. */
+/** A message the agent was given while it works, at the end of the conversation. */
 import type { ThreadLine } from "@prismalens/contracts";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import { formatDayClock } from "@/lib/format-time";
 import {
 	handedMessages,
 	lineMessages,
@@ -14,7 +13,7 @@ import {
 } from "@/lib/investigation-events";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
-import { RunDock } from "./RunDock";
+import { WaitingList } from "./WaitingList";
 
 const WHY = "Sent, not read yet";
 
@@ -50,13 +49,11 @@ async function dock(line: Record<string, unknown>) {
 			...over,
 		} as unknown as ThreadLine;
 		return (
-			<RunDock
-				asks={[]}
-				onItsWay={handedMessages(stored)}
+			<WaitingList
+				given={handedMessages(stored)}
 				unsure={unsureMessages(stored)}
 				queued={lineMessages(stored)}
 				runId="run-1"
-				agent="Claude"
 				editing={{
 					open: null,
 					placeOf: () => null,
@@ -86,72 +83,59 @@ async function dock(line: Record<string, unknown>) {
 }
 
 describe("a handed message", () => {
-	it("shows its words, that it is not read yet with its age, and no buttons", async () => {
-		const at = new Date(Date.now() - 3 * 60_000).toISOString();
-		const d = await dock({
-			handed: [
-				{
-					messageId: "h-1",
-					text: "check the pool",
-					label: null,
-					origin: { kind: "person" },
-					at,
-					handedAt: at,
-					attachments: [],
-					why: { code: "handed_over", text: WHY },
-				},
-			],
-		});
+	const given = (seconds: number) => {
+		const at = new Date(Date.now() - seconds * 1000).toISOString();
+		return {
+			handed: [{ ...handedOver, text: "check the pool", at, handedAt: at }],
+		};
+	};
+
+	it("shows its words and that it is not read yet, with no buttons", async () => {
+		const d = await dock(given(3 * 60));
 
 		const rows = d.all("handed-row");
 		expect(rows).toHaveLength(1);
-		expect(
-			rows[0].querySelector('[data-testid="unsure-text"]')?.textContent,
-		).toBe("check the pool");
-		expect(
-			rows[0].querySelector('[data-testid="unsure-why"]')?.textContent,
-		).toBe(`${WHY} · 3 min`);
-		expect(
-			[...rows[0].querySelectorAll("button")].map((b) =>
-				b.getAttribute("data-testid"),
-			),
-		).toEqual(["unsure-text"]);
+		expect(rows[0].querySelector("p")?.textContent).toBe("check the pool");
+		expect(d.all("handed-why").map((e) => e.textContent)).toEqual([
+			`${WHY} · 3 min`,
+		]);
+		expect([...rows[0].querySelectorAll("button")]).toEqual([]);
+		expect(d.all("waiting-row")).toEqual([]);
 		expect(d.all("unsure-row")).toEqual([]);
 	});
 
-	it("shows once: in its old place while the pointer is on the list, then above it", async () => {
-		const d = await dock({ takesNow: true, messages: [waiting("joins")] });
-		const pointer = (type: "pointerover" | "pointerout") =>
-			act(async () => {
-				d.all("waiting-list")[0].dispatchEvent(
-					new PointerEvent(type, {
-						bubbles: true,
-						pointerType: "mouse",
-						relatedTarget: document.body,
-					}),
-				);
-			});
-		await pointer("pointerover");
+	it.each<[number, string]>([
+		[59, ""],
+		[60, " · 1 min"],
+		[59 * 60, " · 59 min"],
+		[60 * 60, " · 1 h"],
+		[23 * 3600, " · 23 h"],
+		[24 * 3600, " · 1 d"],
+	])("says after %i seconds the age as %j", async (seconds, age) => {
+		const d = await dock(given(seconds));
 
-		await d.next({ takesNow: true, handed: [handedOver] });
+		expect(d.all("handed-why")[0]?.textContent).toBe(`${WHY}${age}`);
+	});
 
-		expect(d.all("waiting-gone").map((e) => e.textContent)).toEqual([
-			"Handed over",
-		]);
-		expect(d.all("handed-row")).toEqual([]);
+	it("stands above the messages that wait", async () => {
+		const d = await dock({
+			handed: [{ ...handedOver, messageId: "h-1", text: "given one" }],
+			messages: [waiting("joins")],
+		});
 
-		await pointer("pointerout");
-
-		expect(d.all("waiting-row")).toEqual([]);
-		expect(d.all("unsure-text").map((e) => e.textContent)).toEqual([
-			"waiting one",
-		]);
+		expect(
+			[
+				...d.container.querySelectorAll(
+					'[data-testid="handed-row"], [data-testid="waiting-row"]',
+				),
+			].map((e) => e.getAttribute("data-testid")),
+		).toEqual(["handed-row", "waiting-row"]);
 	});
 
 	it("is not listed once the line has none", async () => {
 		const d = await dock({});
 
-		expect(d.all("handed-list")).toEqual([]);
+		expect(d.all("handed-row")).toEqual([]);
 	});
 });
 
@@ -194,24 +178,24 @@ describe("a long sender name", () => {
 		why: { code: "no_sign", text: "May not have been read" },
 		can: ["dismiss"],
 	};
-	/** The name is held to a third of the row and cut there; the words have their own box beside it. */
-	const parts = (words: Element) => {
-		const [name, text] = [...words.children];
-		return [
-			["max-w-[33%]", "shrink-0", "truncate"].filter((c) =>
+
+	it("leaves the words beside it on an unread row", async () => {
+		const d = await dock({ unsure: [given] });
+
+		const [name, text] = [
+			...(d.all("unsure-row")[0]?.querySelector('[data-testid="unsure-text"]')
+				?.children ?? []),
+		];
+		expect(
+			["max-w-[33%]", "shrink-0", "truncate"].map((c) =>
 				name?.classList.contains(c),
 			),
-			name?.textContent?.trim(),
-			text?.textContent,
-			text?.classList.contains("min-w-0"),
-		];
-	};
-	const capped = [
-		["max-w-[33%]", "shrink-0", "truncate"],
-		`${NAME}:`,
-		"check the pool",
-		true,
-	];
+		).toEqual([true, true, true]);
+		expect([name?.textContent?.trim(), text?.textContent]).toEqual([
+			`${NAME}:`,
+			"check the pool",
+		]);
+	});
 
 	it.each([
 		[
@@ -222,27 +206,20 @@ describe("a long sender name", () => {
 				],
 			},
 			"waiting-row",
-			"waiting-text",
 		],
-		["a handed row", { handed: [given] }, "handed-row", "unsure-text"],
-		["an unread row", { unsure: [given] }, "unsure-row", "unsure-text"],
-	])("leaves the words beside it on %s", async (_name, line, row, words) => {
-		const d = await dock(line);
+		["a handed row", { handed: [given] }, "handed-row"],
+	])(
+		"is given whole on %s, on a line above the words",
+		async (_n, line, row) => {
+			const d = await dock(line);
 
-		const found = d.all(row)[0]?.querySelector(`[data-testid="${words}"]`);
-		if (!found) throw new Error(`no ${words} in ${row}`);
-		expect(parts(found)).toEqual(capped);
-	});
-
-	it("is given in full, with when it was written, once a waiting row is opened", async () => {
-		const d = await dock({
-			messages: [{ ...waiting("joins"), origin: from, at }],
-		});
-
-		await act(async () => d.all("waiting-text")[0].click());
-
-		expect(
-			[...d.all("waiting-full")[0].querySelectorAll("p")].at(-1)?.textContent,
-		).toBe(`From ${NAME}. Written ${formatDayClock(at, Date.now())}`);
-	});
+			// The app's name also asks for its page; no preview answers here.
+			d.acknowledgeUnmocked();
+			const found = d.all(row)[0];
+			const words = found?.querySelector("p");
+			expect(words?.textContent).toBe("check the pool");
+			expect(found?.textContent).toContain(NAME);
+			expect(words?.textContent).not.toContain(NAME);
+		},
+	);
 });
