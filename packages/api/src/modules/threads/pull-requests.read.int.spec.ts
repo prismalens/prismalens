@@ -83,7 +83,7 @@ function setup(initial: Record<string, FakeRoute>) {
 	const hook: { during?: () => void } = {};
 	const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
 		calls.push(String(input));
-		hook.during?.();
+		await hook.during?.();
 		return fakeHost(current).impl(input, init);
 	}) as typeof fetch;
 	const appended: CanonicalEvent[] = [];
@@ -145,6 +145,36 @@ describe("what an agent's merge acts on", () => {
 		const read = calls.length;
 		await ask();
 		expect(calls.length).toBe(read);
+		await rm(cwd, { recursive: true, force: true });
+	});
+});
+
+describe("an agent's merge while its host is slow", () => {
+	it("shows what the command says, and the thread's list is whole once the host answers", async () => {
+		const cwd = await mkdtemp(join(tmpdir(), "pl-ask-pr-"));
+		execFileSync("git", ["init", "-q"], { cwd });
+		execFileSync("git", ["remote", "add", "origin", "https://github.com/cli/cli.git"], { cwd });
+		const { svc, dispatch, hook } = setup(routes());
+		let answer = () => {};
+		hook.during = () => new Promise<void>((done) => (answer = done));
+		svc.onModuleInit();
+		await svc.readAgentEvents(RUN, [{ kind: "agent_step", text: `Opened ${PR_URL}` } as CanonicalEvent]);
+		const { action } =
+			(await dispatch.askFacts?.(RUN, { command: "gh pr merge 14927 --repo cli/cli --squash --delete-branch", cwd })) ?? {};
+		expect(action).toEqual({
+			kind: "merge",
+			host: "github",
+			repository: "cli/cli",
+			repositoryUrl: "https://github.com/cli/cli",
+			number: 14927,
+			url: PR_URL,
+			method: "squash",
+			deletesBranch: true,
+		});
+		hook.during = undefined;
+		answer();
+		const { title } = hostFixture("github-pull") as { title: string };
+		await vi.waitFor(async () => expect((await svc.stored(RUN))[0]?.title).toBe(title));
 		await rm(cwd, { recursive: true, force: true });
 	});
 });

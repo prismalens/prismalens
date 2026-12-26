@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { PrHostSchema, PrReviewerSchema } from "./pull-request.js";
+import { type PrHost, PrHostSchema, PrReviewerSchema } from "./pull-request.js";
 import { prHostTerms, prLabel } from "./pull-request-values.js";
 
 /** Files and failing checks an ask names; the totals beside them count every one. */
@@ -64,10 +64,11 @@ const work = () => ({
 });
 const request = () => ({
 	...work(),
-	number: z.number().int().positive(),
-	url: z.string().url().max(2000),
+	/** Absent when the act names its request by branch, and the host has not said which that is. */
+	number: z.number().int().positive().optional(),
+	url: z.string().url().max(2000).optional(),
 	title: z.string().max(1000).optional(),
-	base: branch(),
+	base: branch().optional(),
 	checks: AskActionChecksSchema.optional(),
 	/** Empty when nobody has reviewed or been asked to. */
 	reviews: z
@@ -75,16 +76,18 @@ const request = () => ({
 		.max(50)
 		.optional(),
 });
-const method = () => z.enum(["merge", "squash", "rebase"]);
+const merging = () => ({
+	...request(),
+	/** Absent when the host picks it, as a merge queue does. */
+	method: z.enum(["merge", "squash", "rebase"]).optional(),
+	/** The head branch goes with the merge. */
+	deletesBranch: z.literal(true).optional(),
+});
 
 export const AskActionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
-		z.object({ kind: z.literal("merge"), ...request(), method: method() }),
-		z.object({
-			kind: z.literal("auto_merge_on"),
-			...request(),
-			method: method(),
-		}),
+		z.object({ kind: z.literal("merge"), ...merging() }),
+		z.object({ kind: z.literal("auto_merge_on"), ...merging() }),
 		z.object({ kind: z.literal("auto_merge_off"), ...request() }),
 		z.object({ kind: z.literal("mark_ready"), ...request() }),
 		z.object({
@@ -100,7 +103,13 @@ export const AskActionSchema = /* @__PURE__ */ lazySchema(() =>
 			message: z.string().max(1000).optional(),
 			changes: AskActionChangesSchema.optional(),
 		}),
-		z.object({ kind: z.literal("push"), ...work(), base: branch().optional() }),
+		z.object({
+			kind: z.literal("push"),
+			...work(),
+			base: branch().optional(),
+			/** Commits already on the target may be replaced. */
+			force: z.literal(true).optional(),
+		}),
 		z.object({
 			kind: z.literal("undo_turn"),
 			/** The turn's number in the Changes panel. */
@@ -113,23 +122,29 @@ export const AskActionSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type AskAction = z.infer<typeof AskActionSchema>;
 
+/** `PR #7`, or the request without its number while that is not known. */
+export const requestLabel = (a: { host: PrHost; number?: number }): string =>
+	a.number ? prLabel(a.host, a.number) : prHostTerms(a.host).short;
+
+const pushing = (a: { head?: string }) => a.head ?? "commits";
+
 /** The action in one plain line, for the CLI, a notification and a client that draws no card for it. */
 export function askActionTitle(a: AskAction): string {
 	switch (a.kind) {
 		case "merge":
-			return `Merge ${prLabel(a.host, a.number)}`;
+			return `Merge ${requestLabel(a)}`;
 		case "auto_merge_on":
-			return `Turn on auto-merge for ${prLabel(a.host, a.number)}`;
+			return `Turn on auto-merge for ${requestLabel(a)}`;
 		case "auto_merge_off":
-			return `Turn off auto-merge for ${prLabel(a.host, a.number)}`;
+			return `Turn off auto-merge for ${requestLabel(a)}`;
 		case "mark_ready":
-			return `Mark ${prLabel(a.host, a.number)} ready for review`;
+			return `Mark ${requestLabel(a)} ready for review`;
 		case "open_pr":
 			return `Open ${prHostTerms(a.host).short}: ${a.title}`;
 		case "commit":
 			return a.head ? `Commit on ${a.head}` : "Commit";
 		case "push":
-			return a.head ? `Push ${a.head}` : "Push commits";
+			return `${a.force ? "Force push" : "Push"} ${pushing(a)}`;
 		case "undo_turn":
 			return a.turn ? `Undo turn ${a.turn}` : "Undo a turn";
 	}
@@ -139,19 +154,19 @@ export function askActionTitle(a: AskAction): string {
 export function askActionDoing(a: AskAction): string {
 	switch (a.kind) {
 		case "merge":
-			return `merging ${prLabel(a.host, a.number)}`;
+			return `merging ${requestLabel(a)}`;
 		case "auto_merge_on":
-			return `turning on auto-merge for ${prLabel(a.host, a.number)}`;
+			return `turning on auto-merge for ${requestLabel(a)}`;
 		case "auto_merge_off":
-			return `turning off auto-merge for ${prLabel(a.host, a.number)}`;
+			return `turning off auto-merge for ${requestLabel(a)}`;
 		case "mark_ready":
-			return `marking ${prLabel(a.host, a.number)} ready for review`;
+			return `marking ${requestLabel(a)} ready for review`;
 		case "open_pr":
 			return `opening ${prHostTerms(a.host).short}: ${a.title}`;
 		case "commit":
 			return a.head ? `committing on ${a.head}` : "committing";
 		case "push":
-			return a.head ? `pushing ${a.head}` : "pushing commits";
+			return `${a.force ? "force pushing" : "pushing"} ${pushing(a)}`;
 		case "undo_turn":
 			return a.turn ? `undoing turn ${a.turn}` : "undoing a turn";
 	}

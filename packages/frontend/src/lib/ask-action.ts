@@ -10,14 +10,48 @@ import {
 	type AskActionChecks,
 	askActionTitle,
 	type PrHost,
+	type PullRequest,
 	prHostTerms,
 } from "@prismalens/contracts";
 
 export const counted = (n: number, one: string) =>
 	`${n} ${n === 1 ? one : `${one}s`}`;
 
-export type AskRequest = Extract<AskAction, { number: number }>;
-export const isRequest = (a: AskAction): a is AskRequest => "number" in a;
+const REQUESTS = [
+	"merge",
+	"auto_merge_on",
+	"auto_merge_off",
+	"mark_ready",
+] as const;
+/** An act on a pull request that already stands. */
+export type AskRequest = Extract<
+	AskAction,
+	{ kind: (typeof REQUESTS)[number] }
+>;
+export const isRequest = (a: AskAction): a is AskRequest =>
+	(REQUESTS as readonly string[]).includes(a.kind);
+
+/** The act with what the thread's own pull request says, where the ask was shown before its host answered. */
+export function withRequest(
+	a: AskAction,
+	prs: readonly PullRequest[] | undefined,
+): AskAction {
+	if (!isRequest(a) || (a.title && a.base)) return a;
+	const pr = prs?.find((p) =>
+		a.number
+			? p.number === a.number && p.repo.toLowerCase() === a.repository
+			: p.state === "open" && !!p.headRef && p.headRef === a.head,
+	);
+	if (!pr) return a;
+	return {
+		...a,
+		number: pr.number,
+		url: pr.url,
+		...(pr.title ? { title: pr.title } : {}),
+		...(pr.headRef ? { head: pr.headRef } : {}),
+		...(pr.baseRef ? { base: pr.baseRef } : {}),
+	};
+}
 
 const METHOD = {
 	merge: "Merge",
@@ -37,9 +71,9 @@ export const openOnHost = (host: PrHost) => `Open on ${HOST[host]}`;
 export function actionButton(a: AskAction): string {
 	switch (a.kind) {
 		case "merge":
-			return METHOD[a.method];
+			return METHOD[a.method ?? "merge"];
 		case "auto_merge_on":
-			return "Merge when ready";
+			return `${METHOD[a.method ?? "merge"]} when ready`;
 		case "auto_merge_off":
 			return "Turn off auto-merge";
 		case "mark_ready":
@@ -49,7 +83,7 @@ export function actionButton(a: AskAction): string {
 		case "commit":
 			return "Commit";
 		case "push":
-			return "Push";
+			return a.force ? "Force push" : "Push";
 		case "undo_turn":
 			return a.changes?.total
 				? `Undo ${counted(a.changes.total, "file")}`
@@ -64,7 +98,7 @@ export function actionHeading(a: AskAction): string {
 	if (a.kind === "undo_turn" && a.turn) return `Turn ${a.turn}`;
 	if (a.kind === "commit" && a.message) return a.message;
 	if (a.kind === "push")
-		return a.commits ? `Push ${counted(a.commits, "commit")}` : "Push commits";
+		return `${actionButton(a)} ${a.commits ? counted(a.commits, "commit") : "commits"}`;
 	return askActionTitle(a);
 }
 
@@ -99,6 +133,7 @@ export function checksDone(c: AskActionChecks, checks: string): string {
 		: `${c.passed} of ${c.total} ${checks} passed`;
 }
 
-/** Merging anyway while a check fails is the one action drawn as a danger. */
+/** Merging while a check fails, or pushing over what others hold: the actions drawn as a danger. */
 export const isRisky = (a: AskAction) =>
-	a.kind === "merge" && (a.checks?.failed ?? 0) > 0;
+	(a.kind === "merge" && (a.checks?.failed ?? 0) > 0) ||
+	(a.kind === "push" && !!a.force);

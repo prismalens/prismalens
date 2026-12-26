@@ -19,12 +19,13 @@ import { numstat } from "../investigations/worktree-changes.js";
 import { branchFacts } from "./branch-facts.js";
 import { localGit } from "./git-local.js";
 import { finishAction } from "./pr-ask.js";
-import { remoteOf } from "./pr-url.js";
+import { parsePrUrl, remoteOf } from "./pr-url.js";
 
 /** Steps that change nothing outside this computer's index, so the act beside them is still the whole of it. */
-const BESIDE = new Set(["add", "status", "diff"]);
+const BESIDE = new Set(["add", "status", "diff", "log", "show"]);
+const SAYS = new Set(["echo", "pwd", "Write-Output", "Write-Host"]);
 
-/** Each option with its value, and the plain words; null for an option not in `known`. */
+/** Each option with its value, and the plain words; null for an option not in `known`. `-sd` is `-s -d`, `-mText` is `-m Text`. */
 function read(
 	args: readonly string[],
 	known: Record<string, string>,
@@ -32,18 +33,31 @@ function read(
 ): { flags: Map<string, string>; words: string[] } | null {
 	const flags = new Map<string, string>();
 	const words: string[] = [];
-	for (let i = 0; i < args.length; i++) {
-		const arg = args[i] ?? "";
+	const left = [...args];
+	for (let arg = left.shift(); arg !== undefined; arg = left.shift()) {
+		if (arg === "--") {
+			words.push(...left);
+			break;
+		}
 		if (!arg.startsWith("-")) {
 			words.push(arg);
 			continue;
 		}
 		const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
 		const name = known[eq > 0 ? arg.slice(0, eq) : arg];
-		if (!name) return null;
+		if (!name) {
+			const first = /^-[a-z]./i.test(arg) && known[arg.slice(0, 2)];
+			if (!first) return null;
+			const rest = arg.slice(2);
+			left.unshift(
+				arg.slice(0, 2),
+				takesValue.includes(first) ? rest : `-${rest}`,
+			);
+			continue;
+		}
 		if (!takesValue.includes(name)) flags.set(name, "");
 		else {
-			const value = eq > 0 ? arg.slice(eq + 1) : args[++i];
+			const value = eq > 0 ? arg.slice(eq + 1) : left.shift();
 			if (value === undefined) return null;
 			if (!flags.has(name)) flags.set(name, value);
 		}
@@ -58,16 +72,49 @@ const git = async (cwd: string, ...args: string[]) =>
 const HARMLESS_CONFIG =
 	/^(?:user\.(?:name|email|signingkey)|(?:commit|tag)\.gpgsign|core\.(?:autocrlf|safecrlf|quotepath)|color\.\w+)=/i;
 
-/** A step with git's own options before the verb left out; null when one could change what it does or where. */
-function plainGit(step: readonly string[]): string[] | null {
-	if (step[0] !== "git") return [...step];
+/** A folder as the shell names it: Git Bash writes `C:\work` as `/c/work`. */
+const folderAt = (cwd: string, named: string) =>
+	path.resolve(
+		cwd,
+		process.platform === "win32"
+			? named.replace(/^\/([a-z])(?=\/|$)/i, "$1:/")
+			: named,
+	);
+
+/** A step's words, and the folder it runs in. */
+type Placed = { step: string[]; cwd: string };
+
+/** A step with git's own options before the verb left out; null when one could change what it does. */
+function plainGit(step: readonly string[], cwd: string): Placed | null {
+	if (step[0] !== "git") return { step: [...step], cwd };
 	let at = 1;
+	let to = cwd;
 	for (; step[at]?.startsWith("-"); at++) {
 		if (step[at] === "--no-pager" || step[at] === "-P") continue;
+		if (step[at] === "-C" && step[at + 1]) {
+			to = folderAt(to, step[++at] ?? "");
+			continue;
+		}
 		if (step[at] !== "-c" || !HARMLESS_CONFIG.test(step[++at] ?? ""))
 			return null;
 	}
-	return ["git", ...step.slice(at)];
+	return { step: ["git", ...step.slice(at)], cwd: to };
+}
+
+/** Each step in the folder it runs in, a `cd` before it followed; null for a line not read. */
+function placed(steps: string[][] | null, folder: string): Placed[] | null {
+	const out: Placed[] = [];
+	let cwd = folder;
+	for (const step of steps ?? []) {
+		if (step[0] === "cd" && step.length === 2) {
+			cwd = folderAt(cwd, step[1] ?? "");
+			continue;
+		}
+		const plain = plainGit(step, cwd);
+		if (!plain) return null;
+		out.push(plain);
+	}
+	return out.length ? out : null;
 }
 
 /**
@@ -117,7 +164,8 @@ async function commitOf(
 		{
 			"-m": "message",
 			"--message": "message",
-			"-am": "message",
+			"-F": "file",
+			"--file": "file",
 			"-a": "all",
 			"--all": "all",
 			"-q": "quiet",
@@ -125,16 +173,28 @@ async function commitOf(
 			"-s": "signoff",
 			"--signoff": "signoff",
 			"--no-verify": "quiet",
+			"-n": "quiet",
 			"--allow-empty": "quiet",
+			"-S": "quiet",
+			"--gpg-sign": "quiet",
+			"--no-gpg-sign": "quiet",
+			"-v": "quiet",
+			"--verbose": "quiet",
+			"--author": "beside",
+			"--date": "beside",
+			"--trailer": "beside",
 		},
-		["message"],
+		["message", "file", "beside"],
 	);
-	const message = said?.flags.get("message")?.split("\n")[0]?.trim();
-	if (!said || said.words.length || !message) return null;
-	const staged = await committed(cwd, [
-		...adds,
-		...(said.flags.has("all") || args.includes("-am") ? [["-u"]] : []),
-	]);
+	const message = said?.flags.get("message")?.trim().split("\n")[0]?.trim();
+	if (!said || (!message && !said.flags.has("file"))) return null;
+	// A commit of named files takes those alone, whatever else is staged.
+	const staged = said.words.length
+		? null
+		: await committed(cwd, [
+				...adds,
+				...(said.flags.has("all") ? [["-u"]] : []),
+			]);
 	const files = staged
 		? [...numstat(staged)].map(([path, [additions, deletions]]) => ({
 				path,
@@ -144,7 +204,7 @@ async function commitOf(
 		: [];
 	return {
 		kind: "commit",
-		message: message.slice(0, 1000),
+		...(message ? { message: message.slice(0, 1000) } : {}),
 		...(branch ? { head: branch } : {}),
 		...(files.length
 			? { changes: askChanges(files, { whole: true, counted: true }) }
@@ -152,8 +212,8 @@ async function commitOf(
 	};
 }
 
-async function originOf(cwd: string) {
-	const remote = remoteOf("", await git(cwd, "remote", "get-url", "origin"));
+function repositoryAt(url: string) {
+	const remote = remoteOf("", url);
 	if (!remote) return null;
 	const host = codeHostNamed(remote.host);
 	return {
@@ -163,18 +223,35 @@ async function originOf(cwd: string) {
 	} as const;
 }
 
+const originOf = async (cwd: string) =>
+	repositoryAt(await git(cwd, "remote", "get-url", "origin"));
+
 async function pushOf(
 	args: string[],
 	{ cwd, branch }: { cwd: string; branch?: string },
 ): Promise<AskAction | null> {
 	const said = read(
 		args,
-		{ "-u": "track", "--set-upstream": "track", "-q": "quiet" },
+		{
+			"-u": "track",
+			"--set-upstream": "track",
+			"-q": "quiet",
+			"--quiet": "quiet",
+			"-v": "quiet",
+			"--verbose": "quiet",
+			"--progress": "quiet",
+			"--no-verify": "quiet",
+			"-f": "force",
+			"--force": "force",
+			"--force-with-lease": "force",
+			"--force-if-includes": "quiet",
+		},
 		[],
 	);
-	const [remote = "origin", spec, ...more] = said?.words ?? [];
+	const [remote = "origin", named, ...more] = said?.words ?? [];
 	if (!said || remote !== "origin" || more.length) return null;
-	if (spec?.startsWith("+")) return null;
+	const spec = named?.replace(/^\+/, "");
+	const force = said.flags.has("force") || named?.startsWith("+");
 	// A new worktree is on no branch yet, so its push names the target alone.
 	const here = branch ?? "HEAD";
 	const [from, to = from] = (spec ?? here).split(":");
@@ -198,6 +275,7 @@ async function pushOf(
 		...origin,
 		...(branch ? { head: branch } : {}),
 		...(target === branch ? {} : { base: target }),
+		...(force ? { force: true as const } : {}),
 		...(await branchFacts(cwd, await git(cwd, "rev-parse", "HEAD"), target)),
 	};
 }
@@ -218,12 +296,19 @@ const BESIDE_REQUEST = Object.fromEntries(
 	].map((o) => [o, "beside"]),
 );
 
-const sameRepo = (
-	flags: ReadonlyMap<string, string>,
-	origin: { repository: string },
-) =>
-	!flags.has("repo") ||
-	flags.get("repo")?.toLowerCase() === origin.repository.toLowerCase();
+type Repository = NonNullable<Awaited<ReturnType<typeof originOf>>>;
+
+/** The repository `--repo` names: `owner/repo`, that after its host, or its address. */
+function repoNamed(named: string, origin: Repository | null) {
+	const [repo, owner, host] = named
+		.replace(/^https:\/\//i, "")
+		.replace(/\.git$/i, "")
+		.split("/")
+		.reverse();
+	if (!owner || !repo) return null;
+	const at = origin?.repositoryUrl && new URL(origin.repositoryUrl).host;
+	return repositoryAt(`https://${host ?? at ?? "github.com"}/${owner}/${repo}`);
+}
 
 /** The title gh takes from the commits: the only one's own, else none PrismaLens would say for it. */
 async function filledTitle(cwd: string, base: string) {
@@ -234,7 +319,7 @@ async function filledTitle(cwd: string, base: string) {
 }
 
 async function pullRequestOf(
-	[verb, ...args]: string[],
+	words: string[],
 	{
 		cwd,
 		branch,
@@ -245,9 +330,12 @@ async function pullRequestOf(
 		prs: () => Promise<readonly PullRequest[]>;
 	},
 ): Promise<AskAction | null> {
-	const origin = await originOf(cwd);
-	if (!origin) return null;
+	// gh takes `--repo` before its verb too.
+	const at = /^(?:-R|--repo)$/.test(words[0] ?? "") ? 2 : 0;
+	const [verb, args] = [words[at], words.toSpliced(at, 1)];
+	const origin = await originOf(cwd).catch(() => null);
 	if (verb === "create") {
+		if (!origin) return null;
 		const said = read(
 			args,
 			{
@@ -271,7 +359,9 @@ async function pullRequestOf(
 			},
 			["title", "body", "base", "head", "file", "repo", "beside"],
 		);
-		if (!said || said.words.length || !sameRepo(said.flags, origin))
+		if (!said || said.words.length) return null;
+		const into = said.flags.get("repo");
+		if (into && repoNamed(into, origin)?.repository !== origin.repository)
 			return null;
 		const head = said.flags.get("head") ?? branch;
 		// gh opens it into the default branch when none is named.
@@ -319,24 +409,34 @@ async function pullRequestOf(
 			"--body": "body",
 			"-R": "repo",
 			"--repo": "repo",
+			"-F": "body",
+			"--body-file": "body",
+			"-A": "beside",
+			"--author-email": "beside",
+			"--match-head-commit": "beside",
 		},
-		["subject", "body", "repo"],
+		["subject", "body", "repo", "beside"],
 	);
-	if (!said || said.words.length > 1 || !sameRepo(said.flags, origin))
-		return null;
+	if (!said || said.words.length > 1) return null;
 	const [named] = said.words;
+	const into = said.flags.get("repo");
+	const url = named ? parsePrUrl(named) : null;
+	const repo = url
+		? repositoryAt(url.url.replace(/\/pull\/\d+$/, ""))
+		: into
+			? repoNamed(into, origin)
+			: origin;
+	const [, digits] = /^#?(\d+)$/.exec(named ?? "") ?? [];
+	const number = url?.number ?? (digits ? Number(digits) : undefined);
+	const head = named ?? branch;
+	if (!repo || !(number || head)) return null;
 	const here = (await prs()).filter(
 		(p) =>
-			p.repo.toLowerCase() === origin.repository &&
-			(named
-				? String(p.number) === named.replace(/^#/, "") ||
-					p.url === named ||
-					(p.state === "open" && p.headRef === named)
-				: p.state === "open" && !!branch && p.headRef === branch),
+			p.repo.toLowerCase() === repo.repository &&
+			(number ? p.number === number : p.state === "open" && p.headRef === head),
 	);
-	const [pr] = here;
-	if (!pr?.baseRef || here.length > 1) return null;
-	const method = METHODS.filter((m) => said.flags.has(m));
+	const [pr] = here.length === 1 ? here : [];
+	const methods = METHODS.filter((m) => said.flags.has(m));
 	const action =
 		verb === "ready"
 			? "ready"
@@ -345,28 +445,44 @@ async function pullRequestOf(
 				: said.flags.has("auto")
 					? "enable"
 					: "merge";
-	if ((action === "merge" || action === "enable") && method.length !== 1)
-		return null;
-	return finishAction(
-		pr,
-		{
-			action,
-			method: method[0] ?? "merge",
-			headSha: pr.headSha ?? "",
-			baseRef: pr.baseRef,
-		},
-		{ live: false, files: null },
-	);
+	const merges = action === "merge" || action === "enable";
+	if (merges && methods.length > 1) return null;
+	const [method] = methods;
+	const known = pr
+		? finishAction(
+				pr,
+				{ action, headSha: pr.headSha ?? "", baseRef: pr.baseRef ?? "" },
+				{ live: false, files: null },
+			)
+		: {
+				...repo,
+				kind: KIND[action],
+				...(number
+					? { number, url: `${repo.repositoryUrl}/pull/${number}` }
+					: { head }),
+			};
+	return {
+		...known,
+		...(merges && method ? { method } : {}),
+		...(merges && said.flags.has("delete") ? { deletesBranch: true } : {}),
+	} as AskAction;
 }
+
+const KIND = {
+	merge: "merge",
+	enable: "auto_merge_on",
+	disable: "auto_merge_off",
+	ready: "mark_ready",
+} as const satisfies Record<string, AskAction["kind"]>;
 
 const RUNS_FILES =
 	/^(?:python3?|py|node|deno|bun|ruby|perl|php|bash|sh|zsh|pwsh|powershell|npx|tsx)$|[\\/]|\.(?:sh|ps1|py|js|mjs|ts|cmd|bat)$/i;
 
 /** Whether a call could reach a pull request in a way the card can't read: a script, or git's and gh's own. */
-const mayReach = (steps: readonly string[][] | null) =>
+const mayReach = (steps: readonly Placed[] | null) =>
 	!steps ||
 	steps.some(
-		([program = "", verb]) =>
+		({ step: [program = "", verb] }) =>
 			program === "gh" ||
 			(program === "git" && verb === "push") ||
 			RUNS_FILES.test(program),
@@ -397,32 +513,42 @@ async function openPrOf(
  * here, gets its branch and that branch's pull request alone: naming half of it would mislead.
  */
 export async function agentAskFacts(
-	{ command, cwd }: { command: string | null; cwd: string },
+	{ command, cwd: folder }: { command: string | null; cwd: string },
 	prs: () => Promise<readonly PullRequest[]>,
-): Promise<Pick<AskFacts, "branch" | "action" | "pr">> {
+): Promise<Pick<AskFacts, "cwd" | "branch" | "action" | "pr">> {
+	const steps = placed((command && saidSteps(command)) || null, folder);
+	const folders = new Set(steps?.map((s) => s.cwd));
+	const [only] = folders;
+	const cwd = only && folders.size === 1 ? only : folder;
+	const where = cwd === folder ? {} : { cwd };
 	const branch =
 		(await git(cwd, "branch", "--show-current").catch(() => "")) || undefined;
 	if (!command) return branch ? { branch } : {};
-	const read = saidSteps(command)?.map(plainGit);
-	const steps = read?.every((s) => s !== null) ? (read as string[][]) : null;
 	const place = async () => {
 		const pr = branch && mayReach(steps) && (await openPrOf(branch, prs));
-		return { ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) };
+		return { ...where, ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) };
 	};
 	if (!steps) return place();
+	if (folders.size > 1) return place();
 	const acts = steps.filter(
-		([program, verb = ""]) => !(program === "git" && BESIDE.has(verb)),
+		({ step: [program = "", verb = ""] }) =>
+			!(program === "git" && BESIDE.has(verb)) && !SAYS.has(program),
+	);
+	const staging = steps.findLastIndex(
+		({ step: [program, verb] }) => program === "git" && verb === "add",
 	);
 	const [act] = acts;
 	let action: AskAction | null = null;
-	if (act && acts.length === 1 && steps.at(-1) === act) {
-		const [program, verb, ...args] = act;
+	if (act && acts.length === 1 && staging < steps.indexOf(act)) {
+		const [program, verb, ...args] = act.step;
 		const at = { cwd, ...(branch ? { branch } : {}) };
 		try {
 			if (program === "git" && verb === "commit")
 				action = await commitOf(args, {
 					...at,
-					adds: steps.flatMap(([, v, ...rest]) => (v === "add" ? [rest] : [])),
+					adds: steps.flatMap(({ step: [, v, ...rest] }) =>
+						v === "add" ? [rest] : [],
+					),
 				});
 			else if (program === "git" && verb === "push")
 				action = await pushOf(args, at);
@@ -432,5 +558,5 @@ export async function agentAskFacts(
 			// The command itself stays on the card; a fact git could not give is left out.
 		}
 	}
-	return action ? { ...(branch ? { branch } : {}), action } : place();
+	return action ? { ...where, ...(branch ? { branch } : {}), action } : place();
 }

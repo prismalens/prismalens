@@ -49,7 +49,8 @@ function checksOf({ checks, checkRuns = [] }: PullRequest) {
  */
 export function finishAction(
 	pr: PullRequest,
-	input: Pick<PrFinishInput, "action" | "method" | "headSha" | "baseRef">,
+	input: Pick<PrFinishInput, "action" | "headSha" | "baseRef"> &
+		Partial<Pick<PrFinishInput, "method">>,
 	{ live, files }: { live: boolean; files: PrFiles | null },
 ): AskAction {
 	const same = pr.headSha === input.headSha;
@@ -61,7 +62,7 @@ export function finishAction(
 		url: pr.url,
 		...(pr.title ? { title: pr.title } : {}),
 		...(pr.headRef ? { head: pr.headRef } : {}),
-		base: input.baseRef,
+		...(input.baseRef ? { base: input.baseRef } : {}),
 		...(same && pr.commits !== undefined ? { commits: pr.commits } : {}),
 		...(same && files && !files.unavailable && files.headSha === input.headSha
 			? { changes: changesOf(pr, files) }
@@ -75,11 +76,12 @@ export function finishAction(
 				}
 			: {}),
 	};
+	const method = input.method ? { method: input.method } : {};
 	switch (input.action) {
 		case "merge":
-			return { kind: "merge", ...facts, method: input.method };
+			return { kind: "merge", ...facts, ...method };
 		case "enable":
-			return { kind: "auto_merge_on", ...facts, method: input.method };
+			return { kind: "auto_merge_on", ...facts, ...method };
 		case "disable":
 			return { kind: "auto_merge_off", ...facts };
 		case "ready":

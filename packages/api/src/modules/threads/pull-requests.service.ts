@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	Inject,
 	Injectable,
@@ -124,6 +125,8 @@ export const PR_FETCH = Symbol("PR_FETCH");
 
 export const PR_CACHE_MS = 60_000;
 export const PR_TIMEOUT_MS = 10_000;
+/** How long an ask waits for a host's first answer about a pull request; its own words are on the card without one. */
+export const ASK_READ_MS = 2_000;
 export const PR_MAX_BYTES = 1024 * 1024;
 /** Branch event branchId for what PrismaLens itself records beside the agent's stream. */
 export const LINKS_BRANCH = "__links__";
@@ -467,6 +470,7 @@ export class PullRequestsService implements OnModuleInit {
 	/**
 	 * The stored PRs, with any the host was never asked about read first: an agent may merge a
 	 * pull request seconds after it opened it, before anything else has read its title or branches.
+	 * A host slower than the ask can wait is read to its end all the same, for the thread's own list.
 	 */
 	private async known(investigationId: string): Promise<PullRequest[]> {
 		const rows = await this.rows(investigationId);
@@ -475,7 +479,10 @@ export class PullRequestsService implements OnModuleInit {
 			unread.length &&
 			(await readThreadContextSettings(this.prisma)).prStatus
 		)
-			await this.refreshRows(unread, false);
+			await Promise.race([
+				this.refreshRows(unread, false),
+				sleep(ASK_READ_MS, undefined, { ref: false }),
+			]);
 		return unread.length
 			? this.stored(investigationId)
 			: rows.map((r) => this.view(r));

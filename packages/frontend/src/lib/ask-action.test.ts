@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AskAction, AskActionChecks } from "@prismalens/contracts";
+import type { AskAction, AskActionChecks, PullRequest } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	actionButton,
@@ -10,6 +10,7 @@ import {
 	checksState,
 	isRisky,
 	openOnHost,
+	withRequest,
 } from "./ask-action";
 
 const pr = {
@@ -35,7 +36,7 @@ describe("ask action words", () => {
 		[{ kind: "merge", ...pr, method: "rebase" }, "Rebase and merge", "Merge PR #7"],
 		[
 			{ kind: "auto_merge_on", ...pr, method: "squash", title: "Round totals" },
-			"Merge when ready",
+			"Squash and merge when ready",
 			"Round totals",
 		],
 		[
@@ -87,6 +88,57 @@ describe("ask action words", () => {
 		expect(isRisky({ kind: "merge", ...pr, method: "merge", checks: checks({}) })).toBe(false);
 		expect(isRisky({ kind: "merge", ...pr, method: "merge" })).toBe(false);
 		expect(isRisky({ kind: "auto_merge_on", ...pr, method: "merge", checks: failed })).toBe(false);
+	});
+
+	it("pushing over what others hold is a risk, and says so", () => {
+		const push = { kind: "push", ...work, commits: 2 } as const;
+		expect(isRisky(push)).toBe(false);
+		expect(isRisky({ ...push, force: true })).toBe(true);
+		expect(actionButton({ ...push, force: true })).toBe("Force push");
+		expect(actionHeading({ ...push, force: true })).toBe("Force push 2 commits");
+	});
+
+	describe("a merge asked before its host answered", () => {
+		const mine = {
+			number: 7,
+			repo: "Acme/Shop",
+			url: "https://github.com/acme/shop/pull/7",
+			title: "Round totals",
+			headRef: "fix/totals",
+			baseRef: "main",
+			state: "open",
+		} as PullRequest;
+		const other = { ...mine, number: 8, title: "Another", headRef: "fix/other" };
+		const bare = { kind: "merge", host: "github", repository: "acme/shop" } as const;
+		const filled = {
+			...bare,
+			number: 7,
+			url: mine.url,
+			title: "Round totals",
+			head: "fix/totals",
+			base: "main",
+		};
+
+		it("takes its title and branches from the thread's pull request of that number", () => {
+			expect(withRequest({ ...bare, number: 7 }, [other, mine])).toEqual(filled);
+		});
+
+		it("finds the request by its branch when the command names none", () => {
+			expect(withRequest({ ...bare, head: "fix/totals" }, [other, mine])).toEqual(filled);
+		});
+
+		it("stays as it was when no request fits: another number, repository or branch, or none read", () => {
+			const ask = { ...bare, number: 7 };
+			expect(withRequest(ask, [other])).toEqual(ask);
+			expect(withRequest(ask, [{ ...mine, repo: "acme/till" }])).toEqual(ask);
+			expect(withRequest(bare, [mine])).toEqual(bare);
+			expect(withRequest(ask, undefined)).toEqual(ask);
+		});
+
+		it("keeps what the host said over the thread's list", () => {
+			const told = { ...filled, title: "Said by the host" };
+			expect(withRequest(told, [mine])).toEqual(told);
+		});
 	});
 
 	it("names each host", () => {

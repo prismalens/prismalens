@@ -25,6 +25,8 @@ describe("AskAction", () => {
 		[{ kind: "open_pr", host: "gitlab", repository: "acme/shop", base: "main", title: "Fix the pool" }, "Open MR: Fix the pool", "opening MR: Fix the pool"],
 		[{ kind: "push", host: "github", repository: "acme/shop", head: "feat" }, "Push feat", "pushing feat"],
 		[{ kind: "push", host: "github", repository: "acme/shop" }, "Push commits", "pushing commits"],
+		[{ kind: "push", host: "github", repository: "acme/shop", head: "feat", force: true }, "Force push feat", "force pushing feat"],
+		[{ kind: "merge", host: "github", repository: "acme/shop", head: "feat", deletesBranch: true }, "Merge PR", "merging PR"],
 		[{ kind: "undo_turn", turn: 3 }, "Undo turn 3", "undoing turn 3"],
 		[{ kind: "undo_turn" }, "Undo a turn", "undoing a turn"],
 	] as [AskAction, string, string][])("%j is whole with nothing else known, and reads as %s, then %s", (action, title, doing) => {

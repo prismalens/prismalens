@@ -82,6 +82,15 @@ const HELD = "\uE000";
 const HEREDOC =
 	/^"\$\(cat <<-?\s*(['"])(\w+)\1\r?\n([\s\S]*?)\r?\n[ \t]*\2\r?\n?[ \t]*\)"/;
 
+/** PowerShell's own quote over many lines: `@'…'@`. */
+const HERE_STRING = /^@(?:'\r?\n([\s\S]*?)\r?\n'|"\r?\n([^$`]*?)\r?\n")@/;
+/** Where a step's output goes when that is nowhere, or on to be shown: the step itself is the same. */
+const UNSEEN =
+	/\s+(?:2>&1|[12&]?>\s*(?:\/dev\/null|\$null|NUL))(?=\s|$)|\s*\|\s*(?:cat|head|tail|Out-String|Out-Host|Select-Object)(?:\s+-{1,2}[\w=-]+(?:\s+\d+)?)*\s*$/gi;
+/** Settings before a program that change how it signs in or prints, never what it does or where. */
+const QUIET_SETTING =
+	/^(?:GIT_(?:AUTHOR|COMMITTER)_\w+|GIT_(?:TERMINAL_PROMPT|PAGER)|GH_(?:PAGER|TOKEN|PROMPT_DISABLED)|GITHUB_TOKEN|NO_COLOR|PAGER|CI|LANG|LC_ALL)=/;
+
 /**
  * {@link plainSteps} of a line whose double-quoted words may hold lines and marks a shell takes
  * as they stand, such as a commit's whole message. For saying what a call does, never for
@@ -95,20 +104,28 @@ export function saidSteps(line: string): string[][] | null {
 	let plain = "";
 	while (rest) {
 		const here = HEREDOC.exec(rest);
+		const string = HERE_STRING.exec(rest);
 		const quoted = /^'[^']*'|^"((?:[^"\\]|\\[\s\S])*)"/.exec(rest);
-		const [taken] = here ?? quoted ?? rest;
+		const [taken] = here ?? string ?? quoted ?? rest;
 		if (here) plain += hold(here[3] ?? "");
+		else if (string) plain += hold(string[1] ?? string[2] ?? "");
 		else if (quoted?.[1] !== undefined && !/[$`\\]/.test(quoted[1]))
 			plain += hold(quoted[1]);
+		// cmd.exe, which reads no single quote, takes one line only.
+		else if (quoted && taken?.startsWith("'") && taken.includes("\n"))
+			plain += hold(taken.slice(1, -1));
 		else plain += taken;
 		rest = rest.slice(taken?.length || 1);
 	}
+	const steps = plainSteps(plain.replace(UNSEEN, ""));
 	return (
-		plainSteps(plain)?.map((step) =>
-			step.map((word) =>
+		steps?.map((step) => {
+			const from = step.findIndex((word) => !QUIET_SETTING.test(word));
+			const [program = "", ...args] = step.slice(Math.max(from, 0));
+			return [program.replace(/\.exe$/i, ""), ...args].map((word) =>
 				word.replace(/\uE000(\d+)\uE000/g, (_, i) => held[Number(i)] ?? ""),
-			),
-		) ?? null
+			);
+		}) ?? null
 	);
 }
 

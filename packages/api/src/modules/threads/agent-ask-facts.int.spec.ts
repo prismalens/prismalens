@@ -145,7 +145,6 @@ describe("agentAskFacts", () => {
 		expect((await facts("gh pr merge 27 --squash", [pr])).action).toMatchObject(merge);
 		expect((await facts("gh pr merge --squash", [pr])).action).toMatchObject(merge);
 		expect((await facts("gh pr merge fix/cart --squash", [pr])).action).toMatchObject(merge);
-		expect((await facts("gh pr merge 28 --squash", [pr])).action).toBeUndefined();
 	});
 
 	const pr = {
@@ -163,11 +162,107 @@ describe("agentAskFacts", () => {
 
 	it.each([
 		["python ../tools/merge.py", { branch: "fix/cart", pr: named }],
-		["gh pr merge 28 --squash", { branch: "fix/cart", pr: named }],
+		["gh pr merge 27 --admin", { branch: "fix/cart", pr: named }],
 		["git push | tee log", { branch: "fix/cart", pr: named }],
 		["pnpm test", { branch: "fix/cart" }],
 	])("gives `%s` the pull request of its branch only when it may reach it", async (line, given) => {
 		expect(await facts(line, [pr])).toEqual(given);
+	});
+
+	const OF_27 = { ...REPO, number: 27, url: pr.url };
+	const KNOWN_27 = { ...OF_27, title: "Fix cart rounding", head: "fix/cart", base: "main" };
+	const squash = { kind: "merge", method: "squash" };
+	const drop = { deletesBranch: true };
+	it.each([
+		["gh pr merge 27 --squash --delete-branch", OF_27, { ...squash, ...drop }],
+		["gh pr merge 27 --repo acme/shop --squash --delete-branch", OF_27, { ...squash, ...drop }],
+		["gh pr merge 27 -R acme/shop -s", OF_27, squash],
+		["gh pr merge -R github.com/Acme/Shop 27 -s", OF_27, squash],
+		["gh pr merge --repo=https://github.com/acme/shop.git 27 -s", OF_27, squash],
+		["gh pr -R acme/shop merge 27 --squash", OF_27, squash],
+		["gh pr merge --squash --delete-branch 27", OF_27, { ...squash, ...drop }],
+		["gh pr merge -sd 27", OF_27, { ...squash, ...drop }],
+		["gh pr merge '#27' --squash", OF_27, squash],
+		["gh pr merge https://github.com/acme/shop/pull/27 --squash", OF_27, squash],
+		["gh pr merge --squash", { ...REPO, head: "fix/cart" }, squash],
+		["gh pr merge fix/cart --squash", { ...REPO, head: "fix/cart" }, squash],
+		["gh pr merge 27 --merge", OF_27, { kind: "merge", method: "merge" }],
+		["gh pr merge 27 --rebase", OF_27, { kind: "merge", method: "rebase" }],
+		["gh pr merge 27 --auto --squash", OF_27, { kind: "auto_merge_on", method: "squash" }],
+		["gh pr merge 27 --auto", OF_27, { kind: "auto_merge_on" }],
+		["gh pr merge 27 --disable-auto", OF_27, { kind: "auto_merge_off" }],
+		["gh pr merge 27 --squash --match-head-commit abc1234 -t Done -b Text", OF_27, squash],
+		["gh pr merge 27 --squash 2>&1 | tail -n 20", OF_27, squash],
+		["GH_PAGER=cat gh.exe pr merge 27 --squash && echo merged", OF_27, squash],
+		["gh pr ready 27", OF_27, { kind: "mark_ready" }],
+	])("reads `%s` from its own words, and whole once the host has answered", async (line, unread, act) => {
+		expect(await facts(line)).toEqual({ branch: "fix/cart", action: { ...unread, ...act } });
+		expect(await facts(line, [pr])).toEqual({ branch: "fix/cart", action: { ...KNOWN_27, ...act } });
+	});
+
+	it("reads a merge in another repository by that repository, never as this one's", async () => {
+		const other = {
+			host: "github",
+			repository: "acme/till",
+			repositoryUrl: "https://github.com/acme/till",
+			number: 27,
+			url: "https://github.com/acme/till/pull/27",
+		};
+		expect((await facts("gh pr merge 27 --repo acme/till --squash", [pr])).action).toEqual({ ...other, ...squash });
+		expect((await facts("gh pr merge https://github.com/acme/till/pull/27 --squash", [pr])).action).toEqual({
+			...other,
+			...squash,
+		});
+	});
+
+	it.each([
+		["git commit -mRound", { message: "Round" }],
+		["git commit -qam Round", { message: "Round" }],
+		["git commit --message=Round -m More", { message: "Round" }],
+		["git commit -m 'Round\n\nand $more; text'", { message: "Round" }],
+		["git commit -m @'\nRound\n'@", { message: "Round" }],
+		["git commit --no-verify -S --author \"A <a@b.c>\" -m Round 2>&1", { message: "Round" }],
+		["git status && git add cart.ts && git commit -m Round && git log -1", { message: "Round" }],
+		["git commit -F message.txt", {}],
+	])("reads the commit `%s` makes", async (line, said) => {
+		save("cart.ts", "one\ntwo\n");
+		git("add", "cart.ts");
+		expect((await facts(line)).action).toEqual({
+			kind: "commit",
+			head: "fix/cart",
+			...said,
+			changes: { total: 1, additions: 1, deletions: 0, files: [{ path: "cart.ts", additions: 1, deletions: 0 }] },
+		});
+	});
+
+	it("leaves out the files of a commit that names its own, which are not the staged ones", async () => {
+		save("new.ts", "a\n");
+		git("add", "new.ts");
+		expect((await facts("git commit -m Round -- cart.ts")).action).toEqual({
+			kind: "commit",
+			head: "fix/cart",
+			message: "Round",
+		});
+	});
+
+	it.each([
+		["git push", {}],
+		["git push origin", {}],
+		["git push --quiet origin HEAD", {}],
+		["git push --force origin fix/cart", { force: true }],
+		["git push -fu origin fix/cart", { force: true }],
+		["git push --force-with-lease", { force: true }],
+		["git push origin +fix/cart", { force: true }],
+	])("reads the push `%s` makes", async (line, more) => {
+		expect((await facts(line)).action).toEqual({ kind: "push", ...REPO, head: "fix/cart", ...more });
+	});
+
+	it("reads a command in the folder it moves to", async () => {
+		git("worktree", "add", "-q", "-b", "fix/till", join(root, "till"));
+		const till = { cwd: join(root, "till"), branch: "fix/till", action: { kind: "push", ...REPO, head: "fix/till" } };
+		expect(await facts("cd ../till && git push")).toEqual(till);
+		expect(await facts("git -C ../till push")).toEqual(till);
+		expect(await facts("git push && cd ../till")).toEqual({ branch: "fix/cart", action: { ...till.action, head: "fix/cart" } });
 	});
 
 	it("reads a new pull request's target and title from the repository when the command leaves them out", async () => {
@@ -195,7 +290,6 @@ describe("agentAskFacts", () => {
 	});
 
 	it.each([
-		["a forced push", "git push --force origin fix/cart"],
 		["a push with more after it", "git push && rm -rf dist"],
 		["a piped command", "git push | tee log"],
 		["a push to another remote", "git push backup fix/cart"],
