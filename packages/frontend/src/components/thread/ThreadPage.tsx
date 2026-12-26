@@ -24,9 +24,9 @@ import {
 import {
 	ChevronLeft,
 	FileDiff,
+	FolderGit2,
 	Info,
-	PanelRight,
-	Plus,
+	Layers,
 	TriangleAlert,
 } from "lucide-react";
 import {
@@ -182,7 +182,6 @@ import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
 import { useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
-import { iconOf, PaneMenu } from "./panel/PaneMenu";
 import type { PullRequestView } from "./panel/PullRequests";
 import { hasDesktopBrowser, hrefOf, placeOf } from "./panel/panel-links";
 import {
@@ -272,8 +271,8 @@ const AsideHost = lazyPart(() => import("./aside").then((m) => m.AsideHost));
 /** How long the header waits for the list's status before it shows the run's own. */
 const STATUS_WAIT_MS = 1500;
 // A pane's own body draws only once the pane opens (#1130).
-const NewTabPage = lazyPart(
-	() => import("./panel/PaneBodies").then((m) => m.NewTabPage),
+const ThreadEmpty = lazyPart(
+	() => import("./panel/PanelOpen").then((m) => m.ThreadEmpty),
 	null,
 	{ now: true },
 );
@@ -1183,6 +1182,7 @@ export function ThreadPage({ id }: { id: string }) {
 		search,
 		subagentId,
 		tools: panes.tools,
+		kind: baseTabs.some((t) => t.id === "kind"),
 		openPanel,
 		openPane: panes.open,
 		viewSubagent: setSubagentId,
@@ -1362,41 +1362,34 @@ export function ThreadPage({ id }: { id: string }) {
 	const counted = (context.data?.workspace?.repos ?? []).filter(
 		(r) => r.additions !== null && r.deletions !== null,
 	);
-	const phoneTotals = counted.length
+	const diffTotals = counted.length
 		? {
 				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
 				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
 			}
 		: null;
+	const threadPrs = (pulls.data?.pullRequests ??
+		context.data?.pullRequests ??
+		[]) as PullRequestView[];
+	// The window's own view is the live one; the stored list has those it never reached.
+	const stored = (startLinks.data?.subagents ?? []).map((s) => {
+		const live = subagents.find((v) => v.sessionId === s.sessionId);
+		return live ? { ...s, state: live.state } : s;
+	});
+	const knownSubagents = [
+		...stored,
+		...subagents.filter(
+			(v) => !stored.some((s) => s.sessionId === v.sessionId),
+		),
+	];
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
 	const boxShown = !phone && !panelOpen && wide;
-	// The tab row's `+`: add a tab of the chosen type; All panes says why the rest can't open here.
-	useAppCommand("paneAll", () =>
-		openPanel({
-			panel: "new",
-			...(search.split ? { split: search.split } : {}),
-		}),
-	);
-	// The hint sits on a wrapper: the menu's trigger slot takes one element, not the hint's pair.
-	const paneMenu = (
-		<Hint label="Add a tab">
-			<span className="flex">
-				<PaneMenu
-					tools={panes.tools}
-					trigger={
-						<button
-							type="button"
-							aria-label="Add a tab"
-							className="flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 data-[state=open]:bg-surface-3"
-							data-testid="pane-menu"
-						>
-							<Plus className="size-3.5" aria-hidden />
-						</button>
-					}
-				/>
-			</span>
-		</Hint>
-	);
+	const opener = {
+		tools: panes.tools,
+		facts: { prs: threadPrs, subagents: knownSubagents },
+		totals: diffTotals,
+		onOpen: panes.open,
+	};
 
 	/** Closes tabs from their menu; the shown one hands over to the next kept, or the panel closes. */
 	function closeTabs(ids: PanelId[]) {
@@ -1418,9 +1411,8 @@ export function ThreadPage({ id }: { id: string }) {
 			openPanel({ panel: next, split });
 	}
 
-	function tilePane(t: PanelId | "terminal") {
-		if (t === "terminal") return;
-		// From the New tab page, the pane shown before it stays on top.
+	function tilePane(t: PanelId) {
+		// From the empty panel, the pane shown before it stays on top.
 		const others = tabs.map((x) => x.id).filter((x) => x !== t && x !== "new");
 		const before = tab === "new" ? rememberedTab(id) : tab;
 		const top = others.find((x) => x === before) ?? others[0];
@@ -1495,35 +1487,10 @@ export function ThreadPage({ id }: { id: string }) {
 				onOpen={openSubagent}
 			/>
 		) : at === "new" ? (
-			<NewTabPage
-				tools={panes.tools}
-				onOpen={panes.open}
-				onTile={tilePane}
-				onOpenPath={
-					workspace?.repos.length
-						? ({ path, line }) => {
-								const named = workspace.repos.find((r) =>
-									path.startsWith(`${r.name}/`),
-								);
-								const repo = workspace.layout === "multi" && named;
-								openPanel({
-									panel: "files",
-									path: repo
-										? `${repo.name}:${path.slice(repo.name.length + 1)}`
-										: `${workspace.repos[0]?.name}:${path}`,
-									...(line ? { line } : {}),
-								});
-							}
-						: undefined
-				}
-			/>
+			<ThreadEmpty {...opener} />
 		) : (
 			<PullRequestsTab
-				prs={
-					(pulls.data?.pullRequests ?? context.data?.pullRequests) as
-						| PullRequestView[]
-						| undefined
-				}
+				prs={context.data || pulls.data ? threadPrs : undefined}
 				failed={context.isError}
 				onRetry={() => void context.refetch()}
 				onOpen={openPrPanel}
@@ -1637,7 +1604,7 @@ export function ThreadPage({ id }: { id: string }) {
 			? "settled"
 			: statusInfo.status
 		: null;
-	const kindTool = panes.tools.find((t) => t.id === "kind");
+	const kindTab = baseTabs.find((t) => t.id === "kind");
 	const hasPane = (id: string) => panes.tools.some((t) => t.id === id);
 	const phoneControls = {
 		prLabel: chipPr ? `PR #${chipPr.number}` : "Pull request",
@@ -1648,8 +1615,8 @@ export function ThreadPage({ id }: { id: string }) {
 				section: `pull-requests:${chipPr.id}`,
 			}),
 		openPane: (t: "changes" | "files" | "browser" | "kind") => panes.open(t),
-		kindLabel: kindTool?.label ?? "Subject",
-		kindIcon: kindTool ? iconOf(kindTool) : PanelRight,
+		kindLabel: kindTab?.label ?? "Subject",
+		kindIcon: context.data?.kind === "project" ? FolderGit2 : Layers,
 		find: openFind,
 	};
 	const phoneFacts: PageFacts = {
@@ -1658,7 +1625,7 @@ export function ThreadPage({ id }: { id: string }) {
 		paneChanges: hasPane("changes"),
 		paneFiles: hasPane("files"),
 		paneBrowser: hasPane("browser"),
-		paneKind: !!kindTool,
+		paneKind: !!kindTab,
 	};
 	// The feed answers long before the context on a slow link; its row carries the same state.
 	const git = (context.data ? context.data.git : feedRow?.git) ?? null;
@@ -1855,10 +1822,10 @@ export function ThreadPage({ id }: { id: string }) {
 							) : (
 								<Info className="size-3.5" aria-hidden />
 							)}
-							{phone && phoneTotals ? (
+							{phone && diffTotals ? (
 								<span>
-									<span className="text-ok">+{phoneTotals.added}</span>{" "}
-									<span className="text-danger">−{phoneTotals.removed}</span>
+									<span className="text-ok">+{diffTotals.added}</span>{" "}
+									<span className="text-danger">−{diffTotals.removed}</span>
 								</span>
 							) : null}
 						</button>
@@ -2580,7 +2547,7 @@ export function ThreadPage({ id }: { id: string }) {
 												? "Pull request"
 												: "Sub-agent"
 									}
-									paneMenu={paneMenu}
+									opener={opener}
 									paneCtx={(p) => ({
 										show: () => openPanel({ panel: p }),
 										tile: () => tilePane(p),

@@ -17,13 +17,14 @@ import { searchOfTab } from "./panel-places";
 import { findPanelTab, PANEL_TABS, panelTabOf } from "./panel-tabs";
 
 describe("PANEL_TABS", () => {
-	it("lists the offered types in the New tab page's order", () => {
+	it("lists the offered types in the order + shows them", () => {
 		expect(PANEL_TABS.filter((t) => t.offer).map((t) => t.id)).toEqual([
-			"changes",
-			"files",
 			"browser",
 			"terminal",
-			"kind",
+			"changes",
+			"files",
+			"pull-requests",
+			"sub-agents",
 		]);
 	});
 
@@ -141,7 +142,8 @@ const TOOLS: Host["tools"] = [
 	{ id: "files" },
 	{ id: "browser" },
 	{ id: "terminal" },
-	{ id: "kind" },
+	{ id: "pull-requests" },
+	{ id: "sub-agents" },
 ];
 
 function Page({ host }: { host: Host }) {
@@ -162,6 +164,7 @@ async function mountPage(over: Partial<Host> = {}, readerThread = "t1") {
 		search: {},
 		subagentId: null,
 		tools: TOOLS,
+		kind: true,
 		openPanel: vi.fn((next: PanelSearch) => log.push(["openPanel", next])),
 		openPane: vi.fn((id) => log.push(["openPane", id])),
 		viewSubagent: vi.fn((id) => log.push(["viewSubagent", id])),
@@ -257,7 +260,10 @@ describe("openTab with a thread page", () => {
 		async (tab) => {
 			const { log, open } = await mountPage({
 				tools: [
-					{ id: "changes", unavailable: { why: "No worktree.", next: "x" } },
+					{
+						id: "changes",
+						unavailable: { why: "No worktree.", next: "x", short: "No code" },
+					},
 				],
 			});
 			expect(open(tab)).toBe(false);
@@ -270,9 +276,9 @@ describe("openTab with a thread page", () => {
 		{ type: "terminal" },
 		{ type: "file", key: "repo:src/a.ts" },
 	] as const)(
-		"returns false and moves nothing for %o when its pane has no tool",
+		"returns false and moves nothing for %o when its thread has nothing for it",
 		async (tab) => {
-			const { log, open } = await mountPage({ tools: [] });
+			const { log, open } = await mountPage({ tools: [], kind: false });
 			expect(open(tab)).toBe(false);
 			expect(log).toEqual([]);
 		},

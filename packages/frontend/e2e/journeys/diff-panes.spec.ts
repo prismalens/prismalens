@@ -392,7 +392,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await shot(page, "diff-comment-chips-1600");
 	});
 
-	test("the New tab page lists every tool with its key, says why one cannot open, and tiles a pane", async ({
+	test("+ lists the six things a panel opens with their counts and keys, and the empty panel lists the same rows", async ({
 		page,
 	}) => {
 		await serve(page);
@@ -408,53 +408,63 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		);
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await page.goto(`/threads/${ID}?panel=files`);
-		const paneMenu = page.getByTestId("thread-panel").getByTestId("pane-menu");
-		await paneMenu.hover();
-		await expect(
-			page.getByRole("tooltip", { name: "Add a tab" }),
-		).toBeVisible();
-		await paneMenu.click();
-		await expect(page.getByTestId("menu-terminal")).toBeDisabled();
-		await expect(page.getByTestId("menu-terminal-why")).toHaveText(
-			"The terminal opens only on the host.",
-		);
+		const said = (rows: Locator) =>
+			rows.evaluateAll((els) =>
+				els.map((el) => [
+					el.querySelector('[data-slot="name"]')?.textContent,
+					el.querySelector(".sr-only")?.textContent ?? null,
+					el.querySelector('[data-testid$="-why"]')?.textContent ?? null,
+					el.querySelector("kbd")?.textContent ?? null,
+				]),
+			);
+		const LIST = [
+			["Browser", null, null, "Alt+4"],
+			["Terminal", null, "Only on the host", null],
+			["Changes", "7 lines added, 2 removed", null, "Alt+2"],
+			["Files", null, null, "Alt+3"],
+			["Pull requests", null, null, "Alt+1"],
+			["Sub-agents", null, null, "Alt+5"],
+		];
+		await page.getByTestId("panel-plus").click();
+		await expect.poll(() => said(page.getByRole("menuitem"))).toEqual(LIST);
 		// The reason stands under the name, which keeps the one line its neighbours have.
-		const row = (id: string) => page.getByTestId(id);
-		const name = row("menu-terminal").getByText("Open Terminal");
+		const name = (id: string) =>
+			page.getByTestId(id).locator('[data-slot="name"]');
 		const box = async (l: Locator) =>
 			(await l.boundingBox()) ?? { y: 0, height: 0 };
-		const drawn = await box(name);
-		const why = await box(row("menu-terminal-why"));
-		const other = await box(row("menu-paneFiles").getByText("Open Files"));
-		expect(drawn.height).toBe(other.height);
+		const drawn = await box(name("menu-terminal"));
+		const why = await box(page.getByTestId("menu-terminal-why"));
+		expect(drawn.height).toBe((await box(name("menu-paneFiles"))).height);
 		expect(why.y).toBeGreaterThanOrEqual(drawn.y + drawn.height);
-		await page.getByTestId("menu-paneAll").click();
-		await expect(page.getByTestId("new-tab-page")).toBeVisible();
-		const listedWithKey = async (id: string) => {
-			const row = page.getByTestId(`new-tab-${id}`);
-			await expect(row).toBeVisible();
-			await expect(row.locator("kbd").first()).toBeVisible();
-		};
+
+		await page.getByTestId("menu-paneSubagents").click();
+		await expect(page.getByTestId("panel-tab-sub-agents")).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await page.keyboard.press("Alt+1");
+		await expect(page.getByTestId("panel-tab-pull-requests")).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+
+		await page.goto(`/threads/${ID}?panel=new`);
+		await expect
+			.poll(() => said(page.getByTestId("panel-empty").getByRole("button")))
+			.toEqual(LIST);
+		await page.getByTestId("panel-open-terminal").click();
 		await expect(
-			page.getByTestId("new-tab-page").getByRole("listitem"),
-		).toHaveCount(4);
-		await listedWithKey("changes");
-		await listedWithKey("files");
-		await listedWithKey("browser");
-		await listedWithKey("terminal");
-		// The one tool that cannot open says why behind its `?`, and is not offered as a tile.
-		const terminal = page.getByTestId("new-tab-terminal");
-		await expect(page.getByTestId("new-tab-tile-terminal")).toHaveCount(0);
-		await expect(
-			page.getByTestId("new-tab-page").getByTestId("help"),
-		).toHaveCount(1);
-		await terminal.getByTestId("help").click();
-		await expect(
-			page.getByText("The terminal opens only on the host."),
+			page.getByText("The terminal opens only on the host.", { exact: true }),
 		).toBeVisible();
-		await page.keyboard.press("Escape");
 		await shot(page, "panes-new-tab-1600");
-		await page.getByTestId("new-tab-tile-changes").click();
+	});
+
+	test("a tab's menu tiles its pane under the one shown", async ({ page }) => {
+		await serve(page);
+		await page.setViewportSize({ width: 1600, height: 900 });
+		await page.goto(`/threads/${ID}?panel=files`);
+		await page.getByTestId("panel-tab-changes").click({ button: "right" });
+		await page.getByTestId("menu-tile").click();
 		await expect(page.getByTestId("panel-split")).toBeVisible();
 		await expect(page.getByTestId("panel-split")).toContainText("Changes");
 		await shot(page, "panes-tiled-1600");

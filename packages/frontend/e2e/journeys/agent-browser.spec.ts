@@ -184,7 +184,7 @@ test.describe("#1061 — the browser pane while an agent drives it", () => {
 		const controls = await serve(page, await frameOf(page));
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await page.goto(`/threads/${ID}?panel=new`);
-		await page.getByTestId("new-tab-open-browser").click();
+		await page.getByTestId("panel-open-paneBrowser").click();
 		const strip = page.getByTestId("browser-control-strip");
 		await expect(strip).toHaveAttribute("data-owner", "agent");
 		await expect(strip).toContainText("Agent is using this tab");

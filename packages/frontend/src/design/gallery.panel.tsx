@@ -31,8 +31,11 @@ import type {
 	EditorChoice,
 } from "@/components/thread/panel/details.actions";
 import { KindTab } from "@/components/thread/panel/KindTab";
-import { NewTabPage } from "@/components/thread/panel/PaneBodies";
-import { PaneMenu, type PaneTool } from "@/components/thread/panel/PaneMenu";
+import {
+	type PanelOpenProps,
+	ThreadEmpty,
+	ThreadPlus,
+} from "@/components/thread/panel/PanelOpen";
 import { PrView } from "@/components/thread/panel/PrView";
 import {
 	type PrWatch,
@@ -326,27 +329,32 @@ const paneCtx = (shown: boolean): PaneCtx => ({
 	facts: { is: { shown, tileable: !shown, widenable: true, others: true } },
 });
 
-/** The tools a thread offers, one unavailable, for the New tab page and the pane menu. */
-const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(
-	({ id, pane, label, icon, offer }) =>
-		offer && id !== "kind"
+/** The six types with their live state; the terminal cannot open here. */
+const OPENER: PanelOpenProps = {
+	tools: PANEL_TABS.flatMap(({ id, pane, label, icon, offer }) =>
+		offer
 			? {
 					id: pane,
 					label,
 					icon,
-					detail: offer.detail,
-					keys: keyText(bindingOf(offer.action)).split("+"),
+					action: offer.action,
 					...(id === "terminal"
-						? {
-								unavailable: {
-									...TERMINAL_WHY["not-host"],
-									reason: "not-host",
-								},
-							}
+						? { unavailable: TERMINAL_WHY["not-host"] }
 						: {}),
 				}
 			: [],
-);
+	),
+	facts: {
+		prs: TONES,
+		subagents: [
+			{ sessionId: "s1", state: "running" },
+			{ sessionId: "s2", state: "running" },
+			{ sessionId: "s3", state: "completed" },
+		],
+	},
+	totals: { added: 128, removed: 34 },
+	onOpen: noopFile,
+};
 
 const PLAN: PlanEntry[] = [
 	{ content: "Read the pool settings in db.ts", status: "completed" },
@@ -371,14 +379,14 @@ const panelStates: GallerySection[] = [
 					data-kit-state="pane-one-tab"
 				>
 					<span className="text-meta text-text-3">
-						One pane: its name as the title, New tab beside Close
+						One pane: its name as the title, + beside Close
 					</span>
 					<ThreadSidePanel
 						tabs={[{ id: "changes", label: "Changes" }]}
 						tab="changes"
 						onTab={noopFile}
 						onClose={noopFile}
-						onNewTab={noopFile}
+						opener={OPENER}
 						content={<p className="px-3 text-meta text-text-2">The diff</p>}
 					/>
 				</div>
@@ -498,32 +506,19 @@ export const panelGallery: GallerySection[] = [
 	},
 	{
 		id: "pane-menu",
-		title: "The pane menu: each tool that works here, by its key",
+		title: "What + opens: the types, with their live state",
 		render: () => (
 			<div className="flex h-[340px] justify-start">
-				<PaneMenu
-					tools={PANE_TOOLS}
-					open
-					trigger={
-						<button type="button" aria-label="Open a pane">
-							Panes
-						</button>
-					}
-				/>
+				<ThreadPlus {...OPENER} open />
 			</div>
 		),
 	},
 	{
 		id: "pane-new-tab",
-		title: "New tab: every tool with its key, Tile below, and a path to open",
+		title: "The empty panel: the rows of + as a list",
 		render: () => (
 			<div className="flex h-[300px] w-full max-w-[420px] flex-col">
-				<NewTabPage
-					tools={PANE_TOOLS}
-					onOpen={noopFile}
-					onTile={noopFile}
-					onOpenPath={noopFile}
-				/>
+				<ThreadEmpty {...OPENER} />
 			</div>
 		),
 	},

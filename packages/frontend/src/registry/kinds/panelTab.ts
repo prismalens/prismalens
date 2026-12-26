@@ -10,12 +10,7 @@ import type { ActionId } from "../registry.gen";
 import { fn, icon, plainId, states, text, z } from "./schema";
 
 /** What a thread must have before a tab can open in it. */
-export const PANEL_TAB_NEEDS = [
-	"worktree",
-	"folder",
-	"terminal",
-	"subject",
-] as const;
+export const PANEL_TAB_NEEDS = ["worktree", "folder", "terminal"] as const;
 export type PanelTabNeed = (typeof PANEL_TAB_NEEDS)[number];
 
 /** One thing the right panel can hold: something outside the conversation, or an agent at work. */
@@ -23,8 +18,8 @@ export interface PanelTabSpec extends PanelPlace {
 	id: string;
 	label: string;
 	icon: LucideIcon;
-	/** Set when `+` lists it: the action whose key opens it, and what it shows. */
-	offer?: { action: ActionId; detail: string; needs?: PanelTabNeed };
+	/** Set when `+` lists it: the action whose key opens it. */
+	offer?: { action: ActionId; needs?: PanelTabNeed };
 	/** Opened from a list or a link, it gives way to the next one until the person keeps it. */
 	temporary?: true;
 	/** Gallery ids that draw it. */
@@ -96,7 +91,6 @@ export const panelTab = defineKind({
 		offer: z.optional(
 			z.object({
 				action: text,
-				detail: text,
 				needs: z.optional(z.enum(PANEL_TAB_NEEDS)),
 			}),
 		),

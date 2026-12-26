@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { PaneTool } from "./PaneMenu";
 import type { PanelSearch } from "./panel-model";
 import {
 	type OpenTab,
@@ -10,7 +9,7 @@ import {
 	searchOfTab,
 	type TabRef,
 } from "./panel-places";
-import { PANEL_TABS } from "./panel-tabs";
+import type { PaneTool } from "./use-thread-panes";
 
 /** A sub-agent's place in the URL, which the thread page opens. */
 const SUBAGENT = "sub-agent:";
@@ -37,10 +36,6 @@ export function tabsOf(search: PanelSearch): TabRef[] {
 		!top || !split || split === "new" ? null : { type: split };
 	return [top, under].filter((t): t is TabRef => !!t);
 }
-
-/** Whether the thread must have something before this pane opens; the lists always can. */
-const offered = (pane: PaneTool["id"]) =>
-	PANEL_TABS.some((t) => t.pane === pane && t.offer);
 
 interface Page {
 	threadId: string;
@@ -80,6 +75,8 @@ export function useTabHost(host: {
 	search: PanelSearch;
 	subagentId: string | null;
 	tools: readonly Pick<PaneTool, "id" | "unavailable">[];
+	/** The thread is about a project or a schedule. */
+	kind: boolean;
 	openPanel: (next: PanelSearch) => void;
 	openPane: (id: PaneTool["id"]) => void;
 	viewSubagent: (sessionId: string | null) => void;
@@ -106,8 +103,11 @@ export function useTabHost(host: {
 			open: (tab) => {
 				const h = latest.current;
 				const { pane } = PANEL_PLACES[tab.type];
-				const tool = h.tools.find((t) => t.id === pane);
-				if (offered(pane) && (!tool || tool.unavailable)) return false;
+				const can =
+					pane === "kind"
+						? h.kind
+						: h.tools.some((t) => t.id === pane && !t.unavailable);
+				if (!can) return false;
 				if (pane === "terminal") {
 					h.openPane(pane);
 					return true;

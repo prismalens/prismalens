@@ -42,41 +42,27 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
-			const newTabPage = page.getByTestId("new-tab-page");
-			await expect(newTabPage).toBeVisible();
-
-			const toolRows = newTabPage.locator("li[data-testid^='new-tab-']");
-			const count = await toolRows.count();
-			const seen: { id: string; label: string; keys: string }[] = [];
-			for (let i = 0; i < count; i++) {
-				const row = toolRows.nth(i);
-				const testId = (await row.getAttribute("data-testid")) ?? "";
-				const id = testId.replace("new-tab-", "");
-				const label =
-					(await row.locator("span.text-body").textContent())?.trim() ?? "";
-				const keys = (
-					await row
-						.locator("kbd, [data-testid^='keys-'], span.pr-2")
-						.allTextContents()
-				)
-					.join(" ")
-					.trim();
-				seen.push({ id, label, keys });
-			}
+			const empty = page.getByTestId("panel-empty");
+			await expect(empty).toBeVisible();
+			const rows = empty.getByRole("button");
+			await expect(rows).toHaveCount(6);
+			const seen = await rows.evaluateAll((els) =>
+				els.map((el) => ({
+					label: el.querySelector('[data-slot="name"]')?.textContent ?? "",
+					keys: el.querySelector("kbd")?.textContent ?? "",
+				})),
+			);
 
 			const fails: string[] = [];
-			if (seen.length < 5) {
-				fails.push(`expected at least 5 tools, found ${seen.length}`);
-			}
 			for (const t of seen) {
 				if (!t.keys) {
-					fails.push(`tool ${t.label || t.id} has no keys shown`);
+					fails.push(`tool ${t.label} has no keys shown`);
 				}
 			}
 
 			return verdict(
 				fails,
-				`${seen.length} tools on new-tab page with keys: ${seen.map((t) => `${t.label} (${t.keys})`).join(", ")}`,
+				`${seen.length} tools in the empty panel with keys: ${seen.map((t) => `${t.label} (${t.keys})`).join(", ")}`,
 			);
 		},
 	},
@@ -113,7 +99,7 @@ export default defineChecks([
 				await phone.goto(`/pair#${mintPairToken()}`);
 				await phone.waitForURL(/\/(new|threads)/);
 				await phone.goto(`${sim.thread("huge.diff", 0)}?panel=new`);
-				await phone.getByTestId("new-tab-browser").click();
+				await phone.getByTestId("panel-open-paneBrowser").click();
 				const unavailable = phone.getByTestId("browser-host-only");
 				await expect(unavailable).toBeVisible({ timeout: 30_000 });
 				const title = ((await unavailable.textContent()) ?? "").trim();
@@ -138,11 +124,11 @@ export default defineChecks([
 		item: "21.3",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			// The browser opens from the New tab page; a bare ?panel=browser is dropped.
+			// The browser opens from the empty panel; a bare ?panel=browser is dropped.
 			const threadPath = sim.thread("huge.diff", 0);
 			const id = threadPath.split("/").pop() ?? "";
 			await open(`${threadPath}?panel=new`);
-			await page.getByTestId("new-tab-browser").click();
+			await page.getByTestId("panel-open-paneBrowser").click();
 			await expect(page).toHaveURL(/panel=browser/);
 
 			await expect(page.getByTestId("host-browser")).toBeVisible();
@@ -386,7 +372,7 @@ export default defineChecks([
 			const left = await tabNames();
 
 			// The panel's pane menu reopens the rest, each by its key.
-			await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
+			await page.getByTestId("thread-panel").getByTestId("panel-plus").click();
 			const paneRows = await menuRows(page);
 			const keyed = await page
 				.getByRole("menu")
@@ -407,7 +393,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
 			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
-			await page.getByTestId("new-tab-browser").click();
+			await page.getByTestId("panel-open-paneBrowser").click();
 			await expect(page.getByTestId("host-browser")).toBeVisible();
 			const address = page.getByTestId("browser-address");
 			await address.fill(`${sim.url}/new`);

@@ -2,9 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	Bot,
 	CircleHelp,
 	FileCode2,
 	FolderTree,
+	GitPullRequest,
 	Globe,
 	Layers,
 	LayoutGrid,
@@ -22,11 +24,6 @@ import {
 } from "lucide-react";
 import { defineObject, type Facts } from "@/components/kit/actions";
 import { type AppCommand, runAppCommand } from "@/lib/app-commands";
-import {
-	TERMINAL_REFUSALS,
-	TERMINAL_WHY,
-	type TerminalRefusal,
-} from "@/lib/terminal/why";
 import { define } from "@/registry/define";
 
 /** The app itself: its commands run where their owner is mounted (lib/app-commands). */
@@ -36,8 +33,7 @@ export interface AppCtx {
 	program?: { agent: string; save: () => Promise<unknown> };
 }
 
-export type AppState =
-	AppCommand | "addAgent" | `terminal:${TerminalRefusal | "open" | "closed"}`;
+export type AppState = AppCommand | "addAgent";
 
 /** The app object: its actions are the app-wide keys. */
 export const appObject = defineObject<AppCtx, AppState>("app");
@@ -79,20 +75,10 @@ export const appFoldSidebar = define.action({
 
 export const appTerminal = define.action({
 	id: "app.terminal",
-	// The + menu knows whether it is open, so its row names the one thing it will do.
-	label: (c) =>
-		c.facts.is?.["terminal:open"]
-			? "Hide Terminal"
-			: c.facts.is?.["terminal:closed"]
-				? "Open Terminal"
-				: "Show or hide the terminal",
+	label: "Show or hide the terminal",
 	icon: SquareTerminal,
 	keys: { combo: "Ctrl+`", label: "Show or hide the terminal", group: "App" },
 	when: (f) => !!f.is?.terminal,
-	disabled: (f) => {
-		const no = TERMINAL_REFUSALS.find((r) => f.is?.[`terminal:${r}`]);
-		return no ? TERMINAL_WHY[no].why : false;
-	},
 	run: () => runAppCommand("terminal"),
 });
 
@@ -166,7 +152,7 @@ export const appExpandAll = define.action({
 	run: () => runAppCommand("expandAll"),
 });
 
-/** The thread panel's panes by number, in the New tab page's order (#1101 category 21). */
+/** The thread panel's tabs; the ones used most open by number. */
 export const appPaneChanges = define.action({
 	id: "app.paneChanges",
 	label: "Open Changes",
@@ -198,19 +184,32 @@ export const appPaneKind = define.action({
 	id: "app.paneKind",
 	label: "Open the thread's project or schedule",
 	icon: Layers,
-	keys: {
-		combo: "Alt+5",
-		label: "Open the project or schedule pane",
-		group: "Thread",
-	},
 	when: (f) => !!f.is?.paneKind,
 	run: () => runAppCommand("paneKind"),
 });
 
-/** The New tab page: every pane, why one cannot open here, and tiling. */
+export const appPanePulls = define.action({
+	id: "app.panePulls",
+	label: "Open Pull requests",
+	icon: GitPullRequest,
+	keys: { combo: "Alt+1", label: "Open Pull requests", group: "Thread" },
+	when: (f) => !!f.is?.panePulls,
+	run: () => runAppCommand("panePulls"),
+});
+
+export const appPaneSubagents = define.action({
+	id: "app.paneSubagents",
+	label: "Open Sub-agents",
+	icon: Bot,
+	keys: { combo: "Alt+5", label: "Open Sub-agents", group: "Thread" },
+	when: (f) => !!f.is?.paneSubagents,
+	run: () => runAppCommand("paneSubagents"),
+});
+
+/** The list behind `+`: every tab type, and why one cannot open here. */
 export const appPaneAll = define.action({
 	id: "app.paneAll",
-	label: "All panes",
+	label: "Open a tab",
 	icon: LayoutGrid,
 	when: (f) => !!f.is?.paneAll,
 	run: () => runAppCommand("paneAll"),

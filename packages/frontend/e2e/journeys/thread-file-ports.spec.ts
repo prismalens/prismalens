@@ -435,7 +435,7 @@ test.describe("Thread panel navigation", () => {
 				}),
 		);
 		await setup(page, 1440, `${RUN_URL}?panel=new`);
-		await page.getByTestId("new-tab-browser").click();
+		await page.getByTestId("panel-open-paneBrowser").click();
 		await expect(page.getByTestId("panel-tab-browser")).toHaveAttribute(
 			"aria-selected",
 			"true",
@@ -566,7 +566,7 @@ test.describe("Thread panel navigation", () => {
 				}),
 		);
 		await setup(page, 1440, `${RUN_URL}?panel=new`);
-		await page.getByTestId("new-tab-browser").click();
+		await page.getByTestId("panel-open-paneBrowser").click();
 		await expect(page.getByTestId("panel-tab-browser")).toHaveAttribute(
 			"aria-selected",
 			"true",
@@ -611,22 +611,6 @@ for (const width of [320, 360, 390]) {
 		await expect.poll(() => sidewaysFaults(page)).toEqual([]);
 	});
 }
-
-test("a file opened by its path on the New tab page goes Back to Files", async ({
-	page,
-}) => {
-	await setup(page, 1440, `${RUN_URL}?panel=new`);
-	const path = page.getByTestId("new-tab-path");
-	await path.fill("src/payments/client.ts:2");
-	await path.press("Enter");
-	const back = page.getByTestId("file-view-back");
-	await expect(back).toHaveText("Files");
-	await back.click();
-	await expect(page.getByTestId("panel-tab-files")).toHaveAttribute(
-		"aria-selected",
-		"true",
-	);
-});
 
 for (const width of [1440, 390])
 	test(`an old address or saved layout of the Details tab opens the thread alone at ${width}px`, async ({

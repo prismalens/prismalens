@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import * as DM from "@radix-ui/react-dropdown-menu";
-import { Check } from "lucide-react";
 import {
 	type FocusEvent,
 	type KeyboardEvent,
@@ -19,27 +18,16 @@ import { cn } from "@/lib/utils";
 import { admissionVersion, subscribeAdmission } from "./admission";
 import { escapedHere, plainKey } from "./edges";
 import { type Handoff, type Press, useHandoff } from "./Menu";
-import {
-	isMac,
-	keyText,
-	liveRow,
-	type MenuEntry,
-	orderEntries,
-} from "./menu-entries";
+import { ariaKeys, MenuRow } from "./MenuRow";
+import { liveRow, type MenuEntry, orderEntries } from "./menu-entries";
 import { FAMILY_CLASS, SURFACE } from "./Popover";
-import { ROW_HEIGHT } from "./row";
+import { ROW } from "./row";
 
 // The menus' Radix half: loaded after a page's first content, or on the first open (#1101 category 12).
 
-const ITEM = `relative flex ${ROW_HEIGHT} cursor-default items-center gap-2 rounded-control px-2 py-1 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger`;
-
-const why = (id: string, text: string) => (
-	<span
-		className="shrink-0 break-words text-meta text-text-3"
-		data-testid={`menu-${id}-why`}
-	>
-		{text}
-	</span>
+const ITEM = cn(
+	ROW,
+	"relative outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-disabled:opacity-50 data-[danger]:text-danger",
 );
 
 function Items({
@@ -59,51 +47,21 @@ function Items({
 				<Separator key={entry.id} className="mx-1 my-1 h-px bg-hairline" />
 			);
 		const e = { ...entry, ...liveRow(entry) };
-		const keys = e.keys ?? "";
+		const testId = `menu-${e.id}`;
+		const says = e.disabled ? e.blocked : undefined;
 		return (
 			<Item
 				key={e.id}
 				className={ITEM}
-				disabled={e.disabled}
+				// A row that says why it is off can still be reached and pressed.
+				disabled={e.disabled && !says}
+				{...(says ? { "aria-disabled": true } : {})}
 				data-danger={e.danger || undefined}
-				data-testid={`menu-${e.id}`}
-				aria-keyshortcuts={
-					keys
-						? keys.replaceAll("Mod", isMac() ? "Meta" : "Control")
-						: undefined
-				}
-				onSelect={e.onSelect}
+				data-testid={testId}
+				aria-keyshortcuts={e.disabled ? undefined : ariaKeys(e.keys)}
+				onSelect={says ?? e.onSelect}
 			>
-				{e.icon && (
-					<e.icon
-						aria-hidden
-						className={cn(
-							"size-3.5 shrink-0 stroke-[1.75]",
-							e.danger ? "text-danger" : "text-text-3",
-						)}
-					/>
-				)}
-				<span className="flex min-w-0 flex-1 flex-col">
-					<span className="break-words" data-slot="name">
-						{e.label}
-					</span>
-					{/* Under the name, so a long reason never breaks it. A run's one word stays beside it: no row grows. */}
-					{e.disabled && e.why && !e.pending && why(e.id, e.why)}
-				</span>
-				{e.disabled && e.why
-					? e.pending && why(e.id, e.why)
-					: keys && (
-							<kbd
-								aria-hidden
-								className="shrink-0 font-sans text-meta text-text-3 touch-only:hidden"
-								data-testid={`menu-${e.id}-keys`}
-							>
-								{keyText(keys)}
-							</kbd>
-						)}
-				{e.checked && (
-					<Check aria-label="On" className="size-3.5 shrink-0 text-text-2" />
-				)}
+				<MenuRow entry={e} testId={testId} />
 			</Item>
 		);
 	});
