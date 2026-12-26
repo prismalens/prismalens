@@ -227,7 +227,7 @@ export class ThreadContextService implements OnModuleDestroy {
 				: [],
 		);
 		// Side by side: one after another, their git calls hold a moved branch off the page for seconds.
-		const [pullRequests, workspace, git, lineage, usage, session] =
+		const [pullRequests, workspace, git, lineage, usage, session, harness] =
 			await Promise.all([
 				this.pullRequests.stored(run.id),
 				this.workspace(run.id, ws, run.title, run.repositoryId),
@@ -235,13 +235,14 @@ export class ThreadContextService implements OnModuleDestroy {
 				this.lineage(run),
 				this.usage(run.id, run.usage),
 				this.session(run.id),
+				run.harness ?? this.askedAgent(run.id),
 			]);
 		const base = {
 			threadId: run.id,
 			title: run.title,
 			// The controller passes isOwner(request) as isHost: the host is the owner's computer.
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
-			agent: { harness: run.harness, model: run.model, effort: run.effort },
+			agent: { harness, model: run.model, effort: run.effort },
 			workspace,
 			git,
 			lineage,
@@ -441,6 +442,16 @@ export class ThreadContextService implements OnModuleDestroy {
 	}
 
 	/** From stored rows only: the last usage_update and every turn_usage (#1176 D10). */
+	/** The agent a thread was started with, until its session says which one runs. */
+	private async askedAgent(id: string): Promise<string | null> {
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { payload: true },
+		});
+		const harness = safeParseJsonObject(job?.payload ?? null)?.harness;
+		return typeof harness === "string" ? harness : null;
+	}
+
 	private async usage(
 		id: string,
 		raw: string | null,

@@ -36,7 +36,7 @@ const run = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-function service(row: ReturnType<typeof run>, opts: { schedule?: unknown } = {}) {
+function service(row: ReturnType<typeof run>, opts: { schedule?: unknown; job?: { payload: string } } = {}) {
 	const prisma = {
 		investigation: {
 			findUnique: vi.fn(async () => row),
@@ -54,6 +54,7 @@ function service(row: ReturnType<typeof run>, opts: { schedule?: unknown } = {})
 			]),
 		},
 		schedule: { findUnique: vi.fn(async () => opts.schedule ?? null) },
+		job: { findUnique: vi.fn(async () => opts.job ?? null) },
 		investigationEvent: {
 			findFirst: vi.fn(async () => null),
 			findMany: vi.fn(async () => [{ event: "{" }]),
@@ -95,6 +96,15 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 		if (ctx.kind !== "project") throw new Error("kind");
 		expect(ctx.project.id).toBe("r1");
 		expect(ctx.scripts).toEqual([{ runner: "npm", name: "test", command: "npm run test" }]);
+	});
+
+	it("names the agent a thread was started with until its session starts", async () => {
+		const asked = { payload: JSON.stringify({ harness: "codex" }) };
+		const agent = async (row: ReturnType<typeof run>, job?: { payload: string }) =>
+			parse(await service(row, { job }).svc.context(RUN, true)).agent.harness;
+		expect(await agent(run({ harness: null }), asked)).toBe("codex");
+		expect(await agent(run({ harness: null }))).toBeNull();
+		expect(await agent(run({ harness: "claude-code" }), asked)).toBe("claude-code");
 	});
 
 	it("serves a schedule thread with its recurrence, next run and last runs", async () => {

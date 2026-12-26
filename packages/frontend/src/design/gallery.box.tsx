@@ -11,7 +11,7 @@ import {
 	type ThreadLinks,
 } from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { CaseOf } from "@/components/kit/actions";
 import { DetailsDock } from "@/components/kit/DetailsDock";
 import {
@@ -168,8 +168,6 @@ interface BoxState {
 	props?: Partial<DetailsBoxProps>;
 	failed?: boolean;
 	running?: boolean;
-	/** The first turn ran in front of the reader and ended. */
-	ended?: boolean;
 	/** The scripts that run, by id. */
 	scriptsRunning?: string[];
 	/** This device opens no terminal. */
@@ -346,12 +344,6 @@ const CASES = {
 		title: "The first message: the worktree is still being made",
 		context: { ...inRepo([]), workspace: null },
 		running: true,
-	},
-	"details-unreported": {
-		id: "details-unreported",
-		title: "The first message ended and the agent never said how full it is",
-		context: inRepo([repo(CLEAN)]),
-		ended: true,
 	},
 	"details-near": {
 		id: "details-near",
@@ -569,10 +561,7 @@ function Box({
 	button: boolean;
 }) {
 	const [open, setOpen] = useState(false);
-	const [live, setLive] = useState(!!(state.running || state.ended));
-	useEffect(() => {
-		if (state.ended) setLive(false);
-	}, [state.ended]);
+	const live = !!state.running;
 	const [terminal] = useState(() => {
 		const store = createTerminalStore();
 		for (const id of state.scriptsRunning ?? [])

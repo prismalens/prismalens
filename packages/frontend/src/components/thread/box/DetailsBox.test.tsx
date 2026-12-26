@@ -640,26 +640,29 @@ describe("the context", () => {
 		await settle();
 	};
 
-	it("has its place from the first turn on, before any number, and says so when none came", async () => {
+	it("has its place from the first turn on, before any number, and leaves it when the turn ends with none", async () => {
 		const app = await show(contextOf([repo()]), {
-			props: { live: true, first: true, autoAt: null },
+			props: { live: true, first: true },
 		});
 		expect(at(app)).toBe("loading");
 		await next(app, { live: true, first: true }, 48_000);
 		expect(at(app)).toBe("normal");
 		const never = await show(contextOf([repo()]), {
-			props: { live: true, first: true, autoAt: null },
+			props: { live: true, first: true },
 		});
+		expect(at(never)).toBe("loading");
 		await next(never, { live: false, first: false });
-		expect(at(never)).toBe("unreported");
-		expect(text(never, "context")).toBe("ContextNot reported");
+		expect(at(never)).toBeUndefined();
 	});
 
-	it("has its place before the thread knows its agent", async () => {
+	it.each([
+		["that never reports one", "cursor"],
+		["a person added, of which nothing is known", "local"],
+	])("is not there in the first turn of an agent %s", async (_, agent) => {
 		const app = await show(contextOf([repo()]), {
-			props: { live: true, first: true, agent: null },
+			props: { live: true, first: true, agent },
 		});
-		expect(at(app)).toBe("loading");
+		expect(at(app)).toBeUndefined();
 	});
 
 	it("whose first number comes during a later turn waits for the next message", async () => {

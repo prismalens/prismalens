@@ -175,6 +175,7 @@ import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
 import { BoxStandIn } from "./box/BoxStandIn";
 import { useBoxPrefs } from "./box/box-prefs";
+import { awaitsContext } from "./box/box-readings";
 import type { DetailsBoxProps } from "./box/DetailsBox";
 import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerLine, ComposerState } from "./Composer";
@@ -987,9 +988,12 @@ export function ThreadPage({ id }: { id: string }) {
 	const oneMessage = recallable.length <= 1 && !win?.hasBefore;
 	const firstTurn = oneMessage && (run.isActive || !inv?.startedAt);
 	const { shows: boxShows } = useBoxPrefs();
+	const agent = inv?.harness ?? context.data?.agent.harness ?? null;
 	const slots = usePageSlots({
 		contextInBox:
-			boxShown && boxShows("context") && (!!inv?.usage?.size || firstTurn),
+			boxShown &&
+			boxShows("context") &&
+			(!!inv?.usage?.size || awaitsContext(agent, firstTurn)),
 		lineHeld,
 		linePaused: run.linePaused,
 		page: "thread",
@@ -1403,7 +1407,7 @@ export function ThreadPage({ id }: { id: string }) {
 				? context.data.project
 				: null,
 		lastMessageAt,
-		agent: inv?.harness,
+		agent,
 		usage: inv?.usage,
 		autoAt,
 		first: firstTurn,

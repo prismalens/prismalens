@@ -42,7 +42,7 @@ function ThreadContextMeter({
 }: {
 	threadId: string;
 	live: boolean;
-	/** Context stands elsewhere on screen; the dialog still opens from there and by `/context`. */
+	/** Context stands elsewhere on screen. Unseen or with no number, `/context` still opens the dialog. */
 	unseen: boolean;
 }) {
 	const inv = useInvestigation(threadId).data;
@@ -117,7 +117,7 @@ function ThreadContextMeter({
 				breakdown={breakdown}
 				breakdownFailed={breakdownFailed}
 				compactTakesFocus={facts?.compactTakesFocus}
-				unseen={unseen}
+				unseen={unseen || !usage}
 				open={open}
 				onOpenChange={setOpen}
 				onCompact={(focus) =>

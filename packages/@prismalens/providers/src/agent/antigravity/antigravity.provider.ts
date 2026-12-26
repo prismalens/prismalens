@@ -86,6 +86,7 @@ export const antigravity = defineAgent({
 		acpRegistryIds: ["antigravity-acp"],
 		vendor: "google",
 		usageReports: [],
+		reportsContext: true,
 		installUrl: "https://agentclientprotocol.com/registry",
 		install:
 			"Download Google Antigravity's ACP server for your platform (agentclientprotocol.com registry, antigravity-acp) and put agy_acp_server on PATH",

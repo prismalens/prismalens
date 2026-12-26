@@ -23,7 +23,7 @@ import { ScheduleRows } from "./BoxSchedules";
 import { ScriptRows, storedScripts } from "./BoxScripts";
 import { BoxStandIn } from "./BoxStandIn";
 import { SubagentRows } from "./BoxSubagents";
-import { currentSubagents } from "./box-readings";
+import { awaitsContext, currentSubagents } from "./box-readings";
 import { useAtTurnStart, useKeptRows, useTurn } from "./turn-rows";
 
 export interface DetailsBoxProps {
@@ -84,7 +84,9 @@ export function DetailsBox(p: DetailsBoxProps) {
 		!!context &&
 		[links, jobs.list].every((q) => !q.isLoading || q.failureCount > 0);
 	// Arriving while the agent works it would push what stands below, so it waits for the next turn.
-	const contextStands = useAtTurnStart(drawn ? turn : "", !!reading || p.first);
+	const agent = p.agent ?? null;
+	const waits = awaitsContext(agent, p.first);
+	const contextStands = useAtTurnStart(drawn ? turn : "", !!reading || waits);
 	useEffect(() => {
 		if (drawn) onDrawn?.();
 	}, [drawn, onDrawn]);
@@ -132,7 +134,6 @@ export function DetailsBox(p: DetailsBoxProps) {
 			: []),
 	];
 
-	const agent = p.agent ?? null;
 	const contextMenu: MenuEntry[] = [
 		{
 			id: "box-usage",
@@ -188,7 +189,7 @@ export function DetailsBox(p: DetailsBoxProps) {
 						</>
 					),
 				},
-				...(contextStands
+				...(agent && contextStands && (reading || waits)
 					? {
 							context: {
 								menu: contextMenu,
@@ -197,7 +198,6 @@ export function DetailsBox(p: DetailsBoxProps) {
 										agent={agent}
 										reading={reading}
 										autoAt={p.autoAt}
-										waits={p.live || p.first}
 									/>
 								),
 							},

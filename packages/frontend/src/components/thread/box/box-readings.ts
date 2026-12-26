@@ -7,6 +7,7 @@ import type {
 	SubagentSummary,
 	ThreadContext,
 } from "@prismalens/contracts";
+import { agentFacts } from "@/lib/agent-facts";
 import { MERGE_WORD, PR_TONE_WORD, REVIEW_WORD } from "../panel/PullRequests";
 import { meterPercent, meterTone } from "../session/session-words";
 import type { BoxTone } from "./BoxRow";
@@ -114,3 +115,7 @@ export const worstSubagent = (subagents: readonly SubagentSummary[]) =>
 	(["failed", "running"] as const).find((state) =>
 		subagents.some((s) => s.state === state),
 	);
+
+/** The first context number is on its way; an agent that sends none, or isn't known to, holds no room. */
+export const awaitsContext = (agent: string | null, first: boolean) =>
+	first && !!agentFacts(agent)?.reportsContext;

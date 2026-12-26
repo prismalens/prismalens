@@ -17,7 +17,7 @@ import {
 } from "./thread-watch-fixtures";
 
 /** What this thread has to show, in the default order. */
-const BLOCKS = ["project", "context", "schedules", "subagents"];
+const BLOCKS = ["project", "schedules", "subagents"];
 const blocks = (page: Page) =>
 	page
 		.getByTestId("details-card")
@@ -95,7 +95,7 @@ test.describe("the details box", () => {
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["project", "schedules", "context", "subagents"]);
+			.toEqual(["schedules", "project", "subagents"]);
 
 		await schedules.click({ button: "right" });
 		const hidden = saved(page);
@@ -106,9 +106,7 @@ test.describe("the details box", () => {
 
 		await page.reload();
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		await expect
-			.poll(() => blocks(page))
-			.toEqual(["project", "schedules", "context"]);
+		await expect.poll(() => blocks(page)).toEqual(["schedules", "project"]);
 
 		await schedules.click({ button: "right" });
 		const reset = saved(page);
@@ -185,7 +183,7 @@ test.describe("the details box", () => {
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["schedules", "project", "context", "subagents"]);
+			.toEqual(["schedules", "project", "subagents"]);
 	});
 
 	test("on a phone it opens from the header, and an address for its schedule lands on that row", async ({

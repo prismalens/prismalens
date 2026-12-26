@@ -216,7 +216,6 @@ export const threadDetails = defineSurface({
 				normal: "details-full",
 				warn: "details-near",
 				danger: "details-hot",
-				unreported: "details-unreported",
 				absent: "details-none",
 			},
 			reach: {
