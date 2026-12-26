@@ -28,6 +28,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 	harnessTermsGate,
+	type RunStarter,
 	type ModelSource,
 	reopens,
 	resolveAccess,
@@ -224,15 +225,13 @@ export interface JobIo {
 	subagents?: RunInvestigationOptions["subagents"];
 }
 
-/** The question window from Settings, and where the agent's advertised commands are kept (#1024). */
-async function askOptions(
+/** Where the agent's advertised commands are kept (#1024). */
+function commandOptions(
 	ports: RunPorts,
 	runId: string,
 	harness: HarnessId,
-): Promise<Pick<RunInvestigationOptions, "onCommands" | "questionTimeoutMs">> {
-	const questionTimeoutMs = await ports.questionTimeoutMs?.();
+): Pick<RunInvestigationOptions, "onCommands"> {
 	return {
-		...(questionTimeoutMs ? { questionTimeoutMs } : {}),
 		...(ports.recordAgentCommands
 			? {
 					onCommands: (commands) => {
@@ -533,7 +532,7 @@ async function runJobInternal(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await askOptions(ports, runId, harness)),
+				...commandOptions(ports, runId, harness),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
@@ -1223,7 +1222,7 @@ async function runFollowUp(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await askOptions(ports, id, harness)),
+				...commandOptions(ports, id, harness),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),

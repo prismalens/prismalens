@@ -47,7 +47,6 @@ import {
 } from "@/components/agent/agent-choice";
 import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
-import { runFollowUpLevel } from "@/components/investigation/follow-up-level";
 import { Transcript } from "@/components/investigation/Transcript";
 import {
 	RewindRowsProvider,
@@ -127,7 +126,7 @@ import {
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
-import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
+import { askRefusal } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
@@ -2014,7 +2013,7 @@ export function ThreadPage({ id }: { id: string }) {
 		(a) =>
 			a.kind === "permission" &&
 			(run.isActive || a.source.kind === "tool") &&
-			!askRefusal(a, onHost, startedByPrismaLens(inv)),
+			!askRefusal(a, onHost),
 	);
 	const declineWith = (askId: string, env: SendEnvelope, now = false) =>
 		declineAsk
@@ -2434,14 +2433,11 @@ export function ThreadPage({ id }: { id: string }) {
 									? nextChoice.effort
 									: standingEffort,
 							fast: nextChoice.fast ?? standing?.fast ?? null,
-							// What the next send runs at: on an alert's thread, the person's own level (#818).
+							// What the next send runs at.
 							accessLevel:
 								nextChoice.accessLevel ??
-								runFollowUpLevel(
-									inv,
-									defaultAccessOf(boxHarness, axes).level.level,
-									run.isActive,
-								),
+								inv.accessLevel ??
+								"supervised",
 						}}
 						onChoice={(next) => {
 							// Another agent takes the thread over at the next send; its own model, its own effort.

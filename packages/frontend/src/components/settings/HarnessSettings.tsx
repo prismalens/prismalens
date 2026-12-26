@@ -11,9 +11,6 @@ import {
 import {
 	ACCESS_LEVEL_LABEL,
 	type HarnessStatus,
-	UNATTENDED_TURN_DEFAULT_MINUTES,
-	UNATTENDED_TURN_MINUTES,
-	type UnattendedTurnMinutes,
 } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
@@ -226,7 +223,6 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 				<Pool>
 					<ResumeAfterLimitRow />
 					<ResumeAfterRestartRow />
-					<UnattendedTurnLimitRow />
 				</Pool>
 				<AdvancedFold testId="harness-long-advanced">
 					<Pool>
@@ -384,104 +380,6 @@ function ResumeAfterRestartRow() {
 					update.mutate({ resumeAfterRestart })
 				}
 				data-testid="harness-resume-after-restart"
-			/>
-		</SettingRow>
-	);
-}
-
-/** How long a scheduled turn may run (#1334); a person's thread has no limit. */
-function UnattendedTurnLimitRow() {
-	const { data: settings } = useHarnessSettings();
-	const update = useUpdateHarnessSettings();
-	const minutes =
-		settings?.unattendedTurnMinutes ?? UNATTENDED_TURN_DEFAULT_MINUTES;
-	// One save at a time, in click order: the server merges each save into what it last read.
-	const saves = useRef<Promise<unknown>>(Promise.resolve());
-	const save = (unattendedTurnMinutes: UnattendedTurnMinutes | null) => {
-		saves.current = saves.current
-			.then(() => update.mutateAsync({ unattendedTurnMinutes }))
-			.catch(() => undefined);
-	};
-	const s = settingOf("agent.unattendedTurnLimit");
-	return (
-		<SettingRow
-			label={<span id="harness-unattended-turn-limit-label">{s.label}</span>}
-			description={s.sentence}
-			testId={s.anchor}
-			changed={minutes !== UNATTENDED_TURN_DEFAULT_MINUTES}
-			onReset={() => save(null)}
-			locked={settings?.canEditRuntime === false ? HOST_ONLY : undefined}
-		>
-			<Select
-				value={String(minutes)}
-				onValueChange={(v) => save(Number(v) as UnattendedTurnMinutes)}
-				disabled={update.isPending || settings?.canEditRuntime === false}
-			>
-				<SelectTrigger
-					aria-labelledby="harness-unattended-turn-limit-label"
-					data-testid="harness-unattended-turn-limit"
-				>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
-					{UNATTENDED_TURN_MINUTES.map((m) => (
-						<SelectItem key={m} value={String(m)}>
-							{m < 60
-								? `${m} minutes`
-								: `${m / 60} ${m === 60 ? "hour" : "hours"}`}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
-		</SettingRow>
-	);
-}
-
-/** R41 (#1020): scheduled runs get no GitHub token unless the host turns this on. */
-export function UnattendedGithubRow() {
-	const { data: settings } = useHarnessSettings();
-	const update = useUpdateHarnessSettings();
-	const on = settings?.unattendedGithub === true;
-	const [confirming, setConfirming] = useState(false);
-	const s = settingOf("permissions.keepTheGithubToken");
-	return (
-		<SettingRow
-			label={<label htmlFor="harness-unattended-github">{s.label}</label>}
-			description={
-				<>
-					{on ? "Scheduled runs keep it. " : "Only threads you start. "}
-					<span
-						className="text-warn"
-						data-testid="harness-unattended-github-risk"
-					>
-						Risk: a run nobody watches can push and comment as you.
-					</span>
-				</>
-			}
-			testId={s.anchor}
-			changed={on}
-			onReset={() => update.mutate({ unattendedGithub: false })}
-			locked={settings?.canEditRuntime === false ? HOST_ONLY : undefined}
-		>
-			<Switch
-				id="harness-unattended-github"
-				checked={on}
-				disabled={update.isPending || settings?.canEditRuntime === false}
-				onCheckedChange={(unattendedGithub) =>
-					unattendedGithub
-						? setConfirming(true)
-						: update.mutate({ unattendedGithub })
-				}
-				data-testid="harness-unattended-github"
-			/>
-			<Confirm
-				open={confirming}
-				onOpenChange={setConfirming}
-				title="Let unattended runs keep the GitHub token?"
-				description="Scheduled runs could push branches, open pull requests and comment as you, with nobody watching."
-				confirmLabel="Keep the token"
-				onConfirm={() => update.mutateAsync({ unattendedGithub: true })}
-				testId="harness-unattended-github-confirm"
 			/>
 		</SettingRow>
 	);

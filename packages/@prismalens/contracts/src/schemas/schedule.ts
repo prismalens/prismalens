@@ -89,16 +89,6 @@ export const ScheduleTickSchema = /* @__PURE__ */ lazySchema(() =>
 export type ScheduleTick = z.infer<typeof ScheduleTickSchema>;
 
 /**
- * When a run nobody watches asks (#1020): `decide` refuses the ask at once and the run goes on;
- * `wait` keeps it waiting in its thread, notifies, and lapses after ASK_TIMEOUT_MS.
- */
-export const WHEN_ASKS = ["decide", "wait"] as const;
-export const WhenAsksSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(WHEN_ASKS),
-);
-export type WhenAsks = z.infer<typeof WhenAsksSchema>;
-
-/**
  * An ask a person answered "Always allow" on, matched exactly on the schedule's next runs: its
  * kind and the hash of what it does (the engine's `askIdentity`), never its title (#1020).
  */
@@ -140,9 +130,8 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		effort: z.string().min(1).max(64).nullable(),
 		/** The agent's Fast mode; null leaves it to the agent. */
 		fast: z.boolean().nullable().optional(),
-		/** Null: the agent's own level for runs nobody watches. */
+		/** Null: the level a thread the person starts would take. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
-		whenAsks: WhenAsksSchema.default("decide"),
 		missedPolicy: MissedPolicySchema,
 		catchUpMinutes: z.number().int().min(15).max(1440),
 	}),

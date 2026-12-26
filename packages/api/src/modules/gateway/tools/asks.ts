@@ -85,7 +85,6 @@ export function askTools(data: AsksData): HarnessTool[] {
 			...registered("pl_ask_user"),
 			serves: {
 				...ANYWHERE,
-				attended: true,
 				dock: true,
 				notFor: ELICITING_AGENTS,
 			},
@@ -110,7 +109,7 @@ export function askTools(data: AsksData): HarnessTool[] {
 		defineHarnessTool({
 			...base,
 			...registered("pl_secret_request"),
-			serves: { ...ANYWHERE, attended: true, dock: true },
+			serves: { ...ANYWHERE, dock: true },
 			input: z.object({
 				name: z.string().trim().regex(SECRET_ENV_NAME),
 				delivery: z.enum(["env", "file"]).optional(),

@@ -36,7 +36,7 @@ const DANGEROUS: AccessLevel = "full-access";
 const FULL_ACCESS_RISK =
 	"Risk: nothing asks first; the agent can delete files, push and run any command as you.";
 
-/** Settings → Permissions (#1101 cat 18): the ladder, each agent's default and unattended GitHub access. */
+/** Settings → Permissions (#1101 cat 18): the ladder and each agent's default. */
 export function PermissionsSettings() {
 	const { harnesses } = useAgentChoice();
 	const listed = harnesses.filter((h) => h.runnable);

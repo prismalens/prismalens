@@ -23,7 +23,6 @@ import type {
 } from "@prismalens/contracts";
 import {
 	AccessLevelSchema,
-	ASK_REFUSAL,
 	EMPTY_MESSAGE,
 	hasMessage,
 	investigationsContract,
@@ -633,7 +632,7 @@ export class InvestigationsController {
 						throw new ORPCError("CONFLICT", {
 							message: "Pick an agent to continue in.",
 						});
-					const level = await this.dispatchService.followUpLevel(inv);
+					const level = this.dispatchService.followUpLevel(inv);
 					const afterRestart = await this.dispatchService.afterRestart(
 						inv.id,
 						inv.endReason,
@@ -689,10 +688,9 @@ export class InvestigationsController {
 							message: "Send an answer, or a decision.",
 						});
 					const run = await this.investigationsService.findById(input.id);
-					// An ask names its own refusal; never a schedule's words (#1101 cat 5).
-					if (run && startedByPrismaLens(run))
-						requireOwner(request, ASK_REFUSAL.startedByPrismaLens);
 					const rememberForSchedule = !input.answer && input.always === true;
+					// Always allow changes the schedule itself, so it needs whoever may change schedules.
+					if (rememberForSchedule) requireOwner(request, SCHEDULE_HOST_ONLY);
 					if (
 						rememberForSchedule &&
 						(input.decision !== "approve" || !run?.scheduleId)
@@ -1519,19 +1517,6 @@ export class InvestigationsController {
  * A scheduled run is a standing permission the host granted, so only the host's session may
  * message it, rewrite its status or write its result; Stop stays open to every device (#979, #982).
  */
-/**
- * A run PrismaLens started (a schedule) waits on the host's answers only: a paired
- * device never approves what nobody on this machine asked for (#1020 R33).
- */
-function startedByPrismaLens(run: {
-	scheduleId?: string | null;
-	triggerType?: string | null;
-}): boolean {
-	return (
-		!!run.scheduleId || (!!run.triggerType && run.triggerType !== "manual")
-	);
-}
-
 function scheduledRunHostOnly(
 	run: { scheduleId?: string | null },
 	request: Request | undefined,

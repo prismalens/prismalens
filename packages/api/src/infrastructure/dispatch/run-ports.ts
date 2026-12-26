@@ -247,8 +247,6 @@ export interface RunPorts {
 		harness: HarnessId,
 		commands: AgentCommand[],
 	): Promise<void>;
-	/** How long a question from the agent waits (Settings → Agent); the default when absent (#1024). */
-	questionTimeoutMs?(): Promise<number | undefined>;
 	/** The secrets the user gave this thread through `pl_secret_request`, by variable name, decrypted (#1024 spec B). */
 	requestedSecrets?(runId: string): Promise<RequestedSecrets>;
 	/** The PrismaLens set as one run on `harness` in `cwd` receives it (#1180 §3.3). */

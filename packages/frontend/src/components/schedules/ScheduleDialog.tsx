@@ -7,16 +7,17 @@ import {
 	type HarnessId,
 } from "@prismalens/config/harness";
 import {
-	AUTO_START_ACCESS_LEVEL,
 	projectKindOf,
 	type Schedule,
 	type ScheduleInput,
 	type ThreadStartSubject,
-	type WhenAsks,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAgentChoice } from "@/components/agent/AgentPicker";
+import {
+	defaultAccessOf,
+	useAgentChoice,
+} from "@/components/agent/AgentPicker";
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import { sentChoices } from "@/components/agent/run-choices";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
@@ -193,7 +194,6 @@ export function ScheduleDialog({
 	const [effort, setEffort] = useState<string | null>(null);
 	const [fast, setFast] = useState<boolean | null>(null);
 	const [accessLevel, setAccessLevel] = useState<AccessLevel | null>(null);
-	const [whenAsks, setWhenAsks] = useState<WhenAsks>("decide");
 	const [missedPolicy, setMissedPolicy] = useState<"run_once" | "skip">(
 		"run_once",
 	);
@@ -235,7 +235,6 @@ export function ScheduleDialog({
 		setEffort(seed ? (seed.effort ?? null) : (prefill?.effort ?? null));
 		setFast((seed ? seed.fast : prefill?.fast) ?? null);
 		setAccessLevel(seed?.accessLevel ?? prefill?.accessLevel ?? null);
-		setWhenAsks(seed?.whenAsks ?? "decide");
 		setMissedPolicy(seed?.missedPolicy ?? "run_once");
 	}, [open, editing, copyOf, prefill, agents.effective?.id, agents.model]);
 
@@ -270,7 +269,7 @@ export function ScheduleDialog({
 	const project = projects.find((r) => r.id === repositoryId);
 	// A Folder project runs only in a thread you start (#1020 R26).
 	const folder = !!project && projectKindOf(project) === "folder";
-	const level = accessLevel ?? AUTO_START_ACCESS_LEVEL;
+	const level = accessLevel ?? defaultAccessOf(agent, agents.axes).level.level;
 	const sent = sentChoices(agent, model, { effort, fast });
 	// What the agent offers can change or be unread; an edit elsewhere leaves the saved speed alone.
 	const sameSpeed =
@@ -297,7 +296,6 @@ export function ScheduleDialog({
 					effort: effort && (sent.effort ?? effort),
 					fast: sameSpeed ? fast : (sent.fast ?? null),
 					accessLevel,
-					whenAsks,
 					missedPolicy,
 					catchUpMinutes: catchUp,
 				}
@@ -662,41 +660,6 @@ export function ScheduleDialog({
 								<span className="text-text-3">Pick when it runs.</span>
 							)}
 						</div>
-					</section>
-
-					<section className="grid gap-1">
-						<h3 className="text-heading" id="sch-asks">
-							When it asks
-						</h3>
-						<RadioGroup
-							aria-labelledby="sch-asks"
-							value={whenAsks}
-							onValueChange={(v) => setWhenAsks(v as WhenAsks)}
-						>
-							{(
-								[
-									["decide", "Decide for me", "Refuses asks, keeps going"],
-									["wait", "Wait for me", "Waits and notifies you"],
-								] as const
-							).map(([value, title, line]) => (
-								<label
-									key={value}
-									htmlFor={`sch-asks-${value}`}
-									className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-control px-2 py-2 hover:bg-surface-1"
-								>
-									<RadioGroupItem
-										id={`sch-asks-${value}`}
-										value={value}
-										className="mt-0.5 size-4 shrink-0 self-start"
-										data-testid={`schedule-asks-${value}`}
-									/>
-									<span>
-										<span className="block text-body">{title}</span>
-										<span className="block text-meta text-text-3">{line}</span>
-									</span>
-								</label>
-							))}
-						</RadioGroup>
 					</section>
 
 					<section className="grid gap-1">

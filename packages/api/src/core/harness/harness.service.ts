@@ -87,9 +87,6 @@ import {
 	type RunRuntimeNote,
 	type ThreadTitleSettings,
 	ThreadTitleSettingsSchema,
-	UNATTENDED_TURN_DEFAULT_MINUTES,
-	UNATTENDED_TURN_MINUTES,
-	type UnattendedTurnMinutes,
 	type UseDefault,
 } from "@prismalens/contracts/schemas";
 import {
@@ -172,10 +169,6 @@ export interface AgentRuntime {
 	launchArgs?: string[];
 	/** Recorded as `fidelity.runtime`; null when Settings set nothing for this agent. */
 	note: RunRuntimeNote | null;
-	/** The host let scheduled runs keep the GitHub token (#1020). */
-	unattendedGithub?: boolean;
-	/** How long a scheduled turn may run (#1334); absent is the default. */
-	unattendedTurnLimitMs?: number;
 	/** Settings → Agent → Advanced; absent is the agent's own default (#1024 spec B). */
 	subagentLimits?: {
 		depth?: number;
@@ -216,12 +209,8 @@ export interface HarnessSettings {
 	localAgent?: LocalAgent;
 	/** Only pass named variables to the agent (#817); off by default. */
 	strictEnv?: boolean;
-	/** Stored only when on: scheduled runs keep the GitHub token (#1020). */
-	unattendedGithub?: boolean;
 	/** Stored only when off: runs a restart cut off resume by default (#981). */
 	resumeAfterRestart?: boolean;
-	/** Stored only when not the default: minutes a scheduled turn may run (#1334). */
-	unattendedTurnMinutes?: UnattendedTurnMinutes;
 	/** A long-idle thread with a large context (#1024); absent asks. */
 	coldResume?: "ask" | "compact" | "send";
 	/** Only ask above this many context tokens; absent is COLD_RESUME_TOKENS. */
@@ -314,16 +303,6 @@ function mergeConcurrency(
 	return { ...(total != null ? { total } : {}), perAgent };
 }
 
-/** Stored only when it is not the default. */
-function unattendedTurnField(raw: unknown): {
-	unattendedTurnMinutes?: UnattendedTurnMinutes;
-} {
-	return (UNATTENDED_TURN_MINUTES as readonly unknown[]).includes(raw) &&
-		raw !== UNATTENDED_TURN_DEFAULT_MINUTES
-		? { unattendedTurnMinutes: raw as UnattendedTurnMinutes }
-		: {};
-}
-
 function refreshMinutesField(raw: unknown): {
 	refreshMinutes?: RefreshMinutes;
 } {
@@ -361,10 +340,7 @@ export interface HarnessSettingsPatch {
 	env?: Partial<Record<HarnessId, Record<string, string | null>>>;
 	localAgent?: LocalAgent | null;
 	strictEnv?: boolean;
-	unattendedGithub?: boolean;
 	resumeAfterRestart?: boolean;
-	/** `null` goes back to the default. */
-	unattendedTurnMinutes?: UnattendedTurnMinutes | null;
 	/** A long-idle thread with a large context (#1024); absent asks. */
 	coldResume?: "ask" | "compact" | "send";
 	/** Only ask above this many context tokens; absent is COLD_RESUME_TOKENS. */
@@ -402,9 +378,7 @@ const RUNTIME_FIELDS = [
 	"env",
 	"localAgent",
 	"strictEnv",
-	"unattendedGithub",
 	"resumeAfterRestart",
-	"unattendedTurnMinutes",
 	"subagentDepth",
 	"subagentConcurrency",
 	"subagentsOnStop",
@@ -1061,7 +1035,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	async runtimeFor(
 		id: HarnessId,
 		instance?: string | null,
-		options: { acceptRating?: boolean; unattended?: boolean } = {},
+		options: { acceptRating?: boolean } = {},
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
 		const row = HARNESS_REGISTRY[id];
@@ -1135,7 +1109,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		);
 		if (
 			rating?.rating === "broken" &&
-			(rating.fixed || !options.acceptRating || options.unattended)
+			(rating.fixed || !options.acceptRating)
 		) {
 			const label =
 				rating.component === row.managed?.adapter
@@ -1169,9 +1143,6 @@ export class HarnessService implements OnApplicationBootstrap {
 		const set = !!binaryPath || !!configDir || envNames.length > 0;
 		return {
 			...inputs,
-			...(s.unattendedGithub === true ? { unattendedGithub: true } : {}),
-			unattendedTurnLimitMs:
-				(s.unattendedTurnMinutes ?? UNATTENDED_TURN_DEFAULT_MINUTES) * 60_000,
 			subagentLimits: {
 				...(s.subagentDepth !== undefined ? { depth: s.subagentDepth } : {}),
 				...(s.subagentConcurrency !== undefined
@@ -1558,27 +1529,6 @@ export class HarnessService implements OnApplicationBootstrap {
 			onDebug: (m) => this.logger.debug(m),
 		});
 
-	/**
-	 * A run's level where the request named none (#673 w21): an unattended
-	 * run Auto (#818); any other run Settings, then the agent's own default, then PrismaLens's.
-	 */
-	async effectiveChoice(
-		id: HarnessId,
-		autoStart = false,
-		instance?: string | null,
-	): Promise<{ accessLevel: AccessLevel }> {
-		const settings = await this.launchSettings();
-		const inst = await this.instances.resolve({ harness: id, instance });
-		const local = this.localDefaultOf(
-			id,
-			this.runtimeOf(inst, settings, await this.readEnv()).env,
-		);
-		return {
-			accessLevel: effectiveAccess(settings, id, local.permission, autoStart)
-				.level,
-		};
-	}
-
 	/** A mode's name as the agent's last check listed it; the id when it listed none (#673 w21). */
 	modeName(harness: string | null, modeId: string | null): string | null {
 		if (!modeId) return null;
@@ -1702,11 +1652,9 @@ export class HarnessService implements OnApplicationBootstrap {
 				...nonEmpty("configDirs", cleanModels(parsed.configDirs)),
 				...(localAgent ? { localAgent } : {}),
 				...(parsed.strictEnv === true ? { strictEnv: true } : {}),
-				...(parsed.unattendedGithub === true ? { unattendedGithub: true } : {}),
 				...(parsed.resumeAfterRestart === false
 					? { resumeAfterRestart: false }
 					: {}),
-				...unattendedTurnField(parsed.unattendedTurnMinutes),
 				...sessionRows(parsed),
 				...subagentLimitFields(
 					parsed.subagentDepth,
@@ -1864,17 +1812,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			...nonEmpty("configDirs", configDirs),
 			...(localAgent ? { localAgent } : {}),
 			...((patch.strictEnv ?? current.strictEnv) ? { strictEnv: true } : {}),
-			...((patch.unattendedGithub ?? current.unattendedGithub)
-				? { unattendedGithub: true }
-				: {}),
 			...((patch.resumeAfterRestart ?? current.resumeAfterRestart) === false
 				? { resumeAfterRestart: false }
 				: {}),
-			...unattendedTurnField(
-				patch.unattendedTurnMinutes === undefined
-					? current.unattendedTurnMinutes
-					: patch.unattendedTurnMinutes,
-			),
 			...sessionRows({
 				coldResume: patch.coldResume ?? current.coldResume,
 				coldResumeTokens: patch.coldResumeTokens ?? current.coldResumeTokens,

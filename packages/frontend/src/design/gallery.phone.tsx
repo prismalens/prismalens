@@ -131,15 +131,6 @@ export const phoneGallery: GallerySection[] = [
 				</Card>
 				<Card>
 					<AskDock
-						asks={[APPROVAL]}
-						threadId={THREAD}
-						agent="Codex"
-						onHost={false}
-						hostOnlyRun
-					/>
-				</Card>
-				<Card>
-					<AskDock
 						asks={[TOOL]}
 						threadId={THREAD}
 						agent="Codex"
