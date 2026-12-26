@@ -171,7 +171,7 @@ model Investigation {
   updatedAt         DateTime  @updatedAt
 
   // Trigger tracking
-  triggerType   String? // manual or scheduled; rows from before 0.7 can hold others
+  triggerType   String? // manual or scheduled; rows an older version stored can hold others
   triggerReason String?
 
   // A run is a thread (#673): an investigation workflow, or a chat a message started
