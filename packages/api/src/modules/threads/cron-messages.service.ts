@@ -8,9 +8,11 @@ import type {
 	ScheduleMessagePage,
 } from "@prismalens/contracts";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { CronWakeJob } from "../cron/cron.service.js";
 import type { Projection } from "../investigations/thread-window/projection.js";
 import { ThreadWindowService } from "../investigations/thread-window/thread-window.service.js";
 import { OPEN_FIRES } from "../wakes/stop-pause.js";
+import { WakesService } from "../wakes/wakes.service.js";
 
 const REPLY_CHARS = 200;
 
@@ -22,16 +24,18 @@ function firstLine(text: string): string | null {
 	return line ? line.slice(0, REPLY_CHARS) : null;
 }
 
-/** Where each message stands; one that was tried again, or joined to another, stands at its last try. */
-function placesOf(p: Projection): Map<string, number> {
-	const places = new Map<string, number>();
+/** Where each message stands, null once removed; one that was tried again, or joined to another, stands at its last try. */
+function placesOf(p: Projection): Map<string, number | null> {
+	const places = new Map<string, number | null>();
 	const joined = new Map<string, string[]>();
 	p.entries.forEach((e, i) => {
 		const [own, ...others] = e.messages ?? [];
 		if (!own) return;
 		const all = [own, ...others, ...(joined.get(own) ?? [])];
 		if (e.kind === "message_queued") joined.set(own, all.slice(1));
-		else for (const id of all) places.set(id, i);
+		else
+			for (const id of all)
+				places.set(id, e.kind === "message_withdrawn" ? null : i);
 	});
 	return places;
 }
@@ -52,6 +56,7 @@ export class CronMessagesService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly window: ThreadWindowService,
+		private readonly wakes: WakesService,
 	) {}
 
 	/** A cron job's messages the thread or its queue still holds, newest first: its record decides, not the job's log. */
@@ -64,7 +69,7 @@ export class CronMessagesService {
 		const before = cursor ? new Date(cursor) : null;
 		if (before && Number.isNaN(before.getTime()))
 			throw new ORPCError("BAD_REQUEST", { message: "Not a page cursor." });
-		const [fires, p] = await Promise.all([
+		const [fires, p, wake] = await Promise.all([
 			this.prisma.cronFire.findMany({
 				where: {
 					investigationId: threadId,
@@ -76,12 +81,21 @@ export class CronMessagesService {
 				select: { dueAt: true, lastDueAt: true, outcome: true, wakeId: true },
 			}),
 			this.window.projection(threadId),
+			this.wakes.latest(threadId, "cron"),
 		]);
 		const places = placesOf(p);
 		const waits = new Set<string>(OPEN_FIRES);
+		const since = ((wake?.payload.jobs ?? []) as CronWakeJob[]).find(
+			(j) => j.id === jobId,
+		)?.since;
+		const carried = new Date(since ?? 0);
 		const held = fires.flatMap((f) => {
-			const at = f.wakeId ? places.get(f.wakeId) : undefined;
-			return at !== undefined || waits.has(f.outcome) ? [{ ...f, at }] : [];
+			const open = waits.has(f.outcome);
+			// A fire learns its wake on the pass after it was sent; until then the wake names the job.
+			const id = f.wakeId ?? (open && f.dueAt <= carried ? wake?.id : null);
+			const at = id ? places.get(id) : undefined;
+			if (at === null || (at === undefined && !open)) return [];
+			return [{ ...f, at }];
 		});
 		const page = held.slice(0, limit).map((f) => {
 			const reply = f.at === undefined ? null : replyAt(p, f.at);

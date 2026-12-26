@@ -58,7 +58,7 @@ export interface LightEntry {
 	toolConnection?: ReturnType<typeof toolConnectionOf>;
 	/** A turn's end the transcript reads as the run's standing (report, error). */
 	end: boolean;
-	/** Ids of the messages it sends or queues, its own first. */
+	/** Ids of the messages it sends, queues or withdraws, its own first. */
 	messages?: string[];
 	/** The main agent wrote prose here. */
 	prose: boolean;
@@ -140,9 +140,15 @@ export function lightEntry(
 		...(work.refused ? { refused: work.refused } : {}),
 		end: event.kind === "error",
 		...((event.kind === "operator_message" ||
-			event.kind === "message_queued") &&
+			event.kind === "message_queued" ||
+			event.kind === "message_withdrawn") &&
 		event.messageId
-			? { messages: [event.messageId, ...(event.delivers ?? [])] }
+			? {
+					messages: [
+						event.messageId,
+						...("delivers" in event ? (event.delivers ?? []) : []),
+					],
+				}
 			: {}),
 		prose,
 		fold: eventFold(event),
