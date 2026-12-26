@@ -218,6 +218,7 @@ const invState = vi.hoisted(() => ({
 	unsure: [],
 	handed: [],
 	takesNow: false,
+	sentAgain: undefined as string[] | undefined,
 	steps: [],
 	asks: [],
 	ended: false,
@@ -2406,16 +2407,8 @@ describe("a message the agent went on after", () => {
 		await act(async () => el.click());
 	};
 
-	it("says in its details that it went on and can't confirm reading", async () => {
+	it("says nothing about the agent having gone on", async () => {
 		const row = await open();
-
-		expect(row.textContent).toContain(
-			"Agent has gone on since taking this. It can't confirm reading",
-		);
-	});
-
-	it("says nothing of that for a message the agent read", async () => {
-		const row = await open({ wentOn: undefined });
 
 		expect(row.textContent).not.toContain("gone on");
 	});
@@ -2430,6 +2423,28 @@ describe("a message the agent went on after", () => {
 		expect(h.again.mock.calls.map((c) => c[0])).toEqual([
 			{ id: "inv-1", messageId: "m-1" },
 		]);
+	});
+
+	it.each([
+		[
+			"offers no Send again once the line says it was sent again",
+			["m-1"],
+			null,
+		],
+		[
+			"still offers Send again when the line names another message",
+			["m-9"],
+			"Send again",
+		],
+	])("%s", async (_name, sentAgain, words) => {
+		invState.sentAgain = sentAgain;
+		try {
+			const row = await open();
+
+			expect((await menu(row))?.textContent ?? null).toBe(words);
+		} finally {
+			invState.sentAgain = undefined;
+		}
 	});
 
 	it.each<[string, object]>([

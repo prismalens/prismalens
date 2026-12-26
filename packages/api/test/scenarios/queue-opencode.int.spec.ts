@@ -95,7 +95,25 @@ async function working(session = "queue-opencode", takes = true) {
 	if (takes) await lineWhen(id, (l) => l.takesNow === true, "the turn to take messages");
 	return { id, key, opening: text };
 }
-const KEPT = "OpenCode kept this and may read it with your next message";
+const KEPT = "Goes with your next message";
+const ASK_ONE = "Answer the message above.";
+const promptCount = () => wired("prompts.jsonl").length;
+const unsureIds = async (id: string) => (await lineOf(id)).unsure?.map((u) => u.messageId);
+/** A thread stopped after the agent took these messages. */
+async function keptRows(texts: string[], attachments: string[] = []) {
+	const t = await working();
+	const ids: string[] = [];
+	for (const text of texts) {
+		const { messageId } = await post(t.id, { text, mode: "now", keepWork: true, ...(attachments.length ? { attachments } : {}) });
+		ids.push(messageId);
+		await got(() => prompts(text), text);
+	}
+	await quiet(500);
+	await stop(t.id);
+	await becomes(t.id, "cancelled");
+	await lineWhen(t.id, (l) => l.unsure?.length === texts.length, "the kept rows");
+	return { ...t, ids };
+}
 
 describe.each([
 	{ way: "a second prompt", version: "1.19.6", wentIn: prompts, other: steers },
@@ -176,7 +194,7 @@ describe("a turn that ends before OpenCode goes on", () => {
 		const line = await lineWhen(t.id, (l) => !!l.unsure, "the unsure row");
 
 		expect(line.unsure?.map((u) => [u.messageId, u.why.code, u.why.text, u.can])).toEqual([
-			[messageId, "kept", KEPT, ["send_again", "dismiss"]],
+			[messageId, "kept", KEPT, ["send_now"]],
 		]);
 		expect([line.messages.map((m) => m.text), line.paused?.cause]).toEqual([[`later ${after}`], "stop"]);
 
@@ -187,29 +205,106 @@ describe("a turn that ends before OpenCode goes on", () => {
 
 		expect(prompts(key)).toHaveLength(1);
 		expect(prompts(after)).toEqual([`later ${after}`]);
-		expect((await lineOf(t.id)).unsure?.map((u) => u.messageId)).toEqual([messageId]);
+		expect((await lineOf(t.id)).unsure).toBeUndefined();
 		expect(await shown(t.id, text)).toEqual([[messageId, true, undefined]]);
 	});
 
-	it("sends one copy of a kept message on Send again", async () => {
+	it("takes the kept row off with the person's next message, whose prompt doesn't repeat the kept words", async () => {
+		const [key, next] = [word(), word()];
+		const m = await keptRows([`alpha ${key}`]);
+
+		await post(m.id, { text: `next ${next}` });
+		await got(() => prompts(next), next);
+		await becomes(m.id, "completed");
+		await quiet();
+
+		expect(prompts(next)).toEqual([`next ${next}`]);
+		expect(prompts(key)).toHaveLength(1);
+		expect((await lineOf(m.id)).unsure).toBeUndefined();
+	});
+
+	it("on Send now asks once for all that was kept, without their words or files, and refuses a second press", async () => {
+		const [a, b] = [word(), word()];
+		const m = await keptRows([`alpha ${a}`, `beta ${b}`]);
+		const before = promptCount();
+
+		const res = await again(m.id, m.ids[0] as string);
+		await eventually(async () => promptCount(), (n) => n > before, "the agent to be asked", 20_000);
+		await becomes(m.id, "completed");
+		await quiet();
+		const second = await again(m.id, m.ids[1] as string);
+
+		expect(res.status).toBe(200);
+		expect(wired("prompts.jsonl").slice(before)).toEqual(["Answer the messages above."]);
+		expect(await shown(m.id, "Answer the messages above.")).toHaveLength(1);
+		expect((await lineOf(m.id)).unsure).toBeUndefined();
+		expect({ status: second.status, code: second.code, message: second.message }).toEqual(SETTLED);
+	});
+
+	it("on Send now does not send the kept message's file again", async () => {
 		const t = await working();
+		release(t.key);
+		await becomes(t.id, "completed");
+		const file = await pl.upload(`/threads/${t.id}/attachments`, "pods: 3\n", "kept-notes");
 		const key = word();
-		const text = `alpha ${key}`;
-		const { messageId } = await sendNow(t.id, text);
+		await post(t.id, { text: `PL-BUSY ${key}`, attachments: [file.id] });
 		await got(() => prompts(key), key);
-		await quiet(500);
+		await becomes(t.id, "running");
+		const messageId = (await eventsOf(t.id)).find((e) => e.text === `PL-BUSY ${key}`)?.messageId as string;
 		await stop(t.id);
 		await becomes(t.id, "cancelled");
-		await lineWhen(t.id, (l) => !!l.unsure, "the unsure row");
+		await lineWhen(t.id, (l) => !!l.unsure, "the kept row");
+		expect(prompts(key)[0]).toContain("kept-notes.txt");
+		const before = promptCount();
 
 		const res = await again(t.id, messageId);
-		await got(() => prompts(key), key, 2);
+		await eventually(async () => promptCount(), (n) => n > before, "the agent to be asked", 20_000);
+		await becomes(t.id, "completed");
 		await quiet();
 
 		expect(res.status).toBe(200);
-		expect(prompts(key).at(-1)).toBe(text);
-		expect(prompts(key)).toHaveLength(2);
-		expect((await lineOf(t.id)).unsure).toBeUndefined();
+		expect(wired("prompts.jsonl").slice(before)).toEqual([ASK_ONE]);
+	});
+
+	it("on Send now goes past the hold, before what waits", async () => {
+		const [key, later] = [word(), word()];
+		const t = await working();
+		const { messageId } = await sendNow(t.id, `alpha ${key}`);
+		await got(() => prompts(key), key);
+		await post(t.id, { text: `later ${later}` });
+		await quiet(500);
+		await stop(t.id);
+		await becomes(t.id, "cancelled");
+		const line = await lineWhen(t.id, (l) => !!l.unsure, "the kept row");
+		expect(line.paused?.cause).toBe("stop");
+		const before = promptCount();
+
+		await again(t.id, messageId);
+		await eventually(async () => promptCount(), (n) => n > before, "the agent to be asked", 20_000);
+		await becomes(t.id, "completed");
+		await quiet();
+
+		expect(wired("prompts.jsonl").slice(before)[0]).toBe(ASK_ONE);
+		expect(wired("prompts.jsonl").slice(before).filter((p) => p.includes(key))).toEqual([]);
+	});
+
+	it("leaves a stopped slash command with Send again and Dismiss", async () => {
+		const t = await working();
+		release(t.key);
+		await becomes(t.id, "completed");
+		const key = word();
+		await post(t.id, { text: `/review PL-BUSY ${key}` });
+		await got(() => prompts(key), key);
+		await becomes(t.id, "running");
+		const messageId = (await eventsOf(t.id)).find((e) => e.text === `/review PL-BUSY ${key}`)?.messageId;
+		expect(messageId).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+		await stop(t.id);
+		await becomes(t.id, "cancelled");
+		const line = await lineWhen(t.id, (l) => !!l.unsure, "the unsure row");
+
+		expect(line.unsure?.map((u) => [u.messageId, u.why.code, u.why.text, u.can])).toEqual([
+			[messageId, "stopped", "May not have been read: you stopped it", ["send_again", "dismiss"]],
+		]);
 	});
 
 	it("may not have been read when the turn ends by itself", async () => {

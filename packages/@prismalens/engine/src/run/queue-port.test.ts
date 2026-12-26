@@ -321,6 +321,48 @@ describe("how a turn ends", () => {
 	}, 40_000);
 });
 
+describe("a stopped OpenCode turn the agent may not have stored", () => {
+	it("keeps a stopped message, and not a stopped slash command after it", async () => {
+		const q = harness([line(A, "alpha"), line(B, "/review the diff")]);
+		let interrupt: (turnId: number) => boolean = () => false;
+		const stops: Promise<boolean>[] = [];
+		const { started } = q.port;
+		q.port.onInterrupt = (stop) => {
+			interrupt = stop;
+			return () => {};
+		};
+		q.port.started = async (ids, turnId) => {
+			await started(ids, turnId);
+			const own = ids[0] === A ? "alpha" : "/review the diff";
+			stops.push(
+				vi
+					.waitFor(() => expect(q.prompts().map(textOf).some((p) => p.endsWith(own))).toBe(true), { timeout: 15_000, interval: 50 })
+					.then(() => interrupt(turnId)),
+			);
+		};
+
+		await run(q, { opensFromQueue: true }, {}, "silent");
+
+		expect(await Promise.all(stops)).toEqual([true, true]);
+		expect(q.ends).toStrictEqual([
+			{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } },
+			{ ids: [B], end: { sent: true, outcome: "stopped" } },
+		]);
+	}, 60_000);
+
+	it("says nothing of keeping when the program had to be killed", async () => {
+		const stop = new AbortController();
+		const q = harness([line(A, "alpha")]);
+
+		const running = run(q, { opensFromQueue: true, signal: stop.signal, promptTimeoutMs: 40_000 }, {}, "deaf");
+		await vi.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+		stop.abort();
+		await running;
+
+		expect(q.ends).toStrictEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
+	}, 60_000);
+});
+
 describe("a turn after a stopped one", () => {
 	it.each([
 		{ name: "a message", next: line(B, "beta"), ran: {} },

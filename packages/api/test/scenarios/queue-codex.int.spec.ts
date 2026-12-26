@@ -273,15 +273,34 @@ describe("Send again for a message Codex went on after", () => {
 	it("sends one copy, leaves the first where it is, and refuses a second press", async () => {
 		const m = await wentOn();
 
+		expect((await lineOf(m.id)).sentAgain).toBeUndefined();
+
 		const first = await again(m.id, m.messageId);
 		await got(() => prompts(m.word), m.word);
 		await quiet();
+		expect((await lineOf(m.id)).sentAgain).toEqual([m.messageId]);
 		const second = await again(m.id, m.messageId);
 
 		expect([first.status, typeof first.messageId, first.messageId !== m.messageId]).toEqual([200, "string", true]);
 		expect({ status: second.status, code: second.code, message: second.message }).toEqual(SETTLED);
 		expect(prompts(m.word)).toEqual([m.text]);
 		expect((await shown(m.id, m.text)).map((e) => e[0])).toEqual([m.messageId, first.messageId]);
+	});
+
+	it("keeps saying which were sent again with the preview off and nothing waiting", async () => {
+		const m = await wentOn();
+		await again(m.id, m.messageId);
+		await got(() => prompts(m.word), m.word);
+		await becomes(m.id, "completed");
+		await quiet();
+
+		await pl.api("/previews/message-queue", { method: "PUT", body: { on: false } });
+		try {
+			const line = await lineOf(m.id);
+			expect([line.messages, line.sentAgain]).toEqual([[], [m.messageId]]);
+		} finally {
+			await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
+		}
 	});
 
 	it("pressed twice at once sends one copy", async () => {

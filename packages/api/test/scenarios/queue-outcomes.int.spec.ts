@@ -126,7 +126,7 @@ async function handed(how: "waiting" | "starting", text: string, extras: Record<
 const why = (code: string, reason: string) => ({ code, text: `May not have been read: ${reason}` });
 const NO_SIGN = why("no_sign", "the turn ended without a sign it was read");
 const STOPPED = why("stopped", "you stopped it");
-const KEPT = { code: "kept", text: "OpenCode kept this and may read it with your next message" };
+const KEPT = { code: "kept", text: "Goes with your next message" };
 const unsureRow = (m: { messageId: string; text: string }, why: { code: string; text: string }) => ({
 	messageId: m.messageId,
 	text: m.text,
@@ -160,7 +160,7 @@ describe.each(["waiting", "starting"] as const)("a %s message whose turn shows n
 		await stop(m.id);
 		await becomes(m.id, "cancelled");
 
-		expect(await rows(m.id)).toEqual([unsureRow(m, KEPT)]);
+		expect(await rows(m.id)).toEqual([{ ...unsureRow(m, KEPT), can: ["send_now"] }]);
 	});
 
 	it("stays, saying the turn ended without a sign, when the agent's process exits", async () => {

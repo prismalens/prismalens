@@ -115,7 +115,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/line",
-    "56cb590955322a67bf911b51a3d2e8f2da80418ad0470bdf673f5459d8908833",
+    "e4f67a9a79709450297afe592f3feff98d7712d935ab3b3c317ea12acb6acc76",
   ],
   [
     "get",

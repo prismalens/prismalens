@@ -189,6 +189,10 @@ describe("messageActions", () => {
 			expect(messageActions({ state, how, wentOn })).toEqual(can);
 		},
 	);
+
+	it.each(["soon", "after"] as const)("offers only Send now for a message sent as %s that its agent kept", (how) => {
+		expect(messageActions({ state: "unsure", how, wentOn: false, kept: true })).toEqual(["send_now"]);
+	});
 });
 
 describe("reasons", () => {
@@ -262,23 +266,22 @@ describe("words that take facts", () => {
 	});
 
 	it.each([
-		[person, "Claude kept this and may read it with your next message"],
-		[caller, "Claude kept this and may read it with the next message"],
+		[person, "Goes with your next message"],
+		[caller, "Goes with the next message"],
 	])("kept for $reader", (facts, words) => {
 		expect(UNSURE_REASONS.kept(facts)).toBe(words);
 	});
 
 	it.each([
 		["none", undefined, "Sent, not read yet"],
-		[
-			"went_on",
-			"14:02",
-			"Claude has gone on since taking this, 14:02. It can't confirm reading",
-		],
 		["command_run", undefined, "Command run"],
 		["read", "14:02", "Read 14:02"],
 	] as const)("handed-over line for %s", (kind, at, words) => {
-		expect(handedOverLine(kind, { agent: "Claude", at })).toBe(words);
+		expect(handedOverLine(kind, { at })).toBe(words);
+	});
+
+	it("has no sentence about an agent that went on", () => {
+		expect(handedOverLine("went_on" as never, { at: "14:02" })).toBeUndefined();
 	});
 
 	it.each([

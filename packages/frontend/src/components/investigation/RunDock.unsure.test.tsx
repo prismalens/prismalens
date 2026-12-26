@@ -230,3 +230,89 @@ describe("a message the agent may not have read", () => {
 		]);
 	});
 });
+
+describe("a message the agent kept", () => {
+	const WORDS = "Goes with your next message";
+	const kept = (messageId: string) =>
+		unread(messageId, {
+			why: { code: "kept", text: WORDS },
+			can: ["send_now"],
+		});
+	const ids = ["unsure-sendNow", "unsure-sendAgain", "unsure-dismiss"];
+	/** The entries the row's right-click menu draws. */
+	async function menu(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await waitForUi(() =>
+			expect(
+				document.querySelector('[data-testid^="menu-send"]'),
+			).not.toBeNull(),
+		);
+		return ["menu-sendNow", "menu-sendAgain", "menu-dismiss"].map(
+			(id) =>
+				document.querySelector(`[data-testid="${id}"]`)?.textContent ?? null,
+		);
+	}
+
+	it("has one button and one menu entry, Send now", async () => {
+		const d = await dock([kept("m-1")]);
+
+		expect(d.one("unsure-why").textContent).toBe(WORDS);
+		expect(ids.map((id) => d.all(id).map((b) => b.textContent))).toEqual([
+			["Send now"],
+			[],
+			[],
+		]);
+		expect(await menu(d.one("unsure-row"))).toEqual([
+			expect.stringContaining("Send now"),
+			null,
+			null,
+		]);
+	});
+
+	it("leaves an ordinary unread message Send again and Dismiss, and no Send now", async () => {
+		const d = await dock([unread("m-1")]);
+
+		expect(ids.map((id) => d.all(id).map((b) => b.textContent))).toEqual([
+			[],
+			["Send again"],
+			["Dismiss"],
+		]);
+		expect(await menu(d.one("unsure-row"))).toEqual([
+			null,
+			expect.stringContaining("Send again"),
+			expect.stringContaining("Dismiss"),
+		]);
+	});
+
+	it("asks the Send again route for that row's message when Send now is pressed", async () => {
+		const asked: unknown[] = [];
+		const d = await dock([kept("m-1"), kept("m-9")], {
+			api: {
+				"investigations.sendMessageAgain": ({
+					params,
+				}: {
+					params: Record<string, string>;
+				}) => {
+					asked.push(params);
+					return { messageId: "m-2" };
+				},
+			},
+		});
+
+		await click(d.all("unsure-sendNow")[1] as HTMLElement);
+
+		await waitForUi(() =>
+			expect(asked).toEqual([{ id: "run-1", messageId: "m-9" }]),
+		);
+		expect(d.failure()).toBeNull();
+	});
+});
