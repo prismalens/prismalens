@@ -19,7 +19,7 @@ import { useScheduleActs } from "./use-schedule-acts";
 
 const LINK = "min-h-0! font-medium text-accent hover:underline";
 
-function ThreadLink({
+export function ThreadLink({
 	id,
 	className,
 	children,
@@ -66,29 +66,17 @@ export function ScheduleRow({
 	const on = s.state === "on";
 	const quiet = s.state === "off" || s.state === "sent";
 	const stuck = s.state === "stuck";
-	const page = s.of.kind === "new" ? s.of.schedule.id : null;
 	const agent = data?.harnesses.find((h) => h.id === s.agent?.harness);
-	const open = () =>
-		void (page
-			? navigate({ to: "/schedules/$id", params: { id: page } })
-			: s.thread &&
-				navigate({
-					to: "/threads/$id",
-					params: { id: s.thread.id },
-				}));
 	const icon = "text-text-3 touch:size-11 max-sm:size-11";
-	const name = cn(
-		"col-start-1 min-h-0! self-start text-left text-body font-medium wrap-anywhere hover:underline max-sm:pt-2.5 max-sm:pb-1.5",
-		quiet ? "text-text-3" : "text-text-1",
-	);
 	const words = nextWords(s);
 	return (
 		<ContextMenu
 			label={`${s.name} actions`}
 			nativeOnLinks
 			entries={surfaceEntries("schedule.row", "more", {
-				href: `${window.location.origin}${page ? `/schedules/${page}` : `/threads/${s.thread?.id}`}`,
-				open,
+				href: `${window.location.origin}/schedules/${s.id}`,
+				open: () =>
+					void navigate({ to: "/schedules/$id", params: { id: s.id } }),
 				runNow: acts.runNow,
 				setEnabled: acts.setEnabled,
 				edit: onEdit,
@@ -108,17 +96,16 @@ export function ScheduleRow({
 				className="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 py-3 pl-6 after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:left-6 after:h-px after:bg-hairline first:after:hidden sm:gap-x-6"
 				data-testid="schedule-row"
 			>
-				{page ? (
-					<Link to="/schedules/$id" params={{ id: page }} className={name}>
-						{s.name}
-					</Link>
-				) : canEdit ? (
-					<button type="button" onClick={onEdit} className={name}>
-						{s.name}
-					</button>
-				) : (
-					<span className={cn(name, "hover:no-underline")}>{s.name}</span>
-				)}
+				<Link
+					to="/schedules/$id"
+					params={{ id: s.id }}
+					className={cn(
+						"col-start-1 min-h-0! self-start text-left text-body font-medium wrap-anywhere hover:underline max-sm:pt-2.5 max-sm:pb-1.5",
+						quiet ? "text-text-3" : "text-text-1",
+					)}
+				>
+					{s.name}
+				</Link>
 				<div className="col-start-2 row-start-1 flex items-center self-start sm:row-span-2 sm:gap-1">
 					{canEdit && (
 						<>
@@ -208,43 +195,60 @@ export function ScheduleRow({
 						</ThreadLink>
 					)}
 				</div>
-				{stuck && (
-					<Line mark={<TriangleAlert aria-hidden className="text-warn" />}>
-						Can't send. {s.stuck}{" "}
-						{canEdit && (
-							<button type="button" className={LINK} onClick={onEdit}>
-								Edit
-							</button>
-						)}
-					</Line>
-				)}
-				{s.state === "held" && (
-					<Line>
-						Off since you stopped the thread.{" "}
-						{canEdit && (
-							<button
-								type="button"
-								className={LINK}
-								disabled={acts.busy}
-								onClick={() => acts.setEnabled(true)}
-							>
-								Resume
-							</button>
-						)}
-					</Line>
-				)}
-				{on && s.waits?.failed && (
-					<Line>
-						Waits: its last thread failed.{" "}
-						<ThreadLink id={s.waits.threadId}>{s.waits.title}</ThreadLink>
-					</Line>
-				)}
+				<ScheduleNote s={s} canEdit={canEdit} onEdit={onEdit} />
 			</li>
 		</ContextMenu>
 	);
 }
 
-/** What the row itself has to say, with its fix. */
+/** What the schedule itself has to say, with its fix; nothing while it simply runs. */
+export function ScheduleNote({
+	s,
+	canEdit,
+	onEdit,
+}: {
+	s: Scheduled;
+	canEdit: boolean;
+	onEdit: () => void;
+}) {
+	const acts = useScheduleActs(s);
+	if (s.state === "stuck")
+		return (
+			<Line mark={<TriangleAlert aria-hidden className="text-warn" />}>
+				Can't send. {s.stuck}{" "}
+				{canEdit && (
+					<button type="button" className={LINK} onClick={onEdit}>
+						Edit
+					</button>
+				)}
+			</Line>
+		);
+	if (s.state === "held")
+		return (
+			<Line>
+				Off since you stopped the thread.{" "}
+				{canEdit && (
+					<button
+						type="button"
+						className={LINK}
+						disabled={acts.busy}
+						onClick={() => acts.setEnabled(true)}
+					>
+						Resume
+					</button>
+				)}
+			</Line>
+		);
+	if (s.state === "on" && s.waits?.failed)
+		return (
+			<Line>
+				Waits: its last thread failed.{" "}
+				<ThreadLink id={s.waits.threadId}>{s.waits.title}</ThreadLink>
+			</Line>
+		);
+	return null;
+}
+
 function Line({ mark, children }: { mark?: ReactNode; children: ReactNode }) {
 	return (
 		<p className="col-span-2 m-0 mt-1 flex items-start gap-1.5 text-meta text-text-1 max-sm:pb-1.5 [&>svg]:mt-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0">

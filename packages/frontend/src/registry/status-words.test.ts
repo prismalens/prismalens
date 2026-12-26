@@ -2,9 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { TICK_OUTCOMES } from "@prismalens/contracts";
 import { statusKinds, statusShort, statusWord } from "@/components/kit/Status";
-import { tickLine } from "@/components/schedules/tick-copy";
 import { PR_STATUS, PR_TONE_WORD } from "@/components/thread/panel/PullRequests";
 import type { AttentionEvent } from "@prismalens/contracts";
 import { eventWords } from "@/lib/attention/notify-rules";
@@ -55,50 +53,6 @@ describe("the one status-word list", () => {
 	it("gives each PR tone's word the tone's own status kind", () => {
 		const tones = Object.keys(PR_TONE_WORD) as (keyof typeof PR_TONE_WORD)[];
 		expect(tones.map((t) => [t, STATUS_VOCABS.pr[PR_TONE_WORD[t]]?.kind])).toEqual(tones.map((t) => [t, PR_STATUS[t]]));
-	});
-
-	it("leads every schedule run line with a run word of the line's own status kind", () => {
-		const run = (status: "completed" | "failed" | "running" | "pending" | "cancelled", over = {}) => ({
-			id: "r",
-			status,
-			summary: null,
-			error: null,
-			startedAt: null,
-			completedAt: null,
-			...over,
-		});
-		const runs = [
-			null,
-			run("completed"),
-			run("completed", { summary: "Two flaky tests in checkout; opened a fix." }),
-			run("failed", { error: "boom" }),
-			run("running"),
-			run("pending"),
-			run("cancelled"),
-			run("running", { limit: { resetsAt: null } }),
-		];
-		const lines = TICK_OUTCOMES.flatMap((outcome) =>
-			runs.map((r) =>
-				tickLine(
-					{
-						id: "t",
-						scheduledFor: "2026-10-30T13:00:00.000Z",
-						decidedAt: "2026-10-30T14:34:00.000Z",
-						outcome,
-						reason: "asleep",
-						missedCount: 3,
-						missedOverflow: false,
-						run: r,
-					},
-					(iso) => iso.slice(11, 16),
-				),
-			),
-		);
-		const off = lines.flatMap((l) => {
-			const word = leadingWord("run", l.text);
-			return word && STATUS_VOCABS.run[word]?.kind === l.status ? [] : [`${l.status}: ${l.text}`];
-		});
-		expect(off).toEqual([]);
 	});
 
 	it("leads every test line with a check word of the turn's status kind", () => {

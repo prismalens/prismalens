@@ -20,7 +20,7 @@ export function useScheduleActs(s: Scheduled) {
 	const jobs = useThreadSchedules();
 	const failed = (act: "enabled" | "run", title: string) => (error: unknown) =>
 		notice({
-			key: scheduleKey(idOf(s), act),
+			key: scheduleKey(s.id, act),
 			title: `${title}: ${s.name}`,
 			description: getErrorMessage(error),
 			variant: "destructive",
@@ -63,6 +63,3 @@ export function useScheduleActs(s: Scheduled) {
 					}),
 	};
 }
-
-const idOf = (s: Scheduled) =>
-	s.of.kind === "new" ? s.of.schedule.id : s.of.schedule.job.id;

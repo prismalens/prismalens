@@ -66,40 +66,19 @@ export default defineChecks([
 				const ran = await page.request.post(`/api/schedules/${id}/run`);
 				expect(ran.ok(), await ran.text()).toBe(true);
 				await page.goto(`/schedules/${id}`);
-				const tick = page.getByTestId("schedule-tick").first();
-				await expect(tick).toBeVisible({ timeout: 30_000 });
+				const row = page.getByTestId("schedule-sent-row").first();
+				await expect(row).toBeVisible({ timeout: 30_000 });
+				const href = await row.getAttribute("href");
 				const fails: string[] = [];
-				const unseen = await tick.getAttribute("data-unseen");
-				const href = await tick.locator("a").first().getAttribute("href");
-				if (!href || !/^\/(threads)\//.test(href)) {
-					fails.push(`the run row links to ${href}, not a thread`);
-				}
-				if (unseen !== "true") {
-					fails.push(`a run nobody opened has data-unseen="${unseen}"`);
-				}
-				if (href && fails.length === 0) {
-					await page.goto(href);
+				if (!href || !/^\/threads\//.test(href))
+					fails.push(`the history row links to ${href}, not a thread`);
+				else {
+					await row.click();
 					await expect(page.getByTestId("thread-page")).toBeVisible();
-					await page.waitForTimeout(3000);
-					let after: string | null = "true";
-					// The read mark lands after the thread page settles, later on the slow link (#1101 cat 22).
-					for (let i = 0; i < 12 && after !== "false"; i++) {
-						await page.waitForTimeout(2000);
-						await page.goto(`/schedules/${id}`);
-						await expect(
-							page.getByTestId("schedule-tick").first(),
-						).toBeVisible();
-						after = await page
-							.getByTestId("schedule-tick")
-							.first()
-							.getAttribute("data-unseen");
-					}
-					if (after !== "false")
-						fails.push(`an opened run still reads unseen=${after}`);
 				}
 				return verdict(
 					fails,
-					`a run-now tick links to ${href}, reads unread until opened, then read`,
+					`a run-now message is in the history and opens ${href}`,
 				);
 			});
 		},

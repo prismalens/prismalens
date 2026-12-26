@@ -1,219 +1,62 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
-import { useState } from "react";
-import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
-import { ScheduleForm } from "@/components/schedules/ScheduleForm";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useRef } from "react";
+import { SchedulePage } from "@/components/schedules/SchedulePage";
 import {
-	Facts,
-	LatestNote,
-	Note,
-	ScheduleHeader,
-	TickRow,
-} from "@/components/schedules/ScheduleParts";
-import { whenText } from "@/components/schedules/schedule-time";
-import { useOlderTicks } from "@/components/schedules/use-older-ticks";
-import { Confirm } from "@/components/shared/Confirm";
-import { SectionTitle } from "@/components/shared/SettingRow";
+	ofSchedule,
+	ofThreadSchedule,
+	type Scheduled,
+} from "@/components/schedules/scheduled";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
-import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
-import {
-	scheduleKey,
-	useDeleteSchedule,
-	useRunScheduleNow,
-	useSchedule,
-	useSetScheduleEnabled,
-} from "@/lib/api/hooks/use-schedules-orpc";
-import {
-	useThreadAskState,
-	useThreadStatuses,
-} from "@/lib/api/hooks/use-threads-orpc";
-import { notice } from "@/lib/feedback";
+import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { runStatusInfo } from "@/lib/thread-status";
 
 export const Route = createFileRoute("/_authenticated/schedules/$id")({
-	component: ScheduleHistoryPage,
+	component: ScheduleRoute,
 });
 
-/** A schedule and every slot it decided, each linking to its run (#979). */
-function ScheduleHistoryPage() {
+/** A schedule by its id, of either kind (#979). */
+function ScheduleRoute() {
 	const { id } = Route.useParams();
-	const { data, isLoading, error, refetch } = useSchedule(id);
-	const navigate = useNavigate();
-	const runNow = useRunScheduleNow();
-	const toggle = useSetScheduleEnabled();
-	const remove = useDeleteSchedule();
-	const [editing, setEditing] = useState(false);
-	const [duplicating, setDuplicating] = useState(false);
-	const [deleting, setDeleting] = useState(false);
-	const older = useOlderTicks(id, (e) =>
-		notice({
-			key: scheduleKey(id, "older"),
-			title: `Could not load older runs: ${data?.schedule.name}`,
-			description: getErrorMessage(e),
-			variant: "destructive",
-		}),
-	);
-	usePageTitle(data?.schedule.name ?? "Schedule");
-
-	const runStatuses = useThreadStatuses(
-		[...(data?.ticks ?? []), ...older.ticks].flatMap((t) =>
-			t.run ? [t.run.id] : [],
-		),
-	);
-	const { statusFor } = useThreadAskState();
-	if (isLoading) return <Loading />;
-	if (error && !data) {
-		const missing = (error as { code?: string }).code === "NOT_FOUND";
-		return missing ? (
-			<NotFound
-				text="This schedule no longer exists."
-				back={
-					<Link to="/settings" search={{ tab: "triggers" }}>
-						Schedules
-					</Link>
-				}
-			/>
-		) : (
-			<Problem text={getErrorMessage(error)} onRetry={() => void refetch()} />
-		);
-	}
-	if (!data) return null;
-	const { schedule: s, ticks, canEdit } = data;
-	const headerCtx = {
-		href: `${window.location.origin}/schedules/${s.id}`,
-		open: () => {},
-		runNow: () => start(),
-		setEnabled: (enabled: boolean) =>
-			toggle.mutate(
-				{ id: s.id, enabled },
-				{
-					onError: (e) =>
-						notice({
-							key: scheduleKey(s.id, "enabled"),
-							title: `Schedule not updated: ${s.name}`,
-							description: getErrorMessage(e),
-							variant: "destructive",
-						}),
-				},
-			),
-		edit: () => setEditing(true),
-		duplicate: () => setDuplicating(true),
-		remove: () => setDeleting(true),
-		facts: {
-			is: {
-				enabled: s.enabled,
-				editable: !!canEdit,
-				busy: runNow.isPending || toggle.isPending || !!s.liveRunId,
-				page: true,
-			},
-		},
-	};
-	const latest = ticks[0];
-	const start = () =>
-		runNow.mutate(
-			{ id: s.id },
-			{
-				onError: (e) =>
-					notice({
-						key: scheduleKey(s.id, "run"),
-						title: `Run not started: ${s.name}`,
-						description: getErrorMessage(e),
-						variant: "destructive",
-					}),
-			},
-		);
-
+	const { data, isLoading, error, refetch } = useSchedules();
+	const fresh = data?.schedules.find((s) => s.id === id);
+	const inThread = data?.inThreads.find((s) => s.job.id === id);
+	const now = fresh
+		? ofSchedule(fresh)
+		: inThread
+			? ofThreadSchedule(inThread)
+			: null;
+	// Deleting or moving it leaves this page; until then the page keeps what it showed.
+	const shown = useRef<Scheduled | null>(null);
+	if (now) shown.current = now;
+	const s = now ?? (shown.current?.id === id ? shown.current : null);
+	usePageTitle(s?.name ?? "Schedule");
 	return (
-		<div className="flex h-full min-h-0 flex-col">
-			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @container">
-				<div className="mx-auto grid max-w-(--reading-w) gap-5">
-					<ScheduleHeader
-						name={s.name}
-						ctx={headerCtx}
-						canEdit={!!canEdit}
-						running={runNow.isPending || !!s.liveRunId}
+		<div className="h-full overflow-y-auto bg-canvas">
+			<div className="mx-auto w-full max-w-[42rem] px-4 pb-12">
+				{s && data ? (
+					<SchedulePage key={id} s={s} canEdit={data.canEdit} />
+				) : isLoading ? (
+					<Loading />
+				) : error ? (
+					<Problem
+						text={getErrorMessage(error)}
+						onRetry={() => void refetch()}
 					/>
-					{!canEdit && <HostOnlyNote />}
-					{!s.enabled && s.pausedReason && (
-						<Note tone="warn" icon={<TriangleAlert />}>
-							{s.pausedReason}
-						</Note>
-					)}
-					{latest && (
-						<LatestNote
-							tick={latest}
-							schedule={s}
-							canEdit={canEdit}
-							onRun={start}
-						/>
-					)}
-					<Facts schedule={s} />
-					<section>
-						<SectionTitle>Runs</SectionTitle>
-						{ticks.length === 0 ? (
-							<p className="pt-2 text-body text-text-3">
-								No runs yet. The first is{" "}
-								{whenText(s.nextRunAt) || "when you resume it"}.
-							</p>
-						) : (
-							<div className="flex flex-col" data-testid="schedule-ticks">
-								{[...ticks, ...older.ticks].map((t) => (
-									<TickRow
-										key={t.id}
-										tick={t}
-										info={
-											t.run
-												? statusFor(
-														t.run.id,
-														runStatuses.data?.statuses[t.run.id] ??
-															runStatusInfo(t.run.status),
-													)
-												: undefined
-										}
-									/>
-								))}
-							</div>
-						)}
-						{!older.done && (older.cursor ?? data.nextCursor) && (
-							<Button
-								variant="ghost"
-								className="mt-2"
-								disabled={older.loading}
-								onClick={() => older.more(older.cursor ?? data.nextCursor)}
-							>
-								Show older runs
-							</Button>
-						)}
-					</section>
-				</div>
+				) : (
+					<NotFound
+						text="This schedule no longer exists."
+						back={
+							<Link to="/settings" search={{ tab: "triggers" }}>
+								Schedules
+							</Link>
+						}
+					/>
+				)}
 			</div>
-
-			{canEdit && (
-				<>
-					<ScheduleForm open={editing} onOpenChange={setEditing} editing={s} />
-					<ScheduleForm
-						open={duplicating}
-						onOpenChange={setDuplicating}
-						copyOf={s}
-					/>
-					<Confirm
-						open={deleting}
-						onOpenChange={setDeleting}
-						title={`Delete ${s.name}?`}
-						description="Its runs stay where they are. Nothing runs on this schedule again."
-						confirmLabel="Delete"
-						onConfirm={async () => {
-							await remove.mutateAsync({ id: s.id });
-							await navigate({ to: "/schedules" });
-						}}
-					/>
-				</>
-			)}
 		</div>
 	);
 }

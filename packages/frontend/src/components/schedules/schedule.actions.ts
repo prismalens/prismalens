@@ -18,8 +18,9 @@ import {
 } from "@/components/kit/actions";
 import { copyText } from "@/lib/clipboard";
 
-/** `over`: its one time was sent, so there is nothing to pause or resume. */
-type ScheduleFact = "enabled" | "editable" | "busy" | "page" | "over";
+/** `over`: its one time was sent, so there is nothing to pause or resume. `inThread`: it messages one thread. */
+type ScheduleFact =
+	"enabled" | "editable" | "busy" | "page" | "over" | "inThread";
 
 /** A schedule's card in the Schedules list, or its own page's header. */
 export interface ScheduleCtx {
@@ -92,7 +93,7 @@ export const scheduleDuplicate = defineAction({
 	id: "schedule.duplicate",
 	label: "Duplicate",
 	icon: Copy,
-	when: (f) => !!f.is?.editable && !!f.is?.page,
+	when: (f) => !!f.is?.editable && !!f.is?.page && !f.is?.inThread,
 	run: (c) => c.duplicate?.(),
 });
 

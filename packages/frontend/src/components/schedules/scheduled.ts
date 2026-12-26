@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	RecurrenceInput,
-	Schedule,
-	ThreadSchedule,
+import {
+	type AccessLevel,
+	AUTO_START_ACCESS_LEVEL,
+	type RecurrenceInput,
+	type Schedule,
+	type ThreadSchedule,
 } from "@prismalens/contracts";
 import { shortProject } from "./ProjectName";
 import { cadenceText } from "./schedule-form";
@@ -12,8 +14,8 @@ import { whenText } from "./schedule-time";
 
 /** A schedule of either kind, as its row in a list reads it. */
 export interface Scheduled {
-	/** Its row's key; the two kinds have ids of their own. */
-	key: string;
+	/** Of its schedule or its thread's job: its page's address. */
+	id: string;
 	name: string;
 	message: string;
 	project: { id: string | null; name: string | null };
@@ -30,8 +32,13 @@ export interface Scheduled {
 	waits: { threadId: string; title: string; failed: boolean } | null;
 	/** Where and when its one time went. */
 	sent: { threadId: string; at: string } | null;
-	/** The agent of its new threads. */
-	agent: { harness: string; model: string | null } | null;
+	/** What its new threads run with. */
+	agent: {
+		harness: string;
+		model: string | null;
+		effort: string | null;
+		access: AccessLevel;
+	} | null;
 	of:
 		| { kind: "new"; schedule: Schedule }
 		| { kind: "thread"; schedule: ThreadSchedule };
@@ -56,7 +63,7 @@ export function ofSchedule(s: Schedule): Scheduled {
 	const stuck = s.enabled ? null : s.pausedReason;
 	const run = s.lastTick?.run;
 	return {
-		key: `new:${s.id}`,
+		id: s.id,
 		name: s.name,
 		message: s.brief,
 		project: { id: s.repositoryId, name: s.repositoryName },
@@ -73,7 +80,12 @@ export function ofSchedule(s: Schedule): Scheduled {
 			sent && run && s.lastTick
 				? { threadId: run.id, at: s.lastTick.decidedAt }
 				: null,
-		agent: { harness: s.harness, model: s.model },
+		agent: {
+			harness: s.harness,
+			model: s.model,
+			effort: s.effort,
+			access: s.accessLevel ?? AUTO_START_ACCESS_LEVEL,
+		},
 		of: { kind: "new", schedule: s },
 	};
 }
@@ -84,7 +96,7 @@ export function ofThreadSchedule(s: ThreadSchedule): Scheduled {
 	const thread = { id: s.threadId, title: titled(s.title) };
 	const stuck = job.recurrence ? null : "Its saved times can't be read.";
 	return {
-		key: `thread:${job.id}`,
+		id: job.id,
 		name: job.name,
 		message: job.prompt,
 		project: { id: s.repositoryId, name: s.repositoryName },

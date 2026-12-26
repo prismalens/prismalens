@@ -6,7 +6,6 @@ import { useState } from "react";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { ScheduleTemplates } from "@/components/schedules/schedule-templates";
-import { Confirm } from "@/components/shared/Confirm";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { HelperThread } from "@/components/thread/HelperThread";
 import { Button } from "@/components/ui/button";
@@ -16,6 +15,7 @@ import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
 import { ProjectName } from "./ProjectName";
+import { ScheduleDialogs } from "./ScheduleDialogs";
 import { ScheduleRow } from "./ScheduleRow";
 import {
 	byProject,
@@ -25,7 +25,6 @@ import {
 	ofThreadSchedule,
 	type Scheduled,
 } from "./scheduled";
-import { useScheduleActs } from "./use-schedule-acts";
 
 /** New schedule for the host, View only elsewhere (#979, #1020). */
 export function NewScheduleAction() {
@@ -97,9 +96,11 @@ export function SchedulesList({
 	const [query, setQuery] = useState("");
 	const [shut, setShut] = useState<readonly string[]>([]);
 	const [all, setAll] = useState(false);
-	const [editing, setEditing] = useState<Scheduled | null>(null);
-	const [formOpen, setFormOpen] = useState(false);
-	const [deleting, setDeleting] = useState<Scheduled | null>(null);
+	const [asked, setAsked] = useState<{
+		id: string;
+		act: "edit" | "delete";
+	} | null>(null);
+	const subject = asked && list.find((s) => s.id === asked.id);
 	const typed = query.trim();
 	const matching = inOrder(typed ? list.filter((s) => found(s, typed)) : list);
 	const over = matching.filter((s) => s.state === "sent");
@@ -113,14 +114,11 @@ export function SchedulesList({
 		<ul aria-label={label} className="m-0 list-none p-0">
 			{of.map((s) => (
 				<ScheduleRow
-					key={s.key}
+					key={s.id}
 					s={s}
 					canEdit={canEdit}
-					onEdit={() => {
-						setEditing(s);
-						setFormOpen(true);
-					}}
-					onDelete={() => setDeleting(s)}
+					onEdit={() => setAsked({ id: s.id, act: "edit" })}
+					onDelete={() => setAsked({ id: s.id, act: "delete" })}
 				/>
 			))}
 		</ul>
@@ -185,37 +183,13 @@ export function SchedulesList({
 					Show finished
 				</Button>
 			)}
-			{editing && (
-				<ScheduleForm
-					key={editing.key}
-					open={formOpen}
-					onOpenChange={setFormOpen}
-					{...(editing.of.kind === "new"
-						? { editing: editing.of.schedule }
-						: { editingThread: editing.of.schedule })}
+			{subject && (
+				<ScheduleDialogs
+					s={subject}
+					act={asked.act}
+					onClose={() => setAsked(null)}
 				/>
 			)}
-			{deleting && (
-				<DeleteSchedule s={deleting} onClose={() => setDeleting(null)} />
-			)}
 		</div>
-	);
-}
-
-function DeleteSchedule({ s, onClose }: { s: Scheduled; onClose: () => void }) {
-	const { remove } = useScheduleActs(s);
-	return (
-		<Confirm
-			open
-			onOpenChange={(open) => !open && onClose()}
-			title={`Delete ${s.name}?`}
-			description={
-				s.thread
-					? "The messages it sent stay in the thread. It sends no more."
-					: "The threads it started stay. It starts no more."
-			}
-			confirmLabel="Delete"
-			onConfirm={remove}
-		/>
 	);
 }

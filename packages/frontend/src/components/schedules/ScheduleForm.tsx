@@ -98,6 +98,8 @@ export interface ScheduleFormProps {
 	prefill?: SchedulePrefill;
 	/** Opened from this thread: it is already picked. */
 	threadId?: string;
+	/** An edit sent it somewhere else, so it is a new schedule with this id. */
+	onMoved?: (id: string) => void;
 }
 
 interface Draft {
@@ -643,6 +645,7 @@ function useSaveDraft({
 	editing,
 	editingThread,
 	copyOf,
+	onMoved,
 }: ScheduleFormProps): (s: Saved) => Promise<void> {
 	const create = useCreateSchedule();
 	const update = useUpdateSchedule();
@@ -650,7 +653,7 @@ function useSaveDraft({
 	const enable = useSetScheduleEnabled();
 	const inThread = useThreadSchedules();
 	const navigate = useNavigate();
-	const moved = useRef(false);
+	const moved = useRef<string | null>(null);
 
 	const make = async (s: Saved, off: boolean) => {
 		const { draft: d } = s;
@@ -666,7 +669,7 @@ function useSaveDraft({
 			});
 			if (off)
 				await inThread.update.mutateAsync({ id, jobId: job.id, paused: true });
-			return null;
+			return job.id;
 		}
 		const made = await create.mutateAsync(scheduleInput(s, copyOf));
 		if (off) await enable.mutateAsync({ id: made.id, enabled: false });
@@ -702,15 +705,17 @@ function useSaveDraft({
 			return;
 		}
 		if (editing || editingThread) {
-			if (!moved.current)
-				await make(s, editing ? !editing.enabled : !!editingThread?.job.paused);
-			moved.current = true;
+			moved.current ??= await make(
+				s,
+				editing ? !editing.enabled : !!editingThread?.job.paused,
+			);
 			if (editing) await remove.mutateAsync({ id: editing.id });
 			else if (editingThread)
 				await inThread.remove.mutateAsync({
 					id: editingThread.threadId,
 					jobId: editingThread.job.id,
 				});
+			onMoved?.(moved.current);
 			return;
 		}
 		const id = await make(s, false);
@@ -718,18 +723,16 @@ function useSaveDraft({
 		notice({
 			title: "Schedule added",
 			description: s.next || undefined,
-			...(id && {
-				action: (
-					<ToastAction
-						altText="Open the schedule"
-						onClick={() =>
-							void navigate({ to: "/schedules/$id", params: { id } })
-						}
-					>
-						Open
-					</ToastAction>
-				),
-			}),
+			action: (
+				<ToastAction
+					altText="Open the schedule"
+					onClick={() =>
+						void navigate({ to: "/schedules/$id", params: { id } })
+					}
+				>
+					Open
+				</ToastAction>
+			),
 		});
 	};
 }

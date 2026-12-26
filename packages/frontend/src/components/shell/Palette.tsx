@@ -259,7 +259,13 @@ export function Palette({
 					testId: "thread-search-project",
 				}),
 			),
-		...(q || tab === "schedules" ? (schedules.data?.schedules ?? []) : [])
+		...(q || tab === "schedules"
+			? [
+					...(schedules.data?.schedules ?? []),
+					...(schedules.data?.inThreads ?? []).map((s) => s.job),
+				]
+			: []
+		)
 			.filter((s) => named(s.name))
 			.slice(0, 8)
 			.map(
