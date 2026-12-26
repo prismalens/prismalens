@@ -2,11 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
+	Inject,
 	Injectable,
 	Logger,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	Optional,
 } from "@nestjs/common";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import { ensureAppDataDir, getAppDataDir } from "@prismalens/config";
@@ -39,6 +42,7 @@ import {
 	defaultWorktreeRoot,
 	isRunBound,
 	keptWorkspaces,
+	type RecordedRemoval,
 	readKept,
 	removeKeptWorkspace,
 	runIdOf,
@@ -47,9 +51,12 @@ import {
 } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
+import { EVENT_BUS, type EventBus } from "../../infrastructure/dispatch/event-bus.js";
+import { scriptRunBody } from "../../infrastructure/dispatch/script-runs.js";
 import { recordBranches } from "../../infrastructure/dispatch/thread-worktrees.js";
 import { momentScripts } from "../repositories/project-scripts.js";
 import { readThreadContextSettings } from "../threads/thread-context-settings.js";
+import { recordWatchEvent } from "../threads/watch-events.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
 import {
@@ -120,11 +127,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
-	private pending: WorkspaceRemoval[] = [];
+	private pending: RecordedRemoval[] = [];
 	private writing: Promise<void> = Promise.resolve();
 	private writeError: string | null = null;
 
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		@Optional() @Inject(EVENT_BUS) private readonly bus?: EventBus,
+	) {}
 
 	onModuleInit(): Promise<void> {
 		setRunWorkspaceSource({
@@ -442,7 +452,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/** Newest first, the last {@link REMOVALS_KEPT}; writes are queued so none is lost. */
-	private record(removals: WorkspaceRemoval[]): void {
+	private record(removals: RecordedRemoval[]): void {
 		this.pending.push(...removals);
 		this.writing = this.writing
 			.then(async () => {
@@ -475,10 +485,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					.array(WorkspaceRemovalSchema)
 					.safeParse(parseJson(row?.value ?? "[]"));
 				const value = JSON.stringify(
-					[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
-						0,
-						REMOVALS_KEPT,
-					),
+					[
+						...batch.toReversed().map(({ ran: _ran, ...r }) => r),
+						...(before.success ? before.data : []),
+					].slice(0, REMOVALS_KEPT),
 				);
 				await this.prisma.setting.upsert({
 					where: { key: REMOVALS_KEY },
@@ -486,6 +496,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					update: { value },
 				});
 				this.pending.splice(0, batch.length);
+				for (const r of batch) await this.tellThread(r);
 			})
 			.catch((e) => {
 				this.writeError = (e as Error).message;
@@ -493,6 +504,32 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					`Could not record workspace removals: ${this.writeError}`,
 				);
 			});
+	}
+
+	/** What ran before a worktree was removed, in its thread, dated at the thread's last event so it doesn't read as activity. */
+	private async tellThread(r: RecordedRemoval): Promise<void> {
+		if (!r.runId || !r.ran?.length || !this.bus) return;
+		try {
+			const last = await this.prisma.investigationEvent.findFirst({
+				where: { investigationId: r.runId },
+				orderBy: { seq: "desc" },
+				select: { createdAt: true },
+			});
+			if (!last) return;
+			const batch = randomUUID();
+			for (const [i, result] of r.ran.entries())
+				await recordWatchEvent(
+					this.prisma,
+					this.bus,
+					r.runId,
+					scriptRunBody(r.runId, "worktree-removed", batch, i, result),
+					last.createdAt,
+				);
+		} catch (e) {
+			this.logger.warn(
+				`Could not record what ran before ${r.dir} was removed: ${(e as Error).message}`,
+			);
+		}
 	}
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */

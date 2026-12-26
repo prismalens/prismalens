@@ -14,7 +14,6 @@ import { Logger } from "@nestjs/common";
 import {
 	createWorkspace,
 	gitEnv,
-	type HookResult,
 	hasLocalWork,
 	madeHere,
 	protectedBy,
@@ -22,6 +21,7 @@ import {
 	releaseWorkspace,
 	removeOrphanWorktree,
 	resumeWorkspace,
+	type SetupRun,
 	sweepWorkspaces,
 	type WorkspaceInfo,
 	type WorkspaceOwner,
@@ -56,7 +56,7 @@ export interface RunWorkspaceSource {
 	override(ownerId: string): RunWorkspaceOverride | undefined;
 	/** Every location a project names or any setting ever named, so a sweep still finds their workspaces. */
 	locations(): string[];
-	record(removals: WorkspaceRemoval[]): void;
+	record(removals: RecordedRemoval[]): void;
 	/** What each repository of a thread that opened several uses, by its folder in the thread's, as saved at its start. */
 	rootSettings?(
 		runId: string,
@@ -348,7 +348,10 @@ function runDirOf(dir: string): string {
 	return top;
 }
 
-function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
+/** A removal with everything that ran before it, for its thread; the stored history keeps only `teardown`. */
+export type RecordedRemoval = WorkspaceRemoval & Pick<RemovalRecord, "ran">;
+
+function toRemoval(r: RemovalRecord, reason?: string): RecordedRemoval {
 	return {
 		runId: runIdOf(r.dir),
 		dir: r.dir,
@@ -357,6 +360,7 @@ function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
 		reason: reason ?? r.reason,
 		at: r.at,
 		teardown: r.teardown ?? null,
+		...(r.ran ? { ran: r.ran } : {}),
 		...(r.branch !== undefined ? { branch: r.branch } : {}),
 	};
 }
@@ -370,11 +374,11 @@ function report(records: RemovalRecord[], sweep: boolean): void {
 			r.reason !== "keep-until-resolved"
 		)
 			logger.warn(`Kept the run workspace ${r.dir}: ${r.reason}`);
-	// A sweep repeats every kept workspace's standing hourly; only what changed is worth a line.
+	// A sweep repeats every kept workspace's standing hourly; only what changed or ran is worth a line.
 	const worth = records.filter(
 		(r) =>
 			r.reason !== "superseded" &&
-			(r.removed || !sweep || r.reason === "remove-failed") &&
+			(r.removed || !sweep || r.ran || r.reason === "remove-failed") &&
 			!(r.removed && r.reason === "gone"),
 	);
 	if (worth.length) source.record(worth.map((r) => toRemoval(r)));
@@ -382,7 +386,7 @@ function report(records: RemovalRecord[], sweep: boolean): void {
 
 export interface AddedWorktree {
 	lock: string;
-	setup?: HookResult;
+	setup?: SetupRun;
 }
 
 /**

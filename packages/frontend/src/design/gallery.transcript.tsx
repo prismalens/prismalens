@@ -1030,6 +1030,47 @@ const compactionEvent = (
 	...p,
 });
 
+const scriptRun = (
+	seq: number,
+	p: Partial<Extract<CanonicalEvent, { kind: "script_run" }>>,
+): Extract<CanonicalEvent, { kind: "script_run" }> => ({
+	kind: "script_run",
+	...base,
+	seq,
+	moment: "worktree-made",
+	batch: "b1",
+	name: "Setup",
+	status: "ok",
+	exitCode: 0,
+	output: "",
+	...p,
+});
+
+const SCRIPT_RUNS = [
+	scriptRun(120, {}),
+	scriptRun(121, {
+		name: "Install the packages of every app in the workspace",
+		where: "services/orders-api",
+		status: "failed",
+		exitCode: 1,
+		output: "Resolving 412 packages\nerror: lockfile is out of date",
+	}),
+	scriptRun(122, { name: "Seed", status: "silent", exitCode: null }),
+	scriptRun(123, {
+		name: "Warm the cache",
+		status: "not-started",
+		exitCode: null,
+		output: "The folder tools/cache does not exist.",
+	}),
+	scriptRun(124, {
+		moment: "worktree-removed",
+		name: "Cleanup",
+		status: "capped",
+		exitCode: null,
+		output: "Stopping containers",
+	}),
+];
+
 const inbound = (p: Partial<InboundRow>): InboundRow => ({
 	messageId: "in",
 	source: "child",
@@ -1384,6 +1425,17 @@ export const transcriptGallery: GallerySection[] = [
 				<ThreadMessageCard event={message("sent", true)} />
 				<ThreadMessageCard event={message("received", true)} />
 			</div>
+		),
+	},
+	{
+		id: "script-runs",
+		title: "Scripts a new worktree ran, and one before it was removed",
+		render: () => (
+			<ul>
+				{SCRIPT_RUNS.map((event) => (
+					<TranscriptNode key={event.seq} event={event} />
+				))}
+			</ul>
 		),
 	},
 	{

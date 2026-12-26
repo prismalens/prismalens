@@ -62,9 +62,11 @@ import {
 	PrStatusMarkSchema,
 	PrToneSchema,
 } from "./pull-request.js";
+import { SCRIPT_MOMENTS } from "./project-script-values.js";
 import { AgentCommandsSchema } from "./references.js";
 import { RunCredentialSchema, WorkInSchema } from "./repository.js";
 import { RevertChangesResultSchema, RunComparisonSchema } from "./run-views.js";
+import { SCRIPT_RUN_STATUSES } from "./script-run-values.js";
 import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 import {
 	INVESTIGATION_KINDS,
@@ -1664,6 +1666,23 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: z.literal("jobs_ended"),
 			...StreamBaseShape,
 			text: z.string().max(500),
+		}),
+		z.object({
+			/** One of the project's scripts ran at a moment, however it ended (#1176). */
+			kind: z.literal("script_run"),
+			...StreamBaseShape,
+			moment: z.enum(SCRIPT_MOMENTS),
+			/** The same for scripts that ran together, and when another thread learns of them. */
+			batch: z.string().max(200),
+			name: z.string().max(200),
+			/** The checkout, when the thread has several. */
+			where: z.string().max(500).optional(),
+			status: z.enum(SCRIPT_RUN_STATUSES),
+			exitCode: z.number().nullable(),
+			/** The last lines it printed. */
+			output: z.string().max(5000),
+			/** Where more of its output is, when `output` is not all of it. */
+			file: z.string().max(4000).optional(),
 		}),
 		z.object({
 			/** Automatic updates stopped until a person acts (#1024 surface F). */

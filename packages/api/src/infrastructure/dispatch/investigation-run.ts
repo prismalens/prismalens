@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import {
 	existsSync,
 	lstatSync,
@@ -19,7 +20,7 @@ import {
 	relative,
 	resolve,
 } from "node:path";
-import type { HookResult } from "@prismalens/agent-host";
+import { type SetupRun, setupTrouble } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
 import {
 	DEFAULT_ACCESS_LEVEL,
@@ -81,6 +82,7 @@ import {
 	type RunInvestigationOptions,
 	type StartedBy,
 	type SteerPort,
+	scriptRunsNote,
 	withSender,
 } from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
@@ -136,6 +138,7 @@ import {
 } from "./checkout-lease.js";
 import { checkoutStatus, readGit } from "./checkout-status.js";
 import { isCanonical } from "./folder-lock.js";
+import { scriptRunBody } from "./script-runs.js";
 import {
 	clearReceipt,
 	type Receipt,
@@ -443,8 +446,9 @@ async function runJobInternal(
 				io,
 				ports,
 				workspace,
-				await logWorkspaceSetup(data.threadId, io, ports),
+				await logWorkspaceSetup(data.threadId, io, ports, checkout),
 			)) ?? (await ports.lastEventSeq(data.threadId)) + 1;
+		const hostNote = await scriptsNote(ports, data.threadId, null);
 		const multi = workspaceContext(workspace);
 		if (multi) context.workspace = multi;
 
@@ -503,6 +507,7 @@ async function runJobInternal(
 		const outcome = await conductRun(
 			{
 				runId,
+				...(hostNote ? { hostNote } : {}),
 				...(gateway ? { gateway } : {}),
 				context,
 				harness: selection.harness,
@@ -1043,7 +1048,13 @@ async function runFollowUp(
 				})
 			: await firstWorkspace(data, ports, io.signal);
 		openWorktrees(id, workspace);
-		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
+		seqStart = (await logWorkspaceSetup(id, io, ports, workspace)) ?? seqStart;
+		// A new session has seen nothing; a reopened one, up to its last answered prompt.
+		const hostNote = await scriptsNote(
+			ports,
+			id,
+			sessionId ? (entry?.seenSeq ?? null) : null,
+		);
 
 		const context = assembleInvestigationContext(data);
 		const multi = workspaceContext(workspace);
@@ -1213,6 +1224,7 @@ async function runFollowUp(
 		const outcome = await conductRun(
 			{
 				runId: id,
+				...(hostNote ? { hostNote } : {}),
 				...(gateway ? { gateway } : {}),
 				context,
 				harness,
@@ -2010,70 +2022,101 @@ function keptScratch(runDir: string, rel: string): boolean {
 
 const SETUP_OUTPUT_TAIL = 64 * 1024;
 
-const setups = new Map<string, { name: string; result: HookResult }[]>();
+type ScriptRun = Extract<CanonicalEvent, { kind: "script_run" }>;
 
-function noteSetup(runId: string, name: string, result: HookResult): void {
-	const { before = [], ...last } = result;
-	setups.set(runId, [
-		...(setups.get(runId) ?? []),
-		...[...before, last].map((result) => ({ name, result })),
-	]);
+const setups = new Map<string, { name: string; run: SetupRun }[]>();
+
+function noteSetup(runId: string, name: string, run: SetupRun): void {
+	setups.set(runId, [...(setups.get(runId) ?? []), { name, run }]);
 }
 
-const SETUP_WORDS: Record<HookResult["status"], string> = {
-	ok: "finished",
-	failed: "failed",
-	silent: "was cancelled after 5 minutes without output",
-	capped: "was cut off",
-	aborted: "was stopped",
-};
+/** A checkout given up on while its scripts ran: only what they had printed is known. */
+const cutShort = (output: string): SetupRun => ({
+	id: randomUUID(),
+	results: [{ status: "aborted", exitCode: null, output }],
+});
 
 /**
- * The workspace setup commands' output, in the run's log (#925). Answers the seq the agent's
- * events start at after them, so a poller's cursor never passes over one; null when none ran.
+ * What the worktree's scripts did, as `script_run` in the run's log (#925). Answers the seq the
+ * agent's events start at after them, so a poller's cursor never passes over one; null when nothing
+ * new ran. A run already in the log, as a kept worktree tells it each turn, is not told again.
  */
 export async function logWorkspaceSetup(
 	runId: string,
 	io: JobIo,
 	ports: RunPorts,
+	ws?: Pick<RunWorkspace, "repos" | "borrowed">,
 ): Promise<number | null> {
-	const ran = setups.get(runId);
+	const ran = [...(setups.get(runId) ?? []), ...inPlaceTrouble(ws)];
 	setups.delete(runId);
-	if (!ran?.length) return null;
+	if (!ran.length) return null;
 	// Past every setup seq even when storing them fails part way: the agent's events never reuse one.
 	let seq: number | null = null;
 	try {
+		const told = new Set(
+			(await ports.events(runId)).flatMap((e) =>
+				e.kind === "script_run" ? [e.batch] : [],
+			),
+		);
+		const fresh = ran.filter(({ run }) => !told.has(run.id));
+		if (!fresh.length) return null;
 		seq = (await ports.lastEventSeq(runId)) + 1;
 		const first = seq;
-		const events: CanonicalEvent[] = ran.map(({ name, result }, i) => {
-			const ok = result.status === "ok";
-			// "repo" is what a run's only checkout is called, never a name a person gave.
-			const where = name === "repo" ? "" : ` in ${name}`;
-			const words = `${result.name ?? "Workspace setup"}${where} ${SETUP_WORDS[result.status]}${result.exitCode !== null && !ok ? ` (exit ${result.exitCode})` : ""}`;
-			return {
-				kind: "tool_result",
-				runId,
-				branchId: "workspace",
-				path: [],
-				seq: first + i,
-				ts: clock.date().toISOString(),
-				result: {
-					name: "workspace_setup",
-					toolCallId: `workspace-setup-${name}${i ? `-${i}` : ""}`,
-					source: words,
-					ok,
-					error: ok ? null : words,
-					preview: result.output.slice(-8000),
-				},
-			};
-		});
+		const events = fresh
+			.flatMap(({ name, run }) =>
+				run.results.map((result, i) =>
+					scriptRunBody(runId, "worktree-made", run.id, i, result, name),
+				),
+			)
+			.map(
+				(body, i): CanonicalEvent => ({
+					...body,
+					runId,
+					branchId: "workspace",
+					path: [],
+					seq: first + i,
+					ts: clock.date().toISOString(),
+				}),
+			);
 		seq = first + events.length;
 		for (const event of events) await io.emit(event);
 		await ports.appendEvents(runId, events);
 	} catch (e) {
-		logger.warn("Could not record the workspace setup in the run's log", e);
+		logger.warn("Could not record the worktree's scripts in the run's log", e);
 	}
 	return seq;
+}
+
+/** A thread working in a worktree another one made learns what went wrong there. */
+function inPlaceTrouble(
+	ws: Pick<RunWorkspace, "repos" | "borrowed"> | undefined,
+): { name: string; run: SetupRun }[] {
+	const several = ws?.repos.filter((r) => r.borrowed) ?? [];
+	const at = several.length
+		? several.map((r) => ({ name: r.name, dir: r.dir }))
+		: ws?.borrowed
+			? [{ name: "repo", dir: ws.borrowed.path }]
+			: [];
+	return at.flatMap(({ name, dir }) => {
+		const run = setupTrouble(dir);
+		return run ? [{ name, run }] : [];
+	});
+}
+
+/** The scripts' results `seen` does not cover, for the agent's next message: each checkout's last run. */
+async function scriptsNote(
+	ports: RunPorts,
+	runId: string,
+	seen: number | null,
+): Promise<string | null> {
+	const runs = (await ports.events(runId)).filter(
+		(e): e is ScriptRun =>
+			e.kind === "script_run" &&
+			e.moment === "worktree-made" &&
+			(seen === null || e.seq > seen),
+	);
+	const last = new Map(runs.map((r) => [r.where ?? "", r.batch]));
+	return scriptRunsNote(runs.filter((r) => last.get(r.where ?? "") === r.batch));
 }
 
 /**
@@ -2556,11 +2599,7 @@ export async function resolveWorkspace(
 		const { repo } = repos[i] as (typeof repos)[number];
 		if (!outcome.ok) {
 			if (printed[i])
-				noteSetup(runId, names[i] as string, {
-					status: "aborted",
-					exitCode: null,
-					output: printed[i] as string,
-				});
+				noteSetup(runId, names[i] as string, cutShort(printed[i] as string));
 			skipped.push({ repo, reason: outcome.reason });
 			continue;
 		}
@@ -2763,11 +2802,7 @@ async function openRoots(
 		const { root } = repo;
 		if (!outcome.ok) {
 			if (printed[i])
-				noteSetup(runId, root.name, {
-					status: "aborted",
-					exitCode: null,
-					output: printed[i] as string,
-				});
+				noteSetup(runId, root.name, cutShort(printed[i] as string));
 			for (const m of made) await undo(m.dir, m.lock);
 			throw await rootStopped(ports, runId, root, outcome.reason);
 		}

@@ -128,6 +128,15 @@ export interface CreateWorkspaceInput extends WorkspaceOwner {
 	setupSilenceMs?: number;
 }
 
+/** One time a workspace's setup and scripts ran, in order; `id` tells it from the next time. */
+export interface SetupRun {
+	id: string;
+	results: HookResult[];
+}
+
+/** What the sidecar keeps of each output, for a thread that works in the folder later. */
+const KEPT_OUTPUT = 4_000;
+
 export interface Workspace {
 	id: string;
 	dir: string;
@@ -135,7 +144,8 @@ export interface Workspace {
 	head: string;
 	base?: string;
 	copied: string[];
-	setup?: HookResult;
+	/** What its setup and scripts did; absent when none ran. */
+	setup?: SetupRun;
 	/** This attempt's lock reason; `releaseWorkspace`'s `onlyLock` takes it (#918). */
 	lock: string;
 }
@@ -152,6 +162,8 @@ interface Sidecar {
 	ready?: boolean;
 	/** The first commit, which its source holds: commits after it may exist only here. */
 	start?: string;
+	/** What its setup did, outputs shortened. */
+	setup?: SetupRun;
 }
 
 export const REMOVED_REASONS = [
@@ -185,7 +197,10 @@ export interface RemovalRecord {
 	removed: boolean;
 	reason: RemovalReason;
 	at: string;
+	/** The first command that did not end well, or the last one. */
 	teardown?: HookResult;
+	/** Every command that ran before the removal, in order. */
+	ran?: HookResult[];
 	/** The branch a removed folder was on; null is none, absent when it was not read. */
 	branch?: string | null;
 }
@@ -459,8 +474,9 @@ function record(
 	side: Sidecar | null,
 	removed: boolean,
 	reason: RemovalReason,
-	teardown?: HookResult,
+	ran: readonly HookResult[] = [],
 ): RemovalRecord {
+	const teardown = ran.find((r) => r.status !== "ok") ?? ran.at(-1);
 	return {
 		id,
 		dir,
@@ -468,7 +484,7 @@ function record(
 		removed,
 		reason,
 		at: new Date().toISOString(),
-		...(teardown ? { teardown } : {}),
+		...(teardown ? { teardown, ran: [...ran] } : {}),
 	};
 }
 
@@ -742,7 +758,7 @@ export async function createWorkspace(
 			copied,
 			lock,
 		};
-		const setup = await runHooks(
+		const results = await runHooks(
 			[policy.setup ?? {}, ...(policy.scripts?.made ?? [])],
 			{
 				cwd: dir,
@@ -752,9 +768,24 @@ export async function createWorkspace(
 				...sig,
 			},
 		);
-		if (setup) workspace.setup = setup;
 		signal?.throwIfAborted();
-		writeSidecar(dir, { ...side, ready: true });
+		const setup = results.length ? { id: randomUUID(), results } : undefined;
+		if (setup) workspace.setup = setup;
+		writeSidecar(dir, {
+			...side,
+			ready: true,
+			...(setup
+				? {
+						setup: {
+							...setup,
+							results: results.map((r) => ({
+								...r,
+								output: r.output.slice(-KEPT_OUTPUT),
+							})),
+						},
+					}
+				: {}),
+		});
 		return workspace;
 	} catch (err) {
 		await removeDir(dir, env).catch(() => {});
@@ -965,7 +996,7 @@ async function keptIfNotRemoved(r: RemovalRecord): Promise<RemovalRecord> {
 	if (r.removed || (r.reason !== "changed" && r.reason !== "remove-failed"))
 		return r;
 	const kept = await keep(r.dir, r.id, r.reason);
-	return r.teardown ? { ...kept, teardown: r.teardown } : kept;
+	return r.teardown ? { ...kept, teardown: r.teardown, ran: r.ran } : kept;
 }
 
 /**
@@ -1298,7 +1329,8 @@ export async function repairWorktrees(
 /**
  * A workspace taken up again as it is by a later attempt of its run: locked again under a new
  * reason, its kept clock cleared. One whose setup never ended is taken up only while it holds work,
- * or git cannot say, and `setup` tells it was cut off. Null when there is nothing to take up.
+ * or git cannot say. `setup` tells of one that was cut off or did not end well. Null when there is
+ * nothing to take up.
  */
 export async function resumeWorkspace(
 	input: WorkspaceOwner & {
@@ -1308,7 +1340,7 @@ export async function resumeWorkspace(
 		/** The project whose policy now governs it; null clears an older one. Left as is when absent. */
 		project?: string | null;
 	},
-): Promise<{ lock: string; setup?: HookResult } | null> {
+): Promise<{ lock: string; setup?: SetupRun } | null> {
 	const dir = workspaceDir(input, input.id);
 	if (!existsSync(join(dir, ".git")) || lstatSync(dir).isSymbolicLink())
 		return null;
@@ -1331,7 +1363,18 @@ export async function resumeWorkspace(
 	if (current !== null && !current.startsWith(input.lockPrefix)) return null;
 	const lock = `${input.lockPrefix}${input.lockLabel ?? input.id} ${randomUUID().slice(0, 8)}`;
 	const { keptAt: _kept, lock: _old, ...was } = side;
-	const kept: Sidecar = { ...was, ready: true };
+	const kept: Sidecar = {
+		...was,
+		ready: true,
+		...(cutOff
+			? {
+					setup: {
+						id: randomUUID(),
+						results: [{ status: "aborted", exitCode: null, output: "" }],
+					},
+				}
+			: {}),
+	};
 	const { project: _project, ...bare } = kept;
 	const rest: Sidecar =
 		input.project === undefined
@@ -1351,9 +1394,19 @@ export async function resumeWorkspace(
 		});
 		writeSidecar(dir, rest);
 	} else writeSidecar(dir, { ...rest, lock });
-	return cutOff
-		? { lock, setup: { status: "aborted", exitCode: null, output: "" } }
-		: { lock };
+	const setup = failedSetup(rest);
+	return setup ? { lock, setup } : { lock };
+}
+
+function failedSetup(side: Sidecar | null): SetupRun | undefined {
+	return side?.setup?.results.some((r) => r.status !== "ok")
+		? side.setup
+		: undefined;
+}
+
+/** What `dir`'s setup did when something in it did not end well, for a run that works there in place. */
+export function setupTrouble(dir: string): SetupRun | undefined {
+	return failedSetup(readSidecar(dir));
 }
 
 /** The guard that would keep `dir` from removal, for a folder this module did not make (a run's own clone); null when none would. */

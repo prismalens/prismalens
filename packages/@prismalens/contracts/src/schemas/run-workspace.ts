@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { SCRIPT_RUN_STATUSES } from "./script-run-values.js";
 
 export const RetentionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
@@ -175,7 +176,7 @@ export const HookResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The script it was; absent for the saved setup or teardown command. */
 		name: z.string().optional(),
-		status: z.enum(["ok", "failed", "silent", "capped", "aborted"]),
+		status: z.enum(SCRIPT_RUN_STATUSES),
 		exitCode: z.number().nullable(),
 		output: z.string(),
 	}),
@@ -189,6 +190,7 @@ export const WorkspaceRemovalSchema = /* @__PURE__ */ lazySchema(() =>
 		removed: z.boolean(),
 		reason: z.string(),
 		at: z.string(),
+		/** The first command that did not end well, or the last one. */
 		teardown: HookResultSchema.nullable(),
 		/** The branch a removed folder was on; null is none, absent is not known. */
 		branch: z.string().nullable().optional(),

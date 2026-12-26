@@ -304,6 +304,8 @@ export interface RunInvestigationOptions {
 	kind?: InvestigationKind;
 	/** Appended to the prompt. Used by the registry admission script to provoke a write; never by the API. */
 	promptSuffix?: string;
+	/** What the host tells the agent before the first message, e.g. what the worktree's scripts did. */
+	hostNote?: string | null;
 	/** Harness stderr, chunk by chunk, for the host's logger (#600). */
 	onHarnessStderr?: (chunk: string) => void;
 	/** A permission the policy allowed without naming its kind; the host logs it at warn. */
@@ -3188,6 +3190,7 @@ async function* sessionRun(
 			carrying = !!missed;
 			const sayResumed = say(resume, context, attachments, {
 				before: [
+					...(opts.hostNote ? [opts.hostNote] : []),
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
 				],
@@ -3240,6 +3243,7 @@ async function* sessionRun(
 			};
 			if (!opts.opensFromQueue && opts.briefId) carried = [opts.briefId];
 			outcome = yield* say(opening, first.messageContext, first.attachments, {
+				...(opts.hostNote ? { before: [opts.hostNote] } : {}),
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {
 						noNetwork,

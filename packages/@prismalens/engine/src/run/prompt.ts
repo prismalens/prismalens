@@ -4,11 +4,14 @@
 import type { AccessLevel } from "@prismalens/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
+	type CanonicalEvent,
 	type HelperPlace,
 	type InvestigationContext,
+	scriptOutcome,
 } from "@prismalens/contracts/schemas";
 import {
 	fenceUntrusted,
+	sanitizeUntrustedBlock,
 	sanitizeUntrustedLine,
 	UNTRUSTED_DATA_CHAT_GUARD,
 } from "./fence.js";
@@ -215,6 +218,34 @@ export function newerRunNote(newer: NewerRun): string {
 			? (newer.heads[0]?.head.slice(0, 7) ?? "")
 			: newer.heads.map((r) => `${r.name}@${r.head.slice(0, 7)}`).join(", ");
 	return `Note from PrismaLens, not the operator: this conversation stays at the commit it was pinned to. A newer run (Run #${newer.number}) has since looked at ${at}, so newer commits exist. If your answer rests on code that may have changed since, say so.`;
+}
+
+type ScriptRun = Extract<CanonicalEvent, { kind: "script_run" }>;
+
+/** What the worktree's scripts did, told before the message whether they worked or not; null when none ran. */
+export function scriptRunsNote(runs: readonly ScriptRun[]): string | null {
+	if (!runs.length) return null;
+	const lines = runs.map((r) => {
+		const where = r.where ? ` in ${sanitizeUntrustedLine(r.where)}` : "";
+		const more =
+			r.status !== "ok" && r.file ? ` Its longer output is in ${r.file}.` : "";
+		return `"${sanitizeUntrustedLine(r.name)}"${where} ${scriptOutcome(r)}.${more}`;
+	});
+	const lead =
+		"Note from PrismaLens, not the operator: this worktree was set up by the project's scripts.";
+	const printed = runs.filter((r) => r.status !== "ok" && r.output.trim());
+	return [
+		lines.length === 1
+			? `${lead} ${lines[0]}`
+			: `${lead}\n${lines.map((l) => `- ${l}`).join("\n")}`,
+		...printed.map((r) =>
+			fenceUntrusted(
+				"SCRIPT OUTPUT",
+				`The last lines "${sanitizeUntrustedLine(r.name)}" printed.`,
+				sanitizeUntrustedBlock(r.output),
+			),
+		),
+	].join("\n\n");
 }
 
 /**

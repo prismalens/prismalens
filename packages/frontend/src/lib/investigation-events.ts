@@ -310,6 +310,7 @@ export const EVENT_VIEWS = {
 	plan: hidden,
 	thought: builtIn,
 	jobs_ended: builtIn,
+	script_run: node,
 	auto_paused: hidden,
 	pull_request_linked: hidden,
 	agent_loadout: hidden,
