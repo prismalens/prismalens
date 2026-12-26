@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createPairingLink, prismaPairingStore } from "@prismalens/auth";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -183,6 +184,93 @@ describe("the same id again", () => {
 		await quiet();
 		expect(turnsWith(key)).toBe(1);
 		expect(await waiting(t.id)).toEqual([]);
+	});
+});
+
+const answered = async (method: string, path: string, body?: unknown) => {
+	const res = await pl.fetchAs(method, path, body);
+	return [res.status, ((await res.json()) as { message?: string }).message];
+};
+
+describe("an id that is taken", () => {
+	it("is refused on another thread, also at the same moment: one turn", async () => {
+		const [one, two] = [await finished(), await finished()];
+		const [messageId, key] = [randomUUID(), word()];
+		const send = (id: string) =>
+			answered("POST", `${threadPath(id)}/messages`, { text: `once ${key}`, mode: "queue", messageId });
+
+		const answers = await Promise.all([send(one.id), send(two.id)]);
+
+		expect(answers).toEqual([
+			[202, undefined],
+			[409, "Another thread already has a message with this id."],
+		]);
+		await got(key);
+		await quiet();
+		expect(turnsWith(key)).toBe(1);
+	});
+
+	it("is refused in words once its message was removed, and nothing is sent", async () => {
+		const t = await working();
+		const [messageId, key] = [randomUUID(), word()];
+		await post(t.id, `gone ${key}`, messageId);
+		await pl.api(`${threadPath(t.id)}/messages/${messageId}`, { method: "DELETE" });
+
+		const again = await answered("POST", `${threadPath(t.id)}/messages`, { text: `gone ${key}`, mode: "queue", messageId });
+
+		expect(again).toEqual([409, "This message was removed before the agent got it."]);
+		release(t.key);
+		await becomes(t.id, "completed");
+		expect(turnsWith(key)).toBe(0);
+	});
+
+	it("does not let a paired device send a scheduled run's waiting message now", async () => {
+		const t = await working();
+		const [messageId, key] = [randomUUID(), word()];
+		await post(t.id, `later ${key}`, messageId);
+		const db = await pl.prisma();
+		const schedule = await db.schedule.create({
+			data: { name: "nightly", brief: "Look.", recurrence: "{}", harness: "opencode", bindingsHash: "h", enabled: false },
+		});
+		await db.investigation.update({ where: { id: t.id }, data: { scheduleId: schedule.id } });
+		const link = await createPairingLink(prismaPairingStore(db), {
+			label: "phone",
+			scopes: ["investigate:read", "investigate:operate"] as never,
+		});
+		const headers = { "content-type": "application/json", origin: pl.url };
+		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
+			method: "POST",
+			headers,
+			body: JSON.stringify({ token: link.token, name: "phone" }),
+		});
+		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+
+		const res = await fetch(`${pl.url}/api${threadPath(t.id)}/messages`, {
+			method: "POST",
+			headers: { ...headers, cookie },
+			body: JSON.stringify({ text: `later ${key}`, mode: "now", messageId }),
+		});
+
+		expect(res.status).toBe(403);
+		await quiet();
+		expect(await waiting(t.id)).toEqual([[messageId, `later ${key}`]]);
+		expect(turnsWith(key)).toBe(0);
+	});
+});
+
+describe("a change to a waiting message's text", () => {
+	it("is refused when it leaves no text, files or not, and the message stays", async () => {
+		const t = await working();
+		const [messageId, key] = [randomUUID(), word()];
+		await post(t.id, `kept ${key}`, messageId);
+
+		const [status] = await answered("PATCH", `${threadPath(t.id)}/messages/${messageId}`, {
+			text: "",
+			attachments: [randomUUID()],
+		});
+
+		expect(status).toBe(400);
+		expect(await waiting(t.id)).toEqual([[messageId, `kept ${key}`]]);
 	});
 });
 

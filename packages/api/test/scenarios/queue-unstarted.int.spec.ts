@@ -190,6 +190,39 @@ describe("a run that fails before the agent takes its waiting message", () => {
 		expect(lines("prompts.jsonl").filter((l) => l.includes("Try that again."))).toEqual([]);
 	});
 
+	it("Retry after that message was removed never picks the next one in its place", async () => {
+		const t = await unstarted();
+		await pl.api(`${threadPath(t.id)}/messages/${t.first}`, { method: "DELETE" });
+		setFakeOpenError(null, pl.fakeState);
+		const words = `again ${word()}`;
+
+		const answer = await retry(t.id, { text: words });
+
+		expect(answer.messageId).not.toBe(t.second);
+		await gets([t.a, t.b, words], [[words]]);
+	});
+
+	it("Retry while that message is being edited is refused in words, and the line stays as it was", async () => {
+		const t = await unstarted();
+		await pl.api(`${threadPath(t.id)}/messages/${t.first}/edit`, { method: "POST", body: { replaces: null } });
+		setFakeOpenError(null, pl.fakeState);
+
+		const res = await pl.fetchAs("POST", `${threadPath(t.id)}/messages`, {
+			text: "Try that again.",
+			retry: true,
+			mode: "queue",
+			messageId: randomUUID(),
+		});
+
+		expect([res.status, ((await res.json()) as { message?: string }).message]).toEqual([
+			409,
+			"This message is being edited. Save or cancel the edit first.",
+		]);
+		await quiet();
+		expect((await lineOf(t.id)).messages.map((m) => m.messageId)).toEqual([t.first, t.second]);
+		expect(sent(t.a, t.b)).toEqual([]);
+	});
+
 	it("opens the run with the model and level picked with the Retry", async () => {
 		const t = await unstarted();
 		setFakeOpenError(null, pl.fakeState);

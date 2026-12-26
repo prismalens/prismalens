@@ -863,13 +863,13 @@ describe("cutting in", () => {
 		await put(t, "second cut-in", { sender: otherAgent, how: "interrupt" });
 		// All at one instant: the order of the hand-overs must not come from the clock.
 		const go = async (turnSeq: number) => (await claim(t, { jobId: `job-${turnSeq}`, turnSeq }))?.text;
+		const order = ["first cut-in", "oldest", "second cut-in", "younger"];
+		const shown = async () => (await queue.inTurn(t)).map((i) => i.text);
 
-		expect([await go(1), await go(2), await go(3), await go(4)]).toEqual([
-			"first cut-in",
-			"oldest",
-			"second cut-in",
-			"younger",
-		]);
+		expect([await shown(), await go(1)]).toEqual([order, order[0]]);
+		expect([await shown(), await go(2)]).toEqual([order.slice(1), order[1]]);
+		expect([await shown(), await go(3)]).toEqual([order.slice(2), order[2]]);
+		expect([await shown(), await go(4)]).toEqual([order.slice(3), order[3]]);
 		const times = (await prisma.queueAttempt.findMany({ where: { item: { investigationId: t } }, orderBy: { turnSeq: "asc" } })).map(
 			(x) => x.handedOverAt.getTime() - NOW.getTime(),
 		);
@@ -901,5 +901,34 @@ describe("cutting in", () => {
 		expect(await queue.sendNow(t, item.id, person)).toBe(true);
 
 		expect([before, await nowBy(item.id)]).toEqual([agent, person]);
+	});
+});
+
+describe("new text for a message PrismaLens wrote", () => {
+	it("changes a pull request's waiting message and nothing about who sent it, or that nobody edited it", async () => {
+		const t = await thread();
+		const parts = [{ text: "two events", origin: { kind: "pr" as const } }];
+		const item = await put(t, "two events", { sender: { kind: "pr", id: "w-1" }, extras: { parts, waitForRun: true } });
+
+		expect(await queue.rewrite(t, item.id, "one event")).toBe(true);
+
+		const { text, extras, editedAt, senderKind } = await row(item.id);
+		expect({ text, extras: JSON.parse(extras ?? "{}"), editedAt, senderKind }).toEqual({
+			text: "one event",
+			extras: { waitForRun: true },
+			editedAt: null,
+			senderKind: "pr",
+		});
+	});
+
+	it("is refused on a person's message, on another thread's and once the agent has it", async () => {
+		const [t, other] = [await thread(), await thread()];
+		const pr = await put(t, "events", { sender: { kind: "pr", id: "w-2" } });
+		const mine = await put(t, "mine");
+
+		expect([await queue.rewrite(t, mine.id, "x"), await queue.rewrite(other, pr.id, "x")]).toEqual([false, false]);
+		await claim(t);
+		expect(await queue.rewrite(t, pr.id, "x")).toBe(false);
+		expect([(await row(pr.id)).text, (await row(mine.id)).text]).toEqual(["events", "mine"]);
 	});
 });
