@@ -285,6 +285,8 @@ async function openAndAssertPr(
 	expect(pr).toMatchObject({ number: NUMBER, url: canonicalUrl });
 	await page.reload();
 	await page.getByTestId("panel-toggle").click();
+	await page.getByTestId("panel-plus").click();
+	await page.getByTestId("menu-panePulls").click();
 	await page.getByTestId("pr-row").getByRole("button").click();
 	await expect(page.getByTestId("pr-view-title")).toHaveText(HOSTED_TITLE);
 	await expect(

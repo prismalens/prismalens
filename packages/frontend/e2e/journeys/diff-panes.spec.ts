@@ -421,14 +421,25 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await page.getByTestId("panel-plus").click();
 		await expect.poll(() => said(page.getByRole("menuitem"))).toEqual(LIST);
 		// The reason stands under the name, which keeps the one line its neighbours have.
-		const name = (id: string) =>
-			page.getByTestId(id).locator('[data-slot="name"]');
-		const box = async (l: Locator) =>
-			(await l.boundingBox()) ?? { y: 0, height: 0 };
-		const drawn = await box(name("menu-terminal"));
-		const why = await box(page.getByTestId("menu-terminal-why"));
-		expect(drawn.height).toBe((await box(name("menu-paneFiles"))).height);
-		expect(why.y).toBeGreaterThanOrEqual(drawn.y + drawn.height);
+		// Read in one frame, by layout: the menu is still scaling in.
+		const rows = await page.getByRole("menu").evaluate((menu) => {
+			const at = (sel: string) => {
+				const el = menu.querySelector<HTMLElement>(sel);
+				if (!el) throw new Error(`nothing matches ${sel}`);
+				return el;
+			};
+			const name = at('[data-testid="menu-terminal"] [data-slot="name"]');
+			const why = at('[data-testid="menu-terminal-why"]');
+			return {
+				name: name.offsetHeight,
+				neighbour: at('[data-testid="menu-paneFiles"] [data-slot="name"]')
+					.offsetHeight,
+				gap:
+					why.getBoundingClientRect().top - name.getBoundingClientRect().bottom,
+			};
+		});
+		expect(rows.name).toBe(rows.neighbour);
+		expect(rows.gap).toBeGreaterThanOrEqual(0);
 
 		await page.getByTestId("menu-paneSubagents").click();
 		await expect(page.getByTestId("panel-tab-sub-agents")).toHaveAttribute(
