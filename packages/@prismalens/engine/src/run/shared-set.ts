@@ -71,10 +71,13 @@ export function resolveCommand(
 	if (/[\\/]/.test(command))
 		throw new ShareRefused("relative-path", "Uses a relative path");
 	const path = env.PATH ?? env.Path ?? "";
+	// Windows can't start a file with no extension, and Node ships `npx` beside `npx.cmd`.
+	const known = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";");
+	const named = known.some((e) =>
+		command.toLowerCase().endsWith(e.toLowerCase()),
+	);
 	const exts =
-		platform === "win32"
-			? ["", ...(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";")]
-			: [""];
+		platform !== "win32" ? [""] : named ? ["", ...known] : [...known, ""];
 	for (const dir of path.split(delimiter).filter(Boolean))
 		for (const ext of exts) {
 			const p = resolve(dir, command + ext);
@@ -191,6 +194,7 @@ export type NotSent =
 	| "Not sent: needs values"
 	| "Not sent: no HTTP"
 	| "Not sent: name taken"
+	| "Not sent: no PrismaLens tools"
 	| "Changed"
 	| "Needs an absolute script path";
 
@@ -203,6 +207,30 @@ export interface SharedDelivery {
 	hidden: string[];
 	/** With `runFile`: the servers for the agent's run file, and the env its references read. */
 	runFile?: RunFileServers;
+}
+
+/** The servers whose key or sign-in PrismaLens adds on the way out, so the agent holds neither. */
+export interface SharedRelay {
+	servers: ReadonlySet<string>;
+	/** The run's gateway address and bearer; null for a run without one. */
+	run: { url: string; token: string } | null;
+}
+
+/** `s` as its agent gets it through the run's gateway. */
+function throughGateway(
+	s: SharedMcpServerStored,
+	{ url, token }: NonNullable<SharedRelay["run"]>,
+): SharedMcpServerStored {
+	return {
+		...s,
+		def: {
+			type: "http",
+			url: `${url}/servers/${s.name}`,
+			headers: ["Authorization"],
+			query: [],
+		},
+		values: { Authorization: `Bearer ${token}` },
+	};
 }
 
 /** Servers as a run file holds them, each value a `${PL_SV_<server>_<n>}` the child's env answers. */
@@ -318,6 +346,38 @@ function httpUrl(s: SharedMcpServerStored): string {
 	return url.toString();
 }
 
+/** An HTTP server's address and headers with its values put in, and each value in every form sent. */
+export function httpTarget(s: SharedMcpServerStored): {
+	url: string;
+	headers: Record<string, string>;
+	values: string[];
+} {
+	const v = (n: string) => s.values[n] ?? "";
+	return {
+		url: httpUrl(s),
+		headers:
+			s.def.type === "http"
+				? Object.fromEntries(s.def.headers.map((n) => [n, v(n)]))
+				: {},
+		values: sentValues(s),
+	};
+}
+
+function sentValues(s: SharedMcpServerStored): string[] {
+	const out = valueNamesOf(s.def)
+		.map((n) => s.values[n] ?? "")
+		.filter(Boolean);
+	// A query value travels form-encoded inside the URL, so its scrubbers need that form too.
+	if (s.def.type === "http")
+		for (const q of s.def.query) {
+			const form = new URLSearchParams([["", s.values[q] ?? ""]])
+				.toString()
+				.slice(1);
+			if (form && form !== s.values[q]) out.push(form);
+		}
+	return out;
+}
+
 function toMcp(s: SharedMcpServerStored): McpServer {
 	const name = sharedServerName(s.name);
 	const v = (n: string) => s.values[n] ?? "";
@@ -351,6 +411,7 @@ export async function deliverShared(
 		runFile?: boolean;
 		/** The folder the session starts in; a node script relative to it is not sent. */
 		cwd?: string | null;
+		relay?: SharedRelay;
 		hash?: (path: string) => Promise<string | null>;
 	},
 ): Promise<SharedDelivery> {
@@ -378,6 +439,8 @@ export async function deliverShared(
 					: {}),
 		});
 		const names = valueNamesOf(s.def);
+		const relay =
+			transport === "http" && o.relay?.servers.has(s.name) ? o.relay : null;
 		let note: NotSent | null = null;
 		if (!s.recipients.includes(agent)) note = "Not a recipient";
 		else if (s.valuesFor !== s.hash || names.some((n) => !(n in s.values)))
@@ -385,6 +448,7 @@ export async function deliverShared(
 		else if (transport === "http" && o.http === false)
 			note = "Not sent: no HTTP";
 		else if (o.ownNames.includes(name)) note = "Not sent: name taken";
+		else if (relay && !relay.run) note = "Not sent: no PrismaLens tools";
 		else if (o.cwd && relativeScript(s, o.cwd))
 			note = "Needs an absolute script path";
 		else
@@ -395,22 +459,16 @@ export async function deliverShared(
 				}
 		out.items.push(row(note));
 		if (note) continue;
+		const sent = relay?.run ? throughGateway(s, relay.run) : s;
 		if (o.runFile) {
-			const file = toRunFile(s);
+			const file = toRunFile(sent);
 			out.runFile = {
 				servers: { ...out.runFile?.servers, ...file.servers },
 				env: { ...out.runFile?.env, ...file.env },
 			};
-		} else out.servers.push(toMcp(s));
-		out.hidden.push(...names.map((n) => s.values[n] ?? "").filter(Boolean));
-		// A query value travels form-encoded inside the URL, so its scrubbers need that form too.
-		if (s.def.type === "http")
-			for (const q of s.def.query) {
-				const form = new URLSearchParams([["", s.values[q] ?? ""]])
-					.toString()
-					.slice(1);
-				if (form && form !== s.values[q]) out.hidden.push(form);
-			}
+		} else out.servers.push(toMcp(sent));
+		out.hidden.push(...sentValues(s));
+		if (relay?.run) out.hidden.push(relay.run.token);
 	}
 	return out;
 }

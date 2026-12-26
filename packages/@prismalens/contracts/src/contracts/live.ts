@@ -29,6 +29,8 @@ export const LIVE_TOPICS = [
 	"browser",
 	/** A preview was turned on or off. */
 	"previews",
+	/** The person's tool servers changed, or how one is signed in to. */
+	"tools",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

@@ -31,6 +31,7 @@ import type {
 	RunInvestigationOptions,
 } from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
+import type { SetRun } from "../../core/harness/agent-setup.service.js";
 import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import type {
 	RepoSource,
@@ -254,6 +255,7 @@ export interface RunPorts {
 	sharedSet?(
 		harness: HarnessId,
 		cwd: string,
+		run: SetRun,
 	): Promise<RunInvestigationOptions["shared"] | null>;
 	/**
 	 * The scope's newest run started after this one, with its `Run #N` and
