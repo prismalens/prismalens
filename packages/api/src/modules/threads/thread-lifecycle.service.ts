@@ -7,6 +7,7 @@ import {
 	Injectable,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	Optional,
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import {
@@ -38,6 +39,7 @@ import {
 	releaseSettledWorkspace,
 	runDirFor,
 } from "../../infrastructure/dispatch/investigation-run.js";
+import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { OUTSTANDING } from "./outstanding.js";
@@ -76,6 +78,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		private readonly dispatch: DispatchService,
 		private readonly investigations: InvestigationsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		@Optional() private readonly queue?: ThreadQueue,
 	) {}
 
 	onModuleInit(): void {
@@ -160,6 +163,18 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		return this.prisma.investigation.count({
 			where: { id: { in: [...ids] }, status: { in: LIVE } },
 		});
+	}
+
+	/** Continue, pressed on the hold set at `since` when the screen showed one. */
+	async continueThread(
+		id: string,
+		since?: string,
+	): Promise<{ resumed: number }> {
+		const lifted = await this.dispatch.continueLine(
+			id,
+			since ? new Date(since) : undefined,
+		);
+		return { resumed: lifted ? 1 : 0 };
 	}
 
 	/** How long Settle waits for a stopped run to reach a terminal state. */
@@ -288,6 +303,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				now,
 			);
 			await tx.cronJob.deleteMany({ where: { investigationId: { in: list } } });
+			await this.queue?.takeBackJobs(tx, list);
 			await tx.proposal.updateMany({
 				where: { threadId: { in: list }, state: "open" },
 				data: { state: "dismissed", decidedAt: now },

@@ -79,6 +79,7 @@ import { ThreadStopShape } from "./thread-stops.js";
 import {
 	ProposalSchema,
 	ProposalStateSchema,
+	ThreadMessageChangedShape,
 	ThreadMessageEventShape,
 	ThreadStartedShape,
 } from "./thread-tree.js";
@@ -809,6 +810,10 @@ export const SendInvestigationMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		fresh: z.boolean().optional(),
 		/** Must match where the thread works; a thread never moves between checkout and worktree (#1024). */
 		workIn: WorkInSchema.optional(),
+		/** The sender's own id for this message: sent again with the same one, it is never a second message. */
+		messageId: z.string().uuid().optional(),
+		/** Retry on a failed turn: goes before the waiting messages, and ends the hold that failure put on them. */
+		retry: z.boolean().optional(),
 	}),
 );
 export type SendInvestigationMessageInput = z.infer<
@@ -890,8 +895,56 @@ export type HandoffPreview = z.infer<typeof HandoffPreviewSchema>;
 export const EditQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		messageId: z.string().uuid(),
-		text: z.string().trim().min(1).max(4000),
+		/** Empty only with files, as on a send. */
+		text: z.string().trim().max(MESSAGE_TEXT_MAX),
+		/** The open edit this saves; without one only the text changes, and an open edit refuses it. */
+		editId: z.string().uuid().optional(),
+		attachments: AttachmentIdsSchema.optional(),
+		attachmentsAt: AttachmentPlacesSchema.optional(),
+		quotes: MessageContextShape.quotes,
+		references: MessageContextShape.references,
+		/** Saves it and sends it now. */
+		now: z.boolean().optional(),
 	}),
+);
+
+/** `POST /threads/{id}/messages/{messageId}/edit`: opens a waiting message in the message box. */
+export const OpenEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+		/** The edit this one takes over, as the line showed it; null when none was open. */
+		replaces: z.string().uuid().nullable(),
+	}),
+);
+
+/** What an open edit holds so far: the message as it waits, or the unfinished words. */
+export const MessageEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		editId: z.string(),
+		text: z.string(),
+		attachments: z.array(AttachmentRefSchema),
+		quotes: z.array(QuoteSchema),
+		references: z.array(ReferenceRefSchema),
+	}),
+);
+export type MessageEdit = z.infer<typeof MessageEditSchema>;
+
+/** `PUT /threads/{id}/messages/{messageId}/edit`: keeps the unfinished words. */
+export const KeepEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+		editId: z.string().uuid(),
+		text: z.string().max(MESSAGE_TEXT_MAX),
+		attachments: AttachmentIdsSchema.optional(),
+		attachmentsAt: AttachmentPlacesSchema.optional(),
+		quotes: MessageContextShape.quotes,
+		references: MessageContextShape.references,
+	}),
+);
+
+/** `DELETE /threads/{id}/messages/{messageId}/edit`: the message goes on waiting as it was. */
+export const CancelEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ messageId: z.string().uuid(), editId: z.string().uuid() }),
 );
 
 /** `DELETE /threads/{id}/messages/{messageId}` (#1024). */
@@ -904,15 +957,17 @@ export const WithdrawQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 export const QueuedMessageChangeResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		state: z.enum(["edited", "withdrawn"]),
+		/** How long a withdrawn message can be put back where it was; absent when it can't. */
+		undoMs: z.number().int().positive().optional(),
 	}),
 );
 
 export const SendInvestigationMessageResultSchema = /* @__PURE__ */ lazySchema(
 	() =>
 		z.object({
-			/** `resumed`: the run had finished and a follow-up reopened its session (#747). */
+			/** `queued`: it waits in line. `resumed`: the run had finished and a follow-up reopened its session (#747). */
 			state: z.enum(["queued", "sent", "resumed"]),
-			/** A queued message's id: its `message_queued` and `operator_message` events carry it (#820). */
+			/** The id its events carry (#820): a queued message's, or the one the sender named. */
 			messageId: z.string().uuid().optional(),
 		}),
 );
@@ -1247,6 +1302,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: z.literal("thread_message"),
 			...StreamBaseShape,
 			...ThreadMessageEventShape,
+		}),
+		z.object({
+			/** The user edited, removed or put back a thread's message while it waited. */
+			kind: z.literal("thread_message_changed"),
+			...StreamBaseShape,
+			...ThreadMessageChangedShape,
 		}),
 		z.object({
 			/** PrismaLens's own notice that threads this one started stopped without finishing; never their results. */

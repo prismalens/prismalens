@@ -205,7 +205,12 @@ export const WAITING_REASONS = {
 		),
 	),
 	preparing: passing(() => "Getting the folder ready"),
-	paused: held(() => "This thread is paused"),
+	paused: held(
+		forReader(
+			"Waits until you press Continue",
+			"The thread is stopped until the user presses Continue",
+		),
+	),
 	usage_limit: passing((f) =>
 		f.until ? `At the usage limit until ${f.until}` : "At the usage limit",
 	),

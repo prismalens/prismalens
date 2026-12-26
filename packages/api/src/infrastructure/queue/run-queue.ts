@@ -10,6 +10,7 @@ import {
 	type MessageOrigin,
 	type MessageOriginKind,
 	type MessagePart,
+	type RunChoice,
 	type RunFailure,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
@@ -32,6 +33,15 @@ export interface ItemExtras {
 	waitForRun?: true;
 	/** The sender's link, which the agent reads beside its name. */
 	senderLink?: string;
+	/** What the person chose for the run this message opens. */
+	opens?: ItemOpening;
+}
+
+/** A choice of agent, model or context, used when the message finds the thread idle. */
+export interface ItemOpening {
+	to?: RunChoice;
+	fresh?: boolean;
+	compact?: { command: string; instructions?: string };
 }
 
 export type ComposeContext = (
@@ -112,6 +122,8 @@ export function runQueue(
 		/** A cut message this run sends again; `opens` when the run asks the queue for it. */
 		again?: { id: string; opens: boolean };
 		compose?: ComposeContext;
+		/** The turn that starts, whoever's message it carries. */
+		onTurn?: (turnId: number) => void;
 		onInterrupt: QueuePort["onInterrupt"];
 	},
 ): QueuePort {
@@ -140,6 +152,7 @@ export function runQueue(
 		},
 		async started(ids, turnId) {
 			turnSeq = turnId;
+			run.onTurn?.(turnId);
 			if (again && ids.includes(again.id))
 				await queue.handAgain(again.id, { jobId, turnSeq: turnId });
 			await queue.atTurn(ids, { jobId, turnSeq: turnId });
