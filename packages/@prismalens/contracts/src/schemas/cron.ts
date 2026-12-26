@@ -148,6 +148,30 @@ export const CronFirePageSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type CronFirePage = z.infer<typeof CronFirePageSchema>;
 
+/** One message a schedule sent that still exists; a deleted thread or message is in no list. */
+export const ScheduleMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		threadId: z.string(),
+		/** The thread's title, for a schedule that starts a new one each time. */
+		title: z.string().nullable(),
+		/** The message's place in its thread; null while it waits to be sent, or when it opened the thread. */
+		key: z.string().nullable(),
+		at: DateStringSchema,
+		/** The first line of the last thing the agent wrote before the next message. */
+		reply: z.string().nullable(),
+	}),
+);
+export type ScheduleMessage = z.infer<typeof ScheduleMessageSchema>;
+
+/** Newest first. */
+export const ScheduleMessagePageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messages: z.array(ScheduleMessageSchema),
+		nextCursor: z.string().nullable(),
+	}),
+);
+export type ScheduleMessagePage = z.infer<typeof ScheduleMessagePageSchema>;
+
 /** One thing that will start a turn on the thread by itself. */
 export const ScheduledItemSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("type", [

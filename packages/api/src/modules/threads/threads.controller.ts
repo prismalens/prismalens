@@ -17,6 +17,7 @@ import { FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.
 import { CronService } from "../cron/cron.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
+import { CronMessagesService } from "./cron-messages.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { LinksService } from "./links.service.js";
@@ -56,6 +57,7 @@ export class ThreadsController {
 		@Optional() private readonly rewinds?: RewindService,
 		@Optional() private readonly gitActions?: GitActionsService,
 		@Optional() private readonly roots?: ThreadRootsService,
+		@Optional() private readonly cronSent?: CronMessagesService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -410,6 +412,15 @@ export class ThreadsController {
 			),
 			cronFires: implement(threadsContract.cronFires).handler(({ input }) =>
 				this.cronJobs.fires(input.id, input.jobId, input.limit, input.cursor),
+			),
+			cronMessages: implement(threadsContract.cronMessages).handler(
+				({ input }) =>
+					this.need(this.cronSent).list(
+						input.id,
+						input.jobId,
+						input.limit,
+						input.cursor,
+					),
 			),
 			scheduled: implement(threadsContract.scheduled).handler(({ input }) =>
 				this.cronJobs.scheduled(input.id),

@@ -23,6 +23,7 @@ import {
 	type Schedule as ScheduleDto,
 	type ScheduledRun,
 	type ScheduleInput,
+	type ScheduleMessagePage,
 	type ScheduleSubject,
 	type ScheduleTick as ScheduleTickDto,
 	type TickOutcome,
@@ -714,6 +715,43 @@ export class SchedulesService
 				(all) => all.filter((t): t is ScheduleTickDto => t !== null),
 			),
 			nextCursor: ticks.length > limit ? (page.at(-1)?.id ?? null) : null,
+		};
+	}
+
+	/** The threads it started that still exist, newest first. */
+	async messages(
+		id: string,
+		limit: number,
+		cursor?: string,
+	): Promise<ScheduleMessagePage> {
+		const before = cursor ? new Date(cursor) : null;
+		if (before && Number.isNaN(before.getTime()))
+			throw new ScheduleError("BAD_REQUEST", "Not a page cursor.");
+		if (!(await this.prisma.schedule.count({ where: { id } })))
+			throw new ScheduleError("NOT_FOUND", "No such schedule.");
+		const rows = await this.prisma.investigation.findMany({
+			where: {
+				scheduleId: id,
+				deleteAt: null,
+				...(before ? { createdAt: { lt: before } } : {}),
+			},
+			orderBy: { createdAt: "desc" },
+			take: limit + 1,
+			select: { id: true, title: true, createdAt: true },
+		});
+		const page = rows.slice(0, limit);
+		return {
+			messages: page.map((r) => ({
+				threadId: r.id,
+				title: r.title,
+				key: null,
+				at: r.createdAt.toISOString(),
+				reply: null,
+			})),
+			nextCursor:
+				rows.length > limit
+					? (page.at(-1)?.createdAt.toISOString() ?? null)
+					: null,
 		};
 	}
 

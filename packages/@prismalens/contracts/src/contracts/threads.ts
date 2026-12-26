@@ -48,6 +48,7 @@ import {
 	RewindResultSchema,
 	RewindUndoInputSchema,
 	RewindUndoResultSchema,
+	ScheduleMessagePageSchema,
 	SearchMessagesInputSchema,
 	SearchMessagesSchema,
 	ServedAttachmentSchema,
@@ -859,6 +860,20 @@ export const threadsContract = {
 		})
 		.input(ListCronFiresSchema)
 		.output(CronFirePageSchema),
+
+	/**
+	 * A job's messages the thread or its queue still holds, newest first
+	 * GET /threads/{id}/cron/{jobId}/messages
+	 */
+	cronMessages: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/cron/{jobId}/messages",
+			summary: "List the messages a cron job sent",
+			tags: ["threads"],
+		})
+		.input(ListCronFiresSchema)
+		.output(ScheduleMessagePageSchema),
 
 	/**
 	 * Cron jobs, wakes and pull request subscriptions, soonest first
