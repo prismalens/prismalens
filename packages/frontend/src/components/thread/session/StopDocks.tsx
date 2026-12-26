@@ -27,7 +27,6 @@ import { formatClock } from "@/lib/format-time";
 import { heldBecause, type LinePause } from "@/lib/paused-line";
 import { stopCause } from "@/lib/stop-causes";
 import type { ThreadLogin } from "@/lib/thread-login";
-import { cn } from "@/lib/utils";
 import { SignInButton } from "./SignInButton";
 
 /**
@@ -279,6 +278,9 @@ export function ConnectionDock({ fixedAsOf }: { fixedAsOf?: number } = {}) {
 	);
 }
 
+/** A cause in the agent's or Git's own words, whole; one past four lines scrolls. */
+const CAUSE = "block max-h-[4lh] overflow-y-auto [overflow-wrap:anywhere]";
+
 interface FailedRun {
 	agent?: HarnessStatus;
 	error?: string | null;
@@ -322,21 +324,14 @@ export function FailedDock({
 				status="failed"
 				head="Failed"
 				label="Turn failed"
-				title={refusal?.raw ?? cause ?? undefined}
+				title={refusal?.raw}
 				detail={
 					refusal ? (
 						<span className="[overflow-wrap:anywhere]">
 							{recovered ? refusal.what : refusal.text}
 						</span>
 					) : cause ? (
-						<span
-							className={cn(
-								"[overflow-wrap:anywhere]",
-								!(error && failureWords(error).whole) && "line-clamp-1",
-							)}
-						>
-							{cause}
-						</span>
+						<span className={CAUSE}>{cause}</span>
 					) : null
 				}
 				actions={
@@ -424,13 +419,13 @@ export function signInOf(
 	return error && failureWords(error).signIn ? login : null;
 }
 
-/** The failed dock's one line, always: the strip carries the cause even when the transcript also says it (#1101). */
+/** The failed dock's cause, never cut: the strip carries the cause even when the transcript also says it (#1101). */
 export function failedCause(
 	agent: string,
 	error: string | null | undefined,
 	hint: string | undefined,
 ): string | null {
-	const s = failureSentence(agent, error, hint);
+	const s = failureSentence(agent, error, hint, Number.POSITIVE_INFINITY);
 	if (!s.words) return s.detail && s.next ? `${s.said} ${s.next}` : s.said;
 	return s.words;
 }
@@ -620,9 +615,7 @@ export function RepoFailedDock({
 						</span>
 					) : (
 						(failed?.failure && (
-							<span className="line-clamp-2 [overflow-wrap:anywhere]">
-								{failed.failure}
-							</span>
+							<span className={CAUSE}>{failed.failure}</span>
 						)) ||
 						(!roots && "Checking…")
 					)

@@ -18,8 +18,8 @@ function firstWords(error: string | null | undefined): string {
 	return lines.find((l) => !/^(error|exception)[\s:]*$/i.test(l)) ?? "";
 }
 
-const cut = (line: string) =>
-	line.length > MAX ? `${line.slice(0, MAX - 1)}…` : line;
+const cut = (line: string, max = MAX) =>
+	line.length > max ? `${line.slice(0, max - 1)}…` : line;
 
 /**
  * One sentence for a failed run, the same in the conversation, the report and
@@ -42,6 +42,8 @@ export function failureSentence(
 	error: string | null | undefined,
 	/** The agent's sign-in line from its settings, so a signed-out run names the command. */
 	hint?: string,
+	/** The longest its words may run; a surface that scrolls passes Infinity. */
+	max = MAX,
 ): {
 	said: string;
 	words: string | null;
@@ -66,8 +68,8 @@ export function failureSentence(
 		};
 	}
 	// PrismaLens's own notice, never the agent's answer.
-	if (NOT_RESUMED.test(line)) return { said: cut(line), words: null };
-	const words = cut(line);
+	if (NOT_RESUMED.test(line)) return { said: cut(line, max), words: null };
+	const words = cut(line, max);
 	return {
 		said: `${agent} answered "${words}".`,
 		words,

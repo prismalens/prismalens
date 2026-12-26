@@ -3,7 +3,7 @@
 
 import { Info } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
+import { TOOL_LINE, ToolLineChevron, WRAPS } from "@/components/kit/ToolLine";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, Problem } from "@/components/shared/State";
 import type { TurnInputRef } from "@/lib/investigation-events";
@@ -85,10 +85,10 @@ function Input({
 				type="button"
 				onClick={onToggle}
 				aria-expanded={open}
-				className={cn(TOOL_LINE, "max-md:min-h-11")}
+				className={cn(TOOL_LINE, WRAPS)}
 				data-testid="turn-input-label"
 			>
-				<span className="truncate text-meta text-text-3">
+				<span className="min-w-0 break-words text-meta text-text-3">
 					{turnInputLabel(input)}
 				</span>
 				<ToolLineChevron open={open} />

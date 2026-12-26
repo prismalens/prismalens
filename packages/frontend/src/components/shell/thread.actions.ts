@@ -330,7 +330,7 @@ export const threadSchedule = defineAction({
 			? false
 			: f.is?.scheduleLoading
 				? NOT_READY
-				: "Only a device with full access adds scheduled tasks",
+				: "Needs full access",
 	run: (c) => c.schedule?.(),
 });
 
