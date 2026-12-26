@@ -705,6 +705,48 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(card.getByText(long, { exact: true })).toBeVisible();
 	});
 
+	test("i6. a cut title shows whole on the row whose focus by arrow key scrolls the list", async ({
+		page,
+	}) => {
+		const title = (i: number) =>
+			`${i} Checkout answers 500 for carts with more than fifty lines after the nightly cache flush`;
+		await serveFeed(page, () =>
+			Array.from({ length: 24 }, (_, i) =>
+				threadRow({
+					id: `f7777777-7777-4777-8777-7777777777${String(i).padStart(2, "0")}`,
+					title: title(i),
+					lastActivityAt: new Date(Date.now() - i * 60_000).toISOString(),
+					unseen: false,
+				}),
+			),
+		);
+		await page.setViewportSize({ width: 1280, height: 500 });
+		await page.goto("/new");
+		const first = page.getByTestId("thread-row").first();
+		// A row is redrawn as its menus load, which drops the focus.
+		await expect(async () => {
+			await first.focus();
+			await page.waitForTimeout(400);
+			await expect(first).toBeFocused({ timeout: 100 });
+		}).toPass({ timeout: 15_000 });
+		const scrolled = () =>
+			page.evaluate(() => {
+				let el: Element | null = document.activeElement;
+				while (el && el.scrollTop === 0) el = el.parentElement;
+				return el !== null;
+			});
+		let at = 0;
+		while (at < 23 && !(await scrolled())) {
+			await page.keyboard.press("ArrowDown");
+			at += 1;
+			await page.waitForTimeout(60);
+		}
+		expect(await scrolled()).toBe(true);
+		await expect(
+			page.getByTestId("row-rest-card").getByText(title(at), { exact: true }),
+		).toBeVisible();
+	});
+
 	test("j. J and K move through the rows and Enter opens the focused one", async ({
 		page,
 	}) => {
