@@ -329,3 +329,55 @@ describe("the same id on another thread", () => {
 		expect(turnsWith(elsewhere)).toBe(0);
 	});
 });
+
+describe("the same id again with the preview off", () => {
+	beforeAll(() => pl.api("/previews/message-queue", { method: "PUT", body: { on: false } }));
+	afterAll(() => pl.api("/previews/message-queue", { method: "PUT", body: { on: true } }));
+
+	/** The agent went on working: `count` more steps than the thread's record had. */
+	async function worked(id: string, count: number) {
+		const db = await pl.prisma();
+		const last = await db.investigationEvent.findFirstOrThrow({
+			where: { investigationId: id },
+			orderBy: { ordinal: "desc" },
+		});
+		const step = { kind: "agent_step", runId: id, branchId: last.branchId, path: [], label: null };
+		await db.investigationEvent.createMany({
+			data: Array.from({ length: count }, (_, n) => {
+				const seq = last.seq + 1 + n;
+				const event = { ...step, seq, ts: new Date().toISOString(), text: `step ${n}` };
+				return { investigationId: id, branchId: last.branchId, seq, event: JSON.stringify(event) };
+			}),
+		});
+	}
+
+	it("after a restart, a later message and 600 more events: `sent`, one turn, and a new id still goes", async () => {
+		const t = await finished();
+		const [id, key, later, after] = [randomUUID(), word(), word(), word()];
+		const text = `again ${key}`;
+		for (const [said, name, messageId] of [
+			[text, key, id],
+			[`then ${later}`, later, randomUUID()],
+		] as const) {
+			await post(t.id, said, messageId);
+			await got(name);
+			release(name);
+			await becomes(t.id, "completed");
+		}
+		await worked(t.id, 600);
+
+		await pl.stop();
+		await pl.boot();
+
+		expect(await post(t.id, text, id)).toEqual({ state: "sent", messageId: id });
+		await quiet();
+		expect(turnsWith(key)).toBe(1);
+
+		await post(t.id, `new ${after}`, randomUUID());
+		await got(after);
+		expect(turnsWith(after)).toBe(1);
+		expect(await post(t.id, text, id)).toEqual({ state: "sent", messageId: id });
+		await quiet();
+		expect(turnsWith(key)).toBe(1);
+	});
+});

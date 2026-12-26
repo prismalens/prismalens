@@ -132,7 +132,6 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
  * that the cancel request stays interactive.
  */
 const CANCEL_PUBLISH_RETRY_MS = 250;
-const TOLD_KEPT = 1000;
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
 @Controller()
@@ -188,9 +187,6 @@ export class InvestigationsController {
 		}
 	>();
 
-	/** The thread each lately taken message went to, by the message's id: a run may not have recorded it yet. */
-	private static readonly told = new Map<string, string>();
-
 	/** A message sent again with its own id answers what became of the first, and sends nothing. */
 	private oncePerMessage<
 		A extends {
@@ -208,7 +204,7 @@ export class InvestigationsController {
 			const { id, messageId, mode } = a.input;
 			if (!messageId) return send({ ...a, messageId: randomUUID() });
 			await this.queuedOwner(id, request);
-			const { sending, told } = InvestigationsController;
+			const { sending } = InvestigationsController;
 			for (
 				let first = sending.get(messageId);
 				first;
@@ -219,10 +215,7 @@ export class InvestigationsController {
 				await first.answer.catch(() => null);
 			}
 			const answer = (async () => {
-				const last = told.get(messageId);
-				const before =
-					(await this.dispatchService.sentBefore(id, messageId)) ??
-					(last ? (last === id ? "sent" : "elsewhere") : null);
+				const before = await this.dispatchService.sentBefore(id, messageId);
 				if (before === "elsewhere")
 					throw new ORPCError("CONFLICT", {
 						message: "Another thread already has a message with this id.",
@@ -233,9 +226,7 @@ export class InvestigationsController {
 					});
 				if (!before) {
 					const taken = { messageId, ...(await send({ ...a, messageId })) };
-					told.set(messageId, id);
-					const [oldest] = told.keys();
-					if (oldest && told.size > TOLD_KEPT) told.delete(oldest);
+					this.dispatchService.tookMessage(id, messageId);
 					return taken;
 				}
 				if (before === "queued" && mode === "now")
