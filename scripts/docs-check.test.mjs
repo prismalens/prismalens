@@ -173,6 +173,31 @@ test("a name wrapped onto the next line fails at the line it starts on; a new pa
 	assert.deepEqual(namesOutsiders(file, "Blue\n\nSky\n", ["Blue Sky"]), []);
 });
 
+test("the rule about scheduled runs may name the one token it drops, in its two pages and in those words only", () => {
+	const rule = "A scheduled run gets no GitHub token.\n";
+	const refused = (file, line) => [
+		`${file}:${line}: names GitHub; state the rule for every agent, code host or service`,
+	];
+	assert.deepEqual(
+		[
+			namesOutsiders("docs/internals/03_threads.md", rule, outsiders),
+			namesOutsiders("docs/internals/08_trust.md", rule, outsiders),
+			namesOutsiders("docs/internals/02_agents.md", rule, outsiders),
+			namesOutsiders(
+				"docs/internals/08_trust.md",
+				`${rule}\nGitHub is a host.\n`,
+				outsiders,
+			),
+		],
+		[
+			[],
+			[],
+			refused("docs/internals/02_agents.md", 1),
+			refused("docs/internals/08_trust.md", 3),
+		],
+	);
+});
+
 test("a registry with no provider to read fails instead of allowing every name", () => {
 	assert.throws(() => outsideNames(["a.ts"], () => ""), {
 		message: "no registered provider found",

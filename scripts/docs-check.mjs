@@ -126,6 +126,12 @@ export function outsideNames(files, read) {
 	return [...names].filter((n) => n.length > 2);
 }
 
+/** The rule for scheduled runs names the one host whose token it drops; delete this when that rule goes. */
+const TOKEN_RULE = {
+	phrase: "no GitHub token",
+	files: ["docs/internals/03_threads.md", "docs/internals/08_trust.md"],
+};
+
 /** Internals state rules that hold for every agent and host, so they name none (docs/internals only). */
 export function namesOutsiders(file, text, names) {
 	if (!file.startsWith(UNBUDGETED)) return [];
@@ -136,7 +142,10 @@ export function namesOutsiders(file, text, names) {
 		"g",
 	);
 	const found = new Map();
-	for (const m of text.matchAll(any)) {
+	const checked = TOKEN_RULE.files.includes(file)
+		? text.replaceAll(TOKEN_RULE.phrase, TOKEN_RULE.phrase.replace(/\w/g, "x"))
+		: text;
+	for (const m of checked.matchAll(any)) {
 		const line = text.slice(0, m.index).split("\n").length;
 		const onLine = found.get(line) ?? new Set();
 		found.set(line, onLine.add(m[0].replace(/\s+/g, " ")));
