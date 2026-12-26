@@ -3,14 +3,14 @@
 
 /** No data hooks here: the sidebar's first paint draws it, and the settings hooks pull zod (entry-budget.json). */
 import { useState } from "react";
+import { MARK_SIZE, type MarkSize } from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
 
-const SIZE = {
-	xs: "size-4 rounded-[4px] text-[10px]",
-	sm: "size-5 rounded-[5px] text-[11px]",
-	md: "size-6 rounded-[6px] text-meta",
-	lg: "size-8 rounded-control text-body",
-} as const;
+const LETTER: Record<MarkSize, string> = {
+	row: "rounded-[4px] text-[9px]",
+	page: "rounded-[4px] text-[10px]",
+	title: "rounded-[5px] text-[11px]",
+};
 
 /** The letter a project's monogram shows: the first of its last path part. */
 export function monogramOf(name: string): string {
@@ -26,24 +26,22 @@ export function monogramOf(name: string): string {
 export type MarkProps = {
 	name: string;
 	iconUrl?: string | null;
-	size?: keyof typeof SIZE;
-	className?: string;
+	size: MarkSize;
 };
 
 /** The mark with the setting already read: a list reads it once, not per row. */
 export function ProjectMarkView({
 	name,
 	iconUrl,
-	size = "md",
-	className,
+	size,
 	images,
 }: MarkProps & { images: boolean }) {
 	const [failed, setFailed] = useState<string | null>(null);
 	const show = images && !!iconUrl && failed !== iconUrl;
 	const box = cn(
 		"flex shrink-0 items-center justify-center overflow-hidden",
-		SIZE[size],
-		className,
+		MARK_SIZE[size],
+		LETTER[size],
 	);
 	if (show)
 		return (
