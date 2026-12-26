@@ -8,7 +8,7 @@ import { AgentMark } from "@/components/agent/AgentMark";
 import { Mark } from "@/components/kit/MarkBadges";
 import { MARKS } from "@/components/kit/marks";
 import { Status, type StatusKind } from "@/components/kit/Status";
-import { Hint } from "@/components/shared/Hint";
+import { Text } from "@/components/kit/Text";
 import { useSecondClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
@@ -87,17 +87,16 @@ function Row({
 					<Icon aria-hidden className="size-3 shrink-0" />
 				</Mark>
 			</span>
-			<Hint label={agent.title}>
-				<span
-					className={cn(
-						"min-w-0 flex-1 truncate",
-						agent.state === "failed" ? "text-danger" : "text-text-1",
-					)}
-					data-testid="subagent-item-title"
-				>
+			<span
+				className={cn(
+					"flex min-w-0 flex-1",
+					agent.state === "failed" ? "text-danger" : "text-text-1",
+				)}
+			>
+				<Text overflow="truncate" testId="subagent-item-title">
 					{agent.title}
-				</span>
-			</Hint>
+				</Text>
+			</span>
 			<RowTime agent={agent} />
 		</button>
 	);
