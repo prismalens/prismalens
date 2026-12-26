@@ -272,6 +272,59 @@ describe("composer dock lead (#1345)", () => {
 		expect(primaryControls(box)).toEqual(["composer-send"]);
 	});
 
+	const live = async (over: Partial<ComposerProps> = {}) => {
+		const onStop = vi.fn();
+		await renderComposer({
+			state: "live",
+			onStop,
+			dock: (
+				<AskDock
+					asks={[PERMISSION_ASK]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+			...over,
+		});
+		return onStop;
+	};
+	const pressEscape = () =>
+		act(async () => {
+			getEditor(q("composer-input") as HTMLElement).view.dom.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Escape",
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+
+	it("folds the ask's card on Escape and keeps what is typed, and never stops the turn while the ask waits", async () => {
+		const onStop = await live();
+		await typeFeedback("Not on a Friday");
+		await pressEscape();
+		expect(q("ask-dock-allow")).toBeNull();
+		expect(q("composer-input")?.textContent).toBe("Not on a Friday");
+		await pressEscape();
+		expect(onStop).not.toHaveBeenCalled();
+		expect(q("ask-dock-hidden")).not.toBeNull();
+	});
+
+	it("stops the turn on Escape once no ask waits", async () => {
+		const onStop = await live({ dock: undefined });
+		await pressEscape();
+		expect(onStop).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives typed words one sender: Decline takes them, and the box keeps Stop alone", async () => {
+		await live({ onDeclineAsk: vi.fn() });
+		await typeFeedback("Not on a Friday");
+		expect(q("ask-dock-deny")?.textContent).toBe("Decline with reason Alt N");
+		expect(q("ask-dock-deny")?.getAttribute("data-variant")).toBe("primary");
+		expect(q("composer-send")).toBeNull();
+		expect(q("composer-stop")).not.toBeNull();
+	});
+
 	it("keeps Send primary when no ask is docked", async () => {
 		await renderComposer();
 		const box = q("composer-box") as HTMLElement;

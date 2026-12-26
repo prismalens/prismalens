@@ -25,6 +25,7 @@ import {
 	GitPullRequestDraft,
 	type LucideIcon,
 	MessageSquare,
+	Trash2,
 	Undo2,
 	UserRound,
 	X,
@@ -34,9 +35,9 @@ import { ActionButton } from "@/components/kit/ActionButton";
 import { DetailsCard, type DetailsRow } from "@/components/kit/DetailsCard";
 import { fact } from "@/components/kit/fact";
 import { KitPopover } from "@/components/kit/Popover";
-import { ASK_ANSWERS } from "@/components/shared/AskCommand";
+import { type AnswerKeys, AskAnswers } from "@/components/shared/AskAnswers";
+import { ASK_ANSWERS, MAX_SM_ANSWERS } from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
-import { Hint } from "@/components/shared/Hint";
 import { turnChangesSearch } from "@/components/thread/diff/use-scoped-changes";
 import { Button } from "@/components/ui/button";
 import {
@@ -442,6 +443,7 @@ const CHECK_TONE = {
 
 function RequestRef({ a }: { a: AskRequest }) {
 	const terms = prHostTerms(a.host);
+	if (!a.number || !a.url) return null;
 	const number = `${terms.numberPrefix}${a.number}`;
 	const state = checksState(a.checks);
 	const count = a.checks ? checksCount(a.checks) : null;
@@ -465,7 +467,7 @@ function RequestRef({ a }: { a: AskRequest }) {
 				</>
 			}
 			className={cn(
-				"shrink-0 text-body",
+				"shrink-0 text-body max-[280px]:order-last max-[280px]:h-6 max-[280px]:basis-full max-[280px]:px-0",
 				state === "passing" && !a.checks?.passed
 					? "text-text-2"
 					: state
@@ -517,12 +519,15 @@ function BranchRef({
 				...rows,
 			]}
 			actions={actions}
-			className="font-mono text-mono text-text-2 hover:text-text-1"
+			className="font-mono text-mono text-text-2 hover:text-text-1 max-sm:h-auto max-sm:py-1 max-[280px]:min-h-6"
 			testId={testId}
 		>
 			<GitBranch aria-hidden />
 			{/* The popover holds the name whole. */}
-			<span className="max-w-44 truncate" data-full-text="">
+			<span
+				className="max-w-44 truncate max-sm:max-w-none max-sm:whitespace-normal max-sm:text-left max-sm:[overflow-wrap:anywhere]"
+				data-full-text=""
+			>
 				{name}
 			</span>
 		</Ref>
@@ -593,48 +598,49 @@ function Flow({
 				/>
 			)}
 			{base && (
-				<span
-					className={cn("inline-flex items-center gap-1 text-meta", lands)}
-					data-testid="ask-action-flow"
-				>
-					{a.head && line}
-					{commits && (
-						<span className="inline-flex items-center gap-0.5 tabular-nums">
-							<span className="sr-only">
-								{counted(commits, "commit")}
-								{squash && commits > 1 ? " become 1" : ""}
+				// The arrow keeps to the branch it points at when a long name wraps the line.
+				<span className="inline-flex min-w-0 items-center">
+					<span
+						className={cn("inline-flex items-center gap-1 text-meta", lands)}
+						data-testid="ask-action-flow"
+					>
+						{a.head && line}
+						{commits && (
+							<span className="inline-flex items-center gap-0.5 tabular-nums">
+								<span className="sr-only">
+									{counted(commits, "commit")}
+									{squash && commits > 1 ? " become 1" : ""}
+								</span>
+								<span aria-hidden>{commits}</span>
+								{squash && commits > 1 && (
+									<>
+										<FlowHead className="size-2.5" />
+										<span aria-hidden>1</span>
+									</>
+								)}
 							</span>
-							<span aria-hidden>{commits}</span>
-							{squash && commits > 1 && (
-								<>
-									<FlowHead className="size-2.5" />
-									<span aria-hidden>1</span>
-								</>
-							)}
-						</span>
-					)}
-					<FlowHead className="size-4" />
+						)}
+						<FlowHead className="size-4" />
+					</span>
+					<BranchRef
+						name={base}
+						label={`Into ${base}`}
+						rows={[
+							{
+								id: "repository",
+								group: "facts",
+								icon: FolderGit2,
+								label: a.repository,
+							},
+						]}
+						actions={
+							a.repositoryUrl ? (
+								<OutLink href={a.repositoryUrl}>{openOnHost(a.host)}</OutLink>
+							) : null
+						}
+						testId="ask-action-base"
+					/>
 				</span>
-			)}
-			{base && (
-				<BranchRef
-					name={base}
-					label={`Into ${base}`}
-					rows={[
-						{
-							id: "repository",
-							group: "facts",
-							icon: FolderGit2,
-							label: a.repository,
-						},
-					]}
-					actions={
-						a.repositoryUrl ? (
-							<OutLink href={a.repositoryUrl}>{openOnHost(a.host)}</OutLink>
-						) : null
-					}
-					testId="ask-action-base"
-				/>
 			)}
 		</span>
 	);
@@ -723,6 +729,7 @@ export function AskActionCard({
 	onApprove,
 	onDecline,
 	declineLabel = "Decline",
+	declineLeads,
 	call,
 	foot,
 	testIds,
@@ -735,8 +742,8 @@ export function AskActionCard({
 	input?: string | null;
 	busy: boolean;
 	variant?: "primary" | "secondary";
-	/** The keys its host answers by; the buttons only name them. */
-	keys: { approve: string; decline: string };
+	/** The keys its host answers by. */
+	keys: AnswerKeys;
 	/** Characters one line of the heading holds on a wide screen. */
 	wide: number;
 	/** The host's own controls at the top right: the dock's pager and fold. */
@@ -746,6 +753,8 @@ export function AskActionCard({
 	onDecline: () => void;
 	/** Decline's name when more goes with it. */
 	declineLabel?: string;
+	/** Decline takes the typed words with it, so it is the button that leads. */
+	declineLeads?: boolean;
 	/** An agent's own command, word for word, under what it does. */
 	call?: ReactNode;
 	/** Under the buttons. */
@@ -753,8 +762,6 @@ export function AskActionCard({
 	testIds: { approve: string; decline: string };
 }) {
 	const [Icon, tone] = ICON[a.kind];
-	const Do = APPROVE_ICON[a.kind] ?? Icon;
-	const risky = isRisky(a);
 	const mark = <Icon className={cn("size-4 stroke-[1.75]", tone)} />;
 	return (
 		<section
@@ -763,7 +770,7 @@ export function AskActionCard({
 			data-testid="ask-action"
 			data-action={a.kind}
 		>
-			<header className="flex min-w-0 items-center gap-2">
+			<header className="flex min-w-0 items-center gap-2 max-[280px]:flex-wrap max-[280px]:gap-y-0">
 				{why || input ? (
 					<Ref
 						label={why || "What the agent sent"}
@@ -797,20 +804,24 @@ export function AskActionCard({
 								: []),
 						]}
 						// The mark stays where it was: the press area reaches into the card's own margin.
-						className="-mx-1 w-6 shrink-0 justify-center px-0 touch:-mx-3.5 touch:w-11 [&_svg]:size-4"
+						className="-mx-1 w-6 shrink-0 justify-center px-0 touch:-mx-3.5 touch:w-11 max-[280px]:hidden [&_svg]:size-4"
 						testId="ask-action-why"
 					>
 						{mark}
 					</Ref>
 				) : (
-					<span aria-hidden className="shrink-0">
+					<span aria-hidden className="shrink-0 max-[280px]:hidden">
 						{mark}
 					</span>
 				)}
-				<AskFold text={actionHeading(a)} wide={wide}>
+				<AskFold
+					text={actionHeading(a)}
+					wide={wide}
+					className="max-[280px]:flex-1"
+				>
 					<strong
 						dir="auto"
-						className="block text-title font-semibold text-text-1 [overflow-wrap:anywhere]"
+						className="block text-title font-semibold text-text-1 [overflow-wrap:anywhere] max-[280px]:line-clamp-2 max-[280px]:text-body"
 						data-testid="ask-action-title"
 						{...fact("cause")}
 					>
@@ -818,65 +829,77 @@ export function AskActionCard({
 					</strong>
 				</AskFold>
 				{isRequest(a) && <RequestRef a={a} />}
-				{corner && <span className="ml-auto shrink-0">{corner}</span>}
+				{corner && (
+					<span className="ml-auto shrink-0 max-[280px]:-mr-2 max-[280px]:[&_button]:min-w-8!">
+						{corner}
+					</span>
+				)}
 			</header>
 			{call}
 			<div
 				className={cn(
 					"flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 touch:gap-y-0",
-					// The dock's card has a height to keep to; a sidebar row's does not.
-					corner && ASK_ANSWERS,
+					// The dock's card has a height to keep to; a sidebar row's does not. On a phone the
+					// buttons alone hold their place, so they never cover what they answer.
+					corner && cn(ASK_ANSWERS, "max-sm:contents"),
 				)}
 			>
-				{a.kind === "undo_turn" ? (
-					<Files a={a} threadId={threadId} />
-				) : a.kind === "commit" ? (
-					<>
-						{a.head && (
-							<BranchRef
-								name={a.head}
-								label={`On ${a.head}`}
-								rows={[]}
-								actions={<CopyFact text={a.head}>Copy name</CopyFact>}
-								testId="ask-action-head"
-							/>
-						)}
+				<div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 touch:gap-y-0">
+					{a.kind === "undo_turn" ? (
 						<Files a={a} threadId={threadId} />
-					</>
-				) : (
-					<>
-						<Flow a={a} />
-						<ChangesRef changes={a.changes} threadId={threadId} />
-					</>
-				)}
-				<span className="ml-auto flex min-w-0 flex-wrap gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1 max-sm:[&>button:last-child:not(:first-child)]:flex-[1.4]">
-					<Hint label={declineLabel} keys={[keys.decline]}>
-						<Button
-							variant="secondary"
-							disabled={busy}
-							onClick={onDecline}
-							aria-keyshortcuts={keys.decline}
-							data-testid={testIds.decline}
-						>
-							{declineLabel}
-						</Button>
-					</Hint>
-					{onApprove && (
-						<Hint label={askActionTitle(a)} keys={[keys.approve]}>
-							<Button
-								variant={risky ? "danger" : variant}
-								className={cn(risky && "ring-1 ring-current ring-inset")}
-								disabled={busy}
-								onClick={onApprove}
-								aria-keyshortcuts={keys.approve}
-								data-testid={testIds.approve}
-							>
-								<Do aria-hidden />
-								{actionButton(a)}
-							</Button>
-						</Hint>
+					) : a.kind === "commit" ? (
+						<>
+							{a.head && (
+								<BranchRef
+									name={a.head}
+									label={`On ${a.head}`}
+									rows={[]}
+									actions={<CopyFact text={a.head}>Copy name</CopyFact>}
+									testId="ask-action-head"
+								/>
+							)}
+							<Files a={a} threadId={threadId} />
+						</>
+					) : (
+						<>
+							<Flow a={a} />
+							{"deletesBranch" in a && a.deletesBranch && (
+								<span
+									className="inline-flex min-w-0 items-center gap-1 px-1.5 text-meta text-text-2"
+									data-testid="ask-action-deletes"
+								>
+									<Trash2
+										aria-hidden
+										className="size-3.5 shrink-0 text-text-3"
+									/>
+									Deletes the branch
+								</span>
+							)}
+							<ChangesRef changes={a.changes} threadId={threadId} />
+						</>
 					)}
-				</span>
+				</div>
+				<AskAnswers
+					busy={busy}
+					className={corner ? MAX_SM_ANSWERS : undefined}
+					keys={keys}
+					decline={{
+						label: declineLabel,
+						run: onDecline,
+						testId: testIds.decline,
+						leads: declineLeads,
+					}}
+					approve={
+						onApprove && {
+							label: actionButton(a),
+							says: askActionTitle(a),
+							icon: APPROVE_ICON[a.kind] ?? Icon,
+							variant: isRisky(a) ? "danger" : variant,
+							run: onApprove,
+							testId: testIds.approve,
+						}
+					}
+				/>
 			</div>
 			{foot}
 		</section>

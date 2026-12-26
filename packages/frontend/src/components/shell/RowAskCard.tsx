@@ -7,14 +7,15 @@ import { useState } from "react";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskActionCard } from "@/components/shared/AskActionCard";
+import { AskAnswers } from "@/components/shared/AskAnswers";
 import {
 	AlwaysAllow,
 	AskCommand,
 	AskContext,
 } from "@/components/shared/AskCommand";
 import { AskFold } from "@/components/shared/AskFold";
-import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
+import { useKnownAction } from "@/hooks/use-known-action";
 import {
 	askSubject,
 	exactInput,
@@ -25,6 +26,8 @@ import {
 import { askRefusal } from "@/lib/ask-refusal";
 import { cn } from "@/lib/utils";
 import { Kbd, type RowAskState } from "./RowAsk";
+
+const KEYS = { approve: "Y", decline: "N" };
 
 const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 
@@ -66,7 +69,7 @@ function AskRule({
 /**
  * A waiting ask in the card beside its row (sheet §1; #1101 category 8 item 2): the
  * exact command or path, Approve and Decline, Always and Deny with reason under ⋯.
- * Its keys live in the row (Y, N, 1 to 9) and in the hints, never on the buttons.
+ * Its keys (Y, N, 1 to 9) live in the row; each answer names its own.
  */
 export function RowAsk({
 	state,
@@ -76,7 +79,7 @@ export function RowAsk({
 	count,
 	openHref,
 	agent,
-	inProject = false,
+	project = null,
 }: {
 	state: RowAskState;
 	ended: boolean;
@@ -87,22 +90,21 @@ export function RowAsk({
 	openHref: () => void;
 	/** The agent whose mark its own words stand under. */
 	agent?: string | null;
-	/** The thread belongs to a project, where an always counts. */
-	inProject?: boolean;
+	/** The thread's project by name, where an always counts. */
+	project?: string | null;
 }) {
 	const { ask } = state;
+	const known = useKnownAction(ask);
 	const [reason, setReason] = useState<string | null>(null);
 	const [typed, setTyped] = useState("");
 	if (!ask) return null;
 	const subject = askSubject(ask);
 	const action =
-		!ended && !(ask.requiresHost && !state.onHost)
-			? ask.permission?.action
-			: undefined;
+		!ended && !(ask.requiresHost && !state.onHost) ? known : undefined;
 	const always = (
 		<AlwaysAllow
 			ask={ask}
-			inProject={inProject}
+			inProject={!!project}
 			busy={state.busy}
 			onAlways={state.always}
 			testId="row-ask-always"
@@ -146,14 +148,19 @@ export function RowAsk({
 									summary={false}
 									testId="row-ask-subject"
 								/>
-								<AskContext ask={ask} agent={agent} branch={false} />
+								<AskContext
+									ask={ask}
+									agent={agent}
+									project={project}
+									branch={false}
+								/>
 							</>
 						)
 					}
 					foot={always}
 					busy={state.busy}
 					wide={26}
-					keys={{ approve: "Y", decline: "N" }}
+					keys={KEYS}
 					onApprove={state.approve}
 					onDecline={() => state.decline()}
 					testIds={{ approve: "row-ask-approve", decline: "row-ask-decline" }}
@@ -179,7 +186,7 @@ export function RowAsk({
 			{!ended && !action && ask.kind === "permission" && (
 				// Why it asked, on the card itself (#1101 cat 8 item 6).
 				<>
-					<AskContext ask={ask} agent={agent} />
+					<AskContext ask={ask} agent={agent} project={project} />
 					<AskRule ask={ask} level={accessLevel} />
 				</>
 			)}
@@ -220,32 +227,21 @@ export function RowAsk({
 					</form>
 				) : (
 					<div className="flex flex-wrap items-center gap-1.5">
-						<Hint label="Approve" keys={["Y"]}>
-							<Button
-								size="sm"
-								variant="primary"
-								disabled={state.busy}
-								onClick={state.approve}
-								aria-keyshortcuts="Y"
-								data-testid="row-ask-approve"
-							>
-								Approve
-								<Kbd>Y</Kbd>
-							</Button>
-						</Hint>
-						<Hint label="Decline" keys={["N"]}>
-							<Button
-								size="sm"
-								variant="secondary"
-								disabled={state.busy}
-								onClick={() => state.decline()}
-								aria-keyshortcuts="N"
-								data-testid="row-ask-decline"
-							>
-								Decline
-								<Kbd>N</Kbd>
-							</Button>
-						</Hint>
+						<AskAnswers
+							busy={state.busy}
+							size="sm"
+							keys={KEYS}
+							decline={{
+								label: "Decline",
+								run: () => state.decline(),
+								testId: "row-ask-decline",
+							}}
+							approve={{
+								label: "Approve",
+								run: state.approve,
+								testId: "row-ask-approve",
+							}}
+						/>
 						<span aria-hidden className="basis-full" />
 						{/* Always and a reason are one step away, never in a menu (#1101 cat 8 item 2). */}
 						<Button

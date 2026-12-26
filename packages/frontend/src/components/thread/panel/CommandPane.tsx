@@ -10,10 +10,10 @@ import {
 } from "@prismalens/contracts";
 import { type ReactNode, useMemo } from "react";
 import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
+import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskContext } from "@/components/shared/AskCommand";
 import { useRowAsk } from "@/components/shell/RowAsk";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
-import { Button } from "@/components/ui/button";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { actionButton } from "@/lib/ask-action";
 import { commandFile, commandSummary } from "@/lib/ask-command";
@@ -28,6 +28,7 @@ export function CommandPane({
 	asks,
 	events,
 	agent,
+	project,
 	onClose,
 }: {
 	threadId: string;
@@ -39,6 +40,7 @@ export function CommandPane({
 	/** The loaded events, which hold the answered ones. */
 	events: readonly CanonicalEvent[];
 	agent?: string | null;
+	project?: string | null;
 }) {
 	const ask = useMemo(
 		() =>
@@ -48,7 +50,7 @@ export function CommandPane({
 	);
 	const open = asks.some((a) => a.askId === askId);
 	return ask ? (
-		<WholeCommand ask={ask} agent={agent}>
+		<WholeCommand ask={ask} agent={agent} project={project}>
 			{open && <Answers ask={ask} onClose={onClose} />}
 		</WholeCommand>
 	) : (
@@ -71,29 +73,29 @@ function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
 		if (phone) onClose?.();
 	};
 	return (
-		<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 bg-surface-2 px-3 py-2 max-md:[&_button]:min-h-11 max-md:[&_button]:flex-1">
+		<div className="flex shrink-0 flex-wrap items-center gap-1.5 bg-surface-2 px-3 py-2 max-md:[&_button]:min-h-11">
 			{state.error && (
 				<p role="alert" className="w-full text-meta text-danger">
 					{state.error}
 				</p>
 			)}
-			<Button
-				variant="secondary"
-				disabled={state.busy}
-				onClick={then(() => state.decline())}
-				data-testid="command-decline"
-			>
-				Decline
-			</Button>
-			{onceOffered(ask) && (
-				<Button
-					disabled={state.busy}
-					onClick={then(state.approve)}
-					data-testid="command-approve"
-				>
-					{action ? actionButton(action) : "Approve"}
-				</Button>
-			)}
+			<AskAnswers
+				busy={state.busy}
+				decline={{
+					label: "Decline",
+					run: then(() => state.decline()),
+					testId: "command-decline",
+				}}
+				approve={
+					onceOffered(ask)
+						? {
+								label: action ? actionButton(action) : "Approve",
+								run: then(state.approve),
+								testId: "command-approve",
+							}
+						: undefined
+				}
+			/>
 		</div>
 	);
 }
@@ -101,10 +103,12 @@ function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
 function WholeCommand({
 	ask,
 	agent,
+	project,
 	children,
 }: {
 	ask: PendingAsk;
 	agent?: string | null;
+	project?: string | null;
 	children?: ReactNode;
 }) {
 	const { theme } = useTheme();
@@ -120,7 +124,7 @@ function WholeCommand({
 				{summary && (
 					<p className="text-body font-medium text-text-1">{summary}</p>
 				)}
-				<AskContext ask={ask} agent={agent} />
+				<AskContext ask={ask} agent={agent} project={project} />
 			</div>
 			<WorkerPoolContextProvider {...POOL}>
 				<section

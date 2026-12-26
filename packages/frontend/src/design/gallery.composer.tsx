@@ -1365,7 +1365,7 @@ export const composerGallery: GallerySection[] = [
 								threadId={THREAD}
 								agent="Codex"
 								harness="codex"
-								inProject
+								project="acme/shop"
 								accessLevel="supervised"
 							/>
 						</Box>

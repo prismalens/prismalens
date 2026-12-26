@@ -25,6 +25,7 @@ import {
 	useAnswerAsk,
 	useInvestigation,
 } from "@/lib/api/hooks/use-investigations-orpc";
+import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { askSubject, OWN_ANSWER_HINT } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
 import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
@@ -72,6 +73,7 @@ const QuotePopover = lazyPart(() =>
 export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const { threadId } = ctx;
 	const inv = useInvestigation(threadId ?? "").data;
+	const project = useRepository(inv?.repositoryId ?? "").data?.fullName ?? null;
 	const { harnesses } = useAgentChoice();
 	const navigate = useNavigate();
 	const focusAsk = useRouterState({
@@ -200,7 +202,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								threadId={threadId}
 								agent={agent}
 								harness={inv?.harness ?? null}
-								inProject={!!inv?.repositoryId}
+								project={project}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
 								onShown={setShownAsk}
 								hostOnlyRun={!!inv && startedByPrismaLens(inv)}

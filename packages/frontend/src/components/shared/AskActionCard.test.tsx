@@ -7,6 +7,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AskActionCard } from "./AskActionCard";
 import "@/components/thread/composer/decided.actions";
 
@@ -80,6 +81,7 @@ async function opened(id: string, at = 0) {
 	await act(async () => {
 		await vi.dynamicImportSettled();
 	});
+	await waitForUi(() => expect(q("fact-card")).not.toBeNull());
 	const rows = [
 		...document.querySelectorAll(
 			'[data-testid="fact-card"] > div[data-testid]',
@@ -147,9 +149,9 @@ describe("AskActionCard", () => {
 		);
 		expect(q("ask-action-base")?.textContent).toBe("main");
 		expect(q("ask-action-changes")?.textContent).toBe("+42−8");
-		expect(q("yes")?.textContent).toBe("Squash and merge");
+		expect(q("yes")?.textContent).toBe("Squash and merge Y");
 		expect(q("yes")?.dataset.variant).toBe("primary");
-		expect(q("no")?.textContent).toBe("Decline");
+		expect(q("no")?.textContent).toBe("Decline N");
 	});
 
 	it("opens the number to its state, checks, reviewers and files, with the way to the host and its link", async () => {
@@ -231,7 +233,7 @@ describe("AskActionCard", () => {
 		expect(q("ask-action-request")?.getAttribute("aria-label")).toBe(
 			"MR !7, jobs running, 9 of 12 done",
 		);
-		expect(q("yes")?.textContent).toBe("Merge when ready");
+		expect(q("yes")?.textContent).toBe("Squash and merge when ready Y");
 		const pop = await opened("ask-action-request");
 		expect(pop.rows).toEqual(["Open", "Jobs|9 of 12", "3 files|+42−8"]);
 		expect(pop.actions[0]).toBe(
@@ -268,7 +270,7 @@ describe("AskActionCard", () => {
 		expect(q("ask-action-request")).toBeNull();
 		expect(q("ask-action-head")?.textContent).toBe("fix/cart-totals");
 		expect(q("ask-action-base")?.textContent).toBe("main");
-		expect(q("yes")?.textContent).toBe("Open PR");
+		expect(q("yes")?.textContent).toBe("Open PR Y");
 	});
 
 	it("copies a branch's name and says so on its button", async () => {
@@ -294,7 +296,7 @@ describe("AskActionCard", () => {
 		expect(q("ask-action-title")?.textContent).toBe("Push 4 commits");
 		expect(q("ask-action-head")?.textContent).toBe("fix/cart-totals");
 		expect(q("ask-action-base")).toBeNull();
-		expect(q("yes")?.textContent).toBe("Push");
+		expect(q("yes")?.textContent).toBe("Push Y");
 	});
 
 	it("keeps why it asked and the agent's exact input behind the action's mark", async () => {
@@ -323,7 +325,7 @@ describe("AskActionCard", () => {
 
 	it("marks a draft as one when it would be made ready", async () => {
 		await draw({ kind: "mark_ready", ...PR });
-		expect(q("yes")?.textContent).toBe("Mark ready");
+		expect(q("yes")?.textContent).toBe("Mark ready Y");
 		expect((await opened("ask-action-request")).rows).toEqual([
 			"Draft",
 			"3 files|+42−8",
@@ -342,7 +344,7 @@ describe("AskActionCard", () => {
 			"cart.ts+30−6",
 			"totals.ts+8−2",
 		]);
-		expect(q("yes")?.textContent).toBe("Undo 2 files");
+		expect(q("yes")?.textContent).toBe("Undo 2 files Y");
 		expect((await opened("ask-action-file")).rows).toEqual([
 			"src/cart.ts",
 			"Changed in turn 3",
@@ -359,7 +361,7 @@ describe("AskActionCard", () => {
 		});
 		expect(all("ask-action-file")).toEqual([]);
 		expect(q("ask-action-changes")?.textContent).toBe("+90−5");
-		expect(q("yes")?.textContent).toBe("Undo 60 files");
+		expect(q("yes")?.textContent).toBe("Undo 60 files Y");
 		expect((await opened("ask-action-changes")).rows.slice(-2)).toEqual([
 			"57 more files",
 			"Changed in turn 3",

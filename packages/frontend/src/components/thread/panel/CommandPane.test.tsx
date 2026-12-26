@@ -100,6 +100,14 @@ it("shows the whole command with the agent's words, and approves it from there",
 	await draw([ASK]);
 	expect(q("whole")?.textContent).toBe(SCRIPT);
 	expect(q("ask-says")?.textContent).toBe("Seed the shop");
+	expect(
+		["command-decline", "command-approve"].map((id) => q(id)?.textContent),
+	).toEqual(["Decline", "Approve"]);
+	expect(
+		q("command-decline")?.compareDocumentPosition(
+			q("command-approve") as HTMLElement,
+		),
+	).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	await act(async () => q("command-approve")?.click());
 	expect(mockAnswer.mock.calls).toEqual([
 		[

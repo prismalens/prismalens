@@ -17,6 +17,10 @@ import { cn } from "@/lib/utils";
 /** The answers' row: a card taller than its room scrolls under it. */
 export const ASK_ANSWERS = "sticky -bottom-1.5 z-10 bg-surface-2 py-0.5";
 
+/** The same, for a card whose facts share the answers' row until a phone gives each a row. */
+export const MAX_SM_ANSWERS =
+	"max-sm:sticky max-sm:-bottom-1.5 max-sm:z-10 max-sm:bg-surface-2 max-sm:py-0.5";
+
 const CODE =
 	"block min-w-0 whitespace-pre-wrap [overflow-wrap:break-word] font-mono text-meta text-text-1";
 
@@ -45,6 +49,8 @@ export function AskCommand({
 	const lines = lineCount(text);
 	const readAll = lines > 1 ? `Read all ${lines} lines` : "Read all";
 	const what = summary && ask.permission?.command ? commandSummary(text) : null;
+	// At 200% zoom a command too long for its room has one line, which opens the whole of it.
+	const line = !summary || lines > 2 || text.length > 48;
 	return (
 		<div className={cn("flex min-w-0 flex-1 flex-col gap-1", className)}>
 			{what && (
@@ -55,8 +61,24 @@ export function AskCommand({
 					{what}
 				</p>
 			)}
+			{line && (
+				<Link
+					to="/threads/$id"
+					params={{ id: ask.threadId }}
+					search={{ panel: "command", command: ask.askId }}
+					aria-label="Read the whole command"
+					className="relative hidden min-w-0 items-center gap-1.5 rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1 after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] max-[280px]:flex"
+					data-testid="ask-read-line"
+				>
+					<FileText aria-hidden className="size-3.5 shrink-0 text-text-3" />
+					<span className="truncate">{text.trim().split(/\r?\n/)[0]}</span>
+				</Link>
+			)}
 			<div
-				className="min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5"
+				className={cn(
+					"min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5",
+					line && "max-[280px]:hidden",
+				)}
 				data-testid={testId}
 				{...fact("cause")}
 			>
@@ -92,19 +114,22 @@ export function AskCommand({
 }
 
 /** A worktree PrismaLens made, whose folder ends in its thread's whole id. */
-const WORKTREE = /^(pl-[0-9a-f]{8})(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const WORKTREE = /^pl-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** The folder's own name; a worktree's shortened, with the folders under it. */
-const folderName = (path: string) => {
+/** The folder in a person's words: the thread's own worktree of its project, else the folder's name. */
+const folderName = (path: string, project?: string | null) => {
 	const parts = path.split(/[\\/]/).filter(Boolean);
 	const at = parts.findIndex((p) => WORKTREE.test(p));
-	return at < 0
-		? (parts.at(-1) ?? path)
-		: [parts[at]?.replace(WORKTREE, "$1"), ...parts.slice(at + 1)].join("/");
+	if (at < 0) return parts.at(-1) ?? path;
+	const under = parts.slice(at + 1).join("/");
+	const own = [project?.split("/").pop(), "own worktree"]
+		.filter(Boolean)
+		.join(" · ");
+	return under ? `${under} in ${own}` : own;
 };
 
 /** The folder by its name; its full path on a resting pointer, or in its place after a press. */
-function Folder({ path }: { path: string }) {
+function Folder({ path, project }: { path: string; project?: string | null }) {
 	const [whole, setWhole] = useState(false);
 	return (
 		<Hint label={path}>
@@ -121,7 +146,7 @@ function Folder({ path }: { path: string }) {
 					className={whole ? "[overflow-wrap:anywhere]" : "truncate"}
 					data-full-text={whole ? undefined : ""}
 				>
-					{whole ? path : folderName(path)}
+					{whole ? path : folderName(path, project)}
 				</span>
 			</button>
 		</Hint>
@@ -132,21 +157,29 @@ function Folder({ path }: { path: string }) {
 export function AskContext({
 	ask,
 	agent,
+	project,
 	branch = true,
 }: {
 	ask: PendingAsk;
+	/** The thread's project, by name. */
+	project?: string | null;
 	/** The agent whose mark its words stand under. */
 	agent?: string | null;
 	/** False when the card already draws its branches. */
 	branch?: boolean;
 }) {
 	const { says, cwd, branch: on, pr } = ask.permission ?? {};
+	// Beside a card's own facts, a phone at 200% zoom keeps these for the opened command.
+	const tiny = !branch && "max-[280px]:hidden";
 	return (
 		<>
 			{says && (
 				<p
 					dir="auto"
-					className="flex min-w-0 items-start gap-1.5 text-meta text-text-2"
+					className={cn(
+						"flex min-w-0 items-start gap-1.5 text-meta text-text-2",
+						tiny,
+					)}
 					data-testid="ask-says"
 				>
 					<span className="flex h-lh shrink-0 items-center">
@@ -159,10 +192,13 @@ export function AskContext({
 			)}
 			{(cwd || pr) && (
 				<p
-					className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-meta text-text-3 [&_svg]:size-3.5 [&_svg]:shrink-0"
+					className={cn(
+						"flex min-w-0 flex-wrap items-center gap-x-2.5 text-meta text-text-3 [&_svg]:size-3.5 [&_svg]:shrink-0",
+						tiny,
+					)}
 					data-testid="ask-place"
 				>
-					{cwd && <Folder path={cwd} />}
+					{cwd && <Folder path={cwd} project={project} />}
 					{branch && on && (
 						<span className="inline-flex min-w-0 items-center gap-1">
 							<GitBranch aria-hidden />

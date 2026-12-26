@@ -136,7 +136,12 @@ import {
 } from "./composer/ContextControl";
 import { ConflictLine } from "./composer/chips";
 import { menuResult } from "./composer/commands";
-import { DockLeadProvider, dockLead, leadVariant } from "./composer/dock-lead";
+import {
+	type AskDockState,
+	DockLeadProvider,
+	dockLead,
+	leadVariant,
+} from "./composer/dock-lead";
 import {
 	draftFileBytes,
 	dropFile,
@@ -775,7 +780,8 @@ export function Composer({
 	const command = parts.command;
 	const hasText = !!parts.text;
 	const [askWaiting, setAskWaiting] = useState(false);
-	const [askShown, setAskShown] = useState(false);
+	const [askDock, setAskDock] = useState<AskDockState | null>(null);
+	const askShown = !!askDock?.fold;
 	// Pressed or focused since the ask came. It stays so when focus moves on, or the ask's own
 	// buttons would shift under the pointer.
 	const [boxUsed, setBoxUsed] = useState(false);
@@ -1892,10 +1898,15 @@ export function Composer({
 		const key = composerKeyAction(
 			composerKeyOf(e, v.composing),
 			keyMode,
-			live && !stopping,
+			// An open ask is what Escape puts away; only the Stop button ends the turn then.
+			live && !stopping && !askDock,
 		);
 		if (!key) return false;
 		e.stopPropagation();
+		if (key === "blur" && askDock?.fold) {
+			askDock.fold();
+			return true;
+		}
 		if (key === "stop") onStop?.();
 		else if (key === "blur") v.dom.blur();
 		else sendKey(key === "now", e.repeat);
@@ -2015,9 +2026,15 @@ export function Composer({
 	const face = line?.face ?? "send";
 	const FaceIcon = SEND_FACE[face].icon;
 	const sendName = face === "send" ? sendLabel : SEND_FACE[face].label;
-	const stopOnly = live && !filled && !editing;
+	// Decline takes the typed words, so the box has no second button that sends them.
+	const declines = askShown && !!declineWithWords;
+	const stopOnly = live && (!filled || declines) && !editing;
 	const stop = live && onStop && (
-		<Hint label="Stop" keys={editing ? undefined : ["Esc"]} side="top">
+		<Hint
+			label="Stop"
+			keys={editing || askDock ? undefined : ["Esc"]}
+			side="top"
+		>
 			<PromptInputButton
 				aria-label="Stop"
 				disabled={stopping}
@@ -2167,7 +2184,7 @@ export function Composer({
 			lead={lead}
 			empty={isEmptyDoc(doc)}
 			setAskWaiting={setAskWaiting}
-			setAskShown={setAskShown}
+			setAskDock={setAskDock}
 			declineWithWords={declineWithWords}
 		>
 			<div
@@ -2479,7 +2496,9 @@ export function Composer({
 						)}
 					</p>
 				)}
-				{footer && <div className="contents one-line:hidden">{footer}</div>}
+				{footer && (
+					<div className="contents short:one-line:hidden">{footer}</div>
+				)}
 				{undeliverable && (
 					<p
 						className="px-3 text-meta text-danger"

@@ -118,7 +118,7 @@ export function ThreadPrChip({
 			<button
 				type="button"
 				onClick={() => onOpen(pr.id)}
-				className="inline-flex h-7 min-w-0 shrink items-center gap-1.5 rounded-control px-2 text-meta text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
+				className="inline-flex h-7 min-w-0 shrink items-center gap-1.5 max-[280px]:hidden rounded-control px-2 text-meta text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
 				aria-label={`${prLabel(pr.host, pr.number)}, ${word}${title ? `, ${title}` : ""}. Open it`}
 				data-testid="thread-pr-chip"
 				data-tone={pr.tone}

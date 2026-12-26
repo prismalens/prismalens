@@ -490,7 +490,7 @@ describe("AskDock (#1024)", () => {
 		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));
 		expect(
 			[...q("ask-dock").querySelectorAll("button")].map((b) => b.textContent),
-		).toEqual(["", "Approve Alt Y", "Decline Alt N"]);
+		).toEqual(["", "Decline Alt N", "Approve Alt Y"]);
 		expect(q("ask-dock").querySelectorAll("input,textarea")).toHaveLength(0);
 	});
 
@@ -683,19 +683,31 @@ describe("AskDock (#1024)", () => {
 	});
 
 	it.each([
-		["", "In folderpl-ff1df825"],
-		["/packages/api", "In folderpl-ff1df825/packages/api"],
+		["", "acme/shop", "In foldershop · own worktree"],
+		[
+			"/packages/api",
+			"acme/shop",
+			"In folderpackages/api in shop · own worktree",
+		],
+		["", null, "In folderown worktree"],
 	])(
-		"names a worktree's folder in short, and a press shows its whole path: %j",
-		async (under, place) => {
+		"names the thread's own worktree by its project, and a press shows its whole path: %j in %s",
+		async (under, project, place) => {
 			const cwd = `/home/ada/worktrees/pl-ff1df825-ec2b-4ffc-86c8-9cb995dd93a1${under}`;
 			const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
-			await dock({
-				...ask,
-				permission: {
-					...ask.permission,
-					cwd,
-				} as never,
+			await act(async () => {
+				root.render(
+					<TooltipProvider>
+						<AskDock
+							asks={[
+								{ ...ask, permission: { ...ask.permission, cwd } as never },
+							]}
+							threadId={THREAD}
+							agent="Claude Code"
+							project={project}
+						/>
+					</TooltipProvider>,
+				);
 			});
 			expect(q("ask-place").textContent).toBe(place);
 			await act(async () => q("ask-folder").click());
@@ -737,7 +749,7 @@ describe("AskDock (#1024)", () => {
 				action: { ...PUSH, head: "fix/cart", base: "main" },
 			} as never,
 		});
-		expect(q("ask-dock-allow").textContent).toBe("Push");
+		expect(q("ask-dock-allow").textContent).toBe("Push Alt Y");
 		expect(q("ask-action-base").textContent).toBe("main");
 		expect(q("ask-dock-subject").textContent).toBe("git push origin HEAD:main");
 		expect(q("ask-place").textContent).toBe("In foldershop");
@@ -840,7 +852,11 @@ describe("AskDock (#1024)", () => {
 		expect(q("ask-dock-title")).toBeNull();
 		expect(q("ask-dock-subject")).toBeNull();
 		expect(q("ask-dock-why")).toBeNull();
-		expect(q("ask-dock-allow").textContent).toBe("Squash and merge");
+		expect(
+			[...container.querySelectorAll("[aria-keyshortcuts]")].map(
+				(b) => b.textContent,
+			),
+		).toEqual(["Decline Alt N", "Squash and merge Alt Y"]);
 		await act(async () => q("ask-dock-allow").click());
 		await act(async () => q("ask-dock-deny").click());
 		await press("KeyY");
@@ -1200,6 +1216,8 @@ describe("Decided for you (#1101)", () => {
 		expect(q("decided-approved").textContent).toBe("1 approved for you");
 		expect(q("decided-blocked").textContent).toBe("2 blocked");
 		expect(q("decided-list")).toBeNull();
+		// No rule of the person's answered these, so there is none to go to.
+		expect(q("decided-rules")).toBeNull();
 		await act(async () => q("decided-toggle").click());
 		const rows = Array.from(
 			container.querySelectorAll('[data-testid="decided-row"]'),
@@ -1235,6 +1253,10 @@ describe("Decided for you (#1101)", () => {
 				</TooltipProvider>,
 			);
 		});
+		expect(q("decided-rules").textContent).toBe("Always allowed");
+		expect(q("decided-rules").getAttribute("href")).toBe(
+			"/settings?tab=permissions#allowance-r7",
+		);
 		expect(q("decided-rule").textContent).toBe("pnpm test");
 		expect(q("decided-rule").getAttribute("href")).toBe(
 			"/settings?tab=permissions#allowance-r7",

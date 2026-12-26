@@ -1432,6 +1432,7 @@ export function ThreadPage({ id }: { id: string }) {
 						asks={openAsks}
 						events={run.events}
 						agent={inv.harness}
+						project={repo.data?.fullName}
 						onClose={closePanel}
 					/>
 				) : null;

@@ -154,7 +154,7 @@ export function RowAskPop({
 				now={now}
 				count={count}
 				openHref={onOpen}
-				inProject={!!t.projectName}
+				project={t.projectName}
 				agent={t.harness}
 			/>
 		</>

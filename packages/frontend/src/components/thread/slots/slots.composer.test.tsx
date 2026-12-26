@@ -28,6 +28,9 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useInvestigation: () => ({ data: { harness: "opencode" } }),
 	useAnswerAsk: () => ({ mutateAsync: h.answer }),
 }));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
+	useRepository: () => ({ data: undefined }),
+}));
 vi.mock("@/components/thread/composer/QuotePopover", () => ({
 	QuotePopover: () => null,
 }));

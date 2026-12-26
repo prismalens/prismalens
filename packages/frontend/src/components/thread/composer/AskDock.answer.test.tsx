@@ -31,6 +31,7 @@ const merge = (askId: string): PendingAsk => ({
 			repository: "acme/shop",
 			number: 7,
 			url: "https://github.com/acme/shop/pull/7",
+			title: "Round totals",
 			base: "main",
 			method: "squash",
 		},

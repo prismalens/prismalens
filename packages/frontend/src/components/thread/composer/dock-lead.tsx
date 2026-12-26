@@ -25,13 +25,17 @@ export function leadVariant(
 	return lead === role ? "primary" : "secondary";
 }
 
+/** The dock holds an ask; `fold` puts its card away, and is absent once it is. */
+export interface AskDockState {
+	fold?: () => void;
+}
+
 interface DockLeadState {
 	lead: DockLead;
 	/** Nothing is typed or attached: Ctrl+Enter then belongs to the first waiting message. */
 	empty?: boolean;
 	setAskWaiting: (waiting: boolean) => void;
-	/** An ask's card is drawn in the dock, unfolded. */
-	setAskShown?: (shown: boolean) => void;
+	setAskDock?: (dock: AskDockState | null) => void;
 	/** Declines an ask with the words in the box; null when the box holds none it can take. */
 	declineWithWords?: ((askId: string) => void) | null;
 }
@@ -42,7 +46,7 @@ export function DockLeadProvider({
 	lead,
 	empty = false,
 	setAskWaiting,
-	setAskShown,
+	setAskDock,
 	declineWithWords,
 	children,
 }: DockLeadState & { children: ReactNode }) {
@@ -54,12 +58,12 @@ export function DockLeadProvider({
 			lead,
 			empty,
 			setAskWaiting,
-			setAskShown,
+			setAskDock,
 			declineWithWords: words
 				? (askId: string) => latest.current?.(askId)
 				: null,
 		}),
-		[lead, empty, setAskWaiting, setAskShown, words],
+		[lead, empty, setAskWaiting, setAskDock, words],
 	);
 	return (
 		<DockLeadContext.Provider value={value}>
@@ -83,14 +87,15 @@ export function useDeclineWithWords(): ((askId: string) => void) | null {
 export const useBoxEmpty = (): boolean =>
 	useContext(DockLeadContext)?.empty ?? false;
 
-/** The box gives its room to an ask's card while one is drawn. */
-export function useAskShown(shown: boolean): void {
-	const setAskShown = useContext(DockLeadContext)?.setAskShown;
+/** The box gives its room to an ask's card while one is drawn, and folds it on Escape. */
+export function useAskDock(shown: boolean, fold: () => void): void {
+	const setAskDock = useContext(DockLeadContext)?.setAskDock;
+	const latest = useRef(fold);
+	latest.current = fold;
 	useLayoutEffect(() => {
-		if (!shown || !setAskShown) return;
-		setAskShown(true);
-		return () => setAskShown(false);
-	}, [shown, setAskShown]);
+		setAskDock?.(shown ? { fold: () => latest.current() } : {});
+		return () => setAskDock?.(null);
+	}, [shown, setAskDock]);
 }
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */

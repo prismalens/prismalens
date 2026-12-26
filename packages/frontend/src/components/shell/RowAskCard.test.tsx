@@ -187,7 +187,12 @@ describe("RowAsk, the ask card", () => {
 		expect(q("ask-action-title")?.textContent).toBe("Turn 3");
 		expect(q("row-ask-why")).toBeNull();
 		expect(host.textContent).not.toContain("Run the migration");
-		expect(q("row-ask-approve")?.textContent).toBe("Undo turn");
+		expect(q("row-ask-approve")?.textContent).toBe("Undo turn Y");
+		expect(
+			[...host.querySelectorAll("[aria-keyshortcuts]")].map(
+				(b) => b.textContent,
+			),
+		).toEqual(["Decline N", "Undo turn Y"]);
 		await act(async () => q("row-ask-approve")?.click());
 		expect(approve).toHaveBeenCalledTimes(1);
 		await act(async () => q("row-ask-decline")?.click());
