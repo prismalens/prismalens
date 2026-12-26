@@ -9,7 +9,6 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-	type CanonicalEvent,
 	PL_TOOLS,
 } from "@prismalens/contracts/schemas";
 import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "@prismalens/integrations/harness";

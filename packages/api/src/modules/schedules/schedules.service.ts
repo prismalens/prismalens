@@ -16,7 +16,6 @@ import {
 	AccessLevelSchema,
 	type AllowedAsk,
 	type BuiltInJob,
-	type InvestigationJobData,
 	LIVE_WORKFLOW_STATUSES,
 	type Schedule as ScheduleDto,
 	type ScheduledRun,

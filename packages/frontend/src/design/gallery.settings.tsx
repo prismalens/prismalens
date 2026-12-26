@@ -15,7 +15,6 @@ import { Keys } from "@/components/settings/ShortcutsSettings";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import type { GallerySection } from "./gallery";
 import { agentsGallery } from "./gallery.agents";
 import { projectsGallery } from "./gallery.projects";

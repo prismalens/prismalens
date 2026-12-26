@@ -5,7 +5,6 @@ import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	AskAnswer,
 	AskQuestion,
-	CanonicalEvent,
 	ElicitField,
 	PendingAsk,
 } from "@prismalens/contracts";

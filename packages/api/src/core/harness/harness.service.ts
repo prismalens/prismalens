@@ -71,7 +71,6 @@ import {
 	type CustomModel,
 	type DispatchConcurrency,
 	DispatchConcurrencySchema,
-	effectiveAccess,
 	type FavouriteModel,
 	type HarnessesResponse,
 	type HarnessProbeOutcome,

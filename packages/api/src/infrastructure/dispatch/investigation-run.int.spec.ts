@@ -2942,7 +2942,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		openTestHome(tmpDir);
 		try {
 			const repoUrls = Array.from({ length: 40 }, (_, i) => `https://github.com/acme/repo-${i}`);
-			const snapshotWith = vi.fn(async (ref: any, dest: string) => {
+			const snapshotWith = vi.fn(async (_ref: any, dest: string) => {
 				mkdirSync(dest, { recursive: true });
 				return {
 					snap: { path: dest, head: "1a2b3c4d5e6f", branch: "main" },

@@ -355,7 +355,6 @@ export class GatewayService {
 			);
 		const level =
 			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
-		const state = this.runs.get(ctx.runId);
 		if (level === "full-access") return tool.run(input, ctx);
 		const answer = levelVerdict(
 			{

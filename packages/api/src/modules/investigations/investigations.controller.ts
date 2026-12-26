@@ -53,7 +53,6 @@ import {
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { HarnessSettingsError } from "../../core/harness/harness-settings-error.js";
 import { sharedRead } from "../../core/live/shared-read.js";
-import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
 import {
@@ -63,7 +62,6 @@ import {
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import type { ItemWords } from "../../infrastructure/queue/thread-queue.js";
-import type { RootCauseCategory as DtoRootCauseCategory } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { AskInvalid, AsksService } from "../asks/asks.service.js";
@@ -72,7 +70,6 @@ import { ReferencesService } from "../references/references.service.js";
 import { compactCommandOf, registryFacts } from "../wakes/session.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */

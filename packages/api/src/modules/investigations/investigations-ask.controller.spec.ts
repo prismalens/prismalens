@@ -4,7 +4,6 @@
 /** POST /threads/:id/asks/:askId (#673 w21). Mocked service + dispatch. */
 
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ORPCError } from "@orpc/nest";
 import { type AskAnswer, SCHEDULE_HOST_ONLY } from "@prismalens/contracts";
 import { createAskChannel } from "@prismalens/engine";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";

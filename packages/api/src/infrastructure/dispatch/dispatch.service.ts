@@ -63,7 +63,6 @@ import {
 	parseEventRows,
 	partsOf,
 	queuedLeftWaiting,
-	type RunWorkspace,
 	RunWorkspaceSchema,
 	ScheduledRunSchema,
 	SEND_REFUSALS,
@@ -107,10 +106,7 @@ import {
 	sessionKey,
 } from "../../modules/investigations/follow-up-route.js";
 import { forkSource } from "../../modules/investigations/fork-source.js";
-import {
-	InvestigationsService,
-	isForeignKeyViolation,
-} from "../../modules/investigations/investigations.service.js";
+import { InvestigationsService } from "../../modules/investigations/investigations.service.js";
 import {
 	runScope,
 	runScopeKey,
@@ -1943,7 +1939,7 @@ export class DispatchService
 		id: string,
 		said: OutgoingMessage,
 		mode: OperatorMessageMode,
-		kind: FollowUpKind = "chat",
+		_kind: FollowUpKind = "chat",
 		attachments: JobAttachment[] = [],
 		to: RunChoice = {},
 		context?: JobMessageContext,

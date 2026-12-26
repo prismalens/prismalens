@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { PullRequest } from "@prismalens/contracts";
-import { autoAllowed, executeTool, resultValue, runView, servedTo } from "@prismalens/integrations/harness";
+import { autoAllowed, executeTool, resultValue, runView } from "@prismalens/integrations/harness";
 import { describe, expect, it, vi } from "vitest";
 import { type WatchesData, watchTools } from "./watches.js";
 

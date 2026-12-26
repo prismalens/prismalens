@@ -40,7 +40,6 @@ import {
 	useState,
 } from "react";
 import {
-	defaultAccessOf,
 	forLogin,
 	modelName,
 	useAgentChoice,
@@ -137,7 +136,6 @@ import {
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
-import { desktopBridge } from "@/lib/desktop";
 import { type FileAt, readsOf, stepFile } from "@/lib/evidence-files";
 import { resolved } from "@/lib/feedback";
 import {
@@ -434,7 +432,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
 	const leftAt = useKeptPlace(saved, win);
-	const { harnesses, instances, effective, axes } = useAgentChoice();
+	const { harnesses, instances, effective } = useAgentChoice();
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);

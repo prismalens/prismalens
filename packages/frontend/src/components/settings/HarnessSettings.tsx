@@ -11,7 +11,7 @@ import {
 import { ACCESS_LEVEL_LABEL, type HarnessStatus } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	AgentModelPicker,
@@ -50,7 +50,6 @@ const HOST_ONLY = "Only the computer running PrismaLens can change this.";
 import { settingOf } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { AdvancedFold } from "@/components/shared/AdvancedFold";
-import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
