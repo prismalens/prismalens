@@ -7,8 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { waitForUi } from "@/test/wait-for-ui";
 import { useLimitReadsOnOpen } from "@/lib/api/hooks/use-usage-orpc";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AgentLimitsRow, UsageLimitsPanel } from "./UsageLimitsPanel";
 
 const readLimits = vi.hoisted(() =>
@@ -379,6 +379,25 @@ describe("AgentLimitsRow (#1180)", () => {
 			{ agent: "codex" },
 		]);
 	});
+
+	it.each([
+		["codex", "api-key", "Doesn't report limits: signed in with an API key"],
+		["claude-code", "no-run-yet", "Shows after a run"],
+		["codex", "not-reported", "Not reported"],
+	] as const)(
+		"says on %s's own page why it has none (%s)",
+		async (agent, empty, words) => {
+			served = { agents: [{ agent, windows: [], empty, checkedAt: ago(1) }] };
+			await act(async () => {
+				root.render(
+					<QueryClientProvider client={client}>
+						<AgentLimitsRow agent={agent} />
+					</QueryClientProvider>,
+				);
+			});
+			await settle(() => expect(text("usage-gap")).toBe(words));
+		},
+	);
 });
 
 describe("UsageLimitsPanel meters", () => {

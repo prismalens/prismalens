@@ -129,7 +129,12 @@ const nobodyHeld = {
 	},
 };
 const SILENT: AgentLimits[] = [
-	{ agent: "codex", windows: [], empty: "api-key" },
+	{
+		agent: "codex",
+		windows: [],
+		empty: "api-key",
+		checkedAt: new Date().toISOString(),
+	},
 	{ agent: "opencode", windows: [], empty: "not-reported" },
 ];
 

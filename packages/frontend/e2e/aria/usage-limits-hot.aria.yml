@@ -24,6 +24,3 @@
       - listitem:
         - link "Why are checkouts failing Blocked":
           - /url: /threads/t-blocked
-  - region "Cursor (legacy)":
-    - heading "Cursor (legacy)" [level=3]
-    - text: Not reported

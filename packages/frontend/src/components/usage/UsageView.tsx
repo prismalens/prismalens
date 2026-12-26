@@ -19,12 +19,14 @@ import { Segmented } from "@/components/shared/Segmented";
 import { Loading, Problem } from "@/components/shared/State";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import {
+	useLimitReadsOnOpen,
 	useUsageLimits,
 	useUsageSummary,
 } from "@/lib/api/hooks/use-usage-orpc";
 import { PriceOverrides } from "./PriceOverrides";
 import {
 	AgentGap,
+	agentsWithLimits,
 	UsageLimitsPanel,
 	type WaitingThread,
 } from "./UsageLimitsPanel";
@@ -69,13 +71,12 @@ export function UsagePanel({
 	onProjectChange,
 	agent,
 	onAgentChange,
-	tab,
+	tab: asked,
 	onTabChange,
 	summary,
 	limits,
 	now,
-	waiting,
-	readOnOpen = false,
+	waiting = [],
 	onRefresh,
 	reading,
 	prices,
@@ -92,15 +93,19 @@ export function UsagePanel({
 	limits: Loadable<UsageLimits>;
 	now: number;
 	waiting?: readonly WaitingThread[];
-	/** The live view reads limits again on open (#1180); the gallery does not. */
-	readOnOpen?: boolean;
-	/** The gallery's stand-in for the live view's Refresh, and the agents shown reading. */
+	/** Reads one agent's limits again, and the agents reading now. */
 	onRefresh?: (agent: string) => void;
 	reading?: readonly string[];
 	/** Settings → Usage → Prices under the Cost tab, drawn by the live view. */
 	prices?: ReactNode;
 }) {
 	const scope = summary.status === "ready" ? summary.data : undefined;
+	// Offered once something is known to show there; a failed load shows its retry.
+	const offersLimits =
+		limits.status === "error" ||
+		(limits.status === "ready" &&
+			agentsWithLimits(limits.data, waiting).length > 0);
+	const tab = asked === "limits" && !offersLimits ? "tokens" : asked;
 	return (
 		<div className="grid min-w-0 gap-3" data-testid="usage-view">
 			{/* Limits are about now, for every agent: a range or a scope would change nothing there. */}
@@ -158,7 +163,15 @@ export function UsagePanel({
 					items={[
 						{ value: "tokens", label: "Tokens", testId: "usage-tab-tokens" },
 						{ value: "cost", label: "Cost", testId: "usage-tab-cost" },
-						{ value: "limits", label: "Limits", testId: "usage-tab-limits" },
+						...(offersLimits
+							? [
+									{
+										value: "limits",
+										label: "Limits",
+										testId: "usage-tab-limits",
+									},
+								]
+							: []),
 					]}
 				>
 					<TabPanel value="tokens">
@@ -179,7 +192,6 @@ export function UsagePanel({
 									limits={l}
 									now={now}
 									waiting={waiting}
-									readOnOpen={readOnOpen}
 									{...(onRefresh ? { onRefresh } : {})}
 									{...(reading ? { reading } : {})}
 								/>
@@ -233,9 +245,11 @@ export function UsageView() {
 	const [agent, setAgent] = useState<string>();
 	const [tab, setTab] = useState<UsageTab>("tokens");
 	const summary = useUsageSummary({ range, project, agent });
-	const limits = useUsageLimits(tab === "limits");
+	// Read whatever tab is open: they decide whether Limits is offered.
+	const limits = useUsageLimits();
+	const { refresh, reading } = useLimitReadsOnOpen(limits.data);
 	// Its own read: the sidebar's feed holds only the pages scrolled to.
-	const feed = useThreadFeed({ limited: true, limit: 100 }, tab === "limits");
+	const feed = useThreadFeed({ limited: true, limit: 100 });
 	const waiting = useMemo(
 		() =>
 			(feed.data?.pages ?? []).flatMap((p) =>
@@ -264,7 +278,8 @@ export function UsageView() {
 			limits={toLoadable(limits)}
 			now={now}
 			waiting={waiting}
-			readOnOpen
+			onRefresh={refresh}
+			reading={reading}
 			prices={<PriceOverrides agents={summary.data?.agents ?? []} />}
 		/>
 	);

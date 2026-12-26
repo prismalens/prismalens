@@ -16,7 +16,6 @@ import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
-import { Empty } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { agentFacts } from "@/lib/agent-facts";
 import {
@@ -418,24 +417,22 @@ type LimitsPanelProps = {
 	now: number;
 	/** Threads that wait on a limit now, from the thread list's feed. */
 	waiting?: readonly WaitingThread[];
-	/** Read limits on open where the newest read is old, and on Refresh (#1180); off in the gallery. */
-	readOnOpen?: boolean;
-	/** Without `readOnOpen`: a Refresh per agent that reads before a run, and those reading now. */
+	/** A Refresh per agent that reads before a run, and the agents reading now (#1180). */
 	onRefresh?: (agent: string) => void;
 	reading?: readonly string[];
 };
 
-/** Each agent's usage windows as it last reported them; `now` is passed so fixtures hold still. */
-export function UsageLimitsPanel({
-	readOnOpen = false,
-	...props
-}: LimitsPanelProps) {
-	return readOnOpen ? <ReadingPanel {...props} /> : <ShownPanel {...props} />;
-}
-
-function ReadingPanel(props: Omit<LimitsPanelProps, "readOnOpen">) {
-	const { refresh, reading } = useLimitReadsOnOpen(props.limits);
-	return <ShownPanel {...props} onRefresh={refresh} reading={reading} />;
+/** The agents with something to show: a window, a read that failed, or a thread their limit holds. */
+export function agentsWithLimits(
+	limits: UsageLimits,
+	waiting: readonly WaitingThread[],
+): AgentLimits[] {
+	return limits.agents.filter(
+		(a) =>
+			a.windows.length > 0 ||
+			!!a.triedAt ||
+			waiting.some((t) => t.harness === a.agent),
+	);
 }
 
 function RefreshLimits({
@@ -468,17 +465,17 @@ function RefreshLimits({
 	);
 }
 
-function ShownPanel({
+/** Each agent's usage windows as it last reported them; `now` is passed so fixtures hold still. */
+export function UsageLimitsPanel({
 	limits,
 	now,
 	waiting = [],
 	onRefresh,
 	reading = [],
-}: Omit<LimitsPanelProps, "readOnOpen">) {
-	if (limits.agents.length === 0) return <Empty text="No agent installed" />;
+}: LimitsPanelProps) {
 	return (
 		<div className="grid min-w-0 gap-4" data-testid="usage-limits">
-			{limits.agents.map((a) => {
+			{agentsWithLimits(limits, waiting).map((a) => {
 				const name = agentName(a.agent);
 				const held = waiting.filter((t) => t.harness === a.agent);
 				const latest = a.windows.reduce<string | null>(
@@ -511,14 +508,6 @@ function ShownPanel({
 											</Hint>
 										)}
 								<CheckedTime a={a} now={now} />
-								{a.windows.length === 0 && (
-									<span
-										className="inline-flex min-w-0"
-										data-testid={`limits-empty-${a.agent}`}
-									>
-										<AgentGap agent={a.agent} text={emptyText(a)} />
-									</span>
-								)}
 							</div>
 							{onRefresh && agentFacts(a.agent)?.limitsBeforeRun && (
 								<RefreshLimits

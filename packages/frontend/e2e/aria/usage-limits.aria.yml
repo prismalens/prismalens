@@ -1,4 +1,4 @@
-- 'heading "Usage: limits, one agent reports none" [level=2]'
+- 'heading "Usage: limits, and a read that failed" [level=2]'
 - tablist "Usage":
   - tab "Tokens"
   - tab "Cost"
@@ -19,5 +19,5 @@
     - text: /Resets in 3d \d+[hmsp]+ Sun \d+:\d+/
   - region "Codex":
     - heading "Codex" [level=3]
-    - text: Not reported
+    - time: /Last try failed \d+[hmsp]+ ago/
     - button "Refresh"

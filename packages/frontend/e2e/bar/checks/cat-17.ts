@@ -239,15 +239,13 @@ export default defineChecks([
 						.catch(() => null)) ?? "?";
 				const windows = await agent.getByTestId("usage-window").all();
 				if (windows.length === 0) {
-					const gap =
-						(await agent
-							.getByTestId("usage-gap")
-							.first()
-							.textContent()
-							.catch(() => null)) ?? "";
-					if (!gap)
+					// Without a window, a row stands only for a failed read or a held thread.
+					const why = agent
+						.locator('[data-testid^="limits-tried-"]')
+						.or(agent.getByTestId("usage-waiting"));
+					if ((await why.count()) === 0)
 						fails.push(
-							`agent "${name}": no windows and no gap/no-windows notice`,
+							`agent "${name}": no windows, no failed read and no held thread`,
 						);
 					agentsWithNoWindows++;
 				} else {
