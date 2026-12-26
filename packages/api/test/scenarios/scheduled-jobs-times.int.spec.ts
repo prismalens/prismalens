@@ -142,6 +142,34 @@ describe("Creating and editing over HTTP", () => {
 	});
 });
 
+describe("A one-time job made to repeat", () => {
+	const made = async (createdBy: "agent" | "user") => {
+		const id = await idle();
+		const job = await kit.job(id, createdBy, { createdBy, recurring: false });
+		const before = Date.now();
+		const view = await patch(id, job.id, { recurrence: interval(60, new Date()) });
+		return { view, before, after: Date.now() };
+	};
+
+	it("ends after the `expiresDays` term when it is the agent's, and never when it is a person's", async () => {
+		const { setting } = await pl.prisma();
+		const value = JSON.stringify({ settleAfterDays: 7, cron: { expiresDays: 10 } });
+		await setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
+		try {
+			const agents = await made("agent");
+			const ends = Date.parse(agents.view.expires ?? "");
+			expect(agents.view.recurring).toBe(true);
+			expect(ends).toBeGreaterThanOrEqual(agents.before + 10 * DAY);
+			expect(ends).toBeLessThanOrEqual(agents.after + 10 * DAY);
+
+			const persons = await made("user");
+			expect([persons.view.recurring, persons.view.expires]).toEqual([true, null]);
+		} finally {
+			await setting.delete({ where: { key: "threads.list" } });
+		}
+	});
+});
+
 describe("Sending at its times", () => {
 	it("sends a zoned cron at that zone's time, not before", async () => {
 		const id = await kit.finished();
