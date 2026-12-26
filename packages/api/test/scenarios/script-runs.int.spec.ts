@@ -12,6 +12,16 @@ import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
+// The app has no setting for how long a silent script is given, so it is shortened where the worktree is made.
+vi.mock("@prismalens/agent-host", async (importOriginal) => {
+	const real = await importOriginal<typeof import("@prismalens/agent-host")>();
+	return {
+		...real,
+		createWorkspace: (input: Parameters<typeof real.createWorkspace>[0]) =>
+			real.createWorkspace({ setupSilenceMs: 8_000, ...input }),
+	};
+});
+
 const pl = new ScenarioApp();
 let project = "";
 
@@ -85,10 +95,10 @@ const done = async (id: string, words: string) => {
 	);
 };
 
-async function start(text: string): Promise<string> {
+async function start(text: string, repositoryId = project, where: Record<string, unknown> = { workIn: "worktree" }): Promise<string> {
 	const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "project", repositoryId: project }, text, accessLevel: "auto", workIn: "worktree" },
+		body: { subject: { kind: "project", repositoryId }, text, accessLevel: "auto", ...where },
 	});
 	await done(investigationId, text);
 	return investigationId;
@@ -146,6 +156,18 @@ describe("a thread whose new worktree has a failing script", () => {
 		await say(id, "SECOND-WORDS");
 
 		expect(await promptHolding("SECOND-WORDS")).not.toContain(NOTE);
+		expect(await runs(id)).toHaveLength(3);
+	});
+
+	it("tells the same agent again in a session started fresh", async () => {
+		const opened = async () => (await events(id)).filter((e) => e.kind === "session_opened").map((e) => (e as { how: string }).how);
+		const before = await opened();
+
+		await say(id, "FRESH-WORDS", { fresh: true });
+
+		const sent = await promptHolding("FRESH-WORDS");
+		expect(await opened()).toEqual([...before, "summary"]);
+		expect(sent).toContain(`${NOTE}\n- "fine" finished.\n- "broken" failed with code 3.`);
 		expect(await runs(id)).toHaveLength(3);
 	});
 
@@ -216,5 +238,64 @@ describe("a thread whose new worktree has a failing script", () => {
 		await say(id, "FIFTH-WORDS");
 
 		expect(await promptHolding("FIFTH-WORDS")).not.toContain("Note from PrismaLens, not the operator: this worktree");
+	});
+});
+
+/** A project of its own, with these scripts for a new worktree. */
+async function projectWith(name: string, scripts: { name: string; command: string; folder?: { path: string } }[]) {
+	const { id } = await pl.projectWithRepo(name);
+	for (const one of scripts)
+		await pl.api(`/repositories/${id}/scripts`, { method: "POST", body: { ...one, moments: ["worktree-made"] } });
+	return id;
+}
+
+describe("a script that never ran to an end of its own", () => {
+	it.each([
+		["its folder is missing", "not-started", "could not start", "MISSING-WORDS", () => ({ command: script("never", "0"), folder: { path: "no/such" } })],
+		["it fell silent", "silent", "was stopped after 5 minutes without output", "SILENT-WORDS", () => ({ command: script("quiet", "setTimeout(() => {}, 120000)") })],
+	])("still starts the agent, whose first message says so, when %s", async (_, status, words, marker, made) => {
+		const repo = await projectWith(`stuck-${status}`, [{ name: "stuck", ...made() }]);
+
+		const id = await start(marker, repo);
+
+		expect((await runs(id)).map((e) => [e.name, e.status])).toEqual([["stuck", status]]);
+		const sent = await promptHolding(marker);
+		expect(sent).toContain(`${NOTE} "stuck" ${words}.`);
+		expect(sent.indexOf(NOTE)).toBeLessThan(sent.indexOf(marker));
+	});
+});
+
+describe("a second thread working in place in the worktree another thread made", () => {
+	const worktreeOf = async (id: string) =>
+		(await pl.api<{ workspaces: { dir: string }[] }>(`${threadPath(id)}/workspaces`)).workspaces[0]?.dir as string;
+
+	const layoutOf = async (id: string) =>
+		JSON.parse((await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } })).workspace ?? "{}").layout as string;
+
+	it("is told in its first message of the script that failed there, and its log has the row", async () => {
+		const repo = await projectWith("shared-broken", [{ name: "seed", command: script("seed", "process.exit(2)") }]);
+		const first = await start("OWNER-BROKEN", repo);
+
+		const second = await start("GUEST-BROKEN", repo, { workIn: "checkout", worktree: await worktreeOf(first) });
+
+		expect(await layoutOf(second)).toBe("in_place");
+		const row = (e: ScriptRun) => [e.batch, e.name, e.status, e.exitCode];
+		const theirs = (await runs(first)).map(row);
+		expect(theirs.map((r) => r.slice(1))).toEqual([["seed", "failed", 2]]);
+		expect((await runs(second)).map(row)).toEqual(theirs);
+		const sent = await promptHolding("GUEST-BROKEN");
+		expect(sent).toContain(`${NOTE} "seed" failed with code 2.`);
+	});
+
+	it("is told nothing when every script there worked", async () => {
+		const repo = await projectWith("shared-fine", [{ name: "seed", command: script("ok-seed", "0") }]);
+		const first = await start("OWNER-FINE", repo);
+
+		const second = await start("GUEST-FINE", repo, { workIn: "checkout", worktree: await worktreeOf(first) });
+
+		expect(await layoutOf(second)).toBe("in_place");
+		expect((await runs(first)).map((e) => e.status)).toEqual(["ok"]);
+		expect(await runs(second)).toEqual([]);
+		expect(await promptHolding("GUEST-FINE")).not.toContain("this worktree was set up by");
 	});
 });
