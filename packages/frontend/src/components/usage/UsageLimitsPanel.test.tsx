@@ -92,7 +92,8 @@ describe("UsageLimitsPanel empty agents (#1171)", () => {
 });
 
 describe("a window's pace (#1101)", () => {
-	const pace = "50% of the window has passed";
+	const pace =
+		"50% of the window has passed. Forecast from its average so far.";
 	const half: UsageLimits = {
 		agents: [
 			{
@@ -357,6 +358,7 @@ describe("UsageLimitsPanel meters", () => {
 							at: ago(1),
 						},
 						{
+							key: "second-session",
 							window: "session",
 							type: "five_hour",
 							usedPercent: 100,
@@ -378,20 +380,13 @@ describe("UsageLimitsPanel meters", () => {
 		});
 		expect(container.querySelector('[data-testid="usage-ring"]')).toBeNull();
 		expect(rows()).toEqual([
-			[
-				"room",
-				"Session, 5 hours",
-				"40%",
-				null,
-				"At its average so far, lasts to the reset",
-				"2h 30m",
-			],
+			["room", "Session, 5 hours", "40%", null, "Lasts to the reset", "2h 30m"],
 			[
 				"near",
 				"Weekly",
 				"93%",
 				"Near the limit",
-				"At its average so far, runs out in 2h 52m",
+				"Runs out in 2h 52m",
 				"5d 10h",
 			],
 			["full", "Session, 5 hours", "100%", "Limit reached", null, "1h"],

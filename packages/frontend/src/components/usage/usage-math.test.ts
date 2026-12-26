@@ -246,6 +246,10 @@ describe("formatResetAt", () => {
 	it("uses the app's clock, with the day when it is not today and no zone offset", () => {
 		expect(formatResetAt(at(12, 14, 30), now)).toBe("14:30");
 		expect(formatResetAt(at(14, 9, 5), now)).toBe("Sat 09:05");
-		expect(formatResetAt(at(25, 8), now)).toBe("25 Nov 2026 08:00");
+		// The date is in the reader's own order: "25 Nov 2026" or "Nov 25, 2026".
+		const date = new Intl.DateTimeFormat(undefined, {
+			dateStyle: "medium",
+		}).format(new Date(2026, 10, 25));
+		expect(formatResetAt(at(25, 8), now)).toBe(`${date} 08:00`);
 	});
 });

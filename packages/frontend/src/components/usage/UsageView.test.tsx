@@ -98,7 +98,9 @@ it("Range, Project and Agent stand on Tokens and Cost, and not on Limits", async
 	await tab("usage-tab-cost");
 	expect(shown()).toEqual(SCOPE);
 	await tab("usage-tab-limits");
-	expect(q("usage-limits")?.textContent).toContain("Not reported");
+	await waitForUi(() =>
+		expect(q("usage-limits")?.textContent).toContain("Not reported"),
+	);
 	expect(q("usage-range")).toBeNull();
 	expect(q("usage-project")).toBeNull();
 });
