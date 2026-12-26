@@ -10,6 +10,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AskActionSchema } from "./ask-action.js";
 import { ASK_OPTIONS_MAX } from "./asks-values.js";
+import { PrHostSchema } from "./pull-request.js";
 
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
@@ -132,6 +133,15 @@ export const AskPlaceShape = {
 	branch: z.string().max(300).optional(),
 	/** The agent's own description of the call. */
 	says: z.string().max(500).optional(),
+	/** The open pull request of that branch, on a call that may act on it in a way not read. */
+	pr: z
+		.object({
+			number: z.number().int().positive(),
+			url: z.string().url().max(2000),
+			host: PrHostSchema,
+			title: z.string().max(1000).optional(),
+		})
+		.optional(),
 	allow: AskAllowanceSchema.optional(),
 };
 

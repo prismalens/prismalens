@@ -41,6 +41,7 @@ function legacyAsk(
 			...(e.cwd ? { cwd: e.cwd } : {}),
 			...(e.branch ? { branch: e.branch } : {}),
 			...(e.says ? { says: e.says } : {}),
+			...(e.pr ? { pr: e.pr } : {}),
 			...(e.allow ? { allow: e.allow } : {}),
 			...(e.action ? { action: e.action } : {}),
 			...(e.detail ? { command: e.detail } : {}),

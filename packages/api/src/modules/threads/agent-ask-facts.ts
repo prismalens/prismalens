@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
+import { rm } from "@prismalens/config/held-files";
 import {
 	type AskAction,
 	type AskFacts,
@@ -10,6 +13,7 @@ import {
 	type PullRequest,
 } from "@prismalens/contracts";
 import { plainSteps } from "@prismalens/engine";
+import { copyIndex } from "../../core/harness/copy-index.js";
 import { askChanges } from "../asks/ask-changes.js";
 import { numstat } from "../investigations/worktree-changes.js";
 import { branchFacts } from "./branch-facts.js";
@@ -50,9 +54,63 @@ function read(
 const git = async (cwd: string, ...args: string[]) =>
 	(await localGit(cwd, args)).trim();
 
+/** Settings that only say who commits and how it is signed, so the act after them is the same act. */
+const HARMLESS_CONFIG =
+	/^(?:user\.(?:name|email|signingkey)|(?:commit|tag)\.gpgsign|core\.(?:autocrlf|safecrlf|quotepath)|color\.\w+)=/i;
+
+/** A step with git's own options before the verb left out; null when one could change what it does or where. */
+function plainGit(step: readonly string[]): string[] | null {
+	if (step[0] !== "git") return [...step];
+	let at = 1;
+	for (; step[at]?.startsWith("-"); at++) {
+		if (step[at] === "--no-pager" || step[at] === "-P") continue;
+		if (step[at] !== "-c" || !HARMLESS_CONFIG.test(step[++at] ?? ""))
+			return null;
+	}
+	return ["git", ...step.slice(at)];
+}
+
+/**
+ * The files a commit takes, once `adds` (each a `git add`'s arguments) have run: staged in a copy
+ * of the index, so the thread's own stays as it is. Null when git can't say.
+ */
+async function committed(cwd: string, adds: readonly string[][]) {
+	const stat = (index?: string) =>
+		localGit(
+			cwd,
+			[
+				"diff",
+				"--cached",
+				"--numstat",
+				"-z",
+				"--no-renames",
+				"--no-ext-diff",
+				"--no-textconv",
+			],
+			undefined,
+			index,
+		);
+	if (!adds.length) return stat().catch(() => null);
+	const dir = await mkdtemp(path.join(tmpdir(), "pl-index-"));
+	try {
+		const index = path.join(dir, "index");
+		await copyIndex(
+			path.resolve(cwd, await git(cwd, "rev-parse", "--git-path", "index")),
+			index,
+		);
+		for (const add of adds)
+			await localGit(cwd, ["add", ...add], undefined, index);
+		return await stat(index);
+	} catch {
+		return null;
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+}
+
 async function commitOf(
 	args: string[],
-	{ cwd, branch, adds }: { cwd: string; branch?: string; adds: boolean },
+	{ cwd, branch, adds }: { cwd: string; branch?: string; adds: string[][] },
 ): Promise<AskAction | null> {
 	const said = read(
 		args,
@@ -73,19 +131,10 @@ async function commitOf(
 	);
 	const message = said?.flags.get("message")?.split("\n")[0]?.trim();
 	if (!said || said.words.length || !message) return null;
-	// What a step before it adds is not in the index yet, so its files are not known.
-	const staged =
-		adds || said.flags.has("all") || args.includes("-am")
-			? null
-			: await localGit(cwd, [
-					"diff",
-					"--cached",
-					"--numstat",
-					"-z",
-					"--no-renames",
-					"--no-ext-diff",
-					"--no-textconv",
-				]).catch(() => null);
+	const staged = await committed(cwd, [
+		...adds,
+		...(said.flags.has("all") || args.includes("-am") ? [["-u"]] : []),
+	]);
 	const files = staged
 		? [...numstat(staged)].map(([path, [additions, deletions]]) => ({
 				path,
@@ -155,6 +204,35 @@ async function pushOf(
 
 const METHODS = ["merge", "squash", "rebase"] as const;
 
+/** Options of a new pull request that say nothing of what goes in or where. */
+const BESIDE_REQUEST = Object.fromEntries(
+	[
+		"-l",
+		"--label",
+		"-a",
+		"--assignee",
+		"-r",
+		"--reviewer",
+		"-m",
+		"--milestone",
+	].map((o) => [o, "beside"]),
+);
+
+const sameRepo = (
+	flags: ReadonlyMap<string, string>,
+	origin: { repository: string },
+) =>
+	!flags.has("repo") ||
+	flags.get("repo")?.toLowerCase() === origin.repository.toLowerCase();
+
+/** The title gh takes from the commits: the only one's own, else none PrismaLens would say for it. */
+async function filledTitle(cwd: string, base: string) {
+	const subjects = (
+		await git(cwd, "log", "--format=%s", "-n", "2", `origin/${base}..HEAD`)
+	).split("\n");
+	return subjects.length === 1 ? subjects[0] : undefined;
+}
+
 async function pullRequestOf(
 	[verb, ...args]: string[],
 	{
@@ -183,13 +261,33 @@ async function pullRequestOf(
 				"--head": "head",
 				"-d": "draft",
 				"--draft": "draft",
+				"-f": "fill",
+				"--fill": "fill",
+				"-F": "file",
+				"--body-file": "file",
+				"-R": "repo",
+				"--repo": "repo",
+				...BESIDE_REQUEST,
 			},
-			["title", "body", "base", "head"],
+			["title", "body", "base", "head", "file", "repo", "beside"],
 		);
-		const title = said?.flags.get("title");
-		const base = said?.flags.get("base");
-		const head = said?.flags.get("head") ?? branch;
-		if (!title || !base || !head || said?.words.length) return null;
+		if (!said || said.words.length || !sameRepo(said.flags, origin))
+			return null;
+		const head = said.flags.get("head") ?? branch;
+		// gh opens it into the default branch when none is named.
+		const base =
+			said.flags.get("base") ??
+			(
+				await git(cwd, "rev-parse", "--abbrev-ref", "origin/HEAD").catch(
+					() => "",
+				)
+			).replace(/^origin\//, "");
+		const title =
+			said.flags.get("title") ??
+			(said.flags.has("fill") && base && head === branch
+				? await filledTitle(cwd, base)
+				: undefined);
+		if (!title || !base || !head) return null;
 		return {
 			kind: "open_pr",
 			...origin,
@@ -215,10 +313,17 @@ async function pullRequestOf(
 			"--delete-branch": "delete",
 			"--auto": "auto",
 			"--disable-auto": "disable",
+			"-t": "subject",
+			"--subject": "subject",
+			"-b": "body",
+			"--body": "body",
+			"-R": "repo",
+			"--repo": "repo",
 		},
-		[],
+		["subject", "body", "repo"],
 	);
-	if (!said || said.words.length > 1) return null;
+	if (!said || said.words.length > 1 || !sameRepo(said.flags, origin))
+		return null;
 	const [named] = said.words;
 	const here = (await prs()).filter(
 		(p) =>
@@ -254,19 +359,57 @@ async function pullRequestOf(
 	);
 }
 
+const RUNS_FILES =
+	/^(?:python3?|py|node|deno|bun|ruby|perl|php|bash|sh|zsh|pwsh|powershell|npx|tsx)$|[\\/]|\.(?:sh|ps1|py|js|mjs|ts|cmd|bat)$/i;
+
+/** Whether a call could reach a pull request in a way the card can't read: a script, or git's and gh's own. */
+const mayReach = (steps: readonly string[][] | null) =>
+	!steps ||
+	steps.some(
+		([program = "", verb]) =>
+			program === "gh" ||
+			(program === "git" && verb === "push") ||
+			RUNS_FILES.test(program),
+	);
+
+/** The branch's one open pull request among those the thread holds. */
+async function openPrOf(
+	branch: string,
+	prs: () => Promise<readonly PullRequest[]>,
+): Promise<AskFacts["pr"]> {
+	const open = (await prs().catch(() => [])).filter(
+		(p) => p.state === "open" && p.headRef === branch,
+	);
+	const [pr] = open;
+	return pr && open.length === 1
+		? {
+				number: pr.number,
+				url: pr.url,
+				host: pr.host,
+				...(pr.title ? { title: pr.title.slice(0, 1000) } : {}),
+			}
+		: undefined;
+}
+
 /**
  * What an agent's command acts on, from this checkout and the pull requests the thread holds,
  * with no host asked. A command that does more than one thing, or takes an option not read
- * here, gets its branch alone: a card that names half of it would mislead.
+ * here, gets its branch and that branch's pull request alone: naming half of it would mislead.
  */
 export async function agentAskFacts(
 	{ command, cwd }: { command: string | null; cwd: string },
 	prs: () => Promise<readonly PullRequest[]>,
-): Promise<Pick<AskFacts, "branch" | "action">> {
+): Promise<Pick<AskFacts, "branch" | "action" | "pr">> {
 	const branch =
 		(await git(cwd, "branch", "--show-current").catch(() => "")) || undefined;
-	const steps = command ? plainSteps(command) : null;
-	if (!steps) return branch ? { branch } : {};
+	if (!command) return branch ? { branch } : {};
+	const read = plainSteps(command)?.map(plainGit);
+	const steps = read?.every((s) => s !== null) ? (read as string[][]) : null;
+	const place = async () => {
+		const pr = branch && mayReach(steps) && (await openPrOf(branch, prs));
+		return { ...(branch ? { branch } : {}), ...(pr ? { pr } : {}) };
+	};
+	if (!steps) return place();
 	const acts = steps.filter(
 		([program, verb = ""]) => !(program === "git" && BESIDE.has(verb)),
 	);
@@ -279,7 +422,7 @@ export async function agentAskFacts(
 			if (program === "git" && verb === "commit")
 				action = await commitOf(args, {
 					...at,
-					adds: steps.some(([, v]) => v === "add"),
+					adds: steps.flatMap(([, v, ...rest]) => (v === "add" ? [rest] : [])),
 				});
 			else if (program === "git" && verb === "push")
 				action = await pushOf(args, at);
@@ -289,5 +432,5 @@ export async function agentAskFacts(
 			// The command itself stays on the card; a fact git could not give is left out.
 		}
 	}
-	return { ...(branch ? { branch } : {}), ...(action ? { action } : {}) };
+	return action ? { ...(branch ? { branch } : {}), action } : place();
 }

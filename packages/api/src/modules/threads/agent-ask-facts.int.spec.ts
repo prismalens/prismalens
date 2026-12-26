@@ -61,12 +61,29 @@ describe("agentAskFacts", () => {
 		});
 	});
 
-	it("names no files for a commit whose own line stages them", async () => {
+	it.each([
+		["git add -A && git commit -m Round", ["cart.ts", "new.ts"]],
+		["git add new.ts && git commit -m Round", ["new.ts"]],
+		["git commit -am Round", ["cart.ts"]],
+	])("names what `%s` will stage, and stages nothing itself", async (line, paths) => {
 		save("cart.ts", "one\ntwo\n");
-		expect(await facts('git add -A && git commit -m "Round"')).toEqual({
-			branch: "fix/cart",
-			action: { kind: "commit", head: "fix/cart", message: "Round" },
+		save("new.ts", "a\nb\n");
+		const { action } = await facts(line);
+		expect(action).toMatchObject({ kind: "commit", message: "Round" });
+		expect(action?.changes?.files.map((f) => f.path)).toEqual(paths);
+		expect(action?.changes?.total).toBe(paths.length);
+		expect(git("diff", "--cached", "--name-only")).toBe("");
+	});
+
+	it("reads a commit past the name and address given for it, and none past a setting that could run something", async () => {
+		save("cart.ts", "one\ntwo\n");
+		git("add", "cart.ts");
+		expect((await facts('git -c user.name=T -c user.email=t@t.local commit -m "Round"')).action).toMatchObject({
+			kind: "commit",
+			message: "Round",
+			changes: { total: 1, additions: 1, deletions: 0 },
 		});
+		expect(await facts('git -c core.hooksPath=evil commit -m "Round"')).toEqual({ branch: "fix/cart" });
 	});
 
 	it("reads a push to its own branch, and names the target when it is another", async () => {
@@ -128,7 +145,43 @@ describe("agentAskFacts", () => {
 		expect((await facts("gh pr merge 27 --squash", [pr])).action).toMatchObject(merge);
 		expect((await facts("gh pr merge --squash", [pr])).action).toMatchObject(merge);
 		expect((await facts("gh pr merge fix/cart --squash", [pr])).action).toMatchObject(merge);
-		expect(await facts("gh pr merge 28 --squash", [pr])).toEqual({ branch: "fix/cart" });
+		expect((await facts("gh pr merge 28 --squash", [pr])).action).toBeUndefined();
+	});
+
+	const pr = {
+		number: 27,
+		url: "https://github.com/acme/shop/pull/27",
+		repo: "acme/shop",
+		host: "github",
+		title: "Fix cart rounding",
+		state: "open",
+		headRef: "fix/cart",
+		baseRef: "main",
+		headSha: "a".repeat(40),
+	} as unknown as PullRequest;
+	const named = { number: 27, url: pr.url, host: "github", title: "Fix cart rounding" };
+
+	it.each([
+		["python ../tools/merge.py", { branch: "fix/cart", pr: named }],
+		["gh pr merge 28 --squash", { branch: "fix/cart", pr: named }],
+		["git push | tee log", { branch: "fix/cart", pr: named }],
+		["pnpm test", { branch: "fix/cart" }],
+	])("gives `%s` the pull request of its branch only when it may reach it", async (line, given) => {
+		expect(await facts(line, [pr])).toEqual(given);
+	});
+
+	it("reads a new pull request's target and title from the repository when the command leaves them out", async () => {
+		git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+		save("cart.ts", "one\ntwo\n");
+		git("commit", "-q", "-am", "Round the total");
+		expect((await facts("gh pr create --fill --label bug")).action).toMatchObject({
+			kind: "open_pr",
+			title: "Round the total",
+			head: "fix/cart",
+			base: "main",
+			commits: 1,
+		});
+		expect((await facts("gh pr create --title Mine --repo other/shop")).action).toBeUndefined();
 	});
 
 	it("reads a new pull request's title and target", async () => {

@@ -18,8 +18,16 @@ it.each<ThreadStatusInfo>([
 	{ status: "blocked", host: "disk_full" },
 	{ status: "limited", mode: "usage_limit" },
 ])("keeps $status when a leftover permission or question arrives", (info) => {
-	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "permission" }])).toEqual(info);
-	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "question" }])).toEqual(info);
+	const openedAt = "2026-11-12T10:00:00.000Z";
+	const later = "2026-11-12T10:00:01.000Z";
+	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "permission", openedAt }], undefined, later)).toEqual(info);
+	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "question", openedAt }], undefined, later)).toEqual(info);
+});
+
+it("waits on an ask that opened after the list last read its thread, whatever that read said", () => {
+	const read = "2026-11-12T10:00:00.000Z";
+	const ask = { askId: "ask", kind: "permission" as const, openedAt: "2026-11-12T10:00:05.000Z" };
+	expect(statusWithAsks("run", { status: "done" }, [], [ask], undefined, read)).toEqual({ status: "approval" });
 });
 
 describe("statusWithAsks after this device answered an ask", () => {

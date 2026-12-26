@@ -247,6 +247,7 @@ export function useThreadAskState(enabled = true) {
 			id: string,
 			info: ThreadStatusInfo,
 			waitingId?: string,
+			readAt?: string,
 		) =>
 			statusWithAsks(
 				id,
@@ -256,6 +257,7 @@ export function useThreadAskState(enabled = true) {
 					entry.ended ? [] : [entry.ask],
 				),
 				waitingId,
+				readAt,
 			);
 		return { asks, statusFor };
 	}, [data, answered]);

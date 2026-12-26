@@ -6,7 +6,9 @@ import {
 	type PendingAsk,
 	pendingAsks,
 } from "@prismalens/contracts";
-import { useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { orpc } from "../orpc-client";
 import { useAnsweredHere } from "./use-investigations-orpc";
 import { useThreadAskState } from "./use-threads-orpc";
 
@@ -41,5 +43,15 @@ export function useOpenThreadAsks(
 		);
 		return [...pending, ...early];
 	}, [id, projected, events, delta, answeredHere, listed]);
+	// The open thread hears of its ask first: the lists and counts read theirs again then, not at their next turn.
+	const queryClient = useQueryClient();
+	const unlisted = openAsks
+		.filter((a) => !listed?.some((l) => l.ask.askId === a.askId))
+		.map((a) => a.askId)
+		.join();
+	useEffect(() => {
+		if (unlisted)
+			void queryClient.invalidateQueries({ queryKey: orpc.threads.key() });
+	}, [unlisted, queryClient]);
 	return { openAsks, answeredHere };
 }
