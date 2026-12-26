@@ -12,11 +12,4 @@ describe("startedByUser", () => {
 	])("a run stored with trigger type %s reads %s", (type, byUser) => {
 		expect(startedByUser(type)).toBe(byUser);
 	});
-
-	it.each(["auto_critical", "alert_threshold", "re_trigger"])(
-		"a run an older version stored as %s was started by PrismaLens",
-		(type) => {
-			expect(startedByUser(type)).toBe(false);
-		},
-	);
 });

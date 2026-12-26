@@ -3,8 +3,7 @@
 // Copyright 2026 Sumit Patel
 //
 // A fake ACP agent for engine tests. Speaks protocol v1 over stdio. Behaviour is
-// picked by FAKE_ACP_MODE: "ok" (valid report first try), "retry" (invalid then
-// valid), "never" (never valid), "crash" (exit mid-turn), "nowrite" (no tool
+// picked by FAKE_ACP_MODE: "ok" (runs tools, then answers), "crash" (exit mid-turn), "nowrite" (no tool
 // runs), "hang" (never answers the handshake — a doctor-probe timeout),
 // "unauthenticated" (exits immediately with a stderr line), "exit-stderr" (exits 1 printing
 // FAKE_STDERR), "print-env" (exits
@@ -15,7 +14,6 @@
 // "deaf" (a turn that emits nothing and ignores session/cancel),
 // "resume" (a turn answers `Heard: <prompt>` with no tool call; FAKE_LOAD_SESSION=1
 // advertises loadSession and replays two updates before answering session/load),
-// "continue" (like "resume", but every turn also writes a valid report: a stopped run taken on, R4.4),
 // "limited" (every prompt answers with a usage-limit JSON-RPC error; FAKE_LIMIT_TEXT sets its text),
 // "retry-once" (first prompt reports cost $1.30 and fails with rate limit, second reports cost $1.50 and ends turn),
 // or "auth-required" (offers authMethods, then answers session/new with ACP's -32000).
@@ -57,7 +55,7 @@
 // FAKE_AUTH_SWITCH_EMAIL=<email> follows the usage_update, in one write, with a push of that
 // account and the same usage_update again.
 // FAKE_MODE_FILE=<path>: the file's text, when present, replaces FAKE_ACP_MODE at startup.
-// FAKE_READ_DIR=<dir under cwd>: "resume" and "continue" first read every file there with a `read`
+// FAKE_READ_DIR=<dir under cwd>: "resume" first reads every file there with a `read`
 // tool call whose output is the file's text, as an agent reading the pre-run copies would.
 // Reopen paths (#942): FAKE_SESSION_RESUME=1 advertises sessionCapabilities.resume and answers
 // session/resume with no replay (=replay sends one replayed message anyway, =state one state update,
@@ -237,16 +235,7 @@ const request = (method, params) =>
 	});
 let clientElicits = false;
 
-const report = {
-	summary: `fake run in ${cwd} (${process.env.FAKE_MARKER ?? "no-marker"})`,
-	rootCause: null,
-	rootCauseCategory: null,
-	ruledOut: [],
-	coverage: { queried: ["pwd"], notQueried: ["prometheus"] },
-	nextSteps: [
-		{ title: "raise pool size", detail: "config.yml", priority: "high" },
-	],
-};
+const answer = `Done. fake run in ${cwd} (${process.env.FAKE_MARKER ?? "no-marker"}). Next: raise pool size in config.yml.\n`;
 
 let turns = 0;
 let terminalDeltas = false;
@@ -443,7 +432,7 @@ async function turn(sessionId, promptText) {
 	}
 	if (process.env.FAKE_UPDATES_SENT)
 		writeFileSync(process.env.FAKE_UPDATES_SENT, "sent");
-	if (mode === "resume" || mode === "continue") {
+	if (mode === "resume") {
 		// FAKE_ASK_EDIT: the turn asks to change a file of its folder first.
 		if (process.env.FAKE_ASK_EDIT)
 			await ask({
@@ -524,7 +513,7 @@ async function turn(sessionId, promptText) {
 			messageId: "m_live",
 			content: {
 				type: "text",
-				text: `Heard: ${promptText}${mode === "continue" ? `\n\`\`\`json\n${JSON.stringify(report)}\n\`\`\`\n` : ""}`,
+				text: `Heard: ${promptText}`,
 			},
 		});
 		return { stopReason: "end_turn" };
@@ -732,36 +721,18 @@ async function turn(sessionId, promptText) {
 			return { stopReason: "cancelled" };
 		}
 	}
-	// FAKE_RETRY_WAIT_CANCEL: the report retry turn waits for session/cancel (a Stop mid-retry).
-	if (
-		process.env.FAKE_RETRY_WAIT_CANCEL &&
-		promptText.startsWith("Your final message did not")
-	) {
-		await cancelled();
-		return { stopReason: "cancelled" };
-	}
-	// FAKE_RETRY_GATE: the repair turn signals live and waits for release.
-	if (
-		process.env.FAKE_RETRY_GATE &&
-		promptText.startsWith("Your final message did not")
-	) {
-		writeFileSync(`${process.env.FAKE_RETRY_GATE}.ready`, "ready");
-		while (!existsSync(`${process.env.FAKE_RETRY_GATE}.release`)) {
-			await new Promise((r) => setTimeout(r, 10));
-		}
-	}
-	// FAKE_REPORT_THEN_WAIT_CANCEL: a valid report is already in the turn when Stop lands,
+	// FAKE_ANSWER_THEN_WAIT_CANCEL: the answer is already in the turn when Stop lands,
 	// and the agent still ends the turn as end_turn (#673 w59).
-	// The value is a file written once the report is sent, so the test stops after it.
-	if (process.env.FAKE_REPORT_THEN_WAIT_CANCEL) {
+	// The value is a file written once the answer is sent, so the test stops after it.
+	if (process.env.FAKE_ANSWER_THEN_WAIT_CANCEL) {
 		notify(sessionId, {
 			sessionUpdate: "agent_message_chunk",
 			content: {
 				type: "text",
-				text: `Done.\n\`\`\`json\n${JSON.stringify(report)}\n\`\`\`\n`,
+				text: answer,
 			},
 		});
-		writeFileSync(process.env.FAKE_REPORT_THEN_WAIT_CANCEL, "sent");
+		writeFileSync(process.env.FAKE_ANSWER_THEN_WAIT_CANCEL, "sent");
 		await cancelled();
 		return { stopReason: "end_turn" };
 	}
@@ -811,22 +782,9 @@ async function turn(sessionId, promptText) {
 			);
 		}
 	}
-	const valid =
-		mode === "ok" ||
-		mode === "elicit" ||
-		mode === "commands" ||
-		mode === "switch-mode" ||
-		mode === "enter-plan" ||
-		mode === "nowrite" ||
-		mode === "steerable" ||
-		(mode === "retry" && turns >= 2);
-	const body = valid ? JSON.stringify(report) : JSON.stringify({ summary: "" });
-	const prefix = promptText.startsWith("Your final message did not")
-		? "Corrected. "
-		: "Done. ";
 	notify(sessionId, {
 		sessionUpdate: "agent_message_chunk",
-		content: { type: "text", text: `${prefix}\n\`\`\`json\n${body}\n\`\`\`\n` },
+		content: { type: "text", text: answer },
 	});
 	return { stopReason: "end_turn" };
 }
@@ -1274,7 +1232,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				sessionUpdate: "agent_message_chunk",
 				content: {
 					type: "text",
-					text: `Done.\n\`\`\`json\n${JSON.stringify(report)}\n\`\`\`\n`,
+					text: answer,
 				},
 			});
 			send({

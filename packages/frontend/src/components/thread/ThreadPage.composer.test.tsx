@@ -132,11 +132,9 @@ vi.mock("@/lib/person-settings", async (importOriginal) => ({
 	writePersonSetting: (key: string, value: string) =>
 		localStorage.setItem(key, value),
 }));
-vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
+vi.mock("@/components/thread/Transcript", async (importOriginal) => {
 	const actual =
-		await importOriginal<
-			typeof import("@/components/investigation/Transcript")
-		>();
+		await importOriginal<typeof import("@/components/thread/Transcript")>();
 	return {
 		...actual,
 		Transcript: (props: Parameters<typeof actual.Transcript>[0]) => {
@@ -169,7 +167,7 @@ vi.mock("./slots", () => ({
 
 const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
-	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
+	vi.fn().mockResolvedValue({ threadId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
@@ -185,11 +183,10 @@ const panelState = vi.hoisted(() => ({
 	startedBy: undefined as Record<string, unknown> | undefined,
 }));
 const invState = vi.hoisted(() => ({
-	investigation: {
+	thread: {
 		id: "inv-1",
-		title: "Thread Investigation",
+		title: "Checkout thread",
 		status: "running" as const,
-		kind: "chat",
 		harness: "claude-code",
 		model: "base-model",
 		effort: null,
@@ -214,16 +211,13 @@ const invState = vi.hoisted(() => ({
 	asks: [],
 	ended: false,
 	resumable: false,
-	continuable: false,
 	resumeBlockedReason: null as string | null,
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", async (original) => ({
-	...(await original<
-		typeof import("@/components/investigation/useInvestigationRun")
-	>()),
-	useInvestigationRun: () => ({
+vi.mock("@/components/thread/useThreadRun", async (original) => ({
+	...(await original<typeof import("@/components/thread/useThreadRun")>()),
+	useThreadRun: () => ({
 		...invState,
 		sendMessage,
 	}),
@@ -261,7 +255,7 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
 		mutate: (sent: unknown) => {
@@ -272,7 +266,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	}),
 	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
-	useResumeInvestigation: () => ({
+	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
 	}),
@@ -428,11 +422,11 @@ vi.mock("./RewindDialog", () => ({
 }));
 
 // The parent line reads the thread tree; it sits outside the transcript since #1101.
-vi.mock("@/components/investigation/transcript/ChildCards", () => ({
+vi.mock("@/components/thread/transcript/ChildCards", () => ({
 	ParentBar: () => null,
 }));
 
-vi.mock("@/components/investigation/RunDock", () => ({
+vi.mock("@/components/thread/RunDock", () => ({
 	RunDock: () => <div data-testid="run-dock" />,
 }));
 
@@ -561,7 +555,7 @@ const said = (seq: number, text: string) =>
 		delivered: true,
 	}) as CanonicalEvent;
 
-const base = { ...invState.investigation };
+const base = { ...invState.thread };
 
 beforeAll(async () => {
 	await import("./Composer");
@@ -587,7 +581,7 @@ beforeEach(() => {
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
-	invState.investigation = { ...base };
+	invState.thread = { ...base };
 	delete (invState as { window?: unknown }).window;
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -613,7 +607,7 @@ async function render() {
 
 function finished(over: Record<string, unknown> = {}) {
 	invState.isActive = false;
-	invState.investigation = {
+	invState.thread = {
 		...base,
 		status: "completed",
 		completedAt: "2026-10-11T16:10:00.000Z",
@@ -1061,7 +1055,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			{ to?: object; fields?: object },
 		];
 		expect(text).toBe("fix it");
-		// useInvestigationRun spreads `to` and `fields` into the message body.
+		// useThreadRun spreads `to` and `fields` into the message body.
 		const { draftScope: _scope, ...sent } = {
 			...options.to,
 			...options.fields,
@@ -1088,7 +1082,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	)(
 		"on a finished %s thread sends a pick of %s and reads %s",
 		async (agent, level, name, modes) => {
-			const own = invState.investigation;
+			const own = invState.thread;
 			h.agents = [
 				{
 					id: agent,
@@ -1103,8 +1097,8 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			];
 			try {
 				finished();
-				invState.investigation = {
-					...invState.investigation,
+				invState.thread = {
+					...invState.thread,
 					harness: agent,
 					accessLevel: level === "auto-edits" ? "supervised" : "auto-edits",
 				};
@@ -1129,7 +1123,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 				expect({ ...options.to, ...options.fields }.accessLevel).toBe(level);
 			} finally {
 				h.agents = [];
-				invState.investigation = own;
+				invState.thread = own;
 			}
 		},
 	);

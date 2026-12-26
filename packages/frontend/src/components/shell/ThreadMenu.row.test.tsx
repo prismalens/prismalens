@@ -90,7 +90,6 @@ const thread = (over: Partial<MenuThread> = {}): MenuThread => ({
 	id: "t-1",
 	title: "Thread",
 	status: "completed",
-	scheduleId: null,
 	repositoryId: null,
 	settledAt: null,
 	pinnedAt: null,
@@ -200,21 +199,13 @@ const forks = async (t: MenuThread) => {
 	);
 };
 
-describe("a row's menu is the same on a schedule's thread", () => {
-	it("offers Fork here and Side question on both", async () => {
+describe("a row's menu offers its forks", () => {
+	it("offers Fork here and Side question", async () => {
 		const on = [
 			["fork", false, null],
 			["aside", false, null],
 		];
 		expect(await forks(thread())).toEqual(on);
-		expect(await forks(thread({ scheduleId: "s1" }))).toEqual(on);
-	});
-
-	it("lists the same actions in the same order", async () => {
-		const own = await ids(thread({ repositoryId: "repo-1" }));
-		expect(
-			await ids(thread({ repositoryId: "repo-1", scheduleId: "s1" })),
-		).toEqual(own);
 	});
 });
 

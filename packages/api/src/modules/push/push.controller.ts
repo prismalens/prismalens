@@ -60,7 +60,7 @@ export class PushController {
 				found(this.push.notification(input.id)),
 			),
 			askState: implement(pushContract.askState).handler(({ input }) =>
-				found(this.push.askState(input.investigationId, input.askId)),
+				found(this.push.askState(input.threadId, input.askId)),
 			),
 		};
 	}

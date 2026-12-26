@@ -17,7 +17,6 @@ import {
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
-import { messageCtx } from "@/components/investigation/message.actions";
 import { Aside, type AsideEntry } from "@/components/kit/Aside";
 import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
 import {
@@ -39,6 +38,7 @@ import { TabPanel, Tabs } from "@/components/kit/Tabs";
 import { Text } from "@/components/kit/Text";
 import { type ToolCall, ToolGroup, ToolLine } from "@/components/kit/ToolLine";
 import { selectionCtx } from "@/components/thread/composer/quote-target";
+import { messageCtx } from "@/components/thread/message.actions";
 import { DetailsActions } from "@/components/thread/panel/DetailsActions";
 import { DetailsStarted } from "@/components/thread/panel/DetailsStarted";
 import type { DetailsCtx } from "@/components/thread/panel/details.actions";

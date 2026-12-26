@@ -274,7 +274,7 @@ test("v0.5.6's real body renders under 4 KB above the fold with its counts, 8 hi
 		"- **frontend:** Another agent picked on the thread page hands the thread off at the next send",
 		"- **settings:** Every installed agent is listed with its state; an Off agent's pending resume ends at once",
 		"- **threads:** Agents subscribe to a PR's events, delivered once",
-		"- **frontend:** Investigation and run views",
+		"- **frontend:** Thread and run views",
 		"- **settings:** Sign in, check, turn off and read limits for every agent from Settings → Agents",
 		"- **threads:** Fix a failing check or review comment in a new thread, and the panel shows the session and what it started",
 		"- **frontend:** PR, checks, diff and panes",

@@ -472,8 +472,8 @@ export class RepositoriesService {
 		const repo = await this.findById(id);
 		if (!repo) throw new NotFoundException("Project not found");
 		const [threads, running, schedules] = await Promise.all([
-			this.prisma.investigation.count({ where: { repositoryId: id } }),
-			this.prisma.investigation.count({
+			this.prisma.thread.count({ where: { repositoryId: id } }),
+			this.prisma.thread.count({
 				where: { repositoryId: id, status: { in: LIVE } },
 			}),
 			this.prisma.schedule.count({ where: { repositoryId: id } }),
@@ -489,7 +489,7 @@ export class RepositoriesService {
 		const repo = await this.findById(id);
 		if (!repo) throw new NotFoundException("Project not found");
 		const live = () =>
-			this.prisma.investigation.findMany({
+			this.prisma.thread.findMany({
 				where: { repositoryId: id, status: { in: LIVE } },
 				select: { id: true, title: true },
 			});
@@ -520,7 +520,7 @@ export class RepositoriesService {
 		}
 		// A thread can start while the stops run: recheck with the hide, in one transaction.
 		await this.prisma.$transaction(async (tx) => {
-			const started = await tx.investigation.count({
+			const started = await tx.thread.count({
 				where: { repositoryId: id, status: { in: LIVE } },
 			});
 			if (started)

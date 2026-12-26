@@ -19,7 +19,6 @@ import { ThreadList } from "./ThreadList";
 const failedAt = (at: string) => ({
 	id: "00000000-0000-4000-8000-000000000001",
 	status: "failed",
-	kind: "chat",
 	title: "Bisect the deploy",
 	subject: "none",
 	state: { status: "failed" },

@@ -24,7 +24,6 @@ import {
 	X,
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { linkStates } from "@/components/investigation/transcript/link-states";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Block } from "@/components/kit/Block";
 import { Status } from "@/components/kit/Status";
@@ -37,6 +36,7 @@ import { Ring } from "@/components/shared/Ring";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { AskAgent } from "@/components/thread/AskAgent";
 import { checkExcerptBlock } from "@/components/thread/panel/pr.blocks";
+import { linkStates } from "@/components/thread/transcript/link-states";
 import { Button } from "@/components/ui/button";
 import { ago, useNow } from "@/hooks/use-now";
 import { useThreadContextSettings } from "@/lib/api/hooks/use-app-settings-orpc";

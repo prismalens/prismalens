@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	eventually,
-	type Investigation,
+	type Thread,
 	ScenarioApp,
 } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -28,7 +28,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-interface Run extends Investigation {
+interface Run extends Thread {
 	endReason?: string | null;
 	acpSessionId?: string | null;
 	cut?: { turnId: string; cause: string } | null;
@@ -36,7 +36,7 @@ interface Run extends Investigation {
 }
 type OperatorMessage = Extract<CanonicalEvent, { kind: "operator_message" }>;
 
-const ended = <T extends Investigation>(r: T) => !["pending", "running"].includes(r.status);
+const ended = <T extends Thread>(r: T) => !["pending", "running"].includes(r.status);
 const run = (id: string) => pl.api<Run>(`${threadPath(id)}`);
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
@@ -96,7 +96,7 @@ async function restart(beforeDispatch?: () => Promise<void>): Promise<void> {
 async function pullIn(id: string): Promise<void> {
 	const db = await pl.prisma();
 	await db.job.updateMany({
-		where: { investigationId: id, status: "pending" },
+		where: { threadId: id, status: "pending" },
 		data: { runAt: new Date() },
 	});
 	await pl.tick();
@@ -226,7 +226,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			expect((await run(id)).status).toBe("pending");
 			// The API shows endReason on a failed run only; the pending row holds it (#981).
 			expect(
-				(await (await pl.prisma()).investigation.findUnique({ where: { id } }))
+				(await (await pl.prisma()).thread.findUnique({ where: { id } }))
 					?.endReason,
 			).toBe("interrupted");
 		});
@@ -252,11 +252,11 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 
 		expect((await run(id)).status).toBe("cancelled");
 		const job = await (await pl.prisma()).job.findUnique({
-			where: { investigationId: id },
+			where: { threadId: id },
 		});
 		expect(job?.status).toBe("cancelled");
 		expect(restartMessages(await eventsOf(id))).toEqual([]);
-		expect((await summary()).resumed.map((r) => r.investigationId)).not.toContain(id);
+		expect((await summary()).resumed.map((r) => r.threadId)).not.toContain(id);
 	}, WALK_TEST_MS);
 
 	it("Given a run whose workspace was deleted, When PrismaLens restarts, Then the run resumes in a rebuilt one", async () => {
@@ -264,7 +264,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			method: "POST",
 			body: { source: pl.localRepo("gone") },
 		});
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "project", repositoryId: project.id },
@@ -320,7 +320,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 				"pending",
 				"pending",
 			]);
-			expect((await summary()).resumed.map((r) => r.investigationId).sort()).toEqual(
+			expect((await summary()).resumed.map((r) => r.threadId).sort()).toEqual(
 				[...ids].sort(),
 			);
 		});

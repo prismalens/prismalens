@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	eventually,
-	type Investigation,
+	type Thread,
 	ScenarioApp,
 } from "./support/scenario-app.js";
 
@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 60_000 }); // slowest test 5811 ms; above one 30 s w
 const STEP_MS = 30_000;
 const QUESTION = "Was anything else deployed?";
 
-interface Run extends Investigation {
+interface Run extends Thread {
 	cut?: { turnId: string; cause: string } | null;
 }
 
@@ -54,7 +54,7 @@ async function heldFollowUp(name: string): Promise<string> {
 	const id = await pl.startChat(`${name} fake-session:live-stuck`, "auto");
 	releaseRun(name, pl.fakeState);
 	await eventually(
-		() => pl.investigation(id),
+		() => pl.thread(id),
 		(r) => r.status === "completed",
 		"the first turn to finish",
 		STEP_MS,
@@ -110,7 +110,7 @@ describe("A turn cut off by a quit", () => {
 
 		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 		await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(r) => r.status === "cancelled",
 			"the turn to stop",
 			STEP_MS,
@@ -119,7 +119,7 @@ describe("A turn cut off by a quit", () => {
 		await pl.boot();
 
 		const events = await eventsOf(id);
-		expect(errors(events)).toEqual(["investigation cancelled"]);
+		expect(errors(events)).toEqual(["thread cancelled"]);
 		expect(asked(events)).toEqual([true]);
 		expect(events.some((e) => e.kind === "run_interrupted")).toBe(false);
 	});

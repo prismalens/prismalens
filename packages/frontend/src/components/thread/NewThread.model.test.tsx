@@ -83,7 +83,7 @@ const sendFirstMessage = async (runBase?: RunBase) => {
 				"usage.limits": { agents: [] },
 				"threads.start": ({ body }) => {
 					sent.push(body as (typeof sent)[number]);
-					return { investigationId: "t1" };
+					return { threadId: "t1" };
 				},
 			},
 		},

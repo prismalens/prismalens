@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { apiKeyIn } from "./investigate.js";
+import { apiKeyIn } from "./run-thread.js";
 
 const CLAUDE = [
 	"ANTHROPIC_API_KEY",

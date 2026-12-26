@@ -15,7 +15,6 @@ import {
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ReactNode } from "react";
-import { RunDock } from "@/components/investigation/RunDock";
 import { Mark } from "@/components/kit/Mark";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
@@ -38,6 +37,7 @@ import type {
 	FindState,
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
+import { RunDock } from "@/components/thread/RunDock";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
@@ -1176,10 +1176,9 @@ export const composerGallery: GallerySection[] = [
 						{
 							id: fixtureId("t1"),
 							title: "Checkout p99 after deploy",
-							kind: "chat",
 						},
-						{ id: fixtureId("t2"), title: "Pool size review", kind: "report" },
-						{ id: fixtureId("t3"), title: "Payments 502s", kind: "chat" },
+						{ id: fixtureId("t2"), title: "Pool size review" },
+						{ id: fixtureId("t3"), title: "Payments 502s" },
 					]}
 					loading={false}
 					query=""

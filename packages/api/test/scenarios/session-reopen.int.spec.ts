@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -25,7 +25,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-interface RunDetail extends Investigation {
+interface RunDetail extends Thread {
 	liveTurn?: string | null;
 	acpSessionId?: string | null;
 	cut?: { turnId: string; cause: string } | null;
@@ -57,7 +57,7 @@ function readOpens(): OpenEntry[] {
 }
 
 async function startCompletedThread(): Promise<RunDetail> {
-	const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },
@@ -65,7 +65,7 @@ async function startCompletedThread(): Promise<RunDetail> {
 		},
 	});
 	return eventually(
-		() => runDetail(investigationId),
+		() => runDetail(threadId),
 		(r) => r.status === "completed" && r.liveTurn === null,
 		"initial thread to complete",
 		20_000,

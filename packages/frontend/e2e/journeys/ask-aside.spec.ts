@@ -53,8 +53,8 @@ test("Ask aside keeps what is in the message box and sends both quotes as one si
 		data: { subject: { kind: "none" }, text, harness: "claude-code" },
 	});
 	expect(started.ok(), await started.text()).toBe(true);
-	const { investigationId: id } = (await started.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await started.json()) as {
+		threadId: string;
 	};
 	await expect
 		.poll(

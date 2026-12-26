@@ -19,7 +19,7 @@ const CODEX_COMMANDS = [
 
 function prisma() {
 	return {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === RUN
 					? {
@@ -33,7 +33,7 @@ function prisma() {
 			),
 			findMany: vi.fn(async () => []),
 		},
-		investigationEvent: { findMany: vi.fn(async () => []) },
+		threadEvent: { findMany: vi.fn(async () => []) },
 		referenceUse: { findMany: vi.fn(async () => []) },
 		setting: {
 			findUnique: vi.fn(async ({ where }: { where: { key: string } }) =>

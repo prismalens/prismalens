@@ -19,23 +19,23 @@ async function seed(kinds: AttentionKind[]) {
 	const ids: string[] = [];
 	// One transaction: the live scanner must never observe a partially seeded thread.
 	await client.$transaction(async (prisma) => {
-		await prisma.investigation.create({
-			data: { id: threadId, kind: "chat", status: "completed", lastTurnOutcome: "answered", title: `t-${threadId.slice(0, 6)}` },
+		await prisma.thread.create({
+			data: { id: threadId, status: "completed", lastTurnOutcome: "answered", title: `t-${threadId.slice(0, 6)}` },
 		});
-		await prisma.threadAttention.create({ data: { investigationId: threadId, lastStatus: kinds.includes("needs_you") ? "approval" : "done" } });
+		await prisma.threadAttention.create({ data: { threadId: threadId, lastStatus: kinds.includes("needs_you") ? "approval" : "done" } });
 		for (const [seq, kind] of kinds.entries()) {
 			const at = new Date(Date.now() - (kinds.length - seq) * MIN);
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					seq,
 					branchId: "main",
 					createdAt: at,
 					event: JSON.stringify({ kind: "agent_step", text: `step ${seq}`, toolCalls: [], runId: threadId, branchId: "main", path: [], seq, ts: at.toISOString() }),
 				},
 			});
-			const row = await prisma.investigationEvent.findFirstOrThrow({ where: { investigationId: threadId, seq }, select: { ordinal: true } });
-			const thread = await prisma.investigation.findUniqueOrThrow({ where: { id: threadId }, select: { eventGeneration: true } });
+			const row = await prisma.threadEvent.findFirstOrThrow({ where: { threadId: threadId, seq }, select: { ordinal: true } });
+			const thread = await prisma.thread.findUniqueOrThrow({ where: { id: threadId }, select: { eventGeneration: true } });
 			if (kind === "needs_you") {
 				const askId = randomUUID();
 				const ask = { askId, threadId, kind: "permission", requiresHost: true, source: { kind: "tool", tool: "pl_thread_start", requestId: "r" }, title: `Run ${SECRET_COMMAND}`, openedAt: at.toISOString() };
@@ -43,7 +43,7 @@ async function seed(kinds: AttentionKind[]) {
 			}
 			const made = await prisma.attentionEvent.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					kind,
 					status: "completed",
 					detail: kind === "needs_you" ? `Run ${SECRET_COMMAND}` : kind === "blocked" ? "key_rejected" : `answer ${seq}`,
@@ -117,7 +117,7 @@ async function leave(...ids: string[]) {
 async function addFinished(threadId: string, id: string, createdAt: Date, ordinal = 0) {
 	const client = await pl.prisma();
 	await client.attentionEvent.create({
-		data: { id, investigationId: threadId, kind: "finished", status: "completed", detail: "answer", ordinal, generation: 0, notify: true, createdAt },
+		data: { id, threadId: threadId, kind: "finished", status: "completed", detail: "answer", ordinal, generation: 0, notify: true, createdAt },
 	});
 }
 
@@ -133,7 +133,7 @@ describe("attention delivery over HTTP", () => {
 		try {
 			await client.attentionEvent.createMany({
 				data: [oldHidden, ...visible].map((id) => ({
-					id, investigationId: threadId, kind: "finished", status: "completed", detail: "answer", ordinal: 0, generation: 0, notify: true, createdAt: at,
+					id, threadId: threadId, kind: "finished", status: "completed", detail: "answer", ordinal: 0, generation: 0, notify: true, createdAt: at,
 				})),
 			});
 			const base = await poll(clientId, { reset: true });
@@ -156,7 +156,7 @@ describe("attention delivery over HTTP", () => {
 			expect((await poll(clientId)).notice).toBeNull();
 		} finally {
 			await leave(clientId);
-			await client.investigation.delete({ where: { id: threadId } });
+			await client.thread.delete({ where: { id: threadId } });
 		}
 	}, 30_000);
 
@@ -184,7 +184,7 @@ describe("attention delivery over HTTP", () => {
 				// Closed as already seen done, so the next scan records no finish either.
 				await client.$transaction([
 					client.toolAsk.updateMany({ where: { threadId }, data: { status: "expired", closedAt: new Date() } }),
-					client.threadAttention.update({ where: { investigationId: threadId }, data: { lastStatus: "done" } }),
+					client.threadAttention.update({ where: { threadId: threadId }, data: { lastStatus: "done" } }),
 				]);
 				await scan();
 				expect(await unreadIds(threadId)).toEqual([ids[1] as string]);
@@ -192,7 +192,7 @@ describe("attention delivery over HTTP", () => {
 				held.mockRestore();
 			}
 		} finally {
-			await client.investigation.delete({ where: { id: threadId } });
+			await client.thread.delete({ where: { id: threadId } });
 		}
 	}, 30_000);
 
@@ -212,7 +212,7 @@ describe("attention delivery over HTTP", () => {
 			expect(got.notice?.channel).toBe("native");
 		} finally {
 			await leave(denied, granted);
-			await client.investigation.delete({ where: { id: threadId } });
+			await client.thread.delete({ where: { id: threadId } });
 		}
 	}, 30_000);
 });

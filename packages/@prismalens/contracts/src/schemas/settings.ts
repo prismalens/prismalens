@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Settings schemas: harness detection, investigation policy, danger zone, MCP.
+ * Settings schemas: harness detection, thread policy, danger zone, MCP.
  */
 
 import {
@@ -409,7 +409,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type HarnessStatus = z.infer<typeof HarnessStatusSchema>;
 
-/** Would an investigation start right now? The gate's own words, never rewritten. */
+/** Would a thread start right now? The gate's own words, never rewritten. */
 export const HarnessSelectionStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		runnable: z.boolean(),

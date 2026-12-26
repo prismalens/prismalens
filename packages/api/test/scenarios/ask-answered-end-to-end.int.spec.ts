@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	eventually,
-	type Investigation,
+	type Thread,
 	ScenarioApp,
 } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -25,7 +25,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-interface InvestigationWithApproval extends Investigation {
+interface ThreadWithApproval extends Thread {
 	awaitingApprovalAt?: string | null;
 	accessLevel?: string | null;
 }
@@ -35,7 +35,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const runId = await pl.startChat("fake-session:ask");
 
 		const waiting = await eventually(
-			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			() => pl.api<ThreadWithApproval>(threadPath(runId)),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
@@ -69,7 +69,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answer).toEqual({ outcome: "approved" });
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			() => pl.api<ThreadWithApproval>(threadPath(runId)),
 			(i) => i.status === "completed" && i.awaitingApprovalAt === null,
 			"the run to complete with awaitingApprovalAt null",
 			30_000,
@@ -89,7 +89,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const runId = await pl.startChat("fake-session:ask");
 
 		await eventually(
-			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			() => pl.api<ThreadWithApproval>(threadPath(runId)),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
@@ -122,7 +122,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answer).toEqual({ outcome: "denied" });
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			() => pl.api<ThreadWithApproval>(threadPath(runId)),
 			(i) => i.status === "completed" && i.awaitingApprovalAt === null,
 			"the run to complete with awaitingApprovalAt null",
 			30_000,
@@ -144,7 +144,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 	it("Given a schedule, When its run asks, Then it waits like a person's thread and completes once approved", async () => {
 		const runId = await pl.scheduledRun("Payments check", "Check payments fake-session:ask");
 		const waiting = await eventually(
-			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			() => pl.api<ThreadWithApproval>(threadPath(runId)),
 			(i) => !!i.awaitingApprovalAt,
 			"the scheduled run to wait for approval",
 			30_000,
@@ -161,7 +161,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		});
 		expect(answer).toEqual({ outcome: "approved" });
 		await eventually(
-			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			() => pl.api<ThreadWithApproval>(threadPath(runId)),
 			(i) => i.status === "completed",
 			"the run to complete after the approval",
 			30_000,
@@ -176,7 +176,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		try {
 			const runId = await pl.scheduledRun("Level check", "Check the level");
 			const done = await eventually(
-				() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+				() => pl.api<ThreadWithApproval>(threadPath(runId)),
 				(i) => i.status === "completed",
 				"the scheduled run to complete",
 				30_000,
@@ -217,7 +217,7 @@ describe("Walk: Auto on an agent with no reviewer of its own", () => {
 			});
 			expect(answer).toEqual({ outcome: "approved" });
 			await eventually(
-				() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+				() => pl.api<ThreadWithApproval>(threadPath(runId)),
 				(i) => i.status === "completed",
 				"the run to complete after the approval",
 				30_000,

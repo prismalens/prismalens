@@ -25,7 +25,7 @@ import { within } from "../../shared/utils/within.js";
 import type { ToOpen } from "../gateway/tools/watches.js";
 import { originOf, supported } from "../integrations/git-access.js";
 import { GitCredentialService } from "../integrations/git-credential.service.js";
-import { forgetGitState } from "../investigations/git-state.js";
+import { forgetGitState } from "../thread-runs/git-state.js";
 import { branchFacts } from "./branch-facts.js";
 import {
 	CreateUnconfirmed,
@@ -105,7 +105,7 @@ export class GitActionsService {
 		private readonly dispatch: DispatchService,
 	) {}
 	private async workspace(id: string) {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id },
 			select: {
 				repositoryId: true,
@@ -199,7 +199,7 @@ export class GitActionsService {
 						status === "running" ||
 						(await this.prisma.job.count({
 							where: {
-								investigationId: id,
+								threadId: id,
 								status: { in: ["pending", "running"] },
 							},
 						})))

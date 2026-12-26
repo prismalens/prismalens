@@ -358,7 +358,7 @@ function fakeApp(t, testFile, over = {}) {
 			mkdirSync(dirname(join(at, stem)), { recursive: true });
 			writeFileSync(join(at, files[0]), "");
 			writeFileSync(join(at, files[1]), testFile);
-			return { investigationId: ID };
+			return { threadId: ID };
 		}
 		if (key === "GET /threads/asks") return { asks: [] };
 		if (key === "GET /threads/:id") return { status: "completed" };

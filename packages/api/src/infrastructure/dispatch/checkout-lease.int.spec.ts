@@ -55,8 +55,8 @@ describe("checkout leases (#1024)", () => {
 	let shop: string;
 
 	async function thread(status: string, repositoryId?: string) {
-		return prisma.investigation.create({
-			data: { status, kind: "chat", ...(repositoryId ? { repositoryId } : {}) },
+		return prisma.thread.create({
+			data: { status, ...(repositoryId ? { repositoryId } : {}) },
 		});
 	}
 
@@ -171,7 +171,7 @@ describe("checkout leases (#1024)", () => {
 		rmSync(marker, { force: true });
 		writeFileSync(join(dir, "untracked.txt"), "new\n");
 		expect((await lease.checkoutState(dir)).dirty).toEqual({ staged: 1, unstaged: null, untracked: 1 });
-		const { observeWorkspace } = await import("./investigation-run.js");
+		const { observeWorkspace } = await import("./thread-run.js");
 		expect(await observeWorkspace([{ name: "repo", dir, head: git(dir, "rev-parse", "HEAD") }], new Map([[dir, true]]))).toEqual([expect.objectContaining({ state: "unchecked" })]);
 		expect(existsSync(marker)).toBe(false);
 	}, 30_000);
@@ -195,7 +195,7 @@ describe("checkout leases (#1024)", () => {
 			utimesSync(file, new Date(1), new Date(1));
 			const index = readFileSync(join(dir, ".git", "index"));
 			expect((await lease.checkoutState(dir)).dirty).toEqual({ staged: 0, unstaged: 0, untracked: 0 });
-			const { observeWorkspace } = await import("./investigation-run.js");
+			const { observeWorkspace } = await import("./thread-run.js");
 			expect(await observeWorkspace([{ name: "repo", dir, head: git(dir, "rev-parse", "HEAD") }], new Map([[dir, true]]))).toEqual([expect.objectContaining({ state: "as-was" })]);
 			expect(readFileSync(join(dir, ".git", "index"))).toEqual(index);
 		} finally { vi.unstubAllEnvs(); }
@@ -214,7 +214,7 @@ describe("checkout leases (#1024)", () => {
 		const state = await lease.checkoutState(dir);
 		expect(state.head).toHaveLength(64);
 		expect(state.dirty).toEqual({ staged: 0, unstaged: 0, untracked: 0 });
-		const { observeWorkspace } = await import("./investigation-run.js");
+		const { observeWorkspace } = await import("./thread-run.js");
 		expect(await observeWorkspace([{ name: "repo", dir, head: state.head }], new Map([[dir, true]]))).toEqual([expect.objectContaining({ state: "as-was" })]);
 		expect(readFileSync(join(dir, ".git", "index"))).toEqual(index);
 	}, 30_000);
@@ -239,7 +239,7 @@ describe("checkout leases (#1024)", () => {
 		const index = readFileSync(join(dir, ".git", "index"));
 		const state = await lease.checkoutState(dir);
 		expect(state.dirty).toEqual({ staged: 0, unstaged: null, untracked: 0 });
-		const { observeWorkspace } = await import("./investigation-run.js");
+		const { observeWorkspace } = await import("./thread-run.js");
 		expect(await observeWorkspace([{ name: "repo", dir, head: state.head }], new Map([[dir, true]]))).toEqual([expect.objectContaining({ state: "unchecked" })]);
 		expect(existsSync(marker)).toBe(false);
 		expect(readFileSync(join(dir, ".git", "index"))).toEqual(index);
@@ -329,7 +329,7 @@ describe("checkout leases (#1024)", () => {
 		expect(await lease.checkoutBusy(prisma as never, shop, first.id)).toBe(false);
 		expect(await lease.leasedBy(prisma, first.id)).toBe(shop);
 
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id: first.id },
 			data: { status: "completed" },
 		});
@@ -400,20 +400,20 @@ describe("checkout leases (#1024)", () => {
 		await lease.takeLease(prisma as never, inner, holder.id);
 		const plainRun = await thread("pending", project.id);
 		expect(await folderBusy(prisma as never, project.id, plainRun.id)).toBe(true);
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id: holder.id },
 			data: { status: "completed" },
 		});
 		expect(await folderBusy(prisma as never, project.id, plainRun.id)).toBe(true);
 		await lease.releaseLease(prisma as never, holder.id);
 		expect(await folderBusy(prisma as never, project.id, plainRun.id)).toBe(false);
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id: plainRun.id },
 			data: { status: "running" },
 		});
 		const next = await thread("pending");
 		expect(await lease.checkoutBusy(prisma as never, inner, next.id)).toBe(true);
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id: plainRun.id },
 			data: { status: "completed" },
 		});
@@ -570,7 +570,7 @@ describe("checkout leases (#1024)", () => {
 		function fakeStore(opts: {
 			leases: Array<{
 				canonicalPath: string;
-				investigationId: string;
+				threadId: string;
 				generation: number;
 				takenAt: Date;
 			}>;
@@ -588,12 +588,12 @@ describe("checkout leases (#1024)", () => {
 			const client = {
 				checkoutLease: {
 					findMany: async (args?: {
-						where?: { investigationId?: { not?: string } };
+						where?: { threadId?: { not?: string } };
 					}) => {
-						const notId = args?.where?.investigationId?.not;
+						const notId = args?.where?.threadId?.not;
 						return (
 							notId
-								? leases.filter((l) => l.investigationId !== notId)
+								? leases.filter((l) => l.threadId !== notId)
 								: leases
 						).map((l) => ({ ...l }));
 					},
@@ -602,17 +602,17 @@ describe("checkout leases (#1024)", () => {
 					}: {
 						where: {
 							canonicalPath: string;
-							investigationId: string;
+							threadId: string;
 							generation: number;
 						};
 					}) => {
-						if (opts.failOnId && where.investigationId === opts.failOnId) {
+						if (opts.failOnId && where.threadId === opts.failOnId) {
 							throw new Error("transaction failed");
 						}
 						const found = leases.some(
 							(l) =>
 								l.canonicalPath === where.canonicalPath &&
-								l.investigationId === where.investigationId &&
+								l.threadId === where.threadId &&
 								l.generation === where.generation,
 						);
 						return { count: found ? 1 : 0 };
@@ -622,14 +622,14 @@ describe("checkout leases (#1024)", () => {
 					}: {
 						where: {
 							canonicalPath: string;
-							investigationId: string;
+							threadId: string;
 							generation: number;
 						};
 					}) => {
 						const idx = leases.findIndex(
 							(l) =>
 								l.canonicalPath === where.canonicalPath &&
-								l.investigationId === where.investigationId &&
+								l.threadId === where.threadId &&
 								l.generation === where.generation,
 						);
 						if (idx >= 0) {
@@ -639,7 +639,7 @@ describe("checkout leases (#1024)", () => {
 						return { count: 0 };
 					},
 				},
-				investigation: {
+				thread: {
 					findUnique: async ({ where }: { where: { id: string } }) => {
 						const r = runs.find((run) => run.id === where.id);
 						return r
@@ -677,7 +677,7 @@ describe("checkout leases (#1024)", () => {
 				const now = new Date("2026-11-10T12:00:00.000Z");
 				const store = fakeStore({
 					leases: [
-						{ canonicalPath: shop, investigationId: "slow-run", generation: 1, takenAt: now },
+						{ canonicalPath: shop, threadId: "slow-run", generation: 1, takenAt: now },
 					],
 					runs: [{ id: "slow-run", status: "completed", completedAt: now }],
 				});
@@ -704,7 +704,7 @@ describe("checkout leases (#1024)", () => {
 				leases: [
 					{
 						canonicalPath: shop,
-						investigationId: "recent-run",
+						threadId: "recent-run",
 						generation: 1,
 						takenAt: new Date(now.getTime() - 59 * 60 * 1000),
 					},
@@ -727,7 +727,7 @@ describe("checkout leases (#1024)", () => {
 				leases: [
 					{
 						canonicalPath: shop,
-						investigationId: "stale-run",
+						threadId: "stale-run",
 						generation: 1,
 						takenAt: new Date(now.getTime() - lease.STALE_LEASE_MS),
 					},
@@ -749,7 +749,7 @@ describe("checkout leases (#1024)", () => {
 				leases: [
 					{
 						canonicalPath: shop,
-						investigationId: "older-run",
+						threadId: "older-run",
 						generation: 1,
 						takenAt: new Date(now.getTime() - lease.STALE_LEASE_MS - 60_000),
 					},
@@ -773,13 +773,13 @@ describe("checkout leases (#1024)", () => {
 				leases: [
 					{
 						canonicalPath: join(env.root, "repo-fail"),
-						investigationId: "run-fail",
+						threadId: "run-fail",
 						generation: 1,
 						takenAt: new Date(),
 					},
 					{
 						canonicalPath: join(env.root, "repo-ok"),
-						investigationId: "run-ok",
+						threadId: "run-ok",
 						generation: 1,
 						takenAt: new Date(),
 					},
@@ -795,7 +795,7 @@ describe("checkout leases (#1024)", () => {
 				async () => true,
 			);
 			expect(result).toEqual({ released: 1, failed: 1 });
-			expect(store.leases.map((l) => l.investigationId)).toEqual(["run-fail"]);
+			expect(store.leases.map((l) => l.threadId)).toEqual(["run-fail"]);
 		});
 
 		it("busyReason gives CHECKOUT_HELD_BY_ENDED when only ended runs hold the path and CHECKOUT_BUSY when a live run does", async () => {
@@ -803,7 +803,7 @@ describe("checkout leases (#1024)", () => {
 				leases: [
 					{
 						canonicalPath: shop,
-						investigationId: "ended-1",
+						threadId: "ended-1",
 						generation: 1,
 						takenAt: new Date(),
 					},
@@ -818,7 +818,7 @@ describe("checkout leases (#1024)", () => {
 				leases: [
 					{
 						canonicalPath: shop,
-						investigationId: "live-1",
+						threadId: "live-1",
 						generation: 1,
 						takenAt: new Date(),
 					},

@@ -19,8 +19,8 @@ import { getEditor, settleEditor } from "./composer/editor/test-helpers";
 import { seedNewThread } from "./composer/quote";
 import { NewThread } from "./NewThread";
 
-const startThread = vi.fn(async () => ({ investigationId: "t1" }));
-const forkThread = vi.fn(async () => ({ investigationId: "child" }));
+const startThread = vi.fn(async () => ({ threadId: "t1" }));
+const forkThread = vi.fn(async () => ({ threadId: "child" }));
 const parent = { id: "t0", harness: "claude-code" } as const;
 const claude = {
 	id: parent.harness,

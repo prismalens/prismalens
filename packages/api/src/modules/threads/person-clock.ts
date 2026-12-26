@@ -16,26 +16,23 @@ const SCAN_PAGE = 50;
  * before the stamp reads its record once (its start, or a message no wake delivered) and keeps it.
  */
 export async function lastPersonMessageAt(
-	prisma: Pick<
-		PrismaService,
-		"investigation" | "threadWake" | "investigationEvent"
-	>,
+	prisma: Pick<PrismaService, "thread" | "threadWake" | "threadEvent">,
 	threadId: string,
 ): Promise<Date | null> {
-	const row = await prisma.investigation.findUnique({
+	const row = await prisma.thread.findUnique({
 		where: { id: threadId },
 		select: { lastPersonMessageAt: true, createdAt: true },
 	});
 	if (!row) return null;
 	if (row.lastPersonMessageAt) return row.lastPersonMessageAt;
 	const read = await fromRecord(prisma, threadId, row.createdAt);
-	const { count } = await prisma.investigation.updateMany({
+	const { count } = await prisma.thread.updateMany({
 		where: { id: threadId, lastPersonMessageAt: null },
 		data: { lastPersonMessageAt: read },
 	});
 	if (count) return read;
 	// A person's send stamped it meanwhile: theirs is the newer time.
-	const now = await prisma.investigation.findUnique({
+	const now = await prisma.thread.findUnique({
 		where: { id: threadId },
 		select: { lastPersonMessageAt: true },
 	});
@@ -48,14 +45,14 @@ export function personSilent(spoke: Date, now: Date): boolean {
 }
 
 async function fromRecord(
-	prisma: Pick<PrismaService, "threadWake" | "investigationEvent">,
+	prisma: Pick<PrismaService, "threadWake" | "threadEvent">,
 	threadId: string,
 	createdAt: Date,
 ): Promise<Date> {
 	const wakeIds = new Set(
 		(
 			await prisma.threadWake.findMany({
-				where: { investigationId: threadId },
+				where: { threadId: threadId },
 				select: { id: true },
 			})
 		).map((w) => w.id),
@@ -63,10 +60,10 @@ async function fromRecord(
 	// Paged by seq: any number of wake deliveries may follow the person's last message.
 	let before: number | undefined;
 	for (;;) {
-		const rows = await prisma.investigationEvent.findMany({
+		const rows = await prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: threadId,
+				threadId: threadId,
 				event: { contains: '"kind":"operator_message"' },
 				...(before === undefined ? {} : { seq: { lt: before } }),
 			},

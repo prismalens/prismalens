@@ -11,7 +11,7 @@ import {
 	parseAgentCommands,
 	promptParts,
 	withAddendum,
-} from "./investigate.js";
+} from "./run-thread.js";
 
 describe("queued messages can be edited or withdrawn until claimed (#1024)", () => {
 	it("edits and withdraws a queued line; once claimed, a change returns null", () => {

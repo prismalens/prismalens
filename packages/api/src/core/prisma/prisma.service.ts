@@ -34,11 +34,11 @@ const READS = new Set([
 const SHOWN_THREAD = {
 	NOT: { repository: { is: { removedAt: { not: null } } } },
 };
-const BY_THREAD = { investigation: { is: SHOWN_THREAD } };
+const BY_THREAD = { thread: { is: SHOWN_THREAD } };
 /** What a removed project hides: the project, its threads and schedules, and what would start their turns. */
 const SHOWN: Record<string, object> = {
 	Repository: { removedAt: null },
-	Investigation: SHOWN_THREAD,
+	Thread: SHOWN_THREAD,
 	Schedule: SHOWN_THREAD,
 	ThreadWake: BY_THREAD,
 	CronJob: BY_THREAD,
@@ -78,7 +78,7 @@ const afterCommit = <T extends (...args: never[]) => unknown>(bound: T): T => {
  */
 export async function writeMany(
 	tx: Prisma.TransactionClient,
-	model: "Investigation" | "ThreadGroup",
+	model: "Thread" | "ThreadGroup",
 	statement: Prisma.Sql,
 ): Promise<number> {
 	const written = await tx.$executeRaw(statement);
@@ -108,7 +108,7 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return {
 			$transaction: afterCommit(all.$transaction.bind(all)),
 			repository: all.repository,
-			investigation: all.investigation,
+			thread: all.thread,
 			schedule: all.schedule,
 		};
 	}
@@ -187,16 +187,16 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.secretRequested;
 	}
 
-	get investigation() {
-		return db.investigation;
+	get thread() {
+		return db.thread;
 	}
 
 	get threadGroup() {
 		return db.threadGroup;
 	}
 
-	get investigationEvent() {
-		return db.investigationEvent;
+	get threadEvent() {
+		return db.threadEvent;
 	}
 
 	get turnInput() {

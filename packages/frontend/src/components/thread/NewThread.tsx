@@ -347,10 +347,10 @@ export function NewThread({
 				...(quotes ? { quotes } : {}),
 			});
 			if (visit.current !== from) return;
-			openedBySend(forked.investigationId);
+			openedBySend(forked.threadId);
 			void navigate({
 				to: "/threads/$id",
-				params: { id: forked.investigationId },
+				params: { id: forked.threadId },
 			});
 			return;
 		}
@@ -423,10 +423,10 @@ export function NewThread({
 			if (visit.current === from) retry.current = null;
 			if (controller.signal.aborted) return;
 			if (visit.current === from) {
-				openedBySend(started.investigationId);
+				openedBySend(started.threadId);
 				void navigate({
 					to: "/threads/$id",
-					params: { id: started.investigationId },
+					params: { id: started.threadId },
 				});
 			}
 		} catch (e) {

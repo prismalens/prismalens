@@ -4,13 +4,12 @@
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { PERMISSION_ASK_OUTCOMES } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import walk8 from "./__fixtures__/walk8-report-drafts.json";
 import {
 	deriveTranscript,
 	type PendingMessage,
 	shareItems,
 	type TranscriptItem,
-} from "./investigation-events";
+} from "./thread-events";
 
 type Opts = NonNullable<Parameters<typeof deriveTranscript>[1]>;
 
@@ -89,8 +88,11 @@ function toolSteps(count: number): CanonicalEvent[] {
 	}).flat();
 }
 
-/** The walk-8 report drafts as an Ask's answers, with a follow-up between them. */
-function walk8Run(): CanonicalEvent[] {
+const ANSWER =
+	"I could not confirm the cause.\n\n- **20:25** p99 rises.\n- **20:54** traffic falls.\n\n```json\n{\"p99\": 4.5}\n```";
+
+/** Two answers with a follow-up between them. */
+function twoAnswers(): CanonicalEvent[] {
 	const base = stream();
 	return [
 		{
@@ -100,7 +102,7 @@ function walk8Run(): CanonicalEvent[] {
 			mode: "queue",
 			delivered: true,
 		},
-		{ kind: "agent_step", ...base(), text: walk8.run1Answer, toolCalls: [] },
+		{ kind: "agent_step", ...base(), text: ANSWER, toolCalls: [] },
 		{ kind: "branch_done", ...base(), reason: "submitted" },
 		{
 			kind: "operator_message",
@@ -111,7 +113,7 @@ function walk8Run(): CanonicalEvent[] {
 			resumed: [{ name: "repo", head: "a".repeat(40) }],
 			followUp: "chat",
 		},
-		{ kind: "agent_step", ...base(), text: walk8.run2Answer, toolCalls: [] },
+		{ kind: "agent_step", ...base(), text: ANSWER, toolCalls: [] },
 	];
 }
 
@@ -147,7 +149,7 @@ function randomRun(seed: number, length: number): CanonicalEvent[] {
 			out.push({
 				kind: "agent_step",
 				...base(gap),
-				text: r.pick(["", "", "Checking the pool.", walk8.run1Answer]),
+				text: r.pick(["", "", "Checking the pool.", ANSWER]),
 				toolCalls: calls,
 			});
 		} else if (roll < 0.6) {
@@ -217,7 +219,7 @@ function randomRun(seed: number, length: number): CanonicalEvent[] {
 		} else if (roll < 0.94) {
 			out.push({ kind: "branch_done", ...base(gap), reason: "submitted" });
 		} else {
-			out.push({ kind: "error", ...base(gap), message: r.pick(["boom", "investigation cancelled"]) });
+			out.push({ kind: "error", ...base(gap), message: r.pick(["boom", "thread cancelled"]) });
 		}
 	}
 	return out;
@@ -226,7 +228,7 @@ function randomRun(seed: number, length: number): CanonicalEvent[] {
 const RUNS: Record<string, Opts["run"]> = {
 	live: { id: RUN_ID, status: "running", live: true },
 	stopping: { id: RUN_ID, status: "running", live: true, stopRequested: true },
-	completed: { id: RUN_ID, status: "completed", live: false, continuable: true },
+	completed: { id: RUN_ID, status: "completed", live: false },
 	failed: { id: RUN_ID, status: "failed", live: false, error: "agent exited", completedAt: new Date(T0).toISOString() },
 	cancelled: {
 		id: RUN_ID,
@@ -236,7 +238,7 @@ const RUNS: Record<string, Opts["run"]> = {
 		completedAt: new Date(T0 + 252_000).toISOString(),
 		lastTurnOutcome: "stopped",
 	},
-	chat: { id: RUN_ID, status: "completed", live: false, kind: "chat" },
+	chat: { id: RUN_ID, status: "completed", live: false, },
 };
 
 const PENDING: PendingMessage[] = [
@@ -277,9 +279,9 @@ describe("incremental transcript equals the full derivation (#874)", () => {
 		expect(ended.find((i) => i.key === firstGroup?.key)).toBe(firstGroup);
 	});
 
-	it("over the walk-8 report drafts and their follow-up", () => {
+	it("over two answers and their follow-up", () => {
 		for (const run of [RUNS.chat, RUNS.completed, RUNS.live])
-			expectParity(walk8Run(), { run, pending: PENDING });
+			expectParity(twoAnswers(), { run, pending: PENDING });
 	});
 
 	it("over 150 random event sequences under every run state", () => {

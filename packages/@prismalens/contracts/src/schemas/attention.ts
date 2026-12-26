@@ -37,7 +37,6 @@ export const AttentionThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
 		title: z.string().nullable(),
-		kind: z.string(),
 		/** The thread whose agent started it: a started thread's ask names its starter (#1101 cat 8). */
 		startedBy: z
 			.object({ id: z.string(), title: z.string().nullable() })

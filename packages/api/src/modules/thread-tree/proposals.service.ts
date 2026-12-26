@@ -240,7 +240,7 @@ export class ProposalsService implements OnApplicationBootstrap {
 				return `Added project ${repo.id}.`;
 			}
 			case "schedule": {
-				const thread = await this.prisma.investigation.findUniqueOrThrow({
+				const thread = await this.prisma.thread.findUniqueOrThrow({
 					where: { id: threadId },
 					select: {
 						harness: true,
@@ -259,7 +259,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 						{
 							name: change.name,
 							repositoryId: thread.repositoryId,
-							runbook: null,
 							brief: change.brief,
 							recurrence: {
 								type: "cron",

@@ -27,10 +27,10 @@ export const diffFile = defineSurface({
 	states: { default: "diff-file-menu", phone: "diff-file-menu" },
 	marks: ["risk"],
 	data: [
-		"investigations.getChanges",
-		"investigations.getChangesPatch",
-		"investigations.getChangesFile",
-		"investigations.revertChanges",
+		"threadRuns.getChanges",
+		"threadRuns.getChangesPatch",
+		"threadRuns.getChangesFile",
+		"threadRuns.revertChanges",
 		"runWorkspaces.openInEditor",
 		"src/components/thread/diff/use-scoped-changes.ts#useFilePatch",
 		"src/components/thread/diff/use-scoped-changes.ts#useRevert",
@@ -61,7 +61,7 @@ export const diffTree = defineSurface({
 	states: { default: "diff-tree-menu", phone: "diff-tree-menu" },
 	marks: ["risk"],
 	data: [
-		"investigations.getChanges",
+		"threadRuns.getChanges",
 		"src/components/thread/diff/use-scoped-changes.ts#useScopedChanges",
 	],
 	words: { conditions: ["huge.diff"] },
@@ -89,7 +89,7 @@ export const diffLine = defineSurface({
 	states: { default: "diff-line-menu", phone: "diff-line-menu" },
 	marks: [],
 	data: [
-		"investigations.getChangesPatch",
+		"threadRuns.getChangesPatch",
 		"src/components/thread/diff/use-scoped-changes.ts#useFilePatch",
 	],
 	words: {},

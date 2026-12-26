@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useEffect, useRef } from "react";
-import type { MessageQuote } from "@/components/investigation/message.actions";
+import type { MessageQuote } from "@/components/thread/message.actions";
 import { type QuoteChip, quoteOf } from "./quote";
 import type { SelectionCtx } from "./selection.actions";
 

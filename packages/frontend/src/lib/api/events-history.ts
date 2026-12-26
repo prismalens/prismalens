@@ -8,17 +8,17 @@ import { client, orpc } from "./orpc-client";
 const EVENTS_PAGE_LIMIT = 200;
 
 export const eventsKey = (id: string) =>
-	orpc.investigations.getEvents.key({ input: { id } });
+	orpc.threadRuns.getEvents.key({ input: { id } });
 
 /** Every stored event after `cursor`, page by page (the endpoint caps a page at 200). */
 export async function fetchEventsAfter(
-	investigationId: string,
+	threadId: string,
 	cursor: number | undefined,
 ): Promise<CanonicalEvent[]> {
 	const events: CanonicalEvent[] = [];
 	for (;;) {
-		const page = await client.investigations.getEvents({
-			id: investigationId,
+		const page = await client.threadRuns.getEvents({
+			id: threadId,
 			cursor,
 			limit: EVENTS_PAGE_LIMIT,
 		});
@@ -29,14 +29,14 @@ export async function fetchEventsAfter(
 	return events;
 }
 
-/** The history query `useInvestigationEventsHistory` reads, started before its view mounts. */
+/** The history query `useThreadEventsHistory` reads, started before its view mounts. */
 export function prefetchEventsHistory(
 	queryClient: QueryClient,
-	investigationId: string,
+	threadId: string,
 ): Promise<void> {
 	return queryClient.prefetchQuery({
-		queryKey: eventsKey(investigationId),
-		queryFn: () => fetchEventsAfter(investigationId, undefined),
+		queryKey: eventsKey(threadId),
+		queryFn: () => fetchEventsAfter(threadId, undefined),
 		staleTime: Number.POSITIVE_INFINITY,
 	});
 }

@@ -19,7 +19,6 @@ const at = "2026-11-12T15:15:00.000Z";
 const thread = (id: string, title: string, startedBy?: object) => ({
 	id,
 	status: "running",
-	kind: "chat",
 	title,
 	subject: "none",
 	section: "working",

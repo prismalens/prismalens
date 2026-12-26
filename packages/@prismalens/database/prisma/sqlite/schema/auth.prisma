@@ -103,7 +103,7 @@ model PairingLink {
   id        String    @id @default(uuid())
   tokenHash String    @unique
   label     String?
-  scopes    String    @default("[\"investigate:read\",\"investigate:operate\"]") // JSON array the redeemed device gets
+  scopes    String    @default("[\"threads:read\",\"threads:operate\"]") // JSON array the redeemed device gets
   createdAt DateTime  @default(now())
   expiresAt DateTime
   usedAt    DateTime?
@@ -157,8 +157,8 @@ model PushSubscription {
 /// A notification owed, written in the same transaction as the state change it reports
 model PushOutbox {
   id              String    @id @default(uuid())
-  kind            String // finding_ready | run_failed | ask_waiting | ask_refused
-  investigationId String @map("threadId")
+  kind            String // run_failed | ask_waiting | ask_refused
+  threadId String
   askId           String?
   createdAt       DateTime  @default(now())
   deliveredAt     DateTime?

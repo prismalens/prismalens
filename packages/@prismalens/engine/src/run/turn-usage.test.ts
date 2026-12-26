@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { turnUsage } from "./investigate.js";
+import { turnUsage } from "./run-thread.js";
 
 describe("turnUsage", () => {
 	it("cost is the cumulative delta", () => {

@@ -20,8 +20,8 @@ import {
 	isolateCheck,
 	removeRunDir,
 } from "./harness-doctor.js";
-import { type PrepareRunEnvOptions, prepareRunEnv } from "./investigate.js";
 import { toolFreePolicy } from "./permission.js";
+import { type PrepareRunEnvOptions, prepareRunEnv } from "./run-thread.js";
 
 /** Starts with the readiness check's prefix, so its stale-folder sweep takes these too. */
 const RUN_DIR_PREFIX = "pl-doctor-title-";

@@ -18,7 +18,7 @@ interface SeedDb {
 	toolAsk: {
 		deleteMany(a: { where: { threadId: { in: string[] } } }): Promise<unknown>;
 	};
-	investigation: {
+	thread: {
 		deleteMany(a: {
 			where: { id: { in: string[] } };
 		}): Promise<{ count: number }>;
@@ -41,7 +41,7 @@ export async function clearSeed(
 	await prisma.composerDraft.deleteMany({
 		where: { scope: { in: threads.map((id) => `thread:${id}`) } },
 	});
-	const { count } = await prisma.investigation.deleteMany({
+	const { count } = await prisma.thread.deleteMany({
 		where: { id: { in: threads } },
 	});
 	return count;

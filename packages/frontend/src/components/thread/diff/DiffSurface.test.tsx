@@ -20,7 +20,7 @@ it("an unsaved earlier turn says so, and the picker still names it among the run
 		/>,
 		{
 			api: {
-				"investigations.getChanges": ({
+				"threadRuns.getChanges": ({
 					query,
 				}: {
 					query: { scope?: string };
@@ -68,7 +68,7 @@ it("Changes names both repositories and offers Restore files for a group interru
 		/>,
 		{
 			api: {
-				"investigations.getChanges": () => ({
+				"threadRuns.getChanges": () => ({
 					repos: repos.map(({ name }) => ({
 						state: "ok",
 						repo: name,

@@ -16,7 +16,7 @@ import {
 import { copyPending } from "@/lib/clipboard";
 import type { QuoteChip } from "./quote";
 
-/** Text selected in a transcript, a report or a tool's output. */
+/** Text selected in a transcript or a tool's output. */
 export interface SelectionCtx {
 	chip: QuoteChip;
 	/** Clears the selection once an action took it. */

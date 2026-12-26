@@ -71,8 +71,8 @@ function setupService(overrides: {
 	refreshedPr?: PullRequest | null;
 	remotes?: Array<{ host: string; repo: string; repositoryId: string; sshPort?: string }>;
 	project?: Record<string, unknown> | null;
-	jobs?: Array<{ id: string; investigationId: string }>;
-	pullRequests?: Array<{ id: string; url: string; investigationId: string }>;
+	jobs?: Array<{ id: string; threadId: string }>;
+	pullRequests?: Array<{ id: string; url: string; threadId: string }>;
 	children?: Array<Record<string, unknown>>;
 	checkLog?: { step: string | null; lines: string[]; unavailable: string | null };
 } = {}) {
@@ -91,7 +91,7 @@ function setupService(overrides: {
 	let currentPr = overrides.pr !== undefined ? overrides.pr : defaultPr;
 
 	const pullRequestsList = overrides.pullRequests ?? [
-		{ id: PR_ID, url: currentPr?.url ?? "https://github.com/prismalens/prismalens/pull/10", investigationId: THREAD_ID },
+		{ id: PR_ID, url: currentPr?.url ?? "https://github.com/prismalens/prismalens/pull/10", threadId: THREAD_ID },
 	];
 
 	const childrenList = overrides.children ?? [];
@@ -109,7 +109,7 @@ function setupService(overrides: {
 				return null;
 			}),
 		},
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
 				if (where.id === THREAD_ID) return sourceThread;
 				return null;
@@ -152,8 +152,8 @@ function setupService(overrides: {
 			}),
 		},
 		job: {
-			findUnique: vi.fn(async ({ where }: { where: { investigationId: string } }) => {
-				return jobsList.find((j) => j.investigationId === where.investigationId) ?? null;
+			findUnique: vi.fn(async ({ where }: { where: { threadId: string } }) => {
+				return jobsList.find((j) => j.threadId === where.threadId) ?? null;
 			}),
 		},
 	};
@@ -176,7 +176,7 @@ function setupService(overrides: {
 	};
 
 	const threadsService = {
-		start: vi.fn(async (opts?: any, placement?: any) => ({ investigation: { id: "new-thread-id" } })),
+		start: vi.fn(async (opts?: any, placement?: any) => ({ thread: { id: "new-thread-id" } })),
 	};
 
 	const service = new FixThreadsService(
@@ -465,7 +465,7 @@ describe("FixThreadsService: Push URL, workspace method, and coverage states (#1
 				},
 			];
 
-			const jobs = [{ id: "job-1", investigationId: admittedChildId }];
+			const jobs = [{ id: "job-1", threadId: admittedChildId }];
 
 			const { service } = setupService({
 				children,
@@ -494,8 +494,8 @@ describe("FixThreadsService: Push URL, workspace method, and coverage states (#1
 		const fixChildId = "fix-started-from-other-thread";
 
 		const pullRequests = [
-			{ id: PR_ID, url: "https://github.com/prismalens/prismalens/pull/10", investigationId: THREAD_ID },
-			{ id: "other-thread-pr-id", url: "https://github.com/prismalens/prismalens/pull/10", investigationId: otherThreadId },
+			{ id: PR_ID, url: "https://github.com/prismalens/prismalens/pull/10", threadId: THREAD_ID },
+			{ id: "other-thread-pr-id", url: "https://github.com/prismalens/prismalens/pull/10", threadId: otherThreadId },
 		];
 
 		const children = [
@@ -511,7 +511,7 @@ describe("FixThreadsService: Push URL, workspace method, and coverage states (#1
 			},
 		];
 
-		const jobs = [{ id: "job-x", investigationId: fixChildId }];
+		const jobs = [{ id: "job-x", threadId: fixChildId }];
 
 		const { service } = setupService({
 			pullRequests,
@@ -546,7 +546,7 @@ describe("FixThreadsService: Push URL, workspace method, and coverage states (#1
 				completedAt: new Date(),
 			},
 		];
-		const jobs = [{ id: "job-fail", investigationId: failedChildId }];
+		const jobs = [{ id: "job-fail", threadId: failedChildId }];
 
 		const { service } = setupService({
 			children,
@@ -662,7 +662,7 @@ describe("FixThreadsService: Start flow, fetch, locking, and recovery (#1176 D7)
 				createdAt: new Date(),
 				completedAt: null,
 			});
-			return { investigation: { id } };
+			return { thread: { id } };
 		});
 
 		// Two starts with the same input at the same time
@@ -706,7 +706,7 @@ describe("FixThreadsService: Start flow, fetch, locking, and recovery (#1176 D7)
 				completedAt: null,
 			},
 		];
-		const jobs = [{ id: "job-c", investigationId: coveredChildId }];
+		const jobs = [{ id: "job-c", threadId: coveredChildId }];
 
 		const { service } = setupService({
 			children,

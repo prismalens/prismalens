@@ -8,33 +8,10 @@ import {
 	ACCESS_LEVEL_LINE,
 	LIVE_TURN_LABEL,
 	NO_SANDBOX,
-	runStateLabel,
 	TURN_OUTCOME_LABEL,
 } from "./state-labels.js";
-import {
-	type RunState,
-} from "./state-semantics.js";
 
-describe("runStateLabel covers every kind × state (#673 w59)", () => {
-	const table: Record<RunState, [string, string]> = {
-		starting: ["Starting", "Starting"],
-		working: ["Working", "Working"],
-		stopping: ["Stopping", "Stopping"],
-		stopped: ["Stopped by you", "Stopped by you"],
-		failed: ["Failed", "Error"],
-		done: ["Done", "Ended"],
-	};
-
-	it.each(Object.entries(table))("%s reads %j", (state, [inv, chat]) => {
-		expect(runStateLabel("report", state as RunState)).toBe(inv);
-		expect(runStateLabel("chat", state as RunState)).toBe(chat);
-	});
-
-	it("reads a row without a kind as an investigation", () => {
-		expect(runStateLabel(undefined, "done")).toBe("Done");
-		expect(runStateLabel(null, "failed")).toBe("Failed");
-	});
-
+describe("a turn's labels", () => {
 	it("names each live turn and each last-message outcome", () => {
 		expect(LIVE_TURN_LABEL).toEqual({ answer: "Working on an answer" });
 		expect(TURN_OUTCOME_LABEL.stopped).toBe("stopped by you");

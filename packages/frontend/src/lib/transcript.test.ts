@@ -6,7 +6,7 @@ import type {
 	PermissionAskOutcome,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { unfence } from "@/components/investigation/Transcript";
+import { unfence } from "@/components/thread/Transcript";
 import {
 	deriveTranscript,
 	fileVerb,
@@ -14,7 +14,7 @@ import {
 	summarizeTools,
 	unmatchedPending,
 	type TranscriptItem,
-} from "./investigation-events";
+} from "./thread-events";
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
 const T0 = Date.parse("2026-09-30T14:27:00Z");
@@ -322,7 +322,7 @@ describe("deriveTranscript", () => {
 		]);
 	});
 
-	it("sets operator message states: started for initial message, resumed when resumed set, delivered then answered for queued messages (#673)", () => {
+	it("sets operator message states: started for initial message, asked when a follow-up opened it, delivered then answered for queued messages (#673)", () => {
 		const chatItems = deriveTranscript([operator(0, "What failed?")], {
 			run: ended,
 		});
@@ -331,13 +331,13 @@ describe("deriveTranscript", () => {
 		expect(chatOps[0]).toMatchObject({ state: "started" });
 
 		const resumedEvent: CanonicalEvent = {
-			...operator(0, "Continue investigation"),
+			...operator(0, "Continue thread"),
 			resumed: [{ name: "repo", head: "3b7e0d" }],
 		} as CanonicalEvent;
 		const resumedItems = deriveTranscript([resumedEvent], { run: ended });
 		const resumedOps = resumedItems.filter((i) => i.kind === "operator");
 		expect(resumedOps).toHaveLength(1);
-		expect(resumedOps[0]).toMatchObject({ state: "resumed" });
+		expect(resumedOps[0]).toMatchObject({ state: "asked" });
 
 		const deliveredItems = deriveTranscript(
 			[
@@ -432,7 +432,7 @@ describe("deriveTranscript", () => {
 		const cancelled: CanonicalEvent = {
 			kind: "error",
 			...base(40),
-			message: "investigation cancelled",
+			message: "thread cancelled",
 		} as CanonicalEvent;
 		const items = deriveTranscript([step(0, "Working."), cancelled], {
 			run: { status: "cancelled", live: false, completedAt: at(49) },
@@ -676,18 +676,16 @@ describe("unfence", () => {
 });
 
 
-describe("an Ask on a stopped reportless investigation (#804 OBJ-028)", () => {
+describe("an Ask on a stopped thread (#804 OBJ-028)", () => {
 	const stop = (s: number): CanonicalEvent =>
-		({ kind: "error", ...base(s), message: "investigation cancelled" }) as CanonicalEvent;
+		({ kind: "error", ...base(s), message: "thread cancelled" }) as CanonicalEvent;
 	const failure = (s: number, message: string): CanonicalEvent =>
 		({ kind: "error", ...base(s), message }) as CanonicalEvent;
 	const stopped = {
 		status: "cancelled",
 		live: false,
-		kind: "report",
 		startedAt: at(0),
 		completedAt: at(28),
-		continuable: true,
 		lastTurnOutcome: "error",
 	};
 	const endTexts = (items: TranscriptItem[]) =>
@@ -706,9 +704,6 @@ describe("an Ask on a stopped reportless investigation (#804 OBJ-028)", () => {
 		const order = items.map((i) => (i.kind === "end" ? i.text : i.kind));
 		expect(order.indexOf("operator")).toBeGreaterThan(order.indexOf(texts[0] as string));
 		expect(order.at(-1)).toBe("The agent stopped: the agent crashed. Reply to try again.");
-		expect(items.at(-1)).toMatchObject({
-			hint: "Continue to finish the report, or ask about what it found.",
-		});
 	});
 
 	it("with the Ask's terminal event dropped, still says the last message ended in an error", () => {
@@ -753,7 +748,7 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 		const items = deriveTranscript(
 			[
 				operator(0, "Investigate cache issue"),
-				step(1, "Starting investigation."),
+				step(1, "Starting thread."),
 				operator(2, "Message A", "queue", true),
 				operator(2, "Message B", "now", true),
 				step(3, "Answering both messages."),
@@ -782,7 +777,7 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 		const items = deriveTranscript(
 			[
 				operator(0, "Investigate cache issue"),
-				step(1, "Starting investigation."),
+				step(1, "Starting thread."),
 				operator(2, "Message A", "queue", true),
 				step(3, "Intermediate prose."),
 				operator(4, "Message B", "now", true),
@@ -837,7 +832,7 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 		const items = deriveTranscript(
 			[
 				operator(0, "Initial brief"),
-				step(1, "Starting investigation."),
+				step(1, "Starting thread."),
 				operator(2, "Message A", "queue", false),
 				operator(3, "Message B", "now", true),
 			],

@@ -17,7 +17,7 @@ export const triggerTypes = defineClosed(
 	TRIGGER_TYPES,
 );
 
-/** No trigger type is a person's own start; one an older version stored is PrismaLens's. */
+/** No trigger type is a person's own start. */
 export function startedByUser(triggerType: string | null | undefined): boolean {
 	return !triggerType || triggerType === "manual";
 }

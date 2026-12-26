@@ -25,9 +25,8 @@ afterAll(async () => {
 
 async function thread(title: string, endedAt = new Date()): Promise<string> {
 	const prisma = await pl.prisma();
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title,
 			lastTurnOutcome: "answered",
@@ -90,11 +89,11 @@ describe("Why a thread is settled", () => {
 		const at = new Date(Date.now() + DAY_MS);
 		for (const reason of ["Look again", "Look later"])
 			await prisma.threadWake.create({
-				data: { investigationId: id, kind: "agent", at, reason, payload: "{}" },
+				data: { threadId: id, kind: "agent", at, reason, payload: "{}" },
 			});
 		await prisma.cronJob.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				name: "nightly",
 				schedule: "0 0 * * *",
 				prompt: "Check",
@@ -115,7 +114,7 @@ describe("Why a thread is settled", () => {
 
 		// One wake goes by itself meanwhile, so what ended is not what was promised.
 		await prisma.threadWake.updateMany({
-			where: { investigationId: id, reason: "Look later" },
+			where: { threadId: id, reason: "Look later" },
 			data: { state: "cancelled" },
 		});
 		const due = new Date(Date.parse(undoUntil as string) + 1);
@@ -137,7 +136,7 @@ describe("Why a thread is settled", () => {
 		const due = new Date(Date.parse(undoUntil as string) + 1);
 		await teardown(due);
 		// The deadline stays on the row when the work after the jobs fails.
-		await (await pl.prisma()).investigation.update({
+		await (await pl.prisma()).thread.update({
 			where: { id },
 			data: { teardownAt: new Date(undoUntil as string) },
 		});
@@ -151,8 +150,8 @@ describe("Why a thread is settled", () => {
 		const prisma = await pl.prisma();
 		const id = await holding("Nothing left");
 		const { undoUntil } = await settle(id, { settled: true });
-		await prisma.threadWake.deleteMany({ where: { investigationId: id } });
-		await prisma.cronJob.deleteMany({ where: { investigationId: id } });
+		await prisma.threadWake.deleteMany({ where: { threadId: id } });
+		await prisma.cronJob.deleteMany({ where: { threadId: id } });
 		await teardown(new Date(Date.parse(undoUntil as string) + 1));
 		const info = (await statusOf(id))?.settled;
 		expect(info?.by).toBe("person");
@@ -165,7 +164,7 @@ describe("Why a thread is settled", () => {
 		await settle(id, { settled: true });
 		// By another thread's agent, so the second settle's reason differs.
 		const settler = await thread("Release notes");
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id },
 			data: {
 				settledBy: JSON.stringify({
@@ -182,7 +181,7 @@ describe("Why a thread is settled", () => {
 			ends: WILL_END,
 		});
 		// The second settle finds less to end.
-		await prisma.cronJob.deleteMany({ where: { investigationId: id } });
+		await prisma.cronJob.deleteMany({ where: { threadId: id } });
 
 		const { previous } = await settle(id, { settled: true });
 		expect((await statusOf(id))?.settled).toMatchObject({
@@ -201,7 +200,7 @@ describe("Why a thread is settled", () => {
 		const id = await thread("Quiet after an earlier settle", endedAt);
 		const ended = (doneAt: Date) =>
 			pl.prisma().then((prisma) =>
-				prisma.investigation.update({
+				prisma.thread.update({
 					where: { id },
 					data: {
 						settledAt: new Date(endedAt.getTime() - DAY_MS),
@@ -249,7 +248,7 @@ describe("Why a thread is settled", () => {
 		const prisma = await pl.prisma();
 		const settler = await thread("Release notes draft");
 		const id = await thread("By another thread", new Date(Date.now() - DAY_MS));
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id },
 			data: {
 				settledAt: new Date(),
@@ -264,7 +263,7 @@ describe("Why a thread is settled", () => {
 			by: "thread",
 			thread: { id: settler, title: "Release notes draft", gone: false },
 		});
-		await prisma.investigation.delete({ where: { id: settler } });
+		await prisma.thread.delete({ where: { id: settler } });
 		expect((await statusOf(id))?.settled).toMatchObject({
 			by: "thread",
 			thread: { id: settler, title: "Release notes", gone: true },
@@ -274,7 +273,7 @@ describe("Why a thread is settled", () => {
 	it("gives no reason for a thread settled before reasons were kept", async () => {
 		const id = await thread("Old settle", new Date(Date.now() - DAY_MS));
 		const at = new Date();
-		await (await pl.prisma()).investigation.update({
+		await (await pl.prisma()).thread.update({
 			where: { id },
 			data: { settledAt: at },
 		});
@@ -288,7 +287,7 @@ describe("Why a thread is settled", () => {
 	it("says nothing while a run is live, whatever was settled before", async () => {
 		const id = await thread("Live again");
 		await settle(id, { settled: true });
-		await (await pl.prisma()).investigation.update({
+		await (await pl.prisma()).thread.update({
 			where: { id },
 			data: { status: "running" },
 		});

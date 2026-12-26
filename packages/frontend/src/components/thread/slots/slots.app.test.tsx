@@ -26,7 +26,7 @@ const choice = vi.hoisted(() => ({
 	harnesses: [] as unknown[],
 	instances: [] as unknown[],
 }));
-const investigation = vi.hoisted(() => ({
+const thread = vi.hoisted(() => ({
 	data: {
 		id: "inv-1",
 		harness: "opencode",
@@ -45,9 +45,9 @@ vi.mock("@/components/agent/agent-choice", () => ({
 	useAgentChoice: () => choice,
 	agentCurrentModel: () => null,
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
-	useInvestigation: () => investigation,
-	useResumeInvestigation: () => resume,
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
+	useThread: () => thread,
+	useResumeThread: () => resume,
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadRoots: () => roots,
@@ -154,7 +154,7 @@ beforeEach(async () => {
 	probe = document.createElement("div");
 	document.body.appendChild(probe);
 	probeRoot = createRoot(probe);
-	investigation.data.cut = { turnId: "turn-7", cause: "provider" };
+	thread.data.cut = { turnId: "turn-7", cause: "provider" };
 	choice.harnesses = [];
 	choice.instances = [];
 	await act(async () => root.render(<Page />));
@@ -171,7 +171,7 @@ afterEach(async () => {
 
 describe("the repositories dock, wired in useAppSlots", () => {
 	it("Check again clears an earlier action's error and reads the repositories again", async () => {
-		investigation.data.endReason = "repo_failed";
+		thread.data.endReason = "repo_failed";
 		const failed = (name: string) => ({
 			roots: [
 				{
@@ -211,7 +211,7 @@ describe("the repositories dock, wired in useAppSlots", () => {
 			);
 			expect(container.textContent).toContain("web has no branch dev");
 		} finally {
-			investigation.data.endReason = null;
+			thread.data.endReason = null;
 			startAgain.error = null;
 			startAgain.reset.mockReset();
 			roots.refetch.mockReset();
@@ -220,8 +220,8 @@ describe("the repositories dock, wired in useAppSlots", () => {
 	});
 
 	it("a deleted folder takes the place of a usage limit that is still waiting", async () => {
-		investigation.data.endReason = "folder_gone";
-		investigation.data.session = {
+		thread.data.endReason = "folder_gone";
+		thread.data.session = {
 			limit: { kind: "usage_limit", resetsAt: null, autoResume: null },
 		};
 		try {
@@ -231,8 +231,8 @@ describe("the repositories dock, wired in useAppSlots", () => {
 			).not.toBeNull();
 			expect(container.querySelector('[data-testid="limit-dock"]')).toBeNull();
 		} finally {
-			investigation.data.endReason = null;
-			investigation.data.session = undefined;
+			thread.data.endReason = null;
+			thread.data.session = undefined;
 		}
 	});
 });
@@ -382,7 +382,7 @@ describe("a pending skip that outlives its page or its cut (#1334 L3-03)", () =>
 		expect(skipButton()?.disabled).toBe(true);
 		await tick(2_000);
 
-		investigation.data.cut = { turnId: "turn-9", cause: "provider" };
+		thread.data.cut = { turnId: "turn-9", cause: "provider" };
 		await act(async () => root.render(<Page />));
 
 		expect(skipButton()?.disabled).toBe(false);
@@ -409,7 +409,7 @@ describe("the interrupted dock's sign-in, wired in useAppSlots (#1334 L6)", () =
 				signIn: { command: "claude /login --home work" },
 			},
 		];
-		investigation.data.cut = {
+		thread.data.cut = {
 			turnId: "turn-7",
 			cause: "sign_in",
 			login: { harness: "claude-code", agentInstance: "work" },

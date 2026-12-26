@@ -30,7 +30,7 @@ export const limitMidTurn = define.condition({
 	status: "active",
 	stage: {
 		run: "node scripts/fakes/failure-case.mjs limit-mid-turn --url {url} --stamp limit.mid-turn",
-		live: "the thread the limit-mid-turn alert opens, Limited with its reset time",
+		live: "the thread the limit-mid-turn case opens, Limited with its reset time",
 	},
 });
 
@@ -57,7 +57,7 @@ export const limitRateLimited = define.condition({
 	status: "active",
 	stage: {
 		run: "node scripts/fakes/failure-case.mjs api-rate-limit api-rate-limit-short --url {url} --stamp limit.rate-limited",
-		live: "the two threads the api-rate-limit and api-rate-limit-short alerts open",
+		live: "the two threads the api-rate-limit and api-rate-limit-short cases open",
 	},
 });
 
@@ -84,7 +84,7 @@ export const limitOutOfCredit = define.condition({
 	status: "active",
 	stage: {
 		run: "node scripts/fakes/failure-case.mjs api-credit --url {url} --stamp limit.out-of-credit",
-		live: "the thread the api-credit alert opens, Blocked",
+		live: "the thread the api-credit case opens, Blocked",
 	},
 });
 
@@ -111,6 +111,6 @@ export const limitOverloaded = define.condition({
 	status: "active",
 	stage: {
 		run: "node scripts/fakes/failure-case.mjs api-overloaded api-overloaded-gave-up --url {url} --stamp limit.overloaded",
-		live: "the two threads the api-overloaded and api-overloaded-gave-up alerts open",
+		live: "the two threads the api-overloaded and api-overloaded-gave-up cases open",
 	},
 });

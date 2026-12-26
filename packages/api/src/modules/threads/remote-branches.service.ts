@@ -15,7 +15,7 @@ import {
 	lsRemoteHead,
 	remoteHeadOf,
 	setRemoteHead,
-} from "../investigations/remote-heads.js";
+} from "../thread-runs/remote-heads.js";
 
 /** Live threads active this recently have their pushed branches looked up. */
 const ACTIVE_DAYS = 7;
@@ -51,7 +51,7 @@ export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
 		if (this.ticking) return;
 		this.ticking = true;
 		try {
-			const rows = await this.prisma.investigation.findMany({
+			const rows = await this.prisma.thread.findMany({
 				where: {
 					settledAt: null,
 					archivedAt: null,

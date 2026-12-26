@@ -55,7 +55,6 @@ async function serve(page: Page, frame: string) {
 		repositoryId: null,
 		subject: "none",
 		status: "running",
-		kind: "chat",
 		title: "Why did checkout slow down?",
 		accessLevel: "supervised",
 		harness: null,
@@ -64,14 +63,11 @@ async function serve(page: Page, frame: string) {
 		startedAt: now,
 		completedAt: null,
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: null,
 		workspace: null,
 		resumable: true,
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: now,
 		updatedAt: now,
 	};
@@ -104,7 +100,7 @@ async function serve(page: Page, frame: string) {
 	);
 	await page.route(
 		(u) => u.pathname === `/api${threadPath(ID)}/status`,
-		(r) => r.fulfill(json({ investigation: row, job: null })),
+		(r) => r.fulfill(json({ thread: row, job: null })),
 	);
 	await page.route(
 		(u) => u.pathname === `/api${threadPath(ID)}/events`,

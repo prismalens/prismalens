@@ -56,7 +56,7 @@ const gets = (keys: string[], expected: string[][]) =>
 		expect(s).toEqual(expected),
 	);
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const becomes = (id: string, status: string) =>
 	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 30_000);
 
@@ -90,7 +90,7 @@ const refusedAgain = (id: string) =>
 /** A thread whose next run failed while opening, with the message it was started for and one behind. */
 async function unstarted() {
 	const key = word();
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-models ${key}`, harness: "opencode" },
 	});
@@ -204,7 +204,7 @@ describe("a run that fails before the agent takes its waiting message", () => {
 describe("the answer to a Stop on a run still working", () => {
 	it("says when the Stop was asked for", async () => {
 		const key = word();
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${key}`, harness: "opencode" },
 		});

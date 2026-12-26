@@ -14,13 +14,13 @@ const SHARE = "\\\\host\\share\\repo";
 const VIEW_ONLY = "This device can view and answer, not change projects.";
 
 const viewRequest = {
-	operator: { device: { id: "dev-view", scopes: ["investigate:read"] } },
+	operator: { device: { id: "dev-view", scopes: ["threads:read"] } },
 };
 const operateRequest = {
 	operator: {
 		device: {
 			id: "dev-operate",
-			scopes: ["investigate:read", "investigate:operate"],
+			scopes: ["threads:read", "threads:operate"],
 		},
 	},
 };

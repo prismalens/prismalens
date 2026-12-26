@@ -6,7 +6,7 @@ import {
 	AttachmentRefSchema,
 	briefAsChat,
 	type CanonicalEvent,
-	type InvestigationJobData,
+	type ThreadJobData,
 } from "@prismalens/contracts";
 import {
 	createAskChannel,
@@ -17,13 +17,11 @@ import {
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import type { JobRunner, RunningJob, RunSink } from "./dispatcher.js";
-import runInvestigationJob, {
-	type InvestigationResult,
-} from "./investigation-run.js";
 import type { ClaimedJob } from "./job-store.js";
 import { fromPerson } from "./message-origin.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
+import runThreadJob, { type ThreadResult } from "./thread-run.js";
 
 const logger = new Logger({ context: "InProcessRunner" });
 
@@ -69,9 +67,9 @@ async function recordUnread(
 export function createInProcessRunner(ports: RunPorts): JobRunner {
 	return (job: ClaimedJob, sink: RunSink): RunningJob => {
 		// Parse BEFORE running. A malformed payload is a permanent fault.
-		let payload: InvestigationJobData;
+		let payload: ThreadJobData;
 		try {
-			payload = briefAsChat(JSON.parse(job.payload)) as InvestigationJobData;
+			payload = briefAsChat(JSON.parse(job.payload)) as ThreadJobData;
 		} catch (error) {
 			throw new Error(
 				`Job ${job.id} has an unparseable payload: ${
@@ -87,7 +85,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		let turnNow: number | null = null;
 		const again = payload.again ?? payload.resume?.messageId;
 		const queue = ports.queue?.({
-			threadId: job.investigationId,
+			threadId: job.threadId,
 			jobId: job.id,
 			signal: controller.signal,
 			...(again ? { again: { id: again, opens: !!payload.again } } : {}),
@@ -107,7 +105,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		const asks = createAskChannel({
 			onChange: (since) => {
 				ports
-					.markAwaitingApproval(job.investigationId, since)
+					.markAwaitingApproval(job.threadId, since)
 					.catch((e) => logger.warn("Could not record the waiting ask", e));
 			},
 		});
@@ -124,10 +122,10 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		};
 
 		let finished = false;
-		const done = runInvestigationJob(
+		const done = runThreadJob(
 			{
 				id: job.id,
-				investigationId: job.investigationId,
+				threadId: job.threadId,
 				attempts: job.attempts,
 			},
 			payload,
@@ -162,13 +160,12 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 				asks.close();
 				const unread = steer.close();
 				if (unread.length)
-					await recordUnread(ports, sink, job.investigationId, unread).catch(
-						(e) =>
-							logger.warn("Could not record the messages a run never read", e),
+					await recordUnread(ports, sink, job.threadId, unread).catch((e) =>
+						logger.warn("Could not record the messages a run never read", e),
 					);
 			})
 			.then(
-				(result: InvestigationResult) => {
+				(result: ThreadResult) => {
 					closeStream();
 					const outcome =
 						result.errorType === "cancelled"
@@ -195,7 +192,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			cancel: () => controller.abort(),
 			kill: () => controller.abort(SHUTDOWN_REASON),
-			message: (said, mode, attachments, _kind, id, context) =>
+			message: (said, mode, attachments, id, context) =>
 				steer.send(
 					said,
 					// Going now ends the agent's step and its open ask, which only a person may answer.

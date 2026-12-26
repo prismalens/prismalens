@@ -56,7 +56,7 @@ describe("RunWorkspacesService", () => {
 					findUnique: vi.fn(async () => null),
 				},
 			},
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async () => ({ count: 0 })),
 				findMany: vi.fn(async () => []),
 				findUnique: vi.fn(async () => null),
@@ -101,7 +101,7 @@ describe("RunWorkspacesService", () => {
 		expect(badRes.settings).toEqual(DEFAULT_RUN_WORKSPACE_SETTINGS);
 	});
 
-	it("a removal an older version stored with a service id still lists, without it", async () => {
+	it("a stored removal lists as it was", async () => {
 		const removal = {
 			runId: "r1",
 			dir: "/w/pl-r1",
@@ -112,7 +112,7 @@ describe("RunWorkspacesService", () => {
 		};
 		mockPrisma.setting.findUnique.mockResolvedValue({
 			key: "runWorkspace.removals",
-			value: JSON.stringify([{ ...removal, serviceId: "old" }]),
+			value: JSON.stringify([removal]),
 		});
 		expect(await service.removals()).toEqual([removal]);
 	});
@@ -197,7 +197,7 @@ describe("RunWorkspacesService", () => {
 			"../../core/harness/run-worktree.js" as any
 		);
 
-		mockPrisma.investigation.findMany.mockImplementation(
+		mockPrisma.thread.findMany.mockImplementation(
 			async ({ where }: any) => {
 				if (where?.status?.in) {
 					return [{ id: "run-pending" }, { id: "run-running" }];
@@ -223,7 +223,7 @@ describe("RunWorkspacesService", () => {
 			"../../core/harness/run-worktree.js" as any
 		);
 		vi.mocked(sweepRunWorktrees).mockClear();
-		mockPrisma.investigation.findMany.mockImplementation(async ({ where }: any) =>
+		mockPrisma.thread.findMany.mockImplementation(async ({ where }: any) =>
 			where?.endReason === "interrupted" &&
 			where?.events?.none?.event?.contains === '"resumed":['
 				? [{ id: "run-cut" }]

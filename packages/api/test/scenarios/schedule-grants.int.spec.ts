@@ -33,7 +33,7 @@ const writes = async (runId: string): Promise<boolean[]> =>
 
 const finished = (runId: string) =>
 	eventually(
-		() => pl.investigation(runId),
+		() => pl.thread(runId),
 		(i) => !["pending", "running"].includes(i.status),
 		"the run to finish",
 		40_000,
@@ -44,7 +44,6 @@ async function create(name: string): Promise<{ schedule: Schedule; input: Schedu
 	const input: ScheduleInput = {
 		name: `${name} check`,
 		repositoryId: project.id,
-		runbook: null,
 		brief: "Check the service fake-session:ask",
 		// These checks use Run now. A wall-clock slot can fire during restart and take the next run.
 		recurrence: { type: "interval", everyMinutes: 60, anchorAt: new Date().toISOString() },

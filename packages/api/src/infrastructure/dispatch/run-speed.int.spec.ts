@@ -14,7 +14,7 @@ import {
 } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	eventually,
-	type Investigation,
+	type Thread,
 	ScenarioApp,
 } from "../../../test/scenarios/support/scenario-app.js";
 
@@ -57,7 +57,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Investigation & { liveTurn?: string | null };
+type ThreadRow = Thread & { liveTurn?: string | null };
 
 const eventsOf = async (id: string) =>
 	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
@@ -89,15 +89,15 @@ async function turn(id: string | null, body: Record<string, unknown>) {
 		expect(res.status).toBe(202);
 	} else {
 		threadId = (
-			await pl.api<{ investigationId: string }>("/threads", {
+			await pl.api<{ threadId: string }>("/threads", {
 				method: "POST",
 				body: { subject: { kind: "none" }, ...body },
 			})
-		).investigationId;
+		).threadId;
 	}
 	const done = await eventually(
 		async () => ({
-			thread: await pl.api<Thread>(threadPath(threadId)),
+			thread: await pl.api<ThreadRow>(threadPath(threadId)),
 			events: (await eventsOf(threadId)).slice(before),
 		}),
 		({ thread, events }) =>
@@ -108,8 +108,8 @@ async function turn(id: string | null, body: Record<string, unknown>) {
 		30_000,
 	);
 	expect(done.thread.status).toBe("completed");
-	const { investigation } = await pl.prisma();
-	const row = (await investigation.findUnique({ where: { id: threadId } })) as unknown as {
+	const { thread } = await pl.prisma();
+	const row = (await thread.findUnique({ where: { id: threadId } })) as unknown as {
 		effort: string | null;
 		fast: boolean | null;
 	};

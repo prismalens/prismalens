@@ -41,8 +41,8 @@ class FakeJobDelegate implements JobDelegate {
 	async create(args: unknown): Promise<{ id: string }> {
 		await Promise.resolve();
 		const data = (args as { data: Row }).data;
-		if (this.rows.some((r) => r.investigationId === data.investigationId)) {
-			throw new Error("Unique constraint failed on the fields: (`investigationId`)");
+		if (this.rows.some((r) => r.threadId === data.threadId)) {
+			throw new Error("Unique constraint failed on the fields: (`threadId`)");
 		}
 		const id = `job-${++this.seq}`;
 		this.rows.push({
@@ -140,7 +140,7 @@ const at = (offsetMs: number) => new Date(T0.getTime() + offsetMs);
 
 function job(n: number, overrides: Partial<EnqueueJobInput> = {}) {
 	return {
-		investigationId: `inv-${n}`,
+		threadId: `inv-${n}`,
 		payload: JSON.stringify({ threadId: `inv-${n}` }),
 		priority: 3,
 		...overrides,
@@ -209,7 +209,7 @@ describe("PrismaJobStore", () => {
 			const claimed = await store.claim("owner", 2);
 
 			expect(claimed).toHaveLength(2);
-			expect(claimed.map((j) => j.investigationId)).toEqual(["inv-2", "inv-3"]);
+			expect(claimed.map((j) => j.threadId)).toEqual(["inv-2", "inv-3"]);
 		});
 	});
 
@@ -329,7 +329,7 @@ describe("PrismaJobStore", () => {
 	});
 
 	describe("failRunning", () => {
-		it("fails every running row with the given reason and returns their investigation ids", async () => {
+		it("fails every running row with the given reason and returns their thread ids", async () => {
 			await store.enqueue(job(1));
 			await store.enqueue(job(2));
 			await store.enqueue(job(3));
@@ -364,7 +364,7 @@ describe("PrismaJobStore", () => {
 			await store.complete(claimed?.id as string, "succeeded");
 			await store.enqueue(job(1, {}));
 			expect(delegate.rows[0]?.startBy).toBeNull();
-			expect((await store.claim("o", 1, at(60_000))).map((j) => j.investigationId)).toEqual(["inv-1"]);
+			expect((await store.claim("o", 1, at(60_000))).map((j) => j.threadId)).toEqual(["inv-1"]);
 		});
 
 		it("never claims a scheduled job past its deadline, and expires it", async () => {
@@ -388,8 +388,8 @@ describe("PrismaJobStore", () => {
 		it("runs scheduled jobs side by side, up to the room there is, after a job with a higher priority", async () => {
 			for (const n of [1, 2, 3]) await store.enqueue(sched(n, at(600_000)));
 			await store.enqueue(job(4, { priority: 3 }));
-			expect((await store.claim("o", 3, at(0))).map((j) => j.investigationId)).toEqual(["inv-4", "inv-1", "inv-2"]);
-			expect((await store.claim("o", 3, at(0))).map((j) => j.investigationId)).toEqual(["inv-3"]);
+			expect((await store.claim("o", 3, at(0))).map((j) => j.threadId)).toEqual(["inv-4", "inv-1", "inv-2"]);
+			expect((await store.claim("o", 3, at(0))).map((j) => j.threadId)).toEqual(["inv-3"]);
 		});
 
 	});

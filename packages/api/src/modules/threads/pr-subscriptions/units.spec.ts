@@ -696,7 +696,7 @@ describe("derive.ts", () => {
 	});
 
 	it("agentPosted detects marker on the first non-empty line", () => {
-		expect(agentPosted(`${PR_AGENT_MARKER} Investigation summary`)).toBe(true);
+		expect(agentPosted(`${PR_AGENT_MARKER} Thread summary`)).toBe(true);
 		expect(agentPosted(`\n  \n  ${PR_AGENT_MARKER} Indented marker`)).toBe(true);
 		expect(agentPosted("Regular comment\n_Posted by an agent")).toBe(false);
 	});

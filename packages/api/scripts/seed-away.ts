@@ -230,10 +230,9 @@ async function main(): Promise<void> {
 			s.trigger === "scheduled"
 				? night(s.at - 0.5)
 				: new Date(left.getTime() - 40 * MIN);
-		await prisma.investigation.create({
+		await prisma.thread.create({
 			data: {
 				id: id(s.key),
-				kind: "chat",
 				status,
 				title: s.title,
 				titleSetBy: "agent",
@@ -285,9 +284,9 @@ async function main(): Promise<void> {
 		});
 		// One by one: the commit ordinal is stamped per row, and reads compare ordinals.
 		for (const [seq, r] of rows.entries())
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					seq,
 					branchId: "main",
 					createdAt: r.at,
@@ -299,19 +298,19 @@ async function main(): Promise<void> {
 					}),
 				},
 			});
-		const thread = await prisma.investigation.findUniqueOrThrow({
+		const thread = await prisma.thread.findUniqueOrThrow({
 			where: { id: id(s.key) },
 			select: { eventOrdinal: true, eventGeneration: true },
 		});
 		// Read up to what the agent said before 21:00; the night's events are unseen.
 		if (s.trigger !== "scheduled") {
-			const seen = await prisma.investigationEvent.findFirstOrThrow({
-				where: { investigationId: id(s.key), seq: 1 },
+			const seen = await prisma.threadEvent.findFirstOrThrow({
+				where: { threadId: id(s.key), seq: 1 },
 				select: { ordinal: true },
 			});
 			await prisma.threadRead.create({
 				data: {
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					generation: thread.eventGeneration,
 					ordinal: seen.ordinal,
 					readAt: left,
@@ -330,9 +329,9 @@ async function main(): Promise<void> {
 				},
 			});
 			// The record's `ask_opened`, as AsksService commits it beside the row.
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: ask.threadId,
+					threadId: ask.threadId,
 					seq: rows.length,
 					branchId: "asks",
 					createdAt: end,
@@ -352,7 +351,7 @@ async function main(): Promise<void> {
 		if (s.outcome === "limited" || s.outcome === "blocked")
 			await prisma.threadWake.create({
 				data: {
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					kind: "limit",
 					at: new Date(now + 47 * MIN),
 					reason: s.night.at(-1) ?? s.title,
@@ -365,7 +364,7 @@ async function main(): Promise<void> {
 				},
 			});
 		await prisma.threadAttention.create({
-			data: { investigationId: id(s.key), lastStatus: STATUS[s.outcome] },
+			data: { threadId: id(s.key), lastStatus: STATUS[s.outcome] },
 		});
 		const child = !!s.parent;
 		const triggered = !!s.trigger;
@@ -389,7 +388,7 @@ async function main(): Promise<void> {
 		for (const e of events)
 			await prisma.attentionEvent.create({
 				data: {
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					kind: e.kind,
 					status: STATUS[s.outcome],
 					detail: e.detail,
@@ -441,7 +440,7 @@ async function main(): Promise<void> {
 				threads: SPECS.length,
 				hours: HOURS,
 				events: await prisma.attentionEvent.count({
-					where: { investigationId: { in: [...ids.values()] } },
+					where: { threadId: { in: [...ids.values()] } },
 				}),
 			},
 			detail: { left: left.toISOString(), threads: [...ids.values()] },

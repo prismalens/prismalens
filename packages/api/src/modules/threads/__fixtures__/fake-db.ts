@@ -33,7 +33,7 @@ function matches(row: Row, where: Row = {}, related: Relations = {}): boolean {
 		if (k === "NOT")
 			return ![v as Row | Row[]].flat().some((w) => matches(row, w, related));
 		if (k in related) {
-			const linked = related[k].filter((r) => r.investigationId === row.id);
+			const linked = related[k].filter((r) => r.threadId === row.id);
 			const rel = v as { some?: Row; none?: Row };
 			const hit = (w: Row) => linked.some((r) => matches(r, w));
 			return (!rel.some || hit(rel.some)) && (!rel.none || !hit(rel.none));
@@ -47,7 +47,7 @@ function matches(row: Row, where: Row = {}, related: Relations = {}): boolean {
 /** The Prisma calls the PR service and link resolver make, over arrays. */
 export function fakeDb(seed: {
 	repositories?: Row[];
-	investigations?: Row[];
+	threadRuns?: Row[];
 	settings?: Row[];
 	events?: Row[];
 	wakes?: Row[];
@@ -58,7 +58,7 @@ export function fakeDb(seed: {
 }) {
 	const prs: PullRequest[] = [];
 	const repositories = seed.repositories ?? [];
-	const investigations = seed.investigations ?? [];
+	const threadRuns = seed.threadRuns ?? [];
 	const settings = seed.settings ?? [];
 	const events = seed.events ?? [];
 	const relations: Relations = {
@@ -72,12 +72,12 @@ export function fakeDb(seed: {
 	const db = {
 		prs,
 		repository: { findMany: async () => repositories },
-		investigation: {
+		thread: {
 			findUnique: async ({ where }: { where: Row }) =>
-				investigations.find((r) => matches(r, where)) ?? null,
+				threadRuns.find((r) => matches(r, where)) ?? null,
 			updateMany: async ({ where, data }: { where: Row; data: Row }) => {
 				let count = 0;
-				for (const r of investigations)
+				for (const r of threadRuns)
 					if (matches(r, where, relations)) {
 						Object.assign(r, data);
 						count++;
@@ -85,9 +85,9 @@ export function fakeDb(seed: {
 				return { count };
 			},
 		},
-		investigationEvent: {
-			findMany: async ({ where }: { where: { investigationId: string } }) =>
-				events.filter((e) => e.investigationId === where.investigationId),
+		threadEvent: {
+			findMany: async ({ where }: { where: { threadId: string } }) =>
+				events.filter((e) => e.threadId === where.threadId),
 		},
 		setting: {
 			findUnique: async ({ where }: { where: Row }) =>
@@ -98,13 +98,13 @@ export function fakeDb(seed: {
 				where,
 			}: {
 				where: {
-					investigationId_url: { investigationId: string; url: string };
+					threadId_url: { threadId: string; url: string };
 				};
 			}) =>
 				prs.find(
 					(p) =>
-						p.investigationId === where.investigationId_url.investigationId &&
-						p.url === where.investigationId_url.url,
+						p.threadId === where.threadId_url.threadId &&
+						p.url === where.threadId_url.url,
 				) ?? null,
 			findFirst: async ({ where }: { where: Row }) =>
 				prs.find((p) => matches(p as unknown as Row, where)) ?? null,

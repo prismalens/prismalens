@@ -32,9 +32,8 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		const jobName = "nightly check";
 
 		// Create finished thread
-		const thread = await prisma.investigation.create({
+		const thread = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				harness: "claude-code",
 				title: "Finished cron thread",
@@ -50,7 +49,7 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		// Create a due cron job on the finished thread
 		const cronJob = await prisma.cronJob.create({
 			data: {
-				investigationId: thread.id,
+				threadId: thread.id,
 				name: jobName,
 				schedule: "0 0 * * *",
 				prompt: promptText,
@@ -64,7 +63,7 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		await cronService.tick(now);
 
 		const scheduledWake = await prisma.threadWake.findFirst({
-			where: { investigationId: thread.id, kind: "cron", state: "pending" },
+			where: { threadId: thread.id, kind: "cron", state: "pending" },
 		});
 		expect(scheduledWake).not.toBeNull();
 		expect(scheduledWake?.reason).toBe(promptText);
@@ -85,8 +84,8 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 			30_000,
 		);
 
-		const events = await prisma.investigationEvent.findMany({
-			where: { investigationId: thread.id },
+		const events = await prisma.threadEvent.findMany({
+			where: { threadId: thread.id },
 			orderBy: { seq: "asc" },
 		});
 		const msgEvent = events.find((e) => e.event.includes('"kind":"operator_message"'));
@@ -105,12 +104,12 @@ describe("A schedule's waiting message the person deletes", () => {
 		const cron = pl.resolve<CronService>(CronService)!;
 		const lifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
 		const events = async (id: string) =>
-			(await prisma.investigationEvent.findMany({ where: { investigationId: id }, orderBy: { seq: "asc" } })).map(
+			(await prisma.threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } })).map(
 				(r) => JSON.parse(r.event) as CanonicalEvent,
 			);
 		const ended = (id: string) =>
 			eventually(
-				() => prisma.investigation.findUniqueOrThrow({ where: { id } }),
+				() => prisma.thread.findUniqueOrThrow({ where: { id } }),
 				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null,
 				"the turn to end",
 				30_000,
@@ -128,11 +127,11 @@ describe("A schedule's waiting message the person deletes", () => {
 
 		const first = new Date();
 		const job = await prisma.cronJob.create({
-			data: { investigationId: id, name: "hourly", schedule: "0 * * * *", prompt: "Check the pool", recurring: true, nextAt: first },
+			data: { threadId: id, name: "hourly", schedule: "0 * * * *", prompt: "Check the pool", recurring: true, nextAt: first },
 		});
 		await cron.tick(first);
 		await lifecycle.process(first);
-		const wake = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron" } });
+		const wake = await prisma.threadWake.findFirstOrThrow({ where: { threadId: id, kind: "cron" } });
 		// The run takes the message at once and records it after: the pass can end first.
 		const waiting = async () => (await events(id)).flatMap((e) => (e.kind === "message_queued" ? [e.messageId] : []));
 		expect(await eventually(waiting, (ids) => ids.length > 0, "the waiting message", 10_000)).toEqual([wake.id]);
@@ -155,7 +154,7 @@ describe("A schedule's waiting message the person deletes", () => {
 		await lifecycle.process(next);
 		await pl.tick();
 		await ended(id);
-		const second = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron", id: { not: wake.id } } });
+		const second = await prisma.threadWake.findFirstOrThrow({ where: { threadId: id, kind: "cron", id: { not: wake.id } } });
 		expect(await sent()).toEqual([[second.id, true]]);
 		expect(second.reason).toBe("Check the pool");
 	}, 90_000);
@@ -167,7 +166,7 @@ describe("A schedule's waiting message the person deletes", () => {
 		const prisma = await pl.prisma();
 		const lifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
 		const events = async () =>
-			(await prisma.investigationEvent.findMany({ where: { investigationId: id }, orderBy: { seq: "asc" } })).map(
+			(await prisma.threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } })).map(
 				(r) => JSON.parse(r.event) as CanonicalEvent,
 			);
 		const id = await pl.startChat("BooksSlow fake-session:ask");
@@ -176,14 +175,14 @@ describe("A schedule's waiting message the person deletes", () => {
 		if (ask?.kind !== "permission_ask") throw new Error("no ask");
 		const at = new Date();
 		const job = await prisma.cronJob.create({
-			data: { investigationId: id, name: "hourly", schedule: "0 * * * *", prompt: "Check the pool", recurring: true, nextAt: at },
+			data: { threadId: id, name: "hourly", schedule: "0 * * * *", prompt: "Check the pool", recurring: true, nextAt: at },
 		});
 		const cron = pl.resolve<CronService>(CronService)!;
 		await cron.tick(at);
 		await lifecycle.process(at);
-		const wake = await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron" } });
-		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
-		const store = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService)!;
+		const wake = await prisma.threadWake.findFirstOrThrow({ where: { threadId: id, kind: "cron" } });
+		const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
+		const store = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService)!;
 		const append = store.appendEvents.bind(store);
 		const broken = vi.spyOn(store, "appendEvents").mockImplementation(async (thread, batch) => {
 			if (opts.unrecorded && batch.some((e) => e.kind === "message_inbound" && e.cause === "removed")) throw new Error("disk full");
@@ -197,7 +196,7 @@ describe("A schedule's waiting message the person deletes", () => {
 		const approve = async () => {
 			await pl.api(`${threadPath(id)}/asks/${ask.askId}`, { method: "POST", body: { decision: "approve" } });
 			await eventually(
-				() => prisma.investigation.findUniqueOrThrow({ where: { id } }),
+				() => prisma.thread.findUniqueOrThrow({ where: { id } }),
 				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null,
 				"the turn to end",
 				30_000,
@@ -274,15 +273,15 @@ describe("A schedule whose agent is turned off", () => {
 		const { CronService } = await import("../../src/modules/cron/cron.service.js");
 		const prisma = await pl.prisma();
 		const since = new Date();
-		const thread = await prisma.investigation.create({
-			data: { kind: "chat", status: "completed", harness: "claude-code", title: "Off agent", lastTurnOutcome: "answered" },
+		const thread = await prisma.thread.create({
+			data: { status: "completed", harness: "claude-code", title: "Off agent", lastTurnOutcome: "answered" },
 		});
 		const job = await prisma.cronJob.create({
-			data: { investigationId: thread.id, name: "once", schedule: "0 0 * * *", prompt: "Check once", recurring: false, nextAt: null, pendingSince: since },
+			data: { threadId: thread.id, name: "once", schedule: "0 0 * * *", prompt: "Check once", recurring: false, nextAt: null, pendingSince: since },
 		});
 		await prisma.threadWake.create({
 			data: {
-				investigationId: thread.id,
+				threadId: thread.id,
 				kind: "cron",
 				at: since,
 				reason: "Check once",
@@ -305,8 +304,8 @@ describe("Cron job limit", () => {
 		const value = JSON.stringify({ settleAfterDays: 3, cron: { jobs: 2 } });
 		await prisma.setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
 		try {
-			const { id } = await prisma.investigation.create({
-				data: { kind: "chat", status: "completed", harness: "claude-code", title: "Cron limit thread", lastTurnOutcome: "answered" },
+			const { id } = await prisma.thread.create({
+				data: { status: "completed", harness: "claude-code", title: "Cron limit thread", lastTurnOutcome: "answered" },
 			});
 			const call = await toolClient(pl, id);
 			const create = (name: string) => call("pl_cron_create", { name, schedule: "0 0 * * *", prompt: "Check memory", recurring: true });
@@ -319,7 +318,7 @@ describe("Cron job limit", () => {
 			const made = answers[0]?.isError ? "third" : "second";
 			expect(answers.find((x) => !x.isError)?.value.name).toBe(made);
 			const jobs = await prisma.cronJob.findMany({
-				where: { investigationId: id },
+				where: { threadId: id },
 				orderBy: { name: "asc" },
 				select: { name: true, schedule: true, prompt: true, recurring: true },
 			});

@@ -26,8 +26,8 @@ async function askingThread(page: Page, text: string): Promise<string> {
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await res.json()) as {
+		threadId: string;
 	};
 	made.push(id);
 	await waitForAsk(page, id, 30_000);

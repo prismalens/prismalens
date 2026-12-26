@@ -22,7 +22,7 @@ export type JobStatus =
 export interface JobFields {
 	id: string;
 	kind: string;
-	investigationId: string;
+	threadId: string;
 	/** JSON-encoded job payload. */
 	payload: string;
 	priority: number;
@@ -42,7 +42,7 @@ export interface JobRecord extends JobFields {
 }
 
 export interface EnqueueJobInput {
-	investigationId: string;
+	threadId: string;
 	payload: string;
 	/** 1 (critical) … 5 (scheduled). Ordering only — this is not a fairness key. */
 	priority: number;
@@ -88,39 +88,39 @@ export interface JobStore {
 	/** Hand a claim back unstarted, as it was before `claim`; false when it moved on (#981 OBJ-017). */
 	release(jobId: string, owner: string): Promise<boolean>;
 
-	/** Look a job up by the investigation it belongs to. */
-	findByInvestigation(investigationId: string): Promise<JobRecord | null>;
+	/** Look a job up by the thread it belongs to. */
+	findByThread(threadId: string): Promise<JobRecord | null>;
 
 	/**
 	 * Cancel a job that has not been claimed yet. Returns false when it is already
 	 * running (a claimer won the race) or gone — the caller then falls back to
 	 * requesting cancellation of the live run.
 	 */
-	cancelIfPending(investigationId: string): Promise<boolean>;
+	cancelIfPending(threadId: string): Promise<boolean>;
 
 	/**
 	 * Cancel a job whose row still says `running` but whose holder is provably gone —
 	 * the cancel publish found zero receivers across every grace retry, so no live run
 	 * will ever write the terminal state. Returns whether a running row was cancelled.
 	 */
-	cancelOrphanedRun(investigationId: string): Promise<boolean>;
+	cancelOrphanedRun(threadId: string): Promise<boolean>;
 
 	/**
 	 * Fail every `running` row with `reason`, for the boot-time sweep after an
-	 * API restart abandoned whatever was mid-flight. Returns the investigation
-	 * ids of every row it failed, so the caller can fail those investigations too.
+	 * API restart abandoned whatever was mid-flight. Returns the thread
+	 * ids of every row it failed, so the caller can fail those threads too.
 	 */
 	failRunning(reason: string): Promise<string[]>;
 
 	/** Pending scheduled jobs whose deadline passed. */
 	scheduledPastDeadline(
 		now?: Date,
-	): Promise<Array<{ id: string; investigationId: string }>>;
+	): Promise<Array<{ id: string; threadId: string }>>;
 
 	/** Cancel one such job; false when it was claimed, re-armed or is no longer past its deadline. */
 	expireScheduledJob(jobId: string, now?: Date): Promise<boolean>;
 
-	/** Cancel pending scheduled jobs whose deadline passed; returns their investigation ids. */
+	/** Cancel pending scheduled jobs whose deadline passed; returns their thread ids. */
 	expireScheduled(now?: Date): Promise<string[]>;
 }
 
@@ -135,7 +135,7 @@ export interface JobDelegate {
 const CLAIMABLE_SELECT = {
 	id: true,
 	kind: true,
-	investigationId: true,
+	threadId: true,
 	payload: true,
 	priority: true,
 	attempts: true,
@@ -146,7 +146,7 @@ function toJobFields(row: Record<string, unknown>): JobFields {
 	return {
 		id: String(row.id),
 		kind: String(row.kind),
-		investigationId: String(row.investigationId),
+		threadId: String(row.threadId),
 		payload: String(row.payload),
 		priority: Number(row.priority),
 		attempts: Number(row.attempts),
@@ -177,10 +177,10 @@ const FINISHING_WAIT_MS = 30_000;
 export class PrismaJobStore implements JobStore {
 	constructor(private readonly jobs: JobDelegate) {}
 
-	async waitForFinish(investigationId: string): Promise<void> {
+	async waitForFinish(threadId: string): Promise<void> {
 		for (let waited = 0; waited < FINISHING_WAIT_MS; waited += 100) {
 			const live = await this.jobs.findUnique({
-				where: { investigationId },
+				where: { threadId },
 				select: { status: true },
 			});
 			if (live?.status !== "running") return;
@@ -192,7 +192,7 @@ export class PrismaJobStore implements JobStore {
 		const payload = withTurn(input.payload);
 		const { count } = await this.jobs.updateMany({
 			where: {
-				investigationId: input.investigationId,
+				threadId: input.threadId,
 				status: { in: ["succeeded", "failed", "cancelled"] },
 			},
 			data: {
@@ -211,7 +211,7 @@ export class PrismaJobStore implements JobStore {
 			},
 		});
 		const row = await this.jobs.findUnique({
-			where: { investigationId: input.investigationId },
+			where: { threadId: input.threadId },
 			select: { id: true },
 		});
 		if (row) {
@@ -221,7 +221,7 @@ export class PrismaJobStore implements JobStore {
 		const created = await this.jobs.create({
 			data: {
 				kind: input.kind ?? "thread-run",
-				investigationId: input.investigationId,
+				threadId: input.threadId,
 				payload,
 				priority: input.priority,
 				startBy: input.startBy ?? null,
@@ -313,16 +313,14 @@ export class PrismaJobStore implements JobStore {
 		return count === 1;
 	}
 
-	async findByInvestigation(
-		investigationId: string,
-	): Promise<JobRecord | null> {
-		const row = await this.jobs.findUnique({ where: { investigationId } });
+	async findByThread(threadId: string): Promise<JobRecord | null> {
+		const row = await this.jobs.findUnique({ where: { threadId } });
 		return row ? toJobRecord(row) : null;
 	}
 
-	async cancelIfPending(investigationId: string): Promise<boolean> {
+	async cancelIfPending(threadId: string): Promise<boolean> {
 		const { count } = await this.jobs.updateMany({
-			where: { investigationId, status: "pending" },
+			where: { threadId, status: "pending" },
 			data: {
 				status: "cancelled",
 				claimedBy: null,
@@ -333,9 +331,9 @@ export class PrismaJobStore implements JobStore {
 		return count === 1;
 	}
 
-	async cancelOrphanedRun(investigationId: string): Promise<boolean> {
+	async cancelOrphanedRun(threadId: string): Promise<boolean> {
 		const { count } = await this.jobs.updateMany({
-			where: { investigationId, status: "running" },
+			where: { threadId, status: "running" },
 			data: {
 				status: "cancelled",
 				claimedBy: null,
@@ -349,7 +347,7 @@ export class PrismaJobStore implements JobStore {
 	async failRunning(reason: string): Promise<string[]> {
 		const running = await this.jobs.findMany({
 			where: { status: "running" },
-			select: { id: true, investigationId: true },
+			select: { id: true, threadId: true },
 		});
 		if (running.length === 0) return [];
 
@@ -362,19 +360,19 @@ export class PrismaJobStore implements JobStore {
 				lastError: reason,
 			},
 		});
-		return running.map((row) => String(row.investigationId));
+		return running.map((row) => String(row.threadId));
 	}
 
 	async scheduledPastDeadline(
 		now: Date = clock.date(),
-	): Promise<Array<{ id: string; investigationId: string }>> {
+	): Promise<Array<{ id: string; threadId: string }>> {
 		const rows = await this.jobs.findMany({
 			where: { status: "pending", kind: SCHEDULED_KIND, startBy: { lt: now } },
-			select: { id: true, investigationId: true },
+			select: { id: true, threadId: true },
 		});
 		return rows.map((r) => ({
 			id: String(r.id),
-			investigationId: String(r.investigationId),
+			threadId: String(r.threadId),
 		}));
 	}
 
@@ -399,7 +397,7 @@ export class PrismaJobStore implements JobStore {
 		const expired: string[] = [];
 		for (const row of await this.scheduledPastDeadline(now))
 			if (await this.expireScheduledJob(row.id, now))
-				expired.push(row.investigationId);
+				expired.push(row.threadId);
 		return expired;
 	}
 }

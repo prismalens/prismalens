@@ -106,7 +106,7 @@ describe("the Quote in another thread picker (#1195)", () => {
 	it("shows no failure while the list loads or when it loaded", async () => {
 		const picker = (
 			loading: boolean,
-			threads: { id: string; title: string; kind: string }[],
+			threads: { id: string; title: string }[],
 		) => (
 			<QuotePicker
 				threads={threads}
@@ -123,9 +123,7 @@ describe("the Quote in another thread picker (#1195)", () => {
 		expect(q("quote-in-new")?.textContent).toBe("New thread");
 
 		await act(async () =>
-			root.render(
-				picker(false, [{ id: "t1", title: "Pool size review", kind: "chat" }]),
-			),
+			root.render(picker(false, [{ id: "t1", title: "Pool size review" }])),
 		);
 		expect(q("state-problem")).toBeNull();
 		expect(q("quote-in-thread")?.textContent).toBe("Pool size review");

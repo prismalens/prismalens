@@ -5,8 +5,8 @@
 /**
  * First use (#1239 §1): open, Add project, Local folder, the agent control names a ready agent with no
  * click, type, Send, reply. A fresh workspace (Factory reset), Codex's fake on PATH, which no check
- * has read, one fixture git folder. Zero incidents, and no app-owned word for
- * an incident, alert, service or webhook on any resting state of the path.
+ * has read, one fixture git folder. No app-owned word
+ * for a service or webhook on any resting state of the path.
  * @reset-data: the first step factory-resets the stack, so it runs alone after the rest (playwright.config.ts).
  */
 import { expect } from "@playwright/test";
@@ -39,7 +39,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await resetWorkspace(page);
 	});
 
-	test("opens on /new with the mark, Search and New thread, and no Projects or Triggers door; an unchecked agent reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim and no incident or service exists", async ({
+	test("opens on /new with the mark, Search and New thread, and no Projects or Triggers door; an unchecked agent reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim", async ({
 		page,
 		agents,
 	}) => {
@@ -63,8 +63,6 @@ test.describe("First use on a fresh workspace (#1239)", {
 		]);
 		await expect(page.getByTestId("nav-projects")).toHaveCount(0);
 		await expect(page.getByTestId("nav-automation")).toHaveCount(0);
-		await expect(page.getByTestId("nav-incidents")).toBeHidden();
-		await expect(page.getByTestId("nav-alerts")).toHaveCount(0);
 		await expect(page.getByTestId("nav-threads")).toBeHidden();
 
 		// The one agent on PATH is the one Auto picks, and the chip names it.
@@ -118,7 +116,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		).toBe("answers-acp");
 	});
 
-	test("no resting state of the path names an incident, alert, service or webhook", async ({
+	test("no resting state of the path names a service or webhook", async ({
 		page,
 	}) => {
 		const dir = fixtureRepo("workbench");
@@ -164,12 +162,11 @@ test.describe("First use on a fresh workspace (#1239)", {
 		expect(await advancedWordsOn(page), "thread page").toEqual([]);
 	});
 
-	test("a fresh workspace has no Pull alerts row, Incidents tab or Alerts tab", async ({
+	test("in a fresh workspace Tab walks the palette's drawn tabs in order and wraps", async ({
 		page,
 	}) => {
-		await page.goto("/settings?tab=triggers");
-		await expect(page.getByTestId("automation-page")).toBeVisible();
-		await expect(page.getByText(/Pull alerts/)).toHaveCount(0);
+		await page.goto("/");
+		await expect(page.getByTestId("home")).toBeVisible();
 
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("palette-tab-all")).toBeVisible();
@@ -177,8 +174,6 @@ test.describe("First use on a fresh workspace (#1239)", {
 			.getByTestId("palette-tabs")
 			.getByRole("tab")
 			.allTextContents();
-		expect(names).not.toContain("Incidents");
-		expect(names).not.toContain("Alerts");
 
 		// Tab walks the tabs that are drawn, in order, and wraps.
 		const selected = page

@@ -82,7 +82,7 @@ function store(events: CanonicalEvent[] = []) {
 		return row;
 	});
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async () => ({ id: THREAD, lastPersonMessageAt: null })),
 			findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
 				where.id.in.filter((id) => threads.has(id)).map((id) => ({ id })),
@@ -90,9 +90,9 @@ function store(events: CanonicalEvent[] = []) {
 			update: vi.fn(async () => ({})),
 			updateMany: vi.fn(async () => ({ count: 0 })),
 		},
-		investigationEvent: {
+		threadEvent: {
 			findFirst: vi.fn(async ({ where }: { where: { event: { contains: string } } }) =>
-				log.some((e) => JSON.stringify(e).includes(where.event.contains)) ? { investigationId: THREAD } : null,
+				log.some((e) => JSON.stringify(e).includes(where.event.contains)) ? { threadId: THREAD } : null,
 			),
 		},
 		toolAsk: direct,
@@ -101,11 +101,11 @@ function store(events: CanonicalEvent[] = []) {
 			const events: CanonicalEvent[] = [];
 			const tx = {
 				toolAsk: { ...toolAsk(staged), findUnique: direct.findUnique },
-				investigationEvent: {
+				threadEvent: {
 					aggregate: vi.fn(async () => ({ _max: { seq: (await maxSeq()) < 0 ? null : await maxSeq() } })),
-					create: vi.fn(async ({ data }: { data: { investigationId: string; event: string } }) => {
+					create: vi.fn(async ({ data }: { data: { threadId: string; event: string } }) => {
 						const event = JSON.parse(data.event);
-						if (!threads.has(data.investigationId)) throw new Error("Foreign key constraint violated");
+						if (!threads.has(data.threadId)) throw new Error("Foreign key constraint violated");
 						if (failing.has(event.askId)) throw new Error("disk I/O error");
 						events.push(event);
 					}),
@@ -120,7 +120,7 @@ function store(events: CanonicalEvent[] = []) {
 			return out;
 		}),
 	};
-	const investigations = {
+	const threadRuns = {
 		allEvents: vi.fn(async () => log),
 		lastEventSeq: vi.fn(maxSeq),
 		appendEvents: vi.fn(async (_id: string, es: CanonicalEvent[]) => {
@@ -129,12 +129,12 @@ function store(events: CanonicalEvent[] = []) {
 	};
 	const bus = { publish: vi.fn(() => 1) };
 	const dispatch = { answerAsk: vi.fn(() => ({ outcome: "approved" as const })), onBoot: vi.fn() };
-	const make = () => new AsksService(prisma as never, dispatch as never, investigations as never, bus as never);
+	const make = () => new AsksService(prisma as never, dispatch as never, threadRuns as never, bus as never);
 	/** The hooks the service registered to run at boot. */
 	const boot = async () => {
 		for (const [hook] of dispatch.onBoot.mock.calls as unknown as [() => Promise<void>][]) await hook();
 	};
-	return { make, rows, log, dispatch, bus, pushes, prisma, investigations, threads, failing, boot };
+	return { make, rows, log, dispatch, bus, pushes, prisma, threadRuns, threads, failing, boot };
 }
 
 const toolAsk = {
@@ -187,8 +187,8 @@ describe("AsksService (#1024)", () => {
 			outcome: "approved",
 		});
 		expect((await svc.get(askId))?.closed?.outcome).toBe("approved");
-		expect(prisma.investigation.update.mock.calls).toEqual([]);
-		expect(prisma.investigation.updateMany.mock.calls).toEqual([]);
+		expect(prisma.thread.update.mock.calls).toEqual([]);
+		expect(prisma.thread.updateMany.mock.calls).toEqual([]);
 		await expect(svc.answer(THREAD, askId, approve, HOST)).rejects.toBeInstanceOf(AskConflict);
 	});
 
@@ -371,7 +371,7 @@ describe("AsksService (#1024)", () => {
 	});
 
 	it("acknowledges a live approval without rereading the event history", async () => {
-		const { make, dispatch, investigations } = store();
+		const { make, dispatch, threadRuns } = store();
 		await expect(
 			make().answer(THREAD, "agent-ask", approve, DEVICE),
 		).resolves.toEqual({ outcome: "approved" });
@@ -380,7 +380,7 @@ describe("AsksService (#1024)", () => {
 			"agent-ask",
 			approve,
 		);
-		expect(investigations.allEvents).not.toHaveBeenCalled();
+		expect(threadRuns.allEvents).not.toHaveBeenCalled();
 	});
 
 	it("an answer the agent's form refuses is a 400 and the ask stays open, not a 409", async () => {

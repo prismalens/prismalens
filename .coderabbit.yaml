@@ -51,7 +51,7 @@ reviews:
         This is the published `prismalens` CLI package, so its public surface is user-facing.
     - path: "packages/@prismalens/engine/src/**"
       instructions: >-
-        This is the published `@prismalens/engine` package. Repo invariants: the engine is agent/harness-agnostic (no harness-specific logic outside the harness registry); the engine takes a host-assembled InvestigationContext (it never fetches its own inputs); ordered-evidence epistemics — no numeric confidence scores anywhere in contracts or UI copy; the engine is a library — no protocol/transport/concurrency assumptions in engine core.
+        This is the published `@prismalens/engine` package. Repo invariants: the engine is agent/harness-agnostic (no harness-specific logic outside the harness registry); the engine takes a host-assembled ThreadRunContext (it never fetches its own inputs); ordered-evidence epistemics — no numeric confidence scores anywhere in contracts or UI copy; the engine is a library — no protocol/transport/concurrency assumptions in engine core.
     - path: "packages/@prismalens/contracts/src/**"
       instructions: >-
         This is the published `@prismalens/contracts` package. Repo invariant: ordered-evidence epistemics — no numeric confidence scores anywhere in contracts.

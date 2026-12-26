@@ -36,10 +36,10 @@ vi.mock("@/components/shared/Hint", () => ({
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", async (importOriginal) => {
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", async (importOriginal) => {
 	const actual =
 		await importOriginal<
-			typeof import("@/lib/api/hooks/use-investigations-orpc")
+			typeof import("@/lib/api/hooks/use-thread-runs-orpc")
 		>();
 	return {
 		...actual,

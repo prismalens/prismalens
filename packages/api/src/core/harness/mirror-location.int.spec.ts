@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { objectDirFor } from "../../modules/investigations/evidence-blob.js";
+import { objectDirFor } from "../../modules/thread-runs/evidence-blob.js";
 import {
 	mirrorRoot,
 	setMirrorLocations,

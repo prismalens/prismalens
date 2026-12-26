@@ -15,7 +15,7 @@ import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
 import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
-import { runInvestigation } from "../src/run/investigate.js";
+import { runThread } from "../src/run/run-thread.js";
 import { deliverShared, type RunShared } from "../src/run/shared-set.js";
 import { answerPolicy, CONTEXT, ROW_RUN_ID } from "./acp-scenarios.js";
 import { startStubGateway } from "./stub-gateway.js";
@@ -160,7 +160,7 @@ async function sharedSetRow(
 		const stub = await startStubGateway({ harness });
 		const events: CanonicalEvent[] = [];
 		try {
-			for await (const ev of runInvestigation({
+			for await (const ev of runThread({
 				harness,
 				runId: ROW_RUN_ID,
 				context: CONTEXT,
@@ -171,7 +171,6 @@ async function sharedSetRow(
 				env,
 				hostEnv: env,
 				permission: answerPolicy("allow"),
-				kind: "chat",
 				brief: `[row:${row.row}] Follow the scripted steps, then reply SCENARIO-OK.`,
 				sandboxCheck: async () => ({}),
 				initTimeoutMs: 60_000,

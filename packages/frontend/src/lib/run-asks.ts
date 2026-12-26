@@ -7,7 +7,7 @@ import type {
 	PermissionAskOutcome,
 } from "@prismalens/contracts";
 import type { RunStep } from "@/components/run/run-steps";
-import { mcpTool, shortPath } from "./report-view";
+import { mcpTool, shortPath } from "./command-text";
 
 /** An ask's standing: waiting on you, how it ended, or `ended` when the run ended first (#673 w21). */
 export type AskState = "waiting" | PermissionAskOutcome | "ended";

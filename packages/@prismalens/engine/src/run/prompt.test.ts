@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { InvestigationContext } from "@prismalens/contracts/schemas";
+import type { ThreadRunContext } from "@prismalens/contracts/schemas";
 import { buildChatPrompt, newerRunNote } from "./prompt.js";
 
 describe("buildChatPrompt (#673: a chat run)", () => {
-	const ctx: InvestigationContext = { thread: { subject: "project" } };
+	const ctx: ThreadRunContext = { thread: { subject: "project" } };
 
-	it("carries the surfaces, the guard and the message, and no report ask", () => {
+	it("carries the surfaces, the guard and the message", () => {
 		const prompt = buildChatPrompt(ctx, "Why did p99 jump at 10:02?");
 		expect(prompt).toContain("SURFACES");
 		expect(prompt).toContain("- Application SOURCE CODE is in your current working directory");
@@ -50,15 +50,15 @@ describe("newerRunNote (#673 w27)", () => {
 });
 
 describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ-003)", () => {
-	const project: InvestigationContext = {
+	const project: ThreadRunContext = {
 		thread: { subject: "project", name: "shop-monorepo" },
 	};
 
-	it("a chat's fences say to tell the user of an attempt: no investigation, no flaggedContent (#1020)", () => {
+	it("a chat's fences say to tell the user of an attempt: no thread, no flaggedContent (#1020)", () => {
 		const prompt = buildChatPrompt(project, "What does retry do?");
 		const fence = prompt.slice(prompt.indexOf("<<<THREAD_SUBJECT"), prompt.indexOf("<<<END THREAD_SUBJECT>>>"));
 		expect(fence).toContain("tell the user");
-		expect(prompt).not.toMatch(/CONTINUE the|investigation, and REPORT|flaggedContent/);
+		expect(prompt).not.toMatch(/CONTINUE the|thread, and REPORT|flaggedContent/);
 	});
 
 	it("frames a coding assistant that may change files within the level", () => {

@@ -25,13 +25,13 @@ async function show(p) {
 		const n = await res.json();
 		return self.registration.showNotification(n.title, {
 			body: n.body,
-			tag: p.investigationId || p.id,
+			tag: p.threadId || p.id,
 			data: { url: n.url },
 		});
 	} catch {
 		return self.registration.showNotification("PrismaLens", {
 			body: "Something changed. Open PrismaLens to see it.",
-			tag: p.investigationId || p.id,
+			tag: p.threadId || p.id,
 			data: { url: "/" },
 		});
 	}

@@ -57,7 +57,7 @@ async function schedule(name: string, agentInstance: string, enabled = true) {
 }
 async function thread(title: string, agentInstance: string, status: string) {
 	const prisma = await pl.prisma();
-	return prisma.investigation.create({ data: { kind: "chat", status, title, harness: "claude-code", agentInstance } });
+	return prisma.thread.create({ data: { status, title, harness: "claude-code", agentInstance } });
 }
 
 it("refuses with CONFLICT while a pending run names the login, and keeps its row and folder", async () => {
@@ -92,7 +92,7 @@ it("refuses while a finished thread has a pending wake, and removes once the wak
 	const a = await login("Busy session");
 	const t = await thread("Parked session", a.id, "completed");
 	const prisma = await pl.prisma();
-	const wake = await prisma.threadWake.create({ data: { investigationId: t.id, kind: "agent", at: FAR, reason: "later" } });
+	const wake = await prisma.threadWake.create({ data: { threadId: t.id, kind: "agent", at: FAR, reason: "later" } });
 	const response = await remove(a.id);
 	expect(response.status).toBe(409);
 	expect(await response.json()).toMatchObject({ message: inUse("Busy session", "live session “Parked session”") });
@@ -107,7 +107,7 @@ it("names every user, in run, schedule, session order, and says 'them'", async (
 	await schedule("S", a.id);
 	const t = await thread("L", a.id, "completed");
 	const prisma = await pl.prisma();
-	await prisma.threadWake.create({ data: { investigationId: t.id, kind: "agent", at: FAR, reason: "later" } });
+	await prisma.threadWake.create({ data: { threadId: t.id, kind: "agent", at: FAR, reason: "later" } });
 	const response = await remove(a.id);
 	expect(response.status).toBe(409);
 	expect(await response.json()).toMatchObject({ message: inUse("Busy all", "run “R”, schedule “S”, live session “L”", true) });
@@ -162,7 +162,7 @@ it("a run starting at the same moment as a remove leaves one winner and no live 
 		seen.push({
 			outcome: `${start.status}/${gone_.status}`,
 			rowThere: (await listed()).includes(a.id),
-			live: await prisma.investigation.count({ where: { agentInstance: a.id, status: { in: ["pending", "running"] } } }),
+			live: await prisma.thread.count({ where: { agentInstance: a.id, status: { in: ["pending", "running"] } } }),
 		});
 	}
 	// Either the thread started and the remove was refused, or the remove won and the start was refused.
@@ -201,11 +201,11 @@ async function followUp(title: string, from: string, to: string, status: string)
 	const prisma = await pl.prisma();
 	await prisma.job.create({
 		data: {
-			investigationId: t.id,
+			threadId: t.id,
 			status,
 			payload: JSON.stringify({
 				threadId: t.id,
-				resume: { text: "carry on", mode: "queue", kind: "chat", restore: { status: "completed", completedAt: null, error: null }, to: { harness: "claude-code", agentInstance: to } },
+				resume: { text: "carry on", mode: "queue", restore: { status: "completed", completedAt: null, error: null }, to: { harness: "claude-code", agentInstance: to } },
 			}),
 		},
 	});

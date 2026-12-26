@@ -22,7 +22,7 @@ import { NewThread } from "./NewThread";
 let effective: HarnessStatus | undefined;
 let instances: AgentInstance[] = [];
 const startThread = vi.fn(async (_input: { agentInstance?: string }) => ({
-	investigationId: "t1",
+	threadId: "t1",
 }));
 
 vi.mock("@/components/agent/AgentControl", () => ({

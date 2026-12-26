@@ -60,7 +60,7 @@ describe("POST /agents/instances/remove", () => {
 	});
 
 	it.each([
-		["a paired device", request({}, ["investigate:operate"])],
+		["a paired device", request({}, ["threads:operate"])],
 		["a proxied owner", request({ "x-forwarded-for": "100.64.0.1" })],
 	])("refuses %s with the host-only message without reaching the service", async (_, req) => {
 		const { run, harness } = invoke(req);

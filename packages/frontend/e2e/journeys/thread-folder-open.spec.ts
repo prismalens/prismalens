@@ -27,15 +27,13 @@ test("the header's Details opens the thread's local folder in the system file ma
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	const { investigationId } = (await started.json()) as {
-		investigationId: string;
+	const { threadId } = (await started.json()) as {
+		threadId: string;
 	};
 	await expect
 		.poll(
 			async () => {
-				const r = await page.request.get(
-					`/api/threads/${investigationId}/context`,
-				);
+				const r = await page.request.get(`/api/threads/${threadId}/context`);
 				const data = (await r.json()) as {
 					machine?: { isHost: boolean };
 					workspace?: { cwd: string; layout: string };
@@ -56,12 +54,12 @@ test("the header's Details opens the thread's local folder in the system file ma
 			cwd: normalize(folder),
 		});
 
-	const endpoint = `/api/run-workspaces/${investigationId}/open-in-editor`;
+	const endpoint = `/api/run-workspaces/${threadId}/open-in-editor`;
 	await page.route(
 		(url) => url.pathname === endpoint,
 		(route) => route.fulfill({ json: { opened: true, editor: "system" } }),
 	);
-	await visit(page, `/threads/${investigationId}`);
+	await visit(page, `/threads/${threadId}`);
 	await page.getByTestId("panel-toggle").click();
 	await page.getByTestId("phone-facts").click();
 	const place = page.getByRole("dialog").getByTestId("details-place");

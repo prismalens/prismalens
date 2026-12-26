@@ -26,7 +26,7 @@ const WITHDRAWS = new Set<PrSubEndReason>([
 
 export interface Ended {
 	id: string;
-	investigationId: string;
+	threadId: string;
 	withdrawn: number;
 }
 
@@ -75,7 +75,7 @@ export async function endSubscriptions(
 ): Promise<Ended[]> {
 	const subs = await tx.prSubscription.findMany({
 		where: { ...where, state: { in: [...LIVE_SUB_STATES] } },
-		select: { id: true, investigationId: true },
+		select: { id: true, threadId: true },
 	});
 	const out: Ended[] = [];
 	for (const s of subs) {

@@ -157,7 +157,7 @@ describe("Settings, Previews", () => {
 
 	it("is read-only on a device that is not the owner's, and says why", async () => {
 		await show([preview("groups")], {
-			"operator.whoami": { ...OWNER, scopes: ["investigate:read"] },
+			"operator.whoami": { ...OWNER, scopes: ["threads:read"] },
 		});
 		await waitForUi(() =>
 			expect(by("host-only")?.textContent).toBe(

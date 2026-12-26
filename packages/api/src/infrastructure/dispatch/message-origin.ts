@@ -2,17 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	type InvestigationJobData,
 	type MessageOrigin,
 	type MessagePart,
 	partsOf,
+	type ThreadJobData,
 } from "@prismalens/contracts";
 import type { OutgoingMessage } from "@prismalens/engine";
 import { CONTINUE_TEXT } from "./restart-recovery.js";
 
 /** A job for a new thread: its opening message names its sender, so a forgotten one does not compile. */
-export type OpeningJob = InvestigationJobData & { origin: MessageOrigin };
-type Resume = NonNullable<InvestigationJobData["resume"]>;
+export type OpeningJob = ThreadJobData & { origin: MessageOrigin };
+type Resume = NonNullable<ThreadJobData["resume"]>;
 
 export const fromPerson = (text: string): OutgoingMessage => ({
 	text,
@@ -44,7 +44,7 @@ export function jobMessage(resume: Resume): OutgoingMessage {
 }
 
 /** Who sent a job's opening message, for a job queued before it said so too. */
-export function openingOrigin(data: InvestigationJobData): MessageOrigin {
+export function openingOrigin(data: ThreadJobData): MessageOrigin {
 	if (data.origin) return data.origin;
 	if (data.thread?.byAgent && data.startedBy !== "person")
 		return { kind: "thread" };

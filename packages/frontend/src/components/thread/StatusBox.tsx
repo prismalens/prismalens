@@ -4,8 +4,8 @@
 import { ChevronRight } from "lucide-react";
 import { useSecondClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/format-time";
-import { seconds } from "@/lib/investigation-events";
 import { SUBAGENT_WORD, type SubagentView } from "@/lib/subagents";
+import { seconds } from "@/lib/thread-events";
 import { SubagentMark } from "./SubagentNode";
 
 /** Running sub-agents with their timers, finished ones folded under Earlier; each row opens its view. */

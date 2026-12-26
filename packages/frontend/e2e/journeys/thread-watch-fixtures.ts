@@ -192,8 +192,6 @@ export async function serveWatchThread(
 		startedAt: at(0),
 		completedAt: state.status === "running" ? null : at(400),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -215,7 +213,6 @@ export async function serveWatchThread(
 		},
 		resumable: state.status !== "running",
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: at(0),
 		updatedAt: at(0),
 	});
@@ -230,7 +227,7 @@ export async function serveWatchThread(
 	);
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/status`,
-		(route) => route.fulfill(json({ investigation: row(), job: null })),
+		(route) => route.fulfill(json({ thread: row(), job: null })),
 	);
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/events`,

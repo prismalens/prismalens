@@ -86,8 +86,8 @@ async function run(opts = {}) {
 test("a correct 412 with no forked child is the only all-green path", async () => {
 	const r = await run();
 	assert.deepEqual(r.names, [
-		"ok:unrunnable investigation refused",
-		"ok:no child forked on unrunnable investigation",
+		"ok:unrunnable thread refused",
+		"ok:no child forked on unrunnable thread",
 	]);
 	assert.equal(r.partBLogOffset, 4096);
 	assert.deepEqual(r.requests, [
@@ -125,12 +125,12 @@ test("a 412 whose body is not JSON fails instead of throwing", async () => {
 
 // Issue #551 item 2. The fork-log check used to run unconditionally after the
 // precondition chain, so a machine that never refused anything was told an
-// "investigation child forked despite 412 refusal". It now runs only inside the
+// "thread child forked despite 412 refusal". It now runs only inside the
 // branch where a refusal was confirmed.
 test("a runnable machine reports the precondition, never the fork gate", async () => {
 	const r = await run({
 		verdict: { runnable: true },
-		log: '{"context":"InvestigationProcessor","msg":"starting"}',
+		log: '{"context":"ThreadProcessor","msg":"starting"}',
 	});
 	assert.deepEqual(r.names, ["bad:clean-machine refusal"]);
 	assert.match(r.failures[0].detail, /machine is runnable/);
@@ -138,16 +138,16 @@ test("a runnable machine reports the precondition, never the fork gate", async (
 
 test("a confirmed refusal that still forked a child fails the fork gate", async () => {
 	const r = await run({
-		log: '{"context":"InvestigationProcessor","msg":"starting"}',
+		log: '{"context":"ThreadProcessor","msg":"starting"}',
 	});
 	assert.deepEqual(r.names, [
-		"ok:unrunnable investigation refused",
+		"ok:unrunnable thread refused",
 		"bad:refusal fork gate",
 	]);
 });
 
-test("the error-path-only InvestigationRun context also trips the fork gate", async () => {
-	const r = await run({ log: '{"context":"InvestigationRun","err":"boom"}' });
+test("the error-path-only LiveThreadRun context also trips the fork gate", async () => {
+	const r = await run({ log: '{"context":"LiveThreadRun","err":"boom"}' });
 	assert.equal(r.names.at(-1), "bad:refusal fork gate");
 });
 
@@ -177,7 +177,7 @@ test("sample is optional — omitting it does not throw", async () => {
 		prompt: "unit probe",
 	});
 	assert.deepEqual(events, [
-		"unrunnable investigation refused",
-		"no child forked on unrunnable investigation",
+		"unrunnable thread refused",
+		"no child forked on unrunnable thread",
 	]);
 });

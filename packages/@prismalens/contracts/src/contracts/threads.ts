@@ -15,7 +15,6 @@ import {
 	GetAttachmentSchema,
 	GitCommandSchema,
 	GitResultSchema,
-	InvestigationRefusalSchema,
 	LinkPullRequestSchema,
 	OpenedThreadSchema,
 	PrCheckFullLogSchema,
@@ -67,6 +66,7 @@ import {
 	ThreadListQuerySchema,
 	ThreadListSchema,
 	ThreadPullRequestsSchema,
+	ThreadRefusalSchema,
 	ThreadRootsSchema,
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
@@ -107,7 +107,7 @@ export const threadsContract = {
 		.output(StartThreadResponseSchema)
 		.errors({
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The thread cannot be started",
 			},
 		}),
@@ -171,21 +171,21 @@ export const threadsContract = {
 		.output(SearchMessagesSchema),
 
 	/**
-	 * A project's or service's threads, newest first
+	 * A project's threads, newest first
 	 * GET /threads
 	 */
 	list: oc
 		.route({
 			method: "GET",
 			path: "/threads",
-			summary: "List threads on a project or service",
+			summary: "List threads on a project",
 			tags: ["threads"],
 		})
 		.input(ThreadListQuerySchema)
 		.output(ThreadListSchema),
 
 	/**
-	 * Every thread in sections, an incident's threads paged as one unit
+	 * Every thread in sections
 	 * GET /threads/feed
 	 */
 	feed: oc
@@ -275,7 +275,7 @@ export const threadsContract = {
 		.output(ForkThreadResponseSchema)
 		.errors({
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The child thread cannot be started",
 			},
 		}),
@@ -328,7 +328,7 @@ export const threadsContract = {
 		.output(z.object({ lastVisitedAt: z.string() })),
 
 	/**
-	 * Settle a thread, or undo it; an incident's thread settles its block
+	 * Settle a thread, or undo it
 	 * POST /threads/:id/settle
 	 */
 	settle: oc
@@ -728,7 +728,7 @@ export const threadsContract = {
 		.errors({
 			CONFLICT: { message: "It changed; review again" },
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The thread cannot be started",
 			},
 		}),
