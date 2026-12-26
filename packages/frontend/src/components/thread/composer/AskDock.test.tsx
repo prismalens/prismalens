@@ -75,6 +75,7 @@ const q = <T extends HTMLElement = HTMLElement>(id: string) =>
 
 const THREAD = "00000000-0000-4000-8000-000000000001";
 
+let made = 0;
 const baseAsk = (over: Partial<PendingAsk>): PendingAsk => ({
 	askId: "ask-1",
 	threadId: THREAD,
@@ -343,9 +344,11 @@ describe("AskDock (#1024)", () => {
 		});
 	};
 
+	let boxedId = "";
 	const boxed = async (empty: boolean, multiSelect = false) => {
+		boxedId = `ask-box-${++made}`;
 		const ask = baseAsk({
-			askId: "ask-env",
+			askId: boxedId,
 			questions: [
 				{
 					id: "env",
@@ -389,7 +392,7 @@ describe("AskDock (#1024)", () => {
 			[
 				{
 					id: THREAD,
-					askId: "ask-env",
+					askId: boxedId,
 					answer: {
 						kind: "question",
 						answers: { env: { options: ["prod"] } },
@@ -430,6 +433,7 @@ describe("AskDock (#1024)", () => {
 
 	const oneQuestion = (over: Record<string, unknown> = {}) =>
 		baseAsk({
+			askId: `one-${++made}`,
 			title: "Which environment is slow?",
 			questions: [
 				{
@@ -541,11 +545,12 @@ describe("AskDock (#1024)", () => {
 
 	it("tells its page which ask is on screen, and none while folded", async () => {
 		const shown: (string | null)[] = [];
+		const asked = oneQuestion();
 		await act(async () => {
 			root.render(
 				<TooltipProvider>
 					<AskDock
-						asks={[oneQuestion()]}
+						asks={[asked]}
 						threadId={THREAD}
 						agent="Agent"
 						onShown={(id) => shown.push(id)}
@@ -554,15 +559,15 @@ describe("AskDock (#1024)", () => {
 			);
 		});
 		await act(async () => q("ask-dock-reply").click());
-		expect(shown).toEqual(["ask-1", null]);
+		expect(shown).toEqual([asked.askId, null]);
 	});
 
 	it.each([
-		["optional", false, false],
-		["required", true, true],
+		["optional", false],
+		["required", true],
 	])(
-		"a question with many answers that is %s and has none picked: Send off is %s",
-		async (_name, required, off) => {
+		"a question with many answers that is %s and has none picked keeps Send off and sends nothing",
+		async (_name, required) => {
 			await dock(
 				baseAsk({
 					askId: `ask-many-${required}`,
@@ -582,11 +587,9 @@ describe("AskDock (#1024)", () => {
 					],
 				}),
 			);
-			expect(q("ask-dock-submit").hasAttribute("disabled")).toBe(off);
+			expect(q("ask-dock-submit").hasAttribute("disabled")).toBe(true);
 			await act(async () => q("ask-dock-submit").click());
-			expect(mockAnswerMutate.mock.calls.map(([sent]) => sent.answer)).toEqual(
-				off ? [] : [{ kind: "question", answers: { q1: { options: [] } } }],
-			);
+			expect(mockAnswerMutate).not.toHaveBeenCalled();
 		},
 	);
 
@@ -1342,7 +1345,7 @@ describe("a request of several questions", () => {
 		labels.map((label) => ({ id: label.toLowerCase(), label }));
 	const several = (over: Partial<PendingAsk> = {}) =>
 		baseAsk({
-			askId: "ask-3q",
+			askId,
 			title: "Before the deploy",
 			questions: [
 				{
@@ -1373,7 +1376,11 @@ describe("a request of several questions", () => {
 			...over,
 		});
 	let now = 0;
+	let taken = 0;
+	let askId = "";
 	beforeEach(() => {
+		taken += 1;
+		askId = `ask-3q-${taken}`;
 		now = 1_000;
 		vi.spyOn(performance, "now").mockImplementation(() => now);
 	});
@@ -1422,39 +1429,27 @@ describe("a request of several questions", () => {
 			);
 		});
 	};
-	const type = async (text: string) => {
-		const input = shown().querySelector(
-			'[data-testid="ask-dock-other"]',
-		) as HTMLInputElement;
-		await act(async () => {
-			Object.getOwnPropertyDescriptor(
-				HTMLInputElement.prototype,
-				"value",
-			)?.set?.call(input, text);
-			input.dispatchEvent(new Event("input", { bubbles: true }));
-		});
-	};
 	const off = (id: string) => q<HTMLButtonElement>(id).disabled;
 	const sent = () => mockAnswerMutate.mock.calls.map(([a]) => a);
 
-	it("shows one question at a time, the others kept in the page, unseen and inert", async () => {
+	it("sets the questions side by side in one track, the one on screen live and the others inert", async () => {
 		await dock(several());
 		expect(step()).toBe("1 of 3");
-		expect(shown().getAttribute("aria-label")).toBe("Which environment?");
-		expect(shown().hasAttribute("inert")).toBe(false);
-		const kept = [
-			...container.querySelectorAll('[data-testid="ask-dock-question-kept"]'),
-		].map((f) => [
-			f.getAttribute("aria-label"),
-			f.hasAttribute("inert"),
-			f.classList.contains("invisible"),
-		]);
-		expect(kept).toEqual([
-			["Which checks?", true, true],
-			["When?", true, true],
+		expect(
+			[...q("ask-dock-track").children].map((f) => [
+				f.getAttribute("aria-label"),
+				f.getAttribute("data-testid"),
+				f.hasAttribute("inert"),
+			]),
+		).toEqual([
+			["Which environment?", "ask-dock-question", false],
+			["Which checks?", "ask-dock-question-kept", true],
+			["When?", "ask-dock-question-kept", true],
 		]);
 		expect(q("ask-dock-back").classList.contains("invisible")).toBe(true);
+		expect(q("ask-dock-next").textContent).toBe("Next");
 		expect(q("ask-dock-submit")).toBeNull();
+		expect(q("ask-dock-other")).toBeNull();
 	});
 
 	it("goes on by itself on a one-pick question, by Next on a several-pick one, and sends all at the end in one call", async () => {
@@ -1462,7 +1457,7 @@ describe("a request of several questions", () => {
 		await tap(1);
 		expect(step()).toBe("2 of 3");
 		expect(q("ask-dock-back").classList.contains("invisible")).toBe(false);
-		expect(off("ask-dock-next")).toBe(true);
+		expect(off("ask-dock-next")).toBe(false);
 		await tap(0);
 		await tap(1);
 		expect(step()).toBe("2 of 3");
@@ -1470,7 +1465,8 @@ describe("a request of several questions", () => {
 		await click("ask-dock-next");
 		expect(step()).toBe("3 of 3");
 		expect(q("ask-dock-next")).toBeNull();
-		expect(off("ask-dock-submit")).toBe(true);
+		expect(q("ask-dock-submit").textContent).toBe("Send");
+		expect(off("ask-dock-submit")).toBe(false);
 		await tap(0);
 		expect(step()).toBe("3 of 3");
 		expect(sent()).toEqual([]);
@@ -1478,7 +1474,7 @@ describe("a request of several questions", () => {
 		expect(sent()).toEqual([
 			{
 				id: THREAD,
-				askId: "ask-3q",
+				askId,
 				answer: {
 					kind: "question",
 					answers: {
@@ -1488,6 +1484,58 @@ describe("a request of several questions", () => {
 					},
 				},
 			},
+		]);
+	});
+
+	it("sends nothing while a required question is missing, and brings the first missing one on screen", async () => {
+		await dock(several());
+		await click("ask-dock-next");
+		await click("ask-dock-next");
+		await tap(0);
+		await click("ask-dock-submit");
+		expect(sent()).toEqual([]);
+		expect(step()).toBe("1 of 3");
+		await tap(0);
+		await click("ask-dock-next");
+		expect(step()).toBe("3 of 3");
+		await click("ask-dock-submit");
+		expect(sent()).toEqual([]);
+		expect(step()).toBe("2 of 3");
+	});
+
+	const optional = () =>
+		several({
+			questions: several().questions?.map((x) => ({ ...x, required: false })),
+		});
+
+	it("leaves a question left blank out of what it sends", async () => {
+		await dock(optional());
+		await tap(1);
+		await click("ask-dock-next");
+		await tap(1);
+		await click("ask-dock-submit");
+		expect(sent()).toEqual([
+			{
+				id: THREAD,
+				askId,
+				answer: {
+					kind: "question",
+					answers: {
+						env: { options: ["prod"] },
+						when: { options: ["tonight"] },
+					},
+				},
+			},
+		]);
+	});
+
+	it("sends a decline when every question may be left and all are blank", async () => {
+		await dock(optional());
+		await click("ask-dock-next");
+		await click("ask-dock-next");
+		await click("ask-dock-submit");
+		expect(sent()).toEqual([
+			{ id: THREAD, askId, answer: { kind: "decline" } },
 		]);
 	});
 
@@ -1502,25 +1550,54 @@ describe("a request of several questions", () => {
 		expect(pressed()).toEqual(["false", "true"]);
 	});
 
-	it("Enter in the own-answer field goes on, and the typed answer is sent", async () => {
-		await dock(several());
-		expect(off("ask-dock-next")).toBe(true);
-		await type("staging");
-		expect(off("ask-dock-next")).toBe(false);
-		await key("Enter", "ask-dock-other");
-		expect(step()).toBe("2 of 3");
-		await tap(0);
-		await click("ask-dock-next");
-		await tap(1);
-		await click("ask-dock-submit");
-		expect(sent()[0]?.answer).toEqual({
-			kind: "question",
-			answers: {
-				env: { options: [], other: "staging" },
-				checks: { options: ["unit"] },
-				when: { options: ["tonight"] },
-			},
+	/** A drag or wheel that leaves the track showing question `on`, in a 300 px wide card. */
+	const swipe = async (on: number) => {
+		const track = q("ask-dock-track");
+		Object.defineProperty(track, "clientWidth", {
+			value: 300,
+			configurable: true,
 		});
+		Object.defineProperty(track, "scrollLeft", {
+			value: on * 300,
+			writable: true,
+			configurable: true,
+		});
+		await act(async () => {
+			track.dispatchEvent(new Event("scroll"));
+		});
+	};
+	const rest = (ms: number) =>
+		act(async () => {
+			vi.advanceTimersByTime(ms);
+		});
+
+	it("takes the step the track stops on, 100 ms after the last scroll", async () => {
+		await dock(several());
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		await swipe(1);
+		await rest(99);
+		expect(step()).toBe("1 of 3");
+		await swipe(2);
+		await rest(99);
+		expect(step()).toBe("1 of 3");
+		await rest(1);
+		expect(step()).toBe("3 of 3");
+		expect(shown().getAttribute("aria-label")).toBe("When?");
+		vi.useRealTimers();
+	});
+
+	it("drops a press within 400 ms of the track stopping on another question", async () => {
+		await dock(several());
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		await swipe(1);
+		await rest(100);
+		now += 399;
+		await act(async () => options3()[0]?.click());
+		expect(pressed()).toEqual(["false", "false"]);
+		now += 2;
+		await act(async () => options3()[0]?.click());
+		expect(pressed()).toEqual(["true", "false"]);
+		vi.useRealTimers();
 	});
 
 	it("number keys pick from the question on screen and Enter goes on, from the empty message box", async () => {

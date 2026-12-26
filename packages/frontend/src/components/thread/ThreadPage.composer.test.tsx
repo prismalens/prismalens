@@ -998,27 +998,66 @@ describe("typing while an ask is on the page", () => {
 		expect(box()).toBe("");
 	});
 
-	it("with the queue's preview on, a box whose words answer a question says so and never offers the queue", async () => {
-		h.previewOn = true;
-		waits({ kind: "question" });
-		slotState.slots.typing = {
-			hint: "Type your own answer",
-			sendLabel: "Send answer",
-		};
-		onTestFinished(() => {
-			slotState.slots.typing = null;
-		});
-		await render();
-		expect(
-			q("composer-input")
-				?.querySelector("[data-placeholder]")
-				?.getAttribute("data-placeholder"),
-		).toBe("Type your own answer");
-		await write("the replica");
-		expect(q("composer-send")?.getAttribute("aria-label")).toBe("Send answer");
-		expect(q("composer-send")?.getAttribute("data-face")).toBe("send");
-		expect(q("composer-note")?.textContent).toBe("");
-	});
+	it.each([
+		["while the agent is live has no Send of its own", false],
+		["after the run ended names its Send for the answer", true],
+	])(
+		"with the queue's preview on, a box holding a question's own answer %s, and never offers the queue",
+		async (_case, ended) => {
+			h.previewOn = true;
+			const askId = `own-answer-${ended}`;
+			if (ended) finished();
+			// A PrismaLens tool's ask still takes its answer once the run has ended.
+			waits({
+				kind: "question",
+				source: { kind: "tool", tool: "pl_ask_user", requestId: askId },
+			});
+			Object.assign(
+				(invState as unknown as { openAsks: PendingAsk[] }).openAsks[0] ?? {},
+				{
+					askId,
+					questions: [
+						{
+							id: "q0",
+							prompt: "npm test",
+							multiSelect: false,
+							allowOther: true,
+							options: [{ id: "a", label: "Unit" }],
+						},
+					],
+				},
+			);
+			docked();
+			// What the composer's slot hands the page while the question on screen takes words.
+			slotState.slots.typing = { hint: "Type your own answer" };
+			onTestFinished(() => {
+				slotState.slots.typing = null;
+			});
+			await render();
+			expect(
+				q("composer-input")
+					?.querySelector("[data-placeholder]")
+					?.getAttribute("data-placeholder"),
+			).toBe("Type your own answer");
+			await write("the replica");
+			expect(q("composer-send")?.getAttribute("aria-label") ?? null).toBe(
+				ended ? "Send answer" : null,
+			);
+			expect(q("composer-note")?.textContent ?? "").toBe("");
+			await act(async () => q("ask-dock-submit")?.click());
+			expect(h.answer.mock.calls.map(([sent]) => sent)).toEqual([
+				{
+					id: "inv-1",
+					askId,
+					answer: {
+						kind: "question",
+						answers: { q0: { options: [], other: "the replica" } },
+					},
+				},
+			]);
+			expect(sendMessage).not.toHaveBeenCalled();
+		},
+	);
 
 	it("keeps the words when the card's Decline does not go through", async () => {
 		h.answer.mockRejectedValue(new Error("offline"));

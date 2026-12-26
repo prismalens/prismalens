@@ -10,7 +10,6 @@ import { useComposerSlots } from "./slots.composer";
 import type { LaneSlots, SlotContext } from "./types";
 
 const h = vi.hoisted(() => ({
-	answer: vi.fn(async (_: unknown) => undefined),
 	show: (_: string | null) => {},
 }));
 
@@ -26,7 +25,7 @@ vi.mock("@/hooks/use-operator", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useInvestigation: () => ({ data: { harness: "opencode" } }),
-	useAnswerAsk: () => ({ mutateAsync: h.answer }),
+	useAnswerAsk: () => ({ mutateAsync: vi.fn() }),
 	useAnsweredHere: () => [],
 }));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
@@ -70,10 +69,6 @@ const question = (askId: string, allowOther: boolean): PendingAsk => ({
 let host: HTMLDivElement;
 let root: Root;
 let slots: LaneSlots;
-/** What the box asks before it sends: the lane's own say over these words. */
-const sent = (env: never) =>
-	slots.interceptor?.(env, ...([] as unknown as [never, never]));
-
 function Probe({ asks }: { asks: PendingAsk[] }) {
 	slots = useComposerSlots({
 		threadId: "t1",
@@ -83,17 +78,7 @@ function Probe({ asks }: { asks: PendingAsk[] }) {
 	return <>{slots.dock?.map((d) => d && <div key={d.id}>{d.node}</div>)}</>;
 }
 
-const envelope = (over: object = {}) =>
-	({
-		text: " Keep a Changelog ",
-		attachments: [],
-		quotes: [],
-		references: [],
-		...over,
-	}) as never;
-
 beforeEach(async () => {
-	h.answer.mockClear();
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -109,38 +94,16 @@ afterEach(async () => {
 	host.remove();
 });
 
-it("sends typed words as the answer to the question on screen", async () => {
+it("says the box takes your own answer while the question on screen does", async () => {
 	await act(async () => h.show("a"));
-	expect(slots.typing).toEqual({
-		hint: "Type your own answer",
-		sendLabel: "Send answer",
-	});
-	expect(await sent(envelope())).toEqual({ result: "sent" });
-	expect(h.answer.mock.calls).toEqual([
-		[
-			{
-				id: "t1",
-				askId: "a",
-				answer: {
-					kind: "question",
-					answers: { q0: { options: [], other: "Keep a Changelog" } },
-				},
-			},
-		],
-	]);
-});
-
-it("leaves words sent with a file to be a message", async () => {
-	await act(async () => h.show("a"));
-	expect(await sent(envelope({ attachments: [{ id: "f" }] }))).toBeNull();
-	expect(h.answer).not.toHaveBeenCalled();
+	expect(slots.typing).toEqual({ hint: "Type your own answer" });
 });
 
 it.each([
 	["a question that takes no words of your own", "b"],
 	["a folded dock", null],
-])("answers nothing from the box over %s", async (_case, shown) => {
+])("says nothing of the box over %s", async (_case, shown) => {
+	await act(async () => h.show("a"));
 	await act(async () => h.show(shown));
 	expect(slots.typing).toBeNull();
-	expect(slots.interceptor).toBeNull();
 });
