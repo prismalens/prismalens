@@ -232,6 +232,13 @@ const row = (app: RenderedApp, id: string) =>
 		),
 	].find(stays) ?? null;
 const text = (app: RenderedApp, id: string) => row(app, id)?.textContent;
+/** What a screen reader hears of it. */
+const heard = (el: Element | null) => {
+	const copy = el?.cloneNode(true) as Element | undefined;
+	for (const gone of copy?.querySelectorAll("[aria-hidden]") ?? [])
+		gone.remove();
+	return copy?.textContent;
+};
 /** The rows drawn, top to bottom. */
 const rows = (app: RenderedApp) =>
 	[
@@ -409,7 +416,7 @@ describe("a repository", () => {
 					scripts: [],
 				}),
 			);
-			expect(text(app, "repo-name")).toBe(says);
+			expect(heard(row(app, "repo-name"))).toBe(says);
 			expect(
 				row(app, "repo-name")?.querySelectorAll('[data-brand="github"]'),
 			).toHaveLength(marks);
@@ -437,8 +444,8 @@ describe("a repository", () => {
 		const two = await show(
 			contextOf([repo(), repo({ name: "web", gitRepo: "acme/web" })]),
 		);
-		expect(text(one, "repo-name")).toBe("acme/orders");
-		expect(text(two, "repo-name")).toBe("acme/orders");
+		expect(heard(row(one, "repo-name"))).toBe("acme/orders");
+		expect(heard(row(two, "repo-name"))).toBe("acme/orders");
 	});
 
 	it("leaves out the side of its changes that has none", async () => {
@@ -505,7 +512,7 @@ describe("a repository", () => {
 		const names = () =>
 			[
 				...app.container.querySelectorAll('[data-testid="details-repo-name"]'),
-			].map((r) => r.textContent);
+			].map(heard);
 		expect(names()).toEqual([1, 2, 3, 4, 5].map((n) => `acme/repo-${n}`));
 		expect(text(app, "repos-more")).toBe("2 more");
 		await press(row(app, "repos-more"));
@@ -570,7 +577,7 @@ describe("a pull request", () => {
 				(r) => r.querySelector('[data-testid="details-pr"]')?.textContent ?? "",
 			),
 		).toEqual(["", "#4"]);
-		expect(text(app, "repo-linked")).toBe("acme/docs");
+		expect(heard(row(app, "repo-linked"))).toBe("acme/docs");
 	});
 
 	const watch = {

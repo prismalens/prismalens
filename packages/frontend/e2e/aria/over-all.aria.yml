@@ -1,0 +1,4 @@
+- text: Two commands, a watched pull request, a plan
+- 'button /2 running commands\. Newest: pnpm --filter checkout dev --port \d+/'
+- button "1 watched. This thread may start again by itself"
+- button "Plan, 2 of 4 done": 2/4

@@ -5,15 +5,17 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - note:
-      - img "Its own worktree"
-      - text: feat/checkout-retries-with-exponential-backoff-an d-jitter
+    - text: acme/orders
+    - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
+    - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
     - 'button /PR #\d+, unit tests failed/'
     - 'button /Watch PR #\d+/'
-    - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - region "Sub-agents":
     - heading "Sub-agents" [level=3]
     - button "Compare release 1 of the orders service with the one before it Working"

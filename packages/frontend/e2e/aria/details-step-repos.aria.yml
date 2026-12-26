@@ -5,14 +5,13 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: api
+    - text: acme/orders
     - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
-    - text: web
+    - note "fix/orders-index. Its own worktree"
+    - text: acme/orders
     - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note:
-      - img "Its own worktree"
-      - text: fix/order s-list
+    - note "fix/orders-list. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status

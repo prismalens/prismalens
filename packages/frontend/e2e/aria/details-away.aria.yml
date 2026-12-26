@@ -3,8 +3,7 @@
   - region "Project":
     - note: orders
     - 'img "On another computer: build-box · Linux"'
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
+    - text: acme/orders
     - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note "fix/orders-index. Its own worktree"
   - status

@@ -6,9 +6,11 @@
     - button "Push, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status
 - text: Publish
 - region "Details":
@@ -17,9 +19,11 @@
     - button "Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status
 - text: Create PR
 - region "Details":
@@ -28,9 +32,11 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status
 - text: Mark ready
 - region "Details":
@@ -39,11 +45,13 @@
     - button "Mark ready, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
     - 'button /PR #\d+, Draft/'
     - 'button /Watch PR #\d+/'
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status
 - text: Several repositories
 - region "Details":
@@ -52,14 +60,13 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: api
+    - text: acme/orders
     - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
-    - text: web
+    - note "fix/orders-index. Its own worktree"
+    - text: acme/orders
     - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note:
-      - img "Its own worktree"
-      - text: fix/order s-list
+    - note "fix/orders-list. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status

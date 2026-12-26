@@ -5,9 +5,11 @@
     - button "Mark ready, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - note:
-      - img "Its own worktree"
-      - text: fix/orders -index
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
     - 'button /PR #\d+, Draft/'
     - 'button /Watch PR #\d+/'
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status
