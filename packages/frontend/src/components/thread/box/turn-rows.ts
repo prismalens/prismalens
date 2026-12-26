@@ -20,6 +20,10 @@ function useInTurn<T>(turn: string, empty: () => T) {
 	return kept.current;
 }
 
+/** What was so as the turn began, whatever changes before the next one. */
+export const useAtTurnStart = <T>(turn: string, now: T): T =>
+	useInTurn(turn, () => now).value;
+
 export interface KeptRow<T> {
 	row: T;
 	/** False once it ended; it keeps its place until another turn begins. */

@@ -17,13 +17,16 @@ import {
 	RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
+import { BrandMark, brandMarkId } from "@/components/icons/brand-marks";
 import { fact } from "@/components/kit/fact";
 import { focusable, isMenuKey } from "@/components/kit/Menu";
 import { KitPopover } from "@/components/kit/Popover";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
+import { GLYPH } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Count, Stay } from "@/components/shared/Stay";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useWatchPullRequest } from "@/lib/api/hooks/use-thread-pull-requests";
 import { cn } from "@/lib/utils";
 import { checksTitle, watching } from "../panel/PullRequests";
@@ -32,7 +35,7 @@ import type { useDetailsCard } from "../panel/use-details-card";
 import { useAgentRequest } from "../send-turn";
 import { tokenCount } from "../session/session-words";
 import { headerPr, PrSurface } from "../ThreadPrChip";
-import { BoxAct, BoxMore, BoxRow, SMALL } from "./BoxRow";
+import { BoxAct, BoxMore, BoxRow, BoxWait, SMALL } from "./BoxRow";
 import { prSays, prTone, reposOf } from "./box-readings";
 import { checksRun, PullIcon } from "./PullIcon";
 
@@ -68,18 +71,24 @@ export interface ReposProps {
 	onOpenPr: (prId: string) => void;
 	/** Reads the thread's place, changes and pull requests again. */
 	onRefresh: () => void;
+	/** The first message is being answered, so with no workspace yet its worktree is being made. */
+	making: boolean;
 }
 
 /** The most repositories drawn before "N more". */
 const MOST = 5;
 
-/** The name a person knows a repository by; a thread's only checkout is called `repo` on disk. */
+/**
+ * The name a person knows a repository by: its host's, with the host's mark. One with no remote has
+ * its folder's; a thread's only checkout is called `repo` on disk, so the project names that one.
+ */
 const nameOf = (r: Repo, context: ThreadContext, several: boolean) =>
-	several
-		? r.name
-		: ((r.gitRepo ?? (context.kind === "project" ? context.project.name : null))
-				?.split("/")
-				.pop() ?? r.name);
+	r.gitRepo ??
+	(!several && context.kind === "project"
+		? (context.project.name.split("/").pop() ?? r.name)
+		: r.name);
+const hostMark = (host: string | null | undefined) =>
+	host && brandMarkId(host) ? <BrandMark id={host} className={GLYPH} /> : null;
 
 /** Each repository the thread works in, on two lines. */
 export function Repos(p: ReposProps) {
@@ -95,8 +104,10 @@ export function Repos(p: ReposProps) {
 		hidden.find((x) => x.tone === "failing") ??
 		hidden.find((x) => x.tone === "attention") ??
 		hidden.find(checksRun);
+	const making = p.making && !workspace && p.context.kind === "project";
 	return (
 		<>
+			{making && <RepoWait />}
 			{workspace &&
 				shown.map(({ repo, prs }) => (
 					<RepoLines
@@ -128,7 +139,8 @@ export function Repos(p: ReposProps) {
 					key={name}
 					id="repo-linked"
 					icon={FolderGit2}
-					label={name.split("/").pop() ?? name}
+					mark={hostMark(prs[0]?.host)}
+					label={<MiddleCut>{name}</MiddleCut>}
 					hint={name}
 					act={<Pull {...p} prs={prs} />}
 				/>
@@ -136,6 +148,16 @@ export function Repos(p: ReposProps) {
 		</>
 	);
 }
+
+/** The room of one repository's two lines, so its folder arriving moves nothing. */
+const RepoWait = () => (
+	<div aria-busy data-part="branch" data-is="making">
+		<BoxWait icon={FolderGit2} />
+		<div className="flex h-6 items-center pl-8 touch:min-h-9">
+			<Skeleton className="h-2.5 w-32" />
+		</div>
+	</div>
+);
 
 function RepoLines(
 	p: ReposProps & {
@@ -188,7 +210,8 @@ function RepoLines(
 				<BoxRow
 					id="repo-name"
 					icon={FolderGit2}
-					label={name}
+					mark={hostMark(r.gitRepo && r.gitHost)}
+					label={<MiddleCut>{name}</MiddleCut>}
 					hint={name}
 					act={<span className="min-w-22 shrink-0 pr-1">{changes}</span>}
 				/>

@@ -102,7 +102,13 @@ function Part({ block }: { block: ReactNode }) {
 	const p = usePresence(!!block, block);
 	if (p.gone) return null;
 	return (
-		<div inert={p.leaving} className={cn("relative", p.motion)}>
+		<div
+			inert={p.leaving}
+			className={cn(
+				"relative not-first:before:absolute not-first:before:inset-x-3.5 not-first:before:top-0 not-first:before:h-px not-first:before:bg-hairline",
+				p.motion,
+			)}
+		>
 			<div className={cn(p.leaving && "absolute inset-x-0 top-0")}>
 				<Holds>{p.node}</Holds>
 			</div>
@@ -148,8 +154,7 @@ function Block({
 				aria-label={labelOf(id)}
 				data-block={id}
 				className={cn(
-					"relative flex flex-col px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset",
-					heading && "pt-1",
+					"relative flex flex-col p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset",
 					drag.isDragging && "opacity-40",
 				)}
 				// A section with no heading is lifted by its own rows.
@@ -242,7 +247,7 @@ export function BoxFrame({
 			tabIndex={-1}
 			data-testid="details-card"
 			className={cn(
-				"flex min-h-0 flex-col overflow-y-auto overscroll-contain py-1.5 outline-none",
+				"flex min-h-0 flex-col overflow-y-auto overscroll-contain outline-none",
 				className,
 			)}
 		>

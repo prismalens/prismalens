@@ -17,7 +17,7 @@ import {
 } from "./thread-watch-fixtures";
 
 /** What this thread has to show, in the default order. */
-const BLOCKS = ["project", "schedules", "subagents"];
+const BLOCKS = ["project", "context", "schedules", "subagents"];
 const blocks = (page: Page) =>
 	page
 		.getByTestId("details-card")
@@ -95,7 +95,7 @@ test.describe("the details box", () => {
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["schedules", "project", "subagents"]);
+			.toEqual(["project", "schedules", "context", "subagents"]);
 
 		await schedules.click({ button: "right" });
 		const hidden = saved(page);
@@ -106,7 +106,9 @@ test.describe("the details box", () => {
 
 		await page.reload();
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		await expect.poll(() => blocks(page)).toEqual(["schedules", "project"]);
+		await expect
+			.poll(() => blocks(page))
+			.toEqual(["project", "schedules", "context"]);
 
 		await schedules.click({ button: "right" });
 		const reset = saved(page);
@@ -117,6 +119,50 @@ test.describe("the details box", () => {
 		await expect(box.getByTestId("details-schedule")).toHaveText(
 			"Error ratePaused",
 		);
+	});
+
+	test("how full the context is stands in the box alone, and under the message box where the box isn't", async ({
+		page,
+	}) => {
+		await serveWatchThread(page, {
+			...waitingAskThreadState(),
+			harness: "claude-code",
+			usage: { used: 48_000, size: 200_000 },
+		});
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await openThread(page);
+		const row = page.getByTestId("details-context");
+		const meter = page.getByTestId("context-meter");
+		await expect(row).toHaveText("Context24%");
+		await expect(meter).toBeAttached();
+		await expect(meter).toBeHidden();
+		const composer = page.getByTestId("thread-composer");
+		const at = await composer.boundingBox();
+
+		await row.click({ button: "right" });
+		await page.getByTestId("menu-box-meter").click();
+		await expect(page.getByTestId("context-meter-dialog")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("context-meter-dialog")).toBeHidden();
+
+		await row.click({ button: "right" });
+		const hidden = saved(page);
+		await page.getByTestId("menu-box-context").click();
+		await hidden;
+		await page.keyboard.press("Escape");
+		await expect(row).toHaveCount(0);
+		await expect(meter).toHaveText("48k/200k");
+		await expect(meter).toBeVisible();
+		expect(await composer.boundingBox()).toEqual(at);
+
+		await page.getByTestId("details-card").click({ button: "right" });
+		const reset = saved(page);
+		await page.getByTestId("menu-box-reset").click();
+		await reset;
+		await page.keyboard.press("Escape");
+		await expect(meter).toBeHidden();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(meter).toBeVisible();
 	});
 
 	test("a section dragged by its label lands where the line showed", async ({
@@ -139,7 +185,7 @@ test.describe("the details box", () => {
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["schedules", "project", "subagents"]);
+			.toEqual(["schedules", "project", "context", "subagents"]);
 	});
 
 	test("on a phone it opens from the header, and an address for its schedule lands on that row", async ({

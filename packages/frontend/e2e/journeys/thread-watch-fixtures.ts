@@ -18,6 +18,8 @@ export const WATCH_HEAD = "abc123def4567890abc123def4567890abc12345";
 export interface WatchThreadState {
 	/** The agent that answers; none by default. */
 	harness?: string;
+	/** How full its context is; not reported by default. */
+	usage?: { used: number; size: number };
 	status: string;
 	kind?: string;
 	events: CanonicalEvent[];
@@ -191,6 +193,7 @@ export async function serveWatchThread(
 		title: "Add backoff to retries",
 		accessLevel: "supervised",
 		harness: state.harness ?? null,
+		...(state.usage ? { usage: state.usage } : {}),
 		model: null,
 		effort: null,
 		startedAt: at(0),

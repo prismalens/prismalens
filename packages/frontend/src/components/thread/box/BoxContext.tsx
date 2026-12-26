@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { RunUsage } from "@prismalens/contracts";
+import { Gauge } from "lucide-react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Count } from "@/components/shared/Stay";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,14 +20,17 @@ export function ContextRow({
 	agent,
 	reading,
 	autoAt,
+	waits,
 }: {
-	agent: string;
-	/** Null while the first number is on its way. */
+	/** Null until its session starts. */
+	agent: string | null;
 	reading: RunUsage | null;
+	/** With no reading: the first number is on its way. Else this agent reports none. */
+	waits: boolean;
 	/** Where the agent compacts by itself, in percent. */
 	autoAt: number | null | undefined;
 }) {
-	const name = agentFacts(agent)?.label ?? agent;
+	const name = agent ? (agentFacts(agent)?.label ?? agent) : "The agent";
 	const tone = reading ? contextTone(reading, autoAt) : undefined;
 	const percent =
 		reading && Math.round(meterPercent(reading.used, reading.size));
@@ -35,18 +39,25 @@ export function ContextRow({
 			id="context"
 			factId="context"
 			part="context"
-			is={reading ? (tone ?? "normal") : "loading"}
-			mark={<AgentMark id={agent} />}
+			is={reading ? (tone ?? "normal") : waits ? "loading" : "unreported"}
+			icon={Gauge}
+			mark={agent ? <AgentMark id={agent} /> : undefined}
 			label="Context"
 			hint={
 				reading
 					? `${name}: ${tokenCount(reading.used)} of ${tokenCount(reading.size)}`
-					: `${name}. The first number is on its way`
+					: waits
+						? `${name}. The first number is on its way`
+						: `${name} does not report how full its context is`
 			}
 			meta={reading && autoAt ? `Compacts by itself at ${autoAt}%` : undefined}
 			value={
 				percent === null ? (
-					<Skeleton className="h-2.5 w-26" />
+					waits ? (
+						<Skeleton className="h-2.5 w-26" />
+					) : (
+						"Not reported"
+					)
 				) : (
 					<span className="flex items-center gap-2">
 						<span

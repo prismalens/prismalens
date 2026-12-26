@@ -162,7 +162,7 @@ function Box({
 			project={{ id: "p1", name: "acme/orders" }}
 			agent="claude-code"
 			usage={undefined}
-			meter={false}
+			first={false}
 			terminal={null}
 			onOpenDiff={opened.diff}
 			onOpenPr={opened.pr}
@@ -392,17 +392,53 @@ describe("a repository", () => {
 	});
 
 	it.each([
-		["its own name", repo(), "orders"],
-		["the project's, on no code host", repo({ gitRepo: undefined }), "shop"],
-	])("alone is called by %s, never its folder's", async (_, r, says) => {
-		const app = await show(
-			contextOf([r], {
-				kind: "project",
-				project: { id: "p1", name: "acme/shop" },
-				scripts: [],
-			}),
+		["as its host knows it", repo(), "acme/orders", 1],
+		[
+			"as its project is, on no code host",
+			repo({ gitHost: null, gitRepo: undefined }),
+			"shop",
+			0,
+		],
+	])(
+		"alone is called %s, with that host's own mark",
+		async (_, r, says, marks) => {
+			const app = await show(
+				contextOf([r], {
+					kind: "project",
+					project: { id: "p1", name: "acme/shop" },
+					scripts: [],
+				}),
+			);
+			expect(text(app, "repo-name")).toBe(says);
+			expect(
+				row(app, "repo-name")?.querySelectorAll('[data-brand="github"]'),
+			).toHaveLength(marks);
+		},
+	);
+
+	it("has its room while its folder is made for the first message, which a plain folder has no need of", async () => {
+		const at = async (project: object, props: Partial<DetailsBoxProps>) => {
+			const app = await show(
+				contextOf(null, { kind: "project", project, scripts: [] }),
+				{ props: { ...props, project: project as never } },
+			);
+			return row(app, "card")?.querySelectorAll('[data-is="making"]').length;
+		};
+		const git = { id: "p1", name: "acme/shop", plain: false };
+		expect(await at(git, { live: true, first: true })).toBe(1);
+		expect(await at({ ...git, plain: true }, { live: true, first: true })).toBe(
+			0,
 		);
-		expect(text(app, "repo-name")).toBe(says);
+		expect(await at(git, {})).toBe(0);
+	});
+
+	it("keeps its name when a second one arrives", async () => {
+		const one = await show(contextOf([repo()]));
+		const two = await show(
+			contextOf([repo(), repo({ name: "web", gitRepo: "acme/web" })]),
+		);
+		expect(text(one, "repo-name")).toBe("acme/orders");
+		expect(text(two, "repo-name")).toBe("acme/orders");
 	});
 
 	it("leaves out the side of its changes that has none", async () => {
@@ -470,7 +506,7 @@ describe("a repository", () => {
 			[
 				...app.container.querySelectorAll('[data-testid="details-repo-name"]'),
 			].map((r) => r.textContent);
-		expect(names()).toEqual(["repo-1", "repo-2", "repo-3", "repo-4", "repo-5"]);
+		expect(names()).toEqual([1, 2, 3, 4, 5].map((n) => `acme/repo-${n}`));
 		expect(text(app, "repos-more")).toBe("2 more");
 		await press(row(app, "repos-more"));
 		expect(names()).toHaveLength(7);
@@ -534,7 +570,7 @@ describe("a pull request", () => {
 				(r) => r.querySelector('[data-testid="details-pr"]')?.textContent ?? "",
 			),
 		).toEqual(["", "#4"]);
-		expect(text(app, "repo-linked")).toBe("docs");
+		expect(text(app, "repo-linked")).toBe("acme/docs");
 	});
 
 	const watch = {
@@ -587,15 +623,53 @@ describe("the context", () => {
 		expect(row(app, "context")?.getAttribute("href")).toBe("/settings");
 	});
 
-	it("keeps its place through the first turn until its number comes, only for an agent that reports one", async () => {
-		const first = await show(contextOf([repo()]), {
-			props: { live: true, autoAt: 83 },
+	const at = (app: RenderedApp) => row(app, "context")?.dataset.is;
+	const next = async (
+		app: RenderedApp,
+		props: Partial<DetailsBoxProps>,
+		used?: number,
+	) => {
+		await app.rerender(
+			<SendTurn.Provider value={null}>
+				<Box
+					context={contextOf([repo()], used ? { usage: usage(used) } : {})}
+					{...props}
+				/>
+			</SendTurn.Provider>,
+		);
+		await settle();
+	};
+
+	it("has its place from the first turn on, before any number, and says so when none came", async () => {
+		const app = await show(contextOf([repo()]), {
+			props: { live: true, first: true, autoAt: null },
 		});
-		expect(row(first, "context")?.dataset.is).toBe("loading");
+		expect(at(app)).toBe("loading");
+		await next(app, { live: true, first: true }, 48_000);
+		expect(at(app)).toBe("normal");
 		const never = await show(contextOf([repo()]), {
-			props: { live: true, autoAt: null },
+			props: { live: true, first: true, autoAt: null },
 		});
-		expect(row(never, "context")).toBeNull();
+		await next(never, { live: false, first: false });
+		expect(at(never)).toBe("unreported");
+		expect(text(never, "context")).toBe("ContextNot reported");
+	});
+
+	it("has its place before the thread knows its agent", async () => {
+		const app = await show(contextOf([repo()]), {
+			props: { live: true, first: true, agent: null },
+		});
+		expect(at(app)).toBe("loading");
+	});
+
+	it("whose first number comes during a later turn waits for the next message", async () => {
+		const app = await show(contextOf([repo()]), { props: { live: true } });
+		await next(app, { live: true }, 48_000);
+		expect(at(app)).toBeUndefined();
+		await next(app, { live: false }, 48_000);
+		expect(at(app)).toBeUndefined();
+		await next(app, { live: true }, 48_000);
+		expect(at(app)).toBe("normal");
 	});
 });
 

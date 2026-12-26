@@ -121,6 +121,17 @@ describe("MeterRing", () => {
 });
 
 describe("ContextMeter", () => {
+	it("said elsewhere on screen draws no button, keeps its place and still opens", async () => {
+		await renderNode(
+			<ContextMeter usage={{ used: 142_000, size: 200_000 }} unseen open />,
+		);
+		const button = container.querySelector('[data-testid="context-meter"]');
+		expect(button?.classList.contains("invisible")).toBe(true);
+		expect(
+			document.querySelector('[data-testid="context-meter-line"]')?.textContent,
+		).toContain("142k of 200k");
+	});
+
 	it("ContextMeter with usage {used: 142000, size: 200000}, open true: the trigger reads 142k/200k (5cda95060), the dialog line is 142k of 200k (71%)", async () => {
 		await renderNode(
 			<ContextMeter usage={{ used: 142_000, size: 200_000 }} open={true} />,

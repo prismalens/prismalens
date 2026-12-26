@@ -44,6 +44,8 @@ export default defineChecks([
 			const fails: string[] = [];
 			await open(sim.thread("usage.telemetry"));
 			await expect(page.getByTestId("thread-page")).toBeVisible();
+			// Beside the details box its Context row stands in for the meter.
+			await page.setViewportSize({ width: 820, height: 900 });
 
 			const meter = page.getByTestId("context-meter");
 			await expect(meter).toBeVisible({ timeout: 15_000 });
@@ -100,7 +102,7 @@ export default defineChecks([
 			await composer.fill("/context");
 			await composer.press("Enter");
 
-			const popover = page.getByTestId("context-meter-popover");
+			const popover = page.getByTestId("context-meter-dialog");
 			await expect(popover).toBeVisible({ timeout: 10_000 });
 
 			const breakdown = page.getByTestId("context-breakdown");
@@ -270,6 +272,8 @@ export default defineChecks([
 			const fails: string[] = [];
 			await open(sim.thread("usage.telemetry"));
 			await expect(page.getByTestId("thread-page")).toBeVisible();
+			// Beside the details box its Context row stands in for the meter.
+			await page.setViewportSize({ width: 820, height: 900 });
 
 			const meter = page.getByTestId("context-meter");
 			await expect(meter).toBeVisible({ timeout: 10_000 });
