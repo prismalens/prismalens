@@ -58,6 +58,8 @@ export interface LightEntry {
 	toolConnection?: ReturnType<typeof toolConnectionOf>;
 	/** A turn's end the transcript reads as the run's standing (report, error). */
 	end: boolean;
+	/** Ids of the messages it sends, queues or withdraws, its own first. */
+	messages?: string[];
 	/** The main agent wrote prose here. */
 	prose: boolean;
 	/** What the entry is for, so what a finished turn's fold hides (`EVENT_FOLD`, #1101 cat 12). */
@@ -137,6 +139,17 @@ export function lightEntry(
 		...(work.asks ? { asks: work.asks } : {}),
 		...(work.refused ? { refused: work.refused } : {}),
 		end: event.kind === "error",
+		...((event.kind === "operator_message" ||
+			event.kind === "message_queued" ||
+			event.kind === "message_withdrawn") &&
+		event.messageId
+			? {
+					messages: [
+						event.messageId,
+						...("delivers" in event ? (event.delivers ?? []) : []),
+					],
+				}
+			: {}),
 		prose,
 		fold: eventFold(event),
 	};

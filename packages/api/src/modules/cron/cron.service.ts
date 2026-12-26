@@ -179,7 +179,7 @@ const refusal = (r: CronRefusal) =>
 		message: r.error,
 	});
 
-interface CronWakeJob {
+export interface CronWakeJob {
 	id: string;
 	since: string;
 }

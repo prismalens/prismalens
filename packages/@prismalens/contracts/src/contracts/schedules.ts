@@ -10,6 +10,7 @@ import {
 	ScheduleIdSchema,
 	ScheduleInputSchema,
 	ScheduleListResponseSchema,
+	ScheduleMessagePageSchema,
 	SchedulePreviewInputSchema,
 	SchedulePreviewSchema,
 	ScheduleSchema,
@@ -45,6 +46,16 @@ export const schedulesContract = {
 		})
 		.input(ScheduleDetailQuerySchema)
 		.output(ScheduleDetailSchema),
+
+	messages: oc
+		.route({
+			method: "GET",
+			path: "/schedules/{id}/messages",
+			summary: "List the threads a schedule started",
+			tags: ["schedules"],
+		})
+		.input(ScheduleDetailQuerySchema)
+		.output(ScheduleMessagePageSchema),
 
 	preview: oc
 		.route({
