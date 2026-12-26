@@ -8,8 +8,6 @@
  * refusal and the ask card's note read these same sentences.
  */
 export const ASK_REFUSAL = {
-	startedByPrismaLens:
-		"Only the computer running PrismaLens can answer this: PrismaLens started the run, so its asks stay on that computer.",
 	toolAsk:
 		"Only the computer running PrismaLens can answer this: a PrismaLens tool asked, and its answers stay on that computer.",
 	secret:

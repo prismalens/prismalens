@@ -272,7 +272,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 							// An agent proposed it: Fast costs more, so only a person turns it on.
 							fast: null,
 							accessLevel: null,
-							whenAsks: "decide",
 							missedPolicy: "run_once",
 							catchUpMinutes: 60,
 						},

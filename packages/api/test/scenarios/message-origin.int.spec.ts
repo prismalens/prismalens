@@ -601,7 +601,7 @@ describe("Automated messages against what the person holds", () => {
 		]);
 	});
 
-	it("on an automatically started thread a child's message runs at the stored auto, a person's at their full access", async () => {
+	it("on an automatically started thread a child's message and a person's both run at the thread's stored level, not the full access Settings holds", async () => {
 		await pl.api("/settings/harness", {
 			method: "PATCH",
 			body: { accessLevels: { "claude-code": "full-access" } },
@@ -632,7 +632,7 @@ describe("Automated messages against what the person holds", () => {
 				body: { text: "person at which level", mode: "queue" },
 			});
 			await followUps(id, 2);
-			expect(await levelOfJob()).toBe("full-access");
+			expect(await levelOfJob()).toBe("auto");
 			expect((await row(id)).teardownAt).toBeNull();
 		} finally {
 			await pl.api("/settings/harness", {

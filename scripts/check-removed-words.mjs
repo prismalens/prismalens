@@ -108,12 +108,6 @@ const ALLOWED_LINES = [
 		"packages/frontend/src/components/thread/ThreadPage.composer.test.tsx",
 		/auto_critical/,
 	],
-	// The stored mode of a run's context, still written for every run.
-	["*", /mode: "service-check"|toBe\("service-check"\)/],
-	[
-		"packages/@prismalens/contracts/src/schemas/investigation.test.ts",
-		/service-check (mode|context)/,
-	],
 	// An agent's own Alertmanager token is never passed on.
 	[
 		"packages/api/src/core/harness/harness.service.spec.ts",

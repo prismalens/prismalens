@@ -1,106 +1,58 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-	GITHUB_TOKEN_VARS,
-	planLaunch,
-	writeLaunchFiles,
-} from "@prismalens/agent-host";
-import { afterEach, describe, expect, it } from "vitest";
-import { githubFor, prismalensLaunchPolicy, type StartedBy } from "./policy.js";
+import { planLaunch } from "@prismalens/agent-host";
+import { describe, expect, it } from "vitest";
+import { prismalensLaunchPolicy } from "./policy.js";
 
-const dirs: string[] = [];
-afterEach(() => {
-	for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
-});
-
-/** The agent's env as the launch plan builds it, with the user's GitHub token and helper set. */
-function agentEnv(startedBy: StartedBy, unattendedGithub = false) {
-	const runDir = mkdtempSync(join(tmpdir(), "pl-policy-"));
-	dirs.push(runDir);
-	const plan = planLaunch({
+/** The agent's env as the launch plan builds it, from the user's own variables. */
+const envOf = (strict: boolean) =>
+	planLaunch({
 		agent: "claude-code",
 		level: "auto",
-		policy: prismalensLaunchPolicy({ startedBy, unattendedGithub }),
+		policy: prismalensLaunchPolicy({ strict }),
 		launch: { command: "claude-agent-acp" },
-		cwd: runDir,
-		runDir,
+		cwd: tmpdir(),
+		runDir: tmpdir(),
 		hostEnv: {
-			PATH: process.env.PATH,
-			HOME: process.env.HOME ?? runDir,
+			PATH: "/bin",
+			AWS_SECRET_ACCESS_KEY: "host-secret",
 			GH_TOKEN: "ghp_user",
-			GITHUB_TOKEN: "ghs_user",
+			GITLAB_TOKEN: "glpat_user",
+			SSH_AUTH_SOCK: "/tmp/agent.sock",
 			GH_CONFIG_DIR: "/home/u/.config/gh",
 			GIT_CONFIG_COUNT: "1",
 			GIT_CONFIG_KEY_0: "credential.helper",
 			GIT_CONFIG_VALUE_0: "store",
+			PRISMALENS_AUTH_SECRET: "own",
+			LOKI_TOKEN: "own",
 		},
-	});
-	writeLaunchFiles(plan);
-	return { env: plan.env, runDir };
-}
+	}).env;
 
-describe("an unattended run's environment (#817)", () => {
-	const envOf = (startedBy: StartedBy, strict = false) =>
-		planLaunch({
-			agent: "claude-code",
-			level: "auto",
-			policy: prismalensLaunchPolicy({ startedBy, strict }),
-			launch: { command: "claude-agent-acp" },
-			cwd: tmpdir(),
-			runDir: tmpdir(),
-			hostEnv: { PATH: "/bin", AWS_SECRET_ACCESS_KEY: "host-secret" },
-		}).env;
-
-	it("passes only allowlisted variables to a schedule's run", () => {
-		const env = envOf("schedule");
-		expect(env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
-		expect(env.PATH).toBe("/bin");
-	});
-
-	it("keeps a person's thread on the inherited environment unless strict", () => {
-		expect(envOf("person").AWS_SECRET_ACCESS_KEY).toBe("host-secret");
-		expect(envOf("person", true).AWS_SECRET_ACCESS_KEY).toBeUndefined();
-	});
-});
-
-describe("an unattended run's GitHub credentials (#1020 R41)", () => {
-	it("goes by who started the thread, and the host can let unattended runs keep it", () => {
-		expect(githubFor()).toBe("include");
-		expect(githubFor("person")).toBe("include");
-		expect(githubFor("schedule")).toBe("exclude");
-		expect(githubFor("schedule", true)).toBe("include");
-		expect(prismalensLaunchPolicy().github).toBe("include");
-	});
-
-	for (const startedBy of ["schedule"] as const)
-		it(`launches a ${startedBy}'s run with no token, an empty GH_CONFIG_DIR and a blank credential helper`, () => {
-			const { env, runDir } = agentEnv(startedBy);
-			for (const key of GITHUB_TOKEN_VARS) expect(env[key], key).toBeUndefined();
-			expect(env.GH_CONFIG_DIR).toBe(join(runDir, "gh"));
-			expect(readdirSync(env.GH_CONFIG_DIR as string)).toEqual([]);
-			// `--get` prints the last value; "" means the user's helper list was reset.
-			const helper = execFileSync(
-				"git",
-				["config", "--get", "credential.helper"],
-				{ cwd: runDir, env, encoding: "utf8" },
-			);
-			expect(helper.trim().split(/\r?\n/).at(-1)).toBe("");
+describe("the environment every thread's agent gets", () => {
+	it("is the user's own, with their tokens, sign-ins and git setup", () => {
+		expect(envOf(false)).toMatchObject({
+			PATH: "/bin",
+			AWS_SECRET_ACCESS_KEY: "host-secret",
+			GH_TOKEN: "ghp_user",
+			GITLAB_TOKEN: "glpat_user",
+			SSH_AUTH_SOCK: "/tmp/agent.sock",
+			GH_CONFIG_DIR: "/home/u/.config/gh",
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "credential.helper",
+			GIT_CONFIG_VALUE_0: "store",
 		});
-
-	it("keeps a person's token, config dir and helper", () => {
-		const { env } = agentEnv("person");
-		expect(env.GH_TOKEN).toBe("ghp_user");
-		expect(env.GITHUB_TOKEN).toBe("ghs_user");
-		expect(env.GH_CONFIG_DIR).toBe("/home/u/.config/gh");
-		expect(env.GIT_CONFIG_VALUE_0).toBe("store");
 	});
 
-	it("keeps an unattended run's token when the host allows it", () => {
-		expect(agentEnv("schedule", true).env.GH_TOKEN).toBe("ghp_user");
+	it("is named variables only once the user turns that on (#817)", () => {
+		const env = envOf(true);
+		expect(env.PATH).toBe("/bin");
+		expect([env.AWS_SECRET_ACCESS_KEY, env.GH_TOKEN, env.GITLAB_TOKEN]).toEqual([undefined, undefined, undefined]);
+	});
+
+	it.each([false, true])("never holds PrismaLens's own secrets (named variables only: %s)", (strict) => {
+		const env = envOf(strict);
+		expect([env.PRISMALENS_AUTH_SECRET, env.LOKI_TOKEN]).toEqual([undefined, undefined]);
 	});
 });

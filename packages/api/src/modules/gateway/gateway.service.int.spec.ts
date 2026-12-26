@@ -9,7 +9,6 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-	type CanonicalEvent,
 	PL_TOOLS,
 } from "@prismalens/contracts/schemas";
 import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "@prismalens/integrations/harness";
@@ -280,7 +279,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 
 	it("a no-subject thread's lease includes linked PR actions (#1020)", async () => {
 		const g = gateway();
-		const none = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "none" });
+		const none = await g.lease(RUN_A, NAME, undefined, { subject: "none" });
 		expect([...(none?.tools ?? [])].sort()).toEqual([
 			"pl_artifact_publish",
 			"pl_attachment_read",
@@ -306,23 +305,20 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	it("Given no ask dock to answer them, Then neither ask tool is offered to any run (#1024 spec B)", async () => {
 		const g = gateway();
 		for (const agent of ["opencode", "claude-code", undefined]) {
-			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, ...(agent ? { agent } : {}) });
+			const lease = await g.lease(RUN_A, NAME, agent, { subject: "project", ...(agent ? { agent } : {}) });
 			expect(lease?.tools).not.toContain("pl_ask_user");
 			expect(lease?.tools).not.toContain("pl_secret_request");
 		}
 	});
 
-	it("Given a run nobody can answer, Then neither ask tool is offered; Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
+	it("Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
 		const g = gateway();
-		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "project", attended: false, dock: true });
-		expect(alone?.tools).not.toContain("pl_ask_user");
-		expect(alone?.tools).not.toContain("pl_secret_request");
 		for (const agent of ["claude-code", "codex"]) {
-			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, agent, dock: true });
+			const own = await g.lease(RUN_A, NAME, agent, { subject: "project", agent, dock: true });
 			expect(own?.tools).not.toContain("pl_ask_user");
 			expect(own?.tools).toContain("pl_secret_request");
 		}
-		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "project", attended: true, agent: "opencode", dock: true });
+		const open = await g.lease(RUN_A, NAME, "opencode", { subject: "project", agent: "opencode", dock: true });
 		expect(open?.tools).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 		// Asking is never a card of its own, and never found by search.
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
@@ -331,7 +327,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	it("a project thread reads its own records (#1020)", async () => {
 		const g = gateway();
 		const records = ["pl_thread_list", "pl_thread_read", "pl_attachments_list"];
-		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project" });
+		const project = await g.lease(RUN_B, NAME, undefined, { subject: "project" });
 		expect(project?.tools).toEqual(expect.arrayContaining(records));
 	});
 
@@ -551,8 +547,6 @@ describe("pl_artifact_publish (#871)", () => {
 
 describe("read tools for the coding agent (#848)", () => {
 	const NOW = new Date("2026-10-25T09:00:00Z");
-	/** A schedule's turn limit at its default (#1334). */
-	const UNATTENDED_LIMIT_MS = 15 * 60_000;
 	const FINISHED = "33333333-3333-4333-8333-333333333333";
 	const LIVE = "44444444-4444-4444-8444-444444444444";
 	const ON_SERVICE = "55555555-5555-4555-8555-555555555555";
@@ -727,11 +721,9 @@ describe("read tools for the coding agent (#848)", () => {
 		m: ReturnType<typeof mocks>,
 		name: string,
 		args: Record<string, unknown> = {},
-		turnStartedAt?: Date,
-		turnLimitMs?: number | null,
 	): Promise<Result> {
 		const g = gateway(m);
-		const a = await g.lease(RUN_A, NAME, undefined, turnStartedAt, undefined, turnLimitMs);
+		const a = await g.lease(RUN_A, NAME);
 		const res = await g.serve(
 			RUN_A,
 			rpc(RUN_A, "tools/call", { name, arguments: args }, a?.token),
@@ -917,8 +909,8 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_run_status", () => {
-		it("reports usage, time left, access level and the workspace repos at their commits", async () => {
-			const out = await use(mocks(), "pl_run_status", {}, undefined, UNATTENDED_LIMIT_MS);
+		it("reports usage, access level and the workspace repos at their commits", async () => {
+			const out = await use(mocks(), "pl_run_status");
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				status: "running",
@@ -927,7 +919,6 @@ describe("read tools for the coding agent (#848)", () => {
 					size: 200_000,
 					cost: { amount: 0.42, currency: "USD" },
 				},
-				secondsLeft: 840,
 				accessLevel: "supervised",
 				repos: [
 					{
@@ -986,36 +977,6 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(repos).toEqual(facts(null));
 		});
 
-		it("counts a follow-up's wall clock from its own start, not the run's", async () => {
-			const long = runRow({ startedAt: new Date(NOW.getTime() - 3_600_000) });
-			const first = await use(mocks({ run: long }), "pl_run_status", {}, undefined, UNATTENDED_LIMIT_MS);
-			expect(first.value.secondsLeft).toBe(0);
-			const followUp = await use(
-				mocks({ run: long }),
-				"pl_run_status",
-				{},
-				new Date(NOW.getTime() - 60_000),
-				UNATTENDED_LIMIT_MS,
-			);
-			expect(followUp.value.secondsLeft).toBe(840);
-		});
-
-		it("counts time left against the limit the turn was leased with (#1334)", async () => {
-			const out = await use(mocks(), "pl_run_status", {}, undefined, 30 * 60_000);
-			expect(out.value.secondsLeft).toBe(1_740);
-		});
-
-		it("says null for a person's thread, which has no turn limit, however long it has run (#1334)", async () => {
-			const long = runRow({ startedAt: new Date(NOW.getTime() - 3_600_000) });
-			expect((await use(mocks({ run: long }), "pl_run_status", {}, undefined, null)).value.secondsLeft).toBeNull();
-			// A lease that names no limit has none: nothing falls back to 15 minutes.
-			expect((await use(mocks({ run: long }), "pl_run_status")).value.secondsLeft).toBeNull();
-			expect(
-				(await use(mocks(), "pl_run_status", {}, new Date(NOW.getTime() - 60_000), null)).value
-					.secondsLeft,
-			).toBeNull();
-		});
-
 		it("says null for what the run never recorded, never zero", async () => {
 			const out = await use(
 				mocks({
@@ -1031,7 +992,6 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(out.value).toEqual({
 				status: "running",
 				usage: null,
-				secondsLeft: null,
 				accessLevel: null,
 				repos: [],
 			});

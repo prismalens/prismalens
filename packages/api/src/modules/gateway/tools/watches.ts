@@ -156,12 +156,11 @@ const NO_GIT_ACTIONS = {
 export function watchTools(data: WatchesData): HarnessTool[] {
 	const base = { group: "record", serves: ANYWHERE } as const;
 	// A wake or a watch resumes the thread, a paid turn: only for a run someone is there for.
-	const attended = { ...ANYWHERE, attended: true } as const;
 	return [
 		defineHarnessTool({
 			...base,
 			...registered("pl_wakeup_schedule"),
-			serves: attended,
+			serves: ANYWHERE,
 			input: z.object({
 				delaySeconds: z.number().int().min(60).max(86_400),
 				reason: z.string().trim().min(1).max(500),
@@ -178,7 +177,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 		defineHarnessTool({
 			...base,
 			...registered("pl_turn_revert"),
-			serves: attended,
+			serves: ANYWHERE,
 			world: "open",
 			input: z.object({ turn: z.number().int().nonnegative().optional() }),
 			askFirst: async ({ turn }, ctx) => {
@@ -229,7 +228,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			...registered("pl_pr_update"),
 			runsCode: true,
 			world: "open",
-			serves: attended,
+			serves: ANYWHERE,
 			input: updateSchema,
 			run: async ({ change }, ctx) =>
 				data.updatePr
@@ -240,7 +239,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			...base,
 			...registered("pl_pr_finish"),
 			world: "open",
-			serves: attended,
+			serves: ANYWHERE,
 			input: PrFinishInputSchema.omit({ id: true }),
 			askFirst: async (input, ctx) => {
 				const r = (await data.toFinish?.(ctx.runId, input)) ?? NO_PR_ACTIONS;
@@ -296,7 +295,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 		defineHarnessTool({
 			...base,
 			...registered("pl_pr_subscribe"),
-			serves: attended,
+			serves: ANYWHERE,
 			input: z.object({
 				pr: PR_REF,
 				events: z.array(z.enum(PR_EVENT_GROUPS)).min(1).max(7).optional(),

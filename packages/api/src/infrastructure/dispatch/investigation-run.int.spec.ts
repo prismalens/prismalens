@@ -59,7 +59,6 @@ const {
 	resolveWorkspace,
 	rebuildWorkspace,
 	runDirFor,
-	turnLimitMsOf,
 	writeHandoffTranscript,
 	default: runInvestigationJob,
 } = await import("./investigation-run.js");
@@ -1075,7 +1074,7 @@ describe("runInvestigationJob schema validation", () => {
 		});
 	});
 
-	// #1252: an unattended run on a sign-in whose terms bar unattended use fails before the agent starts.
+	// #1252: a scheduled run on a sign-in whose terms bar unattended use fails before the agent starts.
 	describe("sign-in terms", () => {
 		const CLAUDE_REFUSAL =
 			'Scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.';
@@ -1110,15 +1109,15 @@ describe("runInvestigationJob schema validation", () => {
 		});
 		afterEach(() => vi.unstubAllEnvs());
 
-		it("fails an unattended run on Claude Code's Coding Plan key with the clause, and never starts the agent", async () => {
+		it("fails a scheduled run on Claude Code's Coding Plan key with the clause, and never starts the agent", async () => {
 			const updateStatus = vi.fn(async () => true);
-			await expect(run(claudePorts({ ANTHROPIC_API_KEY: "sk-sp-1" }, updateStatus), { unattended: true })).rejects.toThrow(CLAUDE_REFUSAL);
+			await expect(run(claudePorts({ ANTHROPIC_API_KEY: "sk-sp-1" }, updateStatus), { startedBy: "schedule" })).rejects.toThrow(CLAUDE_REFUSAL);
 			expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: CLAUDE_REFUSAL }));
 			expect(mocks.conductRun).not.toHaveBeenCalled();
 		});
 
-		it("starts Claude Code on a regular key for an unattended run and a Coding Plan key for a person", async () => {
-			await run(claudePorts({ ANTHROPIC_API_KEY: "sk-live" }), { unattended: true });
+		it("starts Claude Code on a regular key for a scheduled run and a Coding Plan key for a person", async () => {
+			await run(claudePorts({ ANTHROPIC_API_KEY: "sk-live" }), { startedBy: "schedule" });
 			await run(claudePorts({ ANTHROPIC_API_KEY: "sk-sp-1" }), {});
 			expect(mocks.conductRun.mock.calls.map(([o]) => (o as { harness: string; termsWarning?: string }).harness)).toEqual([
 				"claude-code",
@@ -1133,7 +1132,7 @@ describe("runInvestigationJob schema validation", () => {
 				deliveries: { ANTHROPIC_API_KEY: "sk-sp-given" },
 				redactions: ["sk-sp-given"],
 			})));
-			await expect(run(ports, { unattended: true })).rejects.toThrow(refusal);
+			await expect(run(ports, { startedBy: "schedule" })).rejects.toThrow(refusal);
 			expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: refusal }));
 			expect(mocks.conductRun).not.toHaveBeenCalled();
 		});
@@ -1233,10 +1232,7 @@ describe("one-run consent to a broken agent version is a person's only", () => {
 	});
 
 	it.each<[string, Partial<InvestigationJobData>]>([
-		["a Wait for me scheduled run", { startedBy: "schedule", unattended: false }],
 		["a scheduled run", { startedBy: "schedule" }],
-		["an unattended job from before startedBy", { unattended: true }],
-		["a person-marked job that is unattended", { startedBy: "person", unattended: true }],
 	])("ignores acceptRating in the status and the runtime of %s", async (_name, job) => {
 		const { choices, runtimes } = await start({ ...job, acceptRating: true });
 		expect(choices.map((c) => [c?.harness, c?.acceptRating])).toEqual([["opencode", undefined]]);
@@ -1279,37 +1275,6 @@ describe("harness child env (trust floor, #628)", () => {
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ env: Record<string, string>; policy?: unknown }];
 		expect(opts.env).toEqual({ MY_KEY: "v" });
 		expect(opts.policy).toEqual(policy);
-	});
-
-	it("launches a schedule's or unattended run with no GitHub token, a person's with it, unless the host allows it (#1020 R41)", async () => {
-		const githubOf = async (job: Partial<InvestigationJobData>, unattendedGithub?: boolean) => {
-			mocks.conductRun.mockReset();
-			mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
-			const policy = prismalensLaunchPolicy();
-			const ports = fakePorts({
-				agentRuntime: vi.fn(async () => ({ env: {}, policy, note: null, ...(unattendedGithub ? { unattendedGithub } : {}) })),
-			});
-			await runInvestigationJob(
-				{ id: "job-gh", investigationId: "inv-gh", attempts: 1 },
-				{ threadId: "inv-gh", ...job },
-				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-				ports,
-			);
-			const [opts] = mocks.conductRun.mock.calls[0] as [{ policy?: { github: string; floor: { mode: string } } }];
-			floors.push(`${job.startedBy ?? (job.unattended ? "system" : "person")}:${opts.policy?.floor.mode}`);
-			return opts.policy?.github;
-		};
-		const floors: string[] = [];
-		expect(await githubOf({})).toBe("include");
-		expect(await githubOf({ startedBy: "person" })).toBe("include");
-		// A Wait for me scheduled run is attended for asks, still not a person's thread.
-		expect(await githubOf({ startedBy: "schedule", unattended: false })).toBe("exclude");
-		expect(await githubOf({ unattended: true })).toBe("exclude");
-		expect(await githubOf({ startedBy: "schedule" })).toBe("exclude");
-		expect(await githubOf({ startedBy: "schedule" }, true)).toBe("include");
-		// The environment floor does not follow the GitHub setting: unattended is always the allowlist (#817).
-		expect(floors.filter((f) => f.startsWith("person"))).toEqual(["person:inherit-minus-own-secrets", "person:inherit-minus-own-secrets"]);
-		expect(floors.filter((f) => !f.startsWith("person")).every((f) => f.endsWith(":allowlist"))).toBe(true);
 	});
 
 	it("spawns with the agent's Settings runtime: env, command and arguments (#907)", async () => {
@@ -1494,7 +1459,7 @@ describe("follow-up on a finished run (#747)", () => {
 
 	it.each<[string, Partial<InvestigationJobData>]>([
 		["a person's thread", { startedBy: "person" }],
-		["a scheduled run", { startedBy: "schedule", waitForAsks: true }],
+		["a scheduled run", { startedBy: "schedule" }],
 	])("ignores acceptRating in the status and the runtime when a restart recovers %s", async (_name, job) => {
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
@@ -1557,6 +1522,7 @@ describe("follow-up on a finished run (#747)", () => {
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
+				subject: "project",
 				runbook: null,
 				repos: [],
 			},
@@ -1570,12 +1536,12 @@ describe("follow-up on a finished run (#747)", () => {
 		const result = await runInvestigationJob({ id: "job-chk", investigationId: "inv-1", attempts: 1 }, check, io(), ports);
 
 		expect(result.success).toBe(true);
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { mode?: string } }];
-		expect(opts.context).toMatchObject({ mode: "project-chat" });
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: unknown }];
+		expect(opts.context).toMatchObject({ thread: { subject: "project" } });
 	});
 
 
-	it("a recovery after a restart stays unattended, and sends PrismaLens's own message about the gap (#981)", async () => {
+	it("a scheduled run's recovery after a restart keeps its level, and sends PrismaLens's own message about the gap (#981)", async () => {
 		const ports = followUpPorts();
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
@@ -1583,7 +1549,7 @@ describe("follow-up on a finished run (#747)", () => {
 		});
 		const recovery: InvestigationJobData = {
 			...data,
-			unattended: true,
+			startedBy: "schedule",
 			accessLevel: "auto",
 			resume: {
 				text: "PrismaLens restarted.",
@@ -1604,9 +1570,8 @@ describe("follow-up on a finished run (#747)", () => {
 		}
 
 		const [opts] = mocks.conductRun.mock.calls[0] as [
-			{ unattended?: boolean; accessLevel?: string; onSpawn?: unknown; resume: { text: string; afterRestart?: boolean; via: { restart?: { by: string; stoppedAt: string } } } },
+			{ accessLevel?: string; onSpawn?: unknown; resume: { text: string; afterRestart?: boolean; via: { restart?: { by: string; stoppedAt: string } } } },
 		];
-		expect(opts.unattended).toBe(true);
 		expect(opts.accessLevel).toBe("auto");
 		expect(typeof opts.onSpawn).toBe("function");
 		expect(opts.resume.text).toMatch(/^PrismaLens stopped at .* and started again at /);
@@ -1615,14 +1580,13 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.resume.via.restart).toMatchObject({ by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z" });
 	});
 
-	it("a scheduled run recovered after a restart is held to the schedule's terms, though it waits for asks (#1252)", async () => {
+	it("a scheduled run recovered after a restart is held to its sign-in's vendor terms (#1252)", async () => {
 		const ports = followUpPorts({
 			agentRuntime: vi.fn(async () => ({ env: { ANTHROPIC_API_KEY: "sk-sp-1" }, note: null })),
 		});
 		const recovery: InvestigationJobData = {
 			...data,
 			startedBy: "schedule",
-			waitForAsks: true,
 			resume: {
 				text: "PrismaLens restarted.",
 				mode: "queue",
@@ -1744,9 +1708,9 @@ describe("follow-up on a finished run (#747)", () => {
 			expect(JSON.stringify(opts)).toContain("try it the other way");
 		});
 
-		it("refuses the same fork unattended, before conductRun", async () => {
+		it("refuses the same fork from a schedule, before conductRun", async () => {
 			await expect(
-				runInvestigationJob({ id: "job-fork-u", investigationId: "inv-1", attempts: 1 }, { ...fork, unattended: true }, io(), forkPorts()),
+				runInvestigationJob({ id: "job-fork-u", investigationId: "inv-1", attempts: 1 }, { ...fork, startedBy: "schedule" }, io(), forkPorts()),
 			).rejects.toThrow(AUP_REFUSAL);
 			expect(mocks.conductRun).not.toHaveBeenCalled();
 		});
@@ -2577,27 +2541,13 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
-		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), undefined, expect.objectContaining({ subject: undefined, attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), expect.objectContaining({ subject: undefined }), expect.any(Array),expect.any(AbortSignal));
 		const leasedName = lease.mock.calls[0]?.[1];
 		const updateCall = findWorkspaceCall(updateStatus);
 		const parsed = JSON.parse(updateCall[1].workspace ?? "{}");
 		expect(parsed.toolsServer).toBe(leasedName);
 	});
 
-	it.each([
-		["set to wait for the person", { unattended: false, waitForAsks: true }, { attended: true, waitForAsks: true }],
-		["with nobody watching", { unattended: true }, { attended: false, waitForAsks: false }],
-	])("the tools of a scheduled run %s know it", async (_when, how, scope) => {
-		const lease = vi.fn(async (_id: string, serverName: string) => ({ serverName }) as never);
-		mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
-		await runInvestigationJob(
-			{ id: "job-ts-w", investigationId: "inv-ts-w", attempts: 1 },
-			{ threadId: "inv-ts-w", startedBy: "schedule", ...how },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			fakePorts({ gateway: { lease, revoke: vi.fn() } }),
-		);
-		expect(lease.mock.calls.map((c) => (c as unknown[])[4])).toEqual([expect.objectContaining(scope)]);
-	});
 
 	it("toolsServer: a follow-up of a run named prismalens-reused1234 serves as prismalens and writes that in its rebuilt workspace (#1101)", async () => {
 		const runDir = join(tmp, "state", "runs", "inv-followup");
@@ -2672,7 +2622,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: undefined, attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.objectContaining({ subject: undefined }), expect.any(Array),expect.any(AbortSignal));
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
 		expect(parsed.toolsServer).toBe("prismalens");
@@ -2750,7 +2700,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: undefined, attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.objectContaining({ subject: undefined }), expect.any(Array),expect.any(AbortSignal));
 		const leasedName = lease.mock.calls[0]?.[1];
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
@@ -2993,7 +2943,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		openTestHome(tmpDir);
 		try {
 			const repoUrls = Array.from({ length: 40 }, (_, i) => `https://github.com/acme/repo-${i}`);
-			const snapshotWith = vi.fn(async (ref: any, dest: string) => {
+			const snapshotWith = vi.fn(async (_ref: any, dest: string) => {
 				mkdirSync(dest, { recursive: true });
 				return {
 					snap: { path: dest, head: "1a2b3c4d5e6f", branch: "main" },
@@ -3146,7 +3096,7 @@ describe("a schedule run (#979)", () => {
 		scheduled,
 		kind: "chat",
 		chat: { text: "Look at p99 for the last day." },
-		unattended: true,
+		startedBy: "schedule",
 		...over,
 	});
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
@@ -3189,7 +3139,6 @@ describe("a schedule run (#979)", () => {
 		expect(result).toMatchObject({ success: true });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.context).toMatchObject({
-			mode: "project-chat",
 			thread: { subject: "none" },
 		});
 		expect(opts.context.check).toBeUndefined();
@@ -3221,7 +3170,6 @@ describe("a schedule on a project or nothing (#1020)", () => {
 		scheduled: onProject,
 		kind: "chat",
 		chat: { text: "Run the tests and say what broke." },
-		unattended: true,
 		startedBy: "schedule",
 		...over,
 	});
@@ -3268,14 +3216,14 @@ describe("a schedule on a project or nothing (#1020)", () => {
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string; brief?: string }];
 		expect(opts.kind).toBe("chat");
 		expect(opts.brief).toBe("Run the tests and say what broke.");
-		expect(opts.context).toMatchObject({ mode: "project-chat", thread: { subject: "project", name: "shop-monorepo" } });
-		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "schedule", attended: false });
+		expect(opts.context).toMatchObject({ thread: { subject: "project", name: "shop-monorepo" } });
+		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[3]).toMatchObject({ subject: "schedule" });
 	});
 
 	it("a no-code schedule's run is offered only the tools a no-subject thread gets", async () => {
 		const ports = leased();
 		await runInvestigationJob({ id: "job-sched", investigationId: "inv-sched", attempts: 1 }, data({ scheduled: onNothing }), io(), ports);
-		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "none", attended: false });
+		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[3]).toMatchObject({ subject: "none" });
 	});
 
 	it("hands the schedule's remembered asks to the run, and none when it has none", async () => {
@@ -3286,20 +3234,17 @@ describe("a schedule on a project or nothing (#1020)", () => {
 			io(),
 			fakePorts(),
 		);
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ alwaysAllow?: unknown; unattended?: boolean }];
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ alwaysAllow?: unknown }];
 		expect(opts.alwaysAllow).toEqual(remembered);
 		mocks.conductRun.mockClear();
 		await runInvestigationJob(
 			{ id: "job-sched", investigationId: "inv-sched", attempts: 1 },
-			data({ unattended: false, waitForAsks: true }),
+			data(),
 			io(),
 			fakePorts(),
 		);
-		const [waiting] = mocks.conductRun.mock.calls[0] as [{ alwaysAllow?: unknown; unattended?: boolean; waitForAsks?: boolean }];
-		expect(waiting.alwaysAllow).toBeUndefined();
-		// Wait for me: the run's asks go to a person, not refused at once and not answered by the level.
-		expect(waiting.unattended).toBeUndefined();
-		expect(waiting.waitForAsks).toBe(true);
+		const [bare] = mocks.conductRun.mock.calls[0] as [{ alwaysAllow?: unknown }];
+		expect(bare.alwaysAllow).toBeUndefined();
 	});
 });
 
@@ -3360,7 +3305,7 @@ describe("a project or no-subject thread (#1020)", () => {
 
 		expect(result).toMatchObject({ success: true });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string; brief?: string }];
-		expect(opts.context).toMatchObject({ mode: "project-chat", thread: { subject: "project", name: "shop-monorepo" } });
+		expect(opts.context).toMatchObject({ thread: { subject: "project", name: "shop-monorepo" } });
 		expect(opts.kind).toBe("chat");
 		expect(opts.brief).toBe("Rename the retry helper");
 	});
@@ -3377,21 +3322,19 @@ describe("a project or no-subject thread (#1020)", () => {
 		});
 		afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-		it("a thread you start works in the folder itself: no snapshot, no branch, nothing to diff", async () => {
+		it.each(["person", "schedule"] as const)("a %s's thread works in the folder itself: no snapshot, no branch, nothing to diff", async (startedBy) => {
 			const ports = fakePorts();
-			const ws = await resolveWorkspace(data({ thread: plainThread() }), ports);
+			const ws = await resolveWorkspace(data({ thread: plainThread(), startedBy }), ports);
 			expect(ws).toMatchObject({ layout: "folder", cwd: folder, repos: [] });
 			expect(ports.snapshotWith).not.toHaveBeenCalled();
 			expect(ws.note).toContain("not undone");
 		});
 
-		it("a run with no thread or an unattended one on a plain folder never touches it", async () => {
+		it("a run with no thread never touches a plain folder", async () => {
 			const ports = fakePorts();
 			const bare = await resolveWorkspace(data({ thread: undefined }), ports);
 			expect(bare.layout).toBe("unmapped");
 			expect(bare.note).toBe("Ran without code: this run has no repository.");
-			const unattended = await resolveWorkspace(data({ thread: plainThread(), unattended: true }), ports);
-			expect(unattended.layout).toBe("unmapped");
 			expect(ports.snapshotWith).not.toHaveBeenCalled();
 		});
 
@@ -3457,89 +3400,70 @@ describe("a project or no-subject thread (#1020)", () => {
 	});
 });
 
-describe("a schedule's turn keeps a clock; a person's thread has none (#1334)", () => {
+describe("a thread runs the same whoever started it", () => {
 	const noReport = { report: { summary: "done", rootCause: null, nextSteps: [] } };
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
-	const clockOf = (opts: Record<string, unknown>) => ({
+	// The last one is a job an older version stored: its flags must still parse, and change nothing.
+	const starters: [string, Partial<InvestigationJobData>][] = [
+		["a schedule's thread", { startedBy: "schedule" }],
+		["a job stored as unattended", { startedBy: "schedule", unattended: true } as Partial<InvestigationJobData>],
+		["a job stored as waiting for asks", { startedBy: "schedule", unattended: false, waitForAsks: true } as Partial<InvestigationJobData>],
+	];
+	const treatment = (opts: Record<string, unknown>) => ({
+		policy: opts.policy,
+		accessLevel: opts.accessLevel,
 		limits: opts.limits,
 		promptTimeoutMs: opts.promptTimeoutMs,
 		askTimeoutMs: opts.askTimeoutMs,
 		questionTimeoutMs: opts.questionTimeoutMs,
+		unattended: opts.unattended,
+		waitForAsks: opts.waitForAsks,
 	});
-
-	describe("turnLimitMsOf", () => {
-		it("is null for a thread a person started, whatever the setting", () => {
-			const data: InvestigationJobData = { threadId: "i", startedBy: "person" };
-			expect(turnLimitMsOf(data, {})).toBeNull();
-			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 30 * 60_000 })).toBeNull();
-			expect(turnLimitMsOf({ threadId: "i"}, {})).toBeNull();
-		});
-
-		it("is the Unattended turn limit for a schedule's run, 15 minutes when the setting is absent", () => {
-			const data: InvestigationJobData = { threadId: "i", startedBy: "schedule" };
-			expect(turnLimitMsOf(data, {})).toBe(900_000);
-			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 5 * 60_000 })).toBe(300_000);
-		});
-
-		it("reads a job from before startedBy by its unattended flag, and a Wait for me scheduled run keeps its limit", () => {
-			expect(turnLimitMsOf({ threadId: "i", unattended: true }, {})).toBe(900_000);
-			expect(turnLimitMsOf({ threadId: "i", startedBy: "schedule", unattended: false }, {})).toBe(900_000);
-		});
-	});
+	const noClock = {
+		accessLevel: undefined,
+		limits: undefined,
+		promptTimeoutMs: undefined,
+		askTimeoutMs: null,
+		questionTimeoutMs: null,
+		unattended: undefined,
+		waitForAsks: undefined,
+	};
 
 	describe("the first run", () => {
 		beforeEach(() => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockResolvedValue(noReport);
 		});
-		const start = async (job: Partial<InvestigationJobData>, unattendedTurnLimitMs?: number) => {
+		const start = async (job: Partial<InvestigationJobData>, strict: boolean) => {
 			const lease = vi.fn(async (..._args: unknown[]) => null);
 			const ports = fakePorts({
-				agentRuntime: vi.fn(async () => ({ env: {}, note: null, ...(unattendedTurnLimitMs ? { unattendedTurnLimitMs } : {}) })),
-				questionTimeoutMs: vi.fn(async () => 120_000),
+				agentRuntime: vi.fn(async () => ({ env: { GITLAB_TOKEN: "stored" }, policy: prismalensLaunchPolicy({ strict }), note: null })),
 				gateway: { lease, revoke: vi.fn() },
 			});
+			mocks.conductRun.mockClear();
 			await runInvestigationJob(
-				{ id: "job-clock", investigationId: "inv-clock", attempts: 1 },
-				{ threadId: "inv-clock", ...job },
+				{ id: "job-same", investigationId: "inv-same", attempts: 1 },
+				{ threadId: "inv-same", accessLevel: "full-access", ...job },
 				io(),
 				ports,
 			);
 			const [opts] = mocks.conductRun.mock.calls[0] as [Record<string, unknown>];
-			return { opts, lease };
+			return { opts: { ...treatment(opts), env: opts.env }, scope: lease.mock.calls[0]?.[3] };
 		};
 
-		it("a person's thread arms no launcher kill and no prompt timeout, its asks and questions wait for an answer, and its lease has no limit", async () => {
-			const { opts, lease } = await start({ startedBy: "person" }, 5 * 60_000);
-			expect(clockOf(opts)).toEqual({
-				limits: undefined,
-				promptTimeoutMs: undefined,
-				askTimeoutMs: null,
-				questionTimeoutMs: null,
-			});
-			expect(opts).not.toHaveProperty("limits");
-			expect(opts).not.toHaveProperty("promptTimeoutMs");
-			expect(lease.mock.calls[0]?.[5]).toBeNull();
-		});
-
-		it.each(["schedule"] as const)("%s run: the kill and the prompt timeout are the Unattended turn limit, 15 minutes by default, and asks keep their own windows", async (startedBy) => {
-			const { opts, lease } = await start({ startedBy });
-			expect(clockOf(opts)).toEqual({
-				limits: { wallClockMs: 900_000 },
-				promptTimeoutMs: 900_000,
-				askTimeoutMs: undefined,
-				questionTimeoutMs: 120_000,
-			});
-			expect(opts).not.toHaveProperty("askTimeoutMs");
-			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
-		});
-
-		it("a scheduled run takes the limit the host set", async () => {
-			const { opts, lease } = await start({ startedBy: "schedule" }, 60 * 60_000);
-			expect(opts.limits).toEqual({ wallClockMs: 3_600_000 });
-			expect(opts.promptTimeoutMs).toBe(3_600_000);
-			expect(lease.mock.calls[0]?.[5]).toBe(3_600_000);
-		});
+		it.each(starters.flatMap(([name, job]) => [false, true].map((strict) => ({ name, job, strict }))))(
+			"$name keeps the environment, tokens, level, tools and open-ended turn a person's has (strict environment: $strict)",
+			async ({ job, strict }) => {
+				const person = await start({ startedBy: "person" }, strict);
+				expect(person.opts).toEqual({
+					...noClock,
+					accessLevel: "full-access",
+					policy: prismalensLaunchPolicy({ strict }),
+					env: { GITLAB_TOKEN: "stored" },
+				});
+				expect(await start(job, strict)).toEqual(person);
+			},
+		);
 	});
 
 	describe("a follow-up", () => {
@@ -3583,7 +3507,6 @@ describe("a schedule's turn keeps a clock; a person's thread has none (#1334)", 
 				})),
 				lastEventSeq: vi.fn(async () => 41),
 				snapshotWith: cloneAs(async (_src: unknown, dest: string) => ({ path: dest, head: HEAD, branch: null })),
-				questionTimeoutMs: vi.fn(async () => 120_000),
 				gateway: { lease, revoke: vi.fn() },
 			});
 			await runInvestigationJob(
@@ -3593,30 +3516,15 @@ describe("a schedule's turn keeps a clock; a person's thread has none (#1334)", 
 				ports,
 			);
 			const [opts] = mocks.conductRun.mock.calls[0] as [Record<string, unknown>];
-			return { opts, lease };
+			return { opts, scope: lease.mock.calls[0]?.[3] };
 		};
 
-		it("on a person's thread arms no clock and its asks wait for an answer", async () => {
-			const { opts, lease } = await follow({ startedBy: "person" });
-			expect(opts).not.toHaveProperty("limits");
-			expect(opts).not.toHaveProperty("promptTimeoutMs");
-			expect(opts.askTimeoutMs).toBeNull();
-			expect(opts.questionTimeoutMs).toBeNull();
-			expect(lease.mock.calls[0]?.[5]).toBeNull();
-		});
-
-		it("on a schedule's thread keeps the 15-minute kill and prompt timeout, counted from the follow-up's own start", async () => {
-			// Only Date is frozen, so the follow-up's start is a known instant.
-			const startedAt = new Date("2026-11-20T10:00:00.000Z");
-			vi.useFakeTimers({ toFake: ["Date"], now: startedAt });
-			const { opts, lease } = await follow({ startedBy: "schedule" });
-			vi.useRealTimers();
-			expect(opts.limits).toEqual({ wallClockMs: 900_000 });
-			expect(opts.promptTimeoutMs).toBe(900_000);
-			expect(opts).not.toHaveProperty("askTimeoutMs");
-			expect(opts.questionTimeoutMs).toBe(120_000);
-			expect(lease.mock.calls[0]?.[3]).toEqual(startedAt);
-			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
+		it.each(starters)("on %s arms no clock, its asks wait for an answer, and it launches as a person's does", async (_name, job) => {
+			const person = await follow({ startedBy: "person" });
+			mocks.conductRun.mockClear();
+			const { opts, scope } = await follow(job);
+			expect({ opts: treatment(opts), scope }).toEqual({ opts: treatment(person.opts), scope: person.scope });
+			expect(treatment(opts)).toEqual({ policy: prismalensLaunchPolicy(), ...noClock });
 		});
 	});
 });

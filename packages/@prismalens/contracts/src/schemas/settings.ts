@@ -13,7 +13,7 @@ import {
 import { z } from "zod";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { BLOCKED_MODES } from "./provider-failure-values.js";
-import { MODEL_LABELS, UNATTENDED_TURN_MINUTES } from "./settings-values.js";
+import { MODEL_LABELS } from "./settings-values.js";
 import { SubagentLimitSchema, SubagentsOnStopSchema } from "./subagents.js";
 
 // =============================================================================
@@ -502,7 +502,6 @@ export type ThreadTitleSettings = z.infer<typeof ThreadTitleSettingsSchema>;
  * stored per harness (#639): an id is in one harness's own format, so a model
  * set for one never reaches another.
  */
-export const UnattendedTurnMinutesSchema = z.literal(UNATTENDED_TURN_MINUTES);
 /** Settings → Agents → Check every, in minutes; 0 is off (#1180 §1.4). */
 export const RefreshMinutesSchema = z.union([
 	z.literal(0),
@@ -572,12 +571,8 @@ export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		refreshMinutes: RefreshMinutesSchema.optional(),
 		/** Only pass named variables: the agent gets an allowlist, not the user's environment (#817). */
 		strictEnv: z.boolean().optional(),
-		/** Scheduled runs keep the user's GitHub token (#1020, R41); absent is off. */
-		unattendedGithub: z.boolean().optional(),
 		/** Runs a restart cut off carry on when PrismaLens starts again (#981); absent is on. */
 		resumeAfterRestart: z.boolean().optional(),
-		/** Minutes a scheduled turn may run (#1334); absent is 15. */
-		unattendedTurnMinutes: UnattendedTurnMinutesSchema.optional(),
 		/** A long-idle thread with a large context (#1024): ask first (absent), compact first, or send as is. */
 		coldResume: z.enum(["ask", "compact", "send"]).optional(),
 		/** Only ask above this many context tokens; absent is 50,000. */
@@ -673,12 +668,8 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			localAgent: LocalAgentSchema.nullable().optional(),
 			/** Only pass named variables (#817). Host only. */
 			strictEnv: z.boolean().optional(),
-			/** Scheduled runs keep the GitHub token (#1020). Host only. */
-			unattendedGithub: z.boolean().optional(),
 			/** Resume runs a restart cut off (#981). Host only. */
 			resumeAfterRestart: z.boolean().optional(),
-			/** Minutes a scheduled turn may run (#1334); `null` goes back to 15. Host only. */
-			unattendedTurnMinutes: UnattendedTurnMinutesSchema.nullable().optional(),
 			/** A long-idle thread with a large context (#1024): ask first (absent), compact first, or send as is. */
 			coldResume: z.enum(["ask", "compact", "send"]).optional(),
 			/** Only ask above this many context tokens; absent is 50,000. */

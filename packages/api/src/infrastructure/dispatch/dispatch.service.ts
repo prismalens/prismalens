@@ -62,9 +62,7 @@ import {
 	type MessagePart,
 	parseEventRows,
 	partsOf,
-	questionTimeoutFrom,
 	queuedLeftWaiting,
-	type RunWorkspace,
 	RunWorkspaceSchema,
 	ScheduledRunSchema,
 	SEND_REFUSALS,
@@ -108,10 +106,7 @@ import {
 	sessionKey,
 } from "../../modules/investigations/follow-up-route.js";
 import { forkSource } from "../../modules/investigations/fork-source.js";
-import {
-	InvestigationsService,
-	isForeignKeyViolation,
-} from "../../modules/investigations/investigations.service.js";
+import { InvestigationsService } from "../../modules/investigations/investigations.service.js";
 import {
 	runScope,
 	runScopeKey,
@@ -454,7 +449,7 @@ function safeJson(text: string): unknown {
 
 /**
  * The interrupted job again, as a follow-up of the same turn: its pins (agent,
- * model, level, `unattended`) are the job's own, never a person's (#981, #818).
+ * model, level) are the job's own, never a person's (#981, #818).
  */
 export function recoveryPayload(
 	original: InvestigationJobData,
@@ -995,12 +990,6 @@ export class DispatchService
 						: value;
 				}
 				return out;
-			},
-			questionTimeoutMs: async () => {
-				const row = await this.prisma.setting.findUnique({
-					where: { key: QUESTION_TIMEOUT_SETTING },
-				});
-				return questionTimeoutFrom(row?.value);
 			},
 			newerRun: async (id) => {
 				const self = await this.prisma.investigation.findUnique({
@@ -1950,7 +1939,7 @@ export class DispatchService
 		id: string,
 		said: OutgoingMessage,
 		mode: OperatorMessageMode,
-		kind: FollowUpKind = "chat",
+		_kind: FollowUpKind = "chat",
 		attachments: JobAttachment[] = [],
 		to: RunChoice = {},
 		context?: JobMessageContext,
@@ -2048,10 +2037,7 @@ export class DispatchService
 		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
 		if (!session.recreate) await this.requireWorktrees(id);
 		for (const path of checkouts) await this.freeCheckout(path);
-		const accessLevel =
-			!person && startedByPrismaLens(row.triggerType)
-				? (AccessLevelSchema.safeParse(row.accessLevel).data ?? "auto")
-				: (to.accessLevel ?? (await this.followUpLevel(row)));
+		const accessLevel = to.accessLevel ?? this.followUpLevel(row);
 		const restore = {
 			// A thread whose folder was made again is not failed any more.
 			...(session.recreate
@@ -2072,7 +2058,6 @@ export class DispatchService
 		};
 		const data: InvestigationJobData = {
 			threadId: id,
-			// A person's message on a schedule's thread: still no GitHub token (#1020 R41).
 			startedBy: startedByPrismaLens(row.triggerType) ? "schedule" : "person",
 			...serviceCheckOf(row.configSnapshot),
 			...(row.scheduleId
@@ -2466,28 +2451,9 @@ export class DispatchService
 		};
 	}
 
-	/**
-	 * The run keeps the level it asked for; a row from before levels keeps the session's mode (#673 w21).
-	 * A person's follow-up on a schedule's run takes the person's level, not its Auto (#818).
-	 */
-	async followUpLevel(row: {
-		triggerType: string | null;
-		harness: string | null;
-		agentInstance?: string | null;
-		accessLevel: string | null;
-	}): Promise<AccessLevel | undefined> {
-		const unattendedHarness =
-			startedByPrismaLens(row.triggerType) &&
-			HARNESS_IDS.find((h) => h === row.harness);
-		return unattendedHarness
-			? (
-					await this.harnessService.effectiveChoice(
-						unattendedHarness,
-						false,
-						row.agentInstance,
-					)
-				).accessLevel
-			: AccessLevelSchema.safeParse(row.accessLevel).data;
+	/** The run keeps the level it asked for; a row from before levels keeps the session's mode (#673 w21). */
+	followUpLevel(row: { accessLevel: string | null }): AccessLevel | undefined {
+		return AccessLevelSchema.safeParse(row.accessLevel).data;
 	}
 
 	/** A restart cut the run off and no follow-up has run since, so the agent must be told. */
@@ -3795,7 +3761,7 @@ export class DispatchService
 			// The cut turn runs again, so the hold its end put on the line is over; a Stop's stays.
 			if (from !== "live" && !from.auto)
 				await this.queue?.endFailedHold(tx, id);
-			// A scheduled job stays one, so it still counts against the scheduled slot.
+			// A scheduled job stays one, behind the runs a person started.
 			const prev = await tx.job.findUnique({
 				where: { investigationId: id },
 				select: { kind: true, priority: true },

@@ -22,7 +22,11 @@ import { aboutOf, nameFrom, ScheduleDialog } from "./ScheduleDialog";
 // Each render mounts the whole dialog: well past 5s on a cold macOS runner.
 vi.setConfig({ testTimeout: 30_000 });
 
-type Agent = { id: string; label: string };
+type Agent = {
+	id: string;
+	label: string;
+	localDefault?: AgentInstance["localDefault"];
+};
 let agents: {
 	harnesses: Agent[];
 	instances?: AgentInstance[];
@@ -35,11 +39,10 @@ const update = vi.fn();
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const FOLDER = "33333333-3333-4333-8333-333333333333";
 
-vi.mock("@/components/agent/AgentPicker", () => ({
+vi.mock("@/components/agent/AgentPicker", async () => ({
 	useAgentChoice: () => ({ axes: { accessLevels: {} }, ...agents }),
-	defaultAccessOf: () => ({
-		level: { level: "supervised", from: "prismalens" },
-	}),
+	defaultAccessOf: (await import("@/components/agent/agent-choice"))
+		.defaultAccessOf,
 }));
 vi.mock("@/components/agent/AgentControl", () => ({
 	AgentControl: ({
@@ -144,7 +147,6 @@ const source = {
 	effort: "high",
 	accessLevel: null,
 	alwaysAllow: [],
-	whenAsks: "decide",
 	missedPolicy: "skip",
 	catchUpMinutes: 90,
 } as unknown as Schedule;
@@ -333,9 +335,9 @@ describe("ScheduleDialog (#979)", () => {
 		expect(update.mock.calls.map(([u]) => u.schedule.fast)).toEqual([true]);
 	});
 
-	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
+	it("Duplicate keeps the source's effort, catch-up window and subject", async () => {
 		await render({
-			copyOf: { ...source, whenAsks: "wait" } as Schedule,
+			copyOf: { ...source } as Schedule,
 		});
 		await send();
 		expect(create).toHaveBeenCalledWith(
@@ -344,7 +346,6 @@ describe("ScheduleDialog (#979)", () => {
 				effort: "high",
 				catchUpMinutes: 90,
 				repositoryId: PROJECT,
-				whenAsks: "wait",
 			}),
 		);
 	});
@@ -356,29 +357,22 @@ describe("a schedule is a saved composer (#1020)", () => {
 		const box = q("composer-input")?.closest("form");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
-		expect(q("access-chip")?.textContent).toBe("auto");
+		expect(q("access-chip")?.textContent).toBe("supervised");
 		expect(box?.contains(q("schedule-subject"))).toBe(false);
 		expect(q("composer-attach")).toBeNull();
-		expect(q("schedule-asks-decide")?.getAttribute("data-state")).toBe(
-			"checked",
-		);
 	});
 
-	it("saves a schedule with no code as a chat that waits for you", async () => {
+	it("saves a schedule with no code as a chat at your default access", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render();
 		await typeIn(document.getElementById("sch-name"), "Weekly summary");
 		await typeIn(q("composer-input"), "Summarise the week");
-		await act(async () =>
-			(q("schedule-asks-wait") as HTMLButtonElement).click(),
-		);
 		await send();
 		expect(create).toHaveBeenCalledWith(
 			expect.objectContaining({
 				name: "Weekly summary",
 				brief: "Summarise the week",
 				repositoryId: null,
-				whenAsks: "wait",
 				runbook: null,
 				accessLevel: null,
 			}),
@@ -505,6 +499,23 @@ describe("schedule sign-in choice (#1398)", () => {
 			).toEqual([["claude-code", agentInstance]]);
 		},
 	);
+
+	it("shows the default access of the sign-in picked, not of the agent's own login", async () => {
+		agents = {
+			...agents,
+			harnesses: [
+				{ ...claude, localDefault: { permission: { level: "auto" } } },
+				codex,
+			],
+			instances: [
+				{ ...instance, localDefault: { permission: { level: "auto-edits" } } },
+			],
+		} as typeof agents;
+		await render({ copyOf: source });
+		expect(q("access-chip")?.textContent).toBe("auto");
+		await pick("claude-work");
+		expect(q("access-chip")?.textContent).toBe("auto-edits");
+	});
 
 	it("hides the sign-in picker for an agent with no instances and clears the picked instance when switching back", async () => {
 		await render({ copyOf: source });

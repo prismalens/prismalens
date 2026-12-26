@@ -247,8 +247,6 @@ export interface RunPorts {
 		harness: HarnessId,
 		commands: AgentCommand[],
 	): Promise<void>;
-	/** How long a question from the agent waits (Settings → Agent); the default when absent (#1024). */
-	questionTimeoutMs?(): Promise<number | undefined>;
 	/** The secrets the user gave this thread through `pl_secret_request`, by variable name, decrypted (#1024 spec B). */
 	requestedSecrets?(runId: string): Promise<RequestedSecrets>;
 	/** The PrismaLens set as one run on `harness` in `cwd` receives it (#1180 §3.3). */
@@ -306,12 +304,8 @@ export interface RunPorts {
 			runId: string,
 			serverName: string,
 			harness?: string,
-			/** A follow-up's start, so `pl_run_status` counts its own wall clock. */
-			turnStartedAt?: Date,
 			/** What the run is about; its tools follow (#1020). */
 			scope?: HarnessScope,
-			/** The turn's limit for `pl_run_status`; null or absent, the turn has none (#1334). */
-			turnLimitMs?: number | null,
 			repos?: import("@prismalens/contracts").RunWorkspace["repos"],
 			signal?: AbortSignal,
 		): Promise<GatewayEntry | null>;

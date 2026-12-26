@@ -207,10 +207,6 @@ export function quietly<T>(make: () => T): T {
 
 interface RunState {
 	turnSignal?: AbortSignal;
-	/** False for a run nobody can answer. */
-	attended?: boolean;
-	/** Every ask waits for a person, at Full access too. */
-	waitForAsks?: boolean;
 	connected: boolean;
 	waiters: Set<(ok: boolean) => void>;
 	calls: Map<string, GatewayCallCount>;
@@ -227,10 +223,6 @@ interface RunState {
 	/** What the lease gave it, a preview turned off since included; `view` is read from this. */
 	leased: readonly HarnessTool[];
 	search: boolean;
-	/** Set for a follow-up turn, whose wall clock starts anew; the first turn's runs from the row's `startedAt`. */
-	turnStartedAt?: Date;
-	/** A schedule's turn limit; a person's thread has none (#1334). */
-	turnLimitMs?: number;
 }
 
 const NO_TOOLS: RunView = { direct: [], deferred: [] };
@@ -363,26 +355,15 @@ export class GatewayService {
 			);
 		const level =
 			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
-		const state = this.runs.get(ctx.runId);
-		// Before "nobody is there": Full access has nothing to wait for, unless the run waits for a person.
-		if (level === "full-access" && !state?.waitForAsks)
-			return tool.run(input, ctx);
+		if (level === "full-access") return tool.run(input, ctx);
 		const answer = levelVerdict(
 			{
 				level,
 				reviewer: null,
-				unattended: state?.attended === false,
-				waitForAsks: state?.waitForAsks,
 			},
 			{},
 		);
 		if (answer.verdict === "allow") return tool.run(input, ctx);
-		if (answer.verdict === "refuse")
-			return fail(
-				"disabled",
-				`${tool.title} needs the user's approval at this thread's permission level, and nobody is watching this run.`,
-				"Leave it undone and say so in your answer.",
-			);
 		if (!this.treePort)
 			return fail(
 				"disabled",
@@ -427,18 +408,15 @@ export class GatewayService {
 		runId: string,
 		serverName: string,
 		harness?: string,
-		turnStartedAt?: Date,
 		scope: HarnessScope = {},
-		turnLimitMs?: number | null,
 		repos?: RunWorkspace["repos"],
 		turnSignal?: AbortSignal,
 	): Promise<GatewayEntry | null> {
 		const base = await this.listeningBaseUrl();
 		if (!base) return null;
 		const tree = await this.treeView(runId);
-		// The browser is only for a run someone answers, and only while its switch is on (#1061).
-		const browser =
-			scope.attended === true && (await this.data.browser.enabled());
+		// The browser is offered only while its switch is on (#1061).
+		const browser = await this.data.browser.enabled();
 		const supportsPr = await this.watches()?.supportsPr?.(runId, repos);
 		const leased = await this.withoutOffPreviews(
 			servedTo(this.tools, { ...scope, tree: tree.member }).filter(
@@ -454,8 +432,6 @@ export class GatewayService {
 		const token = this.tokens.mint(runId);
 		const state: RunState = {
 			turnSignal,
-			attended: scope.attended,
-			waitForAsks: scope.waitForAsks,
 			connected: false,
 			waiters: new Set(),
 			calls: new Map(),
@@ -467,8 +443,6 @@ export class GatewayService {
 			view: runView(leased, { search }),
 			leased,
 			search,
-			turnStartedAt,
-			...(turnLimitMs ? { turnLimitMs } : {}),
 		};
 		this.runs.set(runId, state);
 		const tools = [...state.view.direct, ...state.view.deferred].map(
@@ -1162,7 +1136,6 @@ export class GatewayService {
 			where: { id: runId },
 			select: {
 				status: true,
-				startedAt: true,
 				usage: true,
 				accessLevel: true,
 				workspace: true,
@@ -1172,9 +1145,6 @@ export class GatewayService {
 		const usage = parseWith(RunUsageSchema, row.usage);
 		const ws = parseWith(RunWorkspaceSchema, row.workspace);
 		const branches = await workspaceBranches(ws);
-		const live = this.runs.get(runId);
-		const clockStart = live?.turnStartedAt ?? row.startedAt;
-		const limitMs = live?.turnLimitMs;
 		return {
 			status: row.status,
 			usage: usage
@@ -1184,14 +1154,6 @@ export class GatewayService {
 						...(usage.cost ? { cost: usage.cost } : {}),
 					}
 				: null,
-			// The clock runs from the status turning running, or from a follow-up's own start; a person's thread has none.
-			secondsLeft:
-				clockStart && limitMs
-					? Math.max(
-							0,
-							Math.round((clockStart.getTime() + limitMs - clock.now()) / 1000),
-						)
-					: null,
 			accessLevel: row.accessLevel,
 			repos: (ws?.repos ?? []).map((r, i) => ({
 				name: r.name,

@@ -5,7 +5,6 @@ import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	AskAnswer,
 	AskQuestion,
-	CanonicalEvent,
 	ElicitField,
 	PendingAsk,
 } from "@prismalens/contracts";
@@ -216,7 +215,6 @@ export function AskDock({
 	focusAskId,
 	ended = false,
 	accessLevel = null,
-	hostOnlyRun,
 	onHost: onHostFixed,
 	said,
 }: {
@@ -232,7 +230,6 @@ export function AskDock({
 	/** `?ask=<id>`: the card a link or push landed on. */
 	focusAskId?: string | null;
 	/** A run PrismaLens started: only the host answers its asks. */
-	hostOnlyRun?: boolean;
 	/** Fixtures only: whether this browser is the host, in place of asking the API. */
 	onHost?: boolean;
 }) {
@@ -272,7 +269,7 @@ export function AskDock({
 		[shown],
 	);
 	if (!ask) return null;
-	const refusal = askRefusal(ask, onHost, hostOnlyRun);
+	const refusal = askRefusal(ask, onHost);
 	const subject = askSubject(ask);
 	const reach =
 		ask.kind === "permission" && ask.permission?.toolKind

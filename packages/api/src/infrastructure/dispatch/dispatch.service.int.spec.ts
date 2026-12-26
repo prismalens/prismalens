@@ -432,16 +432,15 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		expect(JSON.parse(dropped.payload)).not.toHaveProperty("agentMode");
 	});
 
-	it("gives a follow-up on an unattended run your level, not its Auto (#818)", async () => {
+	it("a follow-up on a scheduled run keeps the run's own level, as on a person's", async () => {
 		const { service } = realDispatch();
 		const ran = await thread({ triggerType: "scheduled", accessLevel: "auto", agentMode: "build" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
-		expect(JSON.parse(rearmed.payload)).toMatchObject({ accessLevel: "supervised" });
-		expect(JSON.parse(rearmed.payload)).not.toHaveProperty("unattended");
+		expect(JSON.parse(rearmed.payload)).toMatchObject({ accessLevel: "auto" });
 	});
 
-	it("keeps a thread PrismaLens started a scheduled run on follow-up, for its GitHub token; a person's stays a person's (#1020 R41)", async () => {
+	it("keeps a scheduled run marked as one on follow-up, for its sign-in's vendor terms; a person's stays a person's (#1020 R41)", async () => {
 		const { service } = realDispatch();
 		const ran = await thread({ triggerType: "scheduled", accessLevel: "auto", agentMode: "build" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
@@ -466,7 +465,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		});
 	});
 
-	it("a level named on an unattended run's follow-up is stored and sent, over your Settings level (COMP1)", async () => {
+	it("a level named on a scheduled run's follow-up is stored and sent (COMP1)", async () => {
 		const { service } = realDispatch();
 		const ran = await thread({ triggerType: "scheduled", accessLevel: "auto" });
 		const to = { accessLevel: "full-access" } as never;
@@ -478,68 +477,20 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		});
 	});
 
-	describe("a scheduled thread with Full access saved: who sent the turn picks the level", () => {
-		function savedFullAccess() {
-			const built = realDispatch();
-			const effectiveChoice = vi.mocked(built.service["harnessService"].effectiveChoice);
-			effectiveChoice.mockImplementation(async (_id, _auto, instance) => ({
-				accessLevel: instance === "work" ? "supervised" : "full-access",
-			}));
-			return { ...built, effectiveChoice };
-		}
-
-		async function scheduledThread(data: Row) {
-			return thread({ triggerType: "scheduled", ...data });
-		}
-
+	it.each(["scheduled", "manual"])("a wake and a person's message both queue a %s thread's stored level", async (triggerType) => {
+		const { service } = realDispatch();
 		const queued = async (id: string) =>
-			JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: id } })).payload);
-
-		async function wake(service: ReturnType<typeof realDispatch>["service"], id: string) {
-			const due = await prisma.threadWake.create({
-				data: { investigationId: id, kind: "limit", at: new Date(), reason: "limit reset" },
-			});
-			return service.resumeInvestigation(id, fromPerson("carry on"), "queue", "chat", [], {}, undefined, {
-				wakeId: due.id,
-			});
-		}
-
-		it("a wake queues the thread's stored auto", async () => {
-			const { service } = savedFullAccess();
-			const ran = await scheduledThread({ accessLevel: "auto" });
-			expect(await wake(service, ran.id)).toBe(true);
-			expect((await queued(ran.id)).accessLevel).toBe("auto");
+			JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: id } })).payload).accessLevel;
+		const woken = await thread({ triggerType, accessLevel: "auto-edits" });
+		const due = await prisma.threadWake.create({
+			data: { investigationId: woken.id, kind: "limit", at: new Date(), reason: "limit reset" },
 		});
+		const asked = await thread({ triggerType, accessLevel: "auto-edits" });
 
-		it("a wake queues the thread's stored level when it is not auto", async () => {
-			const { service } = savedFullAccess();
-			const ran = await scheduledThread({ accessLevel: "auto-edits" });
-			expect(await wake(service, ran.id)).toBe(true);
-			expect((await queued(ran.id)).accessLevel).toBe("auto-edits");
-		});
+		expect(await service.resumeInvestigation(woken.id, fromPerson("carry on"), "queue", "chat", [], {}, undefined, { wakeId: due.id })).toBe(true);
+		expect(await service.resumeInvestigation(asked.id, fromPerson("and now?"), "queue")).toBe(true);
 
-		it("a wake on a thread with no stored level queues auto", async () => {
-			const { service } = savedFullAccess();
-			const ran = await scheduledThread({ accessLevel: null });
-			expect(await wake(service, ran.id)).toBe(true);
-			expect((await queued(ran.id)).accessLevel).toBe("auto");
-		});
-
-		it("a person's message queues the saved full-access", async () => {
-			const { service } = savedFullAccess();
-			const ran = await scheduledThread({ accessLevel: "auto" });
-			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
-			expect((await queued(ran.id)).accessLevel).toBe("full-access");
-		});
-
-		it("a person's message queues the level of the thread's agent instance", async () => {
-			const { service, effectiveChoice } = savedFullAccess();
-			await prisma.agentInstance.upsert({ where: { id: "work" }, update: {}, create: { id: "work", harness: "opencode", label: "Work" } });
-			const ran = await scheduledThread({ accessLevel: "auto", agentInstance: "work" });
-			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
-			expect((await queued(ran.id)).accessLevel).toBe("supervised");
-			expect(effectiveChoice).toHaveBeenCalledWith("opencode", false, "work");
-		});
+		expect([await queued(woken.id), await queued(asked.id)]).toEqual(["auto-edits", "auto-edits"]);
 	});
 
 	// The earlier resolve is stubbed to pass, so only the admission's own transaction can see the login is gone.
@@ -1568,13 +1519,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "pending", awaitingApprovalAt: null });
 	});
 
-	it("an unattended run keeps its unattended pin, its agent and its own level, never Settings' (#818)", async () => {
+	it("a scheduled run keeps its agent and its own level, never Settings' (#818)", async () => {
 		const row = await thread({ status: "running", liveTurn: "report", triggerType: "scheduled", accessLevel: "auto" });
-		await job(row.id, { unattended: true, accessLevel: "auto", harness: "opencode", model: "fake/scripted" }, "running");
+		await job(row.id, { startedBy: "schedule", accessLevel: "auto", harness: "opencode", model: "fake/scripted" }, "running");
 
 		await boot();
 
-		expect(await payloadOf(row.id)).toMatchObject({ unattended: true, accessLevel: "auto", harness: "opencode", model: "fake/scripted" });
+		expect(await payloadOf(row.id)).toMatchObject({ startedBy: "schedule", accessLevel: "auto", harness: "opencode", model: "fake/scripted" });
 	});
 
 	it("an interrupted Ask on a finished run keeps the run's own standing to fall back to, and asks the question again (OBJ-012)", async () => {
@@ -2008,7 +1959,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await prisma.checkoutLease.count({ where: { investigationId: row.id } })).toBe(0);
 	});
 
-	it("a cut scheduled job re-armed by Resume stays a scheduled job at its own priority, under the scheduled slot (#1334 L3)", async () => {
+	it("a cut scheduled job re-armed by Resume stays a scheduled job at its own priority, and starts beside another schedule's run (#1334 L3)", async () => {
 		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-s", cutCause: "agent_exit", error: "x" });
 		await prisma.job.create({
 			data: {
@@ -2021,7 +1972,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		});
 		const { service } = recovering();
 
-		// Another schedule's run holds the scheduled slot.
+		// Another schedule's run is going.
 		const holder = await thread({ status: "running", liveTurn: "report" });
 		await prisma.job.create({
 			data: { investigationId: holder.id, kind: SCHEDULED_KIND, priority: 5, payload: "{}", status: "running" },
@@ -2037,8 +1988,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const store = new PrismaJobStore(prisma.job as never);
 		const ours = (j: { investigationId: string }) => j.investigationId === row.id;
 		const later = new Date(Date.now() + 60_000);
-		expect(await store.claim("spec", 10, later, ours)).toEqual([]);
-		await prisma.job.update({ where: { investigationId: holder.id }, data: { status: "succeeded" } });
 		expect((await store.claim("spec", 10, later, ours)).map((j) => j.investigationId)).toEqual([row.id]);
 	});
 

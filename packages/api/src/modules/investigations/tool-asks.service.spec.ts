@@ -72,7 +72,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		};
 		const [ask, secret] = askTools(data);
 		expect(ask?.effect).toBe("ask");
-		expect(ask?.serves).toMatchObject({ attended: true, notFor: ["claude-code", "codex"] });
+		expect(ask?.serves).toMatchObject({ dock: true, notFor: ["claude-code", "codex"] });
 		expect(secret?.serves.notFor).toBeUndefined();
 		const ctx = { runId: THREAD, signal: new AbortController().signal };
 		expect(

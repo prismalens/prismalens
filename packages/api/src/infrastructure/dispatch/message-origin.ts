@@ -50,7 +50,7 @@ export function openingOrigin(data: InvestigationJobData): MessageOrigin {
 		return { kind: "thread" };
 	if (data.startedBy === "schedule" || data.scheduled)
 		return { kind: "schedule" };
-	return data.unattended ? { kind: "system" } : { kind: "person" };
+	return { kind: "person" };
 }
 
 /** Messages as one, a blank line between them, each with its own sender; `mixed` is who a batch of several kinds is from. */

@@ -29,8 +29,6 @@ export interface HarnessServes {
 	subjects: readonly ThreadSubjectKind[];
 	/** Also served to any member of a thread tree, whatever its subject (#1024). */
 	tree?: true;
-	/** Only a run a person can answer: not one a schedule started unwatched (#1024 spec B). */
-	attended?: true;
 	/** Agents whose own tool already does this through the client (e.g. a question by elicitation). */
 	notFor?: readonly string[];
 	/** Its asks are answered in the ask dock: offered only to a scope that says the dock exists. */
@@ -45,10 +43,6 @@ export interface HarnessScope {
 	subject?: ThreadSubjectKind;
 	/** The run is a member of a thread tree (#1024). */
 	tree?: boolean;
-	/** False for a run nobody can answer; unknown keeps every tool. */
-	attended?: boolean;
-	/** A scheduled run whose every ask waits for a person, whatever its level (#1020). */
-	waitForAsks?: boolean;
 	/** The agent the run is in. */
 	agent?: string;
 	/** The UI can answer a tool's question or secret ask. */
@@ -58,14 +52,13 @@ export interface HarnessScope {
 /** The tools a run's scope can use; replay reads recorded events, not this. */
 export function servedTo(
 	tools: readonly HarnessTool[],
-	{ subject, tree, attended, agent, dock }: HarnessScope,
+	{ subject, tree, agent, dock }: HarnessScope,
 ): readonly HarnessTool[] {
 	return tools.filter(
 		(t) =>
 			(!subject ||
 				t.serves.subjects.includes(subject) ||
 				(!!tree && !!t.serves.tree)) &&
-			(!t.serves.attended || attended !== false) &&
 			(!agent || !t.serves.notFor?.includes(agent)) &&
 			(!t.serves.dock || dock === true),
 	);

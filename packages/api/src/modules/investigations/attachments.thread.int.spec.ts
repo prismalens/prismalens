@@ -212,12 +212,11 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		expect(sent.map((item) => item.id)).toEqual([added.id]);
 	});
 
-	it("refuses a scheduled check whose message route takes no files", async () => {
-		await expect(
-			service().uploadForRun(SCHEDULED_RUN, text("x")),
-		).rejects.toThrow(/scheduled run/);
-		expect(rows).toHaveLength(0);
+	it("takes a file on a schedule's thread, as on a person's", async () => {
+		const added = await service().uploadForRun(SCHEDULED_RUN, text("x"));
+		expect(rows.map((r) => [r.id, r.investigationId])).toEqual([[added.id, SCHEDULED_RUN]]);
 	});
+
 
 	it("hands a draft's file to exactly one of two racing starts", async () => {
 		const made = await service().uploadDraft(DRAFT, text("once"));

@@ -20,11 +20,7 @@ import {
 } from "./asks.js";
 import {
 	DateStringSchema,
-	EvidenceDirectionSchema,
-	EvidenceStatusSchema,
-	HypothesisStatusSchema,
 	QueryBooleanSchema,
-	RecommendationPrioritySchema,
 	RootCauseCategorySchema,
 	ToolCategorySchema,
 	WorkflowStatusSchema,
@@ -989,7 +985,7 @@ export type SubagentState = (typeof SUBAGENT_STATES)[number];
 /** A sub-agent's own words are kept up to this many characters (#1025). */
 export const SUBAGENT_TEXT_CAP = 200 * 1024;
 
-/** An unanswered ask is denied after this long, so an unattended run still reaches its report (#673 w21). */
+/** An unanswered ask is denied after this long, so a run still reaches its report (#673 w21). */
 export const ASK_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** One entry of the agent's latest ACP `plan` update (#1024). */
@@ -1771,31 +1767,13 @@ export type InvestigationEventsPage = z.infer<
 
 export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/**
-		 * A scheduled check has no alert; the prompt frames it from `check` (#979).
-		 * A project or no-subject thread is a coding chat framed from `thread` (#1020).
-		 */
-		mode: z.enum(["service-check", "project-chat"]),
-		thread: z
-			.object({
-				subject: z.enum(["project", "none"]),
-				/** The project's name; absent on a no-subject thread. */
-				name: z.string().optional(),
-				/** A no-subject helper's page; the prompt describes it in fixed words, no page data. */
-				place: HelperPlaceSchema.optional(),
-			})
-			.optional(),
-		check: z
-			.object({
-				brief: z.string().optional(),
-				/** Who asked: a person's `/report`, or a schedule when absent. */
-				by: z.enum(["schedule", "person"]).optional(),
-				/** The runbook path the schedule names, if any. */
-				runbook: z.string().nullable().optional(),
-				/** A project schedule's project name (#1020). */
-				project: z.string().optional(),
-			})
-			.optional(),
+		thread: z.object({
+			subject: z.enum(["project", "none"]),
+			/** The project's name; absent on a no-subject thread. */
+			name: z.string().optional(),
+			/** A no-subject helper's page; the prompt describes it in fixed words, no page data. */
+			place: HelperPlaceSchema.optional(),
+		}),
 		/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
 		repos: z.array(z.string()).optional(),
 		/** Several repos, each at its absolute `path` (#747, #918). */
@@ -1816,38 +1794,13 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type InvestigationContext = z.infer<typeof InvestigationContextSchema>;
 
-/** Optional enrichments applied when assembling an InvestigationContext. */
-export interface InvestigationContextExtras {
-	repos?: string[];
-}
-
-/** A scheduled check: no alert, the schedule's brief and runbook instead (#979). */
-export function serviceCheckContext(
-	check: {
-		brief?: string;
-		by?: "schedule" | "person";
-		runbook?: string | null;
-		project?: string;
-	},
-	extras: InvestigationContextExtras = {},
-): InvestigationContext {
-	return {
-		mode: "service-check",
-		check,
-		...(extras.repos ? { repos: extras.repos } : {}),
-	};
-}
-
-/** A project or no-subject thread: a coding chat with no alert, never a made-up one (#1020). */
+/** What a project or no-subject thread is about, for its first prompt (#1020). */
 export function threadChatContext(thread: {
 	subject: "project" | "none";
 	name?: string;
 	place?: HelperPlace;
 }): InvestigationContext {
-	return {
-		mode: "project-chat",
-		thread,
-	};
+	return { thread };
 }
 
 // =============================================================================
@@ -2017,16 +1970,9 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 			context: z.record(z.string(), z.unknown()).optional(),
-			/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
-			unattended: z.boolean().optional(),
-			/**
-			 * Wait for me (#1020): nobody watches, yet every ask past reads waits for a person, whatever
-			 * the level, and lapses after ASK_TIMEOUT_MS; set with `unattended` false.
-			 */
-			waitForAsks: z.boolean().optional(),
 			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
 			toolFree: z.boolean().optional(),
-			/** Who started the thread (#1020): a schedule's run gets no GitHub token unless the host allows it. */
+			/** Who started the thread (#1020), for vendors' terms and who a message is from; never what the run may do. */
 			startedBy: z.enum(["person", "schedule"]).optional(),
 			...RunChoiceSchema.shape,
 			/** Files that go with the brief, as the host stored them (R4.3). */

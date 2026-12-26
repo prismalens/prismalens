@@ -53,22 +53,6 @@ export const agentResumeAfterARestart = define.setting({
 	sensitivity: "read",
 });
 
-export const agentUnattendedTurnLimit = define.setting({
-	id: "agent.unattendedTurnLimit",
-	page: "agent",
-	anchor: "harness-unattended-turn-limit-row",
-	label: "Unattended turn limit",
-	sentence:
-		"How long a scheduled turn may run. Threads you start have no limit.",
-	also: "timeout time limit wall clock minutes schedule",
-	description:
-		"Minutes a scheduled turn may run before it is stopped. Threads you start yourself have no limit.",
-	default: { value: 15 },
-	scope: "server",
-	store: { kind: "settings", key: "HARNESS", path: "unattendedTurnMinutes" },
-	sensitivity: "read",
-});
-
 export const agentWhenAConversationHasGoneCold = define.setting({
 	id: "agent.whenAConversationHasGoneCold",
 	page: "agent",

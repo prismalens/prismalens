@@ -41,7 +41,7 @@ async function run(
 	const events: CanonicalEvent[] = [];
 	for await (const event of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
-		context: { mode: "project-chat", thread: { subject: "none" } },
+		context: { thread: { subject: "none" } },
 		harness,
 		descriptor: {
 			...HARNESS_REGISTRY[harness],

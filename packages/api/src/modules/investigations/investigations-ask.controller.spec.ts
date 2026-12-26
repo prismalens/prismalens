@@ -4,8 +4,7 @@
 /** POST /threads/:id/asks/:askId (#673 w21). Mocked service + dispatch. */
 
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ORPCError } from "@orpc/nest";
-import { ASK_REFUSAL, type AskAnswer } from "@prismalens/contracts";
+import { type AskAnswer, SCHEDULE_HOST_ONLY } from "@prismalens/contracts";
 import { createAskChannel } from "@prismalens/engine";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
@@ -107,16 +106,20 @@ describe("InvestigationsController.answerAsk (#673 w21)", () => {
 			});
 		const ask = { id: "inv-1", askId: "ask-1", decision: "approve" as const };
 
-		it("only the host answers a schedule's run, refused with the ask's own sentence; a paired device may answer its own thread's", async () => {
+		it.each([true, false])("a schedule's run is answered like a person's thread (host: %s)", async (host) => {
 			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
 			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
-			await expect(call(ask, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: ASK_REFUSAL.startedByPrismaLens });
-			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: null, triggerType: "auto_critical" });
-			await expect(call(ask, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: ASK_REFUSAL.startedByPrismaLens });
-			expect(mockDispatchService.answerAsk).not.toHaveBeenCalled();
-			await expect(call(ask, true)).resolves.toEqual({ outcome: "approved" });
+			await expect(call(ask, host)).resolves.toEqual({ outcome: "approved" });
 			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: null, triggerType: "manual" });
-			await expect(call(ask, false)).resolves.toEqual({ outcome: "approved" });
+			await expect(call(ask, host)).resolves.toEqual({ outcome: "approved" });
+		});
+
+		it("a paired device may not make a schedule remember an answer", async () => {
+			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
+			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
+			await expect(call({ ...ask, always: true }, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: SCHEDULE_HOST_ONLY });
+			expect(mockInvestigationsService.rememberAsk).not.toHaveBeenCalled();
+			expect(mockDispatchService.answerAsk).not.toHaveBeenCalled();
 		});
 
 		it("Always allow is remembered only for an approved ask on a schedule's run", async () => {

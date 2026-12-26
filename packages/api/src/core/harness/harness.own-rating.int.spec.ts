@@ -68,7 +68,7 @@ it("refuses OpenCode replaced by broken 1.20.1 after checking 1.19.4, but still 
 		const shim = join(bin, process.platform === "win32" ? "opencode.cmd" : "opencode");
 		await service.updateSettings({ agentSource: { opencode: "own" }, binaryPaths: { opencode: shim } });
 		expect(await service.check("opencode")).toMatchObject({ outcome: "answers-acp", version: "1.19.4" });
-		expect((await service.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({
+		expect((await service.runtimeFor("opencode")).launch).toMatchObject({
 			source: "own",
 			command: shim,
 		});

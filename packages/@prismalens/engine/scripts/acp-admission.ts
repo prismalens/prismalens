@@ -97,7 +97,6 @@ const timeoutMs = Number(
 );
 
 const context: InvestigationContext = {
-	mode: "project-chat",
 	thread: { subject: "none" },
 };
 const recall =

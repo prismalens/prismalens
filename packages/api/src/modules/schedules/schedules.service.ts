@@ -15,9 +15,7 @@ import { automaticRunNotice, type HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	type AllowedAsk,
-	AUTO_START_ACCESS_LEVEL,
 	type BuiltInJob,
-	type InvestigationJobData,
 	LIVE_WORKFLOW_STATUSES,
 	type Schedule as ScheduleDto,
 	type ScheduledRun,
@@ -376,9 +374,8 @@ export class SchedulesService
 		startBy: Date | null,
 		at: { slot: Date; now: Date },
 	): Promise<string> {
-		const accessLevel =
-			AccessLevelSchema.safeParse(s.accessLevel).data ??
-			AUTO_START_ACCESS_LEVEL;
+		// None chosen: the run takes what a thread the person starts would, from Settings.
+		const accessLevel = AccessLevelSchema.safeParse(s.accessLevel).data;
 		// The saved text is the first message of a chat that owes an answer (#1020).
 		const run = await tx.investigation.create({
 			data: {
@@ -425,11 +422,8 @@ export class SchedulesService
 			scheduled,
 			kind: "chat",
 			chat: { text: s.brief },
-			// Wait for me: an ask waits in its thread and notifies, lapsing after ASK_TIMEOUT_MS (#1020).
-			unattended: s.whenAsks !== "wait",
-			...(s.whenAsks === "wait" ? { waitForAsks: true } : {}),
 			startedBy: "schedule",
-			accessLevel,
+			...(accessLevel ? { accessLevel } : {}),
 			harness: s.harness as HarnessId,
 			...(s.agentInstance ? { agentInstance: s.agentInstance } : {}),
 			...(s.model ? { model: s.model } : {}),
@@ -1092,7 +1086,6 @@ export class SchedulesService
 			effort: input.effort,
 			fast: input.fast ?? null,
 			accessLevel: input.accessLevel,
-			whenAsks: input.whenAsks,
 			missedPolicy: input.missedPolicy,
 			catchUpMinutes: input.catchUpMinutes,
 		};
@@ -1111,7 +1104,6 @@ export class SchedulesService
 			effort: row.effort,
 			fast: row.fast,
 			accessLevel: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,
-			whenAsks: row.whenAsks === "wait" ? "wait" : "decide",
 			missedPolicy: row.missedPolicy as ScheduleInput["missedPolicy"],
 			catchUpMinutes: row.catchUpMinutes,
 		};

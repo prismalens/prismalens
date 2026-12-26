@@ -19,7 +19,6 @@ import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
-import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
@@ -407,15 +406,6 @@ const USES: Use[] = [
 		route: "pairing.manage.revokeDevice",
 		sends: { id: "dev-1" },
 		opener: () => tid("device-revoke"),
-	},
-	{
-		name: "settings/HarnessSettings UnattendedGithubRow",
-		file: "components/settings/HarnessSettings.tsx",
-		mount: () => <UnattendedGithubRow />,
-		api: settingsApi,
-		route: "settings.harnesses.updateSettings",
-		sends: { unattendedGithub: true },
-		opener: () => tid("harness-unattended-github"),
 	},
 	{
 		name: "settings/SharedSetSettings",

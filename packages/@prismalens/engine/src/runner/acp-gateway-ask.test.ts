@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { HarnessChild } from "../launch/types.js";
 import {
 	createAskChannel,
+	denyAllPolicy,
 	levelPolicy,
 	type PermissionPolicy,
 	SHUTDOWN_REASON,
@@ -113,27 +114,26 @@ async function ask(
 }
 
 const NAME = "prismalens-abcdefgh23";
-const unattended = levelPolicy(
-	"full-access",
-	{ policy: async () => ({ allow: false, why: "card", outcome: "denied" }) },
+const refusing = levelPolicy(
+	"supervised",
+	{ policy: denyAllPolicy },
 	{
-		unattended: true,
 		gateway: { connected: () => true, serverName: NAME, tools: ["sources_list"] },
 	},
 );
 const selected = (optionId: string) => ({ outcome: { outcome: "selected", optionId } });
 
 describe("an ID-only ask matched to the agent's own tool_call (#848, OBJ-011)", () => {
-	it("allows a PrismaLens read announced earlier under the same id, unattended", async () => {
-		expect(await ask(`mcp.${NAME}.sources_list`, unattended)).toEqual(selected("allow"));
+	it("allows a PrismaLens read announced earlier under the same id", async () => {
+		expect(await ask(`mcp.${NAME}.sources_list`, refusing)).toEqual(selected("allow"));
 	});
 
 	it("denies the same ask with no earlier announcement", async () => {
-		expect(await ask(null, unattended)).toEqual(selected("reject"));
+		expect(await ask(null, refusing)).toEqual(selected("reject"));
 	});
 
 	it("denies a proxied tool announced on our server", async () => {
-		expect(await ask(`mcp.${NAME}.n8n_prod__list_workflows`, unattended)).toEqual(
+		expect(await ask(`mcp.${NAME}.n8n_prod__list_workflows`, refusing)).toEqual(
 			selected("reject"),
 		);
 	});
@@ -146,9 +146,9 @@ describe("a Claude Code tool titled `<server>: <tool>` (claude-agent-acp 0.119.1
 		_meta: { claudeCode },
 	});
 
-	it("allows a PrismaLens read, unattended", async () => {
+	it("allows a PrismaLens read", async () => {
 		const call = asked(`${NAME}: sources_list`, { mcpServer: { name: NAME, source: "sdk" } });
-		expect(await ask(null, unattended, undefined, call)).toEqual(selected("allow"));
+		expect(await ask(null, refusing, undefined, call)).toEqual(selected("allow"));
 	});
 
 	it.each([
@@ -157,7 +157,7 @@ describe("a Claude Code tool titled `<server>: <tool>` (claude-agent-acp 0.119.1
 		["a proxied tool", `${NAME}: n8n_prod__list_workflows`, { mcpServer: { name: NAME } }],
 		["another tool's name", `${NAME}: sources_list`, { toolName: "Bash", mcpServer: { name: NAME } }],
 	])("denies the same title with %s", async (_, title, claudeCode) => {
-		expect(await ask(null, unattended, undefined, asked(title, claudeCode))).toEqual(
+		expect(await ask(null, refusing, undefined, asked(title, claudeCode))).toEqual(
 			selected("reject"),
 		);
 	});
@@ -172,7 +172,7 @@ describe("a Claude Code tool titled `<server>: <tool>` (claude-agent-acp 0.119.1
 			args: [],
 			cwd: "/tmp",
 			launcher: { spawn: () => child, destroy: async () => {} },
-			permission: unattended,
+			permission: refusing,
 			initTimeoutMs: 1_000,
 		});
 		await session.open();

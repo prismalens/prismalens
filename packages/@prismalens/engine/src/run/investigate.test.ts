@@ -50,8 +50,7 @@ const autoApprovePolicy: PermissionPolicy = (req) => {
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-acp-harness.mjs");
 
 const context: InvestigationContext = {
-	mode: "service-check",
-	service: { name: "checkout" },
+	thread: { subject: "none" },
 };
 
 const dirs: string[] = [];
@@ -200,7 +199,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const path = join(tmp("report-file"), "app.log");
 		writeFileSync(path, "latency");
 		const attachment = { id: "22222222-2222-4222-8222-222222222222", name: "app.log", mimeType: "text/plain", size: 7, path };
-		const { runDir } = await collect("ok", { brief: "", attachments: [attachment], messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { mode: "service-check", check: { by: "person" } } });
+		const { runDir } = await collect("ok", { brief: "", attachments: [attachment], messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { thread: { subject: "none" } } });
 		const prompt = promptsSent(runDir)[0]?.map((block) => block.text ?? "").join("") ?? "";
 		expect(prompt.split("ADDENDUM-TEXT")).toHaveLength(2);
 	});
@@ -1571,7 +1570,7 @@ describe("prepareRunEnv and claude-code (#650)", () => {
 
 describe("the agent's own mode (#673 w21)", () => {
 	// A project thread's first prompt names the level and the mode the run is in.
-	const projectChat: InvestigationContext = { mode: "project-chat", thread: { subject: "none" } };
+	const projectChat: InvestigationContext = { thread: { subject: "none" } };
 	const collect = (mode: string, extra: Partial<Parameters<typeof runInvestigation>[0]> = {}) =>
 		collectRun(mode, { context: projectChat, ...extra });
 	const wireOut = (runDir: string) =>
@@ -3744,7 +3743,7 @@ describe("a turn with no clock (#1334)", () => {
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
 	}, 15_000);
 
-	it("a prompt timeout still ends a turn that outruns it, as a schedule's does", async () => {
+	it("a prompt timeout still ends a turn that outruns it", async () => {
 		const { events } = await collect("silent", { promptTimeoutMs: 300 });
 		const last = events.at(-1);
 		if (last?.kind !== "error") throw new Error(`ended with ${last?.kind}`);
@@ -4300,7 +4299,7 @@ describe("Claude Code's tool servers over stdin", () => {
 		expect(old.options).not.toHaveProperty("mcpServersDelivery");
 	});
 
-	it("a reopened session, an unattended run and a clean profile get them over stdin too", async () => {
+	it("a reopened session and a clean profile get them over stdin too", async () => {
 		const reopened = await run(
 			{ ...managed("2.1.329"), resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] } },
 			"continue",
@@ -4308,9 +4307,6 @@ describe("Claude Code's tool servers over stdin", () => {
 		);
 		expect(reopened.servers).toEqual(["pl-docs"]);
 		expect(reopened.options?.mcpServersDelivery).toBe("initialize");
-		const unattended = await run({ ...managed("2.1.329"), unattended: true });
-		expect(unattended.servers).toEqual(["pl-docs"]);
-		expect(unattended.options?.mcpServersDelivery).toBe("initialize");
 		const clean = await run({ ...managed("2.1.329"), cleanProfile: { mcp: [] } });
 		expect(clean.servers).toEqual(["pl-docs"]);
 		expect(clean.options?.mcpServersDelivery).toBe("initialize");

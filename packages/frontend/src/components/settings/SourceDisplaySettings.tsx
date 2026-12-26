@@ -25,7 +25,6 @@ import {
 } from "@/lib/api/hooks/use-app-settings-orpc";
 import { useHostImages } from "@/lib/api/hooks/use-sources-orpc";
 import { useRead } from "@/lib/api/read";
-import { UnattendedGithubRow } from "./HarnessSettings";
 
 export function SourceDisplayGroup() {
 	const images = useHostImages();
@@ -110,7 +109,6 @@ export function PullRequestSettings() {
 							data-testid="sources-rerun-checks"
 						/>
 					</SettingRow>
-					<UnattendedGithubRow />
 					<SettingRow
 						label={links.label}
 						description={links.sentence}

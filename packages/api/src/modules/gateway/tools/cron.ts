@@ -39,7 +39,7 @@ export function cronTools(data: CronData): HarnessTool[] {
 	// Each fire is a paid turn: only for a run someone is there for, as wakes are.
 	const base = {
 		group: "record",
-		serves: { ...ANYWHERE, attended: true },
+		serves: ANYWHERE,
 	} as const;
 	return [
 		defineHarnessTool({

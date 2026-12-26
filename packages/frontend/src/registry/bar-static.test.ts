@@ -133,7 +133,6 @@ describe("bar items proved by the registry", () => {
 				"models.delegate",
 				"permissions.permissionLevels",
 				"permissions.defaultPermissionPerAgent",
-				"permissions.keepTheGithubToken",
 				"organizer.agentsMayStartThreads",
 				"organizer.perStarter",
 				"organizer.atOnce",

@@ -61,7 +61,7 @@ const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOr
 /** One MCP call as the thread's agent; the tool's JSON answer. */
 async function tool(threadId: string, name: string, args: Record<string, unknown>) {
 	const gateway = await pl.gateway();
-	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, undefined, {
+	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, {
 		subject: "none",
 	});
 	const res = await gateway.serve(

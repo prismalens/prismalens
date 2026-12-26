@@ -473,29 +473,6 @@ describe("HarnessService", () => {
 		});
 	});
 
-	describe("effectiveChoice (#673)", () => {
-		const agentSaysAskAlways = {
-			permission: { level: "supervised" as const, file: "f", value: "default" },
-		};
-
-		it("gives an auto-started run Auto whatever the next-run chain says", async () => {
-			mockPrismaService.setting.findUnique.mockResolvedValue(
-				settingRow({ harness: "auto", accessLevels: { opencode: "supervised" } }),
-			);
-			const s = service();
-			s.localDefaultOf = vi.fn().mockReturnValue(agentSaysAskAlways);
-
-			await expect(s.effectiveChoice("opencode", true)).resolves.toEqual({ accessLevel: "auto" });
-		});
-
-		it("leaves an interactive run on the next-run chain: the agent's own default here", async () => {
-			const s = service();
-			s.localDefaultOf = vi.fn().mockReturnValue(agentSaysAskAlways);
-
-			await expect(s.effectiveChoice("opencode")).resolves.toEqual({ accessLevel: "supervised" });
-		});
-	});
-
 	describe("getStatus", () => {
 		it("returns all agent ids when the home tmp path is a file", async () => {
 			const home = mkdtempSync(join(tmpdir(), "harness-status-home-"));
@@ -988,9 +965,6 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		["a paired device", { binaryPaths: { codex: "/usr/bin/codex" } }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["strict mode from a paired device", { strictEnv: false }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["resume after a restart from a paired device", { resumeAfterRestart: false }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
-		["the Unattended turn limit from a paired device", { unattendedTurnMinutes: 30 }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
-		["resetting the Unattended turn limit from a paired device", { unattendedTurnMinutes: null }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
-		["the unattended GitHub token from a paired device", { unattendedGithub: true }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["useDefaults from a paired device", { useDefaults: { delegate: { harness: "codex", model: "gpt-5" } } }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["a relative path", { binaryPaths: { codex: "bin/codex" } }, "BAD_REQUEST", "Use a full path, like /usr/local/bin/claude.", true],
 		["a bare name not on PATH", { localAgent: { command: "nowhere-on-path", args: [] } }, "BAD_REQUEST", "Use a full path, like /usr/local/bin/claude.", true],
@@ -1067,35 +1041,6 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect(await svc.resumeAfterRestart()).toBe(true);
 	});
 
-	it("the Unattended turn limit is 15 minutes unstored, stored only when it is not 15, and null resets it (#1334)", async () => {
-		const { svc } = runtimeService();
-		const stored = () => JSON.parse(store.HARNESS?.value ?? "{}");
-		expect((await svc.getSettings()).unattendedTurnMinutes).toBeUndefined();
-		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(15 * 60_000);
-
-		const saved = await svc.updateSettings({ unattendedTurnMinutes: 30 });
-		expect(saved.unattendedTurnMinutes).toBe(30);
-		expect(stored().unattendedTurnMinutes).toBe(30);
-		expect((await svc.getSettings()).unattendedTurnMinutes).toBe(30);
-		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(30 * 60_000);
-		expect((await svc.runtimeFor("codex")).unattendedTurnLimitMs).toBe(30 * 60_000);
-
-		// Another patch keeps it.
-		await svc.updateSettings({ strictEnv: true });
-		expect(stored().unattendedTurnMinutes).toBe(30);
-
-		await svc.updateSettings({ unattendedTurnMinutes: 15 });
-		expect(stored()).not.toHaveProperty("unattendedTurnMinutes");
-		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
-
-		await svc.updateSettings({ unattendedTurnMinutes: 480 });
-		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(28_800_000);
-		const reset = await svc.updateSettings({ unattendedTurnMinutes: null });
-		expect(reset.unattendedTurnMinutes).toBeUndefined();
-		expect(stored()).not.toHaveProperty("unattendedTurnMinutes");
-		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
-	});
-
 	it("stores runs-at-once, merges a per-agent cap, and null resets the total or removes one agent", async () => {
 		const { svc } = runtimeService();
 		expect((await svc.getSettings()).concurrency).toBeUndefined();
@@ -1142,25 +1087,12 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		const { svc } = runtimeService();
 		expect((await svc.getSettings()).strictEnv).toBeUndefined();
 		expect((await svc.runtimeFor("codex")).policy?.floor).toMatchObject({ mode: "inherit-minus-own-secrets" });
-		expect((await svc.runtimeFor("codex")).policy?.github).toBe("include");
 		await svc.updateSettings({ strictEnv: true });
 		expect(JSON.parse(store.HARNESS?.value ?? "{}").strictEnv).toBe(true);
 		expect((await svc.getSettings()).strictEnv).toBe(true);
 		expect((await svc.runtimeFor("codex")).policy?.floor).toEqual({ mode: "allowlist" });
 		await svc.updateSettings({ strictEnv: false });
 		expect((await svc.getSettings()).strictEnv).toBeUndefined();
-	});
-
-	it("the GitHub token is off by default for unattended runs and saved when enabled (#1020)", async () => {
-		const { svc } = runtimeService();
-		expect((await svc.getSettings()).unattendedGithub).toBeUndefined();
-		expect((await svc.runtimeFor("codex")).unattendedGithub).toBeUndefined();
-		await svc.updateSettings({ unattendedGithub: true });
-		expect(JSON.parse(store.HARNESS?.value ?? "{}")).toMatchObject({ unattendedGithub: true });
-		expect((await svc.runtimeFor("codex")).unattendedGithub).toBe(true);
-		await svc.updateSettings({ unattendedGithub: false });
-		const after = JSON.parse(store.HARNESS?.value ?? "{}");
-		expect(after.unattendedGithub).toBeUndefined();
 	});
 
 	it("an unsafe host gateway fails only that agent, and a saved https one fixes it (#911)", async () => {
@@ -1910,7 +1842,7 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 		});
 	});
 
-	it("an unattended run keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
+	it("a run no person started keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
 		const { svc } = world(["opencode", "cursor-agent"], ["cursor"]);
 		expect(await svc.resolveSelection()).toEqual({ runnable: true, harness: "opencode", auto: true });
 		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
@@ -2196,7 +2128,7 @@ describe("HarnessService managed agent launch", () => {
 			return { svc, own };
 		}
 
-		it("refuses a broken managed version, starts it once on a person's override, and never unattended", async () => {
+		it("refuses a broken managed version, starts it once on a person's override", async () => {
 			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const svc = managedService(vi.fn(), openCode("broken"));
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
@@ -2205,8 +2137,6 @@ describe("HarnessService managed agent launch", () => {
 				version: "1.20.1",
 			});
 			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
-			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { unattended: true }))).toBe(refusal);
-			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true, unattended: true }))).toBe(refusal);
 		});
 
 		it("refuses OpenCode 2.6.6 on an empty manifest, even on a person's override", async () => {
@@ -2224,22 +2154,21 @@ describe("HarnessService managed agent launch", () => {
 				source: "own",
 				command: own,
 			});
-			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true, unattended: true }))).toBe(refusal);
 		});
 
 		it("does not rate the user's own unbroken version by a broken managed copy that is present", async () => {
 			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const { svc, own } = await ownOpenCode("1.19.4");
-			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({
+			expect((await svc.runtimeFor("opencode")).launch).toMatchObject({
 				source: "own",
 				command: own,
 			});
 		});
 
-		it("starts a graceful version, unattended too, and reports its note in readiness", async () => {
+		it("starts a graceful version and reports its note in readiness", async () => {
 			copies = { opencode: copy("1.20.1", "managed-opencode") };
 			const svc = managedService(vi.fn(), openCode("graceful"));
-			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({ version: "1.20.1" });
+			expect((await svc.runtimeFor("opencode")).launch).toMatchObject({ version: "1.20.1" });
 			expect((await readinessOf(svc, "opencode"))?.rating).toMatchObject({ rating: "graceful", note });
 		});
 
@@ -2274,7 +2203,7 @@ describe("HarnessService managed agent launch", () => {
 			expect((await readinessOf(managedService(), "codex"))?.adapter).toStrictEqual({ source: "managed", version: "1.0.0", path: copies["codex-acp"]?.entry });
 		});
 
-		it("refuses a broken adapter, allowing a person's override and never unattended", async () => {
+		it("refuses a broken adapter, allowing a person's override", async () => {
 			copies = { codex: copy("0.180.0", "managed-codex"), "codex-acp": copy("1.0.0", "managed-codex-acp") };
 			const svc = managedService(
 				vi.fn(),
@@ -2285,7 +2214,6 @@ describe("HarnessService managed agent launch", () => {
 			expect((await svc.runtimeFor("codex", undefined, { acceptRating: true })).launch).toMatchObject({
 				adapter: { source: "managed", version: "1.0.0" },
 			});
-			expect(await refusalOf(svc.runtimeFor("codex", undefined, { acceptRating: true, unattended: true }))).toBe(broken);
 		});
 
 		it.each([

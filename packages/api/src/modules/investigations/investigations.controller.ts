@@ -23,7 +23,6 @@ import type {
 } from "@prismalens/contracts";
 import {
 	AccessLevelSchema,
-	ASK_REFUSAL,
 	EMPTY_MESSAGE,
 	hasMessage,
 	investigationsContract,
@@ -54,7 +53,6 @@ import {
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { HarnessSettingsError } from "../../core/harness/harness-settings-error.js";
 import { sharedRead } from "../../core/live/shared-read.js";
-import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
 import {
@@ -64,7 +62,6 @@ import {
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import type { ItemWords } from "../../infrastructure/queue/thread-queue.js";
-import type { RootCauseCategory as DtoRootCauseCategory } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { AskInvalid, AsksService } from "../asks/asks.service.js";
@@ -73,7 +70,6 @@ import { ReferencesService } from "../references/references.service.js";
 import { compactCommandOf, registryFacts } from "../wakes/session.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
@@ -633,7 +629,7 @@ export class InvestigationsController {
 						throw new ORPCError("CONFLICT", {
 							message: "Pick an agent to continue in.",
 						});
-					const level = await this.dispatchService.followUpLevel(inv);
+					const level = this.dispatchService.followUpLevel(inv);
 					const afterRestart = await this.dispatchService.afterRestart(
 						inv.id,
 						inv.endReason,
@@ -689,10 +685,9 @@ export class InvestigationsController {
 							message: "Send an answer, or a decision.",
 						});
 					const run = await this.investigationsService.findById(input.id);
-					// An ask names its own refusal; never a schedule's words (#1101 cat 5).
-					if (run && startedByPrismaLens(run))
-						requireOwner(request, ASK_REFUSAL.startedByPrismaLens);
 					const rememberForSchedule = !input.answer && input.always === true;
+					// Always allow changes the schedule itself, so it needs whoever may change schedules.
+					if (rememberForSchedule) requireOwner(request, SCHEDULE_HOST_ONLY);
 					if (
 						rememberForSchedule &&
 						(input.decision !== "approve" || !run?.scheduleId)
@@ -1011,10 +1006,6 @@ export class InvestigationsController {
 						});
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
-					if (input.attachments?.length && investigation.scheduleId)
-						throw new ORPCError("BAD_REQUEST", {
-							message: "Files cannot be attached to a scheduled run.",
-						});
 					const attachments = placeAttachments(
 						input.attachments?.length
 							? await this.attachments.forRun(
@@ -1519,19 +1510,6 @@ export class InvestigationsController {
  * A scheduled run is a standing permission the host granted, so only the host's session may
  * message it, rewrite its status or write its result; Stop stays open to every device (#979, #982).
  */
-/**
- * A run PrismaLens started (a schedule) waits on the host's answers only: a paired
- * device never approves what nobody on this machine asked for (#1020 R33).
- */
-function startedByPrismaLens(run: {
-	scheduleId?: string | null;
-	triggerType?: string | null;
-}): boolean {
-	return (
-		!!run.scheduleId || (!!run.triggerType && run.triggerType !== "manual")
-	);
-}
-
 function scheduledRunHostOnly(
 	run: { scheduleId?: string | null },
 	request: Request | undefined,

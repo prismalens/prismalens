@@ -29,6 +29,7 @@ import {
 	type HarnessId,
 	harnessTermsGate,
 	type ModelSource,
+	type RunStarter,
 	reopens,
 	resolveAccess,
 	resolveHarnessModel,
@@ -60,16 +61,11 @@ import {
 	type WorkflowStatus,
 } from "@prismalens/contracts";
 import type { HostStop, RunUsage } from "@prismalens/contracts/schemas";
-import {
-	heldSharedRevision,
-	UNATTENDED_TURN_DEFAULT_MINUTES,
-} from "@prismalens/contracts/schemas";
+import { heldSharedRevision } from "@prismalens/contracts/schemas";
 import {
 	buildFreshSummary,
 	buildHandoff,
 	conductRun,
-	floorFor,
-	githubFor,
 	HANDOFF_TRANSCRIPT_PATH,
 	type HandoffInput,
 	type InvestigationSink,
@@ -78,7 +74,6 @@ import {
 	prismalensLaunchPolicy,
 	type QueuePort,
 	type RunInvestigationOptions,
-	type StartedBy,
 	type SteerPort,
 	withSender,
 } from "@prismalens/engine";
@@ -200,9 +195,6 @@ function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 		: data.thread?.subject;
 	return {
 		subject,
-		// A schedule's run nobody waits on has no one to ask (#1024 spec B).
-		attended: !(data.unattended || data.scheduled) || !!data.waitForAsks,
-		waitForAsks: !!data.waitForAsks,
 		dock: ASK_DOCK.shipped,
 		...(agent ? { agent } : {}),
 	};
@@ -231,15 +223,13 @@ export interface JobIo {
 	subagents?: RunInvestigationOptions["subagents"];
 }
 
-/** The question window from Settings, and where the agent's advertised commands are kept (#1024). */
-async function askOptions(
+/** Where the agent's advertised commands are kept (#1024). */
+function commandOptions(
 	ports: RunPorts,
 	runId: string,
 	harness: HarnessId,
-): Promise<Pick<RunInvestigationOptions, "onCommands" | "questionTimeoutMs">> {
-	const questionTimeoutMs = await ports.questionTimeoutMs?.();
+): Pick<RunInvestigationOptions, "onCommands"> {
 	return {
-		...(questionTimeoutMs ? { questionTimeoutMs } : {}),
 		...(ports.recordAgentCommands
 			? {
 					onCommands: (commands) => {
@@ -392,7 +382,7 @@ async function runJobInternal(
 			selection.harness,
 			runtime,
 			secrets,
-			data.unattended || (data.thread?.byAgent && data.startedBy !== "person")
+			data.thread?.byAgent && data.startedBy !== "person"
 				? "schedule"
 				: startedByOf(data),
 		);
@@ -467,9 +457,7 @@ async function runJobInternal(
 				runId,
 				workspace.toolsServer,
 				harness,
-				undefined,
 				toolScope(data, harness),
-				turnLimitMsOf(data, runtime),
 				workspace.repos,
 				io.signal,
 			)
@@ -499,8 +487,6 @@ async function runJobInternal(
 				...(data.fast !== undefined ? { fast: data.fast } : {}),
 				accessLevel,
 				...(data.agentMode ? { agentMode: data.agentMode } : {}),
-				...(data.unattended ? { unattended: true } : {}),
-				...(data.waitForAsks ? { waitForAsks: true } : {}),
 				...(data.toolFree ? { toolFree: true } : {}),
 				...(data.scheduled?.alwaysAllow?.length
 					? { alwaysAllow: data.scheduled.alwaysAllow }
@@ -509,7 +495,7 @@ async function runJobInternal(
 				...(attachments?.length ? { attachments } : {}),
 				kind: "chat",
 				// Never process.env: the launcher's allowlist plus this agent's provider keys and Settings rows, never PRISMALENS_* (#907).
-				...runOptionsOf(runtime, data),
+				...runOptionsOf(runtime),
 				...secrets,
 				...(shared ? { shared } : {}),
 				...turnInputPort(ports, runId),
@@ -543,8 +529,8 @@ async function runJobInternal(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await askOptions(ports, runId, harness)),
-				...turnLimitsOf(data, runtime),
+				...commandOptions(ports, runId, harness),
+				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
 				...(data.chat?.context ? { messageContext: data.chat.context } : {}),
@@ -850,7 +836,7 @@ async function reopenWorkspace(
 	)
 		? newer
 		: null;
-	// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
+	// Nothing is made again in silence: whoever reads the thread is told first.
 	const { gone, unreachable } = await missingWorktrees(
 		recorded,
 		async () => (await ports.keptWorktrees?.(id)) ?? [],
@@ -998,13 +984,13 @@ async function runFollowUp(
 			...(consent ? ([consent] as const) : []),
 		);
 		const secrets = await secretOptions(ports, id, runtime, files);
-		// A follow-up is a person's message; an unattended run, or any run a restart recovers, is its starter's.
+		// A follow-up is a person's message; a run a restart recovers is its starter's.
 		refuseByTerms(
 			harness,
 			runtime,
 			secrets,
 			// A wake is refused even on a person's thread: the vendor's terms ask for a person (#1549).
-			resume.wakeId || data.unattended
+			resume.wakeId
 				? "schedule"
 				: resume.restart || said.origin.kind !== "person"
 					? startedByOf(data)
@@ -1115,9 +1101,7 @@ async function runFollowUp(
 				id,
 				workspace.toolsServer,
 				harness,
-				clock.date(),
 				toolScope(data, harness),
-				turnLimitMsOf(data, runtime),
 				workspace.repos,
 				io.signal,
 			)
@@ -1198,10 +1182,8 @@ async function runFollowUp(
 				...(effort ? { effort } : {}),
 				...(fast !== null ? { fast } : {}),
 				...(accessLevel ? { accessLevel } : {}),
-				// A recovered unattended run is still nobody's to answer (#818, #981).
-				...(data.unattended ? { unattended: true } : {}),
 				onSpawn: (pid) => keepReceipt(runDir, pid),
-				...runOptionsOf(runtime, data),
+				...runOptionsOf(runtime),
 				...secrets,
 				...(shared ? { shared } : {}),
 				...turnInputPort(ports, id),
@@ -1236,8 +1218,8 @@ async function runFollowUp(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...(await askOptions(ports, id, harness)),
-				...turnLimitsOf(data, runtime),
+				...commandOptions(ports, id, harness),
+				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),
 				...(seed || sessionId || fork
@@ -1690,7 +1672,7 @@ function refuseByTerms(
 	harness: HarnessId,
 	runtime: AgentRuntime,
 	secrets: Pick<RunInvestigationOptions, "env">,
-	startedBy: StartedBy,
+	startedBy: RunStarter,
 ): void {
 	const gate = harnessTermsGate(
 		harness,
@@ -1700,67 +1682,31 @@ function refuseByTerms(
 	if (gate) throw new Error(gate.refuse);
 }
 
-/** How long a schedule's turn may run, or null for a person's thread (#1334). */
-export function turnLimitMsOf(
-	data: InvestigationJobData,
-	runtime: Pick<AgentRuntime, "unattendedTurnLimitMs">,
-): number | null {
-	if (startedByOf(data) === "person") return null;
-	return (
-		runtime.unattendedTurnLimitMs ?? UNATTENDED_TURN_DEFAULT_MINUTES * 60_000
-	);
-}
-
-/**
- * A person's thread has no turn clock and its asks wait until answered or
- * stopped; nobody can Stop a schedule's turn, so it keeps one.
- */
-function turnLimitsOf(
-	data: InvestigationJobData,
-	runtime: Pick<AgentRuntime, "unattendedTurnLimitMs">,
-): Pick<
-	RunInvestigationOptions,
-	"limits" | "promptTimeoutMs" | "askTimeoutMs" | "questionTimeoutMs"
-> {
-	const ms = turnLimitMsOf(data, runtime);
-	return ms === null
-		? { askTimeoutMs: null, questionTimeoutMs: null }
-		: { limits: { wallClockMs: ms }, promptTimeoutMs: ms };
-}
+/** No turn clock, and an ask waits until it is answered or the run is stopped, whoever started the thread. */
+const OPEN_ENDED = { askTimeoutMs: null, questionTimeoutMs: null } as const;
 
 // A reply keeps the thread's schedule metadata. Only the new message can carry consent.
 function ratingConsent(data: InvestigationJobData) {
 	const { resume } = data;
-	if (data.unattended || resume?.restart || resume?.wakeId) return;
+	if (resume?.restart || resume?.wakeId) return;
 	const accepted = resume
 		? resume.to?.acceptRating
 		: !data.scheduled && startedByOf(data) === "person" && data.acceptRating;
 	return accepted ? ({ acceptRating: true } as const) : undefined;
 }
 
-/** Who started the thread; a job from before #1020 says it by `scheduled` or `unattended`. */
-export function startedByOf(data: InvestigationJobData): StartedBy {
-	return (
-		data.startedBy ??
-		(data.scheduled || data.unattended ? "schedule" : "person")
-	);
+/**
+ * Who started the thread, for a vendor's terms and for consent only: it never changes what the
+ * run may reach or ask. A job from before #1020 says it by `scheduled`.
+ */
+export function startedByOf(data: InvestigationJobData): RunStarter {
+	return data.startedBy ?? (data.scheduled ? "schedule" : "person");
 }
 
-function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
-	const policy = runtime.policy ?? prismalensLaunchPolicy();
-	const startedBy = startedByOf(data);
-	const github = githubFor(startedBy, runtime.unattendedGithub === true);
+function runOptionsOf(runtime: AgentRuntime) {
 	return {
 		env: runtime.env,
-		// R41: a schedule's run gets no GitHub token unless the host allows it (#1020).
-		policy: {
-			...policy,
-			github,
-			floor:
-				startedBy === "person"
-					? policy.floor
-					: floorFor(startedBy, true, github),
-		},
+		policy: runtime.policy ?? prismalensLaunchPolicy(),
 		...(runtime.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
 		...(runtime.launch ? { launch: runtime.launch } : {}),
 		...(runtime.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
@@ -2422,7 +2368,7 @@ export async function resolveWorkspace(
 	const runId = data.threadId;
 	const roots = listed.flatMap((r) => (r.root ? [{ ...r, root: r.root }] : []));
 	if (roots.length)
-		return personStarted(data) && roots.every((r) => r.root.checkout)
+		return !data.thread?.byAgent && roots.every((r) => r.root.checkout)
 			? borrowedRoots(runId, roots, data.thread?.skipped ?? [], ports)
 			: openRoots(
 					data,
@@ -2432,26 +2378,18 @@ export async function resolveWorkspace(
 					signal,
 				);
 	const deduped = dedupeRepos(listed);
-	// A plain folder, or a checkout a person chose (#1024), runs in place only in a thread a person started on its project (#1020).
-	const personal = personStarted(data);
-	const inPlace = personal ? deduped.find((r) => r.repo.plain) : undefined;
+	const inPlace = deduped.find((r) => r.repo.plain);
 	if (inPlace) return folderWorkspace(runDir, inPlace.repo.url);
+	// A thread an agent started never borrows a checkout: two agents would write over each other (#1024).
 	const borrowing =
-		personal && data.thread?.checkout
+		!data.thread?.byAgent && data.thread?.checkout
 			? deduped.find((r) => r.repo.sourceKind === "folder" && !r.repo.plain)
 			: undefined;
 	if (borrowing && data.thread?.checkout)
 		return borrowedWorkspace(runDir, data.thread.checkout, borrowing.repo);
-	const all = deduped.filter((r) => !r.repo.plain);
-	const repos = all.slice(0, WORKSPACE_REPOS_GUARD);
+	const repos = deduped.slice(0, WORKSPACE_REPOS_GUARD);
 	const guarded: Skip[] = [
-		...deduped
-			.filter((r) => r.repo.plain)
-			.map(({ repo }) => ({
-				repo,
-				reason: "a folder with no git runs only in a thread you start",
-			})),
-		...all.slice(WORKSPACE_REPOS_GUARD).map(({ repo }) => ({
+		...deduped.slice(WORKSPACE_REPOS_GUARD).map(({ repo }) => ({
 			repo,
 			reason: `over the ${WORKSPACE_REPOS_GUARD}-repository guard`,
 		})),
@@ -2868,17 +2806,6 @@ function ownedBy(runId: string): (path: string) => void {
 interface Skip {
 	repo: RunRepo;
 	reason: string;
-}
-
-/** A thread a person started on its project; never a schedule's or an unattended run (#1020, #1024). */
-export function personStarted(data: InvestigationJobData): boolean {
-	return (
-		data.thread?.subject === "project" &&
-		!data.thread.byAgent &&
-		!data.scheduled &&
-		!data.unattended &&
-		(data.startedBy === undefined || data.startedBy === "person")
-	);
 }
 
 /**
