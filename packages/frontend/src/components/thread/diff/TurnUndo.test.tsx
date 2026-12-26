@@ -9,6 +9,7 @@ import type {
 import { act, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sendFeedbackTo } from "@/lib/feedback";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { renderWithApp } from "@/test/render";
 import { TurnUndo } from "./TurnUndo";
 
@@ -133,6 +134,52 @@ describe("TurnUndo's answer (#1193)", () => {
 		});
 	});
 });
+
+it.each([
+	{ after: "no answer", first: null, said: "Turn not undone: Offline." },
+	{
+		after: "a refusal",
+		first: { state: "refused", reason: "unavailable", paths: [] },
+		said: "Turn not undone: The worktree is not available.",
+	},
+])(
+	"an undo that failed with $after leaves no failure behind once a retry writes the files",
+	async ({ first, said }) => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const screen = feedbackScreen();
+		let calls = 0;
+		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
+			api: {
+				"investigations.getChanges": changes,
+				"investigations.revertChanges": () => {
+					calls += 1;
+					if (calls > 1)
+						return { state: "done", revertId: "r1", paths: ["a.txt"] };
+					if (!first) throw new Error("Offline.");
+					return first;
+				},
+			},
+		});
+		const press = () =>
+			act(async () =>
+				app.container
+					.querySelector<HTMLButtonElement>('[data-testid="turn-undo"]')
+					?.click(),
+			);
+		await vi.waitFor(() =>
+			expect(
+				app.container.querySelector('[data-testid="turn-undo"]'),
+			).not.toBeNull(),
+		);
+		await press();
+		await vi.waitFor(() => expect(screen.shown()).toBe(said));
+		await press();
+		await vi.waitFor(() =>
+			expect(screen.shown()).toBe("Undid the turn's 1 file"),
+		);
+		expect(screen.standing()).toBeNull();
+	},
+);
 
 describe("TurnUndo with no end snapshot", () => {
 	it("says the end of the turn was not saved and offers no undo", async () => {

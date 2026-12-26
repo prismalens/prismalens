@@ -7,6 +7,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useToast } from "@/hooks/use-toast";
+import { resetFeedback } from "@/lib/feedback";
 import { saveErrors } from "@/lib/save-errors";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { GitHostTokens } from "./GitHostTokens";
@@ -77,7 +78,12 @@ const shown = () =>
 beforeEach(() => {
 	sent = [];
 });
-afterEach(() => act(() => toasts.dismiss()));
+afterEach(() =>
+	act(() => {
+		resetFeedback();
+		toasts.dismiss();
+	}),
+);
 
 describe("picking the token a repository clones with", () => {
 	it("a refused pick says why and goes back to none picked", async () => {

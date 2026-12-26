@@ -16,7 +16,6 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { failedWith, resolved } from "@/lib/feedback";
-import { getErrorMessage } from "@/lib/get-error-message";
 import { ownError } from "@/lib/save-errors";
 import { useLiveRefreshInterval } from "../live-refresh";
 import { client, orpc } from "../orpc-client";
@@ -131,16 +130,17 @@ export function useBrowserActions(threadId: string) {
 	// in flight goes as one request, so a fast typist doesn't wait a round trip per key.
 	const queue = useRef<{ tab: string; input: BrowserInput }[]>([]);
 	/** Says a refusal; the same action succeeding clears it. */
-	const says = (what: string) => {
-		const key = `browser:${threadId}:${what}`;
+	const says = <V>(what: string, tab: (v: V) => string = () => "new") => {
+		const key = (v: V) => `browser:${threadId}:${tab(v)}:${what}`;
 		return {
-			onSuccess: () => {
-				resolved(key);
+			onSuccess: (_: unknown, v: V) => {
+				resolved(key(v));
 				return refresh();
 			},
-			onError: (e: unknown) => failedWith(e, { key, what }),
+			onError: (e: unknown, v: V) => failedWith(e, { key: key(v), what }),
 		};
 	};
+	const itsTab = (v: { tab: string }) => v.tab;
 	const open = useMutation({
 		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (url: string) => client.browser.open({ id: threadId, url }),
@@ -150,7 +150,7 @@ export function useBrowserActions(threadId: string) {
 		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (v: { tab: string; to: string }) =>
 			client.browser.navigate({ id: threadId, ...v }),
-		...says("Could not open the page"),
+		...says("Could not open the page", itsTab),
 	});
 	const control = useMutation({
 		meta: { ownError: "Its own toast names what failed" },
@@ -160,12 +160,12 @@ export function useBrowserActions(threadId: string) {
 				queue.current = queue.current.filter((q) => q.tab !== v.tab);
 			return client.browser.control({ id: threadId, ...v });
 		},
-		...says("Could not change who has control"),
+		...says("Could not change who has control", itsTab),
 	});
 	const close = useMutation({
 		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (tab: string) => client.browser.close({ id: threadId, tab }),
-		...says("Could not close the tab"),
+		...says("Could not close the tab", (tab: string) => tab),
 	});
 	const busy = useRef(false);
 	const pump = async () => {
@@ -222,14 +222,18 @@ export function browserLinks(queryClient?: QueryClient): "all" | true {
 	return saved?.links === "thread" ? "all" : true;
 }
 
+/** Saving one setting says nothing about another's failure. */
+const settingKey = (change: BrowserSettingsChange) =>
+	`browser:setting:${Object.keys(change).sort().join()}`;
+
 export function useUpdateBrowserSettings() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (change: BrowserSettingsChange) =>
 			client.browser.setSettings(change),
-		onSuccess: (saved) => {
-			resolved("browser:setting");
+		onSuccess: (saved, change) => {
+			resolved(settingKey(change));
 			queryClient.setQueryData(
 				orpc.browser.getSettings.queryKey({ input: {} }),
 				saved,
@@ -238,9 +242,9 @@ export function useUpdateBrowserSettings() {
 				queryKey: orpc.browser.status.key(),
 			});
 		},
-		onError: (e) =>
+		onError: (e, change) =>
 			failedWith(e, {
-				key: "browser:setting",
+				key: settingKey(change),
 				what: "Could not save the setting",
 			}),
 	});

@@ -34,6 +34,7 @@ export function usePreview(id: PreviewId): boolean {
 export function useSetPreview() {
 	const queryClient = useQueryClient();
 	return useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (v: { id: string; on: boolean }) => client.previews.set(v),
 		onSuccess: (saved) =>
 			queryClient.setQueryData(

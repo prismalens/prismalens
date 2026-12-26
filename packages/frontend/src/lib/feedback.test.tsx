@@ -56,8 +56,9 @@ const open = () =>
 		.map(({ title, description }) => ({ title, description }));
 
 describe("the feedback presenter (NOTIFY callers)", () => {
-	it("keeps a failure until dismissed, in three parts, and lets a confirmation go after its time", () => {
+	it("keeps a failure until dismissed, in three parts, and gives a confirmation no lasting duration", () => {
 		failed({
+			key: "copy:a",
 			what: "Not copied",
 			why: "The browser kept the clipboard closed.",
 			next: "Save the text as a file instead.",
@@ -95,9 +96,12 @@ describe("the feedback presenter (NOTIFY callers)", () => {
 		});
 		confirmed({ key: "copy:https://x/1", what: "Link copied" });
 		expect(open()).toEqual([{ title: "Link copied", description: undefined }]);
+		expect(drawn.at(-1)?.action).toBeUndefined();
+		drawn.at(-1)?.close();
+		expect(open()).toEqual([]);
 	});
 
-	it("shows another action's result for its time, then the failure comes back", () => {
+	it("shows another action's result and the failure again once that closes", () => {
 		failed({ key: "copy:https://x/1", what: "Not copied", why: "Closed." });
 		confirmed({ key: "copy:https://x/2", what: "Link copied" });
 		expect(open()).toEqual([{ title: "Link copied", description: undefined }]);
@@ -141,16 +145,18 @@ describe("the feedback presenter (NOTIFY callers)", () => {
 
 	it("reads the older title/description shape: destructive fails, anything else confirms", () => {
 		notice({
+			key: "undo:a",
 			title: "Not undone",
 			description: "Expired.",
 			variant: "destructive",
 		});
-		expect(drawn[0]?.duration).toBe(Number.POSITIVE_INFINITY);
 		drawn[0]?.close();
 		notice({ title: "Settled", duration: 9000 });
-		expect(drawn.map((d) => [d.title, d.variant, d.duration])).toEqual([
-			["Not undone", "destructive", Number.POSITIVE_INFINITY],
-			["Settled", undefined, 9000],
+		expect(
+			drawn.map((d) => [d.title, d.description, d.variant, d.duration]),
+		).toEqual([
+			["Not undone", "Expired.", "destructive", Number.POSITIVE_INFINITY],
+			["Settled", undefined, undefined, 9000],
 		]);
 	});
 });

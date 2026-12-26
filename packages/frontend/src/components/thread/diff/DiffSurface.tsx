@@ -30,7 +30,7 @@ import type {
 } from "@/components/kit/Picker";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { copyText } from "@/lib/clipboard";
+import { copyPath } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
 import {
 	FILE_GROUP_IDS,
@@ -59,6 +59,7 @@ import { PatchStandIn } from "./PatchStandIn";
 import type { PatchHunk } from "./patch-lines";
 import {
 	filePatchOptions,
+	revertKey,
 	revertOrSay,
 	revertToast,
 	useFilePatch,
@@ -286,19 +287,29 @@ export function DiffSurface({
 	const revertId = interrupted ?? recoveryScope?.redo;
 	const restore = async () => {
 		if (!recoveryScope || !recovery || !revertId) return;
-		const result = await revertOrSay(
-			revert,
-			notice,
-			"Not restored",
-		)({
+		const input = {
 			repo: recovery.repo,
 			scope: recoveryScope.scope,
 			turn: recoveryScope.turn ?? undefined,
 			from: recoveryScope.from,
-			target: { kind: "undo", revertId },
+			target: { kind: "undo" as const, revertId },
 			expect: {},
-		});
-		if (result) notice(revertToast(result, "Files restored", "Not restored"));
+		};
+		const result = await revertOrSay(
+			runId,
+			revert,
+			notice,
+			"Not restored",
+		)(input);
+		if (result)
+			notice(
+				revertToast(
+					result,
+					"Files restored",
+					"Not restored",
+					revertKey(runId, input),
+				),
+			);
 	};
 	const fromPath = search.path?.split(":")[0];
 	const wanted = repos.findIndex((r) => r.repo === fromPath);
@@ -717,8 +728,7 @@ function RepoDiff({
 			viewFile: () =>
 				onSearch({ ...search, path: `${prefix}${p}`, view: "file" }),
 			openEditor: () => openInEditor(runId, at),
-			copyPath: () =>
-				void copyText(at).then((ok) => ok && notice({ title: "Path copied" })),
+			copyPath: () => void copyPath(at),
 			attach: () =>
 				sendReference(threadId, {
 					kind: "file",

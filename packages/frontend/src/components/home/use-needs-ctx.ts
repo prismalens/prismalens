@@ -25,6 +25,7 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 	const retry = useRetryNow(node.id);
 	const resume = useResumeInvestigation();
 	const tell = useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (text: string) =>
 			orpc.investigations.message.call({
 				id: node.id,

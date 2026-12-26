@@ -25,6 +25,7 @@ import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { fileExcerptBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
+import { copyPath } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
 import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
@@ -180,11 +181,7 @@ export function FileView({
 								variant="text"
 								size="icon"
 								aria-label="Copy path"
-								onClick={() =>
-									void navigator.clipboard
-										.writeText(editorPath)
-										.then(() => notice({ title: "Path copied" }))
-								}
+								onClick={() => void copyPath(editorPath)}
 								data-testid="file-view-copy"
 							>
 								<Link2 className="size-3.5" />

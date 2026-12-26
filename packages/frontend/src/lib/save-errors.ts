@@ -25,7 +25,7 @@ export const BANNER_WAIT_MS = 1_500;
 /** Says why a save failed, once per message while it shows; a lost connection's own line says it instead. */
 export async function tellSaveError(
 	error: unknown,
-	key?: string,
+	key: string,
 ): Promise<void> {
 	if (error instanceof ConnectionError) {
 		await new Promise((done) => setTimeout(done, BANNER_WAIT_MS));
@@ -35,9 +35,19 @@ export async function tellSaveError(
 	if (!isShown(what)) failed({ key, what });
 }
 
-/** The save a mutation makes, so its next success clears its own failure. */
-const saveKey = (m: Mutation<unknown, unknown, unknown, unknown>) =>
-	m.options.mutationKey && `save:${hashKey(m.options.mutationKey)}`;
+/** The fields that say which thing a save changes; the rest are the values it writes. */
+const TARGET = /^(id|key|name|path|repo|slug)$|Id$/;
+
+/** The save a mutation makes, of which thing and field, so only the same save clears its failure. */
+function saveKey(m: Mutation<unknown, unknown, unknown, unknown>): string {
+	if (!m.options.mutationKey) return `save:${m.mutationId}`;
+	const v = m.state.variables;
+	const of =
+		typeof v === "object" && v !== null
+			? Object.entries(v).map(([k, x]) => (TARGET.test(k) ? [k, x] : k))
+			: typeof v;
+	return `save:${hashKey([m.options.mutationKey, of])}`;
+}
 
 /** Every query client takes one, so a failed save is told unless its `meta.ownError` says where. */
 export const saveErrors = () =>
@@ -47,8 +57,7 @@ export const saveErrors = () =>
 				void tellSaveError(error, saveKey(mutation));
 		},
 		onSuccess: (_data, _variables, _context, mutation) => {
-			const key = saveKey(mutation);
-			if (key) resolved(key);
+			resolved(saveKey(mutation));
 		},
 	});
 

@@ -1122,7 +1122,7 @@ export function ThreadPage({ id }: { id: string }) {
 				},
 			});
 			// Refused: the pick stays, since the thread is still on its own agent.
-			if (!taken) return;
+			if (!taken) return false;
 			// The chip's turn and the source's "Cited in" come from the rows this send kept (#1195).
 			if (env.quotes.length || env.references.length)
 				void queryClient?.invalidateQueries({
@@ -1318,9 +1318,12 @@ export function ThreadPage({ id }: { id: string }) {
 		});
 		openPanel({ panel: "changes" });
 	};
-	const sendTurn = useCallback(
-		(text: string) => forward(envelopeOf(text), false),
-		[forward],
+	const sendTurn = useMemo(
+		() =>
+			Object.assign((text: string) => forward(envelopeOf(text), false), {
+				threadId: id,
+			}),
+		[forward, id],
 	);
 	const [operation, setOperation] = useState<{
 		id: string;

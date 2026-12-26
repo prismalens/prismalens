@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { failed, resolved } from "@/lib/feedback";
+import { confirmed, failed, resolved } from "@/lib/feedback";
 
 /** A copy's action key: copying the same text again clears its failure, other text leaves it. */
-export const copyKey = (text: string | null, file: string) =>
-	`copy:${text === null ? file : text.slice(0, 500)}`;
+export const copyKey = (text: string) => `copy:${text}`;
+/** Text that never loaded is known only by the file it would have been. */
+const loadKey = (file: string) => `copy-load:${file}`;
+
+/** Copies still failing: one that the same copy's success overtook says nothing. */
+const failing = new Set<{ key: string; overtaken: boolean }>();
+
+function copied(text: string, file: string) {
+	for (const key of [copyKey(text), loadKey(file)]) {
+		resolved(key);
+		for (const f of failing) if (f.key === key) f.overtaken = true;
+	}
+}
 
 /** Copies to the clipboard; a blocked clipboard tries the older copy, then offers a file. */
 export async function copyText(text: string, file?: string): Promise<boolean> {
@@ -14,6 +25,11 @@ export async function copyText(text: string, file?: string): Promise<boolean> {
 		Promise.resolve(text),
 		file,
 	);
+}
+
+/** Copies a file's path and says so, since the button that did it shows nothing. */
+export async function copyPath(path: string): Promise<void> {
+	if (await copyText(path)) confirmed({ what: "Path copied" });
 }
 
 /**
@@ -84,7 +100,7 @@ async function copyWith(
 		if (!navigator.clipboard) throw new Error("no clipboard");
 		await write();
 		void text.then(
-			(t) => resolved(copyKey(t, file)),
+			(t) => copied(t, file),
 			() => {},
 		);
 		return true;
@@ -94,22 +110,24 @@ async function copyWith(
 			() => null,
 		);
 		if (got !== null && legacyCopy(got)) {
-			resolved(copyKey(got, file));
+			copied(got, file);
 			return true;
 		}
+		const key = got === null ? loadKey(file) : copyKey(got);
+		const mine = { key, overtaken: false };
+		failing.add(mine);
 		// The notice's code loads with the first failed copy, not with every page that copies;
 		// when it cannot load either, a plain notice says so and the text is saved as a file.
 		await import("./clipboard-toast").then(
-			({ notCopied }) =>
-				notCopied(
-					got,
-					got === null ? null : () => saveFile(got, file),
-					copyKey(got, file),
-				),
+			({ notCopied }) => {
+				if (mine.overtaken) return;
+				notCopied(got, got === null ? null : () => saveFile(got, file), key);
+			},
 			() => {
+				if (mine.overtaken) return;
 				if (got !== null) saveFile(got, file);
 				failed({
-					key: copyKey(got, file),
+					key,
 					what: "Not copied",
 					...(got === null
 						? {
@@ -123,6 +141,7 @@ async function copyWith(
 				});
 			},
 		);
+		failing.delete(mine);
 		return false;
 	}
 }

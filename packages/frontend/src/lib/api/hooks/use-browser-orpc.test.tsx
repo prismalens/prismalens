@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sendFeedbackTo } from "@/lib/feedback";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { waitForUi } from "@/test/wait-for-ui";
 import {
 	useBrowserActions,
@@ -14,8 +14,6 @@ import {
 } from "./use-browser-orpc";
 
 const h = vi.hoisted(() => ({
-	toast: vi.fn(),
-	dismiss: vi.fn(),
 	open: vi.fn(),
 	navigate: vi.fn(),
 	control: vi.fn(),
@@ -42,6 +40,7 @@ let api: {
 	settings: ReturnType<typeof useUpdateBrowserSettings>;
 };
 let unmount: () => void;
+let screen: ReturnType<typeof feedbackScreen>;
 
 function Probe() {
 	api = {
@@ -52,7 +51,7 @@ function Probe() {
 }
 
 beforeEach(async () => {
-	sendFeedbackTo(h.toast.mockReturnValue({ dismiss: h.dismiss }));
+	screen = feedbackScreen();
 	const root = createRoot(document.createElement("div"));
 	await act(async () =>
 		root.render(
@@ -104,15 +103,45 @@ it.each([
 	async ({ server, run, title }) => {
 		server.mockRejectedValue(new Error("The server said why."));
 		await act(async () => run());
-		await waitForUi(() =>
-			expect(h.toast.mock.calls.map(([t]) => [t.title, t.description])).toEqual(
-				[[title, "The server said why."]],
-			),
-		);
-		expect(h.dismiss).toHaveBeenCalledTimes(0);
+		const said = `${title}: The server said why.`;
+		await waitForUi(() => expect(screen.standing()).toBe(said));
 		server.mockResolvedValue({});
 		await act(async () => run());
-		await waitForUi(() => expect(h.dismiss).toHaveBeenCalledTimes(1));
-		expect(h.toast).toHaveBeenCalledTimes(1);
+		await waitForUi(() => expect(screen.standing()).toBeNull());
 	},
 );
+
+it.each([
+	{
+		what: "another tab's reload",
+		server: h.navigate,
+		fail: () => api.actions.navigate.mutateAsync({ tab: "a", to: "reload" }),
+		other: () => api.actions.navigate.mutateAsync({ tab: "b", to: "reload" }),
+	},
+	{
+		what: "another tab's control",
+		server: h.control,
+		fail: () => api.actions.control.mutateAsync({ tab: "a", to: "agent" }),
+		other: () => api.actions.control.mutateAsync({ tab: "b", to: "agent" }),
+	},
+	{
+		what: "another tab's close",
+		server: h.close,
+		fail: () => api.actions.close.mutateAsync("a"),
+		other: () => api.actions.close.mutateAsync("b"),
+	},
+	{
+		what: "another setting's save",
+		server: h.setSettings,
+		fail: () => api.settings.mutateAsync({ agentBrowser: false }),
+		other: () => api.settings.mutateAsync({ links: "thread" }),
+	},
+])("keeps a failure through $what", async ({ server, fail, other }) => {
+	server.mockRejectedValueOnce(new Error("No."));
+	await act(async () => void (await fail().catch(() => {})));
+	const said = screen.shown();
+	expect(said?.split(": ")[1]).toBe("No.");
+	server.mockResolvedValue({});
+	await act(async () => void (await other()));
+	expect(screen.standing()).toBe(said);
+});

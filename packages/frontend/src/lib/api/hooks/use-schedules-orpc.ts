@@ -3,8 +3,13 @@
 
 import type { RecurrenceInput } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { resolved } from "@/lib/feedback";
 import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
+
+/** A schedule action's failure, shared by the list and the page: a retry from either clears it. */
+export const scheduleKey = (id: string, act: "enabled" | "run" | "older") =>
+	`schedule:${id}:${act}`;
 
 /** Every device reads the same schedules; the `schedules` live topic refreshes them (#979). */
 export function useSchedules() {
@@ -54,20 +59,26 @@ export function useUpdateSchedule() {
 }
 
 export function useSetScheduleEnabled() {
-	const onSuccess = useInvalidate();
+	const invalidate = useInvalidate();
 	return useMutation({
 		...orpc.schedules.setEnabled.mutationOptions({
 			meta: { ownError: "Its own toast names what failed" },
 		}),
-		onSuccess,
+		onSuccess: (_, { id }) => {
+			resolved(scheduleKey(id, "enabled"));
+			return invalidate();
+		},
 	});
 }
 
 export function useRunScheduleNow(ownError?: OwnError) {
-	const onSuccess = useInvalidate();
+	const invalidate = useInvalidate();
 	return useMutation({
 		...orpc.schedules.runNow.mutationOptions({ meta: { ownError } }),
-		onSuccess,
+		onSuccess: (_, { id }) => {
+			resolved(scheduleKey(id, "run"));
+			return invalidate();
+		},
 	});
 }
 

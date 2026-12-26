@@ -21,6 +21,7 @@ import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
 import {
+	scheduleKey,
 	useDeleteSchedule,
 	useRunScheduleNow,
 	useSchedule,
@@ -51,6 +52,7 @@ function ScheduleHistoryPage() {
 	const [deleting, setDeleting] = useState(false);
 	const older = useOlderTicks(id, (e) =>
 		notice({
+			key: scheduleKey(id, "older"),
 			title: "Could not load older runs",
 			description: getErrorMessage(e),
 			variant: "destructive",
@@ -92,6 +94,7 @@ function ScheduleHistoryPage() {
 				{
 					onError: (e) =>
 						notice({
+							key: scheduleKey(s.id, "enabled"),
 							title: "Schedule not updated",
 							description: getErrorMessage(e),
 							variant: "destructive",
@@ -117,6 +120,7 @@ function ScheduleHistoryPage() {
 			{
 				onError: (e) =>
 					notice({
+						key: scheduleKey(s.id, "run"),
 						title: "Not started",
 						description: getErrorMessage(e),
 						variant: "destructive",

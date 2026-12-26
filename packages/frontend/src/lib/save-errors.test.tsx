@@ -7,6 +7,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToast } from "@/hooks/use-toast";
 import { ConnectionError } from "@/lib/api/orpc-client";
+import { resetFeedback } from "@/lib/feedback";
 import { BANNER_WAIT_MS, saveErrors } from "@/lib/save-errors";
 import { queryClient as appClient } from "@/router";
 import { type RenderedApp, renderWithApp } from "@/test/render";
@@ -47,7 +48,10 @@ beforeEach(() => {
 	saved = [];
 });
 afterEach(() => {
-	act(() => toasts.dismiss());
+	act(() => {
+		resetFeedback();
+		toasts.dismiss();
+	});
 	document.documentElement.removeAttribute("data-reconnecting");
 	vi.useRealTimers();
 });
@@ -81,35 +85,38 @@ describe("a save that fails", () => {
 		await press(app);
 		expect(open().map((t) => t.id)).toEqual([first]);
 
-		act(() => toasts.dismiss());
+		// The person's close: Radix reports it through onOpenChange.
+		act(() => toasts.toasts[0]?.onOpenChange?.(false));
 		expect(open()).toEqual([]);
 		await press(app);
 		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
 	});
 
-	it("is no longer told once the same save lands, and stays when another one does", async () => {
+	it("stays told when another save, another thing's or another field's lands, and goes once the same one does", async () => {
 		let error: Error | undefined = new Error(REFUSAL);
 		const queryClient = client();
-		const run = (key: string) =>
+		const run = (key: string, variables: Record<string, unknown>) =>
 			act(async () => {
 				void queryClient
 					.getMutationCache()
 					.build(queryClient, {
 						mutationKey: [key],
-						mutationFn: async () => {
+						mutationFn: async (_: Record<string, unknown>) => {
 							if (error) throw error;
 						},
 					})
-					.execute(undefined)
+					.execute(variables)
 					.catch(() => {});
 				await vi.advanceTimersByTimeAsync(1);
 			});
 		await renderWithApp(<Save />, { queryClient });
-		await run("a");
+		await run("a", { id: "x", pinned: true });
 		error = undefined;
-		await run("b");
+		await run("b", { id: "x", pinned: true });
+		await run("a", { id: "y", pinned: true });
+		await run("a", { id: "x", title: "New" });
 		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
-		await run("a");
+		await run("a", { id: "x", pinned: false });
 		expect(open()).toEqual([]);
 	});
 

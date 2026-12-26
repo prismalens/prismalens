@@ -6,6 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { sendFeedbackTo } from "@/lib/feedback";
+import { feedbackScreen } from "@/test/feedback-screen";
 
 const toast = vi.hoisted(() => vi.fn());
 
@@ -103,4 +104,37 @@ it("a refused Resume says why in a toast even when the button that fired it is g
 			duration: Number.POSITIVE_INFINITY,
 		}),
 	);
+});
+
+it("a refused Resume stays said through another run's Resume, and clears once its own run resumes, inline too", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const screen = feedbackScreen();
+	let refuse = true;
+	const { result } = await renderHookWithApp(
+		() => ({
+			home: useResumeInvestigation(),
+			inline: useResumeInvestigation("inline"),
+		}),
+		{
+			api: {
+				"investigations.resume": () => {
+					if (refuse) throw new Error("Offline.");
+					return {};
+				},
+			},
+		},
+	);
+	const said =
+		"Run not resumed: Offline. Its thread shows whether it is still running.";
+	const resume = (by: "home" | "inline", id: string) =>
+		act(async () => {
+			await result.current[by].mutateAsync({ id, turnId: "t" }).catch(() => {});
+		});
+	await resume("home", "run-1");
+	expect(screen.standing()).toBe(said);
+	refuse = false;
+	await resume("home", "run-2");
+	expect(screen.standing()).toBe(said);
+	await resume("inline", "run-1");
+	expect(screen.standing()).toBeNull();
 });

@@ -8,6 +8,7 @@ import { orpc } from "../orpc-client";
 export function useCompactSession(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["investigations.compact", id],
 		mutationFn: (instructions?: string) =>
 			orpc.investigations.compact.call({
 				id,
@@ -22,6 +23,7 @@ export function useCompactSession(id: string) {
 export function useRetryNow(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["investigations.retryNow", id],
 		mutationFn: () => orpc.investigations.retryNow.call({ id }),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
@@ -32,6 +34,7 @@ export function useRetryNow(id: string) {
 export function useSetAutoResume(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["investigations.setAutoResume", id],
 		mutationFn: (input: { on: boolean; message?: string | null }) =>
 			orpc.investigations.setAutoResume.call({ id, ...input }),
 		onSuccess: () =>

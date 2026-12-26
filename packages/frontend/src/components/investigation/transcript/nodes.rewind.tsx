@@ -15,6 +15,7 @@ import {
 import { markLook } from "@/components/kit/marks";
 import {
 	refusedWords,
+	revertKey,
 	revertOrSay,
 	revertToast,
 	useRevert,
@@ -262,21 +263,28 @@ function TurnRevertedRow({ event }: TranscriptNodeProps) {
 					size="xs"
 					disabled={revert.isPending || restoredAll}
 					onClick={async () => {
+						const input = {
+							repo: e.repo,
+							from: e.from,
+							scope: "turn" as const,
+							turn: e.turn,
+							target: { kind: "undo" as const, revertId: result.revertId },
+							expect: {},
+						};
 						const restored = await revertOrSay(
+							rows.threadId,
 							revert,
 							notice,
 							"Not restored",
-						)({
-							repo: e.repo,
-							from: e.from,
-							scope: "turn",
-							turn: e.turn,
-							target: { kind: "undo", revertId: result.revertId },
-							expect: {},
-						});
+						)(input);
 						if (restored)
 							notice(
-								revertToast(restored, "Turn's changes back", "Not restored"),
+								revertToast(
+									restored,
+									"Turn's changes back",
+									"Not restored",
+									revertKey(rows.threadId, input),
+								),
 							);
 					}}
 				>
