@@ -71,7 +71,7 @@ import { hasWildcard, likePattern } from "../../shared/utils/literal-like.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { workspaceCommits } from "../investigations/branch-commits.js";
-import { workspaceGitState } from "../investigations/git-state.js";
+import { newsOf, workspaceGitState } from "../investigations/git-state.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { workspaceBranches } from "../investigations/remote-heads.js";
 import { threadSubject } from "../investigations/run-scope.js";
@@ -898,11 +898,15 @@ export class ThreadsService {
 						RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
 							.data ?? null;
 					const live = t.section !== "settled" && !t.row.archivedAt;
-					const [branches, git, commits] = await Promise.all([
+					const [branches, state, commits] = await Promise.all([
 						workspaceBranches(ws, { folder: live }),
 						live ? workspaceGitState(ws) : null,
 						live ? workspaceCommits(ws) : null,
 					]);
+					const git =
+						state?.state === "gone"
+							? newsOf(state, await this.pullRequests.stored(t.id))
+							: state;
 					const branch = branches.find((b) => b !== null) ?? null;
 					return [t.id, { branch, git, commits }] as const;
 				}),

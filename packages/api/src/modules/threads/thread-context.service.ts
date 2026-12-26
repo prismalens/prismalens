@@ -33,7 +33,7 @@ import {
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { originOf, supported } from "../integrations/git-access.js";
-import { workspaceGitState } from "../investigations/git-state.js";
+import { newsOf, workspaceGitState } from "../investigations/git-state.js";
 import { shownWorkspace } from "../investigations/investigations.controller.js";
 import { gitDirOf, workspaceBranches } from "../investigations/remote-heads.js";
 import { runScope, threadSubject } from "../investigations/run-scope.js";
@@ -218,7 +218,7 @@ export class ThreadContextService {
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
 			agent: { harness: run.harness, model: run.model, effort: run.effort },
 			workspace: await this.workspace(run.id, ws, run.title, run.repositoryId),
-			git: await workspaceGitState(ws),
+			git: newsOf(await workspaceGitState(ws), pullRequests),
 			lineage: await this.lineage(run),
 			plan: AgentPlanSchema.safeParse(parseJson(run.agentPlan)).data ?? null,
 			pullRequests,
