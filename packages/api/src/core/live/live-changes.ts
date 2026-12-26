@@ -178,10 +178,21 @@ export class LiveChanges {
 
 	/** For a write to a shared model (Setting) that only one list reads. */
 	noteTopic(topic: LiveTopic, thread?: string): void {
-		this.topicVersion++;
-		const batch = this.batch(
+		this.note(
+			topic,
+			thread,
 			SLOW_TOPICS.has(topic) ? this.slowMs : this.windowMs,
 		);
+	}
+
+	/** A slow topic's hint in the short window: for a change that is rare and looked for on screen. */
+	noteNow(topic: LiveTopic, thread: string): void {
+		this.note(topic, thread, this.windowMs);
+	}
+
+	private note(topic: LiveTopic, thread: string | undefined, ms: number): void {
+		this.topicVersion++;
+		const batch = this.batch(ms);
 		batch.topics.add(topic);
 		if (!SCOPED_TOPICS.has(topic)) return;
 		if (thread) batch.scope.add(thread);

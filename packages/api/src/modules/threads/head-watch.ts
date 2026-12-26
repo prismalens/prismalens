@@ -47,9 +47,16 @@ export class HeadWatch {
 
 	/** Call before reading the folders, so a move during the read is still told. */
 	async follow(thread: string, dirs: readonly string[]): Promise<void> {
-		this.shown.delete(thread);
-		if (!dirs.length) return;
+		if (!dirs.length) {
+			this.shown.delete(thread);
+			return;
+		}
 		const seen = await headsOf(dirs);
+		const was = this.shown.get(thread);
+		// This read may be one page's; the others showing the thread still have to hear of the move.
+		if (was && was.dirs.join() === dirs.join() && was.seen !== seen)
+			this.moved(thread);
+		this.shown.delete(thread);
 		this.shown.set(thread, {
 			dirs,
 			seen,

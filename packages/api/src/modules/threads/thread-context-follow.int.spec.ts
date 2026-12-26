@@ -101,6 +101,14 @@ describe("a thread whose details are shown", () => {
 		expect(hints).toEqual([[RUN]]);
 	});
 
+	it("still hints the page when another reader sees the new branch first", async () => {
+		expect((await shown()).branch).toBeNull();
+		git(tree, "switch", "-q", "-c", "fix/read-elsewhere");
+		expect((await shown()).branch).toBe("fix/read-elsewhere");
+
+		await vi.waitFor(() => expect(hints).toEqual([[RUN]]), { timeout: 10_000 });
+	});
+
 	it("hints its own thread of a commit on the branch it is on", async () => {
 		git(tree, "switch", "-q", "-c", "fix/same-branch");
 		const before = await shown();

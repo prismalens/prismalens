@@ -176,7 +176,7 @@ function parseJson(text: string | null): unknown {
 @Injectable()
 export class ThreadContextService implements OnModuleDestroy {
 	private readonly heads = new HeadWatch((id) =>
-		liveChanges.noteTopic("threads", id),
+		liveChanges.noteNow("threads", id),
 	);
 
 	constructor(
@@ -226,20 +226,29 @@ export class ThreadContextService implements OnModuleDestroy {
 				? ws.repos.map((r) => r.dir)
 				: [],
 		);
-		const pullRequests = await this.pullRequests.stored(run.id);
+		// Side by side: one after another, their git calls hold a moved branch off the page for seconds.
+		const [pullRequests, workspace, git, lineage, usage, session] =
+			await Promise.all([
+				this.pullRequests.stored(run.id),
+				this.workspace(run.id, ws, run.title, run.repositoryId),
+				workspaceGitState(ws),
+				this.lineage(run),
+				this.usage(run.id, run.usage),
+				this.session(run.id),
+			]);
 		const base = {
 			threadId: run.id,
 			title: run.title,
 			// The controller passes isOwner(request) as isHost: the host is the owner's computer.
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
 			agent: { harness: run.harness, model: run.model, effort: run.effort },
-			workspace: await this.workspace(run.id, ws, run.title, run.repositoryId),
-			git: await workspaceGitState(ws),
-			lineage: await this.lineage(run),
+			workspace,
+			git,
+			lineage,
 			plan: AgentPlanSchema.safeParse(parseJson(run.agentPlan)).data ?? null,
 			pullRequests,
-			usage: await this.usage(run.id, run.usage),
-			session: await this.session(run.id),
+			usage,
+			session,
 			ownPrIds: await this.pullRequests
 				.ownPrIds(run.id, pullRequests)
 				.catch(() => []),
@@ -303,37 +312,58 @@ export class ThreadContextService implements OnModuleDestroy {
 		const ws = shownWorkspace(raw);
 		if (!ws || !raw) return null;
 		const own = OWN_LAYOUTS.has(ws.layout);
-		const suggestedBranch =
+		const inGit = ws.layout !== "folder" && ws.layout !== "unmapped";
+		const [
+			suggestedBranch,
+			dirty,
+			missing,
+			remotes,
+			tips,
+			branches,
+			changes,
+			kept,
+		] = await Promise.all([
 			own && raw.repos[0]
-				? await newBranchName(
+				? newBranchName(
 						raw.repos[0].dir,
 						runId,
 						title,
 						settingsFor(ownerId).branchPrefix,
 					)
-				: null;
-		const dirty = await Promise.all(
-			raw.repos.map((r) =>
-				ws.layout === "folder" || ws.layout === "unmapped"
-					? null
-					: probe(r.dir, [
-							"--no-optional-locks",
-							"status",
-							"--porcelain",
-							"-z",
-						]),
+				: null,
+			Promise.all(
+				raw.repos.map((r) =>
+					inGit
+						? probe(r.dir, [
+								"--no-optional-locks",
+								"status",
+								"--porcelain",
+								"-z",
+							])
+						: null,
+				),
 			),
-		);
-		const missing = await Promise.all(raw.repos.map((r) => isGone(r.dir)));
-		const remotes = await Promise.all(
-			raw.repos.map(async (r) => {
-				const url =
-					r.sourceKind === "url"
-						? r.url
-						: await originOf(r.dir).catch(() => "");
-				return url;
-			}),
-		);
+			Promise.all(raw.repos.map((r) => isGone(r.dir))),
+			Promise.all(
+				raw.repos.map((r) =>
+					r.sourceKind === "url" ? r.url : originOf(r.dir).catch(() => ""),
+				),
+			),
+			Promise.all(
+				raw.repos.map((r) =>
+					inGit ? worktreeTip(r.dir, own || ws.layout === "in_place") : {},
+				),
+			),
+			workspaceBranches(raw),
+			// Counts only: no patch, so the diff's read and this one share a kept result.
+			readWorktreeChanges(raw, {
+				deadlineMs: CHANGES_DEADLINE_MS,
+				patch: "none",
+			}).catch(() => null),
+			UNDO_LAYOUTS.has(ws.layout)
+				? this.workspaces.listForRun(runId).catch(() => [])
+				: [],
+		]);
 		const hosts = remotes.map((url) => {
 			if (urlHost(url) === "bitbucket.org") return "bitbucket" as const;
 			const cli = supported(url);
@@ -345,22 +375,6 @@ export class ThreadContextService implements OnModuleDestroy {
 						? ("other" as const)
 						: null;
 		});
-		const tips = await Promise.all(
-			raw.repos.map((r) =>
-				ws.layout === "folder" || ws.layout === "unmapped"
-					? {}
-					: worktreeTip(r.dir, own || ws.layout === "in_place"),
-			),
-		);
-		const branches = await workspaceBranches(raw);
-		// Counts only: no patch, so the diff's read and this one share a kept result.
-		const changes = await readWorktreeChanges(raw, {
-			deadlineMs: CHANGES_DEADLINE_MS,
-			patch: "none",
-		}).catch(() => null);
-		const kept = UNDO_LAYOUTS.has(ws.layout)
-			? await this.workspaces.listForRun(runId).catch(() => [])
-			: [];
 		return {
 			layout: ws.layout,
 			cwd: ws.cwd,
