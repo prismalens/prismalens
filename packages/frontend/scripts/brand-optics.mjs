@@ -17,12 +17,12 @@ const MIN = 0.85;
 /** The drawn viewBox before padding, kept on the root so a rerun measures the owner's drawing. */
 const ORIGINAL = "data-optics-viewbox";
 
-// Keep owner-sized and verbatim artwork on its supplied canvas.
+// Keep verbatim artwork on its supplied canvas.
 const brands = fs.readFileSync(path.join(root, "src/assets/brands.ts"), "utf8");
-const ownSize = new Set(
+const verbatim = new Set(
 	[
 		...brands.matchAll(
-			/files:\s*\{\s*light:\s*"([^"]+)",\s*dark:\s*"([^"]+)"\s*\}[^{}]*(?:min:|verbatim:\s*true)/g,
+			/files:\s*\{\s*light:\s*"([^"]+)",\s*dark:\s*"([^"]+)"\s*\}[^{}]*verbatim:\s*true/g,
 		),
 	].flatMap((m) => [m[1], m[2]]),
 );
@@ -48,7 +48,7 @@ for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".svg"))) {
 	if (!drawn) throw new Error(`${f}: no viewBox`);
 	const plain = dropAttr(setAttr(tag, "viewBox", drawn), ORIGINAL);
 	let scale = 1;
-	if (!ownSize.has(f.replace(/\.svg$/, ""))) {
+	if (!verbatim.has(f.replace(/\.svg$/, ""))) {
 		const ink = await page.evaluate(
 			async (src) => {
 				const img = new Image();

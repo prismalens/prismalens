@@ -15,8 +15,6 @@ export interface Brand {
 	files: { light: string; dark: string };
 	/** The page or file the artwork came from. */
 	source: string;
-	/** The smallest size its owner allows, in px. */
-	min?: { width: number; height: number };
 	verbatim?: boolean;
 	backgroundSize?: string;
 	clearSpace?: number;
@@ -82,7 +80,7 @@ export const BRANDS: readonly Brand[] = [
 		files: { light: "opencode-light", dark: "opencode-dark" },
 		source:
 			"https://opencode.ai/brand/files/opencode-logo-transparent-light.svg",
-		min: { width: 16, height: 20 },
+		verbatim: true,
 	},
 ];
 
