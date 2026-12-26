@@ -61,6 +61,7 @@ export function AskAnswers({
 				"ml-auto flex min-w-0 flex-wrap justify-end gap-1.5 max-sm:w-full max-sm:[&>button]:h-11 max-sm:[&>button]:flex-auto max-[280px]:flex-nowrap max-[280px]:[&>button]:min-w-min max-[280px]:[&>button]:px-1.5 max-[280px]:[&>button]:leading-tight max-[280px]:[&>button]:whitespace-normal",
 				className,
 			)}
+			data-ask-answers
 		>
 			<Button
 				variant={decline.leads ? "primary" : "secondary"}

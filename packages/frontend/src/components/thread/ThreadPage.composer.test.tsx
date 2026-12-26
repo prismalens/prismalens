@@ -1017,7 +1017,7 @@ describe("typing while an ask is on the page", () => {
 		await write("the replica");
 		expect(q("composer-send")?.getAttribute("aria-label")).toBe("Send answer");
 		expect(q("composer-send")?.getAttribute("data-face")).toBe("send");
-		expect(q("composer-note")).toBeNull();
+		expect(q("composer-note")?.textContent).toBe("");
 	});
 
 	it("keeps the words when the card's Decline does not go through", async () => {

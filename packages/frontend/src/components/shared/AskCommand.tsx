@@ -251,7 +251,10 @@ export function AlwaysAllow({
 	if (!covers) return null;
 	const id = `${testId}-${ask.askId}`;
 	return (
-		<div className="flex min-w-0 flex-wrap items-center gap-x-1">
+		<div
+			className="flex min-w-0 flex-wrap items-center gap-x-1"
+			data-ask-answers
+		>
 			<Button
 				variant="text"
 				size="sm"

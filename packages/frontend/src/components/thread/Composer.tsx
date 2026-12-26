@@ -785,9 +785,21 @@ export function Composer({
 	// Pressed or focused since the ask came. It stays so when focus moves on, or the ask's own
 	// buttons would shift under the pointer.
 	const [boxUsed, setBoxUsed] = useState(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: each ask's coming and going starts anew.
-	useEffect(() => setBoxUsed(false), [askShown]);
-	const onBoxUse = (e: { target: EventTarget }) => {
+	const askHeld = !!askDock?.held;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: each ask's coming and going starts anew, an answered one's moment aside.
+	useEffect(() => {
+		if (!askHeld) setBoxUsed(false);
+	}, [askShown, askHeld]);
+	const wordsSeen = useRef(doc);
+	useEffect(() => {
+		if (wordsSeen.current === doc) return;
+		wordsSeen.current = doc;
+		// Sending empties the box: only new words ask for the card's room.
+		if (askHeld && !isEmptyDoc(doc)) askDock?.fold?.();
+	}, [doc, askHeld, askDock]);
+	const onBoxUse = (e: { type: string; target: EventTarget }) => {
+		// Focus comes here by itself as a card is answered; that is no use of the box.
+		if (askHeld && e.type === "focus") return;
 		if ((e.target as Element).closest('[data-testid="composer-editor"]'))
 			setBoxUsed(true);
 	};
@@ -2357,16 +2369,16 @@ export function Composer({
 									)}
 								</ChipContext.Provider>
 							</PromptInputBody>
-							{line && line.face !== "send" && (
-								// Its line is kept while the box is empty, so typing never moves the box.
+							{line && (
+								// Its line is kept with nothing to note, so neither typing nor a turn's end moves the box.
 								<p
 									className={cn(
-										"w-full truncate text-meta text-text-3 max-md:hidden",
+										"h-4 w-full truncate text-meta text-text-3 max-md:hidden one-line:hidden",
 										!filled && "invisible",
 									)}
 									data-testid="composer-note"
 								>
-									{line.note}
+									{line.face === "send" ? null : line.note}
 								</p>
 							)}
 							<PromptInputFooter className="-ml-1.5 one-line:mt-0 one-line:w-auto one-line:p-0">

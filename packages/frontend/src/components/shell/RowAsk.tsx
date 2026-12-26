@@ -132,7 +132,7 @@ export function Kbd({
 }
 
 /** What the answer was, in the one word a row has room for. */
-const answerWord = (a: AskAnswer | undefined): string =>
+export const answerWord = (a: AskAnswer | undefined): string =>
 	a?.kind === "permission"
 		? a.decision === "approve"
 			? "Approved"

@@ -28,6 +28,8 @@ export function leadVariant(
 /** The dock holds an ask; `fold` puts its card away, and is absent once it is. */
 export interface AskDockState {
 	fold?: () => void;
+	/** The card is an answered one keeping its place: words typed in the box take it. */
+	held?: boolean;
 }
 
 interface DockLeadState {
@@ -88,14 +90,18 @@ export const useBoxEmpty = (): boolean =>
 	useContext(DockLeadContext)?.empty ?? false;
 
 /** The box gives its room to an ask's card while one is drawn, and folds it on Escape. */
-export function useAskDock(shown: boolean, fold: () => void): void {
+export function useAskDock(
+	shown: boolean,
+	fold: () => void,
+	held = false,
+): void {
 	const setAskDock = useContext(DockLeadContext)?.setAskDock;
 	const latest = useRef(fold);
 	latest.current = fold;
 	useLayoutEffect(() => {
-		setAskDock?.(shown ? { fold: () => latest.current() } : {});
+		setAskDock?.(shown ? { fold: () => latest.current(), held } : {});
 		return () => setAskDock?.(null);
-	}, [shown, setAskDock]);
+	}, [shown, held, setAskDock]);
 }
 
 /** An ask card that takes an answer marks the dock as waiting while it is shown. */

@@ -218,10 +218,10 @@ describe("the send button's face", () => {
 		);
 	});
 
-	it("has no note where Send is Send", async () => {
-		await render({ line: { face: "send" } });
+	it("keeps the note's line, empty, where Send is Send, so the box holds its height", async () => {
+		await render({ line: { face: "send", note: "Enter adds to the queue" } });
 		await type("check the pool");
-		expect(q("composer-note")).toBeNull();
+		expect(q("composer-note")?.textContent).toBe("");
 	});
 });
 

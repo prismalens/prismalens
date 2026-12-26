@@ -27,6 +27,7 @@ vi.mock("@/hooks/use-operator", () => ({
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useInvestigation: () => ({ data: { harness: "opencode" } }),
 	useAnswerAsk: () => ({ mutateAsync: h.answer }),
+	useAnsweredHere: () => [],
 }));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRepository: () => ({ data: undefined }),

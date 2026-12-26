@@ -10,6 +10,7 @@ import { fact } from "@/components/kit/fact";
 import { Status } from "@/components/kit/Status";
 import { primeAside } from "@/components/thread/aside-bus";
 import { docksHere } from "@/components/thread/composer/decided";
+import { useHeldAsk } from "@/components/thread/composer/held-ask";
 import { lazyQuoteIn } from "@/components/thread/composer/QuoteInPart";
 import {
 	openNewThread,
@@ -87,6 +88,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	// The docked question on screen, when it takes typed words: Send answers it.
 	const [shownAsk, setShownAsk] = useState<string | null>(null);
 	const typed = asks.find((a) => a.askId === shownAsk);
+	const held = useHeldAsk(threadId ?? null, asks, shownAsk, ctx.live);
 	const typedQ =
 		typed?.kind === "question" &&
 		typed.questions?.length === 1 &&
@@ -192,13 +194,14 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 				: null,
 		typing: typedQ ? { hint: OWN_ANSWER_HINT, sendLabel: "Send answer" } : null,
 		dock: [
-			asks.length
+			asks.length || held
 				? {
 						id: "ask",
 						order: DOCK_ORDER.ask,
 						node: (
 							<AskDock
 								asks={asks}
+								held={held}
 								threadId={threadId}
 								agent={agent}
 								harness={inv?.harness ?? null}

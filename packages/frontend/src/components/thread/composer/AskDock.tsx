@@ -10,7 +10,12 @@ import type {
 	PendingAsk,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	CircleSlash,
+} from "lucide-react";
 import {
 	type FormEvent,
 	type ReactNode,
@@ -76,6 +81,7 @@ import {
 	useDeclineWithWords,
 	useDockVariant,
 } from "./dock-lead";
+import { chosenWords, type HeldAsk } from "./held-ask";
 
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
@@ -233,12 +239,42 @@ function waitingWords(list: readonly PendingAsk[]): string {
 	return list.length === 1 ? `1 ${one} waits` : `${list.length} ${one}s wait`;
 }
 
+/** A press or a key that lands as a card takes another's place was meant for the one before. */
+const SWAP_MS = 400;
+
+/** What was chosen, where the answered card's buttons were. */
+function Chosen({ held: { ask, answer } }: { held: HeldAsk }) {
+	const no =
+		answer.kind === "decline" ||
+		(answer.kind === "permission" && answer.decision === "deny");
+	const look =
+		answer.kind === "permission"
+			? markLook("outcome", no ? "denied" : "approved")
+			: no
+				? { icon: CircleSlash, className: "text-text-3" }
+				: markLook("answer", "delivered");
+	return (
+		<p
+			role="status"
+			className="absolute right-2 bottom-1.5 flex h-7 items-center gap-1.5 bg-surface-2 pl-2 text-body text-text-1 max-md:h-11"
+			data-testid="ask-dock-chosen"
+		>
+			<look.icon
+				aria-hidden
+				className={cn("size-4 shrink-0 stroke-[1.75]", look.className)}
+			/>
+			{chosenWords(ask, answer)}
+		</p>
+	);
+}
+
 /**
  * The agent's open asks, docked at the box (#1024): one card at a time, oldest first,
  * paged "1 of 3". Esc hides the cards and returns to the draft; nothing is answered.
  */
 export function AskDock({
 	asks,
+	held = null,
 	threadId,
 	agent,
 	harness = null,
@@ -257,6 +293,8 @@ export function AskDock({
 	/** The thread's mode, shown on the card (#1101 cat 8 item 7). */
 	accessLevel?: AccessLevel | null;
 	asks: readonly PendingAsk[];
+	/** The ask answered last, keeping its place dimmed while none is open. */
+	held?: HeldAsk | null;
 	threadId: string;
 	agent: string;
 	/** The agent's id, for its mark beside its own words. */
@@ -270,7 +308,9 @@ export function AskDock({
 	/** Fixtures only: whether this browser is the host, in place of asking the API. */
 	onHost?: boolean;
 }) {
-	const list = [...asks].sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+	const list = held
+		? [held.ask]
+		: [...asks].sort((a, b) => a.openedAt.localeCompare(b.openedAt));
 	// The host's own session may answer an ask only it can; any other browser is pointed there.
 	const operator = useOperator();
 	const onHost = onHostFixed ?? operator.managesPairing;
@@ -290,26 +330,43 @@ export function AskDock({
 	// its first button, so a second Enter answers nothing; with none left, to the message box.
 	const inside = useRef(false);
 	const shown = hidden ? null : (ask?.askId ?? null);
-	useAskDock(shown !== null, () => setHidden(true));
+	const open = held ? null : shown;
+	const [armed, setArmed] = useState(shown);
+	const ready = armed === shown;
+	useEffect(() => {
+		const t = setTimeout(() => setArmed(shown), SWAP_MS);
+		return () => clearTimeout(t);
+	}, [shown]);
+	const page = (n: number) => {
+		setAt(n);
+		setArmed(list[n]?.askId ?? null);
+	};
+	useAskDock(
+		shown !== null,
+		held ? held.release : () => setHidden(true),
+		!!held,
+	);
 	const tellShown = useRef(onShown);
 	tellShown.current = onShown;
 	useEffect(() => {
-		tellShown.current?.(shown);
-	}, [shown]);
+		// Until then, words sent from the box are a message, as they were when typed.
+		tellShown.current?.(ready ? open : null);
+	}, [open, ready]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it runs as each card leaves.
 	useEffect(
 		() => () => {
 			if (!inside.current || matchMedia("(pointer: coarse)").matches) return;
 			setTimeout(() => {
-				if (document.activeElement !== document.body) return;
+				const at = document.activeElement;
+				if (at !== document.body && !at?.closest("[inert]")) return;
 				document
 					.querySelector<HTMLElement>(
-						'[data-testid="ask-dock"], [data-testid="thread-page"] .ProseMirror[contenteditable="true"]',
+						'[data-testid="ask-dock"]:not([inert]), [data-testid="thread-page"] .ProseMirror[contenteditable="true"]',
 					)
 					?.focus({ preventScroll: true });
 			});
 		},
-		[shown],
+		[open],
 	);
 	if (!ask) return null;
 	const refusal = askRefusal(ask, onHost, hostOnlyRun);
@@ -331,7 +388,7 @@ export function AskDock({
 						size="icon-sm"
 						aria-label="Previous ask"
 						disabled={i === 0}
-						onClick={() => setAt(i - 1)}
+						onClick={() => page(i - 1)}
 					>
 						<ChevronLeft />
 					</Button>
@@ -343,7 +400,7 @@ export function AskDock({
 						size="icon-sm"
 						aria-label="Next ask"
 						disabled={i === list.length - 1}
-						onClick={() => setAt(i + 1)}
+						onClick={() => page(i + 1)}
 					>
 						<ChevronRight />
 					</Button>
@@ -398,13 +455,24 @@ export function AskDock({
 				</Button>
 			</div>
 		);
-	return (
+	const card = (
 		// The buttons' 44px press areas reach past the last row: the padding holds them, so a card
 		// that fits never scrolls.
 		// biome-ignore lint/a11y/noStaticElementInteractions: Esc anywhere in the card returns to the draft.
 		<section
 			aria-label={`${who(ask, agent)} asks`}
-			className="-mx-2 -my-1.5 flex max-h-[50dvh] flex-col gap-1.5 overflow-x-hidden overflow-y-auto rounded-control px-2 py-1.5 outline-none short:max-h-[48dvh] focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11"
+			inert={!!held}
+			aria-disabled={!ready || undefined}
+			onClickCapture={(e) => {
+				if (ready) return;
+				e.preventDefault();
+				e.stopPropagation();
+			}}
+			className={cn(
+				"flex max-h-[50dvh] flex-col gap-1.5 overflow-x-hidden overflow-y-auto rounded-control px-2 py-1.5 outline-none short:max-h-[48dvh] focus-visible:ring-2 focus-visible:ring-accent max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11 max-md:[&_input]:h-11",
+				held &&
+					"opacity-50 transition-opacity [&_[data-ask-answers]]:invisible",
+			)}
 			data-testid="ask-dock"
 			data-kind={ask.kind}
 			data-ask-id={ask.askId}
@@ -493,7 +561,8 @@ export function AskDock({
 						key={ask.askId}
 						ask={ask}
 						threadId={threadId}
-						locked={!!refusal}
+						locked={!!refusal || !!held}
+						ready={ready}
 						corner={corner}
 						why={why}
 						harness={harness}
@@ -502,6 +571,12 @@ export function AskDock({
 				</>
 			)}
 		</section>
+	);
+	return (
+		<div className="relative -mx-2 -my-1.5">
+			{card}
+			{held && <Chosen held={held} />}
+		</div>
 	);
 }
 
@@ -514,6 +589,7 @@ function AskBody({
 	ask,
 	threadId,
 	locked = false,
+	ready,
 	corner,
 	why,
 	harness,
@@ -524,6 +600,8 @@ function AskBody({
 	harness: string | null;
 	project: string | null;
 	locked?: boolean;
+	/** False in the card's first moment in another's place: its keys do nothing yet. */
+	ready: boolean;
 	/** The dock's pager and fold, for a card that draws its own heading. */
 	corner: ReactNode;
 	why: string | null;
@@ -545,6 +623,7 @@ function AskBody({
 			<Approval
 				ask={ask}
 				busy={busy}
+				ready={ready}
 				onAnswer={send}
 				corner={corner}
 				why={why}
@@ -560,6 +639,7 @@ function AskBody({
 				skips={skippable(ask)}
 				questions={ask.questions}
 				busy={busy}
+				ready={ready}
 				onAnswer={send}
 			/>
 		);
@@ -602,6 +682,7 @@ const KEYS = { approve: "Alt+Y", decline: "Alt+N" };
 function Approval({
 	ask,
 	busy,
+	ready,
 	onAnswer,
 	corner,
 	why,
@@ -610,6 +691,7 @@ function Approval({
 }: {
 	ask: PendingAsk;
 	busy: boolean;
+	ready: boolean;
 	onAnswer: (a: AskAnswer) => void;
 	corner: ReactNode;
 	why: string | null;
@@ -628,7 +710,10 @@ function Approval({
 		words
 			? words(ask.askId)
 			: onAnswer({ kind: "permission", decision: "deny" });
-	useAskKeys(!busy, { approve: () => approve?.(), decline });
+	useAskKeys(!busy, {
+		approve: () => ready && approve?.(),
+		decline: () => ready && decline(),
+	});
 	const always = (
 		<AlwaysAllow
 			ask={ask}
@@ -715,6 +800,7 @@ function Questions({
 	skips,
 	questions,
 	busy,
+	ready,
 	onAnswer,
 }: {
 	askId: string;
@@ -723,6 +809,7 @@ function Questions({
 	skips: boolean;
 	questions: AskQuestion[];
 	busy: boolean;
+	ready: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
 	const variant = useDockVariant("ask");
@@ -774,7 +861,7 @@ function Questions({
 		});
 	const said = (q: AskQuestion) =>
 		(picks[q.id]?.options.length ?? 0) > 0 || !!picks[q.id]?.other?.trim();
-	const ready = questions.every((q) => !q.required || said(q));
+	const complete = questions.every((q) => !q.required || said(q));
 	// Keys 1 to 9 pick a lone question's options, from the empty message box too: a key on show works
 	// from where the person is. In any other field, or a box with words, a digit is text.
 	useEffect(() => {
@@ -800,13 +887,14 @@ function Questions({
 				!elsewhere
 			) {
 				e.preventDefault();
-				submit(picks);
+				if (ready && !e.repeat) submit(picks);
 				return;
 			}
 			const n = Number(e.key);
 			const opt = Number.isInteger(n) && n >= 1 ? q.options[n - 1] : undefined;
 			if (!opt || busy) return;
 			e.preventDefault();
+			if (!ready || e.repeat) return;
 			if (single) submit({ [q.id]: { options: [opt.id], other: null } });
 			else toggle(q, opt.id);
 		};
@@ -889,6 +977,7 @@ function Questions({
 					"flex items-center justify-end gap-1.5 empty:hidden",
 					ASK_ANSWERS,
 				)}
+				data-ask-answers
 			>
 				{skips && (
 					<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
@@ -898,7 +987,7 @@ function Questions({
 				{!single && (
 					<Button
 						variant={variant}
-						disabled={busy || !ready}
+						disabled={busy || !complete}
 						onClick={() => submit(picks)}
 						data-testid="ask-dock-submit"
 					>
@@ -1011,7 +1100,10 @@ function InputForm({
 					)}
 				</label>
 			))}
-			<div className={cn("flex items-center justify-end gap-1.5", ASK_ANSWERS)}>
+			<div
+				className={cn("flex items-center justify-end gap-1.5", ASK_ANSWERS)}
+				data-ask-answers
+			>
 				<Skip busy={busy} onSkip={() => onAnswer({ kind: "decline" })}>
 					{required.length ? "Decline" : "Skip"}
 				</Skip>

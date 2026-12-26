@@ -225,8 +225,8 @@ describe("the one composer (#1020)", () => {
 		expect(shown()).toBeNull();
 		await type("check the pool");
 		expect(shown()).toBe(note);
-		await render({ state: "ready", line: { face: "send" } });
-		expect(q("composer-note")).toBeNull();
+		await render({ state: "ready", line: { face: "send", note } });
+		expect(shown()).toBe("");
 	});
 
 	it("renders nothing under the box unless it is blocked", async () => {
