@@ -26,7 +26,7 @@ export type DiffScope = (typeof DIFF_SCOPES)[number];
 /**
  * `?panel=<tab>&section=<id>&path=&line=&scope=&turn=&view=&split=`: the panel's state on
  * every thread route. `path=<repo>:<path>&line=N` is the stable "file at line" address; `split`
- * names the pane tiled under the shown one. `?panel=<tab type>&key=` names a thing instead (`panelLink`).
+ * opens a second tab behind the shown one. `?panel=<tab type>&key=` names a thing (`panelLink`).
  */
 export interface PanelSearch {
 	panel?: PanelId;
@@ -44,7 +44,7 @@ export interface PanelSearch {
 
 /**
  * `panel=thread` once named a tab of the thread's details. Its pull requests and sub-agents are
- * tabs of their own now; an address for the rest opens the thread, or the pane tiled under it.
+ * tabs of their own now; an address for the rest opens the thread, or its `split` tab.
  */
 function withoutDetails(
 	search: Record<string, unknown>,

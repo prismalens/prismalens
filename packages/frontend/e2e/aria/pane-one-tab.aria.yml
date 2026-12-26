@@ -1,6 +1,13 @@
-- text: "One pane: its name as the title, + beside Close"
-- heading "Changes" [level=2]
-- button "Open a tab"
-- button "Close panel"
+- text: One tab
 - region "Changes":
-  - paragraph: The diff
+  - tablist:
+    - tab "Changes" [selected]:
+      - text: ""
+      - button "Close Changes"
+  - button "Open a tab"
+  - button "Close panel"
+  - tabpanel "Changes"
+- status: changes opened
+- alert
+- region "Changes":
+  - paragraph: changes
