@@ -14,7 +14,7 @@ import {
 	limitTone,
 	liveWindows,
 	prTone,
-	warnings,
+	toolsMissing,
 	worstTone,
 } from "./box-readings";
 import type { DetailsBoxProps } from "./DetailsBox";
@@ -25,7 +25,6 @@ function useBoxTone(p: DetailsBoxProps) {
 	const links = useThreadLinks(p.threadId, p.live).data;
 	const limits = useUsageLimits(!!p.agent && shows("limits")).data;
 	const now = useNow(60_000) ?? Date.now();
-	const { sandbox, tools } = warnings(p);
 	return worstTone([
 		p.failed && !p.context ? "danger" : undefined,
 		...(shows("pr") ? (p.context?.pullRequests ?? []).map(prTone) : []),
@@ -36,7 +35,7 @@ function useBoxTone(p: DetailsBoxProps) {
 		shows("subagents") && links?.subagents?.some((s) => s.state === "failed")
 			? "danger"
 			: undefined,
-		sandbox || tools ? "warn" : undefined,
+		toolsMissing(p.toolConnections) ? "warn" : undefined,
 	]);
 }
 

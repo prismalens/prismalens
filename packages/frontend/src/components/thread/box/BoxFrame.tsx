@@ -222,15 +222,13 @@ const announcements: Announcements = {
  */
 export function BoxFrame({
 	blocks,
-	busy = false,
 	className,
 }: {
-	/** A block with every row hidden is left out. */
+	/** A block with no row is left out, its label too. */
 	blocks: Partial<Record<BoxBlockId, BoxBlock>>;
-	busy?: boolean;
 	className?: string;
 }) {
-	const { order } = useBoxPrefs();
+	const { order, shows } = useBoxPrefs();
 	const { at, close, handlers } = useContextTrigger();
 	const [from, setFrom] = useState<{ x: number; y: number } | null>(null);
 	const [drag, setDrag] = useState<{
@@ -270,11 +268,12 @@ export function BoxFrame({
 			</button>
 		</Hint>
 	);
+	const allHidden = !boxItems.members.some(shows);
+	if (!shown.length && !allHidden) return null;
 	return (
 		<section
 			ref={root}
 			aria-label="Details"
-			aria-busy={busy || undefined}
 			tabIndex={-1}
 			data-testid="details-card"
 			className={cn(

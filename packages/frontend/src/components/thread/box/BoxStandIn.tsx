@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Skeleton } from "@/components/ui/skeleton";
+import { FolderGit2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { boxBlocks, boxItems } from "@/registry/closed/box-item";
+import { BoxWait } from "./BoxRow";
 import { useBoxPrefs } from "./box-prefs";
 
-/** Rows that wait for something to say keep no place of their own. */
-const SOMETIMES = new Set(["commands", "plan"]);
-
-/** The box's shape until its code arrives: the person's blocks and rows, so nothing moves then. */
+/**
+ * The box until its first reads are in: the first section's label and one line. It promises no
+ * more, since a row that turns out to have nothing to say would take its place away again.
+ */
 export function BoxStandIn({ className }: { className?: string }) {
 	const { order, shows } = useBoxPrefs();
+	const first = order.find((b) =>
+		boxItems.members.some((i) => boxItems.get(i).block === b && shows(i)),
+	);
+	if (!first) return null;
 	return (
 		<section
 			aria-label="Details"
@@ -19,25 +24,12 @@ export function BoxStandIn({ className }: { className?: string }) {
 			data-testid="details-card"
 			className={cn("flex flex-col overflow-hidden", className)}
 		>
-			{order.map((b) => {
-				const rows = boxItems.members.filter(
-					(i) => boxItems.get(i).block === b && shows(i) && !SOMETIMES.has(i),
-				);
-				return (
-					rows.length > 0 && (
-						<div key={b} className="flex flex-col px-1.5 pt-1 pb-1.5">
-							<div className="flex h-7 items-center pl-2 font-medium text-meta text-text-3 touch:h-10">
-								{boxBlocks.get(b).label}
-							</div>
-							{rows.map((i) => (
-								<div key={i} className="flex h-7 items-center pl-2 touch:h-11">
-									<Skeleton className="h-2.5 w-32" />
-								</div>
-							))}
-						</div>
-					)
-				);
-			})}
+			<div className="flex flex-col px-1.5 pt-1 pb-1.5">
+				<div className="flex h-7 items-center pl-2 font-medium text-meta text-text-3 touch:h-10">
+					{boxBlocks.get(first).label}
+				</div>
+				<BoxWait icon={FolderGit2} />
+			</div>
 		</section>
 	);
 }

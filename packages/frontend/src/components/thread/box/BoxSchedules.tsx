@@ -6,11 +6,12 @@ import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { Loading } from "@/components/shared/State";
 import { useNow } from "@/hooks/use-now";
-import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
+import type { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { lazyPart } from "@/lib/lazy";
 import { recurrenceLine } from "@/lib/recurrence";
 import { cronWords, useCronWords } from "@/lib/thread-status";
-import { BoxAct, BoxRow, BoxUnread, BoxWait } from "./BoxRow";
+import { BoxAct, BoxRow, BoxUnread } from "./BoxRow";
+import type { useKeptRows } from "./turn-rows";
 
 const Confirm = lazyPart(
 	() => import("@/components/shared/Confirm").then((m) => m.Confirm),
@@ -36,16 +37,16 @@ export function nextWord(at: string | null, now: number): string {
 
 /** One row for the schedule whose runs this thread holds, and one per timed job set on it. */
 export function ScheduleRows({
-	threadId,
+	actions,
 	context,
+	kept: jobs,
 }: {
-	threadId: string;
+	actions: ReturnType<typeof useThreadJobs>;
 	context: ThreadContext;
+	kept: ReturnType<typeof useKeptRows<CronJob>>;
 }) {
-	const actions = useThreadJobs(threadId);
 	const cron = actions.list;
 	const now = useNow(60_000) ?? Date.now();
-	const jobs = cron.data?.jobs ?? [];
 	const own = context.kind === "schedule" ? context.schedule : null;
 	useCronWords();
 	return (
@@ -59,28 +60,34 @@ export function ScheduleRows({
 					scheduleId={own.id}
 				/>
 			)}
-			{jobs.map((j) => (
-				<JobRow key={j.id} job={j} now={now} actions={actions} />
-			))}
-			{cron.isError && !cron.data ? (
+			{jobs.rows.map(({ row: j, here }) =>
+				here ? (
+					<JobRow
+						key={j.id}
+						job={j}
+						now={now}
+						actions={actions}
+						onRemove={() => jobs.drop(j.id)}
+					/>
+				) : (
+					<BoxRow
+						key={j.id}
+						id="schedule"
+						icon={CalendarClock}
+						label={j.name}
+						value="Ended"
+						hint={j.name}
+						quiet
+					/>
+				),
+			)}
+			{cron.isError && !cron.data && (
 				<BoxUnread
 					id="schedule-unread"
 					icon={CalendarClock}
 					what="Schedules"
 					onRetry={() => void cron.refetch()}
 				/>
-			) : !cron.data ? (
-				!own && <BoxWait id="schedule" icon={CalendarClock} />
-			) : (
-				!own &&
-				!jobs.length && (
-					<BoxRow
-						id="schedule"
-						icon={CalendarClock}
-						label="No schedule"
-						quiet
-					/>
-				)
 			)}
 		</>
 	);
@@ -133,10 +140,13 @@ function JobRow({
 	job: j,
 	now,
 	actions,
+	onRemove,
 }: {
 	job: CronJob;
 	now: number;
 	actions: ReturnType<typeof useThreadJobs>;
+	/** The person deletes it, so its row goes at once. */
+	onRemove: () => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const [asking, setAsking] = useState(false);
@@ -221,7 +231,10 @@ function JobRow({
 					description="It never runs again. The thread and its messages stay."
 					tone="danger"
 					confirmLabel="Delete job"
-					onConfirm={() => actions.remove(j.id)}
+					onConfirm={() => {
+						onRemove();
+						return actions.remove(j.id);
+					}}
 				/>
 			)}
 		</>

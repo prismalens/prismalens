@@ -53,7 +53,7 @@ export function BoxRow({
 	/** Tints the mark; `wash` also tints the row. */
 	tone?: BoxTone | undefined;
 	wash?: boolean;
-	/** The stand-in of an absent fact ("No branch"), drawn dim. */
+	/** What it named has ended or could not be read: drawn dim. */
 	quiet?: boolean;
 	/** Set on a row that unfolds `children` under it. */
 	open?: boolean;
@@ -198,17 +198,10 @@ export function BoxAct({
 	);
 }
 
-/** A fact still loading: its place is held, and it never says "No" before it knows. */
-export function BoxWait({
-	icon: Icon,
-	id,
-}: {
-	icon: LucideIcon;
-	/** The row it holds a place for, when an address can land there. */
-	id?: string;
-}) {
+/** The one line a box shows until it knows what it holds. */
+export function BoxWait({ icon: Icon }: { icon: LucideIcon }) {
 	return (
-		<div className={LINE} aria-busy data-wait={id}>
+		<div className={LINE} aria-busy>
 			<span className={cn(GLYPH_COL, "text-text-3")} aria-hidden>
 				<Icon className={GLYPH} />
 			</span>

@@ -92,7 +92,7 @@ async function show(w: Work, looked = true) {
 	return host;
 }
 
-/** The steps on offer, row by row; a dimmed word is not one. */
+/** The steps on offer, row by row. */
 const visible = (host: HTMLElement) =>
 	[
 		...host.querySelectorAll<HTMLElement>('[data-testid="details-git-action"]'),
@@ -101,14 +101,14 @@ const more = (host: HTMLElement) =>
 	host.querySelector<HTMLElement>('[aria-label="More Git actions"]');
 
 describe("the box's Git steps", () => {
-	it("offers Commit when the work is dirty, beside the pull request a pushed branch can open", async () => {
+	it("offers Commit when the work is dirty, and Create PR on a pushed branch", async () => {
 		const host = await show({ dirty: true, ahead: 0, gitHost: "github" });
-		expect(visible(host)).toEqual(["commit:Commit", "createPr:Create PR"]);
+		expect(visible(host)).toEqual(["createPr:Create PR", "commit:Commit"]);
 	});
 
-	it("shows Push when the clean branch is ahead", async () => {
+	it("shows Push before Create PR while the branch is ahead", async () => {
 		const host = await show({ dirty: false, ahead: 2, gitHost: "github" });
-		expect(visible(host)).toEqual(["push:Push", "createPr:Create PR"]);
+		expect(visible(host)).toEqual(["push:Push"]);
 	});
 
 	it.each(["github", "bitbucket"] as const)(
@@ -129,11 +129,7 @@ describe("the box's Git steps", () => {
 
 	it("offers each row its own step at once: Push on the branch, Commit on the changes", async () => {
 		const host = await show({ dirty: true, ahead: 2, gitHost: "github" });
-		expect(visible(host)).toEqual([
-			"push:Push",
-			"commit:Commit",
-			"createPr:Create PR",
-		]);
+		expect(visible(host)).toEqual(["push:Push", "commit:Commit"]);
 	});
 
 	it("keeps every git action in the More Git actions menu", async () => {
@@ -219,7 +215,7 @@ describe("a Git step pressed", () => {
 
 	it.each([
 		["branch", "push", "Push"],
-		["pr", "createPr", "Create PR"],
+		["branch", "createPr", "Create PR"],
 		["changes", "commit", "Commit"],
 	] as const)(
 		"on the %s row, %s opens its form and asks the agent nothing",
@@ -246,14 +242,9 @@ describe("a Git step pressed", () => {
 		]);
 	});
 
-	it("does nothing while a turn runs, and stays readable to a screen reader", async () => {
-		const gitDialog = vi.fn();
-		const button = await draw("branch", "push", {
-			gitDialog,
-			facts: { is: { running: true } },
-		});
-		expect(button.getAttribute("aria-disabled")).toBe("true");
-		await act(async () => button.click());
-		expect(gitDialog).not.toHaveBeenCalled();
+	it("is not offered while a turn runs", async () => {
+		expect(
+			await draw("branch", "push", { facts: { is: { running: true } } }),
+		).toBeNull();
 	});
 });

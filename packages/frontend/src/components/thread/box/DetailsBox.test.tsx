@@ -129,9 +129,14 @@ const opened = {
 };
 function Box({
 	context,
+	running = false,
 	...p
-}: { context: ThreadContext | undefined } & Partial<DetailsBoxProps>) {
+}: {
+	context: ThreadContext | undefined;
+	running?: boolean;
+} & Partial<DetailsBoxProps>) {
 	const card = useDetailsCard({
+		running,
 		threadId: "t1",
 		context,
 		workspace: null,
@@ -152,10 +157,8 @@ function Box({
 			onRetry={vi.fn()}
 			card={card}
 			agent="claude-code"
-			harness={undefined}
 			usage={undefined}
 			meter={false}
-			access={null}
 			onOpenDiff={opened.diff}
 			onOpenPr={opened.pr}
 			onOpenSubagent={opened.subagent}
@@ -186,32 +189,60 @@ async function show(
 		cron?: unknown;
 		commands?: unknown;
 		props?: Partial<DetailsBoxProps>;
+		running?: boolean;
 	} = {},
 ): Promise<RenderedApp> {
-	const app = await renderWithApp(<Box context={context} {...o.props} />, {
-		api: {
-			"settings.person.update": {},
-			"threadTree.links": o.links ?? linksOf(),
-			"usage.limits": o.limits ?? { agents: [] },
-			"threads.cron": o.cron ?? { jobs: [] },
-			"threads.commands": o.commands ?? { commands: [] },
-			"threads.updateCron": writes("threads.updateCron", {}),
-			"threads.runCron": writes("threads.runCron", {}),
-			"threads.deleteCron": writes("threads.deleteCron", { removed: true }),
-			"threads.resumeScheduled": writes("threads.resumeScheduled", {
-				resumed: 1,
-			}),
-			"threads.stopCommand": writes("threads.stopCommand", { stopped: true }),
-			"settings.editors.list": { editors: [] },
-			"settings.threadContext.get": { prStatus: true, editor: "system" },
+	const app = await renderWithApp(
+		<Box context={context} running={!!o.running} {...o.props} />,
+		{
+			api: {
+				"settings.person.update": {},
+				"threadTree.links": o.links ?? linksOf(),
+				"usage.limits": o.limits ?? { agents: [] },
+				"threads.cron": o.cron ?? { jobs: [] },
+				"threads.commands": o.commands ?? { commands: [] },
+				"threads.updateCron": writes("threads.updateCron", {}),
+				"threads.runCron": writes("threads.runCron", {}),
+				"threads.deleteCron": writes("threads.deleteCron", { removed: true }),
+				"threads.resumeScheduled": writes("threads.resumeScheduled", {
+					resumed: 1,
+				}),
+				"threads.stopCommand": writes("threads.stopCommand", { stopped: true }),
+				"settings.editors.list": { editors: [] },
+				"settings.threadContext.get": { prStatus: true, editor: "system" },
+			},
 		},
-	});
+	);
 	await settle();
 	return app;
 }
 const row = (app: RenderedApp, id: string) =>
 	app.container.querySelector<HTMLElement>(`[data-testid="details-${id}"]`);
 const text = (app: RenderedApp, id: string) => row(app, id)?.textContent;
+/** The rows drawn, top to bottom. */
+const rows = (app: RenderedApp) =>
+	[
+		...app.container.querySelectorAll<HTMLElement>(
+			"[data-block] .contents [data-testid^=details-]",
+		),
+	]
+		.map((r) => r.dataset.testid?.replace("details-", ""))
+		.filter((id) => ROWS.has(id ?? ""));
+const ROWS = new Set([
+	...boxItems.members,
+	"command",
+	"subagent",
+	"subagents-more",
+	"tools",
+] as string[]);
+/** A branch pushed whole, with nothing changed in its folder. */
+const CLEAN = {
+	additions: 0,
+	deletions: 0,
+	ahead: 0,
+	behind: 0,
+	dirty: false,
+} as const;
 const blocks = (app: RenderedApp) =>
 	[...app.container.querySelectorAll<HTMLElement>("[data-block]")].map(
 		(b) => b.dataset.block,
@@ -226,38 +257,35 @@ beforeEach(() => {
 });
 
 describe("an absent fact", () => {
-	it("keeps its row, dim, and says there is none", async () => {
-		const app = await show(contextOf(null), { props: { agent: null } });
-		const said = [
-			"place",
-			"branch",
-			"changes",
-			"pr",
-			"context",
-			"usage",
-			"limits",
-			"schedule",
-			"subagents",
-		].map((id) => [id, text(app, id), row(app, id)?.dataset.quiet]);
-		expect(said).toEqual([
-			["place", "No folder", "true"],
-			["branch", "No branch", "true"],
-			["changes", "No changes", "true"],
-			["pr", "No pull request", "true"],
-			["context", "No context yet", "true"],
-			["usage", "No usage yet", "true"],
-			["limits", "No plan limits", "true"],
-			["schedule", "No schedule", "true"],
-			["subagents", "No sub-agents", "true"],
-		]);
+	it("has no row, and a section with no rows has no label", async () => {
+		const app = await show(contextOf([repo(CLEAN)]));
+		expect(rows(app)).toEqual(["place", "branch"]);
+		expect(blocks(app)).toEqual(["workspace", "code"]);
 	});
 
-	it("is never claimed while the context is still read", async () => {
-		const app = await show(undefined);
-		const card = app.container.querySelector('[data-testid="details-card"]');
-		expect(card?.getAttribute("aria-busy")).toBe("true");
-		expect(blocks(app)).toEqual(["workspace", "code", "agents"]);
-		expect(card?.textContent).not.toContain("No ");
+	it("leaves no box at all when nothing is known yet", async () => {
+		const app = await show(contextOf(null), { props: { agent: null } });
+		expect(
+			app.container.querySelector('[data-testid="details-card"]'),
+		).toBeNull();
+	});
+
+	it("is never claimed while a row's first read is out: one line stands for the box", async () => {
+		let answer: (v: unknown) => void = () => {};
+		const app = await show(contextOf([repo()]), {
+			cron: () =>
+				new Promise((r) => {
+					answer = r;
+				}),
+		});
+		const card = () =>
+			app.container.querySelector('[data-testid="details-card"]');
+		expect(card()?.getAttribute("aria-busy")).toBe("true");
+		expect(card()?.textContent).toBe("Workspace");
+		await act(async () => answer({ jobs: [] }));
+		await settle();
+		expect(card()?.getAttribute("aria-busy")).toBeNull();
+		expect(rows(app)).toEqual(["place", "branch", "changes"]);
 	});
 
 	it("is not claimed when its own read failed: the row says so and reads again", async () => {
@@ -275,7 +303,8 @@ describe("an absent fact", () => {
 		);
 		await press(retry);
 		await settle();
-		expect(text(app, "schedule")).toBe("No schedule");
+		expect(row(app, "schedule-unread")).toBeNull();
+		expect(row(app, "schedule")).toBeNull();
 	});
 });
 
@@ -304,7 +333,7 @@ describe("the code rows", () => {
 			]),
 		);
 		expect(text(app, "place")).toBe("WorktreeFolder removed");
-		expect(text(app, "changes")).toBe("Changes unknown");
+		expect(row(app, "changes")).toBeNull();
 		expect(text(app, "branch")).toContain("fix/orders");
 		expect(
 			app.container.querySelectorAll('[data-testid="details-git-action"]'),
@@ -404,12 +433,7 @@ describe("sub-agents", () => {
 				) ?? []),
 			].map((c) => [c.dataset.count, c.textContent?.replace(/\D/g, "")]),
 		);
-		expect(counts).toEqual({
-			running: "1",
-			failed: "1",
-			completed: "10",
-			cancelled: "0",
-		});
+		expect(counts).toEqual({ running: "1", failed: "1", completed: "10" });
 		const listed = [
 			...app.container.querySelectorAll<HTMLElement>("[data-subagent]"),
 		];
@@ -505,14 +529,14 @@ describe("usage", () => {
 		).toEqual(["Input", "Output", "Turns"]);
 	});
 
-	it("says none was reported when turns ran and the agent sent nothing", async () => {
+	it("has no row when turns ran and the agent reported nothing", async () => {
 		const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 		const app = await show(
 			contextOf([repo()], {
 				usage: { ...usage, tokens: none, costs: [], unpricedTurns: 4 },
 			}),
 		);
-		expect(text(app, "usage")).toBe("No usage reported");
+		expect(row(app, "usage")).toBeNull();
 	});
 });
 
@@ -723,7 +747,7 @@ it("leaves out the threads its agent started, and their entry in the list of row
 			],
 		}),
 	});
-	expect(text(app, "subagents")).toBe("No sub-agents");
+	expect(row(app, "subagents")).toBeNull();
 	expect(app.container.textContent).not.toContain("Check the cache path");
 	await press(row(app, "choose"));
 	await settle();
@@ -766,7 +790,136 @@ describe("a warning", () => {
 	});
 });
 
+describe("while a turn runs", () => {
+	const job = {
+		id: "j1",
+		name: "Error rate",
+		schedule: "*/30 * * * *",
+		prompt: "Read the error rate",
+		recurring: true,
+		createdBy: "agent",
+		skipIfBusy: false,
+		paused: null,
+		next: "2099-11-05T09:00:00Z",
+		expires: null,
+		pending: false,
+		lastFiredAt: null,
+		skipped: 0,
+		createdAt: "2026-11-04T09:00:00Z",
+	};
+	const command = {
+		id: "c1",
+		command: "pnpm test --watch",
+		reason: "Watch the suite",
+		startedAt: "2026-11-05T11:00:00Z",
+	};
+	/** One thread through its states: each `go` is a fresh read of everything the box shows. */
+	async function thread() {
+		let now = {
+			context: contextOf([repo(CLEAN)]),
+			live: true,
+			links: linksOf(),
+			jobs: [] as unknown[],
+			commands: [] as unknown[],
+		};
+		const app = await show(now.context, {
+			links: (() => now.links) as never,
+			cron: () => ({ jobs: now.jobs }),
+			commands: () => ({ commands: now.commands }),
+			props: { live: true },
+		});
+		return {
+			app,
+			go: async (next: Partial<typeof now>) => {
+				now = { ...now, ...next };
+				await app.rerender(<Box context={now.context} live={now.live} />);
+				await act(() => app.queryClient.refetchQueries());
+				await settle();
+				return rows(app);
+			},
+		};
+	}
+
+	it("rows arrive in the box's own order, and none leaves until another turn begins", async () => {
+		const { app, go } = await thread();
+		expect(rows(app)).toEqual(["place", "branch"]);
+		expect(
+			await go({
+				context: contextOf([repo()]),
+				links: linksOf({ subagents: [agent(1, "running")] }),
+				jobs: [job],
+				commands: [command],
+			}),
+		).toEqual([
+			"place",
+			"branch",
+			"changes",
+			"schedule",
+			"subagents",
+			"subagent",
+			"command",
+		]);
+		const full = await go({
+			context: contextOf([repo(CLEAN)], { pullRequests: [pr(9)] }),
+			links: linksOf({ subagents: [agent(1, "completed")] }),
+			jobs: [],
+			commands: [],
+		});
+		const all = [
+			"place",
+			"branch",
+			"changes",
+			"pr",
+			"schedule",
+			"subagents",
+			"subagent",
+			"command",
+		];
+		expect(full).toEqual(all);
+		expect(text(app, "changes")).toBe("Changes+0 −0");
+		expect(text(app, "schedule")).toBe("Error rateEnded");
+		expect(text(app, "command")).toBe("pnpm test --watchEnded");
+		expect(await go({ live: false })).toEqual(all);
+		expect(await go({ live: true })).toEqual([
+			"place",
+			"branch",
+			"pr",
+			"subagents",
+		]);
+	});
+
+	it("a sub-agent keeps its line as others start and it finishes", async () => {
+		const { app, go } = await thread();
+		const listed = () =>
+			[
+				...app.container.querySelectorAll('[data-testid="details-subagent"]'),
+			].map((l) => l.querySelector("[dir=auto]")?.textContent);
+		await go({ links: linksOf({ subagents: [agent(1, "running")] }) });
+		await go({
+			links: linksOf({ subagents: [agent(1, "running"), agent(2, "running")] }),
+		});
+		expect(listed()).toEqual(["Agent 1", "Agent 2"]);
+		await go({
+			links: linksOf({
+				subagents: [agent(1, "completed"), agent(2, "failed")],
+			}),
+		});
+		expect(listed()).toEqual(["Agent 1", "Agent 2"]);
+	});
+
+	it("shows no Git step on a row, since none can run", async () => {
+		const app = await show(contextOf([repo()]), {
+			props: { live: true },
+			running: true,
+		});
+		expect(row(app, "git-action")).toBeNull();
+		expect(row(app, "more-git")).not.toBeNull();
+	});
+});
+
 describe("a person's layout", () => {
+	/** A thread with something to say in every section. */
+	const EVERY = { links: linksOf({ subagents: [agent(1, "running")] }) };
 	const key = (el: Element | null, k: string) =>
 		act(async () => {
 			el?.dispatchEvent(
@@ -775,16 +928,16 @@ describe("a person's layout", () => {
 		});
 
 	it("moves a block with the arrow keys on its grip and keeps the order on the next visit", async () => {
-		const app = await show(contextOf([repo()]));
+		const app = await show(contextOf([repo()]), EVERY);
 		await key(row(app, "grip-agents"), "ArrowUp");
 		expect(blocks(app)).toEqual(["workspace", "agents", "code"]);
 		await app.unmount();
-		const again = await show(contextOf([repo()]));
+		const again = await show(contextOf([repo()]), EVERY);
 		expect(blocks(again)).toEqual(["workspace", "agents", "code"]);
 	});
 
 	it("hides a row from the list, brings it back with Undo, and keeps the list open", async () => {
-		const app = await show(contextOf([repo()]));
+		const app = await show(contextOf([repo()]), EVERY);
 		await press(row(app, "choose"));
 		await settle();
 		const item = (name: string) =>
@@ -810,7 +963,7 @@ describe("a person's layout", () => {
 				flipped: ["later"],
 			}),
 		});
-		const app = await show(contextOf([repo()]));
+		const app = await show(contextOf([repo()]), EVERY);
 		expect(blocks(app)).toEqual(["agents", "workspace", "code"]);
 		expect(text(app, "branch")).toContain("fix/orders");
 	});

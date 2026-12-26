@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import {
-	type HarnessStatus,
 	type PullRequest,
 	type RunUsage,
 	type SubagentSummary,
@@ -12,7 +10,6 @@ import {
 	type UsageWindow,
 	usageWindowState,
 } from "@prismalens/contracts";
-import { levelSandbox, sandboxLine } from "@/lib/access-levels";
 import { MERGE_WORD, PR_TONE_WORD, REVIEW_WORD } from "../panel/PullRequests";
 import { meterPercent, meterTone } from "../session/session-words";
 import type { BoxTone } from "./BoxRow";
@@ -108,16 +105,10 @@ export function liveSubagents(
 	return [...newest("failed"), ...newest("running")];
 }
 
-/** What is wrong with how the agent runs here: no sandbox at its level, or no tools reached. */
-export function warnings(o: {
-	access: AccessLevel | null;
-	harness: HarnessStatus | undefined;
-	toolConnections?: ThreadState["toolConnections"];
-}): { sandbox: string | null; tools: boolean } {
-	const check = o.access ? levelSandbox(o.harness, o.access) : undefined;
-	const reached = Object.values(o.toolConnections ?? {});
-	return {
-		sandbox: check?.state === "none" ? sandboxLine(check) : null,
-		tools: reached.includes(false) && !reached.includes(true),
-	};
+/** The agent was given PrismaLens's tools and none of them reached it. */
+export function toolsMissing(
+	connections: ThreadState["toolConnections"],
+): boolean {
+	const reached = Object.values(connections ?? {});
+	return reached.includes(false) && !reached.includes(true);
 }

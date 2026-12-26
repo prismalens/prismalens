@@ -10,6 +10,7 @@ import type { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
 import { lazyPart } from "@/lib/lazy";
 import { ageWord } from "@/lib/thread-status";
 import { BoxAct, BoxRow, BoxUnread } from "./BoxRow";
+import type { useKeptRows } from "./turn-rows";
 
 const Confirm = lazyPart(
 	() => import("@/components/shared/Confirm").then((m) => m.Confirm),
@@ -19,7 +20,13 @@ const Confirm = lazyPart(
 type Commands = ReturnType<typeof useThreadCommands>;
 
 /** One row per command the agent left running past its turn, each with Stop. */
-export function CommandRows({ commands }: { commands: Commands }) {
+export function CommandRows({
+	commands,
+	kept,
+}: {
+	commands: Commands;
+	kept: ReturnType<typeof useKeptRows<RunningCommand>>;
+}) {
 	const now = useNow(30_000) ?? Date.now();
 	const { list, stop } = commands;
 	if (list.isError && !list.data)
@@ -31,9 +38,31 @@ export function CommandRows({ commands }: { commands: Commands }) {
 				onRetry={() => void list.refetch()}
 			/>
 		);
-	return list.data?.commands.map((c) => (
-		<CommandRow key={c.id} command={c} now={now} onStop={() => stop(c.id)} />
-	));
+	return kept.rows.map(({ row: c, here }) =>
+		here ? (
+			<CommandRow
+				key={c.id}
+				command={c}
+				now={now}
+				onStop={() => {
+					kept.drop(c.id);
+					return stop(c.id);
+				}}
+			/>
+		) : (
+			<BoxRow
+				key={c.id}
+				id="command"
+				icon={SquareTerminal}
+				label={
+					<span className="truncate font-mono text-mono">{c.command}</span>
+				}
+				value="Ended"
+				hint={c.command}
+				quiet
+			/>
+		),
+	);
 }
 
 function CommandRow({

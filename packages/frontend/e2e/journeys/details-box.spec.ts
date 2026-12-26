@@ -30,6 +30,35 @@ const saved = (page: Page) =>
 			r.ok(),
 	);
 
+/** One timed job on the thread, so its box has a schedule to show. */
+const serveJob = (page: Page) =>
+	page.route(
+		(url) => url.pathname === `/api/threads/${WATCH_THREAD_ID}/cron`,
+		(route) =>
+			route.fulfill({
+				json: {
+					jobs: [
+						{
+							id: "j1",
+							name: "Error rate",
+							schedule: "*/30 * * * *",
+							prompt: "Read the error rate and say if it rose",
+							recurring: true,
+							next: null,
+							createdBy: "agent",
+							skipIfBusy: false,
+							paused: "paused",
+							expires: null,
+							pending: false,
+							lastFiredAt: null,
+							skipped: 0,
+							createdAt: "2026-11-04T09:00:00.000Z",
+						},
+					],
+				},
+			}),
+	);
+
 async function openThread(page: Page, search = "") {
 	await page.goto(`/threads/${WATCH_THREAD_ID}${search}`);
 	await expect(page.getByTestId("thread-page")).toBeVisible({
@@ -42,6 +71,7 @@ test.describe("the details box", () => {
 		await hideQueryDevtools(page);
 		await installStreamDouble(page);
 		await serveWatchThread(page, waitingAskThreadState());
+		await serveJob(page);
 	});
 
 	test("beside the conversation, a person moves a section and hides a row, and both hold after a reload until Reset", async ({
@@ -54,6 +84,7 @@ test.describe("the details box", () => {
 			"prismalens/shop-f5555555",
 		);
 		expect(await blocks(page)).toEqual(["workspace", "code", "agents"]);
+		await expect(box.getByTestId("details-schedule")).toBeVisible();
 
 		const moved = saved(page);
 		await box.getByTestId("details-grip-agents").focus();
@@ -86,7 +117,9 @@ test.describe("the details box", () => {
 		await expect
 			.poll(() => blocks(page))
 			.toEqual(["workspace", "code", "agents"]);
-		await expect(box.getByTestId("details-schedule")).toHaveText("No schedule");
+		await expect(box.getByTestId("details-schedule")).toHaveText(
+			"Error ratePaused",
+		);
 	});
 
 	test("a section dragged by its label lands where the line showed", async ({
@@ -143,6 +176,10 @@ test.describe("the details box", () => {
 	test("an old address for a schedule's runs opens no panel and lands on its row, which opens the schedule", async ({
 		page,
 	}) => {
+		await page.route(
+			(url) => url.pathname === `/api/threads/${WATCH_THREAD_ID}/cron`,
+			(route) => route.fulfill({ json: { jobs: [] } }),
+		);
 		await serveThreadContext(page, WATCH_THREAD_ID, () => ({
 			title: "Morning check",
 			cwd: "/work",
@@ -171,71 +208,5 @@ test.describe("the details box", () => {
 		await expect(page).toHaveURL(
 			(url) => url.pathname.endsWith(WATCH_THREAD_ID) && !url.search,
 		);
-	});
-
-	test("at 1280 by 840, a missing sandbox leaves Commit whole and in view", async ({
-		page,
-	}) => {
-		await serveWatchThread(page, {
-			...waitingAskThreadState(),
-			harness: "claude-code",
-		});
-		await page.route("**/api/settings/harnesses", async (route) => {
-			const response = await route.fetch();
-			const data = await response.json();
-			const agent = data.harnesses.find(
-				(h: { id: string }) => h.id === "claude-code",
-			);
-			for (const mode of Object.values<{ state: string }>(
-				agent.checked.sandbox,
-			))
-				mode.state = "none";
-			await route.fulfill({ response, json: data });
-		});
-		await page.route(
-			(url) => url.pathname === `/api/threads/${WATCH_THREAD_ID}/context`,
-			async (route) => {
-				await route.fulfill({
-					json: {
-						kind: "none",
-						threadId: WATCH_THREAD_ID,
-						title: "Add backoff to retries",
-						helperPlace: null,
-						machine: {
-							hostName: "devbox",
-							os: "linux",
-							isHost: true,
-							isOwner: true,
-						},
-						agent: { harness: "claude-code", model: null, effort: null },
-						workspace: {
-							layout: "single",
-							cwd: "/work/shop",
-							kept: [],
-							repos: [
-								{
-									name: "repo",
-									branch: "fix/retries",
-									head: "9f3c2ab1",
-									additions: 12,
-									deletions: 3,
-									dirty: true,
-								},
-							],
-						},
-						lineage: [],
-						plan: null,
-						pullRequests: [],
-					},
-				});
-			},
-		);
-		await page.setViewportSize({ width: 1280, height: 840 });
-		await openThread(page);
-		const box = page.getByTestId("details-card");
-		await expect(box.getByTestId("details-sandbox")).toHaveText("No sandbox");
-		// The agent is mid-turn, so the step waits, dimmed, in its place.
-		const commit = box.getByRole("button", { name: /^Commit/ });
-		await expect(commit).toBeInViewport({ ratio: 1 });
 	});
 });

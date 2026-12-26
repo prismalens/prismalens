@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import type {
-	HarnessStatus,
 	PullRequest,
 	RunUsage,
 	ThreadContext,
@@ -22,14 +20,17 @@ import {
 	Layers,
 	ListChecks,
 	Monitor,
-	ShieldOff,
 	Unplug,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { Problem } from "@/components/shared/State";
-import { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
+import {
+	useThreadCommands,
+	useThreadJobs,
+} from "@/lib/api/hooks/use-scheduled-orpc";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
+import { useUsageLimits } from "@/lib/api/hooks/use-usage-orpc";
 import { openContextMeter } from "@/lib/context-meter";
 import { cn } from "@/lib/utils";
 import type { BoxItemId } from "@/registry/closed/box-item";
@@ -41,12 +42,14 @@ import { CommandRows } from "./BoxCommands";
 import { BoxFrame } from "./BoxFrame";
 import { GitStep, MoreGit, RepoPick } from "./BoxGit";
 import { PullRows } from "./BoxPulls";
-import { BoxAct, BoxRow, BoxUnread, BoxWait } from "./BoxRow";
+import { BoxRow, BoxUnread } from "./BoxRow";
 import { ScheduleRows } from "./BoxSchedules";
+import { BoxStandIn } from "./BoxStandIn";
 import { SubagentRows } from "./BoxSubagents";
-import { LimitRow, UsageRow } from "./BoxUsage";
+import { LimitRow, UsageRow, usageTotals, useLimit } from "./BoxUsage";
 import { useBoxPrefs } from "./box-prefs";
-import { contextTone, warnings } from "./box-readings";
+import { contextTone, toolsMissing } from "./box-readings";
+import { useKeptRows, useLastInTurn, useTurn } from "./turn-rows";
 
 export interface DetailsBoxProps {
 	threadId: string;
@@ -60,7 +63,6 @@ export interface DetailsBoxProps {
 	/** The repo URL or folder the worktree came from. */
 	source?: string | null;
 	agent: string | null | undefined;
-	harness: HarnessStatus | undefined;
 	/** The live context reading; null when the agent reported none. */
 	usage: RunUsage | null | undefined;
 	/** Where the agent compacts by itself, in percent. */
@@ -68,7 +70,6 @@ export interface DetailsBoxProps {
 	/** The message box shows its context meter, which the Context row opens. */
 	meter: boolean;
 	session?: ThreadSession;
-	access: AccessLevel | null;
 	toolConnections?: ThreadState["toolConnections"];
 	/** A list of every sub-agent stands beside the box, so its row keeps only a failure's mark. */
 	subagentsListed?: boolean;
@@ -82,16 +83,41 @@ export interface DetailsBoxProps {
 }
 
 /**
- * The details box: what the thread works on, its code and its agent, the same rows in the same
- * places on every thread. An absent fact is a dim stand-in; what holds only sometimes comes last.
+ * The details box: what the thread works on, its code and its agent, always in one order. A row
+ * is there when it has something to say, and one that came in a turn stays until another begins.
  */
 export function DetailsBox(p: DetailsBoxProps) {
 	const { context, card } = p;
 	const { shows } = useBoxPrefs();
 	const links = useThreadLinks(p.threadId, p.live);
 	const commands = useThreadCommands(p.threadId);
+	const jobs = useThreadJobs(p.threadId);
+	const limits = useUsageLimits(!!p.agent);
+	const turn = useTurn(p.threadId, p.live);
+	const facts = context
+		? boxFacts({
+				context,
+				repo: card.repo,
+				project: p.project,
+				source: p.source,
+			})
+		: null;
+	const changed =
+		!!facts?.changes && facts.changes.added + facts.changes.removed > 0;
+	// Work Git counts no lines for, such as an empty new file, can still be committed.
+	const commit = card.canGit && !!card.repo?.dirty;
+	const changes = useLastInTurn(changed || commit || null, turn);
+	const plan = useLastInTurn(context?.plan?.length ? context.plan : null, turn);
+	const limit = useLimit(p.agent, limits.data, turn);
+	const timed = useKeptRows(jobs.list.data?.jobs ?? [], turn);
+	const running = useKeptRows(commands.list.data?.commands ?? [], turn);
 	const { onDrawn } = p;
-	const drawn = !!context;
+	// Every row's first read is in, or failed, so the box draws once and whole.
+	const drawn =
+		!!context &&
+		[links, commands.list, jobs.list, limits].every(
+			(q) => !q.isLoading || q.failureCount > 0,
+		);
 	useEffect(() => {
 		if (drawn) onDrawn?.();
 	}, [drawn, onDrawn]);
@@ -107,38 +133,28 @@ export function DetailsBox(p: DetailsBoxProps) {
 				</div>
 			</section>
 		);
-	const facts = context
-		? boxFacts({
-				context,
-				repo: card.repo,
-				project: p.project,
-				source: p.source,
-			})
-		: null;
-	/** One item's row: nothing while hidden, its held place while the context loads. */
-	const row = (
-		id: BoxItemId,
-		icon: typeof Bot,
-		draw: (f: NonNullable<typeof facts>, c: ThreadContext) => ReactNode,
-	): ReactNode =>
+	if (!drawn || !facts || !context)
+		return <BoxStandIn className={p.className} />;
+	/** One item's row, unless the person hid it or it has nothing to say. */
+	const row = (id: BoxItemId, el: ReactNode): ReactNode =>
 		shows(id) &&
-		(facts && context ? (
+		el && (
 			<div key={id} className="contents">
-				{draw(facts, context)}
+				{el}
 			</div>
-		) : (
-			<BoxWait key={id} icon={icon} />
-		));
+		);
 	const git = (el: ReactNode) => (
 		<Surface id="thread.details" ctx={card.ctx}>
 			<div>{el}</div>
 		</Surface>
 	);
 
+	const f = facts;
 	const workspace = [
-		row("place", FolderGit2, (f) =>
-			git(
-				f.place ? (
+		row(
+			"place",
+			f.place &&
+				git(
 					<BoxRow
 						id="place"
 						factId="folder"
@@ -150,13 +166,11 @@ export function DetailsBox(p: DetailsBoxProps) {
 						}
 						value={f.gone ? "Folder removed" : undefined}
 						hint={f.place.path ?? f.place.name}
-					/>
-				) : (
-					<BoxRow id="place" icon={FolderGit2} label="No folder" quiet />
+					/>,
 				),
-			),
 		),
-		row("machine", Monitor, (f) => (
+		row(
+			"machine",
 			<BoxRow
 				id="machine"
 				factId="host"
@@ -164,62 +178,66 @@ export function DetailsBox(p: DetailsBoxProps) {
 				label={f.machine}
 				value={f.elsewhere ? "Another machine" : undefined}
 				hint={f.machine}
-			/>
-		)),
+			/>,
+		),
 	].filter(Boolean);
 
+	const unread = !f.changes && !f.gone && card.repos.length > 0;
 	const code = [
-		row("branch", GitBranch, (f) => git(<BranchRow facts={f} card={card} />)),
-		row("changes", FileDiff, (f) => {
-			const changed = !!f.changes && f.changes.added + f.changes.removed > 0;
-			return git(
-				<BoxRow
-					id="changes"
-					factId="changes"
-					icon={FileDiff}
-					label={
-						changed
-							? "Changes"
-							: f.changes || !card.repos.length
-								? "No changes"
-								: "Changes unknown"
-					}
-					quiet={!changed}
-					value={
-						changed &&
-						f.changes && (
-							<span className="font-mono text-mono">
-								<span className="text-ok">+{f.changes.added}</span>{" "}
-								<span className="text-danger">−{f.changes.removed}</span>
-							</span>
-						)
-					}
-					onOpen={changed ? p.onOpenDiff : undefined}
-					act={
-						card.canGit && (
-							<GitStep row="changes" ctx={card.ctx} primary={card.primary} />
-						)
-					}
-				/>,
-			);
-		}),
-		row("pr", GitPullRequest, (_, c) => (
-			<PullRows
-				prs={c.pullRequests as PullRequest[]}
-				ownIds={c.ownPrIds ?? []}
-				card={card}
-				onOpen={p.onOpenPr}
-				onRefresh={p.onRetry}
-			/>
-		)),
+		row(
+			"branch",
+			(f.branch || f.detached) && git(<BranchRow facts={f} card={card} />),
+		),
+		row(
+			"changes",
+			(changes || unread) &&
+				git(
+					<BoxRow
+						id="changes"
+						factId="changes"
+						icon={FileDiff}
+						label={unread ? "Changes unknown" : "Changes"}
+						quiet={unread}
+						value={
+							f.changes &&
+							(changed || !commit) && (
+								<span className="font-mono text-mono">
+									<span className="text-ok">+{f.changes.added}</span>{" "}
+									<span className="text-danger">−{f.changes.removed}</span>
+								</span>
+							)
+						}
+						onOpen={changed ? p.onOpenDiff : undefined}
+						act={
+							card.canGit && (
+								<GitStep row="changes" ctx={card.ctx} primary={card.primary} />
+							)
+						}
+					/>,
+				),
+		),
+		row(
+			"pr",
+			context.pullRequests.length > 0 && (
+				<PullRows
+					prs={context.pullRequests as PullRequest[]}
+					ownIds={context.ownPrIds ?? []}
+					card={card}
+					onOpen={p.onOpenPr}
+					onRefresh={p.onRetry}
+				/>
+			),
+		),
 	].filter(Boolean);
 
 	const l = links.data;
-	const held = warnings(p);
-	const reading = p.usage ?? context?.usage?.context ?? null;
+	const reading = p.usage ?? context.usage?.context ?? null;
+	const used = context.usage;
+	const own = context.kind === "schedule";
 	const agents = [
-		row("context", Layers, () =>
-			reading && reading.size > 0 ? (
+		row(
+			"context",
+			reading && reading.size > 0 && (
 				<BoxRow
 					id="context"
 					factId="context"
@@ -233,75 +251,91 @@ export function DetailsBox(p: DetailsBoxProps) {
 					}
 					onOpen={p.meter ? openContextMeter : undefined}
 				/>
-			) : (
-				<BoxRow id="context" icon={Layers} label="No context yet" quiet />
 			),
 		),
-		row("usage", Coins, (_, c) => (
-			<UsageRow usage={c.usage} session={p.session} />
-		)),
-		row("limits", Gauge, () => <LimitRow agent={p.agent} />),
-		row("schedule", CalendarClock, (_, c) => (
-			<ScheduleRows threadId={p.threadId} context={c} />
-		)),
-		row("subagents", Bot, () =>
-			l ? (
+		row(
+			"usage",
+			used && usageTotals(used) && (
+				<UsageRow usage={used} session={p.session} />
+			),
+		),
+		row(
+			"limits",
+			limit ? (
+				<LimitRow limit={limit} />
+			) : (
+				p.agent && limits.isError && !limits.data && (
+					<BoxUnread
+						id="limits"
+						icon={Gauge}
+						what="Plan limits"
+						onRetry={() => void limits.refetch()}
+					/>
+				)
+			),
+		),
+		row(
+			"schedule",
+			(own ||
+				timed.rows.length > 0 ||
+				(jobs.list.isError && !jobs.list.data)) && (
+				<ScheduleRows actions={jobs} context={context} kept={timed} />
+			),
+		),
+		row(
+			"subagents",
+			l?.subagents?.length ? (
 				<SubagentRows
 					links={l}
 					listed={!!p.subagentsListed}
+					turn={turn}
 					onOpen={p.onOpenSubagent}
 					onOpenAll={p.onOpenSubagents}
 				/>
-			) : links.isError ? (
-				<BoxUnread
-					id="subagents"
-					icon={Bot}
-					what="Sub-agents"
-					onRetry={() => void links.refetch()}
-				/>
 			) : (
-				<BoxWait icon={Bot} />
+				links.isError && !l && (
+					<BoxUnread
+						id="subagents"
+						icon={Bot}
+						what="Sub-agents"
+						onRetry={() => void links.refetch()}
+					/>
+				)
 			),
 		),
 	].filter(Boolean);
 	// Rows that hold only sometimes come last, so the ones above keep their places.
 	const sometimes = [
-		shows("commands") &&
-			(!!commands.list.data?.commands.length ||
+		row(
+			"commands",
+			(running.rows.length > 0 ||
 				(commands.list.isError && !commands.list.data)) && (
-				<CommandRows key="commands" commands={commands} />
+				<CommandRows commands={commands} kept={running} />
 			),
-		shows("plan") && !!context?.plan?.length && (
-			<PlanRow key="plan" plan={context.plan} />
 		),
-		(held.sandbox || held.tools) && <Warnings key="warnings" box={p} />,
+		row("plan", plan && <PlanRow plan={plan.value} />),
+		toolsMissing(p.toolConnections) && (
+			<BoxRow
+				key="tools"
+				id="tools"
+				icon={Unplug}
+				tone="warn"
+				label="Tools not connected"
+				hint="No tool connection reached the agent in this thread's last turn."
+			/>
+		),
 	].filter(Boolean);
 
 	return (
 		<BoxFrame
-			busy={!context}
 			className={p.className}
 			blocks={{
 				...(workspace.length
 					? {
 							workspace: {
 								body: workspace,
-								end: shows("place") && context && (
-									<div className="min-w-0">
-										{card.folder ?? (
-											<BoxAct
-												label="Open"
-												hint={
-													facts?.gone
-														? "The folder was removed"
-														: context.workspace
-															? "Opens only on the thread's own computer"
-															: "No folder to open"
-												}
-												off
-											/>
-										)}
-									</div>
+								end: shows("place") && card.folder && (
+									<div className="min-w-0">{card.folder}</div>
 								),
 							},
 						}
@@ -417,9 +451,7 @@ function BranchRow({
 			/>
 		);
 	}
-	return (
-		<BoxRow id="branch" icon={GitBranch} label="No branch" quiet act={act} />
-	);
+	return null;
 }
 
 function PlanRow({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
@@ -438,32 +470,5 @@ function PlanRow({ plan }: { plan: NonNullable<ThreadContext["plan"]> }) {
 				<PlanSection plan={plan} />
 			</div>
 		</BoxRow>
-	);
-}
-
-/** Shown whenever they hold, whatever the person hid. */
-function Warnings({ box }: { box: DetailsBoxProps }) {
-	const { sandbox, tools } = warnings(box);
-	return (
-		<>
-			{sandbox && (
-				<BoxRow
-					id="sandbox"
-					icon={ShieldOff}
-					tone="warn"
-					label="No sandbox"
-					hint={sandbox}
-				/>
-			)}
-			{tools && (
-				<BoxRow
-					id="tools"
-					icon={Unplug}
-					tone="warn"
-					label="Tools not connected"
-					hint="No tool connection reached the agent in this thread's last turn."
-				/>
-			)}
-		</>
 	);
 }

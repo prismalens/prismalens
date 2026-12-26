@@ -18,7 +18,6 @@ import {
 	ACCESS_LEVEL_LINE,
 	type AxisSource,
 	type HarnessStatus,
-	NO_SANDBOX,
 	type SandboxCheck,
 } from "@prismalens/contracts";
 import { agentFacts } from "@/lib/agent-facts";
@@ -35,14 +34,6 @@ export function levelIcon(sandbox?: SandboxCheck | null): "lock" | null {
 	return sandbox?.state === "enforced" ? "lock" : null;
 }
 
-/** What the last check said of this mode's sandbox, in one line. */
-export function sandboxLine(sandbox?: SandboxCheck | null): string {
-	if (!sandbox) return "Sandbox not checked yet.";
-	if (sandbox.state === "enforced") return `Sandboxed: ${sandbox.reason}.`;
-	if (sandbox.state === "none") return NO_SANDBOX;
-	return `Sandbox unknown: ${sandbox.reason}.`;
-}
-
 /** The tag on the level a run takes when none is picked: where it came from (#673 w21), never the word Default (#907). */
 export function levelTag(from: AxisSource): string {
 	if (from === "agent") return "From your settings file";
@@ -55,15 +46,6 @@ const harnessId = (h: HarnessStatus): HarnessId => h.id as HarnessId;
 /** The agent mode a run at `level` asks for; `agent-default` where none. */
 export function levelModeId(h: HarnessStatus, level: AccessLevel): string {
 	return resolveAccess(harnessId(h), level).mode ?? NO_MODE_KEY;
-}
-
-/** The sandbox check for the mode a run at `level` runs. */
-export function levelSandbox(
-	h: HarnessStatus | undefined,
-	level: AccessLevel,
-): SandboxCheck | undefined {
-	if (!h) return undefined;
-	return h.checked?.sandbox?.[levelModeId(h, level)];
 }
 
 /** The row line under a level: what this agent runs at it. */

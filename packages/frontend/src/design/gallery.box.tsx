@@ -229,7 +229,7 @@ const FULL: BoxState = {
 };
 const QUIET: BoxState = {
 	id: "details-quiet",
-	title: "A new chat: every row in its place, dim",
+	title: "A new chat before its folder: nothing to show, so no box",
 	context: {
 		...base,
 		kind: "none",
@@ -305,11 +305,14 @@ const STATES: BoxState[] = [
 	},
 	{
 		id: "details-running",
-		title: "While the agent works, Git steps wait and say why",
+		title: "While the agent works, Git steps wait in the menu, which says why",
 		context: inRepo([repo({ dirty: false, additions: 0, deletions: 0 })]),
 		running: true,
 	},
-	{ id: "details-loading", title: "Loading: each row's place held" },
+	{
+		id: "details-loading",
+		title: "Loading: one line, whatever the thread turns out to hold",
+	},
 	{ id: "details-failed", title: "Its read failed", failed: true },
 ];
 
@@ -456,10 +459,8 @@ function Box({
 		onRetry: noop,
 		card,
 		agent: context ? context.agent.harness : null,
-		harness: undefined,
 		usage: undefined,
 		meter: false,
-		access: null,
 		onOpenDiff: noop,
 		onOpenPr: noop,
 		onOpenSubagent: noop,

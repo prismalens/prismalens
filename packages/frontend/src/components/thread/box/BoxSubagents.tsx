@@ -9,10 +9,9 @@ import { Surface } from "@/components/kit/Surface";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { ageWord } from "@/lib/thread-status";
-import { cn } from "@/lib/utils";
 import { useAgentRequest } from "../send-turn";
 import { BoxAct, BoxRow } from "./BoxRow";
-import { liveSubagents } from "./box-readings";
+import { useSubagentSeats } from "./turn-rows";
 
 const STATUS: Record<SubagentSummary["state"], StatusKind> = {
 	running: "working",
@@ -22,7 +21,7 @@ const STATUS: Record<SubagentSummary["state"], StatusKind> = {
 };
 const ORDER = ["running", "failed", "completed", "cancelled"] as const;
 
-/** The most rows the list may take, its "N more" included. */
+/** The most lines the sub-agents may take under their row, "N more" included. */
 const MOST = 7;
 const MOST_PHONE = 5;
 
@@ -39,27 +38,27 @@ function tally(links: ThreadLinks) {
 export function SubagentRows({
 	links,
 	listed,
+	turn,
 	onOpen,
 	onOpenAll,
 }: {
 	links: ThreadLinks;
 	/** The panel's own list is on screen: no totals or rows here, only that one failed. */
 	listed: boolean;
+	turn: string;
 	onOpen: (sessionId: string) => void;
 	onOpenAll: () => void;
 }) {
 	const most = useMediaQuery(PHONE) ? MOST_PHONE : MOST;
 	const now = useNow(30_000);
 	const subs = links.subagents ?? [];
-	if (!subs.length)
-		return <BoxRow id="subagents" icon={Bot} label="No sub-agents" quiet />;
+	const seats = useSubagentSeats(subs, links.subagentsTotal ?? 0, most, turn);
+	if (!subs.length) return null;
 	const counts = tally(links);
 	const words = ORDER.filter((s) => counts[s])
 		.map((s) => `${counts[s]} ${statusWord(STATUS[s]).toLowerCase()}`)
 		.join(", ");
-	const lines = listed ? [] : liveSubagents(subs);
-	const shown = lines.slice(0, lines.length > most ? most - 1 : most);
-	const more = lines.length - shown.length;
+	const { shown, more } = listed ? { shown: [], more: 0 } : seats;
 	return (
 		<>
 			<BoxRow
@@ -74,13 +73,10 @@ export function SubagentRows({
 						)
 					) : (
 						<span className="flex items-center gap-2">
-							{ORDER.map((s) => (
+							{ORDER.filter((s) => counts[s]).map((s) => (
 								<span
 									key={s}
-									className={cn(
-										"flex items-center gap-0.5",
-										!counts[s] && "opacity-45 grayscale",
-									)}
+									className="flex items-center gap-0.5"
 									data-count={s}
 								>
 									<Status kind={STATUS[s]} showWord={false} fact={null} />

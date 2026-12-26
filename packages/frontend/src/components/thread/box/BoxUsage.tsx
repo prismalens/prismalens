@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContext, ThreadSession } from "@prismalens/contracts";
+import type {
+	ThreadContext,
+	ThreadSession,
+	UsageLimits,
+} from "@prismalens/contracts";
 import { Coins, Gauge } from "lucide-react";
 import { useState } from "react";
 import {
@@ -11,33 +15,42 @@ import {
 	windowLabel,
 } from "@/components/usage/usage-math";
 import { useNow } from "@/hooks/use-now";
-import { useUsageLimits } from "@/lib/api/hooks/use-usage-orpc";
 import { cacheWord, tokenCount } from "../session/session-words";
-import { BoxRow, BoxUnread, BoxWait } from "./BoxRow";
+import { BoxRow } from "./BoxRow";
 import { limitTone, liveWindows } from "./box-readings";
+import { useLastInTurn } from "./turn-rows";
 
 type ThreadUsage = NonNullable<ThreadContext["usage"]>;
 
-/** What the thread has used: tokens and cost on the row, where they went behind it. */
-export function UsageRow({
-	usage,
-	session,
-}: {
-	usage: ThreadUsage | undefined;
-	session: ThreadSession | undefined;
-}) {
-	const [open, setOpen] = useState(false);
-	if (!usage || usage.turns === 0)
-		return <BoxRow id="usage" icon={Coins} label="No usage yet" quiet />;
-	const { tokens, costs, turns, unpricedTurns } = usage;
+/** The usage row's words; null until the agent has reported tokens or a cost. */
+export function usageTotals({
+	tokens,
+	costs,
+	turns,
+	unpricedTurns,
+}: ThreadUsage) {
 	// Every cost is an estimate from what the agent reported, never a bill.
 	const cost =
 		costs.length > 0 && unpricedTurns < turns
 			? `≈ ${costs.map((c) => formatCost(c.amount, c.currency)).join(" + ")}`
 			: null;
 	const total = tokens.total > 0 ? tokenCount(tokens.total) : null;
-	if (!total && !cost)
-		return <BoxRow id="usage" icon={Coins} label="No usage reported" quiet />;
+	return turns > 0 && (total || cost) ? { total, cost } : null;
+}
+
+/** What the thread has used: tokens and cost on the row, where they went behind it. */
+export function UsageRow({
+	usage,
+	session,
+}: {
+	usage: ThreadUsage;
+	session: ThreadSession | undefined;
+}) {
+	const [open, setOpen] = useState(false);
+	const totals = usageTotals(usage);
+	if (!totals) return null;
+	const { total, cost } = totals;
+	const { tokens, turns, unpricedTurns } = usage;
 	const cache = session ? cacheWord(session.cache) : null;
 	// A count the agent never sent is stored as 0, so a 0 is left out rather than claimed.
 	const lines = (
@@ -85,40 +98,34 @@ export function UsageRow({
 	);
 }
 
-/** The agent's plan window with the least left; the others are in its hint. */
-export function LimitRow({ agent }: { agent: string | null | undefined }) {
-	const limits = useUsageLimits(!!agent);
+/** The agent's plan windows, the one with the least left first; the last seen once they reset. */
+export function useLimit(
+	agent: string | null | undefined,
+	limits: UsageLimits | undefined,
+	turn: string,
+) {
 	const now = useNow(60_000) ?? Date.now();
-	if (!agent)
-		return <BoxRow id="limits" icon={Gauge} label="No plan limits" quiet />;
-	if (!limits.data)
-		return limits.isError ? (
-			<BoxUnread
-				id="limits"
-				icon={Gauge}
-				what="Plan limits"
-				onRetry={() => void limits.refetch()}
-			/>
-		) : (
-			<BoxWait icon={Gauge} />
-		);
-	const windows = liveWindows(limits.data, agent, now);
-	const [worst] = windows;
-	if (!worst) {
-		const mine = limits.data.agents.find((a) => a.agent === agent);
+	const windows = liveWindows(limits, agent, now);
+	const last = useLastInTurn(windows[0] ?? null, `${turn}:${agent}`);
+	return last && { worst: last.value, reset: !last.here, windows, now };
+}
+
+/** The agent's plan window with the least left; the others are in its hint. */
+export function LimitRow({
+	limit: { worst, reset, windows, now },
+}: {
+	limit: NonNullable<ReturnType<typeof useLimit>>;
+}) {
+	if (reset)
 		return (
 			<BoxRow
 				id="limits"
 				icon={Gauge}
-				label={
-					mine?.empty === "no-run-yet"
-						? "Limits not read yet"
-						: "No plan limits"
-				}
+				label={windowLabel(worst)}
+				value="Just reset"
 				quiet
 			/>
 		);
-	}
 	const tone = limitTone(worst);
 	const [first, ...rest] = windows.map((w) => warnHint(w, now));
 	return (

@@ -91,11 +91,7 @@ import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
-import {
-	knownAccessLevel,
-	levelSandbox,
-	sandboxLine,
-} from "@/lib/access-levels";
+import { knownAccessLevel } from "@/lib/access-levels";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import {
 	useAnswerAsk,
@@ -1328,12 +1324,10 @@ export function ThreadPage({ id }: { id: string }) {
 		project: repo.data?.fullName ?? null,
 		source: workspace?.repos[0]?.url ?? null,
 		agent: inv?.harness,
-		harness: inv?.harness ? boxHarness : undefined,
 		usage: inv?.usage,
 		autoAt,
 		meter: meterShown,
 		session: inv?.session,
-		access: knownAccessLevel(inv?.accessLevel),
 		toolConnections: win?.state?.toolConnections,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>

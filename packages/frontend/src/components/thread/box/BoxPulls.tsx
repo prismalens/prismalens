@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { type PullRequest, prLabel } from "@prismalens/contracts";
-import { GitPullRequest } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { checksTitle, prIcon } from "../panel/PullRequests";
@@ -33,20 +32,7 @@ export function PullRows({
 }) {
 	const [open, setOpen] = useState(false);
 	const lead = headerPr(prs);
-	if (!lead)
-		return (
-			<BoxRow
-				id="pr"
-				icon={GitPullRequest}
-				label="No pull request"
-				quiet
-				act={
-					card.canGit && (
-						<GitStep row="pr" ctx={card.ctx} primary={card.primary} />
-					)
-				}
-			/>
-		);
+	if (!lead) return null;
 	const rest = prs.filter((p) => p.id !== lead.id).reverse();
 	const hidden = open ? undefined : worstTone(rest.map(prTone));
 	const line = (pr: PullRequest, first: boolean) => (
@@ -140,7 +126,7 @@ function PullRow({
 			onOpen={onOpen}
 			act={
 				step ? (
-					<GitStep row="pr" ctx={ctx} primary={card.primary} idle={false} />
+					<GitStep row="pr" ctx={ctx} primary={card.primary} />
 				) : (
 					own &&
 					pr.tone === "failing" && (
