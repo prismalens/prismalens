@@ -1010,6 +1010,26 @@ describe("typing while an ask is on the page", () => {
 	});
 });
 
+describe("a draft the server refuses", () => {
+	it("says why under the box, once, and keeps the words", async () => {
+		const why = "This device can view and answer, not change this.";
+		h.saveDraft.mockRejectedValueOnce(
+			Object.assign(new Error(why), { code: "FORBIDDEN", status: 403 }),
+		);
+		await render();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		expect(q("composer-draft-refused")).toBe(null);
+		await typeIn(field, "carry on");
+		await waitForUi(() =>
+			expect(q("composer-draft-refused")?.textContent).toBe(why),
+		);
+
+		expect(container.textContent?.split(why)).toHaveLength(2);
+		expect(q("composer-input")?.textContent).toBe("carry on");
+	});
+});
+
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	it("on a finished thread is unlocked, and a Full access pick goes with the next send as accessLevel full-access", async () => {
 		finished();

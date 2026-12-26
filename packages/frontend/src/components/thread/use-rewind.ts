@@ -53,15 +53,21 @@ export function useRewindCalls(id: string) {
 	};
 	return {
 		rewind: useMutation({
-			...orpc.threads.rewind.mutationOptions(),
+			...orpc.threads.rewind.mutationOptions({
+				meta: { ownError: "The rewind dialog or its Undo toast" },
+			}),
 			onSettled: settled,
 		}),
 		undo: useMutation({
-			...orpc.threads.rewindUndo.mutationOptions(),
+			...orpc.threads.rewindUndo.mutationOptions({
+				meta: { ownError: "The rewind dialog or its Undo toast" },
+			}),
 			onSettled: settled,
 		}),
 		restore: useMutation({
-			...orpc.threads.rewindRestore.mutationOptions(),
+			...orpc.threads.rewindRestore.mutationOptions({
+				meta: { ownError: "The restore dialog shows it" },
+			}),
 			onSettled: settled,
 		}),
 	};

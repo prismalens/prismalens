@@ -3,7 +3,7 @@
 
 import type { ReactElement } from "react";
 import { ToastAction } from "@/components/ui/toast";
-import { onToastsClosed, toast } from "@/hooks/use-toast";
+import { onToastsClosed, showing, toast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/get-error-message";
 
 /** A button on a notice: Retry, Open, Undo, Save as a file. */
@@ -112,6 +112,9 @@ export function confirmed(c: Confirmation): void {
 		},
 	);
 }
+
+/** Whether these words are on screen now, so a cause that fails many saves is told once. */
+export const isShown = (what: string): boolean => showing(what);
 
 // A toast raised without the presenter takes the one slot: the failure comes back when it is empty again.
 onToastsClosed(() => {

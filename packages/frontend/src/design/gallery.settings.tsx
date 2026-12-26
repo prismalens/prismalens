@@ -164,7 +164,7 @@ export const settingsGallery: GallerySection[] = [
 	},
 	{
 		id: "settings-rows",
-		title: "Settings rows: changed with Reset, host-only, a stated risk",
+		title: "Settings rows: changed with Reset, host-only",
 		render: () => (
 			<div className="max-w-[42rem]">
 				<SettingGroup title="Agent-started threads">

@@ -13,6 +13,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { orpc } from "@/lib/api/orpc-client";
+import { resetFeedback } from "@/lib/feedback";
+import { saveErrors } from "@/lib/save-errors";
+import { feedbackScreen } from "@/test/feedback-screen";
+import { waitForUi } from "@/test/wait-for-ui";
 import { UpdateAvailable } from "./UpdatesPanel";
 
 (
@@ -233,7 +237,7 @@ describe("UpdateAvailable waiting for idle", () => {
 /** UpdateAvailable fed by the About query, as the settings page feeds it. */
 function FromAboutQuery() {
 	const { data } = useQuery(orpc.settings.about.get.queryOptions());
-	return data
+	return data?.update.available
 		? createElement(UpdateAvailable, { about: data, liveRuns: 0 })
 		: null;
 }
@@ -245,11 +249,13 @@ const tick = (ms: number) =>
 
 async function renderFromQuery() {
 	vi.useFakeTimers();
+	// A mounted query keeps the client it began with.
+	await act(async () => root.render(null));
 	await act(async () =>
 		root.render(
 			createElement(
 				QueryClientProvider,
-				{ client: new QueryClient() },
+				{ client: new QueryClient({ mutationCache: saveErrors() }) },
 				createElement(FromAboutQuery),
 			),
 		),
@@ -277,6 +283,58 @@ describe("UpdateAvailable when the server knows more than the loaded About", () 
 		]);
 		expect(byId("about-install-choice")?.textContent ?? "").toContain(
 			"2 turns are running. Installing now stops them; each can continue once after the restart.",
+		);
+	});
+
+	it("says why Install was refused when the update is no longer offered and its panel is gone", async () => {
+		const screen = feedbackScreen();
+		posted.about.mockResolvedValueOnce(aboutWith({ available: true }));
+		const gone = aboutWith({});
+		posted.about.mockResolvedValue({
+			...gone,
+			update: { ...gone.update, available: false },
+		});
+		posted.install.mockRejectedValue(
+			new ORPCError("CONFLICT", { message: "Update checks are off." }),
+		);
+		await renderFromQuery();
+		await click("about-install");
+		await tick(10);
+		expect(byId("about-update-available")).toBeNull();
+		expect(screen.shown()).toBe("Update checks are off.");
+
+		// The offer comes back, and an Install that is taken ends the notice.
+		posted.about.mockResolvedValue(aboutWith({ available: true }));
+		posted.install.mockResolvedValue({ phase: "downloading", version: LATEST });
+		await renderFromQuery();
+		expect(screen.shown()).toBe("Update checks are off.");
+		await click("about-install");
+		await tick(10);
+		expect(posted.install).toHaveBeenCalledTimes(2);
+		expect(screen.shown()).toBeNull();
+		resetFeedback();
+	});
+
+	it("shows this Install's refusal over what the last one left in the status", async () => {
+		posted.status.mockResolvedValue({
+			phase: "failed",
+			version: LATEST,
+			error: "The download broke.",
+		});
+		posted.install.mockResolvedValueOnce({ phase: "failed", version: LATEST });
+		posted.install.mockRejectedValue(new Error("That version changed."));
+		await render(aboutWith({ available: true }));
+		await click("about-install");
+		await waitForUi(() =>
+			expect(byId("about-install-error")?.textContent).toBe(
+				"The download broke.",
+			),
+		);
+		await click("about-install");
+		await waitForUi(() =>
+			expect(byId("about-install-error")?.textContent).toBe(
+				"That version changed.",
+			),
 		);
 	});
 

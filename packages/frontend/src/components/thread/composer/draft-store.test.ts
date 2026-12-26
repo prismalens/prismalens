@@ -62,6 +62,25 @@ describe("draft-store (#1024)", () => {
 		expect(resolveDraft(j, s)).toEqual({ kind: "server", draft: s });
 	});
 
+	it("resolveDraft keeps text the server refused when another device sent the older draft", () => {
+		const j = journal({ refused: true, doc: textDoc("corrected") });
+		const s = serverDraft({ rev: 3, generation: 1, doc: textDoc("") });
+		expect(resolveDraft(j, s)).toEqual({
+			kind: "journal",
+			journal: { ...j, baseRev: 3, generation: 1 },
+		});
+	});
+
+	it("resolveDraft offers both when the server refused this text and another device wrote since its send", () => {
+		const j = journal({ refused: true, doc: textDoc("corrected") });
+		const s = serverDraft({ rev: 4, generation: 1, doc: textDoc("newer") });
+		expect(resolveDraft(j, s)).toEqual({
+			kind: "conflict",
+			journal: j,
+			draft: s,
+		});
+	});
+
 	it("readJournal converts a legacy journal with text, quotes, references on read", () => {
 		const scope = "thread:00000000-0000-0000-0000-000000000001";
 		localStorage.setItem(

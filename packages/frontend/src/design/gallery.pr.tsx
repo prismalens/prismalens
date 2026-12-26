@@ -436,7 +436,16 @@ const RERUN_FAILURES = [
 ] as const;
 const RERUN_STATES: [string, RerunState][] = [
 	["sending", { key: "k", pending: true, result: null, failed: false }],
-	["not-sent", { key: "k", pending: false, result: null, failed: true }],
+	[
+		"not-sent",
+		{
+			key: "k",
+			pending: false,
+			result: null,
+			failed: true,
+			why: "The host did not answer.",
+		},
+	],
 	[
 		"started",
 		{
@@ -582,7 +591,10 @@ const fixGallery: GallerySection[] = [
 		render: () => (
 			<div className={DIALOG_BOX}>
 				<Problem text="Preview didn't load" onRetry={noop} />
-				<Problem text="Thread didn't start" onRetry={noop} />
+				<Problem
+					text="Thread didn't start: The agent is not signed in."
+					onRetry={noop}
+				/>
 			</div>
 		),
 	},

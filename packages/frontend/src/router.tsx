@@ -10,6 +10,7 @@ import { operatorQueryOptions } from "@/hooks/use-operator";
 import { hasConnected } from "@/lib/api/live-refresh";
 import { ConnectionError } from "@/lib/api/orpc-client";
 import { holdForFirstPaint, landingPage } from "@/lib/first-paint";
+import { saveErrors } from "@/lib/save-errors";
 import { routeTree } from "./routeTree.gen";
 
 /**
@@ -20,6 +21,7 @@ import { routeTree } from "./routeTree.gen";
  * 2. QueryClientProvider (for use in React components)
  */
 export const queryClient: QueryClient = new QueryClient({
+	mutationCache: saveErrors(),
 	defaultOptions: {
 		queries: {
 			staleTime: 60 * 1000, // 1 minute

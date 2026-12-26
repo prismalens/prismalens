@@ -425,7 +425,7 @@ function AgentRow({
 	inUse: boolean;
 }) {
 	const harnessId = harness.id as HarnessId;
-	const checkHarness = useCheckHarness();
+	const checkHarness = useCheckHarness(undefined, "The agent's row shows it");
 	const checking = checkHarness.isPending;
 	const outcome = harness.checked?.outcome ?? null;
 	const account = accountLine(harness);

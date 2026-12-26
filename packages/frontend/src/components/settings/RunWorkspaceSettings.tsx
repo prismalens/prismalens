@@ -44,7 +44,7 @@ import { sizeWord } from "@/lib/evidence-files";
 /** The default the composer's workspace chip starts on; a project remembers its own last pick. */
 function WorkInGroup() {
 	const settings = useThreadSettings();
-	const update = useUpdateThreadSettings();
+	const update = useUpdateThreadSettings("The line under the group");
 	const entry = settingOf("runs.newThreadsWorkIn");
 	const value = settings.data?.newThreadsWorkIn ?? "worktree";
 	return (
@@ -105,7 +105,9 @@ export function RunWorkspaceSettings() {
 		if (saved) setDraft(saved);
 	}, [saved]);
 	const update = useMutation({
-		...orpc.runWorkspaces.update.mutationOptions(),
+		...orpc.runWorkspaces.update.mutationOptions({
+			meta: { ownError: "The line beside Save" },
+		}),
 		onSuccess: (data) => {
 			queryClient.setQueryData(orpc.runWorkspaces.get.queryKey(), data);
 			void queryClient.invalidateQueries({
@@ -283,7 +285,9 @@ function CopiesGroup({
 	const [draft, setDraft] = useState(copies.location ?? "");
 	useEffect(() => setDraft(copies.location ?? ""), [copies.location]);
 	const update = useMutation({
-		...orpc.runWorkspaces.updateCopies.mutationOptions(),
+		...orpc.runWorkspaces.updateCopies.mutationOptions({
+			meta: { ownError: "The line under the field" },
+		}),
 		onSuccess: (data) =>
 			queryClient.setQueryData(orpc.runWorkspaces.get.queryKey(), data),
 	});

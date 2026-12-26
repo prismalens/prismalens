@@ -1,7 +1,7 @@
 - 'heading "Re-run: every answer a check row shows" [level=2]'
 - text: Sending the re-run
 - alert:
-  - text: Re-run didn't send
+  - text: "Re-run didn't send: The host did not answer."
   - button "Retry"
 - text: Re-run started Token can't re-run jobs The host refused the re-run The host didn't answer Re-run is off Re-run may have started
 - link "Open on host":

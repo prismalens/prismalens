@@ -4,10 +4,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 
+/** One thread's compaction, from the meter, the divider or the box. */
+export const compactKey = (id: string) => `compact:${id}`;
+
 /** Compact a finished thread's session with its agent's own command (#1024). */
 export function useCompactSession(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["investigations.compact", id],
+		meta: { saves: compactKey(id) },
 		mutationFn: (instructions?: string) =>
 			orpc.investigations.compact.call({
 				id,
@@ -22,6 +27,7 @@ export function useCompactSession(id: string) {
 export function useRetryNow(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["investigations.retryNow", id],
 		mutationFn: () => orpc.investigations.retryNow.call({ id }),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
@@ -32,6 +38,7 @@ export function useRetryNow(id: string) {
 export function useSetAutoResume(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["investigations.setAutoResume", id],
 		mutationFn: (input: { on: boolean; message?: string | null }) =>
 			orpc.investigations.setAutoResume.call({ id, ...input }),
 		onSuccess: () =>

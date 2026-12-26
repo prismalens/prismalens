@@ -483,7 +483,7 @@ function RenameDialog({
 	thread: MenuThread;
 	onClose: () => void;
 }) {
-	const rename = useRenameThread();
+	const rename = useRenameThread("The Rename dialog shows it");
 	const [value, setValue] = useState(thread.title ?? "");
 	return (
 		<FormDialog

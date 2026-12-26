@@ -699,10 +699,9 @@ describe("AgentDetail runtime and environment (#907)", () => {
 				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
 			);
 		});
-		expect(mutateSpy).toHaveBeenLastCalledWith(
-			{ env: { "claude-code": { MY_KEY: "s3cret" } } },
-			expect.anything(),
-		);
+		expect(mutateAsyncSpy.mock.calls).toEqual([
+			[{ env: { "claude-code": { MY_KEY: "s3cret" } } }],
+		]);
 	});
 
 	it("adds no variable on Enter while the last change is still saving", async () => {
@@ -726,7 +725,7 @@ describe("AgentDetail runtime and environment (#907)", () => {
 					new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
 				);
 			});
-			expect(mutateSpy).not.toHaveBeenCalled();
+			expect(mutateAsyncSpy).not.toHaveBeenCalled();
 		} finally {
 			mockSaving = false;
 		}
@@ -745,10 +744,9 @@ describe("AgentDetail runtime and environment (#907)", () => {
 				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
 			);
 		});
-		expect(mutateSpy).toHaveBeenLastCalledWith(
-			{ binaryPaths: { "claude-code": "/opt/claude/bin/claude" } },
-			expect.anything(),
-		);
+		expect(mutateAsyncSpy.mock.calls).toEqual([
+			[{ binaryPaths: { "claude-code": "/opt/claude/bin/claude" } }],
+		]);
 	});
 
 	it("reads runtime fields only, with the reason, on a paired device", async () => {

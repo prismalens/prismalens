@@ -5,6 +5,7 @@ import type { ThreadContextSettings } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Read } from "@/components/kit/Read";
 import { settingOf } from "@/components/kit/registry";
+import { MutationError } from "@/components/shared/MutationError";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import {
@@ -61,7 +62,7 @@ const HOST_ONLY = "Only the computer running PrismaLens can change this.";
 
 export function PullRequestSettings() {
 	const context = useThreadContextSettings();
-	const update = useUpdateThreadContextSettings();
+	const update = useUpdateThreadContextSettings("The line under the group");
 	const hosts = useGitHosts();
 	const { managesPairing: host } = useOperator();
 	const disabled = !context.data || update.isPending || !host;
@@ -133,9 +134,7 @@ export function PullRequestSettings() {
 					</SettingRow>
 				</Pool>
 			</SettingGroup>
-			{update.isError && (
-				<p role="alert">Could not save pull request settings.</p>
-			)}
+			<MutationError error={update.error} />
 			<PrDefaults />
 		</div>
 	);
@@ -160,7 +159,7 @@ function DefaultRows({
 	projectId?: string;
 	data: ThreadContextSettings;
 }) {
-	const update = useUpdateThreadContextSettings();
+	const update = useUpdateThreadContextSettings("The line under the group");
 	const { managesPairing: host } = useOperator();
 	const project = projectId ? data?.prProjects?.[projectId] : undefined;
 	const disabled = !data || update.isPending || !host;
@@ -208,7 +207,7 @@ function DefaultRows({
 				{row("prDraft", settingOf("pullRequests.draft"))}
 				{row("prSettle", settingOf("pullRequests.settle"))}
 			</Pool>
-			{update.isError && <p role="alert">Could not save the default.</p>}
+			<MutationError error={update.error} />
 		</SettingGroup>
 	);
 }

@@ -22,6 +22,7 @@ import { operatorQueryOptions, useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { client, orpc } from "@/lib/api/orpc-client";
 import { pairingName } from "@/lib/device-name";
+import { ownError } from "@/lib/save-errors";
 import { storeTerminalKey, terminalKey } from "@/lib/terminal/key";
 
 export const Route = createFileRoute("/pair")({
@@ -53,7 +54,9 @@ function PairPage() {
 	}, []);
 
 	const redeem = useMutation({
-		...orpc.pairing.redeem.mutationOptions(),
+		...orpc.pairing.redeem.mutationOptions({
+			meta: { ownError: "The pairing page says why" },
+		}),
 		onSuccess: async (data) => {
 			if (data.terminalKey) storeTerminalKey(data.terminalKey);
 			await queryClient.invalidateQueries({
@@ -73,8 +76,10 @@ function PairPage() {
 			// A host browser paired before the terminal existed, or that lost its
 			// key, spends this link on the key instead of pairing again (#931).
 			if (!terminalKey()) {
-				void client.terminal
-					.claimKey({ token })
+				void ownError(
+					"Quiet: a terminal asks for the key itself",
+					client.terminal.claimKey({ token }),
+				)
 					.then(({ key }) => storeTerminalKey(key))
 					.catch(() => {})
 					.finally(() => navigate({ to: "/" }));

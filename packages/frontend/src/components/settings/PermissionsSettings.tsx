@@ -91,6 +91,7 @@ export function PermissionsSettings() {
 function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const { axes } = useAgentChoice();
 	const update = useUpdateHarnessSettings();
+	const give = useUpdateHarnessSettings("The confirm dialog shows it");
 	const [asking, setAsking] = useState(false);
 	const id = harness.id as HarnessId;
 	const set = axes.accessLevels[id];
@@ -150,7 +151,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 				description="Every ask is approved without you. The agent can delete files, push and run any command your user can."
 				confirmLabel="Give full access"
 				onConfirm={() =>
-					update.mutateAsync({ accessLevels: { [id]: DANGEROUS } })
+					give.mutateAsync({ accessLevels: { [id]: DANGEROUS } })
 				}
 				testId="permissions-full-access-confirm"
 			/>

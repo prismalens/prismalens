@@ -23,6 +23,7 @@ import {
 } from "vitest";
 import { ratingNotice } from "@/lib/agent-rating";
 import type { SendEnvelope } from "@/lib/composer-send";
+import { waitForUi } from "@/test/wait-for-ui";
 import { Composer, type ComposerProps } from "./Composer";
 import { QUEUE_HINT, STEER_HINT } from "./composer/chips";
 import { loadEditorKit } from "./composer/editor/load-kit";
@@ -87,6 +88,7 @@ vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => {
 
 let mockServerDraft: unknown = null;
 let mockServerDraftPending = false;
+let mockSaveDraft: () => Promise<unknown>;
 vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => {
 	const actual =
 		await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>();
@@ -98,7 +100,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => {
 			isPending: mockServerDraftPending,
 		}),
 		useSaveDraft: () => ({
-			mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
+			mutateAsync: () => mockSaveDraft(),
 		}),
 	};
 });
@@ -113,6 +115,7 @@ let root: Root;
 beforeEach(() => {
 	mockServerDraft = null;
 	mockServerDraftPending = false;
+	mockSaveDraft = async () => ({ rev: 1, generation: 0 });
 	localStorage.clear();
 	mockReferenceSearch.mockReturnValue({
 		data: undefined,
@@ -284,6 +287,26 @@ describe("the one composer (#1020)", () => {
 		);
 		expect(q("composer-refusal")?.textContent).toContain("Run #2 is working");
 		expect(getText(again)).toBe("again");
+	});
+
+	it("says why a draft was refused, and once when sending is refused for the same reason", async () => {
+		const why = "This device can view and answer, not change this.";
+		mockSaveDraft = async () => {
+			throw Object.assign(new Error(why), { status: 403 });
+		};
+		await render({
+			scope: "thread:view-only",
+			onSend: async () => {
+				throw new Error(why);
+			},
+		});
+		await type("rename it");
+		await waitForUi(() =>
+			expect(q("composer-draft-refused")?.textContent).toBe(why),
+		);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(q("composer-refusal")?.textContent).toBe(why);
+		expect((container.textContent ?? "").split(why).length - 1).toBe(1);
 	});
 
 	it("a refused message keeps its words and files under the reason, and Send again sends them", async () => {

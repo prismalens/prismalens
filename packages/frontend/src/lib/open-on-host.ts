@@ -3,6 +3,7 @@
 
 import { orpc } from "@/lib/api/orpc-client";
 import { failed, failedWith, resolved } from "@/lib/feedback";
+import { ownError } from "@/lib/save-errors";
 
 /** Says why the host opened nothing; opening the same thing later clears it. */
 export async function openOnHost(
@@ -27,11 +28,14 @@ export async function openOnHost(
 /** Opens a workspace path in the host's editor; off the host it says to copy the path. */
 export function openInEditor(runId: string, path: string, at?: number) {
 	void openOnHost(
-		orpc.runWorkspaces.openInEditor.call({
-			id: runId,
-			path,
-			...(at ? { line: at } : {}),
-		}),
+		ownError(
+			"openOnHost says what failed",
+			orpc.runWorkspaces.openInEditor.call({
+				id: runId,
+				path,
+				...(at ? { line: at } : {}),
+			}),
+		),
 		{
 			key: `open:${runId}:${path}`,
 			what: "No editor opened",
