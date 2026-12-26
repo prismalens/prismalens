@@ -1,0 +1,39 @@
+/* The dock library's look, from our tokens. Its own themes are not used. */
+.pl-dock {
+	--dv-tabs-and-actions-container-height: 44px;
+	--dv-tabs-and-actions-container-background-color: var(--surface-1);
+	--dv-group-view-background-color: var(--surface-2);
+	--dv-activegroup-visiblepanel-tab-background-color: transparent;
+	--dv-activegroup-hiddenpanel-tab-background-color: transparent;
+	--dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+	--dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+	--dv-activegroup-visiblepanel-tab-color: var(--text-1);
+	--dv-activegroup-hiddenpanel-tab-color: var(--text-3);
+	--dv-inactivegroup-visiblepanel-tab-color: var(--text-1);
+	--dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
+	--dv-tab-divider-color: transparent;
+	--dv-separator-border: var(--hairline);
+	--dv-active-sash-color: var(--accent);
+	--dv-drag-over-background-color: color-mix(
+		in oklab,
+		var(--accent) 14%,
+		transparent
+	);
+	--dv-drag-over-border-color: var(--accent);
+	--dv-tab-margin: 0;
+}
+
+.pl-dock .dv-tab {
+	padding: 0;
+	outline: none;
+}
+
+.pl-dock .dv-tabs-and-actions-container {
+	align-items: center;
+	padding-inline: 6px;
+	box-shadow: 0 1px 0 var(--hairline);
+}
+
+.pl-dock .dv-tab:focus-visible [data-dock-tab] {
+	box-shadow: 0 0 0 2px var(--accent);
+}
