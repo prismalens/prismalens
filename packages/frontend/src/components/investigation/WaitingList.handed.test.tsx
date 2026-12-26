@@ -4,8 +4,8 @@
 
 /** A message the agent was given while it works, at the end of the conversation. */
 import type { ThreadLine } from "@prismalens/contracts";
-import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { act, type ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
 import {
 	handedMessages,
 	lineMessages,
@@ -14,6 +14,13 @@ import {
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { WaitingList } from "./WaitingList";
+
+// What a hint says is kept on a wrapper where a case can read it.
+vi.mock("@/components/shared/Hint", () => ({
+	Hint: ({ children, label }: { children: ReactNode; label: string }) => (
+		<span data-hint={label}>{children}</span>
+	),
+}));
 
 const WHY = "Sent, not read yet";
 
@@ -96,9 +103,12 @@ describe("a handed message", () => {
 		const rows = d.all("handed-row");
 		expect(rows).toHaveLength(1);
 		expect(rows[0].querySelector("p")?.textContent).toBe("check the pool");
-		expect(d.all("handed-why").map((e) => e.textContent)).toEqual([
-			`${WHY} · 3 min`,
+		expect(d.all("steer-line").map((e) => e.textContent)).toEqual([
+			"Steering · 3 min",
 		]);
+		expect(
+			d.all("steer-line")[0]?.closest("[data-hint]")?.getAttribute("data-hint"),
+		).toBe(WHY);
 		expect([...rows[0].querySelectorAll("button")]).toEqual([]);
 		expect(d.all("waiting-row")).toEqual([]);
 		expect(d.all("unsure-row")).toEqual([]);
@@ -114,7 +124,7 @@ describe("a handed message", () => {
 	])("says after %i seconds the age as %j", async (seconds, age) => {
 		const d = await dock(given(seconds));
 
-		expect(d.all("handed-why")[0]?.textContent).toBe(`${WHY}${age}`);
+		expect(d.all("steer-line")[0]?.textContent).toBe(`Steering${age}`);
 	});
 
 	it("stands above the messages that wait", async () => {
@@ -183,8 +193,10 @@ describe("a long sender name", () => {
 		const d = await dock({ unsure: [given] });
 
 		const [name, text] = [
-			...(d.all("unsure-row")[0]?.querySelector('[data-testid="unsure-text"]')
-				?.children ?? []),
+			...(d
+				.all("unsure-row")[0]
+				?.querySelectorAll('[data-testid="unsure-text"] [data-full-text]') ??
+				[]),
 		];
 		expect(
 			["max-w-[33%]", "shrink-0", "truncate"].map((c) =>
@@ -220,6 +232,14 @@ describe("a long sender name", () => {
 			expect(words?.textContent).toBe("check the pool");
 			expect(found?.textContent).toContain(NAME);
 			expect(words?.textContent).not.toContain(NAME);
+			// The name wraps, never cut off.
+			expect(
+				[...(found?.querySelectorAll("span") ?? [])].some(
+					(e) =>
+						e.classList.contains("[overflow-wrap:anywhere]") &&
+						e.textContent?.includes(NAME),
+				),
+			).toBe(true);
 		},
 	);
 });

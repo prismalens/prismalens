@@ -111,6 +111,12 @@ describe("a message the agent may not have read", () => {
 		expect(d.one("unsure-text").textContent).toBe(
 			"Claude Code: check the pool",
 		);
+		// Both can be read whole when cut.
+		expect(
+			[...d.one("unsure-text").querySelectorAll("[data-full-text]")].map(
+				(e) => e.textContent,
+			),
+		).toEqual(["Claude Code: ", "check the pool"]);
 	});
 
 	it("is cut to one line until clicked, then shows the full text", async () => {
@@ -118,7 +124,7 @@ describe("a message the agent may not have read", () => {
 		const words = d.one("unsure-text");
 		const cut = () => [
 			words.getAttribute("aria-expanded"),
-			words.querySelector('[dir="auto"]')?.classList.contains("truncate"),
+			!!words.querySelector('[dir="auto"] [data-full-text]'),
 		];
 		expect(cut()).toEqual(["false", true]);
 

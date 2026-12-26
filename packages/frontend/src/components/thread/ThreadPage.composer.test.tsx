@@ -2394,8 +2394,8 @@ describe("the box on a turn that takes messages while it works", () => {
 			"text",
 			"check the pool",
 			false,
-			/Enter sends now and Agent goes on working$/,
-			"Send now, Agent goes on working",
+			/Enter steers: the agent reads it while it works$/,
+			"Steer: the agent reads it while it works",
 		],
 		[
 			"a slash command",
@@ -2408,8 +2408,8 @@ describe("the box on a turn that takes messages while it works", () => {
 			"a message with a text file",
 			"read this",
 			true,
-			/Enter sends now and Agent goes on working$/,
-			"Send now, Agent goes on working",
+			/Enter steers: the agent reads it while it works$/,
+			"Steer: the agent reads it while it works",
 		],
 	])(
 		"says what Send now does with %s",
@@ -2427,14 +2427,14 @@ describe("the box on a turn that takes messages while it works", () => {
 		[
 			"stops the work where the line takes no pictures",
 			false,
-			/Enter sends now and stops Agent's work$/,
-			"Send now, stops Agent's work",
+			/Enter stops the current work, then sends$/,
+			"Stops the current work, then sends",
 		],
 		[
 			"leaves the work where the line takes pictures",
 			true,
-			/Enter sends now and Agent goes on working$/,
-			"Send now, Agent goes on working",
+			/Enter steers: the agent reads it while it works$/,
+			"Steer: the agent reads it while it works",
 		],
 	])("says Send now with a picture %s", async (_what, takes, note, name) => {
 		Object.assign(invState, { takesPictures: takes });
@@ -2450,12 +2450,26 @@ describe("the box on a turn that takes messages while it works", () => {
 		}
 	});
 
+	it("wraps an entry of Send's menu that is too long for one line", async () => {
+		await open(true);
+		await type("check the pool");
+		await menu();
+
+		const label = [...document.body.querySelectorAll('[role="menuitem"] span')]
+			.filter(
+				(e) => e.textContent === "Steer: the agent reads it while it works",
+			)
+			.at(-1);
+		expect(label?.classList.contains("break-words")).toBe(true);
+		expect(label?.classList.contains("truncate")).toBe(false);
+	});
+
 	it("says Send now stops the work where the turn takes no message", async () => {
 		await open(false);
 		await type("check the pool");
 
 		expect(q("send-hint")?.textContent).toMatch(
-			/Enter sends now and stops Agent's work$/,
+			/Enter stops the current work, then sends$/,
 		);
 	});
 
@@ -2871,6 +2885,47 @@ describe("the message box beside waiting messages", () => {
 			expect(h.waits).toBe("1 message waits");
 		} finally {
 			Object.assign(invState, { queued: [], lineAt: 0, events: [] });
+		}
+	});
+});
+
+describe("a message on its way into the running turn", () => {
+	const sending = {
+		id: "p-1",
+		messageId: "m-9",
+		mode: "now",
+		text: "check the pool",
+		at: "2026-10-11T16:01:00.000Z",
+		attachments: [],
+	};
+	const lines = () =>
+		Array.from(
+			document.body.querySelectorAll('[data-testid="steer-line"]'),
+			(e) => e.textContent?.split(" · ")[0],
+		);
+
+	it("says Sending until the server lists it, then Steering", async () => {
+		try {
+			Object.assign(invState, { pending: [sending] });
+			await render();
+			expect(lines()).toEqual(["Sending"]);
+
+			Object.assign(invState, {
+				handed: [
+					{
+						messageId: "m-9",
+						text: "check the pool",
+						attachments: [],
+						kind: "person",
+						why: "Sent, not read yet",
+						handedAt: "2026-10-11T16:01:00.000Z",
+					},
+				],
+			});
+			await render();
+			expect(lines()).toEqual(["Steering"]);
+		} finally {
+			Object.assign(invState, { pending: [], handed: [] });
 		}
 	});
 });

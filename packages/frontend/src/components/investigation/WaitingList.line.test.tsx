@@ -45,20 +45,18 @@ vi.mock("@/components/shared/Hint", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/shared/Hint")>()),
 	Hint: ({
 		children,
-		label,
 		meta,
 		keys,
 	}: {
 		children: ReactNode;
-		label: string;
 		meta?: string;
 		keys?: string[];
 	}) => (
 		<>
 			{children}
-			{/^\d+ of \d+:/.test(label) && (
+			{/^\d+ of \d+:/.test(meta ?? "") && (
 				<span hidden data-testid="hint-place">
-					{label}
+					{meta}
 				</span>
 			)}
 			{meta === "With an empty box" && (
@@ -351,6 +349,10 @@ describe("the waiting rows", () => {
 			{ api: api() },
 		);
 		expect(more()).toBe("1 more: 1 file");
+		// Cut short, the fold's words can still be read whole.
+		expect(
+			one("waiting-more")?.querySelector("[data-full-text]")?.textContent,
+		).toBe("1 more: 1 file");
 	});
 
 	it("says Goes next and its place in the queue on the first alone", async () => {

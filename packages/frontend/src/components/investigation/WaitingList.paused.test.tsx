@@ -116,6 +116,10 @@ describe("the reason and Continue over held messages", () => {
 	])("says why for %s", async (_name, held, words) => {
 		await renderWithApp(dock(held));
 		expect(q("line-held")?.textContent).toBe(words);
+		// Cut short, the reason can still be read whole.
+		expect(q("line-held")?.querySelector("[data-full-text]")?.textContent).toBe(
+			words,
+		);
 	});
 
 	it("counts on Continue the messages that will go, leaving out one being edited and one the hold lets by", async () => {
@@ -141,7 +145,11 @@ describe("the reason and Continue over held messages", () => {
 			await renderWithApp(
 				dock({ paused: paused(), onContinue: vi.fn(), jobs }),
 			);
-			expect(q("hint-meta")?.textContent).toBe(words);
+			expect(
+				[...document.querySelectorAll('[data-testid="hint-meta"]')].map(
+					(e) => e.textContent,
+				),
+			).toEqual([expect.stringMatching(/^Since /), words]);
 		},
 	);
 

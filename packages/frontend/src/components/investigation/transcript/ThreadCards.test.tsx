@@ -182,7 +182,7 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 			'[data-testid="tree-message"]',
 		);
 		expect(receivedCard?.getAttribute("data-direction")).toBe("received");
-		expect(receivedCard?.textContent).toContain("Checkout 502s · steered");
+		expect(receivedCard?.textContent).toContain("Checkout 502s · sent now");
 		expect(receivedCard?.textContent).not.toContain("Messaged");
 		expect(
 			container.querySelector('[data-testid="tree-message-expand"]'),
@@ -290,3 +290,34 @@ describe("ThreadMessageCard on a message sent now", () => {
 		expect(heading()).toBe(words);
 	});
 });
+
+it.each(["sent", "received"] as const)(
+	"says sent now on a %s card whose message cut in",
+	async (direction) => {
+		await act(async () =>
+			root.render(
+				<ThreadMessageCard
+					event={
+						{
+							kind: "thread_message",
+							runId: ROOT,
+							direction,
+							peerId: "peer",
+							peerLink: "/threads/peer",
+							peerTitle: "Alpha",
+							text: "check it",
+							mode: "steer",
+							ts: "2026-11-12T10:00:00.000Z",
+						} as never
+					}
+				/>,
+			),
+		);
+
+		const text = container.querySelector(
+			'[data-testid="tree-message"]',
+		)?.textContent;
+		expect(text).toContain("Alpha · sent now");
+		expect(text).not.toContain("steered");
+	},
+);

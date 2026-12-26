@@ -209,7 +209,7 @@ describe("the send button's face", () => {
 	});
 
 	it.each<[LineMoment, string]>([
-		["working", "sends now and stops Claude's work"],
+		["working", "stops the current work, then sends"],
 		["asking", "puts it first, after your answer"],
 		["held", "sends only this one now"],
 		["limit", "tries Claude now"],
@@ -260,7 +260,7 @@ describe("sending now", () => {
 			...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
 		];
 		expect(items.map((i) => i.textContent)).toEqual([
-			"Send now, stops Claude's work",
+			"Stops the current work, then sends",
 		]);
 
 		await act(async () => items[0]?.click());
