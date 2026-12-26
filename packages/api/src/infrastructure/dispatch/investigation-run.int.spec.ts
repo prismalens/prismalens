@@ -1522,6 +1522,7 @@ describe("follow-up on a finished run (#747)", () => {
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
+				subject: "project",
 				runbook: null,
 				repos: [],
 			},
