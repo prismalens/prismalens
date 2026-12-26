@@ -15,7 +15,7 @@ import { eventually, ScenarioApp } from "./support/scenario-app.js";
 vi.setConfig({ testTimeout: 90_000 });
 
 const pl = new ScenarioApp({ mcp: true });
-const cap = (name: string, on: boolean) => setFakeCapability(name, on, pl.fakeState);
+const cap = (name: Parameters<typeof setFakeCapability>[0], on: boolean) => setFakeCapability(name, on, pl.fakeState);
 const installed = (binaries: string[], session = "success") =>
 	installFakeAgent(join(pl.workspace, "harness-bin"), { binaries, session, stateDir: pl.fakeState, mcp: true });
 

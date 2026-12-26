@@ -55,7 +55,7 @@ describe("AttachmentsService (R4.3)", () => {
 	});
 
 	const sizeOf = async (name: string, bytes: Buffer | string) => {
-		const made = (await service().uploadForRun(RUN, new File([bytes], name))) as { width?: number; height?: number };
+		const made = (await service().uploadForRun(RUN, new File([typeof bytes === "string" ? bytes : new Uint8Array(bytes)], name))) as { width?: number; height?: number };
 		return { ...("width" in made ? { width: made.width } : {}), ...("height" in made ? { height: made.height } : {}) };
 	};
 

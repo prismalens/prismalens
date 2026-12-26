@@ -185,7 +185,9 @@ export function setFakeCapability(
 		| "exitOnOpen"
 		| "exitOnEveryOpen"
 		| "steering"
-		| "steerNoTurn",
+		| "steerNoTurn"
+		| "images"
+		| "noImages",
 	on: boolean,
 	stateDir?: string,
 ): void;
