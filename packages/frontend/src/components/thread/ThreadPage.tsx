@@ -150,7 +150,11 @@ import {
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { temporaryTabs } from "@/lib/glances";
-import { deriveTranscript, firstToGo } from "@/lib/investigation-events";
+import {
+	deriveTranscript,
+	firstToGo,
+	onceEach,
+} from "@/lib/investigation-events";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import { type LineMoment, sendWords, waitsWords } from "@/lib/line-words";
 import {
@@ -2188,16 +2192,19 @@ export function ThreadPage({ id }: { id: string }) {
 					: {})}
 			/>
 		) : null;
-	// What the tail shows, the conversation above it doesn't.
-	const crossed = new Set(
-		[...line.rows.map((m) => m.key), ...given.map((m) => m.messageId)].flatMap(
-			(k) => [`queued-${k}`, `pending-${k}`],
+	const ids = new Set(
+		[...given, ...run.unsure, ...(resends ? [resends] : [])].map(
+			(m) => m.messageId,
 		),
 	);
+	for (const m of line.rows) ids.add(m.messageId ?? m.key);
+	// One just sent is drawn under this page's own id for it until the server's comes.
 	for (const p of run.pending)
-		if (p.messageId && crossed.has(`queued-${p.messageId}`))
-			crossed.add(`pending-${p.id}`);
-	const above = items.filter((it) => !crossed.has(it.key));
+		if (p.messageId && ids.has(p.messageId)) ids.add(p.id);
+	const above = onceEach(items, run.events, {
+		ids,
+		...(resends && unsent ? { opening: unsent.seq } : {}),
+	});
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
 	// error end reads "stale", as a message's own end does (investigation-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).

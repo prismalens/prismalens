@@ -1901,3 +1901,126 @@ describe("a run PrismaLens did not resume after two stops", () => {
 		]);
 	});
 });
+
+describe("a thread's message that was never read", () => {
+	const PEER = "cccccccc-0000-4000-8000-000000000003";
+	const from = { id: PEER, name: "Alpha", link: `/threads/${PEER}` };
+	const base = { runId: RUN_ID, branchId: "main", path: [] };
+	const events = (state: "waiting" | "failed") =>
+		[
+			{
+				...base,
+				kind: "message_inbound",
+				seq: 1,
+				ts: "2026-11-12T00:00:01Z",
+				messageId: "m-1",
+				source: "thread",
+				state,
+				arrivedAt: "2026-11-12T00:00:01Z",
+				from,
+				text: "check the pool",
+				line: state === "failed" ? "Not delivered" : "Waiting",
+				...(state === "failed" ? { cause: "refused" } : {}),
+			},
+			{
+				...base,
+				kind: "thread_message",
+				seq: 2,
+				ts: "2026-11-12T00:00:02Z",
+				direction: "received",
+				mode: "queue",
+				messageId: "m-1",
+				peerId: PEER,
+				peerTitle: from.name,
+				peerLink: from.link,
+				text: "check the pool",
+			},
+		] as unknown as CanonicalEvent[];
+
+	it.each(["waiting", "failed"] as const)(
+		"is one arrival row and no card while %s",
+		(state) => {
+			expect(
+				deriveTranscript(events(state), { nodes: () => true }).map((i) => [
+					i.kind,
+					i.key,
+				]),
+			).toEqual([["inbound", "inbound-m-1"]]);
+		},
+	);
+
+	it("leaves the cut turn's line where the turn was cut", () => {
+		const items = deriveTranscript(
+			[
+				...events("waiting"),
+				{
+					...base,
+					kind: "error",
+					seq: 3,
+					ts: "2026-11-12T00:00:03Z",
+					message: "The app closed",
+				},
+				{
+					...base,
+					kind: "agent_step",
+					seq: 4,
+					ts: "2026-11-12T00:00:04Z",
+					text: "Late words",
+					toolCalls: [],
+				},
+			] as unknown as CanonicalEvent[],
+			{
+				nodes: () => true,
+				run: {
+					id: RUN_ID,
+					status: "failed",
+					live: false,
+					stopRequested: false,
+					error: "The app closed",
+					completedAt: "2026-11-12T00:00:03Z",
+					endReason: "interrupted",
+				},
+			},
+		);
+		expect(items.map((i) => [i.kind, i.key])).toEqual([
+			["inbound", "inbound-m-1"],
+			["divider", "interrupted-at"],
+			["prose", expect.any(String)],
+		]);
+	});
+
+	it("is its card, where the agent read it, once it was read", () => {
+		const items = deriveTranscript(
+			[
+				...events("waiting"),
+				{
+					...base,
+					kind: "agent_step",
+					seq: 3,
+					ts: "2026-11-12T00:00:03Z",
+					text: "First answer",
+					toolCalls: [],
+				},
+				{
+					...base,
+					kind: "operator_message",
+					seq: 4,
+					ts: "2026-11-12T00:00:04Z",
+					messageId: "m-1",
+					text: "check the pool",
+					mode: "queue",
+					delivered: true,
+					origin: { kind: "thread", ...from },
+				},
+			] as unknown as CanonicalEvent[],
+			{ nodes: () => true },
+		);
+		expect(
+			items.map((i) =>
+				i.kind === "node" && i.event.kind === "thread_message"
+					? ["card", i.event.messageId]
+					: [i.kind],
+			),
+		).toEqual([["prose"], ["card", "m-1"]]);
+	});
+});

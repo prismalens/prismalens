@@ -115,9 +115,7 @@ test("A first message the model refused is still in the thread after a reload", 
 	await expect(
 		page.getByRole("button", { name: "Send it again" }),
 	).toBeVisible();
-	await expect(
-		page.getByTestId("transcript-operator").getByText(text),
-	).toBeVisible();
+	await expect(transcript.getByText(text)).toBeVisible();
 	await expect(transcript.getByText("latency.txt")).toBeVisible();
 });
 
