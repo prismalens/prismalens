@@ -287,6 +287,22 @@ describe("after a kill", () => {
 		expect(await waiting(id)).toEqual(["C, still waiting"]);
 	});
 
+	it("during a turn of the agent's own, a message the queue had given it earlier does not go again", async () => {
+		const id = await thread();
+		const job = await openedJob(id);
+		const a = await add(id, "A, the first");
+		await handOver(id, job.id, 0);
+		await input(id);
+		await said(id, { kind: "operator_message", messageId: a.id, text: "A, the first", mode: "queue", delivered: true, origin: person });
+		await queue.ended({ jobId: job.id, turnSeq: 0 }, "done");
+		await input(id);
+
+		await boot();
+
+		const data = await payload(id);
+		expect([data.fromQueue, data.resume?.text, data.resume?.messageId]).toEqual([true, "", undefined]);
+	});
+
 	it("between the agent's receipt of A and the queue's record of it, A does not go again", async () => {
 		const id = await thread();
 		const job = await openedJob(id);
