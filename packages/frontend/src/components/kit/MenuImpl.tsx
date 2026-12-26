@@ -25,7 +25,11 @@ import { ROW } from "./row";
 
 // The menus' Radix half: loaded after a page's first content, or on the first open (#1101 category 12).
 
-const ITEM = `relative ${ROW} outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-disabled:opacity-50 data-[danger]:text-danger`;
+const ITEM = cn(
+	ROW,
+	"relative h-auto min-h-7! py-1 pointer-coarse:h-auto pointer-coarse:min-h-11!",
+	"outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-disabled:opacity-50 data-[danger]:text-danger",
+);
 
 function Items({
 	entries,
@@ -58,7 +62,7 @@ function Items({
 				aria-keyshortcuts={e.disabled ? undefined : ariaKeys(e.keys)}
 				onSelect={says ?? e.onSelect}
 			>
-				<MenuRow entry={e} testId={testId} />
+				<MenuRow entry={e} testId={testId} wrap />
 			</Item>
 		);
 	});

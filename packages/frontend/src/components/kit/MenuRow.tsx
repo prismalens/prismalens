@@ -13,9 +13,12 @@ export const ariaKeys = (keys?: string) =>
 export function MenuRow({
 	entry: e,
 	testId,
+	wrap = false,
 }: {
 	entry: MenuItemEntry;
 	testId: string;
+	/** The row grows with a long name, never cuts it. */
+	wrap?: boolean;
 }) {
 	return (
 		<>
@@ -28,7 +31,14 @@ export function MenuRow({
 					)}
 				/>
 			)}
-			<span className="min-w-0 flex-1 truncate pointer-coarse:whitespace-normal pointer-coarse:break-words">
+			<span
+				className={cn(
+					"min-w-0 flex-1",
+					wrap
+						? "break-words"
+						: "truncate pointer-coarse:whitespace-normal pointer-coarse:break-words",
+				)}
+			>
 				{e.label}
 			</span>
 			{e.note && !e.disabled && (

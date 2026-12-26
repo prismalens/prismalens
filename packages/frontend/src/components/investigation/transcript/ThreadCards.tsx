@@ -26,6 +26,7 @@ import { stopReasons } from "@/registry/closed/stop-reason";
 import { Stopper } from "./Author";
 import { linkStates } from "./link-states";
 import { SenderFrame } from "./SenderFrame";
+import { SteeredLine } from "./SteerLine";
 
 type Ev<K extends CanonicalEvent["kind"]> = Extract<
 	CanonicalEvent,
@@ -147,11 +148,14 @@ export function ThreadsStoppedCard({
 export function ThreadMessageCard({
 	event,
 	nowBy,
+	steered,
 	changed,
 }: {
 	event: Ev<"thread_message">;
 	/** Who else sent it before the others: "you" or a name. */
 	nowBy?: string;
+	/** The agent got it while it worked: `wentOn` when it can't say it read it. */
+	steered?: "read" | "wentOn";
 	/** What you did to it while it waited. */
 	changed?: "edited" | "removed";
 }) {
@@ -166,8 +170,8 @@ export function ThreadMessageCard({
 	const how = `${
 		nowBy
 			? ` · sent now by ${nowBy}`
-			: event.mode === "steer" && !event.outcome
-				? " · steered"
+			: event.mode === "steer" && !event.outcome && !steered
+				? " · sent now"
 				: ""
 	}${changed ? ` · you ${changed} it` : ""}`;
 	if (!sent)
@@ -189,6 +193,7 @@ export function ThreadMessageCard({
 				>
 					{body && <p className="whitespace-pre-wrap">{body}</p>}
 				</SenderFrame>
+				{steered && <SteeredLine framed wentOn={steered === "wentOn"} />}
 				{held && <PairCapNotice direction="received" />}
 			</div>
 		);

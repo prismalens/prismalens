@@ -12,6 +12,7 @@ import {
 } from "react";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import type { MessageEditing } from "@/components/thread/use-message-edit";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import { queuedCtx } from "./message.actions";
 import { OperatorBody, OWN_BUBBLE, OwnClamp } from "./transcript/MessageBody";
 import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
 import { SenderFrame } from "./transcript/SenderFrame";
+import { SteerLine, UNDER_MESSAGE } from "./transcript/SteerLine";
 import { UnsureList } from "./UnsureList";
 import { useShortView, useShownMessages } from "./use-shown-messages";
 
@@ -45,10 +47,6 @@ const ROOM = { page: 3, short: 1 };
 
 /** After a message leaves, a press this soon was meant for that one, not for the one in its place. */
 const SWAP_GUARD_MS = 500;
-
-/** The line under a message: one height whatever it says, so its message never moves. */
-const META =
-	"flex h-7 w-full min-w-0 items-center gap-1 text-meta text-text-3 max-md:h-9";
 
 const ICON_BTN =
 	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3 max-md:size-9";
@@ -306,16 +304,16 @@ export function WaitingList({
 					type="button"
 					aria-expanded={all}
 					onClick={() => setAll((a) => !a)}
-					className="flex h-7 max-w-full min-w-0 items-center gap-2 self-end rounded-control px-1 text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent max-md:h-11"
+					className="flex min-h-7 max-w-full min-w-0 items-center gap-2 self-end rounded-control px-1 text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
 					data-testid="waiting-more"
 				>
 					<ChevronDown
 						aria-hidden
 						className={cn("size-3.5 shrink-0", all && "rotate-180")}
 					/>
-					<span className="min-w-0 truncate">
+					<Text overflow="truncate">
 						{hidden.length ? moreWords(hidden) : "Show fewer"}
-					</span>
+					</Text>
 				</button>
 			)}
 			{wrong && (
@@ -389,12 +387,13 @@ function GivenRow({
 					</OwnClamp>
 				</div>
 			)}
-			<div className={cn(META, other ? "pl-[22px]" : "justify-end")}>
-				<span className="truncate px-1" data-testid="handed-why">
-					{m.why}
-					{age && <span className="tabular-nums">{` · ${age}`}</span>}
-				</span>
-			</div>
+			<SteerLine
+				word={m.sending ? "Sending" : "Steering"}
+				why={m.why}
+				framed={!!other}
+			>
+				{age && <span className="tabular-nums">{` · ${age}`}</span>}
+			</SteerLine>
 		</li>
 	);
 }
@@ -516,7 +515,12 @@ function WaitingRow({
 					</OwnClamp>
 				</div>
 			)}
-			<div className={cn(META, other && !here ? "pl-[18px]" : "justify-end")}>
+			<div
+				className={cn(
+					UNDER_MESSAGE,
+					other && !here ? "pl-[18px]" : "justify-end",
+				)}
+			>
 				{here ? (
 					<>
 						<span className="truncate px-1 max-md:hidden">
@@ -549,27 +553,31 @@ function WaitingRow({
 				) : (
 					<>
 						{held ? (
-							<Hint label={`Since ${formatClock(held.paused.since)}`}>
+							<Hint
+								label={capital(heldBecause(held.paused))}
+								meta={`Since ${formatClock(held.paused.since)}`}
+							>
 								<span
 									role="status"
 									dir="auto"
-									className="min-w-0 truncate px-1 text-text-1"
+									className="flex min-w-0 px-1 text-text-1"
 									data-testid="line-held"
 								>
-									{capital(heldBecause(held.paused))}
+									<Text overflow="truncate" told>
+										{capital(heldBecause(held.paused))}
+									</Text>
 								</span>
 							</Hint>
 						) : (
 							says && (
-								<Hint label={why}>
+								<Hint label={says} meta={why}>
 									<span
-										className={cn(
-											"min-w-0 truncate px-1",
-											place && "text-accent",
-										)}
+										className={cn("flex min-w-0 px-1", place && "text-accent")}
 										data-testid={place ? "waiting-edit-state" : "waiting-why"}
 									>
-										{says}
+										<Text overflow="truncate" told>
+											{says}
+										</Text>
 									</span>
 								</Hint>
 							)

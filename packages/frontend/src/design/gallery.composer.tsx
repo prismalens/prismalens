@@ -1128,7 +1128,7 @@ export const composerGallery: GallerySection[] = [
 						<ul className="m-0 list-none p-0">
 							<WaitingList
 								runId={THREAD}
-								nowLabel="Send now, stops Codex's work"
+								nowLabel="Stops the current work, then sends"
 								editing={editing ?? editingAs({})}
 								{...line}
 							/>

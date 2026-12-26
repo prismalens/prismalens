@@ -65,7 +65,6 @@ export function SenderFrame({
 	note,
 	text,
 	quiet = false,
-	failed = false,
 	testId = "sender-clamp",
 	children,
 	...sender
@@ -80,8 +79,6 @@ export function SenderFrame({
 	text: string;
 	/** It still waits. */
 	quiet?: boolean;
-	/** Its note is a cause: it wraps, never cut off. */
-	failed?: boolean;
 	testId?: string;
 	children?: ReactNode;
 }) {
@@ -99,12 +96,7 @@ export function SenderFrame({
 						word={markLook("inbound", state).word ?? source}
 					/>
 				)}
-				<span
-					className={cn(
-						"min-w-0 text-text-2",
-						failed ? "[overflow-wrap:anywhere]" : "truncate",
-					)}
-				>
+				<span className="min-w-0 text-text-2 [overflow-wrap:anywhere]">
 					<SenderLink {...sender} />
 					{note}
 				</span>

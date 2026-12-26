@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
@@ -117,12 +118,15 @@ function Row({
 						data-testid="unsure-text"
 					>
 						{m.from && (
-							<span className={cn("text-text-3", !open && SENDER)}>
-								{m.from}:{" "}
-							</span>
+							<Text
+								overflow={open ? "wrap" : "truncate"}
+								className={cn("text-text-3", !open && SENDER)}
+							>
+								{`${m.from}: `}
+							</Text>
 						)}
-						<span dir="auto" className={cn(!open && "min-w-0 truncate")}>
-							{m.text}
+						<span dir="auto" className={cn(!open && "flex min-w-0")}>
+							<Text overflow={open ? "wrap" : "truncate"}>{m.text}</Text>
 						</span>
 					</button>
 					{m.attachments.length > 0 && (

@@ -23,6 +23,7 @@ import {
 import { lazyPart } from "@/lib/lazy";
 import type { InboundCtx } from "./inbound.actions";
 import { SenderFrame } from "./SenderFrame";
+import { SteeredLine } from "./SteerLine";
 
 // The provenance list loads with the first PR bundle, off the thread page's first paint.
 const PrEventsList = lazyPart(() =>
@@ -39,8 +40,11 @@ const STATUS: Record<InboundTone, StatusKind> = {
 export function InboundRowView({
 	row,
 	nowBy,
+	steered,
 }: {
 	row: InboundRow;
+	/** The agent got it while it worked: `wentOn` when it can't say it read it. */
+	steered?: "read" | "wentOn";
 	/** Who sent it before the others: "you" or a name. */
 	nowBy?: string;
 }) {
@@ -122,7 +126,6 @@ export function InboundRowView({
 					name={who}
 					link={row.from?.link}
 					at={row.arrivedAt}
-					failed={tone === "failed"}
 					text={quoted}
 					testId="inbound-clamp"
 					{...(tone === "delivered"
@@ -143,6 +146,7 @@ export function InboundRowView({
 					{quoted}
 				</SenderFrame>
 				{row.prEvents?.length ? <PrEventsList prs={row.prEvents} /> : null}
+				{steered && <SteeredLine framed wentOn={steered === "wentOn"} />}
 				{row.retries.map((r) => (
 					<span
 						key={r.attempt}

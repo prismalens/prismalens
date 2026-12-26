@@ -388,7 +388,7 @@ export const MARKS = {
 			unsupported: "muted",
 		},
 	}),
-	/** A message sent while the agent works: queued for its next pause, or steered in now. */
+	/** A message sent while the agent works: queued for its next pause, or sent now. */
 	delivery: defineMark({
 		id: "delivery",
 		icon: ListEnd,
@@ -450,7 +450,7 @@ export const MARKS = {
 		label: "Delivery",
 		words: {
 			next_pause: "at its next pause",
-			steered: "steered: stopped its step",
+			steered: "sent now",
 			reopened: "reopened it",
 			waiting: "waits until it can run",
 		},

@@ -644,6 +644,8 @@ export type TranscriptItem =
 			nowBy?: string;
 			/** The queued message it was, when its agent went on after taking it and can't say it read it. */
 			unproven?: string;
+			/** The agent got it while it worked, and went on. */
+			steered?: true;
 			/** The id it was sent under. */
 			messageId?: string;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
@@ -677,6 +679,8 @@ export type TranscriptItem =
 			event: CanonicalEvent;
 			/** On a received message: who else sent it before the others, "you" or a name. */
 			nowBy?: string;
+			/** On a received message its agent got while it worked: `wentOn` when it can't say it read it. */
+			steered?: "read" | "wentOn";
 			/** What you did to a thread's message while it waited. */
 			changed?: "edited" | "removed";
 			inputs?: TurnInputRef[];
@@ -708,6 +712,10 @@ const DELEGATE_TOOL = /^(task|agent|delegate)/i;
 /** How another thread's message reaches this one's agent (`treeMessageText`); older rows used the tree form. */
 const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
+
+/** How sure it is that a message given while the agent worked was read. */
+const steeredBy = (e: { wentOn?: true }) =>
+	e.wentOn ? ("wentOn" as const) : ("read" as const);
 
 /** Who sent a waiting message before the others, when that was not its own sender. */
 function cutInBy(
@@ -1141,6 +1149,7 @@ export function deriveTranscript(
 		text?: string;
 		row?: Extract<TranscriptItem, { kind: "input" }>;
 		nowBy?: string;
+		steered?: "read" | "wentOn";
 	} | null = null;
 	// The run's first end (stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
@@ -1438,11 +1447,13 @@ export function deriveTranscript(
 						) ?? null;
 					turnOwner = card;
 					if (card && nowBy) card.nowBy = nowBy;
+					if (card && event.midTurn) card.steered = steeredBy(event);
 					if (!card)
 						awaiting = {
 							messageId: event.messageId,
 							text: fromThread?.text,
 							nowBy,
+							...(event.midTurn ? { steered: steeredBy(event) } : {}),
 						};
 					break;
 				}
@@ -1467,6 +1478,7 @@ export function deriveTranscript(
 						key,
 						event: fromThread,
 						...(nowBy ? { nowBy } : {}),
+						...(event.midTurn ? { steered: steeredBy(event) } : {}),
 					});
 					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
@@ -1580,6 +1592,7 @@ export function deriveTranscript(
 					...(event.references?.length ? { references: event.references } : {}),
 					...withSenders(event),
 					...(nowBy ? { nowBy } : {}),
+					...(event.midTurn ? { steered: true as const } : {}),
 					...(event.messageId ? { messageId: event.messageId } : {}),
 					...(event.wentOn && event.messageId
 						? { unproven: event.messageId }
@@ -1612,7 +1625,7 @@ export function deriveTranscript(
 					break;
 				}
 				// Send now takes the messages queued just before it in the same turn, so they went now too (#673 walk 4).
-				if (item.state === "sent_now")
+				if (item.state === "sent_now" && !event.midTurn)
 					for (let i = items.length - 1; i >= 0; i--) {
 						const prev = items[i];
 						if (prev?.kind !== "operator" || prev.state !== "delivered") break;
@@ -2005,6 +2018,7 @@ export function deriveTranscript(
 							: event.text === awaiting.text)
 					) {
 						if (awaiting.nowBy) node.nowBy = awaiting.nowBy;
+						if (awaiting.steered) node.steered = awaiting.steered;
 						if (held) {
 							node.inputs = held.inputs;
 							const at = items.indexOf(held);
@@ -2430,6 +2444,8 @@ export interface UnsureRow
 	/** Its agent kept it for the next turn. */
 	kept?: true;
 	handedAt: string;
+	/** This page sent it, and the server hasn't said the agent has it. */
+	sending?: true;
 }
 
 /** A message the agent was given, as its row shows it. */

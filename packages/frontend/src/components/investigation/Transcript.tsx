@@ -24,6 +24,7 @@ import {
 	type ComponentPropsWithRef,
 	createContext,
 	Fragment,
+	type KeyboardEvent,
 	memo,
 	type ReactElement,
 	type ReactNode,
@@ -142,6 +143,7 @@ import {
 import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
 import { TranscriptNode } from "./transcript/registry";
 import { SenderFrame } from "./transcript/SenderFrame";
+import { SteeredLine } from "./transcript/SteerLine";
 import {
 	itemEventKey,
 	RemoteFoldToggle,
@@ -170,7 +172,7 @@ const STOP_KINDS: ReadonlySet<StatusKind> = new Set(
 );
 
 /** A message sent with Ctrl+Enter: drawn as the delivery mark's arrow, the word in its hint. */
-const STEERED_WORD = "sent now";
+const SENT_NOW = "sent now";
 
 /** The messages the page showed waiting: taken, one is solid in its place at once, with no fade. */
 const NO_WAITED: ReadonlySet<string> = new Set();
@@ -189,7 +191,7 @@ function deliveryWord(
 		return OPERATOR_STATE_LABEL[state].toLowerCase();
 	if (state === "queued") return "waits for the next pause";
 	if (state === "answered") return "answered";
-	return mode === "now" ? STEERED_WORD : "delivered at the next pause";
+	return mode === "now" ? SENT_NOW : "delivered at the next pause";
 }
 
 /** What the page tells the transcript about its steps; absent, tool calls read as plain steps. */
@@ -1706,6 +1708,9 @@ const TranscriptRow = memo(function TranscriptRow({
 					<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
 						<InboundRowView
 							nowBy={item.nowBy}
+							{...(item.steered
+								? { steered: item.unproven ? "wentOn" : "read" }
+								: {})}
 							row={{
 								...item.inbound,
 								state: item.inbound.state === "failed" ? "failed" : "delivered",
@@ -1851,6 +1856,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						event={item.event}
 						runId={runId}
 						nowBy={item.nowBy}
+						steered={item.steered}
 						changed={item.changed}
 					/>
 				</TurnInputAside>
@@ -1974,7 +1980,7 @@ function OperatorMessage({
 	const waited = useContext(WaitedMessages);
 	/** An app or another thread wrote its first words. */
 	const other = !!(from && !from.you) || !!starter;
-	const steered = !brief && word === STEERED_WORD;
+	const cutIn = !brief && !item.steered && word === SENT_NOW;
 	const text = starter ? withoutStartedByLine(item.text) : item.text;
 	const sender = META_SENDER.get(
 		from ? "app" : starter ? "thread" : "you",
@@ -1993,11 +1999,11 @@ function OperatorMessage({
 	);
 	const marks = (
 		<>
-			{steered && (
+			{cutIn && (
 				<Mark
 					id="delivery"
 					state="steered"
-					word="Steered: sent now, stopping the agent's step"
+					word="Sent now: stopped the agent's step"
 					className="ml-1.5 align-[-2px]"
 					testId="transcript-steered"
 				/>
@@ -2029,37 +2035,35 @@ function OperatorMessage({
 			base={runId ? `/api/threads/${runId}/attachments` : null}
 		/>
 	);
-	return (
-		<li
-			className={cn(
-				other
-					? "group/msg relative flex min-w-0 flex-col gap-0.5 py-0.5"
-					: cn(OWN_BUBBLE, "bg-surface-3"),
-				!waited.has(item.messageId ?? "") && ENTER,
-			)}
-			data-testid="transcript-operator"
-			data-state={item.state}
-			// The message menu's Slot hands its trigger props here; both sides read Enter and Escape.
-			{...slot}
-			{...meta.host}
-			onKeyDown={(e) => {
-				slot.onKeyDown?.(e);
-				meta.host.onKeyDown(e);
-			}}
-		>
-			{!other && (
-				<MessageMeta open={meta.open} dismissed={meta.dismissed} side="left">
-					{lead}
-					{verb === "hover" && !steered && (
-						<>
-							{", "}
-							<span data-testid="transcript-delivery">{word}</span>
-						</>
-					)}
-					{marks}
-				</MessageMeta>
-			)}
-			{other ? (
+	const steered = item.steered && (
+		<SteeredLine framed={other} wentOn={!!item.unproven} />
+	);
+	const cited = <CitedIn eventKey={itemEventKey(item.key)} />;
+	const enter = !waited.has(item.messageId ?? "") && ENTER;
+	const row = {
+		"data-testid": "transcript-operator",
+		"data-state": item.state,
+		// The message menu's Slot hands its trigger props here.
+		...slot,
+	};
+	// Both sides read Enter and Escape.
+	const host = {
+		...meta.host,
+		onKeyDown: (e: KeyboardEvent<HTMLLIElement>) => {
+			slot.onKeyDown?.(e);
+			meta.host.onKeyDown(e);
+		},
+	};
+	if (other)
+		return (
+			<li
+				{...row}
+				{...host}
+				className={cn(
+					"group/msg relative flex min-w-0 flex-col gap-0.5 py-0.5",
+					enter,
+				)}
+			>
 				<SenderFrame
 					source={from ? "app" : "thread"}
 					name={who}
@@ -2076,21 +2080,48 @@ function OperatorMessage({
 				>
 					{body}
 				</SenderFrame>
-			) : (
-				<>
-					{(from || verb === "shown") && (
-						<span className="text-meta text-text-3">
-							{from && <SenderName sender={from} />}
-							{from && verb === "shown" && ", "}
-							{verb === "shown" && delivery}
-						</span>
-					)}
-					<OwnClamp foldKey={item.key} text={text}>
-						{body}
-					</OwnClamp>
-				</>
+				{steered}
+				{cited}
+			</li>
+		);
+	const said = (
+		<>
+			<MessageMeta open={meta.open} dismissed={meta.dismissed} side="left">
+				{lead}
+				{verb === "hover" && !cutIn && !item.steered && (
+					<>
+						{", "}
+						<span data-testid="transcript-delivery">{word}</span>
+					</>
+				)}
+				{marks}
+			</MessageMeta>
+			{(from || verb === "shown") && (
+				<span className="text-meta text-text-3">
+					{from && <SenderName sender={from} />}
+					{from && verb === "shown" && ", "}
+					{verb === "shown" && delivery}
+				</span>
 			)}
-			<CitedIn eventKey={itemEventKey(item.key)} />
+			<OwnClamp foldKey={item.key} text={text}>
+				{body}
+			</OwnClamp>
+			{cited}
+		</>
+	);
+	const bubble = cn(OWN_BUBBLE, "bg-surface-3");
+	if (steered)
+		return (
+			<li {...row} className={cn("flex min-w-0 flex-col", enter)}>
+				<div className={bubble} {...meta.host}>
+					{said}
+				</div>
+				{steered}
+			</li>
+		);
+	return (
+		<li {...row} {...host} className={cn(bubble, enter)}>
+			{said}
 		</li>
 	);
 }

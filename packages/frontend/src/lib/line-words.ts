@@ -30,8 +30,8 @@ export function sendWords(
 		case "working":
 			if (effect === "joins")
 				return {
-					note: say(`sends now and ${agent} goes on working`),
-					nowLabel: `Send now, ${agent} goes on working`,
+					note: say("steers: the agent reads it while it works"),
+					nowLabel: "Steer: the agent reads it while it works",
 				};
 			if (effect === "waits")
 				return {
@@ -39,8 +39,8 @@ export function sendWords(
 					nowLabel: "Send first, after this turn",
 				};
 			return {
-				note: say(`sends now and stops ${agent}'s work`),
-				nowLabel: `Send now, stops ${agent}'s work`,
+				note: say("stops the current work, then sends"),
+				nowLabel: "Stops the current work, then sends",
 			};
 		case "asking":
 			return {
@@ -93,4 +93,4 @@ export function moreWords(hidden: readonly WaitingMessage[]): string {
 }
 
 /** A sender's name in a row: at most a third of it, so the message's own words keep the rest. */
-export const SENDER = "max-w-[33%] shrink-0 truncate";
+export const SENDER = "max-w-[33%] shrink-0";
