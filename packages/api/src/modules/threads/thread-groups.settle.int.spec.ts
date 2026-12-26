@@ -12,6 +12,7 @@ import type {
 import { SETTLE_UNDO_MS } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { onThreadTerminal } from "../../core/harness/thread-scripts.js";
 import { ThreadGroupsService } from "./thread-groups.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
@@ -363,5 +364,25 @@ describe("A settle whose write fails or whose threads change under it", () => {
 		expect(res.left).toEqual([{ id: changing, reason }]);
 		expect((await row(changing)).settledAt).toBeNull();
 		expect((await row(steady)).settledAt).not.toBeNull();
+	});
+});
+
+describe("settling a group with scripts running", () => {
+	it("stops its threads' scripts at once, leaving their plain shells and another thread's script running", async () => {
+		const g = await group("scripts");
+		const inside = [await threadIn(g, "one", 1), await threadIn(g, "two", 2)];
+		const outside = await threadIn(null, "elsewhere", 3);
+		const open = [...inside, outside].map((id) => {
+			const script = vi.fn();
+			const shell = vi.fn();
+			onThreadTerminal(id, { script: true, stop: script });
+			onThreadTerminal(id, { script: false, stop: shell });
+			return { script, shell };
+		});
+
+		const res = await settleGroup(g);
+
+		expect([...res.ids].sort()).toEqual([...inside].sort());
+		expect(open.map((o) => [o.script.mock.calls.length, o.shell.mock.calls.length])).toEqual([[1, 0], [1, 0], [0, 0]]);
 	});
 });

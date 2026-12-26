@@ -308,8 +308,8 @@ describe("method, branch and copy-in", () => {
 			setup: { posix: "echo set-up-ran && exit 3", windows: "echo set-up-ran && exit 3" },
 		};
 		const { added } = await run("r1", initRepo());
-		expect(added.setup).toMatchObject({ status: "failed", exitCode: 3 });
-		expect(added.setup?.output).toContain("set-up-ran");
+		expect(added.setup?.results.map((r) => [r.status, r.exitCode])).toEqual([["failed", 3]]);
+		expect(added.setup?.results[0]?.output).toContain("set-up-ran");
 		await end("r1");
 	});
 });

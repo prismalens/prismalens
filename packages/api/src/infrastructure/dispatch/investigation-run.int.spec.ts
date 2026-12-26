@@ -5,7 +5,7 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, basename } from "node:path";
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import { type CanonicalEvent, CanonicalEventSchema, type InvestigationJobData, type RunWorkspace } from "@prismalens/contracts";
 import { type conductRun, prismalensLaunchPolicy } from "@prismalens/engine";
@@ -2949,9 +2949,9 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			await logWorkspaceSetup("inv-1", io, ports);
 
 			const [, events] = vi.mocked(ports.appendEvents).mock.calls[0] as [string, CanonicalEvent[]];
-			const result = (events[0] as { result: { preview: string; ok: boolean } }).result;
-			expect(result.preview).toBe("installing deps\nstill installing\n");
-			expect(result.ok).toBe(false);
+			expect(events).toMatchObject([
+				{ kind: "script_run", moment: "worktree-made", name: "Setup", status: "aborted", exitCode: null, output: "installing deps\nstill installing" },
+			]);
 			rmSync(tmpDir, { recursive: true, force: true });
 		} finally {
 			vi.useRealTimers();
@@ -2959,49 +2959,129 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		}
 	});
 
-	it.each([
-		["a run with a single checkout naming none", ["repo-0"], [""]],
-		["a run with several repositories naming each", ["api", "web"], [" in api", " in web"]],
-	])("the run log holds one line per script, the plain setup command keeping its own words: %s", async (_, repos, where) => {
-		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-script-log-"));
-		openTestHome(tmpDir);
-		const ran = (over: object) => ({ status: "ok" as const, exitCode: 0, output: "", ...over });
-		const setup = ran({
-			name: "Seed",
-			status: "failed" as const,
-			exitCode: 2,
-			output: "no database\n",
-			before: [ran({ output: "installed\n" }), ran({ name: "Build" })],
-		});
-		const ports = fakePorts({
+	const ran = (over: object) => ({ status: "ok" as const, exitCode: 0, output: "", ...over });
+	/** Ports whose every checkout comes with the same setup run. */
+	const portsWhoseSetupRan = (results: ReturnType<typeof ran>[], overrides: Partial<RunPorts> = {}) =>
+		fakePorts({
 			snapshotWith: vi.fn(async (_ref: RepoRef, dest: string) => {
 				mkdirSync(dest, { recursive: true });
 				return {
-					snap: { path: dest, head: "1a2b3c4d5e6f", branch: "main", setup },
+					snap: { path: dest, head: "1a2b3c4d5e6f", branch: "main", setup: { id: `batch-${basename(dest)}`, results } },
 					credential: PUBLIC_CREDENTIAL,
 				};
 			}),
+			...overrides,
 		});
+	const scriptIo = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
+
+	it.each([
+		["a run with a single checkout naming none", ["repo-0"], [undefined]],
+		["a run with several repositories naming each", ["api", "web"], ["api", "web"]],
+	])("the run log holds one script_run per result and answers the next seq: %s", async (_, repos, where) => {
+		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-script-log-"));
+		openTestHome(tmpDir);
+		const ports = portsWhoseSetupRan(
+			[
+				ran({ output: "installed\n" }),
+				ran({ name: "Build" }),
+				ran({ name: "Seed", status: "failed" as const, exitCode: 2, output: "no database\n" }),
+			],
+			{ lastEventSeq: vi.fn(async () => 10) },
+		);
 		await resolveWorkspace(
 			minimalData({ thread: threadWith(repos.map((r) => makeRepo(`https://github.com/acme/${r}`))) }),
 			ports,
 		);
-		const io = { emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal };
+		const io = scriptIo();
 
-		await logWorkspaceSetup("inv-1", io, ports);
+		const next = await logWorkspaceSetup("inv-1", io, ports);
 
 		const [, events] = vi.mocked(ports.appendEvents).mock.calls[0] as [string, CanonicalEvent[]];
-		const results = events.map(
-			(e) => (e as { result: { source: string; toolCallId: string; ok: boolean; preview: string } }).result,
+		type ScriptRun = Extract<CanonicalEvent, { kind: "script_run" }>;
+		expect(
+			(events as ScriptRun[]).map((e) => [e.seq, e.kind, e.moment, e.name, e.where, e.status, e.exitCode, e.output]),
+		).toEqual(
+			where.flatMap((w, r) =>
+				[
+					["Setup", "ok", 0, "installed"],
+					["Build", "ok", 0, ""],
+					["Seed", "failed", 2, "no database"],
+				].map(([name, status, exitCode, output], i) => [11 + r * 3 + i, "script_run", "worktree-made", name, w, status, exitCode, output]),
+			),
 		);
-		expect(results.map((r) => [r.source, r.ok, r.preview])).toEqual(
-			where.flatMap((w) => [
-				[`Workspace setup${w} finished`, true, "installed\n"],
-				[`Build${w} finished`, true, ""],
-				[`Seed${w} failed (exit 2)`, false, "no database\n"],
-			]),
-		);
-		expect(new Set(results.map((r) => r.toolCallId)).size).toBe(3 * repos.length);
+		expect(new Set((events as ScriptRun[]).map((e) => e.batch)).size).toBe(repos.length);
+		expect(next).toBe(11 + 3 * repos.length);
+		expect(io.emit.mock.calls.map(([e]) => e)).toEqual(events);
+		rmSync(tmpDir, { recursive: true, force: true });
+		vi.unstubAllEnvs();
+	});
+
+	it("a batch already in the log is not written again and answers null", async () => {
+		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-script-again-"));
+		openTestHome(tmpDir);
+		let stored: CanonicalEvent[] = [];
+		const ports = portsWhoseSetupRan([ran({ name: "Build" })], {
+			events: vi.fn(async () => stored),
+			appendEvents: vi.fn(async (_id: string, events: CanonicalEvent[]) => {
+				stored = [...stored, ...events];
+			}),
+		});
+		const turn = () =>
+			resolveWorkspace(minimalData({ thread: threadWith([makeRepo("https://github.com/acme/api")]) }), ports);
+		await turn();
+		expect(await logWorkspaceSetup("inv-1", scriptIo(), ports)).toBe(1);
+		await turn();
+		const io = scriptIo();
+
+		expect(await logWorkspaceSetup("inv-1", io, ports)).toBeNull();
+
+		expect(io.emit).not.toHaveBeenCalled();
+		expect(ports.appendEvents).toHaveBeenCalledTimes(1);
+		rmSync(tmpDir, { recursive: true, force: true });
+		vi.unstubAllEnvs();
+	});
+
+	it("a thread working in place in a worktree whose scripts failed gets that worktree's results", async () => {
+		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-script-place-"));
+		openTestHome(tmpDir);
+		const failed = { id: "their-batch", results: [ran({ name: "Seed", status: "failed" as const, exitCode: 2, output: "no database" })] };
+		const worked = { id: "other-batch", results: [ran({ name: "Build" })] };
+		const borrowed = (dir: string, setup: typeof failed) => {
+			mkdirSync(join(tmpDir, dir));
+			writeFileSync(join(tmpDir, `${dir}.workspace.json`), JSON.stringify({ id: dir, method: "worktree", createdAt: "2026-01-01T00:00:00.000Z", setup }));
+			return join(tmpDir, dir);
+		};
+		const ports = fakePorts();
+		const io = scriptIo();
+
+		await logWorkspaceSetup("inv-1", io, ports, { repos: [], borrowed: { path: borrowed("broken", failed) } } as never);
+		const fine = await logWorkspaceSetup("inv-1", io, ports, { repos: [], borrowed: { path: borrowed("fine", worked) } } as never);
+
+		expect(io.emit.mock.calls.map(([e]) => [e.batch, e.name, e.where, e.status, e.exitCode, e.output])).toEqual([
+			["their-batch", "Seed", undefined, "failed", 2, "no database"],
+		]);
+		expect(fine).toBeNull();
+		rmSync(tmpDir, { recursive: true, force: true });
+		vi.unstubAllEnvs();
+	});
+
+	it("keeps no terminal colours in an event, and writes no file for output it holds whole", async () => {
+		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-script-tail-"));
+		openTestHome(tmpDir);
+		const long = "y".repeat(4_500);
+		const ports = portsWhoseSetupRan([
+			ran({ name: "short", output: "\u001b[32mgreen\u001b[0m\r\ntwo\r\n" }),
+			ran({ name: "long", output: long }),
+		]);
+		await resolveWorkspace(minimalData({ thread: threadWith([makeRepo("https://github.com/acme/api")]) }), ports);
+
+		await logWorkspaceSetup("inv-1", scriptIo(), ports);
+
+		const [, events] = vi.mocked(ports.appendEvents).mock.calls[0] as [string, CanonicalEvent[]];
+		const [short, cut] = events as Extract<CanonicalEvent, { kind: "script_run" }>[];
+		expect([short?.output, short?.file]).toEqual(["green\ntwo", undefined]);
+		expect(cut?.output).toBe("y".repeat(4_000));
+		expect(readFileSync(cut?.file as string, "utf8")).toBe(long);
 		rmSync(tmpDir, { recursive: true, force: true });
 		vi.unstubAllEnvs();
 	});

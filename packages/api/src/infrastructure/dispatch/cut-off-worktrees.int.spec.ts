@@ -58,8 +58,10 @@ const git = (cwd: string, ...args: string[]) =>
 let tmp: string;
 let restoreHome: () => void;
 let settings: RunWorkspaceSettings;
-let events: { result?: { source?: string } }[];
+let events: { kind: string; name: string; where?: string; status: string; exitCode: number | null }[];
 
+/** The thread's stored events. */
+let log: unknown[] = [];
 const service = new RepoSourceService();
 const ports = () =>
 	({
@@ -83,7 +85,8 @@ const ports = () =>
 		}),
 		lastEventSeq: async () => 0,
 		signed: async (_id, event) => event,
-		appendEvents: async () => {},
+		appendEvents: async (_id: string, added: unknown[]) => void log.push(...added),
+		events: async () => log,
 	}) as unknown as RunPorts;
 
 function repo(name: string) {
@@ -167,10 +170,11 @@ function setReady(dir: string, ready: boolean | undefined) {
 async function setupLines() {
 	events = [];
 	await logWorkspaceSetup(ID, { emit: async (e: never) => void events.push(e) } as never, ports());
-	return events.map((e) => e.result?.source);
+	return events.map((e) => [e.kind, e.name, e.where, e.status, e.exitCode]);
 }
 
 beforeEach(() => {
+	log = [];
 	tmp = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-cut-")));
 	restoreHome = openTestHome(join(tmp, "home")).restore;
 	settings = { ...DEFAULT_RUN_WORKSPACE_SETTINGS };
@@ -322,7 +326,7 @@ describe("a setup command", () => {
 		settings = { ...settings, setup: both("echo ran>>setup.log && exit 3") };
 		const ws = recorded([repo("app")]);
 		await startTurn(ws);
-		expect(await setupLines()).toEqual(["Workspace setup in app failed (exit 3)"]);
+		expect(await setupLines()).toEqual([["script_run", "Setup", "app", "failed", 3]]);
 		work(ws.cwd, "one");
 		kill();
 
@@ -343,7 +347,7 @@ describe("a setup command", () => {
 		await startTurn(ws);
 
 		expect(seen(ws.cwd)).toEqual(AFTER_ONE);
-		expect(await setupLines()).toEqual(["Workspace setup in app was stopped"]);
+		expect(await setupLines()).toEqual([["script_run", "Setup", "app", "aborted", null]]);
 	});
 
 	it("cut off with nothing in the folder makes it again and runs the setup to its end", async () => {
@@ -356,7 +360,7 @@ describe("a setup command", () => {
 		await startTurn(ws);
 
 		expect(readFileSync(join(ws.cwd, "setup.log"), "utf8").trim()).toBe("ran");
-		expect(await setupLines()).toEqual(["Workspace setup in app finished"]);
+		expect(await setupLines()).toEqual([["script_run", "Setup", "app", "ok", 0]]);
 	});
 
 	it("cut off with a commit on the thread's own branch keeps that commit on the branch", async () => {
