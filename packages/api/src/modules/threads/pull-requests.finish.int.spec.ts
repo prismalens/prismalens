@@ -567,6 +567,59 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		},
 	);
 
+	const stopped = new Date("2026-12-19T09:30:00.000Z");
+	it.each([
+		{
+			why: "a wake that Stop paused",
+			wakes: [
+				{
+					id: "w1",
+					investigationId: RUN,
+					state: "pending",
+					stoppedAt: stopped,
+				},
+			],
+		},
+		{
+			why: "a cron that Stop paused",
+			cronJobs: [
+				{
+					id: "c1",
+					investigationId: RUN,
+					nextAt: new Date("2026-12-20T00:00:00.000Z"),
+					pendingSince: stopped,
+					stoppedAt: stopped,
+				},
+			],
+		},
+		{
+			why: "a cron the person switched off",
+			cronJobs: [
+				{
+					id: "c2",
+					investigationId: RUN,
+					nextAt: new Date("2026-12-20T00:00:00.000Z"),
+					pendingSince: null,
+					pausedAt: stopped,
+				},
+			],
+		},
+	])(
+		"a confirmed merge of the only open PR settles a thread that has only $why",
+		async ({ wakes, cronJobs }) => {
+			const at = new Date("2026-12-19T10:00:00.000Z");
+			vi.useFakeTimers({ toFake: ["Date"], now: at });
+			const host = scriptedHost({ pull: pullAt() });
+			const { finish, settledAt } = await setup(host, {
+				openedHere: true,
+				wakes,
+				cronJobs,
+			});
+			await expect(finish()).resolves.toEqual({ state: "confirmed" });
+			expect(await settledAt()).toEqual(at);
+		},
+	);
+
 	it("a cron with no fire to come and none waiting does not hold the thread open", async () => {
 		const at = new Date("2026-12-19T10:00:00.000Z");
 		vi.useFakeTimers({ toFake: ["Date"], now: at });

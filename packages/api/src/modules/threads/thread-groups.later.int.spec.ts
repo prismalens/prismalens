@@ -331,8 +331,8 @@ describe("Processes a finished run left behind", () => {
 		const t = await seed(g, [["A", 40]]);
 		const { dir, home } = runFolder(t.A!);
 		await settleGroup(g);
-		await prisma.cronJob.create({
-			data: { investigationId: t.A!, name: "nightly", schedule: "0 0 1 1 *", prompt: "p", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") },
+		const wake = await prisma.threadWake.create({
+			data: { investigationId: t.A!, kind: "agent", at: new Date("2099-01-01T00:00:00.000Z"), reason: "Look again" },
 		});
 		// The teardown waits for a record still being written, here until `release`.
 		let release = () => {};
@@ -352,8 +352,13 @@ describe("Processes a finished run left behind", () => {
 		clearReceipt(dir);
 
 		const pass = teardown();
-		// Its jobs end just before its processes, so the pass is at or before the wait here.
-		await eventually(() => prisma.cronJob.count({ where: { investigationId: t.A! } }), (n) => n === 0, "the teardown to end the thread's job", 10_000);
+		// Its wakes end just before its processes, so the pass is at or before the wait here.
+		await eventually(
+			async () => (await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } })).state,
+			(state) => state === "cancelled",
+			"the teardown to end the thread's wake",
+			10_000,
+		);
 		await settleOne(t.A!, false);
 		release();
 		await Promise.all([pass, recorded]);
