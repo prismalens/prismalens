@@ -98,8 +98,9 @@ function Tab({ api }: IDockviewPanelHeaderProps) {
 	if (!tab || !f) return null;
 	const named = on || wide;
 	const el = (
-		// biome-ignore lint/a11y/noStaticElementInteractions: the library's own element round it is the tab; this only adds the pointer's faster ways.
+		// The library's own element round it is the tab; this only adds the pointer's faster ways.
 		<div
+			role="presentation"
 			data-dock-tab={tab.id}
 			data-testid={`panel-tab-${tab.type}`}
 			onDoubleClick={() => dock.keep(tab.id)}
