@@ -24,7 +24,7 @@ describe("triggered (#1101 category 4)", () => {
 			).toBe(false);
 		});
 
-		it("auto_critical -> true", () => {
+		it("a type an older version stored, auto_critical -> true", () => {
 			expect(
 				triggered({
 					scheduleId: null,

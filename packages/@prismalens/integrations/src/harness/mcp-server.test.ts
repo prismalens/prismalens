@@ -81,10 +81,10 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 		},
 	});
 
-	const hypothesisRecord = defineHarnessTool({
-		name: "pl_hypothesis_record",
-		title: "Record hypothesis",
-		description: "Record a hypothesis being tested.",
+	const noteRecord = defineHarnessTool({
+		name: "pl_note_record",
+		title: "Record note",
+		description: "Record a note.",
 		group: "record",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "record",
@@ -93,7 +93,7 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 			claim: z.string().optional(),
 		}),
 		run: async (input) => {
-			recorded.push({ type: "hypothesis", ...input });
+			recorded.push({ type: "note", ...input });
 			return { value: { recorded: true } };
 		},
 	});
@@ -104,7 +104,7 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 		attachmentsList,
 		attachmentRead,
 		evidenceRecord,
-		hypothesisRecord,
+		noteRecord,
 	];
 };
 

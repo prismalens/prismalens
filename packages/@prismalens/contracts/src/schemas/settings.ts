@@ -832,26 +832,6 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 export type HarnessProbeResult = z.infer<typeof HarnessProbeResultSchema>;
 
 // =============================================================================
-// INVESTIGATION TRIGGERS
-// =============================================================================
-
-/**
- * Investigation trigger types - how investigations can be started
- */
-export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum([
-		"manual", // User clicks "Investigate" button
-		"auto_critical", // Auto-triggered for critical severity
-		"alert_threshold", // Auto-triggered when alert count exceeds threshold
-		"scheduled", // Auto-triggered for stale incidents
-		"re_trigger", // A refire reopened the incident (#673 w25)
-	]),
-);
-export type InvestigationTriggerType = z.infer<
-	typeof InvestigationTriggerTypeSchema
->;
-
-// =============================================================================
 // DANGER ZONE
 // =============================================================================
 

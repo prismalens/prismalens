@@ -314,7 +314,6 @@ describe("FixThreadsService", () => {
 			})}`,
 			createdAt: new Date(),
 			completedAt: null,
-			incidentId: null,
 			scheduleId: null,
 		};
 		const failedChild = {
@@ -329,7 +328,6 @@ describe("FixThreadsService", () => {
 			})}`,
 			createdAt: new Date(),
 			completedAt: new Date(),
-			incidentId: null,
 			scheduleId: null,
 		};
 		const staleChild = {
@@ -344,7 +342,6 @@ describe("FixThreadsService", () => {
 			})}`,
 			createdAt: new Date(Date.now() - 100_000), // > 60s
 			completedAt: null,
-			incidentId: null,
 			scheduleId: null,
 		};
 

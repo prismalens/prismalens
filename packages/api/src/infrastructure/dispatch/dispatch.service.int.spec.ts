@@ -434,7 +434,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("gives a follow-up on an unattended run your level, not its Auto (#818)", async () => {
 		const { service } = realDispatch();
-		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
+		const ran = await thread({ triggerType: "scheduled", accessLevel: "auto", agentMode: "build" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect(JSON.parse(rearmed.payload)).toMatchObject({ accessLevel: "supervised" });
@@ -443,7 +443,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("keeps a thread PrismaLens started a scheduled run on follow-up, for its GitHub token; a person's stays a person's (#1020 R41)", async () => {
 		const { service } = realDispatch();
-		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
+		const ran = await thread({ triggerType: "scheduled", accessLevel: "auto", agentMode: "build" });
 		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect(JSON.parse(rearmed.payload)).toMatchObject({ startedBy: "schedule" });
@@ -468,7 +468,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 	it("a level named on an unattended run's follow-up is stored and sent, over your Settings level (COMP1)", async () => {
 		const { service } = realDispatch();
-		const ran = await thread({ triggerType: "auto_critical", accessLevel: "auto" });
+		const ran = await thread({ triggerType: "scheduled", accessLevel: "auto" });
 		const to = { accessLevel: "full-access" } as never;
 		expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue", "chat", [], to)).toBe(true);
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
@@ -488,8 +488,8 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			return { ...built, effectiveChoice };
 		}
 
-		async function alertThread(data: Row) {
-			return thread({ triggerType: "auto_critical", ...data });
+		async function scheduledThread(data: Row) {
+			return thread({ triggerType: "scheduled", ...data });
 		}
 
 		const queued = async (id: string) =>
@@ -506,28 +506,28 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		it("a wake queues the thread's stored auto", async () => {
 			const { service } = savedFullAccess();
-			const ran = await alertThread({ accessLevel: "auto" });
+			const ran = await scheduledThread({ accessLevel: "auto" });
 			expect(await wake(service, ran.id)).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("auto");
 		});
 
 		it("a wake queues the thread's stored level when it is not auto", async () => {
 			const { service } = savedFullAccess();
-			const ran = await alertThread({ accessLevel: "auto-edits" });
+			const ran = await scheduledThread({ accessLevel: "auto-edits" });
 			expect(await wake(service, ran.id)).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("auto-edits");
 		});
 
 		it("a wake on a thread with no stored level queues auto", async () => {
 			const { service } = savedFullAccess();
-			const ran = await alertThread({ accessLevel: null });
+			const ran = await scheduledThread({ accessLevel: null });
 			expect(await wake(service, ran.id)).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("auto");
 		});
 
 		it("a person's message queues the saved full-access", async () => {
 			const { service } = savedFullAccess();
-			const ran = await alertThread({ accessLevel: "auto" });
+			const ran = await scheduledThread({ accessLevel: "auto" });
 			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("full-access");
 		});
@@ -535,7 +535,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		it("a person's message queues the level of the thread's agent instance", async () => {
 			const { service, effectiveChoice } = savedFullAccess();
 			await prisma.agentInstance.upsert({ where: { id: "work" }, update: {}, create: { id: "work", harness: "opencode", label: "Work" } });
-			const ran = await alertThread({ accessLevel: "auto", agentInstance: "work" });
+			const ran = await scheduledThread({ accessLevel: "auto", agentInstance: "work" });
 			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("supervised");
 			expect(effectiveChoice).toHaveBeenCalledWith("opencode", false, "work");
@@ -1569,7 +1569,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an unattended run keeps its unattended pin, its agent and its own level, never Settings' (#818)", async () => {
-		const row = await thread({ status: "running", liveTurn: "report", triggerType: "auto_critical", accessLevel: "auto" });
+		const row = await thread({ status: "running", liveTurn: "report", triggerType: "scheduled", accessLevel: "auto" });
 		await job(row.id, { unattended: true, accessLevel: "auto", harness: "opencode", model: "fake/scripted" }, "running");
 
 		await boot();
@@ -1641,7 +1641,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 	it("a crash loop: a start within two minutes of one that resumed runs resumes none", async () => {
 		const previousStart = new Date(Date.now() - 60_000);
-		const value = JSON.stringify({ at: previousStart.toISOString(), stoppedAt: null, resumed: [{ investigationId: "x", incidentId: "y", incidentNumber: 1, title: "t" }], skipped: [] });
+		const value = JSON.stringify({ at: previousStart.toISOString(), stoppedAt: null, resumed: [{ investigationId: "x", title: "t" }], skipped: [] });
 		await prisma.setting.upsert({
 			where: { key: "runtime.lastRecovery" },
 			update: { value },

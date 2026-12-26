@@ -19,7 +19,7 @@ export interface ListNode {
 	info: ThreadStatusInfo;
 	/** Last activity, ms. */
 	at: number;
-	/** The unit the node came from: an incident's chip, its section. */
+	/** The unit the node came from. */
 	unit: ThreadUnit;
 }
 
@@ -44,7 +44,7 @@ export type StatusAdjust = (
 	info: ThreadStatusInfo,
 ) => ThreadStatusInfo;
 
-/** Every thread of a unit as its own row; an incident's threads are siblings too. */
+/** Every thread of a unit as its own row. */
 export function nodesOf(
 	unit: ThreadUnit,
 	adjust: StatusAdjust = (_t, info) => info,

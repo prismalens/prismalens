@@ -123,7 +123,6 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 			threadRunOf: vi.fn(async () => ({
 				subject: "project",
 				repositoryId: REPO,
-				serviceId: null,
 				name: "shop",
 				repos: [],
 			})),
@@ -372,7 +371,6 @@ describe("Work in: an existing worktree of the project", () => {
 			threadRunOf: vi.fn(async () => ({
 				subject: "project",
 				repositoryId: REPO,
-				serviceId: null,
 				name: "shop",
 				repos: [],
 			})),

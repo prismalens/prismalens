@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { fileVerb } from "@prismalens/contracts";
-import { sourceLabel } from "./source-label";
 
 /** How a run's commands and paths read in the transcript and run details. */
 
@@ -71,8 +70,7 @@ export function commandText(source: string, cwd?: string | null): string {
 			return `${verb} ${shortPath(path, cwd)}`;
 		}
 	}
-	const word = sourceLabel(name);
-	return word === name ? shortPath(name, cwd) : word;
+	return shortPath(name, cwd);
 }
 
 /** `name(args)` split where the rest parses as the args object; a name may span lines (#673 w8-11). */

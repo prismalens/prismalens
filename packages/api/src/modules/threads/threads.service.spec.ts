@@ -27,8 +27,6 @@ const TX = {
 
 const row = (over: Record<string, unknown> = {}) => ({
 	id: RUN,
-	incidentId: null,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: REPO,
 	status: "running",
@@ -53,7 +51,6 @@ describe("ThreadsService (#1020)", () => {
 	const thread = {
 		subject: "project" as const,
 		repositoryId: REPO,
-		serviceId: null,
 		name: "shop",
 		repos: [],
 	};
@@ -729,7 +726,6 @@ describe("ThreadsService.settle (#1020)", () => {
 					settledAt.has(where.id)
 						? {
 								id: where.id,
-								incidentId: "inc",
 								updatedAt: stamp,
 								settledAt: settledAt.get(where.id),
 								settleActionId: actionId.get(where.id) ?? null,

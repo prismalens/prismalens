@@ -9,7 +9,6 @@ import {
 	RunWorkspaceSettingsSchema,
 	RunWorkspacesSchema,
 	RunWorkspaceTargetSchema,
-	ServiceKeptWorkspacesSchema,
 	UpdateRunWorkspaceCopiesSchema,
 	WorkspaceRemovalsSchema,
 } from "../schemas/run-workspace.js";
@@ -92,15 +91,6 @@ export const runWorkspacesContract = {
 			tags,
 		})
 		.output(WorkspaceRemovalsSchema),
-
-	kept: oc
-		.route({
-			method: "GET",
-			path: "/settings/run-workspace/kept",
-			summary: "Every finished run's kept workspace, with its project",
-			tags,
-		})
-		.output(ServiceKeptWorkspacesSchema),
 
 	disk: oc
 		.route({

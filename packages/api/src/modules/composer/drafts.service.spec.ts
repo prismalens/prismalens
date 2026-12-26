@@ -19,7 +19,6 @@ type FakeAttachment = {
 	id: string;
 	draftKey: string | null;
 	investigationId: string | null;
-	incidentId?: string | null;
 	createdAt?: Date;
 };
 
@@ -81,7 +80,6 @@ function fakePrisma(now = () => new Date("2026-11-07T10:00:00Z")) {
 					id?: { in: string[] };
 					draftKey?: string | { in: string[] } | { not: null };
 					investigationId?: string | null;
-					incidentId?: string | null;
 					createdAt?: { lt: Date };
 				};
 			}) =>
@@ -95,7 +93,6 @@ function fakePrisma(now = () => new Date("2026-11-07T10:00:00Z")) {
 					}
 					if (where.id?.in && !where.id.in.includes(a.id)) return false;
 					if (where.investigationId !== undefined && a.investigationId !== where.investigationId) return false;
-					if (where.incidentId !== undefined && (a.incidentId ?? null) !== where.incidentId) return false;
 					if (where.createdAt?.lt && (!a.createdAt || !(a.createdAt < where.createdAt.lt))) return false;
 					return true;
 				}),
@@ -443,7 +440,7 @@ describe("DraftsService (#1024)", () => {
 		expect(result).toEqual(new Set([chipScope]));
 	});
 
-	it("delete(scope) also deletes the draft's unclaimed files (rows with its draftKey, investigationId null, incidentId null) and their bytes on disk", async () => {
+	it("delete(scope) also deletes the draft's unclaimed files (rows with its draftKey, investigationId null) and their bytes on disk", async () => {
 		const { prisma, attachments } = fakePrisma();
 		const drafts = new DraftsService(prisma as never);
 		await drafts.put(put({ scope: SCOPE, draftKey: KEY }));
@@ -451,8 +448,8 @@ describe("DraftsService (#1024)", () => {
 		const unclaimedId = "11111111-1111-4111-8111-000000000001";
 		const claimedId = "11111111-1111-4111-8111-000000000002";
 		attachments.push(
-			{ id: unclaimedId, draftKey: KEY, investigationId: null, incidentId: null },
-			{ id: claimedId, draftKey: KEY, investigationId: "inv-42", incidentId: null },
+			{ id: unclaimedId, draftKey: KEY, investigationId: null },
+			{ id: claimedId, draftKey: KEY, investigationId: "inv-42" },
 		);
 
 		const unclaimedFile = join(dir, "data", "attachments", unclaimedId);
@@ -478,8 +475,8 @@ describe("DraftsService (#1024)", () => {
 		const unclaimedId = "22222222-2222-4222-8222-000000000001";
 		const claimedId = "22222222-2222-4222-8222-000000000002";
 		attachments.push(
-			{ id: unclaimedId, draftKey: KEY, investigationId: null, incidentId: null },
-			{ id: claimedId, draftKey: KEY, investigationId: "inv-99", incidentId: null },
+			{ id: unclaimedId, draftKey: KEY, investigationId: null },
+			{ id: claimedId, draftKey: KEY, investigationId: "inv-99" },
 		);
 
 		const unclaimedFile = join(dir, "data", "attachments", unclaimedId);
@@ -526,10 +523,10 @@ describe("DraftsService (#1024)", () => {
 		const oldClaimedId = "33333333-3333-4333-8333-000000000004";
 
 		attachments.push(
-			{ id: oldUnlistedId, draftKey: "key-orphan", investigationId: null, incidentId: null, createdAt: oldDate },
-			{ id: newUnlistedId, draftKey: "key-orphan", investigationId: null, incidentId: null, createdAt: newDate },
-			{ id: oldListedId, draftKey: listedKey, investigationId: null, incidentId: null, createdAt: oldDate },
-			{ id: oldClaimedId, draftKey: "key-orphan", investigationId: "inv-1", incidentId: null, createdAt: oldDate },
+			{ id: oldUnlistedId, draftKey: "key-orphan", investigationId: null, createdAt: oldDate },
+			{ id: newUnlistedId, draftKey: "key-orphan", investigationId: null, createdAt: newDate },
+			{ id: oldListedId, draftKey: listedKey, investigationId: null, createdAt: oldDate },
+			{ id: oldClaimedId, draftKey: "key-orphan", investigationId: "inv-1", createdAt: oldDate },
 		);
 
 		const oldUnlistedFile = join(dir, "data", "attachments", oldUnlistedId);

@@ -5,7 +5,6 @@
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RunSubagentPanel } from "@/components/run/RunSubagentPanel";
 import type { TranscriptItem } from "@/lib/investigation-events";
 import type { SubagentView } from "@/lib/subagents";
 import {
@@ -280,26 +279,7 @@ describe("a sub-agent's read-only view (#1025)", () => {
 	});
 });
 
-describe("a sub-agent on the incident run page (#1025)", () => {
-	it("opens in the details panel with a way back to the details", async () => {
-		const onBack = vi.fn();
-		await render(
-			<RunSubagentPanel
-				runId={RUN_ID}
-				agent={view()}
-				events={[words(["s1"], "Sub-agent words.", 1)]}
-				live
-				onBack={onBack}
-			/>,
-		);
-		expect(q("subagent-pane")).not.toBeNull();
-		expect(q("subagent-continue")).not.toBeNull();
-		await act(async () =>
-			(q("run-subagent-back") as HTMLButtonElement).click(),
-		);
-		expect(onBack).toHaveBeenCalled();
-	});
-
+describe("a run's sub-agents (#1025)", () => {
 	it("lists the run's sub-agents above its summary, running and Earlier", async () => {
 		const onOpen = vi.fn();
 		await render(

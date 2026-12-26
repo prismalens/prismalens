@@ -54,8 +54,6 @@ async function serve(page: Page, frame: string) {
 	const now = new Date().toISOString();
 	const row = {
 		id: ID,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",

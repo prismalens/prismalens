@@ -204,7 +204,6 @@ async function followUp(title: string, from: string, to: string, status: string)
 			investigationId: t.id,
 			status,
 			payload: JSON.stringify({
-				incidentId: null,
 				threadId: t.id,
 				resume: { text: "carry on", mode: "queue", kind: "chat", restore: { status: "completed", completedAt: null, error: null }, to: { harness: "claude-code", agentInstance: to } },
 			}),

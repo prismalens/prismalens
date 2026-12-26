@@ -301,8 +301,6 @@ function row(f: Fx): ThreadRow {
 	const starter = f.parent ? FX.find((x) => x.n === f.parent) : undefined;
 	return {
 		id: uuid(f.n),
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: project ? repoId(project) : null,
 		subject: project ? "project" : "none",

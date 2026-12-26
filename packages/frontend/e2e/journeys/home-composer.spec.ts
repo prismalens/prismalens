@@ -42,11 +42,6 @@ test.describe("Home on a new workspace", () => {
 		await expect(page.getByTestId("thread-title")).toContainText(
 			"Checkout returns 502 since noon",
 		);
-		// A chat is not an incident: no severity, firing or Resolve button (#1020 D10).
-		await expect(page.getByTestId("header-severity")).toHaveCount(0);
-		await expect(page.getByTestId("header-firing")).toHaveCount(0);
-		await expect(page.getByTestId("header-resolve")).toHaveCount(0);
-		await expect(page).not.toHaveTitle(/INC-/);
 	});
 
 	test("Send stays off for an empty or blank box, and a start the server refuses keeps the draft and says so", async ({

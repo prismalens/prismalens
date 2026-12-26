@@ -22,7 +22,6 @@ export async function startLinkedReport(target, name) {
 		method: "POST",
 		body: {
 			name: `${name} report`,
-			serviceId: null,
 			repositoryId: project.id,
 			runbook: null,
 			brief: `Empty token file${scriptedSession(target, "intake")}. The receiver answers 500 when the bearer token file is empty. Find the cause.`,

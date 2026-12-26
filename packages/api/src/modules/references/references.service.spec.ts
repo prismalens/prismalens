@@ -11,7 +11,6 @@ import { ReferencesService } from "./references.service.js";
 
 const RUN = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const OTHER = "0b3c2f1e-1111-4222-8333-444455556666";
-const INC = "8c8b1c0e-0d55-4f27-9f0a-3e7d1d1b6b11";
 
 function prisma(over: Record<string, unknown> = {}) {
 	const threads: Record<string, Record<string, unknown>> = {
@@ -19,7 +18,6 @@ function prisma(over: Record<string, unknown> = {}) {
 			id: RUN,
 			title: "Checkout slow",
 			status: "running",
-			incidentId: INC,
 			repositoryId: null,
 			scheduleId: null,
 			workspace: null,
@@ -31,7 +29,6 @@ function prisma(over: Record<string, unknown> = {}) {
 			id: OTHER,
 			title: "Unrelated",
 			status: "completed",
-			incidentId: null,
 			repositoryId: null,
 			summary: "x".repeat(10_000),
 		},
@@ -169,7 +166,6 @@ describe("ReferencesService (#1024)", () => {
 			(db.investigation.findUnique as ReturnType<typeof vi.fn>).mockImplementation(
 				async () => ({
 					id: RUN,
-					incidentId: null,
 					repositoryId: null,
 					workspace: JSON.stringify({ layout: "folder", cwd: root, repos: [] }),
 					harness: "codex",
@@ -221,7 +217,6 @@ describe("ReferencesService (#1024)", () => {
 			investigation: {
 				findUnique: vi.fn(async () => ({
 					id: RUN,
-					incidentId: null,
 					repositoryId: null,
 					workspace: JSON.stringify({
 						layout: "folder",

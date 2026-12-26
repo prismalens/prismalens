@@ -322,7 +322,7 @@ const USES: Use[] = [
 		mount: () => <KeptWorkspaces runId="run-1" />,
 		api: {
 			"runWorkspaces.listForRun": j(
-				'{"canEdit":true,"workspaces":[{"dir":"/w/a","serviceId":null,"method":"worktree","keptAt":"2026-01-01T00:00:00Z","reason":"changed"}]}',
+				'{"canEdit":true,"workspaces":[{"dir":"/w/a","method":"worktree","keptAt":"2026-01-01T00:00:00Z","reason":"changed"}]}',
 			),
 		},
 		route: "runWorkspaces.remove",

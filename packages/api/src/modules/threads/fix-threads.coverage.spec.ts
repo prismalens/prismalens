@@ -74,7 +74,6 @@ interface Child {
 	triggerReason: string;
 	createdAt: Date;
 	completedAt: Date | null;
-	incidentId: null;
 	scheduleId: null;
 }
 
@@ -157,7 +156,6 @@ function world(rows: Row[], prs: Record<string, PullRequest>) {
 				triggerReason: `action:${placement.actionId}`,
 				createdAt: new Date(),
 				completedAt: null,
-				incidentId: null,
 				scheduleId: null,
 			});
 			return { investigation: { id: "fix-child" } };

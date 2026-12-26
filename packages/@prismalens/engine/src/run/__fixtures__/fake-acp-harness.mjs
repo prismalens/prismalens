@@ -241,20 +241,6 @@ const report = {
 	summary: `fake run in ${cwd} (${process.env.FAKE_MARKER ?? "no-marker"})`,
 	rootCause: null,
 	rootCauseCategory: null,
-	hypotheses: [
-		{
-			statement: "connection pool exhausted",
-			status: "supported",
-			evidence: [
-				{
-					observation: "pool size 5",
-					source: "cat config.yml",
-					direction: "supports",
-					status: "verified",
-				},
-			],
-		},
-	],
 	ruledOut: [],
 	coverage: { queried: ["pwd"], notQueried: ["prometheus"] },
 	nextSteps: [

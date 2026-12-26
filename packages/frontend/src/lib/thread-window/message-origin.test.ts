@@ -82,7 +82,7 @@ function live() {
 			folded: [],
 			target: null,
 		},
-		state: { openAsks: [], queue: [], hypotheses: [] },
+		state: { openAsks: [], queue: [] },
 		landing: null,
 	} as OpenThread);
 	for (const e of events) store.applyLive(1, e);

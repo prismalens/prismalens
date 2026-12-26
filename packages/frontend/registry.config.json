@@ -85,7 +85,7 @@
 		},
 		{
 			"rule": "trigger-type-handmade",
-			"fix": "Read who started a run and why from triggerTypes in components/run/trigger-types.ts (startedByUser, triggerWhy); never compare a triggerType to a string",
+			"fix": "Read who started a run from triggerTypes in components/run/trigger-types.ts (startedByUser); never compare a triggerType to a string",
 			"patterns": ["[tT]riggerType\\s*[!=]==\\s*\""],
 			"allow": [
 				"*.test.ts",

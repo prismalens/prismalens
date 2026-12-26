@@ -121,8 +121,8 @@ describe("RunWorkspacesService.sweep", () => {
 			threadRoot: { findMany: async () => [] },
 			investigation: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async ({ where }: { where: { status?: unknown; incident?: unknown } }) =>
-					where.incident && !where.status ? [{ id: "kept" }] : [],
+				findMany: async ({ where }: { where: { status?: unknown } }) =>
+					where.status ? [] : [{ id: "kept" }],
 				findUnique: async ({ where }: { where: { id: string } }) => ({
 					id: where.id,
 					status: "completed",
@@ -186,7 +186,6 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			expect((await service.disk()).workspaces).toMatchObject([
 				{ ...row, runId: "loose", title: "Notes", bytes: 4, live: false },
 			]);
-			expect(await service.listKept()).toEqual([]);
 
 			expect(await service.remove("loose", dir)).toEqual({ removed: true, reason: "removed-by-user" });
 			expect(existsSync(dir)).toBe(false);

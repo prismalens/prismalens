@@ -19,7 +19,7 @@ const DAY = 86_400_000;
 
 function words(n: number, seed: number): string {
 	const vocab =
-		"the checkout service returned 502 after deploy pool exhausted connection retry latency spike cache miss rollback config flag database replica lag queue backlog worker timeout trace span alert fired pager on-call usability round state incident evidence hypothesis".split(
+		"the checkout service returned 502 after deploy pool exhausted connection retry latency spike cache miss rollback config flag database replica lag queue backlog worker timeout trace span job finished branch review usability round state thread message agent".split(
 			" ",
 		);
 	const out: string[] = [];

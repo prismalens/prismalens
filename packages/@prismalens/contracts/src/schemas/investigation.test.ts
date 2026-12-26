@@ -130,12 +130,10 @@ describe("RunFidelitySchema", () => {
 
 describe("InvestigationSchema envelope record identity stamps", () => {
 	const validUUID1 = "123e4567-e89b-12d3-a456-426614174000";
-	const validUUID2 = "123e4567-e89b-12d3-a456-426614174001";
 
 	it("defaults schemaVersion to 1 and origin to 'local'", () => {
 		const rawRecord = {
 			id: validUUID1,
-			incidentId: validUUID2,
 			status: "completed",
 			startedAt: "2026-07-31T00:00:00.000Z",
 			completedAt: "2026-07-31T00:05:00.000Z",
@@ -154,7 +152,6 @@ describe("InvestigationSchema envelope record identity stamps", () => {
 	it("preserves explicit origin and schemaVersion when provided", () => {
 		const rawRecord = {
 			id: validUUID1,
-			incidentId: validUUID2,
 			status: "completed",
 			startedAt: null,
 			completedAt: null,
@@ -175,7 +172,6 @@ describe("InvestigationSchema envelope record identity stamps", () => {
 	it("old-shaped record without new fields still parses (back-compat)", () => {
 		const oldRecord = {
 			id: validUUID1,
-			incidentId: validUUID2,
 			status: "pending",
 			startedAt: null,
 			completedAt: null,
@@ -207,7 +203,6 @@ describe("follow-up on a finished run (#747)", () => {
 
 	it("parses a job payload with resume", () => {
 		const parsed = InvestigationJobDataSchema.parse({
-			incidentId: "i",
 			threadId: "v",
 			resume: {
 				text: "why the pool?",
@@ -227,7 +222,6 @@ describe("follow-up on a finished run (#747)", () => {
 			path: "/files/log.txt",
 		};
 		const parsed = InvestigationJobDataSchema.parse({
-			incidentId: null,
 			threadId: "v",
 			brief: "check the pool",
 			attachments: [file],
@@ -243,7 +237,6 @@ describe("follow-up on a finished run (#747)", () => {
 
 	it("keeps a job's own chat message over a stray brief", () => {
 		const parsed = InvestigationJobDataSchema.parse({
-			incidentId: null,
 			threadId: "v",
 			brief: "old",
 			chat: { text: "new" },
@@ -292,7 +285,6 @@ describe("a run's own chips (#673 w52)", () => {
 		expect(StartThreadSchema.parse(chat)).toEqual(chat);
 		expect(
 			InvestigationJobDataSchema.parse({
-				incidentId: "i",
 				threadId: "v",
 				...choice,
 			}),

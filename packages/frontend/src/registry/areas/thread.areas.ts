@@ -11,7 +11,11 @@ export const thread = define.area({
 		"packages/frontend/src/routes/_authenticated/new.tsx",
 		"packages/frontend/src/components/thread",
 		"packages/frontend/src/components/run-workspace",
+		"packages/frontend/src/components/run",
+		"packages/frontend/src/components/investigation",
+		"packages/frontend/src/components/ai",
 		"packages/api/src/modules/threads",
+		"packages/api/src/modules/investigations",
 		"packages/api/src/modules/thread-tree",
 		"packages/api/src/modules/wakes",
 		"packages/api/src/modules/asks",
@@ -59,6 +63,7 @@ export const thread = define.area({
 		"e2e/journeys/run-base.spec.ts",
 		"e2e/journeys/thread-list.spec.ts",
 		"e2e/journeys/thread-watch.spec.ts",
+		"src/components/ai/message.test.tsx",
 	],
 });
 
