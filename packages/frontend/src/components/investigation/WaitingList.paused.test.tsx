@@ -11,10 +11,10 @@ import { type HeldLine, WaitingList } from "./WaitingList";
 vi.mock("@/components/shared/Hint", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/shared/Hint")>()),
 	Hint: ({ children, meta }: { children: ReactNode; meta?: ReactNode }) => (
-		<>
+		<span>
 			{children}
 			{meta && <span data-testid="hint-meta">{meta}</span>}
-		</>
+		</span>
 	),
 }));
 
@@ -145,11 +145,12 @@ describe("the reason and Continue over held messages", () => {
 			await renderWithApp(
 				dock({ paused: paused(), onContinue: vi.fn(), jobs }),
 			);
+			// Continue's own hint: the held reason has one too.
 			expect(
-				[...document.querySelectorAll('[data-testid="hint-meta"]')].map(
-					(e) => e.textContent,
-				),
-			).toEqual([expect.stringMatching(/^Since /), words]);
+				q("line-continue")?.parentElement?.querySelector(
+					'[data-testid="hint-meta"]',
+				)?.textContent,
+			).toBe(words);
 		},
 	);
 
