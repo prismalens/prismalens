@@ -393,7 +393,7 @@ function StrictEnvRow() {
 			description={
 				on
 					? "Agents get the basics (PATH, home, locale, proxy and certificates), their provider keys and the variables set on each agent"
-					: "Threads you start get your environment, minus PrismaLens's own secrets. Scheduled runs always get named variables only"
+					: "Agents get your environment, minus PrismaLens's own secrets"
 			}
 			testId={s.anchor}
 		>

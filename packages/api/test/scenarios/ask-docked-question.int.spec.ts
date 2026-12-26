@@ -123,12 +123,17 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 	it("Given a scheduled run, When its agent elicits, Then the question waits in the dock like a person's thread", async () => {
 		const runId = await pl.scheduledRun("Authors check", "Check authors fake-session:elicit");
 		const opened = await eventually(
-			async () => (await events(runId)).filter((e) => e.kind === "ask_opened"),
+			async () => (await events(runId)).flatMap((e) => (e.kind === "ask_opened" ? [e.ask] : [])),
 			(asks) => asks.length > 0,
 			"the scheduled run's question to open",
 			30_000,
 		);
-		expect(opened).toHaveLength(1);
+		expect(opened.map((a) => [a.kind, a.title])).toEqual([["question", "Which environment is slow?"]]);
+		const feed = await pl.api<{ units: { threads: { id: string; waitingAsk?: unknown }[] }[] }>("/threads/feed");
+		expect(feed.units.flatMap((u) => u.threads).find((t) => t.id === runId)?.waitingAsk).toEqual({
+			kind: "question",
+			title: "Which environment is slow?",
+		});
 		expect((await events(runId)).some((e) => e.kind === "ask_closed")).toBe(false);
 	}, 60_000);
 

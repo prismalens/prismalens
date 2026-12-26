@@ -15,8 +15,13 @@ import { AttachmentsService } from "./attachments.service.js";
 import { InvestigationsController } from "./investigations.controller.js";
 import { InvestigationsService } from "./investigations.service.js";
 
-const service = { findById: vi.fn(), findAll: vi.fn() };
-const attachments = { forRun: vi.fn(async () => []) };
+const service = { findById: vi.fn(), findAll: vi.fn(), personSpoke: vi.fn(async () => undefined) };
+const attachments = { forRun: vi.fn(async (): Promise<unknown[]> => []) };
+const dispatch = {
+	resumeInvestigation: vi.fn(async (..._sent: unknown[]) => true),
+	waitsBehind: vi.fn(async () => false),
+	recordedCheckouts: vi.fn(async () => []),
+};
 
 function check(over: Record<string, unknown> = {}) {
 	const now = new Date("2026-10-28T09:00:00.000Z");
@@ -52,7 +57,7 @@ describe("InvestigationsController on a scheduled run (#979)", () => {
 			providers: [
 				...composerStubs(),
 				{ provide: InvestigationsService, useValue: service },
-				{ provide: DispatchService, useValue: {} },
+				{ provide: DispatchService, useValue: dispatch },
 				{ provide: TelemetryService, useValue: telemetryStub() },
 				{ provide: AttachmentsService, useValue: attachments },
 				{ provide: HarnessService, useValue: { launchProbe: () => ({}), modeName: () => null } },
@@ -102,17 +107,18 @@ describe("InvestigationsController on a scheduled run (#979)", () => {
 		expect(out.data.map((r: { scheduleId: string | null }) => r.scheduleId)).toEqual(["sch-1", null]);
 	});
 
-	it("reads a scheduled follow-up's files, as a person's thread does", async () => {
-		service.findById.mockResolvedValue(check());
-		attachments.forRun.mockRejectedValueOnce(new Error("read"));
+	it("hands a scheduled follow-up's files to its turn, as a person's thread does", async () => {
+		const file = { id: "a1", name: "pool.log", mime: "text/plain", size: 4, path: "/files/a1" };
+		service.findById.mockResolvedValue(check({ workspace: process.cwd() }));
+		attachments.forRun.mockResolvedValueOnce([file]);
 
-		await expect(
-			(handler("message") as (a: unknown) => Promise<unknown>)({
-				input: { id: "inv-check", text: "look", mode: "queue", attachments: ["a1"] },
-				context: { request: { operator: { device: { id: "h", scopes: ["admin:access", "investigate:operate"] } } } },
-			}),
-		).rejects.toThrow("read");
+		const out = await (handler("message") as (a: unknown) => Promise<unknown>)({
+			input: { id: "inv-check", text: "look", mode: "queue", attachments: ["a1"] },
+			context: { request: { operator: { device: { id: "h", scopes: ["admin:access", "investigate:operate"] } } } },
+		});
+
+		expect(out).toEqual({ state: "resumed" });
 		expect(attachments.forRun).toHaveBeenCalledWith("inv-check", ["a1"]);
+		expect(dispatch.resumeInvestigation.mock.calls.map((sent) => [sent[0], sent[4]])).toEqual([["inv-check", [file]]]);
 	});
-
 });

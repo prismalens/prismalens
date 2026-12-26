@@ -22,7 +22,11 @@ import { aboutOf, nameFrom, ScheduleDialog } from "./ScheduleDialog";
 // Each render mounts the whole dialog: well past 5s on a cold macOS runner.
 vi.setConfig({ testTimeout: 30_000 });
 
-type Agent = { id: string; label: string };
+type Agent = {
+	id: string;
+	label: string;
+	localDefault?: AgentInstance["localDefault"];
+};
 let agents: {
 	harnesses: Agent[];
 	instances?: AgentInstance[];
@@ -35,11 +39,10 @@ const update = vi.fn();
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const FOLDER = "33333333-3333-4333-8333-333333333333";
 
-vi.mock("@/components/agent/AgentPicker", () => ({
+vi.mock("@/components/agent/AgentPicker", async () => ({
 	useAgentChoice: () => ({ axes: { accessLevels: {} }, ...agents }),
-	defaultAccessOf: () => ({
-		level: { level: "supervised", from: "prismalens" },
-	}),
+	defaultAccessOf: (await import("@/components/agent/agent-choice"))
+		.defaultAccessOf,
 }));
 vi.mock("@/components/agent/AgentControl", () => ({
 	AgentControl: ({
@@ -496,6 +499,23 @@ describe("schedule sign-in choice (#1398)", () => {
 			).toEqual([["claude-code", agentInstance]]);
 		},
 	);
+
+	it("shows the default access of the sign-in picked, not of the agent's own login", async () => {
+		agents = {
+			...agents,
+			harnesses: [
+				{ ...claude, localDefault: { permission: { level: "auto" } } },
+				codex,
+			],
+			instances: [
+				{ ...instance, localDefault: { permission: { level: "auto-edits" } } },
+			],
+		} as typeof agents;
+		await render({ copyOf: source });
+		expect(q("access-chip")?.textContent).toBe("auto");
+		await pick("claude-work");
+		expect(q("access-chip")?.textContent).toBe("auto-edits");
+	});
 
 	it("hides the sign-in picker for an agent with no instances and clears the picked instance when switching back", async () => {
 		await render({ copyOf: source });

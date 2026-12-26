@@ -141,7 +141,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answerEvent.outcome).toBe("denied");
 	}, 60_000);
 
-	it("Given a schedule, When its run asks, Then it waits like a person's thread, at the level Settings names, and completes once approved", async () => {
+	it("Given a schedule, When its run asks, Then it waits like a person's thread and completes once approved", async () => {
 		const runId = await pl.scheduledRun("Payments check", "Check payments fake-session:ask");
 		const waiting = await eventually(
 			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
@@ -169,6 +169,22 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const events = await eventsOf();
 		expect(events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : []))).toEqual(["approved"]);
 		expect(events.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join("")).toContain("Commit `d37d888` dropped an index");
+	}, 60_000);
+
+	it("Given Settings names another level, When a schedule that picked none runs, Then the run takes the level Settings names", async () => {
+		await pl.api("/settings/harness", { method: "PATCH", body: { accessLevels: { "claude-code": "auto-edits" } } });
+		try {
+			const runId = await pl.scheduledRun("Level check", "Check the level");
+			const done = await eventually(
+				() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+				(i) => i.status === "completed",
+				"the scheduled run to complete",
+				30_000,
+			);
+			expect(done.accessLevel).toBe("auto-edits");
+		} finally {
+			await pl.api("/settings/harness", { method: "PATCH", body: { accessLevels: { "claude-code": null } } });
+		}
 	}, 60_000);
 });
 

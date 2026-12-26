@@ -3743,7 +3743,7 @@ describe("a turn with no clock (#1334)", () => {
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
 	}, 15_000);
 
-	it("a prompt timeout still ends a turn that outruns it, as a schedule's does", async () => {
+	it("a prompt timeout still ends a turn that outruns it", async () => {
 		const { events } = await collect("silent", { promptTimeoutMs: 300 });
 		const last = events.at(-1);
 		if (last?.kind !== "error") throw new Error(`ended with ${last?.kind}`);

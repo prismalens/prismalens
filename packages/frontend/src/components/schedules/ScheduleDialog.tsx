@@ -18,6 +18,7 @@ import {
 	defaultAccessOf,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
+import { forLogin } from "@/components/agent/agent-choice";
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import { sentChoices } from "@/components/agent/run-choices";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
@@ -256,7 +257,11 @@ export function ScheduleDialog({
 	const unavailable = harness
 		? automaticRunNotice(harness as HarnessId)
 		: undefined;
-	const agent = agents.harnesses.find((h) => h.id === harness);
+	const agent = forLogin(
+		agents.harnesses.find((h) => h.id === harness),
+		agents.instances,
+		agentInstance,
+	);
 	const set = (patch: Partial<WhenForm>) =>
 		setWhen((w) => ({ ...w, ...patch }));
 
