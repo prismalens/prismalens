@@ -9,6 +9,7 @@ import {
 	type ThreadContext,
 	type ThreadLinks,
 } from "@prismalens/contracts";
+import { useState } from "react";
 import { DetailsCard } from "@/components/kit/DetailsCard";
 import {
 	BOX_H,
@@ -18,6 +19,7 @@ import {
 import { keyText } from "@/components/kit/menu-entries";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Loading, Problem } from "@/components/shared/State";
+import type { AppCtx } from "@/components/shell/app.actions";
 import type {
 	DiffFileCtx,
 	DiffLineCtx,
@@ -30,12 +32,11 @@ import type {
 	DetailsCtx,
 	EditorChoice,
 } from "@/components/thread/panel/details.actions";
+import { createDock } from "@/components/thread/panel/dock-store";
+import type { OpenAsk } from "@/components/thread/panel/dock-tabs";
 import { KindTab } from "@/components/thread/panel/KindTab";
-import {
-	type PanelOpenProps,
-	ThreadEmpty,
-	ThreadPlus,
-} from "@/components/thread/panel/PanelOpen";
+import { useDock } from "@/components/thread/panel/PanelDock";
+import { type OpenRow, PanelPlus } from "@/components/thread/panel/PanelOpen";
 import { PrView } from "@/components/thread/panel/PrView";
 import {
 	type PrWatch,
@@ -43,14 +44,21 @@ import {
 	type PullRequestView,
 } from "@/components/thread/panel/PullRequests";
 import type { PaneCtx } from "@/components/thread/panel/pane.actions";
+import {
+	EMPTY_LAYOUT,
+	writeLayout,
+} from "@/components/thread/panel/panel-layout";
+import { searchOfTab } from "@/components/thread/panel/panel-places";
 import { PANEL_TABS } from "@/components/thread/panel/panel-tabs";
+import { ThreadPanel } from "@/components/thread/panel/ThreadPanel";
 import {
 	PlanSection,
 	StartedSection,
 	startedHeading,
 } from "@/components/thread/panel/ThreadSections";
-import { ThreadSidePanel } from "@/components/thread/panel/ThreadSidePanel";
 import { startedCount } from "@/components/thread/panel/thread-details";
+import type { Panel } from "@/components/thread/panel/use-panel";
+import type { PaneTool } from "@/components/thread/panel/use-thread-panes";
 import { levelModeId } from "@/lib/access-levels";
 import { bindingOf } from "@/lib/shortcuts";
 import { TERMINAL_WHY } from "@/lib/terminal/why";
@@ -317,35 +325,136 @@ const DIFF_LINE_CTX: DiffLineCtx = {
 	facts: {},
 };
 
-const paneCtx = (shown: boolean): PaneCtx => ({
-	show: noopFile,
-	tile: noopFile,
-	close: noopFile,
-	closeTab: noopFile,
-	closeOthers: noopFile,
+const paneCtx: PaneCtx = {
+	keep: noopFile,
 	move: noopFile,
-	widen: noopFile,
+	split: noopFile,
+	another: noopFile,
 	link: "https://prismalens.local/threads/t1?panel=changes",
-	facts: { is: { shown, tileable: !shown, widenable: true, others: true } },
-});
+	close: noopFile,
+	closeOthers: noopFile,
+	closeRight: noopFile,
+	closeAll: noopFile,
+	reopen: noopFile,
+	facts: { is: { temporary: true, others: true, reopens: true } },
+};
 
-/** The six types; the terminal cannot open here. */
-const OPENER: PanelOpenProps = {
-	tools: PANEL_TABS.flatMap(({ id, pane, label, icon, offer }) =>
+/** The types a thread offers, one unavailable, for `+` and the empty panel. */
+const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(
+	({ id, pane, label, offer }) =>
 		offer
 			? {
 					id: pane,
 					label,
-					icon,
 					action: offer.action,
 					...(id === "terminal"
-						? { unavailable: TERMINAL_WHY["not-host"] }
+						? {
+								unavailable: TERMINAL_WHY["not-host"],
+							}
 						: {}),
 				}
 			: [],
-	),
-	onOpen: noopFile,
+);
+
+const PANEL_FACTS = {
+	prs: [
+		pr(331, "failing", { title: "Roll the connection pool back" }),
+		pr(332, "ready", { title: "Limit the pool in every environment" }),
+	],
+	subagents: [
+		{ sessionId: "s1", title: "Read the pool settings", state: "running" },
+		{ sessionId: "s2", title: "Compare p99 by deploy", state: "completed" },
+	] as const,
+	subject: null,
 };
+
+/** The panel with these tabs, drawn as the thread page draws it. */
+function PanelOf({
+	id,
+	tabs = [],
+	split,
+	loading = false,
+	phone = false,
+}: {
+	id: string;
+	tabs?: readonly OpenAsk[];
+	/** The last tab sits in a group of its own under the rest. */
+	split?: boolean;
+	loading?: boolean;
+	phone?: boolean;
+}) {
+	const [dock] = useState(() => {
+		writeLayout(`gallery-${id}`, EMPTY_LAYOUT);
+		const d = createDock({
+			threadId: `gallery-${id}`,
+			glances: () => true,
+			title: (t) => t.type,
+		});
+		const ids = tabs.map((t) => d.open(t));
+		const last = ids.at(-1);
+		if (split && last) d.split(last);
+		if (ids[0]) d.show(ids[0]);
+		return d;
+	});
+	const view = useDock(dock);
+	const panel: Panel = {
+		dock,
+		view,
+		open: true,
+		show: noopFile,
+		moveTo: noopFile,
+		placeOf: (t) => ({ search: searchOfTab(t) ?? {} }),
+		close: noopFile,
+		toggle: noopFile,
+		reveal: noopFile,
+		focus: null,
+		leave: () => false,
+	};
+	return (
+		<ThreadPanel
+			panel={panel}
+			facts={PANEL_FACTS}
+			tools={PANE_TOOLS}
+			onOpenTool={noopFile}
+			body={(t) =>
+				loading ? (
+					<Loading rows={3} />
+				) : (
+					<p className="px-3 pt-3 text-meta text-text-2">{t.key ?? t.type}</p>
+				)
+			}
+			phone={phone}
+			linkOf={(t) => `https://prismalens.local/threads/t1?panel=${t.type}`}
+			onLeave={noopFile}
+		/>
+	);
+}
+
+const OPEN_ROWS: OpenRow[] = PANE_TOOLS.map(({ label, ...t }) => ({
+	...t,
+	name: label,
+	run: noopFile,
+}));
+
+const OPEN_CTX: AppCtx = {
+	facts: {
+		is: {
+			paneBrowser: true,
+			paneChanges: true,
+			paneFiles: true,
+			panePulls: true,
+			paneSubagents: true,
+		},
+	},
+};
+
+const TAB_ROW: OpenAsk[] = [
+	{ type: "changes", from: "plus" },
+	{ type: "files", from: "plus" },
+	{ type: "pull-request", key: "pr-331", from: "plus" },
+	{ type: "sub-agent", key: "s1", from: "plus" },
+	{ type: "file", key: "shop:src/pool.ts", from: "list" },
+];
 
 const PLAN: PlanEntry[] = [
 	{ content: "Read the pool settings in db.ts", status: "completed" },
@@ -362,94 +471,31 @@ const PLAN: PlanEntry[] = [
 const panelStates: GallerySection[] = [
 	{
 		id: "pane-frames",
-		title: "The panel frame: one pane, a view in its place, two tiled, loading",
+		title: "The panel's frame: one tab, two groups, loading",
 		render: () => (
 			<div className="grid gap-4 md:grid-cols-2">
 				<div
-					className="flex h-[200px] min-w-0 flex-col gap-2"
+					className="flex h-[240px] min-w-0 flex-col gap-2"
 					data-kit-state="pane-one-tab"
 				>
-					<span className="text-meta text-text-3">
-						One pane: its name as the title, + beside Close
-					</span>
-					<ThreadSidePanel
-						tabs={[{ id: "changes", label: "Changes" }]}
-						tab="changes"
-						onTab={noopFile}
-						onClose={noopFile}
-						opener={OPENER}
-						content={<p className="px-3 text-meta text-text-2">The diff</p>}
-					/>
+					<span className="text-meta text-text-3">One tab</span>
+					<PanelOf id="one" tabs={[{ type: "changes", from: "plus" }]} />
 				</div>
 				<div
-					className="flex h-[200px] min-w-0 flex-col gap-2"
-					data-kit-state="pane-override"
-				>
-					<span className="text-meta text-text-3">
-						A sub-agent's view in place of the tabs
-					</span>
-					<ThreadSidePanel
-						tabs={[
-							{ id: "pull-requests", label: "Pull requests" },
-							{ id: "changes", label: "Changes" },
-						]}
-						tab="pull-requests"
-						onTab={noopFile}
-						onClose={noopFile}
-						content={null}
-						override={
-							<p className="px-3 text-meta text-text-2">
-								Read the pool settings: 14 steps
-							</p>
-						}
-						overrideLabel="Sub-agent"
-					/>
-				</div>
-				<div
-					className="flex h-[280px] min-w-0 flex-col gap-2"
+					className="flex h-[420px] min-w-0 flex-col gap-2"
 					data-kit-state="pane-split"
 				>
 					<span className="text-meta text-text-3">
-						Two panes tiled, the lower one flagged
+						Two groups, side by side
 					</span>
-					<ThreadSidePanel
-						tabs={[
-							{ id: "changes", label: "Changes" },
-							{ id: "files", label: "Files", flagged: 2 },
-						]}
-						tab="changes"
-						onTab={noopFile}
-						onClose={noopFile}
-						content={<p className="px-3 text-meta text-text-2">The diff</p>}
-						split={{
-							label: "Terminal",
-							content: (
-								<p className="px-3 font-mono text-meta text-text-2">
-									$ pnpm test
-								</p>
-							),
-							onClose: noopFile,
-							ratio: 0.6,
-							onRatio: noopFile,
-						}}
-						paneCtx={(id) => paneCtx(id === "changes")}
-					/>
+					<PanelOf id="split" tabs={TAB_ROW.slice(0, 2)} split />
 				</div>
 				<div
-					className="flex h-[200px] min-w-0 flex-col gap-2"
+					className="flex h-[240px] min-w-0 flex-col gap-2"
 					data-kit-state="pane-loading"
 				>
-					<span className="text-meta text-text-3">A pane while it loads</span>
-					<ThreadSidePanel
-						tabs={[
-							{ id: "pull-requests", label: "Pull requests" },
-							{ id: "files", label: "Files" },
-						]}
-						tab="files"
-						onTab={noopFile}
-						onClose={noopFile}
-						content={<Loading rows={3} />}
-					/>
+					<span className="text-meta text-text-3">A tab while it loads</span>
+					<PanelOf id="loading" tabs={TAB_ROW.slice(0, 2)} loading />
 				</div>
 			</div>
 		),
@@ -468,30 +514,29 @@ const panelStates: GallerySection[] = [
 export const panelGallery: GallerySection[] = [
 	{
 		id: "pane-tabs",
-		title: "Pane tabs: right-click a tab to show, tile or link it",
+		title:
+			"The panel's tabs: the shown one by name, a temporary one in italics",
 		render: () => (
-			<div className="h-[160px] w-full max-w-[360px]">
-				<ThreadSidePanel
-					tabs={[
-						{ id: "pull-requests", label: "Pull requests" },
-						{ id: "changes", label: "Changes" },
-						{ id: "files", label: "Files" },
-					]}
-					tab="changes"
-					onTab={noopFile}
-					onClose={noopFile}
-					content={null}
-					paneCtx={(id) => paneCtx(id === "changes")}
-				/>
+			<div className="flex h-[200px] w-full max-w-[640px] flex-col">
+				<PanelOf id="tabs" tabs={TAB_ROW} />
+			</div>
+		),
+	},
+	{
+		id: "pane-phone",
+		title: "The panel on a phone: a list of the open tabs",
+		render: () => (
+			<div className="flex h-[240px] w-full max-w-[390px] flex-col">
+				<PanelOf id="phone" tabs={TAB_ROW} phone />
 			</div>
 		),
 	},
 	{
 		id: "pane-tab-menu",
-		title: "A pane tab's menu: close, close others, move",
+		title: "A tab's menu: keep, split, move, link, close",
 		render: () => (
-			<div className="flex h-[340px] justify-start">
-				<SurfaceMore id="pane.tab" ctx={paneCtx(true)} open align="start" />
+			<div className="flex h-[440px] justify-start">
+				<SurfaceMore id="pane.tab" ctx={paneCtx} open align="start" />
 			</div>
 		),
 	},
@@ -499,8 +544,13 @@ export const panelGallery: GallerySection[] = [
 		id: "pane-menu",
 		title: "What + opens: the types, with their keys",
 		render: () => (
-			<div className="flex h-[340px] justify-start">
-				<ThreadPlus {...OPENER} open />
+			<div className="flex h-[260px] justify-start">
+				<PanelPlus
+					ctx={OPEN_CTX}
+					rows={OPEN_ROWS}
+					open
+					onOpenChange={noopFile}
+				/>
 			</div>
 		),
 	},
@@ -508,8 +558,8 @@ export const panelGallery: GallerySection[] = [
 		id: "pane-new-tab",
 		title: "The empty panel: the rows of + as a list",
 		render: () => (
-			<div className="flex h-[300px] w-full max-w-[420px] flex-col">
-				<ThreadEmpty {...OPENER} />
+			<div className="flex h-[560px] w-full max-w-[420px] flex-col">
+				<PanelOf id="empty" />
 			</div>
 		),
 	},

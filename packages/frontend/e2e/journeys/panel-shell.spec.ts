@@ -8,8 +8,15 @@ import {
 	forgetPanelWidth,
 	hideQueryDevtools,
 	INVESTIGATION_ID,
+	installStreamDouble,
 	serveChat,
 } from "./live-stream-fixtures";
+import { openFromList } from "./panel-tabs";
+import {
+	serveWatchThread,
+	WATCH_THREAD_ID,
+	waitingAskThreadState,
+} from "./thread-watch-fixtures";
 
 // The shared panel layout (#973): the page, a right panel beside it, a frame that never scrolls.
 const RUN_URL = `/threads/${INVESTIGATION_ID}`;
@@ -296,5 +303,51 @@ test.describe("Panel width is kept after every kind of resize (#973)", () => {
 		await expectPanelWidth(page, DEFAULT_WIDTH);
 		await reloadPanel(page);
 		await expectPanelWidth(page, DEFAULT_WIDTH);
+	});
+
+	test("1280 px: a split shows each side's open tab with its whole name, and lists the rest behind a count", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 840 });
+		await hideQueryDevtools(page);
+		await installStreamDouble(page);
+		await serveWatchThread(page, waitingAskThreadState());
+		await page.goto(`/threads/${WATCH_THREAD_ID}`);
+		await page.getByTestId("panel-toggle").click();
+		for (const type of [
+			"files",
+			"changes",
+			"pull-requests",
+			"sub-agents",
+			"browser",
+		])
+			await openFromList(page, type);
+		await page.getByTestId("panel-tab-browser").click({ button: "right" });
+		await page.getByRole("menuitem", { name: "Split right" }).click();
+		const subagents = page.getByTestId("panel-tab-sub-agents");
+		const browser = page.getByTestId("panel-tab-browser");
+		const whole = (tab: typeof browser) =>
+			tab.locator("span.truncate").evaluate((el) => ({
+				text: el.textContent,
+				cut: el.scrollWidth > el.clientWidth,
+			}));
+		await expect(subagents).toBeInViewport({ ratio: 1 });
+		await expect(browser).toBeInViewport({ ratio: 1 });
+		await expect
+			.poll(() => whole(subagents))
+			.toEqual({ text: "Sub-agents", cut: false });
+		await expect
+			.poll(() => whole(browser))
+			.toEqual({ text: "Browser", cut: false });
+
+		await expect(page.getByTestId("panel-tabs-folded")).toHaveText("4");
+		await page.getByTestId("panel-tabs-folded").click();
+		await page
+			.getByTestId("panel-tab-list-row")
+			.filter({ hasText: "Files" })
+			.click();
+		await expect
+			.poll(() => whole(page.getByTestId("panel-tab-files")))
+			.toEqual({ text: "Files", cut: false });
 	});
 });

@@ -8,6 +8,7 @@ import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
+import { openFromList } from "./panel-tabs";
 
 /**
  * The browser pane while an agent drives it (#1061), on a served thread: the live frame,
@@ -184,7 +185,7 @@ test.describe("#1061 — the browser pane while an agent drives it", () => {
 		const controls = await serve(page, await frameOf(page));
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await page.goto(`/threads/${ID}?panel=new`);
-		await page.getByTestId("panel-open-paneBrowser").click();
+		await openFromList(page, "browser");
 		const strip = page.getByTestId("browser-control-strip");
 		await expect(strip).toHaveAttribute("data-owner", "agent");
 		await expect(strip).toContainText("Agent is using this tab");

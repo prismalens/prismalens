@@ -12,6 +12,7 @@ import {
 	installStreamDouble,
 	serveThreadWindow,
 } from "./live-stream-fixtures";
+import { openFromList, panelTab } from "./panel-tabs";
 
 /**
  * The thread's diff surface and panes (#1101 categories 16 and 21), on a served thread with
@@ -407,7 +408,6 @@ test.describe("#1101 — the thread's diff and panes", () => {
 				}),
 		);
 		await page.setViewportSize({ width: 1600, height: 900 });
-		await page.goto(`/threads/${ID}?panel=files`);
 		const said = (rows: Locator) => rows.allTextContents();
 		// This thread has changed lines; a row's whole text is its name, then its key or reason.
 		const LIST = [
@@ -418,6 +418,18 @@ test.describe("#1101 — the thread's diff and panes", () => {
 			"Pull requestsAlt+1",
 			"Sub-agentsAlt+5",
 		];
+		await page.goto(`/threads/${ID}?panel=new`);
+		await expect
+			.poll(() => said(page.getByTestId("panel-empty").getByRole("button")))
+			.toEqual(LIST);
+		// The row is `aria-disabled` yet answers a press, which Playwright waits on unless forced.
+		await page.getByTestId("panel-open-terminal").click({ force: true });
+		await expect(
+			page.getByText("The terminal opens only on the host.", { exact: true }),
+		).toBeVisible();
+		await shot(page, "panes-new-tab-1600");
+
+		await page.goto(`/threads/${ID}?panel=files`);
 		await page.getByTestId("panel-plus").click();
 		await expect.poll(() => said(page.getByRole("menuitem"))).toEqual(LIST);
 		// The reason stands under the name, which keeps the one line its neighbours have.
@@ -431,36 +443,32 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		expect(why.y).toBeGreaterThanOrEqual(drawn.y + drawn.height);
 
 		await page.getByTestId("menu-paneSubagents").click();
-		await expect(page.getByTestId("panel-tab-sub-agents")).toHaveAttribute(
+		await expect(panelTab(page, "sub-agents")).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await page.keyboard.press("Alt+1");
-		await expect(page.getByTestId("panel-tab-pull-requests")).toHaveAttribute(
+		await expect(panelTab(page, "pull-requests")).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
-
-		await page.goto(`/threads/${ID}?panel=new`);
-		await expect
-			.poll(() => said(page.getByTestId("panel-empty").getByRole("button")))
-			.toEqual(LIST);
-		// The row is `aria-disabled` yet answers a press, which Playwright waits on unless forced.
-		await page.getByTestId("panel-open-terminal").click({ force: true });
-		await expect(
-			page.getByText("The terminal opens only on the host.", { exact: true }),
-		).toBeVisible();
-		await shot(page, "panes-new-tab-1600");
 	});
 
-	test("a tab's menu tiles its pane under the one shown", async ({ page }) => {
+	test("a tab's menu splits it to the right of another", async ({ page }) => {
 		await serve(page);
 		await page.setViewportSize({ width: 1600, height: 900 });
-		await page.goto(`/threads/${ID}?panel=files`);
-		await page.getByTestId("panel-tab-changes").click({ button: "right" });
-		await page.getByTestId("menu-tile").click();
-		await expect(page.getByTestId("panel-split")).toBeVisible();
-		await expect(page.getByTestId("panel-split")).toContainText("Changes");
+		await page.goto(`/threads/${ID}?panel=new`);
+		await openFromList(page, "files");
+		await openFromList(page, "changes");
+		await panelTab(page, "changes").click({ button: "right" });
+		await page.getByTestId("menu-splitRight").click();
+		const bodies = page.getByTestId("panel-body").filter({ visible: true });
+		await expect(bodies).toHaveCount(2);
+		const files = await page.locator('[data-tab="files"]').boundingBox();
+		const changes = await page.locator('[data-tab="changes"]').boundingBox();
+		if (!files || !changes) throw new Error("a split tab has no box");
+		expect(changes.x).toBeGreaterThanOrEqual(files.x + files.width);
+		expect(changes.y).toBe(files.y);
 		await shot(page, "panes-tiled-1600");
 	});
 });

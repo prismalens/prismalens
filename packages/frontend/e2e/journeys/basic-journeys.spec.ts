@@ -42,6 +42,7 @@ import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
 import { advanceBasicJourneyClock } from "./basic-journey-clock";
 import { escapeRegExp } from "./default-agent";
 import { git } from "./fresh-workspace";
+import { openFromList } from "./panel-tabs";
 
 const {
 	ready: START_REPLY,
@@ -285,12 +286,12 @@ async function openAndAssertPr(
 	expect(pr).toMatchObject({ number: NUMBER, url: canonicalUrl });
 	await page.reload();
 	await page.getByTestId("panel-toggle").click();
+	await openFromList(page, "pull-requests");
 	await page.getByTestId("pr-row").getByRole("button").click();
 	await expect(page.getByTestId("pr-view-title")).toHaveText(HOSTED_TITLE);
 	await expect(
 		page.getByRole("link", { name: "Open on the host" }),
 	).toHaveAttribute("href", canonicalUrl);
-	await page.getByTestId("pr-view-back").click();
 }
 
 function staleRemoteError(kind: "merge request" | "pull request") {
@@ -345,7 +346,7 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 }
 
 async function openFile(page: Page) {
-	await page.getByTestId("panel-tab-files").click();
+	await openFromList(page, "files");
 	await page.getByTestId("files-mode-all").click();
 	await page
 		.getByRole("tree", { name: /All files at/ })
@@ -540,10 +541,12 @@ for (const agentId of HARNESS_IDS) {
 						openAndAssertPr(page, id, `${remote}/${path}`, testInfo));
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
-						await page.goto(`/threads/${id}?panel=pull-requests`);
-						await expect(page.getByTestId("panel-body")).toHaveText(
-							"No pull requests",
-						);
+						await page.getByTestId("panel-toggle").click();
+						await openFromList(page, "pull-requests");
+						await expect(
+							page.locator('[data-tab="pull-requests"]'),
+						).toContainText("No pull requests");
+						await expect(page.getByTestId("pr-row")).toHaveCount(0);
 					});
 				}
 				await test.step("Open the checkout's committed file from the right panel", () =>
