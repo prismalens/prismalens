@@ -18,7 +18,6 @@ import {
 	AUTO_START_ACCESS_LEVEL,
 	type BuiltInJob,
 	type CanonicalEvent,
-	type InvestigationJobData,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
 	type Schedule as ScheduleDto,
@@ -395,6 +394,15 @@ export class SchedulesService
 		// A limit's own retry sends it.
 		if (last.endReason === "limited" || (await this.reached(tx, last.id)))
 			return { id: last.id, owes: "answer" };
+		// Between two tries of the agent's start the thread reads failed, and its job still waits.
+		const trying = await tx.job.findFirst({
+			where: {
+				investigationId: last.id,
+				status: { in: ["pending", "running"] },
+			},
+			select: { id: true },
+		});
+		if (trying) return { id: last.id, owes: "work" };
 		return last.scheduleRevision === s.revision
 			? { id: last.id, owes: "send" }
 			: null;
