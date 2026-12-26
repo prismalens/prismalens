@@ -18,7 +18,7 @@ const Why = ({ testId, text }: { testId: string; text: string }) => (
 	</span>
 );
 
-/** What a row shows, in a menu or in a list on the page: icon, name, live state, then its keys or why it is off. */
+/** What a row shows, in a menu or in a list on the page: icon, name, then its keys or why it is off. */
 export function MenuRow({
 	entry: e,
 	testId,
@@ -45,9 +45,6 @@ export function MenuRow({
 				{/* Under the name, so a long reason never breaks it. A run's one word stays beside it: no row grows. */}
 				{why && !e.pending && <Why testId={testId} text={why} />}
 			</span>
-			{e.note && !e.disabled && (
-				<span className="shrink-0 text-meta tabular-nums">{e.note}</span>
-			)}
 			{why
 				? e.pending && <Why testId={testId} text={why} />
 				: e.keys && (

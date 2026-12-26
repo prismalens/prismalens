@@ -97,7 +97,6 @@ export function entryOf<Id extends ActionId>(
 		pendingKey: key,
 		idle: { disabled: !!off, why: offWhy },
 		checked: a.checked?.(ctx),
-		note: dress.note,
 		blocked: dress.blocked,
 		keys: keysOf(id),
 		pending: pending || undefined,

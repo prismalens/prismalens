@@ -329,7 +329,7 @@ const paneCtx = (shown: boolean): PaneCtx => ({
 	facts: { is: { shown, tileable: !shown, widenable: true, others: true } },
 });
 
-/** The six types with their live state; the terminal cannot open here. */
+/** The six types; the terminal cannot open here. */
 const OPENER: PanelOpenProps = {
 	tools: PANEL_TABS.flatMap(({ id, pane, label, icon, offer }) =>
 		offer
@@ -344,15 +344,6 @@ const OPENER: PanelOpenProps = {
 				}
 			: [],
 	),
-	facts: {
-		prs: TONES,
-		subagents: [
-			{ sessionId: "s1", state: "running" },
-			{ sessionId: "s2", state: "running" },
-			{ sessionId: "s3", state: "completed" },
-		],
-	},
-	totals: { added: 128, removed: 34 },
 	onOpen: noopFile,
 };
 
@@ -506,7 +497,7 @@ export const panelGallery: GallerySection[] = [
 	},
 	{
 		id: "pane-menu",
-		title: "What + opens: the types, with their live state",
+		title: "What + opens: the types, with their keys",
 		render: () => (
 			<div className="flex h-[340px] justify-start">
 				<ThreadPlus {...OPENER} open />

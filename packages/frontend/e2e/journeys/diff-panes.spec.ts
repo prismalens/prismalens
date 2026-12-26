@@ -392,7 +392,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await shot(page, "diff-comment-chips-1600");
 	});
 
-	test("+ lists the six things a panel opens with their counts and keys, and the empty panel lists the same rows", async ({
+	test("+ lists the six things a panel opens by name and key with no counts, and the empty panel lists the same rows", async ({
 		page,
 	}) => {
 		await serve(page);
@@ -408,22 +408,15 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		);
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await page.goto(`/threads/${ID}?panel=files`);
-		const said = (rows: Locator) =>
-			rows.evaluateAll((els) =>
-				els.map((el) => [
-					el.querySelector('[data-slot="name"]')?.textContent,
-					el.querySelector(".sr-only")?.textContent ?? null,
-					el.querySelector('[data-testid$="-why"]')?.textContent ?? null,
-					el.querySelector("kbd")?.textContent ?? null,
-				]),
-			);
+		const said = (rows: Locator) => rows.allTextContents();
+		// This thread has changed lines; a row's whole text is its name, then its key or reason.
 		const LIST = [
-			["Browser", null, null, "Alt+4"],
-			["Terminal", null, "Only on the host", null],
-			["Changes", "7 lines added, 2 removed", null, "Alt+2"],
-			["Files", null, null, "Alt+3"],
-			["Pull requests", null, null, "Alt+1"],
-			["Sub-agents", null, null, "Alt+5"],
+			"BrowserAlt+4",
+			"TerminalOnly on the host",
+			"ChangesAlt+2",
+			"FilesAlt+3",
+			"Pull requestsAlt+1",
+			"Sub-agentsAlt+5",
 		];
 		await page.getByTestId("panel-plus").click();
 		await expect.poll(() => said(page.getByRole("menuitem"))).toEqual(LIST);

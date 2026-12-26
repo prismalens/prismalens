@@ -101,7 +101,7 @@ export function SurfaceMore<S extends SurfaceId>({
 	ctx: SurfaceCtx<S>;
 	/** Other objects' sections first, as a run's header shows its thread's. */
 	lead?: readonly SurfaceSection[];
-	/** Live state, or why it cannot run here, for some of the rows. */
+	/** Its own name, or why it cannot run here, for some of the rows. */
 	dress?: Partial<Record<ActionId, RowDress>>;
 	/** A custom trigger; the default is the kit's ⋯ button. */
 	trigger?: ReactNode;

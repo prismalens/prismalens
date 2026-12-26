@@ -1362,34 +1362,15 @@ export function ThreadPage({ id }: { id: string }) {
 	const counted = (context.data?.workspace?.repos ?? []).filter(
 		(r) => r.additions !== null && r.deletions !== null,
 	);
-	const diffTotals = counted.length
+	const phoneTotals = counted.length
 		? {
 				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
 				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
 			}
 		: null;
-	const threadPrs = (pulls.data?.pullRequests ??
-		context.data?.pullRequests ??
-		[]) as PullRequestView[];
-	// The window's own view is the live one; the stored list has those it never reached.
-	const stored = (startLinks.data?.subagents ?? []).map((s) => {
-		const live = subagents.find((v) => v.sessionId === s.sessionId);
-		return live ? { ...s, state: live.state } : s;
-	});
-	const knownSubagents = [
-		...stored,
-		...subagents.filter(
-			(v) => !stored.some((s) => s.sessionId === v.sessionId),
-		),
-	];
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
 	const boxShown = !phone && !panelOpen && wide;
-	const opener = {
-		tools: panes.tools,
-		facts: { prs: threadPrs, subagents: knownSubagents },
-		totals: diffTotals,
-		onOpen: panes.open,
-	};
+	const opener = { tools: panes.tools, onOpen: panes.open };
 
 	/** Closes tabs from their menu; the shown one hands over to the next kept, or the panel closes. */
 	function closeTabs(ids: PanelId[]) {
@@ -1490,7 +1471,11 @@ export function ThreadPage({ id }: { id: string }) {
 			<ThreadEmpty {...opener} />
 		) : (
 			<PullRequestsTab
-				prs={context.data || pulls.data ? threadPrs : undefined}
+				prs={
+					(pulls.data?.pullRequests ?? context.data?.pullRequests) as
+						| PullRequestView[]
+						| undefined
+				}
 				failed={context.isError}
 				onRetry={() => void context.refetch()}
 				onOpen={openPrPanel}
@@ -1822,10 +1807,10 @@ export function ThreadPage({ id }: { id: string }) {
 							) : (
 								<Info className="size-3.5" aria-hidden />
 							)}
-							{phone && diffTotals ? (
+							{phone && phoneTotals ? (
 								<span>
-									<span className="text-ok">+{diffTotals.added}</span>{" "}
-									<span className="text-danger">−{diffTotals.removed}</span>
+									<span className="text-ok">+{phoneTotals.added}</span>{" "}
+									<span className="text-danger">−{phoneTotals.removed}</span>
 								</span>
 							) : null}
 						</button>

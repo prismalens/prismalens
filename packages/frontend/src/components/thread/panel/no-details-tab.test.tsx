@@ -17,12 +17,7 @@ function Offers() {
 		workspace: true,
 		onOpen: () => {},
 	});
-	const of = {
-		tools,
-		facts: { prs: [], subagents: [] },
-		totals: null,
-		onOpen: open,
-	};
+	const of = { tools, onOpen: open };
 	return (
 		<>
 			<ThreadEmpty {...of} />

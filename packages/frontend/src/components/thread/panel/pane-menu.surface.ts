@@ -3,7 +3,7 @@
 
 import { defineSurface } from "@/components/kit/actions";
 
-/** The panel's `+`: every type it can open with its live state. The empty panel lists the same rows. */
+/** The panel's `+`: every type it can open. The empty panel lists the same rows. */
 export const paneOpen = defineSurface({
 	id: "pane.open",
 	object: "app",

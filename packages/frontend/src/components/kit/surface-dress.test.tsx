@@ -79,16 +79,15 @@ describe("surfaceEntries of the panel's +", () => {
 		]);
 	});
 
-	it("draws a dressed row with its label and note, and runs its own run", async () => {
+	it("draws a dressed row with its label, and runs its own run", async () => {
 		const own = vi.fn();
 		const action = vi.fn();
 		await renderWithApp(<Handler run={action} />);
 		const row = rowOf(ALL, "paneFiles", {
-			"app.paneFiles": { label: "Files", note: "3 new", run: own },
+			"app.paneFiles": { label: "Files", run: own },
 		});
-		expect([row.label, row.note, row.disabled, row.why]).toEqual([
+		expect([row.label, row.disabled, row.why]).toEqual([
 			"Files",
-			"3 new",
 			false,
 			undefined,
 		]);
@@ -102,9 +101,8 @@ describe("surfaceEntries of the panel's +", () => {
 		const row = rowOf(ALL, "paneFiles", {
 			"app.paneChanges": { label: "Changes", why: "No code here" },
 		});
-		expect([row.label, row.note, row.disabled, row.why]).toEqual([
+		expect([row.label, row.disabled, row.why]).toEqual([
 			"Open Files",
-			undefined,
 			false,
 			undefined,
 		]);

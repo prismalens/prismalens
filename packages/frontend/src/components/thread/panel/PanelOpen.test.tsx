@@ -32,17 +32,12 @@ function rows() {
 			id: "changes",
 			action: "app.paneChanges",
 			name: "Changes",
-			state: {
-				count: "+7 −2",
-				said: "7 lines added, 2 removed",
-			},
 			run: run.changes,
 		},
 		{
 			id: "files",
 			action: "app.paneFiles",
 			name: "Files",
-			state: { count: 9, said: "9 new" },
 			unavailable: OFF,
 			run: run.files,
 		},
@@ -50,12 +45,6 @@ function rows() {
 			id: "browser",
 			action: "app.paneBrowser",
 			name: "Browser",
-			state: {
-				mark: <i data-testid="mark" />,
-				count: 2,
-				said: "2 failed",
-				tone: "text-danger",
-			},
 			run: run.browser,
 		},
 	];
@@ -80,10 +69,9 @@ const load = () =>
 const listRows = () => [
 	...find("panel-empty").querySelectorAll<HTMLButtonElement>("button"),
 ];
-/** What a row says, wherever it is drawn: name, state, reason, keys, and whether it is off. */
+/** What a row says, wherever it is drawn: name, reason, keys, and whether it is off. */
 const shown = (el: HTMLElement) => [
 	el.querySelector('[data-slot="name"]')?.textContent,
-	el.querySelector(".sr-only")?.textContent ?? null,
 	el.querySelector('[data-testid$="-why"]')?.textContent ?? null,
 	el.querySelector("kbd")?.textContent ?? null,
 	el.getAttribute("aria-keyshortcuts"),
@@ -123,22 +111,6 @@ describe("PanelEmpty", () => {
 		]);
 	});
 
-	it("draws a state's mark, count and tone on its row, and reads only its words", async () => {
-		await page();
-		const said = find("panel-open-paneChanges").querySelector(".sr-only");
-		const drawn = said?.previousElementSibling;
-		expect(said?.textContent).toBe("7 lines added, 2 removed");
-		expect(drawn?.textContent).toBe("+7 −2");
-		expect(drawn?.getAttribute("aria-hidden")).toBe("true");
-		expect(drawn?.classList.contains("text-text-2")).toBe(true);
-		const loud = find("panel-open-paneBrowser").querySelector(
-			".sr-only",
-		)?.previousElementSibling;
-		expect(loud?.classList.contains("text-danger")).toBe(true);
-		expect(loud?.classList.contains("text-text-2")).toBe(false);
-		expect(loud?.querySelector('[data-testid="mark"]')).not.toBeNull();
-	});
-
 	it("runs a pressed row and tells its keys", async () => {
 		const { run } = await page();
 		const row = find("panel-open-paneBrowser");
@@ -151,14 +123,13 @@ describe("PanelEmpty", () => {
 		expect(run.changes.mock.calls.length).toBe(0);
 	});
 
-	it("shows why on an unavailable row, with no state or keys, and pressing it only says what to do", async () => {
+	it("shows why on an unavailable row, with no keys, and pressing it only says what to do", async () => {
 		const { run } = await page();
 		const row = find("panel-open-paneFiles") as HTMLButtonElement;
 		expect(row.getAttribute("aria-disabled")).toBe("true");
 		expect(row.disabled).toBe(false);
 		expect(find("panel-open-paneFiles-why").textContent).toBe("No code here");
 		expect(has("panel-open-paneFiles-keys")).toBe(false);
-		expect(row.querySelector(".sr-only")).toBe(null);
 		expect(said).toEqual([]);
 		await act(async () => row.click());
 		expect(run.files.mock.calls.length).toBe(0);
@@ -199,14 +170,11 @@ const SIX = [
 ] as const;
 
 describe("the list and the + menu", () => {
-	it("say the same names, states, reasons and keys in the same order", async () => {
+	it("say the same names, reasons and keys in the same order", async () => {
 		const list: OpenRow[] = [...SIX].reverse().map(([action, name]) => ({
 			id: name,
 			action,
 			name,
-			...(name === "Changes"
-				? { state: { count: 7, said: "7 lines added, 0 removed" } }
-				: {}),
 			...(name === "Files" ? { unavailable: OFF } : {}),
 			run: () => {},
 		}));
@@ -229,15 +197,15 @@ describe("the list and the + menu", () => {
 		);
 		await load();
 		const expected = [
-			["Browser", null, null, "Alt+4", "Alt+4", null],
-			["Terminal", null, null, "Ctrl+`", "Ctrl+`", null],
-			["Changes", "7 lines added, 0 removed", null, "Alt+2", "Alt+2", null],
-			["Files", null, "No code here", null, null, "true"],
-			["Pull requests", null, null, "Alt+1", "Alt+1", null],
-			["Sub-agents", null, null, "Alt+5", "Alt+5", null],
+			["Browser", null, "Alt+4", "Alt+4", null],
+			["Terminal", null, "Ctrl+`", "Ctrl+`", null],
+			["Changes", null, "Alt+2", "Alt+2", null],
+			["Files", "No code here", null, null, "true"],
+			["Pull requests", null, "Alt+1", "Alt+1", null],
+			["Sub-agents", null, "Alt+5", "Alt+5", null],
 		];
 		const keysOff = (r: unknown[]) =>
-			r[0] === "Files" ? [...r.slice(0, 4), null, r[5]] : r;
+			r[0] === "Files" ? [...r.slice(0, 3), null, r[4]] : r;
 		expect(listRows().map(shown).map(keysOff)).toEqual(expected);
 		expect(items().map(shown)).toEqual(listRows().map(shown));
 	});
@@ -317,31 +285,20 @@ describe("PanelPlus", () => {
 		]);
 	});
 
-	it("lists the rows as a menu, with each available row's state read out", async () => {
+	it("lists the rows as a menu, each with its name and key and nothing else", async () => {
 		await menu();
-		expect(ids()).toEqual([
-			"menu-paneBrowser",
-			"menu-paneChanges",
-			"menu-paneFiles",
+		expect(items().map((el) => [el.dataset.testid, el.textContent])).toEqual([
+			["menu-paneBrowser", "BrowserAlt+4"],
+			["menu-paneChanges", "ChangesAlt+2"],
+			["menu-paneFiles", "FilesNo code here"],
 		]);
-		expect(
-			find("menu-paneChanges").querySelector(".sr-only")?.textContent,
-		).toBe("7 lines added, 2 removed");
-		const browser = find("menu-paneBrowser");
-		const said = browser.querySelector(".sr-only");
-		const drawn = said?.previousElementSibling;
-		expect(said?.textContent).toBe("2 failed");
-		expect(drawn?.getAttribute("aria-hidden")).toBe("true");
-		expect(drawn?.querySelector('[data-testid="mark"]')).not.toBeNull();
-		expect(drawn?.classList.contains("text-danger")).toBe(true);
 	});
 
-	it("shows why on an unavailable row, with no state, and pressing it says what to do", async () => {
+	it("shows why on an unavailable row, and pressing it says what to do", async () => {
 		const { run } = await menu();
 		const row = find("menu-paneFiles");
 		expect(row.getAttribute("aria-disabled")).toBe("true");
 		expect(find("menu-paneFiles-why").textContent).toBe("No code here");
-		expect(row.querySelector(".sr-only")).toBe(null);
 		expect(row.hasAttribute("data-disabled")).toBe(false);
 		expect(said).toEqual([]);
 		await act(async () => row.click());
