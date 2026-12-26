@@ -4,7 +4,7 @@
 
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
@@ -418,6 +418,16 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await expect(page.getByTestId("menu-terminal-why")).toHaveText(
 			"The terminal opens only on the host.",
 		);
+		// The reason stands under the name, which keeps the one line its neighbours have.
+		const row = (id: string) => page.getByTestId(id);
+		const name = row("menu-terminal").getByText("Open Terminal");
+		const box = async (l: Locator) =>
+			(await l.boundingBox()) ?? { y: 0, height: 0 };
+		const drawn = await box(name);
+		const why = await box(row("menu-terminal-why"));
+		const other = await box(row("menu-paneFiles").getByText("Open Files"));
+		expect(drawn.height).toBe(other.height);
+		expect(why.y).toBeGreaterThanOrEqual(drawn.y + drawn.height);
 		await page.getByTestId("menu-paneAll").click();
 		await expect(page.getByTestId("new-tab-page")).toBeVisible();
 		const listedWithKey = async (id: string) => {

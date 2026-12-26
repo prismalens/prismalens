@@ -33,6 +33,15 @@ import { FAMILY_CLASS, SURFACE } from "./Popover";
 const ITEM =
 	"relative flex min-h-8 cursor-default items-center gap-2 rounded-control px-2 py-1 text-body outline-hidden select-none focus:bg-surface-3 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[danger]:text-danger";
 
+const why = (id: string, text: string) => (
+	<span
+		className="shrink-0 break-words text-meta text-text-3"
+		data-testid={`menu-${id}-why`}
+	>
+		{text}
+	</span>
+);
+
 function Items({
 	entries,
 	Item,
@@ -74,25 +83,22 @@ function Items({
 						)}
 					/>
 				)}
-				<span className="min-w-0 flex-1 break-words">{e.label}</span>
-				{e.disabled && e.why ? (
-					<span
-						className="min-w-0 max-w-[55%] shrink break-words text-right text-meta text-text-3"
-						data-testid={`menu-${e.id}-why`}
-					>
-						{e.why}
-					</span>
-				) : (
-					keys && (
-						<kbd
-							aria-hidden
-							className="shrink-0 font-sans text-meta text-text-3 touch-only:hidden"
-							data-testid={`menu-${e.id}-keys`}
-						>
-							{keyText(keys)}
-						</kbd>
-					)
-				)}
+				<span className="flex min-w-0 flex-1 flex-col">
+					<span className="break-words">{e.label}</span>
+					{/* Under the name, so a long reason never breaks it. A run's one word stays beside it: no row grows. */}
+					{e.disabled && e.why && !e.pending && why(e.id, e.why)}
+				</span>
+				{e.disabled && e.why
+					? e.pending && why(e.id, e.why)
+					: keys && (
+							<kbd
+								aria-hidden
+								className="shrink-0 font-sans text-meta text-text-3 touch-only:hidden"
+								data-testid={`menu-${e.id}-keys`}
+							>
+								{keyText(keys)}
+							</kbd>
+						)}
 				{e.checked && (
 					<Check aria-label="On" className="size-3.5 shrink-0 text-text-2" />
 				)}
