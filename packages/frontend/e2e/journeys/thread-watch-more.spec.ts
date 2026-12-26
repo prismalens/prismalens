@@ -276,9 +276,7 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 
 		// The box is always there at this width (#1101 cat 21); the place names the folder on hover.
 		const box = page.getByTestId("details-dock");
-		await expect(box.getByTestId("details-place-name")).toHaveText(
-			"prismalens/shop",
-		);
+		await expect(box.getByTestId("details-place")).toContainText(/shop$/);
 		await expect(box.getByTestId("details-branch")).toHaveText(
 			"prismalens/shop-f7777777",
 		);

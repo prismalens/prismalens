@@ -15,6 +15,8 @@ import {
 	waitingAskThreadState,
 } from "./thread-watch-fixtures";
 
+/** What this thread has to show, in the default order. */
+const BLOCKS = ["project", "schedules", "subagents"];
 const blocks = (page: Page) =>
 	page
 		.getByTestId("details-card")
@@ -74,7 +76,7 @@ test.describe("the details box", () => {
 		await serveJob(page);
 	});
 
-	test("beside the conversation, a person moves a section and hides a row, and both hold after a reload until Reset", async ({
+	test("beside the conversation, a person moves a section and hides another from their menus, and both hold after a reload until Reset", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
@@ -83,40 +85,34 @@ test.describe("the details box", () => {
 		await expect(box.getByTestId("details-branch")).toContainText(
 			"prismalens/shop-f5555555",
 		);
-		expect(await blocks(page)).toEqual(["workspace", "code", "agents"]);
-		await expect(box.getByTestId("details-schedule")).toBeVisible();
+		expect(await blocks(page)).toEqual(BLOCKS);
 
+		const schedules = box.getByRole("heading", { name: "Schedules" });
+		await schedules.click({ button: "right" });
 		const moved = saved(page);
-		await box.getByTestId("details-grip-agents").focus();
-		await page.keyboard.press("ArrowUp");
+		await page.getByTestId("menu-box-up").click();
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["workspace", "agents", "code"]);
+			.toEqual(["schedules", "project", "subagents"]);
 
-		await box.getByRole("heading", { name: "Workspace" }).click({
-			button: "right",
-		});
+		await schedules.click({ button: "right" });
 		const hidden = saved(page);
-		await page.getByTestId("menu-box-schedule").click();
+		await page.getByTestId("menu-box-subagents").click();
 		await hidden;
 		await page.keyboard.press("Escape");
-		await expect(box.getByTestId("details-schedule")).toHaveCount(0);
+		await expect(box.getByTestId("details-subagent")).toHaveCount(0);
 
 		await page.reload();
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		expect(await blocks(page)).toEqual(["workspace", "agents", "code"]);
-		await expect(box.getByTestId("details-schedule")).toHaveCount(0);
+		await expect.poll(() => blocks(page)).toEqual(["schedules", "project"]);
 
-		await box.hover();
-		await box.getByTestId("details-choose").click();
+		await schedules.click({ button: "right" });
 		const reset = saved(page);
 		await page.getByTestId("menu-box-reset").click();
 		await reset;
 		await page.keyboard.press("Escape");
-		await expect
-			.poll(() => blocks(page))
-			.toEqual(["workspace", "code", "agents"]);
+		await expect.poll(() => blocks(page)).toEqual(BLOCKS);
 		await expect(box.getByTestId("details-schedule")).toHaveText(
 			"Error ratePaused",
 		);
@@ -129,9 +125,9 @@ test.describe("the details box", () => {
 		await openThread(page);
 		const box = page.getByTestId("details-card");
 		const from = await box
-			.getByRole("heading", { name: "Agents" })
+			.getByRole("heading", { name: "Schedules" })
 			.boundingBox();
-		const to = await box.locator('[data-block="workspace"]').boundingBox();
+		const to = await box.locator('[data-block="project"]').boundingBox();
 		if (!from || !to) throw new Error("the box's sections have no size");
 		await page.mouse.move(from.x + 10, from.y + from.height / 2);
 		await page.mouse.down();
@@ -142,15 +138,7 @@ test.describe("the details box", () => {
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["agents", "workspace", "code"]);
-		await box.hover();
-		await box.getByTestId("details-choose").click();
-		const undone = saved(page);
-		await page.getByTestId("menu-box-undo").click();
-		await undone;
-		await expect
-			.poll(() => blocks(page))
-			.toEqual(["workspace", "code", "agents"]);
+			.toEqual(["schedules", "project", "subagents"]);
 	});
 
 	test("on a phone it opens from the header, and an address for its schedule lands on that row", async ({
@@ -162,7 +150,7 @@ test.describe("the details box", () => {
 		await page.getByTestId("phone-facts").click();
 		const box = page.getByTestId("details-card");
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		expect(await blocks(page)).toEqual(["workspace", "code", "agents"]);
+		expect(await blocks(page)).toEqual(BLOCKS);
 		await page.keyboard.press("Escape");
 		await expect(box).toHaveCount(0);
 

@@ -69,7 +69,7 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		await expect(box.getByTestId("details-branch")).toHaveText(
 			"prismalens/shop-f5555555",
 		);
-		await expect(box.getByTestId("details-changes")).toContainText("+77 −3");
+		await expect(box.getByTestId("details-changes")).toHaveText("+77−3");
 		await box.getByTestId("details-changes").click();
 		await expect(page.getByRole("tab", { name: "Changes" })).toHaveAttribute(
 			"aria-selected",
@@ -135,12 +135,10 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		await page.getByTestId("tools-expand").first().click();
 		await expect(page.getByTestId("step")).toHaveCount(3);
 
-		// A removed workspace has no counts: the box keeps its branch and says the changes are unknown.
+		// A removed workspace has no counts: the box keeps its branch and claims no changes.
 		const box = page.getByTestId("details-dock");
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		await expect(box.getByTestId("details-changes")).toHaveText(
-			"Changes unknown",
-		);
+		await expect(box.locator('[data-is="some"]')).toHaveCount(0);
 		await page.getByTestId("panel-toggle").click();
 		await openFromList(page, "changes");
 		await expect(page.getByTestId("diff-unavailable")).toHaveText(

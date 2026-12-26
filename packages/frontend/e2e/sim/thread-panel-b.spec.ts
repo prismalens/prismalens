@@ -327,13 +327,14 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	);
 	expect(branch.length).toBeLessThanOrEqual(50);
 	await openThread(page);
-	await expect(page.getByTestId("details-detached").first()).toHaveText(
-		`Run copy of main at ${repo?.tip?.slice(0, 7)}`,
+	await expect(page.getByTestId("details-branch").first()).toHaveText(
+		`at ${repo?.tip?.slice(0, 7)}`,
 	);
-	const action = page.getByTestId("details-git-action").first();
+	const action = page.getByTestId("details-git").first();
 	await expect(action).toHaveAttribute("data-action", "branchAndPush");
 	await expect(action).toHaveText("Create branch");
 	await action.click();
+	await page.getByTestId("menu-branchAndPush").click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog.getByLabel("Branch name")).toHaveValue(branch);
 	await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();

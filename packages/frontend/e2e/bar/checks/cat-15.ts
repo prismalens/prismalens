@@ -9,6 +9,16 @@ import { apiGet } from "./help-rewind";
 const prEntry = (page: Page) =>
 	page.getByTestId("thread-pr-chip").or(page.getByTestId("details-pr")).first();
 
+/** Opens the PR: the header chip does it at once, the box's row through its card. */
+async function openPr(page: Page) {
+	const entry = prEntry(page);
+	await expect(entry).toBeVisible();
+	if ((await entry.getAttribute("data-testid")) === "thread-pr-chip")
+		return entry.click();
+	await entry.getByRole("button").first().click();
+	await page.getByTestId("details-pr-open").click();
+}
+
 /** The open menu's row ids (`menu-<id>` less its keys and why parts), from the kit menu (#1127). */
 async function menuRows(page: Page): Promise<string[]> {
 	const menu = page.getByRole("menu").last();
@@ -56,7 +66,7 @@ export default defineChecks([
 				fails.push(`the PR's entry lacks its number (got: "${entryText}")`);
 
 			// Open PR view
-			await entry.click();
+			await openPr(page);
 			const view = page.getByTestId("pr-view");
 			await expect(view).toBeVisible();
 
@@ -82,7 +92,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`phone header chip opens the PR in one tap; the box's PR mark reads "${entryText.trim()}" and opens the row in one click: #${title}: ${branches}, tone "${tone}", ${checksCount}, review "${review}", merge "${merge}"`,
+				`phone header chip opens the PR in one tap; the box's PR mark reads "${entryText.trim()}" and opens the PR from its card: #${title}: ${branches}, tone "${tone}", ${checksCount}, review "${review}", merge "${merge}"`,
 			);
 		},
 	},
@@ -90,7 +100,7 @@ export default defineChecks([
 		item: "15.2",
 		async run({ page, open, sim }) {
 			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 
 			const fails: string[] = [];
@@ -137,7 +147,7 @@ export default defineChecks([
 		item: "15.3",
 		async run({ page, open, sim }) {
 			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 
 			// The header opens #414; #412 is the PR on the thread's own branch, where the action lives (#1176 D5).
@@ -196,7 +206,7 @@ export default defineChecks([
 		item: "15.4",
 		async run({ page, open, sim }) {
 			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 
 			const fails: string[] = [];
@@ -247,7 +257,7 @@ export default defineChecks([
 		item: "15.5",
 		async run({ page, open, sim }) {
 			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 
 			const fails: string[] = [];
@@ -323,9 +333,9 @@ export default defineChecks([
 			// Click 1: the PR entry (header chip or box row)
 			const chip = prEntry(page);
 			await expect(chip).toBeVisible();
-			await chip.click();
+			await openPr(page);
 
-			// Verify checks are visible immediately in 1 click
+			// Verify checks are visible once the PR is open
 			const checkRuns = page.getByTestId("pr-check-runs");
 			await expect(checkRuns).toBeVisible();
 			const count = await page.getByTestId("pr-check-run").count();
@@ -335,7 +345,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`checks found in 1 click (<= 2 clicks) from cold thread: ${count} runs displayed`,
+				`checks found in <= 2 clicks from cold thread: ${count} runs displayed`,
 			);
 		},
 	},
@@ -357,7 +367,7 @@ export default defineChecks([
 				fails.push(`a GitHub PR reads can.rerunCheck=${pr.can?.rerunCheck}`);
 
 			await open(path);
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 			const failing = page.locator(
 				"[data-testid=pr-check-run][data-state=failing]",

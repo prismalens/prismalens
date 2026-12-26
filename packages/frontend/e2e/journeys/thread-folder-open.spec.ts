@@ -63,8 +63,8 @@ test("the details box opens the thread's local folder in the system file manager
 	);
 	await visit(page, `/threads/${investigationId}`);
 	const box = page.getByTestId("details-dock");
-	await expect(box.getByTestId("details-place-name")).toHaveText(
-		project.fullName,
+	await expect(box.getByTestId("details-place")).toContainText(
+		project.fullName.split("/").pop() ?? "",
 	);
 	await box.getByTestId("details-open-with").click();
 	const sent = page.waitForRequest(
