@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import {
 	type Allowance,
-	type AnswerAskResult,
 	type AskAllowance,
 	AskAllowanceSchema,
 } from "@prismalens/contracts";
@@ -28,12 +27,15 @@ const HeldSchema = AskAllowanceSchema.extend({
 	place: z.object({ kind: z.enum(["project", "thread"]), id: z.string() }),
 	at: z.string().datetime(),
 	everywhere: z.boolean().default(false),
+	askId: z.string().uuid().optional(),
 });
 type Held = z.infer<typeof HeldSchema>;
 type Place = Held["place"];
-interface Added {
-	standing?: AnswerAskResult["standing"];
-	undo: () => Promise<void>;
+/** An ask answered Always allow, and what that covers. */
+interface PendingAllow {
+	threadId: string;
+	askId: string;
+	allow: AskAllowance;
 }
 
 const samePlace = (a: Place, b: Place) => a.kind === b.kind && a.id === b.id;
@@ -66,34 +68,35 @@ export class AllowancesService {
 		return () => this.held.filter((a) => countsIn(a, place));
 	}
 
-	/** Remembers it for the thread's project; `undo` takes back only what this call added. */
-	async add(threadId: string, allow: AskAllowance): Promise<Added> {
+	/** Remembers it for the ask's project, or everywhere; what comes back undoes only this call. */
+	async add(
+		{ threadId, askId, allow }: PendingAllow,
+		everywhere = false,
+	): Promise<() => Promise<void>> {
+		const nothing = async () => {};
 		const place = await this.placeOf(threadId);
-		if (!place) return { undo: async () => {} };
+		if (!place) return nothing;
 		return this.next(async () => {
 			const held = await this.read();
 			const { kind, rule, label } = allow;
 			const same = held.filter(
 				(a) => a.kind === kind && a.rule === rule && countsIn(a, place),
 			);
-			if (same.length)
-				return {
-					standing: {
-						kind,
-						label,
-						place: same.some((a) => a.everywhere) ? "everywhere" : place.kind,
-						id: null,
-					},
-					undo: async () => {},
-				};
+			const [first] = same;
+			if (first && (!everywhere || same.some((a) => a.everywhere)))
+				return nothing;
+			if (first) {
+				await this.put(first.id, { everywhere, askId });
+				return () =>
+					this.next(() =>
+						this.put(first.id, { everywhere: false, askId: first.askId }),
+					);
+			}
 			const id = randomUUID();
 			const at = clock.date().toISOString();
-			const added = { kind, rule, label, id, place, at, everywhere: false };
+			const added = { kind, rule, label, id, place, at, everywhere, askId };
 			await this.write([...held, added].slice(-ALLOWANCES_MAX));
-			return {
-				standing: { kind, label, place: place.kind, id },
-				undo: () => this.take(id),
-			};
+			return () => this.take(id);
 		});
 	}
 
@@ -105,9 +108,7 @@ export class AllowancesService {
 		const found = await this.next(async () => {
 			const held = await this.read();
 			if (!held.some((a) => a.id === id)) return false;
-			await this.write(
-				held.map((a) => (a.id === id ? { ...a, everywhere } : a)),
-			);
+			await this.put(id, { everywhere });
 			return true;
 		});
 		return found ? this.list() : null;
@@ -151,6 +152,12 @@ export class AllowancesService {
 					: [{ ...a, place: { ...a.place, name: name ?? null } }];
 			})
 			.reverse();
+	}
+
+	/** Inside `next`, like every write. */
+	private async put(id: string, change: Partial<Held>): Promise<void> {
+		const held = await this.read();
+		await this.write(held.map((a) => (a.id === id ? { ...a, ...change } : a)));
 	}
 
 	private take(id: string): Promise<void> {

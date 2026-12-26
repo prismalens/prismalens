@@ -95,6 +95,7 @@ import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
+import { useAllowances } from "@/lib/api/hooks/use-allowances-orpc";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import {
 	useAnswerAsk,
@@ -156,7 +157,7 @@ import {
 	threadView,
 } from "@/lib/reading-place";
 import { RETRY_WORDS } from "@/lib/retry-words";
-import { openAsksOf, withAnswers } from "@/lib/run-asks";
+import { openAsksOf, withAlways, withAnswers } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
@@ -642,9 +643,10 @@ export function ThreadPage({ id }: { id: string }) {
 		!!linked,
 	);
 	const sentAnswers = useAnsweredHere();
+	const { data: allowed } = useAllowances();
 	const answeredAsks = useMemo(
-		() => withAnswers(run.asks, sentAnswers),
-		[run.asks, sentAnswers],
+		() => withAlways(withAnswers(run.asks, sentAnswers), allowed),
+		[run.asks, sentAnswers, allowed],
 	);
 	const steps = useMemo(
 		() => ({

@@ -19,6 +19,8 @@ export const AllowanceSchema = /* @__PURE__ */ lazySchema(() =>
 		/** It counts in every project and thread, not only its own place. */
 		everywhere: z.boolean(),
 		at: z.string().datetime(),
+		/** The ask it answered, whose line in the conversation shows it. */
+		askId: z.string().uuid().optional(),
 	}),
 );
 export type Allowance = z.infer<typeof AllowanceSchema>;

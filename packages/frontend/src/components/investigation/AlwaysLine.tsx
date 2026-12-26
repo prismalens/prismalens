@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { Allowance } from "@prismalens/contracts";
+import { CircleCheck, FolderClosed, Globe, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { Surface } from "@/components/kit/Surface";
+import { Hint } from "@/components/shared/Hint";
+import { Button } from "@/components/ui/button";
+import {
+	useRemoveAllowance,
+	useSetAllowanceEverywhere,
+} from "@/lib/api/hooks/use-allowances-orpc";
+import { ALWAYS_PLACE, allowanceLine } from "@/lib/ask-lines";
+import { cn } from "@/lib/utils";
+
+/** An Always allow answer, while it holds: what it covers, where, and both ways to change that. */
+export function AlwaysLine({ allowed }: { allowed: Allowance }) {
+	const { mutate: remove } = useRemoveAllowance();
+	const { mutate: setEverywhere } = useSetAllowanceEverywhere();
+	const { id, everywhere, place } = allowed;
+	const [whole, setWhole] = useState(false);
+	const words = `Always allowed ${ALWAYS_PLACE[everywhere ? "everywhere" : place.kind]}:`;
+	const own = `Only ${ALWAYS_PLACE[place.kind]}`;
+	const move = everywhere ? own : "In every project";
+	const Move = everywhere ? FolderClosed : Globe;
+	return (
+		<Surface
+			id="always.line"
+			ctx={{
+				own,
+				setEverywhere: (to) => setEverywhere({ id, everywhere: to }),
+				undo: () => remove(id),
+				facts: { is: { everywhere } },
+			}}
+		>
+			<li
+				className="group/always flex min-w-0 items-start gap-2 text-meta text-text-3"
+				data-testid="always-line"
+			>
+				<CircleCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+				{allowed.kind === "exact" ? (
+					<span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+						<span className="shrink-0">{words}</span>
+						<button
+							type="button"
+							aria-expanded={whole}
+							onClick={() => setWhole((w) => !w)}
+							className={cn(
+								"min-w-0 rounded-control text-left font-mono text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:min-h-0!",
+								whole
+									? "basis-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+									: "flex-1 basis-24 truncate",
+							)}
+							data-testid="always-line-command"
+						>
+							{allowed.label}
+						</button>
+					</span>
+				) : (
+					<span className="min-w-0 [overflow-wrap:anywhere]">
+						{words}{" "}
+						<span className="text-text-2">{allowanceLine(allowed)}</span>
+					</span>
+				)}
+				<span className="-my-1 flex shrink-0 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/always:opacity-100 group-hover/always:opacity-100 touch:hidden">
+					<Hint label={move}>
+						<Button
+							variant="text"
+							size="icon-sm"
+							aria-label={move}
+							onClick={() => setEverywhere({ id, everywhere: !everywhere })}
+							data-testid="always-line-place"
+						>
+							<Move aria-hidden />
+						</Button>
+					</Hint>
+					<Hint label="Undo">
+						<Button
+							variant="text"
+							size="icon-sm"
+							aria-label="Undo"
+							onClick={() => remove(id)}
+							data-testid="always-line-undo"
+						>
+							<Undo2 aria-hidden />
+						</Button>
+					</Hint>
+				</span>
+			</li>
+		</Surface>
+	);
+}

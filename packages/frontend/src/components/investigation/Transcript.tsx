@@ -128,6 +128,7 @@ import { type ChangedFile, reviewTurn } from "@/lib/turn-review";
 import { type TurnSummary, turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
+import { AlwaysLine } from "./AlwaysLine";
 import { AskReceipts, isAnswered } from "./AskReceipt";
 import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
@@ -816,6 +817,14 @@ export const Transcript = memo(function Transcript({
 			item.kind === "ask"
 				? steps?.asks?.find((a) => a.askId === item.askId)
 				: undefined;
+		if (asked?.always) {
+			push(i, {
+				key: `always-${asked.askId}`,
+				at,
+				node: <AlwaysLine allowed={asked.always} />,
+			});
+			return;
+		}
 		if (isAnswered(asked)) {
 			const work = segments.find((s) => s.members.includes(i));
 			// The row of the work it let run says so itself, while that row is in view.

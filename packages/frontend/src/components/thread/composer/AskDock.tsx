@@ -68,7 +68,8 @@ import {
 import { keep, readKept } from "@/lib/ask-kept";
 import {
 	allowanceAnchor,
-	alwaysCovers,
+	alwaysAnswer,
+	alwaysOffer,
 	askHeading,
 	askSubject,
 	declineLabel,
@@ -670,7 +671,7 @@ function Approval({
 		decline: () => ready && decline(),
 	});
 	const variant = useDockVariant("ask");
-	const covers = alwaysCovers(ask, !!project);
+	const offer = alwaysOffer(ask, !!project);
 	return (
 		<div className={cn("flex", ASK_ANSWERS)}>
 			<AskAnswers
@@ -683,18 +684,11 @@ function Approval({
 					leads: !!words,
 				}}
 				always={
-					covers
-						? {
-								covers,
-								run: () =>
-									onAnswer({
-										kind: "permission",
-										decision: "approve",
-										scope: "always",
-									}),
-								testId: "ask-dock-always",
-							}
-						: undefined
+					offer && {
+						...offer,
+						run: (everywhere) => onAnswer(alwaysAnswer(everywhere)),
+						testId: "ask-dock-always",
+					}
 				}
 				approve={
 					approve && {

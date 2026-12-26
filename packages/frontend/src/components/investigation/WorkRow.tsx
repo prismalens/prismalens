@@ -307,7 +307,9 @@ export const WorkRow = memo(function WorkRow({
 		? own.filter((s) => s.ok === null && !s.unfinished && !refused(s))
 		: [];
 	const finished = own.filter((s) => !running.includes(s));
-	const approved = asks.filter((a) => a?.state === "approved").length;
+	const approved = asks.filter(
+		(a) => a?.state === "approved" && !a.always,
+	).length;
 	const broken = own.filter((s) => s.ok === false && !refused(s));
 	const calls = items.filter((i) => i.kind === "gateway");
 	const failedCalls = calls.filter((c) => c.failed);

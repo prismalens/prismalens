@@ -254,7 +254,7 @@ export function StepCard({
 						)
 					)}
 					<span className="flex-1" />
-					{ask?.state === "approved" && !open && (
+					{ask?.state === "approved" && !ask.always && !open && (
 						<span
 							className="shrink-0 text-meta text-text-3"
 							data-testid="step-approved"
@@ -361,7 +361,7 @@ export function StepCard({
 						{rest && <RestOf load={rest} />}
 					</div>
 				)}
-				{ask && (
+				{ask && (open || ask.state !== "approved") && (
 					<p
 						className="pl-[22px] text-meta text-text-2"
 						data-testid="step-ask"

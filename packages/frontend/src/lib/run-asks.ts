@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type {
+	Allowance,
 	AskAnswer,
 	AskSource,
 	CanonicalEvent,
@@ -36,6 +37,8 @@ export interface AskRecord {
 	step?: number;
 	/** Who asked; absent is the main agent (#1025). */
 	source?: AskSource;
+	/** What its Always allow still holds; gone once that is taken back. */
+	always?: Allowance;
 }
 
 /** Who an ask is from: the sub-agent's title, else the agent's name. */
@@ -165,6 +168,19 @@ export function withAnswers(
 					state: "denied" as const,
 					...(mine.reason ? { reason: mine.reason } : {}),
 				};
+	});
+}
+
+/** The approved asks with what each one's Always allow still holds. */
+export function withAlways(
+	records: readonly AskRecord[],
+	allowed: readonly Allowance[] = [],
+): readonly AskRecord[] {
+	const by = new Map(allowed.flatMap((a) => (a.askId ? [[a.askId, a]] : [])));
+	if (!records.some((r) => by.has(r.askId))) return records;
+	return records.map((r) => {
+		const always = by.get(r.askId);
+		return always && r.state === "approved" ? { ...r, always } : r;
 	});
 }
 

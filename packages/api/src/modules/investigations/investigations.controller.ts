@@ -186,9 +186,13 @@ export class InvestigationsController {
 		const permission = ask?.threadId === threadId ? ask.permission : undefined;
 		if (!permission?.allow || !this.allowances) return null;
 		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
+		const { everywhere, ...once } = { ...answer, scope: "once" as const };
 		return {
-			answer: { ...answer, scope: "once" as const },
-			...(await this.allowances.add(threadId, permission.allow)),
+			answer: once,
+			undo: await this.allowances.add(
+				{ threadId, askId, allow: permission.allow },
+				everywhere,
+			),
 		};
 	}
 
@@ -712,10 +716,7 @@ export class InvestigationsController {
 							message:
 								"Approved once. The schedule changed, so the grant was not saved.",
 						});
-					return {
-						outcome,
-						...(standing?.standing ? { standing: standing.standing } : {}),
-					};
+					return { outcome };
 				},
 			),
 

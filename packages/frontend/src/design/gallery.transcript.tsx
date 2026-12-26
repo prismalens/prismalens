@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Tool rows, child threads and context (#1101 cat 9-11): their states from fixtures. */
+import type { Allowance } from "@prismalens/contracts";
 import {
 	type CanonicalEvent,
 	callWork,
@@ -10,6 +11,7 @@ import {
 	type StoppedBy,
 } from "@prismalens/contracts";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import { AlwaysLine } from "@/components/investigation/AlwaysLine";
 import { Transcript } from "@/components/investigation/Transcript";
 import { TurnEnd, TurnVerdict } from "@/components/investigation/TurnEnd";
 import { CompactionDivider } from "@/components/investigation/transcript/CompactionDivider";
@@ -1122,6 +1124,28 @@ const shot = (
 	</Stage>
 );
 
+const allowed = (n: number, over: Partial<Allowance>): Allowance => ({
+	id: fixtureId(`always-${n}`),
+	kind: "command",
+	rule: "npm test",
+	label: "npm test",
+	place: { kind: "project", id: fixtureId("p"), name: "demo-shop" },
+	everywhere: false,
+	at: "2026-11-13T09:40:00Z",
+	...over,
+});
+
+const ALWAYS = [
+	allowed(1, {}),
+	allowed(2, {
+		kind: "exact",
+		label:
+			'node scripts/import-orders.mjs --from 2026-01-01 --to 2026-03-31 --region eu-central --dry-run | grep "skipped" | sort | uniq -c',
+		place: { kind: "thread", id: fixtureId("t"), name: "Orders import" },
+	}),
+	allowed(3, { kind: "site", label: "docs.stripe.com", everywhere: true }),
+];
+
 const GRID = "grid gap-4 md:grid-cols-2";
 
 const artifact = (html: string) => ({
@@ -1158,6 +1182,17 @@ export const transcriptGallery: GallerySection[] = [
 					onToggle={() => {}}
 				/>
 			</ol>
+		),
+	},
+	{
+		id: "always-lines",
+		title: "What Always allow holds: a project, a thread, every project",
+		render: () => (
+			<ul className="flex list-none flex-col gap-2 p-0">
+				{ALWAYS.map((a) => (
+					<AlwaysLine key={a.id} allowed={a} />
+				))}
+			</ul>
 		),
 	},
 	{

@@ -262,6 +262,8 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 			decision: z.enum(["approve", "deny"]),
 			/** `tree` only answers a `source.kind = "tool"` ask, and needs the host. */
 			scope: z.enum(["once", "always", "tree"]).optional(),
+			/** With `always`: in every project and thread, not only the ask's own. */
+			everywhere: z.boolean().optional(),
 			/** Queued to the session as a message straight after the rejection. */
 			reason: z.string().trim().min(1).max(2000).optional(),
 		}),
@@ -317,13 +319,6 @@ export function toAskAnswer(input: {
 export const AnswerAskResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		outcome: z.enum(["approved", "denied", "answered", "declined"]),
-		/** What an Always allow now holds; `id` takes it back, and is null when it was held before. */
-		standing: AskAllowanceSchema.pick({ kind: true, label: true })
-			.extend({
-				id: z.string().uuid().nullable(),
-				place: z.enum(["project", "thread", "everywhere"]),
-			})
-			.optional(),
 	}),
 );
 export type AnswerAskResult = z.infer<typeof AnswerAskResultSchema>;

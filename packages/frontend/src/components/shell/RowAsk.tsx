@@ -10,6 +10,7 @@ import {
 	useAnsweredHere,
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useAskError } from "@/lib/ask-errors";
+import { alwaysAnswer } from "@/lib/ask-lines";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { cn } from "@/lib/utils";
 
@@ -49,9 +50,8 @@ export function useRowAsk(entry: RowAskEntry | undefined) {
 		approve: () =>
 			ask?.kind === "permission" &&
 			send({ kind: "permission", decision: "approve", scope: "once" }),
-		always: () =>
-			ask?.kind === "permission" &&
-			send({ kind: "permission", decision: "approve", scope: "always" }),
+		always: (everywhere: boolean) =>
+			ask?.kind === "permission" && send(alwaysAnswer(everywhere)),
 		decline: (reason?: string) =>
 			send(
 				ask?.kind === "permission"
