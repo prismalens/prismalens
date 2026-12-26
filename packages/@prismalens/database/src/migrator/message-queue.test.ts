@@ -90,10 +90,11 @@ async function mixed(db: PrismaClient) {
 }
 
 const rows = async (db: PrismaClient) => ({
-	threads: await db.investigation.findMany({ orderBy: { id: "asc" } }),
+	// Only this migration's columns: the client also knows columns that later ones add.
+	threads: await db.investigation.findMany({ orderBy: { id: "asc" }, select: { id: true, pausedAt: true, pausedBy: true, pausedCause: true } }),
 	wakes: await db.threadWake.findMany({ orderBy: { id: "asc" } }),
-	messages: await db.threadMessage.findMany({ orderBy: { id: "asc" } }),
-	items: await db.queueItem.findMany(),
+	messages: await db.threadMessage.findMany({ orderBy: { id: "asc" }, select: { id: true, state: true, text: true } }),
+	items: await db.queueItem.findMany({ select: { id: true } }),
 });
 
 describe("the message queue migration", () => {

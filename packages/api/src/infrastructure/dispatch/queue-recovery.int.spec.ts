@@ -157,7 +157,16 @@ const payload = async (threadId: string) =>
 const openAttempts = (itemId: string) => prisma.queueAttempt.count({ where: { itemId, turnEndedAt: null } });
 const waiting = async (threadId: string) => (await queue.waiting(threadId)).map((i) => i.text);
 
-/** A ran and ended, then B was handed over and the app was killed. */
+/** The run's own record that its prompt went out. */
+async function promptOut(investigationId: string) {
+	const { _max } = await prisma.investigationEvent.aggregate({ where: { investigationId }, _max: { seq: true } });
+	const seq = (_max.seq ?? 0) + 1;
+	await prisma.investigationEvent.create({
+		data: { investigationId, seq, branchId: "run", event: JSON.stringify({ kind: "turn_input", seq }) },
+	});
+}
+
+/** A ran and ended, then B's prompt went out and the app was killed. */
 async function killedDuringB() {
 	const id = await thread();
 	const job = await openedJob(id);
@@ -170,6 +179,7 @@ async function killedDuringB() {
 	await handOver(id, job.id, 1);
 	await queue.ended({ jobId: job.id, turnSeq: 1 }, "done");
 	await handOver(id, job.id, 2);
+	await promptOut(id);
 	return { id, job, a, b };
 }
 
@@ -249,6 +259,7 @@ describe("after a kill", () => {
 			onInterrupt: () => () => {},
 		});
 		await port.started([b.id], 3);
+		await promptOut(id);
 		expect(await openAttempts(b.id)).toBe(1);
 
 		await boot();
@@ -265,6 +276,7 @@ describe("after a kill", () => {
 			fromQueue: undefined,
 			resume: { text: "why?", mode: "queue", restore: standing },
 		});
+		await promptOut(id);
 
 		await boot();
 
