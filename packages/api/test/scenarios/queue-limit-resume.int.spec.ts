@@ -94,8 +94,10 @@ describe("a limit's resume", () => {
 		expect(sent).toHaveLength(1);
 		const receipt = (await events(id)).filter((e) => e.kind === "operator_message" && e.messageId === cut.id).at(-1);
 		expect([receipt?.quotes, receipt?.delivered]).toEqual([[QUOTE], true]);
-		for (const part of [LIMIT_RESET_NOTE.split("\n")[0], "CUT-MESSAGE", "ADDENDUM-OF-THE-QUOTE", FILE.name])
-			expect(sent[0]).toContain(JSON.stringify(part).slice(1, -1));
+		const missing = [LIMIT_RESET_NOTE.split("\n")[0], "CUT-MESSAGE", "ADDENDUM-OF-THE-QUOTE", FILE.name].filter(
+			(part) => !sent[0]?.includes(JSON.stringify(part).slice(1, -1)),
+		);
+		expect(missing).toEqual([]);
 		expect(sent[0]).not.toContain("STILL-WAITING");
 		expect(sent[0]).not.toContain("Please inspect books");
 		expect((await queue.item(later.id))?.state).toBe("waiting");

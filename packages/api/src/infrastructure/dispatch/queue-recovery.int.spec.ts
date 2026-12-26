@@ -222,17 +222,18 @@ async function said(investigationId: string, event: { kind: string; [k: string]:
 }
 const input = (id: string) => said(id, { kind: "turn_input", inputId: randomUUID(), attempt: 1, chars: 1, partKinds: ["text"] });
 
+// A turn's number is the number of its prompt's own event, as the engine writes them.
 /** A's turn ended, then the agent took B, which was sent to the running thread and not through the queue. */
 async function killedDuringDirect(received = false) {
 	const id = await thread();
 	const job = await openedJob(id);
 	const a = await add(id, "A, the first");
 	await add(id, "C, still waiting");
-	await handOver(id, job.id, 0);
+	await handOver(id, job.id, 2);
 	await said(id, { kind: "operator_message", messageId: a.id, text: "A, the first", mode: "queue", delivered: true, origin: person });
 	await input(id);
 	await said(id, { kind: "message_received", messageIds: [a.id] });
-	await queue.ended({ jobId: job.id, turnSeq: 0 }, "done");
+	await queue.ended({ jobId: job.id, turnSeq: 2 }, "done");
 	const b = randomUUID();
 	await said(id, { kind: "operator_message", messageId: b, text: "B, sent directly", mode: "now", delivered: true, origin: person, attachments: [FILE] });
 	await input(id);
@@ -291,10 +292,10 @@ describe("after a kill", () => {
 		const id = await thread();
 		const job = await openedJob(id);
 		const a = await add(id, "A, the first");
-		await handOver(id, job.id, 0);
+		await handOver(id, job.id, 1);
 		await input(id);
 		await said(id, { kind: "operator_message", messageId: a.id, text: "A, the first", mode: "queue", delivered: true, origin: person });
-		await queue.ended({ jobId: job.id, turnSeq: 0 }, "done");
+		await queue.ended({ jobId: job.id, turnSeq: 1 }, "done");
 		await input(id);
 
 		await boot();
@@ -308,7 +309,7 @@ describe("after a kill", () => {
 		const job = await openedJob(id);
 		const a = await add(id, "A, the first");
 		await add(id, "B, the second");
-		await handOver(id, job.id, 0);
+		await handOver(id, job.id, 1);
 		await input(id);
 		await said(id, { kind: "message_received", messageIds: [a.id] });
 
