@@ -2,7 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 /** What stands behind a folder, an address or a repository before it becomes a project. */
-import type { BrowseFoldersResult, Repository } from "@prismalens/contracts";
+import type {
+	BrowseFoldersResult,
+	ProjectSign,
+	Repository,
+} from "@prismalens/contracts";
 import { Folder, Folders, FolderX, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Status } from "@/components/kit/Status";
@@ -34,8 +38,9 @@ export interface Found {
 	branch?: string | null;
 	/** How many repositories stand directly in it. */
 	repositories?: number;
-	/** The project it is already. */
+	/** The project it is already, and its sign. */
 	already?: string;
+	sign?: ProjectSign;
 	/** Why it could not be read. */
 	why?: string;
 }
@@ -47,6 +52,9 @@ const samePath = (a: string, b: string) =>
 		? a.toLowerCase().replaceAll("/", "\\") ===
 			b.toLowerCase().replaceAll("/", "\\")
 		: a === b;
+
+const isAlready = (p: Repository | undefined) =>
+	p ? { already: p.id, sign: p.sign } : {};
 
 /** A folder, from what its listing says; null until there is something to say. */
 export function foundAt(
@@ -73,13 +81,13 @@ export function foundAt(
 		(p) =>
 			p.sourceKind === "folder" &&
 			samePath(p.subPath ? `${p.url}/${p.subPath}` : p.url, read.path),
-	)?.id;
+	);
 	const remote = read.place?.remote;
 	const inside = read.entries.filter((e) => e.git).length;
 	const what = {
 		...base,
 		adds: !already,
-		...(already ? { already } : {}),
+		...isAlready(already),
 		...(remote ? { host: remote.host, repository: remote.name } : {}),
 	};
 	if (read.root)
@@ -119,7 +127,7 @@ export function foundUrl(
 			!p.subPath &&
 			p.place?.remote?.host === host &&
 			p.place.remote.name.toLowerCase() === repository.toLowerCase(),
-	)?.id;
+	);
 	return {
 		is: "repo",
 		source,
@@ -127,7 +135,7 @@ export function foundUrl(
 		host,
 		repository,
 		adds: !already,
-		...(already ? { already } : {}),
+		...isAlready(already),
 	};
 }
 
@@ -136,7 +144,7 @@ function lineOf(
 	f: Found,
 ): [icon: ReactNode, says: string, rest?: string | null] {
 	const host = <HostLogo host={f.host} />;
-	if (f.already) return [host, "Already a project"];
+	if (f.already) return [f.host ? host : null, "Already a project"];
 	switch (f.is) {
 		case "repo":
 			return [host, f.repository ?? "", f.branch];
@@ -207,7 +215,11 @@ export function FoundCard({
 						) : (
 							<ProjectMarkView
 								name={f?.name ?? ""}
-								sign={{ kind: "letter", tone }}
+								sign={
+									f?.sign?.kind === "icon" || f?.sign?.kind === "emoji"
+										? f.sign
+										: { kind: "letter", tone: f?.sign?.tone ?? tone }
+								}
 								images={false}
 								size="xl"
 							/>

@@ -26,9 +26,6 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	},
 }));
 vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
-vi.mock("@/components/settings/SourceConnectDialog", () => ({
-	SourceConnectDialog: () => null,
-}));
 
 it("hides the previous account's cached repositories while the next account loads", async () => {
 	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -48,8 +45,9 @@ it("hides the previous account's cached repositories while the next account load
 							connected: true,
 							access: { state: "ready", account, via: "gh" },
 						}}
-						pending={false}
-						onChoose={vi.fn()}
+						picked=""
+						onPick={vi.fn()}
+						projects={[]}
 					/>
 				</QueryClientProvider>,
 			);

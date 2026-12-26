@@ -65,8 +65,12 @@ export function lostOf(p: Placed): keyof typeof LOST | null {
 	return p.missing && state !== "here" ? "gone" : null;
 }
 
+/** A Windows path in its own slashes: git answers with the others. */
+export const ownSlashes = (path: string) =>
+	/^[A-Za-z]:/.test(path) ? path.replaceAll("/", "\\") : path;
+
 export const pathOf = (p: Pick<Repository, "url" | "subPath">) =>
-	p.subPath ? `${p.url}/${p.subPath}` : p.url;
+	ownSlashes(p.subPath ? `${p.url}/${p.subPath}` : p.url);
 
 /** Where a project's code lives: one icon and one line. */
 export function SourceLine({ p, shown }: { p: Repository; shown: string }) {

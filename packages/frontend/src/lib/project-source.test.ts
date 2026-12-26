@@ -3,15 +3,12 @@
 // Copyright 2026 Sumit Patel
 
 import type { BrowseFoldersResult } from "@prismalens/contracts";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	isGitUrl,
-	recentSources,
-	rememberSource,
 	shownEntries,
 	sourceOf,
 	splitTyped,
-	typedKind,
 } from "./project-source";
 
 const listing: BrowseFoldersResult = {
@@ -27,8 +24,6 @@ const listing: BrowseFoldersResult = {
 	truncated: false,
 };
 
-beforeEach(() => localStorage.clear());
-
 describe("what the Add project dialog shows (#1020)", () => {
 	it("lists the folder being typed in, narrowed by the name started", () => {
 		expect(splitTyped("/code/shop/no")).toEqual({
@@ -42,13 +37,11 @@ describe("what the Add project dialog shows (#1020)", () => {
 		expect(shownEntries(listing.ok ? listing.entries : [], "", true)).toHaveLength(3);
 	});
 
-	it("names the kind: a URL is a Remote repo, a git folder a Repo, else a Folder", () => {
+	it("takes an address for a git URL, and a path for none", () => {
 		expect(isGitUrl("git@github.com:acme/shop.git")).toBe(true);
-		expect(typedKind("https://github.com/acme/shop", undefined, "")).toBe("remote");
-		expect(typedKind("/code/shop/api", listing, "api")).toBe("repo");
-		expect(typedKind("/code/shop/notes", listing, "notes")).toBe("folder");
-		expect(typedKind("/code/shop/nope", listing, "nope")).toBeNull();
-		expect(typedKind("/code/shop/", { ...listing, git: true }, "")).toBe("repo");
+		expect(isGitUrl(" https://github.com/acme/shop ")).toBe(true);
+		expect(isGitUrl("/code/shop/api")).toBe(false);
+		expect(isGitUrl("C:\\code\\shop")).toBe(false);
 	});
 
 	it("saves the folder without its trailing separator, but keeps a root", () => {
@@ -56,10 +49,5 @@ describe("what the Add project dialog shows (#1020)", () => {
 		expect(sourceOf("C:\\code\\")).toBe("C:\\code");
 		expect(sourceOf("C:\\")).toBe("C:\\");
 		expect(sourceOf("/")).toBe("/");
-	});
-
-	it("keeps the five most recent picks, newest first, once each", () => {
-		for (const s of ["a", "b", "c", "d", "e", "f", "b"]) rememberSource(s);
-		expect(recentSources()).toEqual(["b", "f", "e", "d", "c"]);
 	});
 });

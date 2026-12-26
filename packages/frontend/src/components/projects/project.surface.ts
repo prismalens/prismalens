@@ -72,5 +72,5 @@ export const projectFolderRow = defineSurface({
 		line: "Git belongs to a folder, so its host, branch and trouble stand on that folder's row, also when there is only one.",
 		issue: 1020,
 	},
-	tests: ["src/components/projects/ProjectRepositories.test.tsx"],
+	tests: ["src/components/projects/ProjectFolders.test.tsx"],
 });

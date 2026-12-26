@@ -184,6 +184,59 @@ const row = (
 	...(reason ? { reason } : {}),
 });
 
+describe("a row of Your agents", () => {
+	const DAY = 24 * 3_600_000;
+	const rowNamed = () =>
+		container.querySelector<HTMLElement>(
+			'[data-testid="import-row"]',
+		) as HTMLElement;
+
+	it("says which agents, how many conversations, when last and the repository", () => {
+		const at = Date.now() - 3 * DAY - 60_000;
+		const before = SCAN.candidates;
+		SCAN.candidates = [
+			{
+				path: "/home/u/shop",
+				shownPath: "~/shop",
+				name: "shop",
+				remote: "github.com/acme/storefront",
+				plain: false,
+				lastUsed: at,
+				agents: [
+					{ agent: "codex", lastUsed: at, sessions: 2 },
+					{ agent: "claude-code", lastUsed: at, sessions: 3 },
+				],
+				checked: true,
+				alreadyAdded: false,
+			},
+		];
+		try {
+			render();
+			const row = rowNamed();
+			expect(
+				[...row.querySelectorAll('[role="img"]')].map((e) =>
+					e.getAttribute("aria-label"),
+				),
+			).toEqual(["Codex", "claude-code"]);
+			expect(
+				row.querySelector('[data-testid="import-conversations"]')?.textContent,
+			).toBe("5 conversations");
+			expect(row.querySelector("time")?.textContent).toBe("3d");
+			expect(row.textContent).toContain("acme/storefront");
+		} finally {
+			SCAN.candidates = before;
+		}
+	});
+
+	it('says "1 conversation" for one', () => {
+		render();
+		expect(
+			rowNamed().querySelector('[data-testid="import-conversations"]')
+				?.textContent,
+		).toBe("1 conversation");
+	});
+});
+
 describe("ImportProjects commit (#1239 (e) Done when 4)", () => {
 	it("fits the candidate name while retaining the checkbox label", () => {
 		render();

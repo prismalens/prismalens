@@ -165,6 +165,8 @@ export const SectionTitle = ({ children }: { children: ReactNode }) => (
 
 /** A `SettingRow` inside a panel stands off its edge. */
 export const PANEL_ROW = "px-3.5 after:inset-x-3";
+/** The first of a component's rows that follow others in the panel: its line stays. */
+export const PANEL_ROW_ON = "px-3.5 after:inset-x-3 first:after:block";
 
 /** A titled group of setting rows; a count and one quiet action beside the title. */
 export function SettingGroup({

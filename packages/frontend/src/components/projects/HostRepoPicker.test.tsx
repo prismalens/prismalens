@@ -3,11 +3,15 @@
 // Copyright 2026 Sumit Patel
 
 import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
-import type { GitHostView } from "@prismalens/contracts";
+import type {
+	GitHostView,
+	HostRepository,
+	Repository,
+} from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HostRepoPicker, hostChoices } from "./HostRepoPicker";
+import { type HostChoice, HostRepoPicker, hostChoices } from "./HostRepoPicker";
 
 const { useHostRepositoriesMock } = vi.hoisted(() => ({
 	useHostRepositoriesMock: vi.fn(),
@@ -19,12 +23,6 @@ vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useHostRepositories: (host: string | null, search: string) =>
 		useHostRepositoriesMock(host, search),
-}));
-
-vi.mock("@/components/settings/SourceConnectDialog", () => ({
-	SourceConnectDialog: ({ forHost }: { forHost: string }) => (
-		<div data-testid="connect-dialog">{forHost}</div>
-	),
 }));
 
 (
@@ -177,116 +175,93 @@ describe("HostRepoPicker", () => {
 		);
 	});
 
-	it("shows Connect GitHub for a none credential and opens the connect dialog for github.com", async () => {
+	const github_: HostChoice = {
+		host: "github.com",
+		label: "GitHub",
+		kindId: "github",
+		connected: true,
+	};
+	const repo = (fullName: string, over: Partial<HostRepository> = {}) => ({
+		fullName,
+		url: `https://github.com/${fullName}.git`,
+		private: false,
+		pushedAt: null,
+		...over,
+	});
+	const show = async (
+		repositories: HostRepository[],
+		{
+			picked = "",
+			projects = [] as Repository[],
+			onPick = vi.fn(),
+			hasMore = false,
+		} = {},
+	) => {
 		useHostRepositoriesMock.mockReturnValue({
-			data: { credential: "none", repositories: [] },
+			data: { credential: "resolved", repositories, hasMore },
 			isLoading: false,
 			error: null,
 			refetch: vi.fn(),
 		});
-
-		const onChoose = vi.fn();
-
 		await act(async () => {
 			root.render(
 				<HostRepoPicker
-					choice={{
-						host: "github.com",
-						label: "GitHub",
-						kindId: "github",
-						connected: false,
-					}}
-					onChoose={onChoose}
-					pending={false}
+					choice={github_}
+					picked={picked}
+					onPick={onPick}
+					projects={projects}
 				/>,
 			);
 		});
+		return {
+			onPick,
+			rows: () => [
+				...container.querySelectorAll<HTMLButtonElement>(
+					'[data-testid="host-repo"]',
+				),
+			],
+		};
+	};
 
-		expect(container.textContent).toContain("Connect GitHub");
-
-		const connectButton = container.querySelector<HTMLButtonElement>(
-			'[data-testid="host-repos-connect-button"]',
-		);
-		await act(async () => {
-			connectButton?.click();
+	it("selects the pressed repository, naming what stands behind it", async () => {
+		const p = await show([repo("prismalens/frontend"), repo("prismalens/api")]);
+		await act(async () => p.rows()[1]?.click());
+		expect(p.onPick).toHaveBeenCalledExactlyOnceWith({
+			is: "repo",
+			source: "https://github.com/prismalens/api.git",
+			name: "api",
+			host: "github.com",
+			repository: "prismalens/api",
+			adds: true,
 		});
-
-		const connectDialog = container.querySelector(
-			'[data-testid="connect-dialog"]',
-		);
-		expect(connectDialog?.textContent).toBe("github.com");
 	});
 
-	it("renders repository items for resolved credential and updates hook on search input", async () => {
-		useHostRepositoriesMock.mockReturnValue({
-			data: {
-				credential: "resolved",
-				repositories: [
-					{
-						fullName: "prismalens/frontend",
-						url: "https://github.com/prismalens/frontend.git",
-						ownerAvatarUrl: null,
-						private: false,
-						pushedAt: null,
-					},
-					{
-						fullName: "prismalens/api",
-						url: "https://github.com/prismalens/api.git",
-						ownerAvatarUrl: null,
-						private: true,
-						pushedAt: null,
-					},
-				],
-				hasMore: false,
+	it("marks only the picked repository as pressed", async () => {
+		const p = await show(
+			[repo("prismalens/frontend"), repo("prismalens/api")],
+			{
+				picked: "https://github.com/prismalens/api.git",
 			},
-			isLoading: false,
-			error: null,
-			refetch: vi.fn(),
-		});
-
-		const onChoose = vi.fn();
-
-		await act(async () => {
-			root.render(
-				<HostRepoPicker
-					choice={{
-						host: "github.com",
-						label: "GitHub",
-						kindId: "github",
-						connected: true,
-					}}
-					onChoose={onChoose}
-					pending={false}
-				/>,
-			);
-		});
-
-		const buttons = container.querySelectorAll<HTMLButtonElement>(
-			'[data-testid="host-repo"]',
 		);
-		expect(buttons.length).toBe(2);
+		expect(p.rows().map((r) => r.getAttribute("aria-pressed"))).toEqual([
+			"false",
+			"true",
+		]);
+	});
 
-		await act(async () => {
-			buttons[1].click();
-		});
-		expect(onChoose).toHaveBeenCalledWith(
-			"https://github.com/prismalens/api.git",
-		);
-
-		const searchInput = container.querySelector<HTMLInputElement>(
+	it("drops the pick and searches the host as text is typed", async () => {
+		const p = await show([repo("prismalens/api")]);
+		const input = container.querySelector<HTMLInputElement>(
 			'[data-testid="host-repos-search"]',
-		);
-		expect(searchInput).not.toBeNull();
+		) as HTMLInputElement;
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(
 				HTMLInputElement.prototype,
 				"value",
-			)?.set?.call(searchInput as HTMLInputElement, "api");
-			(searchInput as HTMLInputElement).dispatchEvent(
-				new Event("input", { bubbles: true }),
-			);
+			)?.set?.call(input, "api");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
-
+		expect(p.onPick).toHaveBeenCalledExactlyOnceWith(null);
 		await vi.waitFor(() => {
 			expect(useHostRepositoriesMock).toHaveBeenLastCalledWith(
 				"github.com",
@@ -295,35 +270,70 @@ describe("HostRepoPicker", () => {
 		});
 	});
 
+	it("says a repository is private and archived beside its name, then what it is", async () => {
+		const p = await show([
+			repo("acme/shop", {
+				private: true,
+				archived: true,
+				description: "The store.",
+				language: "TypeScript",
+				topics: ["web", "api", "shop", "extra"],
+				pushedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+			}),
+		]);
+		const row = p.rows()[0] as HTMLElement;
+		expect(
+			[...row.querySelectorAll("svg[aria-label]")].map((s) =>
+				s.getAttribute("aria-label"),
+			),
+		).toEqual(["Private", "Archived"]);
+		expect(
+			row.querySelector('[data-testid="host-repo-about"]')?.textContent,
+		).toBe("TypeScriptThe store.webapi");
+		expect(row.textContent?.endsWith("2h")).toBe(true);
+	});
+
+	it("shows nothing for a fact a repository does not have", async () => {
+		const p = await show([repo("acme/shop")]);
+		const row = p.rows()[0] as HTMLElement;
+		expect(row.querySelector('[data-testid="host-repo-about"]')).toBeNull();
+		expect(row.querySelector("svg[aria-label]")).toBeNull();
+		expect(row.textContent).toBe("Sacme/shop");
+	});
+
+	it("says there are more when the host has them", async () => {
+		await show([repo("acme/shop")], { hasMore: true });
+		expect(container.textContent).toContain("Search to find more");
+	});
+
+	it("says a repository that is a project already is one", async () => {
+		const p = await show([repo("acme/shop")], {
+			projects: [
+				{
+					id: "p1",
+					sourceKind: "url",
+					subPath: null,
+					place: {
+						state: "here",
+						branch: null,
+						remote: {
+							host: "github.com",
+							name: "acme/shop",
+							url: "https://github.com/acme/shop",
+						},
+					},
+				} as Repository,
+			],
+		});
+		await act(async () => p.rows()[0]?.click());
+		expect(p.onPick.mock.lastCall?.[0]).toMatchObject({
+			already: "p1",
+			adds: false,
+		});
+	});
+
 	it("displays No repositories for empty repository list with no search text", async () => {
-		useHostRepositoriesMock.mockReturnValue({
-			data: {
-				credential: "resolved",
-				repositories: [],
-				hasMore: false,
-			},
-			isLoading: false,
-			error: null,
-			refetch: vi.fn(),
-		});
-
-		const onChoose = vi.fn();
-
-		await act(async () => {
-			root.render(
-				<HostRepoPicker
-					choice={{
-						host: "github.com",
-						label: "GitHub",
-						kindId: "github",
-						connected: true,
-					}}
-					onChoose={onChoose}
-					pending={false}
-				/>,
-			);
-		});
-
+		await show([]);
 		const empty = container.querySelector('[data-testid="host-repos-empty"]');
 		expect(empty?.textContent).toBe("No repositories");
 	});

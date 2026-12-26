@@ -97,7 +97,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 				<div className="mx-auto flex max-w-(--lane-w) flex-col gap-6 [&_section]:mt-0">
 					<PageTop
 						className="max-md:mb-0 md:mb-0 md:gap-3"
-						title={<ProjectName key={p.fullName} project={p} />}
+						title={<ProjectName key={id} project={p} />}
 						titleTestId="project-name"
 						mark={
 							<SignPicker
@@ -188,8 +188,13 @@ function ProjectName({
 	const keep = () => {
 		const name = draft?.trim();
 		if (!name || name === p.fullName) return setDraft(null);
-		// A refused name stays in its field with the reason under it.
-		rename.mutate({ id: p.id, name }, { onSuccess: () => setDraft(null) });
+		// A refused name stays in its field with the reason under it, and so does one typed since.
+		rename.mutate(
+			{ id: p.id, name },
+			{
+				onSuccess: () => setDraft((now) => (now?.trim() === name ? null : now)),
+			},
+		);
 	};
 	if (draft !== null)
 		return (

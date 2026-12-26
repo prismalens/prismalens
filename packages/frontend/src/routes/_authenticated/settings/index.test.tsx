@@ -100,7 +100,24 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
 	});
 	return { useRepositories, useAllRepositories: useRepositories };
 });
-vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
+vi.mock("@/components/shared/ProjectMarkView", () => ({
+	ProjectMarkView: () => null,
+}));
+vi.mock("@/components/projects/OpenProject", () => ({
+	OpenProject: () => null,
+	useOpenProject: () => ({ open: () => {}, pending: false }),
+}));
+vi.mock("@/hooks/use-operator", () => ({
+	useOperator: () => ({ operates: true, managesPairing: true }),
+}));
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
+	useHostImages: () => false,
+}));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", async (real) => ({
+	...(await real<object>()),
+	useProjectActivity: () => ({ data: { projects: [] }, isLoading: false }),
+	useLocateProject: () => ({ mutate: () => {}, isPending: false }),
+}));
 
 let host: HTMLDivElement;
 let root: Root;

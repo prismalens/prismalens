@@ -83,7 +83,9 @@ describe("RowProjectMark lazy badge", () => {
 
 		holdForFirstPaint("/");
 		await draw(
-			<RowProjectIcons.Provider value={new Map([["r1", "https://x/cart.png"]])}>
+			<RowProjectIcons.Provider
+				value={new Map([["r1", { iconUrl: "https://x/cart.png" }]])}
+			>
 				<RowProjectMark
 					t={{ projectName: "acme/cart", repositoryId: "r1" }}
 					named={true}

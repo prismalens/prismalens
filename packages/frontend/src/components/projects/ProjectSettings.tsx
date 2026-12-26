@@ -342,7 +342,7 @@ function FieldRow({
 					}
 					onBlur={leave}
 					onKeyDown={(e) => e.key === "Enter" && leave()}
-					className="w-24 text-right font-mono max-md:w-16"
+					className="w-24 pr-0 text-right font-mono max-md:w-16"
 				/>
 				/fix-login
 			</span>
@@ -502,7 +502,7 @@ function CopyIn({
 				onChange={(e) => setTyped(e.target.value)}
 				onBlur={add}
 				onKeyDown={(e) => e.key === "Enter" && add()}
-				className="w-28 font-mono"
+				className="w-28 text-right font-mono"
 			/>
 		</span>
 	);

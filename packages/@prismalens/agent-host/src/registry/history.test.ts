@@ -423,6 +423,49 @@ describe("Claude buckets (#1239 (a) 4)", () => {
 	});
 });
 
+describe("counting a folder's conversations", () => {
+	const bucket = "/home/u/.claude/projects/b";
+	const seed = (h: Home, cwd: (i: number) => string, n: number) => {
+		for (let i = 0; i < n; i++)
+			h.file(`${bucket}/s${i}.jsonl`, line({ cwd: cwd(i) }), NOW - i * DAY);
+		return h;
+	};
+	const read = async (h: Home) =>
+		(await reader("claude-code"))(h.deps({}, "/home/u")).rows;
+	const counted = (rows: HistoryResult["rows"]) =>
+		rows.reduce((sum, r) => sum + r.sessions, 0);
+
+	it("counts the transcripts past the newest five by name, without opening them", async () => {
+		const h = seed(new Home("linux"), () => "/w/a", 8);
+
+		expect(counted(await read(h))).toBe(8);
+		expect(h.heads.map((x) => x.path).sort()).toEqual(
+			[0, 1, 2, 3, 4].map((i) => `${bucket}/s${i}.jsonl`),
+		);
+		for (const i of [5, 6, 7])
+			expect(h.opened.filter((p) => p === `${bucket}/s${i}.jsonl`)).toHaveLength(1);
+	});
+
+	it("leaves a subagent's agent- file out of the count and never opens it", async () => {
+		const h = seed(new Home("linux"), () => "/w/a", 7);
+		// Newer than every conversation, so it would be read first if it counted as one.
+		h.file(`${bucket}/agent-1.jsonl`, line({ cwd: "/w/sub" }), NOW + DAY);
+		h.file(`${bucket}/agent-2.jsonl`, line({ cwd: "/w/a" }), NOW - 30 * DAY);
+
+		const rows = await read(h);
+
+		expect(counted(rows)).toBe(7);
+		expect(new Set(rows.map((r) => r.path))).toEqual(new Set(["/w/a"]));
+		expect(h.opened.filter((p) => p.includes("agent-"))).toEqual([]);
+	});
+
+	it("counts only what it read when a bucket holds two folders", async () => {
+		const h = seed(new Home("linux"), (i) => (i === 0 ? "/w/one" : "/w/two"), 8);
+
+		expect(counted(await read(h))).toBe(5);
+	});
+});
+
 describe("history order", () => {
 	it("reads newest Codex rollout names before the 2000 file limit", async () => {
 		const h = new Home("linux");

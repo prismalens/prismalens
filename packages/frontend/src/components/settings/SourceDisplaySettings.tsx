@@ -8,7 +8,7 @@ import { settingOf } from "@/components/kit/registry";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool } from "@/components/shared/Row";
 import {
-	PANEL_ROW,
+	PANEL_ROW_ON,
 	SettingGroup,
 	SettingRow,
 } from "@/components/shared/SettingRow";
@@ -193,7 +193,7 @@ function DefaultRows({
 				label={setting.label}
 				testId={setting.anchor}
 				description={setting.sentence}
-				className={projectId ? PANEL_ROW : undefined}
+				className={projectId ? PANEL_ROW_ON : undefined}
 				besideOnPhone={!!projectId}
 				changed={changed}
 				onReset={disabled ? undefined : () => save(key)}

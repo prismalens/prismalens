@@ -5,6 +5,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
+import type { ProjectFaces } from "@/components/shell/RowLines";
 import { allRepositoriesOptions } from "@/lib/api/hooks/use-repositories-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { renderWithApp } from "@/test/render";
@@ -29,48 +30,52 @@ async function waitForSettled(queryClient: QueryClient) {
 	});
 }
 
-describe("ProjectIconsFeed", () => {
-	it("calls onIcons with a map of repository id to iconUrl when hostImages is true", async () => {
-		const onIcons = vi.fn<(icons: ReadonlyMap<string, string>) => void>();
-		const app = await renderWithApp(<ProjectIconsFeed onIcons={onIcons} />, {
-			api: {
-				"repositories.list": {
-					data: [
-						{ id: "r1", iconUrl: "https://x/one.png" },
-						{ id: "r2", iconUrl: null },
-						{ id: "r3", iconUrl: "https://x/three.png" },
-					],
-					total: 3,
-				},
-				"sources.hostImages": { enabled: true },
-			},
-		});
+const tone = 2;
+const logo = { kind: "logo", tone };
+const picture = { kind: "picture", tone };
+const repositories = [
+	{ id: "r1", iconUrl: "https://x/one.png", sign: logo },
+	{ id: "r2", iconUrl: null },
+	{ id: "r3", iconUrl: "https://x/three.png", sign: picture },
+];
 
-		await waitForSettled(app.queryClient);
+const feed = async (images: boolean) => {
+	const onIcons = vi.fn<(icons: ProjectFaces) => void>();
+	const app = await renderWithApp(<ProjectIconsFeed onIcons={onIcons} />, {
+		api: {
+			"repositories.list": { data: repositories, total: 3 },
+			"sources.hostImages": { enabled: images },
+		},
+	});
+	await waitForSettled(app.queryClient);
+	return onIcons;
+};
+
+describe("ProjectIconsFeed", () => {
+	it("hands up each project's logo and sign by repository id while images are on", async () => {
+		const onIcons = await feed(true);
 
 		expect(onIcons.mock.calls.at(-1)?.[0]).toEqual(
-			new Map([
-				["r1", "https://x/one.png"],
-				["r3", "https://x/three.png"],
+			new Map<string, object>([
+				["r1", { iconUrl: "https://x/one.png", sign: logo }],
+				["r2", {}],
+				["r3", { iconUrl: "https://x/three.png", sign: picture }],
 			]),
 		);
 	});
 
-	it("calls onIcons with an empty map when hostImages is false", async () => {
-		const onIcons = vi.fn<(icons: ReadonlyMap<string, string>) => void>();
-		const app = await renderWithApp(<ProjectIconsFeed onIcons={onIcons} />, {
-			api: {
-				"repositories.list": {
-					data: [{ id: "r1", iconUrl: "https://x/one.png" }],
-					total: 1,
-				},
-				"sources.hostImages": { enabled: false },
-			},
-		});
+	it("with images off hands up no found logo, but keeps a picture the person chose", async () => {
+		const onIcons = await feed(false);
 
-		await waitForSettled(app.queryClient);
-
-		expect(onIcons.mock.calls.at(-1)?.[0]).toEqual(new Map());
-		expect(onIcons.mock.calls.filter(([icons]) => icons.size > 0)).toEqual([]);
+		expect(onIcons.mock.calls.at(-1)?.[0]).toEqual(
+			new Map<string, object>([
+				["r1", { sign: logo }],
+				["r2", {}],
+				["r3", { iconUrl: "https://x/three.png", sign: picture }],
+			]),
+		);
+		expect(
+			onIcons.mock.calls.filter(([icons]) => icons.get("r1")?.iconUrl),
+		).toEqual([]);
 	});
 });

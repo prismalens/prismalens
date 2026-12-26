@@ -154,7 +154,7 @@ export function HostRepoPicker({
 }
 
 /** The most topics a row holds beside a description. */
-const TOPICS = 3;
+const TOPICS = 2;
 
 /** Two lines at most: whose it is and how fresh, then what it is; an absent fact takes no room. */
 function RepoRow({

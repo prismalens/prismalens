@@ -13,6 +13,7 @@ import { Arrive, Holds } from "@/components/shared/Stay";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -58,6 +59,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 		openAtStart ? {} : null,
 	);
 	const [filter, setFilter] = useState("");
+	const phone = useMediaQuery(PHONE);
 	const [over, setOver] = useState(false);
 	useEffect(() => {
 		if (openAtStart) setOpen((o) => o ?? {});
@@ -114,21 +116,8 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 		>
 			{!loading && !none && (
 				<PageActions>
-					{all.length > FILTER_FROM && (
-						<span className="relative flex items-center">
-							<Search
-								aria-hidden
-								className="pointer-events-none absolute left-2 size-3.5 text-text-3"
-							/>
-							<Input
-								aria-label="Filter projects"
-								placeholder="Filter"
-								value={filter}
-								onChange={(e) => setFilter(e.target.value)}
-								className="w-52 pl-7 max-md:w-32"
-								data-testid="projects-filter"
-							/>
-						</span>
+					{all.length > FILTER_FROM && !phone && (
+						<Filter value={filter} onChange={setFilter} className="w-52" />
 					)}
 					<Button
 						ref={addButton}
@@ -139,6 +128,9 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 						Add project
 					</Button>
 				</PageActions>
+			)}
+			{!loading && phone && all.length > FILTER_FROM && (
+				<Filter value={filter} onChange={setFilter} className="mb-3 w-full" />
 			)}
 			{open && (
 				<AddProjectFlow
@@ -192,6 +184,34 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 			)}
 			{repos.failure?.partial && <ProjectsProblem failure={repos.failure} />}
 		</div>
+	);
+}
+
+/** In the bar, and on a phone above the rows, where the bar has no room for it. */
+function Filter({
+	value,
+	onChange,
+	className,
+}: {
+	value: string;
+	onChange: (v: string) => void;
+	className: string;
+}) {
+	return (
+		<span className={cn("relative flex items-center", className)}>
+			<Search
+				aria-hidden
+				className="pointer-events-none absolute left-2 size-3.5 text-text-3"
+			/>
+			<Input
+				aria-label="Filter projects"
+				placeholder="Filter"
+				value={value}
+				onChange={(e) => onChange(e.target.value)}
+				className="w-full pl-7"
+				data-testid="projects-filter"
+			/>
+		</span>
 	);
 }
 
