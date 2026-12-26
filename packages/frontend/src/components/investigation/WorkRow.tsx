@@ -270,7 +270,7 @@ function QuestionLine({ askId }: { askId: string }) {
 	);
 }
 
-/** The dock card answering this ask: into view, focus on its first button. */
+/** The dock card answering this ask: into view, focus on the answer it leads with. */
 export function goToAsk(askId: string) {
 	const card = document.querySelector<HTMLElement>(
 		`[data-ask-id="${CSS.escape(askId)}"]`,
@@ -278,8 +278,12 @@ export function goToAsk(askId: string) {
 	card?.scrollIntoView({ block: "nearest" });
 	(
 		card?.querySelector<HTMLElement>(
+			'[data-testid="ask-dock-allow"]:not(:disabled)',
+		) ??
+		card?.querySelector<HTMLElement>(
 			"button[aria-keyshortcuts]:not(:disabled)",
-		) ?? card?.querySelector<HTMLElement>("button:not(:disabled)")
+		) ??
+		card?.querySelector<HTMLElement>("button:not(:disabled)")
 	)?.focus();
 }
 
@@ -306,14 +310,16 @@ function WaitLine({
 			data-testid={testId}
 		>
 			{icon}
-			<span className="min-w-0 truncate">{children}</span>
+			<span className="min-w-0 truncate max-[280px]:whitespace-normal">
+				{children}
+			</span>
 			<button
 				type="button"
 				onClick={() => goToAsk(askId)}
 				className="inline-flex shrink-0 items-center gap-1 rounded-control px-1 text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
 				data-testid="transcript-ask-go"
 			>
-				Answer
+				<span className="max-[280px]:sr-only">Answer</span>
 				<ArrowDown aria-hidden className="size-3.5" />
 			</button>
 		</li>
@@ -477,22 +483,26 @@ export const WorkRow = memo(function WorkRow({
 	const only = done.length === 1 && own.length === 1 ? done[0] : undefined;
 	const onlyWords = only && stepWords(only, cwd);
 	const words = only ? "" : workWords(done, cwd);
-	const summary =
-		words ||
-		// One step is said as itself, also beside the thinking that led to it.
-		(onlyWords &&
-			(onlyWords.verb
-				? `${onlyWords.verb} ${onlyWords.text}`
-				: onlyWords.text)) ||
-		capital(sayDid(didOf(done))) ||
-		segmentSummary(items, { running: live }) ||
-		items
-			.flatMap((i) => (i.kind === "tools" && i.summary ? [i.summary] : []))
-			.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-			.join(", ") ||
-		(calls.length > 0
-			? `PrismaLens: ${plSummary(calls.map((c) => c.name))}`
-			: "");
+	// Stopped at a request with nothing done: that line says it, so this one keeps to the thinking.
+	const paused =
+		!!(waiting || question) && done.length === 0 && calls.length === 0;
+	const summary = paused
+		? ""
+		: words ||
+			// One step is said as itself, also beside the thinking that led to it.
+			(onlyWords &&
+				(onlyWords.verb
+					? `${onlyWords.verb} ${onlyWords.text}`
+					: onlyWords.text)) ||
+			capital(sayDid(didOf(done))) ||
+			segmentSummary(items, { running: live }) ||
+			items
+				.flatMap((i) => (i.kind === "tools" && i.summary ? [i.summary] : []))
+				.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+				.join(", ") ||
+			(calls.length > 0
+				? `PrismaLens: ${plSummary(calls.map((c) => c.name))}`
+				: "");
 
 	// One thing done reads as itself: "Ran 1 command" would only hide it.
 	const parts = items.filter(
@@ -590,7 +600,7 @@ export const WorkRow = memo(function WorkRow({
 						<Ring className="size-3.5" />
 					) : own.length === 0 && calls.length > 0 ? (
 						<PlMark />
-					) : own.length === 0 && thoughts.length ? (
+					) : (own.length === 0 || paused) && thoughts.length ? (
 						<Brain
 							aria-hidden
 							className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
@@ -651,10 +661,7 @@ export const WorkRow = memo(function WorkRow({
 			data-live={live ? "" : undefined}
 		>
 			<ul className="m-0 flex list-none flex-col p-0">
-				{(waiting || question) &&
-				!open &&
-				finished.length === 0 &&
-				!thoughts.length
+				{paused && !open && !thoughtFor && !thoughts.some((t) => t.text)
 					? null
 					: header}
 				{open && list(true)}
