@@ -20,7 +20,6 @@ import { SectionTitle } from "@/components/shared/SettingRow";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { useToast } from "@/hooks/use-toast";
 import {
 	useDeleteSchedule,
 	useRunScheduleNow,
@@ -31,6 +30,7 @@ import {
 	useThreadAskState,
 	useThreadStatuses,
 } from "@/lib/api/hooks/use-threads-orpc";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { runStatusInfo } from "@/lib/thread-status";
 
@@ -43,7 +43,6 @@ function ScheduleHistoryPage() {
 	const { id } = Route.useParams();
 	const { data, isLoading, error, refetch } = useSchedule(id);
 	const navigate = useNavigate();
-	const { toast } = useToast();
 	const runNow = useRunScheduleNow();
 	const toggle = useSetScheduleEnabled();
 	const remove = useDeleteSchedule();
@@ -51,7 +50,7 @@ function ScheduleHistoryPage() {
 	const [duplicating, setDuplicating] = useState(false);
 	const [deleting, setDeleting] = useState(false);
 	const older = useOlderTicks(id, (e) =>
-		toast({
+		notice({
 			title: "Could not load older runs",
 			description: getErrorMessage(e),
 			variant: "destructive",
@@ -92,7 +91,7 @@ function ScheduleHistoryPage() {
 				{ id: s.id, enabled },
 				{
 					onError: (e) =>
-						toast({
+						notice({
 							title: "Schedule not updated",
 							description: getErrorMessage(e),
 							variant: "destructive",
@@ -117,7 +116,7 @@ function ScheduleHistoryPage() {
 			{ id: s.id },
 			{
 				onError: (e) =>
-					toast({
+					notice({
 						title: "Not started",
 						description: getErrorMessage(e),
 						variant: "destructive",

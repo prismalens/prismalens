@@ -15,8 +15,8 @@ import { entryOf, surfaceEntries } from "@/components/kit/registry";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
 import type { GitAction } from "./git-action";
@@ -154,7 +154,7 @@ export function useOpenWith(
 				.catch(() => {
 					// A failed save only drops its own pick; a later one still queued stays the latest.
 					if (seq.current === mine) sent.current = null;
-					toast({ title: "The default did not change" });
+					notice({ title: "The default did not change" });
 				});
 		}
 	};

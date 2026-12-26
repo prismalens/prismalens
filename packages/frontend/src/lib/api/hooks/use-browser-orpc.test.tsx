@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { waitForUi } from "@/test/wait-for-ui";
 import {
 	useBrowserActions,
@@ -14,17 +15,22 @@ import {
 
 const h = vi.hoisted(() => ({
 	toast: vi.fn(),
+	dismiss: vi.fn(),
 	open: vi.fn(),
 	navigate: vi.fn(),
 	control: vi.fn(),
 	close: vi.fn(),
 	setSettings: vi.fn(),
 }));
-vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
 vi.mock("../live-refresh", () => ({ useLiveRefreshInterval: () => false }));
 vi.mock("../orpc-client", () => ({
 	client: { browser: h },
-	orpc: { browser: { status: { key: () => ["status"] } } },
+	orpc: {
+		browser: {
+			status: { key: () => ["status"] },
+			getSettings: { queryKey: () => ["settings"] },
+		},
+	},
 }));
 
 (
@@ -46,6 +52,7 @@ function Probe() {
 }
 
 beforeEach(async () => {
+	sendFeedbackTo(h.toast.mockReturnValue({ dismiss: h.dismiss }));
 	const root = createRoot(document.createElement("div"));
 	await act(async () =>
 		root.render(
@@ -93,14 +100,19 @@ it.each([
 		title: "Could not save the setting",
 	},
 ])(
-	"says $title with the server's sentence when $act is rejected",
+	"says $title with the server's sentence when $act is rejected, and clears it when $act succeeds",
 	async ({ server, run, title }) => {
 		server.mockRejectedValue(new Error("The server said why."));
 		await act(async () => run());
 		await waitForUi(() =>
-			expect(h.toast.mock.calls).toEqual([
-				[{ title, description: "The server said why." }],
-			]),
+			expect(h.toast.mock.calls.map(([t]) => [t.title, t.description])).toEqual(
+				[[title, "The server said why."]],
+			),
 		);
+		expect(h.dismiss).toHaveBeenCalledTimes(0);
+		server.mockResolvedValue({});
+		await act(async () => run());
+		await waitForUi(() => expect(h.dismiss).toHaveBeenCalledTimes(1));
+		expect(h.toast).toHaveBeenCalledTimes(1);
 	},
 );

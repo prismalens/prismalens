@@ -13,7 +13,7 @@ import { useFilePatch } from "@/components/thread/diff/use-scoped-changes";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	type RewindTarget,
@@ -347,7 +347,7 @@ function OpenDialog({
 	const undoNow = (rewindId: string) =>
 		calls.undo.mutateAsync({ id: threadId, rewindId }).then(
 			(r) =>
-				toast(
+				notice(
 					r.state === "done"
 						? {
 								title: "Edit undone",
@@ -360,7 +360,7 @@ function OpenDialog({
 							},
 				),
 			(e: unknown) =>
-				toast({
+				notice({
 					title: "Not undone",
 					description: getErrorMessage(e),
 					variant: "destructive",
@@ -391,7 +391,7 @@ function OpenDialog({
 		});
 		if (r.state === "refused") throw new Refused(rewindRefusalWords(r));
 		if (!r.sent) onKept({ text: edit.text, why: r.why ?? "It was not sent." });
-		toast({
+		notice({
 			title: rewoundWords(r.reverted.length, r.kept.length),
 			action: (
 				<ToastAction
@@ -411,7 +411,7 @@ function OpenDialog({
 			rewindId: target.rewindId,
 		});
 		if (r.state === "refused") throw new Refused(rewindRefusalWords(r));
-		toast({
+		notice({
 			title: "Edit undone",
 			description: `${plural(r.restored.length, "file")} restored, ${r.kept.length} kept`,
 		});
@@ -438,7 +438,7 @@ function OpenDialog({
 								? REWIND_BLOCK_WORDS.running
 								: REWIND_BLOCK_WORDS["view-only"],
 			);
-		toast({
+		notice({
 			title: "Restored",
 			description: `${plural(r.restored.length, "file")} restored, ${r.kept.length} kept`,
 		});

@@ -5,7 +5,7 @@ import { Redo2, Undo2 } from "lucide-react";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { ToastAction } from "@/components/ui/toast";
-import { useToast } from "@/hooks/use-toast";
+import { notice } from "@/lib/feedback";
 import {
 	REVERT_BLOCK_WORDS,
 	revertOrSay,
@@ -31,10 +31,9 @@ export function TurnUndo({
 	/** The repository whose diff is open. Undo covers the whole turn. */
 	repo?: string;
 }) {
-	const { toast } = useToast();
 	const turn = useTurnChanges(runId, turnId);
 	const revert = useRevert(runId);
-	const send = revertOrSay(revert, toast, "Turn not undone");
+	const send = revertOrSay(revert, notice, "Turn not undone");
 	const unsaved = turn.data?.repos.some(
 		(r) => r.state === "unavailable" && r.reason === "no-snapshot",
 	);
@@ -69,7 +68,7 @@ export function TurnUndo({
 			},
 			"Not restored",
 		).then(
-			(u) => u && toast(revertToast(u, "Turn's changes back", "Not restored")),
+			(u) => u && notice(revertToast(u, "Turn's changes back", "Not restored")),
 		);
 	const run = async () => {
 		const r = await send({
@@ -84,10 +83,10 @@ export function TurnUndo({
 		const said = revertToast(r, undid(r.paths.length), "Turn not undone");
 		// Redo is offered only for an undo that wrote something.
 		if (r.state === "refused" || !r.paths.length) {
-			toast(said);
+			notice(said);
 			return;
 		}
-		toast({
+		notice({
 			...said,
 			action: (
 				<ToastAction

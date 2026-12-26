@@ -30,9 +30,9 @@ import type {
 } from "@/components/kit/Picker";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyText } from "@/lib/clipboard";
+import { notice } from "@/lib/feedback";
 import {
 	FILE_GROUP_IDS,
 	type FileGroup,
@@ -281,7 +281,6 @@ export function DiffSurface({
 		(r) => r.state === "ok" && (r.scoped?.interrupted.length || r.scoped?.redo),
 	);
 	const revert = useRevert(runId);
-	const { toast } = useToast();
 	const recoveryScope = recovery?.state === "ok" ? recovery.scoped : undefined;
 	const interrupted = recoveryScope?.interrupted[0];
 	const revertId = interrupted ?? recoveryScope?.redo;
@@ -289,7 +288,7 @@ export function DiffSurface({
 		if (!recoveryScope || !recovery || !revertId) return;
 		const result = await revertOrSay(
 			revert,
-			toast,
+			notice,
 			"Not restored",
 		)({
 			repo: recovery.repo,
@@ -299,7 +298,7 @@ export function DiffSurface({
 			target: { kind: "undo", revertId },
 			expect: {},
 		});
-		if (result) toast(revertToast(result, "Files restored", "Not restored"));
+		if (result) notice(revertToast(result, "Files restored", "Not restored"));
 	};
 	const fromPath = search.path?.split(":")[0];
 	const wanted = repos.findIndex((r) => r.repo === fromPath);
@@ -578,11 +577,11 @@ export function PrFiles(props: {
 
 export type OkRepo = Extract<WorktreeRepoChanges, { state: "ok" }>;
 
-type Toast = ReturnType<typeof useToast>["toast"];
+type Toast = typeof notice;
 
 /** Opens a workspace path in the host's editor; off the host it says to copy the path. */
 export function openInEditor(
-	toast: Toast,
+	notice: Toast,
 	runId: string,
 	path: string,
 	at?: number,
@@ -592,13 +591,13 @@ export function openInEditor(
 		.then((r) =>
 			r.opened
 				? null
-				: toast({
+				: notice({
 						title: "No editor opened",
 						description: "Set one under Settings, General.",
 					}),
 		)
 		.catch(() =>
-			toast({
+			notice({
 				title: "Opens only on the host",
 				description: "Copy the path to open it where you work.",
 			}),
@@ -652,7 +651,6 @@ function RepoDiff({
 	autoFile?: { current: AutoFile | null };
 }) {
 	const scoped = repo.scoped;
-	const { toast } = useToast();
 	const client = useQueryClient();
 	const patches = useMemo(
 		() => (repo.patch ? splitPatch(repo.patch) : []),
@@ -745,17 +743,17 @@ function RepoDiff({
 			openDiff: () => pick(p),
 			viewFile: () =>
 				onSearch({ ...search, path: `${prefix}${p}`, view: "file" }),
-			openEditor: () => openInEditor(toast, runId, at),
+			openEditor: () => openInEditor(notice, runId, at),
 			copyPath: () =>
-				void copyText(at).then((ok) => ok && toast({ title: "Path copied" })),
+				void copyText(at).then((ok) => ok && notice({ title: "Path copied" })),
 			attach: () =>
 				sendReference(threadId, {
 					kind: "file",
 					id: at,
 					label: p.split("/").pop() ?? p,
 				})
-					? toast({ title: "Attached to your message" })
-					: toast({ title: "Open the composer to attach" }),
+					? notice({ title: "Attached to your message" })
+					: notice({ title: "Open the composer to attach" }),
 			revert: () => undefined,
 			facts: { is: { tree: true } },
 		};

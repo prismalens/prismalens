@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { BrowserSettings } from "./BrowserSettings";
 
 const h = vi.hoisted(() => ({
@@ -24,7 +25,6 @@ vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
 	useUpdateBrowserSettings: () => ({ mutate: h.update, isPending: false }),
 	useClearBrowser: () => ({ mutateAsync: h.clear }),
 }));
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: h.toast }) }));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: h.host }),
 }));
@@ -44,6 +44,7 @@ const by = (id: string) =>
 beforeEach(async () => {
 	h.host = true;
 	for (const f of [h.update, h.clear, h.toast]) f.mockReset();
+	sendFeedbackTo(h.toast.mockReturnValue({ dismiss: () => {} }));
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -100,7 +101,7 @@ describe("Settings, Browser", () => {
 			expect(h.clear).not.toHaveBeenCalled();
 			await act(async () => by("browser-clear-confirm-ok")?.click());
 			expect(h.clear).toHaveBeenCalledTimes(1);
-			expect(h.toast.mock.calls).toEqual([[{ title }]]);
+			expect(h.toast.mock.calls.map(([t]) => t.title)).toEqual([title]);
 			expect(by("browser-clear-confirm")).toBeNull();
 		},
 	);
@@ -120,8 +121,8 @@ describe("Settings, Browser", () => {
 		);
 		await act(async () => by("browser-clear-confirm-ok")?.click());
 		expect(h.clear).toHaveBeenCalledTimes(2);
-		expect(h.toast.mock.calls).toEqual([
-			[{ title: "Signed out of every site" }],
+		expect(h.toast.mock.calls.map(([t]) => t.title)).toEqual([
+			"Signed out of every site",
 		]);
 		expect(by("browser-clear-confirm")).toBeNull();
 	});

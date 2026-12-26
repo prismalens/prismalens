@@ -3,7 +3,7 @@
 
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { interruptedWhen } from "@prismalens/contracts";
-import type { useToast } from "@/hooks/use-toast";
+import { failed } from "./feedback";
 import { formatDayClock } from "./format-time";
 import { getErrorMessage } from "./get-error-message";
 
@@ -63,11 +63,12 @@ export function resumedDetail(r: RestartVia): string {
 		: `Continued after ${interruptedWhen(r.cause)}`;
 }
 
-/** A refused Resume (409: the run was not interrupted, or is live) says why in the app's error toast (#981). */
-export const resumeFailed =
-	(toast: ReturnType<typeof useToast>["toast"]) => (error: unknown) =>
-		toast({
-			title: "Run not resumed",
-			description: getErrorMessage(error),
-			variant: "destructive",
-		});
+/** A refused Resume (409: the run was not interrupted, or is live) says why and what to do (#981). */
+export function resumeFailed(error: unknown): void {
+	failed({
+		key: "resume",
+		what: "Run not resumed",
+		why: getErrorMessage(error),
+		next: "Its thread shows whether it is still running.",
+	});
+}

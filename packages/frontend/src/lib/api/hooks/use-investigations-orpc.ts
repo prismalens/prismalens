@@ -19,7 +19,6 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useRef } from "react";
-import { useToast } from "@/hooks/use-toast";
 import { setAskError } from "@/lib/ask-errors";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed } from "@/lib/restart";
@@ -102,15 +101,14 @@ export function useCancelInvestigation() {
 
 /** Take up a run a restart cut off and PrismaLens did not resume (#981): 409 when it was not interrupted or is live. */
 export function useResumeInvestigation(
-	/** `inline`: the caller shows a refusal itself; else a toast says why. */
+	/** `inline`: the caller shows a refusal itself; else a notice says why. */
 	refusal: "toast" | "inline" = "toast",
 ) {
 	const queryClient = useQueryClient();
-	const { toast } = useToast();
 	const m = useMutation({
 		...orpc.investigations.resume.mutationOptions(),
 		// On the mutation, not the click: Home's row can be gone before the refusal lands.
-		onError: refusal === "toast" ? resumeFailed(toast) : undefined,
+		onError: refusal === "toast" ? resumeFailed : undefined,
 		// Pending until the page has re-read the run, so Resume never reads idle while nothing changed
 		// yet; a refusal re-reads it too, so a stale tab drops a Resume whose turn moved on (#1334 L3).
 		onSettled: (_data, _error, { id }) =>

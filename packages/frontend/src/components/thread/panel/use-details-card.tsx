@@ -11,8 +11,8 @@ import { type ReactElement, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { agentRequest } from "../send-turn";
@@ -132,13 +132,13 @@ export function useDetailsCard(o: {
 		void orpc.runWorkspaces.openInEditor
 			.call({ id: o.threadId, ...(editor ? { editor } : {}) })
 			.then((r) =>
-				r.opened ? null : toast({ title: "The folder did not open" }),
+				r.opened ? null : notice({ title: "The folder did not open" }),
 			)
 			.catch((e: unknown) =>
 				// Only the owner-only rejection says host-only; any other failure carries its own text.
 				(e as { code?: string } | null)?.code === "FORBIDDEN"
-					? toast({ title: "Opens only on the host" })
-					: toast({
+					? notice({ title: "Opens only on the host" })
+					: notice({
 							title: "The folder did not open",
 							description: getErrorMessage(e),
 						}),
@@ -188,7 +188,7 @@ export function useDetailsCard(o: {
 				return;
 			}
 			if (!branch || (git && "branch" in git && branch !== git.branch)) {
-				toast({ title: "Refresh the branch first." });
+				notice({ title: "Refresh the branch first." });
 				return;
 			}
 			const expectedHead = work.tip;
