@@ -8,7 +8,6 @@ import {
 } from "@prismalens/config/harness";
 import {
 	AUTO_START_ACCESS_LEVEL,
-	projectKindOf,
 	type Schedule,
 	type ScheduleInput,
 	type ThreadStartSubject,
@@ -267,9 +266,6 @@ export function ScheduleDialog({
 	const repositoryId = kind === "project" ? aboutId : null;
 	const dropped =
 		source && about !== aboutOf(source) ? droppedBy(source, !editing) : null;
-	const project = projects.find((r) => r.id === repositoryId);
-	// A Folder project runs only in a thread you start (#1020 R26).
-	const folder = !!project && projectKindOf(project) === "folder";
 	const level = accessLevel ?? AUTO_START_ACCESS_LEVEL;
 	const sent = sentChoices(agent, model, { effort, fast });
 	// What the agent offers can change or be unread; an edit elsewhere leaves the saved speed alone.
@@ -279,12 +275,7 @@ export function ScheduleDialog({
 		(source.model ?? "") === model &&
 		(source.fast ?? null) === fast;
 	const input = (text: string): ScheduleInput | null =>
-		recurrence &&
-		name.trim() &&
-		text.trim() &&
-		harness &&
-		!folder &&
-		!unavailable
+		recurrence && name.trim() && text.trim() && harness && !unavailable
 			? {
 					name: name.trim(),
 					repositoryId,
@@ -304,13 +295,11 @@ export function ScheduleDialog({
 			: null;
 	const missing = !name.trim()
 		? "Name it first"
-		: folder
-			? "Folder needs git first"
-			: !harness
-				? "Pick an agent"
-				: !recurrence
-					? "Pick when it runs"
-					: null;
+		: !harness
+			? "Pick an agent"
+			: !recurrence
+				? "Pick when it runs"
+				: null;
 
 	const navigate = useNavigate();
 	const save = async (text: string) => {
@@ -459,7 +448,6 @@ export function ScheduleDialog({
 														<SelectItem
 															key={r.id}
 															value={`project:${r.id}`}
-															disabled={projectKindOf(r) === "folder"}
 															data-testid={`schedule-subject-project-${r.id}`}
 														>
 															{r.fullName}
