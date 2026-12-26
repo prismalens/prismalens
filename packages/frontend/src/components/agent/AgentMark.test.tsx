@@ -10,6 +10,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { BRANDS, brandOf, brandUrl } from "@/assets/brands";
+import type { MarkSize } from "@/components/shared/mark-size";
 import { AgentMark, Logo, RegistryMark } from "./AgentMark";
 
 function render(node: React.ReactNode) {
@@ -106,7 +107,7 @@ describe("AgentMark", () => {
 			"local",
 		]);
 		const marks = HARNESS_IDS.map((id) => {
-			const el = drawn(<AgentMark id={id} />);
+			const el = drawn(<AgentMark id={id} size="page" />);
 			return [
 				id,
 				el?.getAttribute("data-brand") ?? el?.getAttribute("data-letters"),
@@ -140,7 +141,7 @@ describe("AgentMark", () => {
 		(id) => {
 			const brand = brandOf(id);
 			if (!brand) throw new Error(`no brand ${id}`);
-			const el = drawn(<Logo brand={brand} />) as HTMLElement;
+			const el = drawn(<Logo brand={brand} size="page" />) as HTMLElement;
 			expect([
 				el.getAttribute("data-testid"),
 				el.getAttribute("data-brand"),
@@ -209,7 +210,7 @@ describe("AgentMark", () => {
 		});
 	});
 
-	it("never pads a brand with an owner's minimum size (opencode)", () => {
+	it("leaves OpenCode's canvas as its owner drew it", () => {
 		expect(
 			["opencode-light", "opencode-dark"].map((f) => boxes(f).drawn),
 		).toEqual([null, null]);
@@ -277,26 +278,52 @@ describe("AgentMark", () => {
 		expect(art(light)).not.toBe(art(dark));
 	});
 
-	it("draws OpenCode at its owner's 16 x 20 minimum", () => {
-		const el = drawn(
-			<AgentMark id="opencode" className="size-3.5" />,
-		) as HTMLElement;
-		expect(el.style.minWidth).toBe("16px");
-		expect(el.style.minHeight).toBe("20px");
+	it.each(
+		[...HARNESS_IDS, "unknown-agent"].flatMap((id) =>
+			(["row", "page", "title"] as const).map((size) => [id, size] as const),
+		),
+	)(
+		"gives %s one %s box: the size's own class and no size of its own",
+		(id, size) => {
+			const el = drawn(<AgentMark id={id} size={size} />) as HTMLElement;
+			const sizes = (el.getAttribute("class") ?? "")
+				.split(/\s+/)
+				.filter((c) => /(^|:)(size|min-[wh]|max-[wh]|[wh])-/.test(c));
+			expect(sizes).toEqual([
+				{ row: "size-3.5", page: "size-4", title: "size-5" }[size],
+			]);
+			expect(
+				["width", "height", "min-width", "min-height"].map((p) =>
+					el.style.getPropertyValue(p),
+				),
+			).toEqual(["", "", "", ""]);
+		},
+	);
+
+	it("fits OpenCode's tall artwork whole in the row box, at 11.2 by 14", () => {
+		const el = drawn(<AgentMark id="opencode" size="row" />) as HTMLElement;
+		expect(el.classList.contains("bg-contain")).toBe(true);
+		expect(el.style.backgroundSize).toBe("");
+		const [, , width = 0, height = 0] = boxes("opencode-light").view;
+		const scale = 14 / Math.max(width, height);
+		expect([width * scale, height * scale].map((n) => n.toFixed(1))).toEqual([
+			"11.2",
+			"14.0",
+		]);
 	});
 
 	it.each([...HARNESS_IDS, "unknown-agent"])(
 		"hides %s's mark from assistive tech",
 		(id) => {
-			expect(drawn(<AgentMark id={id} />)?.getAttribute("aria-hidden")).toBe(
-				"true",
-			);
+			expect(
+				drawn(<AgentMark id={id} size="page" />)?.getAttribute("aria-hidden"),
+			).toBe("true");
 		},
 	);
 
-	it("draws copilot inline with Octicons 16 at size-4 or smaller and 24 at size-5", () => {
-		const viewBoxOf = (className: string) => {
-			const el = drawn(<AgentMark id="copilot" className={className} />);
+	it("draws copilot with Octicons 16 in a row and on a page, and 24 in a title", () => {
+		const viewBoxOf = (size: MarkSize) => {
+			const el = drawn(<AgentMark id="copilot" size={size} />);
 			const svg =
 				el?.tagName.toLowerCase() === "svg" ? el : el?.querySelector("svg");
 			return [
@@ -305,14 +332,16 @@ describe("AgentMark", () => {
 				svg?.getAttribute("viewBox"),
 			];
 		};
-		expect(viewBoxOf("size-3.5")).toEqual(["copilot", "true", "0 0 16 16"]);
-		expect(viewBoxOf("size-4")).toEqual(["copilot", "true", "0 0 16 16"]);
-		expect(viewBoxOf("size-5")).toEqual(["copilot", "true", "0 0 24 24"]);
+		expect(viewBoxOf("row")).toEqual(["copilot", "true", "0 0 16 16"]);
+		expect(viewBoxOf("page")).toEqual(["copilot", "true", "0 0 16 16"]);
+		expect(viewBoxOf("title")).toEqual(["copilot", "true", "0 0 24 24"]);
 	});
 
 	it("gives an unknown agent letters from its id, not a generic glyph", () => {
 		expect(
-			drawn(<AgentMark id="unknown-agent" />)?.getAttribute("data-letters"),
+			drawn(<AgentMark id="unknown-agent" size="page" />)?.getAttribute(
+				"data-letters",
+			),
 		).toBe("UA");
 	});
 });
@@ -328,7 +357,7 @@ describe("RegistryMark", () => {
 		["github-copilot-cli", "copilot"],
 		["antigravity-acp", "antigravity"],
 	])("maps ACP registry entry %s to canonical brand %s", (id, brand) => {
-		const el = drawn(<RegistryMark id={id} mark="ZZ" />);
+		const el = drawn(<RegistryMark id={id} mark="ZZ" size="page" />);
 		expect([
 			el?.getAttribute("data-brand"),
 			el?.getAttribute("data-letters"),
@@ -336,7 +365,7 @@ describe("RegistryMark", () => {
 	});
 
 	it("keeps existing initials when an ACP entry has no brand alias", () => {
-		const el = drawn(<RegistryMark id="amp-acp" mark="AM" />);
+		const el = drawn(<RegistryMark id="amp-acp" mark="AM" size="page" />);
 		expect([
 			el?.getAttribute("data-brand"),
 			el?.getAttribute("data-letters"),

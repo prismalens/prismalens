@@ -1,0 +1,60 @@
+{
+	"description": "queue-held with models to pick from.",
+	"agent": {
+		"name": "opencode",
+		"version": "1.18.30-fake"
+	},
+	"configOptions": [
+		{
+			"id": "model",
+			"name": "Model",
+			"category": "model",
+			"type": "select",
+			"currentValue": "anthropic/claude-sonnet-5-5",
+			"options": [
+				{
+					"group": "anthropic",
+					"name": "Anthropic",
+					"options": [
+						{
+							"value": "anthropic/claude-sonnet-5-5",
+							"name": "Claude Sonnet 5.5"
+						},
+						{
+							"value": "anthropic/claude-opus-5-5",
+							"name": "Claude Opus 5.5"
+						}
+					]
+				},
+				{
+					"group": "opencode",
+					"name": "OpenCode Zen",
+					"options": [
+						{
+							"value": "opencode/deepseek-v4.1-flash-free",
+							"name": "DeepSeek V4.1 Flash (free)"
+						}
+					]
+				}
+			]
+		}
+	],
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "Done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"waitForRelease": true
+		},
+		{
+			"say": "Done again."
+		}
+	]
+}

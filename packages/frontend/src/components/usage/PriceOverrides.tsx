@@ -124,7 +124,7 @@ export function PriceForm({
 						options={agents.map((id) => ({
 							id,
 							name: agentName(id),
-							mark: <AgentMark id={id} className="size-3.5" />,
+							mark: <AgentMark id={id} size="row" />,
 						}))}
 						testId="price-agent"
 					/>

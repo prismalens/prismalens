@@ -11,6 +11,7 @@ import {
 	AnswerAskSchema,
 	AnswerSecretResultSchema,
 	AnswerSecretSchema,
+	CancelEditSchema,
 	CancelSubagentResultSchema,
 	CancelSubagentSchema,
 	CanonicalEventSchema,
@@ -28,6 +29,9 @@ import {
 	InvestigationQuerySchema,
 	InvestigationSchema,
 	InvestigationStatusSchema,
+	KeepEditSchema,
+	MessageEditSchema,
+	OpenEditSchema,
 	OpenThreadInputSchema,
 	OpenThreadSchema,
 	paginatedResponseSchema,
@@ -49,6 +53,7 @@ import {
 	SubagentEventsInputSchema,
 	ThreadIndexInputSchema,
 	ThreadIndexSchema,
+	ThreadLineSchema,
 	ThreadPageInputSchema,
 	ThreadPageSchema,
 	TurnInputQuerySchema,
@@ -63,6 +68,15 @@ import {
 	WorktreePatchSchema,
 } from "../schemas/index.js";
 import { oc } from "./access.js";
+
+const ALREADY_DELIVERED = {
+	status: 409,
+	message: "The agent already read the message, or it was never queued",
+} as const;
+const EDIT_MOVED = {
+	status: 409,
+	message: "This message is being edited somewhere else now",
+} as const;
 
 export const investigationsContract = {
 	/**
@@ -235,12 +249,55 @@ export const investigationsContract = {
 		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(EditQueuedMessageSchema))
 		.output(QueuedMessageChangeResultSchema)
-		.errors({
-			ALREADY_DELIVERED: {
-				status: 409,
-				message: "The agent already read the message, or it was never queued",
-			},
-		}),
+		.errors({ ALREADY_DELIVERED, EDIT_MOVED }),
+
+	/**
+	 * Open a waiting message in the message box; the line passes it by until the edit ends (#1334)
+	 * POST /threads/:id/messages/:messageId/edit
+	 */
+	openEdit: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/edit",
+			summary: "Hold a waiting message to edit it",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(OpenEditSchema))
+		.output(MessageEditSchema)
+		.errors({ ALREADY_DELIVERED, EDIT_MOVED }),
+
+	/**
+	 * Keep the unfinished words of an open edit (#1334)
+	 * PUT /threads/:id/messages/:messageId/edit
+	 */
+	keepEdit: oc
+		.route({
+			method: "PUT",
+			path: "/threads/{id}/messages/{messageId}/edit",
+			summary: "Store the unfinished words of an edit",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(KeepEditSchema))
+		.output(z.object({ state: z.literal("kept") }))
+		.errors({ ALREADY_DELIVERED, EDIT_MOVED }),
+
+	/**
+	 * End an edit without saving: the message waits on as it was (#1334)
+	 * DELETE /threads/:id/messages/:messageId/edit
+	 */
+	cancelEdit: oc
+		.route({
+			method: "DELETE",
+			path: "/threads/{id}/messages/{messageId}/edit",
+			summary: "End an edit and leave the message as it was",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(CancelEditSchema))
+		.output(z.object({ state: z.literal("queued") }))
+		.errors({ ALREADY_DELIVERED, EDIT_MOVED }),
 
 	/**
 	 * Take back a queued message before the agent claims it (#1024)
@@ -256,12 +313,58 @@ export const investigationsContract = {
 		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
 		.output(QueuedMessageChangeResultSchema)
+		.errors({ ALREADY_DELIVERED }),
+
+	/**
+	 * Put a withdrawn message back where it waited, for `undoMs` after (#1334)
+	 * POST /threads/:id/messages/:messageId/restore
+	 */
+	restoreMessage: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/restore",
+			summary: "Put a message you just withdrew back in its place",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.output(z.object({ state: z.literal("queued") }))
 		.errors({
-			ALREADY_DELIVERED: {
+			UNDO_ENDED: {
 				status: 409,
-				message: "The agent already read the message, or it was never queued",
+				message: "It was withdrawn too long ago to undo. Send it again.",
 			},
 		}),
+
+	/**
+	 * The messages that wait for the thread's agent, in the order they go (#1334)
+	 * GET /threads/:id/line
+	 */
+	line: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/line",
+			summary: "List the messages waiting in a thread, and what holds them",
+			tags: ["investigations"],
+		})
+		.input(IdParamSchema)
+		.output(ThreadLineSchema),
+
+	/**
+	 * Send a waiting message before the others; the turn that runs is stopped (#1334)
+	 * POST /threads/:id/messages/:messageId/now
+	 */
+	sendMessageNow: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/now",
+			summary: "Stop the running turn and send this waiting message next",
+			tags: ["investigations"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.output(z.object({ state: z.literal("next") }))
+		.errors({ ALREADY_DELIVERED }),
 
 	/**
 	 * What a finished run's follow-up would carry to the chosen agent, and whether it can take it

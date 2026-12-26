@@ -25,17 +25,17 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/events",
-    "5c49014adaf9941ccdbe1dac82fe0eb35c696b3deb25713e28bd63e4edace4f8",
+    "6612bc4f54b5f748bf766e64b53396c3d944f2a06a178f563296bc5d97ef1ebf",
   ],
   [
     "get",
     "/threads/{id}/window",
-    "8a60d02d9505ae52c5991f69af6aa4bf2bf90074f999bea610e82a7f57614418",
+    "d41bccdbe3d02355c459d52845664cd9823b971ff6702c1ae858b39eebb31f2a",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-    "b9a8238091c082b15b1464d6288b47989efbedd9e7d9369d154023cb3fec4033",
+    "48b0b85c8c74c5b17f264a0323d2694237e9413533c9be3b6255c4a425c1266b",
   ],
   [
     "get",
@@ -45,7 +45,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/window/event",
-    "dc1bd94f5832de509b2b6bd36991d824c19856f170a6a2a43b82c18ca8b99ac0",
+    "e72f12d016dda775e607cf1350c5c0c214be372a84b77792affcec8f37b0fef2",
   ],
   [
     "get",
@@ -65,17 +65,47 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/messages",
-    "62e1a8ac8e588378ae9e830fe09fd4443687cf67a7767fcc25d54a6bed1bae89",
+    "9f971a4ca2f04278e330c53bc34afffe7aeb3d174c5209514f3924b9347c3c5c",
   ],
   [
     "patch",
     "/threads/{id}/messages/{messageId}",
-    "294ce0f627e0ad82881bda7795ca45989d1ef948cb84e42565b5480241d562cd",
+    "2a39a51c640be67cfa7eae4fef60d54586f6e579f77f301081c0899a07161621",
   ],
   [
     "delete",
     "/threads/{id}/messages/{messageId}",
-    "d337b7e117035b0bd845d4ee5c85a93f30514cd042c3e4820a1110234e2bcb0e",
+    "203a7954d69d66aa4ccf638aac5d129739dc30d5744cc833f12d82e400a0f4cd",
+  ],
+  [
+    "get",
+    "/threads/{id}/line",
+    "28645d910997f742a68fa8f706a947113b8c2db83dd7668997132edf9051dd29",
+  ],
+  [
+    "post",
+    "/threads/{id}/messages/{messageId}/edit",
+    "a1d38865773dcd5d934cd7fc01f4a79a31168f2d0baf7bf8c19353ad506f2a49",
+  ],
+  [
+    "put",
+    "/threads/{id}/messages/{messageId}/edit",
+    "b5fde4ae8227486f3fa367c860b71b0d74fdaf0b6dcb73ba13f87e0fa8b7caad",
+  ],
+  [
+    "delete",
+    "/threads/{id}/messages/{messageId}/edit",
+    "b918c3b830a04287c23e082fbd2c4079fb648e787cb20311a38a8b89c72f7e30",
+  ],
+  [
+    "post",
+    "/threads/{id}/messages/{messageId}/restore",
+    "9eb9917961b7a380a4ebda77df7aead934d9af1dcd78df9cdb47c4105459edbe",
+  ],
+  [
+    "post",
+    "/threads/{id}/messages/{messageId}/now",
+    "320934729cebe54a60e81d219ef28a38bba35de5c78b99b16ed8bd4e185df3b4",
   ],
   [
     "get",
@@ -95,7 +125,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/subagents/{sessionId}/events",
-    "3e38aa9d130a4dfdc7ebb1d95b69c916103ef164e937aac6b12dca4e1860cc8b",
+    "2f2a294b00f85bd25f5bafad884d112fc7499ed97a1ba7810c36080d42606a6c",
   ],
   [
     "post",

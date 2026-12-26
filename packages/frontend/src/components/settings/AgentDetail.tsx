@@ -234,7 +234,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 				<>
 					<AgentSurface agent={agent}>
 						<div className="mb-3 flex min-w-0 flex-wrap items-center gap-3">
-							<AgentMark id={agent.id} className="size-5" />
+							<AgentMark id={agent.id} size="title" />
 							<h2
 								className="text-title font-semibold text-text-1"
 								data-testid="agent-detail-title"

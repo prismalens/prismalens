@@ -473,7 +473,7 @@ function ShownPanel({
 						data-testid="usage-agent"
 					>
 						<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-							<AgentMark id={a.agent} className="size-4" />
+							<AgentMark id={a.agent} size="page" />
 							<h3
 								className="text-body font-medium text-text-1"
 								{...fact("agent")}

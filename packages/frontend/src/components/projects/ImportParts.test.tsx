@@ -246,7 +246,7 @@ describe("ImportList empty state done action (#1239 round 2)", () => {
 });
 
 describe("ImportList row marks (#1239 round 2)", () => {
-	it("sizes each agent mark size-5", () => {
+	it("draws each agent mark at the 16 px of a page row", () => {
 		const two = {
 			...cand("web"),
 			agents: [
@@ -259,7 +259,7 @@ describe("ImportList row marks (#1239 round 2)", () => {
 			...(byId("import-row")?.querySelectorAll('[role="img"]') ?? []),
 		].map((m) => [
 			m.getAttribute("aria-label"),
-			m.firstElementChild?.classList.contains("size-5"),
+			m.firstElementChild?.classList.contains("size-4"),
 		]);
 		expect(marks).toEqual([
 			["Codex", true],

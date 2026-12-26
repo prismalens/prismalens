@@ -311,6 +311,25 @@ export const ThreadStartedShape = {
 	title: z.string(),
 	link: z.string(),
 };
+/** What the user did to a thread's message while it waited. */
+export const THREAD_MESSAGE_CHANGES = [
+	"edited",
+	"removed",
+	"restored",
+] as const;
+export type ThreadMessageChange = (typeof THREAD_MESSAGE_CHANGES)[number];
+
+/** Recorded on the sender's and the receiver's side; `messageId` names the `thread_message` it changes. */
+export const ThreadMessageChangedShape = {
+	messageId: z.string(),
+	peerId: z.string(),
+	peerTitle: z.string(),
+	peerLink: z.string(),
+	change: z.enum(THREAD_MESSAGE_CHANGES),
+	/** The words it has now, when they were edited. */
+	text: z.string().optional(),
+};
+
 export const ThreadMessageEventShape = {
 	direction: z.enum(["sent", "received"]),
 	peerId: z.string(),
@@ -324,7 +343,7 @@ export const ThreadMessageEventShape = {
 	peerTitle: z.string().optional(),
 	/** Past the pair cap: kept unread, woke nothing (#1101 cat 10). */
 	held: z.boolean().optional(),
-	/** The `operator_message` that carried it to the agent, when one did. */
+	/** The message's id: on the receiver's side, that of the `operator_message` that carries it. */
 	messageId: z.string().optional(),
 	/** On the sender's side: what the message did when it was sent (#1101 - cat 10.4). */
 	outcome: z.enum(THREAD_MESSAGE_OUTCOMES).optional(),

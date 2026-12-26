@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { authorOf, deliveryEnvelope, systemWritten } from "./transcript-fold.js";
+import type { CanonicalEvent } from "./investigation.js";
+import { authorOf, deliveryEnvelope, systemWritten, timesTurn } from "./transcript-fold.js";
 
 const MERGE = "mcp__prismalens__pl_merge_pr";
 
@@ -85,5 +86,15 @@ describe("a message PrismaLens writes mid-turn", () => {
 	])("of cause %s is authored by the system and system-written", (cause, text) => {
 		expect(authorOf(note(cause, text))).toBe("system");
 		expect(systemWritten(note(cause, text))).toBe(true);
+	});
+});
+
+describe("what moves a turn's clock", () => {
+	it.each([
+		["agent_step", true],
+		["message_edited", false],
+		["thread_message_changed", false],
+	] as const)("%s: %s", (kind, moves) => {
+		expect(timesTurn({ kind } as CanonicalEvent)).toBe(moves);
 	});
 });
