@@ -4,6 +4,7 @@
 import { ChevronDown } from "lucide-react";
 import { Menu, type MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
+import { Text } from "@/components/kit/Text";
 import type { DetailsCtx } from "../panel/details.actions";
 import type { GitAction } from "../panel/git-action";
 import { BoxAct } from "./BoxRow";
@@ -124,7 +125,7 @@ export function RepoPick({
 					data-testid="details-repo"
 					className="flex h-6 min-w-0 items-center gap-1 rounded-control px-1.5 text-meta text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9"
 				>
-					<span className="truncate">{current}</span>
+					<Text overflow="truncate">{current ?? ""}</Text>
 					<ChevronDown aria-hidden className="size-3 shrink-0" />
 				</button>
 			}

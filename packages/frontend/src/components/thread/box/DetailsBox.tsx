@@ -10,13 +10,10 @@ import type {
 } from "@prismalens/contracts";
 import {
 	Bot,
-	CalendarClock,
-	Coins,
 	FileDiff,
 	FolderGit2,
 	Gauge,
 	GitBranch,
-	GitPullRequest,
 	Layers,
 	ListChecks,
 	Monitor,
@@ -24,6 +21,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { Problem } from "@/components/shared/State";
 import {
 	useThreadCommands,
@@ -160,12 +158,13 @@ export function DetailsBox(p: DetailsBoxProps) {
 						factId="folder"
 						icon={FolderGit2}
 						label={
-							<span className="truncate" data-testid="details-place-name">
+							<Text overflow="truncate" told testId="details-place-name">
 								{f.place.name}
-							</span>
+							</Text>
 						}
 						value={f.gone ? "Folder removed" : undefined}
-						hint={f.place.path ?? f.place.name}
+						hint={f.place.name}
+						meta={f.place.path}
 					/>,
 				),
 		),
@@ -441,9 +440,9 @@ function BranchRow({
 				factId="branch"
 				icon={GitBranch}
 				label={
-					<span className="truncate" data-testid="details-detached">
+					<Text overflow="truncate" told testId="details-detached">
 						{words}
-					</span>
+					</Text>
 				}
 				hint={words}
 				meta="No branch yet. Commits here can't be pushed until one is made."

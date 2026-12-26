@@ -4,6 +4,7 @@
 import type { CronJob, ThreadContext } from "@prismalens/contracts";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
+import { Text } from "@/components/kit/Text";
 import { Loading } from "@/components/shared/State";
 import { useNow } from "@/hooks/use-now";
 import type { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
@@ -96,8 +97,14 @@ export function ScheduleRows({
 /** The name keeps its place; how it repeats gives way first. */
 const label = (name: string, repeats: string) => (
 	<>
-		<span className="max-w-[60%] shrink-0 truncate">{name}</span>
-		<span className="min-w-0 truncate text-text-3">· {repeats}</span>
+		<Text overflow="truncate" told className="max-w-[60%] shrink-0">
+			{name}
+		</Text>
+		<span className="flex min-w-0 text-text-3">
+			<Text overflow="truncate" told>
+				{`· ${repeats}`}
+			</Text>
+		</span>
 	</>
 );
 const nextRun = (at: string) =>

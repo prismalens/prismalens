@@ -4,6 +4,7 @@
 import type { RunningCommand } from "@prismalens/contracts";
 import { SquareTerminal } from "lucide-react";
 import { useState } from "react";
+import { Text } from "@/components/kit/Text";
 import { Loading } from "@/components/shared/State";
 import { useNow } from "@/hooks/use-now";
 import type { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
@@ -55,7 +56,11 @@ export function CommandRows({
 				id="command"
 				icon={SquareTerminal}
 				label={
-					<span className="truncate font-mono text-mono">{c.command}</span>
+					<span className="flex min-w-0 font-mono text-mono">
+						<Text overflow="truncate" told>
+							{c.command}
+						</Text>
+					</span>
 				}
 				value="Ended"
 				hint={c.command}
@@ -81,7 +86,11 @@ function CommandRow({
 				id="command"
 				icon={SquareTerminal}
 				label={
-					<span className="truncate font-mono text-mono">{c.command}</span>
+					<span className="flex min-w-0 font-mono text-mono">
+						<Text overflow="truncate" told>
+							{c.command}
+						</Text>
+					</span>
 				}
 				value={ageWord(Date.parse(c.startedAt), now)}
 				hint={c.command}

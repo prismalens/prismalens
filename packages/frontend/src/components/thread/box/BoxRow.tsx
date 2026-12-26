@@ -6,6 +6,7 @@ import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { type FactId, fact } from "@/components/kit/fact";
 import { focusable } from "@/components/kit/Menu";
+import { Text } from "@/components/kit/Text";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +18,7 @@ const WASH = { danger: "bg-danger/10", warn: "bg-warn/10" } as const;
 export type BoxTone = keyof typeof TINT;
 
 const LINE =
-	"flex h-7 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body touch:h-11";
+	"flex h-7 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body touch:h-auto touch:min-h-11 touch:py-1";
 const PRESS =
 	"outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset";
 
@@ -77,7 +78,9 @@ export function BoxRow({
 				)}
 			>
 				{typeof label === "string" ? (
-					<span className="truncate">{label}</span>
+					<Text overflow="truncate" told={!!hint}>
+						{label}
+					</Text>
 				) : (
 					label
 				)}

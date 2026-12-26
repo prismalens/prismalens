@@ -6,6 +6,7 @@ import { Bot } from "lucide-react";
 import { useState } from "react";
 import { Status, type StatusKind, statusWord } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { ageWord } from "@/lib/thread-status";
@@ -139,8 +140,10 @@ function SubagentRow({
 					id="subagent"
 					mark={<Status kind={STATUS[s.state]} showWord={false} fact={null} />}
 					label={
-						<span className="truncate" dir="auto">
-							{s.title}
+						<span className="flex min-w-0" dir="auto">
+							<Text overflow="truncate" told>
+								{s.title}
+							</Text>
 						</span>
 					}
 					tone={failed ? "danger" : undefined}

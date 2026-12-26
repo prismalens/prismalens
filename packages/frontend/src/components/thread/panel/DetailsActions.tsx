@@ -7,6 +7,7 @@ import { useRef } from "react";
 import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
 import { SurfaceMore } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
@@ -179,7 +180,9 @@ function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 					data-testid="details-open-folder"
 				>
 					<FolderOpen aria-hidden className="size-3.5 shrink-0" />
-					<span className="truncate">{folder.label}</span>
+					<Text overflow="truncate" told>
+						{folder.label}
+					</Text>
 				</button>
 			</Hint>
 			{others && (

@@ -3,6 +3,7 @@
 
 import { type PullRequest, prLabel } from "@prismalens/contracts";
 import { useState } from "react";
+import { Text } from "@/components/kit/Text";
 import { cn } from "@/lib/utils";
 import { checksTitle, prIcon } from "../panel/PullRequests";
 import { checksFixMessage } from "../panel/pr-fix";
@@ -116,10 +117,18 @@ function PullRow({
 			tone={tone}
 			wash
 			label={
-				<span className="truncate">
-					<span className="tabular-nums">{prLabel(pr.host, pr.number)}</span>{" "}
-					<span className={tone ? "text-text-1" : "text-text-2"}>{says}</span>
-				</span>
+				<>
+					<span className="shrink-0 tabular-nums">
+						{prLabel(pr.host, pr.number)}
+					</span>{" "}
+					<span
+						className={cn("flex min-w-0", tone ? "text-text-1" : "text-text-2")}
+					>
+						<Text overflow="truncate" told>
+							{says}
+						</Text>
+					</span>
+				</>
 			}
 			hint={[pr.title, says].filter(Boolean).join(" · ")}
 			meta={checksTitle(pr.checks) ?? undefined}
