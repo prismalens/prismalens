@@ -32,6 +32,8 @@ const settings: ProjectSettings = {
 	defaultLocation: "/home/sam/.prismalens/worktrees",
 	missing: false,
 	members: [],
+	grouped: false,
+	lastRoots: null,
 	partial: false,
 	canEdit: true,
 };

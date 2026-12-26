@@ -107,6 +107,14 @@ const readLast = (json: string | null): string[] | typeof EVERY | null => {
 	}
 };
 
+/** The members the last thread opened; null before the first one chose. */
+export function lastRootIds(project: RootsProject): string[] | null {
+	const saved = readLast(project.lastRoots);
+	return saved === EVERY
+		? project.members.filter((m) => !m.ignored).map((m) => m.id)
+		: saved;
+}
+
 /**
  * The repositories to open, in order: those asked for, else the person's last selection here, else
  * all of them while there are few. One that is missing or past the limit is kept as skipped, so

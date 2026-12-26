@@ -39,6 +39,10 @@ export class ProjectSettingsController {
 				requireOwner(context.request, OWNER);
 				return { ...(await this.service.scan(input.id)), ...owned };
 			}),
+			branches: implement(c.branches).handler(({ input, context }) => {
+				requireOperate(context.request, VIEW_ONLY);
+				return this.service.branches(input.id, input.memberId);
+			}),
 			addMember: implement(c.addMember).handler(async ({ input, context }) => {
 				requireOwner(context.request, OWNER);
 				return {

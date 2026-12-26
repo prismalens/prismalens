@@ -78,6 +78,10 @@ export const ProjectSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The project's folder was not on disk when last looked for. */
 		missing: z.boolean(),
 		members: z.array(ProjectMemberSchema),
+		/** It opens repositories as a set: one besides its own folder. */
+		grouped: z.boolean(),
+		/** The repositories the person's last thread here opened, in order; null before the first. */
+		lastRoots: z.array(z.string()).nullable(),
 		/** This scan could not read every folder, so the list may be short. */
 		partial: z.boolean(),
 		/** Only the owner: setup and teardown run commands on this computer. */
@@ -122,9 +126,29 @@ const FolderSchema = z.string().trim().min(1).max(4096);
 export const AddProjectMemberSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ ...id, path: FolderSchema }),
 );
+export const ProjectMemberParamSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ ...id, ...member }),
+);
+
 export const RemoveProjectMemberSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ ...id, ...member, revision: z.number().int() }),
 );
+
+/** A repository's local branches, to pick where a new thread's worktree starts. */
+export const MemberBranchesSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** What its checkout has now; null when detached. */
+		current: z.string().nullable(),
+		branches: z.array(z.string()),
+		/** Uncommitted work in its checkout now, which My checkout starts from. */
+		changes: z.object({
+			staged: z.number().int(),
+			unstaged: z.number().int(),
+			untracked: z.number().int(),
+		}),
+	}),
+);
+export type MemberBranches = z.infer<typeof MemberBranchesSchema>;
 
 export const LocateProjectSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
