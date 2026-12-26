@@ -238,6 +238,35 @@ const items = () => [
 const ids = () => items().map((el) => el.dataset.testid);
 
 describe("PanelPlus", () => {
+	it("lists the same rows on a right-click, with the reason a row is off", async () => {
+		const made = rows();
+		await renderWithApp(
+			<PanelPlus
+				ctx={{ facts: CAN } as AppCtx}
+				rows={made.list}
+				open={false}
+				onOpenChange={() => {}}
+			/>,
+		);
+		await load();
+		await act(async () => {
+			find("panel-plus").dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+		expect(items().map((el) => el.textContent)).toEqual([
+			"BrowserAlt+4",
+			"ChangesAlt+2",
+			"FilesNo code here",
+		]);
+	});
+
 	it("lists the six types in the registered order, whatever order the rows come in", async () => {
 		const six = [
 			["app.paneSubagents", "Sub-agents"],

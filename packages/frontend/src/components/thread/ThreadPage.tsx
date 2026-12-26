@@ -180,7 +180,7 @@ import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { notOpenedLine, openingLine } from "./opening";
 import { ParentLink } from "./ParentLink";
-import { useTabHost } from "./panel/open-tab";
+import { subagentOf, useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
 import { hasDesktopBrowser, hrefOf, placeOf } from "./panel/panel-links";
@@ -196,6 +196,7 @@ import {
 	rememberTab,
 	shownTab,
 } from "./panel/panel-model";
+import { searchOfTab } from "./panel/panel-places";
 import { openBeside } from "./panel/thread-browser";
 import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
@@ -440,7 +441,7 @@ export function ThreadPage({ id }: { id: string }) {
 		(place: ReadingPlace | null) => keepThreadView(id, { place }),
 		[id],
 	);
-	const [subagentId, setSubagentId] = useState<string | null>(null);
+	const subagentId = subagentOf(search);
 	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
 	const [keptWhy, setKeptWhy] = useState<string | null>(null);
@@ -604,7 +605,6 @@ export function ThreadPage({ id }: { id: string }) {
 		[navigate, panelOpen],
 	);
 	const closePanel = useCallback(() => {
-		setSubagentId(null);
 		void navigate({
 			to: ".",
 			search: (s: Record<string, unknown>) => ({
@@ -645,11 +645,9 @@ export function ThreadPage({ id }: { id: string }) {
 		[openPanel],
 	);
 	const openSubagent = useCallback(
-		(sessionId: string) => {
-			setSubagentId(sessionId);
-			openPanel({ panel: search.panel ?? "sub-agents" });
-		},
-		[openPanel, search.panel],
+		(sessionId: string) =>
+			openPanel(searchOfTab({ type: "sub-agent", key: sessionId }) ?? {}),
+		[openPanel],
 	);
 	const toggleStep = useCallback(
 		(n: number) =>
@@ -1112,7 +1110,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const threadPath = `/threads/${id}`;
 	const showBrowser = useCallback(() => {
 		setBrowserOpened(true);
-		setSubagentId(null);
 		openPanel({ panel: "browser" });
 	}, [openPanel]);
 	const links = useMemo(
@@ -1176,16 +1173,6 @@ export function ThreadPage({ id }: { id: string }) {
 		folder: !!workspace,
 		desktopBrowser: hasDesktopBrowser(),
 		onOpen: (t) => openPanel({ panel: t }),
-	});
-	useTabHost({
-		threadId: id,
-		search,
-		subagentId,
-		tools: panes.tools,
-		kind: baseTabs.some((t) => t.id === "kind"),
-		openPanel,
-		openPane: panes.open,
-		viewSubagent: setSubagentId,
 	});
 	const isOpen = (p: PanelId) =>
 		panes.layout.opened.includes(p) || search.panel === p || search.split === p;
@@ -1370,7 +1357,55 @@ export function ThreadPage({ id }: { id: string }) {
 		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
 	const boxShown = !phone && !panelOpen && wide;
-	const opener = { tools: panes.tools, onOpen: panes.open };
+	// Held here, so the palette's "Open a tab" works with the panel closed.
+	const [choosing, setChoosing] = useState(false);
+	useEffect(() => {
+		if (!panelOpen) setChoosing(false);
+	}, [panelOpen]);
+	const prFocus = search.section?.startsWith("pull-requests:")
+		? search.section.slice("pull-requests:".length)
+		: undefined;
+	const viewedPr = prFocus
+		? (
+				(pulls.data?.pullRequests ??
+					context.data?.pullRequests ??
+					[]) as PullRequestView[]
+			).find((p) => p.id === prFocus)
+		: undefined;
+	const storedSubagent = startLinks.data?.subagents?.find(
+		(s) => s.sessionId === subagentId,
+	);
+	const viewedSubagent =
+		subagents.find((s) => s.sessionId === subagentId) ?? storedSubagent;
+	const onlyOne = viewedSubagent
+		? searchOfTab({ type: "sub-agent", key: viewedSubagent.sessionId })
+		: viewedPr && searchOfTab({ type: "pull-request", key: viewedPr.id });
+	useAppCommand("paneAll", () => {
+		const at = tab ?? "new";
+		// One pull request or sub-agent takes the tab row, which holds the +.
+		if (!panelOpen || onlyOne) openPanel({ panel: at });
+		if (panelOpen || at !== "new") setChoosing(true);
+	});
+	useTabHost({
+		threadId: id,
+		search: !panelOpen
+			? {}
+			: (onlyOne ?? {
+					panel: tab ?? undefined,
+					split: splitTab?.id,
+					path: viewing ? search.path : undefined,
+				}),
+		tools: panes.tools,
+		kind: baseTabs.some((t) => t.id === "kind"),
+		openPanel,
+		openPane: panes.open,
+	});
+	const opener = {
+		tools: panes.tools,
+		onOpen: panes.open,
+		open: choosing,
+		onOpenChange: setChoosing,
+	};
 
 	/** Closes tabs from their menu; the shown one hands over to the next kept, or the panel closes. */
 	function closeTabs(ids: PanelId[]) {
@@ -1531,14 +1566,6 @@ export function ThreadPage({ id }: { id: string }) {
 				}
 			: r,
 	);
-	const prFocus = search.section?.startsWith("pull-requests:")
-		? search.section.slice("pull-requests:".length)
-		: undefined;
-	const viewedPr = prFocus
-		? ((pulls.data?.pullRequests ?? prs) as PullRequestView[]).find(
-				(p) => p.id === prFocus,
-			)
-		: undefined;
 	// A review thread's path:line lands on that file and line in the diff (cp1 L6a item 1).
 	const openPrFile = (
 		pr: PullRequestView,
@@ -2146,12 +2173,6 @@ export function ThreadPage({ id }: { id: string }) {
 				{gitDock}
 			</>
 		) : null;
-	const storedSubagent = startLinks.data?.subagents?.find(
-		(s) => s.sessionId === subagentId,
-	);
-	const viewedSubagent =
-		subagents.find((s) => s.sessionId === subagentId) ?? storedSubagent;
-
 	const main = (
 		<>
 			{slots.banner}

@@ -162,12 +162,10 @@ async function mountPage(over: Partial<Host> = {}, readerThread = "t1") {
 	const host: Host = {
 		threadId: "t1",
 		search: {},
-		subagentId: null,
 		tools: TOOLS,
 		kind: true,
 		openPanel: vi.fn((next: PanelSearch) => log.push(["openPanel", next])),
 		openPane: vi.fn((id) => log.push(["openPane", id])),
-		viewSubagent: vi.fn((id) => log.push(["viewSubagent", id])),
 		...over,
 	};
 	const shown = { current: [] as unknown };
@@ -200,57 +198,29 @@ describe("openTab with a thread page", () => {
 		[{ type: "files" }, "files"],
 		[{ type: "browser" }, "browser"],
 		[{ type: "kind" }, "kind"],
-	] as const)(
-		"%o has only a pane: it leaves the sub-agent, then opens pane %s",
-		async (tab, pane) => {
-			const { log, open } = await mountPage();
-			expect(open(tab)).toBe(true);
-			expect(log).toEqual([
-				["viewSubagent", null],
-				["openPane", pane],
-			]);
-		},
-	);
+	] as const)("%o has only a pane: it opens pane %s", async (tab, pane) => {
+		const { log, open } = await mountPage();
+		expect(open(tab)).toBe(true);
+		expect(log).toEqual([["openPane", pane]]);
+	});
 
 	it.each(
 		ROUND_TRIPS.filter(
-			([tab]) =>
-				tab.type !== "pull-requests" &&
-				tab.type !== "sub-agents" &&
-				tab.type !== "sub-agent",
+			([tab]) => tab.type !== "pull-requests" && tab.type !== "sub-agents",
 		),
-	)("%o leaves the sub-agent, then opens its search", async (tab, search) => {
+	)("%o opens its search", async (tab, search) => {
 		const { log, open } = await mountPage();
 		expect(open(tab)).toBe(true);
-		expect(log).toEqual([
-			["viewSubagent", null],
-			["openPanel", search],
-		]);
+		expect(log).toEqual([["openPanel", search]]);
 	});
 
 	it("opens the terminal pane and leaves the viewed sub-agent alone", async () => {
 		const { log, open } = await mountPage({
-			search: { panel: "sub-agents" },
-			subagentId: "s1",
+			search: { panel: "sub-agents", section: "sub-agent:s1" },
 		});
 		expect(open({ type: "terminal" })).toBe(true);
 		expect(log).toEqual([["openPane", "terminal"]]);
 	});
-
-	it.each([
-		[{}, "sub-agents"],
-		[{ panel: "changes" }, "changes"],
-	] as const)(
-		"views a sub-agent over search %o in pane %s",
-		async (search, pane) => {
-			const { log, open } = await mountPage({ search });
-			expect(open({ type: "sub-agent", key: "s1" })).toBe(true);
-			expect(log).toEqual([
-				["viewSubagent", "s1"],
-				["openPanel", { panel: pane }],
-			]);
-		},
-	);
 
 	it.each([
 		{ type: "changes" },
@@ -284,14 +254,12 @@ describe("openTab with a thread page", () => {
 		},
 	);
 
-	it("views the sub-agent a link names and opens the Sub-agents pane", async () => {
-		const { log } = await mountPage({
+	it("leaves the address alone when a link names a sub-agent", async () => {
+		const { log, shown } = await mountPage({
 			search: { panel: "sub-agents", section: "sub-agent:s1" },
 		});
-		expect(log).toEqual([
-			["viewSubagent", "s1"],
-			["openPanel", { panel: "sub-agents" }],
-		]);
+		expect(log).toEqual([]);
+		expect(shown.current).toEqual([{ type: "sub-agent", key: "s1" }]);
 	});
 });
 
@@ -311,16 +279,8 @@ describe("useShownTabs", () => {
 		expect(shown.current).toEqual([]);
 	});
 
-	it("gives only the viewed sub-agent while the panel is open", async () => {
-		const { shown } = await mountPage({
-			search: { panel: "changes", split: "sub-agents" },
-			subagentId: "s1",
-		});
-		expect(shown.current).toEqual([{ type: "sub-agent", key: "s1" }]);
-	});
-
-	it("is empty with the panel closed, even while a sub-agent is viewed", async () => {
-		const { shown } = await mountPage({ search: {}, subagentId: "s1" });
+	it("is empty with the panel closed", async () => {
+		const { shown } = await mountPage({ search: {} });
 		expect(shown.current).toEqual([]);
 	});
 

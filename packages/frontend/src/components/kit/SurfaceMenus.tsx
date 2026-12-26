@@ -21,11 +21,13 @@ import { contextIds } from "./surface-menus";
 export function SurfaceMenuAt<S extends SurfaceId>({
 	id,
 	ctx,
+	dress,
 	at,
 	onClose,
 }: {
 	id: S;
 	ctx: () => SurfaceCtx<S>;
+	dress?: Partial<Record<ActionId, RowDress>>;
 	at: { x: number; y: number };
 	onClose: () => void;
 }) {
@@ -39,7 +41,7 @@ export function SurfaceMenuAt<S extends SurfaceId>({
 		<ContextMenuAt
 			at={at}
 			label={surface.label}
-			entries={() => surfaceEntries(id, "context", ctx())}
+			entries={() => surfaceEntries(id, "context", ctx(), dress)}
 			onClose={onClose}
 		/>
 	);

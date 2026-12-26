@@ -2,12 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { Plus } from "lucide-react";
-import { useState } from "react";
 import type { ActionId } from "@/components/kit/actions";
 import type { RowDress } from "@/components/kit/menu-entries";
 import { Surface, SurfaceList, SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
-import { useAppCommand } from "@/lib/app-commands";
 import { confirmed } from "@/lib/feedback";
 import type { PaneTool } from "./use-thread-panes";
 
@@ -68,11 +66,12 @@ export function PanelPlus({
 }: {
 	ctx: AppCtx;
 	rows: readonly OpenRow[];
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }) {
+	const dress = dressAll(rows);
 	return (
-		<Surface id="pane.open" ctx={ctx}>
+		<Surface id="pane.open" ctx={ctx} dress={dress}>
 			<span className="flex shrink-0" tabIndex={-1}>
 				<SurfaceMore
 					id="pane.open"
@@ -80,7 +79,7 @@ export function PanelPlus({
 					align="start"
 					open={open}
 					onOpenChange={onOpenChange}
-					dress={dressAll(rows)}
+					dress={dress}
 					trigger={
 						<button
 							type="button"
@@ -129,20 +128,20 @@ function useOpenRows({ tools, onOpen }: PanelOpenProps) {
 	return { ctx, rows };
 }
 
-/** The `+` of a thread's panel, which the palette can open too. */
-export function ThreadPlus({
-	open: held = false,
-	...props
-}: PanelOpenProps & {
-	/** Open from the start, for the gallery. */
+export interface ThreadPlusProps extends PanelOpenProps {
+	/** The page holds this: the palette opens the menu too, with the panel closed. */
 	open?: boolean;
-}) {
-	const [open, setOpen] = useState(held);
-	useAppCommand("paneAll", () => setOpen(true));
-	return (
-		<PanelPlus {...useOpenRows(props)} open={open} onOpenChange={setOpen} />
-	);
+	onOpenChange?: (open: boolean) => void;
 }
+
+/** The `+` of a thread's panel. */
+export const ThreadPlus = ({
+	open,
+	onOpenChange,
+	...props
+}: ThreadPlusProps) => (
+	<PanelPlus {...useOpenRows(props)} open={open} onOpenChange={onOpenChange} />
+);
 
 /** A thread's panel with nothing open in it. */
 export const ThreadEmpty = (props: PanelOpenProps) => (

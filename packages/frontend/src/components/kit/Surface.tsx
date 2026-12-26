@@ -47,10 +47,13 @@ const SurfaceMoreMenu = lazy(() =>
 export function Surface<S extends SurfaceId>({
 	id,
 	ctx,
+	dress,
 	children,
 }: {
 	id: S;
 	ctx: SurfaceCtx<S>;
+	/** As on its ⋯ menu, so a right-click says the same. */
+	dress?: Partial<Record<ActionId, RowDress>>;
 	children: ReactElement;
 }) {
 	const latest = useRef(ctx);
@@ -74,7 +77,13 @@ export function Surface<S extends SurfaceId>({
 			</Slot.Root>
 			{at && (
 				<Suspense fallback={null}>
-					<SurfaceMenuAt id={id} ctx={current} at={at} onClose={close} />
+					<SurfaceMenuAt
+						id={id}
+						ctx={current}
+						dress={dress}
+						at={at}
+						onClose={close}
+					/>
 				</Suspense>
 			)}
 		</>
@@ -161,6 +170,7 @@ export function SurfaceMore<S extends SurfaceId>({
 export function SurfaceList<S extends SurfaceId>(props: SurfaceListProps<S>) {
 	// No Suspense: React holds a fallback 300 ms, and the page would open blank with the code in hand.
 	const [now, setNow] = useState(loaded);
+	const [failed, setFailed] = useState<Error>();
 	useEffect(() => {
 		if (now) return;
 		let live = true;
@@ -168,11 +178,15 @@ export function SurfaceList<S extends SurfaceId>(props: SurfaceListProps<S>) {
 			(m) => {
 				if (live) setNow(m);
 			},
-			() => {},
+			(e: Error) => {
+				if (live) setFailed(e);
+			},
 		);
 		return () => {
 			live = false;
 		};
 	}, [now]);
+	// The page's fault boundary says so and offers to load it again.
+	if (failed) throw failed;
 	return now && <now.SurfaceRows {...props} />;
 }

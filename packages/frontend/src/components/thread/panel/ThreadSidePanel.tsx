@@ -17,7 +17,7 @@ import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { useRightPanelWidth } from "@/components/shell/PanelShell";
 import { Button } from "@/components/ui/button";
 import { bindingOf } from "@/lib/shortcuts";
-import { type PanelOpenProps, ThreadPlus } from "./PanelOpen";
+import { ThreadPlus, type ThreadPlusProps } from "./PanelOpen";
 import type { PaneCtx } from "./pane.actions";
 import { type PanelId, type PanelTab, paneWide } from "./panel-model";
 
@@ -42,7 +42,7 @@ export function ThreadSidePanel({
 	/** Each tab's object for its context menu (`pane.tab`). */
 	paneCtx?: (id: PanelId) => PaneCtx;
 	/** What the `+` on the tab row opens. */
-	opener?: PanelOpenProps;
+	opener?: ThreadPlusProps;
 	/** A second pane tiled under the shown one; it belongs to the thread. */
 	split?: {
 		label: string;
@@ -185,6 +185,12 @@ export function ThreadSidePanel({
 			</section>
 		</>
 	);
+	const alone = tabs[0];
+	const title = (
+		<h2 className="min-w-0 flex-1 truncate px-1 text-heading">
+			{override ? overrideLabel : alone?.label}
+		</h2>
+	);
 	return (
 		<div
 			id="thread-panel"
@@ -198,9 +204,13 @@ export function ThreadSidePanel({
 						className="flex h-9 shrink-0 items-center gap-1 px-2"
 						data-title-row
 					>
-						<h2 className="min-w-0 flex-1 truncate px-1 text-heading">
-							{override ? overrideLabel : tabs[0]?.label}
-						</h2>
+						{paneCtx && alone && alone.id !== "new" && !override ? (
+							<Surface id="pane.tab" ctx={paneCtx(alone.id)}>
+								{title}
+							</Surface>
+						) : (
+							title
+						)}
 						{!override && plus}
 						{widen}
 						{close}

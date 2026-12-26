@@ -67,35 +67,22 @@ export function useShownTabs(threadId: string): readonly TabRef[] {
 }
 
 /**
- * The thread page's side: it draws `search` and the sub-agent it views, and an opened tab
- * moves them. A type its thread has nothing for stays shut.
+ * The thread page's side: `search` is what the panel draws, not what the address asked for,
+ * and an opened tab moves it. A type its thread has nothing for stays shut.
  */
 export function useTabHost(host: {
 	threadId: string;
 	search: PanelSearch;
-	subagentId: string | null;
 	tools: readonly Pick<PaneTool, "id" | "unavailable">[];
 	/** The thread is about a project or a schedule. */
 	kind: boolean;
 	openPanel: (next: PanelSearch) => void;
 	openPane: (id: PaneTool["id"]) => void;
-	viewSubagent: (sessionId: string | null) => void;
 }): void {
 	const latest = useRef(host);
 	latest.current = host;
-	const { threadId, search, subagentId, openPanel, viewSubagent } = host;
-	const linked = subagentOf(search);
-	// A link's sub-agent becomes the page's own state, so Back and the tabs work as if it was clicked.
-	useEffect(() => {
-		if (!linked) return;
-		viewSubagent(linked);
-		openPanel({ panel: "sub-agents" });
-	}, [linked, openPanel, viewSubagent]);
-	const viewed: TabRef[] =
-		search.panel && subagentId
-			? [{ type: "sub-agent", key: subagentId }]
-			: tabsOf(search);
-	const shown = JSON.stringify(viewed);
+	const { threadId, search } = host;
+	const shown = JSON.stringify(tabsOf(search));
 	useEffect(() => {
 		const mine: Page = {
 			threadId,
@@ -114,12 +101,6 @@ export function useTabHost(host: {
 				}
 				const next = searchOfTab(tab);
 				if (!next) return false;
-				if (tab.type === "sub-agent" && tab.key) {
-					h.viewSubagent(tab.key);
-					h.openPanel({ panel: h.search.panel ?? "sub-agents" });
-					return true;
-				}
-				h.viewSubagent(null);
 				// The pane's own opener keeps the tab in the row once another one shows.
 				if (Object.keys(next).length === 1) h.openPane(pane);
 				else h.openPanel(next);

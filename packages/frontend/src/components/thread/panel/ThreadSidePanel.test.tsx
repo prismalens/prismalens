@@ -112,6 +112,54 @@ describe("ThreadSidePanel (#1024)", () => {
 		expect(h2?.textContent).toBe("Pull requests");
 	});
 
+	it("offers a tab's menu on the heading when it is the only one", async () => {
+		const closeTab = vi.fn();
+		const ctx: PaneCtx = {
+			show: vi.fn(),
+			tile: vi.fn(),
+			close: vi.fn(),
+			closeTab,
+			closeOthers: vi.fn(),
+			move: vi.fn(),
+			widen: vi.fn(),
+			link: "/threads/t1?panel=sub-agents",
+			facts: { is: { shown: true } },
+		};
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<ThreadSidePanel
+						tabs={[{ id: "sub-agents", label: "Sub-agents" }]}
+						tab="sub-agents"
+						onTab={vi.fn()}
+						onClose={vi.fn()}
+						paneCtx={() => ctx}
+						content={<div>Agents</div>}
+					/>
+				</TooltipProvider>,
+			);
+		});
+		await act(async () => {
+			container.querySelector("h2")?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		const item = await vi.waitFor(() => {
+			const found = [
+				...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+			].find((el) => el.textContent?.trim() === "Close");
+			if (!found) throw new Error("no Close row");
+			return found;
+		});
+		await act(async () => item.click());
+		expect(closeTab).toHaveBeenCalledTimes(1);
+	});
+
 	it("calls onClose when Escape key is pressed", async () => {
 		const onClose = vi.fn();
 		const tabs: PanelTab[] = [

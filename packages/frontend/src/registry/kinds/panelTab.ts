@@ -104,6 +104,10 @@ export const panelTab = defineKind({
 	guards: [labelled, galleryStates, offered, claimsItsId],
 	define: definePanelTab,
 	scaffold: {
+		ids: "plain",
+		next: [
+			"Say which pane draws it: a line in PANEL_PLACES (src/components/thread/panel/panel-places.ts).",
+		],
 		dir: "src/components/thread/panel",
 		imports: [
 			'import { FileText } from "lucide-react";',
