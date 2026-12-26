@@ -3,14 +3,12 @@
 
 /** No data hooks here: the sidebar's first paint draws it, and the settings hooks pull zod (entry-budget.json). */
 import { useState } from "react";
-import { MARK_SIZE, type MarkSize } from "@/components/shared/mark-size";
+import {
+	MARK_SIZE,
+	type MarkSize,
+	PROJECT_LETTER,
+} from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
-
-const LETTER: Record<MarkSize, string> = {
-	row: "rounded-[4px] text-[9px]",
-	page: "rounded-[4px] text-[10px]",
-	title: "rounded-[5px] text-[11px]",
-};
 
 /** The letter a project's monogram shows: the first of its last path part. */
 export function monogramOf(name: string): string {
@@ -41,7 +39,7 @@ export function ProjectMarkView({
 	const box = cn(
 		"flex shrink-0 items-center justify-center overflow-hidden",
 		MARK_SIZE[size],
-		LETTER[size],
+		PROJECT_LETTER[size],
 	);
 	if (show)
 		return (

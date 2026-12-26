@@ -5,7 +5,11 @@ import { HARNESS_REGISTRY, makerLetters } from "@prismalens/config/harness";
 import type { CSSProperties } from "react";
 import { type Brand, brandOf, brandUrl, octiconUrl } from "@/assets/brands";
 import { type FactId, fact as factAttr } from "@/components/kit/fact";
-import { MARK_SIZE, type MarkSize } from "@/components/shared/mark-size";
+import {
+	AGENT_LETTERS,
+	MARK_SIZE,
+	type MarkSize,
+} from "@/components/shared/mark-size";
 import { agentFacts } from "@/lib/agent-facts";
 import { cn } from "@/lib/utils";
 
@@ -138,9 +142,7 @@ function Tile({
 			className={cn(
 				"after:content-[attr(data-letters)] inline-flex shrink-0 items-center justify-center bg-surface-4 leading-none font-semibold text-text-1",
 				MARK_SIZE[size],
-				size === "title"
-					? "rounded-[5px] text-[10px]"
-					: "rounded-[4px] text-[9px]",
+				AGENT_LETTERS[size],
 			)}
 		/>
 	);

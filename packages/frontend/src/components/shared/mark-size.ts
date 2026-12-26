@@ -15,3 +15,16 @@ export const MARK_SIZE = {
 } as const;
 
 export type MarkSize = keyof typeof MARK_SIZE;
+
+/** The corner and the letter of a mark drawn as letters: part of the mark, so under the 12 px text floor. */
+export const PROJECT_LETTER: Record<MarkSize, string> = {
+	row: "rounded-[4px] text-[9px]",
+	page: "rounded-[4px] text-[10px]",
+	title: "rounded-[5px] text-[11px]",
+};
+/** An agent's tile holds two letters, so they are smaller. */
+export const AGENT_LETTERS: Record<MarkSize, string> = {
+	row: "rounded-[4px] text-[9px]",
+	page: "rounded-[4px] text-[9px]",
+	title: "rounded-[5px] text-[10px]",
+};
