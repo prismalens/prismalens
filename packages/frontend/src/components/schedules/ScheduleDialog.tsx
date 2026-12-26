@@ -498,7 +498,7 @@ export function ScheduleDialog({
 									aria-pressed={when.preset === key}
 									onClick={() => set({ preset: key })}
 									className={cn(
-										"min-h-8 flex-auto rounded-control px-2 text-body whitespace-nowrap text-text-2 max-sm:min-h-11",
+										"min-h-8 flex-auto rounded-control px-2 text-body whitespace-nowrap text-text-2 max-sm:min-h-11 max-sm:flex-none",
 										when.preset === key && "bg-surface-3 text-text-1",
 									)}
 								>
@@ -711,7 +711,9 @@ export function ScheduleDialog({
 					</section>
 
 					<section className="grid gap-2">
-						<h3 className="text-heading">If the previous run is still going</h3>
+						<h3 className="text-heading">
+							If the previous run is still going or waits for you
+						</h3>
 						<p className="rounded-control bg-surface-1 px-3 py-2.5 text-meta text-text-2">
 							This run is skipped, and the history says why. A schedule never
 							runs twice at once.
