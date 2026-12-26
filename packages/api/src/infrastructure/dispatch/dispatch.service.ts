@@ -2847,7 +2847,7 @@ export class DispatchService
 		if (since === null || !sent?.carried.length) return null;
 		const { events, input, carried } = sent;
 		const later = events.some(
-			(e) => e.kind === "turn_input" && e.seq > since && e.seq < input.seq,
+			(e) => e.kind === "turn_input" && e.seq >= since && e.seq < input.seq,
 		);
 		const read = events.some(
 			(e) => e.kind === "message_received" && e.seq > input.seq,
