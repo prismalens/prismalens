@@ -27,7 +27,6 @@ import { saveErrors } from "@/lib/save-errors";
 import { createTerminalStore, scriptKey } from "@/lib/terminal/store";
 import { partStates } from "@/registry/parts";
 import type { GallerySection } from "./gallery";
-import { fixtureId } from "./gallery";
 
 const noop = () => undefined;
 /** Far enough ahead that a reset or a next run never passes. */
@@ -390,6 +389,23 @@ export const boxCases: BoxState[] = [
 
 /** What the widths and counts can do to the rows; no state of its own. */
 const LONG: BoxState[] = [
+	{
+		id: "details-long-before",
+		title: "Long names before anything changed: cut where they stay cut",
+		project: {
+			id: "p1",
+			name: "acme-international/orders-and-fulfilment-service-platform",
+		},
+		context: inRepo(
+			[
+				repo({
+					...CLEAN,
+					branch: "feat/checkout-retries-with-exponential-backoff-and-jitter",
+				}),
+			],
+			{ usage },
+		),
+	},
 	{
 		id: "details-long",
 		title: "Long names cut, their hints whole",

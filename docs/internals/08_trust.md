@@ -20,13 +20,13 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **An agent's environment depends on who started it.** A person's thread inherits the user's environment minus PrismaLens's own secrets. Anything started without a person, such as a schedule, gets an allowlist only and no GitHub token, because that text can be written by an attacker. Untrusted text is fenced, and the agent is told to report instructions found in it, not follow them.
 
-**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. At Auto, the rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. An unwatched run refuses every request. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers.
+**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)). At Ask always, every request waits for the person. At Auto, the rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. An unwatched run refuses every request. A person's press on a project's script runs it; an agent's run of it follows the level. Levels don't cover code an agent loads from a repository and runs without asking, such as plugins, hooks and tool servers.
 
 **Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Injected tokens are redacted if an agent echoes them.
 
 **An agent's page can't act.** An allowlist cleans it before the sandbox, which a middle-clicked link escapes. Saved copies keep both.
 
-**Nothing leaves without consent.** Telemetry is off until the user turns it on, and only sends enums, buckets and booleans. Images from code hosts go through a proxy with an origin allowlist and no credentials. An agent's own sign-in is never read or stored by PrismaLens.
+**Nothing leaves without consent.** Telemetry is off until turned on, and sends only enums, buckets and booleans. Images from code hosts go through a proxy with an origin allowlist and no credentials. An agent's own sign-in is never read or stored by PrismaLens.
 
 ## Constraints
 

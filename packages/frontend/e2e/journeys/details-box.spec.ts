@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
 import {
 	hideQueryDevtools,
 	installStreamDouble,
@@ -198,3 +199,52 @@ test.describe("the details box", () => {
 		);
 	});
 });
+
+/** Where a case's names and the row under them stand, against its box. */
+const layoutOf = (page: Page, id: string) =>
+	page
+		.locator(`[data-kit-state="${id}"] [data-testid="details-card"]`)
+		.evaluate((card) => {
+			const top = card.getBoundingClientRect().top;
+			const at = (row: string) =>
+				[...card.querySelectorAll(`[data-testid="details-${row}"] .truncate`)]
+					.map((el) => el.getBoundingClientRect())
+					.map((r) => [r.left, r.top - top, r.width].map(Math.round));
+			const under = card.querySelector('[data-part="context"]');
+			return {
+				names: [...at("repo-name"), ...at("branch")],
+				under: under && Math.round(under.getBoundingClientRect().top - top),
+			};
+		});
+
+for (const [before, after, cut] of [
+	["details-clean", "details-full", 0],
+	["details-long-before", "details-long", 1],
+] as const)
+	test(`${after}: the names and the rows below stand where they did before its changes and pull request came`, async ({
+		page,
+	}) => {
+		await page.goto("/_design?lane=box");
+		await galleryComplete(page);
+		const [was, now] = [
+			await layoutOf(page, before),
+			await layoutOf(page, after),
+		];
+		expect(was.names).toHaveLength(2);
+		expect(was.under).toBeGreaterThan(0);
+		const relative = ({ names, under }: typeof was) => ({
+			names: names.map(([left, top, width]) => [
+				(left as number) - (names[0]?.[0] as number),
+				top,
+				width,
+			]),
+			under,
+		});
+		expect(relative(now)).toEqual(relative(was));
+		const branch = page.locator(
+			`[data-kit-state="${after}"] [data-testid="details-branch"] .truncate`,
+		);
+		expect(
+			await branch.evaluate((el) => Number(el.scrollWidth > el.clientWidth)),
+		).toBe(cut);
+	});

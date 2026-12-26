@@ -319,7 +319,7 @@ describe("an absent fact", () => {
 		await act(async () => answer({ jobs: [] }));
 		await settle();
 		expect(card()?.getAttribute("aria-busy")).toBeNull();
-		expect(rows(app)).toEqual(["place", "branch", "changes"]);
+		expect(rows(app)).toEqual(["place", "changes", "branch"]);
 	});
 
 	it("is not claimed when its own read failed: the row says so and reads again", async () => {
@@ -389,6 +389,20 @@ describe("a repository", () => {
 		expect(text(app, "changes")).toBe("+49−4");
 		await press(row(app, "changes"));
 		expect(opened.diff).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["its own name", repo(), "orders"],
+		["the project's, on no code host", repo({ gitRepo: undefined }), "shop"],
+	])("alone is called by %s, never its folder's", async (_, r, says) => {
+		const app = await show(
+			contextOf([r], {
+				kind: "project",
+				project: { id: "p1", name: "acme/shop" },
+				scripts: [],
+			}),
+		);
+		expect(text(app, "repo-name")).toBe(says);
 	});
 
 	it("leaves out the side of its changes that has none", async () => {
@@ -903,7 +917,7 @@ describe("while a turn runs", () => {
 				links: linksOf({ subagents: [agent(1, "running")] }),
 				jobs: [job],
 			}),
-		).toEqual(["place", "branch", "changes", "schedule", "subagent"]);
+		).toEqual(["place", "changes", "branch", "schedule", "subagent"]);
 		const full = await go({
 			context: contextOf([repo(CLEAN)], { pullRequests: [pr(9)] }),
 			links: linksOf({ subagents: [agent(1, "completed")] }),
