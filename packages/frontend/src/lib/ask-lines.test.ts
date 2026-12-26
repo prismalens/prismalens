@@ -5,6 +5,7 @@ import type { PendingAsk } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	alwaysCovers,
+	askLine,
 	askSubject,
 	exactInput,
 	waitedFor,
@@ -53,6 +54,18 @@ describe("ask-lines (#1101 category 8)", () => {
 		// Null fallback
 		const askEmpty = makeAsk();
 		expect(askSubject(askEmpty)).toBe(null);
+	});
+
+	it.each([
+		["pnpm test\n  --run shop", "pnpm test --run shop"],
+		["@'\nwhile IFS= read -r line; do\n  echo \"$line\"\ndone\n'@", 'echo "$line"'],
+		["#!/bin/bash\nset -e\nROOT=/srv\n\nrm -rf \"$ROOT/build\"", 'rm -rf "$ROOT/build"'],
+		["import json\njson.dump({}, out)", "json.dump({}, out)"],
+		["set -e\nexport A=1", "set -e export A=1"],
+	])("askLine names the first line of a script that does something: %j", (command, line) => {
+		expect(
+			askLine(makeAsk({ permission: { command, options: [], toolKind: null } })),
+		).toBe(line);
 	});
 
 	it("askSubject gives an MCP tool's whole input, not only the path or command in it", () => {

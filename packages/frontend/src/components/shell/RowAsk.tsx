@@ -131,6 +131,16 @@ export function Kbd({
 	);
 }
 
+/** What the answer was, in the one word a row has room for. */
+const answerWord = (a: AskAnswer | undefined): string =>
+	a?.kind === "permission"
+		? a.decision === "approve"
+			? "Approved"
+			: "Declined"
+		: a?.kind === "decline"
+			? "Skipped"
+			: "Answered";
+
 /** How long a row says who answered its ask after the ask leaves. */
 const ANSWER_NOTE_MS = 6_000;
 type SeenAsk = { askId: string; shownAt: number; goneAt: number | null };
@@ -145,7 +155,7 @@ export function useAnswerNote(
 	/** The ask it waits on; one answered here no longer counts, whatever a list still says. */
 	waitingId: string | null,
 	stopRequestedAt: number | undefined,
-): "here" | "elsewhere" | null {
+): string | null {
 	const answered = useAnsweredHere();
 	const askId = answered.some((a) => a.askId === waitingId) ? null : waitingId;
 	const [note, setNote] = useState<SeenAsk | null>(() => {
@@ -177,11 +187,12 @@ export function useAnswerNote(
 		return () => clearTimeout(t);
 	}, [threadId, askId]);
 	if (!note || askId) return null;
-	if (answered.some((a) => a.askId === note.askId)) return "here";
+	const mine = answered.find((a) => a.askId === note.askId);
+	if (mine) return answerWord(mine.answer);
 	const stoppedWhileAsking =
 		stopRequestedAt !== undefined &&
 		stopRequestedAt >= note.shownAt &&
 		note.goneAt !== null &&
 		stopRequestedAt <= note.goneAt;
-	return stoppedWhileAsking ? null : "elsewhere";
+	return stoppedWhileAsking ? null : "Answered on another device";
 }

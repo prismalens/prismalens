@@ -11,7 +11,15 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act, type ReactNode, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { PHONE } from "@/hooks/use-media-query";
 import { setListSearch } from "@/lib/list-search";
@@ -22,6 +30,7 @@ import { waitForUi } from "@/test/wait-for-ui";
 import { ThreadListView, type ThreadListViewProps } from "./ThreadListView";
 
 const answer = vi.hoisted(() => vi.fn());
+const answeredHere = vi.hoisted(() => ({ now: [] as object[] }));
 const pin = vi.hoisted(() =>
 	vi.fn(async (_: { id: string; on: boolean }) => {}),
 );
@@ -38,7 +47,7 @@ vi.mock("@/components/shell/ThreadMenu", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: answer, isPending: false }),
-	useAnsweredHere: () => [],
+	useAnsweredHere: () => answeredHere.now,
 }));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ via: "token", managesPairing: true }),
@@ -431,9 +440,9 @@ describe("a row", () => {
 		const model = listOf(row("a", "approval", 2));
 		const { again } = await draw({ model, asks: asksFor("a") });
 		await again({ model, asks: asksFor("a"), currentId: "a" });
-		expect(q("row-ask-elsewhere")).toBeNull();
+		expect(q("row-ask-answered")).toBeNull();
 		await again({ model, asks: new Map(), currentId: "a" });
-		expect(q("row-ask-elsewhere")?.textContent).toBe(
+		expect(q("row-ask-answered")?.textContent).toBe(
 			"Answered on another device",
 		);
 	});
@@ -448,10 +457,30 @@ it("a new ask the feed names first replaces who answered the last one", async ()
 		);
 	const { again } = await draw({ model: asking("ask-n"), asks: asksFor("n") });
 	await again({ model: listOf(row("n", "working", 2)), asks: new Map() });
-	expect(q("row-ask-elsewhere")).not.toBeNull();
+	expect(q("row-ask-answered")).not.toBeNull();
 	await again({ model: asking("ask-next"), asks: new Map() });
-	expect(q("row-ask-elsewhere")).toBeNull();
+	expect(q("row-ask-answered")).toBeNull();
 });
+
+it.each([
+	[{ kind: "permission", decision: "approve", scope: "once" }, "Approved"],
+	[{ kind: "permission", decision: "deny" }, "Declined"],
+	[{ kind: "decline" }, "Skipped"],
+	[{ kind: "question", answers: {} }, "Answered"],
+])(
+	"says what the person's own answer was, %j, once the ask is gone",
+	async (given, word) => {
+		const model = listOf(row("a", "approval", 2));
+		const { again } = await draw({ model, asks: asksFor("a") });
+		expect(q("row-ask-answered")).toBeNull();
+		answeredHere.now = [{ askId: "ask-a", answer: given }];
+		onTestFinished(() => {
+			answeredHere.now = [];
+		});
+		await again({ model: listOf(row("a", "working", 2)), asks: new Map() });
+		expect(q("row-ask-answered")?.textContent).toBe(word);
+	},
+);
 
 /** A row's mark, its words' strength and its one time. */
 const look = (id: string) => {

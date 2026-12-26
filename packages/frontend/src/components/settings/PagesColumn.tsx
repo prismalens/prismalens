@@ -70,9 +70,7 @@ function Waiting() {
 		if (seek) void fetchNextPage();
 	}, [seek, fetchNextPage]);
 	if (!model.needsCount || !first) return null;
-	const face = (
-		<BadgeFace count={model.needsCount} asks={model.asksCount > 0} />
-	);
+	const face = <BadgeFace count={model.asksCount} asks={model.asksCount > 0} />;
 	// Until that thread is read, a press could only open the wrong one.
 	if (unread)
 		return (

@@ -14,17 +14,18 @@ export type BadgeProps = {
 	side?: "bottom" | "right";
 };
 export type BadgeFaceProps = {
+	/** Threads that wait for an answer; none, and the mark stands alone for what only wants a look. */
 	count: number;
 	/** An agent waits on an answer; without one, everything here only wants a look. */
 	asks: boolean;
-	/** What the number adds up, in words. */
+	/** All that needs you, in words. */
 	says: string;
 };
 
 export const BADGE_CLASS =
 	"flex items-center gap-1.5 rounded-control font-medium text-text-1 tabular-nums hover:bg-surface-2";
 
-/** One number for all that needs you, in the color of the most pressing; its list says which kind. */
+/** How many threads wait for an answer; a failure or a limit shows its mark, and its list says which. */
 export function BadgeFace({
 	count,
 	asks,
@@ -34,7 +35,7 @@ export function BadgeFace({
 			<span className="flex" {...fact("status")}>
 				<StatusMark status={asks ? "question" : "failed"} />
 			</span>
-			<span>{capped(count)}</span>
+			{count > 0 && <span>{capped(count)}</span>}
 		</>
 	);
 }
@@ -44,12 +45,11 @@ export function BadgeFace({
  */
 export function NeedsBadge(props: BadgeProps) {
 	const { model } = useThreadListModel();
-	const count = model.needsCount;
-	if (!count) return null;
+	if (!model.needsCount) return null;
 	return (
 		<NeedsBadgePart
 			{...props}
-			count={count}
+			count={model.asksCount}
 			asks={model.asksCount > 0}
 			says={needsWords(model)}
 		/>

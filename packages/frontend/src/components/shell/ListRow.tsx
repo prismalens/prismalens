@@ -497,11 +497,9 @@ function ListRowView({
 						<span
 							role="status"
 							className="shrink-0 text-text-2"
-							data-testid={
-								note === "here" ? "row-ask-answered" : "row-ask-elsewhere"
-							}
+							data-testid="row-ask-answered"
 						>
-							{note === "here" ? "Answered" : "Answered on another device"}
+							{note}
 						</span>
 					)}
 					{by && (
