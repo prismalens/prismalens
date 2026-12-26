@@ -52,7 +52,10 @@ import {
 	isConflict,
 	useInvestigationRun,
 } from "@/components/investigation/useInvestigationRun";
-import type { HeldLine } from "@/components/investigation/WaitingList";
+import {
+	type HeldLine,
+	WaitingList,
+} from "@/components/investigation/WaitingList";
 import {
 	itemEventKey,
 	type TranscriptWindow,
@@ -145,7 +148,7 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { temporaryTabs } from "@/lib/glances";
 import { deriveTranscript, firstToGo } from "@/lib/investigation-events";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
-import { editNote, type LineMoment, sendWords } from "@/lib/line-words";
+import { type LineMoment, sendWords, waitsWords } from "@/lib/line-words";
 import {
 	keepThreadView,
 	type ReadingPlace,
@@ -213,6 +216,7 @@ import {
 	useKeptPlace,
 	wasOpenedBySend,
 } from "./thread-landing";
+import { useLineCrossing } from "./use-line-crossing";
 import { useMessageEdit } from "./use-message-edit";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
@@ -727,6 +731,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const declineAsk = useAnswerAsk();
 	const { managesPairing: onHost, operates } = useOperator();
 	const queueOn = usePreview("message-queue");
+	const saveEdit = useRef<(() => Promise<void>) | null>(null);
 	const editing = useMessageEdit(
 		id,
 		useCallback(
@@ -912,6 +917,59 @@ export function ThreadPage({ id }: { id: string }) {
 			),
 		[run.events],
 	);
+	const given = useMemo(
+		() => [
+			// An older read of the line can still list one the conversation has.
+			...run.handed.filter((m) => !handed.has(m.messageId)),
+			// What Send now put in the running turn, until the server lists it.
+			...run.pending
+				.filter(
+					(p) =>
+						p.mode === "now" &&
+						!p.startsTurn &&
+						!p.undelivered &&
+						!handed.has(p.messageId ?? "") &&
+						!run.handed.some((m) => m.messageId === p.messageId) &&
+						!run.queued.some((m) => m.messageId === p.messageId),
+				)
+				.map((p) => ({
+					messageId: p.messageId ?? p.id,
+					text: p.text,
+					attachments: p.attachments ?? [],
+					quotes: p.quotes,
+					references: p.references,
+					kind: "person" as const,
+					why: "Not with the agent yet",
+					sending: true as const,
+					handedAt: p.at,
+				})),
+		],
+		[run.handed, run.pending, run.queued, handed],
+	);
+	const [removedHere, setRemovedHere] = useState<readonly string[]>([]);
+	const settledIds = useMemo(
+		() =>
+			new Set([
+				...handed,
+				...removedHere,
+				...run.events.flatMap((e) =>
+					e.kind === "message_withdrawn" && e.messageId ? [e.messageId] : [],
+				),
+			]),
+		[handed, removedHere, run.events],
+	);
+	const line = useLineCrossing({
+		queued: run.queued,
+		lineAt: run.lineAt,
+		done: settledIds,
+		given: useMemo(
+			() => new Set([...given, ...run.unsure].map((m) => m.messageId)),
+			[given, run.unsure],
+		),
+	});
+	const waited = useRef(new Set<string>()).current;
+	for (const m of [...line.rows, ...given])
+		if (m.messageId) waited.add(m.messageId);
 	const lineHeld = !!run.linePaused && run.queued.some((m) => !m.passesHold);
 	const scheduled = useScheduledItems(id);
 	const slots = usePageSlots({
@@ -1624,10 +1682,10 @@ export function ThreadPage({ id }: { id: string }) {
 					openAsks,
 				)
 			: null;
-	const line = { waiting: run.queued.length, paused: !!run.linePaused };
+	const lineState = { waiting: run.queued.length, paused: !!run.linePaused };
 	// Settled is the list's section, never the server's status: a settled thread at rest reads Settled.
 	const statusKind: StatusKind | null = statusInfo
-		? shownStatus({ settledAt, line }, statusInfo.status)
+		? shownStatus({ settledAt, line: lineState }, statusInfo.status)
 		: null;
 	const hasPane = (id: string) => panes.tools.some((t) => t.id === id);
 	const phoneControls = {
@@ -1856,7 +1914,7 @@ export function ThreadPage({ id }: { id: string }) {
 							}}
 							thread={{
 								...inv,
-								line,
+								line: lineState,
 								settledAt,
 								pinnedAt: feedRow?.pinnedAt ?? null,
 								archivedAt: feedRow?.archivedAt ?? null,
@@ -2042,7 +2100,10 @@ export function ThreadPage({ id }: { id: string }) {
 		face: faceNow.current,
 		...words,
 		...(words && effects
-			? { withFiles: effects.stops, asCommand: effects.waits }
+			? {
+					...(run.takesPictures ? {} : { withPictures: effects.stops }),
+					asCommand: effects.waits,
+				}
 			: {}),
 		...(nextUp?.messageId
 			? {
@@ -2072,30 +2133,78 @@ export function ThreadPage({ id }: { id: string }) {
 	const askDock = (
 		<RunDock
 			asks={runAsks}
-			unsure={run.unsure}
-			resends={resends}
-			onItsWay={run.handed}
-			queued={run.queued}
-			held={held}
-			viewOnly={!operates}
 			runId={inv.id}
 			agent={agentLabel}
 			cwd={workspace?.cwd}
 			accessLevel={knownAccessLevel(inv.accessLevel)}
-			editing={editing}
-			nowLabel={words?.nowLabel}
-			{...(effects
-				? {
-						nowLabels: {
-							joins: effects.joins.nowLabel,
-							waits: effects.waits.nowLabel,
-							stops: effects.stops.nowLabel,
-						},
-					}
-				: {})}
-			handed={handed}
 		/>
 	);
+	const edit = editing.open && (
+		<Composer
+			key={editing.open.messageId}
+			state="ready"
+			// The words go to the waiting message, whatever the thread is doing.
+			line={{ face: "save", nowLabel: "Save and send now" }}
+			editing={{
+				doc: editing.open.doc,
+				uploads: editing.open.uploads,
+				onChange: editing.changed,
+				onCancel: () => editing.cancel(),
+			}}
+			onSend={(env, now) =>
+				editing.save(env, now).then(() => "cancelled" as const)
+			}
+			sendRef={saveEdit}
+			placeholder="Edit the waiting message"
+			choice={{
+				harness: boxHarness,
+				model: "",
+				effort: null,
+				accessLevel: "supervised",
+			}}
+			onChoice={() => {}}
+			agentless
+			noFiles={!editing.open.editId}
+			autoFocus
+		/>
+	);
+	const tail =
+		line.rows.length || given.length || run.unsure.length || resends ? (
+			<WaitingList
+				queued={line.rows}
+				crossing={line.crossing}
+				given={given}
+				unsure={run.unsure}
+				resends={resends}
+				held={held}
+				viewOnly={!operates}
+				runId={inv.id}
+				editing={editing}
+				editor={edit}
+				onRemoved={(id) => setRemovedHere((r) => [...r, id])}
+				onSave={() => void saveEdit.current?.()}
+				nowLabel={words?.nowLabel}
+				{...(effects
+					? {
+							nowLabels: {
+								joins: effects.joins.nowLabel,
+								waits: effects.waits.nowLabel,
+								stops: effects.stops.nowLabel,
+							},
+						}
+					: {})}
+			/>
+		) : null;
+	// What the tail shows, the conversation above it doesn't.
+	const crossed = new Set(
+		[...line.rows.map((m) => m.key), ...given.map((m) => m.messageId)].flatMap(
+			(k) => [`queued-${k}`, `pending-${k}`],
+		),
+	);
+	for (const p of run.pending)
+		if (p.messageId && crossed.has(`queued-${p.messageId}`))
+			crossed.add(`pending-${p.id}`);
+	const above = items.filter((it) => !crossed.has(it.key));
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
 	// error end reads "stale", as a message's own end does (investigation-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
@@ -2104,22 +2213,20 @@ export function ThreadPage({ id }: { id: string }) {
 		(HOST_STOPS as readonly string[]).includes(inv.endReason ?? "");
 	const failedEndAt =
 		failedTurn || diskEnd
-			? items.findLastIndex(
+			? above.findLastIndex(
 					(i) =>
 						i.kind === "end" && (i.tone === "failed" || i.tone === "stale"),
 				)
 			: -1;
-	const endItem = failedEndAt >= 0 ? items[failedEndAt] : undefined;
+	const endItem = failedEndAt >= 0 ? above[failedEndAt] : undefined;
 	const stoppedAt = (endItem?.kind === "end" && endItem.at) || inv.completedAt;
 	// While the limit dock shows, it says the stop; the transcript's same line waits until it goes.
 	const limitDocked = !run.isActive && !!inv?.session?.limit;
 	const base: typeof items =
 		failedEndAt < 0
-			? limitDocked
-				? items.filter((i) => i.key !== "provider-stop")
-				: items
+			? above.filter((i) => !(limitDocked && i.key === "provider-stop"))
 			: diskEnd && endItem?.kind === "end"
-				? items.map((it, i) =>
+				? above.map((it, i) =>
 						i === failedEndAt
 							? {
 									kind: "divider",
@@ -2130,14 +2237,14 @@ export function ThreadPage({ id }: { id: string }) {
 								}
 							: it,
 					)
-				: items.filter((_, i) => i !== failedEndAt);
+				: above.filter((_, i) => i !== failedEndAt);
 	// The live line is always last; only it takes the status's quiet time.
 	const quiet = statuses.data?.statuses[inv.id];
-	const tail = base.at(-1);
+	const lastItem = base.at(-1);
 	// A start the status already calls quiet reads Quiet, as the header does.
 	const quietStart =
-		tail?.kind === "line" &&
-		tail.key === "starting" &&
+		lastItem?.kind === "line" &&
+		lastItem.key === "starting" &&
 		!openingNow &&
 		quiet?.status === "working" &&
 		quiet.quietSince
@@ -2153,11 +2260,11 @@ export function ThreadPage({ id }: { id: string }) {
 					quiet: quietStart,
 				},
 			]
-		: tail?.kind === "thinking" && quiet
+		: lastItem?.kind === "thinking" && quiet
 			? [
 					...base.slice(0, -1),
 					{
-						...tail,
+						...lastItem,
 						quiet:
 							quiet.status === "working" ? (quiet.quietSince ?? null) : null,
 					},
@@ -2267,13 +2374,7 @@ export function ThreadPage({ id }: { id: string }) {
 		));
 	// The git state's own strip; a run stop or an ask outranks it on the composer's edge (#1101 bar 15).
 	const gitDock =
-		gitCtx &&
-		!runAsks.length &&
-		!run.queued.length &&
-		!run.unsure.length &&
-		!run.handed.length &&
-		!slots.dock &&
-		!failedDock ? (
+		gitCtx && !runAsks.length && !slots.dock && !failedDock ? (
 			<GitStateStrip ctx={gitCtx} />
 		) : null;
 	const dock = (
@@ -2281,7 +2382,6 @@ export function ThreadPage({ id }: { id: string }) {
 			{slots.dock}
 			{failedDock}
 			{gitDock}
-			{/* Last: the waiting messages stand under the question, limit or failure they wait behind. */}
 			{askDock}
 		</>
 	);
@@ -2338,7 +2438,7 @@ export function ThreadPage({ id }: { id: string }) {
 							text="Couldn't open this thread"
 							onRetry={() => void win.reopen()}
 						/>
-					) : shownItems.length ? (
+					) : shownItems.length || tail ? (
 						<RewindRowsProvider
 							value={{ threadId: inv.id, ...rewindRows, open: rewind.open }}
 						>
@@ -2356,6 +2456,11 @@ export function ThreadPage({ id }: { id: string }) {
 								onOpenSubagent={openSubagent}
 								links={links}
 								window={transcriptWindow}
+								tail={tail}
+								waited={waited}
+								{...(line.rows.length
+									? { waits: waitsWords(line.rows.length, !!held) }
+									: {})}
 								onFork={forkable ? forkFrom : undefined}
 								status={statusInfo?.status}
 								edit={{
@@ -2397,195 +2502,153 @@ export function ThreadPage({ id }: { id: string }) {
 							}}
 						/>
 					)}
-					{editing.open ? (
-						// The thread's own box steps aside with its draft saved, and comes back with it.
-						<Composer
-							key={editing.open.messageId}
-							state={state}
-							line={{
-								face: "save",
-								note: editNote(),
-								nowLabel: "Save and send now",
-							}}
-							editing={{
-								doc: editing.open.doc,
-								uploads: editing.open.uploads,
-								onChange: editing.changed,
-								onCancel: () => editing.cancel(),
-							}}
-							onSend={(env, now) =>
-								editing.save(env, now).then(() => "cancelled" as const)
-							}
-							onStop={() => run.stop()}
-							stopping={run.stopRequested}
-							placeholder="Edit the waiting message"
-							choice={{
-								harness: boxHarness,
-								model: "",
-								effort: null,
-								accessLevel: "supervised",
-							}}
-							onChoice={() => {}}
-							agentless
-							noFiles={!editing.open.editId}
-							autoFocus
-							dock={dock}
-							strip={slots.strip}
-						/>
-					) : (
-						<Composer
-							state={state}
-							line={boxLine}
-							onSend={(env, now) => {
-								// `/btw` asks aside: never into this transcript or its agent's context (sheet §2).
-								const btw = btwQuestion(env.text);
-								if (btw === "")
-									return Promise.reject(
-										new Error("Type your question after /btw."),
-									);
-								if (btw) {
-									if (!askAside(inv.id, btw, env.quotes))
-										return Promise.reject(
-											new Error("Side questions aren't ready yet. Try again."),
-										);
-									return Promise.resolve({
-										result: "sent" as const,
-										keepsFiles: true,
-									});
-								}
-								// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
-								if (
-									declinable &&
-									env.text.trim() &&
-									!env.attachments.length &&
-									!env.quotes.length
-								)
-									return declineWith(declinable.askId, env, now);
-								return onSend(env, now);
-							}}
-							// With the queue on, typed words are a message, whichever button answers the ask.
-							onDeclineAsk={queueOn ? undefined : declineWith}
-							scope={`thread:${inv.id}`}
-							recallable={recallable}
-							onStop={() => run.stop()}
-							stopping={run.stopRequested}
-							onResume={() => {
-								setResumeError(null);
-								if (!inv.cut) return;
-								resume.mutate(
-									{ id: inv.id, turnId: inv.cut.turnId },
-									{ onError: (e) => setResumeError(getErrorMessage(e)) },
+					<Composer
+						state={state}
+						line={boxLine}
+						onSend={(env, now) => {
+							// `/btw` asks aside: never into this transcript or its agent's context (sheet §2).
+							const btw = btwQuestion(env.text);
+							if (btw === "")
+								return Promise.reject(
+									new Error("Type your question after /btw."),
 								);
-							}}
-							resuming={resume.isPending}
-							placeholder={
-								declinable
-									? declineHint(declinable)
-									: run.isActive
-										? "Message the agent"
-										: // A send that forks says so on its button; the box always reads Reply.
-											"Reply"
+							if (btw) {
+								if (!askAside(inv.id, btw, env.quotes))
+									return Promise.reject(
+										new Error("Side questions aren't ready yet. Try again."),
+									);
+								return Promise.resolve({
+									result: "sent" as const,
+									keepsFiles: true,
+								});
 							}
-							sendLabel={startsFresh ? "Send to a new thread" : undefined}
-							choice={{
-								harness:
-									harnesses.find((h) => h.id === nextChoice.harness) ??
-									boxHarness,
-								...(inv.harness && !sentSwitch
-									? { recorded: { agent: inv.harness, model: inv.model } }
-									: {}),
-								model: nextChoice.model ?? lastModel ?? "",
-								effort:
-									nextChoice.effort !== undefined
-										? nextChoice.effort
-										: standingEffort,
-								fast: nextChoice.fast ?? standing?.fast ?? null,
-								// What the next send runs at: on an alert's thread, the person's own level (#818).
-								accessLevel:
-									nextChoice.accessLevel ??
-									runFollowUpLevel(
-										inv,
-										defaultAccessOf(boxHarness, axes).level.level,
-										run.isActive,
-									),
-							}}
-							onChoice={(next) => {
-								// Another agent takes the thread over at the next send; its own model, its own effort.
-								// Effort resets only when the agent does; a pick on the same agent keeps it.
-								if (
-									next.harnessId &&
-									next.harnessId !== (nextChoice.harness ?? boxHarness?.id)
-								) {
-									const other = next.harnessId !== boxHarness?.id;
-									setNextChoice((c) => ({
-										...(other ? { harness: next.harnessId } : {}),
-										...(next.model !== undefined ? { model: next.model } : {}),
-										...(c.accessLevel ? { accessLevel: c.accessLevel } : {}),
-									}));
-									return;
-								}
+							// Typing while an ask waits declines it with your words as the reason (#1101 cat 8 item 4).
+							if (
+								declinable &&
+								env.text.trim() &&
+								!env.attachments.length &&
+								!env.quotes.length
+							)
+								return declineWith(declinable.askId, env, now);
+							return onSend(env, now);
+						}}
+						// With the queue on, typed words are a message, whichever button answers the ask.
+						onDeclineAsk={queueOn ? undefined : declineWith}
+						scope={`thread:${inv.id}`}
+						recallable={recallable}
+						onStop={() => run.stop()}
+						stopping={run.stopRequested}
+						onResume={() => {
+							setResumeError(null);
+							if (!inv.cut) return;
+							resume.mutate(
+								{ id: inv.id, turnId: inv.cut.turnId },
+								{ onError: (e) => setResumeError(getErrorMessage(e)) },
+							);
+						}}
+						resuming={resume.isPending}
+						placeholder={
+							declinable
+								? declineHint(declinable)
+								: run.isActive
+									? "Message the agent"
+									: // A send that forks says so on its button; the box always reads Reply.
+										"Reply"
+						}
+						sendLabel={startsFresh ? "Send to a new thread" : undefined}
+						choice={{
+							harness:
+								harnesses.find((h) => h.id === nextChoice.harness) ??
+								boxHarness,
+							...(inv.harness && !sentSwitch
+								? { recorded: { agent: inv.harness, model: inv.model } }
+								: {}),
+							model: nextChoice.model ?? lastModel ?? "",
+							effort:
+								nextChoice.effort !== undefined
+									? nextChoice.effort
+									: standingEffort,
+							fast: nextChoice.fast ?? standing?.fast ?? null,
+							// What the next send runs at: on an alert's thread, the person's own level (#818).
+							accessLevel:
+								nextChoice.accessLevel ??
+								runFollowUpLevel(
+									inv,
+									defaultAccessOf(boxHarness, axes).level.level,
+									run.isActive,
+								),
+						}}
+						onChoice={(next) => {
+							// Another agent takes the thread over at the next send; its own model, its own effort.
+							// Effort resets only when the agent does; a pick on the same agent keeps it.
+							if (
+								next.harnessId &&
+								next.harnessId !== (nextChoice.harness ?? boxHarness?.id)
+							) {
+								const other = next.harnessId !== boxHarness?.id;
 								setNextChoice((c) => ({
-									...c,
+									...(other ? { harness: next.harnessId } : {}),
 									...(next.model !== undefined ? { model: next.model } : {}),
-									...(next.effort !== undefined ? { effort: next.effort } : {}),
-									...(typeof next.fast === "boolean"
-										? { fast: next.fast }
-										: {}),
-									...(next.accessLevel
-										? { accessLevel: next.accessLevel }
-										: {}),
+									...(c.accessLevel ? { accessLevel: c.accessLevel } : {}),
 								}));
-							}}
-							locked={run.isActive}
-							nextSession={nextLine?.line ?? null}
-							nextSessionDetail={nextLine?.detail ?? null}
-							sharedEvents={run.events}
-							dock={dock}
-							strip={
-								settle.settled ? (
-									<>
-										<SettledLine
-											threadId={inv.id}
-											settled={settle.settled}
-											undo={settle.undo}
-											onReopened={settle.onReopened}
-											onFocusLost={focusAfterSettled}
-										/>
-										{slots.strip}
-									</>
-								) : (
-									slots.strip
-								)
+								return;
 							}
-							blockedReason={blocked ?? switchBlocked}
-							// A handoff that can't go is undone by picking another agent.
-							blockedByAgent={!blocked}
-							blockedQuiet={!!failedDock}
-							onText={onDraft}
-							outside={outside}
-							onOutside={onOutside}
-							notice={keptWhy ?? undefined}
-							// A thread that has not started waits for its first message; one a send just opened, for the next.
-							autoFocus={
-								run.resumable &&
-								(fromSend || (!inv.startedAt && !inv.workspace))
-							}
-							focusSignal={focusSignal}
-							footer={slots.composerFooter}
-							usageRing
-							context={
-								meterShown && inv.usage
-									? {
-											used: inv.usage.used,
-											size: inv.usage.size,
-											autoAt,
-											canCompact: !!inv.session?.compactCommand,
-											canFresh: !run.isActive,
-										}
-									: null
-							}
-						/>
-					)}
+							setNextChoice((c) => ({
+								...c,
+								...(next.model !== undefined ? { model: next.model } : {}),
+								...(next.effort !== undefined ? { effort: next.effort } : {}),
+								...(typeof next.fast === "boolean" ? { fast: next.fast } : {}),
+								...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
+							}));
+						}}
+						locked={run.isActive}
+						nextSession={nextLine?.line ?? null}
+						nextSessionDetail={nextLine?.detail ?? null}
+						sharedEvents={run.events}
+						dock={dock}
+						strip={
+							settle.settled ? (
+								<>
+									<SettledLine
+										threadId={inv.id}
+										settled={settle.settled}
+										undo={settle.undo}
+										onReopened={settle.onReopened}
+										onFocusLost={focusAfterSettled}
+									/>
+									{slots.strip}
+								</>
+							) : (
+								slots.strip
+							)
+						}
+						blockedReason={blocked ?? switchBlocked}
+						// A handoff that can't go is undone by picking another agent.
+						blockedByAgent={!blocked}
+						blockedQuiet={!!failedDock}
+						onText={onDraft}
+						outside={outside}
+						onOutside={onOutside}
+						notice={keptWhy ?? undefined}
+						// A thread that has not started waits for its first message; one a send just opened, for the next.
+						autoFocus={
+							run.resumable && (fromSend || (!inv.startedAt && !inv.workspace))
+						}
+						focusSignal={focusSignal}
+						footer={slots.composerFooter}
+						usageRing
+						context={
+							meterShown && inv.usage
+								? {
+										used: inv.usage.used,
+										size: inv.usage.size,
+										autoAt,
+										canCompact: !!inv.session?.compactCommand,
+										canFresh: !run.isActive,
+									}
+								: null
+						}
+					/>
 					{resumeError && (
 						<p className="px-3 pt-1 text-meta text-danger" role="alert">
 							{resumeError}

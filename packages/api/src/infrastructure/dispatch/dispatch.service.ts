@@ -2938,9 +2938,8 @@ export class DispatchService
 			target = now.turnId;
 			if (target === null) await clock.sleep(NEXT_TURN_EVERY_MS);
 		}
-		const goesOn = this.askTurn(id)?.takes
-			? midTurnFit(item) !== "stops"
-			: keepWork;
+		const takes = this.askTurn(id)?.takes;
+		const goesOn = takes ? midTurnFit(item, takes) !== "stops" : keepWork;
 		if (goesOn) return false;
 		return this.askTurn(id, { turnId: target })?.stopped ?? false;
 	}
@@ -2970,7 +2969,8 @@ export class DispatchService
 		if (item.nowOrder === null) return "turn";
 		const turn = this.askTurn(id);
 		if (turn?.asking) return "question";
-		if (turn?.takes && midTurnFit(item) === "joins") return "next_step";
+		if (turn?.takes && midTurnFit(item, turn.takes) === "joins")
+			return "next_step";
 		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
 	}
 
@@ -3207,7 +3207,7 @@ export class DispatchService
 			this.queue,
 			{ id: thread.id, status: thread.status, agent },
 			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
-			isWorkflowLive(thread.status) && !!this.askTurn(thread.id)?.takes,
+			isWorkflowLive(thread.status) ? this.askTurn(thread.id)?.takes : null,
 		);
 		return { ...line, ...unsure };
 	}
@@ -3747,10 +3747,14 @@ export class DispatchService
 			? await this.queue?.lastHandOver(job.id, job.claimedAt)
 			: null;
 		if (!last) return { inv, job, stored, original: stored, cut: null, turn };
-		if (last.overAt) {
+		const overAt = last.overAt ?? (await this.settleReceived(id, job.id, last));
+		if (overAt) {
+			const direct = await this.cutDirect(id, last.turnSeq, stored);
+			if (direct)
+				return { inv, job, stored, original: direct, cut: null, turn };
 			const [next] = (await this.queue?.waiting(id)) ?? [];
 			const original = jobFrom(stored, {
-				overAt: last.overAt,
+				overAt,
 				origin: next ? originOf(next) : { kind: "system" },
 			});
 			return { inv, job, stored, original, cut: null, turn };
@@ -3762,6 +3766,63 @@ export class DispatchService
 				? stored
 				: jobFrom(stored, { cut: await this.lineOfItem(last.item) });
 		return { inv, job, stored, original, cut, turn };
+	}
+
+	/**
+	 * The agent's receipt of a message is stored before the queue's record of the turn's end. A stop
+	 * between them left the message open though the agent read it: its turn ends here.
+	 */
+	private async settleReceived(
+		id: string,
+		jobId: string,
+		last: { item: QueueItem; turnSeq: number | null },
+	): Promise<Date | null> {
+		const { turnSeq } = last;
+		if (turnSeq === null) return null;
+		const receipt = (
+			await this.investigationsService.allEvents(id, ["message_received"])
+		).find(
+			(e) =>
+				e.kind === "message_received" &&
+				e.seq > turnSeq &&
+				e.messageIds.includes(last.item.id),
+		);
+		if (!receipt) return null;
+		await this.queue?.ended({ jobId, turnSeq }, "done");
+		return new Date(receipt.ts);
+	}
+
+	/**
+	 * The job as it sends again what the agent was given past the queue, once the queue's own turn
+	 * `since` had ended; null when nothing was, or the agent's receipt of it is stored.
+	 */
+	private async cutDirect(
+		id: string,
+		since: number | null,
+		stored: InvestigationJobData,
+	): Promise<InvestigationJobData | null> {
+		const sent = since === null ? null : await this.refusedPrompt(id);
+		if (since === null || !sent?.carried.length) return null;
+		const { events, input, carried } = sent;
+		const later = events.some(
+			(e) => e.kind === "turn_input" && e.seq >= since && e.seq < input.seq,
+		);
+		const read = events.some(
+			(e) => e.kind === "message_received" && e.seq > input.seq,
+		);
+		const ids = carried.flatMap((m) => m.messageId ?? []);
+		if (!later || read || (await this.cameFromQueue(ids))) return null;
+		const base = jobFrom(stored, { cut: fromSystem("") });
+		if (!base.resume) return null;
+		const resume = await this.resendRefused(id, base.resume, sent, base);
+		return {
+			...base,
+			resume: {
+				...resume,
+				...(ids.length === 1 ? { messageId: ids[0] } : {}),
+				...(ids.length > 1 ? { delivers: ids } : {}),
+			},
+		};
 	}
 
 	private lineOfItem(item: QueueItem): Promise<SteerLine> {

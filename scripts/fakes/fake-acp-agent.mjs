@@ -1476,7 +1476,10 @@ function run() {
 							: agentInfo(script.agent),
 					agentCapabilities: {
 						loadSession: script.loadSession !== false && !cap("noLoad"),
-						promptCapabilities: { image: script.images === true },
+						promptCapabilities: {
+							image:
+								!cap("noImages") && (script.images === true || cap("images")),
+						},
 						sessionCapabilities: {
 							...(script.additionalDirectories || cap("additionalDirectories")
 								? { additionalDirectories: {} }

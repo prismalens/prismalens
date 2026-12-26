@@ -6,16 +6,15 @@ import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { WaitingMessage } from "@/lib/investigation-events";
 import { renderWithApp } from "@/test/render";
-import { RunDock } from "./RunDock";
-import type { HeldLine } from "./WaitingList";
+import { type HeldLine, WaitingList } from "./WaitingList";
 
 vi.mock("@/components/shared/Hint", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/shared/Hint")>()),
 	Hint: ({ children, meta }: { children: ReactNode; meta?: ReactNode }) => (
-		<>
+		<span>
 			{children}
 			{meta && <span data-testid="hint-meta">{meta}</span>}
-		</>
+		</span>
 	),
 }));
 
@@ -57,12 +56,10 @@ const dock = (
 		<button type="button" data-testid="elsewhere">
 			elsewhere
 		</button>
-		<RunDock
-			asks={[]}
+		<WaitingList
 			queued={rows}
 			held={held}
 			runId="r1"
-			agent="Claude"
 			editing={editing}
 			viewOnly={viewOnly}
 		/>
@@ -72,24 +69,25 @@ const q = (id: string) =>
 	document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const press = (el: HTMLElement | null) => act(async () => el?.click());
 
-describe("the heading over messages a hold keeps", () => {
-	it("stands above the rows, only while something is held and waits", async () => {
-		const app = await renderWithApp(dock({ paused: paused() }));
-		const line = q("line-held");
-		const row = q("waiting-row");
-		expect(line && row && line.compareDocumentPosition(row)).toBe(
-			Node.DOCUMENT_POSITION_FOLLOWING,
-		);
+describe("the reason and Continue over held messages", () => {
+	it("stands on the first row, only while something is held and waits", async () => {
+		const two = [...queued, { ...queued[0], key: "m2", messageId: "m2" }];
+		const app = await renderWithApp(dock({ paused: paused() }, two));
+		expect(
+			[...document.querySelectorAll('[data-testid="waiting-row"]')].map(
+				(r) => !!r.querySelector('[data-testid="line-held"]'),
+			),
+		).toEqual([true, false]);
 		await app.rerender(dock(null));
 		expect(q("waiting-row")).not.toBeNull();
 		expect(q("line-held")).toBeNull();
 		await app.rerender(dock({ paused: paused() }, []));
 		expect(q("line-held")).toBeNull();
-		expect(q("waiting-list")).toBeNull();
+		expect(q("waiting-row")).toBeNull();
 	});
 
 	it.each<[string, HeldLine, string]>([
-		["a person's Stop", { paused: paused() }, "you stopped the thread"],
+		["a person's Stop", { paused: paused() }, "You stopped the thread"],
 		[
 			"a named thread",
 			{ paused: paused({ kind: "thread", name: "Release notes" }) },
@@ -103,21 +101,25 @@ describe("the heading over messages a hold keeps", () => {
 		[
 			"a thread with no name",
 			{ paused: paused({ kind: "thread" }) },
-			"another thread stopped the thread",
+			"Another thread stopped the thread",
 		],
 		[
 			"an app with no name",
 			{ paused: paused({ kind: "app" }) },
-			"a connected app stopped the thread",
+			"A connected app stopped the thread",
 		],
 		[
 			"a failed run",
 			{ paused: paused(undefined, "failed_run") },
-			"the last run failed",
+			"The last run failed",
 		],
 	])("says why for %s", async (_name, held, words) => {
 		await renderWithApp(dock(held));
-		expect(q("line-held-why")?.textContent).toBe(`Waiting, because ${words}`);
+		expect(q("line-held")?.textContent).toBe(words);
+		// Cut short, the reason can still be read whole.
+		expect(q("line-held")?.querySelector("[data-full-text]")?.textContent).toBe(
+			words,
+		);
 	});
 
 	it("counts on Continue the messages that will go, leaving out one being edited and one the hold lets by", async () => {
@@ -143,7 +145,12 @@ describe("the heading over messages a hold keeps", () => {
 			await renderWithApp(
 				dock({ paused: paused(), onContinue: vi.fn(), jobs }),
 			);
-			expect(q("hint-meta")?.textContent).toBe(words);
+			// Continue's own hint: the held reason has one too.
+			expect(
+				q("line-continue")?.parentElement?.querySelector(
+					'[data-testid="hint-meta"]',
+				)?.textContent,
+			).toBe(words);
 		},
 	);
 
@@ -195,7 +202,7 @@ describe("the heading over messages a hold keeps", () => {
 		).toEqual(["Still closing."]);
 	});
 
-	it("hands focus on once when the heading goes while Continue has it", async () => {
+	it("hands focus on once when the reason goes while Continue has it", async () => {
 		const onFocusLost = vi.fn();
 		const held = { paused: paused(), onContinue: vi.fn(), onFocusLost };
 		const app = await renderWithApp(dock(held));
@@ -204,7 +211,7 @@ describe("the heading over messages a hold keeps", () => {
 		expect(onFocusLost).toHaveBeenCalledTimes(1);
 	});
 
-	it("leaves focus alone when the heading goes and focus is elsewhere", async () => {
+	it("leaves focus alone when the reason goes and focus is elsewhere", async () => {
 		const onFocusLost = vi.fn();
 		const held = { paused: paused(), onContinue: vi.fn(), onFocusLost };
 		const app = await renderWithApp(dock(held));

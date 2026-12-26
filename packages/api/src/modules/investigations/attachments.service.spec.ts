@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { gif, jpeg, png, webp } from "../../../test/scenarios/support/pictures.js";
 import { AttachmentsService } from "./attachments.service.js";
 
 const RUN = "11111111-1111-4111-8111-111111111111";
@@ -23,7 +25,7 @@ describe("AttachmentsService (R4.3)", () => {
 				rows.filter((r) => where.id.in.includes(r.id as string)),
 			),
 			create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
-				const row = { id: `a000000${rows.length}-0000-4000-8000-000000000000`, createdAt: new Date(), ...data };
+				const row = { id: randomUUID(), createdAt: new Date(), ...data };
 				rows.push(row);
 				return row;
 			}),
@@ -50,6 +52,41 @@ describe("AttachmentsService (R4.3)", () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();
 		rmSync(dir, { recursive: true, force: true });
+	});
+
+	const sizeOf = async (name: string, bytes: Buffer | string) => {
+		const made = (await service().uploadForRun(RUN, new File([bytes], name))) as { width?: number; height?: number };
+		return { ...("width" in made ? { width: made.width } : {}), ...("height" in made ? { height: made.height } : {}) };
+	};
+
+	it.each([
+		["a PNG", "a.png", png(31, 17)],
+		["a JPEG", "a.jpg", jpeg(31, 17)],
+		["a GIF", "a.gif", gif(31, 17)],
+		["a WebP", "a.webp", webp(31, 17)],
+	])("answers the size of %s", async (_what, name, bytes) => {
+		expect(await sizeOf(name, bytes)).toEqual({ width: 31, height: 17 });
+	});
+
+	it.each([
+		[1, 31, 17],
+		[3, 31, 17],
+		[4, 31, 17],
+		[5, 17, 31],
+		[6, 17, 31],
+		[7, 17, 31],
+		[8, 17, 31],
+	])("answers the sides of a JPEG with orientation %i as shown", async (orientation, width, height) => {
+		expect(await sizeOf("turned.jpg", jpeg(31, 17, orientation))).toEqual({ width, height });
+	});
+
+	it.each([
+		["a text file", "a.txt", "31 by 17"],
+		["a PDF", "a.pdf", "%PDF-1.4"],
+		["picture bytes with no size in them", "a.png", png(31, 17).subarray(0, 8)],
+		["a JPEG with no frame", "a.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xd9])],
+	])("answers no size for %s", async (_what, name, bytes) => {
+		expect(await sizeOf(name, bytes)).toEqual({});
 	});
 
 	it("stores a text file on the thread and hands a job its path", async () => {

@@ -215,7 +215,7 @@ export interface QueuedCtx {
 	cancelEdit: () => void;
 	remove: () => void;
 	sendNow: () => void;
-	/** Names what Send now does to the work, such as "Send now, stops Claude's work". */
+	/** Names what Send now does to the work, such as "Stops the current work, then sends". */
 	nowLabel: string;
 	facts: Facts<QueuedState>;
 }

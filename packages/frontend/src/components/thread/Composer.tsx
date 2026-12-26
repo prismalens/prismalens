@@ -278,14 +278,14 @@ export interface ComposerLine {
 	note?: string;
 	/** What Ctrl+Enter does; absent when it does the same as Enter. */
 	nowLabel?: string;
-	/** The two above for a box that holds files, and for one that holds a command, where they differ. */
-	withFiles?: LineWords;
+	/** The two above for a box that holds a picture, and for one that holds a command, where they differ. */
+	withPictures?: LineWords;
 	asCommand?: LineWords;
 	/** Ctrl+Enter on an empty box: the first waiting message goes. */
 	onEmptyNow?: () => void;
 }
 
-/** The box holds a waiting message instead of a new one. */
+/** The field edits a waiting message where it stands: no box, no controls, the draft left alone. */
 export interface ComposerEditing extends MessageDoc {
 	onChange: (env: SendEnvelope) => void;
 	onCancel: () => void;
@@ -599,6 +599,7 @@ function NextSessionLine({
 }
 
 const NO_EVENTS: readonly SharedRevisionEvent[] = [];
+const NO_BOX = { current: null };
 
 export function Composer({
 	state,
@@ -758,7 +759,7 @@ export function Composer({
 	const recall = useRef<{ at: number; draft: ComposerDoc } | null>(null);
 	const picker = useRef<HTMLInputElement>(null);
 	const root = useRef<HTMLDivElement>(null);
-	useToastClearance(root);
+	useToastClearance(editing ? NO_BOX : root);
 	const keysId = useId();
 	const rawPaste = useRef(false);
 	const client = useComposerClient();
@@ -779,8 +780,9 @@ export function Composer({
 	const hasText = !!parts.text;
 	const line = given && {
 		...given,
-		...(parts.files.length
-			? given.withFiles
+		...(given.withPictures &&
+		parts.files.some((f) => f.type.startsWith("image/"))
+			? given.withPictures
 			: command || parts.text.trimStart().startsWith("/")
 				? given.asCommand
 				: null),
@@ -939,9 +941,10 @@ export function Composer({
 	const engage = useCallback(() => void loadEditorKit().then(attach), [attach]);
 	// Letters typed before the box could take them land once, at the end (#1101 bar 7.16).
 	const editorNow = useRef(editor);
+	const editsMessage = !!editing;
 	editorNow.current = editor;
 	useEffect(() => {
-		if (root.current?.closest("[role=dialog]")) return;
+		if (editsMessage || root.current?.closest("[role=dialog]")) return;
 		return takeComposeText((text) => {
 			const ed = editorNow.current;
 			if (ed) {
@@ -998,8 +1001,10 @@ export function Composer({
 		shouldRerenderOnTransaction: false,
 		editorProps: {
 			attributes: {
-				class:
-					"composer-editor max-h-40 min-h-11 overflow-y-auto py-0.5 text-body leading-5 text-text-1",
+				class: cn(
+					"composer-editor max-h-40 overflow-y-auto text-text-1",
+					editing ? "text-read" : "min-h-11 py-0.5 text-body leading-5",
+				),
 			},
 			handleKeyDown: (view, e) => keys.current(view, e),
 			handlePaste: (view, e) => pasted.current(view, e),
@@ -1286,7 +1291,7 @@ export function Composer({
 				menuOpen && rows.length ? optionId(activeRow) : null,
 			"aria-disabled": blocked ? "true" : null,
 			"aria-describedby": agentless ? null : keysId,
-			"data-testid": "composer-input",
+			"data-testid": editing ? "edit-input" : "composer-input",
 		};
 		for (const [k, v] of Object.entries(attrs))
 			if (v === null) dom.removeAttribute(k);
@@ -1432,11 +1437,11 @@ export function Composer({
 	};
 
 	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		// After more editing, only the files it carried go.
+		const v = view();
+		// Words typed after the sent ones stay alone; after any other edit, only the files it carried go.
 		if (stillHolds(sent)) setContent(emptyDoc());
-		else
+		else if (!v || !editorKit().dropSent(v, sent))
 			for (const key of Array.from(sentKeys)) {
-				const v = view();
 				if (v)
 					editorKit().replaceChip(
 						v,
@@ -2013,9 +2018,9 @@ export function Composer({
 	const face = line?.face ?? "send";
 	const FaceIcon = SEND_FACE[face].icon;
 	const sendName = face === "send" ? sendLabel : SEND_FACE[face].label;
-	const stopOnly = live && !filled && !editing;
+	const stopOnly = live && !filled;
 	const stop = live && onStop && (
-		<Hint label="Stop" keys={editing ? undefined : ["Esc"]} side="top">
+		<Hint label="Stop" keys={["Esc"]} side="top">
 			<PromptInputButton
 				aria-label="Stop"
 				disabled={stopping}
@@ -2085,17 +2090,6 @@ export function Composer({
 						</PromptInputButton>
 					</Hint>
 				)}
-				{editing && (
-					<Button
-						variant="ghost"
-						size="sm"
-						className="touch:h-11"
-						onClick={editing.onCancel}
-						data-testid="composer-edit-cancel"
-					>
-						Cancel
-					</Button>
-				)}
 				{stop}
 				<Hint label={sendName} meta={line?.note} keys={["Enter"]} side="top">
 					<span className="inline-flex">
@@ -2157,11 +2151,78 @@ export function Composer({
 			: agentFacts.images === false
 				? `${agentLabel} can't take images. Other files attach.`
 				: "Images: not checked yet. Other files attach.";
+	const menu = menuOpen &&
+		trigger &&
+		(result || search.isFetching || search.error) && (
+			<div
+				className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(100%,480px)]"
+				style={{ "--menu-room": `${menuRoom}px` } as CSSProperties}
+			>
+				<ComposerMenu
+					trigger={trigger.trigger}
+					query={trigger.query}
+					result={result}
+					loading={search.isFetching}
+					failed={search.error ? getErrorMessage(search.error) : null}
+					active={activeRow}
+					onActive={setActive}
+					onPick={pick}
+					statuses={hitStatuses}
+				/>
+			</div>
+		);
+	const field = (className: string) => (
+		<ChipContext.Provider value={chipContext}>
+			{kitReady ? (
+				<KitEditor
+					options={editorOptions}
+					placeholder={placeholderOf}
+					onEditor={setEditor}
+					className={className}
+					testId={editing ? "edit-editor" : "composer-editor"}
+				/>
+			) : (
+				<EditorStandIn
+					doc={doc}
+					placeholder={placeholder}
+					autoFocus={autoFocus}
+					onDoc={setDoc}
+					keyMode={keyMode}
+					onSendKey={sendKey}
+					onFocusChange={(on) => {
+						standInFocused.current = on;
+					}}
+					onEngage={engage}
+				/>
+			)}
+		</ChipContext.Provider>
+	);
+	if (editing)
+		return (
+			<div
+				ref={root}
+				className="flex min-w-0 flex-col gap-1"
+				data-testid="message-editor"
+			>
+				<div className="relative" ref={menuAnchor}>
+					{menu}
+					{field("w-full min-w-0")}
+				</div>
+				{refusal && (
+					<p
+						className="text-meta text-danger"
+						data-testid="edit-refusal"
+						role="alert"
+					>
+						{refusal}
+					</p>
+				)}
+			</div>
+		);
 	const docked = !!dock;
 	return (
 		<DockLeadProvider
 			lead={lead}
-			empty={isEmptyDoc(doc)}
 			setAskWaiting={setAskWaiting}
 			declineWithWords={declineWithWords}
 		>
@@ -2237,26 +2298,7 @@ export function Composer({
 				)}
 				{/* The menu floats above the box at one width and never pushes the page (sheet §0.5, §5). */}
 				<div className="relative" ref={menuAnchor}>
-					{menuOpen &&
-						trigger &&
-						(result || search.isFetching || search.error) && (
-							<div
-								className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(100%,480px)]"
-								style={{ "--menu-room": `${menuRoom}px` } as CSSProperties}
-							>
-								<ComposerMenu
-									trigger={trigger.trigger}
-									query={trigger.query}
-									result={result}
-									loading={search.isFetching}
-									failed={search.error ? getErrorMessage(search.error) : null}
-									active={activeRow}
-									onActive={setActive}
-									onPick={pick}
-									statuses={hitStatuses}
-								/>
-							</div>
-						)}
+					{menu}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the editor and the attach button are the keyboard paths. */}
 					<div
 						className={cn(
@@ -2297,44 +2339,9 @@ export function Composer({
 										Shift+Tab changes the permission level. {FOCUS_BACK}
 									</span>
 								)}
-								<ChipContext.Provider value={chipContext}>
-									{kitReady ? (
-										<KitEditor
-											options={editorOptions}
-											placeholder={placeholderOf}
-											onEditor={setEditor}
-											// The stand-in's height before the editor draws its first frame, so the chips don't jump.
-											className="min-h-13.5 w-full min-w-0 px-3 pt-2.5"
-											testId="composer-editor"
-										/>
-									) : (
-										<EditorStandIn
-											doc={doc}
-											placeholder={placeholder}
-											autoFocus={autoFocus}
-											onDoc={setDoc}
-											keyMode={keyMode}
-											onSendKey={sendKey}
-											onFocusChange={(on) => {
-												standInFocused.current = on;
-											}}
-											onEngage={engage}
-										/>
-									)}
-								</ChipContext.Provider>
+								{/* The stand-in's height before the editor draws its first frame, so the chips don't jump. */}
+								{field("min-h-13.5 w-full min-w-0 px-3 pt-2.5")}
 							</PromptInputBody>
-							{line && line.face !== "send" && (
-								// Its line is kept while the box is empty, so typing never moves the box.
-								<p
-									className={cn(
-										"w-full truncate text-meta text-text-3 max-md:hidden",
-										!filled && "invisible",
-									)}
-									data-testid="composer-note"
-								>
-									{line.note}
-								</p>
-							)}
 							<PromptInputFooter className="-ml-1.5">
 								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
 								<PromptInputTools

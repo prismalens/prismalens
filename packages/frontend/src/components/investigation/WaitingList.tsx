@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ChevronDown } from "lucide-react";
 import {
-	Check,
-	ChevronDown,
-	Ellipsis,
-	FileText,
-	Hand,
-	Pencil,
-	X,
-} from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import { Mark } from "@/components/kit/Mark";
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { surfaceEntries } from "@/components/kit/registry";
-import { Surface, SurfaceMore } from "@/components/kit/Surface";
+import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
-import { Kbd } from "@/components/shell/RowAsk";
-import { useBoxEmpty } from "@/components/thread/composer/dock-lead";
 import type { MessageEditing } from "@/components/thread/use-message-edit";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
@@ -33,18 +30,29 @@ import {
 	type UnsureRow,
 	type WaitingMessage,
 } from "@/lib/investigation-events";
-import { moreWords, nowKey, SENDER, waitedFor } from "@/lib/line-words";
+import { moreWords, nowKey, waitedFor } from "@/lib/line-words";
 import { heldBecause, type LinePause } from "@/lib/paused-line";
+import { capital } from "@/lib/transcript-work";
 import { cn } from "@/lib/utils";
 import { queuedCtx } from "./message.actions";
+import { OperatorBody, OWN_BUBBLE, OwnClamp } from "./transcript/MessageBody";
+import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
+import { SenderFrame } from "./transcript/SenderFrame";
+import { SteerLine, UNDER_MESSAGE } from "./transcript/SteerLine";
 import { UnsureList } from "./UnsureList";
-import { useStillRows } from "./use-still-rows";
+import { useShortView, useShownMessages } from "./use-shown-messages";
 
-/** Rows shown before the rest folds. */
-const ROWS = 3;
+/** Messages shown before the rest fold, and on a phone while its keyboard is open. */
+const ROOM = { page: 3, short: 1 };
+
+/** After a message leaves, a press this soon was meant for that one, not for the one in its place. */
+const SWAP_GUARD_MS = 500;
 
 const ICON_BTN =
-	"flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3";
+	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3 max-md:size-9";
+
+/** A sender's frame, spaced as the conversation spaces it, so it keeps its height once taken. */
+const FRAMED = "gap-0.5 py-0.5";
 
 /** What holds the waiting messages, and Continue. */
 export interface HeldLine {
@@ -55,111 +63,109 @@ export interface HeldLine {
 	onContinue?: () => void;
 	pending?: boolean;
 	error?: string | null;
-	/** The heading went while Continue had focus. */
+	/** The first message's place went while it had focus, and none is left to take it. */
 	onFocusLost?: () => void;
 }
 
-function HeldHeading({ held, count }: { held: HeldLine; count: number }) {
-	const { paused, onContinue, jobs = 0, pending = false } = held;
-	const button = useRef<HTMLButtonElement>(null);
-	const lost = useRef(held.onFocusLost);
-	lost.current = held.onFocusLost;
-	const offered = !!onContinue;
-	// Cleanup of a layout effect runs while the button is still in the page, so its focus can be read.
+/** Runs `lost` when `ref` goes while the focus is in it. */
+function useFocusLost(
+	ref: RefObject<HTMLElement | null>,
+	lost: (() => void) | undefined,
+) {
+	const latest = useRef(lost);
+	latest.current = lost;
+	// A layout effect's cleanup runs while the element is still in the page, so its focus can be read.
 	useLayoutEffect(() => {
-		if (!offered) return;
-		const el = button.current;
+		const el = ref.current;
 		return () => {
-			if (el && document.activeElement === el) lost.current?.();
+			if (el?.contains(document.activeElement)) latest.current?.();
 		};
-	}, [offered]);
+	}, [ref]);
+}
+
+function Continue({ held, count }: { held: HeldLine; count: number }) {
+	const { onContinue, jobs = 0, pending = false } = held;
+	const button = useRef<HTMLButtonElement>(null);
+	useFocusLost(button, held.onFocusLost);
 	return (
-		<div
-			className="flex min-h-8 min-w-0 items-center gap-2 text-meta"
-			data-testid="line-held"
+		<Hint
+			label="Sends them on, one turn each"
+			meta={
+				jobs
+					? `${jobs} ${jobs === 1 ? "schedule or update goes" : "schedules and updates go"} on too`
+					: undefined
+			}
+			side="top"
 		>
-			<Hand
-				aria-hidden
-				className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
-			/>
-			<Hint label={`Since ${formatClock(paused.since)}`}>
-				<span
-					role="status"
-					dir="auto"
-					className="line-clamp-2 min-w-0 text-text-1"
-					data-testid="line-held-why"
-				>
-					{`Waiting, because ${heldBecause(paused)}`}
+			<Button
+				ref={button}
+				variant="secondary"
+				size="sm"
+				className="shrink-0"
+				// Never `disabled`: that would drop the focus of whoever just pressed it.
+				aria-disabled={pending || undefined}
+				onClick={() => !pending && onContinue?.()}
+				data-testid="line-continue"
+			>
+				<span className={cn(pending && "text-text-3")}>
+					{count ? `Continue (${count})` : "Continue"}
 				</span>
-			</Hint>
-			{onContinue && (
-				<Hint
-					label="Sends them on, one turn each"
-					meta={
-						jobs
-							? `${jobs} ${jobs === 1 ? "schedule or update goes" : "schedules and updates go"} on too`
-							: undefined
-					}
-					side="top"
-				>
-					<Button
-						ref={button}
-						variant="secondary"
-						size="sm"
-						className="ml-auto shrink-0 touch:h-11"
-						// Never `disabled`: that would drop the focus of whoever just pressed it.
-						aria-disabled={pending || undefined}
-						onClick={() => !pending && onContinue()}
-						data-testid="line-continue"
-					>
-						<span className={cn(pending && "text-text-3")}>
-							{count ? `Continue (${count})` : "Continue"}
-						</span>
-					</Button>
-				</Hint>
-			)}
-		</div>
+			</Button>
+		</Hint>
 	);
 }
 
 /**
- * The messages that wait for the agent, above the message box, in the order they go (#1334): who
- * sent each, how long it has waited, and Send now, Edit and Remove.
+ * The messages the agent has not taken, where the conversation ends (#1334): quiet while they
+ * wait, in the order they go, and each solid in the same place once the agent has it.
  */
 export function WaitingList({
 	queued,
-	onItsWay = [],
+	crossing,
+	given = [],
+	unsure = [],
+	resends,
 	held = null,
 	runId,
 	viewOnly = false,
 	editing,
+	editor,
+	onSave,
+	onRemoved,
 	nowLabel = "Send now",
 	nowLabels,
-	handed,
 }: {
 	queued: readonly WaitingMessage[];
+	/** Of `queued`, the ones on their way to the agent: nothing can be done to them. */
+	crossing?: ReadonlySet<string>;
 	/** What the agent has and hasn't said it read. */
-	onItsWay?: readonly UnsureRow[];
+	given?: readonly UnsureRow[];
+	/** What the agent may not have read. */
+	unsure?: readonly UnsureRow[];
+	/** The message the failure's own button sends again. */
+	resends?: UnsureRow;
 	/** Set while nothing in `queued` goes by itself. */
 	held?: HeldLine | null;
 	runId?: string;
-	/** This device may watch, not send: the rows carry no buttons. */
+	/** This device may watch, not send: the messages carry no buttons. */
 	viewOnly?: boolean;
-	/** Absent where no message box is there to edit in. */
+	/** Absent where nothing can be edited. */
 	editing?: MessageEditing;
+	/** The field of the open edit, drawn in its message's bubble. */
+	editor?: ReactNode;
+	/** Saves the open edit. */
+	onSave?: () => void;
+	onRemoved?: (messageId: string) => void;
 	/** The name for each thing it can do to a turn that takes messages. */
 	nowLabels?: Partial<Record<"joins" | "waits" | "stops", string>>;
 	/** Names what Send now does to the work. */
 	nowLabel?: string;
-	/** The messages the agent got, so a row that left can say so. */
-	handed?: ReadonlySet<string>;
 }) {
 	const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
 	const [error, setError] = useState<string | null>(null);
 	const [all, setAll] = useState(false);
-	const [open, setOpen] = useState<string | null>(null);
+	const list = useRef<HTMLUListElement>(null);
 	const now = useNow(30_000);
-	const empty = useBoxEmpty();
 	const restore = useRestoreQueuedMessage();
 	const sendNow = useSendQueuedNow();
 	const back = (messageId: string) =>
@@ -189,170 +195,258 @@ export function WaitingList({
 		});
 	});
 	const live = queued.filter((m) => !removed.has(m.messageId ?? m.key));
-	const { rows, hidden, hold } = useStillRows(
-		live,
-		all ? Number.POSITIVE_INFINITY : ROWS,
-		(m) => editing?.placeOf(m) === "here",
+	const room = useShortView() ? ROOM.short : ROOM.page;
+	const on = useShownMessages(
+		live.map((m) => m.key),
+		room,
+		live.flatMap((m) => (editing?.placeOf(m) === "here" ? [m.key] : [])),
 	);
-	// A row kept still under the pointer already says so: the same message never shows twice.
-	const kept = new Set(
-		rows.flatMap((r) => (r.gone ? [r.message.messageId] : [])),
-	);
-	const given = onItsWay.filter((m) => !kept.has(m.messageId));
-	const onWay = runId && given.length > 0 && (
-		<UnsureList rows={given} runId={runId} viewOnly handed />
-	);
-	if (!rows.length && !hidden.length) return onWay || null;
-	const first = empty && !viewOnly ? firstToGo(live)?.key : undefined;
+	const rows = all ? live : live.filter((m) => on.has(m.key));
+	const hidden = live.filter((m) => !rows.includes(m));
+	const leftAt = useRef(0);
+	const drawn = useRef<readonly string[]>([]);
+	const keys = rows.map((m) => m.key);
+	useEffect(() => {
+		if (drawn.current.some((k) => !keys.includes(k)))
+			leftAt.current = Date.now();
+		drawn.current = keys;
+	});
+	const meant = () => Date.now() - leftAt.current > SWAP_GUARD_MS;
+	const onFocusLost = held?.onFocusLost;
+	const focusNext = () =>
+		requestAnimationFrame(() => {
+			if (document.activeElement !== document.body) return;
+			const next = list.current?.querySelector<HTMLElement>("[data-waits]");
+			if (next) next.focus({ preventScroll: true });
+			else onFocusLost?.();
+		});
+	const first = viewOnly ? undefined : firstToGo(live)?.key;
 	const fail = (e: unknown) => setError(getErrorMessage(e));
 	const wrong = held?.error ?? error;
-	const canFold = all && live.length > ROWS;
+	const canFold = all && live.length > room;
 	return (
-		<>
-			{onWay}
-			<div
-				className="flex min-w-0 flex-col"
-				data-testid="waiting-list"
-				{...hold}
+		<li className="flex min-w-0 flex-col" data-testid="waiting-list">
+			{runId && (unsure.length > 0 || resends) && (
+				<UnsureList
+					rows={unsure}
+					resends={resends}
+					runId={runId}
+					viewOnly={viewOnly}
+				/>
+			)}
+			<ul
+				ref={list}
+				className="m-0 flex list-none flex-col gap-1 p-0"
+				data-testid="waiting-rows"
 			>
-				{held && (
-					<HeldHeading
-						held={held}
-						count={live.filter((m) => !m.editId && !m.passesHold).length}
+				{given.map((m) => (
+					<GivenRow key={m.messageId} m={m} now={now} runId={runId} />
+				))}
+				{rows.map((m, i) => (
+					<WaitingRow
+						key={m.key}
+						m={m}
+						n={live.indexOf(m) + 1}
+						of={live.length}
+						next={live.indexOf(m) === 0}
+						{...(held && i === 0
+							? {
+									held,
+									count: live.filter((x) => !x.editId && !x.passesHold).length,
+								}
+							: {})}
+						first={m.key === first}
+						now={now}
+						runId={runId}
+						viewOnly={viewOnly || !runId || !!crossing?.has(m.messageId ?? "")}
+						place={editing?.placeOf(m) ?? (m.editId ? "elsewhere" : null)}
+						canEdit={!!editing}
+						editor={editor}
+						onSave={onSave}
+						onFocusLost={focusNext}
+						ctx={{
+							pending:
+								remove.isPending || sendNow.isPending || !!editing?.pending,
+							nowLabel: m.now ? (nowLabels?.[m.now] ?? nowLabel) : nowLabel,
+							edit: () => editing?.start(m),
+							cancelEdit: () => editing?.cancel(m),
+							remove: () => {
+								const { messageId } = m;
+								if (!runId || !messageId || !meant()) return;
+								setError(null);
+								remove.mutate(
+									{ id: runId, messageId },
+									{
+										onSuccess: () => {
+											setRemoved((r) => new Set(r).add(messageId));
+											editing?.removed(messageId);
+											onRemoved?.(messageId);
+										},
+										onError: fail,
+									},
+								);
+							},
+							sendNow: () => {
+								if (!runId || !m.messageId || !meant()) return;
+								setError(null);
+								sendNow.mutate(
+									{
+										id: runId,
+										messageId: m.messageId,
+										...(m.now && m.now !== "stops" ? { keepWork: true } : {}),
+									},
+									{ onError: fail },
+								);
+							},
+						}}
 					/>
-				)}
-				<ul
-					className={cn(
-						"flex flex-col",
-						all &&
-							"max-h-[40vh] overflow-x-hidden overflow-y-auto overscroll-contain",
-					)}
-					data-testid="waiting-rows"
+				))}
+			</ul>
+			{(hidden.length > 0 || canFold) && (
+				<button
+					type="button"
+					aria-expanded={all}
+					onClick={() => setAll((a) => !a)}
+					className="flex min-h-7 max-w-full min-w-0 items-center gap-2 self-end rounded-control px-1 text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
+					data-testid="waiting-more"
 				>
-					{rows.map(({ message: m, gone }) => (
-						<WaitingRow
-							key={m.key}
-							m={m}
-							n={live.findIndex((x) => x.key === m.key) + 1}
-							of={live.length}
-							gone={
-								!gone
-									? null
-									: removed.has(m.messageId ?? m.key)
-										? "Removed"
-										: m.messageId &&
-												(handed?.has(m.messageId) ||
-													onItsWay.some((o) => o.messageId === m.messageId))
-											? "Handed over"
-											: "No longer waiting"
-							}
-							first={m.key === first}
-							now={now}
-							open={open === m.key}
-							onOpen={() => setOpen((k) => (k === m.key ? null : m.key))}
-							viewOnly={viewOnly || !runId}
-							place={editing?.placeOf(m) ?? (m.editId ? "elsewhere" : null)}
-							canEdit={!!editing}
-							ctx={{
-								pending:
-									remove.isPending || sendNow.isPending || !!editing?.pending,
-								nowLabel: m.now ? (nowLabels?.[m.now] ?? nowLabel) : nowLabel,
-								edit: () => editing?.start(m),
-								cancelEdit: () => editing?.cancel(m),
-								remove: () => {
-									const { messageId } = m;
-									if (!runId || !messageId) return;
-									setError(null);
-									remove.mutate(
-										{ id: runId, messageId },
-										{
-											onSuccess: () => {
-												setRemoved((r) => new Set(r).add(messageId));
-												editing?.removed(messageId);
-											},
-											onError: fail,
-										},
-									);
-								},
-								sendNow: () => {
-									if (!runId || !m.messageId) return;
-									setError(null);
-									sendNow.mutate(
-										{
-											id: runId,
-											messageId: m.messageId,
-											...(m.now && m.now !== "stops" ? { keepWork: true } : {}),
-										},
-										{ onError: fail },
-									);
-								},
-							}}
-						/>
-					))}
-				</ul>
-				{(hidden.length > 0 || canFold) && (
-					<button
-						type="button"
-						aria-expanded={all}
-						onClick={() => setAll((a) => !a)}
-						className="flex min-h-7 min-w-0 items-center gap-2 rounded-control text-left text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:min-h-11"
-						data-testid="waiting-more"
-					>
-						<ChevronDown
-							aria-hidden
-							className={cn("size-3.5 shrink-0", all && "rotate-180")}
-						/>
-						<span className="min-w-0 truncate">
-							{hidden.length ? moreWords(hidden) : "Show fewer"}
-						</span>
-					</button>
-				)}
-				{wrong && (
-					<p className="text-meta text-danger" role="alert">
-						{wrong}
-					</p>
-				)}
-			</div>
-		</>
+					<ChevronDown
+						aria-hidden
+						className={cn("size-3.5 shrink-0", all && "rotate-180")}
+					/>
+					<Text overflow="truncate">
+						{hidden.length ? moreWords(hidden) : "Show fewer"}
+					</Text>
+				</button>
+			)}
+			{wrong && (
+				<p className="self-end text-meta text-danger" role="alert">
+					{wrong}
+				</p>
+			)}
+		</li>
 	);
 }
 
 const EDIT_WORDS = {
-	here: "Editing",
+	here: null,
 	left: "You are still editing this",
 	elsewhere: "Editing on another device",
 } as const;
+
+/** Its words, files and quotes, drawn as they are once sent. */
+function Body({
+	m,
+	runId,
+}: {
+	m: Pick<WaitingMessage, "text" | "attachments" | "quotes" | "references">;
+	runId?: string;
+}) {
+	return (
+		<OperatorBody
+			text={m.text}
+			files={m.attachments}
+			quotes={m.quotes}
+			references={m.references}
+			here={runId}
+			base={runId ? `/api/threads/${runId}/attachments` : null}
+		/>
+	);
+}
+
+const sentBy = (m: Pick<WaitingMessage, "kind" | "from" | "app" | "link">) =>
+	m.from
+		? {
+				source: m.kind ?? "thread",
+				name: m.from,
+				app: m.app,
+				link: m.link,
+			}
+		: null;
+
+/** A message the agent was given while it works: solid, and it says so until the agent has read it. */
+function GivenRow({
+	m,
+	now,
+	runId,
+}: {
+	m: UnsureRow;
+	now: number | null;
+	runId?: string;
+}) {
+	const other = sentBy(m);
+	const age = waitedFor(m.handedAt, now);
+	const body = <Body m={m} runId={runId} />;
+	return (
+		<li
+			className={cn("flex min-w-0 flex-col", other && FRAMED)}
+			data-testid="handed-row"
+		>
+			{other ? (
+				<SenderFrame {...other} at={m.handedAt} text={m.text}>
+					{body}
+				</SenderFrame>
+			) : (
+				<div className={cn(OWN_BUBBLE, "bg-surface-3")}>
+					<OwnClamp foldKey={m.messageId} text={m.text}>
+						{body}
+					</OwnClamp>
+				</div>
+			)}
+			<SteerLine
+				word={m.sending ? "Sending" : "Steering"}
+				why={m.why}
+				framed={!!other}
+			>
+				{age && <span className="tabular-nums">{` · ${age}`}</span>}
+			</SteerLine>
+		</li>
+	);
+}
 
 function WaitingRow({
 	m,
 	n,
 	of,
-	gone,
+	next,
+	held,
+	count = 0,
 	first,
 	now,
-	open,
-	onOpen,
+	runId,
 	viewOnly,
 	place,
 	canEdit,
+	editor,
+	onSave,
+	onFocusLost,
 	ctx: does,
 }: {
 	m: WaitingMessage;
 	n: number;
 	of: number;
-	/** What became of it, once it left the line under the pointer. */
-	gone: string | null;
+	/** It is at the head of the line. */
+	next: boolean;
+	/** It says what holds the line, and offers Continue for `count` messages. */
+	held?: HeldLine;
+	count?: number;
 	/** Ctrl+Enter in the empty box sends it. */
 	first: boolean;
 	now: number | null;
-	open: boolean;
-	onOpen: () => void;
+	runId?: string;
 	viewOnly: boolean;
 	place: keyof typeof EDIT_WORDS | null;
 	canEdit: boolean;
+	editor?: ReactNode;
+	onSave?: () => void;
+	onFocusLost: () => void;
 	ctx: { pending: boolean } & Omit<Parameters<typeof queuedCtx>[1], never>;
 }) {
 	const { pending, ...run } = does;
+	const self = useRef<HTMLLIElement>(null);
+	useFocusLost(self, onFocusLost);
+	const meta = useMessageMeta();
+	const here = place === "here" && !!editor;
 	const ctx = queuedCtx(
 		{
 			claimable: !!m.messageId,
@@ -367,98 +461,137 @@ function WaitingRow({
 		},
 		run,
 	);
-	const offers = !viewOnly && !gone;
-	const age = m.at ? waitedFor(m.at, now) : null;
+	const other = sentBy(m);
 	const written =
 		m.at && now !== null
 			? `Written ${formatDayClock(m.at, now)}${m.editedAt ? `, edited ${formatDayClock(m.editedAt, now)}` : ""}`
 			: null;
-	const word = m.why
-		? [
-				`Waiting, ${n} of ${of}`,
-				...(m.nowBy ? [`sent now by ${m.nowBy}`] : []),
-				m.why,
-			].join(": ")
-		: `Queued ${n} of ${of}: waits for the agent's next pause`;
-	const inbound = m.kind && m.kind !== "person" && m.kind !== "system";
+	const why = `${n} of ${of}: ${m.why ?? "waits for the agent's next pause"}`;
+	const says = place
+		? EDIT_WORDS[place]
+		: m.nowBy && m.nowBy !== "you"
+			? `Sent now by ${m.nowBy}`
+			: next
+				? "Goes next"
+				: null;
+	const body = <Body m={m} runId={runId} />;
 	const row = (
 		<li
+			ref={self}
 			tabIndex={-1}
-			data-row={m.key}
-			className={cn("min-w-0 text-meta outline-none", gone && "opacity-45")}
+			data-waits=""
+			className={cn("flex min-w-0 flex-col outline-none", other && FRAMED)}
 			data-testid="waiting-row"
-			data-state={gone ? "gone" : (place ?? "waiting")}
+			data-state={place ?? "waiting"}
 		>
-			<div className="flex min-h-7 min-w-0 items-center gap-2 touch:min-h-11">
-				{gone ? (
-					<Check aria-hidden className="size-3.5 shrink-0 text-text-3" />
-				) : place ? (
-					<Pencil aria-hidden className="size-3.5 shrink-0 text-accent" />
-				) : inbound && !m.nowBy ? (
-					<Mark
-						id="inbound"
-						state={m.kind === "child" ? "thread" : (m.kind as string)}
-						word={word}
-					/>
-				) : (
-					<Mark
-						id="delivery"
-						state={m.nowBy ? "steered" : "queued"}
-						word={word}
-					/>
-				)}
-				<button
-					type="button"
-					aria-expanded={open}
-					onClick={onOpen}
-					className="flex min-w-0 flex-1 items-center gap-1 rounded-[4px] text-left text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
-					data-testid="waiting-text"
-				>
-					{m.from && (
-						<span className={cn("text-text-3", SENDER)}>{m.from}: </span>
+			{here ? (
+				<div
+					className={cn(
+						OWN_BUBBLE,
+						"w-full outline-1 -outline-offset-1 outline-accent outline-solid",
 					)}
-					<span dir="auto" className="min-w-0 truncate">
-						{m.text}
-					</span>
-				</button>
-				{m.attachments.length > 0 && (
-					<Hint label={m.attachments.map((a) => a.name).join(", ")}>
-						<span className="inline-flex shrink-0 items-center gap-1 text-text-3 tabular-nums">
-							<FileText className="size-3" aria-hidden />
-							<span className="sr-only">Files: </span>
-							{m.attachments.length}
-						</span>
-					</Hint>
+					data-testid="waiting-editing"
+				>
+					{editor}
+				</div>
+			) : other ? (
+				<SenderFrame {...other} quiet at={m.at} text={m.text}>
+					{body}
+				</SenderFrame>
+			) : (
+				<div
+					className={cn(
+						OWN_BUBBLE,
+						"text-text-2 outline-1 -outline-offset-1 outline-surface-4 outline-solid",
+					)}
+					data-testid="waiting-text"
+					{...meta.host}
+				>
+					{written && (
+						<MessageMeta
+							open={meta.open}
+							dismissed={meta.dismissed}
+							side="left"
+						>
+							{written}
+						</MessageMeta>
+					)}
+					<OwnClamp foldKey={m.messageId ?? m.key} text={m.text}>
+						{body}
+					</OwnClamp>
+				</div>
+			)}
+			<div
+				className={cn(
+					UNDER_MESSAGE,
+					other && !here ? "pl-[18px]" : "justify-end",
 				)}
-				{gone ? (
-					<span className="shrink-0 text-text-3" data-testid="waiting-gone">
-						{gone}
-					</span>
-				) : place ? (
-					<span
-						className="shrink-0 text-accent"
-						data-testid="waiting-edit-state"
-					>
-						{EDIT_WORDS[place]}
-					</span>
-				) : (
-					age && (
-						<Hint label={written ?? age}>
-							<span
-								className="shrink-0 text-text-3 tabular-nums"
-								data-testid="waiting-age"
-							>
-								{age}
-							</span>
-						</Hint>
-					)
-				)}
-				{offers && (
+			>
+				{here ? (
 					<>
-						<span className="flex shrink-0 items-center gap-1 max-md:hidden">
-							{surfaceEntries("message.queued", "more", ctx).map((e) => {
+						<span className="truncate px-1 max-md:hidden">
+							Enter saves, Esc cancels
+						</span>
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={ctx.cancelEdit}
+							data-testid="edit-cancel"
+						>
+							Cancel
+						</Button>
+						<Hint
+							label="Save"
+							meta={`${nowKey()}+Enter saves and sends now`}
+							keys={["Enter"]}
+							side="top"
+						>
+							<Button
+								variant="secondary"
+								size="sm"
+								onClick={onSave}
+								data-testid="edit-save"
+							>
+								Save
+							</Button>
+						</Hint>
+					</>
+				) : (
+					<>
+						{held ? (
+							<Hint
+								label={capital(heldBecause(held.paused))}
+								meta={`Since ${formatClock(held.paused.since)}`}
+							>
+								<span
+									role="status"
+									dir="auto"
+									className="flex min-w-0 px-1 text-text-1"
+									data-testid="line-held"
+								>
+									<Text overflow="truncate" told>
+										{capital(heldBecause(held.paused))}
+									</Text>
+								</span>
+							</Hint>
+						) : (
+							says && (
+								<Hint label={says} meta={why}>
+									<span
+										className={cn("flex min-w-0 px-1", place && "text-accent")}
+										data-testid={place ? "waiting-edit-state" : "waiting-why"}
+									>
+										<Text overflow="truncate" told>
+											{says}
+										</Text>
+									</span>
+								</Hint>
+							)
+						)}
+						{held?.onContinue && <Continue held={held} count={count} />}
+						{!viewOnly &&
+							surfaceEntries("message.queued", "more", ctx).map((e) => {
 								if ("separator" in e) return null;
-								const why = e.why ? `${e.label}: ${e.why}` : e.label;
 								const press = {
 									"aria-label": e.label,
 									// Still hoverable and focusable when off, so it can say why.
@@ -466,88 +599,41 @@ function WaitingRow({
 									"data-testid": `queued-${e.id}`,
 									onClick: e.onSelect,
 								};
-								if (place && e.id !== "remove")
-									return place === "here" ? null : (
-										<Button
-											key={e.id}
-											size="sm"
-											variant={e.id === "edit" ? "secondary" : "ghost"}
-											{...press}
-										>
+								if (place && e.id === "edit")
+									return (
+										<Button key={e.id} size="sm" variant="secondary" {...press}>
 											{e.label}
 										</Button>
 									);
-								if (first && e.id === "sendNow")
-									return (
-										<Hint key={e.id} label={why} side="top">
-											<button
-												type="button"
-												{...press}
-												className="inline-flex h-6 items-center gap-1 rounded-control px-1 text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
-											>
-												{e.icon && (
-													<e.icon
-														className="size-3.5 text-text-3"
-														aria-hidden
-													/>
-												)}
-												Send now
-												<Kbd>{`${nowKey()} ↵`}</Kbd>
-											</button>
-										</Hint>
-									);
 								return (
-									<Hint key={e.id} label={why} side="top">
+									<Hint
+										key={e.id}
+										label={e.why ? `${e.label}: ${e.why}` : e.label}
+										{...(first && e.id === "sendNow"
+											? {
+													meta: "With an empty box",
+													keys: [nowKey(), "Enter"],
+												}
+											: {})}
+										side="top"
+									>
 										<button type="button" {...press} className={ICON_BTN}>
 											{e.icon && <e.icon className="size-3.5" aria-hidden />}
 										</button>
 									</Hint>
 								);
 							})}
-						</span>
-						<SurfaceMore
-							id="message.queued"
-							ctx={ctx}
-							trigger={
-								<button
-									type="button"
-									aria-label="Message actions"
-									className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-control text-text-3 outline-none focus-visible:ring-2 focus-visible:ring-accent md:hidden"
-									data-testid="waiting-menu"
-								>
-									<Ellipsis className="size-4" aria-hidden />
-								</button>
-							}
-						/>
 					</>
 				)}
 			</div>
-			{open && (
-				<div
-					className="mb-1 max-h-40 overflow-y-auto overscroll-contain rounded-control bg-surface-2 px-2.5 py-1.5"
-					data-testid="waiting-full"
-				>
-					<p
-						dir="auto"
-						className="text-body whitespace-pre-wrap text-text-1 [overflow-wrap:anywhere]"
-					>
-						{m.text}
-					</p>
-					{(m.from || written) && (
-						<p className="pt-1 text-text-3 [overflow-wrap:anywhere]">
-							{[m.from && `From ${m.from}`, written].filter(Boolean).join(". ")}
-						</p>
-					)}
-				</div>
-			)}
 		</li>
 	);
 	// Without a button to offer, its right-click menu would open empty.
-	return offers ? (
+	return viewOnly || here ? (
+		row
+	) : (
 		<Surface id="message.queued" ctx={ctx}>
 			{row}
 		</Surface>
-	) : (
-		row
 	);
 }

@@ -119,6 +119,9 @@ const invState = vi.hoisted(() => ({
 	events: [] as CanonicalEvent[],
 	pending: [],
 	queued: [],
+	handed: [],
+	unsure: [],
+	lineAt: 0,
 	steps: [],
 	asks: [],
 	ended: false,
@@ -303,11 +306,13 @@ vi.mock("@/components/shared/Hint", () => ({
 vi.mock("@/components/investigation/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
+		tail?: ReactNode;
 	}) => {
 		rewindState.edit = props.edit ?? null;
 		return (
 			<div data-testid="transcript">
 				<SendTurnProbe />
+				{props.tail}
 			</div>
 		);
 	},
@@ -383,9 +388,10 @@ beforeEach(() => {
 	h.operates = true;
 	h.stopped = 0;
 	h.resume.mockClear();
-	for (const key of ["retrySends", "resends", "unsure", "events"] as const)
+	for (const key of ["retrySends", "resends", "events"] as const)
 		delete (invState as Record<string, unknown>)[key];
 	invState.events = [];
+	invState.unsure = [];
 });
 
 /** A thread at rest with a held line, its last turn ended as `over` says. */
@@ -459,40 +465,43 @@ describe("Continue over held messages on the thread page", () => {
 	it("is not offered on a device that may not operate", async () => {
 		h.operates = false;
 		await rest(stopped);
-		expect(q("line-held-why")?.textContent).toBe(
-			"Waiting, because you stopped the thread",
-		);
+		expect(q("line-held")?.textContent).toBe("You stopped the thread");
 		expect(q("line-continue")).toBeNull();
 	});
 });
 
+/** Whether the list ends the conversation, and so comes before `below`. */
+const endsConversation = (list: string, below: string) => {
+	const item = q(list);
+	const under = q(below);
+	if (!item || !under) throw new Error(`missing ${item ? below : list}`);
+	return [
+		q("transcript")?.contains(item) ?? false,
+		!!(item.compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING),
+	];
+};
+
 describe("where the waiting messages stand", () => {
-	/** Whether `above` comes before the list on the page, so the list is next to the message box. */
-	const listUnder = (above: string) => {
-		const top = q(above);
-		const list = q("waiting-list");
-		if (!top || !list) throw new Error(`missing ${top ? "the list" : above}`);
-		return !!(
-			top.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
-		);
-	};
 	afterEach(() => {
 		slotState.slots.dock = null;
 	});
 
 	// The slot stands in for the boxes it holds: a question, or a usage limit.
 	it.each(["ask-dock", "usage-limit"])(
-		"is under the box in the page's slot (%s)",
+		"ends the conversation, above the box in the page's slot (%s)",
 		async (box) => {
 			slotState.slots.dock = <div data-testid={box} />;
 			await rest(stopped);
-			expect(listUnder(box)).toBe(true);
+			expect(endsConversation("waiting-list", box)).toEqual([true, true]);
 		},
 	);
 
-	it("is under a failed run's notice", async () => {
+	it("ends the conversation, above a failed run's notice", async () => {
 		await rest(failed, true);
-		expect(listUnder("failed-dock-retry")).toBe(true);
+		expect(endsConversation("waiting-list", "failed-dock-retry")).toEqual([
+			true,
+			true,
+		]);
 	});
 });
 
@@ -509,7 +518,7 @@ describe("the one next step on a failed run", () => {
 		q("failed-dock-retry")?.getAttribute("title") ?? null,
 	];
 	const hold = () => [
-		q("line-held-why")?.textContent ?? null,
+		q("line-held")?.textContent ?? null,
 		q("line-continue")?.textContent ?? null,
 	];
 
@@ -554,20 +563,14 @@ describe("the one next step on a failed run", () => {
 
 		expect(q("failed-dock-head")).not.toBeNull();
 		expect(step()).toEqual([null, null]);
-		expect(hold()).toEqual([
-			"Waiting, because you stopped the thread",
-			"Continue (2)",
-		]);
+		expect(hold()).toEqual(["You stopped the thread", "Continue (2)"]);
 	});
 
 	it("leaves the heading and Continue where the run can't be retried", async () => {
 		await rest({ ...failed, error: FIRST_MESSAGE_LOST }, false, waits(2));
 
 		expect(step()).toEqual([null, null]);
-		expect(hold()).toEqual([
-			expect.stringMatching(/^Waiting, because /),
-			"Continue (2)",
-		]);
+		expect(hold()).toEqual(["The last run failed", "Continue (2)"]);
 	});
 });
 
@@ -588,17 +591,7 @@ describe("the message the failed run's button sends again", () => {
 					.filter((id) => id !== "unsure-text"),
 			],
 		);
-	const under = () => {
-		const top = q("failed-dock-retry");
-		const list = q("unsure-list");
-		return !!(
-			top &&
-			list &&
-			top.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
-		);
-	};
-
-	it("is shown once under the strip, with no buttons, when the line doesn't list it as unread", async () => {
+	it("is shown once above the strip, with no buttons, when the line doesn't list it as unread", async () => {
 		Object.assign(invState, {
 			retrySends: "unread",
 			resends: given("m-1", "check the pool"),
@@ -606,7 +599,10 @@ describe("the message the failed run's button sends again", () => {
 		await rest(failed, true, []);
 
 		expect(rows()).toEqual([["check the pool", []]]);
-		expect(under()).toBe(true);
+		expect(endsConversation("unsure-list", "failed-dock-retry")).toEqual([
+			true,
+			true,
+		]);
 	});
 
 	it("keeps only Dismiss on its unread row, and other unread rows keep both", async () => {
@@ -621,7 +617,10 @@ describe("the message the failed run's button sends again", () => {
 			["an older one", ["unsure-sendAgain", "unsure-dismiss"]],
 			["check the pool", ["unsure-dismiss"]],
 		]);
-		expect(under()).toBe(true);
+		expect(endsConversation("unsure-list", "failed-dock-retry")).toEqual([
+			true,
+			true,
+		]);
 	});
 
 	it("is the first message that never reached the agent, saying so", async () => {
@@ -643,7 +642,10 @@ describe("the message the failed run's button sends again", () => {
 
 		expect(rows()).toEqual([["Read the retry code", []]]);
 		expect(q("unsure-why")?.textContent).toBe("The agent never got this");
-		expect(under()).toBe(true);
+		expect(endsConversation("unsure-list", "failed-dock-retry")).toEqual([
+			true,
+			true,
+		]);
 	});
 
 	it("is not shown when Retry sends something else", async () => {

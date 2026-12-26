@@ -407,7 +407,7 @@ describe("Transcript spine (#1020)", () => {
 			rows[1]
 				?.querySelector('[data-testid="transcript-steered"]')
 				?.getAttribute("aria-label"),
-		).toBe("Delivery: Steered: sent now, stopping the agent's step");
+		).toBe("Delivery: Sent now: stopped the agent's step");
 		expect(
 			rows[1]?.querySelector('[data-testid="transcript-delivery"]'),
 		).toBeNull();

@@ -505,7 +505,7 @@ export interface QueuePort {
 /** The messages that may enter a running turn, one at a time. */
 export interface MidTurnPort {
 	/** `asked` is called when one is to go in, and when {@link waits} changes; it goes once that cuts nothing off, or after the turn. */
-	onAsked(asked: () => void): () => void;
+	onAsked(asked: () => void, takes: { images: boolean }): () => void;
 	/** Whether any message waits that may start a turn: asked while the session is kept open between turns. */
 	waits(): boolean;
 	/** The agent works on by itself in this turn, which takes no message; null once it is over. */
@@ -669,13 +669,7 @@ export function isCancelledError(message: string): boolean {
 
 /** What the conversation shows of a message's files. */
 function refsOf(attachments: JobAttachment[] | undefined): AttachmentRef[] {
-	return (attachments ?? []).map(({ id, name, mimeType, size, at }) => ({
-		id,
-		name,
-		mimeType,
-		size,
-		...(at !== undefined ? { at } : {}),
-	}));
+	return (attachments ?? []).map(({ path: _path, ...ref }) => ref);
 }
 
 const PLACE_OPEN = "";
@@ -785,8 +779,13 @@ export function promptParts(
 const LINKED_FILES_NOTE =
 	"Some attached files are linked below instead of inlined. A file:// link is in a folder you may read; a prismalens://attachment/<id> link is read with the pl_attachment_read tool, in chunks.";
 
+/** Whether the file goes to the agent as a picture, which it must be able to take; a larger one is linked. */
+export function sentAsImage(a: Omit<JobAttachment, "path">): boolean {
+	return a.mimeType.startsWith("image/") && inlines(a);
+}
+
 /** An image to 4 MB or a text file to 256 KB goes inline; anything else is linked (#1024). */
-function inlines(a: JobAttachment): boolean {
+function inlines(a: Omit<JobAttachment, "path">): boolean {
 	const kind = attachmentKind({ name: a.name, type: a.mimeType });
 	if (kind === "image") return a.size <= ATTACHMENT_IMAGE_MAX_BYTES;
 	if (kind === "text") return a.size <= ATTACHMENT_TEXT_MAX_BYTES;
@@ -1230,7 +1229,7 @@ function wireChannel(
 type FirstMessage = Pick<
 	RunInvestigationOptions,
 	"brief" | "origin" | "attachments" | "messageContext"
-> & { messageId?: string };
+> & { messageId?: string; sentNow?: boolean };
 
 function openingMessage(
 	adapter: AcpAdapter,
@@ -1239,7 +1238,7 @@ function openingMessage(
 ) {
 	return adapter.operatorMessage(
 		opts.brief?.trim() ?? "",
-		"queue",
+		opts.sentNow ? "now" : "queue",
 		false,
 		undefined,
 		refsOf(opts.attachments),
@@ -1967,6 +1966,7 @@ async function* sessionRun(
 			yield adapter.midTurnMessage(
 				line.text,
 				line.id,
+				refsOf(line.attachments),
 				line.context,
 				line,
 				line.wentOn,
@@ -2101,7 +2101,7 @@ async function* sessionRun(
 	});
 	/** The turn the agent works on, or null between turns. */
 	let working: number | null = null;
-	/** Whether the turn under way began to write its prompt. */
+	/** Whether the turn under way sent its prompt. */
 	let promptWent = false;
 	/** A turn stopped before its prompt went out, when the agent has nothing to cancel yet. */
 	let cutEarly = false;
@@ -2178,14 +2178,17 @@ async function* sessionRun(
 					enters.keeps.some((m) =>
 						m.endsWith("*") ? tool.startsWith(m.slice(0, -1)) : tool === m,
 					),
-				steer: (line) =>
-					session.steer(
-						promptParts(
-							withAddendum(withSender(line.text, line, true), line.context),
-							undefined,
-							linkOpts(),
+				images: session.takesImages,
+				parts: (line) =>
+					promptParts(
+						withAddendum(
+							withSender(markPlaces(line.text, line.attachments), line, true),
+							line.context,
 						),
+						line.attachments,
+						linkOpts(),
 					),
+				steer: (parts) => session.steer(parts),
 				changed: () => session.nudge(),
 				free: () =>
 					session.takesMessage && !session.asking && !opts.signal?.aborted,
@@ -2616,7 +2619,10 @@ async function* sessionRun(
 				if (ids.length || joined.length) {
 					if (claimed && ids.includes(claimed)) {
 						// It goes back to the queue: no opening row says it was never sent.
-						if (!promptWent) firstPending = false;
+						if (!promptWent) {
+							firstPending = false;
+							unsentRows = unsentRows.filter((r) => r.messageId !== claimed);
+						}
 						claimed = null;
 					}
 					unshown = [];
@@ -2732,9 +2738,9 @@ async function* sessionRun(
 				watching = false;
 				lastRefusal = null;
 				let went = false;
-				promptWent = true;
 				const turn = session.prompt(sent, () => {
 					went = true;
+					promptWent = true;
 					// PrismaLens's own turns and a slash command take no message.
 					if (!command && !compacting) midTurn?.turnStarted(turnId);
 				});
@@ -2747,9 +2753,10 @@ async function* sessionRun(
 					went =
 						first.done || first.value.kind !== "error" || !first.value.unsent;
 				}
-				if (!went && attempt === 1) promptWent = false;
+				if (went) promptWent = true;
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
+					if (went) adapter.turnIsFor(openingRow.messageId);
 					if (went || !claimed) yield { ...openingRow, delivered: went };
 				}
 				yield* settleRows(went);
@@ -3223,12 +3230,13 @@ async function* sessionRun(
 					attachments: queued.attachments,
 					messageContext: queued.context,
 					messageId: queued.id,
+					sentNow: queued.now,
 				};
 				if (!queuedCommand) openQueued();
 			}
 			const opening = {
 				text: first.brief?.trim() ?? "",
-				origin: briefSender(),
+				origin: queued ? queued.origin : briefSender(),
 			};
 			if (!opts.opensFromQueue && opts.briefId) carried = [opts.briefId];
 			outcome = yield* say(opening, first.messageContext, first.attachments, {

@@ -269,3 +269,145 @@ it.each([
 		}
 	},
 );
+
+it("names what waits on the button back to the end", () => {
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	const win: TranscriptWindow = {
+		hasBefore: false,
+		hasAfter: true,
+		trimmed: false,
+		edges: { before: "idle", after: "idle" },
+		onBefore: vi.fn(),
+		onAfter: vi.fn(),
+		folded: new Map(),
+		onUnfold: vi.fn(),
+		target: null,
+		earlier: 0,
+		messages: 1,
+		onToTail: vi.fn(),
+		onFollow: vi.fn(),
+		connection: "idle",
+		unsaved: 0,
+		lost: 0,
+	};
+	try {
+		act(() =>
+			root.render(
+				<WindowedTranscript
+					rows={[{ key: "a", at: "run:1", node: <p>Prompt</p> }]}
+					win={win}
+					live
+					waits="Stopped, 2 messages wait"
+				/>,
+			),
+		);
+
+		expect(
+			host.querySelector('[data-testid="transcript-to-end"]')?.textContent,
+		).toBe("Stopped, 2 messages wait");
+	} finally {
+		act(() => root.unmount());
+		host.remove();
+	}
+});
+
+it.each<["pointerdown" | "keydown", string, boolean]>([
+	["pointerdown", "tail", true],
+	["keydown", "tail", true],
+	["pointerdown", "conversation", false],
+	["keydown", "conversation", false],
+])(
+	"a %s in the %s, then the page shrinking, keeps following: %s",
+	async (type, place, follows) => {
+		const host = document.createElement("div");
+		document.body.append(host);
+		const root = createRoot(host);
+		const onFollow = vi.fn();
+		const win: TranscriptWindow = {
+			hasBefore: false,
+			hasAfter: false,
+			trimmed: false,
+			edges: { before: "idle", after: "idle" },
+			onBefore: vi.fn(),
+			onAfter: vi.fn(),
+			folded: new Map(),
+			onUnfold: vi.fn(),
+			target: null,
+			earlier: 0,
+			messages: 1,
+			onToTail: vi.fn(),
+			onFollow,
+			connection: "idle",
+			unsaved: 0,
+			lost: 0,
+		};
+		try {
+			act(() =>
+				root.render(
+					<WindowedTranscript
+						rows={[{ key: "a", at: "run:1", node: <p>row</p> }]}
+						win={win}
+						live
+						tail={
+							<li>
+								<button type="button" data-testid="tail">
+									waits
+								</button>
+							</li>
+						}
+					/>,
+				),
+			);
+			const scroller = host.querySelector<HTMLElement>(
+				'[data-testid="transcript-scroller"]',
+			);
+			// The rows are not drawn here, so a press in the conversation is one on the view itself.
+			const pressed =
+				place === "tail"
+					? host.querySelector('[data-testid="tail"]')
+					: scroller;
+			if (!scroller || !pressed) throw new Error("not drawn");
+			let scrollHeight = 1800;
+			let scrollTop = 0;
+			Object.defineProperties(scroller, {
+				clientHeight: { get: () => 400 },
+				scrollHeight: { get: () => scrollHeight },
+				scrollTop: {
+					get: () => scrollTop,
+					set: (top: number) => {
+						scrollTop = Math.max(0, Math.min(top, scrollHeight - 400));
+					},
+				},
+			});
+			const scrolled = () =>
+				act(() => {
+					scroller.dispatchEvent(new Event("scroll"));
+					virtualizer.onScroll(scrollTop);
+				});
+			act(() => {
+				scroller.scrollTop = scrollHeight;
+			});
+			scrolled();
+
+			act(() => {
+				pressed.dispatchEvent(
+					type === "keydown"
+						? new KeyboardEvent(type, { key: "Enter", bubbles: true })
+						: new PointerEvent(type, { bubbles: true }),
+				);
+				// What was pressed shrinks, which pulls the view up, and a new step lands below it.
+				scrollHeight = 1400;
+				scroller.scrollTop = scrollTop;
+				scrollHeight = 1450;
+			});
+			scrolled();
+
+			expect(onFollow.mock.calls).toEqual(follows ? [] : [[false]]);
+		} finally {
+			act(() => root.unmount());
+			host.remove();
+		}
+	},
+);

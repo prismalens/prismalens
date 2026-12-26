@@ -20,6 +20,7 @@ import {
 import { PrismaService } from "../../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
 import { AsksService } from "../../asks/asks.service.js";
+import { withPictureSizes } from "../picture-size.js";
 import { cutForPage } from "./cut.js";
 import {
 	buildProjection,
@@ -587,7 +588,7 @@ export class ThreadWindowService {
 			const raw = byOrdinal.get(e.ordinal);
 			const event = raw ? this.parseRow(threadId, raw) : null;
 			if (!event) continue;
-			const cut = cutForPage(event);
+			const cut = cutForPage(await withPictureSizes(event));
 			out.push({
 				key: e.key,
 				ordinal: e.ordinal,
@@ -620,7 +621,7 @@ export class ThreadWindowService {
 		const event = row ? this.parseRow(threadId, row.event) : null;
 		if (!event)
 			throw new ORPCError("NOT_FOUND", { message: `No event ${key}` });
-		return { gen: p.gen, event };
+		return { gen: p.gen, event: await withPictureSizes(event) };
 	}
 
 	/** Thread-wide state from the whole record's state kinds, never from a window (#1101 cat 12). */

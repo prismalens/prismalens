@@ -26,6 +26,7 @@ import type {
 } from "@prismalens/contracts";
 import type { AskResult, OutgoingMessage } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
+import type { TurnTakes } from "../queue/run-queue.js";
 import {
 	type EventBus,
 	type MessageState,
@@ -83,7 +84,7 @@ export interface RunningJob {
 		turnId: number | null;
 		stopped: boolean;
 		asking: boolean;
-		takes: boolean;
+		takes: TurnTakes;
 	};
 	/** Edit or withdraw a queued message before it is claimed (#1024). */
 	change?(

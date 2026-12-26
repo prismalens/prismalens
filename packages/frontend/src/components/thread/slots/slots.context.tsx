@@ -96,7 +96,11 @@ function ThreadContextMeter({
 		};
 	}, [open, usage, events]);
 	return (
-		<div className="flex justify-end" data-testid="context-slot">
+		// The meter's own height from the start: it loads later, and the box above must not move then.
+		<div
+			className="flex min-h-6 justify-end max-md:min-h-9"
+			data-testid="context-slot"
+		>
 			<ContextMeter
 				usage={usage}
 				session={inv?.session}

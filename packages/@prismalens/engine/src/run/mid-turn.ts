@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import * as clock from "../clock.js";
+import type { PromptPart } from "../runner/acp-client.js";
 import type { MidTurnPort, SteerLine } from "./investigate.js";
 
 /**
@@ -177,8 +178,12 @@ export class MidTurn {
 		private readonly agent: {
 			keeps: (tool: string) => boolean;
 			tells: "named" | "went-on" | "new-id";
+			/** It takes pictures. */
+			images: boolean;
+			/** The message with its files read; throws when one can't be. */
+			parts: (line: SteerLine) => PromptPart[];
 			/** False: no turn took it. */
-			steer: (line: SteerLine) => Promise<boolean>;
+			steer: (parts: PromptPart[]) => Promise<boolean>;
 			/** {@link rows}, {@link atWork} or {@link keepsOpen} may answer anew. */
 			changed: () => void;
 			/** Nothing waits for an answer, and the run goes on. */
@@ -193,7 +198,7 @@ export class MidTurn {
 			this.look();
 			// Between turns nothing goes in: the session kept open ends its wait and claims it.
 			if (this.turnId === null) this.agent.changed();
-		});
+		}, agent);
 	}
 
 	note(update: Record<string, unknown>): void {
@@ -384,11 +389,19 @@ export class MidTurn {
 			this.asked = true;
 			return;
 		}
+		let parts: PromptPart[];
+		try {
+			parts = this.agent.parts(line);
+		} catch {
+			// Its file can't be read: it waits for a turn of its own, which says so.
+			await this.port.unused(m.line.id);
+			return;
+		}
 		this.taken.push(m);
 		this.moving = this.gate.running;
 		let took: boolean | null;
 		try {
-			took = await this.agent.steer(line);
+			took = await this.agent.steer(parts);
 		} catch {
 			// The agent may have it: only what it says next can tell.
 			took = null;

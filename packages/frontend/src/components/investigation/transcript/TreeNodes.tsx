@@ -30,12 +30,14 @@ export function ThreadStartedNode({ event }: TranscriptNodeProps) {
 export function ThreadMessageNode({
 	event,
 	nowBy,
+	steered,
 	changed,
 }: TranscriptNodeProps) {
 	return (
 		<ThreadMessageCard
 			event={event as Ev<"thread_message">}
 			nowBy={nowBy}
+			steered={steered}
 			changed={changed}
 		/>
 	);

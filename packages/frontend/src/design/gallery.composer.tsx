@@ -30,7 +30,6 @@ import {
 	ContextControl,
 } from "@/components/thread/composer/ContextControl";
 import { ConflictLine } from "@/components/thread/composer/chips";
-import { DockLeadProvider } from "@/components/thread/composer/dock-lead";
 import {
 	ChipContext,
 	type ChipFile,
@@ -998,15 +997,25 @@ const editingAs = (
 	removed: noop,
 	pending: false,
 });
-const WAITING: ({ id: string; title: string; empty?: boolean } & ComponentProps<
+const HANDED = [
+	unread("h1", "The staging token is rotated, use the new one", {
+		why: "Sent, not read yet",
+	}),
+	unread("h2", "Use the read replica for the report queries", {
+		from: "Fix the login page",
+		why: "Sent, not read yet",
+	}),
+];
+
+const WAITING: ({ id: string; title: string } & ComponentProps<
 	typeof WaitingList
 >)[] = [
 	{ id: "waiting-working", title: "Working", queued: LINE.slice(0, 2) },
 	{
-		id: "waiting-box-is-empty",
-		title: "The message box is empty",
-		empty: true,
-		queued: LINE.slice(0, 2),
+		id: "handed-not-confirmed",
+		title: "Sent while Claude works, not read yet",
+		given: HANDED,
+		queued: LINE.slice(3, 4),
 	},
 	{
 		id: "waiting-stopped-by-you",
@@ -1085,16 +1094,6 @@ const UNSURE: ({ id: string; title: string } & Omit<
 	},
 ];
 
-const HANDED = [
-	unread("h1", "The staging token is rotated, use the new one", {
-		why: "Sent, not read yet",
-	}),
-	unread("h2", "Use the read replica for the report queries", {
-		from: "Fix the login page",
-		why: "Sent, not read yet",
-	}),
-];
-
 export const composerGallery: GallerySection[] = [
 	{
 		id: "composer-markdown",
@@ -1112,36 +1111,28 @@ export const composerGallery: GallerySection[] = [
 	},
 	{
 		id: "composer-waiting",
-		title: "Messages that wait, above the message box",
+		title: "Messages that wait, at the end of the conversation",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
 				{UNSURE.map(({ id, title, ...list }) => (
 					<Stage key={id} id={id} caption={title}>
-						<Box>
-							<UnsureList runId={THREAD} {...list} />
-						</Box>
+						<ul className="m-0 list-none p-0">
+							<li>
+								<UnsureList runId={THREAD} {...list} />
+							</li>
+						</ul>
 					</Stage>
 				))}
-				<Stage
-					id="handed-not-confirmed"
-					caption="Sent while Claude works, not read yet"
-				>
-					<Box>
-						<UnsureList runId={THREAD} rows={HANDED} viewOnly handed />
-					</Box>
-				</Stage>
-				{WAITING.map(({ id, title, empty, editing, ...line }) => (
+				{WAITING.map(({ id, title, editing, ...line }) => (
 					<Stage key={id} id={id} caption={title}>
-						<Box>
-							<DockLeadProvider lead="send" empty={empty} setAskWaiting={noop}>
-								<WaitingList
-									runId={THREAD}
-									nowLabel="Send now, stops Codex's work"
-									editing={editing ?? editingAs({})}
-									{...line}
-								/>
-							</DockLeadProvider>
-						</Box>
+						<ul className="m-0 list-none p-0">
+							<WaitingList
+								runId={THREAD}
+								nowLabel="Stops the current work, then sends"
+								editing={editing ?? editingAs({})}
+								{...line}
+							/>
+						</ul>
 					</Stage>
 				))}
 			</div>

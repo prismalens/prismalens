@@ -47,6 +47,8 @@ export const UnsureMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		origin: true,
 		at: true,
 		attachments: true,
+		quotes: true,
+		references: true,
 		why: true,
 		can: true,
 	}).extend({
@@ -81,6 +83,8 @@ export const ThreadLineSchema = /* @__PURE__ */ lazySchema(() =>
 		messages: z.array(LineMessageSchema),
 		/** The turn that runs takes a message while it works, so Send now needn't stop it. */
 		takesNow: z.literal(true).optional(),
+		/** With `takesNow`: a picture can go into it as well. */
+		takesPictures: z.literal(true).optional(),
 		/** Oldest first; absent when there is none. */
 		handed: z.array(HandedMessageSchema).optional(),
 		/** Oldest first; absent when there is none. */

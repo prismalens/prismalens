@@ -51,6 +51,7 @@ import { instantTitle } from "../threads/thread-titles.js";
 import { pauseForStop } from "../wakes/stop-pause.js";
 import { removeAttachmentFiles } from "./attachments.service.js";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
+import { withPictureSizes } from "./picture-size.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
@@ -1038,7 +1039,7 @@ export class InvestigationsService {
 			if (parsed?.success) {
 				// The text match also finds a kind nested in a tool call's arguments.
 				if (!kinds || kinds.includes(parsed.data.kind))
-					events.push(parsed.data);
+					events.push(await withPictureSizes(parsed.data));
 			} else {
 				this.logger.warn(
 					`Dropped corrupt durable event row ${row.id} for investigation ${investigationId}`,
