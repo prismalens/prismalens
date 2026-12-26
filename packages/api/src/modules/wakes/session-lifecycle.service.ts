@@ -26,7 +26,7 @@ import {
 	type ThreadSession,
 	usageWindowState,
 } from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
+import type { OutgoingMessage, SteerLine } from "@prismalens/engine";
 import { classifyFailure, parseReset, retryDelayMs } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
@@ -51,6 +51,7 @@ import {
 	compactCommandOf,
 	IDLE_COMPACT_LEAD_MS,
 	IDLE_COMPACT_PER_HOUR,
+	type InterruptedTurn,
 	interruptedTurn,
 	lastTurnRan,
 	limitResumeText,
@@ -738,11 +739,40 @@ export class SessionLifecycleService implements OnModuleInit {
 				? wake.payload.message
 				: undefined;
 		const events = await this.investigations.allEvents(row.id);
-		const turn = interruptedTurn(events);
+		// The queue knows what the limit cut; a thread from before it has only its transcript.
+		const cut = await this.dispatch.cutByLimit(row.id);
+		const recorded = cut ? null : interruptedTurn(events);
+		// Its last message's turn had ended, so the limit cut nothing and that one never goes again.
+		const over =
+			!!recorded && (await this.dispatch.cameFromQueue(recorded.delivers));
+		const turn: InterruptedTurn | null = cut
+			? {
+					text: cut.text,
+					parts: [{ text: cut.text, origin: cut.origin }],
+					delivers: cut.id ? [cut.id] : [],
+				}
+			: over
+				? null
+				: recorded;
+		if (over && !draft) {
+			await this.wakes.finish(
+				wake.id,
+				"cancelled",
+				{ ...wake.payload, skipped: "nothing cut" },
+				this.now(),
+			);
+			await this.prisma.investigation.updateMany({
+				where: { id: row.id },
+				data: { limitResetsAt: null, endReason: null },
+			});
+			return;
+		}
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
 		const inbox = (await this.inbox?.queuedTree(row.id)) ?? [];
 		// One the cut turn left unread is queued again too; `turn` already carries its text.
-		const waiting = inbox.filter((m) => !turn?.delivers.includes(m.id));
+		const waiting = cut
+			? []
+			: inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;
 		// A Blocked first turn never ran: the message goes again as it was, with no note.
 		const unread =
@@ -767,7 +797,8 @@ export class SessionLifecycleService implements OnModuleInit {
 						delivers: [...(turn?.delivers ?? []), ...waiting.map((m) => m.id)],
 					}
 				: {}),
-			...(inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
+			...(!cut && inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
+			...(cut?.id ? { again: cut.id } : {}),
 		};
 		await this.resume(
 			wake,
@@ -777,6 +808,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			kind,
 			session,
 			asked ? "retry" : "limit_reset",
+			cut ?? undefined,
 		);
 	}
 
@@ -864,6 +896,8 @@ export class SessionLifecycleService implements OnModuleInit {
 		kind: "chat",
 		session: FollowUpSession,
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
+		/** The message `said` sends again: its files and quotes go with it. */
+		cut?: SteerLine,
 	): Promise<void> {
 		if (await this.endIfOff(wake, row)) return;
 		// Recorded before the run is admitted, so its own events number after it.
@@ -881,9 +915,10 @@ export class SessionLifecycleService implements OnModuleInit {
 				said,
 				"queue",
 				kind,
-				[],
+				// A note stands before the text, so an inline file's place in it no longer holds.
+				(cut?.attachments ?? []).map(({ at: _at, ...file }) => file),
 				{},
-				undefined,
+				cut?.context,
 				{
 					...session,
 					wakeId: wake.id,

@@ -261,6 +261,10 @@ export interface RunInvestigationOptions {
 	sandboxCheck?: typeof checkSandbox;
 	/** Operator messages to the live session (#743). */
 	steer?: SteerPort;
+	/** The thread's stored queue: each message in it goes alone, in a turn of its own (#1334). */
+	queue?: QueuePort;
+	/** The run's first message is the queue's next one, picked right before the agent is called. */
+	opensFromQueue?: boolean;
 	/**
 	 * Holds an elicitation for the person (#1024); absent, the run declares no
 	 * elicitation and every request is declined. An unattended run declines at once.
@@ -459,6 +463,24 @@ export interface SteerPort {
 	changes?(): { id: string; text: string | null }[];
 }
 
+/** How a turn ended for the messages it carried. `sent` false: this run never began to write the prompt. */
+export interface QueueTurnEnd {
+	sent: boolean;
+	outcome: "done" | "stopped" | "failed";
+	failure?: RunFailure;
+}
+
+/** The thread's stored queue, as one run sees it. */
+export interface QueuePort {
+	/** Commits the next message to this run, or null when none may go. */
+	claim(): Promise<SteerLine | null>;
+	/** The turn that carries these messages, stored before the agent is called. */
+	started(ids: string[], turnId: number): Promise<void>;
+	ended(ids: string[], end: QueueTurnEnd): Promise<void>;
+	/** `stop` ends that turn, and nothing when another one runs by then; true when it did. */
+	onInterrupt(stop: (turnId: number) => boolean): () => void;
+}
+
 /** One operator message and the files that go with it (R4.3). */
 export interface SteerLine extends OutgoingMessage {
 	attachments?: JobAttachment[];
@@ -466,6 +488,8 @@ export interface SteerLine extends OutgoingMessage {
 	id?: string;
 	/** Its quotes and references, and the text they add for the agent (#1024). */
 	context?: JobMessageContext;
+	/** A person's Send now. */
+	now?: boolean;
 }
 
 /** A message's text as the agent receives it: the quotes and references it carries after it. */
@@ -1136,9 +1160,14 @@ function wireChannel(
 	return "";
 }
 
+type FirstMessage = Pick<
+	RunInvestigationOptions,
+	"brief" | "origin" | "attachments" | "messageContext"
+> & { messageId?: string };
+
 function openingMessage(
 	adapter: AcpAdapter,
-	opts: RunInvestigationOptions,
+	opts: FirstMessage,
 	via?: Extract<CanonicalEvent, { kind: "operator_message" }>["via"],
 ) {
 	return adapter.operatorMessage(
@@ -1148,7 +1177,7 @@ function openingMessage(
 		undefined,
 		refsOf(opts.attachments),
 		undefined,
-		undefined,
+		opts.messageId,
 		via,
 		opts.messageContext,
 		undefined,
@@ -1727,9 +1756,34 @@ async function* sessionRun(
 		const rows = unsentRows;
 		unsentRows = [];
 		for (const row of rows) {
+			// The queue has it again: it isn't said until it goes.
+			if (!sent && row.messageId && row.messageId === claimed) continue;
 			if (sent) adapter.turnIsFor(row.messageId);
 			yield { ...row, delivered: sent };
 		}
+	};
+	// Ids of the delivered lines the next turn carries; its non-cancelled stop is their receipt (#1179).
+	let carried: string[] = [];
+	/** The message the queue gave this run, until a turn that carried it has ended. */
+	let claimed: string | null = null;
+	const claimNext = async (): Promise<SteerLine | null> => {
+		const line = (await opts.queue?.claim()) ?? null;
+		claimed = line?.id ?? null;
+		return line;
+	};
+	const turnEndOf = (end: TurnEnd, sent: boolean): QueueTurnEnd => ({
+		sent,
+		outcome:
+			"error" in end ? "failed" : end.stop === "cancelled" ? "stopped" : "done",
+		...("error" in end && end.failure ? { failure: end.failure } : {}),
+	});
+	/** A claimed message no turn carried after all goes back. */
+	const settleClaim = async (end: TurnEnd): Promise<void> => {
+		if (!claimed) return;
+		const ids = [claimed];
+		carried = carried.filter((id) => id !== claimed);
+		claimed = null;
+		await opts.queue?.ended(ids, turnEndOf(end, false));
 	};
 	const recordQueued = function* (): Generator<CanonicalEvent> {
 		for (const line of opts.steer?.queued?.() ?? [])
@@ -1793,14 +1847,18 @@ async function* sessionRun(
 			);
 		}
 	};
-	let firstPending = !opts.resume;
+	let first: FirstMessage = opts;
+	let firstPending = !opts.resume && !opts.opensFromQueue;
 	// A recovery's text is PrismaLens's or already in the conversation, and a lone compaction has none.
 	let resumePending =
-		!!opts.resume && !opts.resume.via?.restart && !opts.resume.compact?.only;
+		!!opts.resume &&
+		!opts.opensFromQueue &&
+		!opts.resume.via?.restart &&
+		!opts.resume.compact?.only;
 	const leftovers = function* (tools = true): Generator<CanonicalEvent> {
 		if (firstPending) {
 			firstPending = false;
-			yield openingMessage(adapter, opts);
+			if (!claimed) yield openingMessage(adapter, first);
 		}
 		if (resumePending && opts.resume) {
 			resumePending = false;
@@ -1828,6 +1886,7 @@ async function* sessionRun(
 			yield adapter.askClosed(askId, abortOutcome(opts.signal));
 		openElicits.clear();
 		unsubscribe?.();
+		unInterrupt?.();
 		unQueued?.();
 		unCancel?.();
 		yield* adapter.endSubagents(!!opts.signal?.aborted);
@@ -1850,6 +1909,18 @@ async function* sessionRun(
 	const unsubscribe = opts.steer?.onNow((line) => {
 		sendNow.push(line);
 		session.cancel();
+	});
+	/** The turn the agent works on, or null between turns. */
+	let working: number | null = null;
+	/** Whether the turn under way began to write its prompt. */
+	let promptWent = false;
+	/** A turn stopped before its prompt went out, when the agent has nothing to cancel yet. */
+	let cutEarly = false;
+	const unInterrupt = opts.queue?.onInterrupt((turnId) => {
+		if (working !== turnId) return false;
+		if (promptWent) session.cancel();
+		else cutEarly = true;
+		return true;
 	});
 	const unQueued = opts.steer?.onQueued?.(() => session.nudge());
 	const unCancel = opts.subagents?.onCancel((sessionId) =>
@@ -2277,8 +2348,6 @@ async function* sessionRun(
 		};
 		// codex-acp drops the effort after a turn (codex-acp#336), so it is sent again before each later one.
 		let turns = 0;
-		// Ids of the delivered lines the next turn carries; its non-cancelled stop is their receipt (#1179).
-		let carried: string[] = [];
 		const carry = (e: OperatorRow): void => {
 			for (const id of [e.messageId, ...(e.delivers ?? [])])
 				if (id && UUID.test(id) && !carried.includes(id)) carried.push(id);
@@ -2293,8 +2362,20 @@ async function* sessionRun(
 			parts: PromptPart[],
 			command = false,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
-			const end = yield* runTurn(parts, command);
-			yield* settleRows(false);
+			const ids = carried;
+			promptWent = false;
+			cutEarly = false;
+			let end: TurnEnd = { error: "the turn did not end" };
+			try {
+				end = yield* runTurn(parts, command);
+				yield* settleRows(false);
+			} finally {
+				working = null;
+				if (ids.length) {
+					if (claimed && ids.includes(claimed)) claimed = null;
+					await opts.queue?.ended(ids, turnEndOf(end, promptWent));
+				}
+			}
 			return end;
 		};
 		const runTurn = async function* (
@@ -2321,9 +2402,11 @@ async function* sessionRun(
 			// One turn for the hooks however many tries it takes: a retry takes no second snapshot.
 			// Reserve the opening row before its input; it is stored once the prompt went out or can't.
 			const openingRow = firstPending
-				? openingMessage(adapter, opts, opened(undefined))
+				? openingMessage(adapter, first, opened(undefined))
 				: null;
 			const turnId = adapter.peekSeq();
+			if (receipt.length) await opts.queue?.started(receipt, turnId);
+			working = turnId;
 			await turnHook("start", turnId);
 			if (opts.signal?.aborted) return { stop: "cancelled" };
 			// An unclassified error may leave the agent still writing, so it gets no end snapshot.
@@ -2351,11 +2434,14 @@ async function* sessionRun(
 				// that sees it never drops an undelivered brief; a crash between may repeat it.
 				const input: CanonicalEvent[] = [];
 				for await (const e of recordInput(sent, attempt)) input.push(e);
-				if (opts.signal?.aborted) return yield* ended({ stop: "cancelled" });
+				if (opts.signal?.aborted || cutEarly)
+					return yield* ended({ stop: "cancelled" });
 				const last = await tripped();
+				if (cutEarly) return yield* ended({ stop: "cancelled" });
 				if (last) return yield* ended({ error: last }, false);
 				watching = false;
 				let went = false;
+				promptWent = true;
 				const turn = session.prompt(sent, () => {
 					went = true;
 				});
@@ -2368,9 +2454,10 @@ async function* sessionRun(
 					went =
 						first.done || first.value.kind !== "error" || !first.value.unsent;
 				}
+				if (!went && attempt === 1) promptWent = false;
 				if (firstPending && openingRow?.kind === "operator_message") {
 					firstPending = false;
-					yield { ...openingRow, delivered: went };
+					if (went || !claimed) yield { ...openingRow, delivered: went };
 				}
 				yield* settleRows(went);
 				if (went) for (const e of input) yield e;
@@ -2606,7 +2693,7 @@ async function* sessionRun(
 				// What a failed turn left unsent, the command included, stays queued for a later resume.
 				const unsent = function* (): Generator<CanonicalEvent> {
 					yield* settleRows(false);
-					if (!commandSent) yield record(line);
+					if (!commandSent && line.id !== claimed) yield record(line);
 					for (const rest of lines.slice(at + 1)) yield record(rest);
 				};
 				try {
@@ -2625,8 +2712,8 @@ async function* sessionRun(
 
 		let outcome: TurnEnd;
 		// Another thread's brief already opens with who started this one (`startedByLine`).
-		const briefSender =
-			opts.origin?.kind === "thread" ? undefined : opts.origin;
+		const briefSender = () =>
+			first.origin?.kind === "thread" ? undefined : first.origin;
 		// A compaction can fail on a usage limit: the line waits as queued, so a later resume still sends it.
 		const lineId =
 			opts.resume?.messageId ??
@@ -2647,12 +2734,30 @@ async function* sessionRun(
 		const compacted = opts.resume?.compact
 			? yield* compactTurn(opts.resume.compact)
 			: null;
-		if (compacted && ("error" in compacted || opts.resume?.compact?.only)) {
+		const onlyCompacts =
+			!!compacted && ("error" in compacted || !!opts.resume?.compact?.only);
+		const queued =
+			opts.opensFromQueue && !onlyCompacts ? await claimNext() : null;
+		if (compacted && onlyCompacts) {
 			outcome = compacted;
+		} else if (opts.opensFromQueue && !queued) {
+			// Taken back, paused or held since the run was asked for: nothing to say.
+			outcome = { stop: "end_turn" };
 		} else if (opts.resume) {
-			const { text: line, mode, heads, attachments, kind, newer } = opts.resume;
-			const { context, delivers } = opts.resume;
-			const sender = opts.resume;
+			const resume = queued
+				? {
+						...opts.resume,
+						text: queued.text,
+						origin: queued.origin,
+						parts: queued.parts,
+						attachments: queued.attachments,
+						context: queued.context,
+						mode: queued.now ? ("now" as const) : opts.resume.mode,
+					}
+				: opts.resume;
+			const { text: line, mode, heads, attachments, kind, newer } = resume;
+			const { context, delivers } = resume;
+			const sender = resume;
 			const handoff = fresh?.text ?? opts.resume.handoff;
 			const via = opts.resume.via;
 			const resumedRow = () =>
@@ -2663,7 +2768,7 @@ async function* sessionRun(
 					heads,
 					refsOf(attachments),
 					kind ?? "chat",
-					lineId,
+					queued?.id ?? lineId,
 					opened(
 						fresh && via
 							? {
@@ -2682,8 +2787,8 @@ async function* sessionRun(
 				);
 			// A resumed command's row, its sequence included, and its receipt are its own turn's,
 			// never a lead prompt's before it.
-			let commandWaits = !!commandOf(opts.resume);
-			if (commandWaits) adapter.turnIsFor(lineId);
+			let commandWaits = !!commandOf(resume);
+			if (commandWaits) adapter.turnIsFor(queued?.id ?? lineId);
 			else sending(resumedRow());
 			const seed = (said: string) =>
 				buildChatPrompt(opts.context, `${handoff}\n\n${said}`, {
@@ -2692,7 +2797,7 @@ async function* sessionRun(
 					modeName,
 				});
 			carrying = !!missed;
-			const sayResumed = say(opts.resume, opts.resume.context, attachments, {
+			const sayResumed = say(resume, context, attachments, {
 				before: [
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
@@ -2723,8 +2828,27 @@ async function* sessionRun(
 				opts.onReopen?.(reopen);
 			}
 		} else {
-			const opening = { text: opts.brief?.trim() ?? "", origin: briefSender };
-			outcome = yield* say(opening, opts.messageContext, opts.attachments, {
+			// A command's row and hand-over belong to its own turn, never to the lead prompt before it.
+			const queuedCommand = !!queued && !!commandOf(queued);
+			const openQueued = () => {
+				firstPending = true;
+				if (queued?.id) carried = [queued.id];
+			};
+			if (queued) {
+				first = {
+					brief: queued.text,
+					origin: queued.origin,
+					attachments: queued.attachments,
+					messageContext: queued.context,
+					messageId: queued.id,
+				};
+				if (!queuedCommand) openQueued();
+			}
+			const opening = {
+				text: first.brief?.trim() ?? "",
+				origin: briefSender(),
+			};
+			outcome = yield* say(opening, first.messageContext, first.attachments, {
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {
 						noNetwork,
@@ -2732,18 +2856,25 @@ async function* sessionRun(
 						modeName,
 						tools: toolsLine,
 					}),
+				...(queuedCommand ? { beforeCommand: openQueued } : {}),
 			});
 		}
 
+		await settleClaim(outcome);
 		while ("stop" in outcome && !opts.signal?.aborted) {
 			const now = sendNow.shift();
 			// Send now carries what was queued before it, in order, in one turn (#673 w33).
-			const queued = now ? drain(opts.steer) : [opts.steer?.next() ?? null];
-			const lines = [...queued, now ?? null].filter(
+			const held = now ? drain(opts.steer) : [opts.steer?.next() ?? null];
+			const lines = [...held, now ?? null].filter(
 				(l): l is SteerLine => l !== null,
 			);
+			// A run whose opening claim found nothing ends; what comes later opens the next one.
+			const dry = !!opts.opensFromQueue && !onlyCompacts && !queued;
+			const next = lines.length || dry ? null : await claimNext();
+			if (next) lines.push(next);
 			if (lines.length === 0) break;
-			outcome = yield* sayLines(lines, now ?? null);
+			outcome = yield* sayLines(lines, now ?? (next?.now ? next : null));
+			await settleClaim(outcome);
 		}
 		yield* leftovers(false);
 
@@ -2763,6 +2894,7 @@ async function* sessionRun(
 		yield adapter.branchDone(mapStopReason(outcome.stop));
 	} catch (err) {
 		yield* leftovers();
+		await settleClaim({ error: String(err) });
 		if (opts.signal?.aborted || err instanceof OpenStopped) {
 			yield adapter.error(CANCELLED_MESSAGE);
 			return;
@@ -2785,6 +2917,7 @@ async function* sessionRun(
 			: adapter.error(err instanceof Error ? err.message : String(err));
 	} finally {
 		unsubscribe?.();
+		unInterrupt?.();
 		unQueued?.();
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);

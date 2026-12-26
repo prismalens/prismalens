@@ -1,0 +1,35 @@
+{
+	"description": "A run that answers; a later message holding \"From the queue\" meets the usage limit, and any other is answered.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.106.0-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "The first turn is answered.\n"
+			}
+		]
+	],
+	"followUpWhen": [
+		{
+			"match": "From the queue",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Internal error: You've hit your session limit · resets 6:10am (Europe/London)",
+						"data": {
+							"errorKind": "rate_limit"
+						}
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Picked up after the stop.\n"
+		}
+	]
+}

@@ -171,6 +171,14 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.prOwnWrite;
 	}
 
+	get queueItem() {
+		return db.queueItem;
+	}
+
+	get queueAttempt() {
+		return db.queueAttempt;
+	}
+
 	get cronJob() {
 		return db.cronJob;
 	}
