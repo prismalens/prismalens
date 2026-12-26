@@ -10,6 +10,8 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Project**: one or more folders on your computer, or a git URL, that threads work in. Each folder may or may not be a git repository.
 
+**No project**: a thread that isn't tied to a project. It works in its own new, empty folder, which is kept as long as the thread is, so later messages find the same files.
+
 **Worktree**: a separate git checkout of a project that one thread works in, so threads in the same project don't get in each other's way. A thread can also work in the project's own checkout.
 
 **Workspace**: the directory a thread runs in—a project worktree, the user's own checkout, a multi-repo folder or a standalone thread's folder.
