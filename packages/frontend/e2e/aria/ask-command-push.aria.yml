@@ -1,11 +1,11 @@
 - text: The agent's own push to another branch
 - region "Codex asks":
   - region "Push fix/cart-totals":
-    - button "Asked because this thread runs in Ask always."
     - strong: Push 2 commits
     - button "Fold for now"
     - code: git push origin HEAD:main
-    - paragraph: In folder shop
+    - paragraph:
+      - button "In folder shop"
     - button "From fix/cart-totals"
     - button "Into main"
     - button "Decline"

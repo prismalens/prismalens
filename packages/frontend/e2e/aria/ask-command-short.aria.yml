@@ -4,8 +4,9 @@
   - code: pnpm test cart
   - button "Fold for now"
   - paragraph: Run the cart tests
-  - paragraph: In folder shop On branch fix/cart-totals
-  - paragraph: Asked because this thread runs in Ask always.
+  - paragraph:
+    - button "In folder shop"
+    - text: On branch fix/cart-totals
   - button "Approve"
   - button "Decline"
   - button "Always allow"

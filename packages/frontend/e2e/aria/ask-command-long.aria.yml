@@ -3,13 +3,14 @@
   - 'img "Reach: Runs a command"'
   - paragraph: /Runs a \d+-line Python script/
   - code: python3 - <<'PY' import csv, pathlib rows = list(csv.DictReader(open('orders.csv')))
-  - link "Read all":
+  - link /Read all \d+ lines/:
     - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=00000000-0000-4000-8000-0000000000a1
   - code: pathlib.Path('totals.txt').write_text(str(total_0)) PY
   - button "Fold for now"
   - paragraph: Add up every order line and save the total
-  - paragraph: In folder shop On branch fix/cart-totals
-  - paragraph: Asked because this thread runs in Ask always.
+  - paragraph:
+    - button "In folder shop"
+    - text: On branch fix/cart-totals
   - button "Approve"
   - button "Decline"
   - button "Always allow"

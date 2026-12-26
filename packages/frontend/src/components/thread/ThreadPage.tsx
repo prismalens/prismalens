@@ -1732,9 +1732,10 @@ export function ThreadPage({ id }: { id: string }) {
 				</Hint>
 			)}
 			{phone && statusKind && (
-				// The phone keeps the kit's short word beside the icon; colour never stands alone.
+				// The phone keeps the kit's short word beside the icon; colour never stands alone. At 200% zoom
+				// the title takes its room: the thread below shows the same state.
 				<span
-					className="flex min-h-11 shrink-0 items-center px-1 text-meta max-[280px]:[&_[data-status-word]]:sr-only"
+					className="flex min-h-11 shrink-0 items-center px-1 text-meta max-[280px]:sr-only"
 					data-testid="thread-state"
 				>
 					<Status

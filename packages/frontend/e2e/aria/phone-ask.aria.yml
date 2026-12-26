@@ -2,7 +2,7 @@
 - region "Codex asks":
   - paragraph: Which environment should I check?
   - button "Fold for now"
-  - group:
+  - group "Which environment should I check?":
     - button "Production"
     - button "Staging"
   - button "Skip"
@@ -11,7 +11,6 @@
   - button "Fold for now"
   - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
-  - paragraph: Asked because the agent's own mode asks first.
   - button "Approve"
   - button "Decline"
 - region "Codex asks":
@@ -19,7 +18,6 @@
   - button "Fold for now"
   - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
-  - paragraph: Asked because the agent's own mode asks first.
   - note:
     - paragraph: "Only the computer running PrismaLens can answer this: PrismaLens started the run, so its asks stay on that computer."
   - button "Approve" [disabled]
@@ -29,7 +27,6 @@
   - button "Fold for now"
   - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
-  - paragraph: Asked because the agent's own mode asks first.
   - note:
     - paragraph: "Only the computer running PrismaLens can answer this: a PrismaLens tool asked, and its answers stay on that computer."
   - button "Approve" [disabled]

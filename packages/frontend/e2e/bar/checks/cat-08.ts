@@ -494,9 +494,8 @@ export default defineChecks([
 		run: tracked(async ({ page, open }, made) => {
 			const id = await askingThread(page, "ask", "test-8-6", made);
 			await open(`/threads/${id}`);
-			const dockWhy = page.getByTestId("ask-dock-why");
-			await expect(dockWhy).toBeVisible();
-			const whyText = (await dockWhy.textContent())?.trim() ?? "";
+			await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
+			const whyLines = await page.getByTestId("ask-dock-why").allTextContents();
 
 			await open("/new");
 			const card = await openAskCard(page, getThreadRowWrap(page, id));
@@ -505,9 +504,9 @@ export default defineChecks([
 			const rowWhyText = (await rowWhy.textContent())?.trim() ?? "";
 
 			const fails: string[] = [];
-			if (!/^Asked because this thread runs in .+\. Always .+\.$/.test(whyText))
+			if (whyLines.length)
 				fails.push(
-					`dock line "${whyText}" is not "Asked because <mode>. Always <what>."`,
+					`dock explains an ask that Ask always makes expected: "${whyLines.join(" ")}"`,
 				);
 			if (!/Always (allow lets|allows)/.test(rowWhyText))
 				fails.push(
@@ -516,7 +515,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`dock says "${whyText}"; the row card says "${rowWhyText}"`,
+				`dock says no reason; the row card says "${rowWhyText}"`,
 			);
 		}),
 	},

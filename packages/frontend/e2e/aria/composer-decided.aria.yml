@@ -1,11 +1,11 @@
 - 'heading "Decided for you: folded, then open" [level=2]'
 - region "Decided for you":
-  - 'button "Decided for you: 3 approved, 1 blocked"': 3 1
+  - button "3 approved for you 1 blocked"
 - region "Decided for you":
-  - 'button "Decided for you: 3 approved, 1 blocked" [expanded]': 3 1
+  - button "3 approved for you 1 blocked" [expanded]
   - list:
     - listitem:
-      - 'img "Decided for you: Approved without asking: the thread''s mode or a rule allows it"'
+      - 'img "Decided for you: Approved without asking: the thread''s mode allows it"'
       - 'img "Reach: Runs a command"'
       - text: pnpm test --filter api
       - time: /\d+:\d+/
@@ -15,12 +15,12 @@
       - text: Switch to plan mode
       - time: /\d+:\d+/
     - listitem:
-      - 'img "Decided for you: Approved without asking: the thread''s mode or a rule allows it"'
+      - 'img "Decided for you: Approved without asking: the thread''s mode allows it"'
       - 'img "Reach: Edits files"'
       - text: Edit src/pool.ts
       - time: /\d+:\d+/
     - listitem:
-      - 'img "Decided for you: Approved without asking: the thread''s mode or a rule allows it"'
+      - 'img "Decided for you: Approved without asking: the thread''s mode allows it"'
       - 'img "Reach: Reaches the network"'
       - text: curl -s https://status.example.com
       - time: /\d+:\d+/

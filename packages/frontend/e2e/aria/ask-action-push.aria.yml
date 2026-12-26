@@ -1,10 +1,12 @@
 - text: Push
 - region "Codex asks":
   - region "Push fix/cart-totals":
-    - button "PrismaLens tools always ask the host first."
     - strong: Push 4 commits
     - button "Fold for now"
     - button "From fix/cart-totals"
+    - button "Into main"
     - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
     - button "Decline"
     - button "Push"
+    - button "Always allow"
+    - text: This exact action in this thread

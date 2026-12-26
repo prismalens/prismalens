@@ -1,12 +1,12 @@
 - text: The agent's own commit
 - region "Codex asks":
   - region "Commit on fix/cart-totals":
-    - button "Asked because this thread runs in Ask always."
     - strong: Round totals per line
     - button "Fold for now"
     - code: git commit -m "Round totals per line"
-    - paragraph: In folder shop
+    - paragraph:
+      - button "In folder shop"
     - button "On fix/cart-totals"
-    - 'button /Changes: 1 file, \d+ added, 3 removed/': /\+\d+ −3/
+    - button "src/cart.ts": /cart\.ts \+\d+ −3/
     - button "Decline"
     - button "Commit"

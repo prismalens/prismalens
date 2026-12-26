@@ -1,7 +1,6 @@
 - text: Merge
 - region "Codex asks":
   - 'region "Merge PR #7"':
-    - button "PrismaLens tools always ask the host first."
     - strong: Round cart totals per line
     - 'button "PR #7, checks passed"': /#7 \d+/
     - button "Fold for now"
@@ -11,3 +10,5 @@
     - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
     - button "Decline"
     - button "Squash and merge"
+    - button "Always allow"
+    - text: This exact action in this thread

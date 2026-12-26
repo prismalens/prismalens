@@ -1,21 +1,25 @@
 - heading "The Needs you badge's list by urgency, in the sidebar's own rows" [level=2]
 - 'region "Questions: 1"':
   - heading "Questions 1" [level=3]
-  - img "Question"
+  - button "Question. Show why"
   - link "Which commit changed maxIdle?":
     - /url: /threads/00000000-0000-4000-8000-000000000006
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Claude Code"
+  - button "Which commit changed maxIdle?"
+  - button "Pin"
   - button "Thread actions"
 - 'region "Approvals: 1"':
   - heading "Approvals 1" [level=3]
-  - img "Approval needed"
+  - button "Approval needed. Show why"
   - link "Rotate the staging secrets":
     - /url: /threads/00000000-0000-4000-8000-000000000021
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "vault kv put secret/staging/api key=@new-key.txt"
+  - button "Pin"
   - button "Thread actions"
 - 'region "To look at: 3"':
   - heading "To look at 3" [level=3]
@@ -25,6 +29,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Thread actions"
   - img "Failed"
   - link "Rerun under load":
@@ -32,6 +37,7 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Thread actions"
   - img "Blocked"
   - link "Upgrade the API client":
@@ -39,4 +45,5 @@
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "Pin"
   - button "Thread actions"

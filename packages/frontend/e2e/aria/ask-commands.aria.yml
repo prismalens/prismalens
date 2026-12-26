@@ -5,8 +5,9 @@
   - code: pnpm test cart
   - button "Fold for now"
   - paragraph: Run the cart tests
-  - paragraph: In folder shop On branch fix/cart-totals
-  - paragraph: Asked because this thread runs in Ask always.
+  - paragraph:
+    - button "In folder shop"
+    - text: On branch fix/cart-totals
   - button "Approve"
   - button "Decline"
   - button "Always allow"
@@ -16,13 +17,14 @@
   - 'img "Reach: Runs a command"'
   - paragraph: /Runs a \d+-line Python script/
   - code: python3 - <<'PY' import csv, pathlib rows = list(csv.DictReader(open('orders.csv')))
-  - link "Read all":
+  - link /Read all \d+ lines/:
     - /url: /threads/00000000-0000-4000-8000-000000000001?panel=command&command=00000000-0000-4000-8000-0000000000a1
   - code: pathlib.Path('totals.txt').write_text(str(total_0)) PY
   - button "Fold for now"
   - paragraph: Add up every order line and save the total
-  - paragraph: In folder shop On branch fix/cart-totals
-  - paragraph: Asked because this thread runs in Ask always.
+  - paragraph:
+    - button "In folder shop"
+    - text: On branch fix/cart-totals
   - button "Approve"
   - button "Decline"
   - button "Always allow"
@@ -30,11 +32,11 @@
 - text: The agent's own push to another branch
 - region "Codex asks":
   - region "Push fix/cart-totals":
-    - button "Asked because this thread runs in Ask always."
     - strong: Push 2 commits
     - button "Fold for now"
     - code: git push origin HEAD:main
-    - paragraph: In folder shop
+    - paragraph:
+      - button "In folder shop"
     - button "From fix/cart-totals"
     - button "Into main"
     - button "Decline"
@@ -44,12 +46,12 @@
 - text: The agent's own commit
 - region "Codex asks":
   - region "Commit on fix/cart-totals":
-    - button "Asked because this thread runs in Ask always."
     - strong: Round totals per line
     - button "Fold for now"
     - code: git commit -m "Round totals per line"
-    - paragraph: In folder shop
+    - paragraph:
+      - button "In folder shop"
     - button "On fix/cart-totals"
-    - 'button /Changes: 1 file, \d+ added, 3 removed/': /\+\d+ −3/
+    - button "src/cart.ts": /cart\.ts \+\d+ −3/
     - button "Decline"
     - button "Commit"

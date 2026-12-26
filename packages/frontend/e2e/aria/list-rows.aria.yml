@@ -9,39 +9,43 @@
   - button "Settle"
   - button "Thread actions"
 - region "Threads":
-  - img "Question"
+  - button "Question. Show why"
   - link "Which commit changed maxIdle?":
     - /url: /threads/00000000-0000-4000-8000-000000000006
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Claude Code"
+  - button "Which commit changed maxIdle?"
   - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
-  - img "Approval needed"
+  - button "Approval needed. Show why"
   - link "Rotate the staging secrets":
     - /url: /threads/00000000-0000-4000-8000-000000000021
   - time: /[\d,.]+[bkmBKM]+/
   - text: checkout
   - img "Claude Code"
+  - button "vault kv put secret/staging/api key=@new-key.txt"
   - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
-  - img "Approval needed"
+  - button "Approval needed. Show why"
   - link "Restart the checkout pods":
     - /url: /threads/00000000-0000-4000-8000-000000000002
   - time: /[\d,.]+[bkmBKM]+/
   - text: payments
   - img "Claude Code"
+  - button "kubectl rollout restart deploy/checkout -n prod"
   - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"
-  - img "Question"
+  - button "Question. Show why"
   - link /Run the suite \d+ times/:
     - /url: /threads/00000000-0000-4000-8000-000000000012
   - time: /[\d,.]+[bkmBKM]+/
   - text: No project
   - img "Claude Code"
+  - button "Run it with the race detector on?"
   - button "Pin"
   - button "Settle" [disabled]
   - button "Thread actions"

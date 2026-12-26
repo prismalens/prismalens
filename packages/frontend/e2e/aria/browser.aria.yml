@@ -30,6 +30,5 @@
   - button "Fold for now"
   - 'img "Reach: Other action"'
   - code: "{ \"script\": \"() => [...document.querySelectorAll('.panel-title')].map((e) => e.textContent)\" }"
-  - paragraph: Asked because the agent's own mode asks first.
   - button "Approve"
   - button "Decline"
