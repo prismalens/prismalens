@@ -301,6 +301,13 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** Automatic updates are paused until a person acts; the row lists under Waiting for you. */
 		paused: AutoPauseSchema.nullable().optional(),
+		/** Messages that wait for its agent, and whether they are held until a person resumes it. */
+		line: z
+			.object({
+				waiting: z.number().int().nonnegative(),
+				paused: z.boolean(),
+			})
+			.optional(),
 		/** The thread whose agent started it, or that a person forked it from; null otherwise (#1101 cat 10). */
 		startedBy: z
 			.object({

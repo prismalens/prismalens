@@ -238,6 +238,7 @@ export const EVENT_VIEWS = {
 	message_inbound: builtIn,
 	thread_started: node,
 	thread_message: node,
+	thread_message_changed: node,
 	threads_stopped: node,
 	action_proposed: node,
 	action_resolved: node,

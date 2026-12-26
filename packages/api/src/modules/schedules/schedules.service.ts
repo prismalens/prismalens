@@ -170,8 +170,10 @@ export class SchedulesService
 		void this.kick();
 	}
 
-	onModuleDestroy(): void {
+	/** The database closes after this, so an evaluation in flight ends first. */
+	async onModuleDestroy(): Promise<void> {
 		if (this.timer) clock.clearInterval(this.timer);
+		await this.chain;
 	}
 
 	/** Queue one evaluation; resolves when it ran. */

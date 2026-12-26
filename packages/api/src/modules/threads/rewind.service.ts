@@ -231,8 +231,16 @@ export class RewindService {
 		if (e.kind !== "operator_message" || authorOf(e) !== "you" || e.via?.cause)
 			return "not-yours";
 		if (await this.running(t)) return "running";
-		if (queuedOf(rows).length) return "queued";
+		if (queuedOf(rows).length || (await this.waits(t.id))) return "queued";
 		return null;
+	}
+
+	/** Whether the thread's stored line holds a message. */
+	private async waits(id: string): Promise<boolean> {
+		return !!(await this.prisma.queueItem.findFirst({
+			where: { investigationId: id, state: "waiting" },
+			select: { id: true },
+		}));
 	}
 
 	private async running(t: Thread): Promise<boolean> {

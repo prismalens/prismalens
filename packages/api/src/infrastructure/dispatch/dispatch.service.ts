@@ -36,6 +36,8 @@ import type {
 	RestartSummary,
 	ResumeCause,
 	RunChoice,
+	ThreadLine,
+	ThreadMessageChange,
 	ThreadRun,
 	TurnOutcome,
 	WorkflowStatus,
@@ -54,6 +56,8 @@ import {
 	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
+	MAX_WAITING_MESSAGES,
+	type MessageEdit,
 	type MessageOrigin,
 	type MessagePart,
 	parseEventRows,
@@ -63,6 +67,7 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 	ScheduledRunSchema,
+	SEND_REFUSALS,
 	systemWritten,
 } from "@prismalens/contracts";
 import type { Prisma, QueueItem } from "@prismalens/database";
@@ -123,6 +128,7 @@ import { endedNote } from "../../modules/threads/settled.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import {
 	busyReason,
+	CHECKOUT_BUSY,
 	CheckoutUnreadable,
 	checkoutRoot,
 	releaseIfGone,
@@ -139,12 +145,14 @@ import {
 	type EventBus,
 	type MessageState,
 	type RunAskRequest,
+	type RunInterruptRequest,
 	type RunMessageRequest,
 	type RunQueueRequest,
 	type RunSubagentRequest,
 	runAgentTopic,
 	runAskTopic,
 	runCancelTopic,
+	runInterruptTopic,
 	runMessageTopic,
 	runQueueTopic,
 	runSubagentTopic,
@@ -154,6 +162,7 @@ import {
 	batchOf,
 	fromSystem,
 	jobMessage,
+	labelOf,
 	type OpeningJob,
 	openingOrigin,
 	senderOf,
@@ -163,8 +172,24 @@ import {
 export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../core/clock.js";
-import { lineOf, originOf, runQueue } from "../queue/run-queue.js";
-import { ThreadQueue } from "../queue/thread-queue.js";
+import { readPreview } from "../../core/previews/preview-state.js";
+import { lineView } from "../queue/line-view.js";
+import {
+	extrasOf,
+	type ItemExtras,
+	type ItemOpening,
+	lineOf,
+	originOf,
+	type PromptNote,
+	runQueue,
+} from "../queue/run-queue.js";
+import {
+	type EditRefusal,
+	type ItemWords,
+	QUEUE_PREVIEW,
+	ThreadQueue,
+	UNDO_TAKE_BACK_MS,
+} from "../queue/thread-queue.js";
 import {
 	type Containment,
 	containPrevious,
@@ -184,6 +209,7 @@ import {
 	type JobDelegate,
 	PrismaJobStore,
 	SCHEDULED_KIND,
+	STILL_FINISHING,
 } from "./job-store.js";
 import {
 	BOOT_LOOP_MS,
@@ -238,6 +264,10 @@ const AGENT_KINDS = [
 /** A follow-up the run's state rules out; the controller answers CONFLICT with it. */
 export { FollowUpRefused };
 
+/** How long a Send now that landed between two turns looks for the one to stop. */
+const NEXT_TURN_MS = 2_000;
+const NEXT_TURN_EVERY_MS = 50;
+
 /** A second try sooner than this is a double click, not an answer to the refusal. */
 const READ_MS = 1_000;
 
@@ -270,6 +300,12 @@ export interface FollowUpSession {
 	setAsideTurn?: string;
 	/** The queued message the text sends again. */
 	again?: string;
+	/** The id the sender gave a new message. */
+	messageId?: string;
+	/** The person pressed Retry on a failed turn: it goes first, and that failure's hold ends. */
+	retry?: boolean;
+	/** The run opens with the thread's next waiting message, picked right before the agent is called. */
+	fromQueue?: string;
 	/** Deleted worktrees the person chose to make again. */
 	recreate?: NonNullable<InvestigationJobData["resume"]>["recreate"];
 }
@@ -503,7 +539,13 @@ export function jobFrom(
 	job: InvestigationJobData,
 	next: { cut: SteerLine } | { overAt: Date; origin: MessageOrigin },
 ): InvestigationJobData {
-	const { fromQueue: _q, again: _a, resume: prev, ...rest } = job;
+	const {
+		fromQueue: _q,
+		opensWith: _o,
+		again: _a,
+		resume: prev,
+		...rest
+	} = job;
 	const kept = {
 		mode: "queue" as const,
 		...(prev?.to ? { to: prev.to } : {}),
@@ -576,6 +618,48 @@ export function isCustomModel(
 }
 
 const LEASE_RETRY_MS = 60_000;
+
+/** What let a thread's line go on. */
+interface LineCause {
+	person?: boolean;
+	typed?: boolean;
+	resumed?: boolean;
+	failed?: boolean;
+	/** They pressed Retry on a failed run, so the hold that failure put on the line ends. */
+	retry?: boolean;
+}
+
+const madeBy = (origin: MessageOrigin, mode: OperatorMessageMode): LineCause =>
+	origin.kind !== "person"
+		? {}
+		: mode === "now"
+			? { person: true }
+			: { typed: true };
+
+/** A provider's limit cut the last run and PrismaLens takes it up again by itself. */
+export const limitResumes = async (
+	tx: Prisma.TransactionClient,
+	id: string,
+): Promise<boolean> =>
+	!!(await tx.threadWake.count({
+		where: {
+			investigationId: id,
+			kind: "limit",
+			state: "pending",
+			investigation: { status: "failed" },
+		},
+	}));
+
+type PromptNoteSource = (id: string) => Promise<PromptNote | null>;
+
+type ThreadMessageListener = (
+	item: QueueItem,
+	change: ThreadMessageChange,
+) => Promise<void>;
+
+/** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
+export type LineWait = "paused" | "question" | "cut_in" | "turn";
+
 @Injectable()
 export class DispatchService
 	implements OnModuleInit, BeforeApplicationShutdown
@@ -587,7 +671,11 @@ export class DispatchService
 	private recheckTimer: ReturnType<typeof setInterval> | undefined;
 	private leaseRetry?: ReturnType<typeof setTimeout>;
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
-	private readonly promptNotes: ((id: string) => Promise<string | null>)[] = [];
+	private readonly messageListeners: ThreadMessageListener[] = [];
+	private readonly promptNotes: {
+		note: PromptNoteSource;
+		everyTurn: boolean;
+	}[] = [];
 
 	/** Recomposes a message's quote and reference text; set by the module that owns references. */
 	composeContext?: (
@@ -595,9 +683,42 @@ export class DispatchService
 		threadId: string,
 	) => Promise<JobMessageContext | undefined>;
 
-	/** Adds a line source for every follow-up prompt; it answers null when it has nothing new. */
-	addPromptNote(note: (id: string) => Promise<string | null>): void {
-		this.promptNotes.push(note);
+	/** Hears of each change the user made to another thread's waiting message. */
+	onThreadMessageChanged(listener: ThreadMessageListener): void {
+		this.messageListeners.push(listener);
+	}
+
+	private async tellThreads(
+		messageId: string,
+		change: ThreadMessageChange,
+	): Promise<void> {
+		const item = await this.queue?.item(messageId);
+		if (item?.senderKind !== "thread" && item?.senderKind !== "child") return;
+		for (const tell of this.messageListeners)
+			await tell(item, change).catch((e) =>
+				this.logger.warn(`Telling ${item.senderId} of a change failed: ${e}`),
+			);
+	}
+
+	/**
+	 * Adds a line source for every follow-up prompt; it answers null when it has nothing new.
+	 * `everyTurn`: also for each queued message a running agent gets.
+	 */
+	addPromptNote(
+		note: PromptNoteSource,
+		{ everyTurn = false }: { everyTurn?: boolean } = {},
+	): void {
+		this.promptNotes.push({ note, everyTurn });
+	}
+
+	private async notesFor(id: string, inRun = false): Promise<PromptNote[]> {
+		const notes: PromptNote[] = [];
+		for (const { note, everyTurn } of this.promptNotes) {
+			if (inRun && !everyTurn) continue;
+			const said = await note(id).catch(() => null);
+			if (said) notes.push(said);
+		}
+		return notes;
 	}
 
 	constructor(
@@ -624,6 +745,11 @@ export class DispatchService
 		// runtime while typechecking clean.
 		this.store = new PrismaJobStore(this.prisma.job as unknown as JobDelegate);
 
+		if (this.queue) {
+			const line = this.queue;
+			this.investigationsService.lineGoesOn = async (tx, id) =>
+				(await line.next(tx, id, { running: false })) !== null;
+		}
 		const ports: RunPorts = {
 			...(this.queue
 				? {
@@ -632,6 +758,11 @@ export class DispatchService
 								...run,
 								compose: async (input, threadId) =>
 									this.composeContext?.(input, threadId),
+								// A slash command only runs as its exact text.
+								notes: async (item) =>
+									commandOf({ text: item.text, origin: originOf(item) })
+										? []
+										: this.notesFor(run.threadId, true),
 							}),
 					}
 				: {}),
@@ -1410,6 +1541,7 @@ export class DispatchService
 			where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 			select: {
 				id: true,
+				status: true,
 				scheduleId: true,
 				kind: true,
 				stopRequestedAt: true,
@@ -1427,6 +1559,15 @@ export class DispatchService
 				waiting.push(row);
 				continue;
 			}
+			// Its last turn was over and a message waits: the line goes on, nothing was cut.
+			if (
+				row.status === "pending" &&
+				!row.stopRequestedAt &&
+				job &&
+				(await this.finishedTurn(row.id, job.claimedAt)) &&
+				(await this.queue?.waits(row.id))
+			)
+				continue;
 			const stopped =
 				!!row.stopRequestedAt ||
 				(!wasRunning.has(row.id) && job?.status === "cancelled");
@@ -1771,9 +1912,37 @@ export class DispatchService
 		context?: JobMessageContext,
 		session: FollowUpSession = {},
 	): Promise<boolean> {
-		return this.withAdmission(id, () =>
+		// A resume of PrismaLens's own or a recreated folder is no new message in line.
+		const plain = !session.wakeId && !session.recreate && !session.cause;
+		const joined = async () => {
+			if (!plain) return false;
+			const { fresh, compact } = session;
+			const opens = {
+				...(Object.keys(to).length ? { to } : {}),
+				...(fresh ? { fresh } : {}),
+				...(compact && !compact.only ? { compact } : {}),
+			};
+			const how = session.retry ? "now" : mode;
+			const item = await this.joinLine(id, said, how, {
+				attachments,
+				...(context ? { context } : {}),
+				...(session.messageId ? { id: session.messageId } : {}),
+				...(session.delivers?.length === 1 ? { id: session.delivers[0] } : {}),
+				...(Object.keys(opens).length ? { opens } : {}),
+			});
+			if (!item) return false;
+			await this.wakeLine(id, {
+				...madeBy(said.origin, how),
+				...(session.retry ? { retry: true } : {}),
+			});
+			return true;
+		};
+		if (await joined()) return true;
+		const started = await this.withAdmission(id, () =>
 			this.admitHeld(id, said, mode, kind, attachments, to, context, session),
 		);
+		// Another message started the thread first, so it has a line to wait in now.
+		return started || (await joined());
 	}
 
 	/** {@link resumeInvestigation}'s body, for a caller already inside `withAdmission` (a rewind). */
@@ -1811,14 +1980,23 @@ export class DispatchService
 				workspace: true,
 			},
 		});
-		if (!row || !isWorkflowTerminal(row.status)) return false;
+		if (!row || !(session.fromQueue || isWorkflowTerminal(row.status)))
+			return false;
 		const held = row.workspace ? null : await this.heldThread(id);
 		// What a settle ended rides this turn once, fenced, so the agent can re-arm it (#1024 surface F).
 		// A slash command only runs as its exact text, so the note waits for the next message.
 		const noted = !!row.endedNote && !commandOf(said);
+		// The text of a queued message is read later, so what PrismaLens adds rides beside it.
+		if (noted && session.fromQueue)
+			context = {
+				...context,
+				addendum: [context?.addendum, endedNote(row.endedNote as string)]
+					.filter(Boolean)
+					.join("\n\n"),
+			};
 		// A wake may carry the user's own words again, but nobody sent it now.
 		const person = said.origin.kind === "person" && !session.wakeId;
-		if (row.endedNote && noted) {
+		if (row.endedNote && noted && !session.fromQueue) {
 			const note = endedNote(row.endedNote);
 			const { parts = [{ origin: said.origin, text: said.text }] } = said;
 			said = {
@@ -1830,14 +2008,14 @@ export class DispatchService
 			};
 		}
 		// Notes reach the agent with the prompt, never the user's own message line.
-		for (const note of this.promptNotes) {
-			const line = await note(id).catch(() => null);
-			if (line)
-				context = {
-					...context,
-					addendum: context?.addendum ? `${context.addendum}\n\n${line}` : line,
-				};
-		}
+		const notes = await this.notesFor(id);
+		if (notes.length)
+			context = {
+				...context,
+				addendum: [context?.addendum, ...notes.map((n) => n.text)]
+					.filter(Boolean)
+					.join("\n\n"),
+			};
 		if (held?.carry)
 			context = {
 				...context,
@@ -1878,8 +2056,14 @@ export class DispatchService
 			// A thread whose folder was made again is not failed any more.
 			...(session.recreate
 				? { status: "completed" as const }
-				: { status: row.status as WorkflowStatus }),
-			completedAt: row.completedAt?.toISOString() ?? null,
+				: isWorkflowTerminal(row.status)
+					? { status: row.status as WorkflowStatus }
+					: { status: "completed" as const }),
+			completedAt:
+				(
+					row.completedAt ??
+					(isWorkflowTerminal(row.status) ? null : clock.date())
+				)?.toISOString() ?? null,
 			// The admission clears the cut, so the cut's own "Not resumed" line goes with it.
 			error:
 				session.recreate || row.error?.startsWith(NOT_RESUMED)
@@ -1901,8 +2085,12 @@ export class DispatchService
 						turn: { id: randomUUID(), retries: 0, from: session.setAsideTurn },
 					}
 				: {}),
+			...(session.fromQueue
+				? { fromQueue: true, opensWith: session.fromQueue }
+				: {}),
 			resume: {
-				text: said.text,
+				// The queue holds the text; a job that opens from it carries none.
+				text: session.fromQueue ? "" : said.text,
 				...senderOf(said),
 				mode,
 				restore,
@@ -1929,7 +2117,9 @@ export class DispatchService
 				...(session.wakeId
 					? { wakeId: session.wakeId, messageId: session.wakeId }
 					: {}),
-				...(session.again ? { messageId: session.again } : {}),
+				...(session.again || session.messageId
+					? { messageId: session.again ?? session.messageId }
+					: {}),
 				...(session.delivers?.length ? { delivers: session.delivers } : {}),
 				...(session.cause ? { cause: session.cause } : {}),
 				...((await this.afterRestart(id, row.endReason))
@@ -2002,6 +2192,9 @@ export class DispatchService
 				});
 				if (count === 0) return false;
 				if (!session.again) await this.queue?.dropOpen(tx, id);
+				if (session.retry) await this.queue?.endFailedHold(tx, id);
+				if (person && !session.fromQueue && !session.again)
+					await this.queue?.endEmptyHold(tx, id);
 				if (session.wakeId) {
 					const taken = await tx.threadWake.updateMany({
 						where: { id: session.wakeId, state: "pending" },
@@ -2066,6 +2259,7 @@ export class DispatchService
 				throw e;
 			});
 		if (!admitted) return false;
+		for (const note of notes) note.told?.();
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
 		return true;
@@ -2402,14 +2596,497 @@ export class DispatchService
 	}
 
 	/**
-	 * Ask a running investigation to stop.
-	 *
-	 * Returns how many receivers took the request. The EventBus has no retention, so 0
-	 * means nobody holds the run and nobody will ever write its terminal state — the
-	 * caller must write it. Same contract the Redis cancel channel had.
+	 * Every sender's way to a thread that works or has a line (#1334): the message waits in the stored
+	 * line, or, with the preview off and nothing in line, goes to the live run. Null when neither takes it.
 	 */
+	async sendMessage(
+		investigationId: string,
+		said: OutgoingMessage,
+		mode: "queue" | "now",
+		attachments: JobAttachment[] = [],
+		kind?: FollowUpKind,
+		id?: string,
+		context?: JobMessageContext,
+		opts: { waitForRun?: true } = {},
+	): Promise<MessageState> {
+		// Read first: a turn that starts after the message is stored is never the one it stops.
+		const turnId =
+			mode === "now" ? this.askTurn(investigationId)?.turnId : null;
+		const item = await this.joinLine(investigationId, said, mode, {
+			attachments,
+			...(context ? { context } : {}),
+			...(id ? { id } : {}),
+			...opts,
+		});
+		if (item) {
+			if (mode === "now" && item.state === "waiting") {
+				const cut = await this.cutIn(
+					investigationId,
+					item,
+					said.origin,
+					turnId,
+				);
+				if (cut) return "sent";
+			}
+			await this.wakeLine(investigationId, madeBy(said.origin, mode));
+			return "queued";
+		}
+		return this.tellRun(
+			investigationId,
+			said,
+			mode,
+			attachments,
+			kind,
+			id,
+			context,
+		);
+	}
+
+	/** Stores the message when the thread's line takes it, and says whether it did; it never reaches a run without one. */
+	async waitInLine(
+		investigationId: string,
+		said: OutgoingMessage,
+		id: string,
+	): Promise<boolean> {
+		const item = await this.joinLine(investigationId, said, "queue", {
+			attachments: [],
+			id,
+		});
+		if (item) await this.wakeLine(investigationId);
+		return !!item;
+	}
+
+	/** The one decision for each send: a stored item, or null when the thread's line doesn't take it. */
+	private async joinLine(
+		id: string,
+		said: OutgoingMessage,
+		mode: OperatorMessageMode,
+		with_: {
+			attachments: JobAttachment[];
+			context?: JobMessageContext;
+			id?: string;
+			opens?: ItemOpening;
+			waitForRun?: true;
+		},
+	): Promise<QueueItem | null> {
+		const queue = this.queue;
+		if (!queue) return null;
+		const { attachments, context, opens, waitForRun } = with_;
+		const { origin } = said;
+		const extras: ItemExtras = {
+			...(attachments.length
+				? { attachments: attachments.map(({ path: _p, ...file }) => file) }
+				: {}),
+			...(context?.quotes?.length ? { quotes: context.quotes } : {}),
+			...(context?.references?.length
+				? { references: context.references }
+				: {}),
+			...(context?.addendum ? { addendum: context.addendum } : {}),
+			...(said.parts?.length ? { parts: said.parts } : {}),
+			...(said.asSent ? { asSent: true } : {}),
+			...(opens ? { opens } : {}),
+			...(waitForRun ? { waitForRun } : {}),
+		};
+		return this.prisma.$transaction(async (tx) => {
+			const held = with_.id
+				? await tx.queueItem.findUnique({ where: { id: with_.id } })
+				: null;
+			// Sent again by a sender that lost track of it: the line still has it.
+			if (held)
+				return held.state === "waiting" || held.state === "handed_over"
+					? held
+					: null;
+			const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
+			if (
+				!(await queue.takes(tx, id, on, origin.kind)) &&
+				!(on && mode === "queue" && (await limitResumes(tx, id)))
+			)
+				return null;
+			if (["person", "thread", "app"].includes(origin.kind)) {
+				const n = await tx.queueItem.count({
+					where: { investigationId: id, state: "waiting" },
+				});
+				if (n >= MAX_WAITING_MESSAGES)
+					throw new FollowUpRefused(SEND_REFUSALS.queue_full());
+			}
+			const { item } = await queue.add(tx, {
+				...(with_.id ? { id: with_.id } : {}),
+				threadId: id,
+				text: said.text,
+				sender: origin,
+				label: labelOf(said),
+				...(mode === "now" ? { how: "interrupt" as const } : {}),
+				...(Object.keys(extras).length ? { extras } : {}),
+			});
+			return item;
+		});
+	}
+
+	/** The run's turn as it stands now, and with `stop` that turn ended for a Send now; null when nothing runs. */
+	private askTurn(
+		id: string,
+		stop?: { turnId: number },
+	): Parameters<RunInterruptRequest["reply"]>[0] | null {
+		let state: Parameters<RunInterruptRequest["reply"]>[0] | null = null;
+		this.bus.publish<RunInterruptRequest>(runInterruptTopic(id), {
+			...stop,
+			reply: (s) => {
+				state = s;
+			},
+		});
+		return state;
+	}
+
+	/**
+	 * Stops the turn a Send now was asked for, so its message goes next. It waits first in line instead
+	 * while a question is open, and an agent's also when the line is held or another agent's Send now started the turn.
+	 */
+	private async cutIn(
+		id: string,
+		item: QueueItem,
+		by: MessageOrigin,
+		turnId: number | null | undefined,
+	): Promise<boolean> {
+		const queue = this.queue as ThreadQueue;
+		const byPerson = by.kind === "person";
+		if (
+			!byPerson &&
+			((await queue.pauseOf(id)) || (await queue.inAgentCutIn(id, this.prisma)))
+		)
+			return false;
+		const until = clock.now() + NEXT_TURN_MS;
+		let target = turnId ?? null;
+		// Asked between two turns: the one that starts may have been picked before this message was stored.
+		while (target === null) {
+			const now = this.askTurn(id);
+			if (!now || clock.now() > until) return false;
+			if ((await queue.item(item.id))?.state !== "waiting") return false;
+			target = now.turnId;
+			if (target === null) await clock.sleep(NEXT_TURN_EVERY_MS);
+		}
+		return this.askTurn(id, { turnId: target })?.stopped ?? false;
+	}
+
+	/** A person's or its sender's choice on a message that waits: it goes before the line. False when it no longer waits. */
+	async sendNow(
+		id: string,
+		itemId: string,
+		by: MessageOrigin,
+	): Promise<boolean> {
+		const turnId = this.askTurn(id)?.turnId;
+		const item = await this.queue?.item(itemId);
+		if (!item || !(await this.queue?.sendNow(id, itemId, by))) return false;
+		await this.cutIn(id, item, by, turnId);
+		await this.wakeLine(id, { person: by.kind === "person" });
+		return true;
+	}
+
+	/** What a stored message waits for, told to the thread that sent it; null once it no longer waits. */
+	async waitsFor(itemId: string): Promise<LineWait | null> {
+		const queue = this.queue;
+		const item = await queue?.item(itemId);
+		if (!queue || item?.state !== "waiting") return null;
+		const id = item.investigationId;
+		if (await queue.pauseOf(id)) return "paused";
+		if (item.nowOrder === null) return "turn";
+		if (this.askTurn(id)?.asking) return "question";
+		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
+	}
+
+	/** Whether a message just sent waits in line, rather than opening the run that starts now. */
+	async waitsBehind(threadId: string, messageId: string): Promise<boolean> {
+		if ((await this.queue?.item(messageId))?.state !== "waiting") return false;
+		const row = await this.prisma.investigation.findUnique({
+			where: { id: threadId },
+			select: { status: true },
+		});
+		if (!row || isWorkflowTerminal(row.status)) return true;
+		const next = await this.prisma.$transaction(async (tx) =>
+			this.queue?.next(tx, threadId, { running: false }),
+		);
+		return next?.id !== messageId;
+	}
+
+	/**
+	 * Retry on a run that failed before the agent took the waiting message it was for: that message goes
+	 * again, first, instead of a second one. Its id, or null when the failed run had taken one.
+	 */
+	async retryWaiting(
+		id: string,
+		{ to, fresh, compact }: { to: RunChoice } & FollowUpSession,
+	): Promise<string | null> {
+		const { queue } = this;
+		if (!queue) return null;
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { id: true, payload: true, claimedAt: true },
+		});
+		const data = InvestigationJobDataSchema.safeParse(
+			safeJson(job?.payload ?? ""),
+		);
+		if (!job || !data.success || !data.data.opensWith) return null;
+		if (job.claimedAt && (await queue.lastHandOver(job.id, job.claimedAt)))
+			return null;
+		const first = await queue.item(data.data.opensWith);
+		if (first?.state !== "waiting") return null;
+		if (first.editId !== null)
+			throw new FollowUpRefused(
+				"This message is being edited. Save or cancel the edit first.",
+			);
+		const opens: ItemOpening = {
+			...(Object.keys(to).length ? { to } : {}),
+			...(fresh ? { fresh } : {}),
+			...(compact && !compact.only ? { compact } : {}),
+		};
+		if (Object.keys(opens).length) await queue.reopen(first.id, opens);
+		if (!(await queue.sendNow(id, first.id, { kind: "person" }))) return null;
+		await this.wakeLine(id, { person: true, retry: true });
+		return first.id;
+	}
+
+	/** Whether the preview sends new messages through the stored line. */
+	async usesLine(): Promise<boolean> {
+		return (
+			!!this.queue && (await readPreview(this.prisma, QUEUE_PREVIEW)) === "on"
+		);
+	}
+
+	/**
+	 * A Stop: what waits in the thread's line stays until Continue. `jobsEnded`: it ended the thread's
+	 * schedules too, so what those left waiting goes. With the preview off an empty line isn't held.
+	 */
+	async holdLine(
+		id: string,
+		by: MessageOrigin,
+		jobsEnded = false,
+	): Promise<void> {
+		const queue = this.queue;
+		if (!queue) return;
+		const on = await this.usesLine();
+		await this.prisma.$transaction(async (tx) => {
+			if (jobsEnded) await queue.takeBackJobs(tx, [id]);
+			if (on || (await queue.waits(id, tx)))
+				await queue.pause(id, by, "stop", tx);
+		});
+	}
+
+	/** Continue: lifts the hold, or only the one of `since`, and starts an idle thread's line. False when that hold is gone. */
+	async continueLine(id: string, since?: Date): Promise<boolean> {
+		const lifted = !!(await this.queue?.resume(id, since));
+		if (lifted || !since) await this.wakeLine(id, { resumed: true });
+		return lifted;
+	}
+
+	/** Whether a provider stop holds the thread: only its own resume or a person starts it. */
+	providerStopped: (id: string) => Promise<boolean> = async () => false;
+
+	/**
+	 * Starts an idle thread whose line can go on. `person`: they sent a message now, which goes past a
+	 * provider stop. `typed`: they added one to the line. `resumed`: they pressed Continue, which goes past
+	 * a failed run. `failed`: its run just failed, so the line waits for a person.
+	 */
+	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
+		const queue = this.queue;
+		if (!queue) return false;
+		if (!(await queue.waits(id))) {
+			await this.endBetweenRuns(id);
+			return false;
+		}
+		return this.withAdmission(id, async () => {
+			const row = await this.prisma.investigation.findUnique({
+				where: { id },
+				select: { status: true },
+			});
+			if (!row) return false;
+			const between = row.status === "pending" && (await this.jobEnded(id));
+			if (!between && !isWorkflowTerminal(row.status)) return false;
+			if (!by.person && (await this.providerStopped(id))) return false;
+			const first = await this.prisma.$transaction((tx) =>
+				queue.next(tx, id, { running: false }),
+			);
+			if (!first) {
+				if (between) await this.finishThread(id);
+				return false;
+			}
+			// Nobody is told more by starting a failed thread again: it waits for a person.
+			if ((row.status === "failed" || by.failed) && !by.person && !by.resumed) {
+				await queue.pause(id, { kind: "system" }, "failed_run");
+				return false;
+			}
+			const line = await queue.waiting(id);
+			const picked = line
+				.map((i) => extrasOf(i).opens)
+				.filter((o) => o !== undefined)
+				.at(-1);
+			// What was picked with Retry is newer than what the messages behind it were sent with.
+			const opens = (by.retry && extrasOf(first).opens) || picked;
+			try {
+				return await this.admitHeld(
+					id,
+					{ text: first.text, origin: originOf(first) },
+					"queue",
+					"chat",
+					[],
+					opens?.to ?? {},
+					undefined,
+					{
+						fromQueue: first.id,
+						...(by.person || by.typed || by.resumed ? { pressed: true } : {}),
+						...(by.retry ? { retry: true } : {}),
+						...(opens?.fresh ? { fresh: true } : {}),
+						...(opens?.compact ? { compact: opens.compact } : {}),
+					},
+				);
+			} catch (e) {
+				if (!(e instanceof FollowUpRefused)) throw e;
+				this.logger.warn(`The line of ${id} waits: ${e.message}`);
+				// These clear by themselves; anything else needs a person.
+				if ([FOLDER_BUSY, CHECKOUT_BUSY, STILL_FINISHING].includes(e.message))
+					return false;
+				await queue.pause(id, { kind: "system" }, "failed_run");
+				if (between)
+					await this.investigationsService.updateStatusInternal(
+						id,
+						"failed",
+						undefined,
+						e.message,
+					);
+				return false;
+			}
+		});
+	}
+
+	/** A thread kept live between two runs for a message that no longer goes: it finished with its last run. */
+	private async endBetweenRuns(id: string): Promise<void> {
+		const pending = () =>
+			this.prisma.investigation.count({ where: { id, status: "pending" } });
+		if (!(await pending())) return;
+		await this.withAdmission(id, async () => {
+			if ((await pending()) && !(await this.queue?.waits(id)))
+				await this.finishThread(id);
+		});
+	}
+
+	private async finishThread(id: string): Promise<void> {
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { status: true, finishedAt: true },
+		});
+		// A new thread is pending too, before its first job is stored.
+		if (job?.status === "succeeded")
+			await this.investigationsService.updateStatusInternal(
+				id,
+				"completed",
+				undefined,
+				undefined,
+				undefined,
+				job.finishedAt ? { completedAt: job.finishedAt } : undefined,
+			);
+	}
+
+	/** No job of this thread runs or is about to. */
+	private async jobEnded(id: string): Promise<boolean> {
+		return !(await this.prisma.job.count({
+			where: { investigationId: id, status: { in: ["pending", "running"] } },
+		}));
+	}
+
+	/** Start-up and each beat: a line that nothing else took up goes on. */
+	async wakeLines(): Promise<void> {
+		for (const id of (await this.queue?.idleWithItems()) ?? [])
+			await this.wakeLine(id).catch((e) =>
+				this.logger.warn(
+					`Could not go on with the line of ${id}: ${(e as Error).message}`,
+				),
+			);
+	}
+
+	/** The thread's line for its screen; empty for a thread that has none. */
+	async line(thread: {
+		id: string;
+		status: string;
+		harness: string | null;
+	}): Promise<ThreadLine> {
+		// Off and empty, the screen is as before the preview: a hold shows once a message waits under it.
+		if (
+			!this.queue ||
+			(!(await this.queue.waits(thread.id)) &&
+				(await readPreview(this.prisma, QUEUE_PREVIEW)) !== "on")
+		)
+			return { paused: null, messages: [] };
+		return lineView(
+			this.queue,
+			{
+				id: thread.id,
+				status: thread.status,
+				agent: thread.harness ? agentLabel(thread.harness) : "The agent",
+			},
+			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
+		);
+	}
+
+	/** The thread each message this process took went to: a run may not have recorded it yet. */
+	private readonly taken = new Map<string, string>();
+	/** The message ids each thread's record held when first asked: one long read per thread and start. */
+	private readonly recorded = new Map<string, Promise<Set<string>>>();
+
+	/** A send with this id was accepted, so the same id again sends nothing. */
+	tookMessage(threadId: string, messageId: string): void {
+		this.taken.set(messageId, threadId);
+	}
+
+	private recordedIds(threadId: string): Promise<Set<string>> {
+		const known = this.recorded.get(threadId);
+		if (known) return known;
+		const read = this.prisma.$queryRaw<{ id: string | null }[]>`
+			SELECT DISTINCT json_extract("event", '$.messageId') AS "id"
+			FROM "thread_events"
+			WHERE "threadId" = ${threadId} AND instr("event", '"messageId":"') > 0`.then(
+			(rows) => new Set(rows.flatMap((r) => r.id ?? [])),
+		);
+		this.recorded.set(threadId, read);
+		read.catch(() => this.recorded.delete(threadId));
+		return read;
+	}
+
+	/** What became of a message sent with this id before; null for one never taken. */
+	async sentBefore(
+		threadId: string,
+		messageId: string,
+	): Promise<"queued" | "sent" | "removed" | "elsewhere" | null> {
+		const item = await this.queue?.item(messageId);
+		if (item) {
+			if (item.investigationId !== threadId) return "elsewhere";
+			if (item.state === "taken_back") return "removed";
+			return item.state === "waiting" ? "queued" : "sent";
+		}
+		const name = `"messageId":"${messageId}"`;
+		if (
+			await this.prisma.job.count({
+				where: { investigationId: threadId, payload: { contains: name } },
+			})
+		)
+			return "sent";
+		const at = this.taken.get(messageId);
+		if (at) return at === threadId ? "sent" : "elsewhere";
+		return (await this.recordedIds(threadId)).has(messageId) ? "sent" : null;
+	}
+
+	/** Whether the thread's line still has this message, its agent has it now, or its removal can still be undone. */
+	async inLine(itemId: string): Promise<boolean> {
+		return (
+			!!(await this.queue?.holds([itemId]))?.has(itemId) ||
+			(await this.queue?.removal(itemId)) === "undoable"
+		);
+	}
+
+	/** Whether the message was removed from the thread's line for good. */
+	async removedFromLine(itemId: string): Promise<boolean> {
+		return (await this.queue?.removal(itemId)) === "final";
+	}
+
 	/** Hand a live run an operator message; null when nothing holds the run or it stopped listening. */
-	sendMessage(
+	private tellRun(
 		investigationId: string,
 		said: OutgoingMessage,
 		mode: "queue" | "now",
@@ -2462,12 +3139,27 @@ export class DispatchService
 		return result;
 	}
 
-	/** Edit (`text`) or withdraw (`null`) a queued message; null once the run claimed it (#1024). */
-	changeQueued(
+	/** Edit (`text`) or withdraw (`null`) a queued message; `moved` while it is edited elsewhere, null once the run claimed it (#1024). */
+	async changeQueued(
 		investigationId: string,
 		messageId: string,
 		text: string | null,
-	): "edited" | "withdrawn" | null {
+	): Promise<"edited" | "withdrawn" | "moved" | null> {
+		if (this.queue && (await this.queue.item(messageId))) {
+			if (text === null) {
+				if (!(await this.queue.takeBack(investigationId, messageId)))
+					return null;
+				await this.tellThreads(messageId, "removed");
+				await this.endBetweenRuns(investigationId);
+				return "withdrawn";
+			}
+			const saved = await this.saveEdit(investigationId, messageId, {
+				editId: null,
+				words: { text },
+			});
+			if (saved === "moved") return saved;
+			return saved === "saved" ? "edited" : null;
+		}
 		let state: "edited" | "withdrawn" | null = null;
 		this.bus.publish<RunQueueRequest>(runQueueTopic(investigationId), {
 			messageId,
@@ -2477,6 +3169,92 @@ export class DispatchService
 			},
 		});
 		return state;
+	}
+
+	/** PrismaLens's own waiting message gets new text, or with null goes; false once the agent has it. */
+	async rewriteQueued(
+		id: string,
+		messageId: string,
+		text: string | null,
+	): Promise<boolean> {
+		if (text !== null && (await this.queue?.item(messageId)))
+			return !!(await this.queue?.rewrite(id, messageId, text));
+		return !!(await this.changeQueued(id, messageId, text));
+	}
+
+	/** Opens a waiting message for editing: the line passes it by until the edit is saved or ended. */
+	async openEdit(
+		id: string,
+		messageId: string,
+		replaces: string | null,
+	): Promise<MessageEdit | EditRefusal> {
+		const item = await this.queue?.openEdit(id, messageId, replaces);
+		if (!item || typeof item === "string") return item ?? "gone";
+		const words = item.editDraft
+			? (JSON.parse(item.editDraft) as ItemWords)
+			: { ...extrasOf(item), text: item.text };
+		return {
+			editId: item.editId as string,
+			text: words.text,
+			attachments: words.attachments ?? [],
+			quotes: words.quotes ?? [],
+			references: words.references ?? [],
+		};
+	}
+
+	/** Stores an open edit's unfinished words. */
+	async keepEdit(
+		id: string,
+		messageId: string,
+		editId: string,
+		words: ItemWords,
+	): Promise<"kept" | EditRefusal> {
+		const item = await this.queue?.keepEdit(id, messageId, editId, words);
+		return !item || typeof item === "string" ? (item ?? "gone") : "kept";
+	}
+
+	/** Ends an edit; with nothing before it on a free thread, the message goes at once. */
+	async cancelEdit(
+		id: string,
+		messageId: string,
+		editId: string,
+	): Promise<"queued" | EditRefusal> {
+		const item = await this.queue?.cancelEdit(id, messageId, editId);
+		if (!item || typeof item === "string") return item ?? "gone";
+		await this.wakeLine(id, { typed: true });
+		return "queued";
+	}
+
+	/** Stores a person's edit in the message's own place; `now` also sends it, as Send now does. */
+	async saveEdit(
+		id: string,
+		messageId: string,
+		edit: {
+			editId: string | null;
+			words: Pick<ItemWords, "text"> & Partial<ItemWords>;
+			now?: boolean;
+		},
+	): Promise<"saved" | EditRefusal> {
+		const { editId, words, now } = edit;
+		const item = await this.queue?.saveEdit(id, messageId, editId, words);
+		if (!item || typeof item === "string") return item ?? "gone";
+		await this.tellThreads(messageId, "edited");
+		if (now) await this.sendNow(id, messageId, { kind: "person" });
+		else await this.wakeLine(id, { typed: true });
+		return "saved";
+	}
+
+	/** How long a message just withdrawn can be put back; null for one the stored line never held. */
+	async undoTime(messageId: string): Promise<number | null> {
+		return (await this.queue?.item(messageId)) ? UNDO_TAKE_BACK_MS : null;
+	}
+
+	/** Puts a message just withdrawn back where it waited; false once the time for it has passed. */
+	async restoreQueued(id: string, messageId: string): Promise<boolean> {
+		if (!(await this.queue?.undoTakeBack(id, messageId))) return false;
+		await this.tellThreads(messageId, "restored");
+		await this.wakeLine(id, { typed: true });
+		return true;
 	}
 
 	/** Runs this process holds, until each one's terminal write is done: the job row can say cancelled sooner. */
@@ -2496,6 +3274,10 @@ export class DispatchService
 		return this.dispatcher.working;
 	}
 
+	/**
+	 * Ask a running investigation to stop. Returns how many receivers took the request: 0 means nobody
+	 * holds the run or will ever write its terminal state, so the caller must.
+	 */
 	async requestCancel(investigationId: string): Promise<number> {
 		const receivers = this.bus.publish(runCancelTopic(investigationId), {
 			kind: "cancel",
@@ -2923,7 +3705,7 @@ export class DispatchService
 		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | { cut: string },
+		from: "live" | { cut: string; auto?: boolean },
 	): Promise<boolean> {
 		return this.withAdmission(id, () =>
 			this.rearmHeld(id, turn, data, runAt, from),
@@ -2935,7 +3717,7 @@ export class DispatchService
 		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | { cut: string },
+		from: "live" | { cut: string; auto?: boolean },
 	): Promise<boolean> {
 		const eligible =
 			from === "live"
@@ -3010,6 +3792,9 @@ export class DispatchService
 			if (count === 0) return false;
 			// After the compare-and-set, so a refused Resume commits no lease.
 			await this.leaseIn(tx, checkouts, id);
+			// The cut turn runs again, so the hold its end put on the line is over; a Stop's stays.
+			if (from !== "live" && !from.auto)
+				await this.queue?.endFailedHold(tx, id);
 			// A scheduled job stays one, so it still counts against the scheduled slot.
 			const prev = await tx.job.findUnique({
 				where: { investigationId: id },
@@ -3436,7 +4221,8 @@ export class DispatchService
 		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
-		if (!(await this.rearm(id, turn, data, now, { cut: turnId })))
+		const auto = how.by === "auto";
+		if (!(await this.rearm(id, turn, data, now, { cut: turnId, auto })))
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
@@ -3535,7 +4321,10 @@ export class DispatchService
 				turn: { ...original.turn, id: turnId, retries: retries + 1 },
 			};
 			if (
-				await this.rearm(id, found.turn, data, clock.date(), { cut: turnId })
+				await this.rearm(id, found.turn, data, clock.date(), {
+					cut: turnId,
+					auto: true,
+				})
 			) {
 				this.streamRelay.attach(id);
 				void this.dispatcher.tick();

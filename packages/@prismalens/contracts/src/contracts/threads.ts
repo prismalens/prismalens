@@ -795,6 +795,26 @@ export const threadsContract = {
 		.output(z.object({ removed: z.boolean() })),
 
 	/**
+	 * Continue: lets the messages that a hold keeps waiting go on; 0 when nothing was held
+	 * POST /threads/{id}/scheduled/resume
+	 */
+	resumeScheduled: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/scheduled/resume",
+			summary: "Let a held thread's waiting messages go on",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(
+			ThreadIdSchema.extend({
+				/** The hold on screen, by its `since`: nothing is released when another took its place. */
+				since: z.string().datetime().optional(),
+			}),
+		)
+		.output(z.object({ resumed: z.number().int().nonnegative() })),
+
+	/**
 	 * Read every linked PR from its host now, and look the branch up again
 	 * POST /threads/:id/pull-requests/refresh
 	 */

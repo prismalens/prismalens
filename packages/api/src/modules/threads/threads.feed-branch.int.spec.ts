@@ -91,6 +91,7 @@ async function listed(thread: ReturnType<typeof row>, query: { archived?: boolea
 				args?.where?.id ? [] : [thread],
 			findUnique: async () => null,
 		},
+		queueItem: { groupBy: vi.fn(async () => []) },
 		investigationEvent: {
 			groupBy: async () => [],
 			findFirst: async () => null,
