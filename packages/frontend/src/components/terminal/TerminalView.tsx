@@ -150,6 +150,11 @@ export function TerminalView({
 							("thread" in place
 								? { thread: place.thread }
 								: { project: place.project })),
+						...(terminalStore
+							.get()
+							.tabs.some((t) => t.id === tabId && t.starting)
+							? { script: "1" }
+							: {}),
 					});
 					socket = new WebSocket(
 						`${scheme}://${location.host}${TERMINAL_SOCKET_PATH}?${query}`,

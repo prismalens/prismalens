@@ -26,7 +26,7 @@ export interface TerminalTab {
 	used?: boolean;
 	/** The script a person's press runs in it, named by `scriptKey`. */
 	script?: string;
-	/** That script's line, until its shell answers and takes it. */
+	/** That script's line, until its socket takes it: the shell starts with it and ends when it does. */
 	starting?: string;
 }
 
@@ -35,13 +35,6 @@ export const scriptKey = (
 	threadId: string,
 	s: { id?: string | undefined; runner?: string; name: string },
 ) => `${threadId}:${s.id ?? `${s.runner}:${s.name}`}`;
-
-/**
- * The shell ends with the script, so its tab says when and how it ended: PowerShell needs its
- * code named, and elsewhere that name is empty, which is the last command's own.
- */
-const thenExit = (command: string) =>
-	`${command}${/&\s*$/.test(command) ? "" : ";"} exit $LASTEXITCODE`;
 
 export type TerminalPlace =
 	/** `folder` tells a thread's worktree from the one it had before; `soon` while it is being made. */
@@ -309,12 +302,12 @@ export function createTerminalStore() {
 				patch(store.newTab(), {
 					title: name,
 					script: key,
-					starting: thenExit(command),
+					starting: command,
 					used: true,
 				});
 			store.requestOpen();
 		},
-		/** The tab's shell answers: a script waiting for it starts, once. */
+		/** The tab's socket answers: a script waiting for it starts, once. */
 		connected(id: number) {
 			const line = state.tabs.find((t) => t.id === id)?.starting;
 			if (line && senders.get(id)?.({ t: "run", d: line }))

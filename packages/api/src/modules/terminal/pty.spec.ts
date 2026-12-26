@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { shellEnv, unpackedPath } from "./pty.js";
+import { scriptArgs, shellEnv, unpackedPath } from "./pty.js";
 
 const win = (...parts: string[]) => parts.join("\\");
 
@@ -15,6 +15,17 @@ describe("unpackedPath", () => {
 			"/app/prismalens.asar.unpacked/prismalens/x.js",
 		);
 		expect(unpackedPath("/usr/lib/node_modules/prismalens/x.js")).toBeNull();
+	});
+});
+
+describe("scriptArgs", () => {
+	it.each([
+		["win32", "pwsh.exe", ["-NoLogo"], "pnpm dev", ["-NoLogo", "-Command", "pnpm dev\nexit $LASTEXITCODE"]],
+		["win32", "pwsh.exe", ["-NoLogo"], "pnpm dev # shop", ["-NoLogo", "-Command", "pnpm dev # shop\nexit $LASTEXITCODE"]],
+		["linux", "/bin/bash", ["-l"], "pnpm dev", ["-l", "-i", "-c", "pnpm dev"]],
+		["linux", "/bin/sh", ["-l"], "pnpm dev", ["-l", "-c", "pnpm dev"]],
+	] as const)("on %s gives %s %j the script %j as all it does", (platform, file, args, command, all) => {
+		expect(scriptArgs({ file, args: [...args] }, command, platform)).toEqual(all);
 	});
 });
 

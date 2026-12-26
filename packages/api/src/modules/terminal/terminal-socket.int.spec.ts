@@ -7,7 +7,7 @@ import { TERMINAL_SOCKET_PATH } from "@prismalens/contracts";
 import { terminalKeyFor } from "@prismalens/auth";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import type { Pty, PtyFactory } from "./pty.js";
+import { type Pty, type PtyFactory, scriptArgs } from "./pty.js";
 import { type GateDevice, TerminalGate } from "./terminal-gate.js";
 import { TerminalSocketServer } from "./terminal-socket.js";
 
@@ -60,11 +60,13 @@ let server: Server;
 let port: number;
 let gate: TerminalGate;
 let ptys: FakePty[];
+let spawned: Parameters<PtyFactory>[0][];
 let cookieDevice: GateDevice | null;
 let peer: string;
 let sockets: TerminalSocketServer;
 
-const factory: PtyFactory = () => {
+const factory: PtyFactory = (o) => {
+	spawned.push(o);
 	const p = new FakePty();
 	ptys.push(p);
 	return p;
@@ -72,6 +74,7 @@ const factory: PtyFactory = () => {
 
 beforeEach(async () => {
 	ptys = [];
+	spawned = [];
 	cookieDevice = HOST_DEVICE;
 	peer = "127.0.0.1";
 	server = createServer();
@@ -255,6 +258,40 @@ describe("TerminalSocketServer", () => {
 		ws.send(JSON.stringify({ t: "in", d: "z" }));
 		await vi.waitFor(() => expect(ptys[0].written).toEqual(["pl doctor\r", "z"]));
 		ws.close();
+	});
+
+	it("starts a script's shell with its line and nothing else, once the line came", async () => {
+		const { ws } = await open(await ticketFor(), {}, "script=1&cols=90&rows=20");
+		expect(ptys).toHaveLength(0);
+		ws.send(JSON.stringify({ t: "run", d: "pnpm dev" }));
+		await vi.waitFor(() => expect(spawned).toHaveLength(1));
+		expect(spawned[0]).toMatchObject({ file: "sh", args: scriptArgs({ file: "sh", args: [] }, "pnpm dev"), cols: 90, rows: 20 });
+		ws.send(JSON.stringify({ t: "in", d: "q" }));
+		await vi.waitFor(() => expect(ptys[0].written).toEqual(["q"]));
+		const got = new Promise<string>((r) => ws.once("message", (d) => r(String(d))));
+		ptys[0].end(130);
+		expect(JSON.parse(await got)).toEqual({ t: "exit", code: 130 });
+	});
+
+	it.each([
+		["typed input", { t: "in", d: "ls\r" }],
+		["a line with control characters", { t: "run", d: "ls\nrm -rf ~" }],
+	])("closes a script's socket that starts with %s, and starts no shell", async (_, frame) => {
+		const { ws } = await open(await ticketFor(), {}, "script=1");
+		const closed = new Promise((r) => ws.once("close", r));
+		ws.send(JSON.stringify(frame));
+		await closed;
+		expect(spawned).toEqual([]);
+	});
+
+	it("counts a script's socket that waits for its line among the open terminals", async () => {
+		rebuild({ maxSessions: 1 });
+		const { ws } = await open(await ticketFor(), {}, "script=1");
+		expect((await open(await ticketFor())).status).toBe(429);
+		const closed = new Promise((r) => ws.once("close", r));
+		ws.terminate();
+		await closed;
+		await vi.waitFor(async () => expect((await open(await ticketFor())).status).toBe("open"));
 	});
 
 	it("pauses the shell while the browser has too much unacknowledged output", async () => {
