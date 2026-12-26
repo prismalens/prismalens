@@ -40,6 +40,8 @@ function matches(row: Row, where: Row = {}, related: Relations = {}): boolean {
 		}
 		if (v instanceof Date) return time(row[k]) === v.getTime();
 		if (v && typeof v === "object") return operator(row[k], v as Row);
+		// A column the seed leaves out is null, as the database stores it.
+		if (v === null) return row[k] == null;
 		return row[k] === v;
 	});
 }
