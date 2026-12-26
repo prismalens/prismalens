@@ -2363,6 +2363,8 @@ export interface WaitingMessage {
 	attachments: AttachmentView[];
 	/** The stored line's own word for why it hasn't gone yet; absent for one only the run holds. */
 	why?: string;
+	/** The line is held and this one goes all the same, as a person's Send now does. */
+	passesHold?: true;
 	/** It can be sent before the others. */
 	canSendNow?: boolean;
 	/** What Send now does while the turn takes messages; absent, it stops the turn. */
@@ -2408,6 +2410,9 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		text: m.label ?? withoutReadWholeLine(m.text),
 		attachments: m.attachments,
 		why: m.why.text,
+		...(line?.paused && m.why.code !== "paused"
+			? { passesHold: true as const }
+			: {}),
 		canSendNow: m.can.includes("send_now"),
 		...(m.now ? { now: m.now } : {}),
 		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),

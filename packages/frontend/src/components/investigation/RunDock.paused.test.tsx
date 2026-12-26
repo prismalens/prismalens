@@ -120,12 +120,13 @@ describe("the heading over messages a hold keeps", () => {
 		expect(q("line-held-why")?.textContent).toBe(`Waiting, because ${words}`);
 	});
 
-	it("counts on Continue the messages that will go, leaving out one being edited", async () => {
+	it("counts on Continue the messages that will go, leaving out one being edited and one the hold lets by", async () => {
 		const onContinue = vi.fn();
 		const rows = [
 			...queued,
 			{ ...queued[0], key: "m2", messageId: "m2", editId: "e1" },
 			{ ...queued[0], key: "m3", messageId: "m3" },
+			{ ...queued[0], key: "m4", messageId: "m4", passesHold: true },
 		] as WaitingMessage[];
 		await renderWithApp(dock({ paused: paused(), onContinue }, rows));
 		expect(q("line-continue")?.textContent).toBe("Continue (2)");

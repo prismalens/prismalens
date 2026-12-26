@@ -490,3 +490,19 @@ describe("a row whose message is being edited", () => {
 		},
 	);
 });
+
+it("marks what a held line lets by, and nothing on a line that isn't held", () => {
+	const messages = [
+		stored(FIRST, "One", { why: { code: "preparing", text: "Starting" } }),
+		stored(SECOND, "Two", { why: { code: "paused", text: "Stopped" } }),
+	];
+	const by = { kind: "person" as const };
+	const paused = {
+		by,
+		cause: "stop" as const,
+		since: "2026-12-20T00:00:00.000Z",
+	};
+	const passes = (l: ThreadLine) => lineMessages(l).map((m) => m.passesHold);
+	expect(passes({ paused, messages })).toEqual([true, undefined]);
+	expect(passes({ paused: null, messages })).toEqual([undefined, undefined]);
+});

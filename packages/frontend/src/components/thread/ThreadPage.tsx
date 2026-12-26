@@ -910,7 +910,7 @@ export function ThreadPage({ id }: { id: string }) {
 			),
 		[run.events],
 	);
-	const lineHeld = !!run.linePaused && run.queued.length > 0;
+	const lineHeld = !!run.linePaused && run.queued.some((m) => !m.passesHold);
 	const scheduled = useScheduledItems(id);
 	const slots = usePageSlots({
 		lineHeld,
