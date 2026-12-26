@@ -338,13 +338,13 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 						strip: true as const,
 					}
 				: null,
-			!live && scheduled.stopped > 0
+			!live && scheduled.stopped
 				? {
 						id: "paused-jobs",
 						order: DOCK_ORDER.pausedJobs,
 						node: (
 							<PausedJobsDock
-								count={scheduled.stopped}
+								line={scheduled.stopped}
 								pending={scheduled.resume.isPending}
 								error={
 									scheduled.resume.error

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { stoppedLine } from "../../stopped-items";
 import { orpc } from "../orpc-client";
 
 /** What will start a turn on the thread by itself, and Resume for what a Stop paused; null reads nothing. */
@@ -20,5 +21,6 @@ export function useScheduledItems(threadId: string | null) {
 				queryClient.invalidateQueries({ queryKey: orpc.prSubscriptions.key() }),
 			]),
 	});
-	return { items: data?.items ?? [], stopped: data?.stopped ?? 0, resume };
+	const items = data?.items ?? [];
+	return { items, stopped: stoppedLine(items), resume };
 }

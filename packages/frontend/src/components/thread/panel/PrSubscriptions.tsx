@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/hooks/use-pr-subscriptions";
 import { lazyPart } from "@/lib/lazy";
 import { type StopCause, stopCause, stopCauses } from "@/lib/stop-causes";
+import { STOPPED_ROW } from "@/lib/stopped-items";
 import { cn } from "@/lib/utils";
 
 const Confirm = lazyPart(
@@ -82,8 +83,7 @@ function StateWord({ s }: { s: PrSubscriptionView }) {
 	} else if (s.paused?.reason === "settling") {
 		word = "Paused: settling";
 	} else if (s.paused?.reason === "stopped") {
-		word = "Paused: thread stopped";
-		hint = "Resume the thread's jobs to follow this again";
+		({ word, hint } = STOPPED_ROW);
 	} else if (s.paused) {
 		const until = at(s.paused.until);
 		word = until ? `Paused until ${until}` : "Paused";

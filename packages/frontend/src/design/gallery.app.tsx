@@ -519,8 +519,11 @@ export const appGallery: GallerySection[] = [
 					<DiskDock onFreeSpace={noop} onTryAgain={noop} />
 				</div>
 				<div className="flex flex-col gap-1">
-					<span className="text-meta text-text-3">Jobs paused by a stop</span>
-					<PausedJobsDock count={3} onResume={noop} />
+					<span className="text-meta text-text-3">Paused by a stop</span>
+					<PausedJobsDock
+						line="2 schedules and 1 pull request watch paused"
+						onResume={noop}
+					/>
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>

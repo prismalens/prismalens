@@ -91,7 +91,7 @@ export function cronScheduleError(
 			(slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() <
 			minGapMinutes * 60_000
 		)
-			return `Fires must be at least ${minGapMinutes} minutes apart.`;
+			return `Times must be at least ${minGapMinutes} minutes apart.`;
 	return null;
 }
 
@@ -252,7 +252,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			});
 			if (count >= limits.jobs)
 				return {
-					error: `This thread already has ${limits.jobs} cron jobs, its limit.`,
+					error: `This thread already has ${limits.jobs} ${limits.jobs === 1 ? "schedule" : "schedules"}, its limit.`,
 					code: "limit_reached",
 					next: "Delete one with `pl_cron_delete`.",
 				};
@@ -387,8 +387,8 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			const { stoppedAt } = await this.job(threadId, jobId);
 			throw new ORPCError("CONFLICT", {
 				message: stoppedAt
-					? "This thread's jobs are paused since it was stopped. Resume them first."
-					: "This job's last fire is still waiting to go out.",
+					? "Stop paused this thread's schedules. Resume them first."
+					: "Its last message is still waiting to be sent.",
 			});
 		}
 		await this.sync(threadId, now);
@@ -625,7 +625,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		});
 		if (!row)
 			throw new ORPCError("NOT_FOUND", {
-				message: "That cron job is gone.",
+				message: "That schedule is gone.",
 			});
 		return row;
 	}
