@@ -43,7 +43,7 @@ import { LIVE_SUB_STATES } from "../threads/pr-subscriptions/ends.js";
 import { isSettled } from "../threads/settled.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { OPEN_FIRES } from "../wakes/stop-pause.js";
-import { WakesService } from "../wakes/wakes.service.js";
+import { type Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Jobs come due on the same 30 s beat as wakes. */
@@ -666,7 +666,59 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		await this.ticking;
 	}
 
+	/** A wake that is over clears the jobs it carried, and says how their fires ended. */
+	private async clearCarried(
+		wake: Wake | null,
+		tx: Pick<PrismaService, "cronJob" | "cronFire">,
+	): Promise<void> {
+		const batch = (wake?.payload.jobs ?? []) as CronWakeJob[];
+		// The person removed its message, so its jobs are not sent again; any other skip keeps them.
+		const removed =
+			wake?.state === "skipped" && wake.payload.skipped === "removed";
+		if (wake?.state === "done" || removed)
+			for (const j of batch) {
+				await tx.cronJob.updateMany({
+					where: { id: j.id, pendingSince: new Date(j.since) },
+					data: { pendingSince: null },
+				});
+				await tx.cronFire.updateMany({
+					where: {
+						jobId: j.id,
+						outcome: { in: OPEN_FIRES },
+						// A later fire of the same job is not in this message.
+						dueAt: { lte: new Date(j.since) },
+					},
+					data: {
+						outcome: removed
+							? "cancelled"
+							: batch.length > 1
+								? "merged"
+								: "delivered",
+						heldBy: null,
+						wakeId: wake.id,
+					},
+				});
+			}
+	}
+
 	private async pass(now: Date, investigationId?: string): Promise<void> {
+		const waiting = await this.prisma.cronJob.findMany({
+			where: {
+				investigationId,
+				nextAt: { lte: now },
+				pendingSince: { not: null },
+			},
+			select: { investigationId: true },
+			distinct: ["investigationId"],
+		});
+		// First, or a time that comes due as its last message ends counts as skipped.
+		for (const w of waiting)
+			await this.prisma.$transaction(async (tx) =>
+				this.clearCarried(
+					await this.wakes.latest(w.investigationId, "cron", tx),
+					tx,
+				),
+			);
 		const due = await this.prisma.cronJob.findMany({
 			where: {
 				investigationId,
@@ -763,33 +815,14 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * Brings the thread's cron wake up to date: a done wake clears the jobs it carried,
+	 * Brings the thread's cron wake up to date: a finished wake clears the jobs it carried,
 	 * an unsent one carries the next batch of pending jobs, and a sealed one waits.
 	 */
 	async sync(threadId: string, now: Date): Promise<void> {
 		await this.prisma.$transaction(async (tx) => {
 			const wake = await this.wakes.latest(threadId, "cron", tx);
 			const batch = (wake?.payload.jobs ?? []) as CronWakeJob[];
-			if (wake?.state === "done")
-				for (const j of batch) {
-					await tx.cronJob.updateMany({
-						where: { id: j.id, pendingSince: new Date(j.since) },
-						data: { pendingSince: null },
-					});
-					await tx.cronFire.updateMany({
-						where: {
-							jobId: j.id,
-							outcome: { in: OPEN_FIRES },
-							// A later fire of the same job is not in this message.
-							dueAt: { lte: new Date(j.since) },
-						},
-						data: {
-							outcome: batch.length > 1 ? "merged" : "delivered",
-							heldBy: null,
-							wakeId: wake.id,
-						},
-					});
-				}
+			await this.clearCarried(wake, tx);
 			// A one-shot or expired job is gone once its last fire was delivered.
 			await tx.cronJob.deleteMany({
 				where: { investigationId: threadId, nextAt: null, pendingSince: null },

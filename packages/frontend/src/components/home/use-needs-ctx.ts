@@ -87,6 +87,7 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 		retryNow: () => retry.mutate(),
 		tell: (text) => tell.mutate({ text }),
 		retryTurn: () => tell.mutate({ text: "Try that again.", retry: true }),
+		retrySends: t.retrySends,
 		checksOn: node.info.checks?.number ?? failingPr,
 		resume: () => {
 			const turnId = node.info.turnId;

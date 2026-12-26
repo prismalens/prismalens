@@ -16,6 +16,7 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ComponentProps, ReactNode } from "react";
 import { PromptInputSubmit } from "@/components/ai/prompt-input";
+import { UnsureList } from "@/components/investigation/UnsureList";
 import {
 	type HeldLine,
 	WaitingList,
@@ -45,7 +46,7 @@ import type {
 } from "@/components/thread/find/use-thread-find";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { EditPlace } from "@/components/thread/use-message-edit";
-import type { WaitingMessage } from "@/lib/investigation-events";
+import type { UnsureRow, WaitingMessage } from "@/lib/investigation-events";
 import { sendWords } from "@/lib/line-words";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
@@ -965,6 +966,18 @@ const LINE: WaitingMessage[] = [
 	}),
 	waits("w6", "Leave the old pool in place for now", 0),
 ];
+const unread = (
+	messageId: string,
+	text: string,
+	more: Partial<UnsureRow>,
+): UnsureRow => ({
+	messageId,
+	text,
+	attachments: [],
+	why: "",
+	handedAt: "2026-12-20T09:14:00.000Z",
+	...more,
+});
 const stoppedBy = (
 	by: HeldLine["paused"]["by"],
 	cause: HeldLine["paused"]["cause"] = "stop",
@@ -1037,6 +1050,51 @@ const WAITING: ({ id: string; title: string; empty?: boolean } & ComponentProps<
 	},
 ];
 
+const UNSURE: ({ id: string; title: string } & Omit<
+	ComponentProps<typeof UnsureList>,
+	"runId"
+>)[] = [
+	{
+		id: "unsure-each-reason",
+		title: "May not have been read: each reason",
+		rows: [
+			unread("u1", "Use the read replica for the report queries", {
+				why: "May not have been read: you stopped it",
+			}),
+			unread("u2", "The staging token is rotated, use the new one", {
+				from: "Fix the login page",
+				why: "May not have been read: the turn ended without a sign it was read",
+			}),
+			unread("u3", "Also check the pool size on checkout-api", {
+				attachments: [
+					{ id: "f1", name: "pool.log", mimeType: "text/plain", size: 1200 },
+				],
+				why: "May not have been read: PrismaLens restarted",
+			}),
+		],
+	},
+	{
+		id: "unsure-view-only",
+		title: "May not have been read, on a device that may only watch",
+		viewOnly: true,
+		rows: [
+			unread("u4", "Use the read replica for the report queries", {
+				why: "May not have been read: Move the checkout service to the shared connection pool stopped it",
+			}),
+		],
+	},
+];
+
+const HANDED = [
+	unread("h1", "The staging token is rotated, use the new one", {
+		why: "Sent, not read yet",
+	}),
+	unread("h2", "Use the read replica for the report queries", {
+		from: "Fix the login page",
+		why: "Sent, not read yet",
+	}),
+];
+
 export const composerGallery: GallerySection[] = [
 	{
 		id: "composer-markdown",
@@ -1057,6 +1115,21 @@ export const composerGallery: GallerySection[] = [
 		title: "Messages that wait, above the message box",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
+				{UNSURE.map(({ id, title, ...list }) => (
+					<Stage key={id} id={id} caption={title}>
+						<Box>
+							<UnsureList runId={THREAD} {...list} />
+						</Box>
+					</Stage>
+				))}
+				<Stage
+					id="handed-not-confirmed"
+					caption="Sent while Claude works, not read yet"
+				>
+					<Box>
+						<UnsureList runId={THREAD} rows={HANDED} viewOnly handed />
+					</Box>
+				</Stage>
 				{WAITING.map(({ id, title, empty, editing, ...line }) => (
 					<Stage key={id} id={id} caption={title}>
 						<Box>

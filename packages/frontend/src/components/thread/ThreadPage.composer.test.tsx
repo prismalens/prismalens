@@ -81,6 +81,8 @@ const h = vi.hoisted(() => ({
 	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
+	operates: true,
+	again: vi.fn(),
 }));
 
 // The real control over a list of one: the agent and model the composer runs next, and Codex.
@@ -213,6 +215,10 @@ const invState = vi.hoisted(() => ({
 	events: [] as CanonicalEvent[],
 	pending: [],
 	queued: [],
+	unsure: [],
+	handed: [],
+	takesNow: false,
+	sentAgain: undefined as string[] | undefined,
 	steps: [],
 	asks: [],
 	ended: false,
@@ -318,6 +324,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useSendMessageAgain: () => ({ mutate: h.again, isPending: false }),
 	useSendQueuedNow: () => ({
 		mutate: vi.fn(),
 		mutateAsync: vi.fn(),
@@ -327,7 +334,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 
 vi.mock("@/hooks/use-operator", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/hooks/use-operator")>()),
-	useOperator: () => ({ managesPairing: h.onHost }),
+	useOperator: () => ({ managesPairing: h.onHost, operates: h.operates }),
 }));
 
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
@@ -615,6 +622,8 @@ beforeEach(() => {
 	h.sideFork.mockClear();
 	h.answer.mockReset().mockResolvedValue({});
 	h.onHost = true;
+	h.operates = true;
+	h.again.mockReset();
 	invState.asks = [];
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
@@ -622,8 +631,10 @@ beforeEach(() => {
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
+	invState.takesNow = false;
 	invState.investigation = { ...base };
 	delete (invState as { window?: unknown }).window;
+	delete (invState as { retrySends?: unknown }).retrySends;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -1504,6 +1515,54 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
 	});
 
+	const failed = {
+		status: "failed",
+		endReason: null,
+		error: "Rate limited (429)",
+		cut: null,
+	};
+	const retryButton = () => [
+		q("failed-dock-retry")?.textContent,
+		q("failed-dock-retry")?.getAttribute("title"),
+	];
+
+	it.each([
+		[undefined, "Retry", 'Sends "Try that again."'],
+		["unread", "Send it again", "Sends the message below again"],
+		["waiting", "Send the waiting message", "Starts a turn with it"],
+	])(
+		"says on Retry what it sends when the line says %s",
+		async (sends, label, hint) => {
+			Object.assign(invState, { retrySends: sends });
+			finished(failed);
+			await render();
+			expect(retryButton()).toEqual([label, hint]);
+		},
+	);
+
+	it("says Send it again when the thread's first message was never delivered", async () => {
+		finished({ ...failed, kind: "chat" });
+		invState.events = [
+			{
+				kind: "operator_message",
+				runId: "run-1",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				ts: "2026-11-26T05:00:00.000Z",
+				text: "Read the retry code",
+				mode: "queue",
+				delivered: false,
+				origin: { kind: "person" },
+			} as CanonicalEvent,
+		];
+		await render();
+		expect(retryButton()).toEqual([
+			"Send it again",
+			"Sends the message below again",
+		]);
+	});
+
 	it("sends its Retry marked as a retry, and a typed message without the mark", async () => {
 		finished({
 			status: "failed",
@@ -2175,4 +2234,291 @@ it("names the same thread as the stopper in the header's reason and the end line
 	expect(q("transcript-end")?.textContent).toBe(
 		`${words} at ${formatClock(completedAt)}.`,
 	);
+});
+
+describe("the box on a turn that takes messages while it works", () => {
+	const words = (id: string) => q(id)?.textContent ?? "";
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+	};
+	const attach = async () => {
+		const input = q("composer-file-input") as HTMLInputElement;
+		Object.defineProperty(input, "files", {
+			value: [new File(["p99"], "latency.txt", { type: "text/plain" })],
+			configurable: true,
+		});
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+	};
+	/** Ctrl+Enter in the box. */
+	const sendNow = () =>
+		act(async () => {
+			q("composer-input")?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					ctrlKey: true,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+	/** The names in Send's right-click menu. */
+	const menu = async () => {
+		await act(async () => {
+			q("composer-send")?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		return vi.waitFor(() => {
+			const items = [...document.body.querySelectorAll('[role="menuitem"]')];
+			expect(items.length).toBeGreaterThan(0);
+			return items.map((i) => i.textContent);
+		});
+	};
+	const open = async (takesNow: boolean) => {
+		h.previewOn = true;
+		invState.takesNow = takesNow;
+		await render();
+	};
+	const sentNow = () =>
+		sendMessage.mock.calls.map((c) => [c[0], c[1], c[2]?.fields?.keepWork]);
+
+	it.each([
+		[
+			"text",
+			"check the pool",
+			false,
+			/Enter sends now and Agent goes on working$/,
+			"Send now, Agent goes on working",
+		],
+		[
+			"a slash command",
+			"/review",
+			false,
+			/Enter puts it first, after this turn$/,
+			"Send first, after this turn",
+		],
+		[
+			"a message with a file",
+			"read this",
+			true,
+			/Enter sends now and stops Agent's work$/,
+			"Send now, stops Agent's work",
+		],
+	])(
+		"says what Send now does with %s",
+		async (_what, text, file, note, name) => {
+			await open(true);
+			await type(text);
+			if (file) await attach();
+
+			expect(words("composer-note")).toMatch(note);
+			expect(await menu()).toContainEqual(expect.stringContaining(name));
+		},
+	);
+
+	it("says Send now stops the work where the turn takes no message", async () => {
+		await open(false);
+		await type("check the pool");
+
+		expect(words("composer-note")).toMatch(
+			/Enter sends now and stops Agent's work$/,
+		);
+	});
+
+	it.each([
+		["text", "check the pool", true, false, true],
+		["a slash command", "/review", true, false, true],
+		["a message with a file", "read this", true, true, undefined],
+		[
+			"text on a turn that takes none",
+			"check the pool",
+			false,
+			false,
+			undefined,
+		],
+	])(
+		"tells the server to keep the work, or not, for %s",
+		async (_what, text, takesNow, file, keepWork) => {
+			await open(takesNow);
+			await type(text);
+			if (file) await attach();
+
+			await sendNow();
+
+			expect(sentNow()).toEqual([[text, "now", keepWork]]);
+		},
+	);
+});
+
+describe("a message the agent went on after", () => {
+	const sent = (over: object) =>
+		({
+			...said(2, "alpha"),
+			messageId: "m-1",
+			origin: { kind: "person" },
+			midTurn: true,
+			wentOn: true,
+			...over,
+		}) as unknown as CanonicalEvent;
+	/** The message's own row, on a finished turn of the real conversation. */
+	async function open(over: object = {}) {
+		h.realTranscript = true;
+		invState.isActive = false;
+		invState.investigation = { ...base, status: "completed" as never };
+		invState.events = [said(1, "Read the retry code"), sent(over)];
+		await render();
+		const row = [
+			...document.body.querySelectorAll<HTMLElement>(
+				'[data-testid="transcript-operator"]',
+			),
+		].find((r) => r.textContent?.includes("alpha"));
+		if (!row) throw new Error("no such message");
+		return row;
+	}
+	/** The message's menu, once it has drawn its Copy entry. */
+	async function menu(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await vi.waitFor(() =>
+			expect(q("menu-copy")?.textContent).toContain("Copy"),
+		);
+		return q("menu-sendAgain");
+	}
+	const press = async (el: HTMLElement | null) => {
+		if (!el) throw new Error("no Send again in the menu");
+		await act(async () => el.click());
+	};
+
+	it("says nothing about the agent having gone on", async () => {
+		const row = await open();
+
+		expect(row.textContent).not.toContain("gone on");
+	});
+
+	it("is sent again from its menu", async () => {
+		const row = await open();
+
+		const entry = await menu(row);
+		expect(entry?.textContent).toContain("Send again");
+		await press(entry);
+
+		expect(h.again.mock.calls.map((c) => c[0])).toEqual([
+			{ id: "inv-1", messageId: "m-1" },
+		]);
+	});
+
+	it.each([
+		[
+			"offers no Send again once the line says it was sent again",
+			["m-1"],
+			null,
+		],
+		[
+			"still offers Send again when the line names another message",
+			["m-9"],
+			"Send again",
+		],
+	])("%s", async (_name, sentAgain, words) => {
+		invState.sentAgain = sentAgain;
+		try {
+			const row = await open();
+
+			expect((await menu(row))?.textContent ?? null).toBe(words);
+		} finally {
+			invState.sentAgain = undefined;
+		}
+	});
+
+	it.each<[string, object]>([
+		["a message the agent read", { wentOn: undefined }],
+		["an ordinary message", { wentOn: undefined, midTurn: undefined }],
+		[
+			"an app's message",
+			{ origin: { kind: "app", id: "app-1", name: "Deploy bot" } },
+		],
+	])("offers no Send again on %s", async (_what, over) => {
+		const row = await open(over);
+
+		expect(await menu(row)).toBeNull();
+	});
+
+	// It draws as a "From Helper" node, not as one of the person's rows.
+	it("offers no Send again on another thread's message", async () => {
+		h.realTranscript = true;
+		invState.isActive = false;
+		invState.investigation = { ...base, status: "completed" as never };
+		invState.events = [
+			said(1, "Read the retry code"),
+			sent({
+				origin: {
+					kind: "thread",
+					id: "t-9",
+					name: "Helper",
+					link: "/threads/t-9",
+				},
+			}),
+		];
+		await render();
+		const row = [
+			...document.body.querySelectorAll<HTMLElement>(
+				'[data-testid="transcript-node"]',
+			),
+		].find((r) => r.textContent?.includes("From Helper"));
+		expect(row?.textContent).toContain("alpha");
+
+		await act(async () => {
+			row?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+
+		expect(document.body.textContent).not.toContain("Send again");
+	});
+
+	it("offers no Send again on a device that may only view", async () => {
+		h.operates = false;
+		const row = await open();
+
+		expect(await menu(row)).toBeNull();
+	});
+
+	it("says Not sent again, with the reason, when a second press is refused", async () => {
+		const why = "This message was already sent again or dismissed";
+		h.again.mockImplementation(
+			(_vars: unknown, options: { onError: (e: unknown) => void }) =>
+				options.onError(new Error(why)),
+		);
+		const row = await open();
+		h.toast.mockClear();
+
+		await press(await menu(row));
+
+		expect(h.toast.mock.calls.map((c) => c[0])).toEqual([
+			{ title: "Not sent again", description: why, variant: "destructive" },
+		]);
+	});
 });

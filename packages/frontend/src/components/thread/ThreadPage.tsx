@@ -101,6 +101,7 @@ import {
 	useAnswerAsk,
 	useHandoffPreview,
 	useResumeInvestigation,
+	useSendMessageAgain,
 	useSendQueuedNow,
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
@@ -154,6 +155,7 @@ import {
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
+import { RETRY_WORDS } from "@/lib/retry-words";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
@@ -736,6 +738,19 @@ export function ThreadPage({ id }: { id: string }) {
 		useCallback(() => setFocusSignal((n) => n + 1), []),
 	);
 	const sendWaiting = useSendQueuedNow();
+	const sendAgain = useSendMessageAgain();
+	const resendMessage = (messageId: string) =>
+		sendAgain.mutate(
+			{ id, messageId },
+			{
+				onError: (e: unknown) =>
+					toast({
+						title: "Not sent again",
+						description: getErrorMessage(e),
+						variant: "destructive",
+					}),
+			},
+		);
 	const { goTo } = jumps;
 	const wasSheet = useRef(false);
 	useEffect(() => {
@@ -1036,6 +1051,9 @@ export function ThreadPage({ id }: { id: string }) {
 						? { attachmentsAt: env.attachmentsAt }
 						: {}),
 					...nextSend,
+					...(now && keepsWork.current && !env.attachments.length
+						? { keepWork: true }
+						: {}),
 				},
 			});
 			// Refused: the pick stays, since the thread is still on its own agent.
@@ -1073,6 +1091,8 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 	);
 	const faceNow = useRef<SendFace>("send");
+	/** The box said the work goes on when a message is sent now. */
+	const keepsWork = useRef(false);
 	const { interceptors } = slots;
 	const onSend = useCallback(
 		(env: SendEnvelope, now: boolean) =>
@@ -1940,8 +1960,32 @@ export function ThreadPage({ id }: { id: string }) {
 		!!inv.error &&
 		!inv.endReason &&
 		!inv.cut;
+	const blocked =
+		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
+			? (run.resumeBlockedReason ?? "Can't continue")
+			: null;
+	const unsent =
+		inv.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
+	const retrySends = unsent ? "unread" : (run.retrySends ?? "again");
+	const canRetry =
+		failedTurn && !blocked && !inv.error?.startsWith(FIRST_MESSAGE_LOST);
+	// One next step on a failure: its own button lets the messages it held go on too. A Stop's hold keeps Continue.
+	const retryGoesOn =
+		canRetry && run.linePaused?.cause === "failed_run" && !scheduled.stopped;
+	const resends =
+		canRetry && retrySends === "unread"
+			? unsent
+				? {
+						messageId: "first",
+						text: unsent.text,
+						attachments: unsent.attachments ?? [],
+						why: "The agent never got this",
+						handedAt: unsent.ts,
+					}
+				: run.resends
+			: undefined;
 	const held: HeldLine | null =
-		lineHeld && run.linePaused
+		lineHeld && run.linePaused && !retryGoesOn
 			? {
 					paused: run.linePaused,
 					jobs: scheduled.stopped,
@@ -1972,18 +2016,39 @@ export function ThreadPage({ id }: { id: string }) {
 				: run.queued.length
 					? "free"
 					: null;
-	const words = declinable ? null : moment && sendWords(moment, agentLabel);
+	// A turn that takes messages goes on: what the box holds decides, and the line's rows say it for themselves.
+	const joins = moment === "working" && queueOn && run.takesNow;
+	const effects = joins
+		? {
+				joins: sendWords("working", agentLabel, "joins"),
+				waits: sendWords("working", agentLabel, "waits"),
+				stops: sendWords("working", agentLabel, "stops"),
+			}
+		: null;
+	keepsWork.current = joins;
+	const words = declinable
+		? null
+		: moment && (effects?.joins ?? sendWords(moment, agentLabel));
 	const nextUp = operates ? firstToGo(run.queued) : undefined;
 	faceNow.current = words ? "queue" : "send";
 	const boxLine: ComposerLine = {
 		face: faceNow.current,
 		...words,
+		...(words && effects
+			? { withFiles: effects.stops, asCommand: effects.waits }
+			: {}),
 		...(nextUp?.messageId
 			? {
 					onEmptyNow: () => {
 						if (sendWaiting.isPending || !nextUp.messageId) return;
 						sendWaiting.mutate(
-							{ id: inv.id, messageId: nextUp.messageId },
+							{
+								id: inv.id,
+								messageId: nextUp.messageId,
+								...(nextUp.now && nextUp.now !== "stops"
+									? { keepWork: true }
+									: {}),
+							},
 							{
 								onError: (e) =>
 									failed({
@@ -2000,6 +2065,9 @@ export function ThreadPage({ id }: { id: string }) {
 	const askDock = (
 		<RunDock
 			asks={runAsks}
+			unsure={run.unsure}
+			resends={resends}
+			onItsWay={run.handed}
 			queued={run.queued}
 			held={held}
 			viewOnly={!operates}
@@ -2009,13 +2077,18 @@ export function ThreadPage({ id }: { id: string }) {
 			accessLevel={knownAccessLevel(inv.accessLevel)}
 			editing={editing}
 			nowLabel={words?.nowLabel}
+			{...(effects
+				? {
+						nowLabels: {
+							joins: effects.joins.nowLabel,
+							waits: effects.waits.nowLabel,
+							stops: effects.stops.nowLabel,
+						},
+					}
+				: {})}
 			handed={handed}
 		/>
 	);
-	const blocked =
-		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
-			? (run.resumeBlockedReason ?? "Can't continue")
-			: null;
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
 	// error end reads "stale", as a message's own end does (investigation-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
@@ -2157,6 +2230,9 @@ export function ThreadPage({ id }: { id: string }) {
 		runVersion: refusal?.version,
 		cause,
 	};
+	const retryWords = RETRY_WORDS[retrySends];
+	const goesOn =
+		lineHeld && !retryGoesOn ? 0 : run.queued.filter((m) => !m.editId).length;
 	// A scheduled run with no workspace to go back to runs its schedule again.
 	const failedDock =
 		failedTurn &&
@@ -2166,10 +2242,11 @@ export function ThreadPage({ id }: { id: string }) {
 			<FailedDock
 				{...failure}
 				onRetry={
-					blocked || inv.error?.startsWith(FIRST_MESSAGE_LOST)
-						? undefined
-						: retry
+					// Held by a Stop, Continue sends what waits; a second button would do the same.
+					canRetry && !(held && retrySends === "waiting") ? retry : undefined
 				}
+				retryLabel={retryWords.label(goesOn)}
+				retryHint={retryWords.hint(goesOn)}
 				pending={retrying}
 				signIn={signInOf(
 					inv.error,
@@ -2182,6 +2259,8 @@ export function ThreadPage({ id }: { id: string }) {
 		gitCtx &&
 		!runAsks.length &&
 		!run.queued.length &&
+		!run.unsure.length &&
+		!run.handed.length &&
 		!slots.dock &&
 		!failedDock ? (
 			<GitStateStrip ctx={gitCtx} />
@@ -2275,6 +2354,8 @@ export function ThreadPage({ id }: { id: string }) {
 											? "queued"
 											: null,
 									send: (seq, text) => rewind.open({ mode: "edit", seq, text }),
+									sentAgain: run.sentAgain,
+									...(operates ? { again: resendMessage } : {}),
 								}}
 							/>
 						</RewindRowsProvider>

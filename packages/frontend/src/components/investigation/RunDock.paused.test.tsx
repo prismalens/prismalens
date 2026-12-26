@@ -9,7 +9,8 @@ import { renderWithApp } from "@/test/render";
 import { RunDock } from "./RunDock";
 import type { HeldLine } from "./WaitingList";
 
-vi.mock("@/components/shared/Hint", () => ({
+vi.mock("@/components/shared/Hint", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/components/shared/Hint")>()),
 	Hint: ({ children, meta }: { children: ReactNode; meta?: ReactNode }) => (
 		<>
 			{children}

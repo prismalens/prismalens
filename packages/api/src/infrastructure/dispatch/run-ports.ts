@@ -81,6 +81,7 @@ export interface RunPorts {
 		again?: { id: string; opens: boolean };
 		onTurn?: (turnId: number) => void;
 		onInterrupt: QueuePort["onInterrupt"];
+		onTakes?: (takes: boolean) => void;
 	}): QueuePort;
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(investigationId: string): Promise<void>;

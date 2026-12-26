@@ -126,7 +126,14 @@ export interface RunInterruptRequest {
 		turnId: number | null;
 		stopped: boolean;
 		asking: boolean;
+		/** The turn takes a message while it works. */
+		takes: boolean;
 	}): void;
+}
+
+/** The thread's line changed: a run that works on it may take something from it. */
+export function threadLineTopic(investigationId: string): string {
+	return `investigation:line:${investigationId}`;
 }
 
 export function runQueueTopic(investigationId: string): string {

@@ -637,6 +637,8 @@ export type TranscriptItem =
 			senders?: MessageSender[];
 			/** Who else sent it before the others while it waited: "you" or a name. */
 			nowBy?: string;
+			/** The queued message it was, when its agent went on after taking it and can't say it read it. */
+			unproven?: string;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
@@ -1571,6 +1573,9 @@ export function deriveTranscript(
 					...(event.references?.length ? { references: event.references } : {}),
 					...withSenders(event),
 					...(nowBy ? { nowBy } : {}),
+					...(event.wentOn && event.messageId
+						? { unproven: event.messageId }
+						: {}),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1716,6 +1721,9 @@ export function deriveTranscript(
 			case "message_queued":
 				queued.set(event.messageId, event);
 				break;
+			case "message_withdrawn":
+				queued.delete(event.messageId);
+				break;
 			case "ask_opened":
 				toolAsks.set(event.ask.askId, event.ask);
 				openAsks.add(event.ask.askId);
@@ -1857,6 +1865,12 @@ export function deriveTranscript(
 			}
 			case "message_inbound": {
 				const at = inboundAt.get(event.messageId);
+				// The person took it out of the thread: no row says so back to them.
+				if (event.state === "failed" && event.cause === "removed") {
+					inboundAt.delete(event.messageId);
+					if (at !== undefined) cutItem(at);
+					break;
+				}
 				const prev = at === undefined ? undefined : items[at];
 				const row = foldInbound(
 					prev?.kind === "inbound" ? prev.row : undefined,
@@ -2351,14 +2365,37 @@ export interface WaitingMessage {
 	why?: string;
 	/** It can be sent before the others. */
 	canSendNow?: boolean;
+	/** What Send now does while the turn takes messages; absent, it stops the turn. */
+	now?: "joins" | "waits" | "stops";
 	/** Who put it before the others: "you", or a name. */
 	nowBy?: string;
 }
 
+const nameOf = (o: MessageOrigin) =>
+	o.kind === "person" ? "you" : senderName({ text: "", origin: o });
+
+/** What the agent may not have read, oldest first: a person sends each again or dismisses it. */
+export const unsureMessages = (line: ThreadLine | null) =>
+	(line?.unsure ?? []).map(givenMessage);
+export type UnsureRow = ReturnType<typeof givenMessage>;
+
+/** A message the agent was given, as its row shows it. */
+export const givenMessage = (m: NonNullable<ThreadLine["handed"]>[number]) => ({
+	messageId: m.messageId,
+	...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
+	text: m.label ?? withoutReadWholeLine(m.text),
+	attachments: m.attachments,
+	why: m.why.text,
+	...(m.why.code === "kept" ? { kept: true as const } : {}),
+	handedAt: m.handedAt,
+});
+
+/** What the agent was given while it works and hasn't said it read. */
+export const handedMessages = (line: ThreadLine | null): UnsureRow[] =>
+	(line?.handed ?? []).map(givenMessage);
+
 /** The stored line as the box lists it, in the order it goes (#1334). */
 export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
-	const nameOf = (o: MessageOrigin) =>
-		o.kind === "person" ? "you" : senderName({ text: "", origin: o });
 	return (line?.messages ?? []).map((m) => ({
 		key: m.messageId,
 		messageId: m.messageId,
@@ -2372,6 +2409,7 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		attachments: m.attachments,
 		why: m.why.text,
 		canSendNow: m.can.includes("send_now"),
+		...(m.now ? { now: m.now } : {}),
 		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),
 	}));
 }

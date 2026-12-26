@@ -565,6 +565,7 @@ async function runJobInternal(
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
 				...(data.chat?.context ? { messageContext: data.chat.context } : {}),
+				...(data.chat?.messageId ? { briefId: data.chat.messageId } : {}),
 				...(brief ? { brief, origin: openingOrigin(data) } : {}),
 				onSession: (s) => keepSession(ports, runId, harness, s),
 			},

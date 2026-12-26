@@ -12,15 +12,32 @@ export type LineMoment = "working" | "asking" | "held" | "limit" | "free";
 
 export const nowKey = (): string => (isMac() ? "Cmd" : "Ctrl");
 
+export interface LineWords {
+	note: string;
+	nowLabel: string;
+}
+
 /** The line in the box while it holds words, and Send now's name on a menu or a hint. */
 export function sendWords(
 	moment: LineMoment,
 	agent: string,
-): { note: string; nowLabel: string } {
+	/** What the turn does with it, when that turn takes messages while it works. */
+	effect: "joins" | "waits" | "stops" = "stops",
+): LineWords {
 	const say = (now: string) =>
 		`Enter adds to the queue. ${nowKey()}+Enter ${now}`;
 	switch (moment) {
 		case "working":
+			if (effect === "joins")
+				return {
+					note: say(`sends now and ${agent} goes on working`),
+					nowLabel: `Send now, ${agent} goes on working`,
+				};
+			if (effect === "waits")
+				return {
+					note: say("puts it first, after this turn"),
+					nowLabel: "Send first, after this turn",
+				};
 			return {
 				note: say(`sends now and stops ${agent}'s work`),
 				nowLabel: `Send now, stops ${agent}'s work`,
@@ -69,3 +86,6 @@ export function moreWords(hidden: readonly WaitingMessage[]): string {
 		...others,
 	].join(", ")}`;
 }
+
+/** A sender's name in a row: at most a third of it, so the message's own words keep the rest. */
+export const SENDER = "max-w-[33%] shrink-0 truncate";

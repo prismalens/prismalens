@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
 import { useAnswerAsk } from "@/lib/api/hooks/use-investigations-orpc";
 import { formatClock } from "@/lib/format-time";
-import type { WaitingMessage } from "@/lib/investigation-events";
+import type { UnsureRow, WaitingMessage } from "@/lib/investigation-events";
 import { mcpTool, shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
 import { cn } from "@/lib/utils";
+import { UnsureList } from "./UnsureList";
 import { isConflict } from "./useInvestigationRun";
 import { WaitingList } from "./WaitingList";
 
@@ -26,6 +27,9 @@ const SWAP_GUARD_MS = 600;
  */
 export function RunDock({
 	asks,
+	unsure = [],
+	resends,
+	onItsWay,
 	queued,
 	runId,
 	agent,
@@ -41,6 +45,10 @@ export function RunDock({
 	accessLevel?: AccessLevel | null;
 	/** Asks still waiting, oldest first. */
 	asks: readonly AskRecord[];
+	/** What the agent may not have read. */
+	unsure?: readonly UnsureRow[];
+	/** The message the failure's own button sends again. */
+	resends?: UnsureRow;
 	queued: readonly WaitingMessage[];
 	runId?: string;
 	agent: string;
@@ -68,7 +76,20 @@ export function RunDock({
 					accessLevel={accessLevel ?? null}
 				/>
 			)}
-			<WaitingList queued={queued} runId={runId} {...line} />
+			{runId && (unsure.length > 0 || resends) && (
+				<UnsureList
+					rows={unsure}
+					resends={resends}
+					runId={runId}
+					viewOnly={line.viewOnly}
+				/>
+			)}
+			<WaitingList
+				queued={queued}
+				onItsWay={onItsWay}
+				runId={runId}
+				{...line}
+			/>
 		</>
 	);
 }

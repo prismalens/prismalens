@@ -11,6 +11,7 @@ import type {
 	Investigation as InvestigationView,
 	JobAttachment,
 	MessageOrigin,
+	RetrySends,
 	RunChoice,
 	SettledBy,
 	SettledState,
@@ -887,6 +888,7 @@ export class ThreadsService {
 		const prs = await this.pullRequests.rowGlyphs(pageIds);
 		const limits = await this.limits(pageIds);
 		const waiting = await this.waitingCounts(pageIds);
+		const retries = await this.retrySends(page.flatMap((u) => u.threads));
 		// Settled rows are read as they were; only live ones pay for a git look.
 		const looked = await Promise.all(
 			page
@@ -948,6 +950,7 @@ export class ThreadsService {
 										},
 									}
 								: {}),
+							...(retries.has(t.id) ? { retrySends: retries.get(t.id) } : {}),
 							...(t.state ? { state: t.state } : {}),
 							pinnedAt: t.row.pinnedAt?.toISOString() ?? null,
 							archivedAt: t.row.archivedAt?.toISOString() ?? null,
@@ -981,6 +984,21 @@ export class ThreadsService {
 			_count: { _all: true },
 		});
 		return new Map(rows.map((r) => [r.investigationId, r._count._all]));
+	}
+
+	/** What Retry sends on each failed thread, where that isn't "Try that again.". */
+	private async retrySends(
+		threads: { id: string; row: { status: string } }[],
+	): Promise<Map<string, RetrySends>> {
+		const found = await Promise.all(
+			threads
+				.filter((t) => t.row.status === "failed")
+				.map(async ({ id }) => {
+					const retry = await this.dispatch.retryOf(id);
+					return retry ? ([[id, retry.what]] as const) : [];
+				}),
+		);
+		return new Map(found.flat());
 	}
 
 	/** Every listed thread the filter names, however many (#1334 L16). */

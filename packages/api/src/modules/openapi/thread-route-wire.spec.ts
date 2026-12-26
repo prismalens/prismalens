@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { buildOpenApiSpec } from "./build-spec.js";
 
-// The thread API includes 43 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
+// The thread API includes 45 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
 const routes = [
 	["get", "/thread-records"],
 	["get", "/threads/{id}"],
@@ -26,6 +26,8 @@ const routes = [
 	["put", "/threads/{id}/messages/{messageId}/edit"],
 	["delete", "/threads/{id}/messages/{messageId}/edit"],
 	["post", "/threads/{id}/messages/{messageId}/restore"],
+	["post", "/threads/{id}/messages/{messageId}/again"],
+	["post", "/threads/{id}/messages/{messageId}/dismiss"],
 	["get", "/threads/{id}/line"],
 	["get", "/threads/{id}/handoff"],
 	["post", "/threads/{id}/asks/{askId}"],

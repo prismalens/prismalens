@@ -37,6 +37,8 @@ export const MESSAGE_MOVES = {
 	give_back: { from: ["handed_over"], to: "waiting" },
 	prove_read: { from: ["handed_over", "unsure"], to: "read" },
 	lose_proof: { from: ["handed_over"], to: "unsure" },
+	/** A cut turn runs again, and tells its agent this message once more. */
+	hand_again: { from: ["unsure"], to: "handed_over" },
 	prevent: { from: ["waiting", "handed_over"], to: "not_sent" },
 	take_back: { from: ["waiting"], to: "taken_back" },
 	undo_take_back: { from: ["taken_back"], to: "waiting" },
@@ -111,6 +113,8 @@ export function messageActions(f: {
 	state: MessageState;
 	how: MessageHow;
 	wentOn: boolean;
+	/** Its agent kept it, so it goes by itself and a copy would come twice. */
+	kept?: boolean;
 }): MessageAction[] {
 	switch (f.state) {
 		case "waiting":
@@ -125,7 +129,7 @@ export function messageActions(f: {
 		case "read":
 			return [];
 		case "unsure":
-			return ["send_again", "dismiss"];
+			return f.kept ? ["send_now"] : ["send_again", "dismiss"];
 		case "not_sent":
 			return ["send_again", "copy", "dismiss"];
 		case "taken_back":
@@ -192,6 +196,8 @@ export const WAITING_REASONS = {
 	writing: passing((f) => `${f.agent} is writing`),
 	busy_tool: passing((f) => `${f.agent} is editing files`),
 	no_steer: passing((f) => `${f.agent} takes messages between turns`),
+	/** Sent now to a turn that takes messages: it goes in once that cuts nothing off. */
+	next_step: passing((f) => `Goes to ${f.agent} at its next step`),
 	after_turn: passing(
 		forReader(
 			"Waits for this turn, as you chose",
@@ -242,11 +248,8 @@ export const UNSURE_REASONS = {
 	no_sign: () =>
 		"May not have been read: the turn ended without a sign it was read",
 	restarted: () => "May not have been read: PrismaLens restarted",
-	/** This agent keeps an unread message in its own session after a Stop. */
-	kept: (f) =>
-		`${f.agent} kept this and may read it with ${
-			f.reader === "person" ? "your" : "the"
-		} next message`,
+	/** This agent keeps an unread message in its own session after a Stop: the next prompt holds it too. */
+	kept: forReader("Goes with your next message", "Goes with the next message"),
 } as const satisfies Record<string, Words>;
 export type UnsureReason = keyof typeof UNSURE_REASONS;
 
@@ -292,14 +295,12 @@ export const MESSAGE_STATE_WORD: Record<MessageState, string> = {
 
 /** The sentence for a message its agent has. The other states say their reason instead. */
 export function handedOverLine(
-	progress: "none" | "went_on" | "command_run" | "read",
-	f: Pick<MessageWordFacts, "agent" | "at">,
+	progress: "none" | "command_run" | "read",
+	f: Pick<MessageWordFacts, "at"> = {},
 ): string {
 	switch (progress) {
 		case "none":
-			return `Handed to ${f.agent}. Not confirmed read yet`;
-		case "went_on":
-			return `${f.agent} has gone on since taking this${f.at ? `, ${f.at}` : ""}. It can't confirm reading`;
+			return "Sent, not read yet";
 		case "command_run":
 			return "Command run";
 		case "read":

@@ -113,6 +113,20 @@ export const opencode = {
 			embeddedContext: true,
 			directories: false,
 		}),
+		// 1.x: a second prompt joins the turn. 2.x refuses one and offers steering, recorded on 2.6.7.
+		midTurn: {
+			value: {
+				since: "1.19.6",
+				keeps: ["*"],
+				tells: "new-id",
+				by: "prompt",
+				kept: true,
+			},
+			via: "source",
+			verifiedAt: { cli: "1.19.6", adapter: null },
+			where:
+				"packages/opencode/src/acp/service.ts prompt; src/session/prompt.ts runLoop, ensureRunning",
+		},
 		subagentsOnStop: {
 			value: {
 				stop: false,
