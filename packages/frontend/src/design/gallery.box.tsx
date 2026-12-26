@@ -3,6 +3,7 @@
 
 import {
 	NO_CHECKS,
+	type ProjectScript,
 	type PullRequest,
 	type SubagentSummary,
 	type ThreadContext,
@@ -23,6 +24,7 @@ import { SubagentsTabList } from "@/components/thread/panel/SubagentsTabList";
 import { useDetailsCard } from "@/components/thread/panel/use-details-card";
 import { orpc } from "@/lib/api/orpc-client";
 import { saveErrors } from "@/lib/save-errors";
+import { createTerminalStore, scriptKey } from "@/lib/terminal/store";
 import { partStates } from "@/registry/parts";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
@@ -167,6 +169,10 @@ interface BoxState {
 	props?: Partial<DetailsBoxProps>;
 	failed?: boolean;
 	running?: boolean;
+	/** The scripts that run, by id. */
+	scriptsRunning?: string[];
+	/** This device opens no terminal. */
+	noTerminal?: boolean;
 }
 
 /** The project every case is in unless it says otherwise. */
@@ -200,6 +206,10 @@ const reading = (used: number) => ({
 	...usage,
 	context: { used, size: 200_000, at: `${HOUR}58:00Z` },
 });
+const SCRIPTS = [
+	{ id: "dev", runner: "custom", name: "Dev server", command: "pnpm dev" },
+	{ id: "test", runner: "custom", name: "Tests", command: "pnpm test" },
+] satisfies ProjectScript[];
 /** One repository for each pull request, so each state stands on a line of its own. */
 const eachPull = (prs: [name: string, pr: PullRequest][]) =>
 	inRepo(
@@ -345,6 +355,21 @@ const CASES = {
 		title: "A timer the person paused",
 		context: inRepo([repo(CLEAN)], { usage }),
 		cron: { jobs: [{ ...JOB, paused: "paused", next: null }] },
+	},
+	"details-scripts": {
+		id: "details-scripts",
+		title: "The project's scripts, one of them running",
+		context: inRepo([repo(CLEAN)], { usage, scripts: SCRIPTS }),
+		scriptsRunning: ["dev"],
+	},
+	"details-scripts-read": {
+		id: "details-scripts-read",
+		title: "Scripts on a device that opens no terminal",
+		context: {
+			...inRepo([repo(CLEAN)], { scripts: SCRIPTS }),
+			machine: { ...base.machine, isHost: false, isOwner: false },
+		} as Omit<ThreadContext, "threadId">,
+		noTerminal: true,
 	},
 	"details-loading": {
 		id: "details-loading",
@@ -514,6 +539,12 @@ function Box({
 	button: boolean;
 }) {
 	const [open, setOpen] = useState(false);
+	const [terminal] = useState(() => {
+		const store = createTerminalStore();
+		for (const id of state.scriptsRunning ?? [])
+			store.runScript(scriptKey(threadId, { id, name: id }), id, "pnpm dev");
+		return store;
+	});
 	const context = state.context
 		? ({ ...state.context, threadId } as ThreadContext)
 		: undefined;
@@ -545,6 +576,7 @@ function Box({
 		agent: context && state.project !== null ? context.agent.harness : null,
 		usage: undefined,
 		meter: false,
+		terminal: state.noTerminal ? null : terminal,
 		onOpenDiff: noop,
 		onOpenPr: noop,
 		onOpenSubagent: noop,

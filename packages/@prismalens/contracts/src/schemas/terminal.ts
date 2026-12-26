@@ -54,7 +54,7 @@ export const TerminalClaimKeyInputSchema = /* @__PURE__ */ lazySchema(() =>
 export const TerminalClientFrameSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("t", [
 		z.object({ t: z.literal("in"), d: z.string().max(16384) }),
-		/** A staged command the user confirmed with Enter; checked again on the server. */
+		/** A staged command the user confirmed with Enter, or a script they pressed; checked again on the server. */
 		z.object({ t: z.literal("run"), d: z.string() }),
 		z.object({
 			t: z.literal("resize"),

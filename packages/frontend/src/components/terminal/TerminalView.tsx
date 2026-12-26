@@ -155,6 +155,7 @@ export function TerminalView({
 						`${scheme}://${location.host}${TERMINAL_SOCKET_PATH}?${query}`,
 					);
 					socket.binaryType = "arraybuffer";
+					socket.onopen = () => terminalStore.connected(tabId);
 					socket.onmessage = (event) => {
 						if (typeof event.data === "string") {
 							const frame = TerminalServerFrameSchema.safeParse(

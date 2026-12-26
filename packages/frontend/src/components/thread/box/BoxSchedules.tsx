@@ -5,7 +5,6 @@ import type { CronJob, ThreadContext } from "@prismalens/contracts";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { Text } from "@/components/kit/Text";
-import { Loading } from "@/components/shared/State";
 import { Arrive } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
 import type { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
@@ -15,9 +14,9 @@ import { cronWords, useCronWords } from "@/lib/thread-status";
 import { BoxAct, BoxRow, BoxUnread } from "./BoxRow";
 import type { useKeptRows } from "./turn-rows";
 
-const Confirm = lazyPart(
-	() => import("@/components/shared/Confirm").then((m) => m.Confirm),
-	<Loading rows={2} />,
+// Nothing stands in while its code loads: a line here would push what is drawn.
+const Confirm = lazyPart(() =>
+	import("@/components/shared/Confirm").then((m) => m.Confirm),
 );
 
 const TIME = new Intl.DateTimeFormat(undefined, {

@@ -13,10 +13,11 @@ import {
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
-import { SlidersHorizontal } from "lucide-react";
+import { Plus, SlidersHorizontal } from "lucide-react";
 import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ContextMenu, Menu, type MenuEntry } from "@/components/kit/Menu";
+import { Hint } from "@/components/shared/Hint";
 import { Holds, usePresence } from "@/components/shared/Stay";
 import { cn } from "@/lib/utils";
 import {
@@ -24,6 +25,7 @@ import {
 	boxBlock,
 	boxBlocks,
 } from "@/registry/closed/box-item";
+import { SMALL } from "./BoxRow";
 import {
 	boxPrefs,
 	moveBoxBlock,
@@ -91,6 +93,8 @@ export interface BoxBlockContent {
 	body: ReactNode;
 	/** What its right-click offers above moving and hiding, for a section that is one row. */
 	menu?: MenuEntry[];
+	/** A section a person fills carries a + on its heading, and may stand empty. */
+	add?: { part: string; label: string; onSelect: () => void };
 }
 
 /** A section that comes or goes fades; on its way out it holds no height, so the rest closes up. */
@@ -162,15 +166,35 @@ function Block({
 					/>
 				)}
 				{heading && (
-					<h3
-						{...lift}
-						className={cn(
-							"m-0 flex h-7 select-none items-center pl-2 font-medium text-meta text-text-3 touch:h-10",
-							!last && "cursor-grab active:cursor-grabbing",
+					<div className="flex items-center pr-1">
+						<h3
+							{...lift}
+							className={cn(
+								"m-0 flex h-7 min-w-0 flex-1 select-none items-center pl-2 font-medium text-meta text-text-3 touch:h-10",
+								!last && "cursor-grab active:cursor-grabbing",
+							)}
+						>
+							{labelOf(id)}
+						</h3>
+						{block.add && (
+							<Hint label={block.add.label} side="left">
+								<button
+									type="button"
+									aria-label={block.add.label}
+									onClick={block.add.onSelect}
+									data-testid={`details-add-${id}`}
+									data-part={block.add.part}
+									data-is="open"
+									className={cn(
+										SMALL,
+										"w-6 text-text-3 hover:text-text-1 touch:w-9",
+									)}
+								>
+									<Plus aria-hidden className="size-3.5" />
+								</button>
+							</Hint>
 						)}
-					>
-						{labelOf(id)}
-					</h3>
+					</div>
 				)}
 				{block.body}
 			</section>

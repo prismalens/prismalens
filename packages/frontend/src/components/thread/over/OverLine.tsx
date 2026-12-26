@@ -21,7 +21,7 @@ import { ContextMenu, type MenuEntry } from "@/components/kit/Menu";
 import { KitPopover } from "@/components/kit/Popover";
 import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
-import { Loading, Problem } from "@/components/shared/State";
+import { Problem } from "@/components/shared/State";
 import { Count, Stay } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
 import { agentFacts } from "@/lib/agent-facts";
@@ -38,9 +38,9 @@ import { PlanSection } from "../panel/ThreadSections";
 import { useAgentRequest } from "../send-turn";
 import { toolsMissing } from "./tools-missing";
 
-const Confirm = lazyPart(
-	() => import("@/components/shared/Confirm").then((m) => m.Confirm),
-	<Loading rows={2} />,
+// Nothing stands in while its code loads: a line here would push what is drawn.
+const Confirm = lazyPart(() =>
+	import("@/components/shared/Confirm").then((m) => m.Confirm),
 );
 
 /** Room the conversation always keeps at its lower edge for the line, so it covers nothing at rest. */

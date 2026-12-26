@@ -4,13 +4,14 @@
 import type { RunUsage, ThreadContext } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { Bot, Copy, FolderOpen, Gauge, Info } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { MenuEntry } from "@/components/kit/Menu";
 import { Problem } from "@/components/shared/State";
 import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { copyText } from "@/lib/clipboard";
 import { openContextMeter } from "@/lib/context-meter";
+import type { TerminalStore } from "@/lib/terminal/store";
 import { cn } from "@/lib/utils";
 import type { useDetailsCard } from "../panel/use-details-card";
 import { ContextRow } from "./BoxContext";
@@ -19,6 +20,7 @@ import { ProjectLine } from "./BoxProject";
 import { Repos } from "./BoxRepos";
 import { BoxUnread } from "./BoxRow";
 import { ScheduleRows } from "./BoxSchedules";
+import { ScriptRows, storedScripts } from "./BoxScripts";
 import { BoxStandIn } from "./BoxStandIn";
 import { SubagentRows } from "./BoxSubagents";
 import { currentSubagents } from "./box-readings";
@@ -45,6 +47,8 @@ export interface DetailsBoxProps {
 	lastMessageAt?: string | null;
 	/** A list of every sub-agent stands beside the box, so the box doesn't say them twice. */
 	subagentsListed?: boolean;
+	/** The terminals a script runs in; null where this device opens none. */
+	terminal: TerminalStore | null;
 	onOpenDiff?: () => void;
 	onOpenPr: (prId: string) => void;
 	onOpenSubagent: (sessionId: string) => void;
@@ -65,6 +69,7 @@ export function DetailsBox(p: DetailsBoxProps) {
 	const navigate = useNavigate();
 	const turn = useTurn(p.threadId, p.live);
 	const timed = useKeptRows(jobs.list.data?.jobs ?? [], turn);
+	const [addScript, setAddScript] = useState(false);
 	const { onDrawn } = p;
 	// Every row's first read is in, or failed, so the box draws once and whole.
 	const drawn =
@@ -151,6 +156,10 @@ export function DetailsBox(p: DetailsBoxProps) {
 		timed.rows.length > 0 ||
 		(jobs.list.isError && !jobs.list.data);
 
+	const owner = !!context.machine.isOwner;
+	const ofProject = context.kind === "project" ? context : null;
+	const scripts = storedScripts(ofProject?.scripts ?? []);
+
 	return (
 		<BoxFrame
 			className={p.className}
@@ -195,6 +204,32 @@ export function DetailsBox(p: DetailsBoxProps) {
 							schedules: {
 								body: (
 									<ScheduleRows actions={jobs} context={context} kept={timed} />
+								),
+							},
+						}
+					: {}),
+				...(ofProject && (scripts.length > 0 || (owner && p.terminal))
+					? {
+							scripts: {
+								...(owner
+									? {
+											add: {
+												part: "addScript",
+												label: "Add a script",
+												onSelect: () => setAddScript(true),
+											},
+										}
+									: {}),
+								body: (
+									<ScriptRows
+										threadId={p.threadId}
+										projectId={ofProject.project.id}
+										scripts={scripts}
+										owner={owner}
+										terminal={p.terminal}
+										adding={addScript}
+										onAdded={() => setAddScript(false)}
+									/>
 								),
 							},
 						}

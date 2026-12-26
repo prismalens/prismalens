@@ -163,6 +163,7 @@ function Box({
 			agent="claude-code"
 			usage={undefined}
 			meter={false}
+			terminal={null}
 			onOpenDiff={opened.diff}
 			onOpenPr={opened.pr}
 			onOpenSubagent={opened.subagent}

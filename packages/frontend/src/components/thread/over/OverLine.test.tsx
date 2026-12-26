@@ -133,10 +133,20 @@ describe("running commands", () => {
 		]);
 	});
 
-	it("end from Stop, once confirmed", async () => {
-		await show({}, { commands: [command("c1", "pnpm test --watch")] });
+	it("end from Stop, once confirmed; the line draws nothing while the question loads", async () => {
+		const app = await show(
+			{},
+			{ commands: [command("c1", "pnpm test --watch")] },
+		);
 		await press(chip("commands"));
+		const drawn: Node[] = [];
+		const watch = new MutationObserver((all) => {
+			for (const m of all) drawn.push(...m.addedNodes);
+		});
+		watch.observe(app.container, { childList: true, subtree: true });
 		await press(chip("command-stop"));
+		watch.disconnect();
+		expect(drawn).toEqual([]);
 		expect(written).toEqual([]);
 		await press(button("Stop command"));
 		expect(written).toEqual([

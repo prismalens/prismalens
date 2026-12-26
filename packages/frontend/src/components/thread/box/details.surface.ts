@@ -242,6 +242,36 @@ export const threadDetails = defineSurface({
 				touch: TAP,
 			},
 		},
+		script: {
+			why: "The person's own command for this project, one press away; no agent can press it.",
+			states: {
+				idle: "details-scripts",
+				running: "details-scripts",
+				read: "details-scripts-read",
+				absent: "details-clean",
+			},
+			reach: {
+				hover: "Its command",
+				press:
+					"Its form; play runs it in a new terminal, the ring opens that terminal",
+				menu: "Run, or Open its terminal and Stop; Add to message, Copy command, Edit, Remove",
+				drag: NO_DROP,
+				keys: KEYS,
+				touch: TAP,
+			},
+		},
+		addScript: {
+			why: "A project with no script has no other way in from here.",
+			states: { open: "details-clean", absent: "details-scripts-read" },
+			reach: {
+				hover: "Add a script",
+				press: "The script form, empty",
+				menu: "The section's",
+				drag: CONTROL,
+				keys: "Tab, Enter",
+				touch: "Tap",
+			},
+		},
 		subagent: {
 			why: "The thread's own work since the person's last message, by state icon alone.",
 			states: {
@@ -280,6 +310,7 @@ export const threadDetails = defineSurface({
 		"Tokens, cost, turns, cache": "On the Usage page, which Context opens.",
 		"Plan limits": "The message box warns near one; Usage has them all.",
 		"Commits to push and pull": "The Git button's step says Push.",
+		"Scripts the project's folder declares": "In the panel's list.",
 		"Whether the agent works":
 			"The conversation's last line and the sidebar row.",
 		"A sub-agent's time, result and steps": "On the sub-agent's own page.",
@@ -299,6 +330,7 @@ export const threadDetails = defineSurface({
 		"src/components/thread/panel/DetailsActions.test.tsx",
 		"src/components/thread/box/DetailsBox.test.tsx",
 		"src/components/thread/box/BoxGit.test.tsx",
+		"src/components/thread/box/BoxScripts.test.tsx",
 		"src/components/thread/panel/DetailsActions.openWith.test.tsx",
 		"src/components/thread/panel/SubagentsTabList.test.tsx",
 		"src/components/thread/panel/use-details-card.test.tsx",

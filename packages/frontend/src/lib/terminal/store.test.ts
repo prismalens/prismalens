@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createTerminalStore, type TerminalStore } from "./store";
+import { createTerminalStore, scriptKey, type TerminalStore } from "./store";
 
 let store: TerminalStore;
 beforeEach(() => {
@@ -206,5 +206,96 @@ describe("opening a project's terminal", () => {
 		store.openProject("proj-2");
 		expect(places()).toEqual([{ project: "proj-1" }, { project: "proj-2" }]);
 		expect(store.get().active).toBe(store.get().tabs[1].id);
+	});
+});
+
+describe("a person's press on a script", () => {
+	const DEV = "t1:dev";
+	const press = () => store.runScript(DEV, "Dev server", "pnpm dev");
+	/** The tab's shell, open and taking lines. */
+	const shell = (id: number) => {
+		const send = vi.fn(() => true);
+		store.attachSender(id, send);
+		store.connected(id);
+		return send;
+	};
+
+	it("runs it once its shell answers, in a tab of its own that ends with it", () => {
+		const open = vi.fn();
+		store.onOpenRequest(open);
+		const other = store.newTab();
+		press();
+		const [, tab] = store.get().tabs;
+		expect(store.get().tabs.map((t) => t.title)).toEqual([
+			"Terminal",
+			"Dev server",
+		]);
+		expect(store.get().active).toBe(tab.id);
+		expect(tab.id).not.toBe(other);
+		expect(open).toHaveBeenCalledTimes(1);
+		const send = shell(tab.id);
+		store.connected(tab.id);
+		expect(send.mock.calls).toEqual([
+			[{ t: "run", d: "pnpm dev; exit $LASTEXITCODE" }],
+		]);
+	});
+
+	it("joins the shell's end to a script left in the background", () => {
+		store.runScript(DEV, "Dev server", "pnpm dev &");
+		expect(shell(store.get().tabs[0].id).mock.calls).toEqual([
+			[{ t: "run", d: "pnpm dev & exit $LASTEXITCODE" }],
+		]);
+	});
+
+	it("keeps its line while the socket cannot take it", () => {
+		press();
+		const { id } = store.get().tabs[0];
+		store.attachSender(id, () => false);
+		store.connected(id);
+		expect(shell(id)).toHaveBeenCalledTimes(1);
+	});
+
+	it("while it runs shows its terminal and starts no second copy", () => {
+		press();
+		const { id } = store.get().tabs[0];
+		const send = shell(id);
+		store.newTab();
+		const open = vi.fn();
+		store.onOpenRequest(open);
+		press();
+		expect(store.get().tabs.map((t) => t.title)).toEqual([
+			"Dev server",
+			"Terminal 2",
+		]);
+		expect(store.get().active).toBe(id);
+		expect(open).toHaveBeenCalledTimes(1);
+		expect(send).toHaveBeenCalledTimes(1);
+	});
+
+	it("runs it again once it ended or its tab was closed", () => {
+		press();
+		const first = store.get().tabs[0].id;
+		store.markExited(first, 1);
+		expect(store.scriptTab(DEV)).toBeUndefined();
+		press();
+		const second = store.scriptTab(DEV)?.id as number;
+		expect(second).not.toBe(first);
+		store.closeTab(second);
+		expect(store.scriptTab(DEV)).toBeUndefined();
+	});
+
+	it("tells one thread's script from another's, and a stored one from a declared one of its name", () => {
+		const keys = [
+			scriptKey("t1", { id: "dev", name: "dev" }),
+			scriptKey("t2", { id: "dev", name: "dev" }),
+			scriptKey("t1", { runner: "pnpm", name: "dev" }),
+			scriptKey("t1", { runner: "npm", name: "dev" }),
+		];
+		expect(new Set(keys).size).toBe(4);
+	});
+
+	it("never runs a line with control characters", () => {
+		store.runScript(DEV, "Dev server", "ls\u000f");
+		expect(store.get().tabs).toEqual([]);
 	});
 });
