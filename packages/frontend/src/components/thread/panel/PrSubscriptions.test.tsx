@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { PrSubscriptionNode } from "@/components/investigation/transcript/PrSubscriptionNode";
 import { type RenderedApp, renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { PrSubscriptions } from "./PrSubscriptions";
 
 (
@@ -256,6 +257,34 @@ describe("PrSubscriptions panel states (#1179 §7)", () => {
 		expect(
 			container.querySelector('[data-testid="pr-sub-state"]')?.textContent,
 		).toMatch(/^Paused until/);
+	});
+
+	it("says a Stop paused the row, and hints that Resume brings it back", async () => {
+		subState.subs = [baseSub({ paused: { reason: "stopped", until: null } })];
+		await show(<PrSubscriptions threadId="thread-1" prId="pr-1" />);
+		const stateEl = container.querySelector<HTMLElement>(
+			'[data-testid="pr-sub-state"]',
+		);
+		expect(stateEl?.textContent).toBe("Paused: thread stopped");
+
+		await act(async () => {
+			stateEl?.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+		});
+		// A hint waits before it shows.
+		await waitForUi(() =>
+			expect(stateEl?.getAttribute("aria-describedby")).toEqual(
+				expect.any(String),
+			),
+		);
+		const hintId = stateEl?.getAttribute("aria-describedby") ?? "";
+		expect(document.getElementById(hintId)?.textContent).toBe(
+			"Resume brings this back",
+		);
 	});
 
 	it("renders disconnected state", async () => {

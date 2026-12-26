@@ -23,6 +23,7 @@ import {
 	failedCause,
 	GoneDock,
 	InterruptedDock,
+	PausedJobsDock,
 	RepoFailedDock,
 	ScheduledFailedDock,
 } from "./StopDocks";
@@ -1216,5 +1217,69 @@ describe("DiskDock", () => {
 		]);
 		await press("disk-dock", "Try again");
 		expect(onTryAgain).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("PausedJobsDock", () => {
+	const render = (props: {
+		line: string;
+		onResume?: () => void;
+		pending?: boolean;
+		error?: string;
+	}) =>
+		act(async () =>
+			root.render(
+				<Providers>
+					<PausedJobsDock
+						onResume={vi.fn()}
+						pending={false}
+						error={undefined}
+						{...props}
+					/>
+				</Providers>,
+			),
+		);
+	const button = () =>
+		container.querySelector(
+			'[data-testid="paused-jobs-dock-resume"]',
+		) as HTMLButtonElement;
+
+	it("shows the line it is given, with no alert", async () => {
+		await render({ line: "2 schedules and 1 pull request watch paused" });
+
+		expect(container.textContent).toBe(
+			"2 schedules and 1 pull request watch pausedResume",
+		);
+		expect(container.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it("calls onResume once from its Resume button", async () => {
+		const onResume = vi.fn();
+		await render({ line: "2 schedules paused", onResume });
+		expect([button().textContent, button().disabled]).toEqual([
+			"Resume",
+			false,
+		]);
+
+		await act(async () => button().click());
+
+		expect(onResume).toHaveBeenCalledTimes(1);
+	});
+
+	it("is disabled and says Resuming… while pending", async () => {
+		await render({ line: "2 schedules paused", pending: true });
+
+		expect([button().textContent, button().disabled]).toEqual([
+			"Resuming…",
+			true,
+		]);
+	});
+
+	it("announces its error", async () => {
+		await render({ line: "2 schedules paused", error: "The server is off." });
+
+		expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+			"The server is off.",
+		);
 	});
 });

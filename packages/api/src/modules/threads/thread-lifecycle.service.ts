@@ -40,6 +40,7 @@ import {
 } from "../../infrastructure/dispatch/investigation-run.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
+import { OPEN_FIRES } from "../wakes/stop-pause.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
@@ -288,6 +289,13 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				now,
 			);
 			await tx.cronJob.deleteMany({ where: { investigationId: { in: list } } });
+			await tx.cronFire.updateMany({
+				where: {
+					investigationId: { in: list },
+					outcome: { in: OPEN_FIRES },
+				},
+				data: { outcome: "cancelled", heldBy: null },
+			});
 			await tx.proposal.updateMany({
 				where: { threadId: { in: list }, state: "open" },
 				data: { state: "dismissed", decidedAt: now },

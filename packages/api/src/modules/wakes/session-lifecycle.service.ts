@@ -63,6 +63,7 @@ import {
 	threadSession,
 	usedOf,
 } from "./session.js";
+import { dropWake, isBuilt, turnEnded } from "./stop-pause.js";
 import { type Wake, WakesService } from "./wakes.service.js";
 
 /** A wake whose resume keeps being refused (a busy folder, a held checkout) gives up after this long. */
@@ -148,6 +149,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		id: string,
 		outcome: { outcome: string; error?: string },
 	): Promise<void> {
+		await turnEnded(this.prisma, id, outcome.outcome === "cancelled");
 		const row = await this.thread(id);
 		if (!row) return;
 		// Only this turn's own error decides: the row may still hold an older limit's text.
@@ -566,11 +568,12 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		const seen = await this.wakeSeen(row.id, wake.id);
 		if (seen === "removed") return this.endRemoved(wake);
-		// The user stopped the thread, or settled it with nothing since: its agent's wakes end.
-		if (settled || row.status === "cancelled") {
+		if (wake.stoppedAt && !settled) return this.holdStopped(wake, seen, now);
+		// Settled with nothing since: its agent's wakes end. A stopped thread's wakes are held above.
+		if (settled) {
 			await this.wakes.finish(wake.id, "cancelled", undefined, this.now());
 			await this.inbox?.failed(row.id, wake.id, {
-				cause: settled ? "settled" : "stopped",
+				cause: "settled",
 			});
 			return;
 		}
@@ -624,6 +627,36 @@ export class SessionLifecycleService implements OnModuleInit {
 		);
 	}
 
+	/** Held by a Stop: it ends only if the agent already read it; one built from jobs or deliveries goes back to them. */
+	private async holdStopped(
+		wake: Wake,
+		seen: WakeSeen,
+		now: Date,
+	): Promise<void> {
+		if (seen === "delivered")
+			await this.wakes.finish(wake.id, "done", undefined, now);
+		else if (seen !== "queued" && isBuilt(wake.kind))
+			await this.prisma.$transaction((tx) => dropWake(tx, wake.id, now));
+	}
+
+	/** Sends the thread's cron wake now instead of on the next beat. */
+	async fireCron(threadId: string): Promise<void> {
+		const wake = await this.wakes.latest(threadId, "cron");
+		if (wake?.state === "pending") await this.fire(wake, this.now());
+	}
+
+	/** A cron wake waits for its thread's provider stop: its fires say so. */
+	private async heldByProvider(wake: Wake): Promise<void> {
+		if (wake.kind !== "cron" || !Array.isArray(wake.payload.jobs)) return;
+		await this.prisma.cronFire.updateMany({
+			where: {
+				jobId: { in: (wake.payload.jobs as { id: string }[]).map((j) => j.id) },
+				outcome: "waiting",
+			},
+			data: { outcome: "held", heldBy: "provider" },
+		});
+	}
+
 	/**
 	 * A PR status batch or a cron fire (#1024 surface F): held while the thread is
 	 * limited, then admitted with no daily ceiling (#1334 L10).
@@ -639,10 +672,13 @@ export class SessionLifecycleService implements OnModuleInit {
 		if (!running && wake.payload.resume === false) return;
 		// Already admitted into a running thread: it waits for delivery or the resume below.
 		const admitted = typeof wake.payload.admittedAt === "string";
-		if (!admitted && !running && (await this.limited(row.id))) return;
+		if (!admitted && !running && (await this.limited(row.id)))
+			return this.heldByProvider(wake);
 		await this.withThreadLock(row.id, async () => {
 			const fresh = await this.wakes.latest(row.id, wake.kind);
-			if (fresh?.id !== wake.id || fresh.state !== "pending") return;
+			// A Stop may have landed since the wake was read.
+			if (fresh?.id !== wake.id || fresh.state !== "pending" || fresh.stoppedAt)
+				return;
 			// A rebuild under the lock may have left only next-pause members.
 			if (!running && fresh.payload.resume === false) return;
 			const at = now;

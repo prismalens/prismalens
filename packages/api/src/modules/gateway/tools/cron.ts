@@ -59,13 +59,24 @@ export function cronTools(data: CronData): HarnessTool[] {
 			run: async (_input, ctx) => ({
 				value: {
 					jobs: (await data.list(ctx.runId)).map(
-						({ id, name, schedule, prompt, next, expires }) => ({
+						({
 							id,
 							name,
 							schedule,
 							prompt,
 							next,
 							expires,
+							skipIfBusy,
+							paused,
+						}) => ({
+							id,
+							name,
+							schedule,
+							prompt,
+							next,
+							expires,
+							skipIfBusy,
+							paused,
 						}),
 					),
 				},

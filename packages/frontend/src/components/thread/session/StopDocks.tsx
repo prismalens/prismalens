@@ -138,6 +138,46 @@ export function InterruptedDock({
 	);
 }
 
+/** What a Stop paused on this thread, named by `stoppedLine`, until Resume (#1334 L13). */
+export function PausedJobsDock({
+	line,
+	onResume,
+	pending = false,
+	error,
+}: {
+	line: string;
+	onResume: () => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
+	return (
+		<div className="contents" data-testid="paused-jobs-dock">
+			<Strip
+				status="stopped"
+				head={line}
+				label={line}
+				title="Stop paused these. A message doesn't bring them back; Resume does."
+				detail={
+					error ? (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					) : null
+				}
+				actions={
+					<StripAction
+						disabled={pending}
+						onClick={onResume}
+						testId="paused-jobs-dock-resume"
+					>
+						{pending ? "Resuming…" : "Resume"}
+					</StripAction>
+				}
+			/>
+		</div>
+	);
+}
+
 /**
  * No disk space for the thread's worktree (#1101 git.worktree-disk): Blocked, with the
  * cause's registered fix, Free space, which opens the workspaces and their sizes.

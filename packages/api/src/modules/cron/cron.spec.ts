@@ -138,6 +138,7 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 						settledAt: threads.get(j.investigationId)?.settledAt ?? null,
 						lastActivityAt: threads.get(j.investigationId)?.lastActivityAt ?? null,
 						updatedAt: threads.get(j.investigationId)?.updatedAt ?? now,
+						status: "completed",
 					},
 				}));
 			}),
@@ -174,6 +175,12 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				}
 				return { count };
 			}),
+		},
+		// The records are asserted on the real database (scheduled-jobs-fires.int.spec.ts).
+		cronFire: {
+			findMany: vi.fn(async () => []),
+			updateMany: vi.fn(async () => ({ count: 0 })),
+			upsert: vi.fn(async ({ create }: { create: unknown }) => create),
 		},
 		setting: {
 			findUnique: vi.fn(async () => (settings.value === null ? null : { value: settings.value })),
@@ -220,7 +227,7 @@ describe("CronService (#1024 surface F)", () => {
 			recurring: true,
 		}, h.now);
 		expect(tight).toEqual({
-			error: "Fires must be at least 5 minutes apart.",
+			error: "Times must be at least 5 minutes apart.",
 			code: "invalid_input",
 			next: "Pass five cron fields in the host's time zone, at least 5 minutes apart.",
 		});
@@ -264,7 +271,7 @@ describe("CronService (#1024 surface F)", () => {
 			recurring: true,
 		}, h.now);
 		expect(fiftyFirst).toEqual({
-			error: "This thread already has 50 cron jobs, its limit.",
+			error: "This thread already has 50 schedules, its limit.",
 			code: "limit_reached",
 			next: "Delete one with `pl_cron_delete`.",
 		});
@@ -287,7 +294,7 @@ describe("CronService (#1024 surface F)", () => {
 		});
 
 		expect(await make("*/5 * * * *", "Too close")).toEqual({
-			error: "Fires must be at least 10 minutes apart.",
+			error: "Times must be at least 10 minutes apart.",
 			code: "invalid_input",
 			next: "Pass five cron fields in the host's time zone, at least 10 minutes apart.",
 		});
@@ -296,7 +303,7 @@ describe("CronService (#1024 surface F)", () => {
 		expect(lived(kept.id)).toBe(after(2));
 		expect(await make("0 5 * * *", "Third", false)).toMatchObject({ name: "Third" });
 		expect(await make("0 6 * * *", "Fourth")).toEqual({
-			error: "This thread already has 3 cron jobs, its limit.",
+			error: "This thread already has 3 schedules, its limit.",
 			code: "limit_reached",
 			next: "Delete one with `pl_cron_delete`.",
 		});

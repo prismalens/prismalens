@@ -28,6 +28,7 @@ import {
 	FailedDock,
 	GoneDock,
 	InterruptedDock,
+	PausedJobsDock,
 	RepoFailedDock,
 	ScheduledFailedDock,
 } from "@/components/thread/session/StopDocks";
@@ -516,6 +517,13 @@ export const appGallery: GallerySection[] = [
 						No disk space for its worktrees
 					</span>
 					<DiskDock onFreeSpace={noop} onTryAgain={noop} />
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">Paused by a stop</span>
+					<PausedJobsDock
+						line="2 schedules and 1 pull request watch paused"
+						onResume={noop}
+					/>
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>

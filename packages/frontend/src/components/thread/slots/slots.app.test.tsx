@@ -10,6 +10,7 @@ import { useAppSlots } from "./slots.app";
 
 const resume = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const idle = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const scheduled = vi.hoisted(() => ({ stopped: null as string | null }));
 const roots = vi.hoisted(() => ({
 	data: undefined as unknown,
 	error: null as Error | null,
@@ -52,6 +53,13 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadRoots: () => roots,
 	useThreadRootActions: () => ({ startAgain }),
+}));
+vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useScheduledItems: () => ({
+		items: [],
+		stopped: scheduled.stopped,
+		resume: idle,
+	}),
 }));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
@@ -112,6 +120,7 @@ function Page({ threadId = "inv-1" }: { threadId?: string }) {
 			{dock("interrupted")}
 			{dock("repositories")}
 			{dock("usage-limit")}
+			{dock("paused-jobs")}
 			<OpenToasts />
 		</>
 	);
@@ -233,6 +242,22 @@ describe("the repositories dock, wired in useAppSlots", () => {
 		} finally {
 			investigation.data.endReason = null;
 			investigation.data.session = undefined;
+		}
+	});
+});
+
+describe("the paused schedules strip, wired in useAppSlots", () => {
+	const strip = () =>
+		container.querySelector('[data-testid="paused-jobs-dock"]');
+
+	it("shows only when there is a line, and says it", async () => {
+		expect(strip()).toBeNull();
+		scheduled.stopped = "1 schedule paused";
+		try {
+			await act(async () => root.render(<Page threadId="inv-4" />));
+			expect(strip()?.textContent).toBe("1 schedule pausedResume");
+		} finally {
+			scheduled.stopped = null;
 		}
 	});
 });
