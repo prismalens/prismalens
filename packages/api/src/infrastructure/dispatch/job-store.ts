@@ -169,6 +169,9 @@ function toJobRecord(row: Record<string, unknown>): JobRecord {
 
 export class FollowUpRefused extends Error {}
 
+export const STILL_FINISHING =
+	"The previous run is still finishing. Try again.";
+
 /** How long a follow-up waits for the job of a run that just ended to finish; Windows CI needed more than 5 s (#937). */
 const FINISHING_WAIT_MS = 30_000;
 
@@ -214,9 +217,7 @@ export class PrismaJobStore implements JobStore {
 		});
 		if (row) {
 			if (count === 1) return String(row.id);
-			throw new FollowUpRefused(
-				"The previous run is still finishing. Try again.",
-			);
+			throw new FollowUpRefused(STILL_FINISHING);
 		}
 		const created = await this.jobs.create({
 			data: {

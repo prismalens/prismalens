@@ -12,6 +12,7 @@ import {
 	type CanonicalEvent,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
+	type MessageOrigin,
 	REWIND_BLOCK_WORDS,
 	type RewindBlock,
 	type RewindPreview,
@@ -25,6 +26,7 @@ import {
 	THREAD_MESSAGE_CHARS,
 	type ThreadLink,
 	type ThreadLinks,
+	type ThreadMessageChange,
 	type ThreadMessageMode,
 	type ThreadNodeState,
 	type ThreadStopReason,
@@ -33,6 +35,7 @@ import {
 import type {
 	Investigation,
 	Prisma,
+	QueueItem,
 	SubagentSession,
 	ThreadMessage as ThreadMessageRow,
 } from "@prismalens/database";
@@ -45,8 +48,12 @@ import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { storedUseDefault } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import {
+	DispatchService,
+	type LineWait,
+} from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
+import type { PromptNote } from "../../infrastructure/queue/run-queue.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
@@ -59,6 +66,7 @@ import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
+import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import {
 	PendingActionsService,
 	STOPPED_CALLER,
@@ -74,7 +82,12 @@ import {
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
-import { NOT_AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
+import {
+	NOT_AGENT_STARTED,
+	TREE_BRANCH,
+	threadLink,
+	treeMessageText,
+} from "./tree-text.js";
 
 export { threadLink };
 
@@ -278,6 +291,17 @@ export type CanRead = (runId: string, threadId: string) => Promise<boolean>;
  * Threads that start threads (#1101 cat 10): flat siblings. An agent starts a thread and
  * messages any thread it can read, as a person would, inside the user's caps.
  */
+/** What the sender is told about a message that waits in the receiver's line. */
+const LINE_WAITS: Record<LineWait, string> = {
+	paused:
+		"is stopped: your message waits in line until the user presses Continue.",
+	question:
+		"waits for an answer from the user: your message goes once that is given.",
+	cut_in:
+		"runs a turn another agent's `steer` started: your message goes after it.",
+	turn: "gets this when the turn it runs and the messages before yours are done.",
+};
+
 @Injectable()
 export class ThreadTreeService
 	implements OnApplicationBootstrap, OnModuleDestroy
@@ -298,6 +322,8 @@ export class ThreadTreeService
 	private readonly woken = new Map<string, number>();
 	/** The state of each started thread its starter last read, by starter (#1101 cat 10). */
 	private readonly seen = new Map<string, Map<string, string>>();
+	/** The newest message change each sender's agent was told of, by its event's seq. */
+	private readonly changesTold = new Map<string, number>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -312,7 +338,14 @@ export class ThreadTreeService
 		@Optional() private readonly rewinds?: RewindService,
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
-		dispatch.addPromptNote?.((id) => this.statusLine(id));
+		dispatch.addPromptNote?.(async (id) => {
+			const text = await this.statusLine(id);
+			return text ? { text } : null;
+		});
+		dispatch.addPromptNote?.((id) => this.changedLine(id), { everyTurn: true });
+		dispatch.onThreadMessageChanged?.((item, change) =>
+			this.messageChanged(item, change),
+		);
 		investigations.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
 			check: (caller) => this.startRefusal(caller),
@@ -1083,6 +1116,7 @@ export class ThreadTreeService
 			type: "message",
 			text: args.text,
 			mode: args.mode,
+			messageId: message.id,
 		} as const;
 		if (held) {
 			await this.io.record(callerId, { ...sentEvent, held: true });
@@ -1120,10 +1154,14 @@ export class ThreadTreeService
 			where: { id: message.id },
 		});
 		// Recorded once delivery ran, so the sender's card says what happened, not a guess.
+		const waits = await this.lineWait(now);
 		await this.io.record(callerId, {
 			...sentEvent,
-			outcome:
-				now.state === "queued"
+			outcome: waits
+				? waits.cause === "paused"
+					? "waiting"
+					: "next_pause"
+				: now.state === "queued"
 					? isWorkflowTerminal(to.status)
 						? "waiting"
 						: "next_pause"
@@ -1139,8 +1177,9 @@ export class ThreadTreeService
 	/** What the sender hears: delivered, reopened, or kept unread, and why. */
 	private async sent(m: ThreadMessageRow, to: Row): Promise<ToolOutcome> {
 		const link = threadLink((await this.row(m.toId)) ?? to);
+		const waits = await this.lineWait(m);
 		const status =
-			m.state === "delivered" && isWorkflowTerminal(to.status)
+			m.state === "delivered" && isWorkflowTerminal(to.status) && !waits
 				? "reopened"
 				: m.state;
 		return {
@@ -1156,9 +1195,43 @@ export class ThreadTreeService
 									? `${link} can't reopen now (a usage limit or a stop); it gets this when it next runs.`
 									: `${link} gets this at its next pause.`,
 						}
-					: {}),
+					: waits
+						? { note: `${link} ${waits.why}` }
+						: {}),
 			},
 		};
+	}
+
+	/** Whether this sender may stop the receiver's turn, as `pl_thread_cancel` decides it without asking the user. */
+	private async mayCutIn(m: ThreadMessageRow): Promise<boolean> {
+		if (!(await this.dispatch.usesLine?.())) return true;
+		const started = await this.prisma.investigation.count({
+			where: { id: m.toId, parentId: m.fromId, ...AGENT_ROLE },
+		});
+		if (started) return true;
+		const from = await this.prisma.investigation.findUnique({
+			where: { id: m.fromId },
+			select: { accessLevel: true },
+		});
+		return from?.accessLevel === "full-access";
+	}
+
+	/** Why a message still waits in the receiver's line; null when it went, or when the thread has no line. */
+	private async lineWait(
+		m: ThreadMessageRow,
+	): Promise<{ cause: LineWait | "not_allowed"; why: string } | null> {
+		if (m.state !== "delivered") return null;
+		const cause = await this.dispatch.waitsFor?.(m.id);
+		if (!cause) return null;
+		if (m.mode !== "steer" || cause === "paused")
+			return { cause, why: LINE_WAITS[cause] };
+		if (!(await this.mayCutIn(m)))
+			return {
+				cause: "not_allowed",
+				why: "wasn't started by you, so its turn isn't stopped: your message waits in line.",
+			};
+		// Its turn was stopped for this message, which goes as soon as that turn has ended.
+		return cause === "turn" ? null : { cause, why: LINE_WAITS[cause] };
 	}
 
 	/** Tick and send both drain; passes run one after another, so no message is sent twice. */
@@ -1293,7 +1366,7 @@ export class ThreadTreeService
 		});
 		if (fresh?.state !== "queued") return;
 		const got = await this.io.deliver(m.toId, said, {
-			steer: m.mode === "steer",
+			steer: m.mode === "steer" && (await this.mayCutIn(m)),
 			reopen: true,
 			messageId: m.id,
 		});
@@ -1324,6 +1397,72 @@ export class ThreadTreeService
 			mode: m.mode as ThreadMessageMode,
 			messageId: got.messageId,
 		});
+	}
+
+	/** Both threads' transcripts say what the user did to a message that still waited. */
+	private async messageChanged(
+		item: QueueItem,
+		change: ThreadMessageChange,
+	): Promise<void> {
+		const m = await this.prisma.threadMessage.findUnique({
+			where: { id: item.id },
+			select: { fromId: true, type: true },
+		});
+		const from = m && (await this.row(m.fromId));
+		const to = await this.row(item.investigationId);
+		if (!from || !to) return;
+		const said = {
+			kind: "thread_message_changed",
+			messageId: item.id,
+			change,
+			...(change === "edited" ? { text: item.text } : {}),
+		} as const;
+		const ends: [Row, Row][] = [[to, from]];
+		// PrismaLens writes a closing message for its thread, whose agent never sent one.
+		if (m.type === "message") ends.push([from, to]);
+		for (const [{ id }, peer] of ends)
+			await this.io.record(id, {
+				...said,
+				peerId: peer.id,
+				peerTitle: nameOf(peer),
+				peerLink: threadLink(peer),
+			});
+	}
+
+	/** What the user changed in the messages this thread sent since its agent was last told. */
+	private async changedLine(sender: string): Promise<PromptNote | null> {
+		const last = await this.prisma.turnInput.aggregate({
+			where: { investigationId: sender },
+			_max: { seq: true },
+		});
+		const after = this.changesTold.get(sender) ?? last._max.seq ?? -1;
+		this.changesTold.set(sender, after);
+		const rows = await this.prisma.investigationEvent.findMany({
+			where: {
+				investigationId: sender,
+				seq: { gt: after },
+				branchId: TREE_BRANCH,
+				event: { contains: '"kind":"thread_message_changed"' },
+			},
+			orderBy: { seq: "asc" },
+			select: { seq: true, event: true },
+		});
+		const seq = rows.at(-1)?.seq;
+		if (seq === undefined) return null;
+		const events = rows.map((r) => JSON.parse(r.event) as MessageChangedEvent);
+		// The transcript also says what changed in the messages others sent this thread.
+		const own = await this.prisma.threadMessage.findMany({
+			where: { id: { in: events.map((e) => e.messageId) }, fromId: sender },
+			select: { id: true },
+		});
+		const sent = new Set(own.map((m) => m.id));
+		const lines = changedLines(events.filter((e) => sent.has(e.messageId)));
+		return lines.length
+			? {
+					text: lines.join("\n"),
+					told: () => this.changesTold.set(sender, seq),
+				}
+			: null;
 	}
 
 	// ---------- stop notices and the live status line (amendment 2026-11-13) ----------
@@ -1548,15 +1687,25 @@ export class ThreadTreeService
 		await this.stop(
 			target.id,
 			`Stopped by ${caller ? nameOf(caller) : "a thread"}: ${cap(args.reason, 200)}`,
+			{
+				kind: "thread",
+				id: callerId,
+				...(caller ? { name: nameOf(caller) } : {}),
+			},
 		);
 		await this.actions.cancelFor(target.id);
 		return { value: { status: "stopping", link: threadLink(target) } };
 	}
 
 	/** Stops a thread as the Stop button does. */
-	private async stop(id: string, why: string): Promise<void> {
+	private async stop(
+		id: string,
+		why: string,
+		by: MessageOrigin,
+	): Promise<void> {
 		const row = await this.row(id);
 		if (!row || isWorkflowTerminal(row.status)) return;
+		await this.dispatch.holdLine(id, by);
 		if (
 			row.status === "pending" &&
 			(await this.dispatch.cancelPendingJob(id))

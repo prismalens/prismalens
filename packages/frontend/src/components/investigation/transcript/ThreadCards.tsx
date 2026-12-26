@@ -35,7 +35,7 @@ const LINK =
 const idOf = (link: string, fallback: string) =>
 	link.split("?")[0]?.split("/").pop() || fallback;
 
-function ThreadLink({ id, children }: { id: string; children: string }) {
+export function ThreadLink({ id, children }: { id: string; children: string }) {
 	return (
 		<Link to="/threads/$id" params={{ id }} className={LINK}>
 			{children}
