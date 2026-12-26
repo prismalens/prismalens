@@ -37,7 +37,7 @@ describe("hitsIn", () => {
 		["a hidden field", '<input type="hidden" />'],
 		["a frame's title, which is its name", '<iframe title="Page" />'],
 		["another role", '<p role="status">a</p>'],
-		["a selector for an alert", `<Box find={'[role="alert"]'} />`],
+		["a selector that names the role", `<Box find={'[role="alert"]'} />`],
 		["a commented-out tag", "<Box>{/* <button>a</button> */}</Box>"],
 	])("counts nothing for %s", (_, body) => {
 		expect(lines(body)).toEqual({});

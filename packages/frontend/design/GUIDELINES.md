@@ -2,7 +2,7 @@
 
 The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits rules 8 to 15. Review: `JUDGE.md`.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `ui:check` when a screen changes: it runs the design matrix and lets no count in `ui-budget.json` rise.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `ui:check` when a screen changes: the design matrix, where no count in `ui-budget.json` may rise.
 
 ## Judgement rules
 
@@ -17,7 +17,7 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `u
 
 ## Every surface
 
-On every page, list, card, box, panel and dialog, at every width.
+On every page, card and dialog, at every width.
 
 - **Nothing to show, nothing shown.** An absent fact has no row, "No …" or zero. "No project" is a fact. Loading is a grey bar; failed reads and empty pages say so. A list row's absent slot is blank.
 - **What is on screen holds still.** While an agent works or a state changes, nothing shown moves, resizes or leaves. News fills room already there or joins the end; what ended leaves at your next press.
@@ -47,9 +47,9 @@ Plugin headers cite these numbers.
 22. The rows of a list share one height, whatever their state: design matrix `rowHeights`. A conversation, prose and card grids are not lists.
 23. Pointing at a row never moves, narrows or covers its title: design matrix `hoverShifts`.
 24. A state's mark has one colour on every page of a theme: design matrix `looks`.
-25. No new raw button, key, input, alert, `<pre>`, DOM title or spin: `scripts/shared-ui.ts`.
+25. No new raw button, key, input, alert, `<pre>`, title or spin: `scripts/shared-ui.ts`.
 
-Plugins (`biome-plugins/`): exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
+Plugins (`biome-plugins/`): exclusions in `biome.json` only shrink; a new one names its reason. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
 
 Threads add [THREADS.md](THREADS.md).
 
