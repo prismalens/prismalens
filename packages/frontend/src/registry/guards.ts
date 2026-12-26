@@ -121,7 +121,7 @@ export const galleryStates = guard(
 	},
 );
 
-/** A surface with `parts` answers every way in, and the gallery draws every state (docs/contributing/registry-facts.md). */
+/** A surface with `parts` answers every way in, and the gallery draws every state (docs/contributing/surface-parts.md). */
 export const partsAnswered = guard(
 	"parts",
 	'Point each state at a gallery case that draws it, and answer each way in; "Nothing" needs its reason: "Nothing: it is a control".',

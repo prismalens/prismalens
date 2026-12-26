@@ -13,11 +13,13 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 - The project is named on every row. A merged pull request shows only in the box.
 
 ## Box
-- Blocks, top to bottom: Workspace, Code, Agents, each labelled, with a thin divider. Rows are one 28 px line, taller on a phone. A thread with several pull requests leads with the same one here and on its sidebar row.
-- Only the sub-agent list under Agents changes length: seven rows at most, the last "N more".
+- A part is answered in `src/components/thread/box/details.surface.ts` before it is built.
+- Sections: project and repositories, Context, Schedules, Sub-agents, commands and plan. Only lists have headings. Rows are one 28 px line; on touch long names wrap. The leading pull request is the sidebar row's.
+- State is an icon, its word on hover.
+- Sub-agents stand oldest first, seven rows at most with "N more". Ended ones leave at the next message.
 - The box lists sub-agents, the sidebar threads; neither lists both.
-- Reorder by dragging a label or its grip, or by Space and arrows. Right-click chooses what shows, with Reset. It holds everywhere.
-- Rows and blocks with nothing to say are left out, in fixed order: design matrix `boxBlocks` (rule 25). A row stays through its turn.
+- Drag a heading or a section's own row to reorder; right-click or hold also hides and resets, everywhere.
+- What says nothing is left out, in fixed order: `boxBlocks` (rule 25).
 
 ## Panel
 - Closed until opened, and never a home for facts: there is no Details or Project tab. `+` offers every tab type. Each sub-agent, pull request, file and page opens as its own tab.
@@ -38,13 +40,13 @@ Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each ju
    - d. A thread joins, leaves and starts a group by drag, right-click, keyboard and (390 px) touch, with Undo.
    - e. A group renames, moves and ungroups without losing a thread.
 10. **The box**
-   - a. The blocks shown stand in order, with no "No …" row.
-   - b. Each failing row shown carries its fix.
+   - a. Sections stand in order; only a missing project says "No …".
+   - b. Each failure's fix is one press away.
    - c. It lists no thread, and nothing the sidebar or header already says.
    - d. Reorder, hide and Reset work by pointer, keyboard and (390 px) touch, and last on the next thread.
    - e. At 800 and 390 px it opens in one press, its button marked when a row inside fails or needs attention.
 11. **Sub-agents**
-   - a. The list shows the whole tree, live ones first.
+   - a. The panel's list shows the whole tree, live ones first.
    - b. Each result is on its row, enough to tell two with one name apart.
    - c. Its page shows that result in full.
    - d. Search finds a word of a result.

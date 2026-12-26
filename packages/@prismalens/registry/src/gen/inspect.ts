@@ -37,6 +37,15 @@ export interface Inspection {
 	readonly words: readonly InspectedWord[];
 	readonly why: { readonly line: string; readonly issue: number } | null;
 	readonly tests: readonly string[];
+	/** Each part of a surface: why it is there, the case that draws each state, what each way in does. */
+	readonly parts?: readonly InspectedPart[];
+}
+
+export interface InspectedPart {
+	readonly name: string;
+	readonly why: string | null;
+	readonly states: readonly (readonly [name: string, gallery: string])[];
+	readonly reach: readonly (readonly [way: string, does: string])[];
 }
 
 export interface InspectOptions {
@@ -72,6 +81,24 @@ function whyOf(e: ManifestEntry): Inspection["why"] {
 	return line && typeof issue === "number" ? { line, issue } : null;
 }
 
+const textsIn = (v: Literal | undefined): [string, string][] =>
+	v && typeof v === "object" && !Array.isArray(v)
+		? Object.entries(v).flatMap(([k, x]): [string, string][] =>
+				typeof x === "string" ? [[k, x]] : [],
+			)
+		: [];
+
+function partsOf(e: ManifestEntry): InspectedPart[] {
+	const parts = e.fields.parts;
+	if (!parts || typeof parts !== "object" || Array.isArray(parts)) return [];
+	return Object.keys(parts).map((name) => ({
+		name,
+		why: asText(fieldAt(e.fields, `parts.${name}.why`)),
+		states: textsIn(fieldAt(e.fields, `parts.${name}.states`)),
+		reach: textsIn(fieldAt(e.fields, `parts.${name}.reach`)),
+	}));
+}
+
 /** Every entry with this id, in any kind; `state` keeps one of its gallery states. */
 export function inspect(
 	m: Manifest,
@@ -97,6 +124,7 @@ export function inspect(
 					problems.push(
 						`${kind} "${id}" has no state "${opts.state}"; it has ${all.map((s) => s.name).join(", ") || "none"}`,
 					);
+				const parts = partsOf(e);
 				return {
 					kind,
 					id,
@@ -110,6 +138,7 @@ export function inspect(
 					words: wordsOf(m, kind, e),
 					why: whyOf(e),
 					tests: stringsIn(e.fields.tests),
+					...(parts.length ? { parts } : {}),
 				};
 			}),
 	);
@@ -134,6 +163,11 @@ export function inspectText(found: readonly Inspection[]): string {
 					(s) =>
 						`  state ${s.name}: gallery ${s.gallery}, aria ${s.ariaExists ? s.aria : `${s.aria} (not recorded)`}`,
 				),
+				...(f.parts ?? []).flatMap((p) => [
+					`  part ${p.name}: ${p.why ?? none}`,
+					`    states: ${p.states.map(([s, g]) => `${s} (${g})`).join(", ") || none}`,
+					...p.reach.map(([way, does]) => `    ${way}: ${does}`),
+				]),
 			].join("\n"),
 		)
 		.join("\n\n");
