@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { differenceInCalendarDays } from "date-fns";
+
 const dateTime = new Intl.DateTimeFormat(undefined, {
 	dateStyle: "medium",
 	timeStyle: "short",
@@ -83,9 +85,7 @@ export function formatComingClock(
 	now: number,
 ): string {
 	const when = new Date(value);
-	const start = new Date(now);
-	start.setHours(0, 0, 0, 0);
-	const days = (when.getTime() - start.getTime()) / 86_400_000;
+	const days = differenceInCalendarDays(when, now);
 	const clockText = formatClock(when);
 	if (days < 1) return clockText;
 	if (days < 7) return `${weekday.format(when)} ${clockText}`;

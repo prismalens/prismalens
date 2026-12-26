@@ -235,6 +235,11 @@ describe("runOut", () => {
 		expect(runOut(40, null, at(2), T)).toBeNull();
 		expect(runOut(40, "session", null, T)).toBeNull();
 	});
+
+	it("gives nothing once the window has reset", () => {
+		expect(runOut(40, "session", at(0), T)).toBeNull();
+		expect(runOut(40, "session", at(-1), T)).toBeNull();
+	});
 });
 
 describe("formatResetAt", () => {
@@ -245,7 +250,10 @@ describe("formatResetAt", () => {
 
 	it("uses the app's clock, with the day when it is not today and no zone offset", () => {
 		expect(formatResetAt(at(12, 14, 30), now)).toBe("14:30");
-		expect(formatResetAt(at(14, 9, 5), now)).toBe("Sat 09:05");
+		const day = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(
+			new Date(2026, 10, 14),
+		);
+		expect(formatResetAt(at(14, 9, 5), now)).toBe(`${day} 09:05`);
 		// The date is in the reader's own order: "25 Nov 2026" or "Nov 25, 2026".
 		const date = new Intl.DateTimeFormat(undefined, {
 			dateStyle: "medium",

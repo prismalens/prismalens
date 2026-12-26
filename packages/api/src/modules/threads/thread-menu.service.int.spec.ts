@@ -117,6 +117,28 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 		expect(body.nextCursor).toBe(null);
 	});
 
+	it.each([
+		["every hold", "", "behind 501 newer"],
+		["a search with a wildcard", "&search=100%25", "100% behind 501 newer"],
+	])("feed({limited:true}) reaches a held thread behind 501 newer ones that went on: %s", async (_name, query, title) => {
+		const prisma = await pl.prisma();
+		const heldId = await createThread(title, "failed", { updatedAt: new Date(Date.now() - 6 * 24 * 60 * 60_000) });
+		const newer = Array.from({ length: 501 }, () => randomUUID());
+		await prisma.investigation.createMany({
+			data: newer.map((id) => ({ id, kind: "chat", status: "completed", title: "100% went on", lastTurnOutcome: "answered" })),
+		});
+		const wake = (investigationId: string, state: string) => ({ investigationId, kind: "limit", at: new Date(), reason: "limit", state, payload: JSON.stringify({ mode: "rate_limited" }) });
+		await prisma.threadWake.createMany({ data: [wake(heldId, "pending"), ...newer.map((id) => wake(id, "done"))] });
+
+		const body = await pl.api<{ units: { threads: { title: string }[] }[]; nextCursor: number | null }>(
+			`/threads/feed?limited=true&limit=100${query}`,
+		);
+		await prisma.investigation.deleteMany({ where: { id: { in: [heldId, ...newer] } } });
+
+		expect(body.units.flatMap((u) => u.threads.map((t) => t.title)).filter((t) => t !== "held by its limit")).toEqual([title]);
+		expect(body.nextCursor).toBe(null);
+	}, 30_000);
+
 	it("unarchive clears archivedAt without changing updatedAt", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread("unarchive-test-thread", "completed");

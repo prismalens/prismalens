@@ -16,6 +16,7 @@ import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
+import { Empty } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { agentFacts } from "@/lib/agent-facts";
 import {
@@ -473,9 +474,11 @@ export function UsageLimitsPanel({
 	onRefresh,
 	reading = [],
 }: LimitsPanelProps) {
+	const rows = agentsWithLimits(limits, waiting);
 	return (
 		<div className="grid min-w-0 gap-4" data-testid="usage-limits">
-			{agentsWithLimits(limits, waiting).map((a) => {
+			{rows.length === 0 && <Empty text="No limits to show" />}
+			{rows.map((a) => {
 				const name = agentName(a.agent);
 				const held = waiting.filter((t) => t.harness === a.agent);
 				const latest = a.windows.reduce<string | null>(

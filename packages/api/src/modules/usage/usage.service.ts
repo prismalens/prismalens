@@ -284,9 +284,10 @@ export class UsageService {
 				: null;
 		const before = readsBeforeRun(agent);
 		const reports = HARNESS_REGISTRY[id]?.reportsLimits === true;
-		// A check words a key's account its own way, so this read is not matched to it by account.
+		// A check words a key's account its own way, so only a newer one with an email, a plan's sign-in, ends it.
 		const keyed =
 			ok?.apiKey === true &&
+			!(check?.email && check.at > ok.at) &&
 			entry?.runtime === (this.limitSource?.currentKey(id) ?? "");
 		return {
 			agent,

@@ -125,6 +125,7 @@ export function runOut(
 	if (!window || !resetsAt || !elapsed) return null;
 	const elapsedMs = elapsed * WINDOW_MS[window];
 	const toReset = Date.parse(resetsAt) - now;
+	if (toReset <= 0) return null;
 	const inMs = ((100 - usedPercent) / usedPercent) * elapsedMs;
 	return inMs >= toReset
 		? { kind: "lasts" }

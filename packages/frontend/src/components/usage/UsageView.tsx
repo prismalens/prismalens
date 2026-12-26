@@ -77,6 +77,7 @@ export function UsagePanel({
 	limits,
 	now,
 	waiting = [],
+	onWaitingRetry,
 	onRefresh,
 	reading,
 	prices,
@@ -93,6 +94,8 @@ export function UsagePanel({
 	limits: Loadable<UsageLimits>;
 	now: number;
 	waiting?: readonly WaitingThread[];
+	/** Set when the held threads did not load; asks for them again. */
+	onWaitingRetry?: () => void;
 	/** Reads one agent's limits again, and the agents reading now. */
 	onRefresh?: (agent: string) => void;
 	reading?: readonly string[];
@@ -101,11 +104,16 @@ export function UsagePanel({
 }) {
 	const scope = summary.status === "ready" ? summary.data : undefined;
 	// Offered once something is known to show there; a failed load shows its retry.
-	const offersLimits =
+	const hasLimits =
 		limits.status === "error" ||
+		!!onWaitingRetry ||
 		(limits.status === "ready" &&
 			agentsWithLimits(limits.data, waiting).length > 0);
+	// Its last row can go while Limits is open: the tab then stays until the reader leaves it.
+	const [onLimits, setOnLimits] = useState(false);
+	const offersLimits = hasLimits || (onLimits && asked === "limits");
 	const tab = asked === "limits" && !offersLimits ? "tokens" : asked;
+	if (onLimits !== (tab === "limits")) setOnLimits(tab === "limits");
 	return (
 		<div className="grid min-w-0 gap-3" data-testid="usage-view">
 			{/* Limits are about now, for every agent: a range or a scope would change nothing there. */}
@@ -186,6 +194,12 @@ export function UsagePanel({
 						{prices}
 					</TabPanel>
 					<TabPanel value="limits">
+						{onWaitingRetry && (
+							<Problem
+								text="Held threads did not load."
+								onRetry={onWaitingRetry}
+							/>
+						)}
 						<Loaded state={limits} what="Limits">
 							{(l) => (
 								<UsageLimitsPanel
@@ -257,6 +271,17 @@ export function UsageView() {
 			),
 		[feed.data],
 	);
+	const { hasNextPage, isFetchingNextPage, isFetchNextPageError } = feed;
+	const { fetchNextPage } = feed;
+	useEffect(() => {
+		if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
+			void fetchNextPage();
+	}, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+	const waitingRetry = isFetchNextPageError
+		? () => void fetchNextPage()
+		: feed.isError && !feed.data
+			? () => void feed.refetch()
+			: undefined;
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		if (tab !== "limits") return;
@@ -278,6 +303,7 @@ export function UsageView() {
 			limits={toLoadable(limits)}
 			now={now}
 			waiting={waiting}
+			{...(waitingRetry ? { onWaitingRetry: waitingRetry } : {})}
 			onRefresh={refresh}
 			reading={reading}
 			prices={<PriceOverrides agents={summary.data?.agents ?? []} />}

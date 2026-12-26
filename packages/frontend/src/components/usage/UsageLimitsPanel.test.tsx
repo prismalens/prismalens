@@ -471,12 +471,23 @@ describe("UsageLimitsPanel meters", () => {
 			["full", "Session, 5 hours", "100%", "Limit reached", null, "1h"],
 			["unknown", "Weekly, Opus", null, "Not reported", null, "5d 10h"],
 		]);
-		const fill = container.querySelector(
-			'[data-testid="usage-meter-fill"]',
-		) as HTMLElement;
-		expect(fill.style.width).toBe("40%");
-		expect(fill.style.background).toBe(
-			"var(--brand-claude-code, var(--text-2))",
-		);
+		const tint = "var(--brand-claude-code, var(--text-2))";
+		const bars = [
+			...container.querySelectorAll('[data-testid="usage-window"]'),
+		].map((r) => {
+			const fill = r.querySelector<HTMLElement>(
+				'[data-testid="usage-meter-fill"]',
+			);
+			return [
+				r.querySelectorAll('[data-testid="usage-meter"]').length,
+				fill && [fill.style.width, fill.style.background],
+			];
+		});
+		expect(bars).toEqual([
+			[1, ["40%", tint]],
+			[1, ["93%", tint]],
+			[1, ["100%", tint]],
+			[1, null],
+		]);
 	});
 });

@@ -108,6 +108,8 @@ it("Range, Project and Agent stand on Tokens and Cost, and not on Limits", async
 	expect(q("usage-limits")?.textContent).toContain("Held far down the list");
 	expect(q("usage-range")).toBeNull();
 	expect(q("usage-project")).toBeNull();
+	// An agent's own row has this id too, so the picker is found by its place above the tabs.
+	expect(shown()).toEqual([]);
 });
 
 it("a thread its agent's limit holds is listed when the thread list's first page does not reach it", async () => {
@@ -215,4 +217,87 @@ it("offers Limits when the limits did not load, with a retry that brings them", 
 	await waitForUi(() =>
 		expect(q("limits-refresh-claude-code")?.textContent).toBe("Refresh"),
 	);
+});
+
+it("lists a held thread that is on the feed's second page", async () => {
+	const { q, tab } = await open({
+		"threads.feed": ({ query }: ApiRequest) => {
+			const second = query.cursor === "100";
+			return {
+				units: [
+					{
+						section: "needs",
+						threads: [
+							second
+								? held
+								: {
+										...held,
+										id: "f8888888-8888-4888-8888-888888888888",
+										title: "On the first page",
+									},
+						],
+					},
+				],
+				nextCursor: second ? null : 100,
+				counts: { needs: 2, active: 0, settled: 0, needsThreads: 2 },
+			};
+		},
+	});
+	await waitForUi(() => expect(q("usage-tab-limits")).not.toBeNull());
+	await tab("usage-tab-limits");
+	await waitForUi(() =>
+		expect(q("usage-waiting")?.textContent).toBe(
+			"On the first pageBlockedHeld far down the listBlocked",
+		),
+	);
+});
+
+it("says the held threads did not load, with a retry that brings them", async () => {
+	let down = true;
+	const { app, q, tab } = await open({
+		"threads.feed": () => {
+			if (down) throw new Error("down");
+			return {
+				units: [{ section: "needs", threads: [held] }],
+				nextCursor: null,
+				counts: { needs: 1, active: 0, settled: 0, needsThreads: 1 },
+			};
+		},
+	});
+	await waitForUi(() => expect(q("usage-tab-limits")).not.toBeNull());
+	await tab("usage-tab-limits");
+	expect(app.container.textContent).toContain("Held threads did not load.");
+	down = false;
+	const retry = [...app.container.querySelectorAll("button")].find(
+		(b) => b.textContent === "Retry",
+	);
+	await act(async () => retry?.click());
+	await waitForUi(() =>
+		expect(q("usage-waiting")?.textContent).toBe(
+			"Held far down the listBlocked",
+		),
+	);
+	expect(app.container.textContent).not.toContain("Held threads did not load.");
+});
+
+it("keeps Limits open when its last row goes, and stops offering it once left", async () => {
+	let holds = true;
+	const { app, q, tab, tabs } = await open({
+		"threads.feed": () => ({
+			units: holds ? [{ section: "needs", threads: [held] }] : [],
+			nextCursor: null,
+			counts: { needs: 1, active: 0, settled: 0, needsThreads: 1 },
+		}),
+	});
+	await waitForUi(() => expect(q("usage-tab-limits")).not.toBeNull());
+	await tab("usage-tab-limits");
+	holds = false;
+	await act(async () => {
+		await app.queryClient.invalidateQueries();
+	});
+	await waitForUi(() => expect(q("usage-waiting")).toBeNull());
+	expect(tabs()).toEqual(["Tokens", "Cost", "Limits"]);
+	expect(q("usage-limits")?.textContent).toBe("No limits to show");
+	await tab("usage-tab-tokens");
+	expect(tabs()).toEqual(["Tokens", "Cost"]);
 });

@@ -804,9 +804,11 @@ export class ThreadsService {
 	async feed(q: ThreadFeedQuery, now = clock.date()): Promise<ThreadFeed> {
 		const { settleAfterDays } = await this.getSettings();
 		const search = q.search?.trim();
+		// The holds come first, so no cap on the threads read can leave one out.
+		const held = q.limited ? [...(await this.limits()).keys()] : null;
 		const literal =
 			search && hasWildcard(search)
-				? await this.literalThreadIds(search, q)
+				? await this.literalThreadIds(search, q, held)
 				: null;
 		const where: Prisma.InvestigationWhereInput = literal
 			? {
@@ -815,13 +817,12 @@ export class ThreadsService {
 					AND: [LISTED],
 				}
 			: {
-					AND: [LISTED],
+					AND: [LISTED, ...(held ? [{ id: { in: held } }] : [])],
 					archivedAt: q.archived ? { not: null } : null,
 					...(q.id ? { id: q.id } : {}),
 					...(q.groupId ? { groupId: groupOf(q.groupId) } : {}),
 					...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
 					...(q.withPr ? { pullRequests: { some: {} } } : {}),
-					...(q.limited ? { wakes: { some: { kind: "limit" } } } : {}),
 					...(search
 						? {
 								OR: [
@@ -838,7 +839,7 @@ export class ThreadsService {
 			where,
 			include: FEED_INCLUDE,
 			orderBy: { updatedAt: "desc" },
-			...(q.groupId ? {} : { take: FEED_CAP }),
+			...(q.groupId || held ? {} : { take: FEED_CAP }),
 		});
 		// The plain list shows every pinned thread, whatever its age.
 		const plain = !(
@@ -858,16 +859,8 @@ export class ThreadsService {
 			});
 			rows.push(...pinned.filter((r) => !have.has(r.id)));
 		}
-		const held = q.limited ? await this.limits(rows.map((r) => r.id)) : null;
-		const shown = held ? rows.filter((r) => held.has(r.id)) : rows;
 		const sectioned = (
-			await sectionThreads(
-				this.prisma,
-				this.status,
-				shown,
-				now,
-				settleAfterDays,
-			)
+			await sectionThreads(this.prisma, this.status, rows, now, settleAfterDays)
 		).filter((r) => !q.since || r.lastActivityAt >= q.since);
 		const units = q.groupId ? listedUnits(sectioned) : unitsOf(sectioned);
 		const counts = {
@@ -1032,12 +1025,27 @@ export class ThreadsService {
 	}
 
 	private async limits(
-		ids: string[],
+		/** Without ids, every thread held now. */
+		ids?: string[],
 	): Promise<Map<string, NonNullable<ThreadRow["limit"]>>> {
 		const out = new Map<string, NonNullable<ThreadRow["limit"]>>();
-		if (!ids.length) return out;
+		if (ids && !ids.length) return out;
 		const rows = await this.prisma.threadWake.findMany({
-			where: { investigationId: { in: ids }, kind: "limit" },
+			where: {
+				kind: "limit",
+				...(ids
+					? { investigationId: { in: ids } }
+					: {
+							investigation: {
+								wakes: {
+									some: {
+										kind: "limit",
+										state: { in: ["pending", "skipped"] },
+									},
+								},
+							},
+						}),
+			},
 			orderBy: { createdAt: "desc" },
 			select: {
 				investigationId: true,
@@ -1134,6 +1142,7 @@ export class ThreadsService {
 	private async literalThreadIds(
 		search: string,
 		q: ThreadFeedQuery,
+		held: string[] | null,
 	): Promise<string[]> {
 		const like = likePattern(search);
 		const repositoryId = q.repositoryId ?? null;
@@ -1141,14 +1150,17 @@ export class ThreadsService {
 			? Prisma.sql`AND i.groupId IS ${groupOf(q.groupId)}`
 			: Prisma.empty;
 		const one = q.id ? Prisma.sql`AND i.id = ${q.id}` : Prisma.empty;
+		const among = held
+			? Prisma.sql`AND i.id IN (SELECT value FROM json_each(${JSON.stringify(held)}))`
+			: Prisma.empty;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
 			LEFT JOIN repositories r ON r.id = i.repositoryId
-			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup} ${one}
+			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId}) ${inGroup} ${one} ${among}
 				AND (i.title LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC
-			LIMIT ${q.groupId ? -1 : FEED_CAP}`;
+			LIMIT ${q.groupId || held ? -1 : FEED_CAP}`;
 		return rows.map((r) => r.id);
 	}
 

@@ -64,7 +64,7 @@ export interface LimitSource {
 	/** The account the last check found, keyed like a read's: its email, else its label. */
 	checkedAccount(
 		agent: HarnessId,
-	): { account: string | null; at: string } | null;
+	): { account: string | null; email: string | null; at: string } | null;
 	read(
 		agent: HarnessId,
 		runtime: Parameters<typeof readAgentLimits>[1],
@@ -104,6 +104,7 @@ export function harnessLimitSource(
 			if (!c) return null;
 			return {
 				account: c.account ? (c.account.email ?? c.account.label) : null,
+				email: c.account?.email ?? null,
 				at: c.at,
 			};
 		},
