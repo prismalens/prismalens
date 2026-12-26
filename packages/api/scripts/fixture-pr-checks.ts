@@ -546,7 +546,9 @@ async function sessionLanes(id: string): Promise<void> {
 			event: JSON.stringify(e),
 		})),
 	});
-	const at = (n: number) => new Date(start + n * 1000);
+	// After the thread's message, as the agent that answers it would start them.
+	const now = Date.now();
+	const at = (n: number) => new Date(now + n);
 	const rows = [
 		["s-run", "Search the logs", "running", null],
 		["s-fail", "Read the schema", "failed", at(20)],
