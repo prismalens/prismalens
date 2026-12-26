@@ -96,6 +96,7 @@ export const claudeCode = defineAgent({
 		acpRegistryIds: ["claude-acp"],
 		vendor: "anthropic",
 		usageReports: ["cache", "cost", "limits"],
+		reportsContext: true,
 		modelWindow: { alias: "[1m]", base: "200k", large: "1M" },
 		settingsFile: "~/.claude/settings.json",
 		// code.claude.com/docs/en/{memory,settings,mcp,skills}; AGENTS.md only beside no CLAUDE.md (#1180).

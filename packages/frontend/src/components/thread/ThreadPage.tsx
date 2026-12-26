@@ -174,6 +174,8 @@ import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
 import { BoxStandIn } from "./box/BoxStandIn";
+import { useBoxPrefs } from "./box/box-prefs";
+import { awaitsContext } from "./box/box-readings";
 import type { DetailsBoxProps } from "./box/DetailsBox";
 import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerLine, ComposerState } from "./Composer";
@@ -975,7 +977,23 @@ export function ThreadPage({ id }: { id: string }) {
 		if (m.messageId) waited.add(m.messageId);
 	const lineHeld = !!run.linePaused && run.queued.some((m) => !m.passesHold);
 	const scheduled = useScheduledItems(id);
+	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
+	const [areaW, setAreaW] = useState(0);
+	const areaRef = useCallback((el: HTMLDivElement | null) => {
+		if (!el || typeof ResizeObserver === "undefined") return;
+		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
+	}, []);
+	const wide = areaW === 0 || dockFor(areaW) === "docked";
+	const boxShown = !phone && wide;
+	const oneMessage = recallable.length <= 1 && !win?.hasBefore;
+	const firstTurn = oneMessage && (run.isActive || !inv?.startedAt);
+	const { shows: boxShows } = useBoxPrefs();
+	const agent = inv?.harness ?? context.data?.agent.harness ?? null;
 	const slots = usePageSlots({
+		contextInBox:
+			boxShown &&
+			boxShows("context") &&
+			(!!inv?.usage?.size || awaitsContext(agent, firstTurn)),
 		lineHeld,
 		linePaused: run.linePaused,
 		page: "thread",
@@ -1274,13 +1292,6 @@ export function ThreadPage({ id }: { id: string }) {
 	useEffect(() => {
 		if (diffLanding && inv && !drawsDiff) markFirstContent();
 	}, [diffLanding, inv, drawsDiff]);
-	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
-	const [areaW, setAreaW] = useState(0);
-	const areaRef = useCallback((el: HTMLDivElement | null) => {
-		if (!el || typeof ResizeObserver === "undefined") return;
-		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
-	}, []);
-	const wide = areaW === 0 || dockFor(areaW) === "docked";
 	const startLinks = useThreadLinks(id, run.isActive);
 	useLinksFollowSubagents(
 		id,
@@ -1337,7 +1348,6 @@ export function ThreadPage({ id }: { id: string }) {
 		openTerminal: () => panes.open("terminal"),
 	});
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
-	const boxShown = !phone && wide;
 	const box = useOpenBox({
 		asked: search.box,
 		docked: boxShown,
@@ -1369,9 +1379,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// A long first turn near the window counts too: the next send may need room.
 	const meterShown =
 		!!inv?.usage &&
-		(recallable.length > 1 ||
-			!!win?.hasBefore ||
-			(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size));
+		(!oneMessage || (!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size));
 	const counted = (context.data?.workspace?.repos ?? []).filter(
 		(r) => r.additions !== null && r.deletions !== null,
 	);
@@ -1393,15 +1401,16 @@ export function ThreadPage({ id }: { id: string }) {
 					id: repo.data.id,
 					name: repo.data.fullName,
 					iconUrl: repo.data.iconUrl ?? null,
+					plain: repo.data.plain,
 				}
 			: context.data?.kind === "project"
 				? context.data.project
 				: null,
 		lastMessageAt,
-		agent: inv?.harness,
+		agent,
 		usage: inv?.usage,
 		autoAt,
-		meter: meterShown,
+		first: firstTurn,
 		terminal: panes.canTerminal ? terminalStore : null,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>

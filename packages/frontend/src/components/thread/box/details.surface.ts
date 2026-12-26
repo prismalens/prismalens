@@ -137,6 +137,7 @@ export const threadDetails = defineSurface({
 		branch: {
 			why: "Where the work is.",
 			states: {
+				making: "details-making",
 				on: "details-full",
 				detached: "details-detached",
 				gone: "details-gone",

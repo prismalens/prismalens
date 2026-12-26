@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
 import {
 	hideQueryDevtools,
 	installStreamDouble,
@@ -118,6 +119,50 @@ test.describe("the details box", () => {
 		);
 	});
 
+	test("how full the context is stands in the box alone, and under the message box where the box isn't", async ({
+		page,
+	}) => {
+		await serveWatchThread(page, {
+			...waitingAskThreadState(),
+			harness: "claude-code",
+			usage: { used: 48_000, size: 200_000 },
+		});
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await openThread(page);
+		const row = page.getByTestId("details-context");
+		const meter = page.getByTestId("context-meter");
+		await expect(row).toHaveText("Context24%");
+		await expect(meter).toBeAttached();
+		await expect(meter).toBeHidden();
+		const composer = page.getByTestId("thread-composer");
+		const at = await composer.boundingBox();
+
+		await row.click({ button: "right" });
+		await page.getByTestId("menu-box-meter").click();
+		await expect(page.getByTestId("context-meter-dialog")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("context-meter-dialog")).toBeHidden();
+
+		await row.click({ button: "right" });
+		const hidden = saved(page);
+		await page.getByTestId("menu-box-context").click();
+		await hidden;
+		await page.keyboard.press("Escape");
+		await expect(row).toHaveCount(0);
+		await expect(meter).toHaveText("48k/200k");
+		await expect(meter).toBeVisible();
+		expect(await composer.boundingBox()).toEqual(at);
+
+		await page.getByTestId("details-card").click({ button: "right" });
+		const reset = saved(page);
+		await page.getByTestId("menu-box-reset").click();
+		await reset;
+		await page.keyboard.press("Escape");
+		await expect(meter).toBeHidden();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(meter).toBeVisible();
+	});
+
 	test("a section dragged by its label lands where the line showed", async ({
 		page,
 	}) => {
@@ -198,3 +243,52 @@ test.describe("the details box", () => {
 		);
 	});
 });
+
+/** Where a case's names and the row under them stand, against its box. */
+const layoutOf = (page: Page, id: string) =>
+	page
+		.locator(`[data-kit-state="${id}"] [data-testid="details-card"]`)
+		.evaluate((card) => {
+			const top = card.getBoundingClientRect().top;
+			const at = (row: string) =>
+				[...card.querySelectorAll(`[data-testid="details-${row}"] .truncate`)]
+					.map((el) => el.getBoundingClientRect())
+					.map((r) => [r.left, r.top - top, r.width].map(Math.round));
+			const under = card.querySelector('[data-part="context"]');
+			return {
+				names: [...at("repo-name"), ...at("branch")],
+				under: under && Math.round(under.getBoundingClientRect().top - top),
+			};
+		});
+
+for (const [before, after, cut] of [
+	["details-clean", "details-full", 0],
+	["details-long-before", "details-long", 1],
+] as const)
+	test(`${after}: the names and the rows below stand where they did before its changes and pull request came`, async ({
+		page,
+	}) => {
+		await page.goto("/_design?lane=box");
+		await galleryComplete(page);
+		const [was, now] = [
+			await layoutOf(page, before),
+			await layoutOf(page, after),
+		];
+		expect(was.names).toHaveLength(2);
+		expect(was.under).toBeGreaterThan(0);
+		const relative = ({ names, under }: typeof was) => ({
+			names: names.map(([left, top, width]) => [
+				(left as number) - (names[0]?.[0] as number),
+				top,
+				width,
+			]),
+			under,
+		});
+		expect(relative(now)).toEqual(relative(was));
+		const branch = page.locator(
+			`[data-kit-state="${after}"] [data-testid="details-branch"] .truncate`,
+		);
+		expect(
+			await branch.evaluate((el) => Number(el.scrollWidth > el.clientWidth)),
+		).toBe(cut);
+	});

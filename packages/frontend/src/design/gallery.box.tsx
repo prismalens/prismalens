@@ -27,7 +27,6 @@ import { saveErrors } from "@/lib/save-errors";
 import { createTerminalStore, scriptKey } from "@/lib/terminal/store";
 import { partStates } from "@/registry/parts";
 import type { GallerySection } from "./gallery";
-import { fixtureId } from "./gallery";
 
 const noop = () => undefined;
 /** Far enough ahead that a reset or a next run never passes. */
@@ -340,6 +339,12 @@ const CASES = {
 		context: inRepo([repo(CLEAN)]),
 		running: true,
 	},
+	"details-making": {
+		id: "details-making",
+		title: "The first message: the worktree is still being made",
+		context: { ...inRepo([]), workspace: null },
+		running: true,
+	},
 	"details-near": {
 		id: "details-near",
 		title: "Near where the agent compacts by itself",
@@ -390,6 +395,23 @@ export const boxCases: BoxState[] = [
 
 /** What the widths and counts can do to the rows; no state of its own. */
 const LONG: BoxState[] = [
+	{
+		id: "details-long-before",
+		title: "Long names before anything changed: cut where they stay cut",
+		project: {
+			id: "p1",
+			name: "acme-international/orders-and-fulfilment-service-platform",
+		},
+		context: inRepo(
+			[
+				repo({
+					...CLEAN,
+					branch: "feat/checkout-retries-with-exponential-backoff-and-jitter",
+				}),
+			],
+			{ usage },
+		),
+	},
 	{
 		id: "details-long",
 		title: "Long names cut, their hints whole",
@@ -539,6 +561,7 @@ function Box({
 	button: boolean;
 }) {
 	const [open, setOpen] = useState(false);
+	const live = !!state.running;
 	const [terminal] = useState(() => {
 		const store = createTerminalStore();
 		for (const id of state.scriptsRunning ?? [])
@@ -566,7 +589,7 @@ function Box({
 	});
 	const props: DetailsBoxProps = {
 		threadId,
-		live: !!state.running,
+		live,
 		context,
 		project: state.project === undefined ? PROJECT : state.project,
 		autoAt: 83,
@@ -575,7 +598,7 @@ function Box({
 		card,
 		agent: context && state.project !== null ? context.agent.harness : null,
 		usage: undefined,
-		meter: false,
+		first: live && !context?.usage,
 		terminal: state.noTerminal ? null : terminal,
 		onOpenDiff: noop,
 		onOpenPr: noop,

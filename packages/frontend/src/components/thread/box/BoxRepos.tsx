@@ -17,14 +17,16 @@ import {
 	RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
+import { BrandMark, brandMarkId } from "@/components/icons/brand-marks";
 import { fact } from "@/components/kit/fact";
 import { focusable, isMenuKey } from "@/components/kit/Menu";
 import { KitPopover } from "@/components/kit/Popover";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
-import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
+import { GLYPH } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Count, Stay } from "@/components/shared/Stay";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useWatchPullRequest } from "@/lib/api/hooks/use-thread-pull-requests";
 import { cn } from "@/lib/utils";
 import { checksTitle, watching } from "../panel/PullRequests";
@@ -33,7 +35,7 @@ import type { useDetailsCard } from "../panel/use-details-card";
 import { useAgentRequest } from "../send-turn";
 import { tokenCount } from "../session/session-words";
 import { headerPr, PrSurface } from "../ThreadPrChip";
-import { BoxAct, BoxMore, BoxRow, SMALL } from "./BoxRow";
+import { BoxAct, BoxMore, BoxRow, BoxWait, SMALL } from "./BoxRow";
 import { prSays, prTone, reposOf } from "./box-readings";
 import { checksRun, PullIcon } from "./PullIcon";
 
@@ -69,12 +71,26 @@ export interface ReposProps {
 	onOpenPr: (prId: string) => void;
 	/** Reads the thread's place, changes and pull requests again. */
 	onRefresh: () => void;
+	/** The first message is being answered, so with no workspace yet its worktree is being made. */
+	making: boolean;
 }
 
 /** The most repositories drawn before "N more". */
 const MOST = 5;
 
-/** Each repository the thread works in: one line alone, two with its name where there are several. */
+/**
+ * The name a person knows a repository by: its host's, with the host's mark. One with no remote has
+ * its folder's; a thread's only checkout is called `repo` on disk, so the project names that one.
+ */
+const nameOf = (r: Repo, context: ThreadContext, several: boolean) =>
+	r.gitRepo ??
+	(!several && context.kind === "project"
+		? (context.project.name.split("/").pop() ?? r.name)
+		: r.name);
+const hostMark = (host: string | null | undefined) =>
+	host && brandMarkId(host) ? <BrandMark id={host} className={GLYPH} /> : null;
+
+/** Each repository the thread works in, on two lines. */
 export function Repos(p: ReposProps) {
 	const [all, setAll] = useState(false);
 	const { workspace } = p.context;
@@ -88,8 +104,10 @@ export function Repos(p: ReposProps) {
 		hidden.find((x) => x.tone === "failing") ??
 		hidden.find((x) => x.tone === "attention") ??
 		hidden.find(checksRun);
+	const making = p.making && !workspace && p.context.kind === "project";
 	return (
 		<>
+			{making && <RepoWait />}
 			{workspace &&
 				shown.map(({ repo, prs }) => (
 					<RepoLines
@@ -98,7 +116,7 @@ export function Repos(p: ReposProps) {
 						repo={repo}
 						prs={prs}
 						workspace={workspace}
-						named={repos.length > 1}
+						several={repos.length > 1}
 					/>
 				))}
 			{repos.length > shown.length && (
@@ -121,7 +139,8 @@ export function Repos(p: ReposProps) {
 					key={name}
 					id="repo-linked"
 					icon={FolderGit2}
-					label={name.split("/").pop() ?? name}
+					mark={hostMark(prs[0]?.host)}
+					label={<MiddleCut>{name}</MiddleCut>}
 					hint={name}
 					act={<Pull {...p} prs={prs} />}
 				/>
@@ -130,48 +149,53 @@ export function Repos(p: ReposProps) {
 	);
 }
 
+/** The room of one repository's two lines, so its folder arriving moves nothing. */
+const RepoWait = () => (
+	<div aria-busy data-part="branch" data-is="making">
+		<BoxWait icon={FolderGit2} />
+		<div className="flex h-6 items-center pl-8 touch:min-h-9">
+			<Skeleton className="h-2.5 w-32" />
+		</div>
+	</div>
+);
+
 function RepoLines(
 	p: ReposProps & {
 		repo: Repo;
 		prs: PullRequest[];
 		workspace: Workspace;
-		named: boolean;
+		several: boolean;
 	},
 ) {
-	const { repo: r, card, named } = p;
+	const { repo: r, card, several } = p;
+	const name = nameOf(r, p.context, several);
+	// Changes and a pull request keep their room before they come, so neither cuts a name anew.
 	const changes = (
 		<Stay
 			show={!r.missing && (r.additions !== 0 || r.deletions !== 0)}
-			className="shrink-0"
+			className="flex justify-end"
 		>
 			<Changes repo={r} onOpen={p.onOpenDiff} onRefresh={p.onRefresh} />
 		</Stay>
 	);
 	const pull = (
-		<Stay show={p.prs.length > 0} className="shrink-0">
+		<Stay show={p.prs.length > 0} className="flex justify-end">
 			<Pull {...p} prs={p.prs} />
 		</Stay>
 	);
 	const line = (
 		<div
 			data-testid="details-repo"
-			className={cn(
-				// A finger has no hover, so there a long branch takes its own line whole.
-				"flex min-w-0 items-center touch:flex-wrap",
-				named
-					? "h-6 pr-1 pl-8 text-meta text-text-3 touch:h-auto touch:min-h-9"
-					: "h-7 pr-1 pl-2 text-body text-text-2 touch:h-auto touch:min-h-11",
-			)}
+			// A finger has no hover, so there a long branch takes its own line whole.
+			className="flex h-6 min-w-0 items-center justify-between pr-1 pl-8 text-meta text-text-3 touch:h-auto touch:min-h-9 touch:flex-wrap"
 		>
-			<Branch repo={r} workspace={p.workspace} named={named} />
-			{pull}
-			<span className="flex-1" />
-			{!named && changes}
+			<Branch repo={r} workspace={p.workspace} />
+			<span className="ml-auto min-w-26 shrink-0 touch:min-w-30">{pull}</span>
 		</div>
 	);
 	// The menu's Git steps are about the repository it was opened on.
 	const pick = () => {
-		if (named) card.selectRepo(r.name);
+		if (several) card.selectRepo(r.name);
 	};
 	const pickOn = (when: boolean) => when && pick();
 	return (
@@ -183,15 +207,14 @@ function RepoLines(
 				onKeyDownCapture={(e) => pickOn(isMenuKey(e))}
 				onPointerDownCapture={(e) => pickOn(e.pointerType === "touch")}
 			>
-				{named && (
-					<BoxRow
-						id="repo-name"
-						icon={FolderGit2}
-						label={r.name}
-						hint={r.name}
-						act={<span className="pr-1">{changes}</span>}
-					/>
-				)}
+				<BoxRow
+					id="repo-name"
+					icon={FolderGit2}
+					mark={hostMark(r.gitRepo && r.gitHost)}
+					label={<MiddleCut>{name}</MiddleCut>}
+					hint={name}
+					act={<span className="min-w-22 shrink-0 pr-1">{changes}</span>}
+				/>
 				{line}
 			</div>
 		</Surface>
@@ -219,15 +242,7 @@ function MiddleCut({ children: name }: { children: string }) {
 	);
 }
 
-function Branch({
-	repo: r,
-	workspace,
-	named,
-}: {
-	repo: Repo;
-	workspace: Workspace;
-	named: boolean;
-}) {
+function Branch({ repo: r, workspace }: { repo: Repo; workspace: Workspace }) {
 	const place = placeOf(r, workspace.layout);
 	const { icon: Icon, says } = PLACE[place];
 	const loose = !r.branch && !!r.tip;
@@ -244,21 +259,18 @@ function Branch({
 				data-testid="details-branch"
 				data-part="branch"
 				data-is={place === "gone" ? "gone" : loose ? "detached" : "on"}
-				className={cn(
-					"flex min-w-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent",
-					named ? "gap-1.5" : "gap-2",
-				)}
+				className="flex min-w-0 items-center gap-1.5 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent"
 				{...fact("branch")}
 			>
 				<span
 					aria-hidden
-					className={named ? "flex shrink-0" : GLYPH_COL}
+					className="flex shrink-0"
 					data-part="place"
 					data-is={place}
 				>
 					<Icon
 						className={cn(
-							named ? "size-3.5" : GLYPH,
+							"size-3.5",
 							place === "gone" ? "text-warn" : "text-text-3",
 						)}
 					/>

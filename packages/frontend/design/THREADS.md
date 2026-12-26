@@ -14,10 +14,10 @@ Adds to [GUIDELINES.md](GUIDELINES.md).
 
 ## Box
 - A part is answered in `src/components/thread/box/details.surface.ts` before it is built.
-- Sections: project and repositories, Context, Schedules, Sub-agents. Only lists have headings. Rows are 28 px; on touch long names wrap. The sidebar shows the leading pull request.
+- Sections: project and repositories, Context, Schedules, Scripts, Sub-agents. Only lists have headings. Rows are 28 px; on touch long names wrap. The sidebar shows the leading pull request.
 - State is an icon, its word on hover.
 - Sub-agents stand oldest first, seven rows at most with "N more". Ended ones leave at the next message.
-- The box lists sub-agents, the sidebar threads; never both.
+- One press runs a script, another shows it.
 - Commands, watches and plan stand over the message box.
 - Drag a heading or section row to reorder; right-click or hold also hides and resets.
 - What says nothing is left out, in fixed order: `boxBlocks` (rule 25).

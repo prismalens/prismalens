@@ -23,8 +23,8 @@ import { ScheduleRows } from "./BoxSchedules";
 import { ScriptRows, storedScripts } from "./BoxScripts";
 import { BoxStandIn } from "./BoxStandIn";
 import { SubagentRows } from "./BoxSubagents";
-import { currentSubagents } from "./box-readings";
-import { useKeptRows, useTurn } from "./turn-rows";
+import { awaitsContext, currentSubagents } from "./box-readings";
+import { useAtTurnStart, useKeptRows, useTurn } from "./turn-rows";
 
 export interface DetailsBoxProps {
 	threadId: string;
@@ -35,14 +35,20 @@ export interface DetailsBoxProps {
 	onRetry: () => void;
 	card: ReturnType<typeof useDetailsCard>;
 	/** The thread's project; without one the box says No project. */
-	project?: { id: string; name: string; iconUrl?: string | null } | null;
+	project?: {
+		id: string;
+		name: string;
+		iconUrl?: string | null;
+		/** A folder with no git: no worktree is made for its threads. */
+		plain?: boolean;
+	} | null;
 	agent: string | null | undefined;
 	/** The live context reading; null when the agent reported none. */
 	usage: RunUsage | null | undefined;
 	/** Where the agent compacts by itself, in percent; null for an agent that never says. */
 	autoAt?: number | null;
-	/** The message box shows its context meter, which says what fills it. */
-	meter: boolean;
+	/** The first message is being answered, or waits to be: the first context number is on its way. */
+	first: boolean;
 	/** When the person last sent a message, which the sub-agents shown belong to. */
 	lastMessageAt?: string | null;
 	/** A list of every sub-agent stands beside the box, so the box doesn't say them twice. */
@@ -69,12 +75,18 @@ export function DetailsBox(p: DetailsBoxProps) {
 	const navigate = useNavigate();
 	const turn = useTurn(p.threadId, p.live);
 	const timed = useKeptRows(jobs.list.data?.jobs ?? [], turn);
+	const read = p.usage ?? context?.usage?.context ?? null;
+	const reading = read && read.size > 0 ? read : null;
 	const [addScript, setAddScript] = useState(false);
 	const { onDrawn } = p;
 	// Every row's first read is in, or failed, so the box draws once and whole.
 	const drawn =
 		!!context &&
 		[links, jobs.list].every((q) => !q.isLoading || q.failureCount > 0);
+	// Arriving while the agent works it would push what stands below, so it waits for the next turn.
+	const agent = p.agent ?? null;
+	const waits = awaitsContext(agent, p.first);
+	const contextStands = useAtTurnStart(drawn ? turn : "", !!reading || waits);
 	useEffect(() => {
 		if (drawn) onDrawn?.();
 	}, [drawn, onDrawn]);
@@ -122,11 +134,6 @@ export function DetailsBox(p: DetailsBoxProps) {
 			: []),
 	];
 
-	const read = p.usage ?? context.usage?.context ?? null;
-	const reading = read && read.size > 0 ? read : null;
-	// Its place is taken while the first number is out, or it would push what stands below it.
-	const first = p.live && !!p.autoAt && !context.usage?.turns;
-	const agent = p.agent ?? null;
 	const contextMenu: MenuEntry[] = [
 		{
 			id: "box-usage",
@@ -135,16 +142,12 @@ export function DetailsBox(p: DetailsBoxProps) {
 			onSelect: () =>
 				void navigate({ to: "/settings", search: { tab: "usage" } } as never),
 		},
-		...(p.meter
-			? [
-					{
-						id: "box-meter",
-						label: "What fills it",
-						icon: Info,
-						onSelect: openContextMeter,
-					},
-				]
-			: []),
+		{
+			id: "box-meter",
+			label: "What fills it",
+			icon: Info,
+			onSelect: openContextMeter,
+		},
 	];
 
 	const subs = currentSubagents(
@@ -181,11 +184,12 @@ export function DetailsBox(p: DetailsBoxProps) {
 								onOpenDiff={p.onOpenDiff}
 								onOpenPr={p.onOpenPr}
 								onRefresh={p.onRetry}
+								making={p.first && !project?.plain}
 							/>
 						</>
 					),
 				},
-				...(agent && (reading || first)
+				...(agent && contextStands && (reading || waits)
 					? {
 							context: {
 								menu: contextMenu,

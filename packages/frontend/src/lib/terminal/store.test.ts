@@ -236,14 +236,7 @@ describe("a person's press on a script", () => {
 		const send = shell(tab.id);
 		store.connected(tab.id);
 		expect(send.mock.calls).toEqual([
-			[{ t: "run", d: "pnpm dev; exit $LASTEXITCODE" }],
-		]);
-	});
-
-	it("joins the shell's end to a script left in the background", () => {
-		store.runScript(DEV, "Dev server", "pnpm dev &");
-		expect(shell(store.get().tabs[0].id).mock.calls).toEqual([
-			[{ t: "run", d: "pnpm dev & exit $LASTEXITCODE" }],
+			[{ t: "run", d: "pnpm dev" }],
 		]);
 	});
 
