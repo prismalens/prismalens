@@ -444,6 +444,17 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 								...(typeof recurrence === "string"
 									? {}
 									: { recurring: times.type !== "once" }),
+								// An agent's one-time job made to repeat gets the term its other jobs have.
+								...(typeof recurrence !== "string" &&
+								times.type !== "once" &&
+								job.createdBy === "agent" &&
+								!job.expiresAt
+									? {
+											expiresAt: new Date(
+												now.getTime() + limits.expiresDays * DAY_MS,
+											),
+										}
+									: {}),
 							}
 						: {}),
 				},
