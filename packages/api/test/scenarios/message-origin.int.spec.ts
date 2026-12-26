@@ -580,7 +580,7 @@ describe("Automated messages against what the person holds", () => {
 	it("an automated steer is queued and leaves the open ask unanswered", async () => {
 		const { id, askId } = await heldAtAsk();
 		const origin: MessageOrigin = { kind: "schedule", id: "j1", name: "rates" };
-		const state = (await dispatch()).sendMessage(
+		const state = await (await dispatch()).sendMessage(
 			id,
 			{ text: "steer from a schedule", origin },
 			"now",

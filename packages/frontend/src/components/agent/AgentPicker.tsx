@@ -51,7 +51,7 @@ export function ModelChip({
 				display={{
 					name: list.name,
 					...(list.agent
-						? { mark: <AgentMark id={list.agent} className="size-3.5" /> }
+						? { mark: <AgentMark id={list.agent} size="row" /> }
 						: {}),
 				}}
 				searchPlaceholder="Search all models"

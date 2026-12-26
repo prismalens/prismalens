@@ -18,7 +18,9 @@ describe("BrandMark", () => {
 	it.each(["prometheus", "gitlab", "gitlab-token", "bitbucket", "render"])(
 		"draws a Simple Icons mark for %s, hidden from assistive tech",
 		(id) => {
-			const svg = render(<BrandMark id={id} />).querySelector("svg");
+			const svg = render(<BrandMark id={id} size="page" />).querySelector(
+				"svg",
+			);
 			expect(svg?.getAttribute("aria-hidden")).toBe("true");
 			expect(svg?.querySelector("path")).not.toBeNull();
 		},
@@ -33,16 +35,16 @@ describe("BrandMark", () => {
 		"maps %s to %s and draws it with data-brand-mark and themed background files",
 		(id, brand) => {
 			expect(brandMarkId(id)).toBe(brand);
-			const host = render(<BrandMark id={id} />);
+			const host = render(<BrandMark id={id} size="page" />);
 			const el = host.querySelector("[data-brand-mark]") as HTMLElement | null;
 			expect(el).not.toBeNull();
 			expect(el?.getAttribute("aria-hidden")).toBe("true");
 			expect(host.querySelector("svg")).toBeNull();
 			expect(el?.style.getPropertyValue("--logo-light")).toMatch(/^url\(/);
 			expect(el?.style.getPropertyValue("--logo-dark")).toMatch(/^url\(/);
-			const canonical = render(<BrandMark id={brand} />).querySelector(
-				"[data-brand-mark]",
-			) as HTMLElement | null;
+			const canonical = render(
+				<BrandMark id={brand} size="page" />,
+			).querySelector("[data-brand-mark]") as HTMLElement | null;
 			expect(el?.style.getPropertyValue("--logo-light")).toBe(
 				canonical?.style.getPropertyValue("--logo-light"),
 			);
@@ -59,19 +61,27 @@ describe("BrandMark", () => {
 		"has no mark for %s, so the caller keeps its own icon",
 		(id) => {
 			expect(brandMarkId(id)).toBeUndefined();
-			expect(render(<BrandMark id={id} />).querySelector("svg")).toBeNull();
 			expect(
-				render(<BrandMark id={id} />).querySelector("[data-brand-mark]"),
+				render(<BrandMark id={id} size="page" />).querySelector("svg"),
+			).toBeNull();
+			expect(
+				render(<BrandMark id={id} size="page" />).querySelector(
+					"[data-brand-mark]",
+				),
 			).toBeNull();
 		},
 	);
 
 	it("KindIcon shows the vendor mark when there is one and its glyph otherwise", () => {
 		expect(
-			render(<KindIcon kind="gitlab" />).querySelector("[data-brand-mark]"),
+			render(<KindIcon kind="gitlab" size="page" />).querySelector(
+				"[data-brand-mark]",
+			),
 		).not.toBeNull();
 		expect(
-			render(<KindIcon kind="unknown" />).querySelector("[data-brand-mark]"),
+			render(<KindIcon kind="unknown" size="page" />).querySelector(
+				"[data-brand-mark]",
+			),
 		).toBeNull();
 	});
 });

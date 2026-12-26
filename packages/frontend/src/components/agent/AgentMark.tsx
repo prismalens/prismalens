@@ -2,10 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { HARNESS_REGISTRY, makerLetters } from "@prismalens/config/harness";
-import { Star } from "lucide-react";
 import type { CSSProperties } from "react";
 import { type Brand, brandOf, brandUrl, octiconUrl } from "@/assets/brands";
 import { type FactId, fact as factAttr } from "@/components/kit/fact";
+import {
+	AGENT_LETTERS,
+	MARK_SIZE,
+	type MarkSize,
+} from "@/components/shared/mark-size";
 import { agentFacts } from "@/lib/agent-facts";
 import { cn } from "@/lib/utils";
 
@@ -18,15 +22,28 @@ export const acpOwners = new Map(
 /** Draw the mark declared by the agent, including its letter fallback. */
 export function AgentMark({
 	id,
+	size = "row",
 	className,
 }: {
 	id: string;
-	className?: string;
-}) {
+} & (
+	| { size: MarkSize; className?: never }
+	// The two callers still on a class: RowAskCard and DetailsStarted. No other string passes.
+	| { size?: never; className: "size-3.5" | "size-3.5 mr-1" }
+)) {
+	const mark = <SizedMark id={id} size={size} />;
+	return className?.endsWith("mr-1") ? (
+		<span className="mr-1 flex shrink-0">{mark}</span>
+	) : (
+		mark
+	);
+}
+
+function SizedMark({ id, size }: { id: string; size: MarkSize }) {
 	const agent = agentFacts(id);
 	if (agent?.brand) {
-		const size = className?.split(/\s+/).includes("size-5") ? 24 : 16;
-		const src = octiconUrl(agent.brand, size);
+		const px = size === "title" ? 24 : 16;
+		const src = octiconUrl(agent.brand, px);
 		if (src)
 			return (
 				<svg
@@ -34,19 +51,19 @@ export function AgentMark({
 					data-testid="agent-logo"
 					data-brand={agent.brand}
 					{...factAttr("agent")}
-					className={cn("size-4 shrink-0 dark:invert", className)}
-					viewBox={`0 0 ${size} ${size}`}
+					className={cn("shrink-0 dark:invert", MARK_SIZE[size])}
+					viewBox={`0 0 ${px} ${px}`}
 				>
-					<image href={src} width={size} height={size} />
+					<image href={src} width={px} height={px} />
 				</svg>
 			);
 	}
 	const brand = brandOf(agent?.brand);
-	if (brand) return <Logo brand={brand} className={className} fact="agent" />;
+	if (brand) return <Logo brand={brand} size={size} fact="agent" />;
 	return (
 		<Tile
 			letters={agent?.mark?.letters ?? makerLetters(id)}
-			className={className}
+			size={size}
 			testId="agent-lettermark"
 			fact="agent"
 		/>
@@ -57,32 +74,28 @@ export function AgentMark({
 export function RegistryMark({
 	id,
 	mark,
-	className,
+	size,
 }: {
 	id: string;
 	mark: string | undefined;
-	className?: string;
+	size: MarkSize;
 }) {
 	const owner = acpOwners.get(id);
-	if (owner) return <AgentMark id={owner} className={className} />;
+	if (owner) return <AgentMark id={owner} size={size} />;
 	return (
-		<Tile
-			letters={mark ?? "?"}
-			className={className}
-			testId="registry-lettermark"
-		/>
+		<Tile letters={mark ?? "?"} size={size} testId="registry-lettermark" />
 	);
 }
 
 export function Logo({
 	integration,
 	brand,
-	className,
+	size,
 	fact,
 }: {
 	integration?: boolean;
 	brand: Brand;
-	className?: string;
+	size: MarkSize;
 	/** The fact it shows on the screen (`registry/closed/fact.ts`), for an agent's own mark. */
 	fact?: FactId;
 }) {
@@ -91,8 +104,6 @@ export function Logo({
 		"--logo-light": `url("${brandUrl(brand, "light")}")`,
 		"--logo-dark": `url("${brandUrl(brand, "dark")}")`,
 		backgroundSize: brand.backgroundSize,
-		minWidth: brand.min?.width,
-		minHeight: brand.min?.height,
 	} as CSSProperties;
 	return (
 		<span
@@ -104,8 +115,8 @@ export function Logo({
 			{...factAttr(fact)}
 			style={style}
 			className={cn(
-				"inline-block size-4 shrink-0 bg-contain bg-center bg-no-repeat bg-(image:--logo-light) dark:bg-(image:--logo-dark)",
-				className,
+				"inline-block shrink-0 bg-contain bg-center bg-no-repeat bg-(image:--logo-light) dark:bg-(image:--logo-dark)",
+				MARK_SIZE[size],
 			)}
 		/>
 	);
@@ -113,12 +124,12 @@ export function Logo({
 
 function Tile({
 	letters,
-	className,
+	size,
 	testId,
 	fact,
 }: {
 	letters: string;
-	className?: string;
+	size: MarkSize;
 	testId: string;
 	fact?: FactId;
 }) {
@@ -129,19 +140,10 @@ function Tile({
 			{...factAttr(fact)}
 			data-letters={letters}
 			className={cn(
-				"after:content-[attr(data-letters)] inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-surface-4 text-[9px] leading-none font-semibold text-text-1 [&.size-5]:rounded-[5px] [&.size-5]:text-[10px]",
-				className,
+				"after:content-[attr(data-letters)] inline-flex shrink-0 items-center justify-center bg-surface-4 leading-none font-semibold text-text-1",
+				MARK_SIZE[size],
+				AGENT_LETTERS[size],
 			)}
-		/>
-	);
-}
-
-/** The Starred tile's mark: the one star in the rail. */
-export function StarredMark({ className }: { className?: string }) {
-	return (
-		<Star
-			aria-hidden
-			className={cn("size-4 shrink-0 fill-warn text-warn", className)}
 		/>
 	);
 }

@@ -28,6 +28,7 @@ const mockDispatchService = {
 	getJobStatus: vi.fn(),
 	cancelPendingJob: vi.fn(),
 	cancelOrphanedRun: vi.fn(),
+	holdLine: vi.fn(async () => {}),
 	restoreFollowUp: vi.fn(async () => false),
 };
 

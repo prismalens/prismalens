@@ -45,7 +45,9 @@ describe("ProjectMark", () => {
 		mockHostImages = true;
 
 		await act(async () => {
-			root.render(<ProjectMark name="acme/api" iconUrl="https://x/a.png" />);
+			root.render(
+				<ProjectMark name="acme/api" iconUrl="https://x/a.png" size="title" />,
+			);
 		});
 
 		const img = container.querySelector("img");
@@ -57,7 +59,9 @@ describe("ProjectMark", () => {
 		mockHostImages = false;
 
 		await act(async () => {
-			root.render(<ProjectMark name="acme/api" iconUrl="https://x/a.png" />);
+			root.render(
+				<ProjectMark name="acme/api" iconUrl="https://x/a.png" size="title" />,
+			);
 		});
 
 		expect(container.querySelector("img")).toBeNull();
@@ -68,7 +72,7 @@ describe("ProjectMark", () => {
 
 	it("renders monogram when iconUrl is absent and falls back to monogram on image error", async () => {
 		await act(async () => {
-			root.render(<ProjectMark name="acme/api" iconUrl={null} />);
+			root.render(<ProjectMark name="acme/api" iconUrl={null} size="title" />);
 		});
 
 		expect(container.querySelector("img")).toBeNull();
@@ -77,7 +81,9 @@ describe("ProjectMark", () => {
 		expect(absentMark?.textContent).toBe("A");
 
 		await act(async () => {
-			root.render(<ProjectMark name="acme/api" iconUrl="https://x/a.png" />);
+			root.render(
+				<ProjectMark name="acme/api" iconUrl="https://x/a.png" size="title" />,
+			);
 		});
 
 		const img = container.querySelector("img");
@@ -101,14 +107,14 @@ describe("ProjectMark", () => {
 });
 
 describe("ProjectMarkView", () => {
-	it("renders img only when images is true and iconUrl is set, and applies size-4 for xs", async () => {
+	it("renders img only when images is true and iconUrl is set, and is 14 px in a row", async () => {
 		await act(async () => {
 			root.render(
 				<ProjectMarkView
 					name="acme/api"
 					iconUrl="https://x/a.png"
 					images={true}
-					size="xs"
+					size="row"
 				/>,
 			);
 		});
@@ -116,7 +122,7 @@ describe("ProjectMarkView", () => {
 		expect(mark?.tagName).toBe("IMG");
 		expect(mark?.getAttribute("data-mark")).toBe("image");
 		expect(mark?.getAttribute("src")).toBe("https://x/a.png");
-		expect(mark?.className).toContain("size-4");
+		expect(mark?.className).toContain("size-3.5");
 
 		await act(async () => {
 			root.render(
@@ -124,7 +130,7 @@ describe("ProjectMarkView", () => {
 					name="acme/api"
 					iconUrl="https://x/a.png"
 					images={false}
-					size="xs"
+					size="row"
 				/>,
 			);
 		});
@@ -133,7 +139,7 @@ describe("ProjectMarkView", () => {
 		expect(mono?.tagName).toBe("SPAN");
 		expect(mono?.getAttribute("data-mark")).toBe("monogram");
 		expect(mono?.textContent).toBe("A");
-		expect(mono?.className).toContain("size-4");
+		expect(mono?.className).toContain("size-3.5");
 
 		await act(async () => {
 			root.render(
@@ -141,7 +147,7 @@ describe("ProjectMarkView", () => {
 					name="acme/api"
 					iconUrl={null}
 					images={true}
-					size="xs"
+					size="row"
 				/>,
 			);
 		});
@@ -150,6 +156,6 @@ describe("ProjectMarkView", () => {
 		expect(absent?.tagName).toBe("SPAN");
 		expect(absent?.getAttribute("data-mark")).toBe("monogram");
 		expect(absent?.textContent).toBe("A");
-		expect(absent?.className).toContain("size-4");
+		expect(absent?.className).toContain("size-3.5");
 	});
 });

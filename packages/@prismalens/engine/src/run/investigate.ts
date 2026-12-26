@@ -2373,8 +2373,8 @@ async function* sessionRun(
 							unsentRows = unsentRows.filter((r) => r.messageId !== claimed);
 						claimed = null;
 					}
-					await opts.queue?.ended(ids, turnEndOf(end, promptWent));
 				}
+				await opts.queue?.ended(ids, turnEndOf(end, promptWent));
 			}
 			return end;
 		};

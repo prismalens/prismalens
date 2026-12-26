@@ -136,10 +136,9 @@ export function Peek({
 					{...fact("agent")}
 				>
 					{t.harness && (
-						<AgentMark
-							id={t.harness}
-							className="size-3.5 shrink-0 self-start"
-						/>
+						<span className="flex self-start">
+							<AgentMark id={t.harness} size="row" />
+						</span>
 					)}
 					<span className="min-w-0 [overflow-wrap:anywhere]">
 						{facts.join(" · ")}
