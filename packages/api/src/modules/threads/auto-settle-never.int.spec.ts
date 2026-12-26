@@ -78,6 +78,14 @@ async function retiredCron(threadId: string) {
 	});
 }
 
+/** A wake a Stop holds: not outstanding work, and ended by a settle's teardown. */
+const heldWake = async (threadId: string) =>
+	(await pl.prisma()).threadWake.create({
+		data: { investigationId: threadId, kind: "agent", at: new Date(Date.now() + DAY), reason: "held", payload: "{}", stoppedAt: new Date() },
+	});
+const heldState = async (id: string) =>
+	(await (await pl.prisma()).threadWake.findUniqueOrThrow({ where: { id } })).state;
+
 const lifecycle = () => pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
 
 describe("PUT /threads/{id}/auto-settle (#1334 L2)", () => {
@@ -177,7 +185,7 @@ describe("the feed's section for a quiet thread (#1334 L2)", () => {
 		expect(await sections()).toEqual({ "eight days quiet": "settled" });
 	});
 
-	it("an explicit Settle still puts a never thread in settled and ends its jobs once Undo's window closes", async () => {
+	it("an explicit Settle still puts a never thread in settled, ends its wake once Undo's window closes and keeps its job", async () => {
 		const id = await thread("never, settled by hand", 1);
 		await setMode(id, "never");
 		const prisma = await pl.prisma();
@@ -201,7 +209,7 @@ describe("the feed's section for a quiet thread (#1334 L2)", () => {
 
 		await lifecycle().teardownDue(deadline);
 
-		expect(await cronNames(id)).toEqual([]);
+		expect(await cronNames(id)).toEqual(["scheduled"]);
 		expect((await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } })).state).toBe("cancelled");
 	});
 });
@@ -211,14 +219,17 @@ describe("the quiet auto-settle pass (#1334 L2)", () => {
 		const kept = await thread("kept");
 		await setMode(kept, "never");
 		await retiredCron(kept);
+		const keptWake = await heldWake(kept);
 		const ended = await thread("ended");
 		await retiredCron(ended);
+		const endedWake = await heldWake(ended);
 
 		await lifecycle().tick(new Date());
 
 		expect(await cronNames(kept)).toEqual(["spent"]);
 		expect((await row(kept)).endedNote).toBeNull();
-		expect(await cronNames(ended)).toEqual([]);
+		expect([await heldState(keptWake.id), await heldState(endedWake.id)]).toEqual(["pending", "cancelled"]);
+		expect(await cronNames(ended)).toEqual(["spent"]);
 	});
 
 	// Seam: `$transaction` is the one point after candidate selection and before the teardown commits.
@@ -226,6 +237,7 @@ describe("the quiet auto-settle pass (#1334 L2)", () => {
 		const prisma = await pl.prisma();
 		const id = await thread("flipped in the gap");
 		await retiredCron(id);
+		const held = await heldWake(id);
 		const transaction = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
 		let flips = 0;
 		const spy = vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (...args: unknown[]) => {
@@ -239,7 +251,7 @@ describe("the quiet auto-settle pass (#1334 L2)", () => {
 
 		// 0 would mean no teardown transaction ran, so the race was never set up.
 		expect(flips).toBe(1);
-		expect(await cronNames(id)).toEqual(["spent"]);
+		expect([await cronNames(id), await heldState(held.id)]).toEqual([["spent"], "pending"]);
 		expect((await row(id)).endedNote).toBeNull();
 	});
 });

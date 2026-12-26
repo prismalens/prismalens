@@ -34,7 +34,7 @@ export function settledWhy(s: SettledInfo, now: number): string {
 
 /** What the settle ends, or has ended; null when it held nothing. */
 export function settledEnds(s: SettledInfo): string | null {
-	const parts = (["watches", "crons", "wakes"] as const).flatMap((h) => {
+	const parts = (["watches", "wakes"] as const).flatMap((h) => {
 		const n = s.ends?.[h] ?? 0;
 		return n ? [holdWords(h, n)] : [];
 	});

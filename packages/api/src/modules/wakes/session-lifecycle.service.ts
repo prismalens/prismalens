@@ -568,9 +568,11 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		const seen = await this.wakeSeen(row.id, wake.id);
 		if (seen === "removed") return this.endRemoved(wake);
-		if (wake.stoppedAt && !settled) return this.holdStopped(wake, seen, now);
+		// A schedule goes on in a settled thread, and its message brings the thread back.
+		const ends = settled && wake.kind !== "cron";
+		if (wake.stoppedAt && !ends) return this.holdStopped(wake, seen, now);
 		// Settled with nothing since: its agent's wakes end. A stopped thread's wakes are held above.
-		if (settled) {
+		if (ends) {
 			await this.wakes.finish(wake.id, "cancelled", undefined, this.now());
 			await this.inbox?.failed(row.id, wake.id, {
 				cause: "settled",

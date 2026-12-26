@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import {
-	SCHEDULE_HOST_ONLY,
+	SCHEDULE_VIEW_ONLY,
 	ScheduleDetailQuerySchema,
 	ScheduleDetailSchema,
 	ScheduleEnabledSchema,
@@ -23,7 +23,7 @@ import {
  */
 import { oc } from "./access.js";
 
-const OWNER = { access: "owner", refusal: SCHEDULE_HOST_ONLY } as const;
+const OPERATE = { access: "operate", refusal: SCHEDULE_VIEW_ONLY } as const;
 
 export const schedulesContract = {
 	list: oc
@@ -61,10 +61,10 @@ export const schedulesContract = {
 		.route({
 			method: "POST",
 			path: "/schedules",
-			summary: "Create a schedule (host only)",
+			summary: "Create a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OWNER)
+		.meta(OPERATE)
 		.input(ScheduleInputSchema)
 		.output(ScheduleSchema),
 
@@ -72,10 +72,10 @@ export const schedulesContract = {
 		.route({
 			method: "PUT",
 			path: "/schedules/{id}",
-			summary: "Change a schedule (host only)",
+			summary: "Change a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OWNER)
+		.meta(OPERATE)
 		.input(ScheduleUpdateSchema)
 		.output(ScheduleUpdatedSchema),
 
@@ -83,10 +83,10 @@ export const schedulesContract = {
 		.route({
 			method: "POST",
 			path: "/schedules/{id}/enabled",
-			summary: "Pause or resume a schedule (host only)",
+			summary: "Pause or resume a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OWNER)
+		.meta(OPERATE)
 		.input(ScheduleEnabledSchema)
 		.output(ScheduleSchema),
 
@@ -94,10 +94,10 @@ export const schedulesContract = {
 		.route({
 			method: "POST",
 			path: "/schedules/{id}/run",
-			summary: "Run a schedule now (host only)",
+			summary: "Run a schedule now",
 			tags: ["schedules"],
 		})
-		.meta(OWNER)
+		.meta(OPERATE)
 		.input(ScheduleIdSchema)
 		.output(ScheduleTickSchema),
 
@@ -105,10 +105,10 @@ export const schedulesContract = {
 		.route({
 			method: "DELETE",
 			path: "/schedules/{id}",
-			summary: "Delete a schedule (host only)",
+			summary: "Delete a schedule",
 			tags: ["schedules"],
 		})
-		.meta(OWNER)
+		.meta(OPERATE)
 		.input(ScheduleIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
 };

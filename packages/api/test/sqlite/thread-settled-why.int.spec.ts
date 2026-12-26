@@ -83,7 +83,7 @@ describe("Why a thread is settled", () => {
 		expect((await statusOf(id))?.settled).toBeUndefined();
 	});
 
-	/** Two wakes and a schedule: what the settle says it will end. */
+	/** Two wakes, which a settle says it will end, and a schedule, which it keeps. */
 	async function holding(title: string, endedAt?: Date) {
 		const prisma = await pl.prisma();
 		const id = await thread(title, endedAt);
@@ -103,7 +103,7 @@ describe("Why a thread is settled", () => {
 		});
 		return id;
 	}
-	const WILL_END = { wakes: 2, watches: 0, crons: 1 };
+	const WILL_END = { wakes: 2, watches: 0 };
 
 	it("names what a settle will end while it can be undone, then what it did end", async () => {
 		const prisma = await pl.prisma();
@@ -125,7 +125,6 @@ describe("Why a thread is settled", () => {
 		expect(after?.ends).toEqual({
 			wakes: 1,
 			watches: 0,
-			crons: 1,
 			doneAt: due.toISOString(),
 		});
 		expect(after).not.toHaveProperty("undoUntil");
@@ -182,12 +181,15 @@ describe("Why a thread is settled", () => {
 			ends: WILL_END,
 		});
 		// The second settle finds less to end.
-		await prisma.cronJob.deleteMany({ where: { investigationId: id } });
+		await prisma.threadWake.updateMany({
+			where: { investigationId: id, reason: "Look later" },
+			data: { state: "cancelled" },
+		});
 
 		const { previous } = await settle(id, { settled: true });
 		expect((await statusOf(id))?.settled).toMatchObject({
 			by: "person",
-			ends: { ...WILL_END, crons: 0 },
+			ends: { ...WILL_END, wakes: 1 },
 		});
 		await settle(id, { settled: false, restore: previous });
 		const { actionId: __, ...after } = (await statusOf(id))?.settled ?? {};

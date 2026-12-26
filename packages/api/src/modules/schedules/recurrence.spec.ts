@@ -26,17 +26,24 @@ describe("cron shapes (#979, adversary OBJ-008)", () => {
 		expect(cronShape("0 8-18 * * *")).toBe("repeating");
 	});
 
-	it("refuses an expression croner cannot parse, and one under 15 minutes apart", () => {
+	it("refuses an expression croner cannot parse, and takes a daily one", () => {
 		expect(recurrenceError(ny("61 9 * * *"))).toMatch(/cron/i);
-		expect(recurrenceError(ny("*/5 * * * *"))).toMatch(/15 minutes/);
 		expect(recurrenceError(ny("0 9 * * *"))).toBeNull();
-		expect(
-			recurrenceError({
-				type: "interval",
-				everyMinutes: 10,
-				anchorAt: new Date(0),
-			}),
-		).toMatch(/15 minutes/);
+	});
+
+	it("takes runs 5 minutes apart and refuses 4, as an expression or an interval", () => {
+		const every = (everyMinutes: number): Recurrence => ({
+			type: "interval",
+			everyMinutes,
+			anchorAt: new Date(0),
+		});
+		const refused = "Runs must be at least 5 minutes apart.";
+		expect([
+			recurrenceError(ny("*/4 * * * *")),
+			recurrenceError(every(4)),
+			recurrenceError(ny("*/5 * * * *")),
+			recurrenceError(every(5)),
+		]).toEqual([refused, refused, null, null]);
 	});
 });
 

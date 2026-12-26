@@ -353,7 +353,7 @@ describe("Resume brings back only what the Stop held", () => {
 });
 
 describe("Held items are not outstanding work", () => {
-	it("threads with only paused or stopped jobs, wakes or subscriptions auto-settle, and settling deletes the jobs", async () => {
+	it("threads with only paused or stopped jobs, wakes or subscriptions auto-settle, and settling keeps the jobs switched as they were", async () => {
 		const prisma = await pl.prisma();
 		const at = new Date(Date.now() - 8 * DAY);
 		const quiet = async (title: string) =>
@@ -365,6 +365,7 @@ describe("Held items are not outstanding work", () => {
 		const stoppedAt = new Date(Date.now() - DAY);
 		const paused = await quiet("paused job");
 		await kit.job(paused, "p", { pausedAt: stoppedAt });
+		const ender = await agentWake(paused, hour(2), { stoppedAt });
 		const stopped = await quiet("stopped job");
 		await kit.job(stopped, "s", { stoppedAt });
 		await agentWake(await quiet("stopped wake"), hour(2), { stoppedAt });
@@ -384,6 +385,12 @@ describe("Held items are not outstanding work", () => {
 
 		await pl.resolve<ThreadLifecycleService>((await appModules()).ThreadLifecycleService)!.tick(new Date());
 
-		expect(await prisma.cronJob.findMany({ where: { investigationId: { in: [paused, stopped] } } })).toEqual([]);
+		// The pass ran on the thread: the wake it held is ended.
+		expect((await wakeRow(ender.id)).state).toBe("cancelled");
+		const jobs = await prisma.cronJob.findMany({ where: { investigationId: { in: [paused, stopped] } }, orderBy: { name: "asc" } });
+		expect(jobs.map((j) => [j.name, j.pausedAt, j.stoppedAt])).toEqual([
+			["p", stoppedAt, null],
+			["s", null, stoppedAt],
+		]);
 	});
 });

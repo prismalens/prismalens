@@ -285,18 +285,22 @@ describe("Settle finished", () => {
 		expect((await pl.api<{ groups: Array<{ id: string; settled: number }> }>("/thread-groups")).groups.find((x) => x.id === g)?.settled).toBe(1);
 	});
 
-	it("A settle's deadline ends the cron job a settled thread took on inside the window and leaves the job of one that was reopened inside the window alone", async () => {
+	it("A settle's deadline ends the wake a settled thread took on inside the window, leaves that of one reopened inside the window, and keeps both cron jobs", async () => {
 		const g = await group("Teardown");
 		const prisma = await pl.prisma();
 		const t: Ids = { stays: await threadIn(g, "stays", 10), reopened: await threadIn(g, "reopened", 11) };
 		expect((await settleGroup(g)).ids.slice().sort()).toEqual(Object.values(t).sort());
 		for (const [title, id] of Object.entries(t))
 			await prisma.cronJob.create({ data: { investigationId: id, name: `job of ${title}`, schedule: "0 * * * *", prompt: "done", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") } });
+		for (const id of Object.values(t))
+			await prisma.threadWake.create({ data: { investigationId: id, kind: "agent", at: new Date("2099-01-01T00:00:00.000Z"), reason: "later", payload: "{}" } });
 		await pl.api<SettleResponse>(`/threads/${t.reopened}/settle`, { method: "POST", body: { settled: false } });
 		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.teardownDue(new Date(Date.now() + 60 * 60_000));
 
 		const crons = await prisma.cronJob.findMany({ where: { investigationId: { in: Object.values(t) } }, select: { investigationId: true } });
-		expect(crons).toEqual([{ investigationId: t.reopened }]);
+		expect(crons.map((c) => c.investigationId).sort()).toEqual(Object.values(t).sort());
+		const state = async (id: string) => (await prisma.threadWake.findFirstOrThrow({ where: { investigationId: id } })).state;
+		expect([await state(t.stays), await state(t.reopened)]).toEqual(["cancelled", "pending"]);
 	});
 });
 

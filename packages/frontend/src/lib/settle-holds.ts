@@ -10,7 +10,6 @@ import type { SettlePreview } from "@prismalens/contracts";
 import {
 	AlarmClock,
 	Bot,
-	CalendarClock,
 	Eye,
 	FolderGit2,
 	type LucideIcon,
@@ -31,7 +30,6 @@ export const SETTLE_HOLDS: Readonly<Record<SettleHold, SettleHoldView>> = {
 		one: "pull request watch",
 		many: "pull request watches",
 	},
-	crons: { Icon: CalendarClock, one: "schedule", many: "schedules" },
 	wakes: { Icon: AlarmClock, one: "wake", many: "wakes" },
 	worktrees: { Icon: FolderGit2, one: "worktree", many: "worktrees" },
 };

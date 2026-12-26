@@ -31,7 +31,6 @@ import {
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-	SCHEDULE_HOST_ONLY,
 	toAskAnswer,
 	turnCutOf,
 } from "@prismalens/contracts";
@@ -162,15 +161,12 @@ export class InvestigationsController {
 		return { window: this.window, finder: this.finder };
 	}
 
-	/** A queued message is the session's to change: a schedule's only on the host (#1024). */
-	private async queuedOwner(id: string, request: Request | undefined) {
-		const run = await this.investigationsService.findById(id);
-		if (!run)
+	/** The thread a queued message waits in. */
+	private async mustExist(id: string): Promise<void> {
+		if (!(await this.investigationsService.findById(id)))
 			throw new ORPCError("NOT_FOUND", {
 				message: `Thread ${id} not found`,
 			});
-		scheduledRunHostOnly(run, request);
-		return run;
 	}
 
 	@Implement(investigationsContract)
@@ -320,10 +316,6 @@ export class InvestigationsController {
 			resume: implement(investigationsContract.resume).handler(
 				async ({ input, context }) => {
 					requireOperate(context.request);
-					// A missing run still gets resumeInterrupted's own CONFLICT.
-					const run = await this.investigationsService.findById(input.id);
-					if (run)
-						scheduledRunHostOnly(run, context?.request as Request | undefined);
 					try {
 						await this.dispatchService.resumeInterrupted(
 							input.id,
@@ -354,7 +346,6 @@ export class InvestigationsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
-					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const admitted = await this.sessions
 						.compact(input.id, input.instructions)
 						.catch((e: unknown) => {
@@ -378,7 +369,6 @@ export class InvestigationsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
-					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					await this.sessions.setAutoResume(input.id, input.on, input.message);
 					return this.withSession(input.id);
 				},
@@ -392,7 +382,6 @@ export class InvestigationsController {
 						throw new ORPCError("NOT_FOUND", {
 							message: `Thread ${input.id} not found`,
 						});
-					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const fired = await this.sessions
 						.retryNow(input.id)
 						.catch((e: unknown) => {
@@ -731,10 +720,7 @@ export class InvestigationsController {
 			editMessage: implement(investigationsContract.editMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const state = this.dispatchService.changeQueued(
 						input.id,
 						input.messageId,
@@ -750,10 +736,7 @@ export class InvestigationsController {
 				investigationsContract.withdrawMessage,
 			).handler(async ({ input, context, errors }) => {
 				requireOperate(context.request);
-				await this.queuedOwner(
-					input.id,
-					context?.request as Request | undefined,
-				);
+				await this.mustExist(input.id);
 				const state = this.dispatchService.changeQueued(
 					input.id,
 					input.messageId,
@@ -774,10 +757,6 @@ export class InvestigationsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
-					scheduledRunHostOnly(
-						investigation,
-						context?.request as Request | undefined,
-					);
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",
@@ -946,10 +925,6 @@ export class InvestigationsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
-					scheduledRunHostOnly(
-						investigation,
-						context?.request as Request | undefined,
-					);
 					const updated = await this.investigationsService.updateStatusInternal(
 						input.id,
 						input.status,
@@ -1284,11 +1259,4 @@ function startedByPrismaLens(run: {
 	return (
 		!!run.scheduleId || (!!run.triggerType && run.triggerType !== "manual")
 	);
-}
-
-function scheduledRunHostOnly(
-	run: { scheduleId?: string | null },
-	request: Request | undefined,
-): void {
-	if (run.scheduleId) requireOwner(request, SCHEDULE_HOST_ONLY);
 }

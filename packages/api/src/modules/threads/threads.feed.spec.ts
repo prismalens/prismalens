@@ -105,7 +105,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			preview: vi.fn(async () => ({
 				wakes: 0,
 				watches: 0,
-				crons: 0,
 				children: 0,
 				running: 0,
 				worktrees: [],
