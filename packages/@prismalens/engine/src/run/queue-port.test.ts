@@ -225,6 +225,21 @@ describe("a run that opens from the queue", () => {
 		expect(operator(events).map((e) => [e.messageId, e.mode])).toEqual([[A, "now"]]);
 	}, 30_000);
 
+	it.each([
+		["a new session", {}, {} as Record<string, string>],
+		["a reopened one", { resume: followUp }, { FAKE_LOAD_SESSION: "1" }],
+	])("tells the agent and the record who sent the claimed message now, and that it was edited, in %s", async (_, extra, env) => {
+		const origin = { kind: "thread", id: "t-9", name: "Helper" } as const;
+		const at = new Date().toISOString();
+		const waited = { since: at, edited: at };
+		const q = harness([line(A, "alpha", { now: true, origin, nowBy: person, waited })]);
+
+		const events = await run(q, { opensFromQueue: true, ...extra }, env);
+
+		expect(textOf(q.prompts()[0])).toContain("[From Helper, another thread, not the user. The user edited it and sent it now]\nalpha");
+		expect(operator(events).map((e) => [e.nowBy, e.waited])).toEqual([[person, waited]]);
+	}, 30_000);
+
 	it("names the claimed message on the retry of its turn", async () => {
 		const q = harness([line(A, "alpha")]);
 
@@ -421,6 +436,10 @@ describe("a turn after a stopped one", () => {
 			{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } },
 			{ ids: [B], end: { sent: true, outcome: "done", ...ran } },
 		]);
+		// A quote can't ride on a command, so it goes in a prompt of its own before it.
+		const told = q.prompts().slice(1).map(textOf);
+		expect(told.at(-1)).toBe(next.text);
+		expect(told.slice(0, -1).map((text) => text.includes("> quoted"))).toEqual(next.context ? [true] : []);
 	}, 40_000);
 });
 

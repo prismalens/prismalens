@@ -194,7 +194,7 @@ export function withSender(text: string, said: Said, midTurn = false): string {
 	}
 	// Agents present any message in a running turn as the user's own, so this line always names the sender.
 	if (midTurn) return headed(origin ?? { kind: "person" }, text, said, true);
-	if (parts?.length || !origin) return text;
+	if (!origin || (parts?.length && origin.kind !== "person")) return text;
 	if (origin.kind === "person" && !(waited && age(waited))) return text;
 	return headed(origin, text, said);
 }

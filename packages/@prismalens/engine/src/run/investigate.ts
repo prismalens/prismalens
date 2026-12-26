@@ -1229,7 +1229,11 @@ function wireChannel(
 type FirstMessage = Pick<
 	RunInvestigationOptions,
 	"brief" | "origin" | "attachments" | "messageContext"
-> & { messageId?: string; sentNow?: boolean };
+> &
+	Pick<SteerLine, "parts" | "nowBy" | "waited"> & {
+		messageId?: string;
+		sentNow?: boolean;
+	};
 
 function openingMessage(
 	adapter: AcpAdapter,
@@ -3227,6 +3231,9 @@ async function* sessionRun(
 				first = {
 					brief: queued.text,
 					origin: queued.origin,
+					parts: queued.parts,
+					nowBy: queued.nowBy,
+					waited: queued.waited,
 					attachments: queued.attachments,
 					messageContext: queued.context,
 					messageId: queued.id,
@@ -3234,7 +3241,8 @@ async function* sessionRun(
 				};
 				if (!queuedCommand) openQueued();
 			}
-			const opening = {
+			const opening: Said = {
+				...queued,
 				text: first.brief?.trim() ?? "",
 				origin: queued ? queued.origin : briefSender(),
 			};
