@@ -358,8 +358,8 @@ function ListRowView({
 				)}
 			>
 				<span className="flex min-w-0 items-center gap-1.5">
-					{entry || holds ? (
-						// Pressing the mark opens what it waits for, or why it stopped; the title opens the thread.
+					{entry || (phone && holds) ? (
+						// Pressing the mark opens what it waits for, on a phone also why it stopped; the title opens the thread.
 						<button
 							type="button"
 							aria-label={`${says}. Show why`}

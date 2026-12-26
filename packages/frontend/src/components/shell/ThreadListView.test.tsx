@@ -491,8 +491,8 @@ describe("how a row reads", () => {
 	it.each([
 		["approval", "Approval needed"],
 		["question", "Question"],
-		["failed", "Failed. Show why"],
-		["blocked", "Blocked. Show why"],
+		["failed", "Failed"],
+		["blocked", "Blocked"],
 		["working", "Working"],
 		["done", "Done"],
 	])("draws one status mark on a %s row", async (status, word) => {
