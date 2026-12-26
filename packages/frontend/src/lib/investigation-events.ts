@@ -1493,6 +1493,14 @@ export function deriveTranscript(
 				) {
 					cutItem(items.indexOf(unsent));
 					operators.pop();
+					// A schedule may try for days: the same reason stands once.
+					const [before, last] = items.slice(-2);
+					if (
+						before?.kind === "end" &&
+						last?.kind === "end" &&
+						before.text === last.text
+					)
+						cutItem(items.length - 2);
 				}
 				// The run's first message started it; it never waited for a pause (#673).
 				const brief = !sawAgent && operators.length === 0 && !prior?.operators;
