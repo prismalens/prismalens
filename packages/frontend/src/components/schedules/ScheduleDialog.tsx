@@ -498,7 +498,7 @@ export function ScheduleDialog({
 									aria-pressed={when.preset === key}
 									onClick={() => set({ preset: key })}
 									className={cn(
-										"min-h-8 flex-1 rounded-control px-2 text-body whitespace-nowrap text-text-2 max-sm:min-h-11",
+										"min-h-8 flex-auto rounded-control px-2 text-body whitespace-nowrap text-text-2 max-sm:min-h-11",
 										when.preset === key && "bg-surface-3 text-text-1",
 									)}
 								>

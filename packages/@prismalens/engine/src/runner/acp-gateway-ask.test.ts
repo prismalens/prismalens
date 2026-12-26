@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { HarnessChild } from "../launch/types.js";
 import {
 	createAskChannel,
+	denyAllPolicy,
 	levelPolicy,
 	type PermissionPolicy,
 	SHUTDOWN_REASON,
@@ -115,7 +116,7 @@ async function ask(
 const NAME = "prismalens-abcdefgh23";
 const refusing = levelPolicy(
 	"supervised",
-	{ policy: async () => ({ allow: false, why: "card", outcome: "denied" }) },
+	{ policy: denyAllPolicy },
 	{
 		gateway: { connected: () => true, serverName: NAME, tools: ["sources_list"] },
 	},
