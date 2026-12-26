@@ -1,6 +1,6 @@
 # App guidelines
 
-The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits rules 8 to 15 and says how the app differs. Review: `JUDGE.md`.
+The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits rules 8 to 15. Review: `JUDGE.md`.
 
 Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `ui:check` when a screen changes: it runs the design matrix and lets no count in `ui-budget.json` rise.
 
@@ -19,7 +19,8 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `u
 
 On every page, list, card, box, panel and dialog, at every width.
 
-- **The shape never changes, only its values do.** Switching items or states moves, resizes and removes nothing. An absent fact keeps its place as a dim "No …", a loading one is a grey bar, and a count of zero stays, dimmed. In a list row an absent slot stays blank.
+- **Nothing to show, nothing shown.** An absent fact has no row, "No …" or zero. "No project" is a fact. Loading is a grey bar; failed reads and empty pages say so. A list row's absent slot is blank.
+- **What is on screen holds still.** While an agent works or a state changes, nothing shown moves, resizes or leaves. News fills room already there or joins the end; what ended leaves at your next press.
 - **Said once.** A fact appears once on the whole screen, not once per surface. Only a list row may share facts with the page it opens, where the page acts on them. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
 - **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. A total equals its shown parts, and two surfaces never disagree.
 - **A problem carries its fix** on its own row, as plain coloured words.
