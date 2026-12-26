@@ -91,6 +91,8 @@ const ToastClose = React.forwardRef<
 		ref={ref}
 		className={cn(
 			"absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-control text-text-3 opacity-0 transition-opacity duration-(--dur-fast) hover:text-text-1 focus:opacity-100 group-hover:opacity-100",
+			// A failure stays until dismissed, and a phone has no hover to show this.
+			"group-[.destructive]:opacity-100 max-sm:after:absolute max-sm:after:-inset-2.5",
 			className,
 		)}
 		toast-close=""
