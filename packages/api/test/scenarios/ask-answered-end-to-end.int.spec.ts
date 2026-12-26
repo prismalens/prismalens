@@ -153,27 +153,34 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answerEvent.outcome).toBe("denied");
 	}, 60_000);
 
-	it("Given a schedule set to decide, When its run asks, Then the run completes, awaitingApprovalAt is null at completion, accessLevel is auto, and its one permission answer is unattended", async () => {
+	it("Given a schedule, When its run asks, Then it waits like a person's thread, at the level Settings names, and completes once approved", async () => {
 		const runId = await pl.scheduledRun("Payments check", "Check payments fake-session:ask");
-		const done = await eventually(
+		const waiting = await eventually(
 			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
-			(i) => i.status === "completed",
-			"the run to complete without waiting for approval",
+			(i) => !!i.awaitingApprovalAt,
+			"the scheduled run to wait for approval",
 			30_000,
 		);
-		expect(done.awaitingApprovalAt).toBeNull();
-		expect(done.accessLevel).toBe("auto");
+		expect({ status: waiting.status, accessLevel: waiting.accessLevel }).toEqual({ status: "running", accessLevel: "supervised" });
+		const eventsOf = async () =>
+			(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(runId)}/events`)).events;
+		const ask = (await eventsOf()).find((e) => e.kind === "permission_ask");
+		if (ask?.kind !== "permission_ask") throw new Error("expected permission_ask event");
 
-		const { events } = await pl.api<{ events: CanonicalEvent[] }>(
-			`${threadPath(runId)}/events`,
+		const answer = await pl.api<{ outcome: string }>(`${threadPath(runId)}/asks/${ask.askId}`, {
+			method: "POST",
+			body: { decision: "approve" },
+		});
+		expect(answer).toEqual({ outcome: "approved" });
+		await eventually(
+			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			(i) => i.status === "completed",
+			"the run to complete after the approval",
+			30_000,
 		);
-		expect(
-			events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : [])),
-		).toEqual(["unattended"]);
-		// The turn went on past the ask to its last words.
-		expect(
-			events.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join(""),
-		).toContain("Commit `d37d888` dropped an index");
+		const events = await eventsOf();
+		expect(events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : []))).toEqual(["approved"]);
+		expect(events.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join("")).toContain("Commit `d37d888` dropped an index");
 	}, 60_000);
 });
 
@@ -217,17 +224,3 @@ describe("Walk: Auto on an agent with no reviewer of its own", () => {
 		}
 	}, 60_000);
 });
-
-it("a scheduled run continues past a permission request and records the agent's answer", async () => {
-	const id = await pl.scheduledRun("Payments", "PaymentsSlow fake-session:ask");
-	await eventually(
-		() => pl.api<InvestigationWithApproval>(threadPath(id)),
-		(i) => i.status === "completed",
-		"the run to complete without waiting for approval",
-		30_000,
-	);
-	const { events } = await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events`);
-	expect(events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : []))).toEqual(["unattended"]);
-	const said = events.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join("");
-	expect(said).toContain("d37d888");
-}, 60_000);

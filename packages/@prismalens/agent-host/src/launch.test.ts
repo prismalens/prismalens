@@ -41,7 +41,6 @@ import { opencodeSessionRules } from "./registry/opencode.js";
 
 const POLICY: LaunchPolicy = {
 	userSetup: "inherit",
-	github: "include",
 	refuseEnvPrefixes: ["PRISMALENS_"],
 };
 
@@ -162,7 +161,7 @@ describe("planLaunch env", () => {
 			agent,
 			launch: { command: agent },
 			instanceHome: "/instances/work/home",
-			policy: { ...POLICY, github: "exclude", floor: { mode: "allowlist" } },
+			policy: { ...POLICY, floor: { mode: "allowlist" } },
 			hostEnv: { ...HOST, [name]: url },
 		});
 		expect(env[name]).toBe(url);
@@ -386,61 +385,6 @@ describe("planLaunch env", () => {
 
 	it("refuses a userSetup with no rows yet", () => {
 		expect(() => plan({ policy: { ...POLICY, userSetup: "supplied" } })).toThrow(/user-setup|supplied/);
-	});
-});
-
-describe('github: "exclude"', () => {
-	it("leaves no GitHub token, an empty GH_CONFIG_DIR and an empty credential.helper in the child", () => {
-		const runDir = mkdtempSync(join(tmpdir(), "ah-launch-"));
-		dirs.push(runDir);
-		const p = plan({
-			runDir,
-			cwd: runDir,
-			policy: {
-				...POLICY,
-				github: "exclude",
-				floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} },
-			},
-			hostEnv: { ...process.env, ...HOST, PATH: process.env.PATH },
-			stored: { GH_TOKEN: "stored-ghp" },
-		});
-		for (const key of GITHUB_TOKEN_VARS) expect(p.env[key], key).toBeUndefined();
-		writeLaunchFiles(p);
-		expect(p.env.GH_CONFIG_DIR).toBe(join(runDir, "gh"));
-		expect(readdirSync(p.env.GH_CONFIG_DIR as string)).toEqual([]);
-		// `--get` prints the last value and exits 1 when there is none, so "" means set to empty.
-		const helper = execFileSync("git", ["config", "--get", "credential.helper"], {
-			cwd: runDir,
-			env: p.env,
-			encoding: "utf8",
-		});
-		expect(helper.trim().split(/\r?\n/).at(-1)).toBe("");
-	});
-});
-
-describe('github: "exclude" on a case-insensitive environment (#1020, CP4 OBJ-012, OBJ-013)', () => {
-	const exclude = (hostEnv: Record<string, string | undefined>, github: "include" | "exclude" = "exclude") =>
-		plan({
-			runDir: "/run",
-			policy: { ...POLICY, github, floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} } },
-			hostEnv,
-		}).env;
-
-	it("drops a token whatever the letter case of its name", () => {
-		const env = exclude({ PATH: "/bin", gh_token: "ghp_low", Github_Token: "ghs_mixed", gh_Enterprise_Token: "ghe" });
-		expect(Object.keys(env).map((k) => k.toUpperCase())).not.toEqual(
-			expect.arrayContaining(["GH_TOKEN"]),
-		);
-		expect(JSON.stringify(env)).not.toMatch(/ghp_low|ghs_mixed|"ghe"/);
-	});
-
-	it("drops the SSH agent and askpass programs too; include keeps them", () => {
-		const host = { PATH: "/bin", SSH_AUTH_SOCK: "/tmp/agent.sock", ssh_askpass: "/usr/bin/ask", GIT_ASKPASS: "/usr/bin/gask" };
-		const env = exclude(host);
-		for (const k of Object.keys(env)) expect(["SSH_AUTH_SOCK", "SSH_ASKPASS", "GIT_ASKPASS"]).not.toContain(k.toUpperCase());
-		const kept = exclude(host, "include");
-		expect(kept.SSH_AUTH_SOCK).toBe("/tmp/agent.sock");
-		expect(kept.GIT_ASKPASS).toBe("/usr/bin/gask");
 	});
 });
 

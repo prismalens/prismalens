@@ -1201,7 +1201,7 @@ describe("elicitation/create (#1024)", () => {
 		);
 	});
 
-	it("an unattended run's policy declines at once, with no ask shown", async () => {
+	it("a policy with nobody to ask declines at once, with no ask shown", async () => {
 		const session = open(() => ({ outcome: "unattended" }));
 		await session.open();
 		const items: AcpStreamItem[] = [];

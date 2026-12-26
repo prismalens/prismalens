@@ -285,7 +285,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 					since: new Date(),
 				},
 			});
-			await g.lease(run.id, "prismalens-coverage", undefined, undefined, { subject });
+			await g.lease(run.id, "prismalens-coverage", undefined, { subject });
 			const offered = servedTo(g.tools, { subject });
 			expect(offered.length).toBeGreaterThan(0);
 			const answers: Record<string, string> = {};
@@ -341,9 +341,7 @@ describe("First lease of a project thread with no saved workspace (git actions)"
 			run.id,
 			"prismalens-first",
 			undefined,
-			undefined,
 			{ subject: "project" },
-			undefined,
 			repos,
 		);
 		g.revoke(run.id);

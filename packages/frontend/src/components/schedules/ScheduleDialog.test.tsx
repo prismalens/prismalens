@@ -144,7 +144,6 @@ const source = {
 	effort: "high",
 	accessLevel: null,
 	alwaysAllow: [],
-	whenAsks: "decide",
 	missedPolicy: "skip",
 	catchUpMinutes: 90,
 } as unknown as Schedule;
@@ -333,9 +332,9 @@ describe("ScheduleDialog (#979)", () => {
 		expect(update.mock.calls.map(([u]) => u.schedule.fast)).toEqual([true]);
 	});
 
-	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
+	it("Duplicate keeps the source's effort, catch-up window and subject", async () => {
 		await render({
-			copyOf: { ...source, whenAsks: "wait" } as Schedule,
+			copyOf: { ...source } as Schedule,
 		});
 		await send();
 		expect(create).toHaveBeenCalledWith(
@@ -344,7 +343,6 @@ describe("ScheduleDialog (#979)", () => {
 				effort: "high",
 				catchUpMinutes: 90,
 				repositoryId: PROJECT,
-				whenAsks: "wait",
 			}),
 		);
 	});
@@ -359,26 +357,19 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(q("access-chip")?.textContent).toBe("auto");
 		expect(box?.contains(q("schedule-subject"))).toBe(false);
 		expect(q("composer-attach")).toBeNull();
-		expect(q("schedule-asks-decide")?.getAttribute("data-state")).toBe(
-			"checked",
-		);
 	});
 
-	it("saves a schedule with no code as a chat that waits for you", async () => {
+	it("saves a schedule with no code as a chat at your default access", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render();
 		await typeIn(document.getElementById("sch-name"), "Weekly summary");
 		await typeIn(q("composer-input"), "Summarise the week");
-		await act(async () =>
-			(q("schedule-asks-wait") as HTMLButtonElement).click(),
-		);
 		await send();
 		expect(create).toHaveBeenCalledWith(
 			expect.objectContaining({
 				name: "Weekly summary",
 				brief: "Summarise the week",
 				repositoryId: null,
-				whenAsks: "wait",
 				runbook: null,
 				accessLevel: null,
 			}),

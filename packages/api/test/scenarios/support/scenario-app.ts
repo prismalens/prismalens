@@ -212,7 +212,6 @@ export class ScenarioApp {
 			model: null,
 			effort: null,
 			accessLevel: null,
-			whenAsks: "decide",
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
 		};

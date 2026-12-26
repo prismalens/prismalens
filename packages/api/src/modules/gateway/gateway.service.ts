@@ -223,8 +223,6 @@ interface RunState {
 	/** What the lease gave it, a preview turned off since included; `view` is read from this. */
 	leased: readonly HarnessTool[];
 	search: boolean;
-	/** Set for a follow-up turn, whose wall clock starts anew; the first turn's runs from the row's `startedAt`. */
-	turnStartedAt?: Date;
 }
 
 const NO_TOOLS: RunView = { direct: [], deferred: [] };
@@ -411,7 +409,6 @@ export class GatewayService {
 		runId: string,
 		serverName: string,
 		harness?: string,
-		turnStartedAt?: Date,
 		scope: HarnessScope = {},
 		repos?: RunWorkspace["repos"],
 		turnSignal?: AbortSignal,
@@ -447,7 +444,6 @@ export class GatewayService {
 			view: runView(leased, { search }),
 			leased,
 			search,
-			turnStartedAt,
 		};
 		this.runs.set(runId, state);
 		const tools = [...state.view.direct, ...state.view.deferred].map(
@@ -1141,7 +1137,6 @@ export class GatewayService {
 			where: { id: runId },
 			select: {
 				status: true,
-				startedAt: true,
 				usage: true,
 				accessLevel: true,
 				workspace: true,
@@ -1151,9 +1146,6 @@ export class GatewayService {
 		const usage = parseWith(RunUsageSchema, row.usage);
 		const ws = parseWith(RunWorkspaceSchema, row.workspace);
 		const branches = await workspaceBranches(ws);
-		const live = this.runs.get(runId);
-		const clockStart = live?.turnStartedAt ?? row.startedAt;
-		const limitMs = live?.turnLimitMs;
 		return {
 			status: row.status,
 			usage: usage
@@ -1163,14 +1155,6 @@ export class GatewayService {
 						...(usage.cost ? { cost: usage.cost } : {}),
 					}
 				: null,
-			// The clock runs from the status turning running, or from a follow-up's own start; a person's thread has none.
-			secondsLeft:
-				clockStart && limitMs
-					? Math.max(
-							0,
-							Math.round((clockStart.getTime() + limitMs - clock.now()) / 1000),
-						)
-					: null,
 			accessLevel: row.accessLevel,
 			repos: (ws?.repos ?? []).map((r, i) => ({
 				name: r.name,

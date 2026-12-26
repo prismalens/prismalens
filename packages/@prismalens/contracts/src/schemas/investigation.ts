@@ -989,7 +989,7 @@ export type SubagentState = (typeof SUBAGENT_STATES)[number];
 /** A sub-agent's own words are kept up to this many characters (#1025). */
 export const SUBAGENT_TEXT_CAP = 200 * 1024;
 
-/** An unanswered ask is denied after this long, so an unattended run still reaches its report (#673 w21). */
+/** An unanswered ask is denied after this long, so a run still reaches its report (#673 w21). */
 export const ASK_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** One entry of the agent's latest ACP `plan` update (#1024). */

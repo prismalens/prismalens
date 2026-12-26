@@ -227,9 +227,9 @@ const REPOS = [{ name: "shop", dir: "C:/work/shop" }] as never;
 /** A run of `agent` on the thread, calling PrismaLens's tools as that agent does. */
 async function run(
 	id: string,
-	{ agent, prompted, attended = true, waitForAsks, level = "supervised" }: { agent: string; prompted: boolean; attended?: boolean; waitForAsks?: boolean; level?: AccessLevel },
+	{ agent, prompted, level = "supervised" }: { agent: string; prompted: boolean; level?: AccessLevel },
 ) {
-	const lease = await gateway.lease(id, SERVER, agent, undefined, { subject: "project", attended, waitForAsks, agent, dock: false }, null, REPOS);
+	const lease = await gateway.lease(id, SERVER, agent, { subject: "project", agent, dock: false }, REPOS);
 	if (!lease) throw new Error("no lease");
 	/** The agent's own approval cards, each answered Allow. */
 	const own: string[] = [];
@@ -241,7 +241,7 @@ async function run(
 				return { allow: true, optionId: "allow", outcome: "approved" };
 			},
 		},
-		{ unattended: !attended, gateway: { ...lease, connected: () => true } },
+		{ gateway: { ...lease, connected: () => true } },
 	);
 	const rpc = async (tool: string, args: unknown) => {
 		const res = await gateway.serve(
@@ -379,40 +379,6 @@ describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, pro
 		});
 	});
 
-	it.each(ASKING)("unwatched at %s: opening a pull request is refused at once, with no card", async (level) => {
-		const id = await thread(level);
-		const { own, call } = await run(id, { agent, prompted, level, attended: false });
-
-		const out = await call("pl_pr_create", OPEN);
-
-		expect(out).toEqual({
-			isError: true,
-			body: {
-				error: "disabled",
-				message: "Create a pull request needs the user's approval at this thread's permission level, and nobody is watching this run.",
-				next: "Leave it undone and say so in your answer.",
-			},
-		});
-		expect(ran).toEqual([]);
-		expect([...own, ...(await cards(id))]).toEqual([]);
-	});
-
-	it("unwatched at Full access: opening a pull request runs, as the level says", async () => {
-		const id = await thread("full-access");
-		const { call } = await run(id, { agent, prompted, level: "full-access", attended: false });
-		await call("pl_pr_create", OPEN);
-		expect(ran).toEqual([["open", OPEN]]);
-	});
-
-	it.each([
-		["pl_pr_finish", MERGE],
-		["pl_turn_revert", { turn: 3 }],
-	])("unwatched at Full access: %s is not one of the run's tools", async (tool, args) => {
-		const id = await thread("full-access");
-		const { call } = await run(id, { agent, prompted, level: "full-access", attended: false });
-		expect(await call(tool, args)).toEqual({ protocolError: expect.stringContaining(`Unknown tool: ${tool}`) });
-		expect(ran).toEqual([]);
-	});
 });
 
 describe("what decides is the thread's stored level", () => {
@@ -422,14 +388,6 @@ describe("what decides is the thread's stored level", () => {
 		const id = await thread(stored);
 		const { call } = await run(id, direct);
 		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ body: { status: "pending_approval" } });
-		expect(ran).toEqual([]);
-	});
-
-	it.each(ACTIONS)("a scheduled run set to wait for the person asks to $does at Full access too", async (action) => {
-		const id = await thread("full-access");
-		const { call } = await run(id, { ...direct, level: "full-access", waitForAsks: true });
-		expect(await call(action.tool, action.args)).toMatchObject({ body: { status: "pending_approval" } });
-		expect((await cards(id)).map((c) => c.permission?.why)).toEqual(["wait_for_me"]);
 		expect(ran).toEqual([]);
 	});
 

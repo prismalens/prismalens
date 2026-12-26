@@ -649,62 +649,17 @@ describe("levelPolicy", () => {
 		});
 	});
 
-	describe("unattended policy", () => {
-		const makeReq = (kind?: string): PermissionRequest => ({
-			toolCall: {
-				title: `Run ${kind ?? "unknown"}`,
-				toolCallId: "tc_1",
-				kind,
-			},
-			options: [
-				{ optionId: "allow_1", kind: "allow_once" },
-				{ optionId: "reject_1", kind: "reject_once" },
-			],
+	it.each(["supervised", "auto-edits", "auto", "full-access"] as const)("a mode switch is refused at %s and never reaches the person", (level) => {
+		const channelPolicy = vi.fn();
+		expect(levelPolicy(level, { policy: channelPolicy })(claudeSwitchReq, ctx)).toEqual({
+			allow: false,
+			optionId: "no",
+			outcome: "mode_kept",
+			why: "the run stays in its mode",
 		});
-
-		it("Given unattended run, When an execute ask arrives at any level, Then it denies without calling channel policy", () => {
-			for (const level of ["supervised", "auto-edits", "auto", "full-access"] as const) {
-				const channelPolicy = vi.fn();
-				const channel = { policy: channelPolicy };
-				const policy = levelPolicy(level, channel, { unattended: true });
-				const verdict = policy(makeReq("execute"), ctx);
-				expect(verdict).toEqual({
-					allow: false,
-					optionId: "reject_1",
-					outcome: "unattended",
-					why: "nobody is watching this run, so no one could answer",
-				});
-				expect(channelPolicy).not.toHaveBeenCalled();
-			}
-		});
-
-		it("Given unattended run, When a read ask with an allow option arrives, Then it is allowed", () => {
-			const channelPolicy = vi.fn();
-			const channel = { policy: channelPolicy };
-			const policy = levelPolicy("auto", channel, { unattended: true });
-			const verdict = policy(makeReq("read"), ctx);
-			expect(verdict).toEqual({
-				allow: true,
-				optionId: "allow_1",
-				outcome: "allowed",
-			});
-			expect(channelPolicy).not.toHaveBeenCalled();
-		});
-
-		it("Given unattended run, When switch_mode ask arrives, Then it answers with mode_kept", () => {
-			const channelPolicy = vi.fn();
-			const channel = { policy: channelPolicy };
-			const policy = levelPolicy("auto", channel, { unattended: true });
-			const verdict = policy(claudeSwitchReq, ctx);
-			expect(verdict).toEqual({
-				allow: false,
-				optionId: "no",
-				outcome: "mode_kept",
-				why: "the run stays in its mode",
-			});
-			expect(channelPolicy).not.toHaveBeenCalled();
-		});
+		expect(channelPolicy).not.toHaveBeenCalled();
 	});
+
 });
 
 describe("levelVerdict at Auto: who reviews", () => {
@@ -772,20 +727,6 @@ describe("levelVerdict at Auto: who reviews", () => {
 
 	it("a read is allowed at auto with no reviewer", () => {
 		expect(levelVerdict({ level: "auto", reviewer: null }, { kind: "read", title: "a.txt" })).toEqual(allow);
-	});
-
-	it("unattended still refuses an in-folder edit at auto with the rules reviewer", () => {
-		expect(levelVerdict({ level: "auto", reviewer: rules, unattended: true }, edit)).toEqual({
-			verdict: "refuse",
-			why: "unattended",
-		});
-	});
-
-	it("Wait for me still asks for an in-folder edit at auto with the rules reviewer", () => {
-		expect(levelVerdict({ level: "auto", reviewer: rules, waitForAsks: true }, edit)).toEqual({
-			verdict: "ask",
-			why: "wait_for_me",
-		});
 	});
 
 	it("levelPolicy sets ctx.why to auto_passed_on when the rules pass an ask on, and runs one they allow", async () => {
@@ -894,11 +835,6 @@ describe("gateway-read exemption bound to our server (#848, OBJ-011)", () => {
 	it("never exempts a proxied tool, even on our server", async () => {
 		const supervised = levelPolicy("supervised", { policy: card }, { gateway: gateway(true) });
 		expect(await supervised(claudeAsk("n8n_prod__list_workflows"), ctx)).toMatchObject({ why: "card" });
-		const unattended = levelPolicy("full-access", { policy: card }, { gateway: gateway(true), unattended: true });
-		expect(await unattended(claudeAsk("n8n_prod__list_workflows"), ctx)).toMatchObject({
-			allow: false,
-			outcome: "unattended",
-		});
 	});
 
 	it("never exempts another server's tool of the same name", async () => {
@@ -919,15 +855,15 @@ describe("gateway-read exemption bound to our server (#848, OBJ-011)", () => {
 		expect(await policy(lying, ctx)).toMatchObject({ why: "card" });
 	});
 
-	it("allows a Codex dotted title, including unattended", async () => {
-		const policy = levelPolicy("supervised", { policy: card }, { gateway: gateway(true), unattended: true });
+	it("allows a Codex dotted title", async () => {
+		const policy = levelPolicy("supervised", { policy: card }, { gateway: gateway(true) });
 		expect(await policy(codexAsk("sources_list"), ctx)).toMatchObject({ allow: true });
 	});
 
 	it("an ID-only ask is not exempt on its own", async () => {
-		const policy = levelPolicy("supervised", { policy: card }, { gateway: gateway(true), unattended: true });
+		const policy = levelPolicy("supervised", { policy: card }, { gateway: gateway(true) });
 		const idOnly: PermissionRequest = { options, toolCall: { toolCallId: "c1", kind: "execute" } };
-		expect(await policy(idOnly, ctx)).toMatchObject({ allow: false, outcome: "unattended" });
+		expect(await policy(idOnly, ctx)).toMatchObject({ allow: false, why: "card" });
 	});
 
 	it("an ask titled mcp__prismalens__thread_list is not auto-allowed", async () => {
@@ -943,13 +879,13 @@ describe("gateway-read exemption bound to our server (#848, OBJ-011)", () => {
 		expect(await policy(legacy, ctx)).toMatchObject({ allow: false, why: "card" });
 	});
 
-	it("a gateway tool outside autoAllow gets the card, even unattended (#848)", async () => {
+	it("a gateway tool outside autoAllow gets the card (#848)", async () => {
 		const gw = { ...gateway(true), autoAllow: ["pl_thread_list"] };
-		const policy = levelPolicy("supervised", { policy: card }, { gateway: gw, unattended: true });
+		const policy = levelPolicy("supervised", { policy: card }, { gateway: gw });
 		expect(await policy(claudeAsk("pl_thread_list"), ctx)).toMatchObject({ allow: true });
 		expect(await policy(claudeAsk("sources_list"), ctx)).toMatchObject({
 			allow: false,
-			outcome: "unattended",
+			why: "card",
 		});
 	});
 
@@ -1120,24 +1056,25 @@ describe("asks a person allowed always on a schedule (#1020 R33, CP4 OBJ-011)", 
 		expect(askIdentity({ title: "t", kind: "other", rawInput: { n: 10n } })).toBeNull();
 	});
 
-	it("allows the exact remembered operation, even where nobody can answer", () => {
+	it("allows the exact remembered operation without a card", () => {
 		const channel = createAskChannel({ timeoutMs: 5000 });
-		const policy = levelPolicy("supervised", channel, { unattended: true, remembered });
+		const policy = levelPolicy("supervised", channel, { remembered });
 		expect(policy(npmTest, ctx)).toEqual({ allow: true, optionId: "yes", outcome: "allowed" });
+		expect(channel.pending()).toEqual([]);
 	});
 
 	it("never allows another command that shares the title, an edit to another path, or a mode switch", () => {
-		const channel = createAskChannel({ timeoutMs: 5000 });
+		const channel = { policy: () => ({ allow: false, outcome: "denied" as const, why: "card" }) };
 		const edits = [{ kind: "edit", identity: askIdentity(ask("edit", { file_path: "/w/a.ts" }).toolCall) as string }];
-		const policy = levelPolicy("supervised", channel, { unattended: true, remembered: [...remembered, ...edits] });
-		expect(policy(ask("execute", { command: "git push origin main --force", cwd: "/w" }), ctx)).toMatchObject({ allow: false, outcome: "unattended" });
-		expect(policy(ask("edit", { file_path: "/w/b.ts" }), ctx)).toMatchObject({ allow: false, outcome: "unattended" });
+		const policy = levelPolicy("supervised", channel, { remembered: [...remembered, ...edits] });
+		expect(policy(ask("execute", { command: "git push origin main --force", cwd: "/w" }), ctx)).toMatchObject({ allow: false, why: "card" });
+		expect(policy(ask("edit", { file_path: "/w/b.ts" }), ctx)).toMatchObject({ allow: false, why: "card" });
 		expect(policy(ask("switch_mode", { command: "npm test", cwd: "/w" }), ctx)).toMatchObject({ allow: false, outcome: "mode_kept" });
 	});
 
-	it("Wait for me: an ask that is not the remembered operation still waits for a person", async () => {
+	it("an ask that is not the remembered operation still waits for a person", async () => {
 		const channel = createAskChannel({ timeoutMs: 5000 });
-		const policy = levelPolicy("full-access", channel, { waitForAsks: true, remembered });
+		const policy = levelPolicy("supervised", channel, { remembered });
 		const verdict = policy(ask("execute", { command: "git push origin main --force", cwd: "/w" }), ctx);
 		expect(verdict).toBeInstanceOf(Promise);
 		expect(channel.pending()).toHaveLength(1);
@@ -1146,16 +1083,6 @@ describe("asks a person allowed always on a schedule (#1020 R33, CP4 OBJ-011)", 
 		expect(policy(npmTest, ctx)).toEqual({ allow: true, optionId: "yes", outcome: "allowed" });
 	});
 
-	it("Wait for me sends every ask past reads to a person, whatever the level", async () => {
-		const channel = createAskChannel({ timeoutMs: 5000 });
-		const policy = levelPolicy("full-access", channel, { waitForAsks: true });
-		const verdict = policy(ask("execute", { command: "rm -rf build" }), ctx);
-		expect(verdict).toBeInstanceOf(Promise);
-		expect(channel.pending()).toHaveLength(1);
-		const id = channel.pending()[0]?.askId as string;
-		expect(channel.answer(id, DENY)?.outcome).toBe("denied");
-		await expect(verdict).resolves.toMatchObject({ allow: false, outcome: "denied" });
-	});
 });
 
 describe("AskChannel answers (#1024)", () => {
@@ -1285,10 +1212,10 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 	});
 	const ALLOWED = { allow: true, optionId: "allow_1", outcome: "allowed" };
 	const CARD = { allow: false, optionId: "reject_1", outcome: "denied" };
-	const run = (level: "auto-edits" | "supervised", r: PermissionRequest, unattended = false) => {
+	const run = (level: "auto-edits" | "supervised", r: PermissionRequest) => {
 		const card = vi.fn(() => CARD);
 		const askCtx: AskContext = { askId: "a", signal: new AbortController().signal };
-		const verdict = levelPolicy(level, { policy: card }, { folder: () => folder, unattended })(r, askCtx);
+		const verdict = levelPolicy(level, { policy: card }, { folder: () => folder })(r, askCtx);
 		return { verdict, carded: card.mock.calls.length, why: askCtx.why };
 	};
 
@@ -1328,24 +1255,11 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 		expect(run("supervised", req("read", [], { filePath: "/w/app/.env" }))).toEqual({ verdict: CARD, carded: 1, why: "credential" });
 	});
 
-	it("a read of .env is refused on an unattended run without a card", () => {
-		expect(run("supervised", req("read", ["/w/app/.env"]), true)).toEqual({
-			verdict: {
-				allow: false,
-				optionId: "reject_1",
-				outcome: "unattended",
-				why: "nobody is watching this run, so no one could answer",
-			},
-			carded: 0,
-			why: "unattended",
-		});
-	});
-
 	it.each([
 		["an ordinary read", req("read", ["/w/app/src/a.ts"])],
 		["a read of .env.example", req("read", ["/w/app/.env.example"])],
 		["a search", req("search", ["/w/app"])],
-	])("%s stays allowed on an unattended run", (_n, r) => {
-		expect(run("supervised", r, true)).toEqual({ verdict: ALLOWED, carded: 0, why: undefined });
+	])("%s stays allowed", (_n, r) => {
+		expect(run("supervised", r)).toEqual({ verdict: ALLOWED, carded: 0, why: undefined });
 	});
 });

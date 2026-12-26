@@ -4300,7 +4300,7 @@ describe("Claude Code's tool servers over stdin", () => {
 		expect(old.options).not.toHaveProperty("mcpServersDelivery");
 	});
 
-	it("a reopened session, an unattended run and a clean profile get them over stdin too", async () => {
+	it("a reopened session and a clean profile get them over stdin too", async () => {
 		const reopened = await run(
 			{ ...managed("2.1.329"), resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] } },
 			"continue",
@@ -4308,9 +4308,6 @@ describe("Claude Code's tool servers over stdin", () => {
 		);
 		expect(reopened.servers).toEqual(["pl-docs"]);
 		expect(reopened.options?.mcpServersDelivery).toBe("initialize");
-		const unattended = await run({ ...managed("2.1.329"), unattended: true });
-		expect(unattended.servers).toEqual(["pl-docs"]);
-		expect(unattended.options?.mcpServersDelivery).toBe("initialize");
 		const clean = await run({ ...managed("2.1.329"), cleanProfile: { mcp: [] } });
 		expect(clean.servers).toEqual(["pl-docs"]);
 		expect(clean.options?.mcpServersDelivery).toBe("initialize");

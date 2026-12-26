@@ -304,8 +304,6 @@ export interface RunPorts {
 			runId: string,
 			serverName: string,
 			harness?: string,
-			/** A follow-up's start, so `pl_run_status` counts its own wall clock. */
-			turnStartedAt?: Date,
 			/** What the run is about; its tools follow (#1020). */
 			scope?: HarnessScope,
 			repos?: import("@prismalens/contracts").RunWorkspace["repos"],

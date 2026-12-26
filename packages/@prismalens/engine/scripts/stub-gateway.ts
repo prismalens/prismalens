@@ -283,7 +283,6 @@ export async function startStubGateway(
 	// As the api leases an attended run of this agent; the dock is assumed, so the rows reach the ask tools' direct path (#1024 spec B).
 	const view = runView(
 		servedTo(tools, {
-			attended: true,
 			dock: true,
 			...(opts.harness ? { agent: opts.harness } : {}),
 		}),

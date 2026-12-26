@@ -815,7 +815,6 @@ export type PrepareRunEnvOptions = Pick<
 	| "model"
 	| "env"
 	| "accessLevel"
-	| "unattended"
 	| "customModel"
 	| "binaryPath"
 	| "launch"

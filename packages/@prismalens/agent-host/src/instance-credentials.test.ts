@@ -35,7 +35,6 @@ describe("isolated instance credentials", () => {
 			instanceHome,
 			policy: {
 				userSetup: "inherit",
-				github: "include",
 				refuseEnvPrefixes: [],
 				floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} },
 			},
@@ -50,7 +49,7 @@ describe("isolated instance credentials", () => {
 		const env = planLaunch({
 			agent: "claude-code", level: "supervised", launch: { command: "claude-agent-acp", env: { CLAUDE_CODE_OAUTH_TOKEN: "launch" } },
 			cwd: "/w", runDir: "/run", instanceHome: "/instance home",
-			policy: { userSetup: "inherit", github: "include", refuseEnvPrefixes: [], floor: { mode: "allowlist", extraAllow: ["anthropic_base_url"] } },
+			policy: { userSetup: "inherit", refuseEnvPrefixes: [], floor: { mode: "allowlist", extraAllow: ["anthropic_base_url"] } },
 			hostEnv: { ANTHROPIC_API_KEY: "host", anthropic_base_url: "https://example.com", ANTHROPIC_CONFIG_DIR: "host-config" },
 			stored: { anthropic_api_key: "stored" }, overrides: { Claude_Code_Oauth_Refresh_Token: "override" },
 		}).env;
@@ -62,7 +61,7 @@ describe("isolated instance credentials", () => {
 	it("keeps host ANTHROPIC_CUSTOM_HEADERS from an isolated Claude Code instance and passes them to the user's own login", () => {
 		const input = {
 			agent: "claude-code", level: "supervised", launch: { command: "claude-agent-acp" }, cwd: "/w", runDir: "/run",
-			policy: { userSetup: "inherit", github: "include", refuseEnvPrefixes: [], floor: { mode: "allowlist" } },
+			policy: { userSetup: "inherit", refuseEnvPrefixes: [], floor: { mode: "allowlist" } },
 			hostEnv: { ANTHROPIC_CUSTOM_HEADERS: "Authorization: Bearer host" },
 		} as const;
 		const isolated = planLaunch({ ...input, instanceHome: "/instance" }).env;
@@ -74,7 +73,7 @@ describe("isolated instance credentials", () => {
 		const env = planLaunch({
 			agent: "codex", level: "supervised",
 			cwd: "/w", runDir: "/run", instanceHome: "/instance",
-			policy: { userSetup: "inherit", github: "include", refuseEnvPrefixes: [], floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} } },
+			policy: { userSetup: "inherit", refuseEnvPrefixes: [], floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} } },
 			hostEnv: { OPENAI_API_KEY: "host", codex_api_key: "host", OpenAI_Access_Token: "other", openai_base_url: "https://example.com", CoDeX_AcCeSs_ToKeN: "host-token" },
 			launch: { command: "codex-acp", env: { default_auth_request: "host-auth-request" } },
 		}).env;
@@ -95,7 +94,7 @@ describe("isolated instance credentials", () => {
 			cwd: "/w",
 			runDir: "/run",
 			instanceHome: "/instance",
-			policy: { userSetup: "inherit", github: "include", refuseEnvPrefixes: [], floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} } },
+			policy: { userSetup: "inherit", refuseEnvPrefixes: [], floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} } },
 			hostEnv: { [name]: url },
 		}).env;
 		expect(env[name]).toBe(url);

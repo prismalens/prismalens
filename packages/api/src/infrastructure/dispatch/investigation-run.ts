@@ -28,8 +28,8 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 	harnessTermsGate,
-	type RunStarter,
 	type ModelSource,
+	type RunStarter,
 	reopens,
 	resolveAccess,
 	resolveHarnessModel,
@@ -61,9 +61,7 @@ import {
 	type WorkflowStatus,
 } from "@prismalens/contracts";
 import type { HostStop, RunUsage } from "@prismalens/contracts/schemas";
-import {
-	heldSharedRevision,
-} from "@prismalens/contracts/schemas";
+import { heldSharedRevision } from "@prismalens/contracts/schemas";
 import {
 	buildFreshSummary,
 	buildHandoff,
@@ -459,7 +457,6 @@ async function runJobInternal(
 				runId,
 				workspace.toolsServer,
 				harness,
-				undefined,
 				toolScope(data, harness),
 				workspace.repos,
 				io.signal,
@@ -1104,7 +1101,6 @@ async function runFollowUp(
 				id,
 				workspace.toolsServer,
 				harness,
-				clock.date(),
 				toolScope(data, harness),
 				workspace.repos,
 				io.signal,

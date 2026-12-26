@@ -226,7 +226,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 	it("Given Never, Then a new run's view offers no start, message or stop tools", async () => {
 		await setTree("never");
 		const g = await pl.gateway();
-		const lease = await g.lease(root, "prismalens-tree", undefined, undefined, { subject: "none" });
+		const lease = await g.lease(root, "prismalens-tree", undefined, { subject: "none" });
 		expect(lease?.tools).not.toContain("pl_thread_start");
 		expect(lease?.tools).not.toContain("pl_thread_send");
 		expect(lease?.tools).not.toContain("pl_thread_cancel");

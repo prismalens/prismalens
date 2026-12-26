@@ -35,7 +35,6 @@ describe("Walk #724: work that arrives during an update install waits for the re
 			catchUpMinutes: 60,
 			repositoryId: null,
 			accessLevel: null,
-			whenAsks: "decide",
 		};
 		const schedule = await pl.api<Schedule>("/schedules", { method: "POST", body: input });
 		const tick = await pl.api<ScheduleTick>(`/schedules/${schedule.id}/run`, { method: "POST" });
