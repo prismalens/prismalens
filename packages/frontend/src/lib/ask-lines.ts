@@ -71,6 +71,13 @@ const COVERS: Record<AskAllowance["kind"], (label: string) => string> = {
 export const allowanceLine = (a: Pick<AskAllowance, "kind" | "label">) =>
 	COVERS[a.kind](a.label);
 
+/** Where a yes counts, as a line ends. */
+export const ALWAYS_PLACE = {
+	project: "in this project",
+	thread: "in this thread",
+	everywhere: "in every project",
+} as const;
+
 /** Where Settings holds one Always allow; a link's hash lands on it. */
 export const allowanceAnchor = (id: string) => `allowance-${id}`;
 
@@ -90,7 +97,7 @@ export function alwaysCovers(
 	}
 	const offers = (kind: string) => p.options.some((o) => o.kind === kind);
 	if (p.allow && offers("allow_once"))
-		return `${allowanceLine(p.allow)} in this ${inProject ? "project" : "thread"}`;
+		return `${allowanceLine(p.allow)} ${ALWAYS_PLACE[inProject ? "project" : "thread"]}`;
 	return offers("allow_always") ? "What the agent finds alike" : null;
 }
 

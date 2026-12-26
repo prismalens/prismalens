@@ -8,6 +8,20 @@ import { client, orpc } from "../orpc-client";
 export const useAllowances = () =>
 	useQuery(orpc.allowances.list.queryOptions({ input: {} }));
 
+/** Makes one count in every project, or only in its own place again. */
+export function useSetAllowanceEverywhere() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (set: { id: string; everywhere: boolean }) =>
+			client.allowances.setEverywhere(set),
+		onSuccess: (list) =>
+			queryClient.setQueryData(
+				orpc.allowances.list.queryKey({ input: {} }),
+				list,
+			),
+	});
+}
+
 export function useRemoveAllowance() {
 	const queryClient = useQueryClient();
 	return useMutation({

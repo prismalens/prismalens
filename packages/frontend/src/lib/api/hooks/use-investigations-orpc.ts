@@ -24,11 +24,15 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { setAskError } from "@/lib/ask-errors";
+import { dropKept } from "@/lib/ask-kept";
 import { confirmAlways } from "@/lib/confirm-always";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { resumeFailed } from "@/lib/restart";
 import { orpc } from "../orpc-client";
-import { useRemoveAllowance } from "./use-allowances-orpc";
+import {
+	useRemoveAllowance,
+	useSetAllowanceEverywhere,
+} from "./use-allowances-orpc";
 
 /**
  * Query key factory for investigations
@@ -159,6 +163,7 @@ export function useAnswerAsk() {
 	const client = useQueryClient();
 	const asksKey = orpc.threads.asks.queryKey({ input: {} });
 	const { mutate: remove } = useRemoveAllowance();
+	const { mutate: setEverywhere } = useSetAllowanceEverywhere();
 	return useMutation({
 		...orpc.investigations.answerAsk.mutationOptions({
 			meta: { ownError: "The ask's card or the box says why" },
@@ -179,7 +184,15 @@ export function useAnswerAsk() {
 			setAskError(askId, getErrorMessage(e));
 			if (ctx?.before) client.setQueryData(asksKey, ctx.before);
 		},
-		onSuccess: ({ standing }) => standing && confirmAlways(standing, remove),
+		onSuccess: ({ standing }, { askId }) => {
+			dropKept(askId);
+			if (standing)
+				confirmAlways(standing, {
+					remove,
+					widen: (id, done) =>
+						setEverywhere({ id, everywhere: true }, { onSuccess: done }),
+				});
+		},
 		onSettled: () => client.invalidateQueries({ queryKey: orpc.threads.key() }),
 	});
 }

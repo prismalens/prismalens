@@ -34,6 +34,7 @@ import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import {
 	useAllowances,
 	useRemoveAllowance,
+	useSetAllowanceEverywhere,
 } from "@/lib/api/hooks/use-allowances-orpc";
 import { allowanceAnchor, allowanceLine } from "@/lib/ask-lines";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
@@ -100,6 +101,7 @@ export function PermissionsSettings() {
 function AlwaysAllowed() {
 	const allowed = useAllowances();
 	const remove = useRemoveAllowance();
+	const place = useSetAllowanceEverywhere();
 	const setting = settingOf("permissions.alwaysAllowed");
 	return (
 		<SettingGroup
@@ -130,11 +132,24 @@ function AlwaysAllowed() {
 									allowanceLine(a)
 								)
 							}
-							description={<>{a.place.name}</>}
-							wholeDescription
 							testId="permissions-always-row"
 							anchor={allowanceAnchor(a.id)}
 						>
+							<AxisSelect
+								value={a.everywhere ? "every" : "own"}
+								options={[
+									...(a.place.name === null
+										? []
+										: [{ value: "own" as const, label: a.place.name }]),
+									{ value: "every" as const, label: "Every project" },
+								]}
+								label={`Where it holds: ${allowanceLine(a)}`}
+								testId="permissions-always-place"
+								disabled={place.isPending}
+								onChange={(v) =>
+									place.mutate({ id: a.id, everywhere: v === "every" })
+								}
+							/>
 							<Button
 								variant="secondary"
 								disabled={remove.isPending}

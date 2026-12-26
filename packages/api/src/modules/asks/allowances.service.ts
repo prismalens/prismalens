@@ -27,6 +27,7 @@ const HeldSchema = AskAllowanceSchema.extend({
 	id: z.string().uuid(),
 	place: z.object({ kind: z.enum(["project", "thread"]), id: z.string() }),
 	at: z.string().datetime(),
+	everywhere: z.boolean().default(false),
 });
 type Held = z.infer<typeof HeldSchema>;
 type Place = Held["place"];
@@ -37,8 +38,12 @@ interface Added {
 
 const samePlace = (a: Place, b: Place) => a.kind === b.kind && a.id === b.id;
 
+/** Whether it answers an ask raised in this place. */
+const countsIn = (a: Held, place: Place | null) =>
+	a.everywhere || (!!place && samePlace(a.place, place));
+
 /**
- * What a person always allows, by project, or by thread outside one. PrismaLens answers the
+ * What a person always allows, by project, or by thread outside one, or everywhere. PrismaLens answers the
  * agent with it, so it works on every agent and ends the moment it is taken back.
  */
 @Injectable()
@@ -58,8 +63,7 @@ export class AllowancesService {
 	private async forThread(threadId: string): Promise<() => readonly Held[]> {
 		const place = await this.placeOf(threadId);
 		await this.next(() => this.read());
-		return () =>
-			place ? this.held.filter((a) => samePlace(a.place, place)) : [];
+		return () => this.held.filter((a) => countsIn(a, place));
 	}
 
 	/** Remembers it for the thread's project; `undo` takes back only what this call added. */
@@ -69,19 +73,22 @@ export class AllowancesService {
 		return this.next(async () => {
 			const held = await this.read();
 			const { kind, rule, label } = allow;
-			if (
-				held.some(
-					(a) =>
-						a.kind === kind && a.rule === rule && samePlace(a.place, place),
-				)
-			)
+			const same = held.filter(
+				(a) => a.kind === kind && a.rule === rule && countsIn(a, place),
+			);
+			if (same.length)
 				return {
-					standing: { kind, label, place: place.kind, id: null },
+					standing: {
+						kind,
+						label,
+						place: same.some((a) => a.everywhere) ? "everywhere" : place.kind,
+						id: null,
+					},
 					undo: async () => {},
 				};
 			const id = randomUUID();
 			const at = clock.date().toISOString();
-			const added: Held = { kind, rule, label, id, place, at };
+			const added = { kind, rule, label, id, place, at, everywhere: false };
 			await this.write([...held, added].slice(-ALLOWANCES_MAX));
 			return {
 				standing: { kind, label, place: place.kind, id },
@@ -90,12 +97,28 @@ export class AllowancesService {
 		});
 	}
 
+	/** Null when it is no longer held. */
+	async setEverywhere(
+		id: string,
+		everywhere: boolean,
+	): Promise<Allowance[] | null> {
+		const found = await this.next(async () => {
+			const held = await this.read();
+			if (!held.some((a) => a.id === id)) return false;
+			await this.write(
+				held.map((a) => (a.id === id ? { ...a, everywhere } : a)),
+			);
+			return true;
+		});
+		return found ? this.list() : null;
+	}
+
 	async remove(id: string): Promise<Allowance[]> {
 		await this.take(id);
 		return this.list();
 	}
 
-	/** Newest first; one whose project or thread is gone counts nowhere, so it is not listed. */
+	/** Newest first; one that counts only in a project or thread now gone is not listed. */
 	async list(): Promise<Allowance[]> {
 		const held = await this.next(() => this.read());
 		const ids = (kind: Place["kind"]) => [
@@ -123,9 +146,9 @@ export class AllowancesService {
 		return held
 			.flatMap((a) => {
 				const name = names.get(`${a.place.kind}:${a.place.id}`);
-				return name === undefined
+				return name === undefined && !a.everywhere
 					? []
-					: [{ ...a, place: { ...a.place, name } }];
+					: [{ ...a, place: { ...a.place, name: name ?? null } }];
 			})
 			.reverse();
 	}

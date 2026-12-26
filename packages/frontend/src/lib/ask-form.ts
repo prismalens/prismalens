@@ -3,6 +3,7 @@
 
 import type { AskAnswer, AskQuestion, PendingAsk } from "@prismalens/contracts";
 import { useSyncExternalStore } from "react";
+import { keep, readKept } from "./ask-kept";
 import { askPicks } from "./ask-picks";
 
 /** One question's answer so far: what is ticked, and the words typed for it in the message box. */
@@ -28,10 +29,17 @@ const hear = (f: () => void) => {
 	return () => heard.delete(f);
 };
 
-export const askForm = (askId: string) => forms.get(askId) ?? FRESH;
+export const askForm = (askId: string): AskForm => {
+	const now =
+		forms.get(askId) ?? (readKept(askId)?.form as AskForm | undefined) ?? FRESH;
+	forms.set(askId, now);
+	return now;
+};
 
 export function setAskForm(askId: string, next: (now: AskForm) => AskForm) {
-	forms.set(askId, next(askForm(askId)));
+	const form = next(askForm(askId));
+	forms.set(askId, form);
+	keep(askId, { form });
 	for (const f of heard) f();
 }
 

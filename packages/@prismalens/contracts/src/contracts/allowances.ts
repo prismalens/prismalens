@@ -10,12 +10,14 @@ import { oc } from "./access.js";
 export const AllowanceSchema = /* @__PURE__ */ lazySchema(() =>
 	AskAllowanceSchema.extend({
 		id: z.string().uuid(),
-		/** The one project, or the one thread outside any project, it counts in. */
+		/** The project, or the thread outside any project, it was given in; `name` is null once that is gone. */
 		place: z.object({
 			kind: z.enum(["project", "thread"]),
 			id: z.string(),
-			name: z.string(),
+			name: z.string().nullable(),
 		}),
+		/** It counts in every project and thread, not only its own place. */
+		everywhere: z.boolean(),
 		at: z.string().datetime(),
 	}),
 );
@@ -30,6 +32,18 @@ export const allowancesContract = {
 			summary: "List what is always allowed",
 			tags: ["allowances"],
 		})
+		.output(z.array(AllowanceSchema)),
+
+	/** PATCH /allowances/:id: whether it counts in every project or only in its own place. */
+	setEverywhere: oc
+		.route({
+			method: "PATCH",
+			path: "/allowances/{id}",
+			summary: "Choose where something is always allowed",
+			tags: ["allowances"],
+		})
+		.meta({ access: "answer" })
+		.input(z.object({ id: z.string().uuid(), everywhere: z.boolean() }))
 		.output(z.array(AllowanceSchema)),
 
 	/** DELETE /allowances/:id: the next such call asks again, in a running thread too. */

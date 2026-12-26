@@ -65,6 +65,7 @@ import {
 	ownAnswerTo,
 	useAskForm,
 } from "@/lib/ask-form";
+import { keep, readKept } from "@/lib/ask-kept";
 import {
 	allowanceAnchor,
 	alwaysCovers,
@@ -605,6 +606,7 @@ function AskBody({
 	else if (ask.kind === "input" && ask.input)
 		body = (
 			<InputForm
+				askId={ask.askId}
 				fields={ask.input.schema.properties}
 				required={ask.input.schema.required ?? []}
 				busy={busy}
@@ -1001,11 +1003,13 @@ function Skip({
 }
 
 function InputForm({
+	askId,
 	fields,
 	required,
 	busy,
 	onAnswer,
 }: {
+	askId: string;
 	fields: Record<string, ElicitField>;
 	required: string[];
 	busy: boolean;
@@ -1014,19 +1018,24 @@ function InputForm({
 	const variant = useDockVariant("ask");
 	const [values, setValues] = useState<
 		Record<string, string | number | boolean>
-	>(() =>
-		Object.fromEntries(
-			Object.entries(fields).flatMap(([k, f]) =>
-				f.default !== undefined ? [[k, f.default]] : [],
+	>(
+		() =>
+			readKept(askId)?.values ??
+			Object.fromEntries(
+				Object.entries(fields).flatMap(([k, f]) =>
+					f.default !== undefined ? [[k, f.default]] : [],
+				),
 			),
-		),
 	);
 	const onSubmit = (e: FormEvent) => {
 		e.preventDefault();
 		onAnswer({ kind: "input", values });
 	};
-	const set = (k: string, v: string | number | boolean) =>
-		setValues((p) => ({ ...p, [k]: v }));
+	const set = (k: string, v: string | number | boolean) => {
+		const next = { ...values, [k]: v };
+		setValues(next);
+		keep(askId, { values: next });
+	};
 	return (
 		<form
 			className="flex flex-col gap-2"

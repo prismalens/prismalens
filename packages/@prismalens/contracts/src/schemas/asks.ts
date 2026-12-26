@@ -111,7 +111,7 @@ export const ASK_WHYS = [
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 
-/** What "Always allow" on an agent's ask covers, by PrismaLens's own rules, in one project or thread. */
+/** What "Always allow" on an agent's ask covers, by PrismaLens's own rules. */
 export const AskAllowanceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Every command that starts so, this exact command, edits to a file, a tool, or a site. */
@@ -321,7 +321,7 @@ export const AnswerAskResultSchema = /* @__PURE__ */ lazySchema(() =>
 		standing: AskAllowanceSchema.pick({ kind: true, label: true })
 			.extend({
 				id: z.string().uuid().nullable(),
-				place: z.enum(["project", "thread"]),
+				place: z.enum(["project", "thread", "everywhere"]),
 			})
 			.optional(),
 	}),
