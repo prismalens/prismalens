@@ -445,7 +445,8 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await expect
 			.poll(() => said(page.getByTestId("panel-empty").getByRole("button")))
 			.toEqual(LIST);
-		await page.getByTestId("panel-open-terminal").click();
+		// The row is `aria-disabled` yet answers a press, which Playwright waits on unless forced.
+		await page.getByTestId("panel-open-terminal").click({ force: true });
 		await expect(
 			page.getByText("The terminal opens only on the host.", { exact: true }),
 		).toBeVisible();
