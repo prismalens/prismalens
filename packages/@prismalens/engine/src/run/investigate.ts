@@ -9,6 +9,7 @@ import {
 	AGENT_REGISTRY,
 	AgentHostError,
 	authenticateMethod,
+	directToThisComputer,
 	type LaunchPlan,
 	type LaunchPolicy,
 	type PlanLaunchInput,
@@ -953,7 +954,11 @@ export function prepareRunEnv(
 	});
 	writeLaunchFiles(plan);
 	return {
-		env: plan.env,
+		env: opts.gateway
+			? directToThisComputer(plan.env, [
+					new URL(opts.gateway.url).hostname.replace(/^\[|\]$/g, ""),
+				])
+			: plan.env,
 		args: plan.args,
 		runEnv: plan.runEnv,
 		launch,

@@ -73,6 +73,8 @@ export const homeTree = {
 	backups: (): string => at(BACKUPS_DIR),
 	/** `H/data/attachments`: uploaded files, by attachment id. */
 	attachments: (): string => at("data", "attachments"),
+	/** `H/data/ended-sign-ins.json`: tool-server sign-ins that ended, so a restored database brings none back. */
+	endedSignIns: (): string => at("data", "ended-sign-ins.json"),
 	/** `H/data/runs[/<id>]`: what a run leaves for the user: transcript, attachment copies. */
 	dataRuns: (id?: string): string =>
 		id === undefined ? at("data", "runs") : at("data", "runs", id),

@@ -75,7 +75,10 @@ import {
 	type SteerLine,
 } from "@prismalens/engine";
 import { missingInstance } from "../../core/harness/agent-instance.service.js";
-import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
+import {
+	AgentSetupService,
+	type SetRun,
+} from "../../core/harness/agent-setup.service.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { RepoSourceService } from "../../core/harness/repo-source.service.js";
 import { ThreadNamerService } from "../../core/harness/thread-namer.service.js";
@@ -835,8 +838,9 @@ export class DispatchService
 			},
 			...(this.agentSetup
 				? {
-						sharedSet: (harness: HarnessId, cwd: string) =>
-							this.agentSetup?.forRun(harness, cwd) ?? Promise.resolve(null),
+						sharedSet: (harness: HarnessId, cwd: string, run: SetRun) =>
+							this.agentSetup?.forRun(harness, cwd, run) ??
+							Promise.resolve(null),
 					}
 				: {}),
 			requestedSecrets: async (runId) => {
