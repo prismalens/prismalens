@@ -45,7 +45,9 @@ export function useLimitReadsOnOpen(
 	const client = useQueryClient();
 	const [reading, setReading] = useState<readonly string[]>([]);
 	const { mutate } = useMutation({
-		...orpc.usage.readLimits.mutationOptions(),
+		...orpc.usage.readLimits.mutationOptions({
+			meta: { ownError: "The panel keeps the last read's time" },
+		}),
 		// Per-call callbacks fire only for the latest mutate; this one runs for every read.
 		onSettled: (_d, _e, { agent }) => {
 			setReading((r) => r.filter((a) => a !== agent));
@@ -84,7 +86,9 @@ export function useUsagePrices() {
 export function useSetUsagePrices() {
 	const client = useQueryClient();
 	return useMutation({
-		...orpc.usage.setPrices.mutationOptions(),
+		...orpc.usage.setPrices.mutationOptions({
+			meta: { ownError: "The line under the prices" },
+		}),
 		onSuccess: (data) => {
 			client.setQueryData(orpc.usage.prices.queryKey({ input: {} }), data);
 			client.invalidateQueries({ queryKey: orpc.usage.summary.key() });

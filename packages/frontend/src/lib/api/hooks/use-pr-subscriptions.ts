@@ -3,6 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import type { OwnError } from "@/lib/save-errors";
 import { useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
 
@@ -19,7 +20,10 @@ export function usePrSubscriptions(threadId: string | null, prId?: string) {
 }
 
 /** Start, resume, cancel, retry and read now; each re-reads the list after. */
-export function usePrSubscriptionActions(threadId: string | null) {
+export function usePrSubscriptionActions(
+	threadId: string | null,
+	ownError?: OwnError,
+) {
 	const queryClient = useQueryClient();
 	const settle = useCallback(
 		() =>
@@ -29,16 +33,28 @@ export function usePrSubscriptionActions(threadId: string | null) {
 		[queryClient],
 	);
 	const create = useMutation(
-		orpc.prSubscriptions.create.mutationOptions({ onSettled: settle }),
+		orpc.prSubscriptions.create.mutationOptions({
+			meta: { ownError },
+			onSettled: settle,
+		}),
 	);
 	const cancel = useMutation(
-		orpc.prSubscriptions.cancel.mutationOptions({ onSettled: settle }),
+		orpc.prSubscriptions.cancel.mutationOptions({
+			meta: { ownError },
+			onSettled: settle,
+		}),
 	);
 	const retry = useMutation(
-		orpc.prSubscriptions.retry.mutationOptions({ onSettled: settle }),
+		orpc.prSubscriptions.retry.mutationOptions({
+			meta: { ownError },
+			onSettled: settle,
+		}),
 	);
 	const poll = useMutation(
-		orpc.prSubscriptions.poll.mutationOptions({ onSettled: settle }),
+		orpc.prSubscriptions.poll.mutationOptions({
+			meta: { ownError },
+			onSettled: settle,
+		}),
 	);
 	const id = threadId ?? "";
 	const failed = [create, cancel, retry, poll].find((m) => m.isError)?.error;

@@ -3,6 +3,7 @@
 
 import type { RecurrenceInput } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 /** Every device reads the same schedules; the `schedules` live topic refreshes them (#979). */
@@ -34,28 +35,48 @@ function useInvalidate() {
 
 export function useCreateSchedule() {
 	const onSuccess = useInvalidate();
-	return useMutation({ ...orpc.schedules.create.mutationOptions(), onSuccess });
+	return useMutation({
+		...orpc.schedules.create.mutationOptions({
+			meta: { ownError: "The schedule's dialog shows it" },
+		}),
+		onSuccess,
+	});
 }
 
 export function useUpdateSchedule() {
 	const onSuccess = useInvalidate();
-	return useMutation({ ...orpc.schedules.update.mutationOptions(), onSuccess });
+	return useMutation({
+		...orpc.schedules.update.mutationOptions({
+			meta: { ownError: "The schedule's dialog shows it" },
+		}),
+		onSuccess,
+	});
 }
 
 export function useSetScheduleEnabled() {
 	const onSuccess = useInvalidate();
 	return useMutation({
-		...orpc.schedules.setEnabled.mutationOptions(),
+		...orpc.schedules.setEnabled.mutationOptions({
+			meta: { ownError: "Its own toast names what failed" },
+		}),
 		onSuccess,
 	});
 }
 
-export function useRunScheduleNow() {
+export function useRunScheduleNow(ownError?: OwnError) {
 	const onSuccess = useInvalidate();
-	return useMutation({ ...orpc.schedules.runNow.mutationOptions(), onSuccess });
+	return useMutation({
+		...orpc.schedules.runNow.mutationOptions({ meta: { ownError } }),
+		onSuccess,
+	});
 }
 
 export function useDeleteSchedule() {
 	const onSuccess = useInvalidate();
-	return useMutation({ ...orpc.schedules.remove.mutationOptions(), onSuccess });
+	return useMutation({
+		...orpc.schedules.remove.mutationOptions({
+			meta: { ownError: "The Delete dialog shows it" },
+		}),
+		onSuccess,
+	});
 }

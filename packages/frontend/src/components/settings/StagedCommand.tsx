@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CommandChip } from "@/components/ui/command-chip";
 import { harnessKeys } from "@/lib/api/hooks";
 import { client } from "@/lib/api/orpc-client";
+import { ownError } from "@/lib/save-errors";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 import { cn } from "@/lib/utils";
@@ -29,10 +30,13 @@ export function recheckWith(
 		// One failed check still leaves the others' new status to show.
 		void Promise.allSettled(
 			ids.map((id) =>
-				client.settings.harnesses.checkHarness({
-					id: id as HarnessId,
-					...(agentInstance ? { agentInstance } : {}),
-				}),
+				ownError(
+					"Quiet: the agent's row shows its last check",
+					client.settings.harnesses.checkHarness({
+						id: id as HarnessId,
+						...(agentInstance ? { agentInstance } : {}),
+					}),
+				),
 			),
 		)
 			.then(() =>

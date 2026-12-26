@@ -164,7 +164,9 @@ export function ThreadList() {
 		select: (l) => (l.search as { by?: string }).by,
 	});
 	const project = useListProject();
-	const settle = useSettleThread();
+	const settle = useSettleThread(
+		"useSettleUndo says it, by toast or on its Undo line",
+	);
 	const { undo, settle: onSettle, restore } = useSettleUndo(settle.mutate);
 	const said = useAnnouncer(units, useCurrentThread());
 	const listRef = useRef<HTMLDivElement>(null);

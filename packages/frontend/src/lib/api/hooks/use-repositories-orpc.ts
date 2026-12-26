@@ -15,6 +15,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
+import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 export function useGitAccess(id: string) {
@@ -149,11 +150,11 @@ export function runBaseLabel(base: RunBase | undefined): string | null {
 /**
  * Pin a saved git host token to a repository, or set Auto with null (#673)
  */
-export function useSetRepositoryCredential() {
+export function useSetRepositoryCredential(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		...orpc.repositories.setCredential.mutationOptions(),
+		...orpc.repositories.setCredential.mutationOptions({ meta: { ownError } }),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
 		},
@@ -167,7 +168,9 @@ export function useAddRepositorySource() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		...orpc.repositories.addSource.mutationOptions(),
+		...orpc.repositories.addSource.mutationOptions({
+			meta: { ownError: "The Add project dialog shows it" },
+		}),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
 		},
@@ -188,7 +191,9 @@ export function useDeleteRepository() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		...orpc.repositories.delete.mutationOptions(),
+		...orpc.repositories.delete.mutationOptions({
+			meta: { ownError: "The Remove dialog shows it" },
+		}),
 		onSuccess: () => queryClient.invalidateQueries(),
 	});
 }

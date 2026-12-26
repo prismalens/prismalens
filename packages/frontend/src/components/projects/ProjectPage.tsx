@@ -247,7 +247,9 @@ function StartGit({ id }: { id: string }) {
 	const { managesPairing: host } = useOperator();
 	const queryClient = useQueryClient();
 	const start = useMutation({
-		...orpc.repositories.startGit.mutationOptions(),
+		...orpc.repositories.startGit.mutationOptions({
+			meta: { ownError: "The line beside its button" },
+		}),
 		onSuccess: () => {
 			void queryClient.invalidateQueries({
 				queryKey: repositoryKeys.detail(id),

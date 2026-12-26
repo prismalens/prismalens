@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
 import { useTheme } from "@/lib/providers/theme-provider";
+import { ownError } from "@/lib/save-errors";
 import { sendReference } from "../composer/quote";
 import { fileLines } from "./file.blocks";
 import { useScopedChanges } from "./use-scoped-changes";
@@ -167,12 +168,14 @@ export function FileView({
 								size="icon"
 								aria-label="Open in editor"
 								onClick={() =>
-									void orpc.runWorkspaces.openInEditor
-										.call({
+									void ownError(
+										"Its own toast names what failed",
+										orpc.runWorkspaces.openInEditor.call({
 											id: runId,
 											path: editorPath,
 											...(line ? { line } : {}),
-										})
+										}),
+									)
 										.then((x) =>
 											x.opened ? null : notice({ title: "No editor opened" }),
 										)

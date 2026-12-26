@@ -96,45 +96,56 @@ function TestButton({ connectionId }: { connectionId: string }) {
 
 /** "Pick a token": pins one stored token to each repository that names none (gap 3). */
 function PickToken({ host }: { host: GitHostView }) {
-	const pin = useSetRepositoryCredential();
-	const queryClient = useQueryClient();
 	return (
 		<div className="flex flex-col gap-2" data-testid="pick-token">
 			{host.unpinnedRepos.map((r) => (
-				<div
-					key={r.repositoryId}
-					className="flex flex-wrap items-center justify-between gap-2"
-				>
-					<span className="min-w-0 truncate font-mono text-mono">{r.url}</span>
-					<Select
-						onValueChange={(connectionId) =>
-							pin.mutate(
-								{ id: r.repositoryId, connectionId },
-								{
-									onSuccess: () =>
-										queryClient.invalidateQueries({
-											queryKey: orpc.sources.key(),
-										}),
-								},
-							)
-						}
-					>
-						<SelectTrigger
-							aria-label={`Token for ${r.url}`}
-							data-testid="pick-token-select"
-						>
-							<SelectValue placeholder="Pick a token" />
-						</SelectTrigger>
-						<SelectContent>
-							{host.stored.map((t) => (
-								<SelectItem key={t.connectionId} value={t.connectionId}>
-									{t.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
+				<PickTokenRow key={r.repositoryId} repo={r} stored={host.stored} />
 			))}
+		</div>
+	);
+}
+
+function PickTokenRow({
+	repo: r,
+	stored,
+}: {
+	repo: GitHostView["unpinnedRepos"][number];
+	stored: GitHostView["stored"];
+}) {
+	const pin = useSetRepositoryCredential();
+	const queryClient = useQueryClient();
+	return (
+		<div className="flex flex-wrap items-center justify-between gap-2">
+			<span className="min-w-0 truncate font-mono text-mono">{r.url}</span>
+			<Select
+				// The pick shows until the list drops this row; a refused one goes back to none.
+				value={pin.isError ? "" : (pin.variables?.connectionId ?? "")}
+				onValueChange={(connectionId) =>
+					pin.mutate(
+						{ id: r.repositoryId, connectionId },
+						{
+							onSuccess: () =>
+								queryClient.invalidateQueries({
+									queryKey: orpc.sources.key(),
+								}),
+						},
+					)
+				}
+			>
+				<SelectTrigger
+					aria-label={`Token for ${r.url}`}
+					data-testid="pick-token-select"
+				>
+					<SelectValue placeholder="Pick a token" />
+				</SelectTrigger>
+				<SelectContent>
+					{stored.map((t) => (
+						<SelectItem key={t.connectionId} value={t.connectionId}>
+							{t.label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
 		</div>
 	);
 }

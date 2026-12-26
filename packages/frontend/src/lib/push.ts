@@ -6,6 +6,7 @@
  * the instance's key, hand the subscription to the server. The words never ride the push.
  */
 import { orpc } from "@/lib/api/orpc-client";
+import { ownError } from "@/lib/save-errors";
 
 export type PushSupport = "ok" | "insecure" | "unsupported";
 
@@ -42,14 +43,20 @@ export async function turnPushOn(): Promise<void> {
 			applicationServerKey: keyBytes(publicKey),
 		}));
 	const json = sub.toJSON();
-	await orpc.push.subscribe.call({
-		endpoint: sub.endpoint,
-		keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" },
-	});
+	await ownError(
+		"The line under the push switch",
+		orpc.push.subscribe.call({
+			endpoint: sub.endpoint,
+			keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" },
+		}),
+	);
 }
 
 export async function turnPushOff(): Promise<void> {
 	const reg = await navigator.serviceWorker?.getRegistration("/sw.js");
 	await (await reg?.pushManager.getSubscription())?.unsubscribe();
-	await orpc.push.unsubscribe.call({});
+	await ownError(
+		"The line under the push switch",
+		orpc.push.unsubscribe.call({}),
+	);
 }

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { client, orpc } from "@/lib/api/orpc-client";
 import { desktopBridge } from "@/lib/desktop";
+import { ownError } from "@/lib/save-errors";
 
 /**
  * A pick: the folder, a cancel (nothing changes), this computer cannot open a dialog, or the
@@ -44,7 +45,10 @@ export function useFolderPicker(host: boolean): FolderPicker {
 		// Only a refusal (403) ends the offer; any other failure keeps Browse for another try.
 		const answer = await (bridge
 			? bridge().then(fromBridge)
-			: client.repositories.pickFolder({})
+			: ownError(
+					"The path field stays to type in",
+					client.repositories.pickFolder({}),
+				)
 		).catch(
 			(e: unknown): FolderPick =>
 				(e as { code?: string } | null)?.code === "FORBIDDEN"

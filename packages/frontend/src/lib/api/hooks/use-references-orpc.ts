@@ -9,6 +9,7 @@ import {
 	useQuery,
 } from "@tanstack/react-query";
 import { useContext, useEffect, useState } from "react";
+import { saveErrors } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 let fallback: QueryClient | null = null;
@@ -20,7 +21,7 @@ let fallback: QueryClient | null = null;
 export function useComposerClient(): QueryClient {
 	const client = useContext(QueryClientContext);
 	if (client) return client;
-	fallback ??= new QueryClient();
+	fallback ??= new QueryClient({ mutationCache: saveErrors() });
 	return fallback;
 }
 
@@ -62,12 +63,24 @@ export function useReferenceSearch(
 
 /** A picked hit ranks higher next time. */
 export function useReferenceUse(client?: QueryClient) {
-	return useMutation(orpc.references.use.mutationOptions(), client);
+	return useMutation(
+		orpc.references.use.mutationOptions({
+			meta: {
+				ownError: "Quiet: it only ranks a picked reference higher next time",
+			},
+		}),
+		client,
+	);
 }
 
 /** Pasted links a connected source recognises, as hits (#1024). */
 export function useResolveLinks(client?: QueryClient) {
-	return useMutation(orpc.references.resolve.mutationOptions(), client);
+	return useMutation(
+		orpc.references.resolve.mutationOptions({
+			meta: { ownError: "The pasted link stays a link" },
+		}),
+		client,
+	);
 }
 
 /** The one status of each thread the menu lists (#1101 category 6), on the box's own client. */

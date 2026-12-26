@@ -62,7 +62,7 @@ const HOST_ONLY = "Only the computer running PrismaLens can change this.";
 
 export function PullRequestSettings() {
 	const context = useThreadContextSettings();
-	const update = useUpdateThreadContextSettings();
+	const update = useUpdateThreadContextSettings("The line under the group");
 	const hosts = useGitHosts();
 	const { managesPairing: host } = useOperator();
 	const disabled = !context.data || update.isPending || !host;
@@ -162,7 +162,7 @@ function DefaultRows({
 	projectId?: string;
 	data: ThreadContextSettings;
 }) {
-	const update = useUpdateThreadContextSettings();
+	const update = useUpdateThreadContextSettings("The line under the group");
 	const { managesPairing: host } = useOperator();
 	const project = projectId ? data?.prProjects?.[projectId] : undefined;
 	const disabled = !data || update.isPending || !host;

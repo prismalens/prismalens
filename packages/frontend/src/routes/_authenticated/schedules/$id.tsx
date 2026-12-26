@@ -43,7 +43,7 @@ function ScheduleHistoryPage() {
 	const { id } = Route.useParams();
 	const { data, isLoading, error, refetch } = useSchedule(id);
 	const navigate = useNavigate();
-	const runNow = useRunScheduleNow();
+	const runNow = useRunScheduleNow("Its own toast names what failed");
 	const toggle = useSetScheduleEnabled();
 	const remove = useDeleteSchedule();
 	const [editing, setEditing] = useState(false);

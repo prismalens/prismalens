@@ -5,6 +5,7 @@
 import {
 	type ComposerDoc,
 	type ComposerDraft,
+	type ComposerScope,
 	docText,
 	textDoc,
 } from "@prismalens/contracts";
@@ -68,13 +69,15 @@ const content = (text: string): DraftContent => ({
 function Harness({
 	text,
 	draftContent,
+	scope = "new:home",
 }: {
+	scope?: ComposerScope;
 	text?: string;
 	draftContent?: DraftContent;
 }) {
 	api = useComposerDraft({
 		client: useQueryClient(),
-		scope: "new:home",
+		scope,
 		content: draftContent ?? content(text ?? ""),
 		files: [],
 		onRestore: () => {},
@@ -82,16 +85,20 @@ function Harness({
 	return null;
 }
 
-const show = async (target: string | DraftContent) => {
+const show = async (target: string | DraftContent, scope?: ComposerScope) => {
 	const ui =
 		typeof target === "string" ? (
-			<Harness text={target} />
+			<Harness text={target} scope={scope} />
 		) : (
 			<Harness draftContent={target} />
 		);
 	if (app) await app.rerender(ui);
 	else app = await renderWithApp(ui);
 	_container = app.container;
+};
+const close = async () => {
+	await app?.unmount();
+	app = undefined;
 };
 const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
 
@@ -109,29 +116,71 @@ afterEach(async () => {
 });
 
 describe("saving a draft (#1024)", () => {
-	it("a save the server refuses this device shows nothing, and the browser keeps each edit", async () => {
-		const refused = { code: "FORBIDDEN", status: 403 };
+	it("a draft the server refuses says why at the box, keeps each edit here, and is not sent again", async () => {
+		const why = "This device can view and answer, not change this.";
+		const box = "thread:refused";
+		const held = () => docText(readJournal(box)?.doc ?? textDoc(""));
+		const hide = vi.fn(async (..._args: unknown[]) => new Response("{}"));
+		await show("", box);
+		expect(api.refused).toBeUndefined();
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () =>
+			saves[0]?.fail({ code: "FORBIDDEN", status: 403, message: why }),
+		);
+		expect([api.refused, api.conflict, api.unsaved, held()]).toEqual([
+			why,
+			null,
+			false,
+			"a",
+		]);
+
+		await show("ab", box);
+		await wait(DRAFT_DEBOUNCE_MS * 2);
+		vi.stubGlobal("fetch", hide);
+		window.dispatchEvent(new Event("pagehide"));
+		vi.unstubAllGlobals();
+		expect(saves.map((s) => s.text)).toEqual(["a"]);
+		expect(hide).not.toHaveBeenCalled();
+		expect([api.refused, held()]).toEqual([why, "ab"]);
+		expect(await api.sendFields()).toEqual({ draftScope: box });
+	});
+
+	it("a box opened again on the same page still says its draft was refused, and another box saves", async () => {
+		const box = "thread:refused-again";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () =>
+			saves[0]?.fail({ status: 403, message: "Not from this device." }),
+		);
+		await close();
+		saves.length = 0;
+
+		await show("ab", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect([api.refused, saves.length]).toEqual(["Not from this device.", 0]);
+
+		await close();
+		await show("b", "thread:other");
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect([api.refused, saves.map((s) => s.text)]).toEqual([undefined, ["b"]]);
+	});
+
+	it.each([
+		["an unreachable server", new Error("Unable to connect to API server")],
+		["a server fault", { status: 500, message: "Broken" }],
+		["a server asking to slow down", { status: 429, message: "Slow down" }],
+	])("after %s says nothing and saves the next edit", async (_name, error) => {
 		await show("");
 		await show("a");
 		await wait(DRAFT_DEBOUNCE_MS);
-		await act(async () => saves[0]?.fail(refused));
-		expect([
-			api.conflict,
-			api.unsaved,
-			docText(readJournal("new:home")?.doc ?? textDoc("")),
-		]).toEqual([null, false, "a"]);
-
+		await act(async () => saves[0]?.fail(error));
 		await show("ab");
 		await wait(DRAFT_DEBOUNCE_MS);
-		await act(async () => saves[1]?.fail(refused));
-
-		expect(saves.map((s) => s.text)).toEqual(["a", "ab"]);
-		expect([
-			api.conflict,
-			api.unsaved,
-			docText(readJournal("new:home")?.doc ?? textDoc("")),
-		]).toEqual([null, false, "ab"]);
-		expect(await api.sendFields()).toEqual({ draftScope: "new:home" });
+		expect([api.refused, saves.map((s) => s.text)]).toEqual([
+			undefined,
+			["a", "ab"],
+		]);
 	});
 
 	it("starts the second save only after the first returned, from the revision it returned", async () => {
