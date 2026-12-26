@@ -347,7 +347,7 @@ export default defineChecks([
 			await expect(phoneDock).toBeHidden({ timeout: 10_000 });
 
 			// The first device's row says it, and its count drops.
-			const elsewhere = wrap.getByTestId("row-ask-elsewhere");
+			const elsewhere = wrap.getByTestId("row-ask-answered");
 			await expect(elsewhere).toBeVisible({ timeout: 15_000 });
 			const noteText = (await elsewhere.textContent())?.trim();
 			await expect

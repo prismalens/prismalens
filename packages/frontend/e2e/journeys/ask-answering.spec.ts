@@ -72,6 +72,31 @@ test.describe(() => {
 		await expect(card).toContainText("How far back should I look?");
 	});
 
+	test("Escape in the message box folds a waiting ask, keeps the draft, and never stops the turn", async ({
+		page,
+		unique,
+	}) => {
+		const id = await asking(
+			page,
+			`${unique("Escape")} fake-session:ask-long-command`,
+		);
+		await visit(page, threadPath(id));
+		const approve = page.getByTestId("ask-dock-allow");
+		await expect(approve).toBeVisible();
+		const box = page.locator('.ProseMirror[contenteditable="true"]');
+		await box.click();
+		await page.keyboard.type("not yet");
+
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("ask-dock-hidden")).toBeVisible();
+		await page.keyboard.press("Escape");
+
+		await expect(box).toHaveText("not yet");
+		await expect(page.getByTestId("composer-stop")).toBeVisible();
+		await page.getByRole("button", { name: "Show", exact: true }).click();
+		await expect(approve).toBeVisible();
+	});
+
 	test("Tab from the message box goes to Approve", async ({ page, unique }) => {
 		const id = await asking(
 			page,
