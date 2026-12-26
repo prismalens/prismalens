@@ -119,7 +119,7 @@ export function SharedInstructionsView({
 export function SharedInstructions() {
 	const set = useSharedSet();
 	const harnesses = useHarnesses().data?.harnesses ?? [];
-	const update = useUpdateSharedSet("The line under the instructions");
+	const update = useUpdateSharedSet();
 	if (set.isError)
 		return (
 			<Problem

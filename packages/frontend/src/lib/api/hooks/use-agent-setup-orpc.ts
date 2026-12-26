@@ -12,7 +12,6 @@ import type {
 } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { desktopBridge } from "@/lib/desktop";
-import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 export const agentSetupKeys = {
@@ -71,12 +70,10 @@ export function useToolServerDefinition(name: string) {
 	});
 }
 
-export function useUpdateSharedSet(ownError?: OwnError) {
+export function useUpdateSharedSet() {
 	const onSet = useSetChange();
 	return useMutation({
-		...orpc.settings.agentSetup.updateSharedSet.mutationOptions({
-			meta: { ownError },
-		}),
+		...orpc.settings.agentSetup.updateSharedSet.mutationOptions(),
 		onSuccess: onSet,
 	});
 }
@@ -84,9 +81,7 @@ export function useUpdateSharedSet(ownError?: OwnError) {
 export function useApproveSharedServer() {
 	const onSet = useSetChange();
 	return useMutation({
-		...orpc.settings.agentSetup.approveSharedServer.mutationOptions({
-			meta: { ownError: "The share dialog shows it" },
-		}),
+		...orpc.settings.agentSetup.approveSharedServer.mutationOptions(),
 		onSuccess: onSet,
 	});
 }
@@ -118,9 +113,7 @@ function useRowChange() {
 export function useSetToolServerAgents() {
 	const onRow = useRowChange();
 	return useMutation({
-		...orpc.settings.toolServers.setAgents.mutationOptions({
-			meta: { ownError: "The line on the tool's page" },
-		}),
+		...orpc.settings.toolServers.setAgents.mutationOptions(),
 		onSuccess: onRow,
 	});
 }
@@ -135,35 +128,34 @@ export function useToolServerCalls() {
 			queryKey: agentSetupKeys.sharedSet(),
 		});
 	const c = orpc.settings.toolServers;
-	const meta = { ownError: "The line under the tool's row" };
 	return {
 		saveKey: useMutation({
-			...c.saveKey.mutationOptions({ meta }),
+			...c.saveKey.mutationOptions(),
 			onSuccess,
 			onError,
 		}),
 		forgetKey: useMutation({
-			...c.forgetKey.mutationOptions({ meta }),
+			...c.forgetKey.mutationOptions(),
 			onSuccess,
 			onError,
 		}),
 		saveClient: useMutation({
-			...c.saveClient.mutationOptions({ meta }),
+			...c.saveClient.mutationOptions(),
 			onSuccess,
 			onError,
 		}),
 		cancelSignIn: useMutation({
-			...c.cancelSignIn.mutationOptions({ meta }),
+			...c.cancelSignIn.mutationOptions(),
 			onSuccess,
 			onError,
 		}),
 		signOut: useMutation({
-			...c.signOut.mutationOptions({ meta }),
+			...c.signOut.mutationOptions(),
 			onSuccess: ({ server }) => onSuccess(server),
 			onError,
 		}),
 		answerNetwork: useMutation({
-			...c.answerNetwork.mutationOptions({ meta }),
+			...c.answerNetwork.mutationOptions(),
 			onSuccess,
 			onError,
 		}),
@@ -191,7 +183,7 @@ export function useSignInToTool() {
 				throw e;
 			}
 		},
-		meta: { notASave: true, ownError: "The line under the tool's row" },
+		meta: { notASave: true },
 		onSettled: () =>
 			void queryClient.invalidateQueries({
 				queryKey: agentSetupKeys.sharedSet(),
@@ -202,9 +194,7 @@ export function useSignInToTool() {
 export function useRemoveSharedServer() {
 	const onSet = useSetChange();
 	return useMutation({
-		...orpc.settings.agentSetup.removeSharedServer.mutationOptions({
-			meta: { ownError: "The Remove dialog shows it" },
-		}),
+		...orpc.settings.agentSetup.removeSharedServer.mutationOptions(),
 		onSuccess: onSet,
 	});
 }
@@ -221,9 +211,7 @@ export function useSetSharedMembership() {
 /** A source with every argument and the URL path masked; reads, saves nothing. */
 export function usePreviewSharedServer() {
 	return useMutation({
-		...orpc.settings.agentSetup.previewSharedServer.mutationOptions({
-			meta: { ownError: "The share dialog shows it" },
-		}),
+		...orpc.settings.agentSetup.previewSharedServer.mutationOptions(),
 		meta: { notASave: true },
 	});
 }
@@ -231,9 +219,7 @@ export function usePreviewSharedServer() {
 /** One argument or the URL path, when the person presses that row's Reveal. */
 export function useRevealSharedServerRow() {
 	return useMutation({
-		...orpc.settings.agentSetup.revealSharedServerRow.mutationOptions({
-			meta: { ownError: "The share dialog shows it" },
-		}),
+		...orpc.settings.agentSetup.revealSharedServerRow.mutationOptions(),
 		meta: { notASave: true },
 	});
 }
