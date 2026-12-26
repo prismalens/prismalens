@@ -81,7 +81,7 @@ it("refuses a schedule bound to an unknown instance", async () => {
 	expect(await response.json()).toMatchObject({ code: "BAD_REQUEST", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
 });
 
-it("a schedule bound to a gone instance refuses run-now with the exact message and starts nothing", async () => {
+it("run-now on a schedule bound to a gone instance makes a thread that fails with the exact message and opens no agent", async () => {
 	const id = "clunknowninstance12345678";
 	const project = await pl.projectWithRepo("gone-instance-schedule");
 	const schedule = await pl.api<{ id: string }>("/schedules", { method: "POST", body: {
@@ -92,10 +92,16 @@ it("a schedule bound to a gone instance refuses run-now with the exact message a
 	const before = await prisma.investigation.count();
 	const opens = join(pl.fakeState, "opens.jsonl");
 	const opened = existsSync(opens) ? readFileSync(opens, "utf8") : "";
-	const response = await pl.fetchAs("POST", `/schedules/${schedule.id}/run`, {});
-	expect(response.status).toBe(412);
-	expect(await response.json()).toMatchObject({ code: "PRECONDITION_FAILED", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
-	expect(await prisma.investigation.count()).toBe(before);
+	const tick = await pl.api<{ run?: { id: string } | null }>(`/schedules/${schedule.id}/run`, { method: "POST" });
+	if (!tick.run) throw new Error(`no run: ${JSON.stringify(tick)}`);
+	const runId = tick.run.id;
+	const run = await eventually(() => prisma.investigation.findUniqueOrThrow({ where: { id: runId } }), (r) => !["pending", "running"].includes(r.status) && r.liveTurn === null, "the run to end", 20_000);
+	expect(run.status).toBe("failed");
+	expect(run.error).toBe(`Agent instance ${id} does not exist. Choose another agent in Settings → Agents.`);
+	expect(await prisma.investigation.count()).toBe(before + 1);
+	const events = await pl.api<{ events: { kind: string; text?: string }[] }>(`${threadPath(runId)}/events?limit=200`);
+	expect(events.events.flatMap((e) => (e.kind === "operator_message" ? [e.text] : []))).toEqual([expect.stringContaining("Check service")]);
+	await pl.tick();
 	expect(existsSync(opens) ? readFileSync(opens, "utf8") : "").toBe(opened);
 });
 
