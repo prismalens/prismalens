@@ -8,7 +8,7 @@
 import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
+import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import { unblockedBranch } from "@prismalens/agent-host";
 import type { RunWorkspace, ThreadContext } from "@prismalens/contracts";
@@ -30,6 +30,7 @@ import {
 	projectSlug,
 	settingsFor,
 } from "../../core/harness/run-worktree.js";
+import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { originOf, supported } from "../integrations/git-access.js";
@@ -48,6 +49,7 @@ import {
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { addTurn, emptyBucket, readTurnUsage } from "../usage/usage.js";
+import { HeadWatch } from "./head-watch.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 
@@ -172,12 +174,20 @@ function parseJson(text: string | null): unknown {
 }
 
 @Injectable()
-export class ThreadContextService {
+export class ThreadContextService implements OnModuleDestroy {
+	private readonly heads = new HeadWatch((id) =>
+		liveChanges.noteTopic("threads", id),
+	);
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly pullRequests: PullRequestsService,
 		private readonly workspaces: RunWorkspacesService,
 	) {}
+
+	onModuleDestroy(): void {
+		this.heads.stop();
+	}
 
 	async inboundOriginal(id: string, messageId: string) {
 		const message = await this.prisma.threadMessage.findFirst({
@@ -210,6 +220,12 @@ export class ThreadContextService {
 		const ws =
 			RunWorkspaceSchema.safeParse(safeParseJsonObject(run.workspace)).data ??
 			null;
+		await this.heads.follow(
+			run.id,
+			ws && ws.layout !== "folder" && ws.layout !== "unmapped"
+				? ws.repos.map((r) => r.dir)
+				: [],
+		);
 		const pullRequests = await this.pullRequests.stored(run.id);
 		const base = {
 			threadId: run.id,
