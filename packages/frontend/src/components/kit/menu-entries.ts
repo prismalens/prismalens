@@ -2,14 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
 import { isPending } from "./admission";
 
 /** What the page that draws a surface's menu adds to one of its rows. */
 export interface RowDress {
 	label?: string;
-	/** Its live state as a mark and a count. */
-	note?: ReactNode;
 	/** Set, the row is listed though its action cannot run here, and says this. */
 	why?: string;
 	/** Pressing the row while `why` holds: it says what to do about it. */
@@ -38,8 +35,6 @@ export type MenuEntry =
 			blocked?: () => void;
 			/** A choice that is on: a tick at the row's end. */
 			checked?: boolean;
-			/** Its live state as a mark and a count, before its keys. */
-			note?: ReactNode;
 			/** The entry's binding from the shortcut registry (`bindingOf(id)`), shown at the row's end. */
 			keys?: string;
 	  }

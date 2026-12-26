@@ -1371,15 +1371,6 @@ export function ThreadPage({ id }: { id: string }) {
 		(recallable.length > 1 ||
 			!!win?.hasBefore ||
 			(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size));
-	const counted = (context.data?.workspace?.repos ?? []).filter(
-		(r) => r.additions !== null && r.deletions !== null,
-	);
-	const totals = counted.length
-		? {
-				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
-				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
-			}
-		: null;
 	const boxProps: DetailsBoxProps = {
 		threadId: id,
 		live: run.isActive,
@@ -2727,7 +2718,6 @@ export function ThreadPage({ id }: { id: string }) {
 										pageTitle: (key) => pageAt(run.events, key)?.title,
 									}}
 									tools={panes.tools}
-									totals={totals}
 									onOpenTool={panes.open}
 									body={bodyOf}
 									phone={phone}

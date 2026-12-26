@@ -9,7 +9,7 @@ import { isMac, keyText, type MenuItemEntry } from "./menu-entries";
 export const ariaKeys = (keys?: string) =>
 	keys ? keys.replaceAll("Mod", isMac() ? "Meta" : "Control") : undefined;
 
-/** What a row shows, in a menu or in a list on the page: icon, name, live state, then its keys or why it is off. */
+/** What a row shows, in a menu or in a list on the page: icon, name, then its keys or why it is off. */
 export function MenuRow({
 	entry: e,
 	testId,
@@ -41,9 +41,6 @@ export function MenuRow({
 			>
 				{e.label}
 			</span>
-			{e.note && !e.disabled && (
-				<span className="shrink-0 text-meta tabular-nums">{e.note}</span>
-			)}
 			{e.disabled && e.why ? (
 				<span
 					className="min-w-0 max-w-[55%] shrink truncate text-meta text-text-3"

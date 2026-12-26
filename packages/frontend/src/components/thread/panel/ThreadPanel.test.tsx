@@ -85,7 +85,6 @@ interface PageOptions {
 	worktree?: boolean;
 	phone?: boolean;
 	leaves?: boolean;
-	totals?: { added: number; removed: number };
 }
 let pageNow: PageOptions & {
 	panel?: Panel;
@@ -116,7 +115,6 @@ function Page() {
 			}}
 			facts={{ ...(held.facts ?? NO_FACTS), subject: held.subject ?? null }}
 			tools={panes.tools}
-			totals={held.totals ?? null}
 			onOpenTool={panes.open}
 			body={(t) => (
 				<div>
@@ -221,25 +219,19 @@ describe("ThreadPanel: the empty panel", () => {
 		},
 	);
 
-	it("reads out on each row what its type holds in the thread", async () => {
-		const page = await mount({
-			facts: FACTS,
-			totals: { added: 7, removed: 2 },
-		});
+	it("lists each row by name and key, with no count, on a thread with a failing pull request and a working sub-agent", async () => {
+		const page = await mount({ facts: FACTS });
 		expect(
 			page
 				.all('[data-testid="panel-empty"] button')
-				.map((el) => [
-					el.querySelector("span")?.textContent,
-					el.querySelector(".sr-only")?.textContent ?? "",
-				]),
+				.map((el) => el.textContent),
 		).toEqual([
-			["Browser", ""],
-			["Terminal", ""],
-			["Changes", "7 lines added, 2 removed"],
-			["Files", ""],
-			["Pull requests", "1 failing"],
-			["Sub-agents", "1 working"],
+			"BrowserAlt+4",
+			"TerminalCtrl+`",
+			"ChangesAlt+2",
+			"FilesAlt+3",
+			"Pull requestsAlt+1",
+			"Sub-agentsAlt+5",
 		]);
 	});
 

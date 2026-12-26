@@ -291,7 +291,6 @@ describe("a sub-agent's read-only view (#1025)", () => {
 					subject: null,
 				}}
 				tools={[]}
-				totals={null}
 				onOpenTool={nothing}
 				body={() => pane()}
 				phone={false}

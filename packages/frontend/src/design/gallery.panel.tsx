@@ -29,7 +29,6 @@ import {
 	PullRequestsTab,
 	SubagentsTab,
 } from "@/components/thread/panel/ListTabs";
-import { openStates } from "@/components/thread/panel/open-state";
 import { searchOfTab } from "@/components/thread/panel/open-tab";
 import { useDock } from "@/components/thread/panel/PanelDock";
 import { type OpenRow, PanelPlus } from "@/components/thread/panel/PanelOpen";
@@ -300,7 +299,6 @@ function PanelOf({
 			panel={panel}
 			facts={PANEL_FACTS}
 			tools={PANE_TOOLS}
-			totals={{ added: 120, removed: 14 }}
 			onOpenTool={noopFile}
 			body={(t) =>
 				loading ? (
@@ -316,15 +314,9 @@ function PanelOf({
 	);
 }
 
-const OPEN_STATES = openStates({
-	totals: { added: 120, removed: 14 },
-	facts: PANEL_FACTS,
-	shells: 2,
-});
 const OPEN_ROWS: OpenRow[] = PANE_TOOLS.map(({ label, ...t }) => ({
 	...t,
 	name: label,
-	state: OPEN_STATES[t.id],
 	run: noopFile,
 }));
 
@@ -477,7 +469,7 @@ export const panelGallery: GallerySection[] = [
 	},
 	{
 		id: "pane-menu",
-		title: "What + opens: the types, with their live state",
+		title: "What + opens: the types, with their keys",
 		render: () => (
 			<div className="flex h-[260px] justify-start">
 				<PanelPlus
