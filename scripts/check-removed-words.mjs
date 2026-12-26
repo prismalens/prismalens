@@ -67,6 +67,12 @@ const ALLOWED_LINES = [
 		"packages/api/src/core/harness/harness.service.spec.ts",
 		/ALERTMANAGER_TOKEN/,
 	],
+	// What a published release said, and the longest migration path one shipped.
+	["scripts/release-notes.test.mjs", /Investigation and run views/],
+	[
+		"scripts/check-artifact.test.mjs",
+		/20261007135949_investigation_kind_agent_mode/,
+	],
 	// The ARIA alert role and the alert dialog.
 	["*", /\balert dialog\b/],
 	["*", /(as|in|without) an alert (with its message|and retries|when submit)/],
