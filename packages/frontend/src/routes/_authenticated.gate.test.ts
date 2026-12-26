@@ -232,3 +232,49 @@ describe("/welcome", () => {
 		).toBe("/pair");
 	});
 });
+
+describe("first-run gate: Settings, which Welcome links to", () => {
+	it.each([
+		"/settings",
+		"/settings?tab=gitHosts",
+		"/settings?tab=projects",
+		"/settings/",
+	])("opens %s while first run is owed", async (url) => {
+		const router = await routerAt(url, avail(true, false));
+		expect(router.state.location.pathname.replace(/\/$/, "")).toBe(
+			"/settings",
+		);
+		expect(router.state.location.search).toEqual(
+			Object.fromEntries(new URL(url, "http://x").searchParams),
+		);
+	});
+
+	it.each(["/", "/new", "/threads/t1"])(
+		"still sends %s to /welcome, carrying it as next",
+		async (url) => {
+			const router = await routerAt(url, avail(true, false));
+			expect([
+				router.state.location.pathname,
+				router.state.location.search,
+			]).toEqual(["/welcome", { next: url }]);
+		},
+	);
+
+	it("lands on Git hosts from Welcome, as Change account's link asks", async () => {
+		const router = await routerAt("/welcome", avail(true, false));
+		expect(router.state.location.pathname).toBe("/welcome");
+
+		await router.navigate({ to: "/settings", search: { tab: "gitHosts" } });
+
+		expect([
+			router.state.location.pathname,
+			router.state.location.search,
+		]).toEqual(["/settings", { tab: "gitHosts" }]);
+	});
+
+	it("still sends a device that is not paired from Settings to /pair", async () => {
+		expect(
+			await landAt("/settings", { via: null, scopes: [] }, avail(true, false)),
+		).toBe("/pair");
+	});
+});
