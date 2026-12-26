@@ -5,10 +5,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatClock } from "@/lib/format-time";
 import type { AskRecord } from "@/lib/run-asks";
-import { type QueuedCtx, queuedEdit, queuedRemove } from "./message.actions";
 import { RunDock } from "./RunDock";
 
 const mutateSpy = vi.fn();
@@ -16,7 +14,7 @@ const withdrawSpy = vi.fn();
 const editSpy = vi.fn();
 const entriesSpy = vi.fn((..._args: unknown[]) => []);
 const start = vi.fn();
-const editing = {
+const _editing = {
 	open: null,
 	placeOf: () => null,
 	start,
@@ -90,83 +88,12 @@ const ask = (n: number, over: Partial<AskRecord> = {}): AskRecord => ({
 const render = (asks: AskRecord[], onStep?: (n: number) => void) =>
 	act(async () => {
 		root.render(
-			<RunDock
-				asks={asks}
-				queued={[]}
-				runId="run-1"
-				agent="Claude Code"
-				onStep={onStep}
-			/>,
+			<RunDock asks={asks} runId="run-1" agent="Claude Code" onStep={onStep} />,
 		);
 	});
 const button = (id: string) =>
 	container.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement | null;
 const settle = () => act(async () => vi.advanceTimersByTime(700));
-
-describe("RunDock queued messages", () => {
-	const renderQueued = (
-		queued: { key: string; messageId?: string; text: string }[],
-	) =>
-		act(async () => {
-			root.render(
-				<TooltipProvider>
-					<RunDock
-						asks={[]}
-						queued={queued.map((q) => ({ ...q, attachments: [] }))}
-						runId="run-1"
-						agent="Claude Code"
-						editing={editing}
-					/>
-				</TooltipProvider>,
-			);
-		});
-
-	// The kit registry is empty under vitest: the row's context is captured and its actions run directly.
-	const ctxOf = (n: number) => entriesSpy.mock.calls[n]?.[2] as QueuedCtx;
-
-	it("marks each queued message with its place in the queue (#1101)", async () => {
-		await renderQueued([
-			{ key: "local-1", messageId: "srv-1", text: "check the pool" },
-			{ key: "local-2", text: "and the TTL" },
-		]);
-		const marks = Array.from(
-			container.querySelectorAll('[data-mark="delivery"]'),
-		).map((m) => m.getAttribute("aria-label"));
-		expect(marks).toEqual([
-			"Delivery: Queued 1 of 2: waits for the agent's next pause",
-			"Delivery: Queued 2 of 2: waits for the agent's next pause",
-		]);
-	});
-
-	it("a message the API has not answered yet cannot be edited or removed", async () => {
-		await renderQueued([{ key: "local-1", text: "check the pool" }]);
-		const facts = ctxOf(0).facts;
-		expect(queuedEdit.disabled?.(facts)).toBe("Not saved yet");
-		expect(queuedRemove.disabled?.(facts)).toBe("Not saved yet");
-	});
-
-	it("Remove sends the server's message id, not the row's local key", async () => {
-		await renderQueued([
-			{ key: "local-1", messageId: "srv-1", text: "check the pool" },
-		]);
-		const ctx = ctxOf(0);
-		expect(queuedRemove.disabled?.(ctx.facts)).toBe(false);
-		queuedRemove.run(ctx);
-		expect(withdrawSpy).toHaveBeenCalledTimes(1);
-		expect(withdrawSpy.mock.calls[0]?.[0]).toEqual({
-			id: "run-1",
-			messageId: "srv-1",
-		});
-	});
-
-	it("Edit hands the message to the message box", async () => {
-		await renderQueued([
-			{ key: "local-1", messageId: "srv-1", text: "check the pool" },
-		]);
-		await act(async () => queuedEdit.run(ctxOf(0)));
-		expect(start.mock.calls.map((c) => c[0].messageId)).toEqual(["srv-1"]);
-	});
-});
 
 describe("RunDock asks (#820, #673 w5-43)", () => {
 	it("answers the oldest ask with Approve or Deny", async () => {
@@ -293,13 +220,7 @@ describe("Always allow on a schedule's run (#1020)", () => {
 		expect(button("ask-always")).toBeNull();
 		await act(async () => {
 			root.render(
-				<RunDock
-					asks={[ask(4)]}
-					queued={[]}
-					runId="run-1"
-					agent="Claude Code"
-					always
-				/>,
+				<RunDock asks={[ask(4)]} runId="run-1" agent="Claude Code" always />,
 			);
 		});
 		await settle();
@@ -309,7 +230,6 @@ describe("Always allow on a schedule's run (#1020)", () => {
 			root.render(
 				<RunDock
 					asks={[{ ...ask(3), identity: "a".repeat(64) }]}
-					queued={[]}
 					runId="run-1"
 					agent="Claude Code"
 					always

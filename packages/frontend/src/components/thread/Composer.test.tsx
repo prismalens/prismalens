@@ -53,8 +53,26 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		level: { level: "supervised", from: "prismalens" },
 	}),
 }));
+// What a hint with a key says beside its label is kept where a case can read it.
 vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({ children }: { children: ReactNode }) => children,
+	Hint: ({
+		children,
+		meta,
+		keys,
+	}: {
+		children: ReactNode;
+		meta?: string;
+		keys?: string[];
+	}) => (
+		<>
+			{children}
+			{meta && keys?.[0] === "Enter" && (
+				<i hidden data-testid="send-hint">
+					{meta}
+				</i>
+			)}
+		</>
+	),
 }));
 
 const mockReferenceSearch = vi.fn(
@@ -214,19 +232,15 @@ describe("the one composer (#1020)", () => {
 		).toBeTruthy();
 	});
 
-	it("says what the keys do in a line that shows only while the agent works and the box has words (#1101)", async () => {
+	it("says what the keys do on Send, with no line in the box (#1101)", async () => {
 		const note = "Enter adds to the queue";
 		const line = { face: "queue" as const, note };
-		const shown = () => {
-			const el = q("composer-note");
-			return el && !el.classList.contains("invisible") ? el.textContent : null;
-		};
 		await render({ state: "live", onStop: vi.fn(), line });
-		expect(shown()).toBeNull();
 		await type("check the pool");
-		expect(shown()).toBe(note);
-		await render({ state: "ready", line: { face: "send" } });
+		expect(q("send-hint")?.textContent).toBe(note);
 		expect(q("composer-note")).toBeNull();
+		await render({ state: "ready", line: { face: "send" } });
+		expect(q("send-hint")).toBeNull();
 	});
 
 	it("renders nothing under the box unless it is blocked", async () => {

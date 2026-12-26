@@ -17,7 +17,7 @@ export interface LineWords {
 	nowLabel: string;
 }
 
-/** The line in the box while it holds words, and Send now's name on a menu or a hint. */
+/** What Enter and Send now do, for Send's hint, and Send now's name on a menu or a hint. */
 export function sendWords(
 	moment: LineMoment,
 	agent: string,
@@ -30,8 +30,8 @@ export function sendWords(
 		case "working":
 			if (effect === "joins")
 				return {
-					note: say(`sends now and ${agent} goes on working`),
-					nowLabel: `Send now, ${agent} goes on working`,
+					note: say("steers: the agent reads it while it works"),
+					nowLabel: "Steer: the agent reads it while it works",
 				};
 			if (effect === "waits")
 				return {
@@ -39,8 +39,8 @@ export function sendWords(
 					nowLabel: "Send first, after this turn",
 				};
 			return {
-				note: say(`sends now and stops ${agent}'s work`),
-				nowLabel: `Send now, stops ${agent}'s work`,
+				note: say("stops the current work, then sends"),
+				nowLabel: "Stops the current work, then sends",
 			};
 		case "asking":
 			return {
@@ -62,9 +62,11 @@ export function sendWords(
 	}
 }
 
-/** The same line while a waiting message is edited. */
-export const editNote = (): string =>
-	`Enter saves. ${nowKey()}+Enter saves and sends now. Esc cancels`;
+/** The waiting messages, for a reader further up. */
+export const waitsWords = (n: number, held: boolean): string => {
+	const words = n === 1 ? "1 message waits" : `${n} messages wait`;
+	return held ? `Stopped, ${words}` : words;
+};
 
 const MIN = 60_000;
 
@@ -77,15 +79,18 @@ export function waitedFor(at: string, now: number | null): string | null {
 	return h < 24 ? `${h} h` : `${Math.floor(h / 24)} d`;
 }
 
-/** The messages past the first rows: how many, and from whom. */
+/** The messages past the first rows: how many, and from whom when not all are yours. */
 export function moreWords(hidden: readonly WaitingMessage[]): string {
 	const yours = hidden.filter((m) => !m.from).length;
 	const others = new Set(hidden.flatMap((m) => (m.from ? [m.from] : [])));
-	return `${hidden.length} more: ${[
-		...(yours ? [`${yours} from you`] : []),
+	const files = hidden.reduce((n, m) => n + m.attachments.length, 0);
+	const says = [
+		...(yours && others.size ? [`${yours} from you`] : []),
 		...others,
-	].join(", ")}`;
+		...(files ? [files === 1 ? "1 file" : `${files} files`] : []),
+	].join(", ");
+	return `${hidden.length} more${says && `: ${says}`}`;
 }
 
 /** A sender's name in a row: at most a third of it, so the message's own words keep the rest. */
-export const SENDER = "max-w-[33%] shrink-0 truncate";
+export const SENDER = "max-w-[33%] shrink-0";

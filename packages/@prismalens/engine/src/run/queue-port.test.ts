@@ -69,7 +69,7 @@ async function run(q: Harness, extra: Partial<Options> = {}, env: Record<string,
 	const events: CanonicalEvent[] = [];
 	for await (const event of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
-		context: { mode: "service-check", check: { by: "person" } },
+		context: { mode: "project-chat" },
 		harness: "opencode",
 		descriptor: {
 			binary: process.execPath,
@@ -215,6 +215,36 @@ describe("a run that opens from the queue", () => {
 			references: context.references,
 		});
 		expect(events.flatMap((e) => (e.kind === "message_received" ? [e.messageIds] : []))).toEqual([[A]]);
+	}, 30_000);
+
+	it("writes the claimed message with mode now when it was marked now", async () => {
+		const q = harness([line(A, "alpha", { now: true })]);
+
+		const events = await run(q, { opensFromQueue: true });
+
+		expect(operator(events).map((e) => [e.messageId, e.mode])).toEqual([[A, "now"]]);
+	}, 30_000);
+
+	it("names the claimed message on the retry of its turn", async () => {
+		const q = harness([line(A, "alpha")]);
+
+		const events = await run(q, { opensFromQueue: true }, {}, "retry-once");
+
+		expect(events.flatMap((e) => (e.kind === "provider_retry" ? [[e.phase, e.messageId]] : []))).toEqual([
+			["waiting", A],
+			["succeeded", A],
+		]);
+	}, 30_000);
+
+	it("sends another thread's slash text as that thread's message, never as a command", async () => {
+		const origin = { kind: "thread", id: "t-9", name: "Helper" } as const;
+		const q = harness([line(A, "/review the diff", { origin })]);
+
+		await run(q, { opensFromQueue: true });
+
+		expect(q.prompts()).toHaveLength(1);
+		expect(textOf(q.prompts()[0])).toContain("/review the diff");
+		expect(textOf(q.prompts()[0])).toContain("Helper");
 	}, 30_000);
 
 	it.each([
@@ -417,6 +447,19 @@ describe("a message that never went out", () => {
 	it("ends unsent, with no message written, when a file cannot be read", async () => {
 		const gone = { id: "0b3c2f1e-1111-4222-8333-444455556666", name: "a.log", mimeType: "text/plain", size: 3, path: join(tmp("files"), "gone.log") };
 		const q = harness([line(A, "alpha", { attachments: [gone] })]);
+
+		const events = await run(q);
+
+		expect(q.ends.map((e) => [e.ids, e.end.sent])).toEqual([[[A], false]]);
+		expect(q.prompts()).toHaveLength(1);
+		expect(said(events)).toEqual([[null, "hello", true]]);
+	}, 30_000);
+
+	it("ends unsent, with no message written, when the agent does not take images", async () => {
+		const path = join(tmp("files"), "a.png");
+		writeFileSync(path, Buffer.from("iVBORw0KGgo=", "base64"));
+		const image = { id: "0b3c2f1e-1111-4222-8333-444455556666", name: "a.png", mimeType: "image/png", size: 8, path };
+		const q = harness([line(A, "alpha", { attachments: [image] })]);
 
 		const events = await run(q);
 

@@ -14,7 +14,12 @@ import {
 	type RunFailure,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
-import { commandOf, type QueuePort, type SteerLine } from "@prismalens/engine";
+import {
+	commandOf,
+	type QueuePort,
+	type SteerLine,
+	sentAsImage,
+} from "@prismalens/engine";
 import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
 import { isShutdown } from "../dispatch/run-abort.js";
 import { KEPT_ASK, LIMIT_CUT, type ThreadQueue } from "./thread-queue.js";
@@ -108,15 +113,19 @@ export async function lineOf(
 	};
 }
 
+/** What the turn under way takes from a message while it works; null when it takes none. */
+export type TurnTakes = { images: boolean } | null;
+
 /**
  * What a Send now of this item does to a turn that takes messages: it goes in, waits for the turn's
- * end (a command can't run inside one), or stops the turn (files aren't handed over inside one yet).
+ * end (a command can't run inside one), or stops the turn (its agent takes no pictures).
  */
 export function midTurnFit(
 	item: Pick<
 		QueueItem,
 		"text" | "extras" | "senderKind" | "senderId" | "senderName" | "nowBy"
 	>,
+	takes: { images: boolean },
 ): "joins" | "waits" | "stops" {
 	const { attachments, opens, asSent } = extrasOf(item);
 	const by = item.nowBy ? (JSON.parse(item.nowBy) as MessageOrigin) : null;
@@ -127,7 +136,7 @@ export function midTurnFit(
 		(!asSent && commandOf({ text: item.text, origin: originOf(item) }))
 	)
 		return "waits";
-	return attachments?.length ? "stops" : "joins";
+	return !takes.images && attachments?.some(sentAsImage) ? "stops" : "joins";
 }
 
 /** The provider stops a limit wake resumes: only their message goes again by itself. */
@@ -150,8 +159,8 @@ export function runQueue(
 		/** The turn that starts, whoever's message it carries. */
 		onTurn?: (turnId: number) => void;
 		onInterrupt: QueuePort["onInterrupt"];
-		/** Whether the turn under way takes messages, as it changes. */
-		onTakes?: (takes: boolean) => void;
+		/** What the turn under way takes, as it changes. */
+		onTakes?: (takes: TurnTakes) => void;
 		/** Told on each change of the thread's line; absent, no message enters a running turn. */
 		onLine?: (changed: () => void) => () => void;
 	},
@@ -162,10 +171,12 @@ export function runQueue(
 	let opens = !!again?.opens;
 	/** Whether a message could start a turn, as last read. */
 	let waiting = false;
+	let takes: { images: boolean } = { images: false };
 	const midTurn = (
 		onLine: NonNullable<typeof run.onLine>,
 	): NonNullable<QueuePort["midTurn"]> => ({
-		onAsked(asked) {
+		onAsked(asked, { images }) {
+			takes = { images };
 			const look = async () => {
 				waiting = await queue.wouldGo(threadId);
 				asked();
@@ -175,17 +186,17 @@ export function runQueue(
 				look().catch(() => {});
 			};
 			const off = onLine(changed);
-			run.onTakes?.(true);
+			run.onTakes?.(takes);
 			changed();
 			return () => {
 				off();
-				run.onTakes?.(false);
+				run.onTakes?.(null);
 			};
 		},
 		waits: () => waiting,
 		ownTurn(turnId) {
 			if (turnId !== null) run.onTurn?.(turnId);
-			run.onTakes?.(turnId === null);
+			run.onTakes?.(turnId === null ? takes : null);
 		},
 		async claim(turnId) {
 			const item = await queue.claim(threadId, {
@@ -193,7 +204,7 @@ export function runQueue(
 				turnSeq: turnId,
 				running: true,
 				canProveRead: true,
-				only: (i) => i.nowOrder !== null && midTurnFit(i) === "joins",
+				only: (i) => i.nowOrder !== null && midTurnFit(i, takes) === "joins",
 			});
 			if (!item) return null;
 			try {

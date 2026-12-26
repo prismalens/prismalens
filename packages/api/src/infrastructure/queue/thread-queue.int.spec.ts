@@ -120,6 +120,23 @@ describe("Send now", () => {
 		expect(await texts(t)).toEqual(["c", "a", "d", "b"]);
 	});
 
+	it("keeps its first place and loses its time when asked again", async () => {
+		const t = await thread();
+		const a = await put(t, "a", { how: "interrupt", dueAt: new Date(Date.now() + 3_600_000) });
+		const { nowOrder } = await row(a.id);
+
+		expect(await queue.sendNow(t, a.id, person)).toBe(true);
+
+		const after = await row(a.id);
+		expect([after.dueAt, after.nowOrder]).toEqual([null, nowOrder]);
+	});
+
+	it.each(["after", "soon"] as const)("stores how a message goes: %s", async (how) => {
+		const item = await put(await thread(), "a", { how });
+
+		expect((await row(item.id)).how).toBe(how);
+	});
+
 	it("lets a person use it on anyone's waiting message", async () => {
 		const t = await thread();
 		await put(t, "mine");

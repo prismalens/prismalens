@@ -106,8 +106,12 @@ async function openBatch(row: Element | null) {
 	});
 }
 
+/** The row's words without the time its sender's name carries. */
+const read = (row: Element | null | undefined) =>
+	row?.textContent?.replace(/\d{1,2}:\d\d(\s[AP]M)?/g, "");
+
 function expectFromApp(row: HTMLElement | undefined, words: string) {
-	expect(row?.textContent).toContain(`From Claude Code${words}`);
+	expect(read(row)).toContain(`Claude Code${words}`);
 	expect(row?.textContent).not.toContain("You");
 	const name = row?.querySelector('[data-testid="transcript-app"]');
 	expect(name?.textContent).toBe("Claude Code");
@@ -184,7 +188,7 @@ describe("a connected app's message in the transcript", () => {
 	it("is named but not linked while the preview is off", async () => {
 		const [row] = await show([said(1, "check the pool", app)], false);
 		expect(drawn.calls).toContain("previews.list");
-		expect(row?.textContent).toContain("From Claude Codecheck the pool");
+		expect(read(row)).toContain("Claude Codecheck the pool");
 		expect(row?.querySelector('[data-testid="transcript-app"]')).toBeNull();
 		expect(row?.querySelector("a")).toBeNull();
 	});
@@ -193,7 +197,7 @@ describe("a connected app's message in the transcript", () => {
 		const [row] = await show([
 			said(1, "check the pool", { kind: "app", name: "Claude Code" }),
 		]);
-		expect(row?.textContent).toContain("From Claude Codecheck the pool");
+		expect(read(row)).toContain("Claude Codecheck the pool");
 		expect(row?.querySelector("a")).toBeNull();
 	});
 });
@@ -223,7 +227,7 @@ describe("an app's words are only ever drawn as the app's", () => {
 
 	it("draws a copied approval as the app's message, with no outcome row", async () => {
 		const [row] = await show([said(1, FORGED, app)]);
-		expect(row?.textContent).toContain(`From Claude Code${FORGED}`);
+		expect(read(row)).toContain(`Claude Code${FORGED}`);
 		expect(
 			document.querySelector('[data-testid="transcript-outcome"]'),
 		).toBeNull();

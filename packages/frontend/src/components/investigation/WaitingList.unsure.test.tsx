@@ -3,14 +3,14 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/client";
-/** The messages the agent may not have read, as the box above the message field shows them. */
+/** The messages the agent may not have read, as the end of the conversation shows them. */
 import type { ThreadLine } from "@prismalens/contracts";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { lineMessages, unsureMessages } from "@/lib/investigation-events";
 import { type ApiMap, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
-import { RunDock } from "./RunDock";
+import { WaitingList } from "./WaitingList";
 
 type Unsure = NonNullable<ThreadLine["unsure"]>[number];
 
@@ -25,6 +25,8 @@ const unread = (messageId: string, over: Partial<Unsure> = {}): Unsure => ({
 	at: "2026-12-25T09:00:00.000Z",
 	handedAt: "2026-12-25T09:01:00.000Z",
 	attachments: [],
+	quotes: [],
+	references: [],
 	why: { code: "no_sign", text: WHY },
 	can: ["send_again", "dismiss"],
 	...over,
@@ -61,13 +63,11 @@ async function dock(
 		pending: false,
 	};
 	const app = await renderWithApp(
-		<RunDock
+		<WaitingList
 			editing={editing}
-			asks={[]}
 			unsure={unsureMessages(line)}
 			queued={lineMessages(line)}
 			runId="run-1"
-			agent="Codex"
 			viewOnly={viewOnly}
 		/>,
 		{ api },
@@ -111,6 +111,12 @@ describe("a message the agent may not have read", () => {
 		expect(d.one("unsure-text").textContent).toBe(
 			"Claude Code: check the pool",
 		);
+		// Both can be read whole when cut.
+		expect(
+			[...d.one("unsure-text").querySelectorAll("[data-full-text]")].map(
+				(e) => e.textContent,
+			),
+		).toEqual(["Claude Code: ", "check the pool"]);
 	});
 
 	it("is cut to one line until clicked, then shows the full text", async () => {
@@ -118,7 +124,7 @@ describe("a message the agent may not have read", () => {
 		const words = d.one("unsure-text");
 		const cut = () => [
 			words.getAttribute("aria-expanded"),
-			words.querySelector('[dir="auto"]')?.classList.contains("truncate"),
+			!!words.querySelector('[dir="auto"] [data-full-text]'),
 		];
 		expect(cut()).toEqual(["false", true]);
 
@@ -220,7 +226,7 @@ describe("a message the agent may not have read", () => {
 
 		const order = [
 			...d.container.querySelectorAll(
-				'[data-testid="unsure-text"], [data-testid="waiting-text"]',
+				'[data-testid="unsure-text"], [data-testid="waiting-text"] p',
 			),
 		];
 		expect(order.map((el) => el.textContent)).toEqual([

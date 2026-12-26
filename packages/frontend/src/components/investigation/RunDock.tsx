@@ -3,53 +3,40 @@
 
 import type { AccessLevel } from "@prismalens/config/harness";
 import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AskFold } from "@/components/shared/AskFold";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
 import { useAnswerAsk } from "@/lib/api/hooks/use-investigations-orpc";
 import { formatClock } from "@/lib/format-time";
-import type { UnsureRow, WaitingMessage } from "@/lib/investigation-events";
 import { mcpTool, shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
 import { cn } from "@/lib/utils";
-import { UnsureList } from "./UnsureList";
 import { isConflict } from "./useInvestigationRun";
-import { WaitingList } from "./WaitingList";
 
 /** After the next ask takes the slot, a click or key this soon was meant for the last one (#820). */
 const SWAP_GUARD_MS = 600;
 
 /**
  * What waits on you, docked on the box (#820, #673 w5-43): the agent's ask
- * with Approve and Deny, then the messages that wait.
+ * with Approve and Deny.
  */
 export function RunDock({
 	asks,
-	unsure = [],
-	resends,
-	onItsWay,
-	queued,
 	runId,
 	agent,
 	cwd,
 	onStep,
 	always = false,
 	accessLevel,
-	...line
-}: Omit<ComponentProps<typeof WaitingList>, "queued" | "runId"> & {
+}: {
 	/** A schedule's run: its asks offer Always allow (#1020). */
 	always?: boolean;
 	/** The thread's mode, shown on the card with why it asked (#1101 category 8 items 6, 7). */
 	accessLevel?: AccessLevel | null;
 	/** Asks still waiting, oldest first. */
 	asks: readonly AskRecord[];
-	/** What the agent may not have read. */
-	unsure?: readonly UnsureRow[];
-	/** The message the failure's own button sends again. */
-	resends?: UnsureRow;
-	queued: readonly WaitingMessage[];
 	runId?: string;
 	agent: string;
 	cwd?: string | null;
@@ -76,20 +63,6 @@ export function RunDock({
 					accessLevel={accessLevel ?? null}
 				/>
 			)}
-			{runId && (unsure.length > 0 || resends) && (
-				<UnsureList
-					rows={unsure}
-					resends={resends}
-					runId={runId}
-					viewOnly={line.viewOnly}
-				/>
-			)}
-			<WaitingList
-				queued={queued}
-				onItsWay={onItsWay}
-				runId={runId}
-				{...line}
-			/>
 		</>
 	);
 }

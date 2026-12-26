@@ -9,6 +9,8 @@ export interface TranscriptNodeProps {
 	runId?: string;
 	/** Who else sent this message before the others: "you" or a name. */
 	nowBy?: string;
+	/** On a received message its agent got while it worked: `wentOn` when it can't say it read it. */
+	steered?: "read" | "wentOn";
 	/** What you did to it while it waited. */
 	changed?: "edited" | "removed";
 }

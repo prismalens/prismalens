@@ -275,7 +275,7 @@ export class ThreadQueue {
 					: extras,
 				...(item.how === "interrupt"
 					? await this.nowBy(tx, item.threadId, sender)
-					: { how: "after" }),
+					: { how: item.how ?? "after" }),
 				...(passes ? { passesHold: true } : {}),
 				dueAt: item.dueAt ?? null,
 				requestKey,
@@ -1001,7 +1001,11 @@ export class ThreadQueue {
 	async lastHandOver(
 		jobId: string,
 		since: Date,
-	): Promise<{ item: QueueItem; overAt: Date | null } | null> {
+	): Promise<{
+		item: QueueItem;
+		turnSeq: number | null;
+		overAt: Date | null;
+	} | null> {
 		const last = await this.prisma.queueAttempt.findFirst({
 			where: {
 				jobId,
@@ -1013,7 +1017,11 @@ export class ThreadQueue {
 		});
 		if (!last) return null;
 		const cut = last.endCause === "failed" || last.endCause === LIMIT_CUT;
-		return { item: last.item, overAt: cut ? null : last.turnEndedAt };
+		return {
+			item: last.item,
+			turnSeq: last.turnSeq,
+			overAt: cut ? null : last.turnEndedAt,
+		};
 	}
 
 	/** Of these ids, the messages the queue still has to get to the agent, or has with it now. */
@@ -1214,15 +1222,14 @@ export class ThreadQueue {
 			const placed =
 				item.nowOrder !== null &&
 				!(byPerson && (cutInByAgent(item) || !item.passesHold));
-			if (!placed)
-				await tx.queueItem.update({
-					where: { id },
-					data: {
-						...(await this.nowBy(tx, threadId, by)),
-						dueAt: null,
-						...(byPerson ? { passesHold: true } : {}),
-					},
-				});
+			await tx.queueItem.update({
+				where: { id },
+				data: {
+					...(placed ? {} : await this.nowBy(tx, threadId, by)),
+					dueAt: null,
+					...(byPerson && !placed ? { passesHold: true } : {}),
+				},
+			});
 			return true;
 		});
 	}

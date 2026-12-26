@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ChipAttrs } from "@prismalens/contracts";
+import type { ChipAttrs, ComposerDoc } from "@prismalens/contracts";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import {
@@ -195,6 +195,22 @@ export function replaceChip(
 		tr.delete(pos, pos + size + (after === " " ? 1 : 0));
 	}
 	view.dispatch(tr);
+	return true;
+}
+
+/** Takes `sent` off the document's start; false, with nothing changed, when it doesn't start with it. */
+export function dropSent(view: EditorView, sent: ComposerDoc): boolean {
+	const { doc, schema, tr } = view.state;
+	const was = schema.nodeFromJSON(sent);
+	// Where the sent words end, inside their last paragraph.
+	const end = was.content.size - 1;
+	const differs = doc.content.findDiffStart(was.content);
+	if (end < 1 || (differs !== null && differs < end)) return false;
+	tr.delete(1, end);
+	const first = tr.doc.firstChild;
+	if (tr.doc.childCount > 1 && first?.content.size === 0)
+		tr.delete(0, first.nodeSize);
+	view.dispatch(tr.setMeta("addToHistory", false));
 	return true;
 }
 

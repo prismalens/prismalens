@@ -17,7 +17,7 @@ import {
 	type WaitingReason,
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
-import { extrasOf, midTurnFit, originOf } from "./run-queue.js";
+import { extrasOf, midTurnFit, originOf, type TurnTakes } from "./run-queue.js";
 import {
 	cutInByAgent,
 	EDITABLE,
@@ -37,6 +37,16 @@ const canOf = (item: QueueItem, held: boolean): MessageAction[] => [
 		: []),
 ];
 
+/** What a message holds beside its words. */
+const carriedBy = (item: QueueItem) => {
+	const { attachments, quotes, references } = extrasOf(item);
+	return {
+		attachments: attachments ?? [],
+		quotes: quotes ?? [],
+		references: references ?? [],
+	};
+};
+
 /** What the agent has and hasn't said it read, for the thread's screen: nothing at all when there is none. */
 export async function handedView(
 	queue: ThreadQueue,
@@ -52,7 +62,7 @@ export async function handedView(
 			origin: originOf(item),
 			at: item.createdAt.toISOString(),
 			handedAt: item.handedAt.toISOString(),
-			attachments: extrasOf(item).attachments ?? [],
+			...carriedBy(item),
 			why: { code: "handed_over", text: handedOverLine("none") },
 		})),
 	};
@@ -84,7 +94,7 @@ export function unreadView(
 	item: QueueItem & { handedAt: Date },
 	agent: string,
 ): HandedMessage {
-	const { attachments, stoppedBy } = extrasOf(item);
+	const { stoppedBy } = extrasOf(item);
 	const code = (item.reason ?? "no_sign") as UnsureReason;
 	return {
 		messageId: item.id,
@@ -93,7 +103,7 @@ export function unreadView(
 		origin: originOf(item),
 		at: item.createdAt.toISOString(),
 		handedAt: item.handedAt.toISOString(),
-		attachments: attachments ?? [],
+		...carriedBy(item),
 		why: {
 			code,
 			text: UNSURE_REASONS[code]({
@@ -110,8 +120,8 @@ export async function lineView(
 	queue: ThreadQueue,
 	thread: { id: string; status: string; agent: string },
 	providerStopped: boolean,
-	/** The turn that runs takes messages. */
-	takesNow = false,
+	/** What the turn that runs takes. */
+	takes: TurnTakes = null,
 ): Promise<ThreadLine> {
 	const [pause, line] = await Promise.all([
 		queue.pauseOf(thread.id),
@@ -125,8 +135,8 @@ export async function lineView(
 			return item.reason as WaitingReason;
 		if (providerStopped) return "usage_limit";
 		if (ahead) return "behind";
-		if (takesNow)
-			return item.nowOrder !== null && midTurnFit(item) === "joins"
+		if (takes)
+			return item.nowOrder !== null && midTurnFit(item, takes) === "joins"
 				? "next_step"
 				: "after_turn";
 		return live ? "no_steer" : "preparing";
@@ -139,9 +149,9 @@ export async function lineView(
 					since: pause.since.toISOString(),
 				}
 			: null,
-		...(takesNow ? { takesNow } : {}),
+		...(takes ? { takesNow: true as const } : {}),
+		...(takes?.images ? { takesPictures: true as const } : {}),
 		messages: items.map((item, ahead): LineMessage => {
-			const extras = extrasOf(item);
 			const code = why(item, ahead);
 			return {
 				messageId: item.id,
@@ -151,9 +161,7 @@ export async function lineView(
 				at: item.createdAt.toISOString(),
 				how: item.how as LineMessage["how"],
 				nowBy: item.nowBy ? (JSON.parse(item.nowBy) as MessageOrigin) : null,
-				attachments: extras.attachments ?? [],
-				quotes: extras.quotes ?? [],
-				references: extras.references ?? [],
+				...carriedBy(item),
 				editId: item.editId,
 				editedAt: item.editedAt?.toISOString() ?? null,
 				why: {
@@ -166,7 +174,7 @@ export async function lineView(
 					}),
 				},
 				can: canOf(item, !!pause),
-				...(takesNow ? { now: midTurnFit(item) } : {}),
+				...(takes ? { now: midTurnFit(item, takes) } : {}),
 			};
 		}),
 	};

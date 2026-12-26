@@ -12,7 +12,7 @@ type SendState = "sendable";
 
 /** The words in the box while a thread's line is in use. */
 export interface SendCtx {
-	/** Names what sending now does to the work, such as "Send now, stops Claude's work". */
+	/** Names what sending now does to the work, such as "Stops the current work, then sends". */
 	label: string;
 	sendNow: () => void;
 	facts: Facts<SendState>;

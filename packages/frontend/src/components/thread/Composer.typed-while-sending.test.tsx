@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/** Words typed while a send is still on its way. */
+import type { HarnessStatus } from "@prismalens/contracts";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { Composer, type ComposerProps } from "./Composer";
+import { loadEditorKit } from "./composer/editor/load-kit";
+import {
+	getEditor,
+	getText,
+	settleEditor,
+} from "./composer/editor/test-helpers";
+
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: (p: { model: string; level: string; lean?: boolean }) => (
+		<span data-testid="agent-control">
+			<span data-testid="model-chip">{p.model}</span>
+			{!p.lean && <span data-testid="access-chip">{p.level}</span>}
+		</span>
+	),
+}));
+vi.mock("@/components/agent/AgentPicker", () => ({
+	useAgentChoice: () => ({ axes: { accessLevels: {} } }),
+	defaultAccessOf: () => ({
+		level: { level: "supervised", from: "prismalens" },
+	}),
+}));
+vi.mock("@/components/shared/Hint", () => ({
+	Hint: ({ children }: { children: ReactNode }) => children,
+}));
+
+const mockReferenceSearch = vi.fn(
+	(
+		_input?: unknown,
+	): {
+		data: unknown;
+		isFetching: boolean;
+		error: unknown;
+	} => ({
+		data: undefined,
+		isFetching: false,
+		error: null,
+	}),
+);
+
+vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => {
+	const actual =
+		await importOriginal<
+			typeof import("@/lib/api/hooks/use-references-orpc")
+		>();
+	return {
+		...actual,
+		useReferenceSearch: (input: unknown) => mockReferenceSearch(input),
+		useReferenceUse: () => ({ mutate: vi.fn() }),
+		useResolveLinks: () => ({ mutate: vi.fn() }),
+	};
+});
+
+let mockServerDraft: unknown = null;
+let mockServerDraftPending = false;
+vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => {
+	const actual =
+		await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>();
+	return {
+		...actual,
+		fetchServerDraft: async () => null,
+		useServerDraft: () => ({
+			data: mockServerDraft,
+			isPending: mockServerDraftPending,
+		}),
+		useSaveDraft: () => ({
+			mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
+		}),
+	};
+});
+
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeAll(() => loadEditorKit());
+
+beforeEach(() => {
+	mockServerDraft = null;
+	mockServerDraftPending = false;
+	localStorage.clear();
+	container = document.createElement("div");
+	document.body.appendChild(container);
+	root = createRoot(container);
+});
+
+afterEach(async () => {
+	await act(async () => root.unmount());
+	container.remove();
+	vi.restoreAllMocks();
+});
+
+const agent = {
+	id: "claude-code",
+	label: "Claude Code",
+	checked: { outcome: "answers-acp", images: true, efforts: [] },
+} as unknown as HarnessStatus;
+
+async function render(over: Partial<ComposerProps> = {}) {
+	const props: ComposerProps = {
+		state: "ready",
+		onSend: vi.fn(() => "sent" as const),
+		placeholder: "Ask or describe a change",
+		choice: {
+			harness: agent,
+			model: "sonnet",
+			effort: null,
+			accessLevel: "auto-edits",
+		},
+		onChoice: vi.fn(),
+		branch: null,
+		...over,
+	};
+	await act(async () => root.render(<Composer {...props} />));
+	await settleEditor();
+	return props;
+}
+
+const box = () =>
+	container.querySelector<HTMLElement>(
+		'[data-testid="composer-input"]',
+	) as HTMLElement;
+
+/** Sends `first`, types `more` with the caret at `at`, then lets the send finish as `result`. */
+async function typeDuringSend(
+	first: string,
+	more: string,
+	result: "sent" | "cancelled",
+	at: "start" | "end" = "end",
+) {
+	let land = (_: "sent" | "cancelled") => {};
+	const onSend = vi.fn(
+		() =>
+			new Promise<"sent" | "cancelled">((done) => {
+				land = done;
+			}),
+	);
+	await render({ onSend });
+	const editor = getEditor(box());
+	await act(
+		async () => void editor.chain().focus("end").insertContent(first).run(),
+	);
+	await act(async () =>
+		container
+			.querySelector<HTMLButtonElement>('[data-testid="composer-send"]')
+			?.click(),
+	);
+	expect(onSend).toHaveBeenCalledTimes(1);
+	await act(async () => {
+		editor.commands.focus(at);
+		for (const [i, line] of more.split("\n").entries()) {
+			if (i) editor.commands.splitBlock();
+			editor.commands.insertContent(line);
+		}
+	});
+	await act(async () => land(result));
+	await settleEditor();
+}
+
+describe("words typed while a send is on its way", () => {
+	it("are all the box holds once it is sent", async () => {
+		await typeDuringSend("check the docs", "use the replica", "sent");
+		expect(getText(box())).toBe("use the replica");
+	});
+
+	it("on a new line are all the box holds once it is sent, without the empty line", async () => {
+		await typeDuringSend("check the docs", "\nuse the replica", "sent");
+		expect(getText(box())).toBe("use the replica");
+	});
+
+	it("put before the sent words leave the box as it is", async () => {
+		await typeDuringSend("check the docs", "first, ", "sent", "start");
+		expect(getText(box())).toBe("first, check the docs");
+	});
+
+	it("stay after the unsent words when the send is refused", async () => {
+		await typeDuringSend("check the docs", " and links", "cancelled");
+		expect(getText(box())).toBe("check the docs and links");
+	});
+});

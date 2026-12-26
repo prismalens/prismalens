@@ -556,6 +556,7 @@ export class AcpAdapter {
 	midTurnMessage(
 		text: string,
 		messageId: string | undefined,
+		attachments: AttachmentRef[],
 		context: MessageContextRefs | undefined,
 		sender: SenderFields,
 		wentOn?: true,
@@ -569,6 +570,7 @@ export class AcpAdapter {
 			midTurn: true,
 			...(wentOn ? { wentOn } : {}),
 			...senderFields(sender),
+			...(attachments.length ? { attachments } : {}),
 			...contextRefs(context),
 			...(messageId ? { messageId } : {}),
 		};

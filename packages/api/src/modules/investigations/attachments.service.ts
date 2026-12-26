@@ -26,6 +26,7 @@ import {
 import type { Prisma } from "@prismalens/database";
 import { fileTypeFromBuffer } from "file-type";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { pictureSize } from "./picture-size.js";
 
 export function attachmentsDir(): string {
 	return homeTree.attachments();
@@ -79,11 +80,12 @@ type Row = {
 	createdAt: Date;
 };
 
-const toAttachment = (r: Row): Attachment => ({
+const toAttachment = async (r: Row): Promise<Attachment> => ({
 	id: r.id,
 	name: r.name,
 	mimeType: r.mimeType,
 	size: r.size,
+	...(await pictureSize(r)),
 	sha256: r.sha256,
 	createdAt: r.createdAt.toISOString(),
 });
@@ -258,22 +260,25 @@ export class AttachmentsService {
 	}
 }
 
-function asJob(rows: Row[], ids: string[]): JobAttachment[] {
+async function asJob(rows: Row[], ids: string[]): Promise<JobAttachment[]> {
 	if (rows.length !== new Set(ids).size)
 		throw new ORPCError("BAD_REQUEST", {
 			message: "An attachment is not on this thread; attach it again.",
 		});
 	const byId = new Map(rows.map((r) => [r.id, r]));
-	return [...new Set(ids)].map((id) => {
-		const r = byId.get(id) as Row;
-		return {
-			id: r.id,
-			name: r.name,
-			mimeType: r.mimeType,
-			size: r.size,
-			path: join(attachmentsDir(), r.id),
-		};
-	});
+	return Promise.all(
+		[...new Set(ids)].map(async (id) => {
+			const r = byId.get(id) as Row;
+			return {
+				id: r.id,
+				name: r.name,
+				mimeType: r.mimeType,
+				size: r.size,
+				...(await pictureSize(r)),
+				path: join(attachmentsDir(), r.id),
+			};
+		}),
+	);
 }
 
 /** A draft holds files by key until the thread claims them. */

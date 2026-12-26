@@ -287,7 +287,7 @@ describe("a row's whole menu", () => {
 			expect(
 				Array.from(
 					document.querySelectorAll("[role=menuitem]"),
-					(i) => i.querySelector("span.truncate")?.textContent,
+					(i) => i.querySelector(":scope > span")?.textContent,
 				),
 			).toEqual(ALL);
 		},
