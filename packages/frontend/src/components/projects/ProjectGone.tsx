@@ -7,7 +7,7 @@ import { useLocateProject } from "@/lib/api/hooks/use-project-settings-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { BrowseButton } from "./AddProjectDialog";
 
-/** In place of the message box while the project's folder is not on disk: find it, or remove the project. */
+/** On a project's page while its folder is not on disk: find it, or remove the project. */
 export function ProjectGone({
 	id,
 	path,

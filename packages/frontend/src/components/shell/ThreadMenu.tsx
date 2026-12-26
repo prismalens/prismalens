@@ -32,6 +32,7 @@ import { client, orpc } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { openRow } from "@/lib/open-row";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
@@ -101,10 +102,11 @@ export function settlePreviewLine(p: SettlePreview): string {
 export function transcriptText(events: readonly CanonicalEvent[]): string {
 	const lines: string[] = [];
 	for (const e of events) {
-		if (e.kind === "operator_message")
+		if (e.kind === "operator_message") {
+			if (e.hidden) continue;
 			for (const m of eachPart(e))
 				lines.push(`${senderName(m)}: ${withoutReadWholeLine(m.text)}`);
-		else if (e.kind === "agent_step" && e.text?.trim())
+		} else if (e.kind === "agent_step" && e.text?.trim())
 			lines.push(`Agent: ${e.text.trim()}`);
 	}
 	return lines.join("\n\n");
@@ -210,6 +212,12 @@ export function useThreadCtx(
 		// The row leaves the list now; the list says itself where the thread is once read again.
 		if (on) archivedNow.set(thread.id, true);
 		const sent = archive(on);
+		// Archived for good: the page's kept row must not bring it back into the list.
+		if (on)
+			void sent.then(
+				() => openRow.left(thread.id),
+				() => {},
+			);
 		const said = on
 			? toast({
 					title: "Thread archived",

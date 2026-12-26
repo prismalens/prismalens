@@ -19,12 +19,12 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `u
 
 On every page, list, card, box, panel and dialog, at every width.
 
-- **The shape never changes, only its values do.** Switching items or states moves, resizes and removes nothing. An absent fact keeps its place as a dim "No …", a loading one is a grey bar, and a count of zero stays, dimmed. In a list row an absent slot stays blank.
+- **The shape never changes, only its values do.** Switching items or states moves, resizes and removes nothing. An absent fact is a dim "No …", a loading one a grey bar, a zero count dimmed; a list row's absent slot is blank. The [details box](THREADS.md#box) leaves absent ones out.
 - **Said once.** A fact appears once on the whole screen, not once per surface. Only a list row may share facts with the page it opens, where the page acts on them. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
-- **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. A total equals its shown parts, and two surfaces never disagree.
+- **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. Totals equal their parts; surfaces agree.
 - **A problem carries its fix** on its own row, as plain coloured words.
 - **Every way in.** An item offers the same actions on every surface, by hover, right-click, keyboard and touch. Focus never falls to the page; Back returns to the same place.
-- **Calm.** Nothing is louder than it needs to be: [CALM.md](CALM.md).
+- **Calm.** Nothing is louder than needed: [CALM.md](CALM.md). Motion shows a change inside its own space (`shared/Stay`).
 - **Aligned, with one thing first.** Text shares its left edges, numbers their right. The eye lands first on what matters most, and nothing is cut, covered or overlapped.
 
 ## Enforced rules

@@ -274,20 +274,15 @@ test.describe
 			await api?.dispose();
 		});
 
-		test("A1 the box's rows read stored usage", async ({ page }) => {
+		test("A1 the box says how full the context is and opens Usage", async ({
+			page,
+		}) => {
 			await page.goto(`/threads/${thread}?box=machine`);
 			const box = page.getByTestId("details-card");
-			await expect(box.getByTestId("details-context")).toHaveText(
-				"Context48k/200k",
-			);
-			const usage = box.getByTestId("details-usage");
-			await expect(usage).toHaveText("Usage2k · ≈ $0.15 + €1.00");
-			await expect(box.getByTestId("details-usage-parts")).toHaveCount(0);
-			await usage.click();
-			await expect(box.getByTestId("details-usage-parts")).toContainText(
-				"Turns3",
-			);
+			await expect(box.getByTestId("details-context")).toHaveText("Context24%");
 			await shot(page, "a1-usage");
+			await box.getByTestId("details-context").click();
+			await expect(page).toHaveURL(/\/settings\?tab=usage$/);
 		});
 
 		test("A2 a failed context read says so and retries", async ({ page }) => {
@@ -957,7 +952,7 @@ test.describe
 			expect(l.started.map((s) => s.id)).toContain(fixChild);
 			await page.goto(`/threads/${thread}`);
 			const box = page.getByTestId("details-card");
-			await expect(box.getByTestId("details-subagents")).toHaveCount(1);
+			await expect(box.locator('[data-block="subagents"]')).toHaveCount(1);
 			await expect(box.locator(`a[href="/threads/${fixChild}"]`)).toHaveCount(
 				0,
 			);

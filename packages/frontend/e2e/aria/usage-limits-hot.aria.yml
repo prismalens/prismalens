@@ -6,16 +6,16 @@
 - tabpanel "Limits":
   - region "Claude Code":
     - heading "Claude Code" [level=3]
-    - text: /Claude Code's figures \d+:\d+/
+    - text: /\d+:\d+/
     - button "Refresh"
     - text: /Session, 5 hours \d+% used Limit reached/
     - 'button /Session, 5 hours: \d+% used, \d+% of the window has passed/'
     - text: /Resets in \d+[hmsp]+ [\d,.]+[bkmBKM]+ \d+:\d+ Weekly \d+% used Near the limit/
     - 'button /Weekly: \d+% used, \d+% of the window has passed/'
-    - paragraph: /At its average so far, runs out in \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - paragraph: /Runs out in \d+[hmsp]+ [\d,.]+[bkmBKM]+/
     - text: /Resets in 1d \d+[hmsp]+ Fri \d+:\d+ Weekly, Opus \d+% used/
     - 'button /Weekly, Opus: \d+% used, \d+% of the window has passed/'
-    - paragraph: At its average so far, lasts to the reset
+    - paragraph: Lasts to the reset
     - text: /Resets in 1d \d+[hmsp]+ Fri \d+:\d+/
     - list:
       - listitem:

@@ -84,6 +84,7 @@ export function RowAskPop({
 	now,
 	phone,
 	anchor,
+	pinned,
 	hold,
 	onOpen,
 	onClose,
@@ -95,6 +96,7 @@ export function RowAskPop({
 	now: number;
 	phone: boolean;
 	anchor: RefObject<HTMLElement | null>;
+	pinned: boolean;
 	hold: {
 		onPointerEnter: () => void;
 		onPointerLeave: () => void;
@@ -179,6 +181,7 @@ export function RowAskPop({
 			side="right"
 			label="Waiting ask"
 			testId="row-ask-card"
+			pinned={pinned}
 			onClose={onClose}
 			hold={hold}
 		>

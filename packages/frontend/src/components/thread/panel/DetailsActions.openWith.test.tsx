@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import { DetailsFolder, useOpenWith } from "./DetailsActions";
 import "./details.actions";
-import "./details.surface";
+import "../box/details.surface";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
 
 const h = vi.hoisted(() => ({

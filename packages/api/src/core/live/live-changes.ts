@@ -182,6 +182,15 @@ export class LiveChanges {
 		thread?: string,
 		ms = SLOW_TOPICS.has(topic) ? this.slowMs : this.windowMs,
 	): void {
+		this.note(topic, thread, ms);
+	}
+
+	/** A slow topic's hint in the short window: for a change that is rare and looked for on screen. */
+	noteNow(topic: LiveTopic, thread: string): void {
+		this.note(topic, thread, this.windowMs);
+	}
+
+	private note(topic: LiveTopic, thread: string | undefined, ms: number): void {
 		this.topicVersion++;
 		const batch = this.batch(ms);
 		batch.topics.add(topic);

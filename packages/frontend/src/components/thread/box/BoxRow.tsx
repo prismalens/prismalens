@@ -6,6 +6,7 @@ import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { type FactId, fact } from "@/components/kit/fact";
 import { focusable } from "@/components/kit/Menu";
+import { Text } from "@/components/kit/Text";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +18,7 @@ const WASH = { danger: "bg-danger/10", warn: "bg-warn/10" } as const;
 export type BoxTone = keyof typeof TINT;
 
 const LINE =
-	"flex h-7 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body touch:h-11";
+	"flex h-7 w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body touch:h-auto touch:min-h-11 touch:py-1";
 const PRESS =
 	"outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset";
 
@@ -38,6 +39,8 @@ export function BoxRow({
 	onOpen,
 	link,
 	factId,
+	part,
+	is,
 	children,
 }: {
 	id: string;
@@ -53,13 +56,16 @@ export function BoxRow({
 	/** Tints the mark; `wash` also tints the row. */
 	tone?: BoxTone | undefined;
 	wash?: boolean;
-	/** The stand-in of an absent fact ("No branch"), drawn dim. */
+	/** What it named has ended or could not be read: drawn dim. */
 	quiet?: boolean;
 	/** Set on a row that unfolds `children` under it. */
 	open?: boolean;
 	onOpen?: (() => void) | undefined;
 	link?: LinkProps;
 	factId?: FactId;
+	/** The part of the box it is and the state it is in, as `details.surface.ts` names them. */
+	part?: string;
+	is?: string;
 	children?: ReactNode;
 }) {
 	const body = (
@@ -72,12 +78,14 @@ export function BoxRow({
 			</span>
 			<span
 				className={cn(
-					"flex min-w-0 flex-1 items-center gap-1",
+					"flex min-w-0 flex-1 items-center gap-1 transition-colors duration-(--dur-base) ease-(--ease-out)",
 					quiet ? "text-text-3" : "text-text-2",
 				)}
 			>
 				{typeof label === "string" ? (
-					<span className="truncate">{label}</span>
+					<Text overflow="truncate" told={!!hint}>
+						{label}
+					</Text>
 				) : (
 					label
 				)}
@@ -103,6 +111,8 @@ export function BoxRow({
 		"data-testid": `details-${id}`,
 		"data-quiet": quiet || undefined,
 		"data-tone": tone,
+		"data-part": part,
+		"data-is": is,
 		...fact(factId),
 	};
 	const line = link ? (
@@ -153,6 +163,38 @@ export function BoxRow({
 	);
 }
 
+/** A small control on a row: 24 px, and a finger's 36 on touch. */
+export const SMALL =
+	"flex h-6 shrink-0 items-center justify-center rounded-control text-meta outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9";
+
+/** The rows past a list's room, with the state among them that presses most. */
+export function BoxMore({
+	id,
+	count,
+	what,
+	mark,
+	onOpen,
+}: {
+	id: string;
+	count: number;
+	what: string;
+	mark?: ReactNode;
+	onOpen: () => void;
+}) {
+	return (
+		<button
+			type="button"
+			aria-label={`${count} more ${what}`}
+			onClick={onOpen}
+			data-testid={`details-${id}`}
+			className="flex h-7 w-full items-center justify-between rounded-control px-2 pl-8 text-left text-meta text-text-3 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset touch:h-11"
+		>
+			{count} more
+			{mark}
+		</button>
+	);
+}
+
 const ACT =
 	"flex h-6 shrink-0 items-center rounded-control px-2 font-medium text-meta outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-text-3 aria-disabled:opacity-60 aria-disabled:hover:bg-transparent touch:h-9";
 const ACT_TONE = {
@@ -198,17 +240,10 @@ export function BoxAct({
 	);
 }
 
-/** A fact still loading: its place is held, and it never says "No" before it knows. */
-export function BoxWait({
-	icon: Icon,
-	id,
-}: {
-	icon: LucideIcon;
-	/** The row it holds a place for, when an address can land there. */
-	id?: string;
-}) {
+/** The one line a box shows until it knows what it holds. */
+export function BoxWait({ icon: Icon }: { icon: LucideIcon }) {
 	return (
-		<div className={LINE} aria-busy data-wait={id}>
+		<div className={LINE} aria-busy>
 			<span className={cn(GLYPH_COL, "text-text-3")} aria-hidden>
 				<Icon className={GLYPH} />
 			</span>

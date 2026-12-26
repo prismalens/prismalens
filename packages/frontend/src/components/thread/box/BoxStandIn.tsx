@@ -1,43 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Skeleton } from "@/components/ui/skeleton";
+import { FolderGit2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { boxBlocks, boxItems } from "@/registry/closed/box-item";
+import { ProjectName } from "./BoxProject";
+import { BoxWait } from "./BoxRow";
 import { useBoxPrefs } from "./box-prefs";
+import type { DetailsBoxProps } from "./DetailsBox";
 
-/** Rows that wait for something to say keep no place of their own. */
-const SOMETIMES = new Set(["commands", "plan"]);
-
-/** The box's shape until its code arrives: the person's blocks and rows, so nothing moves then. */
-export function BoxStandIn({ className }: { className?: string }) {
-	const { order, shows } = useBoxPrefs();
+/**
+ * The box until its first reads are in: the project's name where the page knows it, else one grey
+ * line. It promises no more, since a row with nothing to say would take its place away again.
+ */
+export function BoxStandIn({
+	className,
+	project,
+}: {
+	className?: string | undefined;
+	project?: DetailsBoxProps["project"];
+}) {
+	const { shows } = useBoxPrefs();
+	if (!shows("project")) return null;
 	return (
 		<section
 			aria-label="Details"
 			aria-busy
 			data-testid="details-card"
-			className={cn("flex flex-col overflow-hidden", className)}
+			className={cn("flex flex-col overflow-hidden py-1.5", className)}
 		>
-			{order.map((b) => {
-				const rows = boxItems.members.filter(
-					(i) => boxItems.get(i).block === b && shows(i) && !SOMETIMES.has(i),
-				);
-				return (
-					rows.length > 0 && (
-						<div key={b} className="flex flex-col px-1.5 pt-1 pb-1.5">
-							<div className="flex h-7 items-center pl-2 font-medium text-meta text-text-3 touch:h-10">
-								{boxBlocks.get(b).label}
-							</div>
-							{rows.map((i) => (
-								<div key={i} className="flex h-7 items-center pl-2 touch:h-11">
-									<Skeleton className="h-2.5 w-32" />
-								</div>
-							))}
-						</div>
-					)
-				);
-			})}
+			<div className="px-1.5" data-part="box" data-is="loading">
+				{project ? (
+					<div className="flex h-7 min-w-0 items-center pr-1 pl-2 touch:h-auto touch:min-h-11 touch:py-1">
+						<ProjectName project={project} />
+					</div>
+				) : (
+					<BoxWait icon={FolderGit2} />
+				)}
+			</div>
 		</section>
 	);
 }

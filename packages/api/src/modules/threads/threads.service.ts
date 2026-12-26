@@ -11,6 +11,7 @@ import type {
 	Investigation as InvestigationView,
 	JobAttachment,
 	MessageOrigin,
+	RetrySends,
 	RunChoice,
 	SettledBy,
 	SettledState,
@@ -79,7 +80,7 @@ import { ReferencesService } from "../references/references.service.js";
 import { ProjectSettingsService } from "../repositories/project-settings.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { threadLink } from "../thread-tree/tree-text.js";
-import { nextTryOf } from "../wakes/session.js";
+import { limitResetOf, nextTryOf } from "../wakes/session.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
@@ -108,6 +109,8 @@ import {
 import {
 	holdingWork,
 	sectionThreads,
+	settledByOf,
+	settleEndsOf,
 	ThreadStatusService,
 } from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
@@ -889,6 +892,7 @@ export class ThreadsService {
 		const prs = await this.pullRequests.rowGlyphs(pageIds);
 		const limits = await this.limits(pageIds);
 		const waiting = await this.waitingCounts(pageIds);
+		const retries = await this.retrySends(page.flatMap((u) => u.threads));
 		// Settled rows are read as they were; only live ones pay for a git look.
 		const looked = await Promise.all(
 			page
@@ -954,6 +958,7 @@ export class ThreadsService {
 										},
 									}
 								: {}),
+							...(retries.has(t.id) ? { retrySends: retries.get(t.id) } : {}),
 							...(t.state ? { state: t.state } : {}),
 							pinnedAt: t.row.pinnedAt?.toISOString() ?? null,
 							archivedAt: t.row.archivedAt?.toISOString() ?? null,
@@ -987,6 +992,21 @@ export class ThreadsService {
 			_count: { _all: true },
 		});
 		return new Map(rows.map((r) => [r.investigationId, r._count._all]));
+	}
+
+	/** What Retry sends on each failed thread, where that isn't "Try that again.". */
+	private async retrySends(
+		threads: { id: string; row: { status: string } }[],
+	): Promise<Map<string, RetrySends>> {
+		const found = await Promise.all(
+			threads
+				.filter((t) => t.row.status === "failed")
+				.map(async ({ id }) => {
+					const retry = await this.dispatch.retryOf(id);
+					return retry ? ([[id, retry.what]] as const) : [];
+				}),
+		);
+		return new Map(found.flat());
 	}
 
 	/** Every listed thread the filter names, however many (#1334 L16). */
@@ -1165,16 +1185,20 @@ export class ThreadsService {
 			if (r.state !== "pending" && !(r.state === "skipped" && stopped))
 				continue;
 			const mode = FailureModeSchema.safeParse(payload.mode);
+			const resetsAt = limitResetOf(
+				payload as Record<string, unknown>,
+				r.investigation.limitResetsAt,
+			);
 			const nextTry = nextTryOf(
 				{
 					state: r.state as "pending",
 					attempts: r.attempts,
 					payload: payload as Record<string, unknown>,
 				},
-				r.investigation.limitResetsAt,
+				resetsAt,
 			);
 			out.set(r.investigationId, {
-				resetsAt: r.investigation.limitResetsAt?.toISOString() ?? null,
+				resetsAt: resetsAt?.toISOString() ?? null,
 				...(nextTry ? { nextTry } : {}),
 				...(mode.success ? { mode: mode.data } : {}),
 				...(r.state === "pending" && r.investigation.autoResume !== false
@@ -1494,6 +1518,7 @@ export class ThreadsService {
 				id: r.id,
 				settledAt: r.settledAt?.toISOString() ?? null,
 				settleActionId,
+				...(r.settledAt ? reasonOf(r) : {}),
 			})),
 			undoUntil: undoUntil.toISOString(),
 			ended,
@@ -1551,8 +1576,10 @@ export class ThreadsService {
 					id: r.id,
 					settledAt: r.settledAt ? new Date(r.settledAt) : null,
 					settleActionId: randomUUID(),
-					settledBy: null,
-					settleEnds: null,
+					settledBy:
+						r.settledAt && r.settledBy ? JSON.stringify(r.settledBy) : null,
+					settleEnds:
+						r.settledAt && r.settleEnds ? JSON.stringify(r.settleEnds) : null,
 					...(r.settleActionId ? { onlyIfBy: r.settleActionId } : {}),
 					// A thread settled before the one being undone keeps the teardown it already had.
 					...(r.settledAt ? {} : { teardownAt: null }),
@@ -1620,6 +1647,16 @@ export class ThreadsService {
 		liveChanges.noteTopic("threads");
 		return next;
 	}
+}
+
+/** Why a settled row is settled and what that ended, as Undo hands it back. */
+function reasonOf(r: Pick<Investigation, "settledBy" | "settleEnds">) {
+	const settledBy = settledByOf(r);
+	const settleEnds = settleEndsOf(r);
+	return {
+		...(settledBy ? { settledBy } : {}),
+		...(settleEnds ? { settleEnds } : {}),
+	};
 }
 
 /** The row's automatic-updates pause, for Waiting for you; null when none. */

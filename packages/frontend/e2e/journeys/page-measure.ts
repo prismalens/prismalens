@@ -220,15 +220,19 @@ export function measureShape() {
 		const set = looks.get(state) ?? new Set<string>();
 		looks.set(state, set.add(getComputedStyle(mark).color));
 	}
+	// The gallery shows a box per state; the fullest one stands for the page.
+	const boxBlocks = Array.from(
+		document.querySelectorAll("[data-testid=details-card]"),
+		(card) =>
+			Array.from(
+				card.querySelectorAll<HTMLElement>("[data-block]"),
+				(b) => b.dataset.block ?? "",
+			),
+	).reduce((a, b) => (b.length > a.length ? b : a), []);
 	return {
 		rowHeights,
 		looks: Object.fromEntries([...looks].map(([s, set]) => [s, [...set]])),
-		boxBlocks: Array.from(
-			document.querySelectorAll<HTMLElement>(
-				"[data-testid=details-card] [data-block]",
-			),
-			(b) => b.dataset.block ?? "",
-		),
+		boxBlocks,
 	};
 }
 

@@ -1,0 +1,12 @@
+- 'heading "Over the message box: what goes on beside the conversation" [level=2]'
+- text: Two commands, a watched pull request, a plan
+- 'button /2 running commands\. Newest: pnpm --filter checkout dev --port \d+/'
+- button "1 watched. This thread may start again by itself"
+- button "Plan, 2 of 4 done": 2/4
+- text: One command
+- 'button "1 running command. Newest: pnpm --filter checkout test --watch --reporter=dot"'
+- text: "Nothing goes on: the room stays, empty Running commands that could not be read"
+- button "Running commands didn't load"
+- text: None of its tools reached the agent
+- button "Tools not connected. Reconnect": Tools not connected Reconnect
+- button "Plan, 2 of 4 done": 2/4

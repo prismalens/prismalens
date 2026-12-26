@@ -59,6 +59,8 @@ const rewindState = vi.hoisted(() => ({
 
 /** The real composer runs; only what asks the API is stubbed. */
 const h = vi.hoisted(() => ({
+	editQueued: vi.fn(),
+	waits: undefined as string | undefined,
 	previewOn: false,
 	editing: null as MessageEditing | null,
 	realTranscript: false,
@@ -82,6 +84,8 @@ const h = vi.hoisted(() => ({
 	saveDraft: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	answer: vi.fn(),
 	onHost: true,
+	operates: true,
+	again: vi.fn(),
 }));
 
 // The real control over a list of one: the agent and model the composer runs next, and Codex.
@@ -146,10 +150,11 @@ vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
 		...actual,
 		Transcript: (props: Parameters<typeof actual.Transcript>[0]) => {
 			h.openSubagent = props.onOpenSubagent ?? null;
+			h.waits = props.waits;
 			return h.realTranscript ? (
 				<actual.Transcript {...props} />
 			) : (
-				<div data-testid="transcript" />
+				<div data-testid="transcript">{props.tail}</div>
 			);
 		},
 	};
@@ -215,6 +220,11 @@ const invState = vi.hoisted(() => ({
 	events: [] as CanonicalEvent[],
 	pending: [],
 	queued: [],
+	lineAt: 0,
+	unsure: [],
+	handed: [],
+	takesNow: false,
+	sentAgain: undefined as string[] | undefined,
 	steps: [],
 	asks: [],
 	ended: false,
@@ -292,7 +302,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	}),
 	useEditQueuedMessage: () => ({
 		mutate: vi.fn(),
-		mutateAsync: vi.fn(),
+		mutateAsync: h.editQueued,
 		isPending: false,
 	}),
 	useOpenMessageEdit: () => ({
@@ -311,7 +321,9 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		isPending: false,
 	}),
 	useWithdrawQueuedMessage: () => ({
-		mutate: vi.fn(),
+		// The server takes it back at once.
+		mutate: (_input: unknown, on?: { onSuccess?: () => void }) =>
+			on?.onSuccess?.(),
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
@@ -320,6 +332,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useSendMessageAgain: () => ({ mutate: h.again, isPending: false }),
 	useSendQueuedNow: () => ({
 		mutate: vi.fn(),
 		mutateAsync: vi.fn(),
@@ -329,7 +342,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 
 vi.mock("@/hooks/use-operator", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/hooks/use-operator")>()),
-	useOperator: () => ({ managesPairing: h.onHost }),
+	useOperator: () => ({ managesPairing: h.onHost, operates: h.operates }),
 }));
 
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
@@ -486,17 +499,40 @@ vi.mock("@/components/investigation/transcript/ChildCards", () => ({
 }));
 
 vi.mock("@/components/investigation/RunDock", () => ({
-	RunDock: (props: {
-		editing?: MessageEditing;
-		asks: unknown[];
-		queued: unknown[];
-	}) => {
-		h.editing = props.editing ?? null;
-		return props.asks.length || props.queued.length ? (
-			<div data-testid="run-dock" />
-		) : null;
-	},
+	RunDock: (props: { asks: unknown[] }) =>
+		props.asks.length ? <div data-testid="run-dock" /> : null,
 }));
+
+// The real list, with its edit handle kept for the cases that open an edit.
+vi.mock("@/components/investigation/WaitingList", async (original) => {
+	const actual =
+		await original<typeof import("@/components/investigation/WaitingList")>();
+	return {
+		...actual,
+		WaitingList: (props: Parameters<typeof actual.WaitingList>[0]) => {
+			h.editing = props.editing ?? null;
+			return <actual.WaitingList {...props} />;
+		},
+	};
+});
+
+// The real hint; what Send says about Enter is also kept where a case can read it.
+vi.mock("@/components/shared/Hint", async (original) => {
+	const actual = await original<typeof import("@/components/shared/Hint")>();
+	return {
+		...actual,
+		Hint: (props: Parameters<typeof actual.Hint>[0]) => (
+			<>
+				<actual.Hint {...props} />
+				{props.meta?.startsWith("Enter") && (
+					<i hidden data-testid="send-hint">
+						{props.meta}
+					</i>
+				)}
+			</>
+		),
+	};
+});
 
 vi.mock("@/components/shell/PanelShell", () => ({
 	RightPanel: ({ children, open }: { children: ReactNode; open: boolean }) => (
@@ -617,6 +653,8 @@ beforeEach(() => {
 	h.sideFork.mockClear();
 	h.answer.mockReset().mockResolvedValue({});
 	h.onHost = true;
+	h.operates = true;
+	h.again.mockReset();
 	invState.asks = [];
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
@@ -624,8 +662,10 @@ beforeEach(() => {
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
+	invState.takesNow = false;
 	invState.investigation = { ...base };
 	delete (invState as { window?: unknown }).window;
+	delete (invState as { retrySends?: unknown }).retrySends;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -776,42 +816,108 @@ describe("typing while an ask is on the page", () => {
 	};
 	const box = () => q("composer-input")?.textContent;
 
-	it("gives the thread's own draft back after an edit is cancelled", async () => {
+	const waiting = {
+		key: "m1",
+		messageId: "m1",
+		text: "the waiting words",
+		attachments: [],
+	};
+	const field = () => q("edit-input")?.textContent ?? null;
+	/** A draft in the box, and the edit of a waiting message opened beside it. */
+	const editBesideADraft = async () => {
+		invState.queued = [waiting] as never;
 		await render();
-		const field = q("composer-input");
-		if (!field) throw new Error("no composer input");
-		await typeIn(field, "half a thought");
+		const draft = q("composer-input");
+		if (!draft) throw new Error("no composer input");
+		await typeIn(draft, "half a thought");
+		await act(async () => {
+			h.editing?.start(waiting as Parameters<MessageEditing["start"]>[0]);
+			await vi.dynamicImportSettled();
+		});
+		await settleEditor();
+	};
 
-		await act(async () =>
-			h.editing?.start({
-				messageId: "m1",
-				text: "the waiting words",
-				attachments: [],
-			} as unknown as Parameters<MessageEditing["start"]>[0]),
-		);
-		expect(box()).toBe("the waiting words");
+	it("opens an edit in the message's own place and leaves the draft, also after Cancel", async () => {
+		try {
+			await editBesideADraft();
+			expect([field(), box()]).toEqual(["the waiting words", "half a thought"]);
 
-		await act(async () => q("composer-edit-cancel")?.click());
-		expect(box()).toBe("half a thought");
+			await act(async () => q("edit-cancel")?.click());
+			expect([field(), box()]).toEqual([null, "half a thought"]);
+		} finally {
+			invState.queued = [];
+		}
 	});
 
-	it("gives the thread's own draft back after an edit is saved", async () => {
-		await render();
-		const field = q("composer-input");
-		if (!field) throw new Error("no composer input");
-		await typeIn(field, "half a thought");
+	const editorOf = () => getEditor(q("edit-input") as HTMLElement);
+	const retype = (text: string) =>
+		act(async () => {
+			editorOf().commands.clearContent(true);
+			editorOf().commands.insertContent(text);
+		});
+	const key = (init: KeyboardEventInit) =>
+		act(async () => {
+			q("edit-input")?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					bubbles: true,
+					cancelable: true,
+					...init,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
 
-		await act(async () =>
-			h.editing?.start({
-				messageId: "m1",
-				text: "the waiting words",
-				attachments: [],
-			} as unknown as Parameters<MessageEditing["start"]>[0]),
-		);
-		await type("the better words");
+	it.each<[string, () => Promise<unknown>, object]>([
+		["Save", () => act(async () => q("edit-save")?.click()), {}],
+		["Enter", () => key({ key: "Enter" }), {}],
+		["Ctrl+Enter", () => key({ key: "Enter", ctrlKey: true }), { now: true }],
+	])(
+		"saves the new words on %s and keeps the draft",
+		async (_how, press, more) => {
+			h.editQueued.mockReset();
+			try {
+				await editBesideADraft();
+				await retype("better words");
+				await press();
 
-		expect(sendMessage).not.toHaveBeenCalled();
-		expect(box()).toBe("half a thought");
+				expect(h.editQueued.mock.calls.map((c) => c[0])).toEqual([
+					{ id: "inv-1", messageId: "m1", text: "better words", ...more },
+				]);
+				expect(sendMessage).not.toHaveBeenCalled();
+				expect([field(), box()]).toEqual([null, "half a thought"]);
+			} finally {
+				invState.queued = [];
+			}
+		},
+	);
+
+	it("leaves the message as it was on Esc, and keeps the draft", async () => {
+		h.editQueued.mockReset();
+		try {
+			await editBesideADraft();
+			await retype("better words");
+			await key({ key: "Escape" });
+
+			expect(h.editQueued).not.toHaveBeenCalled();
+			expect([field(), box()]).toEqual([null, "half a thought"]);
+		} finally {
+			invState.queued = [];
+		}
+	});
+
+	it("keeps the field and says why when a save is refused", async () => {
+		h.editQueued.mockReset();
+		h.editQueued.mockRejectedValue(new Error("The line is full"));
+		try {
+			await editBesideADraft();
+			await retype("better words");
+			await act(async () => q("edit-save")?.click());
+
+			expect(q("edit-refusal")?.textContent).toBe("The line is full");
+			expect([field(), box()]).toEqual(["better words", "half a thought"]);
+		} finally {
+			invState.queued = [];
+		}
 	});
 
 	it("declines a waiting ask with the words, and sends no message", async () => {
@@ -1602,6 +1708,54 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
 	});
 
+	const failed = {
+		status: "failed",
+		endReason: null,
+		error: "Rate limited (429)",
+		cut: null,
+	};
+	const retryButton = () => [
+		q("failed-dock-retry")?.textContent,
+		q("failed-dock-retry")?.getAttribute("title"),
+	];
+
+	it.each([
+		[undefined, "Retry", 'Sends "Try that again."'],
+		["unread", "Send it again", "Sends the message below again"],
+		["waiting", "Send the waiting message", "Starts a turn with it"],
+	])(
+		"says on Retry what it sends when the line says %s",
+		async (sends, label, hint) => {
+			Object.assign(invState, { retrySends: sends });
+			finished(failed);
+			await render();
+			expect(retryButton()).toEqual([label, hint]);
+		},
+	);
+
+	it("says Send it again when the thread's first message was never delivered", async () => {
+		finished({ ...failed, kind: "chat" });
+		invState.events = [
+			{
+				kind: "operator_message",
+				runId: "run-1",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				ts: "2026-11-26T05:00:00.000Z",
+				text: "Read the retry code",
+				mode: "queue",
+				delivered: false,
+				origin: { kind: "person" },
+			} as CanonicalEvent,
+		];
+		await render();
+		expect(retryButton()).toEqual([
+			"Send it again",
+			"Sends the message below again",
+		]);
+	});
+
 	it("sends its Retry marked as a retry, and a typed message without the mark", async () => {
 		finished({
 			status: "failed",
@@ -2273,4 +2427,603 @@ it("names the same thread as the stopper in the header's reason and the end line
 	expect(q("transcript-end")?.textContent).toBe(
 		`${words} at ${formatClock(completedAt)}.`,
 	);
+});
+
+describe("the box on a turn that takes messages while it works", () => {
+	const words = (id: string) => q(id)?.textContent ?? "";
+	const type = async (text: string) => {
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, text);
+	};
+	const attach = async (
+		file = new File(["p99"], "latency.txt", { type: "text/plain" }),
+	) => {
+		const input = q("composer-file-input") as HTMLInputElement;
+		Object.defineProperty(input, "files", {
+			value: [file],
+			configurable: true,
+		});
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+	};
+	/** Ctrl+Enter in the box. */
+	const sendNow = () =>
+		act(async () => {
+			q("composer-input")?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					ctrlKey: true,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+	/** The names in Send's right-click menu. */
+	const menu = async () => {
+		await act(async () => {
+			q("composer-send")?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		return vi.waitFor(() => {
+			const items = [...document.body.querySelectorAll('[role="menuitem"]')];
+			expect(items.length).toBeGreaterThan(0);
+			return items.map((i) => i.textContent);
+		});
+	};
+	const open = async (takesNow: boolean) => {
+		h.previewOn = true;
+		invState.takesNow = takesNow;
+		await render();
+	};
+	const sentNow = () =>
+		sendMessage.mock.calls.map((c) => [c[0], c[1], c[2]?.fields?.keepWork]);
+
+	it.each([
+		[
+			"text",
+			"check the pool",
+			false,
+			/Enter steers: the agent reads it while it works$/,
+			"Steer: the agent reads it while it works",
+		],
+		[
+			"a slash command",
+			"/review",
+			false,
+			/Enter puts it first, after this turn$/,
+			"Send first, after this turn",
+		],
+		[
+			"a message with a text file",
+			"read this",
+			true,
+			/Enter steers: the agent reads it while it works$/,
+			"Steer: the agent reads it while it works",
+		],
+	])(
+		"says what Send now does with %s",
+		async (_what, text, file, note, name) => {
+			await open(true);
+			await type(text);
+			if (file) await attach();
+
+			expect(q("send-hint")?.textContent).toMatch(note);
+			expect(await menu()).toContainEqual(expect.stringContaining(name));
+		},
+	);
+
+	it.each([
+		[
+			"stops the work where the line takes no pictures",
+			false,
+			/Enter stops the current work, then sends$/,
+			"Stops the current work, then sends",
+		],
+		[
+			"leaves the work where the line takes pictures",
+			true,
+			/Enter steers: the agent reads it while it works$/,
+			"Steer: the agent reads it while it works",
+		],
+	])("says Send now with a picture %s", async (_what, takes, note, name) => {
+		Object.assign(invState, { takesPictures: takes });
+		try {
+			await open(true);
+			await type("look at this");
+			await attach(new File(["png"], "chart.png", { type: "image/png" }));
+
+			expect(q("send-hint")?.textContent).toMatch(note);
+			expect(await menu()).toContainEqual(expect.stringContaining(name));
+		} finally {
+			delete (invState as Record<string, unknown>).takesPictures;
+		}
+	});
+
+	it("wraps an entry of Send's menu that is too long for one line", async () => {
+		await open(true);
+		await type("check the pool");
+		await menu();
+
+		const label = [...document.body.querySelectorAll('[role="menuitem"] span')]
+			.filter(
+				(e) => e.textContent === "Steer: the agent reads it while it works",
+			)
+			.at(-1);
+		expect(label?.classList.contains("break-words")).toBe(true);
+		expect(label?.classList.contains("truncate")).toBe(false);
+	});
+
+	it("says Send now stops the work where the turn takes no message", async () => {
+		await open(false);
+		await type("check the pool");
+
+		expect(q("send-hint")?.textContent).toMatch(
+			/Enter stops the current work, then sends$/,
+		);
+	});
+
+	it.each([
+		["text", "check the pool", true, false, true],
+		["a slash command", "/review", true, false, true],
+		["a message with a file", "read this", true, true, undefined],
+		[
+			"text on a turn that takes none",
+			"check the pool",
+			false,
+			false,
+			undefined,
+		],
+	])(
+		"tells the server to keep the work, or not, for %s",
+		async (_what, text, takesNow, file, keepWork) => {
+			await open(takesNow);
+			await type(text);
+			if (file) await attach();
+
+			await sendNow();
+
+			expect(sentNow()).toEqual([[text, "now", keepWork]]);
+		},
+	);
+});
+
+describe("a message the agent went on after", () => {
+	const sent = (over: object) =>
+		({
+			...said(2, "alpha"),
+			messageId: "m-1",
+			origin: { kind: "person" },
+			midTurn: true,
+			wentOn: true,
+			...over,
+		}) as unknown as CanonicalEvent;
+	/** The message's own row, on a finished turn of the real conversation. */
+	async function open(over: object = {}) {
+		h.realTranscript = true;
+		invState.isActive = false;
+		invState.investigation = { ...base, status: "completed" as never };
+		invState.events = [said(1, "Read the retry code"), sent(over)];
+		await render();
+		const row = [
+			...document.body.querySelectorAll<HTMLElement>(
+				'[data-testid="transcript-operator"]',
+			),
+		].find((r) => r.textContent?.includes("alpha"));
+		if (!row) throw new Error("no such message");
+		return row;
+	}
+	/** The message's menu, once it has drawn its Copy entry. */
+	async function menu(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await vi.waitFor(() =>
+			expect(q("menu-copy")?.textContent).toContain("Copy"),
+		);
+		return q("menu-sendAgain");
+	}
+	const press = async (el: HTMLElement | null) => {
+		if (!el) throw new Error("no Send again in the menu");
+		await act(async () => el.click());
+	};
+
+	it("says nothing about the agent having gone on", async () => {
+		const row = await open();
+
+		expect(row.textContent).not.toContain("gone on");
+	});
+
+	it("is sent again from its menu", async () => {
+		const row = await open();
+
+		const entry = await menu(row);
+		expect(entry?.textContent).toContain("Send again");
+		await press(entry);
+
+		expect(h.again.mock.calls.map((c) => c[0])).toEqual([
+			{ id: "inv-1", messageId: "m-1" },
+		]);
+	});
+
+	it.each([
+		[
+			"offers no Send again once the line says it was sent again",
+			["m-1"],
+			null,
+		],
+		[
+			"still offers Send again when the line names another message",
+			["m-9"],
+			"Send again",
+		],
+	])("%s", async (_name, sentAgain, words) => {
+		invState.sentAgain = sentAgain;
+		try {
+			const row = await open();
+
+			expect((await menu(row))?.textContent ?? null).toBe(words);
+		} finally {
+			invState.sentAgain = undefined;
+		}
+	});
+
+	it.each<[string, object]>([
+		["a message the agent read", { wentOn: undefined }],
+		["an ordinary message", { wentOn: undefined, midTurn: undefined }],
+		[
+			"an app's message",
+			{ origin: { kind: "app", id: "app-1", name: "Deploy bot" } },
+		],
+	])("offers no Send again on %s", async (_what, over) => {
+		const row = await open(over);
+
+		expect(await menu(row)).toBeNull();
+	});
+
+	// It draws under its sender's name, not as one of the person's rows.
+	it("offers no Send again on another thread's message", async () => {
+		h.realTranscript = true;
+		invState.isActive = false;
+		invState.investigation = { ...base, status: "completed" as never };
+		invState.events = [
+			said(1, "Read the retry code"),
+			sent({
+				origin: {
+					kind: "thread",
+					id: "t-9",
+					name: "Helper",
+					link: "/threads/t-9",
+				},
+			}),
+		];
+		await render();
+		const row = document.body.querySelector<HTMLElement>(
+			'[data-testid="tree-message"][data-direction="received"]',
+		);
+		expect(row?.textContent).toContain("Helper");
+		expect(row?.textContent).toContain("alpha");
+
+		await act(async () => {
+			row?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+			await vi.dynamicImportSettled();
+		});
+
+		expect(document.body.textContent).not.toContain("Send again");
+	});
+
+	it("offers no Send again on a device that may only view", async () => {
+		h.operates = false;
+		const row = await open();
+
+		expect(await menu(row)).toBeNull();
+	});
+
+	it("says Not sent again, with the reason, when a second press is refused", async () => {
+		const why = "This message was already sent again or dismissed";
+		h.again.mockImplementation(
+			(_vars: unknown, options: { onError: (e: unknown) => void }) =>
+				options.onError(new Error(why)),
+		);
+		const row = await open();
+		h.toast.mockClear();
+
+		await press(await menu(row));
+
+		expect(h.toast.mock.calls.map((c) => c[0])).toEqual([
+			{ title: "Not sent again", description: why, variant: "destructive" },
+		]);
+	});
+});
+
+describe("a message on its way from the line to the conversation", () => {
+	const WORDS = "move me";
+	const waiting = {
+		key: "m-7",
+		messageId: "m-7",
+		text: WORDS,
+		attachments: [],
+	};
+	const given = {
+		messageId: "m-7",
+		text: WORDS,
+		attachments: [],
+		kind: "person",
+		why: "Not read yet",
+		handedAt: "2026-10-11T16:01:00.000Z",
+	};
+	const event = (seq: number, text: string, messageId: string) =>
+		({
+			kind: "operator_message",
+			runId: "run-1",
+			branchId: "run",
+			path: [],
+			seq,
+			ts: "2026-11-26T05:00:00.000Z",
+			text,
+			mode: "queue",
+			origin: { kind: "person" },
+			messageId,
+			// As a message the running turn took is recorded.
+			...(messageId === "m-7" ? { mode: "now", midTurn: true } : {}),
+			delivered: true,
+		}) as unknown as CanonicalEvent;
+	const before = [event(1, "Read the retry code", "m-1")];
+	const after = [...before, event(2, WORDS, "m-7")];
+
+	const listed = { queued: [waiting], lineAt: 1 };
+	const unlisted = { queued: [], lineAt: 2 };
+	const arrived = { events: after };
+	const where = () =>
+		[...document.body.querySelectorAll("p")]
+			.filter((p) => p.textContent === WORDS)
+			.map(
+				(p) =>
+					p
+						.closest(
+							'[data-testid="waiting-row"], [data-testid="handed-row"], [data-testid="transcript-operator"]',
+						)
+						?.getAttribute("data-testid") ?? "elsewhere",
+			);
+	const step = async (state: object) => {
+		Object.assign(invState, state);
+		await render();
+	};
+	const reset = () =>
+		Object.assign(invState, {
+			events: [],
+			queued: [],
+			handed: [],
+			lineAt: 0,
+		});
+
+	it.each<[string, object[]]>([
+		["the line drops it before the conversation has it", [unlisted, arrived]],
+		[
+			"the conversation has it while the line still lists it",
+			[arrived, unlisted],
+		],
+		["both say so at once", [{ ...unlisted, ...arrived }]],
+		[
+			"the agent is given it, then the conversation has it",
+			[{ ...unlisted, handed: [given] }, arrived, { handed: [] }],
+		],
+		[
+			"the line drops it, then lists it as given, then the conversation has it",
+			[unlisted, { handed: [given] }, arrived, { handed: [] }],
+		],
+	])("shows it once, on every draw, when %s", async (_order, steps) => {
+		h.realTranscript = true;
+		const seen: number[] = [];
+		const watch = new MutationObserver(() => seen.push(where().length));
+		try {
+			await step({ ...listed, events: before, handed: [] });
+			expect(where()).toEqual(["waiting-row"]);
+			watch.observe(document.body, {
+				subtree: true,
+				childList: true,
+				characterData: true,
+			});
+
+			for (const next of steps) await step(next);
+			await act(async () => {});
+
+			expect([...new Set(seen)]).toEqual([1]);
+			expect(where()).toEqual(["transcript-operator"]);
+		} finally {
+			watch.disconnect();
+			reset();
+		}
+	});
+
+	it("goes after 10 seconds when it left the line and never arrived", async () => {
+		h.realTranscript = true;
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			await step({ ...listed, events: before });
+			await step(unlisted);
+
+			await act(async () => vi.advanceTimersByTimeAsync(9000));
+			expect(where()).toEqual(["waiting-row"]);
+
+			await act(async () => vi.advanceTimersByTimeAsync(1500));
+			expect(where()).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+			reset();
+		}
+	});
+});
+
+describe("the message box beside waiting messages", () => {
+	const rows = (n: number) =>
+		Array.from({ length: n }, (_, i) => ({
+			key: `m${i}`,
+			messageId: `m${i}`,
+			text: `waiting ${i}`,
+			attachments: [],
+		}));
+	/** Every element of the box, by tag and test id. */
+	const shape = () =>
+		Array.from(
+			q("thread-composer")?.querySelectorAll("*") ?? [],
+			(e) => `${e.tagName} ${e.getAttribute("data-testid") ?? ""}`,
+		);
+	const stop = {
+		by: { kind: "person" },
+		cause: "stop",
+		since: "2026-10-11T16:05:00.000Z",
+	};
+
+	it("holds the same elements with none, one and five waiting, held or not", async () => {
+		const drawn: string[][] = [];
+		const counts: number[] = [];
+		try {
+			// In this order no row leaves the line, so none is kept past its case.
+			for (const [n, linePaused] of [
+				[0, null],
+				[1, null],
+				[1, stop],
+				[5, stop],
+				[5, null],
+			] as const) {
+				Object.assign(invState, { queued: rows(n), linePaused });
+				await render();
+				drawn.push(shape());
+				counts.push(
+					document.body.querySelectorAll('[data-testid="waiting-row"]').length,
+				);
+			}
+			expect(counts).toEqual([0, 1, 1, 3, 3]);
+			expect(drawn[0]).toContain("DIV composer-input");
+			expect(drawn.slice(1)).toEqual([drawn[0], drawn[0], drawn[0], drawn[0]]);
+		} finally {
+			Object.assign(invState, { queued: [] });
+			delete (invState as Record<string, unknown>).linePaused;
+		}
+	});
+
+	it.each<[string, number, object | null, string | undefined]>([
+		["two wait", 2, null, "2 messages wait"],
+		["one waits", 1, null, "1 message waits"],
+		["a Stop holds two", 2, stop, "Stopped, 2 messages wait"],
+		["none waits", 0, null, undefined],
+	])(
+		"names the way back to the end when %s",
+		async (_when, n, linePaused, words) => {
+			try {
+				Object.assign(invState, { queued: rows(n), linePaused });
+				await render();
+
+				expect(h.waits).toBe(words);
+			} finally {
+				Object.assign(invState, { queued: [] });
+				delete (invState as Record<string, unknown>).linePaused;
+			}
+		},
+	);
+
+	it("drops a message removed here from the count at once", async () => {
+		try {
+			Object.assign(invState, { queued: rows(2), lineAt: 1 });
+			await render();
+			expect(h.waits).toBe("2 messages wait");
+
+			await act(async () => q("queued-remove")?.click());
+
+			// The line this page holds still lists both.
+			expect(invState.queued).toHaveLength(2);
+			expect(h.waits).toBe("1 message waits");
+		} finally {
+			Object.assign(invState, { queued: [], lineAt: 0 });
+		}
+	});
+
+	it("drops a message the conversation says was removed from the count", async () => {
+		try {
+			Object.assign(invState, { queued: rows(2), lineAt: 1 });
+			await render();
+			Object.assign(invState, {
+				events: [
+					{
+						kind: "message_withdrawn",
+						runId: "run-1",
+						branchId: "run",
+						path: [],
+						seq: 1,
+						ts: "2026-11-26T05:00:00.000Z",
+						messageId: "m0",
+					},
+				],
+			});
+			await render();
+
+			expect(h.waits).toBe("1 message waits");
+		} finally {
+			Object.assign(invState, { queued: [], lineAt: 0, events: [] });
+		}
+	});
+});
+
+describe("a message on its way into the running turn", () => {
+	const sending = {
+		id: "p-1",
+		messageId: "m-9",
+		mode: "now",
+		text: "check the pool",
+		at: "2026-10-11T16:01:00.000Z",
+		attachments: [],
+	};
+	const lines = () =>
+		Array.from(
+			document.body.querySelectorAll('[data-testid="steer-line"]'),
+			(e) => e.textContent?.split(" · ")[0],
+		);
+
+	it("says Sending until the server lists it, then Steering", async () => {
+		try {
+			Object.assign(invState, { pending: [sending] });
+			await render();
+			expect(lines()).toEqual(["Sending"]);
+
+			Object.assign(invState, {
+				handed: [
+					{
+						messageId: "m-9",
+						text: "check the pool",
+						attachments: [],
+						kind: "person",
+						why: "Sent, not read yet",
+						handedAt: "2026-10-11T16:01:00.000Z",
+					},
+				],
+			});
+			await render();
+			expect(lines()).toEqual(["Steering"]);
+		} finally {
+			Object.assign(invState, { pending: [], handed: [] });
+		}
+	});
 });

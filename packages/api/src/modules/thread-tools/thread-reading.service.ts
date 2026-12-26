@@ -109,6 +109,7 @@ function messageLines(e: CanonicalEvent): string[] {
 	const when = at(new Date(e.ts));
 	switch (e.kind) {
 		case "operator_message":
+			if (e.hidden) return [];
 			return partsOf(e).map(
 				(p) =>
 					`[${speakerOf(p.origin)} ${when}${e.delivered ? "" : ", not delivered"}] ${p.text}`,

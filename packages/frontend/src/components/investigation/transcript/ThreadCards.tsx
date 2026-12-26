@@ -12,7 +12,7 @@ import {
 	withoutReadWholeLine,
 } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { markLook } from "@/components/kit/marks";
 import { Status } from "@/components/kit/Status";
@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
 import { Stopper } from "./Author";
 import { linkStates } from "./link-states";
+import { SenderFrame } from "./SenderFrame";
+import { SteeredLine } from "./SteerLine";
 
 type Ev<K extends CanonicalEvent["kind"]> = Extract<
 	CanonicalEvent,
@@ -140,58 +142,77 @@ export function ThreadsStoppedCard({
 }
 
 /**
- * A message between threads (sheet §2, no fill): a header line naming the peer as a link
- * and the time, then the text under a 2 px bar that clamps and expands. Received reads
- * at full strength; sent reads quieter. Past the pair cap it is held, with its mark.
+ * A message between threads. Received, it stands in its sender's frame; sent, it reads quieter,
+ * a line naming the peer over its text. Past the pair cap it is held, with its mark.
  */
 export function ThreadMessageCard({
 	event,
 	nowBy,
+	steered,
 	changed,
 }: {
 	event: Ev<"thread_message">;
 	/** Who else sent it before the others: "you" or a name. */
 	nowBy?: string;
+	/** The agent got it while it worked: `wentOn` when it can't say it read it. */
+	steered?: "read" | "wentOn";
 	/** What you did to it while it waited. */
 	changed?: "edited" | "removed";
 }) {
 	const [open, setOpen] = useState(false);
 	const sent = event.direction === "sent";
-	const Icon = sent ? ArrowUpRight : ArrowDownLeft;
 	const peerId = idOf(event.peerLink, event.peerId);
 	const peerName = event.peerTitle ?? event.peerRole ?? "a thread";
 	const body = withoutReadWholeLine(event.text);
 	const long = body.length > CLAMP_CHARS || body.includes("\n");
 	const held = event.held === true;
+	const id = /^[0-9a-f-]{36}$/i.test(peerId) ? peerId : undefined;
+	const how = `${
+		nowBy && !steered
+			? ` · sent now by ${nowBy}`
+			: event.mode === "steer" && !event.outcome && !steered
+				? " · sent now"
+				: ""
+	}${changed ? ` · you ${changed} it` : ""}`;
+	if (!sent)
+		return (
+			<div
+				className="flex min-w-0 flex-col gap-0.5 py-0.5"
+				data-testid="tree-message"
+				data-direction="received"
+				data-held={held || undefined}
+			>
+				<SenderFrame
+					source="thread"
+					name={peerName}
+					threadId={id}
+					at={event.ts}
+					note={how}
+					text={body}
+					testId="tree-message-clamp"
+				>
+					{body && <p className="whitespace-pre-wrap">{body}</p>}
+				</SenderFrame>
+				{steered && (
+					<SteeredLine framed by={nowBy} wentOn={steered === "wentOn"} />
+				)}
+				{held && <PairCapNotice direction="received" />}
+			</div>
+		);
 	return (
 		<div
 			className="flex min-w-0 flex-col gap-1"
 			data-testid="tree-message"
-			data-direction={event.direction}
+			data-direction="sent"
 			data-held={held || undefined}
 		>
-			<p
-				className={cn(
-					"flex min-h-7 min-w-0 items-center gap-1.5 text-meta",
-					sent ? "text-text-3" : "text-text-2",
-				)}
-			>
-				<Icon aria-hidden className="size-3.5 shrink-0" />
+			<p className="flex min-h-7 min-w-0 items-center gap-1.5 text-meta text-text-3">
+				<ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
 				<span className="min-w-0 truncate">
-					{sent ? "Messaged" : "From"}{" "}
-					{/^[0-9a-f-]{36}$/i.test(peerId) ? (
-						<ThreadLink id={peerId}>{peerName}</ThreadLink>
-					) : (
-						peerName
-					)}
-					{nowBy
-						? ` · sent now by ${nowBy}`
-						: event.mode === "steer" && !event.outcome
-							? " · steered"
-							: ""}
-					{changed && ` · you ${changed} it`}
+					Messaged {id ? <ThreadLink id={id}>{peerName}</ThreadLink> : peerName}
+					{how}
 				</span>
-				{sent && event.outcome && !held && changed !== "removed" && (
+				{event.outcome && !held && changed !== "removed" && (
 					<MessageOutcome outcome={event.outcome} />
 				)}
 				<span className="ml-auto shrink-0 tabular-nums">
@@ -199,16 +220,10 @@ export function ThreadMessageCard({
 				</span>
 			</p>
 			{body && (
-				<div
-					className={cn(
-						"relative ml-1.5 flex min-w-0 flex-col gap-1 pl-3.5 before:absolute before:inset-y-0.5 before:left-0 before:w-0.5 before:rounded-full",
-						sent ? "before:bg-surface-3" : "before:bg-surface-4",
-					)}
-				>
+				<div className="relative ml-1.5 flex min-w-0 flex-col gap-1 pl-3.5 before:absolute before:inset-y-0.5 before:left-0 before:w-0.5 before:rounded-full before:bg-surface-3">
 					<p
 						className={cn(
-							"text-body whitespace-pre-wrap [overflow-wrap:anywhere]",
-							sent || held ? "text-text-2" : "text-text-1",
+							"text-body whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]",
 							!open && "line-clamp-3",
 						)}
 					>
@@ -227,7 +242,7 @@ export function ThreadMessageCard({
 					)}
 				</div>
 			)}
-			{held && <PairCapNotice direction={event.direction} />}
+			{held && <PairCapNotice direction="sent" />}
 		</div>
 	);
 }

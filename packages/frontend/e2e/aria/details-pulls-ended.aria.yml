@@ -1,0 +1,32 @@
+- text: A draft, and pull requests that ended or could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: acme/orders
+    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+    - note "fix/orders-orders. Its own worktree"
+    - 'button /PR #\d+, Draft/'
+    - 'button /Watch PR #\d+/'
+    - text: acme/storefront
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note "fix/orders-storefront. Its own worktree"
+    - 'button /PR #\d+, Merged/'
+    - text: acme/payments
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note "fix/orders-payments. Its own worktree"
+    - 'button /PR #\d+, Closed/'
+    - text: acme/mailer
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note "fix/orders-mailer. Its own worktree"
+    - 'button /PR #\d+, Unknown/'
+    - 'button /Watch PR #\d+/'
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status

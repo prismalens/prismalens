@@ -37,6 +37,14 @@ import { TREE_BRANCH, treeMessageText } from "../thread-tree/tree-text.js";
 import { registryFacts } from "./session.js";
 import type { Wake } from "./wakes.service.js";
 
+/** A removal, and the ends of the turn it was made in: they record one that could not be stored. */
+const SAYS_REMOVED: ReadonlySet<CanonicalEvent["kind"]> = new Set([
+	"message_withdrawn",
+	"branch_done",
+	"error",
+	"run_interrupted",
+]);
+
 type Inbound = Extract<CanonicalEvent, { kind: "message_inbound" }>;
 export type InboundEntry = Pick<
 	Inbound,
@@ -104,9 +112,12 @@ export class InboxService implements OnModuleInit {
 	) {}
 
 	onModuleInit(): void {
-		this.investigations.onEventsAppended((id, events) =>
-			this.markDelivered(id, events),
-		);
+		this.investigations.onEventsAppended(async (id, events) => {
+			await this.markDelivered(id, events);
+			// Not left to its wake, which a Stop or a settle may end first.
+			if (events.some((e) => SAYS_REMOVED.has(e.kind)))
+				await this.closeRemoved(id);
+		});
 	}
 
 	/**
@@ -139,8 +150,14 @@ export class InboxService implements OnModuleInit {
 				event: { contains: '"kind":"error"' },
 			},
 			orderBy: { seq: "desc" },
-			select: { event: true },
+			select: { event: true, seq: true },
 		});
+		// The limit wake ended with nothing to send again: the stop it was for holds nothing any more.
+		if (
+			typeof payload.overSeq === "number" &&
+			(last?.seq ?? 0) <= payload.overSeq
+		)
+			return null;
 		const failure = RunFailureSchema.safeParse(parse(last?.event).failure);
 		if (failure.success)
 			return {
@@ -191,8 +208,8 @@ export class InboxService implements OnModuleInit {
 		return out;
 	}
 
-	/** Records one state of an incoming message on the thread; never throws. */
-	async record(threadId: string, entry: InboundEntry): Promise<void> {
+	/** Records one state of an incoming message on the thread; never throws. False when it wasn't stored. */
+	async record(threadId: string, entry: InboundEntry): Promise<boolean> {
 		const harness = (
 			await this.prisma.investigation.findUnique({
 				where: { id: threadId },
@@ -240,14 +257,15 @@ export class InboxService implements OnModuleInit {
 				]);
 				if (!inserted) continue;
 				if (this.relay?.isActive(threadId)) this.relay.emit(threadId, event);
-				return;
+				return true;
 			} catch (e) {
 				this.logger.warn(
 					`Could not record an incoming message on ${threadId}: ${(e as Error).message}`,
 				);
-				return;
+				return false;
 			}
 		}
+		return false;
 	}
 
 	/** Records a waiting message's arrival once, with why it waits. */
@@ -259,19 +277,34 @@ export class InboxService implements OnModuleInit {
 		await this.record(threadId, { ...entry, state: "waiting", ...why });
 	}
 
-	/** Ends a waiting message that will never be delivered. */
+	/** Ends a waiting message that will never be delivered; false when that couldn't be recorded. */
 	async failed(
 		threadId: string,
 		messageId: string,
 		cause: WaitReason,
-	): Promise<void> {
+	): Promise<boolean> {
 		const open = (await this.latest(threadId)).get(messageId);
-		if (open?.state !== "waiting") return;
-		await this.record(threadId, {
+		if (open?.state !== "waiting") return true;
+		return this.record(threadId, {
 			...entryOf(open),
 			state: "failed",
 			...cause,
 		});
+	}
+
+	/** Ends every row still waiting for a message the person removed. */
+	private async closeRemoved(threadId: string): Promise<void> {
+		const waiting = [...(await this.latest(threadId))].filter(
+			([, e]) => e.state === "waiting",
+		);
+		if (!waiting.length) return;
+		const gone = new Set(
+			(
+				await this.investigations.allEvents(threadId, ["message_withdrawn"])
+			).flatMap((e) => (e.kind === "message_withdrawn" ? [e.messageId] : [])),
+		);
+		for (const [id] of waiting)
+			if (gone.has(id)) await this.failed(threadId, id, { cause: "removed" });
 	}
 
 	/** Each message's latest state on this thread. */

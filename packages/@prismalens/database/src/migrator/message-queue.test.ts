@@ -97,6 +97,16 @@ const rows = async (db: PrismaClient) => ({
 	items: await db.queueItem.findMany({ select: { id: true } }),
 });
 
+/** What was stored before the migration, in the columns both schemas have. */
+const kept = async (db: PrismaClient) => ({
+	threads: await db.investigation.findMany({ orderBy: { id: "asc" }, select: { id: true, kind: true, status: true, title: true } }),
+	wakes: await db.threadWake.findMany({ orderBy: { id: "asc" } }),
+	messages: await db.threadMessage.findMany({
+		orderBy: { id: "asc" },
+		select: { id: true, rootId: true, fromId: true, toId: true, type: true, text: true, state: true, requestId: true, createdAt: true },
+	}),
+});
+
 describe("the message queue migration", () => {
 	it("leaves waiting wakes and queued messages as they are, moves none into the queue and pauses no thread", async () => {
 		const db = await upgraded(mixed);
@@ -120,7 +130,11 @@ describe("the message queue migration", () => {
 	});
 
 	it("changes nothing after failing partway and starting again, and does nothing on the start after", async () => {
-		await before(mixed);
+		let stored: Awaited<ReturnType<typeof kept>> | undefined;
+		await before(async (db) => {
+			await mixed(db);
+			stored = await kept(db);
+		});
 		const broken = lineage("broken", (n) => n <= QUEUE);
 		appendFileSync(join(broken, QUEUE, "migration.sql"), "\nSELECT * FROM pl_no_such_table;\n");
 		await expect(migrate(broken)).rejects.toThrow("pl_no_such_table");
@@ -128,7 +142,9 @@ describe("the message queue migration", () => {
 		expect((await upgrade()).applied).toEqual([QUEUE]);
 		expect(await upgrade()).toMatchObject({ status: "up-to-date", applied: [] });
 
-		const after = await rows(await open());
-		expect([after.threads.length, after.wakes.length, after.messages.length, after.items.length]).toEqual([2, 3, 3, 0]);
+		const db = await open();
+		expect((stored?.threads.length ?? 0) + (stored?.wakes.length ?? 0) + (stored?.messages.length ?? 0)).toBe(8);
+		expect(await kept(db)).toEqual(stored);
+		expect((await rows(db)).items).toEqual([]);
 	});
 });

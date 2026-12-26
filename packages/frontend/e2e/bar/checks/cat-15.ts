@@ -9,6 +9,33 @@ import { apiGet } from "./help-rewind";
 const prEntry = (page: Page) =>
 	page.getByTestId("thread-pr-chip").or(page.getByTestId("details-pr")).first();
 
+/** Opens the PR: the header chip does it at once, the box's row through its card. */
+async function openPr(page: Page) {
+	const entry = prEntry(page);
+	await expect(entry).toBeVisible();
+	if ((await entry.getAttribute("data-testid")) === "thread-pr-chip")
+		return entry.click();
+	await entry.getByRole("button").first().click();
+	await page.getByTestId("details-pr-open").click();
+}
+
+/** Opens one of the thread's PRs from the panel's list. */
+async function openListedPr(
+	page: Page,
+	open: (path: string) => Promise<void>,
+	path: string,
+	number: number,
+) {
+	await open(`${path}?panel=thread&section=pull-requests`);
+	await page
+		.getByTestId("pr-row")
+		.filter({ hasText: `#${number}` })
+		.getByRole("button")
+		.first()
+		.click({ timeout: 40_000 });
+	await expect(page.getByTestId("pr-view")).toBeVisible({ timeout: 40_000 });
+}
+
 /** The open menu's row ids (`menu-<id>` less its keys and why parts), from the kit menu (#1127). */
 async function menuRows(page: Page): Promise<string[]> {
 	const menu = page.getByRole("menu").last();
@@ -33,9 +60,16 @@ export default defineChecks([
 
 			// The phone: the header's PR mark opens the PR in one click (tap).
 			const phone = await device({ width: 390, height: 844 });
+			// Until the thread's own PRs load, a stand-in mark opens their list (15.7).
+			const loaded = phone.waitForResponse(
+				(r) => /\/threads\/[^/]+\/context/.test(r.url()) && r.ok(),
+				{ timeout: 60_000 },
+			);
 			await phone.goto(path);
+			await (await loaded).finished();
 			const phoneChip = phone.getByTestId("thread-pr-chip");
-			await expect(phoneChip).toBeVisible();
+			await expect(phoneChip).toBeVisible({ timeout: 40_000 });
+			const lead = /#\d+/.exec(await phoneChip.innerText())?.[0] ?? "none";
 			await phoneChip.click();
 			const phoneOpened = await phone
 				.getByTestId("pr-view")
@@ -52,11 +86,11 @@ export default defineChecks([
 			const entry = page.getByTestId("details-pr");
 			await expect(entry).toBeVisible();
 			const entryText = await entry.innerText();
-			if (!entryText.includes("412"))
-				fails.push(`the PR's entry lacks its number (got: "${entryText}")`);
+			if (!entryText.includes(lead))
+				fails.push(`the box shows "${entryText}", the phone's mark ${lead}`);
 
 			// Open PR view
-			await entry.click();
+			await openPr(page);
 			const view = page.getByTestId("pr-view");
 			await expect(view).toBeVisible();
 
@@ -82,16 +116,14 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`phone header chip opens the PR in one tap; the box's PR mark reads "${entryText.trim()}" and opens the row in one click: #${title}: ${branches}, tone "${tone}", ${checksCount}, review "${review}", merge "${merge}"`,
+				`phone header chip opens the PR in one tap; the box's PR mark reads "${entryText.trim()}" and opens the PR from its card: #${title}: ${branches}, tone "${tone}", ${checksCount}, review "${review}", merge "${merge}"`,
 			);
 		},
 	},
 	{
 		item: "15.2",
 		async run({ page, open, sim }) {
-			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
-			await expect(page.getByTestId("pr-view")).toBeVisible();
+			await openListedPr(page, open, sim.thread("huge.diff", 2), 412);
 
 			const fails: string[] = [];
 			const runs = page.getByTestId("pr-check-run");
@@ -136,11 +168,9 @@ export default defineChecks([
 	{
 		item: "15.3",
 		async run({ page, open, sim }) {
-			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
-			await expect(page.getByTestId("pr-view")).toBeVisible();
+			// #412 is the PR on the thread's own branch, where the action lives (#1176 D5).
+			await openListedPr(page, open, sim.thread("huge.diff", 2), 412);
 
-			// The header opens #414; #412 is the PR on the thread's own branch, where the action lives (#1176 D5).
 			const id =
 				sim.thread("huge.diff", 2).split("?")[0]?.split("/").pop() ?? "";
 			const context = await apiGet<{
@@ -149,13 +179,6 @@ export default defineChecks([
 			const sha = (
 				context.pullRequests.find((p) => p.number === 412)?.headSha ?? ""
 			).slice(0, 7);
-			await page.getByTestId("pr-view-back").click();
-			await page
-				.getByTestId("pr-row")
-				.filter({ hasText: "#412" })
-				.getByRole("button")
-				.first()
-				.click();
 			await expect(page.getByTestId("pr-view-title")).toHaveText(
 				/orders index/,
 			);
@@ -196,7 +219,7 @@ export default defineChecks([
 		item: "15.4",
 		async run({ page, open, sim }) {
 			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 
 			const fails: string[] = [];
@@ -247,7 +270,7 @@ export default defineChecks([
 		item: "15.5",
 		async run({ page, open, sim }) {
 			await open(sim.thread("huge.diff", 2));
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 
 			const fails: string[] = [];
@@ -323,9 +346,9 @@ export default defineChecks([
 			// Click 1: the PR entry (header chip or box row)
 			const chip = prEntry(page);
 			await expect(chip).toBeVisible();
-			await chip.click();
+			await openPr(page);
 
-			// Verify checks are visible immediately in 1 click
+			// Verify checks are visible once the PR is open
 			const checkRuns = page.getByTestId("pr-check-runs");
 			await expect(checkRuns).toBeVisible();
 			const count = await page.getByTestId("pr-check-run").count();
@@ -335,7 +358,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`checks found in 1 click (<= 2 clicks) from cold thread: ${count} runs displayed`,
+				`checks found in <= 2 clicks from cold thread: ${count} runs displayed`,
 			);
 		},
 	},
@@ -357,7 +380,7 @@ export default defineChecks([
 				fails.push(`a GitHub PR reads can.rerunCheck=${pr.can?.rerunCheck}`);
 
 			await open(path);
-			await prEntry(page).click();
+			await openPr(page);
 			await expect(page.getByTestId("pr-view")).toBeVisible();
 			const failing = page.locator(
 				"[data-testid=pr-check-run][data-state=failing]",

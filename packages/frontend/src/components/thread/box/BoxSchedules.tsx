@@ -4,17 +4,19 @@
 import type { CronJob, ThreadContext } from "@prismalens/contracts";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
-import { Loading } from "@/components/shared/State";
+import { Text } from "@/components/kit/Text";
+import { Arrive } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
-import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
+import type { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { lazyPart } from "@/lib/lazy";
 import { recurrenceLine } from "@/lib/recurrence";
 import { cronWords, useCronWords } from "@/lib/thread-status";
-import { BoxAct, BoxRow, BoxUnread, BoxWait } from "./BoxRow";
+import { BoxAct, BoxRow, BoxUnread } from "./BoxRow";
+import type { useKeptRows } from "./turn-rows";
 
-const Confirm = lazyPart(
-	() => import("@/components/shared/Confirm").then((m) => m.Confirm),
-	<Loading rows={2} />,
+// Nothing stands in while its code loads: a line here would push what is drawn.
+const Confirm = lazyPart(() =>
+	import("@/components/shared/Confirm").then((m) => m.Confirm),
 );
 
 const TIME = new Intl.DateTimeFormat(undefined, {
@@ -36,16 +38,16 @@ export function nextWord(at: string | null, now: number): string {
 
 /** One row for the schedule whose runs this thread holds, and one per timed job set on it. */
 export function ScheduleRows({
-	threadId,
+	actions,
 	context,
+	kept: jobs,
 }: {
-	threadId: string;
+	actions: ReturnType<typeof useThreadJobs>;
 	context: ThreadContext;
+	kept: ReturnType<typeof useKeptRows<CronJob>>;
 }) {
-	const actions = useThreadJobs(threadId);
 	const cron = actions.list;
 	const now = useNow(60_000) ?? Date.now();
-	const jobs = cron.data?.jobs ?? [];
 	const own = context.kind === "schedule" ? context.schedule : null;
 	useCronWords();
 	return (
@@ -59,28 +61,34 @@ export function ScheduleRows({
 					scheduleId={own.id}
 				/>
 			)}
-			{jobs.map((j) => (
-				<JobRow key={j.id} job={j} now={now} actions={actions} />
+			{jobs.rows.map(({ row: j, here }) => (
+				<Arrive key={j.id}>
+					{here ? (
+						<JobRow
+							job={j}
+							now={now}
+							actions={actions}
+							onRemove={() => jobs.drop(j.id)}
+						/>
+					) : (
+						<BoxRow
+							id="schedule"
+							icon={CalendarClock}
+							label={j.name}
+							value="Ended"
+							hint={j.name}
+							quiet
+						/>
+					)}
+				</Arrive>
 			))}
-			{cron.isError && !cron.data ? (
+			{cron.isError && !cron.data && (
 				<BoxUnread
 					id="schedule-unread"
 					icon={CalendarClock}
 					what="Schedules"
 					onRetry={() => void cron.refetch()}
 				/>
-			) : !cron.data ? (
-				!own && <BoxWait id="schedule" icon={CalendarClock} />
-			) : (
-				!own &&
-				!jobs.length && (
-					<BoxRow
-						id="schedule"
-						icon={CalendarClock}
-						label="No schedule"
-						quiet
-					/>
-				)
 			)}
 		</>
 	);
@@ -89,8 +97,14 @@ export function ScheduleRows({
 /** The name keeps its place; how it repeats gives way first. */
 const label = (name: string, repeats: string) => (
 	<>
-		<span className="max-w-[60%] shrink-0 truncate">{name}</span>
-		<span className="min-w-0 truncate text-text-3">· {repeats}</span>
+		<Text overflow="truncate" told className="max-w-[60%] shrink-0">
+			{name}
+		</Text>
+		<span className="flex min-w-0 text-text-3">
+			<Text overflow="truncate" told>
+				{`· ${repeats}`}
+			</Text>
+		</span>
 	</>
 );
 const nextRun = (at: string) =>
@@ -114,6 +128,8 @@ function Line({
 		<BoxRow
 			id="schedule"
 			factId="schedule"
+			part="schedule"
+			is="on"
 			icon={CalendarClock}
 			label={label(name, repeats)}
 			value={nextWord(next, now)}
@@ -133,10 +149,13 @@ function JobRow({
 	job: j,
 	now,
 	actions,
+	onRemove,
 }: {
 	job: CronJob;
 	now: number;
 	actions: ReturnType<typeof useThreadJobs>;
+	/** The person deletes it, so its row goes at once. */
+	onRemove: () => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const [asking, setAsking] = useState(false);
@@ -152,6 +171,8 @@ function JobRow({
 			<BoxRow
 				id="schedule"
 				factId="schedule"
+				part="schedule"
+				is={j.paused ? "paused" : "on"}
 				icon={CalendarClock}
 				label={j.name}
 				value={j.paused ? "Paused" : nextWord(j.next, now)}
@@ -221,7 +242,10 @@ function JobRow({
 					description="It never runs again. The thread and its messages stay."
 					tone="danger"
 					confirmLabel="Delete job"
-					onConfirm={() => actions.remove(j.id)}
+					onConfirm={() => {
+						onRemove();
+						return actions.remove(j.id);
+					}}
 				/>
 			)}
 		</>

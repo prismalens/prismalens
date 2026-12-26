@@ -8,7 +8,7 @@ import { ToastLayer } from "@/components/ui/toast-layer";
 import type { WaitingMessage } from "@/lib/investigation-events";
 import { type ApiMap, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
-import { RunDock } from "./RunDock";
+import { WaitingList } from "./WaitingList";
 
 const queued: WaitingMessage[] = [
 	{
@@ -21,7 +21,7 @@ const queued: WaitingMessage[] = [
 ];
 const dock = (rows: WaitingMessage[]) => (
 	<>
-		<RunDock asks={[]} queued={rows} held={null} runId="r1" agent="Claude" />
+		<WaitingList queued={rows} runId="r1" />
 		<ToastLayer />
 	</>
 );
@@ -52,13 +52,13 @@ describe("undoing a removed message", () => {
 		await remove({
 			"investigations.withdrawMessage": { state: "withdrawn" },
 		});
-		await waitForUi(() => expect(q("waiting-list")).toBeNull());
+		await waitForUi(() => expect(q("waiting-row")).toBeNull());
 		await act(() => new Promise((done) => setTimeout(done, 200)));
 		expect(said()).not.toContain("Message removed");
 		expect(q("queued-undo")).toBeNull();
 	});
 
-	it("offers Undo after the list has gone, and Undo restores that message", async () => {
+	it("offers Undo after the row has gone, and Undo restores that message", async () => {
 		const restored: Record<string, string>[] = [];
 		const app = await remove({
 			"investigations.withdrawMessage": { state: "withdrawn", undoMs: 8000 },
@@ -70,7 +70,7 @@ describe("undoing a removed message", () => {
 		await app.rerender(dock([]));
 		await waitForUi(() => expect(q("queued-undo")?.textContent).toBe("Undo"));
 		expect(said()).toContain("Message removed");
-		expect(q("waiting-list")).toBeNull();
+		expect(q("waiting-row")).toBeNull();
 
 		await press("queued-undo");
 

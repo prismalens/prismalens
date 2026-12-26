@@ -1,36 +1,29 @@
-- text: "Full: a failing check, sub-agents, a timer"
+- text: A failing check, sub-agents, a timer
 - region "Details":
-  - region "Workspace":
-    - heading "Workspace" [level=3]
-    - button "Choose what shows"
-    - button "Open in Files"
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
     - button "Open with"
-    - button "Move Workspace"
     - text: acme/orders
-  - region "Code":
-    - heading "Code" [level=3]
-    - button "More Git actions"
-    - button "Move Code"
-    - text: fix/orders-index 2 to push, 1 to pull
-    - button "Push"
-    - button /Changes \+\d+ −4/
-    - button "Commit"
-    - 'button /PR #\d+ unit tests failed/'
-    - 'button /Fix: Ask the agent to fix PR #\d+/'
-    - button "1 more"
-  - region "Agents":
-    - heading "Agents" [level=3]
-    - button "Move Agents"
-    - text: /Context [\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
-    - button /Usage [\d,.]+[bkmBKM]+ · ≈ \$\d+\.\d+/
-    - link /Session, 5 hours \d+% left/:
+    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+    - note "fix/orders-index. Its own worktree"
+    - 'button /PR #\d+, unit tests failed, and 1 more/': /#\d+ \+1/
+    - 'button /Watch PR #\d+/'
+  - region "Context":
+    - link /Context \d+%/:
       - /url: /settings?tab=usage
+  - region "Schedules":
+    - heading "Schedules" [level=3]
     - button "Watch the error rate next Nov 9"
     - button "Pause Watch the error rate"
-    - button "Sub-agents Working 1 Failed 1 Done 1 Stopped 0"
-    - button "Failed Read the pool settings 26d"
-    - 'button "Retry: Ask the agent to retry Read the pool settings"'
-    - button "Working Compare the last two releases of the orders service 26d"
-    - text: pnpm --filter checkout test --watch --reporter=dot 26d
-    - button "Stop this command and everything it started"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - region "Sub-agents":
+    - heading "Sub-agents" [level=3]
+    - button "Read the pool settings Failed"
+    - button "Scan the slow log Done"
+    - button "Compare the last two releases of the orders service Working"
+    - button "Try the index on a copy Stopped"
   - status

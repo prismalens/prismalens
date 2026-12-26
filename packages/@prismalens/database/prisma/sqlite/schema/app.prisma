@@ -500,6 +500,7 @@ model QueueAttempt {
   turnSeq      Int? // the turn's id in the transcript
   handedOverAt DateTime
   /// What this session could prove, kept so a later version never judges an old hand-over by its own abilities.
+  /// `canProveRead`: it went into a running turn, whose agent names it once read or goes on after it.
   canProveRead    Boolean @default(false)
   canShowProgress Boolean @default(false)
   takenAt      DateTime? // the agent's program answered

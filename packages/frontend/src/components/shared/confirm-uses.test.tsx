@@ -26,15 +26,16 @@ import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
 import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { DeleteThreadDialog } from "@/components/shell/DeleteThreadDialog";
 import { SettleDialog } from "@/components/shell/SettleDialog";
-import { CommandRows } from "@/components/thread/box/BoxCommands";
 import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
+import { useKeptRows } from "@/components/thread/box/turn-rows";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
+import { OverLine } from "@/components/thread/over/OverLine";
 import { KindTab } from "@/components/thread/panel/KindTab";
 import { PrFinish } from "@/components/thread/panel/PrFinish";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
-import { useThreadCommands } from "@/lib/api/hooks/use-scheduled-orpc";
+import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { applied, BATCH, counted } from "@/test/batch";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
@@ -285,9 +286,13 @@ const openMenu = async () => {
 	await press(tid("menu-delete"));
 };
 
-const BoxCommandRows = () => (
-	<CommandRows commands={useThreadCommands(THREAD)} />
-);
+const BoxScheduleRows = () => {
+	const actions = useThreadJobs(THREAD);
+	const kept = useKeptRows(actions.list.data?.jobs ?? [], "turn");
+	return (
+		<ScheduleRows actions={actions} context={projectContext} kept={kept} />
+	);
+};
 
 const USES: Use[] = [
 	{
@@ -322,9 +327,19 @@ const USES: Use[] = [
 		},
 	},
 	{
-		name: "thread/box/BoxCommands",
-		file: "components/thread/box/BoxCommands.tsx",
-		mount: () => <BoxCommandRows />,
+		name: "thread/over/OverLine",
+		file: "components/thread/over/OverLine.tsx",
+		mount: () => (
+			<OverLine
+				threadId={THREAD}
+				live={false}
+				agent="claude-code"
+				plan={null}
+				pulls={[]}
+				toolConnections={undefined}
+				onOpenPr={() => {}}
+			/>
+		),
 		api: {
 			"threads.commands": j(
 				'{"commands":[{"id":"cmd-1","command":"pnpm test --watch","reason":"Keep it running","startedAt":"2026-01-01T00:00:00Z"}]}',
@@ -333,12 +348,17 @@ const USES: Use[] = [
 		route: "threads.stopCommand",
 		result: { stopped: true },
 		sends: { id: THREAD, commandId: "cmd-1" },
-		opener: () => tid("details-command-stop"),
+		opener: () => tid("over-commands"),
+		open: async () => {
+			await press(tid("over-commands"));
+			await until(() => tid("over-command-stop") !== null);
+			await press(tid("over-command-stop"));
+		},
 	},
 	{
 		name: "thread/box/BoxSchedules",
 		file: "components/thread/box/BoxSchedules.tsx",
-		mount: () => <ScheduleRows threadId={THREAD} context={projectContext} />,
+		mount: () => <BoxScheduleRows />,
 		api: {
 			"threads.cron": j(
 				'{"jobs":[{"id":"job-1","name":"Error rate","schedule":"0 9 * * *","prompt":"Read it","createdBy":"agent","skipIfBusy":false,"paused":null,"recurring":true,"next":null,"expires":null,"pending":false,"lastFiredAt":null,"skipped":0,"createdAt":"2026-01-01T00:00:00Z"}]}',

@@ -115,4 +115,28 @@ describe("inspect", () => {
 			].join("\n"),
 		);
 	});
+
+	it("prints each part's reason, the case that draws each state and what each way in does", () => {
+		const eye = {
+			id: "eye",
+			file: "src/eye.surface.ts",
+			export: "eye",
+			fields: {
+				id: "eye",
+				label: "Eye",
+				states: {},
+				parts: { watch: { why: "It wakes the thread.", states: { on: "eye-on" }, reach: { press: "Stops watching" } } },
+			},
+		};
+		const m: Manifest = { ...manifest, entries: { ...manifest.entries, surface: [eye] } };
+		const { found } = inspect(m, "eye", { aria, exists: has });
+		expect(found[0]?.parts).toEqual([
+			{ name: "watch", why: "It wakes the thread.", states: [["on", "eye-on"]], reach: [["press", "Stops watching"]] },
+		]);
+		expect(inspectText(found).split("\n").slice(-3)).toEqual([
+			"  part watch: It wakes the thread.",
+			"    states: on (eye-on)",
+			"    press: Stops watching",
+		]);
+	});
 });

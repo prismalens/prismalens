@@ -3,61 +3,27 @@
 
 import { defineClosed } from "@prismalens/registry";
 
-/** The details box's blocks in their default order; a person moves them by their label. */
+interface BoxBlock {
+	/** Its name in the box's menus. */
+	label: string;
+	/** Drawn above its rows. The project line and Context name themselves. */
+	heading?: true;
+	/** Grows while the agent works, so it stays below the ones that hold still. */
+	last?: true;
+}
+
+/** The details box's sections in their default order; a person moves the ones that hold still. */
 export const boxBlocks = defineClosed(
 	"boxBlock",
-	["workspace", "code", "agents"] as const,
+	["project", "context", "schedules", "scripts", "subagents"] as const,
 	{
-		workspace: { label: "Workspace" },
-		code: { label: "Code" },
-		agents: { label: "Agents" },
-	},
+		project: { label: "Project" },
+		context: { label: "Context" },
+		schedules: { label: "Schedules", heading: true },
+		scripts: { label: "Scripts", heading: true },
+		subagents: { label: "Sub-agents", heading: true, last: true },
+	} satisfies Record<string, BoxBlock>,
 );
 
 export type BoxBlockId = (typeof boxBlocks.members)[number];
-
-interface BoxItem {
-	/** Its name in the list that chooses what shows. */
-	label: string;
-	block: BoxBlockId;
-	/** Hidden until a person ticks it. */
-	off?: true;
-}
-
-/**
- * What the box can show, top to bottom, each a row a person can hide. A warning is not
- * here: it shows whenever it holds.
- */
-export const boxItems = defineClosed(
-	"boxItem",
-	[
-		"place",
-		"machine",
-		"branch",
-		"changes",
-		"pr",
-		"context",
-		"usage",
-		"limits",
-		"schedule",
-		"subagents",
-		"commands",
-		"plan",
-	] as const,
-	{
-		place: { label: "Project folder", block: "workspace" },
-		machine: { label: "Computer", block: "workspace", off: true },
-		branch: { label: "Branch", block: "code" },
-		changes: { label: "Changes", block: "code" },
-		pr: { label: "Pull request", block: "code" },
-		context: { label: "Context", block: "agents" },
-		usage: { label: "Usage", block: "agents" },
-		limits: { label: "Plan limits", block: "agents" },
-		schedule: { label: "Schedule", block: "agents" },
-		subagents: { label: "Sub-agents", block: "agents" },
-		commands: { label: "Running commands", block: "agents" },
-		plan: { label: "Plan", block: "agents" },
-	} satisfies Record<string, BoxItem>,
-);
-
-export type BoxItemId = (typeof boxItems.members)[number];
+export const boxBlock = (id: BoxBlockId): BoxBlock => boxBlocks.get(id);

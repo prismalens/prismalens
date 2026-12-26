@@ -60,6 +60,42 @@ export const facts = {
 	tests: z.optional(z.array(text)),
 };
 
+/** The ways a person reaches a part of a screen; every part answers all six. */
+export const WAYS = [
+	"hover",
+	"press",
+	"menu",
+	"drag",
+	"keys",
+	"touch",
+] as const;
+export type Way = (typeof WAYS)[number];
+
+/**
+ * One part of a screen, answered before it is built: why it is there, the gallery case that draws
+ * each of its states, and what each way of reaching it does. "Nothing" is an answer with its reason.
+ */
+export interface Part {
+	why: string;
+	states: Readonly<Record<string, string>>;
+	reach: Readonly<Record<Way, string>>;
+}
+export const parts = z.record(
+	text,
+	z.object({
+		why: text,
+		states: z.record(text, text),
+		reach: z.object({
+			hover: text,
+			press: text,
+			menu: text,
+			drag: text,
+			keys: text,
+			touch: text,
+		}),
+	}),
+);
+
 /** The fact fields' types: `data` is `<contract>.<procedure>` or `src/<module>#<export>`. */
 export interface ScreenFacts {
 	data?: readonly string[];

@@ -11,7 +11,7 @@ on:
       suite:
         description: What to run on the selected branch
         type: choice
-        options: [windows-tests, api-repeat, launchd-update]
+        options: [windows-tests, macos-tests, api-repeat, launchd-update]
         default: windows-tests
         required: true
   workflow_call:
@@ -115,7 +115,7 @@ jobs:
   # Routine checks use Intel so Apple Silicon stays available for the desktop and arm64 artifacts.
   macos-tests:
     name: Unit tests (macos-26-intel)
-    if: (inputs.full || inputs.code) && !inputs.ci
+    if: inputs.suite == 'macos-tests' || ((inputs.full || inputs.code) && !inputs.ci)
     # No retirement date announced for 26 Intel. Track https://github.com/actions/runner-images#image-deprecation-policy
     runs-on: macos-26-intel
     # The suite took 45 minutes on Intel against 35 on Apple Silicon; a tight limit cuts it off mid-run (#1085).

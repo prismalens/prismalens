@@ -4,17 +4,14 @@
 import { FileDiff, PanelRight } from "lucide-react";
 import { type ReactNode, Suspense } from "react";
 import { KitPopover } from "@/components/kit/Popover";
-import { useNow } from "@/hooks/use-now";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
-import { useUsageLimits } from "@/lib/api/hooks/use-usage-orpc";
 import { cn } from "@/lib/utils";
 import { useBoxPrefs } from "./box-prefs";
 import {
 	contextTone,
-	limitTone,
-	liveWindows,
+	currentSubagents,
 	prTone,
-	warnings,
+	worstSubagent,
 	worstTone,
 } from "./box-readings";
 import type { DetailsBoxProps } from "./DetailsBox";
@@ -23,20 +20,17 @@ import type { DetailsBoxProps } from "./DetailsBox";
 function useBoxTone(p: DetailsBoxProps) {
 	const { shows } = useBoxPrefs();
 	const links = useThreadLinks(p.threadId, p.live).data;
-	const limits = useUsageLimits(!!p.agent && shows("limits")).data;
-	const now = useNow(60_000) ?? Date.now();
-	const { sandbox, tools } = warnings(p);
+	const subs = currentSubagents(
+		links?.subagents ?? [],
+		p.lastMessageAt ?? null,
+	);
 	return worstTone([
 		p.failed && !p.context ? "danger" : undefined,
-		...(shows("pr") ? (p.context?.pullRequests ?? []).map(prTone) : []),
+		...(shows("project") ? (p.context?.pullRequests ?? []).map(prTone) : []),
 		shows("context") && p.usage ? contextTone(p.usage, p.autoAt) : undefined,
-		...(shows("limits")
-			? liveWindows(limits, p.agent, now).map(limitTone)
-			: []),
-		shows("subagents") && links?.subagents?.some((s) => s.state === "failed")
+		shows("subagents") && worstSubagent(subs) === "failed"
 			? "danger"
 			: undefined,
-		sandbox || tools ? "warn" : undefined,
 	]);
 }
 

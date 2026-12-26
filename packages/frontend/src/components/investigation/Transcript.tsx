@@ -3,14 +3,10 @@
 
 import {
 	type Artifact,
-	type ChipAttrs,
 	compareKeys,
 	isNeedsYou,
 	type LinkTarget,
 	type MessageCause,
-	parseMessageRefId,
-	type Quote,
-	type ReferenceRef,
 	type ResumeCause,
 	type TurnDid,
 	withoutStartedByLine,
@@ -19,7 +15,6 @@ import { Link } from "@tanstack/react-router";
 import {
 	Brain,
 	CircleCheck,
-	FileText,
 	FoldVertical,
 	ShieldAlert,
 	Wrench,
@@ -29,6 +24,7 @@ import {
 	type ComponentPropsWithRef,
 	createContext,
 	Fragment,
+	type KeyboardEvent,
 	memo,
 	type ReactElement,
 	type ReactNode,
@@ -52,7 +48,6 @@ import {
 } from "@/components/investigation/message.actions";
 import { errorDetailBlock } from "@/components/investigation/transcript.blocks";
 import { Block } from "@/components/kit/Block";
-import { Clamp } from "@/components/kit/Clamp";
 import { FoldArea } from "@/components/kit/FoldArea";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, markLook } from "@/components/kit/marks";
@@ -65,18 +60,14 @@ import type { RunStep } from "@/components/run/run-steps";
 import { failLine } from "@/components/run/StepCard";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
-import {
-	CitedIn,
-	useCitedTurn,
-	useCitingThread,
-} from "@/components/thread/composer/citations";
-import { chipView } from "@/components/thread/composer/editor/chip-kinds";
+import { CitedIn } from "@/components/thread/composer/citations";
 import { messageQuote } from "@/components/thread/composer/quote-target";
 import { rememberPageOpener } from "@/components/thread/panel/PagePane";
 import {
 	EditableMessage,
 	EditProvider,
 	type TranscriptEdit,
+	useSendAgain,
 } from "@/components/thread/rewind-edit";
 import { SubagentNode } from "@/components/thread/SubagentNode";
 import {
@@ -89,22 +80,12 @@ import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
-import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
-import { estimateLines } from "@/lib/estimate-lines";
-import { sizeWord } from "@/lib/evidence-files";
 import { failureSentence } from "@/lib/failure-sentence";
-import {
-	META_ROW,
-	META_SENDER,
-	META_STATE,
-	OWN_LINES,
-	timeBreak,
-} from "@/lib/fold";
+import { META_ROW, META_SENDER, META_STATE, timeBreak } from "@/lib/fold";
 import { formatClock, formatElapsed } from "@/lib/format-time";
 import { plainExcerpt } from "@/lib/inbound-rows";
 import type { TurnInputRef } from "@/lib/investigation-events";
 import {
-	type AttachmentView,
 	OPERATOR_STATE_LABEL,
 	type OperatorState,
 	seconds,
@@ -152,10 +133,18 @@ import { FailMark } from "./FailMark";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
 import { TurnEnd, type TurnSeq, useTurnFiles } from "./TurnEnd";
-import { AppName, AUTHOR_LINK, Stopper } from "./transcript/Author";
+import { Stopper } from "./transcript/Author";
 import { InboundRowView } from "./transcript/InboundRow";
+import {
+	OperatorBody,
+	OWN_BUBBLE,
+	OwnClamp,
+	SenderName,
+} from "./transcript/MessageBody";
 import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
 import { TranscriptNode } from "./transcript/registry";
+import { SenderFrame } from "./transcript/SenderFrame";
+import { SteeredLine } from "./transcript/SteerLine";
 import {
 	itemEventKey,
 	RemoteFoldToggle,
@@ -178,7 +167,11 @@ const STOP_KINDS: ReadonlySet<StatusKind> = new Set(
 );
 
 /** A message sent with Ctrl+Enter: drawn as the delivery mark's arrow, the word in its hint. */
-const STEERED_WORD = "sent now";
+const SENT_NOW = "sent now";
+
+/** The messages the page showed waiting: taken, one is solid in its place at once, with no fade. */
+const NO_WAITED: ReadonlySet<string> = new Set();
+const WaitedMessages = createContext(NO_WAITED);
 
 /** The delivery word beside a message (decision 18): Enter waits for the agent's next pause. */
 function deliveryWord(
@@ -193,7 +186,7 @@ function deliveryWord(
 		return OPERATOR_STATE_LABEL[state].toLowerCase();
 	if (state === "queued") return "waits for the next pause";
 	if (state === "answered") return "answered";
-	return mode === "now" ? STEERED_WORD : "delivered at the next pause";
+	return mode === "now" ? SENT_NOW : "delivered at the next pause";
 }
 
 /** What the page tells the transcript about its steps; absent, tool calls read as plain steps. */
@@ -281,6 +274,14 @@ function useGroupSteps(
 	}, [items, all, allAsks]);
 }
 
+/** A message the agent was sent, whoever wrote it. */
+const isMessage = (item: TranscriptItem) =>
+	item.kind === "operator" ||
+	item.kind === "inbound" ||
+	(item.kind === "node" &&
+		item.event.kind === "thread_message" &&
+		item.event.direction === "received");
+
 /** A segment with its items and steps, each kept by identity while unchanged (#874). */
 interface SegmentRow extends WorkSegment {
 	items: TranscriptItem[];
@@ -357,7 +358,16 @@ export const Transcript = memo(function Transcript({
 	onFork,
 	status,
 	edit,
+	tail,
+	waits,
+	waited = NO_WAITED,
 }: {
+	/** What stands after the conversation: the messages that wait. */
+	tail?: ReactNode;
+	/** The same in words, for a reader further up. */
+	waits?: string;
+	/** The messages `tail` has shown. */
+	waited?: ReadonlySet<string>;
 	/** Edit a sent message and run it again (#1193); absent, no message offers Edit. */
 	edit?: TranscriptEdit;
 	/**
@@ -378,7 +388,7 @@ export const Transcript = memo(function Transcript({
 	steps?: TranscriptSteps;
 	/** `Run 2`, in the brief's line. */
 	runName?: string;
-	/** Who wrote the brief: you, or PrismaLens when the alert started the run. */
+	/** Who wrote the first message: you, or PrismaLens when it started the thread itself. */
 	briefBy?: string;
 	/** The starter thread's id: its name on the first prompt links there (#1101 cat 10.2). */
 	briefFrom?: string;
@@ -882,6 +892,7 @@ export const Transcript = memo(function Transcript({
 			});
 		} else if (shown && !inSegment.has(i))
 			push(i, {
+				...(isMessage(item) ? { message: true } : {}),
 				key: item.key,
 				at,
 				node: (
@@ -1033,12 +1044,16 @@ export const Transcript = memo(function Transcript({
 			<FoldProvider value={fold}>
 				<TranscriptLinksContext.Provider value={linkValue}>
 					<EditProvider edit={edit}>
-						<WindowedTranscript
-							rows={rows}
-							win={win}
-							live={!!live}
-							level={level}
-						/>
+						<WaitedMessages.Provider value={waited}>
+							<WindowedTranscript
+								rows={rows}
+								win={win}
+								tail={tail}
+								waits={waits}
+								live={!!live}
+								level={level}
+							/>
+						</WaitedMessages.Provider>
 					</EditProvider>
 				</TranscriptLinksContext.Provider>
 			</FoldProvider>
@@ -1056,9 +1071,12 @@ export const Transcript = memo(function Transcript({
 								data-copy-markdown
 								data-empty={empty ? "" : undefined}
 							>
-								{rows.map((r) => (
-									<Fragment key={r.key}>{r.node}</Fragment>
-								))}
+								<WaitedMessages.Provider value={waited}>
+									{rows.map((r) => (
+										<Fragment key={r.key}>{r.node}</Fragment>
+									))}
+									{tail}
+								</WaitedMessages.Provider>
 							</ol>
 						</ConversationContent>
 						<ConversationScrollButton />
@@ -1736,6 +1754,9 @@ const TranscriptRow = memo(function TranscriptRow({
 					<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
 						<InboundRowView
 							nowBy={item.nowBy}
+							{...(item.steered
+								? { steered: item.unproven ? "wentOn" : "read" }
+								: {})}
 							row={{
 								...item.inbound,
 								state: item.inbound.state === "failed" ? "failed" : "delivered",
@@ -1881,6 +1902,7 @@ const TranscriptRow = memo(function TranscriptRow({
 						event={item.event}
 						runId={runId}
 						nowBy={item.nowBy}
+						steered={item.steered}
 						changed={item.changed}
 					/>
 				</TurnInputAside>
@@ -1938,6 +1960,7 @@ function SentMessage({
 	const { item } = message;
 	const [open, toggle] = useFold(turnInputFold(item.key), false);
 	const inputs = item.inputs?.length ? item.inputs : null;
+	const again = useSendAgain(item.senders ? undefined : item.unproven);
 	return (
 		<>
 			<Surface
@@ -1949,10 +1972,12 @@ function SentMessage({
 					messageQuote(item.text, itemEventKey(item.key)),
 					edit,
 					inputs ? toggle : undefined,
+					again,
 				)}
 			>
 				<OperatorMessage
 					{...message}
+					agent={agent}
 					received={inputs ? { open, onToggle: toggle } : undefined}
 				/>
 			</Surface>
@@ -1971,6 +1996,7 @@ function OperatorMessage({
 	briefFrom,
 	note,
 	runId,
+	agent,
 	received,
 	...slot
 }: {
@@ -1981,6 +2007,7 @@ function OperatorMessage({
 	briefFrom?: string;
 	note?: string;
 	runId?: string;
+	agent: string;
 	/** Set once the agent got something for it: the details' button. */
 	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
@@ -1996,7 +2023,10 @@ function OperatorMessage({
 		: chat && item.state === "started"
 			? "sent"
 			: deliveryWord(item.state, item.mode, item.waitingOn);
-	const steered = !brief && word === STEERED_WORD;
+	const waited = useContext(WaitedMessages);
+	/** An app or another thread wrote its first words. */
+	const other = !!(from && !from.you) || !!starter;
+	const cutIn = !brief && !item.steered && word === SENT_NOW;
 	const text = starter ? withoutStartedByLine(item.text) : item.text;
 	const sender = META_SENDER.get(
 		from ? "app" : starter ? "thread" : "you",
@@ -2005,352 +2035,139 @@ function OperatorMessage({
 	const lead = [sender === "hover" ? who : null, formatClock(item.at)]
 		.filter(Boolean)
 		.join(", ");
-	return (
-		<li
-			className={cn(
-				"group/msg relative flex max-w-(--own-w) flex-col gap-0.5 self-end rounded-pool bg-surface-3 px-3 py-2 text-read",
-				ENTER,
-			)}
-			data-testid="transcript-operator"
-			data-state={item.state}
-			// The message menu's Slot hands its trigger props here; both sides read Enter and Escape.
-			{...slot}
-			{...meta.host}
-			onKeyDown={(e) => {
-				slot.onKeyDown?.(e);
-				meta.host.onKeyDown(e);
-			}}
+	const delivery = (
+		<span
+			className={cn(item.state === "not_delivered" && "text-danger")}
+			data-testid="transcript-delivery"
 		>
+			{word}
+		</span>
+	);
+	const marks = (
+		<>
+			{cutIn && (
+				<Mark
+					id="delivery"
+					state="steered"
+					word="Sent now: stopped the agent's step"
+					className="ml-1.5 align-[-2px]"
+					testId="transcript-steered"
+				/>
+			)}
+			{item.nowBy && !item.steered && `, sent now by ${item.nowBy}`}
+			{note && `, ${note}`}
+			{received && (
+				<TurnInputButton
+					{...received}
+					words
+					className={cn(
+						"ml-1 align-middle max-md:ml-0 max-md:w-full max-md:justify-start",
+						!meta.open && "max-md:hidden",
+						other &&
+							"md:opacity-0 md:group-focus-within/msg:opacity-100 md:group-hover/msg:opacity-100",
+					)}
+				/>
+			)}
+		</>
+	);
+	const body = (
+		<OperatorBody
+			text={text}
+			files={item.attachments}
+			quotes={item.quotes}
+			references={item.references}
+			senders={item.senders?.slice(1)}
+			here={runId}
+			base={runId ? `/api/threads/${runId}/attachments` : null}
+		/>
+	);
+	const steered = item.steered && (
+		<SteeredLine framed={other} by={item.nowBy} wentOn={!!item.unproven} />
+	);
+	const cited = <CitedIn eventKey={itemEventKey(item.key)} />;
+	const enter = !waited.has(item.messageId ?? "") && ENTER;
+	const row = {
+		"data-testid": "transcript-operator",
+		"data-state": item.state,
+		// The message menu's Slot hands its trigger props here.
+		...slot,
+	};
+	// Both sides read Enter and Escape.
+	const host = {
+		...meta.host,
+		onKeyDown: (e: KeyboardEvent<HTMLLIElement>) => {
+			slot.onKeyDown?.(e);
+			meta.host.onKeyDown(e);
+		},
+	};
+	if (other)
+		return (
+			<li
+				{...row}
+				{...host}
+				className={cn(
+					"group/msg relative flex min-w-0 flex-col gap-0.5 py-0.5",
+					enter,
+				)}
+			>
+				<SenderFrame
+					source={from ? "app" : "thread"}
+					name={who}
+					app={from?.app}
+					threadId={starter}
+					at={item.at}
+					text={text}
+					note={
+						<>
+							{verb === "shown" && delivery}
+							{marks}
+						</>
+					}
+				>
+					{body}
+				</SenderFrame>
+				{steered}
+				{cited}
+			</li>
+		);
+	const said = (
+		<>
 			<MessageMeta open={meta.open} dismissed={meta.dismissed} side="left">
 				{lead}
-				{verb === "hover" && !steered && (
+				{verb === "hover" && !cutIn && !item.steered && (
 					<>
 						{", "}
 						<span data-testid="transcript-delivery">{word}</span>
 					</>
 				)}
-				{steered && (
-					<Mark
-						id="delivery"
-						state="steered"
-						word="Steered: sent now, stopping the agent's step"
-						className="ml-1.5 align-[-2px]"
-						testId="transcript-steered"
-					/>
-				)}
-				{item.nowBy && `, sent now by ${item.nowBy}`}
-				{note && `, ${note}`}
-				{received && (
-					<TurnInputButton
-						{...received}
-						words
-						className={cn(
-							"ml-1 align-middle max-md:ml-0 max-md:w-full max-md:justify-start",
-							!meta.open && "max-md:hidden",
-						)}
-					/>
-				)}
+				{marks}
 			</MessageMeta>
-			{(sender === "shown" || verb === "shown") && (
+			{(from || verb === "shown") && (
 				<span className="text-meta text-text-3">
 					{from && <SenderName sender={from} />}
-					{starter && (
-						<Link
-							to="/threads/$id"
-							params={{ id: starter }}
-							className={AUTHOR_LINK}
-							data-testid="transcript-starter"
-						>
-							{who}
-						</Link>
-					)}
-					{sender === "shown" && verb === "shown" && ", "}
-					{verb === "shown" && (
-						<span
-							className={cn(item.state === "not_delivered" && "text-danger")}
-							data-testid="transcript-delivery"
-						>
-							{word}
-						</span>
-					)}
+					{from && verb === "shown" && ", "}
+					{verb === "shown" && delivery}
 				</span>
 			)}
 			<OwnClamp foldKey={item.key} text={text}>
-				<OperatorBody
-					text={text}
-					files={item.attachments}
-					quotes={item.quotes}
-					references={item.references}
-					senders={item.senders?.slice(1)}
-					here={runId}
-					base={runId ? `/api/threads/${runId}/attachments` : null}
-				/>
+				{body}
 			</OwnClamp>
-			<CitedIn eventKey={itemEventKey(item.key)} />
+			{cited}
+		</>
+	);
+	const bubble = cn(OWN_BUBBLE, "bg-surface-3");
+	if (steered)
+		return (
+			<li {...row} className={cn("flex min-w-0 flex-col", enter)}>
+				<div className={bubble} {...meta.host}>
+					{said}
+				</div>
+				{steered}
+			</li>
+		);
+	return (
+		<li {...row} {...host} className={cn(bubble, enter)}>
+			{said}
 		</li>
-	);
-}
-
-/** Who wrote the words below it: a connected app links to its page; your own part of a batch says "You". */
-function SenderName({ sender }: { sender: MessageSender }) {
-	if (sender.you) return <>You</>;
-	return (
-		<>
-			From{" "}
-			{sender.app ? (
-				<AppName id={sender.app} name={sender.name} />
-			) : (
-				sender.name
-			)}
-		</>
-	);
-}
-
-/** Your message past about 6 lines shows them and Show more (`FOLD.operator`, #1101 cat 12). */
-function OwnClamp({
-	foldKey,
-	text,
-	children,
-}: {
-	foldKey: string;
-	text: string;
-	children: ReactNode;
-}) {
-	const [open, toggle] = useFold(`own:${foldKey}`);
-	return (
-		<Clamp
-			lines={OWN_LINES}
-			over={estimateLines(text, 70) > OWN_LINES}
-			open={open}
-			onToggle={toggle}
-			testId="own-clamp"
-		>
-			{children}
-		</Clamp>
-	);
-}
-
-/** A sent message: each file and reference where its chip sat (#1101), any other below. */
-function OperatorBody({
-	text,
-	files,
-	quotes = [],
-	references = [],
-	senders = [],
-	here,
-	base,
-}: {
-	text: string;
-	files: AttachmentView[];
-	quotes?: Quote[];
-	references?: ReferenceRef[];
-	/** Later senders in a batch, each named where its words start. */
-	senders?: MessageSender[];
-	/** This transcript's thread: a quote or message from any other one links to its source (#1195). */
-	here?: string;
-	base: string | null;
-}) {
-	const page = useCitingThread();
-	const at = here ?? page ?? undefined;
-	const placed = files.filter((f) => f.at !== undefined && f.at <= text.length);
-	const rest = files.filter((f) => !placed.includes(f));
-	const named = placeReferences(text, references);
-	const unnamed = references.filter((r) => !named.some((n) => n.ref === r));
-	const sent = (r: ReferenceRef) => (
-		<SentChip
-			key={`${r.kind}:${r.id}`}
-			attrs={{ chip: "ref", ref: r }}
-			{...(r.kind === "message"
-				? { cited: parseMessageRefId(r.id) ?? undefined }
-				: {})}
-			turnFromRow
-		/>
-	);
-	const marks = [
-		...senders.map((s) => ({
-			at: s.at,
-			end: s.at,
-			node: (
-				<span key={`from-${s.at}`} className="block text-meta text-text-3">
-					<SenderName sender={s} />
-				</span>
-			),
-		})),
-		...placed.map((f) => ({
-			at: f.at ?? 0,
-			end: f.at ?? 0,
-			node: <InlineFile key={f.id} file={f} base={base} />,
-		})),
-		...named.map((n) => ({ at: n.at, end: n.end, node: sent(n.ref) })),
-	].sort((a, b) => a.at - b.at);
-	const pieces: ReactNode[] = [];
-	let from = 0;
-	for (const m of marks) {
-		if (m.at > from) pieces.push(text.slice(from, m.at));
-		pieces.push(m.node);
-		from = Math.max(from, m.end);
-	}
-	if (from < text.length) pieces.push(text.slice(from));
-	return (
-		<>
-			{quotes.map((q) => (
-				<SentChip
-					key={`${q.source.threadId}:${q.source.seq ?? ""}:${q.text.slice(0, 64)}`}
-					attrs={{ chip: "quote", quote: q, cut: false }}
-					full={q.text}
-					{...(at && q.source.threadId !== at
-						? {
-								cited: {
-									threadId: q.source.threadId,
-									key: q.source.key,
-									turn: q.source.turn,
-								},
-							}
-						: {})}
-				/>
-			))}
-			{pieces.length > 0 && (
-				<p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-					{pieces}
-				</p>
-			)}
-			{unnamed.length > 0 && (
-				<span className="flex flex-wrap gap-1">{unnamed.map(sent)}</span>
-			)}
-			{rest.length > 0 && base && <Attachments base={base} files={rest} />}
-		</>
-	);
-}
-
-/** A quote or reference the message carried, drawn as its composer chip was (chip-kinds.tsx). */
-function SentChip({
-	attrs,
-	full,
-	cited,
-	turnFromRow,
-}: {
-	attrs: ChipAttrs;
-	full?: string;
-	/** Cited from another thread (#1195): the chip opens it at the message. */
-	cited?: { threadId: string; key?: string; turn?: number };
-	/** A `#` message carries no turn of its own: the stored citation has it. */
-	turnFromRow?: boolean;
-}) {
-	const stored = useCitedTurn(cited?.threadId ?? "", cited?.key ?? "");
-	const turn = cited?.turn ?? (turnFromRow ? stored : undefined);
-	const view = chipView(attrs);
-	const Icon = view.icon(attrs) ?? FileText;
-	const label = (full ?? view.label(attrs)).slice(0, 300);
-	const body = (
-		<>
-			<Icon className="size-3.5 shrink-0 text-text-3" aria-hidden />
-			<span className="truncate">{view.label(attrs)}</span>
-			{cited && turn && (
-				<span className="shrink-0 text-text-2">turn {turn}</span>
-			)}
-		</>
-	);
-	const look =
-		"mx-px inline-flex h-6 max-w-full min-w-0 items-center gap-1 self-start rounded-control bg-surface-4 px-1.5 align-middle text-meta text-text-2";
-	return (
-		<Hint label={cited ? `From another thread: ${label}` : label}>
-			{cited ? (
-				<Link
-					to="/threads/$id"
-					params={{ id: cited.threadId }}
-					{...(cited.key ? { hash: `item-${cited.key}` } : {})}
-					className={cn(look, "hover:text-text-1")}
-					data-testid={`transcript-sent-${attrs.chip}`}
-					{...chipData(attrs)}
-					data-cited
-				>
-					{body}
-				</Link>
-			) : (
-				<span
-					className={look}
-					data-testid={`transcript-sent-${attrs.chip}`}
-					{...chipData(attrs)}
-				>
-					{body}
-				</span>
-			)}
-		</Hint>
-	);
-}
-
-/** A file inside a sent message's text: the composer's chip, opening the stored file. */
-function InlineFile({
-	file: f,
-	base,
-}: {
-	file: AttachmentView;
-	base: string | null;
-}) {
-	const href = base ? `${base}/${f.id}` : undefined;
-	const image = f.mimeType.startsWith("image/");
-	return (
-		<Hint label={f.name} meta={sizeWord(f.size)}>
-			<a
-				href={href}
-				{...(image
-					? { target: "_blank", rel: "noreferrer" }
-					: { download: f.name })}
-				className="mx-px inline-flex h-6 max-w-64 items-center gap-1 rounded-control bg-surface-4 px-1.5 align-middle text-meta text-text-1 hover:bg-surface-3"
-				data-testid="transcript-inline-file"
-				{...fileChipData(f)}
-			>
-				{image && href ? (
-					<img
-						src={href}
-						alt=""
-						className="size-5 rounded-[4px] object-cover"
-					/>
-				) : (
-					<FileText className="size-3.5 shrink-0 text-text-3" aria-hidden />
-				)}
-				<span className="truncate">{f.name}</span>
-			</a>
-		</Hint>
-	);
-}
-
-/** Thumbnails for images, a file chip for text, each opening the stored file. */
-function Attachments({
-	base,
-	files,
-}: {
-	base: string;
-	files: AttachmentView[];
-}) {
-	return (
-		<div
-			className="mt-1 flex flex-wrap gap-2"
-			data-testid="transcript-attachments"
-		>
-			{files.map((f) => {
-				const href = `${base}/${f.id}`;
-				return f.mimeType.startsWith("image/") ? (
-					<a key={f.id} href={href} target="_blank" rel="noreferrer">
-						<img
-							src={href}
-							alt={f.name}
-							className="h-16 max-w-40 rounded-[var(--radius-control)] object-cover"
-						/>
-					</a>
-				) : (
-					<a
-						key={f.id}
-						href={href}
-						download={f.name}
-						{...fileChipData(f)}
-						className="inline-flex h-7 max-w-56 items-center gap-1.5 rounded-[var(--radius-control)] bg-surface-2 px-2 text-meta text-text-1 hover:bg-surface-4"
-					>
-						<FileText className="size-3.5 shrink-0 text-text-3" />
-						<span className="truncate">{f.name}</span>
-					</a>
-				);
-			})}
-		</div>
 	);
 }

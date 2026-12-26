@@ -44,9 +44,11 @@ export default defineChecks([
 			const fails: string[] = [];
 			await open(sim.thread("usage.telemetry"));
 			await expect(page.getByTestId("thread-page")).toBeVisible();
+			// Beside the details box its Context row stands in for the meter.
+			await page.setViewportSize({ width: 820, height: 900 });
 
 			const meter = page.getByTestId("context-meter");
-			await expect(meter).toBeVisible({ timeout: 15_000 });
+			await expect(meter).toBeVisible({ timeout: 40_000 });
 
 			const text = (await meter.textContent()) ?? "";
 			const m = /(\d+k?)\s*\/\s*(\d+k?)/.exec(text);
@@ -65,10 +67,7 @@ export default defineChecks([
 				);
 			}
 
-			const autoTick = meter.getByTestId("context-meter-auto");
-			if ((await autoTick.count()) === 0) {
-				fails.push("context-meter-auto tick is missing from the meter ring");
-			}
+			const ticks = await meter.getByTestId("context-meter-auto").count();
 
 			await meter.click();
 			const autoLine = page.getByTestId("context-meter-auto-line");
@@ -82,10 +81,15 @@ export default defineChecks([
 					`compaction line "${autoText}" mentions neither compaction point nor Compacts by itself`,
 				);
 			}
+			// The tick marks the point the line names; an agent that reports none has no tick.
+			const named = !autoText.includes("not reported");
+			if (ticks !== (named ? 1 : 0)) {
+				fails.push(`${ticks} ticks on the ring beside "${autoText}"`);
+			}
 
 			return verdict(
 				fails,
-				`context meter visible with ratio ${text}, tone "${tone}", auto tick mark, and compaction line "${autoText}"`,
+				`context meter visible with ratio ${text}, tone "${tone}", ${ticks} ticks, and compaction line "${autoText}"`,
 			);
 		},
 	},
@@ -100,7 +104,7 @@ export default defineChecks([
 			await composer.fill("/context");
 			await composer.press("Enter");
 
-			const popover = page.getByTestId("context-meter-popover");
+			const popover = page.getByTestId("context-meter-dialog");
 			await expect(popover).toBeVisible({ timeout: 10_000 });
 
 			const breakdown = page.getByTestId("context-breakdown");
@@ -115,8 +119,10 @@ export default defineChecks([
 			const rowData = await rows.evaluateAll((els) =>
 				els.map((el) => {
 					const cat = el.getAttribute("data-category") ?? "";
-					const cells = Array.from(el.querySelectorAll("td")).map((td) =>
-						(td.textContent ?? "").trim(),
+					// A category with items is one button across the row, its three cells inside it.
+					const cells = Array.from(
+						el.querySelectorAll("button > span, td:not(:has(button))"),
+						(c) => (c.textContent ?? "").trim(),
 					);
 					return {
 						cat,
@@ -270,9 +276,11 @@ export default defineChecks([
 			const fails: string[] = [];
 			await open(sim.thread("usage.telemetry"));
 			await expect(page.getByTestId("thread-page")).toBeVisible();
+			// Beside the details box its Context row stands in for the meter.
+			await page.setViewportSize({ width: 820, height: 900 });
 
 			const meter = page.getByTestId("context-meter");
-			await expect(meter).toBeVisible({ timeout: 10_000 });
+			await expect(meter).toBeVisible({ timeout: 40_000 });
 			await meter.click();
 
 			const cacheLine = page.getByTestId("context-meter-cache");

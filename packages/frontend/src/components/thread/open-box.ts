@@ -9,7 +9,7 @@ import type { BoxSection } from "./panel/panel-model";
 const ROW: Record<BoxSection, string> = {
 	workspace: "place",
 	scheduled: "schedule",
-	machine: "machine",
+	machine: "place",
 };
 
 /** How long an address waits for its row; past it the person has moved on. */
@@ -21,12 +21,12 @@ function selectingOutside(box: HTMLElement): boolean {
 	return !!s && !s.isCollapsed && !box.contains(s.anchorNode);
 }
 
-/** Shows a section's row, or the box itself when a person hid that row; false until its row is drawn. */
+/** Shows a section's row, or the box itself when that row is not there; false until the box is drawn. */
 function land(section: BoxSection): boolean {
 	const box = document.querySelector<HTMLElement>(
 		'[data-testid="details-card"]:not([aria-busy])',
 	);
-	if (!box || box.querySelector(`[data-wait="${ROW[section]}"]`)) return false;
+	if (!box) return false;
 	const el =
 		box.querySelector<HTMLElement>(`[data-testid="details-${ROW[section]}"]`) ??
 		box;

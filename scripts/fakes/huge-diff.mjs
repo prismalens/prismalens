@@ -116,6 +116,8 @@ async function main() {
 				origin: url,
 				cookie,
 				"sec-fetch-site": "same-origin",
+				// The checkout blocks this process past the server's keep-alive, so a kept socket is dead by then.
+				connection: "close",
 			},
 			body: init.body === undefined ? undefined : JSON.stringify(init.body),
 		});

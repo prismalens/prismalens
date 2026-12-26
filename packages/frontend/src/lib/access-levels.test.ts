@@ -6,7 +6,6 @@ import {
 	ACCESS_LEVEL_LABEL,
 	type AxisSource,
 	type HarnessStatus,
-	NO_SANDBOX,
 	type SandboxCheck,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
@@ -15,10 +14,8 @@ import {
 	levelTag,
 	levelIcon,
 	levelRowLine,
-	levelSandbox,
 	permissionLine,
 	levelModeId,
-	sandboxLine,
 } from "./access-levels";
 
 const mockHarness = (
@@ -47,7 +44,7 @@ const mockHarness = (
 	...over,
 });
 
-describe("levelIcon and sandboxLine (#673 w51)", () => {
+describe("levelIcon (#673 w51)", () => {
 	const enforced: SandboxCheck = {
 		state: "enforced",
 		reason: "sandbox active",
@@ -67,14 +64,6 @@ describe("levelIcon and sandboxLine (#673 w51)", () => {
 		expect(levelIcon(unknown)).toBeNull();
 		expect(levelIcon(undefined)).toBeNull();
 		expect(levelIcon(null)).toBeNull();
-	});
-
-	it("sandboxLine returns expected strings", () => {
-		expect(sandboxLine(enforced)).toBe("Sandboxed: sandbox active.");
-		expect(sandboxLine(none)).toBe(NO_SANDBOX);
-		expect(sandboxLine(unknown)).toBe("Sandbox unknown: timed out.");
-		expect(sandboxLine(undefined)).toBe("Sandbox not checked yet.");
-		expect(sandboxLine(null)).toBe("Sandbox not checked yet.");
 	});
 });
 
@@ -227,7 +216,7 @@ describe("agentNote variants (the four agent notes)", () => {
 	});
 });
 
-describe("levelRowLine, levelModeId, and levelSandbox", () => {
+describe("levelRowLine and levelModeId", () => {
 	it("levelRowLine reflects the agent's own mode", () => {
 		expect(levelRowLine(mockHarness("claude-code"), "supervised")).toBe("Claude Code runs in Manual.");
 		expect(levelRowLine(mockHarness("codex"), "supervised")).toBe("Codex runs in Ask for approval.");
@@ -236,27 +225,5 @@ describe("levelRowLine, levelModeId, and levelSandbox", () => {
 	it("levelModeId resolves the agent mode id for a level", () => {
 		expect(levelModeId(mockHarness("claude-code"), "supervised")).toBe("default");
 		expect(levelModeId(mockHarness("grok"), "supervised")).toBe("agent-default");
-	});
-
-	it("levelSandbox returns sandbox check from checked.sandbox", () => {
-		const h = mockHarness("claude-code", {
-			checked: {
-				at: "",
-				outcome: "answers-acp",
-				detail: "",
-				version: null,
-				companionVersion: null,
-				servedModel: null,
-				effort: null,
-				modes: [],
-				efforts: [],
-				images: false,
-				sandbox: {
-					default: { state: "enforced", reason: "sandbox active" },
-				},
-			},
-		});
-		expect(levelSandbox(h, "supervised")?.state).toBe("enforced");
-		expect(levelSandbox(undefined, "supervised")).toBeUndefined();
 	});
 });

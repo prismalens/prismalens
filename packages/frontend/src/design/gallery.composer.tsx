@@ -15,6 +15,7 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ComponentProps, ReactNode } from "react";
 import { PromptInputSubmit } from "@/components/ai/prompt-input";
+import { UnsureList } from "@/components/investigation/UnsureList";
 import {
 	type HeldLine,
 	WaitingList,
@@ -27,7 +28,6 @@ import {
 	ContextControl,
 } from "@/components/thread/composer/ContextControl";
 import { ConflictLine } from "@/components/thread/composer/chips";
-import { DockLeadProvider } from "@/components/thread/composer/dock-lead";
 import {
 	ChipContext,
 	type ChipFile,
@@ -44,7 +44,7 @@ import type {
 import { CommandPane } from "@/components/thread/panel/CommandPane";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { EditPlace } from "@/components/thread/use-message-edit";
-import type { WaitingMessage } from "@/lib/investigation-events";
+import type { UnsureRow, WaitingMessage } from "@/lib/investigation-events";
 import { sendWords } from "@/lib/line-words";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
@@ -945,6 +945,18 @@ const LINE: WaitingMessage[] = [
 	}),
 	waits("w6", "Leave the old pool in place for now", 0),
 ];
+const unread = (
+	messageId: string,
+	text: string,
+	more: Partial<UnsureRow>,
+): UnsureRow => ({
+	messageId,
+	text,
+	attachments: [],
+	why: "",
+	handedAt: "2026-12-20T09:14:00.000Z",
+	...more,
+});
 const stoppedBy = (
 	by: HeldLine["paused"]["by"],
 	cause: HeldLine["paused"]["cause"] = "stop",
@@ -965,15 +977,25 @@ const editingAs = (
 	removed: noop,
 	pending: false,
 });
-const WAITING: ({ id: string; title: string; empty?: boolean } & ComponentProps<
+const HANDED = [
+	unread("h1", "The staging token is rotated, use the new one", {
+		why: "Sent, not read yet",
+	}),
+	unread("h2", "Use the read replica for the report queries", {
+		from: "Fix the login page",
+		why: "Sent, not read yet",
+	}),
+];
+
+const WAITING: ({ id: string; title: string } & ComponentProps<
 	typeof WaitingList
 >)[] = [
 	{ id: "waiting-working", title: "Working", queued: LINE.slice(0, 2) },
 	{
-		id: "waiting-box-is-empty",
-		title: "The message box is empty",
-		empty: true,
-		queued: LINE.slice(0, 2),
+		id: "handed-not-confirmed",
+		title: "Sent while Claude works, not read yet",
+		given: HANDED,
+		queued: LINE.slice(3, 4),
 	},
 	{
 		id: "waiting-stopped-by-you",
@@ -1017,6 +1039,41 @@ const WAITING: ({ id: string; title: string; empty?: boolean } & ComponentProps<
 	},
 ];
 
+const UNSURE: ({ id: string; title: string } & Omit<
+	ComponentProps<typeof UnsureList>,
+	"runId"
+>)[] = [
+	{
+		id: "unsure-each-reason",
+		title: "May not have been read: each reason",
+		rows: [
+			unread("u1", "Use the read replica for the report queries", {
+				why: "May not have been read: you stopped it",
+			}),
+			unread("u2", "The staging token is rotated, use the new one", {
+				from: "Fix the login page",
+				why: "May not have been read: the turn ended without a sign it was read",
+			}),
+			unread("u3", "Also check the pool size on checkout-api", {
+				attachments: [
+					{ id: "f1", name: "pool.log", mimeType: "text/plain", size: 1200 },
+				],
+				why: "May not have been read: PrismaLens restarted",
+			}),
+		],
+	},
+	{
+		id: "unsure-view-only",
+		title: "May not have been read, on a device that may only watch",
+		viewOnly: true,
+		rows: [
+			unread("u4", "Use the read replica for the report queries", {
+				why: "May not have been read: Move the checkout service to the shared connection pool stopped it",
+			}),
+		],
+	},
+];
+
 export const composerGallery: GallerySection[] = [
 	{
 		id: "composer-markdown",
@@ -1034,21 +1091,28 @@ export const composerGallery: GallerySection[] = [
 	},
 	{
 		id: "composer-waiting",
-		title: "Messages that wait, above the message box",
+		title: "Messages that wait, at the end of the conversation",
 		render: () => (
 			<div className="grid max-w-[760px] gap-3">
-				{WAITING.map(({ id, title, empty, editing, ...line }) => (
+				{UNSURE.map(({ id, title, ...list }) => (
 					<Stage key={id} id={id} caption={title}>
-						<Box>
-							<DockLeadProvider lead="send" empty={empty} setAskWaiting={noop}>
-								<WaitingList
-									runId={THREAD}
-									nowLabel="Send now, stops Codex's work"
-									editing={editing ?? editingAs({})}
-									{...line}
-								/>
-							</DockLeadProvider>
-						</Box>
+						<ul className="m-0 list-none p-0">
+							<li>
+								<UnsureList runId={THREAD} {...list} />
+							</li>
+						</ul>
+					</Stage>
+				))}
+				{WAITING.map(({ id, title, editing, ...line }) => (
+					<Stage key={id} id={id} caption={title}>
+						<ul className="m-0 list-none p-0">
+							<WaitingList
+								runId={THREAD}
+								nowLabel="Stops the current work, then sends"
+								editing={editing ?? editingAs({})}
+								{...line}
+							/>
+						</ul>
 					</Stage>
 				))}
 			</div>

@@ -293,6 +293,23 @@ describe("code-hosts github & gitlab", () => {
 			expect(res.files[100]?.path).toBe("file-101.ts");
 			expect(res.files[100]?.status).toBe("added");
 		});
+
+		it.each([
+			["one commit on both pages", ["a", "a"], "a".repeat(40)],
+			["another commit on the second page", ["a", "b"], null],
+			["no commit on the second page", ["a", ""], null],
+		])("the files are of the commit their links name: %s", async (_what, [one, two], headSha) => {
+			const file = (n: number, sha = "") => ({
+				filename: `f${n}.ts`,
+				status: "modified",
+				...(sha ? { contents_url: `https://api.github.com/repos/${repo}/contents/f${n}.ts?ref=${sha.repeat(40)}` } : {}),
+			});
+			const host = fakeHost({
+				[`/repos/${repo}/pulls/15/files?per_page=100&page=1`]: { body: Array.from({ length: 100 }, (_, i) => file(i, one)) },
+				[`/repos/${repo}/pulls/15/files?per_page=100&page=2`]: { body: [file(100, two)] },
+			});
+			expect((await github.readFiles!(req(host.impl, "https://api.github.com"), repo, 15)).headSha).toBe(headSha);
+		});
 	});
 
 	describe("gitlab", () => {
@@ -586,6 +603,27 @@ describe("code-hosts github & gitlab", () => {
 			expect(res.files.length).toBe(101);
 			expect(res.truncated).toBe(false);
 			expect(res.files[100]?.status).toBe("added");
+		});
+
+		const version = (id: number, sha: string) => ({ id, head_commit_sha: sha.repeat(40) });
+		it.each([
+			["the branch stood still", [version(1, "b"), version(2, "a")], [version(2, "a"), version(1, "b")], "a".repeat(40)],
+			["the branch left and came back meanwhile", [version(2, "a")], [version(4, "a"), version(3, "b"), version(2, "a")], null],
+			["GitLab lists no versions", undefined, undefined, null],
+		])("ties the files to the newest diff version when %s", async (_what, before, after, headSha) => {
+			const MR = `/api/v4/projects/${encodedProject}/merge_requests/9`;
+			const versions = { status: before ? 200 : 404, body: before as unknown };
+			const host = fakeHost({
+				[`${MR}/versions?per_page=100`]: versions,
+				[`${MR}/diffs?per_page=100&page=1`]: {
+					get body() {
+						versions.body = after;
+						return [{ new_path: "a.ts", old_path: "a.ts", diff: "@@" }];
+					},
+				},
+			});
+			const res = await gitlab.readFiles!(req(host.impl, "https://gitlab.com/api/v4"), project, 9);
+			expect({ headSha: res.headSha, paths: res.files.map((f) => f.path) }).toEqual({ headSha, paths: ["a.ts"] });
 		});
 
 		it.each([

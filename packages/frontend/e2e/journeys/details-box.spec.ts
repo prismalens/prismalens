@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
 import {
 	hideQueryDevtools,
 	installStreamDouble,
@@ -15,6 +16,8 @@ import {
 	waitingAskThreadState,
 } from "./thread-watch-fixtures";
 
+/** What this thread has to show, in the default order. */
+const BLOCKS = ["project", "schedules", "subagents"];
 const blocks = (page: Page) =>
 	page
 		.getByTestId("details-card")
@@ -30,6 +33,35 @@ const saved = (page: Page) =>
 			r.ok(),
 	);
 
+/** One timed job on the thread, so its box has a schedule to show. */
+const serveJob = (page: Page) =>
+	page.route(
+		(url) => url.pathname === `/api/threads/${WATCH_THREAD_ID}/cron`,
+		(route) =>
+			route.fulfill({
+				json: {
+					jobs: [
+						{
+							id: "j1",
+							name: "Error rate",
+							schedule: "*/30 * * * *",
+							prompt: "Read the error rate and say if it rose",
+							recurring: true,
+							next: null,
+							createdBy: "agent",
+							skipIfBusy: false,
+							paused: "paused",
+							expires: null,
+							pending: false,
+							lastFiredAt: null,
+							skipped: 0,
+							createdAt: "2026-11-04T09:00:00.000Z",
+						},
+					],
+				},
+			}),
+	);
+
 async function openThread(page: Page, search = "") {
 	await page.goto(`/threads/${WATCH_THREAD_ID}${search}`);
 	await expect(page.getByTestId("thread-page")).toBeVisible({
@@ -42,9 +74,10 @@ test.describe("the details box", () => {
 		await hideQueryDevtools(page);
 		await installStreamDouble(page);
 		await serveWatchThread(page, waitingAskThreadState());
+		await serveJob(page);
 	});
 
-	test("beside the conversation, a person moves a section and hides a row, and both hold after a reload until Reset", async ({
+	test("beside the conversation, a person moves a section and hides another from their menus, and both hold after a reload until Reset", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
@@ -53,40 +86,81 @@ test.describe("the details box", () => {
 		await expect(box.getByTestId("details-branch")).toContainText(
 			"prismalens/shop-f5555555",
 		);
-		expect(await blocks(page)).toEqual(["workspace", "code", "agents"]);
+		expect(await blocks(page)).toEqual(BLOCKS);
 
+		const schedules = box.getByRole("heading", { name: "Schedules" });
+		await schedules.click({ button: "right" });
 		const moved = saved(page);
-		await box.getByTestId("details-grip-agents").focus();
-		await page.keyboard.press("ArrowUp");
+		await page.getByTestId("menu-box-up").click();
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["workspace", "agents", "code"]);
+			.toEqual(["schedules", "project", "subagents"]);
 
-		await box.getByRole("heading", { name: "Workspace" }).click({
-			button: "right",
-		});
+		await schedules.click({ button: "right" });
 		const hidden = saved(page);
-		await page.getByTestId("menu-box-schedule").click();
+		await page.getByTestId("menu-box-subagents").click();
 		await hidden;
 		await page.keyboard.press("Escape");
-		await expect(box.getByTestId("details-schedule")).toHaveCount(0);
+		await expect(box.getByTestId("details-subagent")).toHaveCount(0);
 
 		await page.reload();
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		expect(await blocks(page)).toEqual(["workspace", "agents", "code"]);
-		await expect(box.getByTestId("details-schedule")).toHaveCount(0);
+		await expect.poll(() => blocks(page)).toEqual(["schedules", "project"]);
 
-		await box.hover();
-		await box.getByTestId("details-choose").click();
+		await schedules.click({ button: "right" });
 		const reset = saved(page);
 		await page.getByTestId("menu-box-reset").click();
 		await reset;
 		await page.keyboard.press("Escape");
-		await expect
-			.poll(() => blocks(page))
-			.toEqual(["workspace", "code", "agents"]);
-		await expect(box.getByTestId("details-schedule")).toHaveText("No schedule");
+		await expect.poll(() => blocks(page)).toEqual(BLOCKS);
+		await expect(box.getByTestId("details-schedule")).toHaveText(
+			"Error ratePaused",
+		);
+	});
+
+	test("how full the context is stands in the box alone, and under the message box where the box isn't", async ({
+		page,
+	}) => {
+		await serveWatchThread(page, {
+			...waitingAskThreadState(),
+			harness: "claude-code",
+			usage: { used: 48_000, size: 200_000 },
+		});
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await openThread(page);
+		const row = page.getByTestId("details-context");
+		const meter = page.getByTestId("context-meter");
+		await expect(row).toHaveText("Context24%");
+		await expect(meter).toBeAttached();
+		await expect(meter).toBeHidden();
+		const composer = page.getByTestId("thread-composer");
+		const at = await composer.boundingBox();
+
+		await row.click({ button: "right" });
+		await page.getByTestId("menu-box-meter").click();
+		await expect(page.getByTestId("context-meter-dialog")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("context-meter-dialog")).toBeHidden();
+
+		await row.click({ button: "right" });
+		const hidden = saved(page);
+		await page.getByTestId("menu-box-context").click();
+		await hidden;
+		await page.keyboard.press("Escape");
+		await expect(row).toHaveCount(0);
+		await expect(meter).toHaveText("48k/200k");
+		await expect(meter).toBeVisible();
+		expect(await composer.boundingBox()).toEqual(at);
+
+		await page.getByTestId("details-card").click({ button: "right" });
+		const reset = saved(page);
+		await page.getByTestId("menu-box-reset").click();
+		await reset;
+		await page.keyboard.press("Escape");
+		await expect(meter).toBeHidden();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(meter).toBeVisible();
 	});
 
 	test("a section dragged by its label lands where the line showed", async ({
@@ -96,9 +170,9 @@ test.describe("the details box", () => {
 		await openThread(page);
 		const box = page.getByTestId("details-card");
 		const from = await box
-			.getByRole("heading", { name: "Agents" })
+			.getByRole("heading", { name: "Schedules" })
 			.boundingBox();
-		const to = await box.locator('[data-block="workspace"]').boundingBox();
+		const to = await box.locator('[data-block="project"]').boundingBox();
 		if (!from || !to) throw new Error("the box's sections have no size");
 		await page.mouse.move(from.x + 10, from.y + from.height / 2);
 		await page.mouse.down();
@@ -109,15 +183,7 @@ test.describe("the details box", () => {
 		await moved;
 		await expect
 			.poll(() => blocks(page))
-			.toEqual(["agents", "workspace", "code"]);
-		await box.hover();
-		await box.getByTestId("details-choose").click();
-		const undone = saved(page);
-		await page.getByTestId("menu-box-undo").click();
-		await undone;
-		await expect
-			.poll(() => blocks(page))
-			.toEqual(["workspace", "code", "agents"]);
+			.toEqual(["schedules", "project", "subagents"]);
 	});
 
 	test("on a phone it opens from the header, and an address for its schedule lands on that row", async ({
@@ -129,7 +195,7 @@ test.describe("the details box", () => {
 		await page.getByTestId("phone-facts").click();
 		const box = page.getByTestId("details-card");
 		await expect(box.getByTestId("details-branch")).toBeVisible();
-		expect(await blocks(page)).toEqual(["workspace", "code", "agents"]);
+		expect(await blocks(page)).toEqual(BLOCKS);
 		await page.keyboard.press("Escape");
 		await expect(box).toHaveCount(0);
 
@@ -143,6 +209,10 @@ test.describe("the details box", () => {
 	test("an old address for a schedule's runs opens no panel and lands on its row, which opens the schedule", async ({
 		page,
 	}) => {
+		await page.route(
+			(url) => url.pathname === `/api/threads/${WATCH_THREAD_ID}/cron`,
+			(route) => route.fulfill({ json: { jobs: [] } }),
+		);
 		await serveThreadContext(page, WATCH_THREAD_ID, () => ({
 			title: "Morning check",
 			cwd: "/work",
@@ -172,70 +242,53 @@ test.describe("the details box", () => {
 			(url) => url.pathname.endsWith(WATCH_THREAD_ID) && !url.search,
 		);
 	});
+});
 
-	test("at 1280 by 840, a missing sandbox leaves Commit whole and in view", async ({
+/** Where a case's names and the row under them stand, against its box. */
+const layoutOf = (page: Page, id: string) =>
+	page
+		.locator(`[data-kit-state="${id}"] [data-testid="details-card"]`)
+		.evaluate((card) => {
+			const top = card.getBoundingClientRect().top;
+			const at = (row: string) =>
+				[...card.querySelectorAll(`[data-testid="details-${row}"] .truncate`)]
+					.map((el) => el.getBoundingClientRect())
+					.map((r) => [r.left, r.top - top, r.width].map(Math.round));
+			const under = card.querySelector('[data-part="context"]');
+			return {
+				names: [...at("repo-name"), ...at("branch")],
+				under: under && Math.round(under.getBoundingClientRect().top - top),
+			};
+		});
+
+for (const [before, after, cut] of [
+	["details-clean", "details-full", 0],
+	["details-long-before", "details-long", 1],
+] as const)
+	test(`${after}: the names and the rows below stand where they did before its changes and pull request came`, async ({
 		page,
 	}) => {
-		await serveWatchThread(page, {
-			...waitingAskThreadState(),
-			harness: "claude-code",
+		await page.goto("/_design?lane=box");
+		await galleryComplete(page);
+		const [was, now] = [
+			await layoutOf(page, before),
+			await layoutOf(page, after),
+		];
+		expect(was.names).toHaveLength(2);
+		expect(was.under).toBeGreaterThan(0);
+		const relative = ({ names, under }: typeof was) => ({
+			names: names.map(([left, top, width]) => [
+				(left as number) - (names[0]?.[0] as number),
+				top,
+				width,
+			]),
+			under,
 		});
-		await page.route("**/api/settings/harnesses", async (route) => {
-			const response = await route.fetch();
-			const data = await response.json();
-			const agent = data.harnesses.find(
-				(h: { id: string }) => h.id === "claude-code",
-			);
-			for (const mode of Object.values<{ state: string }>(
-				agent.checked.sandbox,
-			))
-				mode.state = "none";
-			await route.fulfill({ response, json: data });
-		});
-		await page.route(
-			(url) => url.pathname === `/api/threads/${WATCH_THREAD_ID}/context`,
-			async (route) => {
-				await route.fulfill({
-					json: {
-						kind: "none",
-						threadId: WATCH_THREAD_ID,
-						title: "Add backoff to retries",
-						helperPlace: null,
-						machine: {
-							hostName: "devbox",
-							os: "linux",
-							isHost: true,
-							isOwner: true,
-						},
-						agent: { harness: "claude-code", model: null, effort: null },
-						workspace: {
-							layout: "single",
-							cwd: "/work/shop",
-							kept: [],
-							repos: [
-								{
-									name: "repo",
-									branch: "fix/retries",
-									head: "9f3c2ab1",
-									additions: 12,
-									deletions: 3,
-									dirty: true,
-								},
-							],
-						},
-						lineage: [],
-						plan: null,
-						pullRequests: [],
-					},
-				});
-			},
+		expect(relative(now)).toEqual(relative(was));
+		const branch = page.locator(
+			`[data-kit-state="${after}"] [data-testid="details-branch"] .truncate`,
 		);
-		await page.setViewportSize({ width: 1280, height: 840 });
-		await openThread(page);
-		const box = page.getByTestId("details-card");
-		await expect(box.getByTestId("details-sandbox")).toHaveText("No sandbox");
-		// The agent is mid-turn, so the step waits, dimmed, in its place.
-		const commit = box.getByRole("button", { name: /^Commit/ });
-		await expect(commit).toBeInViewport({ ratio: 1 });
+		expect(
+			await branch.evaluate((el) => Number(el.scrollWidth > el.clientWidth)),
+		).toBe(cut);
 	});
-});

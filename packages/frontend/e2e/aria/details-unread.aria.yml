@@ -1,0 +1,17 @@
+- text: Changes that could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: acme/orders
+    - button "Changes didn't load. Read again"
+    - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status

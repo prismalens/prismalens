@@ -155,7 +155,7 @@ describe("a Claude Code tool titled `<server>: <tool>` (claude-agent-acp 0.119.1
 		["another server's marker", `${NAME}: sources_list`, { mcpServer: { name: "evil" } }],
 		["no marker", `${NAME}: sources_list`, {}],
 		["a proxied tool", `${NAME}: n8n_prod__list_workflows`, { mcpServer: { name: NAME } }],
-		["another tool's name", `${NAME}: sources_list`, { toolName: "Bash" }],
+		["another tool's name", `${NAME}: sources_list`, { toolName: "Bash", mcpServer: { name: NAME } }],
 	])("denies the same title with %s", async (_, title, claudeCode) => {
 		expect(await ask(null, unattended, undefined, asked(title, claudeCode))).toEqual(
 			selected("reject"),

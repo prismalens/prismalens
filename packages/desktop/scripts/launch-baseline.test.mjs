@@ -3,10 +3,11 @@
 
 // The baseline of an installed launch (#1487): timings from the launch, and the memory of the app
 // and every process under it. A missing or mismatched sample is refused, not reported.
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { launchBaseline, processMemory } from "./launch-baseline.mjs";
 
 const startedAt = 1_800_000_000_000;
@@ -106,6 +107,17 @@ ctypes.CDLL = _cdll
 `;
 
 describe("processMemory", () => {
+	// Python's first start on a fresh Mac took over 5 s; the tests time only what comes after it.
+	beforeAll(() => {
+		withFakes({}, () =>
+			execFileSync(
+				process.platform === "win32" ? "python" : "python3",
+				["-c", "import ctypes, json"],
+				{ timeout: 50_000 },
+			),
+		);
+	}, 60_000);
+
 	it("rejects a missing descendant even after sampling the shell and backend", () => {
 		withFakes(
 			{

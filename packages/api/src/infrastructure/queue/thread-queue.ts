@@ -12,13 +12,15 @@ import {
 	type MessageOrigin,
 	type MessageOriginKind,
 	type MessageState,
+	moveAtTurnEnd,
 	moveMessage,
 	type NotSentReason,
 	type Quote,
 	type ReferenceRef,
+	type UnsureReason,
 	type WaitingReason,
 } from "@prismalens/contracts";
-import type { Prisma, QueueItem } from "@prismalens/database";
+import type { Prisma, QueueAttempt, QueueItem } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 // biome-ignore lint/style/useImportType: Nest DI needs the runtime class.
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -26,11 +28,24 @@ import type { ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
 
+/** What Send now says for a message the agent kept, whose words its session holds already. */
+const ANSWER_KEPT = {
+	one: "Answer the message above.",
+	more: "Answer the messages above.",
+} as const;
+
+/** An item that only starts the turn a kept message is answered in: it goes like a message, and no screen or count has it. */
+export const KEPT_ASK = "kept_ask";
+/** What goes to the agent as a turn of its own. */
+const GOES = { in: ["message", KEPT_ASK] };
+
 /** The switch on Settings, Previews that sends new messages through the line. */
 export const QUEUE_PREVIEW = "message-queue";
 
 /** How long a taken-back message can still be put back. */
 export const UNDO_TAKE_BACK_MS = 8_000;
+const undoable = (endedAt: Date) =>
+	endedAt.getTime() >= clock.now() - UNDO_TAKE_BACK_MS;
 
 export interface NewQueueItem {
 	/** Given by a sender that must find its message again; otherwise made here. */
@@ -38,7 +53,7 @@ export interface NewQueueItem {
 	threadId: string;
 	text: string;
 	sender: MessageOrigin;
-	kind?: "message" | "question";
+	kind?: "message" | "question" | typeof STARTED;
 	/** What a row says for a message no person typed. */
 	label?: string;
 	/** `interrupt` is Send now, a choice of the sender and never a default. */
@@ -130,8 +145,13 @@ export async function holdLine(
 		},
 	});
 	// Also when the hold was there already: what was let past it has not gone, and waits like the rest.
+	// One the agent has now too: given back unread, it waits as well.
 	await tx.queueItem.updateMany({
-		where: { investigationId: threadId, state: "waiting", passesHold: true },
+		where: {
+			investigationId: threadId,
+			state: { in: ["waiting", "handed_over"] },
+			passesHold: true,
+		},
 		data: { passesHold: false },
 	});
 }
@@ -179,6 +199,24 @@ export interface ItemWords {
 
 /** An attempt with this end is still open: the limit's resume sends its message again. */
 export const LIMIT_CUT = "usage_limit";
+/** An attempt with this end never reached the agent. */
+const NOT_WRITTEN = "not_sent";
+
+/** What the end of its turn makes of a message in this state. */
+const moveOf = (attempt: QueueAttempt, state: MessageState) =>
+	moveAtTurnEnd({
+		state,
+		wentOn: !!attempt.wentOnAt,
+		commandRun: !!attempt.commandRunAt,
+		canShowProgress: attempt.canShowProgress,
+	});
+
+/** The kind of a message that started its run itself: never in the line, and resumed from its job. */
+const STARTED = "started";
+
+/** Why nobody can tell whether a message was read, when its turn never recorded an end. */
+const unendedReason = (last: Pick<QueueAttempt, "endCause">): UnsureReason =>
+	last.endCause === LIMIT_CUT ? "no_sign" : "restarted";
 
 /**
  * Every message a thread still has to get, from whoever sends it (#1334): one stored row each. A
@@ -237,7 +275,7 @@ export class ThreadQueue {
 					: extras,
 				...(item.how === "interrupt"
 					? await this.nowBy(tx, item.threadId, sender)
-					: { how: "after" }),
+					: { how: item.how ?? "after" }),
 				...(passes ? { passesHold: true } : {}),
 				dueAt: item.dueAt ?? null,
 				requestKey,
@@ -312,7 +350,7 @@ export class ThreadQueue {
 		tx: QueueTx = this.prisma,
 	): Promise<QueueItem[]> {
 		const rows = await tx.queueItem.findMany({
-			where: { investigationId: threadId, state: "waiting", kind: "message" },
+			where: { investigationId: threadId, state: "waiting", kind: GOES },
 		});
 		return rows.sort(queueOrder);
 	}
@@ -368,11 +406,18 @@ export class ThreadQueue {
 		return null;
 	}
 
+	/** Whether a message would go now to the run that holds this thread. */
+	async wouldGo(threadId: string): Promise<boolean> {
+		return this.prisma.$transaction(
+			async (tx) => !!(await this.next(tx, threadId, { running: true })),
+		);
+	}
+
 	private async lastWasCutIn(tx: QueueTx, threadId: string): Promise<boolean> {
 		const last = await tx.queueAttempt.findFirst({
 			where: {
 				item: { investigationId: threadId },
-				OR: [{ endCause: null }, { endCause: { not: "not_sent" } }],
+				OR: [{ endCause: null }, { endCause: { not: NOT_WRITTEN } }],
 			},
 			orderBy: { handedOverAt: "desc" },
 			select: { item: { select: { nowOrder: true, nowBy: true } } },
@@ -411,6 +456,7 @@ export class ThreadQueue {
 		return tx.queueItem.findFirst({
 			where: {
 				investigationId: threadId,
+				kind: GOES,
 				state: "handed_over",
 				attempts: { some: { endCause: LIMIT_CUT, turnEndedAt: null } },
 			},
@@ -423,20 +469,74 @@ export class ThreadQueue {
 	 */
 	async claim(
 		threadId: string,
-		at: { jobId: string; turnSeq?: number; running: boolean },
+		at: {
+			jobId: string;
+			turnSeq?: number;
+			running: boolean;
+			/** What else the next one must be; one that isn't keeps those behind it waiting. */
+			only?: (item: QueueItem) => boolean;
+			canProveRead?: boolean;
+		},
 	): Promise<QueueItem | null> {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await this.next(tx, threadId, { running: at.running });
-			if (!item || !(await this.move(tx, item.id, "hand_over"))) return null;
+			if (!item || at.only?.(item) === false) return null;
+			if (!(await this.move(tx, item.id, "hand_over"))) return null;
 			await tx.queueAttempt.create({
 				data: {
 					itemId: item.id,
 					jobId: at.jobId,
 					turnSeq: at.turnSeq ?? null,
 					handedOverAt: clock.date(),
+					canShowProgress: true,
+					...(at.canProveRead ? { canProveRead: true } : {}),
 				},
 			});
 			return item;
+		});
+	}
+
+	/** A message that starts its run itself, without waiting: stored so what became of it can be told. */
+	async record(
+		tx: QueueTx,
+		item: Omit<NewQueueItem, "how" | "kind"> & { jobId: string },
+	): Promise<void> {
+		const { jobId, ...message } = item;
+		const { item: row } = await this.add(tx, { ...message, kind: STARTED });
+		await this.move(tx, row.id, "hand_over");
+		await tx.queueAttempt.create({
+			data: {
+				itemId: row.id,
+				jobId,
+				handedOverAt: clock.date(),
+				canShowProgress: true,
+			},
+		});
+	}
+
+	/** The agent took a further step since these were handed over. */
+	async wentOn(
+		itemIds: string[],
+		turn: { jobId: string; turnSeq: number },
+	): Promise<void> {
+		await this.prisma.queueAttempt.updateMany({
+			where: { itemId: { in: itemIds }, ...turn, wentOnAt: null },
+			data: { wentOnAt: clock.date() },
+		});
+	}
+
+	/** The agent said a request to its model held this message. */
+	async proveRead(
+		itemId: string,
+		turn: { jobId: string; turnSeq: number },
+	): Promise<void> {
+		await this.prisma.$transaction(async (tx) => {
+			const now = clock.date();
+			await tx.queueAttempt.updateMany({
+				where: { itemId, ...turn, readAt: null },
+				data: { readAt: now, wentOnAt: now },
+			});
+			await this.move(tx, itemId, "prove_read");
 		});
 	}
 
@@ -449,29 +549,60 @@ export class ThreadQueue {
 			where: { itemId: { in: itemIds }, jobId: turn.jobId, turnEndedAt: null },
 			data: { turnSeq: turn.turnSeq },
 		});
+		// A resume that carries it with others has no one message to name.
+		const doubted = await this.prisma.queueItem.findMany({
+			where: { id: { in: itemIds }, state: "unsure" },
+			select: { id: true },
+		});
+		for (const { id } of doubted) await this.handAgain(id, turn);
 	}
 
 	/** This process never began to write the prompt: the message waits again, in its old place. */
 	async giveBack(
 		tx: Prisma.TransactionClient,
 		itemId: string,
+		again = false,
 	): Promise<boolean> {
+		const own = await tx.queueItem.findUnique({
+			where: { id: itemId },
+			select: { kind: true },
+		});
+		if (own?.kind === STARTED) {
+			// It never waited, so nothing takes it back: the conversation says it wasn't delivered.
+			await this.settleAttempts(tx, { itemId }, NOT_WRITTEN);
+			const cut = await tx.queueAttempt.findFirst({
+				where: {
+					itemId,
+					turnSeq: { not: null },
+					OR: [{ endCause: null }, { endCause: { not: NOT_WRITTEN } }],
+				},
+				orderBy: { handedOverAt: "desc" },
+			});
+			if (cut) await this.unsureUnlessSeen(tx, cut, { reason: "no_sign" });
+			return false;
+		}
+		// The agent may have read it in the turn that was cut, so it stays cut.
+		if (again) return false;
 		if (!(await this.move(tx, itemId, "give_back"))) return false;
-		await this.settleAttempts(tx, { itemId }, "not_sent");
+		await this.settleAttempts(tx, { itemId }, NOT_WRITTEN);
 		return true;
 	}
 
 	/** {@link giveBack}, in a transaction of its own. */
-	back(itemId: string): Promise<boolean> {
-		return this.prisma.$transaction((tx) => this.giveBack(tx, itemId));
+	back(itemId: string, again = false): Promise<boolean> {
+		return this.prisma.$transaction((tx) => this.giveBack(tx, itemId, again));
 	}
 
 	/** {@link turnEnded}, in a transaction of its own. */
 	ended(
 		turn: { jobId: string; turnSeq: number },
 		cause: string,
+		commandRan = false,
+		kept = false,
 	): Promise<void> {
-		return this.prisma.$transaction((tx) => this.turnEnded(tx, turn, cause));
+		return this.prisma.$transaction((tx) =>
+			this.turnEnded(tx, turn, cause, commandRan, kept),
+		);
 	}
 
 	/** It will never reach the agent, and why. */
@@ -494,29 +625,351 @@ export class ThreadQueue {
 		turn: { jobId: string; turnSeq: number },
 	): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
+			await this.move(tx, itemId, "hand_again");
 			const item = await tx.queueItem.count({
 				where: { id: itemId, state: "handed_over" },
 			});
 			if (!item) return false;
 			await this.closeOpen(tx, { itemId });
 			await tx.queueAttempt.create({
-				data: { itemId, ...turn, handedOverAt: clock.date() },
+				data: {
+					itemId,
+					...turn,
+					handedOverAt: clock.date(),
+					canShowProgress: true,
+				},
 			});
 			return true;
 		});
 	}
 
-	/** A rewind or a limit nobody will resume: the cut message isn't sent again. */
+	/** A limit nobody will resume: the cut message isn't sent again by itself. */
 	async dropCut(tx: QueueTx, threadId: string): Promise<void> {
-		await this.closeOpen(tx, {
+		await this.giveUp(tx, {
 			item: { investigationId: threadId },
 			endCause: LIMIT_CUT,
 		});
 	}
 
-	/** The thread, which runs nothing, starts something new: no cut of an earlier turn is open any more. */
-	async dropOpen(tx: QueueTx, threadId: string): Promise<void> {
-		await this.closeOpen(tx, { item: { investigationId: threadId } });
+	/**
+	 * The thread, which runs nothing, starts something new: no cut of an earlier turn is open any more,
+	 * so what its agent gave no sign of having read is a person's to send again. `carried` goes with it.
+	 */
+	async dropOpen(
+		tx: QueueTx,
+		threadId: string,
+		carried: string[] = [],
+	): Promise<void> {
+		await this.giveUp(tx, {
+			item: { investigationId: threadId },
+			itemId: { notIn: carried },
+		});
+	}
+
+	private async giveUp(
+		tx: QueueTx,
+		which: Prisma.QueueAttemptWhereInput,
+	): Promise<void> {
+		const open = await this.openOf(tx, which);
+		await this.closeOpen(tx, which);
+		for (const a of open)
+			await this.unsureUnlessSeen(tx, a, {
+				reason: a.endCause === LIMIT_CUT ? "no_sign" : "restarted",
+			});
+	}
+
+	/** The hand-overs still open. A run that ended before its first turn never gave its own message to the agent. */
+	private async openOf(
+		tx: QueueTx,
+		which: Prisma.QueueAttemptWhereInput,
+	): Promise<QueueAttempt[]> {
+		return tx.queueAttempt.findMany({
+			where: {
+				...which,
+				turnEndedAt: null,
+				NOT: { turnSeq: null, item: { kind: STARTED } },
+			},
+		});
+	}
+
+	/** Start-up ended this thread's run: the message shows what isn't known, and stays open for Resume. */
+	async cutAtStart(threadId: string, stopped: boolean): Promise<void> {
+		await this.prisma.$transaction(async (tx) => {
+			const open = await this.openOf(tx, {
+				item: { investigationId: threadId },
+				endCause: null,
+			});
+			for (const a of open)
+				await this.unsureUnlessSeen(tx, a, {
+					reason: stopped ? "stopped" : "restarted",
+				});
+		});
+	}
+
+	/** Its turn is over: a message the agent could have shown progress on, and didn't, may not have been read. */
+	private async unsureUnlessSeen(
+		tx: QueueTx,
+		attempt: QueueAttempt,
+		why: { reason: UnsureReason; by?: string },
+	): Promise<void> {
+		const item = await tx.queueItem.findUnique({
+			where: { id: attempt.itemId },
+			select: { state: true, extras: true },
+		});
+		const move = moveOf(attempt, item?.state as MessageState);
+		if (!item || !move || (await this.wasSeen(tx, attempt.itemId))) return;
+		await this.move(tx, attempt.itemId, move, { reason: why.reason });
+		if (why.by)
+			await tx.queueItem.update({
+				where: { id: attempt.itemId },
+				data: {
+					extras: JSON.stringify({
+						...JSON.parse(item.extras ?? "{}"),
+						stoppedBy: why.by,
+					}),
+				},
+			});
+	}
+
+	/** Whether any turn that carried it showed a sign: a cut turn runs again, and what it showed before still holds. */
+	private async wasSeen(tx: QueueTx, itemId: string): Promise<boolean> {
+		return !!(await tx.queueAttempt.count({
+			where: {
+				itemId,
+				OR: [{ wentOnAt: { not: null } }, { commandRunAt: { not: null } }],
+			},
+		}));
+	}
+
+	/** Who ended the turn that was stopped, when it wasn't the person: a Stop's sender, or whose Send now cut in. */
+	private async stopperOf(
+		tx: QueueTx,
+		threadId: string,
+	): Promise<string | undefined> {
+		const pause = await this.pauseOf(threadId, tx);
+		const cutIn = (await this.waiting(threadId, tx)).find((i) => i.nowBy);
+		const by =
+			pause?.cause === "stop"
+				? pause.by
+				: cutIn?.nowBy
+					? (JSON.parse(cutIn.nowBy) as MessageOrigin)
+					: null;
+		if (!by || by.kind === "person") return undefined;
+		return by.name ?? (by.kind === "system" ? "PrismaLens" : "Another thread");
+	}
+
+	/** What went into the turn that runs, until its agent says it read it or goes on after it, oldest first. */
+	async handed(threadId: string): Promise<(QueueItem & { handedAt: Date })[]> {
+		const open = await this.prisma.queueAttempt.findMany({
+			where: {
+				item: {
+					investigationId: threadId,
+					state: "handed_over",
+					kind: { not: KEPT_ASK },
+				},
+				canProveRead: true,
+				readAt: null,
+				wentOnAt: null,
+				turnEndedAt: null,
+			},
+			orderBy: { handedOverAt: "asc" },
+			include: { item: true },
+		});
+		return open.map((a) => ({ ...a.item, handedAt: a.handedOverAt }));
+	}
+
+	/** What the agent may not have read and nobody has dealt with yet, oldest first. */
+	async unsure(threadId: string): Promise<(QueueItem & { handedAt: Date })[]> {
+		const rows = await this.prisma.queueItem.findMany({
+			where: {
+				investigationId: threadId,
+				state: "unsure",
+				kind: { not: KEPT_ASK },
+				endedAt: null,
+			},
+			include: { attempts: { orderBy: { handedOverAt: "desc" }, take: 1 } },
+			orderBy: { ordinal: "asc" },
+		});
+		return rows.map(({ attempts, ...item }) => ({
+			...item,
+			handedAt: attempts[0]?.handedOverAt ?? item.createdAt,
+		}));
+	}
+
+	/** The message a person knows this item by: for the line that asks for a kept one, that one. */
+	async shownAs(item: QueueItem): Promise<QueueItem> {
+		let of: QueueItem | null = item;
+		while (of?.kind === KEPT_ASK)
+			of = of.againOf ? await this.item(of.againOf) : null;
+		return of ?? item;
+	}
+
+	/** Nothing is sent; the row goes. False when it was dealt with already. */
+	async dismiss(threadId: string, id: string): Promise<boolean> {
+		const { count } = await this.prisma.queueItem.updateMany({
+			where: {
+				id,
+				investigationId: threadId,
+				state: "unsure",
+				endedAt: null,
+			},
+			data: { endedAt: clock.date() },
+		});
+		return count > 0;
+	}
+
+	/** What was sent again in this thread, by the first message's id. */
+	async sentAgain(threadId: string): Promise<string[]> {
+		const copies = await this.prisma.queueItem.findMany({
+			where: { investigationId: threadId, againOf: { not: null } },
+			select: { againOf: true },
+			orderBy: { ordinal: "asc" },
+		});
+		return copies.flatMap((c) => c.againOf ?? []);
+	}
+
+	/** A turn starts, and its prompt holds what the agent kept: nobody has to send that any more. */
+	async keptGo(threadId: string, tx: QueueTx = this.prisma): Promise<number> {
+		const { count } = await tx.queueItem.updateMany({
+			where: {
+				investigationId: threadId,
+				state: "unsure",
+				reason: "kept",
+				endedAt: null,
+			},
+			data: { endedAt: clock.date() },
+		});
+		return count;
+	}
+
+	/**
+	 * A copy of what the agent may not have read, or went on after without a word on it, first in line;
+	 * the copy's id, or null when it was dealt with already. What the agent kept is asked for instead,
+	 * all of it at once: its session holds the words.
+	 */
+	async sendAgain(
+		threadId: string,
+		id: string,
+		opens?: ItemOpening,
+	): Promise<string | null> {
+		return this.prisma.$transaction(async (tx) => {
+			const { count } = await tx.queueItem.updateMany({
+				where: {
+					id,
+					investigationId: threadId,
+					endedAt: null,
+					OR: [
+						{ state: "unsure" },
+						{
+							state: "handed_over",
+							senderKind: "person",
+							attempts: {
+								some: {
+									canProveRead: true,
+									wentOnAt: { not: null },
+									readAt: null,
+								},
+							},
+						},
+					],
+				},
+				data: { endedAt: clock.date() },
+			});
+			if (!count) return null;
+			const was = await tx.queueItem.findUniqueOrThrow({ where: { id } });
+			const kept =
+				was.kind !== KEPT_ASK &&
+				was.state === "unsure" &&
+				was.reason === "kept";
+			const more = kept ? await this.keptGo(threadId, tx) : 0;
+			const { stoppedBy: _by, ...extras } = JSON.parse(was.extras ?? "{}");
+			const { nowOrder, nowBy } = await this.nowBy(tx, threadId, {
+				kind: "person",
+			});
+			const copy = await tx.queueItem.create({
+				data: {
+					id: randomUUID(),
+					investigationId: threadId,
+					...(kept
+						? {
+								kind: KEPT_ASK,
+								senderKind: "person",
+								text: more ? ANSWER_KEPT.more : ANSWER_KEPT.one,
+								createdAt: clock.date(),
+							}
+						: {
+								kind: was.kind === KEPT_ASK ? KEPT_ASK : "message",
+								senderKind: was.senderKind,
+								senderId: was.senderId,
+								senderName: was.senderName,
+								text: was.text,
+								label: was.label,
+								// Its age is that of the words, which the agent is told.
+								createdAt: was.createdAt,
+								editedAt: was.editedAt,
+							}),
+					extras: JSON.stringify({
+						...(kept ? {} : extras),
+						...(opens ? { opens } : {}),
+					}),
+					how: "after",
+					nowOrder,
+					nowBy,
+					passesHold: true,
+					againOf: id,
+				},
+			});
+			return copy.id;
+		});
+	}
+
+	/** The message {@link unreadOf} names, or null; stores nothing. */
+	async unreadItem(
+		threadId: string,
+		jobId: string,
+	): Promise<(QueueItem & { handedAt: Date }) | null> {
+		const last = await this.lastTurnOf(this.prisma, threadId, jobId);
+		if (!last) return null;
+		const { item, handedOverAt: handedAt } = last;
+		if (item.state === "unsure")
+			return item.endedAt ? null : { ...item, handedAt };
+		if (
+			last.turnEndedAt ||
+			!moveOf(last, item.state as MessageState) ||
+			(await this.wasSeen(this.prisma, last.itemId))
+		)
+			return null;
+		return { ...item, handedAt, reason: unendedReason(last) };
+	}
+
+	/** The hand-over of the last turn this job began; null when its prompt was never written. */
+	private async lastTurnOf(tx: QueueTx, threadId: string, jobId: string) {
+		const last = await tx.queueAttempt.findFirst({
+			where: {
+				jobId,
+				item: { investigationId: threadId },
+				turnSeq: { not: null },
+			},
+			orderBy: [{ handedOverAt: "desc" }, { turnSeq: "desc" }],
+			include: { item: true },
+		});
+		return last?.endCause === NOT_WRITTEN ? null : last;
+	}
+
+	/** The message this job's last turn carried, when that turn is over and its agent gave no sign of reading it. */
+	async unreadOf(threadId: string, jobId: string): Promise<string | null> {
+		return this.prisma.$transaction(async (tx) => {
+			const last = await this.lastTurnOf(tx, threadId, jobId);
+			if (!last) return null;
+			if (!last.turnEndedAt)
+				await this.unsureUnlessSeen(tx, last, {
+					reason: unendedReason(last),
+				});
+			const row = await tx.queueItem.count({
+				where: { id: last.itemId, state: "unsure", endedAt: null },
+			});
+			return row ? last.itemId : null;
+		});
 	}
 
 	/** Start-up: a cut on an idle thread that no limit is left to resume is dropped. */
@@ -548,25 +1001,37 @@ export class ThreadQueue {
 	async lastHandOver(
 		jobId: string,
 		since: Date,
-	): Promise<{ item: QueueItem; overAt: Date | null } | null> {
+	): Promise<{
+		item: QueueItem;
+		turnSeq: number | null;
+		overAt: Date | null;
+	} | null> {
 		const last = await this.prisma.queueAttempt.findFirst({
 			where: {
 				jobId,
 				handedOverAt: { gte: since },
-				item: { state: "handed_over" },
+				item: { kind: GOES, state: { in: ["handed_over", "unsure"] } },
 			},
 			orderBy: [{ handedOverAt: "desc" }, { turnSeq: "desc" }],
 			include: { item: true },
 		});
 		if (!last) return null;
 		const cut = last.endCause === "failed" || last.endCause === LIMIT_CUT;
-		return { item: last.item, overAt: cut ? null : last.turnEndedAt };
+		return {
+			item: last.item,
+			turnSeq: last.turnSeq,
+			overAt: cut ? null : last.turnEndedAt,
+		};
 	}
 
 	/** Of these ids, the messages the queue still has to get to the agent, or has with it now. */
 	async holds(ids: string[]): Promise<Set<string>> {
 		const rows = await this.prisma.queueItem.findMany({
-			where: { id: { in: ids }, state: { in: ["waiting", "handed_over"] } },
+			where: {
+				id: { in: ids },
+				kind: GOES,
+				state: { in: ["waiting", "handed_over"] },
+			},
 			select: { id: true },
 		});
 		return new Set(rows.map((r) => r.id));
@@ -581,13 +1046,37 @@ export class ThreadQueue {
 		tx: QueueTx,
 		turn: { jobId: string; turnSeq: number },
 		cause: string,
+		commandRan = false,
+		kept = false,
 	): Promise<void> {
-		if (cause === LIMIT_CUT)
+		const which = { ...turn, turnEndedAt: null };
+		if (cause === LIMIT_CUT) {
 			await tx.queueAttempt.updateMany({
-				where: { ...turn, turnEndedAt: null },
+				where: which,
 				data: { endCause: cause },
 			});
-		else await this.settleAttempts(tx, turn, cause);
+			return;
+		}
+		if (commandRan)
+			await tx.queueAttempt.updateMany({
+				where: which,
+				data: { commandRunAt: clock.date() },
+			});
+		const ending = await tx.queueAttempt.findMany({
+			where: which,
+			include: { item: { select: { investigationId: true } } },
+		});
+		await this.settleAttempts(tx, turn, cause);
+		for (const a of ending) {
+			const by =
+				cause === "stopped"
+					? await this.stopperOf(tx, a.item.investigationId)
+					: undefined;
+			await this.unsureUnlessSeen(tx, a, {
+				reason: kept ? "kept" : cause === "stopped" ? "stopped" : "no_sign",
+				...(by ? { by } : {}),
+			});
+		}
 	}
 
 	/** Opens an edit on a waiting message, in place of the one the person saw there, if any. */
@@ -693,12 +1182,18 @@ export class ThreadQueue {
 		for (const { id } of rows) await this.move(tx, id, "take_back");
 	}
 
+	/** How a taken-back message stands: its undo still open, or gone for good; null for any other. */
+	async removal(id: string): Promise<"undoable" | "final" | null> {
+		const row = await this.item(id);
+		if (row?.state !== "taken_back") return null;
+		return row.endedAt && undoable(row.endedAt) ? "undoable" : "final";
+	}
+
 	/** Puts a taken-back message where it was, for a few seconds after. */
 	async undoTakeBack(threadId: string, id: string): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const row = await tx.queueItem.findUnique({ where: { id } });
-			const since = clock.now() - UNDO_TAKE_BACK_MS;
-			if (!row?.endedAt || row.endedAt.getTime() < since) return false;
+			if (!row?.endedAt || !undoable(row.endedAt)) return false;
 			return this.move(tx, id, "undo_take_back", { threadId });
 		});
 	}
@@ -727,15 +1222,14 @@ export class ThreadQueue {
 			const placed =
 				item.nowOrder !== null &&
 				!(byPerson && (cutInByAgent(item) || !item.passesHold));
-			if (!placed)
-				await tx.queueItem.update({
-					where: { id },
-					data: {
-						...(await this.nowBy(tx, threadId, by)),
-						dueAt: null,
-						...(byPerson ? { passesHold: true } : {}),
-					},
-				});
+			await tx.queueItem.update({
+				where: { id },
+				data: {
+					...(placed ? {} : await this.nowBy(tx, threadId, by)),
+					dueAt: null,
+					...(byPerson && !placed ? { passesHold: true } : {}),
+				},
+			});
 			return true;
 		});
 	}
@@ -819,7 +1313,7 @@ export class ThreadQueue {
 		tx: QueueTx,
 		id: string,
 		move: MessageMove,
-		opts: { threadId?: string; reason?: NotSentReason } = {},
+		opts: { threadId?: string; reason?: NotSentReason | UnsureReason } = {},
 	): Promise<boolean> {
 		const row = await tx.queueItem.findUnique({
 			where: { id },
@@ -838,7 +1332,8 @@ export class ThreadQueue {
 				reason: opts.reason ?? null,
 				reasonSince: opts.reason ? now : null,
 				...(move === "take_back" ? NO_EDIT : {}),
-				endedAt: to === "waiting" || to === "handed_over" ? null : now,
+				// An unsure one ends when a person sends it again or dismisses it.
+				endedAt: to === "taken_back" || to === "not_sent" ? now : null,
 			},
 		});
 		return count > 0;

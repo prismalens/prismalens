@@ -1,0 +1,11 @@
+- text: Scripts on a device that opens no terminal
+- region "Details":
+  - region "Project":
+    - note: orders
+    - 'img "On another computer: build-box · Linux"'
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - text: Dev server Tests
+  - status

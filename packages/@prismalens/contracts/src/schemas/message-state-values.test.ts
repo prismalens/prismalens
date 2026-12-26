@@ -30,25 +30,26 @@ const MOVES = [
 	"give_back",
 	"prove_read",
 	"lose_proof",
+	"hand_again",
 	"prevent",
 	"take_back",
 	"undo_take_back",
 ] as const;
 
 describe("moveMessage", () => {
-	it("knows the six states and the seven moves", () => {
+	it("knows the six states and the eight moves", () => {
 		expect([...MESSAGE_STATES]).toEqual([...STATES]);
 		expect(Object.keys(MESSAGE_MOVES).sort()).toEqual([...MOVES].sort());
 	});
 
 	// state, then the result of each move in the order of MOVES
 	const table = [
-		["waiting", ["handed_over", null, null, null, "not_sent", "taken_back", null]],
-		["handed_over", [null, "waiting", "read", "unsure", "not_sent", null, null]],
-		["read", [null, null, null, null, null, null, null]],
-		["unsure", [null, null, "read", null, null, null, null]],
-		["not_sent", [null, null, null, null, null, null, null]],
-		["taken_back", [null, null, null, null, null, null, "waiting"]],
+		["waiting", ["handed_over", null, null, null, null, "not_sent", "taken_back", null]],
+		["handed_over", [null, "waiting", "read", "unsure", null, "not_sent", null, null]],
+		["read", [null, null, null, null, null, null, null, null]],
+		["unsure", [null, null, "read", null, "handed_over", null, null, null]],
+		["not_sent", [null, null, null, null, null, null, null, null]],
+		["taken_back", [null, null, null, null, null, null, null, "waiting"]],
 	] as const;
 	const cells = table.flatMap(([state, row]) =>
 		row.map((to, i) => [state, MOVES[i], to] as const),
@@ -188,6 +189,10 @@ describe("messageActions", () => {
 			expect(messageActions({ state, how, wentOn })).toEqual(can);
 		},
 	);
+
+	it.each(["soon", "after"] as const)("offers only Send now for a message sent as %s that its agent kept", (how) => {
+		expect(messageActions({ state: "unsure", how, wentOn: false, kept: true })).toEqual(["send_now"]);
+	});
 });
 
 describe("reasons", () => {
@@ -261,23 +266,22 @@ describe("words that take facts", () => {
 	});
 
 	it.each([
-		[person, "Claude kept this and may read it with your next message"],
-		[caller, "Claude kept this and may read it with the next message"],
+		[person, "Goes with your next message"],
+		[caller, "Goes with the next message"],
 	])("kept for $reader", (facts, words) => {
 		expect(UNSURE_REASONS.kept(facts)).toBe(words);
 	});
 
 	it.each([
-		["none", undefined, "Handed to Claude. Not confirmed read yet"],
-		[
-			"went_on",
-			"14:02",
-			"Claude has gone on since taking this, 14:02. It can't confirm reading",
-		],
+		["none", undefined, "Sent, not read yet"],
 		["command_run", undefined, "Command run"],
 		["read", "14:02", "Read 14:02"],
 	] as const)("handed-over line for %s", (kind, at, words) => {
-		expect(handedOverLine(kind, { agent: "Claude", at })).toBe(words);
+		expect(handedOverLine(kind, { at })).toBe(words);
+	});
+
+	it("has no sentence about an agent that went on", () => {
+		expect(handedOverLine("went_on" as never, { at: "14:02" })).toBeUndefined();
 	});
 
 	it.each([

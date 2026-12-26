@@ -67,6 +67,7 @@
 		"fuzzysort": "4.0.2",
 		"helmet": "^9.0.0",
 		"ignore": "7.0.17",
+		"image-size": "2.4.0",
 		"npm-install-checks": "9.0.0",
 		"oidc-provider": "9.16.1",
 		"pacote": "22.0.2",

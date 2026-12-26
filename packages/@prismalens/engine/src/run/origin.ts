@@ -16,6 +16,8 @@ export interface OutgoingMessage {
 	nowBy?: MessageOrigin;
 	/** When it was written, and last changed by the person, for one that waited. */
 	waited?: { since: string; edited?: string };
+	/** PrismaLens's own words, there only to start the turn: the agent reads them as they are, and the thread shows no message. */
+	hidden?: boolean;
 }
 
 /** Younger than this, a message can't be older than the work it talks about. */
@@ -99,10 +101,12 @@ function headed(
 	origin: MessageOrigin,
 	text: string,
 	{ nowBy, waited }: Pick<OutgoingMessage, "nowBy" | "waited"> = {},
+	midTurn = false,
 ): string {
 	const now =
 		(origin.kind === "person" ? "" : cutIn(origin, nowBy, !!waited?.edited)) +
-		(waited ? age(waited) : "");
+		(waited ? age(waited) : "") +
+		(midTurn ? ". Sent while you work" : "");
 	const header =
 		origin.kind === "person"
 			? `[From ${senderOf(origin)}${now}]`
@@ -178,16 +182,18 @@ export function commandOf(said: Said): string | null {
  * A person's message goes as it is, unless it waited long, and so does a slash command. `text` is the message `said`
  * holds, with any marks for its files.
  */
-export function withSender(text: string, said: Said): string {
+export function withSender(text: string, said: Said, midTurn = false): string {
 	if (said.asSent || commandOf(said)) return text;
 	const { origin, parts, waited } = said;
 	// A part among others names its sender even when that is the user, or it would read as the part before it.
 	if (parts?.some((p) => p.origin.kind !== "person")) {
 		const marked = markedParts(text, parts);
 		return parts
-			.map((p, i) => headed(p.origin, marked[i] ?? p.text, said))
+			.map((p, i) => headed(p.origin, marked[i] ?? p.text, said, midTurn))
 			.join("\n\n");
 	}
+	// Agents present any message in a running turn as the user's own, so this line always names the sender.
+	if (midTurn) return headed(origin ?? { kind: "person" }, text, said, true);
 	if (parts?.length || !origin) return text;
 	if (origin.kind === "person" && !(waited && age(waited))) return text;
 	return headed(origin, text, said);

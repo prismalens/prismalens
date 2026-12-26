@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContext } from "@prismalens/contracts";
+import type { ProjectScript, ThreadContext } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading } from "@/components/shared/State";
-import { RunInTerminal } from "@/components/terminal/RunInTerminal";
 import { Button } from "@/components/ui/button";
 import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
+import { terminalStore, useTerminalState } from "@/lib/terminal/store";
+import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
+import { ScriptPlay, useScript } from "../ScriptPlay";
 import { PanelSection } from "./ThreadSections";
 
 const ScriptDialog = lazyPart(
@@ -55,6 +57,7 @@ export function KindTab({
 }) {
 	const { project, scripts } = context;
 	const owner = !!context.machine.isOwner;
+	const hasTerminal = useTerminalState((s) => s.hosts > 0);
 	const [dialog, setDialog] = useState<{ script?: Stored } | null>(null);
 	const [removing, setRemoving] = useState<Stored | null>(null);
 	return (
@@ -107,7 +110,9 @@ export function KindTab({
 											{s.command}
 										</code>
 									</Hint>
-									<RunInTerminal command={s.command} compact />
+									{hasTerminal && (
+										<PlayWhereAllowed threadId={context.threadId} script={s} />
+									)}
 									{owner && stored && (
 										<>
 											<IconButton
@@ -150,8 +155,22 @@ export function KindTab({
 	);
 }
 
+/** Asks the API only where a terminal panel exists, so a page with none makes no request. */
+function PlayWhereAllowed({
+	threadId,
+	script,
+}: {
+	threadId: string;
+	script: ProjectScript;
+}) {
+	const run = useScript(terminalStore, threadId, script);
+	return useTerminalAvailability()?.available ? (
+		<ScriptPlay name={script.name} run={run} />
+	) : null;
+}
+
 /** Confirms a stored script's removal; mounted only while asking. */
-function RemoveScript({
+export function RemoveScript({
 	projectId,
 	script,
 	onClose,

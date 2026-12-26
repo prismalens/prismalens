@@ -6,6 +6,7 @@ import type { SettledInfo } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Strip, StripAction } from "@/components/kit/Strip";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import type { SettledNow } from "@/components/shell/SettleDialog";
 import { userMovedThreads } from "@/hooks/use-list-hold";
@@ -13,30 +14,37 @@ import { useNow } from "@/hooks/use-now";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { settledEnds, settledWhy, settlerName } from "@/lib/settled-words";
-import { cn } from "@/lib/utils";
 
 /** Why, in words; a thread that settled it opens from its name while it exists. */
 function Why({ settled, now }: { settled: SettledInfo; now: number }) {
 	const words = settledWhy(settled, now);
 	if (!settled.thread) return words;
 	const name = settlerName(settled);
-	// Cut here, so a long title never pushes the button off its row.
-	const cut = "inline-block truncate align-bottom max-sm:max-w-28 sm:max-w-80";
+	// Cut here, so a long title never pushes the button off its row; a touch screen has no hint, so there it wraps.
+	const shown = (
+		<Text
+			told
+			overflow="truncate"
+			className="align-bottom pointer-fine:inline-block pointer-fine:max-sm:max-w-28 pointer-fine:sm:max-w-80"
+		>
+			{name}
+		</Text>
+	);
 	const [before, after] = words.split(name);
 	return (
 		<>
 			{before}
 			<Hint label={name}>
 				{settled.thread.gone ? (
-					<span className={cut}>{name}</span>
+					<span>{shown}</span>
 				) : (
 					<Link
 						to="/threads/$id"
 						params={{ id: settled.thread.id }}
-						className={cn(cut, "text-text-1 hover:underline")}
+						className="text-text-1 hover:underline"
 						data-testid="settled-line-thread"
 					>
-						{name}
+						{shown}
 					</Link>
 				)}
 			</Hint>
@@ -82,9 +90,14 @@ export function SettledLine({
 	const now = Math.max(minute, Date.now());
 	const canUndo = !!undo && Date.parse(undo.undoUntil) > now;
 	const settle = useSettleThread();
-	const [failed, setFailed] = useState<string | null>(null);
+	// Kept with the settle it was about, so a newer one starts clean and the button keeps focus.
+	const [failure, setFailure] = useState<{
+		of: string | null;
+		text: string;
+	} | null>(null);
+	const failed = failure?.of === settled.actionId ? failure.text : null;
 	const reopen = async () => {
-		setFailed(null);
+		setFailure(null);
 		const plain = () =>
 			settle.mutateAsync({
 				id: threadId,
@@ -109,11 +122,13 @@ export function SettledLine({
 			userMovedThreads([threadId]);
 			onReopened();
 		} catch (e) {
-			setFailed(
-				reasonOf(e) === "changed"
-					? "Settled again since. Try again."
-					: `Not reopened: ${getErrorMessage(e)}`,
-			);
+			setFailure({
+				of: settled.actionId,
+				text:
+					reasonOf(e) === "changed"
+						? "Settled again since. Try again."
+						: `Not reopened: ${getErrorMessage(e)}`,
+			});
 		}
 	};
 	const box = useRef<HTMLDivElement>(null);
@@ -125,7 +140,7 @@ export function SettledLine({
 			if (el?.contains(document.activeElement)) lost.current();
 		};
 	}, []);
-	const ends = settledEnds(settled, now);
+	const ends = settledEnds(settled);
 	return (
 		<div ref={box} className="contents">
 			<Strip
@@ -139,8 +154,11 @@ export function SettledLine({
 						</span>
 					) : (
 						<>
-							<Why settled={settled} now={now} />
-							{ends && <span className="ml-1.5 inline-block">{ends}</span>}
+							{/* The gap is on the first part, so the second starts flush when it wraps. */}
+							<span className="mr-1.5">
+								<Why settled={settled} now={now} />
+							</span>
+							{ends && <span className="inline-block">{ends}</span>}
 						</>
 					)
 				}

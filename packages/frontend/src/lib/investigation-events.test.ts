@@ -512,6 +512,51 @@ describe("deriveTranscript: handoff record", () => {
 		expect(items[1]?.kind).toBe("divider");
 	});
 
+	it("shows no row for a waiting message the person removed, and later messages keep theirs", () => {
+		const inbound = (
+			seq: number,
+			messageId: string,
+			state: "waiting" | "delivered" | "failed",
+			cause?: "busy" | "removed" | "settled",
+		): CanonicalEvent => ({
+			kind: "message_inbound",
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq,
+			label: null,
+			ts: "2026-11-17T10:00:00.000Z",
+			messageId,
+			source: "schedule",
+			state,
+			arrivedAt: "2026-11-17T10:00:00.000Z",
+			text: `Check ${messageId}`,
+			line: state,
+			...(cause ? { cause } : {}),
+		});
+		const rows = (events: CanonicalEvent[]) =>
+			deriveTranscript(events).map((i) => (i.kind === "inbound" ? [i.row.messageId, i.row.state] : i.kind));
+		const waiting = [inbound(1, "m1", "waiting", "busy"), inbound(2, "m2", "waiting", "busy")];
+
+		expect(rows([...waiting, inbound(3, "m1", "failed", "removed"), inbound(4, "m2", "delivered")])).toEqual([
+			["m2", "delivered"],
+		]);
+		expect(rows([inbound(3, "m1", "failed", "removed")])).toEqual(["empty"]);
+		const queued = {
+			...inbound(2, "m1", "waiting"),
+			kind: "message_queued",
+			text: "Check m1",
+		} as unknown as CanonicalEvent;
+		const withdrawn = { ...queued, seq: 3, kind: "message_withdrawn" } as unknown as CanonicalEvent;
+		expect(rows([inbound(1, "m1", "waiting", "busy"), queued, withdrawn, inbound(4, "m1", "failed", "removed")])).toEqual([
+			"empty",
+		]);
+		expect(rows([...waiting, inbound(3, "m1", "failed", "settled")])).toEqual([
+			["m1", "failed"],
+			["m2", "waiting"],
+		]);
+	});
+
 	it("preserves prEvents carry-over and inboundAt index when message_inbound updates (#1179)", () => {
 		const prEvents = [
 			{
@@ -610,6 +655,24 @@ describe("deriveTranscript: handoff record", () => {
 				text: "Settling ended 1 PR watch and 1 cron job (nightly v1.2 check)",
 			},
 		]);
+	});
+
+	it("keeps a schedule's whole name in that line, whatever it says", () => {
+		const items = deriveTranscript([
+			{
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				label: null,
+				kind: "jobs_ended",
+				seq: 1,
+				ts: "2026-11-17T10:00:00.000Z",
+				text: "Settling ended 1 cron job (Nightly. Re-arm check). Re-arm what you still need.",
+			},
+		] as unknown as CanonicalEvent[]);
+		expect(
+			items.flatMap((i) => (i.kind === "divider" ? [i.text] : [])),
+		).toEqual(["Settling ended 1 cron job (Nightly. Re-arm check)"]);
 	});
 
 	it("two PR messages during a compaction: the compaction's end keeps each message's row lookup on its own row (#1185)", () => {
@@ -760,6 +823,35 @@ describe("deriveTranscript: handoff record", () => {
 		expect(nodeItems).toHaveLength(1);
 		expect(nodeItems[0]?.event.kind).toBe("thread_message");
 		expect(operatorItems).toHaveLength(0);
+	});
+
+	it("draws no row for PrismaLens's own line, and still draws the answer to it", () => {
+		const at = (seq: number) => ({
+			runId: RUN_ID,
+			branchId: "main",
+			path: [],
+			seq,
+			label: null,
+			ts: `2026-08-22T14:30:0${seq}Z`,
+		});
+		const said = { mode: "queue", delivered: true } as const;
+		const events = [
+			{ kind: "operator_message", ...at(1), ...said, text: "Check the docs" },
+			{
+				kind: "operator_message",
+				...at(2),
+				...said,
+				text: "Answer the message above.",
+				origin: { kind: "system" },
+				hidden: true,
+			},
+			{ kind: "agent_step", ...at(3), text: "They are fine", toolCalls: [] },
+		] as unknown as CanonicalEvent[];
+		const drawn = JSON.stringify(deriveTranscript(events));
+
+		expect(drawn).toContain("Check the docs");
+		expect(drawn).toContain("They are fine");
+		expect(drawn).not.toContain("Answer the message above.");
 	});
 
 	it("without thread_message the operator_message item is drawn (#1024)", () => {

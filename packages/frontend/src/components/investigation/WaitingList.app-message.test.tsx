@@ -7,7 +7,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queuedMessages } from "@/lib/investigation-events";
 import { renderWithApp } from "@/test/render";
-import { RunDock } from "./RunDock";
+import { WaitingList } from "./WaitingList";
 
 const withdrawSpy = vi.fn();
 
@@ -47,12 +47,10 @@ async function dock(origin: MessageOrigin) {
 		pending: false,
 	};
 	const { container } = await renderWithApp(
-		<RunDock
+		<WaitingList
 			editing={editing}
-			asks={[]}
 			queued={queuedMessages([event], [])}
 			runId="run-1"
-			agent="Codex"
 		/>,
 	);
 	const q = <T extends Element>(selector: string) => {
@@ -62,7 +60,7 @@ async function dock(origin: MessageOrigin) {
 	};
 	return {
 		start,
-		row: () => q('[data-testid="waiting-text"]'),
+		row: () => q('[data-testid="waiting-row"]'),
 		has: (id: string) => !!container.querySelector(`[data-testid="${id}"]`),
 		edit: () => q<HTMLButtonElement>('[data-testid="queued-edit"]'),
 		withdraw: () => q<HTMLButtonElement>('[data-testid="queued-remove"]'),
@@ -85,9 +83,11 @@ const click = (el: HTMLElement) => act(async () => el.click());
 describe("a queued message", () => {
 	const app: MessageOrigin = { kind: "app", id: "app-1", name: "Claude Code" };
 
-	it("from an app shows the app's name before its words", async () => {
+	it("from an app stands under the app's name, never in the person's bubble", async () => {
 		const d = await dock(app);
-		expect(d.row().textContent).toBe("Claude Code: check the pool");
+		expect(d.row().textContent).toContain("Claude Code");
+		expect(d.row().querySelector("p")?.textContent).toBe("check the pool");
+		expect(d.has("waiting-text")).toBe(false);
 	});
 
 	it("from an app cannot be edited, because the person didn't write it", async () => {

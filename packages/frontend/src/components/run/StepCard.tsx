@@ -294,14 +294,6 @@ export function StepCard({
 						{step.pl.args}
 					</p>
 				)}
-				{step.dataNote && (
-					<p
-						className="pl-[22px] text-meta text-text-3"
-						data-testid="step-data-note"
-					>
-						{HARNESS_DATA_NOTE}
-					</p>
-				)}
 				{open && (
 					<div
 						id={`step-${step.n}-body`}

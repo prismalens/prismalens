@@ -337,6 +337,34 @@ export function useSendQueuedNow() {
 	);
 }
 
+/** Send a message again that the agent may not have read. */
+export function useSendMessageAgain() {
+	const queryClient = useQueryClient();
+	const readLineAgain = useReadLineAgain();
+	return useMutation(
+		orpc.investigations.sendMessageAgain.mutationOptions({
+			onSettled: (_d, _e, { id }) => {
+				readLineAgain();
+				// It may have started an idle thread.
+				void queryClient.invalidateQueries({
+					queryKey: investigationKeys.detail(id),
+				});
+			},
+			meta: { ownError: "The line under the message" },
+		}),
+	);
+}
+
+/** Take a message the agent may not have read off the list; nothing is sent. */
+export function useDismissMessage() {
+	return useMutation(
+		orpc.investigations.dismissMessage.mutationOptions({
+			onSettled: useReadLineAgain(),
+			meta: { ownError: "The line under the message" },
+		}),
+	);
+}
+
 /** `/compact`: the agent's own compaction on a paused thread (#1024). */
 export function useCompactThread(client: QueryClient) {
 	return useMutation(

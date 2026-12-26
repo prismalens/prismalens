@@ -17,6 +17,7 @@ import { ownError } from "@/lib/save-errors";
 import { agentRequest } from "../send-turn";
 import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
 import { branchPr, type GitAction, gitAction, hostOfUrl } from "./git-action";
+import type { PullRequestView } from "./PullRequests";
 
 // The card's actions read the registry; they load with the card (#1101 category 12).
 const GitDialog = lazyPart(
@@ -291,6 +292,8 @@ export function useDetailsCard(o: {
 		/** The repository the Git rows are about. */
 		repo: work,
 		repos: repos.map((r) => r.name),
+		/** The panel's pull requests, which say whether each is watched; undefined until read. */
+		pulls: o.pulls?.pullRequests as PullRequestView[] | undefined,
 		selectRepo: select,
 		/** This device may run Git steps in the thread's folder. */
 		canGit: gitEnabled,

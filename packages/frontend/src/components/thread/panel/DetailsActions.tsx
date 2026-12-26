@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, FolderOpen } from "lucide-react";
+import { ChevronDown, FileCodeCorner, Folder } from "lucide-react";
 import { useRef } from "react";
 import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
@@ -19,7 +19,7 @@ const row = (e: MenuEntry | null): Row | null =>
 	e && !("separator" in e) ? e : null;
 
 const SPLIT =
-	"flex h-6 touch:h-9 items-center justify-center text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3";
+	"flex h-6 shrink-0 items-center justify-center rounded-control text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9";
 
 /** The computer's own file manager, by its name there. */
 const FILES_WORD = {
@@ -122,7 +122,7 @@ export function useOpenWith(
 }
 
 /**
- * The folder opener as a labelled split (#1176): the main part opens the default, the
+ * The folder opener as a split of icons (#1176): the main part opens the default, the
  * chevron lists every opener on this computer and the terminal, the default ticked.
  */
 export function DetailsFolder({ ctx }: { ctx: DetailsCtx }) {
@@ -155,31 +155,21 @@ function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 			: read === "failed"
 				? "Editors unavailable; saved default opens"
 				: null;
-	const where = folder.label.startsWith("Open in ")
-		? folder.label.slice("Open in ".length)
-		: null;
+	const app = ctx.editor?.current;
+	const Icon = app && app !== "system" ? FileCodeCorner : Folder;
 	return (
-		<div className="flex min-w-0 items-center rounded-control">
-			<Hint
-				label={
-					note ?? (where ? `Open the folder in ${where}` : "Open the folder")
-				}
-			>
+		<div className="flex shrink-0 items-center" data-part="open" data-is="here">
+			<Hint label={note ?? folder.label} side="bottom">
 				<button
 					type="button"
 					aria-label={folder.label}
 					aria-busy={read === "loading"}
 					data-read={read}
-					className={cn(
-						SPLIT,
-						"min-w-0 gap-1 px-1.5 text-meta",
-						others ? "rounded-l-control" : "rounded-control",
-					)}
+					className={cn(SPLIT, "w-7 touch:w-9")}
 					onClick={folder.onSelect}
 					data-testid="details-open-folder"
 				>
-					<FolderOpen aria-hidden className="size-3.5 shrink-0" />
-					<span className="truncate">{folder.label}</span>
+					<Icon aria-hidden className="size-4" />
 				</button>
 			</Hint>
 			{others && (
@@ -191,7 +181,7 @@ function FolderSplit({ ctx }: { ctx: DetailsCtx }) {
 						<button
 							type="button"
 							aria-label="Open with"
-							className={cn(SPLIT, "w-6 shrink-0 rounded-r-control")}
+							className={cn(SPLIT, "w-6 text-text-3 touch:w-9")}
 							data-testid="details-open-with"
 						>
 							<ChevronDown aria-hidden className="size-3" />

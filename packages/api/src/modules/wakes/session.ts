@@ -131,7 +131,12 @@ export function lastTurnRan(events: readonly CanonicalEvent[]): boolean {
 	let ran = false;
 	for (const e of events)
 		if (e.kind === "agent_step") ran = true;
-		else if (e.kind === "operator_message" && e.delivered && !e.via?.restart)
+		else if (
+			e.kind === "operator_message" &&
+			e.delivered &&
+			!e.via?.restart &&
+			!e.midTurn
+		)
 			ran = false;
 	return ran;
 }
@@ -151,7 +156,8 @@ export function interruptedTurn(
 		if (e.kind === "operator_message" && e.delivered) {
 			if (e.messageId) delivered.add(e.messageId);
 			for (const id of e.delivers ?? []) delivered.add(id);
-			if (!e.via?.restart && e.text.trim()) {
+			// One that entered the turn was read there: what the turn began with is what was cut.
+			if (!e.via?.restart && !e.midTurn && e.text.trim()) {
 				last = e;
 				// The limit resume's receipt then names what it re-sends, a PR wake too (#1179 OBJ-019).
 				lastIds = [
@@ -287,9 +293,8 @@ export function threadSession(
 		typeof wake?.payload.maxAttempts === "number"
 			? wake.payload.maxAttempts
 			: opts.maxAttempts;
-	const nextTry = wake
-		? nextTryOf(wake, row.limitResetsAt, opts.maxAttempts)
-		: null;
+	const resetsAt = wake ? limitResetOf(wake.payload, row.limitResetsAt) : null;
+	const nextTry = wake ? nextTryOf(wake, resetsAt, opts.maxAttempts) : null;
 	const autoResume = row.autoResume ?? opts.resumeAfterLimit;
 	const message =
 		typeof wake?.payload.message === "string"
@@ -304,7 +309,7 @@ export function threadSession(
 		...(limited && wake
 			? {
 					limit: {
-						resetsAt: row.limitResetsAt?.toISOString() ?? null,
+						resetsAt: resetsAt?.toISOString() ?? null,
 						since: wake.createdAt.toISOString(),
 						autoResume,
 						...(autoResume && wake.state === "pending"
@@ -322,6 +327,16 @@ export function threadSession(
 				}
 			: {}),
 	};
+}
+
+/** A limit's reset, from its own wake so one read holds both; a wake saved before it carried one uses the thread's. */
+export function limitResetOf(
+	payload: Record<string, unknown>,
+	threadReset: Date | null,
+): Date | null {
+	const { resetsAt } = payload;
+	if (resetsAt === undefined) return threadReset;
+	return typeof resetsAt === "string" ? new Date(resetsAt) : null;
 }
 
 /**

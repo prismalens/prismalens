@@ -69,7 +69,7 @@ async function run(q: Harness, extra: Partial<Options> = {}, env: Record<string,
 	const events: CanonicalEvent[] = [];
 	for await (const event of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
-		context: { mode: "service-check", check: { by: "person" } },
+		context: { mode: "project-chat" },
 		harness: "opencode",
 		descriptor: {
 			binary: process.execPath,
@@ -159,7 +159,7 @@ describe("one message a turn", () => {
 		]);
 		expect(turns).toHaveLength(2);
 		expect(q.starts).toEqual([turns[1]]);
-		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "done" } }]);
+		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "done", commandRan: true } }]);
 		expect(said(events)).toEqual([[A, "/review the diff", true]]);
 	}, 30_000);
 
@@ -217,6 +217,36 @@ describe("a run that opens from the queue", () => {
 		expect(events.flatMap((e) => (e.kind === "message_received" ? [e.messageIds] : []))).toEqual([[A]]);
 	}, 30_000);
 
+	it("writes the claimed message with mode now when it was marked now", async () => {
+		const q = harness([line(A, "alpha", { now: true })]);
+
+		const events = await run(q, { opensFromQueue: true });
+
+		expect(operator(events).map((e) => [e.messageId, e.mode])).toEqual([[A, "now"]]);
+	}, 30_000);
+
+	it("names the claimed message on the retry of its turn", async () => {
+		const q = harness([line(A, "alpha")]);
+
+		const events = await run(q, { opensFromQueue: true }, {}, "retry-once");
+
+		expect(events.flatMap((e) => (e.kind === "provider_retry" ? [[e.phase, e.messageId]] : []))).toEqual([
+			["waiting", A],
+			["succeeded", A],
+		]);
+	}, 30_000);
+
+	it("sends another thread's slash text as that thread's message, never as a command", async () => {
+		const origin = { kind: "thread", id: "t-9", name: "Helper" } as const;
+		const q = harness([line(A, "/review the diff", { origin })]);
+
+		await run(q, { opensFromQueue: true });
+
+		expect(q.prompts()).toHaveLength(1);
+		expect(textOf(q.prompts()[0])).toContain("/review the diff");
+		expect(textOf(q.prompts()[0])).toContain("Helper");
+	}, 30_000);
+
 	it.each([
 		{ name: "a first run", extra: {}, env: {} as Record<string, string> },
 		{ name: "a follow-up", extra: { resume: followUp }, env: { FAKE_LOAD_SESSION: "1" } },
@@ -265,9 +295,21 @@ describe("how a turn ends", () => {
 		stop.abort();
 		const events = await running;
 
-		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
+		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } }]);
 		expect(q.log.filter((c) => (c as unknown[])[0] === "claim")).toEqual([["claim", A, 0]]);
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+	}, 30_000);
+
+	it.each(["claude-code", "codex"] as const)("ends a stopped %s turn without saying the agent kept the message", async (harnessId) => {
+		const stop = new AbortController();
+		const q = harness([line(A, "alpha")]);
+
+		const running = run(q, { harness: harnessId, opensFromQueue: true, signal: stop.signal }, { FAKE_WAIT_CANCEL: "1", FAKE_MODES: "read-only=Read only,plan=Plan,build=Build,default=Default" }, "steerable");
+		await vi.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+		stop.abort();
+		await running;
+
+		expect(q.ends).toStrictEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
 	}, 30_000);
 
 	it("stops only the running turn on an interrupt naming it, and claims the next", async () => {
@@ -302,18 +344,60 @@ describe("how a turn ends", () => {
 
 		expect(answers).toEqual({ anotherTurn: false, endedByAnother: false, thisTurn: true, betweenTurns: false });
 		expect(q.ends).toEqual([
-			{ ids: [A], end: { sent: true, outcome: "stopped" } },
+			{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } },
 			{ ids: [B], end: { sent: true, outcome: "done" } },
 		]);
 		expect(events.at(-1)?.kind).toBe("branch_done");
 	}, 40_000);
 });
 
+describe("a stopped OpenCode turn the agent may not have stored", () => {
+	it("keeps a stopped message, and not a stopped slash command after it", async () => {
+		const q = harness([line(A, "alpha"), line(B, "/review the diff")]);
+		let interrupt: (turnId: number) => boolean = () => false;
+		const stops: Promise<boolean>[] = [];
+		const { started } = q.port;
+		q.port.onInterrupt = (stop) => {
+			interrupt = stop;
+			return () => {};
+		};
+		q.port.started = async (ids, turnId) => {
+			await started(ids, turnId);
+			const own = ids[0] === A ? "alpha" : "/review the diff";
+			stops.push(
+				vi
+					.waitFor(() => expect(q.prompts().map(textOf).some((p) => p.endsWith(own))).toBe(true), { timeout: 15_000, interval: 50 })
+					.then(() => interrupt(turnId)),
+			);
+		};
+
+		await run(q, { opensFromQueue: true }, {}, "silent");
+
+		expect(await Promise.all(stops)).toEqual([true, true]);
+		expect(q.ends).toStrictEqual([
+			{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } },
+			{ ids: [B], end: { sent: true, outcome: "stopped" } },
+		]);
+	}, 60_000);
+
+	it("says nothing of keeping when the program had to be killed", async () => {
+		const stop = new AbortController();
+		const q = harness([line(A, "alpha")]);
+
+		const running = run(q, { opensFromQueue: true, signal: stop.signal, promptTimeoutMs: 40_000 }, {}, "deaf");
+		await vi.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+		stop.abort();
+		await running;
+
+		expect(q.ends).toStrictEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
+	}, 60_000);
+});
+
 describe("a turn after a stopped one", () => {
 	it.each([
-		{ name: "a message", next: line(B, "beta") },
-		{ name: "a quoted slash command", next: line(B, "/review the diff", { context: { addendum: "> quoted" } }) },
-	])("reports $name that ran to its end as sent and done", async ({ next }) => {
+		{ name: "a message", next: line(B, "beta"), ran: {} },
+		{ name: "a quoted slash command", next: line(B, "/review the diff", { context: { addendum: "> quoted" } }), ran: { commandRan: true } },
+	])("reports $name that ran to its end as sent and done", async ({ next, ran }) => {
 		const q = harness([line(A, "alpha"), next]);
 		let interrupt: (turnId: number) => boolean = () => false;
 		let stopped: Promise<boolean> | undefined;
@@ -334,8 +418,8 @@ describe("a turn after a stopped one", () => {
 
 		expect(await stopped).toBe(true);
 		expect(q.ends).toEqual([
-			{ ids: [A], end: { sent: true, outcome: "stopped" } },
-			{ ids: [B], end: { sent: true, outcome: "done" } },
+			{ ids: [A], end: { sent: true, outcome: "stopped", kept: true } },
+			{ ids: [B], end: { sent: true, outcome: "done", ...ran } },
 		]);
 	}, 40_000);
 });
@@ -363,6 +447,19 @@ describe("a message that never went out", () => {
 	it("ends unsent, with no message written, when a file cannot be read", async () => {
 		const gone = { id: "0b3c2f1e-1111-4222-8333-444455556666", name: "a.log", mimeType: "text/plain", size: 3, path: join(tmp("files"), "gone.log") };
 		const q = harness([line(A, "alpha", { attachments: [gone] })]);
+
+		const events = await run(q);
+
+		expect(q.ends.map((e) => [e.ids, e.end.sent])).toEqual([[[A], false]]);
+		expect(q.prompts()).toHaveLength(1);
+		expect(said(events)).toEqual([[null, "hello", true]]);
+	}, 30_000);
+
+	it("ends unsent, with no message written, when the agent does not take images", async () => {
+		const path = join(tmp("files"), "a.png");
+		writeFileSync(path, Buffer.from("iVBORw0KGgo=", "base64"));
+		const image = { id: "0b3c2f1e-1111-4222-8333-444455556666", name: "a.png", mimeType: "image/png", size: 8, path };
+		const q = harness([line(A, "alpha", { attachments: [image] })]);
 
 		const events = await run(q);
 

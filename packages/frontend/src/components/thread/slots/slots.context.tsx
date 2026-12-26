@@ -25,7 +25,11 @@ export function useContextSlots(ctx: SlotContext): LaneSlots {
 	return ctx.page === "thread" && ctx.threadId
 		? {
 				composerFooter: (
-					<ThreadContextMeter threadId={ctx.threadId} live={ctx.live} />
+					<ThreadContextMeter
+						threadId={ctx.threadId}
+						live={ctx.live}
+						unseen={!!ctx.contextInBox}
+					/>
 				),
 			}
 		: {};
@@ -34,9 +38,12 @@ export function useContextSlots(ctx: SlotContext): LaneSlots {
 function ThreadContextMeter({
 	threadId,
 	live,
+	unseen,
 }: {
 	threadId: string;
 	live: boolean;
+	/** Context stands elsewhere on screen. Unseen or with no number, `/context` still opens the dialog. */
+	unseen: boolean;
 }) {
 	const inv = useInvestigation(threadId).data;
 	const events = useInvestigationEventsHistory(threadId).data;
@@ -96,7 +103,11 @@ function ThreadContextMeter({
 		};
 	}, [open, usage, events]);
 	return (
-		<div className="flex justify-end" data-testid="context-slot">
+		// The meter's own height from the start: it loads later, and the box above must not move then.
+		<div
+			className="flex min-h-6 justify-end max-md:min-h-9"
+			data-testid="context-slot"
+		>
 			<ContextMeter
 				usage={usage}
 				session={inv?.session}
@@ -106,6 +117,7 @@ function ThreadContextMeter({
 				breakdown={breakdown}
 				breakdownFailed={breakdownFailed}
 				compactTakesFocus={facts?.compactTakesFocus}
+				unseen={unseen || !usage}
 				open={open}
 				onOpenChange={setOpen}
 				onCompact={(focus) =>

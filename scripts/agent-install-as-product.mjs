@@ -17,6 +17,7 @@ import {
 	qualifyAgent,
 } from "../packages/api/dist/src/core/harness/agent-install.service.js";
 import { agentPins } from "./agent-pins.mjs";
+import { finished } from "./agent-report-rows.mjs";
 
 const home = mkdtempSync(join(tmpdir(), "agent qualification "));
 const channels = new AgentChannels({ home, checksOn: () => true });
@@ -95,6 +96,7 @@ async function probeAll(file, failures) {
 	if (!rows.length)
 		throw new Error("No managed component produced a probe result");
 	writeFileSync(file, rows.map((row) => row.join("\t")).join("\n") + "\n");
+	appendFileSync(failures, finished("managed install"));
 }
 
 const [component, requested, failures] = process.argv.slice(2);

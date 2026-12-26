@@ -59,6 +59,7 @@ import {
 	MAX_WAITING_MESSAGES,
 	type MessageEdit,
 	type MessageOrigin,
+	type MessageOriginKind,
 	type MessagePart,
 	parseEventRows,
 	partsOf,
@@ -159,6 +160,7 @@ import {
 	runMessageTopic,
 	runQueueTopic,
 	runSubagentTopic,
+	threadLineTopic,
 } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 import {
@@ -178,18 +180,25 @@ export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../core/clock.js";
 import { readPreview } from "../../core/previews/preview-state.js";
-import { lineView } from "../queue/line-view.js";
+import {
+	handedView,
+	lineView,
+	unreadView,
+	unsureView,
+} from "../queue/line-view.js";
 import {
 	extrasOf,
 	type ItemExtras,
 	type ItemOpening,
 	lineOf,
+	midTurnFit,
 	originOf,
 	runQueue,
 } from "../queue/run-queue.js";
 import {
 	type EditRefusal,
 	type ItemWords,
+	KEPT_ASK,
 	QUEUE_PREVIEW,
 	ThreadQueue,
 	UNDO_TAKE_BACK_MS,
@@ -643,6 +652,39 @@ export function jobFrom(
 	};
 }
 
+/** Whose message can start a run itself. */
+const STARTERS: readonly MessageOriginKind[] = ["person", "thread", "child"];
+
+/** A message someone sends now that starts the run itself: no resume, no job of PrismaLens's own. */
+const startsRun = (said: OutgoingMessage, s: FollowUpSession): boolean =>
+	STARTERS.includes(said.origin.kind) &&
+	!s.fromQueue &&
+	!s.again &&
+	!s.wakeId &&
+	!s.cause &&
+	!s.recreate &&
+	!s.setAside &&
+	!s.admit &&
+	!s.compact?.only;
+
+/** What goes with a message's text, as the queue stores it. */
+const withMessage = (
+	said: OutgoingMessage,
+	{
+		attachments,
+		context,
+	}: { attachments: JobAttachment[]; context?: JobMessageContext },
+): ItemExtras => ({
+	...(attachments.length
+		? { attachments: attachments.map(({ path: _p, ...file }) => file) }
+		: {}),
+	...(context?.quotes?.length ? { quotes: context.quotes } : {}),
+	...(context?.references?.length ? { references: context.references } : {}),
+	...(context?.addendum ? { addendum: context.addendum } : {}),
+	...(said.parts?.length ? { parts: said.parts } : {}),
+	...(said.asSent ? { asSent: true } : {}),
+});
+
 export function resolveHarnessRunModel(
 	harnessId: HarnessId,
 	operatorModel: string | undefined,
@@ -712,7 +754,7 @@ type ThreadMessageListener = (
 ) => Promise<void>;
 
 /** `turn`: the one that runs, or earlier messages. `cut_in`: a turn another agent's Send now started. */
-export type LineWait = "paused" | "question" | "cut_in" | "turn";
+export type LineWait = "paused" | "question" | "next_step" | "cut_in" | "turn";
 
 @Injectable()
 export class DispatchService
@@ -796,6 +838,9 @@ export class DispatchService
 								...run,
 								compose: async (input, threadId) =>
 									this.composeContext?.(input, threadId),
+								onLine: (changed) =>
+									this.bus.subscribe(threadLineTopic(run.threadId), changed)
+										.unsubscribe,
 							}),
 					}
 				: {}),
@@ -1534,13 +1579,30 @@ export class DispatchService
 		return this.store.waitForFinish(id);
 	}
 
-	enqueueThreadJob(
+	async enqueueThreadJob(
 		data: OpeningJob,
 		tx: Prisma.TransactionClient,
 	): Promise<string> {
-		return new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue(
-			jobInput(data),
+		const { chat } = data;
+		const origin = openingOrigin(data);
+		const messageId =
+			chat && STARTERS.includes(origin.kind)
+				? (chat.messageId ?? randomUUID())
+				: undefined;
+		const jobId = await new PrismaJobStore(
+			tx.job as unknown as JobDelegate,
+		).enqueue(
+			jobInput(
+				messageId && chat ? { ...data, chat: { ...chat, messageId } } : data,
+			),
 		);
+		if (messageId && chat)
+			await this.recordStart(tx, data.threadId, jobId, messageId, {
+				said: { text: chat.text, origin },
+				attachments: chat.attachments ?? [],
+				...(chat.context ? { context: chat.context } : {}),
+			});
+		return jobId;
 	}
 
 	/** The run an idle thread's first message starts, kept as a finished job: nothing claims it. */
@@ -1912,6 +1974,7 @@ export class DispatchService
 		reason = job ? RESTART_REASON : UNQUEUED_REASON,
 		notResumed?: string,
 	): Promise<void> {
+		await this.queue?.cutAtStart(row.id, stopped);
 		// The cut turn is the one Resume continues; a follow-up put back keeps its standing (#1334 L3).
 		// Written before the end, so a crash between them leaves a live row the next boot ends again.
 		// A turn that recorded its end is not cut: Resume would run it again.
@@ -2029,6 +2092,8 @@ export class DispatchService
 		context?: JobMessageContext,
 		session: FollowUpSession = {},
 	): Promise<boolean> {
+		// What the sender wrote, before PrismaLens adds its notes.
+		const asSaid = { said, context };
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: {
@@ -2273,7 +2338,8 @@ export class DispatchService
 					},
 				});
 				if (count === 0) return false;
-				if (!session.again) await this.queue?.dropOpen(tx, id);
+				if (!session.again)
+					await this.queue?.dropOpen(tx, id, session.delivers);
 				if (session.retry) await this.queue?.endFailedHold(tx, id);
 				if (person && !session.fromQueue && !session.again)
 					await this.queue?.endEmptyHold(tx, id);
@@ -2332,11 +2398,18 @@ export class DispatchService
 				await session.admit?.(tx, accessLevel, row);
 				const app =
 					session.cause === "limit" ? await this.continuedApp(tx, id) : null;
-				await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
+				const jobId = await new PrismaJobStore(
+					tx.job as unknown as JobDelegate,
+				).enqueue({
 					investigationId: id,
 					payload: JSON.stringify(app ? { ...data, app } : data),
 					priority: PRIORITY_ORDER.normal ?? 3,
 				});
+				if (session.messageId && startsRun(asSaid.said, session))
+					await this.recordStart(tx, id, jobId, session.messageId, {
+						...asSaid,
+						attachments,
+					});
 				return true;
 			}, FOLDER_TX)
 			.catch((e: unknown) => {
@@ -2347,6 +2420,32 @@ export class DispatchService
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
 		return true;
+	}
+
+	/** A message that starts the run itself, stored beside its job so what became of it can be told. */
+	private async recordStart(
+		tx: Prisma.TransactionClient,
+		threadId: string,
+		jobId: string,
+		id: string,
+		sent: {
+			said: OutgoingMessage;
+			attachments: JobAttachment[];
+			context?: JobMessageContext;
+		},
+	): Promise<void> {
+		if (!this.queue || (await readPreview(tx, QUEUE_PREVIEW)) !== "on") return;
+		if (await tx.queueItem.count({ where: { id } })) return;
+		const { said } = sent;
+		await this.queue.record(tx, {
+			id,
+			threadId,
+			jobId,
+			text: said.text,
+			sender: said.origin,
+			label: labelOf(said),
+			extras: withMessage(said, sent),
+		});
 	}
 
 	/**
@@ -2691,7 +2790,7 @@ export class DispatchService
 		kind?: FollowUpKind,
 		id?: string,
 		context?: JobMessageContext,
-		opts: { waitForRun?: true } = {},
+		{ keepWork, ...opts }: { waitForRun?: true; keepWork?: boolean } = {},
 	): Promise<MessageState> {
 		// Read first: a turn that starts after the message is stored is never the one it stops.
 		const turnId =
@@ -2709,6 +2808,7 @@ export class DispatchService
 					item,
 					said.origin,
 					turnId,
+					keepWork,
 				);
 				if (cut) return "sent";
 			}
@@ -2758,16 +2858,7 @@ export class DispatchService
 		const { attachments, context, opens, waitForRun } = with_;
 		const { origin } = said;
 		const extras: ItemExtras = {
-			...(attachments.length
-				? { attachments: attachments.map(({ path: _p, ...file }) => file) }
-				: {}),
-			...(context?.quotes?.length ? { quotes: context.quotes } : {}),
-			...(context?.references?.length
-				? { references: context.references }
-				: {}),
-			...(context?.addendum ? { addendum: context.addendum } : {}),
-			...(said.parts?.length ? { parts: said.parts } : {}),
-			...(said.asSent ? { asSent: true } : {}),
+			...withMessage(said, { attachments, context }),
 			...(opens ? { opens } : {}),
 			...(waitForRun ? { waitForRun } : {}),
 		};
@@ -2822,14 +2913,17 @@ export class DispatchService
 	}
 
 	/**
-	 * Stops the turn a Send now was asked for, so its message goes next. It waits first in line instead
-	 * while a question is open, and an agent's also when the line is held or another agent's Send now started the turn.
+	 * Stops the turn a Send now was asked for, so its message goes next. A turn that takes messages goes on
+	 * instead, and gets it at its next step. It waits first in line while a question is open, and an
+	 * agent's also when the line is held or another agent's Send now started the turn.
 	 */
 	private async cutIn(
 		id: string,
 		item: QueueItem,
 		by: MessageOrigin,
 		turnId: number | null | undefined,
+		/** The person was told the work goes on: a turn that takes no message is never stopped instead. */
+		keepWork = false,
 	): Promise<boolean> {
 		const queue = this.queue as ThreadQueue;
 		const byPerson = by.kind === "person";
@@ -2848,6 +2942,9 @@ export class DispatchService
 			target = now.turnId;
 			if (target === null) await clock.sleep(NEXT_TURN_EVERY_MS);
 		}
+		const takes = this.askTurn(id)?.takes;
+		const goesOn = takes ? midTurnFit(item, takes) !== "stops" : keepWork;
+		if (goesOn) return false;
 		return this.askTurn(id, { turnId: target })?.stopped ?? false;
 	}
 
@@ -2856,11 +2953,12 @@ export class DispatchService
 		id: string,
 		itemId: string,
 		by: MessageOrigin,
+		keepWork = false,
 	): Promise<boolean> {
 		const turnId = this.askTurn(id)?.turnId;
 		const item = await this.queue?.item(itemId);
 		if (!item || !(await this.queue?.sendNow(id, itemId, by))) return false;
-		await this.cutIn(id, item, by, turnId);
+		await this.cutIn(id, item, by, turnId, keepWork);
 		await this.wakeLine(id, { person: by.kind === "person" });
 		return true;
 	}
@@ -2873,7 +2971,10 @@ export class DispatchService
 		const id = item.investigationId;
 		if (await queue.pauseOf(id)) return "paused";
 		if (item.nowOrder === null) return "turn";
-		if (this.askTurn(id)?.asking) return "question";
+		const turn = this.askTurn(id);
+		if (turn?.asking) return "question";
+		if (turn?.takes && midTurnFit(item, turn.takes) === "joins")
+			return "next_step";
 		return (await queue.inAgentCutIn(id, this.prisma)) ? "cut_in" : "turn";
 	}
 
@@ -2892,38 +2993,85 @@ export class DispatchService
 	}
 
 	/**
-	 * Retry on a run that failed before the agent took the waiting message it was for: that message goes
-	 * again, first, instead of a second one. Its id, or null when the failed run had taken one.
+	 * Sends a copy of a message its agent may not have read, before what waits, also past a hold; for one
+	 * its agent kept, a line asking for it. The new message's id; null when it was dealt with already.
+	 */
+	async sendAgain(
+		id: string,
+		messageId: string,
+		opens?: ItemOpening,
+	): Promise<string | null> {
+		const copy = await this.queue?.sendAgain(id, messageId, opens);
+		if (!copy) return null;
+		await this.wakeLine(id, {
+			person: true,
+			...(opens ? { retry: true } : {}),
+		});
+		return copy;
+	}
+
+	/** Takes a message its agent may not have read off the thread's list; false when it was dealt with already. */
+	async dismiss(id: string, messageId: string): Promise<boolean> {
+		return (await this.queue?.dismiss(id, messageId)) ?? false;
+	}
+
+	/**
+	 * Retry on a run that failed before its agent took the message it was for, or gave no sign of reading
+	 * it: that message goes again, first, instead of a second one. The id it goes with, or null when the
+	 * agent had it.
 	 */
 	async retryWaiting(
 		id: string,
 		{ to, fresh, compact }: { to: RunChoice } & FollowUpSession,
 	): Promise<string | null> {
 		const { queue } = this;
-		if (!queue) return null;
-		const job = await this.prisma.job.findUnique({
-			where: { investigationId: id },
-			select: { id: true, payload: true, claimedAt: true },
-		});
-		const data = InvestigationJobDataSchema.safeParse(
-			safeJson(job?.payload ?? ""),
-		);
-		if (!job || !data.success || !data.data.fromQueue) return null;
-		if (job.claimedAt && (await queue.lastHandOver(job.id, job.claimedAt)))
-			return null;
-		const first = await this.prisma.$transaction((tx) =>
-			queue.next(tx, id, { running: false, pastHold: true }),
-		);
-		if (!first) return null;
+		const sends = await this.retryOf(id);
+		if (!queue || !sends) return null;
 		const opens: ItemOpening = {
 			...(Object.keys(to).length ? { to } : {}),
 			...(fresh ? { fresh } : {}),
 			...(compact && !compact.only ? { compact } : {}),
 		};
+		if (sends.what === "unread") {
+			const unread = await queue.unreadOf(id, sends.jobId);
+			return unread && this.sendAgain(id, unread, opens);
+		}
+		const { first } = sends;
 		if (Object.keys(opens).length) await queue.reopen(first.id, opens);
 		if (!(await queue.sendNow(id, first.id, { kind: "person" }))) return null;
 		await this.wakeLine(id, { person: true, retry: true });
 		return first.id;
+	}
+
+	/** What Retry on a run that is over sends, instead of "Try that again."; null for that. */
+	async retryOf(
+		id: string,
+	): Promise<
+		| { what: "unread"; jobId: string; item: QueueItem & { handedAt: Date } }
+		| { what: "waiting"; first: QueueItem }
+		| null
+	> {
+		const { queue } = this;
+		if (!queue) return null;
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { id: true, payload: true, claimedAt: true },
+		});
+		if (!job) return null;
+		const data = InvestigationJobDataSchema.safeParse(safeJson(job.payload));
+		if (
+			!data.success ||
+			!data.data.fromQueue ||
+			(job.claimedAt && (await queue.lastHandOver(job.id, job.claimedAt)))
+		) {
+			const item = await queue.unreadItem(id, job.id);
+			return item && { what: "unread", jobId: job.id, item };
+		}
+		if (!(await queue.waits(id))) return null;
+		const first = await this.prisma.$transaction((tx) =>
+			queue.next(tx, id, { running: false, pastHold: true }),
+		);
+		return first && { what: "waiting", first };
 	}
 
 	/** Whether the preview sends new messages through the stored line. */
@@ -2943,7 +3091,9 @@ export class DispatchService
 	 */
 	async wakeLine(id: string, by: LineCause = {}): Promise<boolean> {
 		const queue = this.queue;
-		if (!queue || !(await queue.waits(id))) return false;
+		if (!queue) return false;
+		this.bus.publish(threadLineTopic(id), null);
+		if (!(await queue.waits(id))) return false;
 		return this.withAdmission(id, async () => {
 			const row = await this.prisma.investigation.findUnique({
 				where: { id },
@@ -3028,22 +3178,42 @@ export class DispatchService
 		status: string;
 		harness: string | null;
 	}): Promise<ThreadLine> {
+		if (!this.queue) return { paused: null, messages: [] };
+		const agent = thread.harness ? agentLabel(thread.harness) : "The agent";
+		const sends =
+			thread.status === "failed" ? await this.retryOf(thread.id) : null;
+		// The line that asks for a kept message shows as that message, which Retry then sends again.
+		const again =
+			sends?.what === "unread"
+				? sends.item
+				: sends?.first.kind === KEPT_ASK
+					? { ...sends.first, handedAt: sends.first.createdAt }
+					: null;
+		const resent = again && {
+			...(await this.queue.shownAs(again)),
+			handedAt: again.handedAt,
+		};
+		const sentAgain = await this.queue.sentAgain(thread.id);
+		const unsure = {
+			...(sentAgain.length ? { sentAgain } : {}),
+			...(await unsureView(this.queue, thread.id, agent)),
+			...(await handedView(this.queue, thread.id)),
+			...(sends ? { retrySends: resent ? "unread" : sends.what } : {}),
+			...(resent ? { resends: unreadView(resent, agent) } : {}),
+		};
 		// Off and empty, a pause holds nothing: the next message goes as it did before the preview.
 		if (
-			!this.queue ||
-			(!(await this.queue.waits(thread.id)) &&
-				(await readPreview(this.prisma, QUEUE_PREVIEW)) !== "on")
+			!(await this.queue.waits(thread.id)) &&
+			(await readPreview(this.prisma, QUEUE_PREVIEW)) !== "on"
 		)
-			return { paused: null, messages: [] };
-		return lineView(
+			return { paused: null, messages: [], ...unsure };
+		const line = await lineView(
 			this.queue,
-			{
-				id: thread.id,
-				status: thread.status,
-				agent: thread.harness ? agentLabel(thread.harness) : "The agent",
-			},
+			{ id: thread.id, status: thread.status, agent },
 			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
+			isWorkflowLive(thread.status) ? this.askTurn(thread.id)?.takes : null,
 		);
+		return { ...line, ...unsure };
 	}
 
 	/** What became of a message sent with this id before; null for one never taken. */
@@ -3072,9 +3242,17 @@ export class DispatchService
 		return found?.n ? "sent" : null;
 	}
 
-	/** Whether the thread's line still has this message, or its agent has it now. */
+	/** Whether the thread's line still has this message, its agent has it now, or its removal can still be undone. */
 	async inLine(itemId: string): Promise<boolean> {
-		return !!(await this.queue?.holds([itemId]))?.has(itemId);
+		return (
+			!!(await this.queue?.holds([itemId]))?.has(itemId) ||
+			(await this.queue?.removal(itemId)) === "undoable"
+		);
+	}
+
+	/** Whether the message was removed from the thread's line for good. */
+	async removedFromLine(itemId: string): Promise<boolean> {
+		return (await this.queue?.removal(itemId)) === "final";
 	}
 
 	/** Hand a live run an operator message; null when nothing holds the run or it stopped listening. */
@@ -3573,10 +3751,14 @@ export class DispatchService
 			? await this.queue?.lastHandOver(job.id, job.claimedAt)
 			: null;
 		if (!last) return { inv, job, stored, original: stored, cut: null, turn };
-		if (last.overAt) {
+		const overAt = last.overAt ?? (await this.settleReceived(id, job.id, last));
+		if (overAt) {
+			const direct = await this.cutDirect(id, last.turnSeq, stored);
+			if (direct)
+				return { inv, job, stored, original: direct, cut: null, turn };
 			const [next] = (await this.queue?.waiting(id)) ?? [];
 			const original = jobFrom(stored, {
-				overAt: last.overAt,
+				overAt,
 				origin: next ? originOf(next) : { kind: "system" },
 			});
 			return { inv, job, stored, original, cut: null, turn };
@@ -3590,6 +3772,63 @@ export class DispatchService
 		return { inv, job, stored, original, cut, turn };
 	}
 
+	/**
+	 * The agent's receipt of a message is stored before the queue's record of the turn's end. A stop
+	 * between them left the message open though the agent read it: its turn ends here.
+	 */
+	private async settleReceived(
+		id: string,
+		jobId: string,
+		last: { item: QueueItem; turnSeq: number | null },
+	): Promise<Date | null> {
+		const { turnSeq } = last;
+		if (turnSeq === null) return null;
+		const receipt = (
+			await this.investigationsService.allEvents(id, ["message_received"])
+		).find(
+			(e) =>
+				e.kind === "message_received" &&
+				e.seq > turnSeq &&
+				e.messageIds.includes(last.item.id),
+		);
+		if (!receipt) return null;
+		await this.queue?.ended({ jobId, turnSeq }, "done");
+		return new Date(receipt.ts);
+	}
+
+	/**
+	 * The job as it sends again what the agent was given past the queue, once the queue's own turn
+	 * `since` had ended; null when nothing was, or the agent's receipt of it is stored.
+	 */
+	private async cutDirect(
+		id: string,
+		since: number | null,
+		stored: InvestigationJobData,
+	): Promise<InvestigationJobData | null> {
+		const sent = since === null ? null : await this.refusedPrompt(id);
+		if (since === null || !sent?.carried.length) return null;
+		const { events, input, carried } = sent;
+		const later = events.some(
+			(e) => e.kind === "turn_input" && e.seq >= since && e.seq < input.seq,
+		);
+		const read = events.some(
+			(e) => e.kind === "message_received" && e.seq > input.seq,
+		);
+		const ids = carried.flatMap((m) => m.messageId ?? []);
+		if (!later || read || (await this.cameFromQueue(ids))) return null;
+		const base = jobFrom(stored, { cut: fromSystem("") });
+		if (!base.resume) return null;
+		const resume = await this.resendRefused(id, base.resume, sent, base);
+		return {
+			...base,
+			resume: {
+				...resume,
+				...(ids.length === 1 ? { messageId: ids[0] } : {}),
+				...(ids.length > 1 ? { delivers: ids } : {}),
+			},
+		};
+	}
+
 	private lineOfItem(item: QueueItem): Promise<SteerLine> {
 		return lineOf(item, async (input, id) => this.composeContext?.(input, id));
 	}
@@ -3600,11 +3839,13 @@ export class DispatchService
 		return item ? this.lineOfItem(item) : null;
 	}
 
-	/** Whether the thread's queue once held one of these messages. */
+	/** Whether the thread's queue once held one of these messages; one that started its run itself never waited there. */
 	async cameFromQueue(ids: string[]): Promise<boolean> {
 		if (!ids.length) return false;
 		return (
-			(await this.prisma.queueItem.count({ where: { id: { in: ids } } })) > 0
+			(await this.prisma.queueItem.count({
+				where: { id: { in: ids }, kind: "message" },
+			})) > 0
 		);
 	}
 
@@ -4353,6 +4594,7 @@ export class DispatchService
 			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
 				e.kind === "operator_message" &&
 				e.delivered &&
+				!e.midTurn &&
 				e.seq > after &&
 				e.seq < input.seq,
 		);

@@ -15,7 +15,6 @@ const IMAGE_TOKENS = 1_600;
 const LARGEST = 5;
 
 export type ContextCategory =
-	| "brief"
 	| "messages"
 	| "attachments"
 	| "pl_tools"
@@ -25,7 +24,6 @@ export type ContextCategory =
 	| "agent";
 
 export const CATEGORY_LABEL: Record<ContextCategory, string> = {
-	brief: "Brief and alert",
 	messages: "Your messages",
 	attachments: "Attachments",
 	pl_tools: "PrismaLens tools",
@@ -94,17 +92,10 @@ export function contextBreakdown(
 		if (label) items.push({ label, category, tokens: n });
 	};
 	if (summary) add("summary", summary);
-	let briefSeen = false;
 	for (const e of events.slice(since)) {
 		switch (e.kind) {
 			case "operator_message": {
-				const first = !briefSeen;
-				briefSeen = true;
-				add(
-					first ? "brief" : "messages",
-					tokens(e.text),
-					first ? "The brief" : `Message “${short(e.text, 32)}”`,
-				);
+				add("messages", tokens(e.text), `Message “${short(e.text, 32)}”`);
 				for (const a of e.attachments ?? [])
 					add(
 						"attachments",

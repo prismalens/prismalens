@@ -178,7 +178,7 @@ export function useSettleThread(ownError?: OwnError) {
 	return useMutation({
 		...orpc.threads.settle.mutationOptions({ meta: { ownError } }),
 		// Not awaited: a caller's Undo would wait for the whole list to load.
-		onSettled: () => void refreshThreads(queryClient),
+		onSettled: () => void refreshSettled(queryClient),
 	});
 }
 
@@ -273,6 +273,14 @@ export function useThreadAskState(enabled = true) {
 const refreshThreads = (queryClient: ReturnType<typeof useQueryClient>) =>
 	queryClient.invalidateQueries({ queryKey: threadKeys.all() });
 
+/** A first status read is not restarted by an invalidate, so one sent before the settle would land after it. */
+const refreshSettled = async (
+	queryClient: ReturnType<typeof useQueryClient>,
+) => {
+	await queryClient.cancelQueries({ queryKey: orpc.threads.statuses.key() });
+	await refreshThreads(queryClient);
+};
+
 /**
  * Pin, Archive and "Rename automatically" for a thread menu, built when picked: every list row holds a
  * menu, and a mutation hook per row was a share of the first frame (#1130).
@@ -297,7 +305,7 @@ export const threadMenuMutations = {
 				meta: { ownError: "The menu shows its own toast" },
 			}),
 			// Not awaited: a caller's Undo would wait for the whole list to load.
-			onSettled: () => void refreshThreads(queryClient),
+			onSettled: () => void refreshSettled(queryClient),
 		}),
 	resumeLine: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {

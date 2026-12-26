@@ -5,6 +5,7 @@ import type { RunUsage, ThreadSession } from "@prismalens/contracts";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Block } from "@/components/kit/Block";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { contextBreakdownBlock } from "@/components/thread/session/context.blocks";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
 	type ContextBreakdown,
 	type ContextCategory,
 } from "@/lib/context-breakdown";
+import { cn } from "@/lib/utils";
 import { MeterRing } from "./MeterRing";
 import {
 	cacheWord,
@@ -51,6 +53,7 @@ export function ContextMeter({
 	onCompact,
 	compacting = false,
 	running = false,
+	unseen = false,
 }: {
 	/** Null when the agent has reported no usage: the meter says so, never zero. */
 	usage: Pick<RunUsage, "used" | "size"> | null;
@@ -71,6 +74,8 @@ export function ContextMeter({
 	compacting?: boolean;
 	/** The API refuses a compaction while a turn runs. */
 	running?: boolean;
+	/** Its button keeps its place and is not drawn. */
+	unseen?: boolean;
 }) {
 	const [focus, setFocus] = useState("");
 	const [picked, setPicked] = useState<ContextCategory | null>(null);
@@ -116,7 +121,10 @@ export function ContextMeter({
 							? `Context ${percent} percent used`
 							: "Context use not reported"
 					}
-					className="flex h-6 items-center gap-1 rounded-control px-1 text-meta text-text-3 tabular-nums hover:bg-surface-3 hover:text-text-1"
+					className={cn(
+						"flex h-6 items-center gap-1 rounded-control px-1 text-meta text-text-3 tabular-nums hover:bg-surface-3 hover:text-text-1",
+						unseen && "invisible",
+					)}
 					data-testid="context-meter"
 					data-reported={usage ? "" : undefined}
 				>
@@ -381,9 +389,9 @@ export function ContextTable({
 									key={i}
 									className="flex min-w-0 gap-2 text-meta"
 								>
-									<span className="min-w-0 flex-1 truncate text-text-2">
+									<Text overflow="truncate" className="flex-1 text-text-2">
 										{it.label}
-									</span>
+									</Text>
 									<span className="shrink-0 text-text-1 tabular-nums">
 										{tokenCount(it.tokens)}
 									</span>

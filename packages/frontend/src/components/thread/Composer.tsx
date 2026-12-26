@@ -117,6 +117,7 @@ import {
 import { openContextMeter } from "@/lib/context-meter";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { whenIdle } from "@/lib/lazy";
+import type { LineWords } from "@/lib/line-words";
 import type { MessageDoc } from "@/lib/message-doc";
 import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
@@ -283,11 +284,14 @@ export interface ComposerLine {
 	note?: string;
 	/** What Ctrl+Enter does; absent when it does the same as Enter. */
 	nowLabel?: string;
+	/** The two above for a box that holds a picture, and for one that holds a command, where they differ. */
+	withPictures?: LineWords;
+	asCommand?: LineWords;
 	/** Ctrl+Enter on an empty box: the first waiting message goes. */
 	onEmptyNow?: () => void;
 }
 
-/** The box holds a waiting message instead of a new one. */
+/** The field edits a waiting message where it stands: no box, no controls, the draft left alone. */
 export interface ComposerEditing extends MessageDoc {
 	onChange: (env: SendEnvelope) => void;
 	onCancel: () => void;
@@ -603,10 +607,11 @@ function NextSessionLine({
 }
 
 const NO_EVENTS: readonly SharedRevisionEvent[] = [];
+const NO_BOX = { current: null };
 
 export function Composer({
 	state,
-	line,
+	line: given,
 	editing,
 	onSend,
 	onDeclineAsk,
@@ -762,7 +767,7 @@ export function Composer({
 	const recall = useRef<{ at: number; draft: ComposerDoc } | null>(null);
 	const picker = useRef<HTMLInputElement>(null);
 	const root = useRef<HTMLDivElement>(null);
-	useToastClearance(root);
+	useToastClearance(editing ? NO_BOX : root);
 	const keysId = useId();
 	const rawPaste = useRef(false);
 	const client = useComposerClient();
@@ -774,13 +779,22 @@ export function Composer({
 		? "live"
 		: state === "interrupted"
 			? "resume"
-			: line && line.face !== "send"
+			: given && given.face !== "send"
 				? "continue"
 				: "draft";
 	const blocked = !!blockedReason;
 	const parts = useMemo(() => docParts(doc), [doc]);
 	const command = parts.command;
 	const hasText = !!parts.text;
+	const line = given && {
+		...given,
+		...(given.withPictures &&
+		parts.files.some((f) => f.type.startsWith("image/"))
+			? given.withPictures
+			: command || parts.text.trimStart().startsWith("/")
+				? given.asCommand
+				: null),
+	};
 	const [askWaiting, setAskWaiting] = useState(false);
 	const [askDock, setAskDock] = useState<AskDockState | null>(null);
 	const askShown = !!askDock?.fold;
@@ -964,9 +978,10 @@ export function Composer({
 	const engage = useCallback(() => void loadEditorKit().then(attach), [attach]);
 	// Letters typed before the box could take them land once, at the end (#1101 bar 7.16).
 	const editorNow = useRef(editor);
+	const editsMessage = !!editing;
 	editorNow.current = editor;
 	useEffect(() => {
-		if (root.current?.closest("[role=dialog]")) return;
+		if (editsMessage || root.current?.closest("[role=dialog]")) return;
 		return takeComposeText((text) => {
 			const ed = editorNow.current;
 			if (ed) {
@@ -1023,8 +1038,10 @@ export function Composer({
 		shouldRerenderOnTransaction: false,
 		editorProps: {
 			attributes: {
-				class:
-					"composer-editor max-h-40 min-h-11 overflow-y-auto py-0.5 text-body leading-5 text-text-1",
+				class: cn(
+					"composer-editor max-h-40 overflow-y-auto text-text-1",
+					editing ? "text-read" : "min-h-11 py-0.5 text-body leading-5",
+				),
 			},
 			handleKeyDown: (view, e) => keys.current(view, e),
 			handlePaste: (view, e) => pasted.current(view, e),
@@ -1374,7 +1391,7 @@ export function Composer({
 				menuOpen && rows.length ? optionId(activeRow) : null,
 			"aria-disabled": blocked ? "true" : null,
 			"aria-describedby": agentless ? null : keysId,
-			"data-testid": "composer-input",
+			"data-testid": editing ? "edit-input" : "composer-input",
 		};
 		for (const [k, v] of Object.entries(attrs))
 			if (v === null) dom.removeAttribute(k);
@@ -1520,11 +1537,11 @@ export function Composer({
 	};
 
 	const clear = (sent: ComposerDoc, sentKeys: Set<string>) => {
-		// After more editing, only the files it carried go.
+		const v = view();
+		// Words typed after the sent ones stay alone; after any other edit, only the files it carried go.
 		if (stillHolds(sent)) setContent(emptyDoc());
-		else
+		else if (!v || !editorKit().dropSent(v, sent))
 			for (const key of Array.from(sentKeys)) {
-				const v = view();
 				if (v)
 					editorKit().replaceChip(
 						v,
@@ -2122,13 +2139,9 @@ export function Composer({
 	// The card's own buttons take the typed words, so the box has no second one that sends them.
 	const declines =
 		askShown && (answering || (!!askDock?.takes && !!declineWithWords));
-	const stopOnly = live && (!filled || declines) && !editing;
+	const stopOnly = live && (!filled || declines);
 	const stop = live && onStop && (
-		<Hint
-			label="Stop"
-			keys={editing || askDock ? undefined : ["Esc"]}
-			side="top"
-		>
+		<Hint label="Stop" keys={askDock ? undefined : ["Esc"]} side="top">
 			<PromptInputButton
 				aria-label="Stop"
 				disabled={stopping}
@@ -2198,17 +2211,6 @@ export function Composer({
 						</PromptInputButton>
 					</Hint>
 				)}
-				{editing && (
-					<Button
-						variant="ghost"
-						size="sm"
-						className="touch:h-11"
-						onClick={editing.onCancel}
-						data-testid="composer-edit-cancel"
-					>
-						Cancel
-					</Button>
-				)}
 				{stop}
 				<Hint label={sendName} meta={line?.note} keys={["Enter"]} side="top">
 					<span className="inline-flex">
@@ -2270,6 +2272,74 @@ export function Composer({
 			: agentFacts.images === false
 				? `${agentLabel} can't take images. Other files attach.`
 				: "Images: not checked yet. Other files attach.";
+	const menu = menuOpen &&
+		trigger &&
+		(result || search.isFetching || search.error) && (
+			<div
+				className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(100%,480px)]"
+				style={{ "--menu-room": `${menuRoom}px` } as CSSProperties}
+			>
+				<ComposerMenu
+					trigger={trigger.trigger}
+					query={trigger.query}
+					result={result}
+					loading={search.isFetching}
+					failed={search.error ? getErrorMessage(search.error) : null}
+					active={activeRow}
+					onActive={setActive}
+					onPick={pick}
+					statuses={hitStatuses}
+				/>
+			</div>
+		);
+	const field = (className: string) => (
+		<ChipContext.Provider value={chipContext}>
+			{kitReady ? (
+				<KitEditor
+					options={editorOptions}
+					placeholder={placeholderOf}
+					onEditor={setEditor}
+					className={className}
+					testId={editing ? "edit-editor" : "composer-editor"}
+				/>
+			) : (
+				<EditorStandIn
+					doc={doc}
+					placeholder={placeholder}
+					autoFocus={autoFocus}
+					onDoc={setDoc}
+					keyMode={keyMode}
+					onSendKey={sendKey}
+					onFocusChange={(on) => {
+						standInFocused.current = on;
+					}}
+					onEngage={engage}
+				/>
+			)}
+		</ChipContext.Provider>
+	);
+	if (editing)
+		return (
+			<div
+				ref={root}
+				className="flex min-w-0 flex-col gap-1"
+				data-testid="message-editor"
+			>
+				<div className="relative" ref={menuAnchor}>
+					{menu}
+					{field("w-full min-w-0")}
+				</div>
+				{refusal && (
+					<p
+						className="text-meta text-danger"
+						data-testid="edit-refusal"
+						role="alert"
+					>
+						{refusal}
+					</p>
+				)}
+			</div>
+		);
 	const docked = !!dock;
 	// On a narrow screen the unused box is one line, so the conversation keeps its room.
 	const folded = askShown && !filled && !boxUsed;
@@ -2354,26 +2424,7 @@ export function Composer({
 				)}
 				{/* The menu floats above the box at one width and never pushes the page (sheet §0.5, §5). */}
 				<div className="relative" ref={menuAnchor}>
-					{menuOpen &&
-						trigger &&
-						(result || search.isFetching || search.error) && (
-							<div
-								className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(100%,480px)]"
-								style={{ "--menu-room": `${menuRoom}px` } as CSSProperties}
-							>
-								<ComposerMenu
-									trigger={trigger.trigger}
-									query={trigger.query}
-									result={result}
-									loading={search.isFetching}
-									failed={search.error ? getErrorMessage(search.error) : null}
-									active={activeRow}
-									onActive={setActive}
-									onPick={pick}
-									statuses={hitStatuses}
-								/>
-							</div>
-						)}
+					{menu}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the editor and the attach button are the keyboard paths. */}
 					<div
 						className={cn(
@@ -2420,49 +2471,16 @@ export function Composer({
 										Shift+Tab changes the permission level. {FOCUS_BACK}
 									</span>
 								)}
-								<ChipContext.Provider value={chipContext}>
-									{kitReady ? (
-										<KitEditor
-											options={editorOptions}
-											placeholder={placeholderOf}
-											onEditor={setEditor}
-											// The stand-in's height before the editor draws its first frame, so the chips don't jump.
-											className={cn(
-												"min-h-13.5 w-full min-w-0 px-3 pt-2.5",
-												"one-line:max-h-16 one-line:min-h-0 one-line:overflow-y-auto one-line:pt-0",
-												// Ghost text on one line too; the line still fills a finger's 44px.
-												"one-line:[&_.ProseMirror]:py-3 one-line:[&_.is-editor-empty]:overflow-hidden one-line:[&_.is-editor-empty]:whitespace-nowrap",
-											)}
-											testId="composer-editor"
-										/>
-									) : (
-										<EditorStandIn
-											doc={doc}
-											placeholder={placeholder}
-											autoFocus={autoFocus}
-											onDoc={setDoc}
-											keyMode={keyMode}
-											onSendKey={sendKey}
-											onFocusChange={(on) => {
-												standInFocused.current = on;
-											}}
-											onEngage={engage}
-										/>
-									)}
-								</ChipContext.Provider>
+								{/* The stand-in's height before the editor draws its first frame, so the chips don't jump. */}
+								{field(
+									cn(
+										"min-h-13.5 w-full min-w-0 px-3 pt-2.5",
+										"one-line:max-h-16 one-line:min-h-0 one-line:overflow-y-auto one-line:pt-0",
+										// Ghost text on one line too; the line still fills a finger's 44px.
+										"one-line:[&_.ProseMirror]:py-3 one-line:[&_.is-editor-empty]:overflow-hidden one-line:[&_.is-editor-empty]:whitespace-nowrap",
+									),
+								)}
 							</PromptInputBody>
-							{line && (
-								// Its line is kept with nothing to note, so neither typing nor a turn's end moves the box.
-								<p
-									className={cn(
-										"h-4 w-full truncate text-meta text-text-3 max-md:hidden one-line:hidden",
-										!filled && "invisible",
-									)}
-									data-testid="composer-note"
-								>
-									{line.face === "send" ? null : line.note}
-								</p>
-							)}
 							<PromptInputFooter className="-ml-1.5 one-line:mt-0 one-line:w-auto one-line:p-0">
 								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
 								<PromptInputTools

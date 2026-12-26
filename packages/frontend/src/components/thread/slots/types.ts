@@ -14,6 +14,8 @@ export interface SlotContext {
 	/** The run on screen; null before it starts. */
 	threadId: string | null;
 	live: boolean;
+	/** The details box is on screen with the Context row, so the meter below the message box is not. */
+	contextInBox?: boolean;
 	/** Open asks from the durable ask record, whether or not the run is live. */
 	asks: PendingAsk[];
 	/** Calls the run's mode approved or blocked without asking, newest first (#1101). */

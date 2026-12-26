@@ -479,6 +479,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				"usage limit",
 				{
 					noTime: true,
+					resetsAt: null,
 					gaveUp: true,
 					mode: "usage_limit",
 					...(failure?.window ? { window: failure.window } : {}),
@@ -500,6 +501,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				"usage limit",
 				{
 					noTime: !resetsAt,
+					resetsAt: resetsAt?.toISOString() ?? null,
 					mode: "usage_limit",
 					...(failure?.window ? { window: failure.window } : {}),
 				},
@@ -575,6 +577,8 @@ export class SessionLifecycleService implements OnModuleInit {
 			return this.fireIdleCompact(wake, row, now);
 		}
 		if (wake.stoppedAt && !settled) return this.holdStopped(wake, now);
+		const seen = await this.wakeSeen(row.id, wake.id);
+		if (seen === "removed") return this.endRemoved(wake);
 		// Settled with nothing since: its agent's wakes end. A stopped thread's wakes are held above.
 		if (settled) {
 			await this.wakes.finish(wake.id, "cancelled", undefined, this.now());
@@ -585,7 +589,6 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		// An agent's or a PR watch's wake is never dropped: a running thread gets it at its next pause.
 		// Done only once the agent received it; a run that ends first leaves it to the resume below.
-		const seen = await this.wakeSeen(row.id, wake.id);
 		if (seen === "delivered") {
 			await this.wakes.finish(wake.id, "done", undefined, this.now());
 			return;
@@ -632,6 +635,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		const seen = await this.wakeSeen(wake.investigationId, wake.id);
 		if (seen === "delivered")
 			await this.wakes.finish(wake.id, "done", undefined, now);
+		else if (seen === "removed") await this.endRemoved(wake);
 		else if (seen !== "queued" && isBuilt(wake.kind))
 			await this.prisma.$transaction((tx) => dropWake(tx, wake.id, now));
 	}
@@ -657,6 +661,21 @@ export class SessionLifecycleService implements OnModuleInit {
 			},
 			data: { outcome: "held", heldBy: "provider" },
 		});
+	}
+
+	/** The person removed its message: that is the end of it, and what sends on a schedule goes on with its next time. */
+	private async endRemoved(wake: Wake): Promise<void> {
+		const recorded = await this.inbox?.failed(wake.investigationId, wake.id, {
+			cause: "removed",
+		});
+		// Still pending, the next pass records it.
+		if (recorded === false) return;
+		await this.wakes.finish(
+			wake.id,
+			"skipped",
+			{ ...wake.payload, skipped: "removed" },
+			this.now(),
+		);
 	}
 
 	/**
@@ -798,7 +817,11 @@ export class SessionLifecycleService implements OnModuleInit {
 			await this.wakes.finish(
 				wake.id,
 				"cancelled",
-				{ ...wake.payload, skipped: "nothing cut" },
+				{
+					...wake.payload,
+					skipped: "nothing cut",
+					overSeq: events.at(-1)?.seq,
+				},
 				this.now(),
 			);
 			await this.prisma.investigation.updateMany({
@@ -807,13 +830,15 @@ export class SessionLifecycleService implements OnModuleInit {
 			});
 			return;
 		}
+		// A thread whose messages come from the queue keeps the rest waiting: each has its own turn.
+		const queued = !!cut || over;
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
 		const inbox =
 			(await this.inbox?.queuedTree(row.id, (m) =>
 				raisesApp(this.prisma, m, row.id),
 			)) ?? [];
 		// One the cut turn left unread is queued again too; `turn` already carries its text.
-		const waiting = cut
+		const waiting = queued
 			? []
 			: inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;
@@ -840,7 +865,7 @@ export class SessionLifecycleService implements OnModuleInit {
 						delivers: [...(turn?.delivers ?? []), ...waiting.map((m) => m.id)],
 					}
 				: {}),
-			...(!cut && inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
+			...(!queued && inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
 			...(cut?.id ? { again: cut.id } : {}),
 		};
 		await this.resume(
@@ -1141,6 +1166,7 @@ export class SessionLifecycleService implements OnModuleInit {
 
 	/** How the record shows a wake's message, the thread's live or pending job counted (#1179 OBJ-032). */
 	async wakeSeen(threadId: string, wakeId: string): Promise<WakeSeen> {
+		if (await this.dispatch.removedFromLine(wakeId)) return "removed";
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId: threadId },
 			select: { status: true, payload: true },
@@ -1225,13 +1251,18 @@ function compactionOf(raw: string | undefined): ThreadSession["compaction"] {
 }
 
 /** The only lines `seenAs` reads. */
-const SEEN_KINDS = ["operator_message", "message_queued"] as const;
+const SEEN_KINDS = [
+	"operator_message",
+	"message_queued",
+	"message_withdrawn",
+] as const;
 
-export type WakeSeen = "delivered" | "queued" | "lost" | "missing";
+export type WakeSeen = "delivered" | "queued" | "lost" | "removed" | "missing";
 
 /**
  * How the record shows a wake's message, following the lines that carry it (#1179 D23):
- * delivered; queued, not yet delivered; lost with a run that ended unread; or never sent.
+ * delivered; queued, not yet delivered; lost with a run that ended unread;
+ * removed before the agent had it; or never sent.
  * An id a live or pending job names (`carried`) is queued: that job sends it.
  */
 export function seenAs(
@@ -1242,6 +1273,8 @@ export function seenAs(
 	const ids = new Set([id]);
 	let seen: Exclude<WakeSeen, "delivered"> = "missing";
 	for (const e of events) {
+		if (e.kind === "message_withdrawn" && ids.has(e.messageId))
+			seen = "removed";
 		if (e.kind !== "operator_message" && e.kind !== "message_queued") continue;
 		const names =
 			(!!e.messageId && ids.has(e.messageId)) ||

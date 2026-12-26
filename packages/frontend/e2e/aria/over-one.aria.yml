@@ -1,0 +1,2 @@
+- text: One command
+- 'button "1 running command. Newest: pnpm --filter checkout test --watch --reporter=dot"'

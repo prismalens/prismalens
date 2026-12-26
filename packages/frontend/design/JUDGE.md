@@ -10,14 +10,14 @@ How a UI change is reviewed beyond `pnpm --filter @prismalens/frontend ui:check`
 
 ## Rubric
 
-Each criterion is five tests. Do every test in the running app, on every surface the change touches, and write holds or breaks with a shot and every place it breaks. One break, at any width or theme, breaks the test; how bad it is goes in the note, not the score. Name a test you could not do and mark its criterion provisional.
+Each criterion is five tests. Do every test in the running app, on every surface the change touches, and write holds or breaks with a shot and every place it breaks. One break, at any width or theme, breaks the test; how bad it is goes in the note, not the score. Name any test you could not do; its criterion is provisional.
 
-**Score = 9, less 0.5 for each test that breaks.** Add 0.5 or 1 only when all five hold and you name what beats the reference. Never adjust by feel. A fault counts once: in criterion 9, 10 or 11 if one names it, else in the first test it fits. The bar is 8.5 on every criterion, so at most one test breaks, fixed or accepted by name in the PR.
+**Score = 9, less 0.5 for each test that breaks.** Add 0.5 or 1 only when all five hold and you name what beats the reference. Never by feel. A fault counts once: in criterion 9, 10 or 11 if one names it, else in the first test it fits. The bar is 8.5 on every criterion, so at most one test breaks, fixed or accepted by name in the PR.
 
 1. **Constant shape**
    - a. Open six unlike items in turn: no part moves, resizes, appears or vanishes; a button that cannot apply dims.
    - b. Answer, settle or fail one: its row keeps its height and slots, and the rows beside it stay while the pointer is there.
-   - c. Every absent fact shows a dim "No …" in its place.
+   - c. An absent fact is a dim "No …"; the details box omits it.
    - d. At three seconds a request, switch items: what was on screen stays, and what is missing is a grey bar.
    - e. At 390 px, all rows of one list or box have one height.
 2. **What needs me**

@@ -86,6 +86,7 @@ export const grok = defineAgent({
 		compactTakesFocus: false,
 		acpRegistryIds: ["grok-build"],
 		usageReports: [],
+		reportsContext: false,
 		installUrl: "https://docs.grok.com/build/overview",
 		install: "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
 		installWindows: "irm https://x.ai/cli/unified/install.ps1 | iex",

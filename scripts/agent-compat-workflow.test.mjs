@@ -15,13 +15,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
 import { agentPins } from "./agent-pins.mjs";
-import { buildBatch } from "./agent-report-rows.mjs";
+import { finished, OSES, rowsToBatch } from "./agent-report-rows.mjs";
 
 const load = (name) =>
 	parse(
@@ -195,7 +195,7 @@ export class AgentChannels {
 `;
 const installStub = (config) => `
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { homePaths } from ${JSON.stringify(config)};
 
 const cause = (code) => Object.assign(new Error(code + ": install failed"), { code });
@@ -296,7 +296,7 @@ test("a managed initialize fact mismatch fails only the affected component", (t)
 	assert.equal(result.status, 1);
 	assert.equal(
 		result.failing,
-		"codex\tmanaged install 0.180.0\timages: registry true, agent false\n",
+		`codex\tmanaged install 0.180.0\timages: registry true, agent false\n${finished("managed install")}`,
 	);
 });
 
@@ -336,22 +336,77 @@ for (const [fault, name, reported] of [
 			result.rows.filter(([component]) => component === "codex"),
 			fault === "network" ? [] : [["codex", "0.180.0", "unrated", ""]],
 		);
-		assert.equal(result.failing, `codex\tmanaged install ${reported}\n`);
-		const [report, ...others] = buildBatch({
-			files: [["probe-failures-windows-latest.tsv", result.failing]],
-			probeResult: "failure",
-			runUrl: "https://example.test/run",
-		});
+		assert.equal(
+			result.failing,
+			`codex\tmanaged install ${reported}\n${finished("managed install")}`,
+		);
+		const [report, ...others] = rowsToBatch(
+			[["probe-failures-windows-latest.tsv", result.failing]],
+			"https://example.test/run",
+		);
 		assert.deepEqual(others, []);
 		assert.equal(report.title, "Agent probe failing: codex on windows-latest");
 		assert.ok(
 			report.body.includes(
-				`- managed install ${reported.replace("\t", ": ")}\n`,
+				`- managed install ${reported.replace("\t", ": `")}\`\n`,
 			),
 			report.body,
 		);
 	});
 }
+
+for (const [name, registry, status, expected] of [
+	[
+		"marks its rows finished when it gets to the end",
+		"{}",
+		0,
+		finished("protocol probe"),
+	],
+	["leaves no such mark when it breaks off", "null", 1, ""],
+]) {
+	test(`the protocol probe ${name}`, (t) => {
+		const dir = mkdtempSync(join(tmpdir(), "agent-probe-built-"));
+		t.after(() => rmSync(dir, { recursive: true, force: true }));
+		for (const [file, source] of [
+			["agent-host/dist/index.js", ""],
+			["agent-adapters/dist/index.js", ""],
+			[
+				"config/dist/providers/harness.js",
+				`export const HARNESS_REGISTRY = ${registry};`,
+			],
+		]) {
+			const path = join(dir, "packages/@prismalens", file);
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, source);
+		}
+		writeFileSync(join(dir, "package.json"), '{"type":"module"}');
+		const failures = join(dir, "failures.tsv");
+		writeFileSync(failures, "");
+		const env = { ...process.env };
+		delete env.GITHUB_STEP_SUMMARY;
+		const result = spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(new URL("agent-probe.mjs", import.meta.url)),
+				"--all",
+				"--failures",
+				failures,
+				"--built",
+				dir,
+			],
+			{ encoding: "utf8", timeout: 30_000, env },
+		);
+		assert.equal(result.status, status, result.stderr);
+		assert.equal(readFileSync(failures, "utf8"), expected);
+	});
+}
+
+test("the report expects a finished check from every OS the nightly probes", () => {
+	const nightly = /'(\[[^']*\])'\) \}\}$/.exec(
+		watch.jobs.probe.strategy.matrix.os,
+	)?.[1];
+	assert.deepEqual(JSON.parse(nightly), OSES);
+});
 
 test("the managed install and the probe write failing rows to the one file the report reads", () => {
 	const all = steps(watch.jobs.probe);

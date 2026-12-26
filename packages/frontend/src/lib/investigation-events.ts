@@ -478,6 +478,9 @@ export interface AttachmentView {
 	size: number;
 	/** Its offset into the message text, where its chip sat (#1101). */
 	at?: number;
+	/** A picture's own size, as it is shown upright. */
+	width?: number;
+	height?: number;
 }
 
 /** A message the API accepted that has not come back as an event yet. */
@@ -492,6 +495,8 @@ export interface PendingMessage {
 	/** The thread was idle: it starts a turn, so it never waits in the line. */
 	startsTurn?: boolean;
 	attachments?: AttachmentView[];
+	quotes?: Quote[];
+	references?: ReferenceRef[];
 }
 
 export interface TranscriptRun {
@@ -638,6 +643,12 @@ export type TranscriptItem =
 			senders?: MessageSender[];
 			/** Who else sent it before the others while it waited: "you" or a name. */
 			nowBy?: string;
+			/** The queued message it was, when its agent went on after taking it and can't say it read it. */
+			unproven?: string;
+			/** The agent got it while it worked, and went on. */
+			steered?: true;
+			/** The id it was sent under. */
+			messageId?: string;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
@@ -669,6 +680,8 @@ export type TranscriptItem =
 			event: CanonicalEvent;
 			/** On a received message: who else sent it before the others, "you" or a name. */
 			nowBy?: string;
+			/** On a received message its agent got while it worked: `wentOn` when it can't say it read it. */
+			steered?: "read" | "wentOn";
 			/** What you did to a thread's message while it waited. */
 			changed?: "edited" | "removed";
 			inputs?: TurnInputRef[];
@@ -700,6 +713,10 @@ const DELEGATE_TOOL = /^(task|agent|delegate)/i;
 /** How another thread's message reaches this one's agent (`treeMessageText`); older rows used the tree form. */
 const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
+
+/** How sure it is that a message given while the agent worked was read. */
+const steeredBy = (e: { wentOn?: true }) =>
+	e.wentOn ? ("wentOn" as const) : ("read" as const);
 
 /** Who sent a waiting message before the others, when that was not its own sender. */
 function cutInBy(
@@ -1136,6 +1153,7 @@ export function deriveTranscript(
 		text?: string;
 		row?: Extract<TranscriptItem, { kind: "input" }>;
 		nowBy?: string;
+		steered?: "read" | "wentOn";
 	} | null = null;
 	// The run's first end (stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
@@ -1306,7 +1324,7 @@ export function deriveTranscript(
 				items.push({
 					kind: "divider",
 					key: `jobs-ended-${key}`,
-					text: event.text.replace(/\. Re-arm .*$/s, ""),
+					text: event.text.replace(/\. Re-arm what you still need\.$/, ""),
 				});
 				break;
 			case "pr_watch":
@@ -1433,11 +1451,13 @@ export function deriveTranscript(
 						) ?? null;
 					turnOwner = card;
 					if (card && nowBy) card.nowBy = nowBy;
+					if (card && event.midTurn) card.steered = steeredBy(event);
 					if (!card)
 						awaiting = {
 							messageId: event.messageId,
 							text: fromThread?.text,
 							nowBy,
+							...(event.midTurn ? { steered: steeredBy(event) } : {}),
 						};
 					break;
 				}
@@ -1462,6 +1482,7 @@ export function deriveTranscript(
 						key,
 						event: fromThread,
 						...(nowBy ? { nowBy } : {}),
+						...(event.midTurn ? { steered: steeredBy(event) } : {}),
 					});
 					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
@@ -1575,6 +1596,11 @@ export function deriveTranscript(
 					...(event.references?.length ? { references: event.references } : {}),
 					...withSenders(event),
 					...(nowBy ? { nowBy } : {}),
+					...(event.midTurn ? { steered: true as const } : {}),
+					...(event.messageId ? { messageId: event.messageId } : {}),
+					...(event.wentOn && event.messageId
+						? { unproven: event.messageId }
+						: {}),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1598,8 +1624,12 @@ export function deriveTranscript(
 									? "sent_now"
 									: "delivered",
 				};
+				if (event.hidden) {
+					turnOwner = item;
+					break;
+				}
 				// Send now takes the messages queued just before it in the same turn, so they went now too (#673 walk 4).
-				if (item.state === "sent_now")
+				if (item.state === "sent_now" && !event.midTurn)
 					for (let i = items.length - 1; i >= 0; i--) {
 						const prev = items[i];
 						if (prev?.kind !== "operator" || prev.state !== "delivered") break;
@@ -1719,6 +1749,9 @@ export function deriveTranscript(
 			}
 			case "message_queued":
 				queued.set(event.messageId, event);
+				break;
+			case "message_withdrawn":
+				queued.delete(event.messageId);
 				break;
 			case "ask_opened":
 				toolAsks.set(event.ask.askId, event.ask);
@@ -1872,6 +1905,12 @@ export function deriveTranscript(
 			}
 			case "message_inbound": {
 				const at = inboundAt.get(event.messageId);
+				// The person took it out of the thread: no row says so back to them.
+				if (event.state === "failed" && event.cause === "removed") {
+					inboundAt.delete(event.messageId);
+					if (at !== undefined) cutItem(at);
+					break;
+				}
 				const prev = at === undefined ? undefined : items[at];
 				const row = foldInbound(
 					prev?.kind === "inbound" ? prev.row : undefined,
@@ -1994,6 +2033,7 @@ export function deriveTranscript(
 							: event.text === awaiting.text)
 					) {
 						if (awaiting.nowBy) node.nowBy = awaiting.nowBy;
+						if (awaiting.steered) node.steered = awaiting.steered;
 						if (held) {
 							node.inputs = held.inputs;
 							const at = items.indexOf(held);
@@ -2284,7 +2324,10 @@ export function runStepText(
 	}
 	if (last.kind === "operator_message" && last.delivered) {
 		return {
-			text: systemWritten(last) ? "thinking" : "reading your message",
+			text:
+				last.hidden || systemWritten(last)
+					? "thinking"
+					: "reading your message",
 			stale: false,
 		};
 	}
@@ -2349,6 +2392,9 @@ export interface WaitingMessage {
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
+	/** The sender's own path, and its id when it is a connected app. */
+	link?: string;
+	app?: string;
 	/** What kind of sender, for its icon; absent for one only the run holds. */
 	kind?: MessageOrigin["kind"];
 	/** Nobody wrote it as a message, such as a schedule: it goes or is removed, never edited. */
@@ -2362,22 +2408,87 @@ export interface WaitingMessage {
 	editId?: string;
 	text: string;
 	attachments: AttachmentView[];
+	quotes?: Quote[];
+	references?: ReferenceRef[];
 	/** The stored line's own word for why it hasn't gone yet; absent for one only the run holds. */
 	why?: string;
+	/** The line is held and this one goes all the same, as a person's Send now does. */
+	passesHold?: true;
 	/** It can be sent before the others. */
 	canSendNow?: boolean;
+	/** What Send now does while the turn takes messages; absent, it stops the turn. */
+	now?: "joins" | "waits" | "stops";
 	/** Who put it before the others: "you", or a name. */
 	nowBy?: string;
 }
 
+/** Who sent it and the way to them; nothing for the person's own. */
+const fromOf = (o: MessageOrigin) =>
+	o.kind === "person"
+		? {}
+		: {
+				from: nameOf(o),
+				...(o.link
+					? { link: o.link }
+					: (o.kind === "thread" || o.kind === "child") && o.id
+						? { link: `/threads/${o.id}` }
+						: {}),
+				...(o.kind === "app" && o.id ? { app: o.id } : {}),
+			};
+
+const nameOf = (o: MessageOrigin) =>
+	o.kind === "person" ? "you" : senderName({ text: "", origin: o });
+
+/** What the agent may not have read, oldest first: a person sends each again or dismisses it. */
+export const unsureMessages = (line: ThreadLine | null) =>
+	(line?.unsure ?? []).map(givenMessage);
+export interface UnsureRow
+	extends Pick<
+		WaitingMessage,
+		| "from"
+		| "link"
+		| "app"
+		| "kind"
+		| "text"
+		| "attachments"
+		| "quotes"
+		| "references"
+	> {
+	messageId: string;
+	why: string;
+	/** Its agent kept it for the next turn. */
+	kept?: true;
+	handedAt: string;
+	/** This page sent it, and the server hasn't said the agent has it. */
+	sending?: true;
+}
+
+/** A message the agent was given, as its row shows it. */
+export const givenMessage = (
+	m: NonNullable<ThreadLine["handed"]>[number],
+): UnsureRow => ({
+	messageId: m.messageId,
+	...fromOf(m.origin),
+	kind: m.origin.kind,
+	text: m.label ?? withoutReadWholeLine(m.text),
+	attachments: m.attachments,
+	quotes: m.quotes,
+	references: m.references,
+	why: m.why.text,
+	...(m.why.code === "kept" ? { kept: true as const } : {}),
+	handedAt: m.handedAt,
+});
+
+/** What the agent was given while it works and hasn't said it read. */
+export const handedMessages = (line: ThreadLine | null): UnsureRow[] =>
+	(line?.handed ?? []).map(givenMessage);
+
 /** The stored line as the box lists it, in the order it goes (#1334). */
 export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
-	const nameOf = (o: MessageOrigin) =>
-		o.kind === "person" ? "you" : senderName({ text: "", origin: o });
 	return (line?.messages ?? []).map((m) => ({
 		key: m.messageId,
 		messageId: m.messageId,
-		...(m.origin.kind === "person" ? {} : { from: nameOf(m.origin) }),
+		...fromOf(m.origin),
 		kind: m.origin.kind,
 		...(m.can.includes("edit") ? {} : { noEdit: true }),
 		at: m.at,
@@ -2385,8 +2496,14 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		...(m.editId ? { editId: m.editId } : {}),
 		text: m.label ?? withoutReadWholeLine(m.text),
 		attachments: m.attachments,
+		quotes: m.quotes,
+		references: m.references,
 		why: m.why.text,
+		...(line?.paused && m.why.code !== "paused"
+			? { passesHold: true as const }
+			: {}),
 		canSendNow: m.can.includes("send_now"),
+		...(m.now ? { now: m.now } : {}),
 		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),
 	}));
 }
@@ -2433,6 +2550,8 @@ export function queuedMessages(
 				...(m.messageId ? { messageId: m.messageId } : {}),
 				text: m.text,
 				attachments: m.attachments ?? [],
+				...(m.quotes ? { quotes: m.quotes } : {}),
+				...(m.references ? { references: m.references } : {}),
 			})),
 	];
 }

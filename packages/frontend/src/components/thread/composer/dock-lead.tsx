@@ -47,7 +47,7 @@ export interface OwnAnswer {
 
 interface DockLeadState {
 	lead: DockLead;
-	/** Nothing is typed or attached: Ctrl+Enter then belongs to the first waiting message. */
+	/** Nothing is typed or attached: a digit then picks an answer, not a letter. */
 	empty?: boolean;
 	setAskWaiting: (waiting: boolean) => void;
 	setAskDock?: (dock: AskDockState | null) => void;

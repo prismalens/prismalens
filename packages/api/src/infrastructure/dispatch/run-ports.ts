@@ -38,6 +38,7 @@ import type {
 	Snapshot,
 } from "../../core/harness/repo-source.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
+import type { TurnTakes } from "../queue/run-queue.js";
 
 export interface TurnInputWrite {
 	id: string;
@@ -81,6 +82,7 @@ export interface RunPorts {
 		again?: { id: string; opens: boolean };
 		onTurn?: (turnId: number) => void;
 		onInterrupt: QueuePort["onInterrupt"];
+		onTakes?: (takes: TurnTakes) => void;
 	}): QueuePort;
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(investigationId: string): Promise<void>;

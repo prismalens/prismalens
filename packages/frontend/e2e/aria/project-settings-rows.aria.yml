@@ -1,6 +1,6 @@
 - 'heading "Project settings: from the app, and overrides with Reset" [level=2]'
 - heading "New threads" [level=3]
-- text: New threads work in From app Picking another in the message box changes it here too.
+- text: New threads work in From app Picking another when you start a thread changes it here too.
 - combobox "New threads work in": New worktree
 - heading "Worktrees" [level=3]
 - paragraph:

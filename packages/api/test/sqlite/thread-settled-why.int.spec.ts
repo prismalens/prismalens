@@ -83,35 +83,148 @@ describe("Why a thread is settled", () => {
 		expect((await statusOf(id))?.settled).toBeUndefined();
 	});
 
-	it("names what a settle will end while it can be undone, then what it ended", async () => {
+	/** Two wakes and a schedule: what the settle says it will end. */
+	async function holding(title: string, endedAt?: Date) {
 		const prisma = await pl.prisma();
-		const id = await thread("Holds a wake and a schedule");
-		await prisma.threadWake.create({
-			data: {
-				investigationId: id,
-				kind: "agent",
-				at: new Date(Date.now() + DAY_MS),
-				reason: "Look again",
-				payload: "{}",
-			},
-		});
+		const id = await thread(title, endedAt);
+		const at = new Date(Date.now() + DAY_MS);
+		for (const reason of ["Look again", "Look later"])
+			await prisma.threadWake.create({
+				data: { investigationId: id, kind: "agent", at, reason, payload: "{}" },
+			});
 		await prisma.cronJob.create({
 			data: {
 				investigationId: id,
 				name: "nightly",
 				schedule: "0 0 * * *",
 				prompt: "Check",
-				nextAt: new Date(Date.now() + DAY_MS),
+				nextAt: at,
 			},
 		});
-		const { undoUntil } = await settle(id, { settled: true });
-		const ends = { wakes: 1, watches: 0, crons: 1 };
-		expect((await statusOf(id))?.settled).toMatchObject({ ends, undoUntil });
+		return id;
+	}
+	const WILL_END = { wakes: 2, watches: 0, crons: 1 };
 
-		await teardown(new Date(Date.parse(undoUntil as string) + 1));
+	it("names what a settle will end while it can be undone, then what it did end", async () => {
+		const prisma = await pl.prisma();
+		const id = await holding("Holds two wakes and a schedule");
+		const { undoUntil } = await settle(id, { settled: true });
+		const before = (await statusOf(id))?.settled;
+		expect(before?.undoUntil).toBe(undoUntil);
+		expect(before?.ends).toEqual(WILL_END);
+
+		// One wake goes by itself meanwhile, so what ended is not what was promised.
+		await prisma.threadWake.updateMany({
+			where: { investigationId: id, reason: "Look later" },
+			data: { state: "cancelled" },
+		});
+		const due = new Date(Date.parse(undoUntil as string) + 1);
+		await teardown(due);
 		const after = (await statusOf(id))?.settled;
-		expect(after).toMatchObject({ by: "person", ends });
+		expect(after?.by).toBe("person");
+		expect(after?.ends).toEqual({
+			wakes: 1,
+			watches: 0,
+			crons: 1,
+			doneAt: due.toISOString(),
+		});
 		expect(after).not.toHaveProperty("undoUntil");
+	});
+
+	it("keeps what ended when the pass that ended it is cut short and runs again", async () => {
+		const id = await holding("Cut short");
+		const { undoUntil } = await settle(id, { settled: true });
+		const due = new Date(Date.parse(undoUntil as string) + 1);
+		await teardown(due);
+		// The deadline stays on the row when the work after the jobs fails.
+		await (await pl.prisma()).investigation.update({
+			where: { id },
+			data: { teardownAt: new Date(undoUntil as string) },
+		});
+		await teardown(new Date(due.getTime() + 30_000));
+		const info = (await statusOf(id))?.settled;
+		expect(info).not.toHaveProperty("undoUntil");
+		expect(info?.ends).toEqual({ ...WILL_END, doneAt: due.toISOString() });
+	});
+
+	it("drops the promise when nothing was left to end", async () => {
+		const prisma = await pl.prisma();
+		const id = await holding("Nothing left");
+		const { undoUntil } = await settle(id, { settled: true });
+		await prisma.threadWake.deleteMany({ where: { investigationId: id } });
+		await prisma.cronJob.deleteMany({ where: { investigationId: id } });
+		await teardown(new Date(Date.parse(undoUntil as string) + 1));
+		const info = (await statusOf(id))?.settled;
+		expect(info?.by).toBe("person");
+		expect(info).not.toHaveProperty("ends");
+	});
+
+	it("Undo of a second settle gives the first one's reason and what it will end back", async () => {
+		const prisma = await pl.prisma();
+		const id = await holding("Settled again");
+		await settle(id, { settled: true });
+		// By another thread's agent, so the second settle's reason differs.
+		const settler = await thread("Release notes");
+		await prisma.investigation.update({
+			where: { id },
+			data: {
+				settledBy: JSON.stringify({
+					by: "thread",
+					id: settler,
+					title: "Release notes",
+				}),
+			},
+		});
+		const { actionId: _, ...before } = (await statusOf(id))?.settled ?? {};
+		expect(before).toMatchObject({
+			by: "thread",
+			thread: { id: settler },
+			ends: WILL_END,
+		});
+		// The second settle finds less to end.
+		await prisma.cronJob.deleteMany({ where: { investigationId: id } });
+
+		const { previous } = await settle(id, { settled: true });
+		expect((await statusOf(id))?.settled).toMatchObject({
+			by: "person",
+			ends: { ...WILL_END, crons: 0 },
+		});
+		await settle(id, { settled: false, restore: previous });
+		const { actionId: __, ...after } = (await statusOf(id))?.settled ?? {};
+		expect(after).toEqual(before);
+	});
+
+	it("a thread that went quiet does not say what an earlier settle ended", async () => {
+		const endedAt = new Date(
+			Date.now() - (DEFAULT_SETTLE_AFTER_DAYS + 3) * DAY_MS,
+		);
+		const id = await thread("Quiet after an earlier settle", endedAt);
+		const ended = (doneAt: Date) =>
+			pl.prisma().then((prisma) =>
+				prisma.investigation.update({
+					where: { id },
+					data: {
+						settledAt: new Date(endedAt.getTime() - DAY_MS),
+						settledBy: JSON.stringify({ by: "person" }),
+						settleEnds: JSON.stringify({
+							...WILL_END,
+							doneAt: doneAt.toISOString(),
+						}),
+					},
+				}),
+			);
+		await ended(new Date(endedAt.getTime() - DAY_MS));
+		const info = (await statusOf(id))?.settled;
+		expect(info?.by).toBe("quiet");
+		expect(info).not.toHaveProperty("ends");
+
+		// What the quiet days themselves ended is said.
+		const own = new Date(endedAt.getTime() + DEFAULT_SETTLE_AFTER_DAYS * DAY_MS);
+		await ended(own);
+		expect((await statusOf(id))?.settled?.ends).toEqual({
+			...WILL_END,
+			doneAt: own.toISOString(),
+		});
 	});
 
 	it("says after how many quiet days, and the day they passed", async () => {

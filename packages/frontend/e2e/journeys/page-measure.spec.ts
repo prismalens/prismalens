@@ -90,6 +90,23 @@ test.describe("constant shape on every list", () => {
 		});
 	});
 
+	test("on a page of several boxes the fullest one's order is read, not all of them end to end", async ({
+		page,
+	}) => {
+		const box = (...blocks: string[]) =>
+			`<section data-testid="details-card">${blocks.map((b) => `<div data-block="${b}"></div>`).join("")}</section>`;
+		await page.setContent(
+			box("project") +
+				box("project", "context", "scripts") +
+				box("project", "scripts"),
+		);
+		expect((await page.evaluate(measureShape)).boxBlocks).toEqual([
+			"project",
+			"context",
+			"scripts",
+		]);
+	});
+
 	test("a thread row that grows with its question is named with both heights", async ({
 		page,
 	}) => {

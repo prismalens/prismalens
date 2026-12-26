@@ -6,9 +6,11 @@ import type { ThreadRow } from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, surfaceEntries } from "@/components/kit/registry";
+import { openRow, useKeptRow } from "@/lib/open-row";
 import { waitForUi } from "@/test/wait-for-ui";
 import { RowPin } from "./RowPin";
 import {
@@ -285,7 +287,7 @@ describe("a row's whole menu", () => {
 			expect(
 				Array.from(
 					document.querySelectorAll("[role=menuitem]"),
-					(i) => i.querySelector("span.truncate")?.textContent,
+					(i) => i.querySelector(":scope > span")?.textContent,
 				),
 			).toEqual(ALL);
 		},
@@ -323,6 +325,30 @@ describe("archiving from a row's menu", () => {
 		await act(async () => said[1]?.action?.props.onClick());
 		expect(archives.calls).toEqual([true, false, false]);
 		expect(said.map((s) => s.gone)).toEqual([true, true]);
+	});
+
+	it("the page's kept row goes with the thread once it is archived, and stays when that fails", async () => {
+		let kept: string | undefined;
+		const Kept = () => {
+			kept = useKeptRow()?.id;
+			return null;
+		};
+		const shownRow = () => {
+			renderToStaticMarkup(createElement(Kept));
+			return kept;
+		};
+		openRow.stands({ id: "t-1", section: "active" } as ThreadRow);
+		openRow.settled("t-1");
+		await ids(thread());
+		archives.answer = () => Promise.reject(new Error("No connection"));
+		await act(async () => ctx.toggleArchive());
+		expect(archives.calls).toEqual([true]);
+		expect(shownRow()).toBe("t-1");
+
+		archives.answer = () => Promise.resolve({});
+		await act(async () => ctx.toggleArchive());
+		expect(archives.calls).toEqual([true, true]);
+		expect(shownRow()).toBeUndefined();
 	});
 
 	it("says once that it was not archived when the archive itself fails after Undo", async () => {

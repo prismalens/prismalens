@@ -36,6 +36,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
+import { RETRY_WORDS } from "@/lib/retry-words";
 import { bindingOf } from "@/lib/shortcuts";
 import { fixtureId, type GallerySection } from "./gallery";
 
@@ -349,6 +350,18 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 		),
 	},
 	{
+		id: "stop-failed-unread",
+		title: "Failed turn, no sign the message was read: Retry sends it again",
+		dock: (
+			<FailedDock
+				cause="The agent stopped without an answer"
+				onRetry={noop}
+				retryLabel={RETRY_WORDS.unread.label()}
+				retryHint={RETRY_WORDS.unread.hint(0)}
+			/>
+		),
+	},
+	{
 		id: "stop-failed-adapter",
 		title: "Failed turn: an adapter on PATH speaks another ACP protocol",
 		dock: (
@@ -601,7 +614,12 @@ export const appGallery: GallerySection[] = [
 							days: 7,
 							at: "2026-12-20T09:41:00.000Z",
 							actionId: null,
-							ends: { wakes: 1, watches: 2, crons: 1 },
+							ends: {
+								wakes: 1,
+								watches: 2,
+								crons: 1,
+								doneAt: "2026-12-20T09:41:00.000Z",
+							},
 						}}
 						onReopened={noop}
 						onFocusLost={noop}

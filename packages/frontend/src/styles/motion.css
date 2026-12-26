@@ -212,6 +212,22 @@
 	animation: pl-tick-pop 220ms var(--ease-out) both;
 }
 
+/* What comes, goes or counts in a place kept for it (Stay, Count): opacity alone. */
+@keyframes pl-digit {
+	from {
+		opacity: 0.35;
+	}
+}
+.fade-come {
+	animation: pl-fade-in var(--dur-base) var(--ease-out);
+}
+.fade-go {
+	animation: pl-fade-out var(--dur-fast) var(--ease-in) forwards;
+}
+.digit-come {
+	animation: pl-digit var(--dur-base) var(--ease-out);
+}
+
 /* Loading: a shimmer across the skeleton. */
 .shimmer {
 	background: linear-gradient(
