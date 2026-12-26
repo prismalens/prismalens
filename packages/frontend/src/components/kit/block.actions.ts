@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Copy, MessageSquareQuote, SquareTerminal } from "lucide-react";
+import { Copy, MessageSquareQuote } from "lucide-react";
 import {
 	defineAction,
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import { TerminalSign } from "@/components/shared/signs";
 
 /**
  * A special block on screen, built by the kit `Block` from its `defineBlock`
@@ -41,7 +42,7 @@ export const blockRun = defineAction({
 		group: "Thread",
 	},
 	label: "Send to terminal",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	when: (f) => !!f.is?.runnable,
 	run: (c) => c.run(),
 });

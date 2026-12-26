@@ -10,10 +10,10 @@ import {
 	Layers,
 	PanelRight,
 	Plus,
-	SquareTerminal,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { SurfaceMore } from "@/components/kit/Surface";
+import { TerminalSign } from "@/components/shared/signs";
 import type { AppCtx } from "@/components/shell/app.actions";
 import { PANE_VIEW, type PanelId } from "./panel-model";
 
@@ -34,7 +34,7 @@ const ICON: Record<PaneTool["id"], LucideIcon> = {
 	changes: FileCode2,
 	files: FolderTree,
 	browser: Globe,
-	terminal: SquareTerminal,
+	terminal: TerminalSign,
 	new: Plus,
 };
 

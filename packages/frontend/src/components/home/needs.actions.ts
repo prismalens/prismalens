@@ -7,7 +7,6 @@ import {
 	HardDrive,
 	KeyRound,
 	LogIn,
-	Play,
 	RotateCw,
 	Wrench,
 } from "lucide-react";
@@ -16,6 +15,7 @@ import {
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import { PlaySign } from "@/components/shared/signs";
 import { copyText } from "@/lib/clipboard";
 
 /**
@@ -145,7 +145,7 @@ export const needsResume = defineAction({
 	id: "needs.resume",
 	placement: "form",
 	label: "Resume",
-	icon: Play,
+	icon: PlaySign,
 	when: (f) => !!f.is?.interrupted,
 	disabled: (f) => !!f.is?.busy,
 	run: (c) => c.resume(),

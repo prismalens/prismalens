@@ -20,6 +20,9 @@ import { useAgentChoice } from "@/components/agent/AgentPicker";
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import { sentChoices } from "@/components/agent/run-choices";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
+import { MARK_SIZE } from "@/components/shared/mark-size";
+import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
+import { NoProjectSign } from "@/components/shared/signs";
 import { Composer } from "@/components/thread/Composer";
 import { Button } from "@/components/ui/button";
 import {
@@ -448,9 +451,16 @@ export function ScheduleDialog({
 										<SelectContent>
 											<SelectItem
 												value="none"
+												textValue="No project"
 												data-testid="schedule-subject-none"
 											>
-												No project
+												<span className="flex min-w-0 items-center gap-2">
+													<NoProjectSign
+														aria-hidden
+														className={cn(MARK_SIZE.row, "shrink-0")}
+													/>
+													No project
+												</span>
 											</SelectItem>
 											{projects.length > 0 && (
 												<SelectGroup>
@@ -459,10 +469,18 @@ export function ScheduleDialog({
 														<SelectItem
 															key={r.id}
 															value={`project:${r.id}`}
+															textValue={r.fullName}
 															disabled={projectKindOf(r) === "folder"}
 															data-testid={`schedule-subject-project-${r.id}`}
 														>
-															{r.fullName}
+															<span className="flex min-w-0 items-center gap-2">
+																<ProjectMarkView
+																	name={r.fullName}
+																	images={false}
+																	size="row"
+																/>
+																<span className="truncate">{r.fullName}</span>
+															</span>
 														</SelectItem>
 													))}
 												</SelectGroup>

@@ -69,7 +69,6 @@ import {
 	ShieldCheck,
 	ShieldOff,
 	ShieldX,
-	SquareTerminal,
 	Trash2,
 	TriangleAlert,
 	UnfoldVertical,
@@ -78,6 +77,7 @@ import {
 	Wrench,
 	Zap,
 } from "lucide-react";
+import { CommandSign } from "@/components/shared/signs";
 import type { FactId } from "@/registry/closed/fact";
 
 /**
@@ -577,7 +577,7 @@ export const MARKS = {
 		icons: {
 			write: Pencil,
 			delete: Trash2,
-			run: SquareTerminal,
+			run: CommandSign,
 			network: Globe,
 			other: CircleHelp,
 		},

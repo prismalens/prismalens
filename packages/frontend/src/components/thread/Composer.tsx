@@ -36,7 +36,6 @@ import {
 	CircleAlert,
 	GitBranch,
 	Paperclip,
-	Play,
 	Plus,
 	Repeat,
 	Square,
@@ -66,6 +65,7 @@ import {
 import { isMenuKey } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
+import { PlaySign } from "@/components/shared/signs";
 import {
 	dropStandInText,
 	STAND_IN_FIELD,
@@ -1956,7 +1956,7 @@ export function Composer({
 					{resuming ? (
 						<Ring className="size-3.5" />
 					) : (
-						<Play className="size-3 fill-current" />
+						<PlaySign className="size-3 fill-current" />
 					)}
 				</PromptInputButton>
 			</Hint>

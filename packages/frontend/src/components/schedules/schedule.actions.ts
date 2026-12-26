@@ -6,7 +6,6 @@ import {
 	Link2,
 	Pause,
 	Pencil,
-	Play,
 	SquareArrowOutUpRight,
 	Trash2,
 	Zap,
@@ -16,6 +15,7 @@ import {
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import { PlaySign } from "@/components/shared/signs";
 import { copyText } from "@/lib/clipboard";
 
 /** A schedule's card in the Schedules list, or its own page's header. */
@@ -65,7 +65,7 @@ export const schedulePause = defineAction({
 export const scheduleResume = defineAction({
 	id: "schedule.resume",
 	label: "Resume",
-	icon: Play,
+	icon: PlaySign,
 	when: (f) => !!f.is?.editable && !f.is?.enabled,
 	disabled: (f) => !!f.is?.busy,
 	run: (c) => c.setEnabled(true),

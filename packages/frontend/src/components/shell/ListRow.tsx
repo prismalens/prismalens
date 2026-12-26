@@ -7,7 +7,7 @@ import {
 	type ThreadStatus,
 } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { MessageSquare, MoreHorizontal, Pin } from "lucide-react";
+import { MoreHorizontal, Pin } from "lucide-react";
 import {
 	type KeyboardEvent,
 	memo,
@@ -24,6 +24,7 @@ import { statusWord } from "@/components/kit/Status";
 import { Hint } from "@/components/shared/Hint";
 import { MARK_SIZE } from "@/components/shared/mark-size";
 import { Problem } from "@/components/shared/State";
+import { NoProjectSign } from "@/components/shared/signs";
 import {
 	type RowAskEntry,
 	useAnswerNote,
@@ -452,7 +453,7 @@ function ListRowView({
 						{t.projectName ? (
 							<RowProjectMark t={t} named />
 						) : (
-							<MessageSquare
+							<NoProjectSign
 								aria-hidden
 								className={cn(MARK_SIZE.row, "shrink-0")}
 							/>

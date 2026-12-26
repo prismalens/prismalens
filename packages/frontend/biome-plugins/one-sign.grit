@@ -1,0 +1,14 @@
+// No project, terminal, command and script each have one icon, named in shared/signs.ts
+// (design/GUIDELINES.md, rule 26). Any alias lucide exports for the four counts.
+language js
+
+or {
+	JsNamedImportSpecifier(),
+	JsShorthandNamedImportSpecifier()
+} as $icon where {
+	$icon <: r"(?:Lucide)?(?:Play|Terminal|SquareTerminal|TerminalSquare|SquareDashed|BoxSelect)(?:Icon)?(?:\s+as\s+\w+)?",
+	$icon <: within JsImport() as $import where {
+		$import <: r"[\s\S]*from\s+[\"']lucide-react[\"'];?"
+	},
+	register_diagnostic(span=$icon, message="No project, terminal, command and script draw a sign from shared/signs.")
+}

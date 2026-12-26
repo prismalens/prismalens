@@ -17,12 +17,12 @@ import {
 	FileCode2,
 	Hand,
 	Keyboard,
+	Logs,
 	type LucideIcon,
 	MousePointerClick,
 	Network,
 	RotateCw,
 	ScanText,
-	SquareTerminal,
 	X,
 } from "lucide-react";
 import {
@@ -243,7 +243,7 @@ const AGENT_CAN: { icon: LucideIcon; word: string }[] = [
 	{ icon: MousePointerClick, word: "Clicks and types" },
 	{ icon: ScanText, word: "Reads the page" },
 	{ icon: Camera, word: "Takes screenshots" },
-	{ icon: SquareTerminal, word: "Reads the console" },
+	{ icon: Logs, word: "Reads the console" },
 	{ icon: Network, word: "Reads network calls" },
 	{ icon: FileCode2, word: "Runs scripts, as you allow" },
 ];

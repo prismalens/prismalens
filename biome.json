@@ -463,6 +463,14 @@
 			]
 		},
 		{
+			"path": "./packages/frontend/biome-plugins/one-sign.grit",
+			"includes": [
+				"packages/frontend/src/**/*.tsx",
+				"packages/frontend/src/**/*.ts",
+				"!packages/frontend/src/components/shared/signs.ts"
+			]
+		},
+		{
 			"path": "./packages/frontend/biome-plugins/one-confirm.grit",
 			"includes": [
 				"packages/frontend/src/**/*.tsx",

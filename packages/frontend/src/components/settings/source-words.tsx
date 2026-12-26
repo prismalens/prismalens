@@ -12,8 +12,8 @@ import {
 	CircleX,
 	GitBranch,
 	Lock,
-	SquareTerminal,
 	TriangleAlert,
+	Variable,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -93,7 +93,7 @@ export function StatePill({
 
 const CRED_ICON: Record<string, typeof Lock> = {
 	"Set in PrismaLens": Lock,
-	"From environment": SquareTerminal,
+	"From environment": Variable,
 	"Not set": CircleDashed,
 };
 

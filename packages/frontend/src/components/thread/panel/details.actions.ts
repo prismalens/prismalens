@@ -22,7 +22,6 @@ import {
 	Lock,
 	PanelRightOpen,
 	RefreshCw,
-	SquareTerminal,
 	Wrench,
 } from "lucide-react";
 import {
@@ -30,6 +29,7 @@ import {
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import { TerminalSign } from "@/components/shared/signs";
 import type { GitAction } from "./git-action";
 
 /** Where the folder opens: an editor on this computer's PATH, or its file manager. */
@@ -252,7 +252,7 @@ export const detailsOpenFolder = defineAction({
 export const detailsOpenTerminal = defineAction({
 	id: "details.openTerminal",
 	label: "Terminal",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	when: (f) => !!f.is?.terminal,
 	run: (c) => c.openTerminal(),
 });

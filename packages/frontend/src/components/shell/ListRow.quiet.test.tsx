@@ -199,14 +199,14 @@ describe("the card a resting pointer opened", () => {
 });
 
 describe("a thread with no project", () => {
-	it("leads its second line with a 14 px icon, the box a project mark has there", async () => {
+	it("leads its second line with the no-project sign at 14 px, the box a project mark has there", async () => {
 		await draw({ status: "working" } as ListNode["info"]);
 		const place = document.querySelector('[data-testid="row-place"]');
 		expect(place?.textContent).toBe("No project");
 		const lead = place?.firstElementChild;
 		expect(lead?.tagName.toLowerCase()).toBe("svg");
 		expect(lead?.getAttribute("class")?.split(" ")).toEqual(
-			expect.arrayContaining(["size-3.5", "shrink-0"]),
+			expect.arrayContaining(["lucide-square-dashed", "size-3.5", "shrink-0"]),
 		);
 	});
 });

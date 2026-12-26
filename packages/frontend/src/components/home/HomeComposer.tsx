@@ -8,14 +8,7 @@ import {
 	type ThreadStartSubject,
 } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	Bot,
-	Clock,
-	FolderGit2,
-	MessageSquare,
-	Plus,
-	Settings2,
-} from "lucide-react";
+import { Bot, Clock, FolderGit2, Plus, Settings2 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -32,6 +25,7 @@ import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { Hint } from "@/components/shared/Hint";
+import { NoProjectSign } from "@/components/shared/signs";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
@@ -304,7 +298,7 @@ function SubjectPicker({
 		{
 			id: "none",
 			name: "No project",
-			icon: MessageSquare,
+			icon: NoProjectSign,
 			testId: "subject-none",
 		},
 		...menu.projects.map((p) => ({

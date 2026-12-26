@@ -16,11 +16,11 @@ import {
 	Rows3,
 	Search,
 	SquarePen,
-	SquareTerminal,
 	TextSearch,
 	UnfoldVertical,
 } from "lucide-react";
 import { defineObject, type Facts } from "@/components/kit/actions";
+import { CommandSign, TerminalSign } from "@/components/shared/signs";
 import { type AppCommand, runAppCommand } from "@/lib/app-commands";
 import { define } from "@/registry/define";
 
@@ -74,7 +74,7 @@ export const appFoldSidebar = define.action({
 export const appTerminal = define.action({
 	id: "app.terminal",
 	label: "Show or hide the terminal",
-	icon: SquareTerminal,
+	icon: TerminalSign,
 	keys: { combo: "Ctrl+`", label: "Show or hide the terminal", group: "App" },
 	when: (f) => !!f.is?.terminal,
 	run: () => runAppCommand("terminal"),
@@ -226,7 +226,7 @@ export const appPanelExpand = define.action({
 export const appAgentProgram = define.action({
 	id: "app.agentProgram",
 	label: "Change agent program",
-	icon: SquareTerminal,
+	icon: CommandSign,
 	placement: "form",
 	target: (c) => c.program?.agent ?? "",
 	run: (c) => c.program?.save(),
