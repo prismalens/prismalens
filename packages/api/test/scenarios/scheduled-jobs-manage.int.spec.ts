@@ -75,7 +75,8 @@ describe("PATCH a job", () => {
 
 		const view = await kit.call<CronJob>("PATCH", `/threads/${id}/cron/${job.id}`, { schedule: "15 3 * * *" });
 
-		expect(view).toEqual({ ...before, schedule: "15 3 * * *", next: at.toISOString() });
+		const recurrence = { type: "cron", expr: "15 3 * * *", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+		expect(view).toEqual({ ...before, schedule: "15 3 * * *", recurrence, next: at.toISOString() });
 	});
 
 	it.each([

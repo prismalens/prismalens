@@ -11,6 +11,8 @@ const cron = (paused: CronPause | null): ScheduledItem => ({
 		id: "job-1",
 		name: "memory",
 		schedule: "0 * * * *",
+		recurrence: { type: "cron", expr: "0 * * * *", timezone: "UTC" },
+		missedPolicy: "run_once",
 		prompt: "Check memory",
 		recurring: true,
 		createdBy: "user",

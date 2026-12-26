@@ -101,3 +101,11 @@ describe("scheduledRunTitle", () => {
 		expect(title.length).toBe(48);
 	});
 });
+
+describe("a one-time schedule's words", () => {
+	it("is described as `Once` and has no clock-change note", () => {
+		const once = { type: "once" as const, at: new Date("2026-11-02T09:00:00Z") };
+		expect(describeRecurrence(once)).toBe("Once");
+		expect(dstNote(once, new Date("2026-10-28T12:00:00Z"))).toBeNull();
+	});
+});
