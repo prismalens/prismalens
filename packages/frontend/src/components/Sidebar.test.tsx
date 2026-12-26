@@ -257,7 +257,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(container.querySelector('[data-testid="nav-events"]')).toBeNull();
 	});
 
-	it("has no Home row and no Projects or Triggers door: those are Settings pages", async () => {
+	it("has no Home row and no Projects or Schedules door: those are Settings pages", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		const doors = Array.from(
 			container.querySelectorAll(

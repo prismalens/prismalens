@@ -16,15 +16,15 @@ async function landed(url: string) {
 	};
 }
 
-describe("Projects and Triggers are Settings pages (alpha: the old addresses are gone)", () => {
-	it("sends /schedules to Settings → Triggers", async () => {
+describe("Projects and Schedules are Settings pages (alpha: the old addresses are gone)", () => {
+	it("sends /schedules to Settings → Schedules", async () => {
 		expect(await landed("/schedules")).toMatchObject({
 			pathname: "/settings",
 			search: { tab: "triggers" },
 		});
 	});
 
-	it("sends the old ?tab=schedules to Settings → Triggers", async () => {
+	it("sends the old ?tab=schedules to Settings → Schedules", async () => {
 		expect(await landed("/settings?tab=schedules")).toMatchObject({
 			pathname: "/settings",
 			search: { tab: "triggers" },

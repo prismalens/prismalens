@@ -93,7 +93,7 @@ describe("the Settings page list", () => {
 					"Runs",
 					"Pull requests",
 					"Git hosts",
-					"Triggers",
+					"Schedules",
 					"Browser",
 				],
 			],
