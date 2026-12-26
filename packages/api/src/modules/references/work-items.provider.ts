@@ -47,7 +47,7 @@ export interface WorkItemUrl {
 const SEGMENT = /^[\w.~-]+$/;
 
 /**
- * GitHub `/o/r/issues/1` and `/o/r/pull/1`, GitLab `/g/p/-/issues/1` and merge requests,
+ * GitHub `/o/r/issues/1` and `/o/r/pull/1`, GitLab `/g/p/-/issues/1` or `/-/work_items/1` and merge requests,
  * Bitbucket `/w/r/pull-requests/1`; null for anything else (pull requests through pr-url.ts).
  */
 export function parseWorkItemUrl(url: URL): WorkItemUrl | null {
@@ -63,7 +63,7 @@ export function parseWorkItemUrl(url: URL): WorkItemUrl | null {
 	const parts = url.pathname.split("/").filter(Boolean);
 	const dash = parts.indexOf("-");
 	const [repoParts, n] =
-		dash >= 2 && parts[dash + 1] === "issues"
+		dash >= 2 && /^(issues|work_items)$/.test(parts[dash + 1] ?? "")
 			? [parts.slice(0, dash), parts[dash + 2]]
 			: parts.length >= 4 && parts[2] === "issues"
 				? [parts.slice(0, 2), parts[3]]

@@ -207,6 +207,10 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.pullRequest;
 	}
 
+	get issueLink() {
+		return db.issueLink;
+	}
+
 	/** The dispatch JobStore's table (claim / heartbeat / reclaim). */
 	get job() {
 		return db.job;
