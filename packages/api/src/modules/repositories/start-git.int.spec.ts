@@ -200,7 +200,10 @@ describe("Start git here (#1020)", () => {
 	it("refuses a folder that is gone, and says when git took too long", async () => {
 		await expect(startGit(join(folder, "gone"))).rejects.toThrow(/gone or is a link/);
 		writeFileSync(join(folder, "a"), "1");
-		await expect(startGit(folder, { timeoutMs: 1 })).rejects.toThrow(/took too long/);
+		// `git add` waits on this filter, so the limit always passes before a commit is made.
+		writeFileSync(join(folder, ".gitattributes"), "* filter=hang\n");
+		const hang = () => void git("config", "filter.hang.clean", "sleep 2");
+		await expect(startGit(folder, { timeoutMs: 300, afterInit: hang })).rejects.toThrow(/took too long/);
 		expect(existsSync(join(folder, ".git"))).toBe(false);
 	});
 
