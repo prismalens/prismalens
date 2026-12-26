@@ -98,6 +98,35 @@ export function fileUriToPath(uri: string): string | null {
 	return /^\/[A-Za-z]:[\\/]/.test(rest) ? rest.slice(1) : rest;
 }
 
+/**
+ * Reads one entry of many. One that can't be read (no access, gone meanwhile) is left out, and
+ * `skipped` keeps its code: it never costs the agent its other folders.
+ */
+export function readable<T>(skipped: string[], read: () => T): T | null {
+	try {
+		return read();
+	} catch (err) {
+		skipped.push(codeOf(err));
+		return null;
+	}
+}
+
+/** The result of rows read one by one: an agent is unreadable only when nothing of it could be read. */
+export const resultOf = (
+	rows: HistoryRow[],
+	skipped: readonly string[],
+): HistoryRow[] | HistoryResult => {
+	const reason = skipped[0];
+	if (rows.length || !reason) return rows;
+	return {
+		status:
+			reason === "format"
+				? { state: "unknown-format" }
+				: { state: "unreadable", reason },
+		rows,
+	};
+};
+
 /** Runs a read under an existing root: a missing root is not installed, a throw is unreadable. */
 export function underRoot(
 	deps: HistoryDeps,

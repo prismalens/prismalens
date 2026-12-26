@@ -8,10 +8,20 @@ import type {
 	HistoryRoots,
 	HistoryRow,
 } from "../history.js";
-import { envOf, headLines, parseJson, str, underRoot } from "./common.js";
+import {
+	envOf,
+	headLines,
+	parseJson,
+	readable,
+	resultOf,
+	str,
+	underRoot,
+} from "./common.js";
 
 const HEAD = 64 * 1024;
 const PER_BUCKET = 5;
+/** Transcripts dated per bucket: a folder with thousands must not spend the time of all the others. */
+const DATED = 200;
 
 /**
  * Claude Code: per bucket under `projects/`, newest bucket first, the 5 newest transcripts, each read to its first
@@ -26,39 +36,49 @@ export const read: HistoryReader = (deps) =>
 		readProjects(deps, deps.join(r, "projects")),
 	);
 
-function readProjects(deps: HistoryDeps, projects: string): HistoryResult {
+function readProjects(
+	deps: HistoryDeps,
+	projects: string,
+): HistoryRow[] | HistoryResult {
 	const rows: HistoryRow[] = [];
+	const skipped: string[] = [];
 	let odd = false;
 	// Newest bucket first, so a reader cut short still has the projects in use now.
 	const buckets = (deps.fs.readdir(projects) ?? [])
 		.map((name) => {
 			const dir = deps.join(projects, name);
-			return { dir, mtimeMs: deps.fs.stat(dir)?.mtimeMs ?? 0 };
+			const stat = readable(skipped, () => deps.fs.stat(dir));
+			return { dir, mtimeMs: stat?.mtimeMs ?? 0 };
 		})
 		.sort((a, b) => b.mtimeMs - a.mtimeMs);
-	for (const { dir } of buckets) {
+	for (const { dir, mtimeMs } of buckets) {
 		const names = deps.fs.readdir(dir);
 		if (!names) continue;
 		// An `agent-` file is a subagent's, not a conversation of its own.
 		const all = names.filter(
 			(n) => n.endsWith(".jsonl") && !n.startsWith("agent-"),
 		);
-		const transcripts = all
+		const dated = all.slice(0, DATED);
+		const transcripts = dated
 			.map((n) => {
 				const path = deps.join(dir, n);
-				return { path, stat: deps.fs.stat(path) };
+				return { path, stat: readable(skipped, () => deps.fs.stat(path)) };
 			})
 			.filter((t) => t.stat?.isFile)
 			.sort((a, b) => (b.stat?.mtimeMs ?? 0) - (a.stat?.mtimeMs ?? 0))
 			.slice(0, PER_BUCKET);
 		const read: HistoryRow[] = [];
 		for (const t of transcripts) {
-			const got = cwdOf(deps, t.path);
+			const got = readable(skipped, () => cwdOf(deps, t.path));
 			if (got === "odd") odd = true;
 			else if (got)
 				read.push({
 					path: got,
-					lastUsed: t.stat?.mtimeMs ?? null,
+					// Past the dated ones, the folder itself says when a conversation was last added.
+					lastUsed:
+						dated.length < all.length
+							? Math.max(t.stat?.mtimeMs ?? 0, mtimeMs)
+							: (t.stat?.mtimeMs ?? null),
 					sessions: 1,
 				});
 		}
@@ -68,10 +88,9 @@ function readProjects(deps: HistoryDeps, projects: string): HistoryResult {
 			first.sessions += all.length - transcripts.length;
 		rows.push(...read);
 	}
-	return {
-		status: odd ? { state: "unknown-format" } : { state: "found" },
-		rows,
-	};
+	return odd
+		? { status: { state: "unknown-format" }, rows }
+		: resultOf(rows, skipped);
 }
 
 /** The first `cwd` in the transcript's head; "odd" when a whole line is not JSON. */

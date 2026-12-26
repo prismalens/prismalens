@@ -48,6 +48,8 @@ class Home {
 	readonly opened: string[] = [];
 	readonly heads: { path: string; maxBytes: number }[] = [];
 	readonly zstReads: { path: string; maxBytes: number }[] = [];
+	readonly stats: string[] = [];
+	private readonly denied = new Map<string, string>();
 
 	constructor(readonly os: Os) {
 		this.P = pathOf(os);
@@ -64,6 +66,25 @@ class Home {
 		this.dirs.add(this.key(p));
 		this.dirTimes.set(this.key(p), mtimeMs);
 		return this;
+	}
+
+	/** Every read of `p` but a folder listing throws `code`; a listing answers null, as the scan's does. */
+	deny(p: string, code = "EACCES") {
+		this.denied.set(this.key(p), code);
+		return this;
+	}
+
+	private readonly closed = new Map<string, string>();
+
+	/** `p` can be listed and dated, but opening it throws `code`. */
+	denyOpen(p: string, code = "EACCES") {
+		this.closed.set(this.key(p), code);
+		return this;
+	}
+
+	private guard(k: string, opening = false) {
+		const code = this.denied.get(k) ?? (opening ? this.closed.get(k) : undefined);
+		if (code) throw Object.assign(new Error(code), { code });
 	}
 
 	/** A real SQLite file behind virtual path `p`. */
@@ -90,7 +111,7 @@ class Home {
 		readdir: (p) => {
 			const k = this.key(p);
 			this.opened.push(k);
-			if (!this.isDir(k)) return null;
+			if (this.denied.has(k) || !this.isDir(k)) return null;
 			const names = new Set<string>();
 			for (const f of [...this.files.keys(), ...this.dirs]) {
 				if (this.P.dirname(f) === k) names.add(this.P.basename(f));
@@ -103,6 +124,8 @@ class Home {
 		stat: (p) => {
 			const k = this.key(p);
 			this.opened.push(k);
+			this.stats.push(k);
+			this.guard(k);
 			const f = this.files.get(k);
 			if (f) return { mtimeMs: f.mtimeMs, isFile: true, isDirectory: false };
 			if (this.isDir(k)) return { mtimeMs: this.dirTimes.get(k) ?? NOW, isFile: false, isDirectory: true };
@@ -112,6 +135,7 @@ class Home {
 			const k = this.key(p);
 			this.opened.push(k);
 			this.heads.push({ path: k, maxBytes });
+			this.guard(k, true);
 			const f = this.files.get(k);
 			if (!f) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
 			const size = f.size ?? f.text.length;
@@ -121,6 +145,7 @@ class Home {
 			const k = this.key(p);
 			this.opened.push(k);
 			this.zstReads.push({ path: k, maxBytes });
+			this.guard(k, true);
 			const f = this.files.get(k);
 			if (!f) return null;
 			const nl = f.text.indexOf("\n");
@@ -133,6 +158,7 @@ class Home {
 		query: (p, sql) => {
 			const k = this.key(p);
 			this.opened.push(k);
+			this.guard(k);
 			const real = this.dbs.get(k);
 			if (!real) throw Object.assign(new Error("SQLITE_CANTOPEN"), { code: "ERR_SQLITE_ERROR" });
 			const db = new DatabaseSync(real, { readOnly: true });
@@ -639,3 +665,134 @@ describe("each reader's own data folders (#1239)", () => {
 	});
 });
 
+describe("one entry that can't be read", () => {
+	const H = "/home/u";
+	const PROJECTS = `${H}/.claude/projects`;
+	const SESSIONS = `${H}/.codex/sessions/2026/12/01`;
+	const OC = `${H}/.local/share/opencode`;
+	const run = async (id: string, h: Home) => (await reader(id))(h.deps({}, H));
+	const found = (...rows: [string, number][]) => ({
+		status: { state: "found" },
+		rows: rows.map(([path, lastUsed]) => ({ path, lastUsed, sessions: 1 })),
+	});
+
+	const claude = () =>
+		new Home("linux")
+			.dir(`${PROJECTS}/a`, NOW)
+			.dir(`${PROJECTS}/b`, NOW - DAY)
+			.file(`${PROJECTS}/a/s.jsonl`, line({ cwd: "/w/a" }), NOW - DAY)
+			.file(`${PROJECTS}/b/s.jsonl`, line({ cwd: "/w/b" }), NOW - 2 * DAY);
+
+	it("leaves a denied Claude bucket out and keeps the other folder", async () => {
+		const h = claude().deny(`${PROJECTS}/a`);
+		expect(await run("claude-code", h)).toEqual(found(["/w/b", NOW - 2 * DAY]));
+	});
+
+	it.each([
+		["can't be dated", `${PROJECTS}/a/s.jsonl`],
+		["can't be dated, by EPERM", `${PROJECTS}/a/s.jsonl`, "EPERM"],
+	])("leaves a Claude transcript that %s out and keeps the other folder", async (_n, path, code) => {
+		const h = claude().deny(path, code);
+		expect(await run("claude-code", h)).toEqual(found(["/w/b", NOW - 2 * DAY]));
+	});
+
+	it("leaves a Claude transcript that can be dated but not opened out and keeps the other folder", async () => {
+		const h = claude().denyOpen(`${PROJECTS}/a/s.jsonl`, "EPERM");
+		expect(await run("claude-code", h)).toEqual(found(["/w/b", NOW - 2 * DAY]));
+	});
+
+	const codex = () =>
+		new Home("linux")
+			.file(`${SESSIONS}/rollout-a.jsonl`, codexMeta("/w/a"), NOW - DAY)
+			.file(`${SESSIONS}/rollout-b.jsonl.zst`, codexMeta("/w/b"), NOW - 2 * DAY, { zst: true });
+
+	it("leaves a Codex rollout that can't be dated out and keeps the other folder", async () => {
+		const h = codex().deny(`${SESSIONS}/rollout-a.jsonl`);
+		expect(await run("codex", h)).toEqual(found(["/w/b", NOW - 2 * DAY]));
+	});
+
+	it("leaves a denied Codex rollout out and keeps the other folder", async () => {
+		const h = codex().denyOpen(`${SESSIONS}/rollout-a.jsonl`);
+		expect(await run("codex", h)).toEqual(found(["/w/b", NOW - 2 * DAY]));
+	});
+
+	it("leaves a denied .zst rollout out and keeps the other folder", async () => {
+		const h = codex().denyOpen(`${SESSIONS}/rollout-b.jsonl.zst`, "EPERM");
+		expect(await run("codex", h)).toEqual(found(["/w/a", NOW - DAY]));
+	});
+
+	const db = (h: Home, name: string, path: string) =>
+		h.db(`${OC}/${name}`, [...OPENCODE_DDL, ocProject("p", path, 1), ocSession("p", path, NOW - DAY)]);
+	const oldSchema = [
+		"CREATE TABLE project (id text, worktree text)",
+		"CREATE TABLE session (id text)",
+	];
+
+	it("keeps the rows of one OpenCode db when the other is denied", async () => {
+		const h = db(db(new Home("linux"), "opencode.db", "/w/a"), "opencode-beta.db", "/w/b");
+		h.deny(`${OC}/opencode.db`);
+		expect(await run("opencode", h)).toEqual(found(["/w/b", NOW - DAY]));
+	});
+
+	it("keeps the rows of one OpenCode db when the other has a schema it doesn't know", async () => {
+		const h = db(new Home("linux"), "opencode-beta.db", "/w/b").db(`${OC}/opencode.db`, oldSchema);
+		expect(await run("opencode", h)).toEqual(found(["/w/b", NOW - DAY]));
+	});
+
+	const session = (h: Home, id: string, directory: string) =>
+		h.file(`${OC}/storage/session/p/${id}.json`, JSON.stringify({ id, directory, time: { updated: NOW - DAY } }));
+
+	it("leaves a denied OpenCode session file out and keeps the other folder", async () => {
+		const h = session(session(new Home("linux"), "ses_1", "/w/a"), "ses_2", "/w/b");
+		h.deny(`${OC}/storage/session/p/ses_1.json`);
+		expect(await run("opencode", h)).toEqual(found(["/w/b", NOW - DAY]));
+	});
+
+	it.each([
+		["claude-code", "EACCES", () => claude().deny(`${PROJECTS}/a`).deny(`${PROJECTS}/b`)],
+		["codex", "EPERM", () => codex().deny(`${SESSIONS}/rollout-a.jsonl`, "EPERM").deny(`${SESSIONS}/rollout-b.jsonl.zst`, "EPERM")],
+		["opencode", "EACCES", () => db(db(new Home("linux"), "opencode.db", "/w/a"), "opencode-beta.db", "/w/b").deny(`${OC}/opencode.db`).deny(`${OC}/opencode-beta.db`)],
+		["opencode", "EPERM", () => session(new Home("linux"), "ses_1", "/w/a").deny(`${OC}/storage/session/p/ses_1.json`, "EPERM")],
+	])("answers unreadable with %s's code %s when no row could be read", async (id, reason, seed) => {
+		expect(await run(id, seed())).toEqual({
+			status: { state: "unreadable", reason },
+			rows: [],
+		});
+	});
+
+	it("answers unknown-format for a lone OpenCode db with a missing table", async () => {
+		const h = new Home("linux").db(`${OC}/opencode.db`, [
+			"CREATE TABLE project (id text, worktree text)",
+		]);
+		expect(await run("opencode", h)).toEqual({
+			status: { state: "unknown-format" },
+			rows: [],
+		});
+	});
+});
+
+describe("a Claude bucket with thousands of transcripts", () => {
+	const PROJECTS = "/home/u/.claude/projects";
+	const OLD = NOW - 30 * DAY;
+
+	it.each([
+		["the folder's own time, when that is later than the transcripts read", NOW - DAY, NOW - DAY],
+		["the newest transcript read, when the folder's own time is older", NOW - 60 * DAY, OLD],
+	])("counts all 5000, dates 200 and is last used at %s", async (_name, folder, lastUsed) => {
+		const h = new Home("linux")
+			.dir(`${PROJECTS}/big`, folder)
+			.dir(`${PROJECTS}/small`, NOW)
+			.file(`${PROJECTS}/small/s.jsonl`, line({ cwd: "/w/small" }), NOW - 40 * DAY);
+		for (let i = 0; i < 5000; i++)
+			h.file(`${PROJECTS}/big/s${i}.jsonl`, line({ cwd: "/w/big" }), OLD - i);
+
+		const got = (await reader("claude-code"))(h.deps({}, "/home/u"));
+
+		expect(got.status).toEqual({ state: "found" });
+		expect([...got.rows].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+			{ path: "/w/big", lastUsed, sessions: 5000 },
+			{ path: "/w/small", lastUsed: NOW - 40 * DAY, sessions: 1 },
+		]);
+		expect(h.stats.filter((p) => p.startsWith(`${PROJECTS}/big/`))).toHaveLength(200);
+	});
+});
