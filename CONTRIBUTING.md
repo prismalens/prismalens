@@ -45,7 +45,7 @@ The PR body lists the before and after shots from `ui:shots`, any `ui-budget.jso
 
 Releases, milestones and the phase-gate walk: [RELEASING.md](RELEASING.md); the pipeline behind them: [docs/contributing/release-pipeline.md](docs/contributing/release-pipeline.md). Product docs live on [docs.prismalens.io](https://docs.prismalens.io), built from `prismalens.io:docs/`; `AGENTS.md` → *Docs* says which changes need them.
 
-Every Markdown file here has a word budget and may name only paths and scripts that exist (`node scripts/docs-check.mjs`). A doc over budget is cut, or its detail moves to a reference under `docs/contributing/` that the core links.
+Every Markdown file here may name only paths and scripts that exist, and all but `docs/internals/` have a word budget (`node scripts/docs-check.mjs`). A doc over budget is cut, or its detail moves to a reference under `docs/contributing/` that the core links.
 
 ## License
 
