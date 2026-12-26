@@ -8,7 +8,7 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `u
 
 1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you, an alert, a webhook or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "incident" for a thread the user started, nor "investigation" for a run.
 2. **A count comes before the name it counts**, so truncation cuts the name.
-3. **One thing calls for attention.** What waits for you tops the list, marked on its row and counted in the tab's title. Colour marks only state.
+3. **One thing calls for attention.** What waits for you tops the list, marked there and counted in the tab's title. Colour marks only state ([one exception](CALM.md)).
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
 5. **The sidebar is the thread list**, the same on every page: Search and New, then pinned threads, groups, the rest and closed Settled. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
 6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box. Completion never moves a reader or steals focus.

@@ -12,6 +12,8 @@ import {
 	epochMs,
 	isAbsolutePath,
 	parseJson,
+	readable,
+	resultOf,
 	str,
 	underRoot,
 } from "./common.js";
@@ -27,8 +29,11 @@ export const roots: HistoryRoots = (deps) => [
 export const read: HistoryReader = (deps) =>
 	underRoot(deps, roots(deps), (dir) => {
 		const dbs = databases(deps, dir);
-		if (dbs.length) return dbs.flatMap((db) => fromDb(deps, db));
-		return fromStorage(deps, deps.join(dir, "storage", "session"));
+		const skipped: string[] = [];
+		const rows = dbs.length
+			? dbs.flatMap((db) => readable(skipped, () => fromDb(deps, db)) ?? [])
+			: fromStorage(deps, deps.join(dir, "storage", "session"), skipped);
+		return resultOf(rows, skipped);
 	});
 
 /** upstream `packages/cli/src/database-path.ts`: `$OPENCODE_DB`, else each channel's db. */
@@ -57,15 +62,20 @@ function fromDb(deps: HistoryDeps, db: string): HistoryRow[] {
 		});
 }
 
-function fromStorage(deps: HistoryDeps, sessions: string): HistoryRow[] {
+function fromStorage(
+	deps: HistoryDeps,
+	sessions: string,
+	skipped: string[],
+): HistoryRow[] {
 	const rows: HistoryRow[] = [];
 	for (const project of deps.fs.readdir(sessions) ?? []) {
 		const dir = deps.join(sessions, project);
 		for (const name of deps.fs.readdir(dir) ?? []) {
 			if (!name.endsWith(".json")) continue;
-			const value = parseJson(
-				deps.fs.readHead(deps.join(dir, name), 64 * 1024).text,
-			) as
+			const head = readable(skipped, () =>
+				deps.fs.readHead(deps.join(dir, name), 64 * 1024),
+			);
+			const value = parseJson(head?.text ?? "") as
 				| {
 						directory?: unknown;
 						time?: { updated?: unknown; archived?: unknown };

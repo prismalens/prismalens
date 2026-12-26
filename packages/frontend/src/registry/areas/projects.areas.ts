@@ -13,9 +13,9 @@ export const projects = define.area({
 	],
 	data: [
 		"repositories.get",
-		"repositories.runBase",
 		"repositories.startGit",
 		"repositories.removal",
+		"projectSettings.setSign",
 		"sources.gitAccess",
 	],
 	words: {},
@@ -25,7 +25,6 @@ export const projects = define.area({
 	},
 	tests: [
 		"src/components/projects/ProjectPage.actions.test.tsx",
-		"src/components/projects/ProjectPage.runbase.test.tsx",
 		"src/components/projects/ProjectPage.terminal.test.tsx",
 		"src/components/projects/ProjectList.test.tsx",
 		"src/components/projects/CredentialPicker.test.tsx",

@@ -65,6 +65,7 @@ export function ProjectName({
 						<ProjectMark
 							name={project.name}
 							iconUrl={project.iconUrl ?? null}
+							sign={project.sign ?? null}
 							size="xs"
 						/>
 					) : (

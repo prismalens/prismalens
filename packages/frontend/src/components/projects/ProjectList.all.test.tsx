@@ -52,6 +52,13 @@ beforeEach(() => {
 			input instanceof Request ? input.url : String(input),
 			window.location.href,
 		);
+		// What the rows read beside the list: nothing going on, and a device that is not the host.
+		if (url.pathname === "/api/threads/projects")
+			return Response.json({ projects: [] });
+		if (url.pathname === "/api/operator/whoami")
+			return Response.json({ via: "local", scopes: [], reason: null });
+		if (url.pathname === "/api/sources/host-images")
+			return Response.json({ enabled: false });
 		if (url.pathname !== "/api/repositories")
 			throw new Error(`unexpected call ${url.pathname}`);
 		const limit = Number(url.searchParams.get("limit") ?? 20);

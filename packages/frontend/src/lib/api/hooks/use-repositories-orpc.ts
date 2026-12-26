@@ -197,3 +197,19 @@ export function useDeleteRepository() {
 		onSuccess: () => queryClient.invalidateQueries(),
 	});
 }
+
+/** Git in a project's plain folder (#1020): host only; the first commit stays the person's. */
+export function useStartGit(id: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.repositories.startGit.mutationOptions({
+			meta: { ownError: "The line under its button" },
+		}),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: repositoryKeys.all() });
+			void queryClient.invalidateQueries({
+				queryKey: orpc.projectSettings.key({ input: { id } }),
+			});
+		},
+	});
+}

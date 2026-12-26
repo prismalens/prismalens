@@ -63,6 +63,8 @@ export const Route = createFileRoute("/_authenticated")({
 		if (!whoami.via) {
 			throw redirect({ to: "/pair" });
 		}
+		// Welcome links to Settings, so it never sends that page back to itself.
+		if (/^\/settings(\/|$)/.test(location.pathname)) return;
 		// First run opens on its one-time screen; a failed or stalled check never holds the app back.
 		const owed = async () => {
 			const avail = await context.queryClient.ensureQueryData(

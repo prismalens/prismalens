@@ -64,7 +64,48 @@ describe("RowBadges", () => {
 	);
 });
 
+const FACES = new Map([["r1", { iconUrl: "https://x/cart.png" }]]);
+
 describe("RowProjectMark", () => {
+	it("leaves the badge empty while the signs are read, never a letter first", async () => {
+		await draw(
+			<RowProjectIcons.Provider value={null}>
+				<RowProjectMark
+					t={{ projectName: "acme/cart", repositoryId: "r1" }}
+					named={true}
+				/>
+			</RowProjectIcons.Provider>,
+		);
+		await waitForUi(() => {
+			expect(
+				host.querySelector('[data-testid="project-mark-pending"]'),
+			).not.toBeNull();
+		});
+		expect(host.querySelector('[data-testid="project-mark"]')).toBeNull();
+		expect(host.textContent).toBe("");
+	});
+
+	it("draws the sign chosen for the project", async () => {
+		await draw(
+			<RowProjectIcons.Provider
+				value={
+					new Map([
+						["r1", { sign: { kind: "emoji", tone: 3, emoji: "\u{1F680}" } }],
+					])
+				}
+			>
+				<RowProjectMark
+					t={{ projectName: "acme/cart", repositoryId: "r1" }}
+					named={true}
+				/>
+			</RowProjectIcons.Provider>,
+		);
+		await waitForMark();
+		const mark = host.querySelector('[data-testid="project-mark"]');
+		expect(mark?.getAttribute("data-mark")).toBe("emoji");
+		expect(mark?.textContent).toBe("\u{1F680}");
+	});
+
 	it("renders nothing when projectName is null, and draws a monogram without a QueryClientProvider when no icon is provided", async () => {
 		await draw(
 			<RowProjectMark
@@ -89,7 +130,7 @@ describe("RowProjectMark", () => {
 
 	it("draws the image from RowProjectIcons when repositoryId matches, and falls back to monogram when it does not", async () => {
 		await draw(
-			<RowProjectIcons.Provider value={new Map([["r1", "https://x/cart.png"]])}>
+			<RowProjectIcons.Provider value={FACES}>
 				<RowProjectMark
 					t={{ projectName: "acme/cart", repositoryId: "r1" }}
 					named={true}
@@ -103,7 +144,7 @@ describe("RowProjectMark", () => {
 		expect(mark?.getAttribute("src")).toBe("https://x/cart.png");
 
 		await draw(
-			<RowProjectIcons.Provider value={new Map([["r1", "https://x/cart.png"]])}>
+			<RowProjectIcons.Provider value={FACES}>
 				<RowProjectMark
 					t={{ projectName: "acme/cart", repositoryId: "other" }}
 					named={true}

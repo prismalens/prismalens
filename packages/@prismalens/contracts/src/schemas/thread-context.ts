@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { EDITOR_IDS, FOLDER_APP_IDS } from "./folder-app-values.js";
 import { GitStateSchema } from "./git-state.js";
 import {
 	AgentPlanSchema,
@@ -245,22 +246,19 @@ export const ResolvedLinksSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ResolvedLinks = z.infer<typeof ResolvedLinksSchema>;
 
-export const EDITOR_IDS = [
-	"vscode",
-	"cursor",
-	"zed",
-	"jetbrains",
-	"sublime",
-] as const;
 export const EditorIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(EDITOR_IDS),
 );
-export type EditorId = z.infer<typeof EditorIdSchema>;
+export const FolderAppIdSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(FOLDER_APP_IDS),
+);
+/** An editor or a terminal found on this computer. */
 export const EditorSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		id: EditorIdSchema,
+		id: FolderAppIdSchema,
 		label: z.string(),
-		/** The executable found on PATH. */
+		kind: z.enum(["editor", "terminal"]),
+		/** The executable found. */
 		command: z.string(),
 	}),
 );
@@ -277,13 +275,13 @@ export const OpenInEditorSchema = /* @__PURE__ */ lazySchema(() =>
 		path: z.string().max(1000).optional(),
 		line: z.number().int().positive().optional(),
 		/** Absent uses Settings → "Open files in". */
-		editor: z.union([EditorIdSchema, z.literal("system")]).optional(),
+		editor: z.union([FolderAppIdSchema, z.literal("system")]).optional(),
 	}),
 );
 export const OpenInEditorResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		opened: z.boolean(),
-		editor: z.union([EditorIdSchema, z.literal("system")]),
+		editor: z.union([FolderAppIdSchema, z.literal("system")]),
 	}),
 );
 

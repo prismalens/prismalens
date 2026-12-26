@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { codeHostNamed } from "@prismalens/config/code-hosts";
+import { signToneFor } from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, FolderOpen, History, Link2 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowUp, Folder, FolderOpen, Link2, Plus } from "lucide-react";
 import {
-	type FormEvent,
+	type DragEvent,
+	type ReactNode,
 	useDeferredValue,
 	useEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import { AgentMark } from "@/components/agent/AgentMark";
+import { TileTabs } from "@/components/kit/Tabs";
 import { Text } from "@/components/kit/Text";
 import { GitLogin } from "@/components/settings/GitLogin";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
-import { hostKind, KindIcon } from "@/components/settings/source-words";
-import { PathTail } from "@/components/shared/PathTail";
 import { Loading, Problem } from "@/components/shared/State";
 import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
@@ -27,138 +29,238 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
 import { useGitHosts } from "@/lib/api/hooks/use-app-settings-orpc";
 import { useImportAvailability } from "@/lib/api/hooks/use-project-import";
+import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useFolderPicker } from "@/lib/folder-picker";
 import {
 	BROWSE_ERROR,
 	isGitUrl,
-	KIND_ICON,
-	KIND_WORD,
-	recentSources,
-	rememberSource,
 	shownEntries,
 	sourceOf,
 	splitTyped,
-	typedKind,
 } from "@/lib/project-source";
 import { bindingOf, isMac, keyCaps } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
+import { type Found, FoundCard, foundAt, foundUrl } from "./FoundCard";
 import { type HostChoice, HostRepoPicker, hostChoices } from "./HostRepoPicker";
 import { type ImportDone, ImportProjects } from "./ImportProjects";
+import { LISTED, LISTED_ROW, moveInList } from "./listed";
+import { HostLogo } from "./ProjectParts";
 
-// Whitespace, so no host name (which never has any) can equal a source row.
+// Whitespace, so no host name (which never has any) can equal a way of adding.
 const FOLDER = "source folder";
 const URL_ROW = "source url";
 const AGENTS_ROW = "source agents";
+const FORM = "add-project-form";
+
+interface Way {
+	id: string;
+	label: string;
+	icon: ReactNode;
+	testId: string;
+}
+const waysOf = (choices: readonly HostChoice[], agents: boolean): Way[] => [
+	{
+		id: FOLDER,
+		label: "This computer",
+		icon: <Folder aria-hidden className="size-5 text-text-2" />,
+		testId: "folder",
+	},
+	...choices.map((c) => ({
+		id: c.host,
+		label: c.label,
+		icon: <HostLogo host={c.host} className="size-5" />,
+		testId: c.kindId,
+	})),
+	{
+		id: URL_ROW,
+		label: "Git URL",
+		icon: <Link2 aria-hidden className="size-5 text-text-2" />,
+		testId: "url",
+	},
+	...(agents
+		? [
+				{
+					id: AGENTS_ROW,
+					label: "Your agents",
+					icon: (
+						<span className="flex h-5 items-center gap-1">
+							<AgentMark id="claude-code" className="size-4.5" />
+							<AgentMark id="codex" className="size-4.5" />
+						</span>
+					),
+					testId: "agents",
+				},
+			]
+		: []),
+];
+const TILE =
+	"flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-pool px-1 py-2.5 text-meta outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
+
+/** No project yet: every way to add one, at once. */
+export function AddWays({ onPick }: { onPick: (id: string) => void }) {
+	const agents = useImportAvailability().data?.available === true;
+	return (
+		<div
+			className="flex flex-col items-center gap-5 pt-[14vh]"
+			data-testid="projects-none"
+		>
+			<h2 className="text-title text-text-1">Add your first project</h2>
+			<div className="grid w-full max-w-120 grid-cols-3 gap-2">
+				{waysOf(hostChoices([]), agents).map((w) => (
+					<button
+						key={w.id}
+						type="button"
+						onClick={() => onPick(w.id)}
+						className={cn(
+							TILE,
+							"outlined h-22 text-body text-text-1 hover:bg-row-hover",
+						)}
+						data-testid={`add-first-${w.testId}`}
+					>
+						{w.icon}
+						{w.label}
+					</button>
+				))}
+			</div>
+		</div>
+	);
+}
 
 /**
- * One dialog for "folder or git URL" (#1020), or a pick from a git host's repositories (#1024). The host browses its own folders (folders
- * only, never file names) or picks one natively on the desktop; a paired device types it.
- * It hands the source back; the caller adds it, links it or fills a field.
+ * One dialog for every way a project comes in (#1020, #1024): a folder, a code host's
+ * repository, a git URL, or the folders the agents worked in. It says what stands behind a
+ * pick before it is added, and hands the source back; the caller adds it or fills a field.
  */
 export function AddProjectDialog({
 	open,
 	onOpenChange,
 	onChoose,
 	title = "Add project",
-	submitLabel = "Add",
+	submitLabel = "Add project",
 	folderOnly = false,
 	pending = false,
-	error = null,
+	error: refusal = null,
 	onImported,
 	initialPath = "",
+	from: startAt,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	/** A promise that settles tells the dialog whether the add worked; the source is remembered only then. */
+	/** A promise that rejects keeps the pick, with `error` beside it. */
 	onChoose: (source: string) => void | Promise<unknown>;
 	title?: string;
 	submitLabel?: string;
-	/** A place on disk, not a project: no URL and no kind. */
+	/** A place on disk, not a project: only the folder list, and nothing said about it. */
 	folderOnly?: boolean;
 	pending?: boolean;
 	error?: string | null;
-	/** Offers "From your agents": the folders the agents' history names, added and handed back (#1239). */
+	/** Offers "Your agents": the folders the agents' history names, added and handed back (#1239). */
 	onImported?: (done: ImportDone) => void;
-	/** A folder already picked elsewhere, so a rejected pick need not be found again. */
+	/** A folder already picked elsewhere or a git URL dropped, so it need not be found again. */
 	initialPath?: string;
+	/** The way it opens at, one of `AddWays`' ids. */
+	from?: string;
 }) {
 	const [typed, setTyped] = useState(initialPath);
-	const [hidden, setHidden] = useState(false);
+	// What the folder list follows: typing moves it, a press in it does not.
+	const [seek, setSeek] = useState(initialPath);
+	const put = (path: string) => {
+		setTyped(path);
+		setSeek(path);
+	};
 	useEffect(() => {
-		if (open) setTyped(initialPath);
+		if (!open) return;
+		setTyped(initialPath);
+		setSeek(initialPath);
 	}, [open, initialPath]);
 	const { managesPairing: host } = useOperator();
 	const folders = useFolderPicker(host);
 	const hosts = useGitHosts(open && !folderOnly);
 	const choices = useMemo(() => hostChoices(hosts.data ?? []), [hosts.data]);
-	// Local folder leads and stays the default: the list never reorders with the tokens.
-	const [picked, setPicked] = useState(FOLDER);
+	const agents =
+		useImportAvailability(open && !!onImported && !folderOnly).data
+			?.available === true && !!onImported;
+	const ways = waysOf(choices, agents);
+	// This computer leads and stays the default: the order never follows the sign-ins.
+	const [way, setWay] = useState(startAt ?? FOLDER);
+	const [byKey, setByKey] = useState(false);
+	const [repo, setRepo] = useState<Found | null>(null);
 	const [connecting, setConnecting] = useState<HostChoice | null>(null);
 	const [actions, setActions] = useState<HTMLDivElement | null>(null);
-	// A save selects its host once the hosts reload, unless a newer pick or a close came first.
-	const savedPick = useRef<string | null>(null);
-	const pick = (row: string) => {
-		savedPick.current = null;
-		setPicked(row);
-	};
-	useEffect(() => {
-		if (!open) savedPick.current = null;
-	}, [open]);
-	const [pasted, setPasted] = useState("");
 	const [signingIn, setSigningIn] = useState(false);
-	const from = folderOnly ? FOLDER : picked;
-	const choice = choices.find((c) => c.host === from && c.connected);
-	const pasting = from === URL_ROW;
-	const importing = from === AGENTS_ROW && !!onImported;
-	const canImport =
-		useImportAvailability(open && !!onImported && !folderOnly).data
-			?.available === true;
-	const url = !folderOnly && isGitUrl(typed);
-	// The desktop app picks only in its own window; the browser keeps the list beside Browse.
-	const usesNative = folders.desktop && folders.available;
-	const { dir, prefix } = splitTyped(useDeferredValue(typed));
+	// A refusal is about the source it was given for, not the next pick.
+	const [tried, setTried] = useState(initialPath);
+	const isUrl = !folderOnly && isGitUrl(typed);
+	const from = folderOnly ? FOLDER : isUrl ? URL_ROW : way;
+	const go = (id: string) => {
+		setWay(id);
+		setRepo(null);
+		put("");
+	};
+	const choice = choices.find((c) => c.host === from);
+	const importing = from === AGENTS_ROW && agents;
+	const browsing = from === FOLDER;
+
+	const { dir, prefix } = splitTyped(useDeferredValue(seek));
 	const listing = useQuery({
 		...orpc.repositories.browseFolders.queryOptions({ input: { path: dir } }),
-		enabled: open && host && !url && !choice && !pasting && !usesNative,
+		enabled: open && host && browsing,
 		staleTime: 5_000,
 		placeholderData: (prev) => prev,
 	});
 	const at = listing.data;
-	const kind = folderOnly ? null : typedKind(typed, at, prefix);
-	const entries = at?.ok ? shownEntries(at.entries, prefix, hidden) : [];
-	const recent = typed ? [] : recentSources();
-	const source = pasting ? pasted.trim() : sourceOf(typed);
-	const address = source
-		?.match(/^(?:(?:https?|ssh):\/\/)?(?:[^@/]+@)?([^/:]+)[:/]/i)?.[1]
-		?.toLowerCase();
+	const entries = at?.ok ? shownEntries(at.entries, prefix, false) : [];
+	const source = repo?.source ?? sourceOf(typed);
+	const error = tried === source ? refusal : null;
+
+	// The folder itself, read as Add would find it.
+	const path = useDeferredValue(browsing ? source : "");
+	const probe = useQuery({
+		...orpc.repositories.browseFolders.queryOptions({ input: { path } }),
+		enabled: open && host && browsing && !folderOnly && !!path,
+		staleTime: 5_000,
+	});
+	const projects = useAllRepositories({ enabled: open && !folderOnly }).data
+		?.data;
+	const found: Found | null = folderOnly
+		? null
+		: repo
+			? repo
+			: from === URL_ROW
+				? foundUrl(typed, projects)
+				: browsing && host && source
+					? foundAt(source, probe.data, probe.isError, {
+							// A name still being typed is not a folder that is missing.
+							typing: entries.length > 0 && !!prefix && seek === typed,
+							projects,
+						})
+					: null;
 	const signIn =
-		error &&
-		(pasting || url) &&
-		choices.find((c) => c.host === address && c.access?.state === "signed-out");
+		error && found?.host
+			? choices.find(
+					(c) => c.host === found.host && c.access?.state === "signed-out",
+				)
+			: undefined;
+	const canAdd =
+		!!source &&
+		!pending &&
+		(folderOnly || !found || found.adds) &&
+		(from !== URL_ROW || isGitUrl(source));
 
 	const choose = (s: string) => {
 		if (!s || pending) return;
-		const done = onChoose(s);
-		if (done)
-			done.then(
-				() => rememberSource(s),
-				() => {},
-			);
-		else rememberSource(s);
-	};
-	const onSubmit = (e: FormEvent) => {
-		e.preventDefault();
-		choose(source);
+		setTried(s);
+		// A refusal shows as `error`, so it is no loose rejection here.
+		onChoose(s)?.catch(() => {});
 	};
 	// What the dialog shows when a pick resolves, not when it was clicked.
-	const now = useRef({ open, from, choose, pending });
-	now.current = { open, from, choose, pending };
-	// A pick that resolves after this dialog unmounted (its owner closes it that way) adds nothing.
+	const now = useRef({ open, from, pending });
+	now.current = { open, from, pending };
+	// A pick that resolves after this dialog unmounted (its owner closes it that way) fills nothing.
 	const mounted = useRef(true);
 	useEffect(() => {
 		mounted.current = true;
@@ -177,127 +279,82 @@ export function AddProjectDialog({
 		const cur = now.current;
 		if (!mounted.current || !cur.open || cur.from !== FOLDER || cur.pending)
 			return;
-		setTyped(got.path);
-		now.current.choose(got.path);
+		put(got.path);
+		if (folderOnly) choose(got.path);
 	};
 	const sep = at?.ok && at.path.includes("\\") ? "\\" : "/";
-	const into = (path: string) =>
-		setTyped(path.endsWith(sep) ? path : `${path}${sep}`);
-	const KindIcon = kind ? KIND_ICON[kind] : null;
+	const into = (p: string) => put(p.endsWith(sep) ? p : `${p}${sep}`);
+	const used = projects?.flatMap((p) => (p.sign ? [p.sign.tone] : [])) ?? [];
+	const navigate = useNavigate();
 
 	return (
 		<Dialog open={open && !signingIn} onOpenChange={onOpenChange}>
 			<DialogContent
 				size="lg"
-				className="flex flex-col gap-3 overflow-hidden"
+				className="flex h-[min(620px,88dvh)] flex-col gap-3 overflow-hidden"
+				onDragOver={(e: DragEvent) => {
+					if (!folderOnly && e.dataTransfer.types.includes("text/uri-list"))
+						e.preventDefault();
+				}}
+				onDrop={(e: DragEvent) => {
+					const url = e.dataTransfer.getData("text/uri-list").split("\n")[0];
+					if (folderOnly || !url || !isGitUrl(url)) return;
+					e.preventDefault();
+					go(URL_ROW);
+					put(url.trim());
+				}}
 				data-testid="add-project-dialog"
 			>
 				<DialogTitle className="shrink-0">{title}</DialogTitle>
-				<DialogBody data-testid="add-project-body">
-					{!folderOnly && (
-						<SourceList
-							from={from}
-							choices={choices}
-							ready={!!hosts.data}
-							failed={hosts.isError && !hosts.data}
-							locked={picking}
-							onRetry={() => void hosts.refetch()}
-							onPick={pick}
-							onStage={() => onOpenChange(false)}
-							onConnect={setConnecting}
-							fromAgents={canImport && !!onImported}
-						/>
-					)}
-					{connecting && (
-						<SourceConnectDialog
-							open
-							onOpenChange={(o) => {
-								if (o) return;
-								setConnecting(null);
-								void hosts.refetch();
-							}}
-							forHost={connecting.host}
-							// A saved token opens its repositories, so the next step is a pick.
-							onSaved={() => {
-								if (pasting || url) {
-									void hosts.refetch();
-									return;
-								}
-								const host = connecting.host;
-								savedPick.current = host;
-								void hosts.refetch().then(() => {
-									if (savedPick.current === host) setPicked(host);
-									savedPick.current = null;
-								});
-							}}
-						/>
-					)}
-					{importing && onImported ? (
-						<ImportProjects
-							autoStart
-							onDone={onImported}
-							onChooseFolder={() => pick(FOLDER)}
-							actionsIn={actions}
-						/>
-					) : choice ? (
+				{!folderOnly && (
+					<TileTabs
+						label="Add from"
+						value={from}
+						disabled={picking || pending}
+						items={ways.map((w) => ({
+							value: w.id,
+							label: w.label,
+							icon: w.icon,
+							testId: `add-project-row-${w.testId}`,
+						}))}
+						onPick={(id, keyed) => {
+							setByKey(keyed);
+							go(id);
+						}}
+						className="shrink-0 grid-cols-6 max-md:grid-cols-3"
+						testId="add-project-from"
+					/>
+				)}
+				<DialogBody
+					className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden"
+					data-testid="add-project-body"
+				>
+					{browsing && (
 						<>
-							<HostRepoPicker
-								key={choice.host}
-								choice={choice}
-								onChoose={choose}
-								pending={pending}
-							/>
-							{error && (
-								<p
-									className="text-meta text-danger"
-									role="alert"
-									data-testid="add-project-error"
-								>
-									{error}
-								</p>
-							)}
-						</>
-					) : (
-						<form
-							id="add-project-form"
-							onSubmit={onSubmit}
-							className="grid grid-cols-[minmax(0,1fr)] gap-2"
-						>
-							{pasting ? (
+							<div className="flex shrink-0 items-center gap-2">
 								<Input
-									autoFocus
-									value={pasted}
-									onChange={(e) => setPasted(e.target.value)}
-									placeholder="https://github.com/owner/repo.git"
-									aria-label="Repository URL"
-									className="min-w-0 font-mono"
-									data-testid="add-project-url"
+									autoFocus={!byKey}
+									form={FORM}
+									value={typed}
+									onChange={(e) => put(e.target.value)}
+									placeholder={folderOnly ? "Folder" : "Folder path"}
+									aria-label={folderOnly ? "Folder" : "Folder path"}
+									className="min-w-0 flex-1 font-mono"
+									data-testid="add-project-source"
 								/>
-							) : (
-								<div className="flex items-center gap-2">
-									<Input
-										autoFocus
-										value={typed}
-										onChange={(e) => setTyped(e.target.value)}
-										placeholder={folderOnly ? "Folder" : "Folder path"}
-										aria-label={folderOnly ? "Folder" : "Folder path"}
-										className="min-w-0 flex-1 font-mono"
-										data-testid="add-project-source"
-									/>
-									{folders.available && (
-										<Button
-											type="button"
-											variant="secondary"
-											disabled={picking}
-											onClick={() => void pickNative()}
-											data-testid="add-project-pick-folder"
-										>
-											<FolderOpen />
-											Browse…
-										</Button>
-									)}
-								</div>
-							)}
+								{folders.available && (
+									<Button
+										type="button"
+										variant="secondary"
+										disabled={picking}
+										onClick={() => void pickNative()}
+										data-testid="add-project-pick-folder"
+									>
+										<FolderOpen />
+										Browse…
+									</Button>
+								)}
+							</div>
 							{pickFailed && (
 								<p
 									className="text-meta text-danger"
@@ -307,155 +364,197 @@ export function AddProjectDialog({
 									The folder dialog did not open. Try again.
 								</p>
 							)}
-							{!pasting && KindIcon && kind && (
-								<span
-									className="flex items-center gap-1.5 text-meta text-text-2"
-									data-testid="add-project-kind"
-									data-kind={kind}
-								>
-									<KindIcon className="size-3.5" aria-hidden />
-									{KIND_WORD[kind]}
-								</span>
-							)}
-							{host && !url && !pasting && !usesNative && (
-								<div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-surface bg-surface-1 p-2">
-									<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-										<Button
-											type="button"
-											variant="text"
-											size="sm"
-											disabled={!at?.ok || !at.parent}
-											onClick={() => at?.ok && at.parent && into(at.parent)}
-											data-testid="add-project-up"
-										>
-											<ArrowUp />
-											Up
-										</Button>
-										<PathTail
-											path={at?.path ?? ""}
-											className="min-w-0 flex-1 basis-28 font-mono text-meta text-text-3"
-										/>
-										<label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-meta text-text-2">
-											<Switch
-												checked={hidden}
-												onCheckedChange={setHidden}
-												data-testid="add-project-hidden"
-											/>
-											Show hidden
-										</label>
-									</div>
-									{recent.length > 0 && (
-										<div className="flex flex-wrap gap-1">
-											{recent.map((r) => (
+							{host &&
+								(at && !at.ok ? (
+									<p
+										className="px-1 py-1 text-meta text-text-3"
+										data-testid="add-project-browse-error"
+										data-error={at.error}
+									>
+										{BROWSE_ERROR[at.error]}
+									</p>
+								) : (
+									<ul
+										aria-label="Folders"
+										onKeyDown={moveInList}
+										className={LISTED}
+										data-testid="add-project-entries"
+									>
+										{at?.ok && at.parent && (
+											<li>
 												<button
 													type="button"
-													key={r}
-													onClick={() => setTyped(r)}
-													className="flex max-w-full items-center gap-1 rounded-control px-1.5 py-0.5 text-meta text-text-2 hover:bg-surface-3"
-													data-testid="add-project-recent"
+													className={cn(LISTED_ROW, "text-text-3")}
+													onClick={() => at.parent && into(at.parent)}
+													data-testid="add-project-up"
 												>
-													<History className="size-3 shrink-0" aria-hidden />
-													<Text overflow="truncate" className="font-mono">
-														{r}
-													</Text>
+													<span className="flex w-5 shrink-0 justify-center">
+														<ArrowUp aria-hidden className="size-4" />
+													</span>
+													<Text overflow="truncate">{at.path}</Text>
 												</button>
-											))}
-										</div>
-									)}
-									{at && !at.ok ? (
-										<p
-											className="px-1 py-1 text-meta text-text-3"
-											data-testid="add-project-browse-error"
-											data-error={at.error}
-										>
-											{BROWSE_ERROR[at.error]}
-										</p>
-									) : (
-										<ul
-											className="grid max-h-44 gap-px overflow-y-auto"
-											aria-label="Folders"
-											data-testid="add-project-entries"
-										>
-											{entries.map((e) => {
-												const Icon = KIND_ICON[e.git ? "repo" : "folder"];
-												return (
-													<li key={e.path}>
-														<button
-															type="button"
-															onClick={() => into(e.path)}
-															className="flex h-8 w-full items-center gap-2 rounded-control px-2 text-left text-body text-text-1 hover:bg-surface-3"
-															data-testid="add-project-entry"
-														>
-															<Icon
-																className="size-4 shrink-0 text-text-3"
+											</li>
+										)}
+										{entries.map((e) => (
+											<li key={e.path}>
+												<button
+													type="button"
+													aria-pressed={source === e.path}
+													// The second press goes into it.
+													onClick={() =>
+														source === e.path ? into(e.path) : setTyped(e.path)
+													}
+													className={LISTED_ROW}
+													data-testid="add-project-entry"
+												>
+													<span className="flex w-5 shrink-0 justify-center">
+														{e.git ? (
+															<HostLogo className="size-4" />
+														) : (
+															<Folder
 																aria-hidden
+																className="size-4 text-text-3"
 															/>
-															<Text overflow="truncate">{e.name}</Text>
-														</button>
-													</li>
-												);
-											})}
-											{at?.ok && entries.length === 0 && (
-												<li className="px-2 py-1 text-meta text-text-3">
-													No folders
-												</li>
-											)}
-											{at?.ok && at.truncated && (
-												<li className="px-2 py-1 text-meta text-text-3">
-													More not shown
-												</li>
-											)}
-										</ul>
-									)}
-								</div>
-							)}
-							{error && (
-								<p
-									className="text-meta text-danger"
-									role="alert"
-									data-testid="add-project-error"
-								>
-									{signIn && error.startsWith("No credential for ")
-										? `Sign in to ${signIn.label} to add this repository.`
-										: error}
-								</p>
-							)}
-							{signIn && (
-								<div className="flex flex-wrap items-center gap-2">
-									{signIn.access?.cli && (
-										<GitLogin
-											cli={signIn.access.cli}
+														)}
+													</span>
+													<Text overflow="truncate">{e.name}</Text>
+												</button>
+											</li>
+										))}
+										{at?.ok && entries.length === 0 && (
+											<li className="px-2.5 py-2 text-meta text-text-3">
+												No folders
+											</li>
+										)}
+										{at?.ok && at.truncated && (
+											<li className="px-2.5 py-2 text-meta text-text-3">
+												More not shown
+											</li>
+										)}
+									</ul>
+								))}
+						</>
+					)}
+					{from === URL_ROW && (
+						<Input
+							autoFocus={!byKey}
+							form={FORM}
+							value={typed}
+							onChange={(e) => {
+								setWay(URL_ROW);
+								put(e.target.value);
+							}}
+							placeholder="https://github.com/owner/repository"
+							aria-label="Git URL"
+							className="shrink-0 font-mono"
+							data-testid="add-project-url"
+						/>
+					)}
+					{choice &&
+						(hosts.isError && !hosts.data ? (
+							<Problem
+								text="Code hosts did not load."
+								onRetry={() => void hosts.refetch()}
+							/>
+						) : !hosts.data ? (
+							<Loading rows={4} />
+						) : choice.connected ? (
+							<HostRepoPicker
+								key={choice.host}
+								choice={choice}
+								autoFocus={!byKey}
+								picked={source}
+								onPick={setRepo}
+								onToken={() => setConnecting(choice)}
+								projects={projects}
+							/>
+						) : (
+							<SignInTo
+								choice={choice}
+								onStage={() => setSigningIn(true)}
+								onEnd={() => {
+									setSigningIn(false);
+									void hosts.refetch();
+								}}
+								onToken={() => setConnecting(choice)}
+								onRetry={() => void hosts.refetch()}
+							/>
+						))}
+					{importing && onImported && (
+						<div className={LISTED}>
+							<ImportProjects
+								autoStart
+								onDone={onImported}
+								onChooseFolder={() => go(FOLDER)}
+								actionsIn={actions}
+								used={used}
+							/>
+						</div>
+					)}
+				</DialogBody>
+				{folderOnly
+					? error && (
+							<p
+								className="shrink-0 text-meta text-danger"
+								role="alert"
+								data-testid="add-project-error"
+							>
+								{error}
+							</p>
+						)
+					: !importing && (
+							<FoundCard
+								found={found}
+								tone={signToneFor(found?.name ?? "", used)}
+								error={
+									signIn && error?.startsWith("No credential for ")
+										? `Signed out of ${signIn.label}`
+										: error
+								}
+								act={
+									signIn ? (
+										<SignInButtons
+											choice={signIn}
 											onStage={() => setSigningIn(true)}
 											onEnd={() => {
 												setSigningIn(false);
 												void hosts.refetch();
 											}}
+											onToken={() => setConnecting(signIn)}
 										/>
-									)}
-									<Button
-										type="button"
-										size="sm"
-										variant="secondary"
-										onClick={() => setConnecting(signIn)}
-									>
-										Add {signIn.label} token
-									</Button>
-									{!signIn.access?.cli &&
-										codeHostNamed(signIn.host)?.facts.installCli && (
-											<a
-												className="text-meta text-accent hover:underline"
-												href={codeHostNamed(signIn.host)?.facts.installCli}
-												target="_blank"
-												rel="noreferrer"
-											>
-												Install {codeHostNamed(signIn.host)?.facts.cli}
-											</a>
-										)}
-								</div>
-							)}
-						</form>
-					)}
-				</DialogBody>
+									) : found?.is === "unreadable" ? (
+										<Button
+											variant="secondary"
+											onClick={() => void probe.refetch()}
+										>
+											Retry
+										</Button>
+									) : found?.already ? (
+										<Button
+											variant="secondary"
+											onClick={() => {
+												onOpenChange(false);
+												void navigate({
+													to: "/projects/$id",
+													params: { id: found.already ?? "" },
+												});
+											}}
+											data-testid="add-project-open"
+										>
+											Open
+										</Button>
+									) : null
+								}
+							/>
+						)}
+				<form
+					id={FORM}
+					className="hidden"
+					onSubmit={(e) => {
+						e.preventDefault();
+						if (canAdd) choose(source);
+					}}
+				/>
 				<div className="flex shrink-0 justify-end gap-2">
 					<Button
 						type="button"
@@ -465,14 +564,15 @@ export function AddProjectDialog({
 						Cancel
 					</Button>
 					<div ref={setActions} className="contents" />
-					{!choice && !importing && (
+					{!importing && (
 						<Button
 							type="submit"
-							form="add-project-form"
-							disabled={!source || pending || (pasting && !isGitUrl(source))}
+							form={FORM}
+							disabled={!canAdd}
 							data-testid="add-project-submit"
 							aria-keyshortcuts={isMac() ? "Meta+Enter" : "Control+Enter"}
 						>
+							{!folderOnly && <Plus />}
 							{submitLabel}
 							<Kbd>
 								{keyCaps(bindingOf("dialog-submit"))[0]?.join(" ") ?? ""}
@@ -480,156 +580,71 @@ export function AddProjectDialog({
 						</Button>
 					)}
 				</div>
+				{connecting && (
+					<SourceConnectDialog
+						open
+						onOpenChange={(o) => {
+							if (o) return;
+							setConnecting(null);
+							void hosts.refetch();
+						}}
+						forHost={connecting.host}
+						// A saved token opens its repositories, where the sign-in stood.
+						onSaved={() => void hosts.refetch()}
+					/>
+				)}
 			</DialogContent>
 		</Dialog>
 	);
 }
 
-function SourceList({
-	from,
-	choices,
-	ready,
-	failed,
-	locked,
-	onRetry,
-	onPick,
-	onConnect,
-	onStage,
-	fromAgents,
-}: {
-	fromAgents: boolean;
-	from: string;
-	choices: readonly HostChoice[];
-	ready: boolean;
-	failed: boolean;
-	/** A folder pick is open: the source cannot change under it. */
-	locked: boolean;
-	onRetry: () => void;
-	onPick: (row: string) => void;
+interface SignInProps {
+	choice: HostChoice;
 	onStage: () => void;
-	onConnect: (choice: HostChoice) => void;
-}) {
-	const rowClass = (on: boolean) =>
-		cn(
-			"flex min-h-9 flex-wrap items-center gap-2 rounded-control px-2 text-body text-text-1",
-			on ? "bg-surface-3" : "hover:bg-surface-2",
-		);
-	const pickClass = "flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left";
+	onEnd: () => void;
+	onToken: () => void;
+}
+
+/** The host's own tool signs in where there is one; a token always can. */
+function SignInButtons({ choice, onStage, onEnd, onToken }: SignInProps) {
+	const cli = choice.access?.cli;
 	return (
-		<ul
-			className="grid gap-px rounded-surface bg-surface-1 p-1"
-			aria-label="Add from"
-			data-testid="add-project-from"
+		<span className="flex flex-wrap items-center justify-end gap-2">
+			{cli && <GitLogin cli={cli} onStage={onStage} onEnd={onEnd} />}
+			<Button
+				type="button"
+				variant={cli ? "text" : "default"}
+				onClick={onToken}
+				data-testid={`add-project-connect-${choice.kindId}`}
+			>
+				{cli ? "Use a token" : `Sign in to ${choice.label}`}
+			</Button>
+		</span>
+	);
+}
+
+/** Where a host's repositories will be, until it is signed in. */
+function SignInTo({
+	onRetry,
+	...p
+}: SignInProps & {
+	onRetry: () => void;
+}) {
+	return (
+		<div
+			className="flex flex-1 flex-col items-center justify-center gap-4"
+			data-testid="add-project-signed-out"
 		>
-			<li className={rowClass(from === FOLDER)}>
-				<button
-					type="button"
-					aria-pressed={from === FOLDER}
-					disabled={locked}
-					onClick={() => onPick(FOLDER)}
-					className={pickClass}
-					data-testid="add-project-row-folder"
-				>
-					<FolderOpen className="size-4 shrink-0 text-text-3" aria-hidden />
-					Local folder
-				</button>
-			</li>
-			<li className={rowClass(from === URL_ROW)}>
-				<button
-					type="button"
-					aria-pressed={from === URL_ROW}
-					disabled={locked}
-					onClick={() => onPick(URL_ROW)}
-					className={pickClass}
-					data-testid="add-project-row-url"
-				>
-					<Link2 className="size-4 shrink-0 text-text-3" aria-hidden />
-					Paste repository URL
-				</button>
-			</li>
-			{fromAgents && (
-				<li className={rowClass(from === AGENTS_ROW)}>
-					<button
-						type="button"
-						aria-pressed={from === AGENTS_ROW}
-						disabled={locked}
-						onClick={() => onPick(AGENTS_ROW)}
-						className={pickClass}
-						data-testid="add-project-row-agents"
-					>
-						<History className="size-4 shrink-0 text-text-3" aria-hidden />
-						From your agents
-					</button>
-				</li>
+			<HostLogo host={p.choice.host} className="size-10" />
+			{p.choice.access?.state === "unknown" ? (
+				<Problem
+					text={`Could not check ${p.choice.label}.`}
+					onRetry={onRetry}
+				/>
+			) : (
+				<SignInButtons {...p} />
 			)}
-			{!ready && (
-				<li className="px-2 py-1.5">
-					{failed ? (
-						<Problem text="Code hosts did not load." onRetry={onRetry} />
-					) : (
-						<Loading rows={1} />
-					)}
-				</li>
-			)}
-			{ready &&
-				choices.map((c) => (
-					<li key={c.host} className={rowClass(from === c.host)}>
-						<button
-							type="button"
-							aria-pressed={from === c.host}
-							disabled={!c.connected || locked}
-							onClick={() => onPick(c.host)}
-							className={cn(pickClass, "basis-24 disabled:cursor-default")}
-							data-testid={`add-project-row-${c.kindId}`}
-						>
-							<KindIcon kind={hostKind(c.host)} />
-							{c.label}
-							{ready && c.connected && (
-								<span className="min-w-0 truncate text-meta text-text-3">
-									{c.access?.account
-										? c.access.account + " via " + c.access.via
-										: c.unverified
-											? null
-											: "Connected"}
-								</span>
-							)}
-						</button>
-						{c.access?.state === "unknown" && (
-							<span className="text-meta text-text-2">Could not check</span>
-						)}
-						{c.access?.state === "unknown" ? (
-							<Button type="button" variant="text" size="sm" onClick={onRetry}>
-								Refresh
-							</Button>
-						) : (
-							<>
-								{!c.connected && c.access?.cli && (
-									<GitLogin
-										cli={c.access.cli}
-										onStage={onStage}
-										onEnd={onRetry}
-									/>
-								)}
-								{ready && (
-									<Button
-										type="button"
-										variant="text"
-										size="sm"
-										disabled={locked}
-										aria-label={`${c.connected ? "Browse" : "Connect"} ${c.label}`}
-										onClick={() =>
-											c.connected ? onPick(c.host) : onConnect(c)
-										}
-										data-testid={`add-project-${c.connected ? "browse" : "connect"}-${c.kindId}`}
-									>
-										{c.connected ? "Browse" : "Connect"}
-									</Button>
-								)}
-							</>
-						)}
-					</li>
-				))}
-		</ul>
+		</div>
 	);
 }
 
@@ -643,7 +658,12 @@ export function BrowseButton({
 	testId = "browse-folder",
 	pending = false,
 	error = null,
+	size,
+	icon = true,
 }: {
+	size?: "sm";
+	/** False where the row beside it already draws a folder. */
+	icon?: boolean;
 	/** A promise keeps the dialog and its pick open until it resolves; a rejection shows `error` there. */
 	onPick: (source: string) => void | Promise<unknown>;
 	folderOnly?: boolean;
@@ -661,12 +681,13 @@ export function BrowseButton({
 			<Button
 				type="button"
 				variant="secondary"
+				size={size}
 				aria-label={ariaLabel}
 				disabled={disabled}
 				onClick={() => setOpen(true)}
 				data-testid={testId}
 			>
-				<FolderOpen />
+				{icon && <FolderOpen />}
 				{label}
 			</Button>
 			{open && (

@@ -86,9 +86,13 @@ test.describe("#523 — the settings frame", () => {
 			"page",
 		);
 		await expect(page.getByTestId("projects-page")).toBeVisible();
+		// The list names a project by its last part unless another ends the same.
 		await expect(
-			page.getByTestId("project-row").filter({ hasText: project.fullName }),
-		).toBeVisible();
+			page
+				.getByTestId("project-row")
+				.filter({ has: page.locator(`a[href="/projects/${project.id}"]`) })
+				.getByTestId("project-row-open"),
+		).toContainText(project.fullName.split("/").pop() ?? "");
 	});
 
 	test("the New thread model picker keeps 8px clear of both viewport sides", async ({

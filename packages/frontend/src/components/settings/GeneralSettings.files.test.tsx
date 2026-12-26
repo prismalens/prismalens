@@ -9,9 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GeneralSettings } from "./GeneralSettings";
 
 const updateSpy = vi.fn();
-let mockEditors: { id: string; label: string; command: string }[] = [
-	{ id: "vscode", label: "VS Code", command: "code" },
-];
+const VSCODE = {
+	id: "vscode",
+	label: "VS Code",
+	kind: "editor",
+	command: "code",
+};
+let mockEditors: (typeof VSCODE)[] = [VSCODE];
 let mockSettings: { prStatus: boolean; editor: string } = {
 	prStatus: true,
 	editor: "system",
@@ -189,7 +193,7 @@ beforeEach(() => {
 	document.body.appendChild(container);
 	root = createRoot(container);
 	updateSpy.mockClear();
-	mockEditors = [{ id: "vscode", label: "VS Code", command: "code" }];
+	mockEditors = [VSCODE];
 	mockSettings = { prStatus: true, editor: "system" };
 	mockOperator.managesPairing = true;
 	mockImportAvailable = false;
@@ -217,6 +221,25 @@ describe("GeneralSettings (FilesGroup)", () => {
 			option?.click();
 		});
 		expect(updateSpy).toHaveBeenCalledWith({ editor: "vscode" });
+	});
+
+	it("offers the editors only, never a terminal", async () => {
+		mockEditors = [
+			VSCODE,
+			{ id: "git-bash", label: "Git Bash", kind: "terminal", command: "gb" },
+		];
+
+		await act(async () => {
+			root.render(<GeneralSettings />);
+		});
+
+		const trigger = container.querySelector('[data-testid="general-editor"]');
+		const offered = [
+			...(trigger
+				?.closest('[data-testid="select-root"]')
+				?.querySelectorAll("button[data-value]") ?? []),
+		].map((o) => o.getAttribute("data-value"));
+		expect(offered).toEqual(["system", "vscode"]);
 	});
 
 	it("lists missing editor with not found suffix when saved editor is not on PATH", async () => {

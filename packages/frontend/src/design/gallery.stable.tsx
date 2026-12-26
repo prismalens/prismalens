@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type {
-	GitAccess,
 	ProjectImportScan,
 	Schedule,
 	ScheduleTick,
@@ -10,7 +9,6 @@ import type {
 } from "@prismalens/contracts";
 import { ListGrid } from "@/components/kit/ListCard";
 import { ImportList } from "@/components/projects/ImportProjects";
-import { GitAccessLine } from "@/components/projects/ProjectPage";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import {
 	Facts,
@@ -262,16 +260,6 @@ const MANY_SCHEDULES = Array.from({ length: 15 }, (_, i) =>
 	}),
 );
 
-// --- Projects -------------------------------------------------------------
-
-const access = (p: Partial<GitAccess>): GitAccess => ({
-	state: "ready",
-	host: "github.com",
-	account: "dana",
-	via: "gh",
-	...p,
-});
-
 const headerCtx = (editable: boolean) => ({
 	href: "/schedules/s1",
 	open: noop,
@@ -469,60 +457,6 @@ export const stableGallery: GallerySection[] = [
 				{EVERY_TICK.map(([t, info]) => (
 					<TickRow key={t.id} tick={t} info={info} />
 				))}
-			</div>
-		),
-	},
-	{
-		id: "project-git-access",
-		title: "Project page: Git access, each state",
-		render: () => (
-			<div className="grid gap-3">
-				<GitAccessLine
-					pending
-					failed={false}
-					fetching={false}
-					access={undefined}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed
-					fetching={false}
-					access={undefined}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={access({})}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={access({
-						state: "signed-out",
-						account: undefined,
-						fix: "Run gh auth login",
-					})}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={access({ state: "public", account: undefined })}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={{ state: "local" }}
-					onRefresh={noop}
-				/>
 			</div>
 		),
 	},

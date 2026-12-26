@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import { List, Root as TileRoot, Trigger } from "@radix-ui/react-tabs";
+import { Fragment, type ReactElement, type ReactNode, useRef } from "react";
 import {
 	Tabs as Root,
 	TabsContent,
 	TabsList,
 	TabsTrigger,
 } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 
 export interface TabItem {
 	value: string;
@@ -117,5 +119,68 @@ export function TabPanel({
 		>
 			{children}
 		</TabsContent>
+	);
+}
+
+export interface TileTab {
+	value: string;
+	label: string;
+	icon: ReactNode;
+	testId?: string;
+}
+
+/** A few ways to do one thing, as tiles with a picture each: one tab stop, arrows move and pick. */
+export function TileTabs({
+	items,
+	value,
+	onPick,
+	label,
+	disabled,
+	className,
+	testId,
+}: {
+	items: TileTab[];
+	value: string;
+	/** `byKey`: an arrow picked it, so focus stays on the tiles. */
+	onPick: (value: string, byKey: boolean) => void;
+	label: string;
+	disabled?: boolean;
+	/** Its columns. */
+	className?: string;
+	testId?: string;
+}) {
+	const byKey = useRef(false);
+	return (
+		<TileRoot value={value} onValueChange={(v) => onPick(v, byKey.current)}>
+			<List
+				aria-label={label}
+				data-behaviour="tabs"
+				className={cn("grid gap-1", className)}
+				onKeyDownCapture={() => {
+					byKey.current = true;
+				}}
+				onPointerDownCapture={() => {
+					byKey.current = false;
+				}}
+				// A press picks on its way down; the field that opens then keeps the focus it took.
+				onMouseDown={(e) => e.preventDefault()}
+				data-testid={testId}
+			>
+				{items.map((t) => (
+					<Trigger
+						key={t.value}
+						value={t.value}
+						disabled={disabled}
+						// The caller draws what a tile shows, so there is no panel to point at.
+						aria-controls={undefined}
+						className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-pool px-1 py-2.5 text-meta text-text-2 outline-none focus-visible:ring-2 focus-visible:ring-accent enabled:hover:bg-row-hover disabled:opacity-50 data-[state=active]:bg-surface-4 data-[state=active]:text-text-1 enabled:data-[state=active]:hover:bg-surface-4"
+						data-testid={t.testId}
+					>
+						{t.icon}
+						<span className="max-w-full truncate">{t.label}</span>
+					</Trigger>
+				))}
+			</List>
+		</TileRoot>
 	);
 }

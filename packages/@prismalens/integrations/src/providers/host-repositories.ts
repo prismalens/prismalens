@@ -20,6 +20,9 @@ export interface HostRepositoryRow {
 	private: boolean;
 	pushedAt: string | null;
 	description?: string;
+	language?: string;
+	topics?: string[];
+	archived?: boolean;
 	ownerAvatarUrl?: string;
 }
 
@@ -66,6 +69,12 @@ const GITHUB_SCAN_PAGES = 3;
 const text = (v: unknown): string | undefined =>
 	typeof v === "string" && v.trim() ? v : undefined;
 
+/** The words a person tags a repository with; absent with none. */
+function words(v: unknown): string[] | undefined {
+	const all = Array.isArray(v) ? v.flatMap((t) => text(t) ?? []) : [];
+	return all.length ? all : undefined;
+}
+
 /** Only an https image URL is passed on; anything else is dropped. */
 function httpsUrl(v: unknown, base?: string): string | undefined {
 	const raw = text(v);
@@ -109,6 +118,9 @@ function github(rows: unknown[]): HostRepositoryRow[] {
 				private: row.private === true,
 				pushedAt: text(row.pushed_at) ?? null,
 				description: text(row.description),
+				language: text(row.language),
+				topics: words(row.topics),
+				archived: row.archived === true || undefined,
 				ownerAvatarUrl: httpsUrl(obj(row.owner).avatar_url),
 			},
 		];
@@ -128,6 +140,8 @@ function gitlab(rows: unknown[], origin: string): HostRepositoryRow[] {
 				private: row.visibility !== "public",
 				pushedAt: text(row.last_activity_at) ?? null,
 				description: text(row.description),
+				topics: words(row.topics),
+				archived: row.archived === true || undefined,
 				ownerAvatarUrl: httpsUrl(obj(row.namespace).avatar_url, origin),
 			},
 		];
@@ -154,6 +168,7 @@ function bitbucket(rows: unknown[]): HostRepositoryRow[] {
 				private: row.is_private === true,
 				pushedAt: text(row.updated_on) ?? null,
 				description: text(row.description),
+				language: text(row.language),
 				ownerAvatarUrl: httpsUrl(obj(obj(obj(row.owner).links).avatar).href),
 			},
 		];
@@ -198,7 +213,11 @@ async function listGithub(
 		const body = await get(url(GITHUB_SCAN_PAGE, page));
 		const rows = Array.isArray(body) ? body : [];
 		matches.push(
-			...github(rows).filter((r) => r.fullName.toLowerCase().includes(search)),
+			...github(rows).filter((r) =>
+				[r.fullName, r.description, ...(r.topics ?? [])].some((t) =>
+					t?.toLowerCase().includes(search),
+				),
+			),
 		);
 		if (rows.length < GITHUB_SCAN_PAGE) break;
 	}
@@ -317,7 +336,10 @@ async function listBitbucket(
 	// An access token is a bot with no role of its own; only a listing across workspaces filters by role.
 	if (!named) q.set("role", "member");
 	const search = opts.search?.trim();
-	if (search) q.set("q", `name ~ "${search.replace(/["\\]/g, "")}"`);
+	if (search) {
+		const words = search.replace(/["\\]/g, "");
+		q.set("q", `name ~ "${words}" OR description ~ "${words}"`);
+	}
 	const end = page * HOST_PAGE_SIZE;
 	const read = await inBatches(slugs, BITBUCKET_CONCURRENCY, (s) =>
 		readPages(

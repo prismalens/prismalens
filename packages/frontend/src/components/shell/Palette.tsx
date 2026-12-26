@@ -40,6 +40,7 @@ import {
 } from "@/components/kit/registry";
 import { statusWord } from "@/components/kit/Status";
 import { Tabs } from "@/components/kit/Tabs";
+import { ProjectMark } from "@/components/shared/ProjectMark";
 import { useThreadCtx } from "@/components/shell/ThreadMenu";
 import { StatusMark, wordTone } from "@/components/shell/ThreadStatus";
 import { checksParts } from "@/components/thread/panel/PullRequests";
@@ -260,6 +261,14 @@ export function Palette({
 					tab: "projects",
 					label: r.fullName,
 					icon: FolderGit2,
+					glyph: (
+						<ProjectMark
+							name={r.fullName}
+							iconUrl={r.iconUrl}
+							sign={r.sign}
+							size="sm"
+						/>
+					),
 					run: () => void navigate({ to: "/new", search: { project: r.id } }),
 					testId: "thread-search-project",
 				}),

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	ImportAgentLine,
-	ImportCandidate,
-	ProjectImportResult,
-	ProjectImportScan,
+import {
+	type ImportAgentLine,
+	type ImportCandidate,
+	type ProjectImportResult,
+	type ProjectImportScan,
+	signToneFor,
 } from "@prismalens/contracts";
 import {
 	Check,
 	ChevronRight,
 	CircleAlert,
 	Folder,
-	FolderGit2,
 	FolderOpen,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import { Text } from "@/components/kit/Text";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
 import { PathTail } from "@/components/shared/PathTail";
+import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { Ring } from "@/components/shared/Ring";
 import { Empty, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import {
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { ImportedAgent } from "@/lib/import-agent";
 import { cn } from "@/lib/utils";
+import { HostLogo } from "./ProjectParts";
 
 /** Where the import ends: the project the composer opens, and its agents newest first. */
 export interface ImportDone {
@@ -66,6 +68,15 @@ export function shortRemote(remote: string): string {
 		.replace(/^\/+/, "")
 		.replace(/\.git$/i, "")
 		.replace(/\/+$/, "")}`;
+}
+
+/** `github.com/o/r` as the host its logo is for and the rest. */
+function remoteWords(remote: string): { host?: string; name: string } {
+	const short = shortRemote(remote);
+	const cut = short.indexOf("/");
+	return cut > 0
+		? { host: short.slice(0, cut), name: short.slice(cut + 1) }
+		: { name: short };
 }
 
 /** A read error's code, in words a person knows; other codes stay as they are. */
@@ -145,10 +156,13 @@ export function ImportProjects({
 	doneAction,
 	onOpenRows,
 	actionsIn,
+	used = [],
 }: {
+	/** The tones projects have already, so a row shows the one it will get. */
+	used?: readonly number[];
 	/** A dialog's fixed footer: the list's actions render there and the list leaves scrolling to the dialog. */
 	actionsIn?: HTMLElement | null;
-	/** Scan on mount: the user already asked (Add project → From your agents, or the card's button). */
+	/** Scan on mount: the user already asked (Add project → Your agents, or the card's button). */
 	autoStart?: boolean;
 	onDone: (done: ImportDone) => void;
 	onChooseFolder: () => void;
@@ -303,6 +317,7 @@ export function ImportProjects({
 					onChooseFolder={onChooseFolder}
 					doneAction={doneAction}
 					actionsIn={actionsIn}
+					used={used}
 				/>
 			)}
 		</div>
@@ -337,7 +352,9 @@ export function ImportList({
 	onChooseFolder,
 	doneAction,
 	actionsIn,
+	used = [],
 }: {
+	used?: readonly number[];
 	actionsIn?: HTMLElement | null;
 	data: ProjectImportScan;
 	picked: Set<string>;
@@ -444,6 +461,7 @@ export function ImportList({
 								c={c}
 								now={now}
 								names={names}
+								used={used}
 								checked={picked.has(c.path)}
 								onChange={(on) => toggle(c.path, on)}
 							/>
@@ -524,7 +542,9 @@ function Row({
 	checked,
 	onChange,
 	disabled = false,
+	used = [],
 }: {
+	used?: readonly number[];
 	c: ImportCandidate;
 	now: number;
 	names: ReadonlyMap<string, string>;
@@ -533,6 +553,8 @@ function Row({
 	disabled?: boolean;
 }) {
 	const id = useId();
+	const talks = c.agents.reduce((n, a) => n + a.sessions, 0);
+	const remote = c.remote ? remoteWords(c.remote) : null;
 	return (
 		<li
 			className={cn(
@@ -554,74 +576,91 @@ function Row({
 					className="relative after:absolute after:top-1/2 after:left-1/2 after:size-6 pointer-coarse:after:size-12 max-md:after:size-12 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-text-3 data-[state=unchecked]:ring-inset"
 				/>
 			)}
+			<ProjectMarkView
+				name={c.name}
+				sign={{ kind: "letter", tone: signToneFor(c.name, used) }}
+				images={false}
+				size="lg"
+			/>
 			<label
 				htmlFor={disabled ? undefined : id}
 				className="grid min-w-0 flex-1 cursor-pointer gap-0.5"
 			>
-				<span className="flex min-w-0 items-center gap-1.5 text-body text-text-1">
+				<Text
+					id={`${id}-name`}
+					overflow="truncate"
+					className="text-body text-text-1"
+				>
+					{c.name}
+				</Text>
+				<span className="flex min-w-0 items-center gap-1.5 text-meta text-text-3">
 					{c.plain ? (
-						<Folder aria-hidden className="size-3.5 shrink-0 text-text-3" />
+						<Folder aria-hidden className="size-3.5 shrink-0" />
 					) : (
-						<FolderGit2 aria-hidden className="size-3.5 shrink-0 text-text-3" />
+						<HostLogo host={remote?.host} />
 					)}
-					<Text id={`${id}-name`} overflow="truncate">
-						{c.name}
-					</Text>
-				</span>
-				<span className="flex min-w-0 gap-2 text-meta text-text-3">
-					<span id={`${id}-path`} className="flex min-w-0 flex-1">
-						<PathTail path={c.shownPath} className="min-w-0 flex-1 font-mono" />
-					</span>
-					{c.remote && (
-						<Text
-							overflow="truncate"
-							className="hidden max-w-[45%] shrink sm:inline"
-						>
-							{shortRemote(c.remote)}
+					{remote && (
+						<Text overflow="truncate" className="max-w-[50%] shrink-0">
+							{remote.name}
 						</Text>
 					)}
+					<span id={`${id}-path`} className="flex min-w-0 flex-1">
+						<PathTail path={c.shownPath} className="min-w-0 flex-1" />
+					</span>
 				</span>
 			</label>
-			{/* Narrow: marks over the time, so the name keeps the width. */}
-			<span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2.5">
-				<span className="flex items-center gap-1 has-[[data-clear-space]]:gap-2">
-					{c.agents.slice(0, MARKS).map((a) => (
-						<Hint key={a.agent} label={names.get(a.agent) ?? a.agent}>
-							<span
-								role="img"
-								aria-label={names.get(a.agent) ?? a.agent}
-								className="flex"
+			<span className="flex shrink-0 flex-col items-end gap-0.5">
+				<span className="flex items-center gap-2">
+					<span className="flex items-center gap-1 has-[[data-clear-space]]:gap-2">
+						{c.agents.slice(0, MARKS).map((a) => (
+							<Hint
+								key={a.agent}
+								label={names.get(a.agent) ?? a.agent}
+								meta={`${a.sessions} ${a.sessions === 1 ? "conversation" : "conversations"}`}
 							>
-								<AgentMark id={a.agent} className="size-5" />
-							</span>
-						</Hint>
-					))}
-					{c.agents.length > MARKS && (
-						<Hint
-							label={c.agents
-								.slice(MARKS)
-								.map((a) => names.get(a.agent) ?? a.agent)
-								.join(", ")}
-						>
-							<span
-								role="img"
-								aria-label={`and ${c.agents
+								<span
+									role="img"
+									aria-label={names.get(a.agent) ?? a.agent}
+									className="flex"
+								>
+									<AgentMark id={a.agent} className="size-5" />
+								</span>
+							</Hint>
+						))}
+						{c.agents.length > MARKS && (
+							<Hint
+								label={c.agents
 									.slice(MARKS)
 									.map((a) => names.get(a.agent) ?? a.agent)
-									.join(", ")}`}
-								className="text-meta text-text-3"
+									.join(", ")}
 							>
-								+{c.agents.length - MARKS}
-							</span>
-						</Hint>
+								<span
+									role="img"
+									aria-label={`and ${c.agents
+										.slice(MARKS)
+										.map((a) => names.get(a.agent) ?? a.agent)
+										.join(", ")}`}
+									className="text-meta text-text-3"
+								>
+									+{c.agents.length - MARKS}
+								</span>
+							</Hint>
+						)}
+					</span>
+					{c.lastUsed !== null && (
+						<Time
+							at={c.lastUsed}
+							now={now}
+							past
+							className="w-8 text-right text-meta text-text-3"
+						/>
 					)}
 				</span>
-				<span className="text-right text-meta text-text-3 sm:w-20">
-					{c.lastUsed === null ? (
-						"unknown"
-					) : (
-						<Time at={c.lastUsed} now={now} past ago />
-					)}
+				<span
+					className="text-meta text-text-3 tabular-nums"
+					data-testid="import-conversations"
+				>
+					{talks} {talks === 1 ? "conversation" : "conversations"}
 				</span>
 			</span>
 		</li>

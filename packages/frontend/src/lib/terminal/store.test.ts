@@ -292,3 +292,25 @@ describe("a person's press on a script", () => {
 		expect(store.get().tabs).toEqual([]);
 	});
 });
+
+describe("opening a terminal in one repository of a project", () => {
+	const places = () => store.get().tabs.map((t) => t.place);
+
+	it("keeps a tab per repository, apart from the project's own folder", () => {
+		store.openProject("proj-1");
+		store.openProject("proj-1", "m1");
+		store.openProject("proj-1", "m2");
+		expect(places()).toEqual([
+			{ project: "proj-1" },
+			{ project: "proj-1", member: "m1" },
+			{ project: "proj-1", member: "m2" },
+		]);
+		const [whole, first] = store.get().tabs.map((t) => t.id);
+
+		store.openProject("proj-1", "m1");
+		expect(store.get().active).toBe(first);
+		store.openProject("proj-1");
+		expect(store.get().active).toBe(whole);
+		expect(store.get().tabs).toHaveLength(3);
+	});
+});

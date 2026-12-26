@@ -88,7 +88,7 @@ function bitbucketServer(
 			};
 		}
 		const slug = decodeURIComponent(url.pathname.split("/").pop() ?? "");
-		const needle = /name ~ "(.*)"/.exec(url.searchParams.get("q") ?? "")?.[1];
+		const needle = /^name ~ "([^"]*)"/.exec(url.searchParams.get("q") ?? "")?.[1];
 		const rows = (workspaces[slug] ?? []).filter((r) => !needle || r.name.includes(needle));
 		const { out, next } = slice(rows, size);
 		return {
@@ -135,6 +135,104 @@ describe("the URLs each host is asked for", () => {
 	});
 });
 
+describe("what a host's list answer says about a repository", () => {
+	const PUSHED = "2026-11-05T18:21:09Z";
+	const said = {
+		description: "Payments and carts",
+		topics: ["payments", "api"],
+		archived: true,
+	};
+	const about = async (host: string, answer: unknown, search?: string) => {
+		const get = vi.fn(async () => answer);
+		const page = await listHostRepositories(host, get, {
+			...(host === "bitbucket.org" ? { fields: { workspace: "acme" } } : {}),
+			...(search ? { search } : {}),
+		});
+		return { page, get };
+	};
+	const githubRow = (n: number, over: Record<string, unknown> = {}) => ({
+		full_name: `acme/svc-${n}`,
+		clone_url: `https://github.com/acme/svc-${n}.git`,
+		private: true,
+		pushed_at: PUSHED,
+		language: "TypeScript",
+		...said,
+		...over,
+	});
+	const gitlabRow = (n: number) => ({
+		path_with_namespace: `acme/svc-${n}`,
+		http_url_to_repo: `https://gitlab.com/acme/svc-${n}.git`,
+		visibility: "private",
+		last_activity_at: PUSHED,
+		...said,
+	});
+	const bitbucketRow = (n: number) => ({
+		full_name: `acme/svc-${n}`,
+		links: { clone: [{ name: "https", href: `https://bitbucket.org/acme/svc-${n}.git` }] },
+		is_private: true,
+		updated_on: PUSHED,
+		description: said.description,
+		language: "typescript",
+	});
+	const many = <T>(row: (n: number) => T) => Array.from({ length: 30 }, (_, i) => row(i));
+
+	it.each([
+		["GitHub", "github.com", many(githubRow), { ...said, language: "TypeScript" }],
+		// GitLab's project list names no language; each would take a request of its own.
+		["GitLab", "gitlab.com", many(gitlabRow), said],
+		["Bitbucket", "bitbucket.org", { values: many(bitbucketRow) }, { description: said.description, language: "typescript" }],
+	])("%s: hands over what it sends, in one request for a full page", async (_, host, answer, facts) => {
+		const { page, get } = await about(host, answer);
+
+		expect(get).toHaveBeenCalledOnce();
+		expect(page.repositories).toHaveLength(30);
+		const got = page.repositories.find((r) => r.fullName === "acme/svc-0");
+		expect(got).toEqual({
+			fullName: "acme/svc-0",
+			url: `https://${host}/acme/svc-0.git`,
+			private: true,
+			pushedAt: PUSHED,
+			ownerAvatarUrl: undefined,
+			...facts,
+		});
+	});
+
+	it("leaves out a language, topics and archived a repository does not have", async () => {
+		const bare = githubRow(0, { language: null, topics: [], archived: false, description: null, pushed_at: null });
+		const { page } = await about("github.com", [bare]);
+
+		expect(page.repositories).toStrictEqual([
+			{
+				fullName: "acme/svc-0",
+				url: "https://github.com/acme/svc-0.git",
+				private: true,
+				pushedAt: null,
+				description: undefined,
+				language: undefined,
+				topics: undefined,
+				archived: undefined,
+				ownerAvatarUrl: undefined,
+			},
+		]);
+	});
+
+	it.each([
+		["name", "svc-1"],
+		["description", "CARTS"],
+		["topic", "billing"],
+	])("a GitHub search finds a repository by its %s", async (_, search) => {
+		const rows = [
+			githubRow(1, { description: null, topics: [] }),
+			githubRow(2, { topics: [] }),
+			githubRow(3, { description: null, topics: ["billing"] }),
+		];
+		const { page } = await about("github.com", rows, search);
+
+		const want = { "svc-1": "acme/svc-1", CARTS: "acme/svc-2", billing: "acme/svc-3" }[search];
+		expect(page.repositories.map((r) => r.fullName)).toEqual([want]);
+	});
+});
+
 describe("Bitbucket listing", () => {
 	const acme = { workspace: "acme-team" };
 
@@ -146,7 +244,7 @@ describe("Bitbucket listing", () => {
 			search: 'bill"ing',
 		});
 		expect(server.calls).toEqual([
-			`${REPOS}/acme-team?sort=-updated_on&pagelen=100&q=name+%7E+%22billing%22`,
+			`${REPOS}/acme-team?sort=-updated_on&pagelen=100&q=name+%7E+%22billing%22+OR+description+%7E+%22billing%22`,
 		]);
 	});
 
@@ -186,7 +284,7 @@ describe("Bitbucket listing", () => {
 		expect(names(page)).toEqual(["ws-10/needle-api"]);
 		expect(server.calls).toHaveLength(13);
 		expect(server.calls).toContain(
-			`${REPOS}/ws-10?sort=-updated_on&pagelen=100&role=member&q=name+%7E+%22needle%22`,
+			`${REPOS}/ws-10?sort=-updated_on&pagelen=100&role=member&q=name+%7E+%22needle%22+OR+description+%7E+%22needle%22`,
 		);
 		expect(server.state.peak).toBe(5);
 	});

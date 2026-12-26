@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { ProjectSign } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -151,5 +152,60 @@ describe("ProjectMarkView", () => {
 		expect(absent?.getAttribute("data-mark")).toBe("monogram");
 		expect(absent?.textContent).toBe("A");
 		expect(absent?.className).toContain("size-4");
+	});
+});
+
+describe("a project's sign", () => {
+	const mark = () =>
+		container.querySelector<HTMLElement>('[data-testid="project-mark"]');
+	const draw = (sign: ProjectSign, iconUrl?: string, images = true) =>
+		act(async () => {
+			root.render(
+				<ProjectMarkView
+					name="acme/api"
+					sign={sign}
+					iconUrl={iconUrl}
+					images={images}
+				/>,
+			);
+		});
+
+	it.each<[string, ProjectSign, string, string]>([
+		["a letter", { kind: "letter", tone: 5 }, "monogram", "A"],
+		["a logo with none found", { kind: "logo", tone: 5 }, "monogram", "A"],
+		["an icon", { kind: "icon", tone: 5, icon: "rocket" }, "icon", ""],
+	])("draws %s on its tone", async (_, sign, kind, text) => {
+		await draw(sign);
+		expect(mark()?.getAttribute("data-mark")).toBe(kind);
+		expect(mark()?.getAttribute("data-tone")).toBe("5");
+		expect(mark()?.style.getPropertyValue("--sign-h")).toBe("210");
+		expect(mark()?.textContent).toBe(text);
+		expect(!!mark()?.querySelector("svg.lucide-rocket")).toBe(kind === "icon");
+	});
+
+	it("draws an emoji on a plain tile", async () => {
+		await draw({ kind: "emoji", tone: 5, emoji: "\u{1F680}" });
+		expect(mark()?.getAttribute("data-mark")).toBe("emoji");
+		expect(mark()?.textContent).toBe("\u{1F680}");
+		expect(mark()?.hasAttribute("data-tone")).toBe(false);
+	});
+
+	it("shows a picture the person chose with images from the git host off, and not a found logo", async () => {
+		await draw({ kind: "picture", tone: 1 }, "data:image/png;base64,AA", false);
+		expect(mark()?.getAttribute("data-mark")).toBe("image");
+		expect(mark()?.getAttribute("src")).toBe("data:image/png;base64,AA");
+
+		await draw({ kind: "logo", tone: 1 }, "https://x/a.png", false);
+		expect(mark()?.getAttribute("data-mark")).toBe("monogram");
+		expect(mark()?.getAttribute("data-tone")).toBe("1");
+		expect(container.querySelector("img")).toBeNull();
+	});
+
+	it("falls back to the letter on its tone when a logo fails to load", async () => {
+		await draw({ kind: "logo", tone: 7 }, "https://x/broken.png");
+		fireEvent.error(mark() as HTMLElement);
+		expect(mark()?.getAttribute("data-mark")).toBe("monogram");
+		expect(mark()?.getAttribute("data-tone")).toBe("7");
+		expect(mark()?.textContent).toBe("A");
 	});
 });

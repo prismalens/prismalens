@@ -4,8 +4,10 @@
 /** A project's own settings and the repositories in its folder. An absent value follows the app's. */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { WorkInSchema } from "./repository.js";
+import { SignChoiceSchema } from "./project-sign.js";
+import { ProjectPlaceSchema, WorkInSchema } from "./repository.js";
 import { RunWorkspaceSettingsSchema } from "./run-workspace.js";
+import { FolderAppIdSchema } from "./thread-context.js";
 
 export const ProjectValuesSchema = /* @__PURE__ */ lazySchema(() =>
 	RunWorkspaceSettingsSchema.pick({
@@ -60,6 +62,7 @@ export const ProjectMemberSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Where its worktree goes inside a thread's folder; fixed once chosen. */
 		destination: z.string(),
 		override: MemberOverrideSchema,
+		place: ProjectPlaceSchema.optional(),
 	}),
 );
 export type ProjectMember = z.infer<typeof ProjectMemberSchema>;
@@ -162,3 +165,17 @@ export const LocateProjectSchema = /* @__PURE__ */ lazySchema(() =>
 export const RenameProjectSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ ...id, name: z.string().trim().min(1).max(200) }),
 );
+
+export const SetProjectSignSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ ...id, sign: SignChoiceSchema }),
+);
+
+/** One of the project's folders, its own without `memberId`; without `editor`, in the saved default. */
+export const OpenProjectFolderSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		...id,
+		memberId: z.string().min(1).max(200).optional(),
+		editor: z.union([FolderAppIdSchema, z.literal("system")]).optional(),
+	}),
+);
+export type OpenProjectFolder = z.infer<typeof OpenProjectFolderSchema>;

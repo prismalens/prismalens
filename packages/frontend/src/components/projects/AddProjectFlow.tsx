@@ -14,10 +14,13 @@ export function AddProjectFlow({
 	onImported,
 	initialPath,
 	initialError = null,
+	from,
 }: {
+	/** The way of adding it opens at. */
+	from?: string;
 	onOpenChange: (open: boolean) => void;
 	onAdded: (repositoryId: string) => void;
-	/** Offers "From your agents" and hands back where an import ended (#1239). */
+	/** Offers "Your agents" and hands back where an import ended (#1239). */
 	onImported?: (done: ImportDone) => void;
 	/** A desktop pick that Add refused: its path and why, shown again here. */
 	initialPath?: string;
@@ -46,6 +49,7 @@ export function AddProjectFlow({
 			error={error}
 			onImported={onImported}
 			initialPath={initialPath}
+			from={from}
 		/>
 	);
 }

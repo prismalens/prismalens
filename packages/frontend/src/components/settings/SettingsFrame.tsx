@@ -25,6 +25,7 @@ export function SettingsFrame({
 	intro,
 	actions,
 	wide,
+	lane,
 	children,
 }: {
 	title: string;
@@ -32,6 +33,8 @@ export function SettingsFrame({
 	actions?: ReactNode;
 	/** Master-detail pages take the room beside the list (#848). */
 	wide?: boolean;
+	/** A list of things, at the width every list of the app has. */
+	lane?: boolean;
 	children: ReactNode;
 }) {
 	const query = useSettingsQuery();
@@ -47,7 +50,7 @@ export function SettingsFrame({
 			<div
 				className={cn(
 					"mx-auto w-full px-4 pb-12",
-					wide ? "max-w-[64rem]" : "max-w-[42rem]",
+					wide ? "max-w-[64rem]" : lane ? "max-w-(--lane-w)" : "max-w-[42rem]",
 				)}
 			>
 				<PageTop

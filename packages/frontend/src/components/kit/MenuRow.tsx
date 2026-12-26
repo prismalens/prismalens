@@ -22,6 +22,7 @@ export function MenuRow({
 }) {
 	return (
 		<>
+			{e.mark}
 			{e.icon && (
 				<e.icon
 					aria-hidden

@@ -163,6 +163,11 @@ export const SectionTitle = ({ children }: { children: ReactNode }) => (
 	<h2 className={cn(TITLE_LINE, "pt-1 text-title text-text-1")}>{children}</h2>
 );
 
+/** A `SettingRow` inside a panel stands off its edge. */
+export const PANEL_ROW = "px-3.5 after:inset-x-3";
+/** The first of a component's rows that follow others in the panel: its line stays. */
+export const PANEL_ROW_ON = "px-3.5 after:inset-x-3 first:after:block";
+
 /** A titled group of setting rows; a count and one quiet action beside the title. */
 export function SettingGroup({
 	title,
@@ -172,7 +177,10 @@ export function SettingGroup({
 	children,
 	className,
 	testId,
+	panel,
 }: {
+	/** Its rows stand inside one thin edge under a quiet title: a part of a page about one thing. */
+	panel?: boolean;
 	title: string;
 	count?: number;
 	actions?: ReactNode;
@@ -187,9 +195,16 @@ export function SettingGroup({
 			className={cn("mt-8 scroll-mt-24 first:mt-0", className)}
 			data-testid={testId}
 		>
-			<div className={TITLE_LINE}>
+			<div className={panel ? "mb-1.5 px-1" : TITLE_LINE}>
 				<div className="flex min-h-7 items-center justify-between gap-3">
-					<h3 className="flex items-baseline gap-2 text-title text-text-1">
+					<h3
+						className={cn(
+							"flex items-baseline gap-2",
+							panel
+								? "text-body font-medium text-text-2"
+								: "text-title text-text-1",
+						)}
+					>
 						{title}
 						{count !== undefined && (
 							<span className="text-body font-normal text-text-3 tabular-nums">
@@ -203,7 +218,15 @@ export function SettingGroup({
 					<p className="mt-0.5 text-meta text-text-3">{description}</p>
 				)}
 			</div>
-			<div>{children}</div>
+			<div
+				className={
+					panel
+						? "outlined overflow-clip rounded-dialog bg-surface-2"
+						: undefined
+				}
+			>
+				{children}
+			</div>
 		</section>
 	);
 }

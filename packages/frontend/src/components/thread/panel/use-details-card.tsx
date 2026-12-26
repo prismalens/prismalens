@@ -8,14 +8,16 @@ import type {
 	ThreadContext,
 } from "@prismalens/contracts";
 import { useState } from "react";
+import type { AppChoice } from "@/components/shared/folder-opener";
 import { Loading } from "@/components/shared/State";
+import { useFolderOpener } from "@/components/shared/use-folder-opener";
 import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { ownError } from "@/lib/save-errors";
 import { agentRequest } from "../send-turn";
-import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
+import type { DetailsCtx, DialogAction } from "./details.actions";
 import { branchPr, type GitAction, gitAction, hostOfUrl } from "./git-action";
 import type { PullRequestView } from "./PullRequests";
 
@@ -24,8 +26,8 @@ const GitDialog = lazyPart(
 	() => import("./GitDialog").then((m) => m.GitDialog),
 	<Loading rows={1} />,
 );
-const DetailsFolder = lazyPart(() =>
-	import("./DetailsActions").then((m) => m.DetailsFolder),
+const OpenFolder = lazyPart(() =>
+	import("@/components/shared/OpenFolder").then((m) => m.OpenFolder),
 );
 
 /** A stopped rebase keeps the branch's name while HEAD is off it: nothing there can be pushed yet. */
@@ -124,8 +126,7 @@ export function useDetailsCard(o: {
 		: null;
 	const missing = !!work?.missing;
 	const folder = !!context?.workspace && !!context.machine.isHost && !missing;
-	// Without an editor the host opens its saved default; the split names and changes it.
-	const open = (editor?: EditorChoice) =>
+	const open = (editor?: AppChoice) =>
 		void ownError(
 			"Its own toast names what failed",
 			orpc.runWorkspaces.openInEditor.call({
@@ -145,6 +146,16 @@ export function useDetailsCard(o: {
 							description: getErrorMessage(e),
 						}),
 			);
+	const opener = useFolderOpener(
+		folder && context
+			? {
+					os: context.machine.os,
+					owner: !!context.machine.isOwner,
+					open,
+					...(o.terminal ? { terminal: o.openTerminal } : {}),
+				}
+			: null,
+	);
 	const gitEnabled = !!work && !missing && !!context?.machine.isOwner;
 	const canPush =
 		!!branch && work?.gitHost !== null && work?.gitHost !== "other";
@@ -219,8 +230,7 @@ export function useDetailsCard(o: {
 		ask: agentRequest(o.sendTurn ?? null),
 
 		openPr: () => o.openPr(own),
-		openFolder: () => open(),
-		openTerminal: o.openTerminal,
+		folder: opener,
 		...(loose && context?.workspace?.suggestedBranch
 			? {
 					newBranch: {
@@ -232,15 +242,6 @@ export function useDetailsCard(o: {
 									loose.gitHost === "github" ||
 									loose.gitHost === "gitlab",
 						...(repos.length > 1 ? { repo: loose.name } : {}),
-					},
-				}
-			: {}),
-		...(context
-			? {
-					opener: {
-						os: context.machine.os,
-						owner: !!context.machine.isOwner,
-						open,
 					},
 				}
 			: {}),
@@ -265,12 +266,12 @@ export function useDetailsCard(o: {
 							running: !!o.running,
 						}
 					: {}),
-				folder,
+				opens: folder,
 				terminal: folder && o.terminal,
 			},
 		},
 	};
-	const folderOpener = folder ? <DetailsFolder ctx={ctx} /> : undefined;
+	const folderOpener = opener ? <OpenFolder folder={opener} /> : undefined;
 	const gitForm = dialog?.id === o.threadId && (
 		<GitDialog
 			key={o.threadId}

@@ -10,6 +10,7 @@ import type {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { OpensFolder } from "@/components/shared/use-folder-opener";
 import { sendFeedbackTo } from "@/lib/feedback";
 import { useDetailsCard } from "./use-details-card";
 
@@ -18,7 +19,12 @@ const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: { runWorkspaces: { openInEditor: { call: h.open } } },
 }));
-vi.mock("./DetailsActions", () => ({ DetailsFolder: () => null }));
+// The opener's own reads are covered beside it; here its `open` is the card's.
+vi.mock("@/components/shared/use-folder-opener", () => ({
+	useFolderOpener: (at: OpensFolder | null) =>
+		at ? { ...at, openIn: at.open } : undefined,
+}));
+vi.mock("@/components/shared/OpenFolder", () => ({ OpenFolder: () => null }));
 vi.mock("./GitDialog", () => ({
 	GitDialog: (p: { repository: string; action: string }) => (
 		<div data-testid="dialog">
@@ -116,7 +122,7 @@ describe("useDetailsCard open failures (#1176)", () => {
 		});
 		const out = await mount(contextOf([repo({ name: "api" })]));
 		await act(async () => {
-			out.current.ctx.opener?.open("vscode");
+			out.current.ctx.folder?.openIn("vscode");
 		});
 		await vi.waitFor(() =>
 			expect(h.toast).toHaveBeenCalledWith(
@@ -132,7 +138,7 @@ describe("useDetailsCard open failures (#1176)", () => {
 		h.open.mockRejectedValue(new TypeError("Failed to fetch"));
 		const out = await mount(contextOf([repo({ name: "api" })]));
 		await act(async () => {
-			out.current.ctx.opener?.open("vscode");
+			out.current.ctx.folder?.openIn("vscode");
 		});
 		await vi.waitFor(() =>
 			expect(h.toast).toHaveBeenCalledWith(
@@ -148,11 +154,63 @@ describe("useDetailsCard open failures (#1176)", () => {
 		h.open.mockRejectedValue({ code: "FORBIDDEN", message: "Only the owner" });
 		const out = await mount(contextOf([repo({ name: "api" })]));
 		await act(async () => {
-			out.current.ctx.opener?.open("vscode");
+			out.current.ctx.folder?.openIn("vscode");
 		});
 		await vi.waitFor(() =>
 			expect(h.toast).toHaveBeenCalledWith({ title: "Opens only on the host" }),
 		);
+	});
+});
+
+describe("useDetailsCard's folder", () => {
+	const shown = async (
+		machine: { isHost: boolean; isOwner: boolean; os: string },
+		terminal = false,
+	) => {
+		const openTerminal = vi.fn();
+		const out = {
+			current: undefined as unknown as ReturnType<typeof useDetailsCard>,
+		};
+		function Card() {
+			out.current = useDetailsCard({
+				threadId: "t1",
+				context: { ...contextOf([repo({ name: "api" })]), machine } as never,
+				workspace: null,
+				pulls: undefined,
+				terminal,
+				openPr: vi.fn(),
+				openTerminal,
+			});
+			return null;
+		}
+		const root = createRoot(document.createElement("div"));
+		await act(async () => root.render(<Card />));
+		const { folder, facts } = out.current.ctx;
+		await act(async () => root.unmount());
+		return { folder, facts: facts.is, openTerminal };
+	};
+
+	it("carries the host's system, the owner and the thread's terminal", async () => {
+		const p = await shown(
+			{ isHost: true, isOwner: false, os: "windows" },
+			true,
+		);
+		expect(p.folder).toMatchObject({ os: "windows", owner: false });
+		expect(p.folder?.terminal).toBe(p.openTerminal);
+		expect([p.facts?.opens, p.facts?.terminal]).toEqual([true, true]);
+	});
+
+	it("has no terminal where the thread offers none", async () => {
+		const p = await shown({ isHost: true, isOwner: true, os: "linux" });
+		expect(p.folder?.owner).toBe(true);
+		expect(p.folder?.terminal).toBeUndefined();
+		expect([p.facts?.opens, p.facts?.terminal]).toEqual([true, false]);
+	});
+
+	it("is absent on another computer than the host", async () => {
+		const p = await shown({ isHost: false, isOwner: true, os: "linux" }, true);
+		expect(p.folder).toBeUndefined();
+		expect([p.facts?.opens, p.facts?.terminal]).toEqual([false, false]);
 	});
 });
 
@@ -265,11 +323,11 @@ describe("useDetailsCard repository choice", () => {
 
 		await draw([A, B]);
 		expect(out.current.repo?.name).toBe("A");
-		expect(facts()).toBe("commit,createBranch,createPr,folder,push,update");
+		expect(facts()).toBe("commit,createBranch,createPr,opens,push,update");
 
 		await act(async () => out.current.selectRepo("B"));
 		expect(out.current.repo?.name).toBe("B");
-		expect(facts()).toBe("commit,createBranch,folder,publish");
+		expect(facts()).toBe("commit,createBranch,opens,publish");
 
 		await act(async () => out.current.ctx.gitDialog?.("commit"));
 		await settle();

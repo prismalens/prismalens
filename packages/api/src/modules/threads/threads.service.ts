@@ -11,6 +11,9 @@ import type {
 	Investigation as InvestigationView,
 	JobAttachment,
 	MessageOrigin,
+	ProjectActivities,
+	ProjectActivity,
+	PrTone,
 	RetrySends,
 	RunChoice,
 	SettledBy,
@@ -37,6 +40,7 @@ import {
 	type InvestigationJobData,
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
+	PROJECT_PULLS_MAX,
 	pendingAsks,
 	placeAttachments,
 	RunWorkspaceSchema,
@@ -81,7 +85,10 @@ import { ProjectSettingsService } from "../repositories/project-settings.service
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { limitResetOf, nextTryOf } from "../wakes/session.js";
-import { PullRequestsService } from "./pull-requests.service.js";
+import {
+	PullRequestsService,
+	pullRequestView,
+} from "./pull-requests.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { startedVia } from "./started-via.js";
@@ -122,6 +129,16 @@ const NOT_A_CHECKOUT =
 	"Only a project on a local git repository can work in its checkout.";
 /** The newest threads the list ranks; older ones stay reachable by search. */
 const FEED_CAP = 500;
+
+/** Which pull request of a project shows first: the one that needs most. */
+const PULL_ORDER: readonly PrTone[] = [
+	"failing",
+	"attention",
+	"ready",
+	"open",
+	"draft",
+	"unknown",
+];
 
 /** The stored group a `groupId` filter names. */
 const groupOf = (id: string) => (id === "none" ? null : id);
@@ -972,6 +989,67 @@ export class ThreadsService {
 					: {}),
 			},
 		};
+	}
+
+	/** What each project's threads are doing; its counts are the sidebar's own. */
+	async byProject(now = clock.date()): Promise<ProjectActivities> {
+		const inProject = { AND: [LISTED], repositoryId: { not: null } };
+		const [last, listed, pulls] = await Promise.all([
+			this.prisma.investigation.groupBy({
+				by: ["repositoryId"],
+				where: inProject,
+				_max: { createdAt: true, startedAt: true, completedAt: true },
+			}),
+			this.sectioned({}, now, FEED_CAP),
+			this.prisma.pullRequest.findMany({
+				where: {
+					state: { in: ["open", "draft"] },
+					investigation: { ...inProject, archivedAt: null },
+				},
+				include: { investigation: { select: { repositoryId: true } } },
+				orderBy: { createdAt: "desc" },
+			}),
+		]);
+		const out = new Map<string, ProjectActivity>();
+		for (const { repositoryId, _max } of last) {
+			if (!repositoryId) continue;
+			const times = [_max.createdAt, _max.startedAt, _max.completedAt];
+			out.set(repositoryId, {
+				repositoryId,
+				lastUsedAt: new Date(
+					Math.max(...times.map((t) => t?.getTime() ?? 0)),
+				).toISOString(),
+				waits: 0,
+				works: 0,
+				pulls: [],
+				pullCount: 0,
+			});
+		}
+		for (const t of listed) {
+			const of = out.get(t.row.repositoryId ?? "");
+			if (!of) continue;
+			if (t.section === "needs") of.waits++;
+			if (t.section === "working") of.works++;
+			const at = t.lastActivityAt.toISOString();
+			if (at > of.lastUsedAt) of.lastUsedAt = at;
+		}
+		// Two threads may hold one pull request.
+		const seen = new Set<string>();
+		for (const row of pulls) {
+			const id = row.investigation.repositoryId ?? "";
+			const of = out.get(id);
+			if (!of || seen.has(`${id} ${row.url}`)) continue;
+			seen.add(`${id} ${row.url}`);
+			of.pullCount++;
+			const { url, number, title, tone } = pullRequestView(row);
+			of.pulls.push({ url, number, title, tone });
+		}
+		const rank = (p: { tone: PrTone }) => PULL_ORDER.indexOf(p.tone);
+		for (const of of out.values())
+			of.pulls = of.pulls
+				.sort((a, b) => rank(a) - rank(b))
+				.slice(0, PROJECT_PULLS_MAX);
+		return { projects: [...out.values()] };
 	}
 
 	/** How many messages wait in each thread's line, in one query; a thread with none is left out. */
