@@ -26,30 +26,31 @@ function Offers() {
 	);
 }
 
-const names = async (rows: string) => {
+/** Each row whole: its name and its key, with no count or state between them. */
+const texts = async (rows: string) => {
 	await renderWithApp(<Offers />, {
 		api: { "terminal.availability": { available: true } },
 	});
 	const drawn = () => [...document.querySelectorAll(rows)];
 	await waitForUi(() => expect(drawn().length).toBeGreaterThan(0));
-	return drawn().map((e) => e.querySelector('[data-slot="name"]')?.textContent);
+	return drawn().map((e) => e.textContent);
 };
 
 const SIX = [
-	"Browser",
-	"Terminal",
-	"Changes",
-	"Files",
-	"Pull requests",
-	"Sub-agents",
+	"BrowserAlt+4",
+	"TerminalCtrl+`",
+	"ChangesAlt+2",
+	"FilesAlt+3",
+	"Pull requestsAlt+1",
+	"Sub-agentsAlt+5",
 ];
 
-it("the + menu offers the six things a panel opens, in order, and no Details", async () => {
-	expect(await names('[role="menuitem"]')).toEqual(SIX);
+it("the + menu offers the six things a panel opens, in order by name and key, with no counts and no Details", async () => {
+	expect(await texts('[role="menuitem"]')).toEqual(SIX);
 });
 
-it("the empty panel offers the same six, and no Details", async () => {
-	expect(await names('[data-testid="panel-empty"] button')).toEqual(SIX);
+it("the empty panel offers the same six, with no counts and no Details", async () => {
+	expect(await texts('[data-testid="panel-empty"] button')).toEqual(SIX);
 });
 
 it("no shortcut opens Details, and Alt+1 opens Pull requests", () => {
