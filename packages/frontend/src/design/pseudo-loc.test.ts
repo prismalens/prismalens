@@ -9,6 +9,10 @@ describe("pseudo", () => {
 	it("accents both cases and pads by forty percent", () => {
 		expect(pseudo("aeioucny AEIOUCNY")).toBe("⟦àéïöüçñý ÅÉÎØÛÇÑÝ·······⟧");
 	});
+	it("keeps a single letter, as a project mark draws", () => {
+		expect(pseudo("A")).toBe("A");
+		expect(pseudo("AB")).toBe("⟦ÅB·⟧");
+	});
 	it("preserves whitespace and already localised text", () => {
 		expect(pseudo(" \n ")).toBe(" \n ");
 		expect(pseudo(pseudo("cat"))).toBe("⟦çàt··⟧");

@@ -26,6 +26,8 @@ const ACCENTS: Record<string, string> = {
  */
 export function pseudo(text: string): string {
 	if (!text.trim() || text.startsWith("⟦")) return text;
+	// A project mark's letter is one letter in every language.
+	if (Array.from(text.trim()).length === 1) return text;
 	const body = Array.from(text, (c) => ACCENTS[c] ?? c).join("");
 	const pad = "·".repeat(Math.ceil(text.length * 0.4));
 	return `⟦${body}${pad}⟧`;

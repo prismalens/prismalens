@@ -56,11 +56,9 @@ export function NewTabPage({
 								data-testid={`new-tab-open-${t.id}`}
 							>
 								<Icon aria-hidden className="size-4 shrink-0 text-text-2" />
-								<span className="shrink-0 text-body text-text-1">
-									{t.label}
-								</span>
-								<span className="min-w-0 truncate text-meta text-text-3">
-									{t.detail}
+								<span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 py-1 [overflow-wrap:anywhere]">
+									<span className="text-body text-text-1">{t.label}</span>
+									<span className="text-meta text-text-3">{t.detail}</span>
 								</span>
 							</button>
 							{t.unavailable && (

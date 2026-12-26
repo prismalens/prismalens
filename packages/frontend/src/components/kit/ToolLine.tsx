@@ -28,6 +28,8 @@ export interface ToolCall {
 // Disclosure rows take 44 px on phones, under the 48 px rule tokens.css gives buttons (#1101).
 const LINE =
 	"group/line flex h-7 max-md:h-auto max-md:min-h-11! w-full min-w-0 items-center gap-2 rounded-control text-left text-body text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent";
+/** Beside `TOOL_LINE`, for a line of words that wraps instead of being cut. */
+const WRAPS = "h-auto min-h-7 py-0.5";
 
 function Chevron({ open }: { open: boolean }) {
 	return (
@@ -179,4 +181,4 @@ export function ToolGroup({
 }
 
 /** The line and chevron, for transcript rows that carry more than a ToolCall (asks, flags). */
-export { Chevron as ToolLineChevron, LINE as TOOL_LINE };
+export { Chevron as ToolLineChevron, LINE as TOOL_LINE, WRAPS };
