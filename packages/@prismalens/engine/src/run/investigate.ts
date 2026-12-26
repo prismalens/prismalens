@@ -2636,6 +2636,8 @@ async function* sessionRun(
 						...turnEndOf(end, promptWent, command),
 						...(commandRan ? { commandRan } : {}),
 					});
+				} else {
+					await opts.queue?.ended([], turnEndOf(end, promptWent, command));
 				}
 			}
 			yield* joinedRows();

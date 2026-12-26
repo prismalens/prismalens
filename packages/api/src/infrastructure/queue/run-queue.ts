@@ -146,6 +146,12 @@ const resumesLater = (failure: RunFailure | undefined): boolean =>
 		isRetryMode(failure.mode) ||
 		isBlockedMode(failure.mode));
 
+/** What PrismaLens adds to a prompt; `told` hears that it went with one. */
+export interface PromptNote {
+	text: string;
+	told?: () => void;
+}
+
 /** The thread's queue as one job's run uses it. */
 export function runQueue(
 	queue: ThreadQueue,
@@ -156,8 +162,10 @@ export function runQueue(
 		/** A cut message this run sends again; `opens` when the run asks the queue for it. */
 		again?: { id: string; opens: boolean };
 		compose?: ComposeContext;
-		/** The turn that starts, whoever's message it carries. */
-		onTurn?: (turnId: number) => void;
+		/** What a later message of the run also tells its agent; the first one's went with the run. */
+		notes?: (item: QueueItem) => Promise<PromptNote[]>;
+		/** The turn that starts, whoever's message it carries, and null once it ended. */
+		onTurn?: (turnId: number | null) => void;
 		onInterrupt: QueuePort["onInterrupt"];
 		/** What the turn under way takes, as it changes. */
 		onTakes?: (takes: TurnTakes) => void;
@@ -195,7 +203,7 @@ export function runQueue(
 		},
 		waits: () => waiting,
 		ownTurn(turnId) {
-			if (turnId !== null) run.onTurn?.(turnId);
+			run.onTurn?.(turnId);
 			run.onTakes?.(turnId === null ? takes : null);
 		},
 		async claim(turnId) {
@@ -228,6 +236,23 @@ export function runQueue(
 			await queue.back(id);
 		},
 	});
+	let noted: { id: string; notes: PromptNote[] } | null = null;
+	const withNotes = async (item: QueueItem): Promise<SteerLine> => {
+		const line = await lineOf(item, run.compose);
+		noted = null;
+		const notes = (turnSeq !== null && (await run.notes?.(item))) || [];
+		if (!notes.length) return line;
+		noted = { id: item.id, notes };
+		return {
+			...line,
+			context: {
+				...line.context,
+				addendum: [line.context?.addendum, ...notes.map((n) => n.text)]
+					.filter(Boolean)
+					.join("\n\n"),
+			},
+		};
+	};
 	return {
 		async claim() {
 			if (opens && again) {
@@ -249,7 +274,7 @@ export function runQueue(
 				return null;
 			}
 			try {
-				return await lineOf(item, run.compose);
+				return await withNotes(item);
 			} catch (e) {
 				await queue.back(item.id);
 				throw e;
@@ -257,11 +282,15 @@ export function runQueue(
 		},
 		async started(ids, turnId) {
 			turnSeq = turnId;
-			run.onTurn?.(turnId);
+			if (noted && ids.includes(noted.id))
+				for (const note of noted.notes) note.told?.();
+			noted = null;
 			if (again && ids.includes(again.id))
 				await queue.handAgain(again.id, { jobId, turnSeq: turnId });
 			await queue.atTurn(ids, { jobId, turnSeq: turnId });
 			await queue.keptGo(threadId);
+			// Last: the engine takes a stop for this turn only once this returns.
+			run.onTurn?.(turnId);
 		},
 		wentOn(ids) {
 			if (turnSeq === null) return;
@@ -270,6 +299,7 @@ export function runQueue(
 			shown = shown.then(() => queue.wentOn(ids, at)).catch(() => {});
 		},
 		async ended(ids, end) {
+			run.onTurn?.(null);
 			await shown;
 			// PrismaLens is closing: the next start finds the attempt open and decides.
 			if (isShutdown(run.signal)) return;

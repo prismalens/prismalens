@@ -24,7 +24,7 @@ import type { Prisma, QueueAttempt, QueueItem } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 // biome-ignore lint/style/useImportType: Nest DI needs the runtime class.
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { ItemOpening } from "./run-queue.js";
+import type { ItemExtras, ItemOpening } from "./run-queue.js";
 
 export type QueueTx = Prisma.TransactionClient | PrismaService;
 
@@ -108,6 +108,21 @@ export const queueOrder = (a: Place, b: Place): number =>
 	rank(a) - rank(b) ||
 	(a.nowOrder ?? 0) - (b.nowOrder ?? 0) ||
 	a.ordinal - b.ordinal;
+
+/** The order the line goes in: an ordinary message goes between two agents' cut-ins, `lastCut` when one went last. */
+export function turnsOf<T extends Place>(line: T[], lastCut: boolean): T[] {
+	const sorted = [...line].sort(queueOrder);
+	const cuts = sorted.filter(cutInByAgent);
+	const persons = sorted.filter((i) => i.nowOrder !== null && !cutInByAgent(i));
+	const ordinary = sorted.filter((i) => i.nowOrder === null);
+	const turns = [...persons];
+	let cutLast = lastCut && !persons.length;
+	while (cuts.length && ordinary.length) {
+		turns.push((cutLast ? ordinary : cuts).shift() as T);
+		cutLast = !cutLast;
+	}
+	return [...turns, ...cuts, ...ordinary];
+}
 
 /** Whether `who` sent this item; a person may act on every one. */
 const mayActOn = (
@@ -298,8 +313,8 @@ export class ThreadQueue {
 
 	/**
 	 * Whether a message sent to this thread now waits in its line: `on` is the preview's switch. Off, only a
-	 * line that still holds something takes more, so what is in it goes first. A hold on an empty line
-	 * stops everyone but the person, whose message ends it.
+	 * line that still holds something, or a stopped one, takes more. A hold on an empty line stops everyone
+	 * but the person, whose message ends it.
 	 */
 	async takes(
 		tx: QueueTx,
@@ -308,14 +323,15 @@ export class ThreadQueue {
 		sender: MessageOriginKind,
 	): Promise<boolean> {
 		if (await this.waits(threadId, tx)) return true;
-		if (!on) return false;
 		const row = await tx.investigation.findUnique({
 			where: { id: threadId },
 			select: { status: true, pausedAt: true },
 		});
 		if (!row) return false;
-		if (isWorkflowLive(row.status)) return true;
-		if (row.pausedAt && sender !== "person") return true;
+		const live = isWorkflowLive(row.status);
+		if (!live && row.pausedAt && sender !== "person") return true;
+		if (!on) return false;
+		if (live) return true;
 		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
 		return !!(await tx.job.count({
 			where: { investigationId: threadId, status: "running" },
@@ -349,7 +365,17 @@ export class ThreadQueue {
 		return rows.map((r) => r.id);
 	}
 
-	/** What waits on this thread, in the order it goes. */
+	/** What waits on this thread, in the order it goes if nothing in it is passed over. */
+	async inTurn(threadId: string): Promise<QueueItem[]> {
+		const line = await this.waiting(threadId);
+		return turnsOf(
+			line,
+			line.some(cutInByAgent) &&
+				(await this.lastWasCutIn(this.prisma, threadId)),
+		);
+	}
+
+	/** What waits on this thread, by rank and then as stored. */
 	async waiting(
 		threadId: string,
 		tx: QueueTx = this.prisma,
@@ -1148,6 +1174,24 @@ export class ThreadQueue {
 					...NO_EDIT,
 				},
 			});
+		});
+	}
+
+	/** New text for a waiting message PrismaLens wrote itself, which nobody edits. */
+	async rewrite(threadId: string, id: string, text: string): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const where = { id, investigationId: threadId, state: "waiting" };
+			const item = await tx.queueItem.findFirst({ where });
+			if (!item || EDITABLE.includes(item.senderKind as MessageOriginKind))
+				return false;
+			const { parts: _parts, ...extras } = JSON.parse(
+				item.extras ?? "{}",
+			) as ItemExtras;
+			await tx.queueItem.update({
+				where: { id },
+				data: { text, extras: JSON.stringify(extras) },
+			});
+			return true;
 		});
 	}
 

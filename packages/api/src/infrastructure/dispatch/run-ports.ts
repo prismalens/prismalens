@@ -80,7 +80,7 @@ export interface RunPorts {
 		jobId: string;
 		signal: AbortSignal;
 		again?: { id: string; opens: boolean };
-		onTurn?: (turnId: number) => void;
+		onTurn?: (turnId: number | null) => void;
 		onInterrupt: QueuePort["onInterrupt"];
 		onTakes?: (takes: TurnTakes) => void;
 	}): QueuePort;

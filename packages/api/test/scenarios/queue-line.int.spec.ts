@@ -178,6 +178,29 @@ describe("switching the preview", () => {
 	});
 });
 
+describe("switching the preview off after a Stop with nothing waiting", () => {
+	it("keeps a thread's message waiting until a person presses Continue", async () => {
+		await preview(true);
+		const t = await held();
+		const b = word();
+		await stop(t.id);
+		await eventually(() => statusOf(t.id), (s) => s === "cancelled", "the stop", 20_000);
+		await preview(false);
+		const tell = await agent(t.id);
+		release(b);
+
+		await tell(`from the agent ${b}`);
+		await quiet();
+
+		expect(sent(b)).toEqual([]);
+		expect((await lineOf(t.id)).paused?.cause).toBe("stop");
+		expect(await waiting(t.id)).toEqual([`from the agent ${b}`]);
+		await pl.api(`/threads/${t.id}/scheduled/resume`, { method: "POST", body: {} });
+		await gets([b], [[b]]);
+		await completes(t.id);
+	});
+});
+
 describe("two messages at once to an idle thread", () => {
 	it.each([
 		{ first: "person", second: "person" },
@@ -268,6 +291,47 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 	});
 });
 
+describe("a message that no longer goes when the run it waited for ends", { timeout: 90_000 }, () => {
+	it.each(["removed", "opened for editing"])("%s right after the run's end is written: the thread completes", async (how) => {
+		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
+		const investigations = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService) as InstanceType<
+			typeof InvestigationsService
+		>;
+		const id = await idle();
+		const [a, b] = [word(), word()];
+		await say(id, `first ${a}`);
+		await gets([a], [[a]]);
+		const settle = investigations.settleFollowUp.bind(investigations);
+		let left = "";
+		const spy = vi.spyOn(investigations, "settleFollowUp").mockImplementation(async (...args) => {
+			if (args[0] !== id || left) return settle(...args);
+			// Stored after the run last looked for a message, so the run ends with this one waiting.
+			const { messageId } = await say(id, `second ${b}`);
+			const applied = await settle(...args);
+			left = await statusOf(id);
+			const path = `${threadPath(id)}/messages/${messageId}`;
+			if (how === "removed") await pl.api(path, { method: "DELETE" });
+			else await pl.api(`${path}/edit`, { method: "POST", body: { replaces: null } });
+			return applied;
+		});
+		try {
+			release(a, b);
+
+			await completes(id);
+
+			expect(left).toBe("pending");
+			const db = await pl.prisma();
+			const { completedAt } = await db.investigation.findUniqueOrThrow({ where: { id } });
+			const { finishedAt } = await db.job.findUniqueOrThrow({ where: { investigationId: id } });
+			expect(finishedAt).not.toBeNull();
+			expect(completedAt).toEqual(finishedAt);
+			expect(sent(b)).toEqual([]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
 describe("while the line still holds something", () => {
 	it("no result reaches the starter, no finish is recorded and a wait doesn't answer finished; then each happens once", async () => {
 		const starter = await idle();
@@ -335,6 +399,8 @@ describe("agents that cut in", () => {
 
 		expect(answer.note).toBe(`${answer.link} runs a turn another agent's \`steer\` started: your message goes after it.`);
 		expect(sent(p, a, b)).toEqual([[a]]);
+		// The line shows the order they go in, not the second cut-in first.
+		expect((await waiting(t.id)).map((text) => [p, b].find((k) => text.includes(k)))).toEqual([p, b]);
 
 		release(a);
 		await gets([p, a, b], [[a], [p]]);

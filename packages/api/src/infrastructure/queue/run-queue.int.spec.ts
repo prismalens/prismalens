@@ -82,6 +82,46 @@ describe("runQueue", () => {
 		expect(await texts(t)).toEqual(["first", "second"]);
 	});
 
+	it("says which turn runs, and none once it ended", async () => {
+		const turns: (number | null)[] = [];
+		const { item, port } = await running({ onTurn: (id) => turns.push(id) });
+
+		await port.ended([item.id], { sent: true, outcome: "done" });
+
+		expect(turns).toEqual([7, null]);
+	});
+
+	it("says a turn runs only once its message is recorded as that turn's", async () => {
+		const t = await thread();
+		const item = await put(t, "first");
+		const order: string[] = [];
+		const port = portFor(t, { onTurn: (id) => order.push(`turn ${id}`) });
+		await port.claim();
+		const atTurn = queue.atTurn.bind(queue);
+		const spy = vi.spyOn(queue, "atTurn").mockImplementationOnce(async (...args) => {
+			await atTurn(...args);
+			order.push("recorded");
+		});
+
+		await port.started([item.id], 7);
+		spy.mockRestore();
+
+		expect(order).toEqual(["recorded", "turn 7"]);
+	});
+
+	it("adds the notes to a later message of the run, and says they were told once its turn starts", async () => {
+		const told: string[] = [];
+		const notes = async () => [{ text: "It was edited.", told: () => told.push("yes") }];
+		const { item, port } = await running({ notes });
+		await port.ended([item.id], { sent: true, outcome: "done" });
+
+		const later = await port.claim();
+
+		expect([later?.text, later?.context?.addendum, told]).toEqual(["second", "It was edited.", []]);
+		await port.started([later?.id as string], 9);
+		expect(told).toEqual(["yes"]);
+	});
+
 	it.each(["done", "stopped", "failed"] as const)("closes the attempt with %s", async (outcome) => {
 		const { t, item, port } = await running();
 

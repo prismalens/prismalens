@@ -184,18 +184,63 @@ describe("both threads get the event", () => {
 describe("the sender's agent", () => {
 	it("is not woken, is told once at its next turn what the message now says, and not again", async () => {
 		const t = await sentAndWaiting();
-		const before = prompts().length;
+		// The other session's title and prompts are its own: only this sender must not be woken.
+		const { acpSessionId } = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: t.from } });
+		const mine = () => prompts().filter((p) => p.includes(acpSessionId as string)).length;
+		const before = mine();
+		expect(before).toBe(1);
 		const text = `rewritten ${word()}`;
 
 		await edit(t.to, t.messageId, text);
 		await quiet();
-		expect(prompts().length).toBe(before);
+		expect(mine()).toBe(before);
 
 		const told = await nextPrompt(t.from);
 		expect(told).toMatch(EDITED);
 		expect(told).toContain(text);
 		expect(told.match(/waiting message/g)).toHaveLength(1);
 		expect(await nextPrompt(t.from)).not.toContain("waiting message");
+	});
+
+	it("is told in the run it already has, with the next message it gets", async () => {
+		const t = await sentAndWaiting();
+		const [now, next] = [word(), word()];
+		await post(t.from, `work on ${now}`);
+		await promptWith(now);
+		const text = `rewritten ${word()}`;
+		await edit(t.to, t.messageId, text);
+		await post(t.from, `then ${next}`);
+		release(now, next);
+
+		const told = await promptWith(next);
+
+		expect(told).toMatch(EDITED);
+		expect(told).toContain(text);
+		await becomes(t.from, "completed");
+		expect(await nextPrompt(t.from)).not.toContain("waiting message");
+	});
+
+	it("is still told after a turn that was refused before it started", async () => {
+		const t = await sentAndWaiting();
+		await remove(t.to, t.messageId);
+		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const { FollowUpRefused } = await import("../../src/infrastructure/dispatch/job-store.js");
+		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
+		const spy = vi.spyOn(dispatch, "borrowedCheckouts").mockRejectedValueOnce(new FollowUpRefused("Not now."));
+		const res = await pl.fetchAs("POST", `${threadPath(t.from)}/messages`, { text: "refused", mode: "queue" });
+		spy.mockRestore();
+		expect(res.status).toBe(409);
+
+		expect(await nextPrompt(t.from)).toMatch(REMOVED);
+	});
+
+	it("is told only of its own messages: the thread that was to get one hears nothing", async () => {
+		const t = await sentAndWaiting();
+		await pl.api(`${threadPath(t.to)}/cancel`, { method: "POST" });
+		await becomes(t.to, "cancelled");
+		await remove(t.to, t.messageId);
+
+		expect(await nextPrompt(t.to)).not.toContain("waiting message");
 	});
 
 	it("is told of a removal", async () => {
