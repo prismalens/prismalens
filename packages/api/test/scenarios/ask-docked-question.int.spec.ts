@@ -191,14 +191,21 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		);
 		expect(
 			after.find((e) => e.kind === "permission_answer" && e.askId === ask.askId),
-		).toMatchObject({ outcome: "denied" });
-		expect(
-			after.some(
-				(e) =>
-					e.kind === "operator_message" &&
-					e.text === "Write to the scratch folder instead" &&
-					e.delivered,
-			),
-		).toBe(true);
+		).toMatchObject({
+			outcome: "denied",
+			reason: "Write to the scratch folder instead",
+		});
+		const told = after.flatMap((e) =>
+			e.kind === "operator_message" && e.text.includes("Write to the scratch folder instead")
+				? [{ firstLine: e.text.split("\n")[0], origin: e.origin?.kind, delivered: e.delivered }]
+				: [],
+		);
+		expect(told).toEqual([
+			{
+				firstLine: `Declined. The person's reason: "Write to the scratch folder instead"`,
+				origin: "system",
+				delivered: true,
+			},
+		]);
 	}, 60_000);
 });
