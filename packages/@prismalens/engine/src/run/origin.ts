@@ -173,7 +173,7 @@ export function withSender(text: string, said: Said): string {
 			.map((p, i) => headed(p.origin, marked[i] ?? p.text, said))
 			.join("\n\n");
 	}
-	if (parts?.length || !origin) return text;
+	if (!origin || (parts?.length && origin.kind !== "person")) return text;
 	if (origin.kind === "person" && !(waited && age(waited))) return text;
 	return headed(origin, text, said);
 }

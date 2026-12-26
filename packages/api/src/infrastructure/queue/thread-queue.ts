@@ -104,6 +104,10 @@ export const passOf = (by: MessageOrigin): string | null =>
 		? `thread:${by.id}`
 		: null;
 
+/** A stored time after `last`, also within one millisecond: what is compared or ordered by it must differ. */
+const after = (last: Date | null | undefined, now: Date): Date =>
+	last && last >= now ? new Date(last.getTime() + 1) : now;
+
 /**
  * Holds a thread's line. A person's Stop takes over another's hold; nothing else changes one that
  * stands. What was sent past an earlier hold and still waits is held with the rest.
@@ -116,18 +120,24 @@ export async function holdLine(
 	now: Date = clock.date(),
 ): Promise<void> {
 	const takesOver = by.kind === "person" && cause === "stop";
+	const held = takesOver
+		? await tx.investigation.findUnique({
+				where: { id: threadId },
+				select: { pausedAt: true },
+			})
+		: null;
 	await tx.investigation.updateMany({
 		where: { id: threadId, ...(takesOver ? {} : { pausedAt: null }) },
 		data: {
-			pausedAt: now,
+			pausedAt: after(held?.pausedAt, now),
 			pausedBy: JSON.stringify(by),
 			pausedCause: cause,
 			pausedPass: cause === "stop" ? passOf(by) : null,
 		},
 	});
-	// Also when the hold was there already: what was let past it has not gone, and waits like the rest.
+	// In every state: one handed over or taken back can still return to the line.
 	await tx.queueItem.updateMany({
-		where: { investigationId: threadId, state: "waiting", passesHold: true },
+		where: { investigationId: threadId, passesHold: true },
 		data: { passesHold: false },
 	});
 }
@@ -215,7 +225,7 @@ export class ThreadQueue {
 		}
 		const kind = item.kind ?? "message";
 		const passes =
-			(await usesPass(tx, item.threadId, sender)) ||
+			(kind === "message" && (await usesPass(tx, item.threadId, sender))) ||
 			(item.how === "interrupt" && sender.kind === "person");
 		const row = await tx.queueItem.create({
 			data: {
@@ -280,16 +290,11 @@ export class ThreadQueue {
 				i.editId === null &&
 				(!thread.pausedAt || i.passesHold || opts.pastHold),
 		);
-		// After an agent's cut-in the oldest ordinary message goes before the next one, so no stream of them holds it back.
-		if (
-			line[0] &&
-			cutInByAgent(line[0]) &&
-			(await this.lastWasCutIn(tx, threadId))
-		)
+		// After an agent's cut-in the oldest ordinary message that can go is before the next one, so no stream of them holds it back.
+		if (line.some(cutInByAgent) && (await this.lastWasCutIn(tx, threadId)))
 			line = [
-				...line.filter((i) => i.nowOrder === null).slice(0, 1),
-				...line.filter((i) => i.nowOrder !== null),
-				...line.filter((i) => i.nowOrder === null).slice(1),
+				...line.filter((i) => !cutInByAgent(i)),
+				...line.filter(cutInByAgent),
 			];
 		for (const item of line) {
 			if (item.dueAt && item.dueAt > now) continue;
@@ -308,6 +313,16 @@ export class ThreadQueue {
 			return item;
 		}
 		return null;
+	}
+
+	/** When a message is handed over: later than the thread's hand-overs before it. */
+	private async handOverAt(tx: QueueTx, threadId: string): Promise<Date> {
+		const last = await tx.queueAttempt.findFirst({
+			where: { item: { investigationId: threadId } },
+			orderBy: { handedOverAt: "desc" },
+			select: { handedOverAt: true },
+		});
+		return after(last?.handedOverAt, clock.date());
 	}
 
 	private async lastWasCutIn(tx: QueueTx, threadId: string): Promise<boolean> {
@@ -352,7 +367,7 @@ export class ThreadQueue {
 					itemId: item.id,
 					jobId: at.jobId,
 					turnSeq: at.turnSeq ?? null,
-					handedOverAt: clock.date(),
+					handedOverAt: await this.handOverAt(tx, threadId),
 				},
 			});
 			return item;
@@ -413,13 +428,18 @@ export class ThreadQueue {
 		turn: { jobId: string; turnSeq: number },
 	): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
-			const item = await tx.queueItem.count({
+			const item = await tx.queueItem.findFirst({
 				where: { id: itemId, state: "handed_over" },
+				select: { investigationId: true },
 			});
 			if (!item) return false;
 			await this.closeOpen(tx, { itemId });
 			await tx.queueAttempt.create({
-				data: { itemId, ...turn, handedOverAt: clock.date() },
+				data: {
+					itemId,
+					...turn,
+					handedOverAt: await this.handOverAt(tx, item.investigationId),
+				},
 			});
 			return true;
 		});
@@ -667,9 +687,10 @@ export class ThreadQueue {
 		threadId: string,
 		by: MessageOrigin,
 		cause: PauseCause,
-		tx: QueueTx = this.prisma,
+		tx?: QueueTx,
 	): Promise<void> {
-		await holdLine(tx, threadId, by, cause);
+		if (tx) return holdLine(tx, threadId, by, cause);
+		await this.prisma.$transaction((t) => holdLine(t, threadId, by, cause));
 	}
 
 	/** False when nothing was held, or not by the hold of `since`: a late press releases no newer Stop. */

@@ -3,8 +3,9 @@
 
 import { randomUUID } from "node:crypto";
 import type { MessageOrigin } from "@prismalens/contracts";
+import { prisma as raw } from "@prismalens/database";
 import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { LIMIT_CUT, QueueRequestConflict, ThreadQueue, UNDO_TAKE_BACK_MS } from "./thread-queue.js";
 
@@ -504,6 +505,36 @@ describe("pause", () => {
 		expect((await claim(t))?.id).toBe(item.id);
 	});
 
+	it("holds a message let past an earlier hold that comes back to the line after another Stop", async () => {
+		const t = await thread();
+		const [unsent, undone] = [await put(t, "never went out"), await put(t, "taken back")];
+		await queue.pause(t, person, "stop");
+		await queue.sendNow(t, unsent.id, person);
+		await queue.sendNow(t, undone.id, person);
+		expect((await claim(t))?.id).toBe(unsent.id);
+		expect(await queue.takeBack(t, undone.id)).toBe(true);
+
+		await queue.pause(t, person, "stop");
+		expect([await queue.back(unsent.id), await queue.undoTakeBack(t, undone.id)]).toEqual([true, true]);
+
+		expect(await texts(t)).toEqual(["never went out", "taken back"]);
+		expect(await claim(t)).toBeNull();
+	});
+
+	it("is set whole or not at all", async () => {
+		const t = await thread();
+		await put(t, "sent now", { how: "interrupt" });
+		await raw.$executeRawUnsafe(
+			`CREATE TRIGGER refuse BEFORE UPDATE OF passesHold ON queue_items WHEN OLD.investigationId = '${t}' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+		);
+		onTestFinished(async () => void (await raw.$executeRawUnsafe("DROP TRIGGER refuse")));
+
+		const set = await queue.pause(t, person, "stop").then(() => "set", () => "refused");
+
+		expect(set).toBe("refused");
+		expect(await queue.pauseOf(t)).toBeNull();
+	});
+
 	it("answers true to the resume that lifts it and false to the next", async () => {
 		const t = await thread();
 		await queue.pause(t, person, "stop");
@@ -727,6 +758,26 @@ describe("a hold", () => {
 		expect(await texts(t)).toEqual(["the thread's"]);
 	});
 
+	it("keeps its thread's one message for a message when that thread asks a question first", async () => {
+		const t = await thread();
+		await queue.pause(t, agent, "stop");
+		await put(t, "which pool?", { sender: agent, kind: "question" });
+		await put(t, "its message", { sender: agent });
+
+		expect((await claim(t))?.text).toBe("its message");
+	});
+
+	it("that takes over another at the same instant is not lifted by the earlier one's time", async () => {
+		const t = await thread();
+		await queue.pause(t, person, "stop");
+		await queue.pause(t, person, "stop");
+
+		expect(await queue.resume(t, NOW)).toBe(false);
+		const since = (await queue.pauseOf(t))?.since;
+		expect(since).toEqual(new Date(NOW.getTime() + 1));
+		expect(await queue.resume(t, since)).toBe(true);
+	});
+
 	it("is lifted by its own time only, never an earlier hold's", async () => {
 		const t = await thread();
 		await queue.pause(t, agent, "failed_run");
@@ -762,11 +813,8 @@ describe("cutting in", () => {
 		await put(t, "younger");
 		await put(t, "first cut-in", { sender: agent, how: "interrupt" });
 		await put(t, "second cut-in", { sender: otherAgent, how: "interrupt" });
-		// Each hand-over has its own instant: the last one is found by time.
-		const go = async (turnSeq: number) => {
-			later(1_000);
-			return (await claim(t, { jobId: `job-${turnSeq}`, turnSeq }))?.text;
-		};
+		// All at one instant: the order of the hand-overs must not come from the clock.
+		const go = async (turnSeq: number) => (await claim(t, { jobId: `job-${turnSeq}`, turnSeq }))?.text;
 
 		expect([await go(1), await go(2), await go(3), await go(4)]).toEqual([
 			"first cut-in",
@@ -774,6 +822,23 @@ describe("cutting in", () => {
 			"second cut-in",
 			"younger",
 		]);
+		const times = (await prisma.queueAttempt.findMany({ where: { item: { investigationId: t } }, orderBy: { turnSeq: "asc" } })).map(
+			(x) => x.handedOverAt.getTime() - NOW.getTime(),
+		);
+		expect(times).toEqual([0, 1, 2, 3]);
+	});
+
+	it("lets the oldest ordinary message that can go take that turn", async () => {
+		const t = await thread();
+		await put(t, "not due", { dueAt: new Date(NOW.getTime() + 60_000) });
+		await put(t, "ready");
+		await put(t, "first cut-in", { sender: agent, how: "interrupt" });
+		await put(t, "second cut-in", { sender: otherAgent, how: "interrupt" });
+
+		const went: unknown[] = [];
+		for (const turnSeq of [1, 2, 3]) went.push((await claim(t, { jobId: `job-${turnSeq}`, turnSeq }))?.text);
+
+		expect(went).toEqual(["first cut-in", "ready", "second cut-in"]);
 	});
 
 	it.each([

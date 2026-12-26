@@ -55,8 +55,10 @@ async function running(over: Partial<Opts> = {}) {
 describe("runQueue", () => {
 	it("gives a message its sender's name and link, as they were when it was sent", async () => {
 		const t = await thread();
-		const sender = { kind: "thread", id: "a", name: "Fix the login page", link: "prismalens://threads/a" } as const;
+		const id = await thread();
+		const sender = { kind: "thread", id, name: "A thread", link: `/threads/${id}` } as const;
 		await put(t, "use the new token", { sender });
+		await prisma.investigation.update({ where: { id }, data: { title: "Renamed since" } });
 
 		expect((await portFor(t).claim())?.origin).toEqual(sender);
 	});
