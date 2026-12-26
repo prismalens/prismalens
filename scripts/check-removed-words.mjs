@@ -124,9 +124,18 @@ const ALLOWED_LINES = [
 	["*", /(as|in|without) an alert (with its message|and retries|when submit)/],
 ];
 
-const allowedLine = (file, text) =>
-	ALLOWED_LINES.some(
-		([at, line]) => (at === "*" || at === file) && line.test(text),
+const WORD = new RegExp(WORDS, "i");
+
+/** The line without its allowed matches: another removed word on it still counts. */
+const stillUses = (file, text) =>
+	WORD.test(
+		ALLOWED_LINES.reduce(
+			(rest, [at, line]) =>
+				at === "*" || at === file
+					? rest.replace(new RegExp(line.source, "g"), "")
+					: rest,
+			text,
+		),
 	);
 
 /** Matching lines per tracked file under `root`. */
@@ -153,7 +162,7 @@ export function removedWords(root) {
 	const counts = {};
 	for (const line of found.stdout.split("\n").filter(Boolean)) {
 		const [file, , text] = line.split("\0");
-		if (!allowedLine(file, text ?? "")) counts[file] = (counts[file] ?? 0) + 1;
+		if (stillUses(file, text ?? "")) counts[file] = (counts[file] ?? 0) + 1;
 	}
 	return counts;
 }

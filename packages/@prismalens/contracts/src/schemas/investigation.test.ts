@@ -443,7 +443,7 @@ describe("InvestigationContextSchema service-check mode (#979)", () => {
 		expect(parsed.mode).toBe("service-check");
 	});
 
-	it("builds a service-check context without an alert", () => {
+	it("builds a service-check context from its subject alone", () => {
 		const built = serviceCheckContext({ brief: "Look.", runbook: "rb.md" });
 		expect(InvestigationContextSchema.parse(built)).toEqual(built);
 	});
