@@ -244,6 +244,60 @@ describe("Transcript asks (#820)", () => {
 		expect(lines()).toEqual([1, 2, 3, 4].map((n) => `You approved make ${n}`));
 	});
 
+	const held = (everywhere: boolean) => ({
+		id: "w1",
+		kind: "command" as const,
+		rule: "make 1",
+		label: "make 1",
+		place: { kind: "project" as const, id: "p1", name: "ada/shop" },
+		everywhere,
+		at: ask.at,
+	});
+	const alwaysLines = () =>
+		Array.from(
+			container.querySelectorAll('[data-testid="always-line"]'),
+			(l) => l.textContent,
+		);
+	const said = () =>
+		(container.textContent?.match(/You approved( \d+)?/g) ?? []).join("|");
+
+	it.each([
+		["folded", { live: false }],
+		["open", undefined],
+	])(
+		"an Always allow's line stands on its own with the turn's work %s, and gives way to You approved once taken back",
+		async (_case, foldTurns) => {
+			const draw = (states: AskRecord[]) => {
+				const el = turn(states);
+				return show(<Transcript {...el.props} foldTurns={foldTurns} />);
+			};
+			await draw([answered(1, { always: held(false) })]);
+			expect(alwaysLines()).toEqual([
+				"Always allowed in this project: Every make 1 command",
+			]);
+			expect(said()).toBe("");
+			await draw([answered(1, {})]);
+			expect(alwaysLines()).toEqual([]);
+			expect(said()).toBe("You approved");
+		},
+	);
+
+	// One row for two calls counts the approvals it speaks for; a folded one is a line each.
+	it.each([
+		["folded", { live: false }, "You approved"],
+		["open", undefined, "You approved 1"],
+	])(
+		"an ordinary approval beside an Always allow still says You approved, the work %s",
+		async (_case, foldTurns, note) => {
+			const el = turn([answered(1, { always: held(true) }), answered(2, {})]);
+			await show(<Transcript {...el.props} foldTurns={foldTurns} />);
+			expect(alwaysLines()).toEqual([
+				"Always allowed in every project: Every make 1 command",
+			]);
+			expect(said()).toBe(note);
+		},
+	);
+
 	it("leaves the line to the step when a step carries the ask", async () => {
 		await show(
 			<Transcript

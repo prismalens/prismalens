@@ -221,7 +221,7 @@ describe("Walk: a person lets an Always allow hold in every project", () => {
 		await ranUnasked(own.id);
 	});
 
-	it("Given a command held everywhere, When it is always allowed again, Then nothing is added and the answer says it holds everywhere", async () => {
+	it("Given a command held everywhere, When it is always allowed again, Then nothing is added or changed", async () => {
 		const home = await pl.projectWithRepo("again-home");
 		const away = await pl.projectWithRepo("again-away");
 		// Asked before the first is widened, answered after.
@@ -231,14 +231,42 @@ describe("Walk: a person lets an Always allow hold in every project", () => {
 		await allowedIn(home.id);
 		const [mine] = await list();
 		if (!mine) throw new Error("nothing held");
-		await widen(mine.id, true);
+		const widened = await widen(mine.id, true);
 
 		const reply = await answer(waiting.id, ask.askId, { decision: "approve", scope: "always" });
-		expect(reply).toEqual({
-			outcome: "approved",
-			standing: { kind: "command", label: "pnpm test", place: "everywhere", id: null },
-		});
-		expect((await list()).map((a) => a.id)).toEqual([mine.id]);
+		expect(reply).toStrictEqual({ outcome: "approved" });
+		expect(await list()).toEqual(widened);
+	});
+
+	it("Given an ask in a project, When the person always allows it in every project, Then the list names that ask, the agent hears one yes, And another project runs it unasked", async () => {
+		const home = await pl.projectWithRepo("straight-home");
+		const away = await pl.projectWithRepo("straight-away");
+		const first = await held("straight-first", home.id);
+		first.go();
+		const ask = await askNumber(first.id, 1);
+		await answer(first.id, ask.askId, { decision: "approve", scope: "always", everywhere: true });
+		expect(saidIn(await finished(first.id, "The cart tests ran."))).toContain("Permission reply: once.");
+		expect((await list()).map((a) => [a.place.id, a.everywhere, a.askId])).toEqual([
+			[home.id, true, ask.askId],
+		]);
+
+		const other = await held("straight-other", away.id);
+		other.go();
+		await ranUnasked(other.id);
+	});
+
+	it("Given a command held for one project, When another project's waiting ask allows it everywhere, Then each keeps a row of its own", async () => {
+		const home = await pl.projectWithRepo("two-home");
+		const away = await pl.projectWithRepo("two-away");
+		const waiting = await held("two-waiting", away.id);
+		waiting.go();
+		const ask = await askNumber(waiting.id, 1);
+		await allowedIn(home.id);
+		await answer(waiting.id, ask.askId, { decision: "approve", scope: "always", everywhere: true });
+		expect((await list()).map((a) => [a.place.id, a.everywhere])).toEqual([
+			[away.id, true],
+			[home.id, false],
+		]);
 	});
 
 	it("Given two things allowed, When one is widened, Then the list stays newest first, And an id that is not held is not found", async () => {
@@ -269,7 +297,7 @@ describe("Walk: a person lets an Always allow hold in every project", () => {
 
 	it("Given a thread with no project, When it always allows, Then it holds in that thread alone", async () => {
 		const { id, reply } = await allowedIn(null);
-		expect(reply).toMatchObject({ standing: { place: "thread" } });
+		expect(reply).toStrictEqual({ outcome: "approved" });
 		expect((await list()).map((a) => [a.place.kind, a.place.id, a.everywhere])).toEqual([
 			["thread", id, false],
 		]);

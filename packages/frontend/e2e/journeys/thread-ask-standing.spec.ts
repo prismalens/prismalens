@@ -69,35 +69,33 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		});
 		expect({ status: response.status(), body: await response.json() }).toEqual({
 			status: 200,
-			body: {
-				outcome: "approved",
-				standing: {
-					kind: "file",
-					label: "pl-ask-probe.txt",
-					place: "thread",
-					id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-				},
-			},
+			body: { outcome: "approved" },
 		});
 		await expect(dock).toBeHidden({ timeout: 10_000 });
-		await expect(
-			page.getByText("Edits to pl-ask-probe.txt in this thread"),
-		).toBeVisible();
+		const line = page.getByTestId("always-line");
+		await expect(line).toHaveText(
+			"Always allowed in this thread: Edits to pl-ask-probe.txt",
+		);
+		const askId = new URL(response.url()).pathname.split("/").at(-1);
+		const listed = await page.request.get("/api/allowances");
+		const held = (
+			(await listed.json()) as { id: string; askId?: string }[]
+		).find((a) => a.askId === askId);
 
 		const removed = page.waitForResponse(
 			(r) =>
 				r.request().method() === "DELETE" &&
 				new URL(r.url()).pathname.startsWith("/api/allowances/"),
 		);
-		await page.getByTestId("always-undo").click();
-		const { standing } = (await response.json()) as {
-			standing: { id: string };
-		};
+		await line.hover();
+		await page.getByTestId("always-line-undo").click();
 		const gone = await removed;
 		expect({
 			status: gone.status(),
 			path: new URL(gone.url()).pathname,
-		}).toEqual({ status: 200, path: `/api/allowances/${standing.id}` });
+		}).toEqual({ status: 200, path: `/api/allowances/${held?.id}` });
+		await expect(line).toHaveCount(0);
+		await expect(page.getByText("You approved").first()).toBeVisible();
 	});
 
 	test("Always allow in every project lets the same command run unasked in a second project", async ({

@@ -276,6 +276,9 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
+	useAllowances: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
 	usePreview: () => h.previewOn,
 }));

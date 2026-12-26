@@ -261,7 +261,11 @@ describe("Always allow in the sidebar card", () => {
 });
 
 describe("who asks and the answer keys in the sidebar card", () => {
-	const draw = (source: PendingAsk["source"], project: string | null = null) =>
+	const draw = (
+		source: PendingAsk["source"],
+		project: string | null = null,
+		always?: (everywhere: boolean) => void,
+	) =>
 		act(async () =>
 			root.render(
 				createElement(RowAsk, {
@@ -278,6 +282,7 @@ describe("who asks and the answer keys in the sidebar card", () => {
 						},
 						busy: false,
 						onHost: true,
+						always,
 					} as unknown as RowAskState,
 					ended: false,
 					now: Date.parse("2026-11-12T12:00:00.000Z"),
@@ -291,6 +296,32 @@ describe("who asks and the answer keys in the sidebar card", () => {
 		...host.querySelectorAll<HTMLElement>("[data-ask-answers] button"),
 	];
 
+	it.each([
+		["own", false],
+		["every", true],
+	])(
+		"the menu's %s pick answers always with everywhere %s",
+		async (pick, everywhere) => {
+			const always = vi.fn();
+			await draw({ kind: "agent" }, "shop", always);
+			await act(async () => {
+				host
+					.querySelector('[data-testid="row-ask-always-where"]')
+					?.dispatchEvent(
+						new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+					);
+			});
+			await act(async () =>
+				document
+					.querySelector<HTMLElement>(
+						`[data-testid="row-ask-always-where-${pick}"]`,
+					)
+					?.click(),
+			);
+			expect(always.mock.calls).toEqual([[everywhere]]);
+		},
+	);
+
 	it("orders Decline, Always allow, Approve, and shows no key cap even with Alt held", async () => {
 		await draw({ kind: "agent" });
 		await act(async () => {
@@ -298,13 +329,12 @@ describe("who asks and the answer keys in the sidebar card", () => {
 				new KeyboardEvent("keydown", { key: "Alt", bubbles: true }),
 			);
 		});
-		expect(answers().map((b) => b.textContent)).toEqual([
-			"Decline",
-			"Always allow",
-			"Approve",
-		]);
+		expect(
+			answers().map((b) => b.getAttribute("aria-label") ?? b.textContent),
+		).toEqual(["Decline", "Always allow", "Where to always allow", "Approve"]);
 		expect(answers().map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([
 			"N",
+			null,
 			null,
 			"Y",
 		]);

@@ -11,6 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
+import type { AskRecord } from "@/lib/run-asks";
 import { terminalStore } from "@/lib/terminal/store";
 import { deriveSteps, type RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
@@ -226,5 +227,44 @@ describe("A PrismaLens tool's step header (#1020)", () => {
 		expect(q("step-verb")).toBeNull();
 		render(step({ ...gw, ok: false, verb: "Failed" }), false);
 		expect(q("step-verb")?.textContent).toBe("Failed");
+	});
+});
+
+describe("An approved step's answer", () => {
+	const asked = (
+		open: boolean,
+		state: AskRecord["state"],
+		over: Partial<AskRecord> = {},
+	) =>
+		act(() =>
+			root.render(
+				<StepCard
+					step={step()}
+					open={open}
+					onToggle={() => undefined}
+					ask={{ askId: "a1", state, ...over } as AskRecord}
+				/>,
+			),
+		);
+	const said = () => [
+		q("step-approved")?.textContent ?? null,
+		q("step-ask")?.textContent ?? null,
+	];
+
+	it("is said once on a closed step, on its own line once opened", () => {
+		asked(false, "approved");
+		expect(said()).toEqual(["You approved", null]);
+		asked(true, "approved");
+		expect(said()).toEqual([null, "You approved it"]);
+	});
+
+	it("keeps its line on a closed step for any other outcome", () => {
+		asked(false, "denied");
+		expect(said()).toEqual([null, "You declined it"]);
+	});
+
+	it("is not said on a closed step while its Always allow holds", () => {
+		asked(false, "approved", { always: { id: "w" } as AskRecord["always"] });
+		expect(said()).toEqual([null, null]);
 	});
 });

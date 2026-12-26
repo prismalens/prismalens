@@ -8,7 +8,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import type { RunStep } from "@/components/run/run-steps";
 import { mcpTool } from "./report-view";
-import { askEnd, askTitle, deriveAsks, openAsksOf, type AskRecord } from "./run-asks";
+import { askEnd, askTitle, deriveAsks, openAsksOf, withAlways, type AskRecord } from "./run-asks";
 
 let seq = 0;
 const base = (s: number) => ({
@@ -51,6 +51,40 @@ const step = (n: number, callId: string, command: string): RunStep => ({
 	at: new Date(Date.UTC(2026, 9, 11, 16, 0, 0)).toISOString(),
 	took: null,
 	input: null,
+});
+
+describe("withAlways", () => {
+	const record = (askId: string, state: AskRecord["state"]) =>
+		({ askId, state }) as AskRecord;
+	const allowance = (askId?: string) =>
+		({ id: "a1", askId }) as unknown as Parameters<typeof withAlways>[1] extends
+			| readonly (infer A)[]
+			| undefined
+			? A
+			: never;
+
+	it("gives an approved record the allowance that names its ask, and leaves the rest as they were", () => {
+		const records = [
+			record("named", "approved"),
+			record("other", "approved"),
+			record("refused", "denied"),
+		];
+		const held = allowance("named");
+		const out = withAlways(records, [held, allowance("refused"), allowance()]);
+		expect(out).toEqual([{ ...records[0], always: held }, records[1], records[2]]);
+		expect(out[1]).toBe(records[1]);
+		expect(out[2]).toBe(records[2]);
+	});
+
+	it.each([
+		["no list yet", undefined],
+		["no allowance", []],
+		["only another ask's allowance", [allowance("elsewhere")]],
+		["an allowance with no ask", [allowance()]],
+	])("returns the same array with %s", (_case, allowed) => {
+		const records = [record("named", "approved")];
+		expect(withAlways(records, allowed)).toBe(records);
+	});
 });
 
 describe("deriveAsks (#820)", () => {
