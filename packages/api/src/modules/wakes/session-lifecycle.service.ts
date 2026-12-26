@@ -479,6 +479,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				"usage limit",
 				{
 					noTime: true,
+					resetsAt: null,
 					gaveUp: true,
 					mode: "usage_limit",
 					...(failure?.window ? { window: failure.window } : {}),
@@ -500,6 +501,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				"usage limit",
 				{
 					noTime: !resetsAt,
+					resetsAt: resetsAt?.toISOString() ?? null,
 					mode: "usage_limit",
 					...(failure?.window ? { window: failure.window } : {}),
 				},

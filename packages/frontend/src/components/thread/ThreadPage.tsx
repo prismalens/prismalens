@@ -1721,7 +1721,7 @@ export function ThreadPage({ id }: { id: string }) {
 			<h1
 				ref={heading}
 				tabIndex={-1}
-				className="min-w-0 flex-1 truncate text-title outline-none"
+				className="min-w-0 flex-1 truncate text-title"
 				title={title}
 				data-testid="thread-title"
 				{...fact("title")}
@@ -2184,10 +2184,14 @@ export function ThreadPage({ id }: { id: string }) {
 			: source
 				? [source.name ?? "Its source thread", source.id]
 				: [];
-	// While settled, the line on the box says what this settle ended; the transcript keeps the earlier ones.
+	// Once this settle ended something, the line on the box says so; the transcript keeps the earlier ones.
 	const lastEnded = named.at(-1);
+	const endedAt = run.events.findLast((e) => e.kind === "jobs_ended")?.ts;
 	const shownItems: typeof items =
-		settle.settled?.ends && lastEnded?.key.startsWith("jobs-ended-")
+		settle.settled?.ends?.doneAt &&
+		endedAt &&
+		Date.parse(endedAt) >= Date.parse(settle.settled.at) &&
+		lastEnded?.key.startsWith("jobs-ended-")
 			? named.slice(0, -1)
 			: named;
 	// The strip keeps the status and Retry; a cause the agent's last words already say stays in the transcript (#1101 one fact, one place).
@@ -2534,7 +2538,6 @@ export function ThreadPage({ id }: { id: string }) {
 								settle.settled ? (
 									<>
 										<SettledLine
-											key={settle.settled.actionId ?? "settled"}
 											threadId={inv.id}
 											settled={settle.settled}
 											undo={settle.undo}

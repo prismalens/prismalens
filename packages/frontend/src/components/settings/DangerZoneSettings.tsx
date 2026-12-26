@@ -45,7 +45,7 @@ export function DangerZoneSettings() {
 				<Pool>
 					<SettingRow
 						label="Reset all data"
-						description="Deletes every alert, incident and run; integrations and settings stay"
+						description="Deletes every thread, with any schedule set inside it; projects, other schedules, integrations and settings stay"
 					>
 						<Button
 							variant="danger"
@@ -57,7 +57,7 @@ export function DangerZoneSettings() {
 					</SettingRow>
 					<SettingRow
 						label="Factory reset"
-						description="Reset data, plus every integration and setting; devices stay paired"
+						description="Reset data, plus every integration and setting; local projects and paired devices stay"
 					>
 						<Button
 							variant="danger"
@@ -75,13 +75,11 @@ export function DangerZoneSettings() {
 				title="Reset all data?"
 				description={
 					<>
-						<p>This permanently deletes:</p>
-						<ul>
-							<li>All alerts</li>
-							<li>All incidents</li>
-							<li>All threads</li>
-						</ul>
-						<p>Integrations and settings stay.</p>
+						<p>
+							This permanently deletes every thread, the files attached to it
+							and any schedule set inside it.
+						</p>
+						<p>Projects, other schedules, integrations and settings stay.</p>
 					</>
 				}
 				confirmWord="RESET"
@@ -124,15 +122,18 @@ export function DangerZoneSettings() {
 				title="Factory reset?"
 				description={
 					<>
-						<p>
-							This permanently deletes <strong>everything</strong>:
-						</p>
+						<p>This permanently deletes:</p>
 						<ul>
-							<li>All alerts, incidents and threads</li>
-							<li>All integrations and connections</li>
-							<li>All settings</li>
+							<li>
+								All threads, the files attached to them and any schedule set
+								inside them
+							</li>
+							<li>
+								All integrations and connections, with any project tied to one
+							</li>
+							<li>All settings and added agent instances</li>
 						</ul>
-						<p>Paired devices stay paired.</p>
+						<p>Other projects, other schedules and paired devices stay.</p>
 					</>
 				}
 				confirmWord="FACTORY RESET"

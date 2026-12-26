@@ -633,8 +633,11 @@ export async function readSettleAfterDays(
 	return typeof v === "number" && v >= 1 ? v : DEFAULT_SETTLE_AFTER_DAYS;
 }
 
-const settledByOf = (r: Pick<Investigation, "settledBy">) =>
+export const settledByOf = (r: Pick<Investigation, "settledBy">) =>
 	SettledBySchema.safeParse(safeParseJsonObject(r.settledBy)).data;
+
+export const settleEndsOf = (r: Pick<Investigation, "settleEnds">) =>
+	SettleEndsSchema.safeParse(safeParseJsonObject(r.settleEnds)).data;
 
 /** Why this thread is settled; `quietAt` is its last activity when quiet days alone settled it. */
 function settledInfo(
@@ -654,18 +657,16 @@ function settledInfo(
 	/** Titles of the threads whose agents settled one; a missing id is a deleted thread. */
 	settlers: ReadonlyMap<string, string | null>,
 ): SettledInfo | null {
-	const ends = SettleEndsSchema.safeParse(safeParseJsonObject(r.settleEnds));
-	const shared = {
-		actionId: r.settleActionId,
-		...(ends.success ? { ends: ends.data } : {}),
-	};
+	const ends = settleEndsOf(r);
+	const actionId = r.settleActionId;
 	if (r.settledAt && isSettled(r)) {
 		const why = settledByOf(r);
 		const merged = why?.by === "merge" ? why.pr : null;
 		return {
-			...shared,
+			actionId,
 			by: why?.by ?? null,
 			at: r.settledAt.toISOString(),
+			...(ends ? { ends } : {}),
 			...(merged !== null ? { pr: merged } : {}),
 			...(why?.by === "thread"
 				? {
@@ -681,8 +682,11 @@ function settledInfo(
 	}
 	if (!quietAt) return null;
 	const from = Math.max(quietAt.getTime(), r.reopenedAt?.getTime() ?? 0);
+	// What ended before the thread's last activity was an earlier settle's.
+	const own = ends?.doneAt && Date.parse(ends.doneAt) >= from;
 	return {
-		...shared,
+		actionId,
+		...(own ? { ends } : {}),
 		by: "quiet",
 		at: new Date(from + days * 86_400_000).toISOString(),
 		days,

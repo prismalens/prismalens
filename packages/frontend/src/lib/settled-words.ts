@@ -33,13 +33,12 @@ export function settledWhy(s: SettledInfo, now: number): string {
 }
 
 /** What the settle ends, or has ended; null when it held nothing. */
-export function settledEnds(s: SettledInfo, now: number): string | null {
+export function settledEnds(s: SettledInfo): string | null {
 	const parts = (["watches", "crons", "wakes"] as const).flatMap((h) => {
 		const n = s.ends?.[h] ?? 0;
 		return n ? [holdWords(h, n)] : [];
 	});
 	const last = parts.pop();
 	if (!last) return null;
-	const pending = !!s.undoUntil && Date.parse(s.undoUntil) > now;
-	return `${pending ? "Will end" : "Ended"} ${parts.length ? `${parts.join(", ")} and ${last}` : last}`;
+	return `${s.ends?.doneAt ? "Ended" : "Will end"} ${parts.length ? `${parts.join(", ")} and ${last}` : last}`;
 }

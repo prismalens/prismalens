@@ -78,7 +78,7 @@ describe("ThreadWatchesService.toFinish", () => {
 			action: { kind: "merge", title: "Title now", checks: { total: 1, running: 0, passed: 1 }, changes: { total: 1 } },
 		});
 		expect(prs.askHost).toHaveBeenCalledWith(THREAD, PR_ID);
-		expect(prs.files).toHaveBeenCalledWith(THREAD, PR_ID, { fresh: true });
+		expect(prs.files).toHaveBeenCalledWith(THREAD, PR_ID);
 	});
 
 	it.each([

@@ -34,9 +34,16 @@ export const openRow = {
 		settled = false;
 		publish();
 	},
-	/** The page's thread is settled; one that opened so keeps its place in Settled. */
-	settled: (id: string) => {
+	/** The page's thread is settled; one that opened so keeps its place in Settled. A pin changed since moves it. */
+	settled: (id: string, now?: ThreadRow) => {
 		settled = open?.id === id;
+		if (
+			open &&
+			settled &&
+			now &&
+			(now.pinnedAt ?? null) !== (open.pinnedAt ?? null)
+		)
+			open = { ...open, pinnedAt: now.pinnedAt };
 		publish();
 	},
 	/** The person left the thread. */

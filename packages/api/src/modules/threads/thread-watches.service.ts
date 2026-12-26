@@ -182,12 +182,12 @@ export class ThreadWatchesService implements WatchesData {
 				next: "Link it with pl_pr_link.",
 			} as const;
 		const ask = () => within(FACTS_MS, this.prs.askHost(id, prId));
-		// The files are named by the commit that is stored.
+		// Files are kept by the commit that is stored.
 		if (follows && stored.headSha !== input.headSha) await ask();
 		const files = follows
-			? await within(FACTS_MS, this.prs.files(id, prId, { fresh: true }))
+			? await within(FACTS_MS, this.prs.files(id, prId))
 			: null;
-		// Last: a host reads files by number, so its naming this commit after them ties the two.
+		// Last, so the card opens with what the host says closest to now.
 		const now = follows ? await ask() : null;
 		const live = !!now?.answered;
 		return {

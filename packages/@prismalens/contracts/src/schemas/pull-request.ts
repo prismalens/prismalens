@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { DateStringSchema } from "./common.js";
 import { PR_TONES } from "./pull-request-values.js";
 
 export { PR_TONES };
@@ -276,6 +277,8 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 		nodeId: z.string().max(300).optional(),
 		openedHere: z.boolean().optional(),
 		settlePending: z.boolean().optional(),
+		/** When its merge was first seen: the latest one names what settled the thread. */
+		mergeSeenAt: DateStringSchema.optional(),
 		finishReceipts: z
 			.object({
 				key: z.string(),

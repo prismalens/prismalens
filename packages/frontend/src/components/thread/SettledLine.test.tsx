@@ -94,9 +94,9 @@ it("offers Undo with what will end, and sends back the state Settle answered", a
 	expect(line()).toBeNull();
 });
 
-it("turns Undo into Reopen, and Will end into Ended, when the server's deadline passes", async () => {
+it("turns Undo into Reopen when the server's deadline passes, and still says what will end until the server has ended it", async () => {
 	await act(async () => vi.advanceTimersByTimeAsync(8100));
-	expect(line()?.textContent).toMatch(/Ended 1 pull request watchReopen$/);
+	expect(line()?.textContent).toMatch(/Will end 1 pull request watchReopen$/);
 	await act(async () => button()?.click());
 	expect(send.mock.lastCall).toEqual([
 		{ id: "t-1", settled: false, onlyIf: "act-1" },

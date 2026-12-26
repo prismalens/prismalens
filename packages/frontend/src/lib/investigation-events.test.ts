@@ -657,6 +657,24 @@ describe("deriveTranscript: handoff record", () => {
 		]);
 	});
 
+	it("keeps a schedule's whole name in that line, whatever it says", () => {
+		const items = deriveTranscript([
+			{
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				label: null,
+				kind: "jobs_ended",
+				seq: 1,
+				ts: "2026-11-17T10:00:00.000Z",
+				text: "Settling ended 1 cron job (Nightly. Re-arm check). Re-arm what you still need.",
+			},
+		] as unknown as CanonicalEvent[]);
+		expect(
+			items.flatMap((i) => (i.kind === "divider" ? [i.text] : [])),
+		).toEqual(["Settling ended 1 cron job (Nightly. Re-arm check)"]);
+	});
+
 	it("two PR messages during a compaction: the compaction's end keeps each message's row lookup on its own row (#1185)", () => {
 		const base = { runId: RUN_ID, branchId: "main", path: [] as string[], label: null };
 		const pr = (n: number) => [

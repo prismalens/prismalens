@@ -7,6 +7,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { waitForUi } from "@/test/wait-for-ui";
 import { AskActionCard } from "./AskActionCard";
 import "@/components/thread/composer/decided.actions";
 
@@ -99,6 +100,12 @@ async function opened(id: string, at = 0) {
 	};
 }
 
+/** Closes a fact's popover. Focus goes back to the fact a moment later, which would close the next one opened. */
+async function closed(id: string) {
+	await act(async () => q(id)?.click());
+	await waitForUi(() => expect(document.activeElement).toBe(q(id)));
+}
+
 const PR = {
 	host: "github",
 	repository: "acme/shop",
@@ -183,12 +190,12 @@ describe("AskActionCard", () => {
 			actions: ["Copy name"],
 		});
 		await draw(merge());
-		await act(async () => q("ask-action-head")?.click());
+		await closed("ask-action-head");
 		expect(await opened("ask-action-base")).toEqual({
 			rows: ["main", "acme/shop"],
 			actions: ["Open on GitHub https://github.com/acme/shop"],
 		});
-		await act(async () => q("ask-action-base")?.click());
+		await closed("ask-action-base");
 		expect(await opened("ask-action-changes")).toEqual({
 			rows: ["cart.ts|+30−6", "totals.ts|+8−2", "totals.test.ts|+4−0"],
 			actions: ["View changes /threads/t1?panel=changes"],

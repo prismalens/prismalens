@@ -33,7 +33,11 @@ import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
 import { RetrySendsSchema } from "./thread-line.js";
-import { ThreadStatusInfoSchema } from "./thread-status.js";
+import {
+	SettledBySchema,
+	SettleEndsSchema,
+	ThreadStatusInfoSchema,
+} from "./thread-status.js";
 import { STARTED_BY_VIAS, THREAD_ROOTS_MAX } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
 
@@ -376,6 +380,9 @@ export const SettledStateSchema = /* @__PURE__ */ lazySchema(() =>
 		settledAt: DateStringSchema.nullable(),
 		/** The settle this came from: Undo that carries it leaves a newer settle alone. */
 		settleActionId: z.string().max(80).optional(),
+		/** Why it was settled before, and what that settle ended; absent when it was not. */
+		settledBy: SettledBySchema.optional(),
+		settleEnds: SettleEndsSchema.optional(),
 	}),
 );
 

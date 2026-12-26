@@ -158,3 +158,42 @@ describe("a Working thread that has gone quiet", () => {
 		expect(mark()?.getAttribute("aria-label")).toBe("Settled");
 	});
 });
+
+describe("the card a resting pointer opened", () => {
+	it("stays while focus lands elsewhere, and closes when the pointer leaves the row", async () => {
+		await draw({ status: "working" });
+		// Looked up each time: the row remounts once its menu's code loads.
+		const row = () => document.querySelector('[data-testid="thread-row"]');
+		const card = () => document.querySelector('[data-testid="row-rest-card"]');
+		const over = (type: string, at: Element | null, other: Element | null) =>
+			act(async () => {
+				at?.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						pointerType: "mouse",
+						relatedTarget: other,
+					}),
+				);
+			});
+		const field = document.body.appendChild(document.createElement("input"));
+		try {
+			await over("pointerover", row(), document.body);
+			// The card's own wait and the load of its code run inside `act`, with no pause between two of
+			// them: an update in that pause would be a warning, which fails CI.
+			for (let i = 0; i < 40 && !card(); i++)
+				await act(() => new Promise((r) => setTimeout(r, 100)));
+			expect(card()).not.toBeNull();
+			// The message box takes focus by itself once a page has loaded.
+			await act(async () => {
+				field.focus();
+				await new Promise((r) => setTimeout(r, 50));
+			});
+			expect(document.activeElement).toBe(field);
+			expect(card()).not.toBeNull();
+			await over("pointerout", row(), document.body);
+			expect(card()).toBeNull();
+		} finally {
+			field.remove();
+		}
+	});
+});
