@@ -240,6 +240,17 @@ describe("adapters channel", () => {
 			await subject.resolve("claude-agent-acp", "0.110.0"),
 		).toMatchObject(npmOffer(ours, "0.0.2"));
 	});
+
+	it("reads the package once for two adapters asked for at the same time", async () => {
+		const adapters = { [vendor]: "9.9.9", "@agentclientprotocol/codex-acp": "8.8.8" };
+		publish(ours, "0.0.1", { "0.0.1": { prismalens: { adapters } } });
+		const channel = channels();
+
+		const found = await Promise.all([channel.newest("claude-agent-acp"), channel.newest("codex-acp")]);
+
+		expect(found.map((offer) => offer?.version)).toEqual(["9.9.9", "8.8.8"]);
+		expect(requests.filter((path) => path === `/${ours}`)).toEqual([`/${ours}`]);
+	});
 });
 const binary = (version: string, key: string) => ({
 	archive: `${origin}/${key}-${version}.zip`,
