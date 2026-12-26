@@ -1,0 +1,4 @@
+- text: "Failed turn: the person's own settings lift the permission level"
+- region "Turn failed":
+  - text: Failed Your own OpenCode settings let tools run without asking, so Ask always can't hold. Change "*" in /home/dev/.config/opencode/opencode.json, or run this thread at Full access.
+  - button "Retry"
