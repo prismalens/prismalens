@@ -9,7 +9,7 @@ describe("startedByUser", () => {
 		[null, true],
 		["manual", true],
 		["scheduled", false],
-		["auto_critical", false],
+		["from_an_older_version", false],
 	])("a run stored with trigger type %s reads %s", (type, byUser) => {
 		expect(startedByUser(type)).toBe(byUser);
 	});
