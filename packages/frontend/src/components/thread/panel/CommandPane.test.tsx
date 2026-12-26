@@ -13,8 +13,8 @@ const mockAnswer = vi.fn();
 let mockPhone = false;
 
 vi.mock("@pierre/diffs/react", () => ({
-	CodeView: ({ items }: { items: { file: { contents: string } }[] }) => (
-		<pre data-testid="whole">{items[0]?.file.contents}</pre>
+	File: ({ file }: { file: { contents: string } }) => (
+		<pre data-testid="whole">{file.contents}</pre>
 	),
 	WorkerPoolContextProvider: ({ children }: { children: React.ReactNode }) =>
 		children,

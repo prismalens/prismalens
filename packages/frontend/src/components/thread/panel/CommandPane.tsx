@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { FileContents } from "@pierre/diffs";
-import { CodeView, WorkerPoolContextProvider } from "@pierre/diffs/react";
+import { File, WorkerPoolContextProvider } from "@pierre/diffs/react";
 import {
 	type CanonicalEvent,
 	type PendingAsk,
@@ -71,7 +71,7 @@ function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
 		if (phone) onClose?.();
 	};
 	return (
-		<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-hairline px-3 py-2 max-md:[&_button]:min-h-11 max-md:[&_button]:flex-1">
+		<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 bg-surface-2 px-3 py-2 max-md:[&_button]:min-h-11 max-md:[&_button]:flex-1">
 			{state.error && (
 				<p role="alert" className="w-full text-meta text-danger">
 					{state.error}
@@ -109,14 +109,10 @@ function WholeCommand({
 }) {
 	const { theme } = useTheme();
 	const text = askSubject(ask) ?? "";
-	const items = useMemo(() => {
-		const file: FileContents = {
-			name: commandFile(text),
-			contents: text,
-			cacheKey: ask.askId,
-		};
-		return [{ id: ask.askId, type: "file" as const, file }];
-	}, [ask.askId, text]);
+	const file = useMemo<FileContents>(
+		() => ({ name: commandFile(text), contents: text, cacheKey: ask.askId }),
+		[ask.askId, text],
+	);
 	const summary = ask.permission?.command ? commandSummary(text) : null;
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="command-pane">
@@ -131,12 +127,12 @@ function WholeCommand({
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus to scroll by keyboard.
 					tabIndex={0}
 					aria-label="The whole command"
-					className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-[0_0_0_2px_var(--accent)]"
+					className="min-h-0 flex-1 overflow-auto outline-none focus-visible:shadow-[0_0_0_2px_var(--accent)]"
 					style={CODE_STYLE}
 				>
-					<CodeView
-						items={items}
-						className="min-h-0 flex-1 overflow-auto"
+					{/* Drawn whole: a windowed view can open past line 1 while the panel is still sliding in. */}
+					<File
+						file={file}
 						options={{
 							overflow: "wrap",
 							themeType: theme === "dark" ? "dark" : "light",
