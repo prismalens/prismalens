@@ -53,6 +53,23 @@ const ended = (id: string) =>
 		60_000,
 	);
 
+/**
+ * An agent that exits while opening is tried again in place, and the thread reads failed between
+ * tries: only the give-up reason says the run is over.
+ */
+const gaveUp = (id: string) =>
+	eventually(
+		() => pl.api<{ status: string; error?: string | null }>(threadPath(id)),
+		(i) => i.status === "failed" && !!i.error?.includes("stopped trying"),
+		"the run to stop being retried",
+		60_000,
+	);
+
+const GAVE_UP = {
+	status: "failed",
+	error: expect.stringMatching(/exited while opening its session 4 times, so PrismaLens stopped trying\.$/),
+};
+
 async function due(id: string, at: Date): Promise<void> {
 	await (await pl.prisma()).schedule.update({ where: { id }, data: { nextRunAt: at } });
 	const { SchedulesService } = await import("../../src/modules/schedules/schedules.service.js");
@@ -68,12 +85,12 @@ describe("A schedule whose agent cannot open a session", () => {
 		const [tick] = (await detail(schedule.id)).ticks;
 		expect(tick?.outcome).toBe("started");
 		const first = tick?.run?.id as string;
-		expect((await ended(first)).status).toBe("failed");
+		expect(await gaveUp(first)).toMatchObject(GAVE_UP);
 
 		const again = await pl.api<ScheduleTick>(`/schedules/${schedule.id}/run`, { method: "POST" });
 		expect(again.outcome).toBe("run_now");
 		const second = again.run?.id as string;
-		expect((await ended(second)).status).toBe("failed");
+		expect(await gaveUp(second)).toMatchObject(GAVE_UP);
 
 		for (const id of [first, second]) {
 			const { events } = await pl.api<{ events: { kind: string; text?: string }[] }>(
