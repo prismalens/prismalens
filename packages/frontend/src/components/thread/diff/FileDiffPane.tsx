@@ -41,6 +41,7 @@ import { ToastAction } from "@/components/ui/toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
+import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { quoteOf, sendQuote, sendReference } from "../composer/quote";
 import {
@@ -49,7 +50,6 @@ import {
 	hunkLinesWord,
 	type Note,
 	type OkRepo,
-	openInEditor,
 	SEPARATOR_CSS,
 	SPLIT_MIN_PX,
 	type ViewStyle,
@@ -297,7 +297,7 @@ export function FileDiffPane({
 				});
 				if (chip && sendQuote(threadId, chip))
 					notice({ title: "Added to your message" });
-				else notice({ title: "Open the composer to add" });
+				else notice({ title: "Open the composer to add", variant: "neutral" });
 			},
 			copy: () =>
 				void copyText(textAt(side, n)).then(
@@ -371,8 +371,7 @@ export function FileDiffPane({
 	const revertFile = () => void doRevert({ kind: "file", path }, path);
 
 	const editorPath = cwdPath(workspace, repo.repo, path);
-	const openEditor = (at?: number) =>
-		openInEditor(notice, runId, editorPath, at);
+	const openEditor = (at?: number) => openInEditor(runId, editorPath, at);
 
 	const file = repo.files.find((f) => f.path === path);
 	const fileCtx: DiffFileCtx = {
@@ -389,7 +388,7 @@ export function FileDiffPane({
 				label: path.split("/").pop() ?? path,
 			})
 				? notice({ title: "Attached to your message" })
-				: notice({ title: "Open the composer to attach" }),
+				: notice({ title: "Open the composer to attach", variant: "neutral" }),
 		revert: () => revertFile(),
 		facts: {
 			is: { revertable: !!scoped && canRevert, busy: revert.isPending },
@@ -617,7 +616,10 @@ export function FileDiffPane({
 													if (!chip) return;
 													chip.quote = { ...chip.quote, comment: text };
 													if (!sendQuote(threadId, chip)) {
-														notice({ title: "Open the composer to comment" });
+														notice({
+															title: "Open the composer to comment",
+															variant: "neutral",
+														});
 														return;
 													}
 													setAdded((x) => [

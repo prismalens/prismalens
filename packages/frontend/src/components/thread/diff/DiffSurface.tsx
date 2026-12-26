@@ -30,7 +30,6 @@ import type {
 } from "@/components/kit/Picker";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { orpc } from "@/lib/api/orpc-client";
 import { copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
 import {
@@ -41,6 +40,7 @@ import {
 } from "@/lib/file-groups";
 import { markFirstContent } from "@/lib/first-paint";
 import { lazyPart, useAfterFirstPaint } from "@/lib/lazy";
+import { openInEditor } from "@/lib/open-on-host";
 import { splitPatch } from "@/lib/run-panel";
 import { noiseLine, reviewTurn } from "@/lib/turn-review";
 import { cn } from "@/lib/utils";
@@ -577,33 +577,6 @@ export function PrFiles(props: {
 
 export type OkRepo = Extract<WorktreeRepoChanges, { state: "ok" }>;
 
-type Toast = typeof notice;
-
-/** Opens a workspace path in the host's editor; off the host it says to copy the path. */
-export function openInEditor(
-	notice: Toast,
-	runId: string,
-	path: string,
-	at?: number,
-) {
-	void orpc.runWorkspaces.openInEditor
-		.call({ id: runId, path, ...(at ? { line: at } : {}) })
-		.then((r) =>
-			r.opened
-				? null
-				: notice({
-						title: "No editor opened",
-						description: "Set one under Settings, General.",
-					}),
-		)
-		.catch(() =>
-			notice({
-				title: "Opens only on the host",
-				description: "Copy the path to open it where you work.",
-			}),
-		);
-}
-
 export function diffLineAt(
 	e: SyntheticEvent,
 ): { side: "additions" | "deletions"; n: number } | null {
@@ -743,7 +716,7 @@ function RepoDiff({
 			openDiff: () => pick(p),
 			viewFile: () =>
 				onSearch({ ...search, path: `${prefix}${p}`, view: "file" }),
-			openEditor: () => openInEditor(notice, runId, at),
+			openEditor: () => openInEditor(runId, at),
 			copyPath: () =>
 				void copyText(at).then((ok) => ok && notice({ title: "Path copied" })),
 			attach: () =>
@@ -753,7 +726,10 @@ function RepoDiff({
 					label: p.split("/").pop() ?? p,
 				})
 					? notice({ title: "Attached to your message" })
-					: notice({ title: "Open the composer to attach" }),
+					: notice({
+							title: "Open the composer to attach",
+							variant: "neutral",
+						}),
 			revert: () => undefined,
 			facts: { is: { tree: true } },
 		};

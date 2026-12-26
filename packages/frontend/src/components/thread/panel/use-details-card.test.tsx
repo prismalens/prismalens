@@ -172,7 +172,12 @@ describe("useDetailsCard open failures (#1176)", () => {
 			out.current.ctx.opener?.open("vscode");
 		});
 		await vi.waitFor(() =>
-			expect(h.toast).toHaveBeenCalledWith({ title: "Opens only on the host" }),
+			expect(h.toast).toHaveBeenCalledWith(
+				expect.objectContaining({
+					title: "Opens only on the host",
+					variant: "destructive",
+				}),
+			),
 		);
 	});
 });

@@ -26,10 +26,9 @@ import {
 import { useOperator } from "@/hooks/use-operator";
 import { useAgentUpdates } from "@/lib/api/hooks/use-managed-agents";
 import { orpc } from "@/lib/api/orpc-client";
-import { notice } from "@/lib/feedback";
 import { formatDateTime } from "@/lib/format-time";
 import { formatValue } from "@/lib/format-value";
-import { getErrorMessage } from "@/lib/get-error-message";
+import { openOnHost } from "@/lib/open-on-host";
 import {
 	CheckNowButton,
 	CopyDiagnosticsRow,
@@ -273,17 +272,10 @@ function StorageRow() {
 function WorkspaceRow({ about }: { about: About }) {
 	const { managesPairing: owner } = useOperator();
 	const open = () =>
-		void orpc.settings.about.openFolder
-			.call()
-			.then((r) =>
-				r.opened ? null : notice({ title: "The folder did not open" }),
-			)
-			.catch((e: unknown) =>
-				notice({
-					title: "The folder did not open",
-					description: getErrorMessage(e),
-				}),
-			);
+		void openOnHost(orpc.settings.about.openFolder.call(), {
+			key: "open:workspace",
+			what: "The folder did not open",
+		});
 	return (
 		<>
 			<SettingRow

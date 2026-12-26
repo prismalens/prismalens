@@ -25,7 +25,9 @@ import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { fileExcerptBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
+import { copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
+import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { sendReference } from "../composer/quote";
 import { fileLines } from "./file.blocks";
@@ -167,16 +169,7 @@ export function FileView({
 								size="icon"
 								aria-label="Open in editor"
 								onClick={() =>
-									void orpc.runWorkspaces.openInEditor
-										.call({
-											id: runId,
-											path: editorPath,
-											...(line ? { line } : {}),
-										})
-										.then((x) =>
-											x.opened ? null : notice({ title: "No editor opened" }),
-										)
-										.catch(() => notice({ title: "Opens only on the host" }))
+									openInEditor(runId, editorPath, line ?? undefined)
 								}
 								data-testid="file-view-editor"
 							>
@@ -189,9 +182,9 @@ export function FileView({
 								size="icon"
 								aria-label="Copy path"
 								onClick={() =>
-									void navigator.clipboard
-										.writeText(editorPath)
-										.then(() => notice({ title: "Path copied" }))
+									void copyText(editorPath).then(
+										(ok) => ok && notice({ title: "Path copied" }),
+									)
 								}
 								data-testid="file-view-copy"
 							>
@@ -210,7 +203,10 @@ export function FileView({
 										label: path.split("/").pop() ?? path,
 									})
 										? notice({ title: "Attached to your message" })
-										: notice({ title: "Open the composer to attach" })
+										: notice({
+												title: "Open the composer to attach",
+												variant: "neutral",
+											})
 								}
 								data-testid="file-view-attach"
 							>

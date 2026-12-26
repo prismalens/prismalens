@@ -74,8 +74,6 @@ describe("the feedback presenter (NOTIFY callers)", () => {
 				open: true,
 			},
 		]);
-		confirmed({ what: "Link copied" });
-		expect(drawn).toHaveLength(1);
 		drawn[0]?.close();
 		confirmed({ what: "Link copied" });
 		expect(drawn.map(shape)[1]).toEqual({
@@ -99,13 +97,38 @@ describe("the feedback presenter (NOTIFY callers)", () => {
 		expect(open()).toEqual([{ title: "Link copied", description: undefined }]);
 	});
 
-	it("never lets another action's success evict a failure", () => {
+	it("shows another action's result for its time, then the failure comes back", () => {
 		failed({ key: "copy:https://x/1", what: "Not copied", why: "Closed." });
 		confirmed({ key: "copy:https://x/2", what: "Link copied" });
-		confirmed({ what: "Run started" });
+		expect(open()).toEqual([{ title: "Link copied", description: undefined }]);
 		notice({ title: "Schedule added" });
 		resolved("copy:https://x/2");
+		expect(open()).toEqual([
+			{ title: "Schedule added", description: undefined },
+		]);
+		drawn.at(-1)?.close();
 		expect(open()).toEqual([{ title: "Not copied", description: "Closed." }]);
+		drawn.at(-1)?.close();
+		expect(open()).toEqual([]);
+		confirmed({ what: "Run started" });
+		drawn.at(-1)?.close();
+		expect(open()).toEqual([]);
+	});
+
+	it("does not bring back a failure its own action cleared while a result covered it", () => {
+		failed({ key: "a", what: "Run not started", why: "Busy." });
+		confirmed({ what: "Link copied" });
+		resolved("a");
+		expect(open()).toEqual([{ title: "Link copied", description: undefined }]);
+		drawn.at(-1)?.close();
+		expect(open()).toEqual([]);
+	});
+
+	it("gives a press that did nothing yet the plain mark, not a success's", () => {
+		notice({ title: "Open the composer to attach", variant: "neutral" });
+		expect(drawn.map((d) => [d.title, d.variant])).toEqual([
+			["Open the composer to attach", "neutral"],
+		]);
 	});
 
 	it("shows a newer failure in place of an older one, one slot for the person's actions", () => {
