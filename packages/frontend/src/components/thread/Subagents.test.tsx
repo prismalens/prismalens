@@ -50,7 +50,7 @@ vi.mock("@/components/investigation/Transcript", () => ({
 		</ol>
 	),
 }));
-vi.mock("@/components/thread/panel/ThreadFilesAndSteps", () => ({
+vi.mock("@/components/thread/panel/FilesPane", () => ({
 	FilesPane: () => null,
 }));
 vi.mock("@/components/run/BrowserTab", () => ({ BrowserTab: () => null }));
@@ -262,8 +262,8 @@ describe("a sub-agent's read-only view (#1025)", () => {
 	it("opens in the thread panel's sub-agent surface", async () => {
 		await render(
 			<ThreadSidePanel
-				tabs={[{ id: "thread", label: "Thread" }]}
-				tab="thread"
+				tabs={[{ id: "sub-agents", label: "Sub-agents" }]}
+				tab="sub-agents"
 				onTab={vi.fn()}
 				onClose={vi.fn()}
 				content={null}

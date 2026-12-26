@@ -248,12 +248,12 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 		await panelToggle.click();
 		await expect(page.getByTestId("thread-panel")).toBeVisible();
 
-		// One panel (#1024): Details, Changes and Files; Browser only after a page opened, no Suspects here.
-		await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
+		// One panel (#1024): Changes and Files, never Details; Browser only after a page opened, no Suspects here.
+		await expect(page.getByRole("tab", { name: "Details" })).toHaveCount(0);
+		await expect(page.getByRole("tab", { name: "Changes" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
-		await expect(page.getByRole("tab", { name: "Changes" })).toBeVisible();
 		await expect(page.getByRole("tab", { name: "Files" })).toBeVisible();
 		await expect(page.getByRole("tab", { name: "Browser" })).toHaveCount(0);
 		await expect(page.getByRole("tab", { name: "Suspects" })).toHaveCount(0);

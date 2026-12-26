@@ -42,6 +42,7 @@ import {
 	sendQuote,
 	sendReference,
 } from "./composer/quote";
+import { useShownTabs } from "./panel/open-tab";
 import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
 
@@ -176,6 +177,8 @@ const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
 	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
+	/** The pane this thread keeps tiled under its shown one. */
+	split: null as string | null,
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
@@ -466,7 +469,7 @@ vi.mock("./panel/use-thread-panes", () => ({
 	useThreadPanes: () => ({
 		tools: [],
 		layout: {
-			split: null,
+			split: panelState.split,
 			ratio: 0.5,
 			opened: [],
 			closed: [],
@@ -490,8 +493,9 @@ vi.mock("./panel/HostBrowserPane", () => ({
 	HostBrowserPane: () => <div data-testid="browser-pane" />,
 }));
 
-vi.mock("./panel/ThreadTab", () => ({
-	ThreadTab: () => null,
+vi.mock("./panel/ListTabs", () => ({
+	PullRequestsTab: () => null,
+	SubagentsTab: () => null,
 }));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
@@ -581,6 +585,7 @@ beforeEach(() => {
 	delete (invState as { openAsks?: unknown }).openAsks;
 	panelState.subagents = undefined;
 	panelState.startedBy = undefined;
+	panelState.split = null;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -1538,7 +1543,7 @@ describe("thread Git actions from a cached feed row", () => {
 	it("loads detached conflicts, retries a failed import without repeating Git, and restores the phone panel on Close", async () => {
 		finished();
 		viewport(390);
-		panelState.search = { panel: "thread" };
+		panelState.search = { panel: "sub-agents" };
 		h.git = {
 			state: "conflict",
 			op: "rebase",
@@ -1613,7 +1618,7 @@ describe("thread Git actions from a cached feed row", () => {
 		async ({ width, open }) => {
 			finished();
 			viewport(width);
-			panelState.search = { panel: "thread" };
+			panelState.search = { panel: "sub-agents" };
 			h.runGit.mockResolvedValue({
 				message: "Resolve conflicts",
 				conflicts: ["current.txt"],
@@ -1653,8 +1658,94 @@ describe("thread Git actions from a cached feed row", () => {
 	);
 });
 
+const SUB = {
+	sessionId: "sub-1",
+	parentSessionId: null,
+	title: "Check the docs",
+	state: "running",
+	startedAt: "2026-10-11T16:00:00.000Z",
+	endedAt: null,
+};
+
+/** Goes where the page's last navigation leads. */
+async function follow() {
+	panelState.search = navigate.mock.calls
+		.at(-1)?.[0]
+		?.search(panelState.search);
+	await render();
+}
+
+/** The address without the keys a navigation clears. */
+const address = () =>
+	Object.fromEntries(
+		Object.entries(panelState.search).filter(([, v]) => v !== undefined),
+	);
+
+it("a sub-agent opened from the transcript is named in the address, and another destination replaces it", async () => {
+	panelState.search = { panel: "changes" };
+	panelState.subagents = [SUB];
+	await render();
+	await act(async () => h.openSubagent?.("sub-1"));
+	await follow();
+	expect(address()).toEqual({
+		panel: "sub-agents",
+		section: "sub-agent:sub-1",
+	});
+	expect(q("subagent-pane")).not.toBeNull();
+	panelState.search = {
+		panel: "pull-requests",
+		section: "pull-requests:pr-1",
+	};
+	await render();
+	expect(q("subagent-pane")).toBeNull();
+	expect(q("thread-panel")?.dataset.tab).toBe("pull-requests");
+});
+
+it("an address that names a sub-agent shows it and stays as it is", async () => {
+	panelState.search = { panel: "sub-agents", section: "sub-agent:sub-1" };
+	panelState.subagents = [SUB];
+	navigate.mockClear();
+	await render();
+	expect(q("subagent-pane")).not.toBeNull();
+	expect(navigate).not.toHaveBeenCalled();
+});
+
+it("Open a tab opens a closed panel", async () => {
+	panelState.search = {};
+	await render();
+	expect(q("panel-shell")?.dataset.open).toBe("false");
+	navigate.mockClear();
+	await act(async () => {
+		expect(runAppCommand("paneAll")).toBe(true);
+	});
+	await follow();
+	expect(q("panel-shell")?.dataset.open).toBe("true");
+});
+
+it("what the panel shows includes the pane the thread keeps tiled, and the list in place of an unknown pull request", async () => {
+	const shown = { current: [] as unknown };
+	const Reader = () => {
+		shown.current = useShownTabs("inv-1");
+		return null;
+	};
+	const reader = document.createElement("div");
+	const second = createRoot(reader);
+	await act(async () => second.render(<Reader />));
+	panelState.search = { panel: "pull-requests", section: "pull-requests:gone" };
+	await render();
+	expect(shown.current).toEqual([{ type: "pull-requests" }]);
+	panelState.split = "sub-agents";
+	panelState.search = { panel: "sub-agents", split: "pull-requests" };
+	await render();
+	expect(shown.current).toEqual([
+		{ type: "sub-agents" },
+		{ type: "pull-requests" },
+	]);
+	await act(async () => second.unmount());
+});
+
 it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {
-	panelState.search = { panel: "thread" };
+	panelState.search = { panel: "sub-agents" };
 	panelState.subagents = [
 		{
 			sessionId: "sub-1",
@@ -1667,15 +1758,12 @@ it("Show browser while a sub-agent's view fills the panel replaces that view", a
 	];
 	await render();
 	await act(async () => h.openSubagent?.("sub-1"));
+	await follow();
 	expect(
 		q("thread-panel")?.querySelector('[data-testid="subagent-pane"]'),
 	).not.toBeNull();
 	await act(async () => panelState.showBrowser?.());
-	expect(q("subagent-pane")).toBeNull();
-	panelState.search = navigate.mock.calls
-		.at(-1)?.[0]
-		?.search(panelState.search);
-	await render();
+	await follow();
 	await act(async () => {
 		await vi.dynamicImportSettled();
 	});

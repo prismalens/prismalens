@@ -122,7 +122,7 @@ export function PrStatusNode({ event }: TranscriptNodeProps) {
 						to: ".",
 						search: (s: Record<string, unknown>) => ({
 							...s,
-							panel: "thread" as const,
+							panel: "pull-requests" as const,
 							section: `pull-requests:${e.prId}`,
 						}),
 					})

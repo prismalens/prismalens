@@ -204,7 +204,7 @@ async function failUntilRetry(page: Page, glob: string, scope: string) {
 }
 
 const prPath = (prId: string, id = thread) =>
-	`/threads/${id}?panel=thread&section=pull-requests:${prId}`;
+	`/threads/${id}?panel=pull-request&key=${prId}`;
 
 async function openPr(page: Page, prId: string, id = thread) {
 	await page.goto(prPath(prId, id));
@@ -274,73 +274,15 @@ test.describe
 			await api?.dispose();
 		});
 
-		test("A1 Session rows read stored usage", async ({ page }) => {
-			const ctx = await ok<{
-				agent: {
-					harness: string | null;
-					model: string | null;
-					effort?: string | null;
-				};
-				session?: { how: string } | null;
-			}>("GET", `/threads/${thread}/context`);
-			await page.goto(`/threads/${thread}?panel=thread&section=machine`);
-			const section = page.getByTestId("session-section");
-			await expect(section).toBeVisible();
-			await expect(page.getByTestId("session-row-context")).toContainText(
-				"48K of 200K",
-			);
-			await expect(page.getByTestId("session-row-tokens")).toContainText(
-				"2.2K, 3 turns",
-			);
-			await expect(page.getByTestId("session-row-cost")).toContainText(
-				"0.15 USD + 1.00 EUR",
-			);
-			const how = ctx.session?.how;
-			await expect(page.getByTestId("session-row-session")).toContainText(
-				how === undefined || how === null
-					? "Not recorded"
-					: how === "resume" || how === "load"
-						? "Same session"
-						: "New session",
-			);
-			await expect(page.getByTestId("session-row-agent")).toBeVisible();
-			// The Model row always shows: the thread's own model, or the agent's default.
-			const modelRow = page.getByTestId("session-row-model");
-			await expect(modelRow).toBeVisible();
-			// The row names the model exactly as the composer's chip resolves it.
-			const chip = (
-				await page.getByTestId("agent-picker").first().innerText()
-			).trim();
-			await expect(modelRow).toHaveText(
-				ctx.agent.effort ? `${chip}, ${ctx.agent.effort}` : chip,
-			);
-			await section.scrollIntoViewIfNeeded();
-			await shot(page, "a1-session");
-		});
-
-		test("A2 a failed context read says so and retries", async ({ page }) => {
-			await failUntilRetry(
-				page,
-				`**/api/threads/${thread}/context`,
-				"details-failed",
-			);
-			await page.goto(`/threads/${thread}?panel=thread`);
-			const failed = page.getByTestId("details-failed");
-			await expect(failed).toContainText("Details didn't load");
-			await shot(page, "a2-context-failed");
-			await failed.getByRole("button", { name: /Retry/ }).click();
-			await expect(page.getByTestId("session-section")).toBeVisible();
-		});
-
 		test("A3 a failed links read says so and retries", async ({ page }) => {
 			await failUntilRetry(
 				page,
 				`**/api/threads/${thread}/links`,
 				"threads-failed",
 			);
-			await page.goto(`/threads/${thread}?panel=thread`);
+			await page.goto(`/threads/${thread}?panel=sub-agents`);
 			const failed = page.getByTestId("threads-failed");
-			await expect(failed).toContainText("Threads didn't load");
+			await expect(failed).toContainText("Sub-agents didn't load");
 			await shot(page, "a3-links-failed");
 			await failed.getByRole("button", { name: /Retry/ }).click();
 			await expect(page.getByTestId("started-section")).toBeVisible();
@@ -912,7 +854,7 @@ test.describe
 			await shot(page, "a22-standalone-fix");
 		});
 
-		test("A23 the Started section reads stored sub-agents and threads", async ({
+		test("A23 the Sub-agents tab reads stored sub-agents and threads", async ({
 			page,
 		}) => {
 			const l = await links();
@@ -1000,7 +942,7 @@ test.describe
 			await shot(page, "a24-subagent-pane");
 		});
 
-		test("A25 the box has one Started row that opens the section", async ({
+		test("A25 the box has one Started row that opens the Sub-agents tab", async ({
 			page,
 		}) => {
 			const l = await links();
