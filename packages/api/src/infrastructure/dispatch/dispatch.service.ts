@@ -198,6 +198,7 @@ import {
 import {
 	type EditRefusal,
 	type ItemWords,
+	KEPT_ASK,
 	QUEUE_PREVIEW,
 	ThreadQueue,
 	UNDO_TAKE_BACK_MS,
@@ -3175,17 +3176,26 @@ export class DispatchService
 	}): Promise<ThreadLine> {
 		if (!this.queue) return { paused: null, messages: [] };
 		const agent = thread.harness ? agentLabel(thread.harness) : "The agent";
-		const retry =
+		const sends =
 			thread.status === "failed" ? await this.retryOf(thread.id) : null;
+		// The line that asks for a kept message shows as that message, which Retry then sends again.
+		const again =
+			sends?.what === "unread"
+				? sends.item
+				: sends?.first.kind === KEPT_ASK
+					? { ...sends.first, handedAt: sends.first.createdAt }
+					: null;
+		const resent = again && {
+			...(await this.queue.shownAs(again)),
+			handedAt: again.handedAt,
+		};
 		const sentAgain = await this.queue.sentAgain(thread.id);
 		const unsure = {
 			...(sentAgain.length ? { sentAgain } : {}),
 			...(await unsureView(this.queue, thread.id, agent)),
 			...(await handedView(this.queue, thread.id)),
-			...(retry ? { retrySends: retry.what } : {}),
-			...(retry?.what === "unread"
-				? { resends: unreadView(retry.item, agent) }
-				: {}),
+			...(sends ? { retrySends: resent ? "unread" : sends.what } : {}),
+			...(resent ? { resends: unreadView(resent, agent) } : {}),
 		};
 		// Off and empty, a pause holds nothing: the next message goes as it did before the preview.
 		if (

@@ -1599,6 +1599,10 @@ export function deriveTranscript(
 									? "sent_now"
 									: "delivered",
 				};
+				if (event.hidden) {
+					turnOwner = item;
+					break;
+				}
 				// Send now takes the messages queued just before it in the same turn, so they went now too (#673 walk 4).
 				if (item.state === "sent_now")
 					for (let i = items.length - 1; i >= 0; i--) {
@@ -2283,7 +2287,10 @@ export function runStepText(
 	}
 	if (last.kind === "operator_message" && last.delivered) {
 		return {
-			text: systemWritten(last) ? "thinking" : "reading your message",
+			text:
+				last.hidden || systemWritten(last)
+					? "thinking"
+					: "reading your message",
 			stale: false,
 		};
 	}

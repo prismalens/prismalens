@@ -67,7 +67,7 @@ const post = (id: string, body: Record<string, unknown>) =>
 	pl.api<{ messageId: string }>(`${threadPath(id)}/messages`, { method: "POST", body: { mode: "queue", ...body } });
 const sendNow = (id: string, text: string) => post(id, { text, mode: "now", keepWork: true });
 const stop = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
-type Stored = { kind: string; text?: string; messageId?: string; midTurn?: boolean; wentOn?: boolean };
+type Stored = { kind: string; text?: string; hidden?: true; origin?: { kind: string }; messageId?: string; midTurn?: boolean; wentOn?: boolean };
 const eventsOf = async (id: string) => (await pl.api<{ events: Stored[] }>(`${threadPath(id)}/events?limit=200`)).events;
 const shown = async (id: string, text: string) =>
 	(await eventsOf(id))
@@ -236,7 +236,9 @@ describe("a turn that ends before OpenCode goes on", () => {
 
 		expect(res.status).toBe(200);
 		expect(wired("prompts.jsonl").slice(before)).toEqual(["Answer the messages above."]);
-		expect(await shown(m.id, "Answer the messages above.")).toHaveLength(1);
+		const asked = (await eventsOf(m.id)).filter((e) => e.kind === "operator_message" && e.text === "Answer the messages above.");
+		expect(asked.map((e) => [e.hidden, e.origin])).toEqual([[true, { kind: "system" }]]);
+		expect((await eventsOf(m.id)).filter((e) => e.kind === "operator_message" && e.hidden)).toHaveLength(1);
 		expect((await lineOf(m.id)).unsure).toBeUndefined();
 		expect({ status: second.status, code: second.code, message: second.message }).toEqual(SETTLED);
 	});

@@ -127,6 +127,20 @@ describe("thread-window schemas and helpers", () => {
 			]);
 		});
 
+		it("a hidden message has no entry", () => {
+			const e: CanonicalEvent = {
+				kind: "operator_message",
+				...base,
+				path: [],
+				text: "Answer the message above.",
+				mode: "queue",
+				delivered: true,
+				origin: { kind: "system" },
+				hidden: true,
+			};
+			expect(indexEntryOf(e)).toBeNull();
+		});
+
 		it("an operator message with via.restart is mark restart", () => {
 			const e: CanonicalEvent = {
 				kind: "operator_message",

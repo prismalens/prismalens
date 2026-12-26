@@ -17,7 +17,7 @@ import type { QueueItem } from "@prismalens/database";
 import { commandOf, type QueuePort, type SteerLine } from "@prismalens/engine";
 import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
 import { isShutdown } from "../dispatch/run-abort.js";
-import { LIMIT_CUT, type ThreadQueue } from "./thread-queue.js";
+import { KEPT_ASK, LIMIT_CUT, type ThreadQueue } from "./thread-queue.js";
 
 /** What goes with an item's text, as `extras` stores it. */
 export interface ItemExtras {
@@ -87,6 +87,7 @@ export async function lineOf(
 		id: item.id,
 		text: item.text,
 		origin: originOf(item),
+		...(item.kind === KEPT_ASK ? { hidden: true } : {}),
 		...(parts?.length ? { parts } : {}),
 		...(asSent ? { asSent } : {}),
 		...(attachments?.length

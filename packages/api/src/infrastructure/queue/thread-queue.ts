@@ -34,6 +34,11 @@ const ANSWER_KEPT = {
 	more: "Answer the messages above.",
 } as const;
 
+/** An item that only starts the turn a kept message is answered in: it goes like a message, and no screen or count has it. */
+export const KEPT_ASK = "kept_ask";
+/** What goes to the agent as a turn of its own. */
+const GOES = { in: ["message", KEPT_ASK] };
+
 /** The switch on Settings, Previews that sends new messages through the line. */
 export const QUEUE_PREVIEW = "message-queue";
 
@@ -345,7 +350,7 @@ export class ThreadQueue {
 		tx: QueueTx = this.prisma,
 	): Promise<QueueItem[]> {
 		const rows = await tx.queueItem.findMany({
-			where: { investigationId: threadId, state: "waiting", kind: "message" },
+			where: { investigationId: threadId, state: "waiting", kind: GOES },
 		});
 		return rows.sort(queueOrder);
 	}
@@ -451,7 +456,7 @@ export class ThreadQueue {
 		return tx.queueItem.findFirst({
 			where: {
 				investigationId: threadId,
-				kind: "message",
+				kind: GOES,
 				state: "handed_over",
 				attempts: { some: { endCause: LIMIT_CUT, turnEndedAt: null } },
 			},
@@ -757,7 +762,11 @@ export class ThreadQueue {
 	async handed(threadId: string): Promise<(QueueItem & { handedAt: Date })[]> {
 		const open = await this.prisma.queueAttempt.findMany({
 			where: {
-				item: { investigationId: threadId, state: "handed_over" },
+				item: {
+					investigationId: threadId,
+					state: "handed_over",
+					kind: { not: KEPT_ASK },
+				},
 				canProveRead: true,
 				readAt: null,
 				wentOnAt: null,
@@ -772,7 +781,12 @@ export class ThreadQueue {
 	/** What the agent may not have read and nobody has dealt with yet, oldest first. */
 	async unsure(threadId: string): Promise<(QueueItem & { handedAt: Date })[]> {
 		const rows = await this.prisma.queueItem.findMany({
-			where: { investigationId: threadId, state: "unsure", endedAt: null },
+			where: {
+				investigationId: threadId,
+				state: "unsure",
+				kind: { not: KEPT_ASK },
+				endedAt: null,
+			},
 			include: { attempts: { orderBy: { handedOverAt: "desc" }, take: 1 } },
 			orderBy: { ordinal: "asc" },
 		});
@@ -780,6 +794,14 @@ export class ThreadQueue {
 			...item,
 			handedAt: attempts[0]?.handedOverAt ?? item.createdAt,
 		}));
+	}
+
+	/** The message a person knows this item by: for the line that asks for a kept one, that one. */
+	async shownAs(item: QueueItem): Promise<QueueItem> {
+		let of: QueueItem | null = item;
+		while (of?.kind === KEPT_ASK)
+			of = of.againOf ? await this.item(of.againOf) : null;
+		return of ?? item;
 	}
 
 	/** Nothing is sent; the row goes. False when it was dealt with already. */
@@ -855,7 +877,10 @@ export class ThreadQueue {
 			});
 			if (!count) return null;
 			const was = await tx.queueItem.findUniqueOrThrow({ where: { id } });
-			const kept = was.state === "unsure" && was.reason === "kept";
+			const kept =
+				was.kind !== KEPT_ASK &&
+				was.state === "unsure" &&
+				was.reason === "kept";
 			const more = kept ? await this.keptGo(threadId, tx) : 0;
 			const { stoppedBy: _by, ...extras } = JSON.parse(was.extras ?? "{}");
 			const { nowOrder, nowBy } = await this.nowBy(tx, threadId, {
@@ -867,11 +892,13 @@ export class ThreadQueue {
 					investigationId: threadId,
 					...(kept
 						? {
+								kind: KEPT_ASK,
 								senderKind: "person",
 								text: more ? ANSWER_KEPT.more : ANSWER_KEPT.one,
 								createdAt: clock.date(),
 							}
 						: {
+								kind: was.kind === KEPT_ASK ? KEPT_ASK : "message",
 								senderKind: was.senderKind,
 								senderId: was.senderId,
 								senderName: was.senderName,
@@ -979,7 +1006,7 @@ export class ThreadQueue {
 			where: {
 				jobId,
 				handedOverAt: { gte: since },
-				item: { kind: "message", state: { in: ["handed_over", "unsure"] } },
+				item: { kind: GOES, state: { in: ["handed_over", "unsure"] } },
 			},
 			orderBy: [{ handedOverAt: "desc" }, { turnSeq: "desc" }],
 			include: { item: true },
@@ -994,7 +1021,7 @@ export class ThreadQueue {
 		const rows = await this.prisma.queueItem.findMany({
 			where: {
 				id: { in: ids },
-				kind: "message",
+				kind: GOES,
 				state: { in: ["waiting", "handed_over"] },
 			},
 			select: { id: true },

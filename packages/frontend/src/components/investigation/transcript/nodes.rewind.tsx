@@ -156,7 +156,7 @@ function FoldedTurns({
 		),
 	);
 	const lines = events.flatMap((e, i) => {
-		if (e.kind === "operator_message")
+		if (e.kind === "operator_message" && !e.hidden)
 			return eachPart(e).map((m, j) => ({
 				key: `${i}-${j}`,
 				who:

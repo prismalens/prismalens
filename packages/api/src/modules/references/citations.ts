@@ -390,7 +390,7 @@ export class Citations {
 			if (!e) continue;
 			const mark =
 				rowKey(r.branchId, r.seq) === key ? " (the cited message)" : "";
-			if (e.kind === "operator_message" && e.text.trim())
+			if (e.kind === "operator_message" && !e.hidden && e.text.trim())
 				for (const p of partsOf(e)) {
 					const pr = p.origin.kind === "pr";
 					const author = authorOf(p);
