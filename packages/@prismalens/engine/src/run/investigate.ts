@@ -38,6 +38,7 @@ import {
 	resolveOnPath,
 } from "@prismalens/config/harness-selection";
 import {
+	ACCESS_LEVEL_LABEL,
 	type AgentCommand,
 	AgentCommandsSchema,
 	ASK_TIMEOUT_MS,
@@ -52,6 +53,7 @@ import {
 	type InvestigationKind,
 	type JobAttachment,
 	type JobMessageContext,
+	type MessageCause,
 	type MessageOrigin,
 	type MessagePart,
 	type OperatorMessageMode,
@@ -111,9 +113,12 @@ import {
 	askWindow,
 	denyAllPolicy,
 	type HeldOutcome,
+	type LevelState,
 	levelPolicy,
+	neededAsk,
 	newAskId,
 	type PermissionPolicy,
+	type PermissionRequest,
 	type RememberedAsk,
 	toolFreePolicy,
 } from "./permission.js";
@@ -150,6 +155,7 @@ import {
 } from "./sdk-init.js";
 import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
+import { checkStart, type StartRefusal } from "./start-check.js";
 import { sessionFolder, threadFolder } from "./thread-folder.js";
 
 const authenticateOf = (
@@ -865,6 +871,8 @@ export function prepareRunEnv(
 	/** The clean profile's session `_meta`, merged over the row's; absent without one. */
 	sessionMeta?: Record<string, unknown>;
 	sessionRules?: LaunchPlan["sessionRules"];
+	refusalEndsTurn?: true;
+	startCheck?: LaunchPlan["startCheck"];
 } {
 	const descriptor = opts.descriptor ?? HARNESS_REGISTRY[opts.harness];
 	// A swapped-in binary (tests, admission) runs as given; a row nobody installed fails to start.
@@ -941,6 +949,7 @@ export function prepareRunEnv(
 			: {}),
 		...(opts.subagentLimits ? { subagents: opts.subagentLimits } : {}),
 		...(opts.instanceHome ? { instanceHome: opts.instanceHome } : {}),
+		agentVersion: launch.version,
 		...cleanProfileInput(opts),
 		...(opts.shared?.runFile ? { runFile: opts.shared.runFile } : {}),
 		descriptor: {
@@ -964,6 +973,8 @@ export function prepareRunEnv(
 			? { sessionMeta: plan.sessionMeta }
 			: {}),
 		...(plan.sessionRules ? { sessionRules: plan.sessionRules } : {}),
+		...(plan.refusalEndsTurn ? { refusalEndsTurn: true as const } : {}),
+		...(plan.startCheck ? { startCheck: plan.startCheck } : {}),
 	};
 }
 
@@ -1288,6 +1299,8 @@ async function* sessionRun(
 		adapterPath,
 		sessionMeta: cleanMeta,
 		sessionRules: rulesPlan,
+		refusalEndsTurn,
+		startCheck,
 	} = prepared;
 	const keyed = apiKeyIn(env, HARNESS_REGISTRY[opts.harness]?.providerKeys);
 	const reservedBy = opts.gateway
@@ -1429,11 +1442,42 @@ async function* sessionRun(
 					),
 				};
 	};
+	/** The calls this run asked about, and what each open one said it does. */
+	const askedCalls = new Set<string>();
+	const openCalls = new Map<
+		string,
+		NonNullable<PermissionRequest["toolCall"]>
+	>();
+	/** Notes a call; returns it once it ran though the level needed an ask. */
+	const ranUnasked = (
+		u: Record<string, unknown>,
+	): NonNullable<PermissionRequest["toolCall"]> | null => {
+		const id = u.toolCallId;
+		if (typeof id !== "string") return null;
+		const call: Record<string, unknown> = openCalls.get(id) ?? {
+			toolCallId: id,
+		};
+		for (const key of ["title", "kind", "rawInput", "locations", "content"])
+			if (u[key] != null) call[key] = u[key];
+		openCalls.set(id, call);
+		if (u.status !== "completed" && u.status !== "failed") return null;
+		openCalls.delete(id);
+		if (u.status === "failed" || askedCalls.has(id)) return null;
+		const state: LevelState = {
+			level: answerLevel,
+			reviewer: autoReviewer(),
+			folder: sessionFolder(opts, session.takesDirectories),
+			unattended: !!opts.unattended,
+			...(opts.waitForAsks ? { waitForAsks: true } : {}),
+		};
+		return neededAsk(state, call, opts.alwaysAllow) ? call : null;
+	};
 	// The launcher's wall clock starts at spawn, in open().
 	let spawnedAt = Date.now();
 	const session = new AcpSession({
 		sessionFailure: descriptor.facts?.sessionFailure?.value,
 		terminalOutputDelta: descriptor.facts?.terminalOutputDelta?.value,
+		...(refusalEndsTurn ? { backgroundSubagents: true } : {}),
 		command: launch.command,
 		args,
 		cwd: opts.cwd,
@@ -1454,7 +1498,10 @@ async function* sessionRun(
 		...(opts.onSpawn ? { onSpawn: opts.onSpawn } : {}),
 		permission: opts.toolFree
 			? toolFreePolicy
-			: (req, ctx) => answerAt(answerLevel)(req, ctx),
+			: (req, ctx) => {
+					if (req.toolCall?.toolCallId) askedCalls.add(req.toolCall.toolCallId);
+					return answerAt(answerLevel)(req, ctx);
+				},
 		// An ask never outlives the launcher's kill: its window ends a minute before (#673 w21).
 		askWindow: () =>
 			askWindow(
@@ -1520,6 +1567,13 @@ async function* sessionRun(
 		},
 	});
 
+	const label = HARNESS_REGISTRY[opts.harness]?.label ?? descriptor.binary;
+	// A sub-agent left without the level's rules, a lost event stream or a call that ran unasked ends the run.
+	let levelFailed: Error | null = null;
+	const failLevel = (error: Error): void => {
+		levelFailed ??= error;
+		session.stop(error);
+	};
 	let responded = false;
 	/** The context the agent last reported, and whether PrismaLens's own compact turn runs (#1024). */
 	let lastUsed: number | undefined = opts.resume?.compact?.before;
@@ -1623,6 +1677,19 @@ async function* sessionRun(
 						autoCompactFrom = undefined;
 					}
 				}
+				const unasked =
+					startCheck &&
+					!levelFailed &&
+					(u.sessionUpdate === "tool_call" ||
+						u.sessionUpdate === "tool_call_update")
+						? ranUnasked({ ...u })
+						: null;
+				if (unasked)
+					failLevel(
+						new Error(
+							`${label} ran "${unasked.title ?? unasked.kind}" without asking, though this thread is at ${ACCESS_LEVEL_LABEL[answerLevel]}. PrismaLens stopped the run; the work so far is kept. Continue to go on.`,
+						),
+					);
 				if (u.sessionUpdate === "tool_call")
 					lastCall = { title: u.title, toolCallId: u.toolCallId };
 				if (
@@ -1699,6 +1766,8 @@ async function* sessionRun(
 					for (const flushed of adapter.flush()) yield flushed;
 				}
 				openAsks.delete(item.askId);
+				if (!item.allowed && REFUSALS.has(item.outcome))
+					lastRefusal = item.outcome;
 				yield adapter.permissionAnswer(
 					item.askId,
 					item.outcome,
@@ -1752,6 +1821,8 @@ async function* sessionRun(
 	};
 
 	const sendNow: SteerLine[] = [];
+	/** How the last ask this turn was refused; a person's stop is not a refusal. */
+	let lastRefusal: string | null = null;
 	const openAsks = new Set<string>();
 	const openElicits = new Set<string>();
 	/** The messages the next prompt carries: recorded once it went out, or once it never will. */
@@ -1941,20 +2012,18 @@ async function* sessionRun(
 	const onAbort = (): void => session.stop(opts.signal?.reason);
 	if (opts.signal?.aborted) onAbort();
 	else opts.signal?.addEventListener("abort", onAbort, { once: true });
-	const label = HARNESS_REGISTRY[opts.harness]?.label ?? descriptor.binary;
 	const modelVia =
 		descriptor.modelVia ?? HARNESS_REGISTRY[opts.harness]?.modelVia;
 
-	// A sub-agent left without the level's rules, or a lost event stream, ends the run.
-	let rulesFailed: Error | null = null;
 	const rules = rulesPlan
 		? new SessionRules(
 				rulesPlan,
 				opts.cwd,
 				(error) => {
-					rulesFailed ??= error;
+					const cause = new Error(`${label}: ${error.message}`);
 					// An agent that exits on a provider stop takes its event stream with it.
-					if (!session.failing) session.stop(error);
+					if (session.failing) levelFailed ??= cause;
+					else failLevel(cause);
 				},
 				opts.signal,
 				({ message, limit, seconds, at }) =>
@@ -1967,6 +2036,18 @@ async function* sessionRun(
 					}),
 			)
 		: null;
+	const startStop = new AbortController();
+	const started: Promise<StartRefusal | null> = startCheck
+		? checkStart(startCheck, {
+				command: launch.command,
+				args: launch.args,
+				env,
+				dir: join(opts.runDir, "start-check"),
+				signal: opts.signal
+					? AbortSignal.any([opts.signal, startStop.signal])
+					: startStop.signal,
+			})
+		: Promise.resolve(null);
 	try {
 		spawnedAt = Date.now();
 		await session.open();
@@ -2016,18 +2097,31 @@ async function* sessionRun(
 				ranAt = held.level;
 			}
 		}
+		const refusal = await started;
+		if (refusal) {
+			yield* leftovers();
+			yield adapter.error(
+				opts.signal?.aborted
+					? CANCELLED_MESSAGE
+					: startRefused(label, refusal, level),
+			);
+			return;
+		}
 		// The level lives in the session's own rules; none is prompted before they hold.
 		if (rules && session.sessionId) {
 			try {
 				await rules.follow();
 				await rules.set(session.sessionId);
-				if (rulesFailed) throw rulesFailed;
+				if (levelFailed) throw levelFailed;
 			} catch (error) {
+				const { message } = error as Error;
 				yield* leftovers();
 				yield adapter.error(
 					opts.signal?.aborted
 						? CANCELLED_MESSAGE
-						: `${label}: ${(error as Error).message}`,
+						: error === levelFailed
+							? message
+							: `${label}: ${message}`,
 				);
 				return;
 			}
@@ -2432,14 +2526,51 @@ async function* sessionRun(
 			// A short provider wait is sat out here and the message sent again, up to five tries (#1101).
 			let attempt = 1;
 			let retried: "rate_limited" | "overloaded" | undefined;
-			let sent = parts;
+			let said = parts;
+			let sent = said;
+			/** Why PrismaLens itself wrote what goes out next, until it went out. */
+			let noted = null as MessageCause | null;
 			// Taken once: a failed attempt's reported cost still belongs to this turn.
 			// A reopened session's first cumulative cost holds earlier turns: unknown, so no cost.
-			const costBefore = lastCost ?? (opts.resume ? null : undefined);
+			let costBefore = lastCost ?? (opts.resume ? null : undefined);
+			/** Goes on in the same turn with a message of PrismaLens's own, after booking what the last one spent. */
+			const goOn = function* (
+				text: string,
+				cause: MessageCause,
+				spent: TurnUsage | undefined,
+			): Generator<CanonicalEvent> {
+				const usage = turnUsage(spent, costBefore, lastCost, lastModel);
+				if (usage) yield adapter.turnUsage(usage);
+				costBefore = lastCost ?? costBefore;
+				said = [{ type: "text", text }];
+				sent = said;
+				noted = cause;
+			};
 			for (;;) {
 				const late = await tripped();
 				if (late) return yield* ended({ error: late }, false);
 				// attempt 1's seq is the turn snapshot id (TurnEnd.tsx:46) (#1166)
+				const note =
+					noted && said[0]?.type === "text"
+						? adapter.operatorMessage(
+								said[0].text,
+								"queue",
+								true,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								{
+									harness: opts.harness,
+									model: opening.model,
+									accessLevel: keepMode ? null : level,
+									cause: noted,
+								},
+								undefined,
+								undefined,
+								{ origin: { kind: "system" } },
+							)
+						: null;
 				// The input line is written only after the prompt went out, so a report's recovery
 				// that sees it never drops an undelivered brief; a crash between may repeat it.
 				const input: CanonicalEvent[] = [];
@@ -2450,6 +2581,7 @@ async function* sessionRun(
 				if (cutEarly) return yield* ended({ stop: "cancelled" });
 				if (last) return yield* ended({ error: last }, false);
 				watching = false;
+				lastRefusal = null;
 				let went = false;
 				const turn = session.prompt(sent, () => {
 					went = true;
@@ -2471,6 +2603,10 @@ async function* sessionRun(
 					if (went || !claimed) yield { ...openingRow, delivered: went };
 				}
 				yield* settleRows(went);
+				if (note && went) {
+					noted = null;
+					yield note;
+				}
 				if (went) for (const e of input) yield e;
 				const end = yield* consume(resumed(turn, await answer));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
@@ -2480,9 +2616,10 @@ async function* sessionRun(
 					// One receipt holds at most 50 ids, so a larger turn sends several; the first
 					// records the instructions the turn carried.
 					const shown = carriesShared ? sentRevision : undefined;
-					for (let i = 0; i < Math.max(receipt.length, shown ? 1 : 0); i += 50)
+					const ids = receipt.splice(0);
+					for (let i = 0; i < Math.max(ids.length, shown ? 1 : 0); i += 50)
 						yield adapter.messagesReceived(
-							receipt.slice(i, i + 50),
+							ids.slice(i, i + 50),
 							i === 0 ? shown : undefined,
 						);
 					if (!compacting && (!owed || carrying)) {
@@ -2491,10 +2628,36 @@ async function* sessionRun(
 					}
 				}
 				// A turn that already failed keeps its own cause; the agent exiting also ends the stream.
-				if (rulesFailed && "stop" in end)
-					return yield* ended({
-						error: `${label}: ${(rulesFailed as Error).message}`,
-					});
+				if (levelFailed && "stop" in end)
+					return yield* ended({ error: (levelFailed as Error).message });
+				if (
+					refusalEndsTurn &&
+					lastRefusal &&
+					"stop" in end &&
+					end.stop === "cancelled" &&
+					!end.forced &&
+					!opts.signal?.aborted &&
+					!sendNow.length
+				) {
+					yield* goOn(refusedNote(lastRefusal), "action_refused", end.usage);
+					continue;
+				}
+				// Closing the agent now would end its sub-agents and lose what they found.
+				if (
+					"stop" in end &&
+					end.stop === "end_turn" &&
+					!opts.signal?.aborted &&
+					!sendNow.length &&
+					session.awaitsSubagents
+				) {
+					const rest = yield* consume(session.followSubagents());
+					if (levelFailed)
+						return yield* ended({ error: (levelFailed as Error).message });
+					if (!("stop" in rest) || rest.stop === "cancelled")
+						return yield* ended(rest);
+					yield* goOn(SUBAGENTS_DONE_NOTE, "subagents_done", end.usage);
+					continue;
+				}
 				if ("stop" in end) {
 					if (
 						end.stop === "end_turn" &&
@@ -2538,11 +2701,10 @@ async function* sessionRun(
 				attempt = next;
 				// A command turn is its own only text block; a note before it would break it.
 				const retryCommand =
-					parts[0]?.type === "text" &&
-					parts[0].text.trimStart().startsWith("/");
+					said[0]?.type === "text" && said[0].text.trimStart().startsWith("/");
 				sent = retryCommand
-					? parts
-					: [{ type: "text", text: PROVIDER_RETRY_NOTE }, ...parts];
+					? said
+					: [{ type: "text", text: PROVIDER_RETRY_NOTE }, ...said];
 			}
 		};
 
@@ -2951,7 +3113,8 @@ async function* sessionRun(
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);
 		rules?.close();
-		await session.close();
+		startStop.abort();
+		await Promise.all([session.close(), started]);
 	}
 }
 
@@ -2984,6 +3147,37 @@ type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
 type TurnEnd =
 	| { stop: string; forced?: true; usage?: TurnUsage }
 	| { error: string; failure?: RunFailure; refused?: true; forced?: true };
+
+/** Refusals an agent should go on without; a stop, a restart or a kept mode is none. */
+const REFUSALS: ReadonlySet<string> = new Set([
+	"denied",
+	"unattended",
+	"timed_out",
+]);
+
+/** Sent when a refused ask ended the agent's turn, so it goes on without the action. */
+const refusedNote = (outcome: string): string =>
+	`[PrismaLens] That action was refused: ${
+		outcome === "denied"
+			? "the person said no"
+			: outcome === "timed_out"
+				? "nobody answered in time"
+				: "nobody is watching this run"
+	}. It did not run. Go on without it.`;
+
+/** Sent once background sub-agents ended after the agent's turn did. */
+const SUBAGENTS_DONE_NOTE =
+	"[PrismaLens] Your sub-agents have finished. Go on with their results.";
+
+/** Why the run did not start at its level, and what the person can do. */
+const startRefused = (
+	label: string,
+	refusal: StartRefusal,
+	level: AccessLevel,
+): string =>
+	refusal.reason === "lifted"
+		? `${label}: your own ${label} settings let tools run without asking ("${refusal.rule}" in ${refusal.file}), so ${ACCESS_LEVEL_LABEL[level]} can't hold. Change that rule, or run this thread at Full access.`
+		: `${label}: PrismaLens couldn't confirm that ${label} asks before it acts, so nothing was started (${refusal.detail}). Try again.`;
 
 const AUTH_REQUIRED = /authentication required|auth_required/i;
 

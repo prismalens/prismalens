@@ -739,6 +739,16 @@ const RESUME_CAUSES = [
 		title: "PrismaLens resumed: skip",
 		cause: "skip",
 	},
+	{
+		id: "note-action-refused",
+		title: "PrismaLens wrote: action_refused",
+		cause: "action_refused",
+	},
+	{
+		id: "note-subagents-done",
+		title: "PrismaLens wrote: subagents_done",
+		cause: "subagents_done",
+	},
 ] as const;
 
 /** Every provider stop, retry, resume and drift node, keyed for its stage. */

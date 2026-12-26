@@ -14,7 +14,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, win32 } from "node:path";
+import { delimiter, dirname, join, resolve, win32 } from "node:path";
+import { type ParseError, parse as parseJsonc } from "jsonc-parser";
 import { AgentHostError } from "./errors.js";
 import {
 	type AccessLevel,
@@ -362,6 +363,15 @@ export interface LaunchPlan {
 		/** The row's names for an account's own limit. */
 		limitReasons: readonly string[];
 	};
+	/** A refused ask ends the agent's turn as `cancelled`. */
+	refusalEndsTurn?: true;
+	/** What proves, before the first prompt, that `file` holds the level (engine `start-check.ts`). */
+	startCheck?: {
+		args: readonly string[];
+		file: string;
+		policies: readonly JsonObject[];
+		action: string;
+	};
 	sessionMeta?: Record<string, unknown>;
 	runEnv: AgentRunEnv;
 	/** Absolute path → content; `writeLaunchFiles` writes them. */
@@ -394,6 +404,54 @@ function userConfigEnv(key: string, value: string | undefined): JsonObject {
 		"bad-config-env",
 		`${key} must hold a JSON object for the run's config to merge into it`,
 	);
+}
+
+const majorOf = (version: string | null | undefined): number =>
+	Number(/^v?(\d+)\.\d+\.\d+/.exec(version ?? "")?.[1] ?? 0);
+
+/**
+ * The config file the person's own variable names, to be written elsewhere: what the agent reads
+ * against that file's folder, `{file:x}` and a plugin's `./x`, is made absolute.
+ */
+function userConfigFile(key: string, named: string, cwd: string): JsonObject {
+	const path = resolve(cwd, named);
+	const bad = (why: string) =>
+		new AgentHostError(
+			"bad-config-env",
+			`${path}, the config file ${key} names, ${why}`,
+		);
+	let text: string;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch {
+		throw bad("can't be read");
+	}
+	const errors: ParseError[] = [];
+	const parsed: unknown = parseJsonc(text, errors, {
+		allowTrailingComma: true,
+	});
+	if (errors.length || !isJsonObject(parsed))
+		throw bad("must hold a JSON object");
+	const from = dirname(path);
+	// Forward slashes: a reference is read before the JSON is, so an escaped backslash would stay doubled.
+	const absolute = (ref: string) => resolve(from, ref).replaceAll("\\", "/");
+	const moved = (value: unknown, plugin: boolean): unknown => {
+		if (typeof value === "string") {
+			if (plugin && /^\.\.?[\\/]/.test(value)) return absolute(value);
+			return value.replace(/\{file:([^}]+)\}/g, (all, ref: string) =>
+				/^~/.test(ref.trim()) ? all : `{file:${absolute(ref.trim())}}`,
+			);
+		}
+		if (Array.isArray(value)) return value.map((v) => moved(v, plugin));
+		if (!isJsonObject(value)) return value;
+		return Object.fromEntries(
+			Object.entries(value).map(([key, v]) => [
+				key,
+				moved(v, plugin || key === "plugin" || key === "plugins"),
+			]),
+		);
+	};
+	return moved(parsed, false) as JsonObject;
 }
 
 /** A later layer wins. On Windows a name differing only in case is the same variable, and a child gets just one of them. */
@@ -598,11 +656,46 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 					: "not-set";
 
 	const level = input.level ? resolveLevel(input.agent, input.level) : null;
-	const inline = row.configEnv
+	let inline = row.configEnv
 		? userConfigEnv(row.configEnv.key, env[row.configEnv.key])
 		: {};
+	const asks =
+		row.policyFile &&
+		level &&
+		majorOf(input.agentVersion) >= row.policyFile.fromMajor
+			? row.policyFile
+			: null;
+	const levelFile: Record<string, string> = {};
+	let startCheck: LaunchPlan["startCheck"];
+	if (asks && level?.level === "full-access") {
+		inline = mergeConfigPatch(inline, asks.fullAccess);
+		if (row.configEnv) env[row.configEnv.key] = JSON.stringify(inline);
+	} else if (asks) {
+		const file = join(runEnv.configDir, asks.file);
+		const policies = asks.policies(
+			input.gateway ? { gateway: input.gateway.name } : {},
+		);
+		const theirs = envValue(env, asks.pathEnv);
+		const own = theirs ? userConfigFile(asks.pathEnv, theirs, input.cwd) : {};
+		levelFile[file] = JSON.stringify(
+			{
+				...own,
+				policies: [
+					...(Array.isArray(own.policies) ? own.policies : []),
+					...policies,
+				],
+			},
+			null,
+			2,
+		);
+		overlay(env, { [asks.pathEnv]: file, ...asks.env });
+		startCheck = { ...asks.check, file, policies };
+	}
 	const server =
-		row.permissionServer && level?.sessionRules && input.permissionServer
+		!asks &&
+		row.permissionServer &&
+		level?.sessionRules &&
+		input.permissionServer
 			? { row: row.permissionServer, ...input.permissionServer }
 			: null;
 	if (server) env[server.row.passwordEnv] = server.password;
@@ -637,12 +730,15 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		env[key] = JSON.stringify(mergeConfigPatch(inline, run));
 		delete planned[file];
 	}
-	const files = Object.fromEntries(
-		Object.entries(planned).map(([rel, content]) => [
-			join(runEnv.configDir, rel),
-			content,
-		]),
-	);
+	const files = {
+		...levelFile,
+		...Object.fromEntries(
+			Object.entries(planned).map(([rel, content]) => [
+				join(runEnv.configDir, rel),
+				content,
+			]),
+		),
+	};
 	const sessionMeta = row.sessionMeta?.({
 		...(input.subagents?.onStop
 			? { subagentsOnStop: input.subagents.onStop }
@@ -673,6 +769,8 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 					},
 				}
 			: {}),
+		...(asks ? { refusalEndsTurn: true as const } : {}),
+		...(startCheck ? { startCheck } : {}),
 		...(sessionMeta ? { sessionMeta } : {}),
 		runEnv,
 		files,
