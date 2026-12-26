@@ -7,7 +7,7 @@
   - paragraph:
     - button "In folder shop"
     - text: On branch fix/cart-totals
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
   - button "Always allow"
   - text: Every pnpm test command in this project

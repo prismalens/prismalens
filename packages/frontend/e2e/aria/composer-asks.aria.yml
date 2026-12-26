@@ -11,24 +11,24 @@
   - button "Fold for now"
   - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
 - region "Codex asks":
   - paragraph: Create issue · github
   - button "Fold for now"
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
 - region "Codex asks":
   - paragraph: Create a schedule
   - button "Fold for now"
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
 - region "Codex asks":
   - paragraph: Plan ready
   - button "Fold for now"
   - paragraph: The agent finished planning and waits for your go.
-  - button "Approve"
   - button "Keep planning"
+  - button "Approve"
 - region "Codex asks":
   - paragraph: Where should the report go?
   - button "Fold for now"
@@ -48,8 +48,8 @@
   - button "Fold for now"
   - 'img "Reach: Runs a command"'
   - code: kubectl rollout restart deploy/api
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
 - region "Codex asks":
   - paragraph: Which environment should I check?
   - button "Previous ask" [disabled]

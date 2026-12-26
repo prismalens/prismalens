@@ -38,7 +38,7 @@
     - button "Into main"
     - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
     - button "Decline"
-    - button "Merge when ready"
+    - button "Squash and merge when ready"
     - button "Always allow"
     - text: This exact action in this thread
 - text: Turn off auto-merge

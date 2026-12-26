@@ -8,8 +8,8 @@
   - paragraph:
     - button "In folder shop"
     - text: On branch fix/cart-totals
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
   - button "Always allow"
   - text: Every pnpm test command in this project
 - text: A long command keeps its two ends
@@ -25,8 +25,8 @@
   - paragraph:
     - button "In folder shop"
     - text: On branch fix/cart-totals
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
   - button "Always allow"
   - text: This exact command in this project
 - text: The agent's own push to another branch

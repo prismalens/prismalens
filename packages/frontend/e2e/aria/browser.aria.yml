@@ -30,5 +30,5 @@
   - button "Fold for now"
   - 'img "Reach: Other action"'
   - code: "{ \"script\": \"() => [...document.querySelectorAll('.panel-title')].map((e) => e.textContent)\" }"
-  - button "Approve"
   - button "Decline"
+  - button "Approve"
