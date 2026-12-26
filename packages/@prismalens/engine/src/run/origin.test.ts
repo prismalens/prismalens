@@ -102,7 +102,7 @@ describe("withSender on a message sent now", () => {
 	it.each<[string, MessageOrigin, string]>([
 		["the user", { kind: "person" }, ". The user sent it now"],
 		["another thread", { kind: "thread", id: "b", name: "Beta" }, ". Sent now by Beta, another thread"],
-		["its own sender", alpha, ". It was sent now, ahead of others"],
+		["its own sender", { ...alpha }, ". It was sent now, ahead of others"],
 	])("says who when %s sent it", (_, nowBy, words) => {
 		expect(withSender("do it", { text: "do it", origin: alpha, nowBy })).toBe(
 			`[From Alpha, another thread, not the user${words}]\ndo it`,
@@ -151,6 +151,17 @@ describe("withSender on a message that waited", () => {
 		["a day", 24 * 60, "24 h ago, on 2026-12-24 at 17:05"],
 	])("says when a person's message was written after %s", (_, min, when) => {
 		expect(read(person, { since: before(min) })).toBe(`[From the user. Written ${when}]\ndo it`);
+	});
+
+	it.each([
+		["ten minutes old", 10, "[From the user. Written 10 min ago, at 16:55]\na\n\nb"],
+		["nine minutes old", 9, "a\n\nb"],
+	])("treats a batch of only the person's parts as one message, %s", (_, min, read) => {
+		const parts: MessagePart[] = [
+			{ text: "a", origin: person },
+			{ text: "b", origin: person },
+		];
+		expect(withSender("a\n\nb", { text: "a\n\nb", origin: person, parts, waited: { since: before(min) } })).toBe(read);
 	});
 
 	it("gives both times of an edited one", () => {
