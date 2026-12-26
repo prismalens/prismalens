@@ -9,6 +9,7 @@ import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { keyAppCommand, useAppCommand } from "@/lib/app-commands";
 import { TERMINAL_WHY } from "@/lib/terminal/why";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { PaneMenu, type PaneTool } from "./PaneMenu";
 
 const terminal = (unavailable?: PaneTool["unavailable"]): PaneTool => ({
@@ -24,7 +25,7 @@ const el = (id: string) =>
 	document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 async function terminalRow(): Promise<HTMLElement> {
-	await vi.waitFor(() => expect(el("menu-terminal")).not.toBe(null));
+	await waitForUi(() => expect(el("menu-terminal")).not.toBe(null));
 	return el("menu-terminal") as HTMLElement;
 }
 
@@ -46,12 +47,12 @@ it("the + menu's Terminal row runs the command its shortcut runs", async () => {
 	const row = await terminalRow();
 	expect(row.textContent).toBe("Open TerminalCtrl+`");
 	expect(row.getAttribute("aria-disabled")).toBe(null);
-	act(() => {
+	await act(async () => {
 		row.click();
 	});
 	expect(toggle).toHaveBeenCalledTimes(1);
 
-	act(() => {
+	await act(async () => {
 		expect(keyAppCommand("terminal")).toBe(true);
 	});
 	expect(toggle).toHaveBeenCalledTimes(2);
@@ -68,7 +69,7 @@ it("the row says Hide while the terminal is open", async () => {
 	}
 	await renderWithApp(<Dock />);
 
-	await vi.waitFor(() =>
+	await waitForUi(() =>
 		expect(el("menu-terminal")?.textContent).toBe("Hide TerminalCtrl+`"),
 	);
 });
@@ -91,7 +92,7 @@ it.each([
 		const row = await terminalRow();
 		expect(row.getAttribute("aria-disabled")).toBe("true");
 		expect(el("menu-terminal-why")?.textContent).toBe(why);
-		act(() => {
+		await act(async () => {
 			row.click();
 		});
 		expect(toggle).not.toHaveBeenCalled();
