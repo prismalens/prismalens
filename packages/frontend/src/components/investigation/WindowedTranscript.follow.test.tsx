@@ -316,8 +316,8 @@ it("names what waits on the button back to the end", () => {
 it.each<["pointerdown" | "keydown", string, boolean]>([
 	["pointerdown", "tail", true],
 	["keydown", "tail", true],
-	["pointerdown", "row", false],
-	["keydown", "row", false],
+	["pointerdown", "conversation", false],
+	["keydown", "conversation", false],
 ])(
 	"a %s in the %s, then the page shrinking, keeps following: %s",
 	async (type, place, follows) => {
@@ -347,17 +347,7 @@ it.each<["pointerdown" | "keydown", string, boolean]>([
 			act(() =>
 				root.render(
 					<WindowedTranscript
-						rows={[
-							{
-								key: "a",
-								at: "run:1",
-								node: (
-									<button type="button" data-testid="row">
-										row
-									</button>
-								),
-							},
-						]}
+						rows={[{ key: "a", at: "run:1", node: <p>row</p> }]}
 						win={win}
 						live
 						tail={
@@ -373,7 +363,11 @@ it.each<["pointerdown" | "keydown", string, boolean]>([
 			const scroller = host.querySelector<HTMLElement>(
 				'[data-testid="transcript-scroller"]',
 			);
-			const pressed = host.querySelector(`[data-testid="${place}"]`);
+			// The rows are not drawn here, so a press in the conversation is one on the view itself.
+			const pressed =
+				place === "tail"
+					? host.querySelector('[data-testid="tail"]')
+					: scroller;
 			if (!scroller || !pressed) throw new Error("not drawn");
 			let scrollHeight = 1800;
 			let scrollTop = 0;
@@ -403,9 +397,10 @@ it.each<["pointerdown" | "keydown", string, boolean]>([
 						? new KeyboardEvent(type, { key: "Enter", bubbles: true })
 						: new PointerEvent(type, { bubbles: true }),
 				);
-				// What was pressed goes, and the view lands well above the new end.
+				// What was pressed shrinks, which pulls the view up, and a new step lands below it.
 				scrollHeight = 1400;
-				scroller.scrollTop = 1000 - 300;
+				scroller.scrollTop = scrollTop;
+				scrollHeight = 1450;
 			});
 			scrolled();
 

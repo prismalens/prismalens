@@ -341,6 +341,18 @@ describe("the waiting rows", () => {
 		expect(all("waiting-row")).toHaveLength(3);
 	});
 
+	it("counts the files of its own folded messages without naming anyone", async () => {
+		const file = { id: "a", name: "a.txt", mimeType: "text/plain", size: 1 };
+		await renderWithApp(
+			listed([
+				...rows(3),
+				row(4, { attachments: [file] as WaitingMessage["attachments"] }),
+			]),
+			{ api: api() },
+		);
+		expect(more()).toBe("1 more: 1 file");
+	});
+
 	it("says Goes next and its place in the queue on the first alone", async () => {
 		await renderWithApp(listed(rows(3)), { api: api() });
 		expect(
@@ -404,7 +416,7 @@ describe("the waiting rows", () => {
 
 		await app.rerender(listed(rows(5).slice(1)));
 		expect(shown()).toEqual(["message 2", "message 3"]);
-		expect(more()).toBe("2 more: 2 from you");
+		expect(more()).toBe("2 more");
 
 		await app.rerender(listed(rows(5).slice(3)));
 		expect(shown()).toEqual(["message 4", "message 5"]);
@@ -430,7 +442,7 @@ describe("the waiting rows", () => {
 		try {
 			await renderWithApp(listed(rows(3)), { api: api() });
 			expect(shown()).toEqual(["message 1"]);
-			expect(more()).toBe("2 more: 2 from you");
+			expect(more()).toBe("2 more");
 		} finally {
 			window.matchMedia = matchMedia;
 			Object.defineProperty(window, "visualViewport", {
@@ -460,7 +472,7 @@ describe("the waiting rows", () => {
 		expect(
 			one("waiting-editing")?.contains(one("edit-field") as HTMLElement),
 		).toBe(true);
-		expect(more()).toBe("2 more: 2 from you");
+		expect(more()).toBe("2 more");
 	});
 
 	it("hands the focus of a row that goes to the first that waits", async () => {
