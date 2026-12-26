@@ -117,7 +117,8 @@ export function outsideNames(files, read) {
 		// "cursor" is also an English word, so only the capital names the product.
 		if (id !== "cursor") names.add(id);
 		for (const word of name.replace(GENERIC, " ").split(/\s+/)) names.add(word);
-		for (const m of source.matchAll(/label: "(\w+) account"/g)) names.add(m[1]);
+		for (const m of source.matchAll(/label: "([^"]+) account"/g))
+			names.add(m[1]);
 	}
 	if (!names.size) throw new Error("no registered provider found");
 	for (const { name } of JSON.parse(read(ACP_REGISTRY)))
@@ -128,18 +129,22 @@ export function outsideNames(files, read) {
 /** Internals state rules that hold for every agent and host, so they name none (docs/internals only). */
 export function namesOutsiders(file, text, names) {
 	if (!file.startsWith(UNBUDGETED)) return [];
+	// A name may wrap onto the next line, but never across a blank one.
+	const gap = "(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)";
 	const any = new RegExp(
-		`(?<![\\w-])(?:${names.map(RegExp.escape).join("|")})(?![\\w-])`,
+		`(?<![\\w-])(?:${names.map((n) => n.split(/\s+/).map(RegExp.escape).join(gap)).join("|")})(?![\\w-])`,
 		"g",
 	);
-	return text.split(/\r?\n/).flatMap((line, i) => {
-		const found = [...new Set(line.match(any))];
-		return found.length
-			? [
-					`${file}:${i + 1}: names ${found.join(", ")}; state the rule for every agent, code host or service`,
-				]
-			: [];
-	});
+	const found = new Map();
+	for (const m of text.matchAll(any)) {
+		const line = text.slice(0, m.index).split("\n").length;
+		const onLine = found.get(line) ?? new Set();
+		found.set(line, onLine.add(m[0].replace(/\s+/g, " ")));
+	}
+	return [...found].map(
+		([line, on]) =>
+			`${file}:${line}: names ${[...on].join(", ")}; state the rule for every agent, code host or service`,
+	);
 }
 
 /** Finds every problem in one doc. `ctx` answers which paths and scripts exist. */

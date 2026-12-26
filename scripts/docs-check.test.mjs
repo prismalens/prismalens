@@ -148,6 +148,31 @@ test("internals may name platforms and what PrismaLens is built with, and other 
 	assert.deepEqual(namesOutsiders("README.md", "Claude Code\n", outsiders), []);
 });
 
+test("an account's name of two words is read whole", () => {
+	const provider =
+		"packages/@prismalens/providers/src/agent/acme/acme.provider.ts";
+	const read = (f) =>
+		f === provider ? '\tname: "Acme",\n\t\tlabel: "Blue Sky account",\n' : "[]";
+	assert.deepEqual(outsideNames([provider], read), [
+		"acme",
+		"Acme",
+		"Blue Sky",
+	]);
+});
+
+test("a name wrapped onto the next line fails at the line it starts on; a new paragraph is not the same name", () => {
+	const file = "docs/internals/02_agents.md";
+	assert.deepEqual(
+		namesOutsiders(file, "# Agents\n\nA run on Blue\n  Sky waits.\n", [
+			"Blue Sky",
+		]),
+		[
+			`${file}:3: names Blue Sky; state the rule for every agent, code host or service`,
+		],
+	);
+	assert.deepEqual(namesOutsiders(file, "Blue\n\nSky\n", ["Blue Sky"]), []);
+});
+
 test("a registry with no provider to read fails instead of allowing every name", () => {
 	assert.throws(() => outsideNames(["a.ts"], () => ""), {
 		message: "no registered provider found",
