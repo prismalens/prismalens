@@ -15,14 +15,15 @@ import {
 import { markLook } from "@/components/kit/marks";
 import {
 	refusedWords,
+	revertKey,
 	revertOrSay,
 	revertToast,
 	useRevert,
 } from "@/components/thread/diff/use-scoped-changes";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { senderName } from "@/lib/sender";
 import {
 	loadThreadSchemas,
@@ -239,7 +240,6 @@ function RewoundRow({ event }: TranscriptNodeProps) {
 function TurnRevertedRow({ event }: TranscriptNodeProps) {
 	const e = event as Extract<CanonicalEvent, { kind: "turn_reverted" }>;
 	const rows = useContext(RowsContext);
-	const { toast } = useToast();
 	const revert = useRevert(rows?.threadId ?? "");
 	const result = e.result;
 	const restoredAll =
@@ -263,21 +263,28 @@ function TurnRevertedRow({ event }: TranscriptNodeProps) {
 					size="xs"
 					disabled={revert.isPending || restoredAll}
 					onClick={async () => {
-						const restored = await revertOrSay(
-							revert,
-							toast,
-							"Not restored",
-						)({
+						const input = {
 							repo: e.repo,
 							from: e.from,
-							scope: "turn",
+							scope: "turn" as const,
 							turn: e.turn,
-							target: { kind: "undo", revertId: result.revertId },
+							target: { kind: "undo" as const, revertId: result.revertId },
 							expect: {},
-						});
+						};
+						const restored = await revertOrSay(
+							rows.threadId,
+							revert,
+							notice,
+							"Not restored",
+						)(input);
 						if (restored)
-							toast(
-								revertToast(restored, "Turn's changes back", "Not restored"),
+							notice(
+								revertToast(
+									restored,
+									"Turn's changes back",
+									"Not restored",
+									revertKey(rows.threadId, input),
+								),
 							);
 					}}
 				>

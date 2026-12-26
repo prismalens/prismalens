@@ -25,8 +25,9 @@ import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import { formatDate } from "@/lib/format-time";
 import type { AttachmentView } from "@/lib/investigation-events";
 import { terminalStore } from "@/lib/terminal/store";
+import { feedbackScreen } from "@/test/feedback-screen";
 import type { ComposerReply } from "./Composer";
-import { SendTurn } from "./send-turn";
+import { agentRequest, SendTurn } from "./send-turn";
 import { ThreadPage } from "./ThreadPage";
 
 /** What a child of the page reads from the SendTurn context. */
@@ -580,6 +581,36 @@ describe("ThreadPage send handling (#1024)", () => {
 
 		expect(receipt).toEqual({ result: "deferred" });
 		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("clears a button's unsent message once the box sends the same words, not when the thread refuses them", async () => {
+		const screen = feedbackScreen();
+		await act(async () => {
+			root.render(<ThreadPage id="inv-1" />);
+		});
+		const said = "Message not sent: Offline.";
+		sendMessage.mockRejectedValueOnce(new Error("Offline."));
+		await act(async () => {
+			await agentRequest(sendTurnProbe.send)("Commit this");
+		});
+		expect(screen.standing()).toBe(said);
+		const box = () =>
+			act(async () => {
+				await capturedProps.onSend?.(
+					{ text: "Commit this", attachments: [], quotes: [], references: [] },
+					false,
+				);
+			});
+		sendMessage.mockResolvedValueOnce(false);
+		await box();
+		expect(screen.standing()).toBe(said);
+		await box();
+		expect(screen.standing()).toBeNull();
+		expect(sendMessage.mock.calls.map(([words]) => words)).toEqual([
+			"Commit this",
+			"Commit this",
+			"Commit this",
+		]);
 	});
 
 	it("sends a generated chat instruction straight through, past a free-text question interceptor", async () => {

@@ -186,7 +186,8 @@ const PINNED = [
 /**
  * `git init` in a plain folder, then one commit of what its `.gitignore` leaves, as the user.
  * Refuses with no identity, an existing `.git`, a link, or over START_GIT_MAX_FILES files;
- * a refusal after init removes the `.git` it made.
+ * a refusal after init removes the `.git` it made, unless it holds a commit by then: git has
+ * started, whoever made it.
  */
 export async function startGit(
 	folder: string,
@@ -272,12 +273,29 @@ async function startIn(
 			"Initial commit",
 		]);
 	} catch (e) {
-		const undone = undo(folder, dir, made);
+		const held = await holdsCommit(git);
+		if (held) return;
+		const undone = held === false && undo(folder, dir, made);
 		const why =
 			e instanceof StartGitRefused ? e.message : failure("git commit", e);
 		throw new StartGitRefused(
-			undone ? why : `${why} The folder changed, so its .git was left.`,
+			undone ? why : `${why} The .git folder was left.`,
 		);
+	}
+}
+
+/** Null when git cannot say: that `.git` may hold one, so it is never removed. */
+async function holdsCommit(
+	git: (args: string[], ms: number) => Promise<{ stdout: string }>,
+): Promise<boolean | null> {
+	try {
+		const { stdout } = await git(
+			["rev-list", "--max-count=1", "--all"],
+			GIT_PROBE_TIMEOUT_MS,
+		);
+		return stdout.trim() !== "";
+	} catch {
+		return null;
 	}
 }
 

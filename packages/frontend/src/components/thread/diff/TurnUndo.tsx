@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { RevertChangesInput } from "@prismalens/contracts";
 import { Redo2, Undo2 } from "lucide-react";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { ToastAction } from "@/components/ui/toast";
-import { useToast } from "@/hooks/use-toast";
+import { notice } from "@/lib/feedback";
 import {
 	REVERT_BLOCK_WORDS,
+	revertKey,
 	revertOrSay,
 	revertToast,
 	useRevert,
@@ -31,10 +33,9 @@ export function TurnUndo({
 	/** The repository whose diff is open. Undo covers the whole turn. */
 	repo?: string;
 }) {
-	const { toast } = useToast();
 	const turn = useTurnChanges(runId, turnId);
 	const revert = useRevert(runId);
-	const send = revertOrSay(revert, toast, "Turn not undone");
+	const send = revertOrSay(runId, revert, notice, "Turn not undone");
 	const unsaved = turn.data?.repos.some(
 		(r) => r.state === "unavailable" && r.reason === "no-snapshot",
 	);
@@ -57,42 +58,48 @@ export function TurnUndo({
 		.find(Boolean);
 	const undid = (files: number) =>
 		`Undid the turn's ${files} ${files === 1 ? "file" : "files"}`;
-	const redo = (revertId: string) =>
-		void send(
-			{
-				repo: ok.repo,
-				scope: "turn",
-				turn: turnId,
-				from: scoped.from,
-				target: { kind: "undo", revertId },
-				expect: {},
-			},
-			"Not restored",
-		).then(
-			(u) => u && toast(revertToast(u, "Turn's changes back", "Not restored")),
-		);
+	const input = (target: RevertChangesInput["target"]) => ({
+		repo: ok.repo,
+		scope: "turn" as const,
+		turn: turnId,
+		from: scoped.from,
+		target,
+		expect: {},
+	});
+	const redo = async (revertId: string) => {
+		const back = input({ kind: "undo", revertId });
+		const u = await send(back, "Not restored");
+		if (u)
+			notice(
+				revertToast(
+					u,
+					"Turn's changes back",
+					"Not restored",
+					revertKey(runId, back),
+				),
+			);
+	};
 	const run = async () => {
-		const r = await send({
-			repo: ok.repo,
-			scope: "turn",
-			turn: turnId,
-			from: scoped.from,
-			target: { kind: "turn", seq: turnId },
-			expect: {},
-		});
+		const undo = input({ kind: "turn", seq: turnId });
+		const r = await send(undo);
 		if (!r) return;
-		const said = revertToast(r, undid(r.paths.length), "Turn not undone");
+		const said = revertToast(
+			r,
+			undid(r.paths.length),
+			"Turn not undone",
+			revertKey(runId, undo),
+		);
 		// Redo is offered only for an undo that wrote something.
 		if (r.state === "refused" || !r.paths.length) {
-			toast(said);
+			notice(said);
 			return;
 		}
-		toast({
+		notice({
 			...said,
 			action: (
 				<ToastAction
 					altText="Redo the turn's changes"
-					onClick={() => redo(r.revertId)}
+					onClick={() => void redo(r.revertId)}
 				>
 					Redo
 				</ToastAction>
@@ -116,7 +123,7 @@ export function TurnUndo({
 							variant="text"
 							size="sm"
 							disabled={!!block || revert.isPending}
-							onClick={() => redo(undone)}
+							onClick={() => void redo(undone)}
 							data-testid="turn-redo"
 						>
 							<Redo2 className="size-3.5" />
