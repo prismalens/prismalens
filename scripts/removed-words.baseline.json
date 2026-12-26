@@ -1,6 +1,5 @@
 {
 	"biome.json": 1,
-	"docs/internals/04_projects-and-worktrees.md": 1,
 	"packages/@prismalens/contracts/src/contracts/threads.ts": 2,
 	"packages/@prismalens/contracts/src/schemas/common.ts": 2,
 	"packages/@prismalens/contracts/src/schemas/investigation.ts": 8,
