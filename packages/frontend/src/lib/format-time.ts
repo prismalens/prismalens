@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { differenceInCalendarDays } from "date-fns";
+
 const dateTime = new Intl.DateTimeFormat(undefined, {
 	dateStyle: "medium",
 	timeStyle: "short",
@@ -74,6 +76,19 @@ export function formatDayClock(
 	if (when.getTime() >= start.getTime()) return clockText;
 	if (start.getTime() - when.getTime() <= WEEK)
 		return `${weekday.format(when)} ${clockText}`;
+	return `${formatDate(when)} ${clockText}`;
+}
+
+/** `formatDayClock` for a time to come: `14:32` today, `Mon 18:41` within a week, else with the date. */
+export function formatComingClock(
+	value: string | number | Date,
+	now: number,
+): string {
+	const when = new Date(value);
+	const days = differenceInCalendarDays(when, now);
+	const clockText = formatClock(when);
+	if (days < 1) return clockText;
+	if (days < 7) return `${weekday.format(when)} ${clockText}`;
 	return `${formatDate(when)} ${clockText}`;
 }
 

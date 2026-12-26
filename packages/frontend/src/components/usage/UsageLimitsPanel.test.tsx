@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLimitReadsOnOpen } from "@/lib/api/hooks/use-usage-orpc";
 import { waitForUi } from "@/test/wait-for-ui";
 import { AgentLimitsRow, UsageLimitsPanel } from "./UsageLimitsPanel";
 
@@ -40,6 +41,14 @@ const settle = (check: () => void) => waitForUi(check);
 let served: UsageLimits = { agents: [] };
 const NOW = new Date("2026-11-26T12:00:00.000Z").getTime();
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
+const WEEKLY = {
+	window: "weekly" as const,
+	type: "seven_day",
+	usedPercent: 12,
+	resetsAt: null,
+	status: null,
+	at: ago(1),
+};
 
 let container: HTMLDivElement;
 let root: Root;
@@ -61,11 +70,28 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
+/** The panel as the Usage view holds it: the view reads on open, the panel shows. */
+function Live({ limits }: { limits: UsageLimits }) {
+	const { refresh, reading } = useLimitReadsOnOpen(limits);
+	return (
+		<UsageLimitsPanel
+			limits={limits}
+			now={NOW}
+			onRefresh={refresh}
+			reading={reading}
+		/>
+	);
+}
+
 const render = async (limits: UsageLimits, readOnOpen = false) => {
 	await act(async () => {
 		root.render(
 			<QueryClientProvider client={client}>
-				<UsageLimitsPanel limits={limits} now={NOW} readOnOpen={readOnOpen} />
+				{readOnOpen ? (
+					<Live limits={limits} />
+				) : (
+					<UsageLimitsPanel limits={limits} now={NOW} />
+				)}
 			</QueryClientProvider>,
 		);
 	});
@@ -74,16 +100,99 @@ const render = async (limits: UsageLimits, readOnOpen = false) => {
 const text = (id: string) =>
 	container.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-describe("UsageLimitsPanel empty agents (#1171)", () => {
-	it("says an agent shows after a run, or that it does not report", async () => {
+const agents = () =>
+	[...container.querySelectorAll('[data-testid="usage-agent"]')].map((a) =>
+		a.getAttribute("aria-label"),
+	);
+
+describe("UsageLimitsPanel agents with no limits to show", () => {
+	it("gives no row to one that waits for a run, uses an API key or reports none", async () => {
 		await render({
 			agents: [
 				{ agent: "claude-code", windows: [], empty: "no-run-yet" },
+				{
+					agent: "codex",
+					windows: [],
+					empty: "api-key",
+					checkedAt: ago(1),
+				},
 				{ agent: "opencode", windows: [], empty: "not-reported" },
+				{ agent: "cursor", windows: [WEEKLY] },
 			],
 		});
-		expect(text("limits-empty-claude-code")).toBe("Shows after a run");
-		expect(text("limits-empty-opencode")).toBe("Not reported");
+		expect(agents()).toEqual(["Cursor (legacy)"]);
+	});
+
+	it("keeps the row of a failed read, with when it failed and its retry", async () => {
+		await render(
+			{
+				agents: [
+					{
+						agent: "claude-code",
+						windows: [],
+						empty: "no-run-yet",
+						triedAt: ago(1),
+					},
+					{ agent: "opencode", windows: [], empty: "not-reported" },
+				],
+			},
+			true,
+		);
+		expect(agents()).toEqual(["Claude Code"]);
+		expect(text("limits-tried-claude-code")).toBe("Last try failed 1m ago");
+		expect(readLimits).not.toHaveBeenCalled();
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>(
+					'[data-testid="limits-refresh-claude-code"]',
+				)
+				?.click(),
+		);
+		expect(readLimits.mock.calls.map((c) => c[0])).toEqual([
+			{ agent: "claude-code" },
+		]);
+	});
+});
+
+describe("a window's pace (#1101)", () => {
+	const pace =
+		"50% of the window has passed. Forecast from its average so far.";
+	const half: UsageLimits = {
+		agents: [
+			{
+				agent: "codex",
+				windows: [
+					{
+						window: "session",
+						type: null,
+						usedPercent: 30,
+						resetsAt: new Date(NOW + 150 * 60_000).toISOString(),
+						status: null,
+						at: ago(1),
+					},
+				],
+			},
+		],
+	};
+	const meter = () =>
+		container.querySelector<HTMLButtonElement>('[data-testid="usage-meter"]');
+
+	it("shows on keyboard focus", async () => {
+		await render(half);
+		await act(async () => meter()?.focus());
+		expect(document.querySelector('[data-testid="hint"]')?.textContent).toBe(
+			pace,
+		);
+	});
+
+	it("is written under the bar by a press, and taken away by the next", async () => {
+		await render(half);
+		expect(text("usage-window-pace")).toBeUndefined();
+		await act(async () => meter()?.click());
+		expect(text("usage-window-pace")).toBe(pace);
+		expect(meter()?.getAttribute("aria-expanded")).toBe("true");
+		await act(async () => meter()?.click());
+		expect(text("usage-window-pace")).toBeUndefined();
 	});
 });
 
@@ -162,8 +271,7 @@ describe("UsageLimitsPanel Refresh", () => {
 				agents: [
 					{
 						agent: "claude-code",
-						windows: [],
-						empty: "no-run-yet",
+						windows: [WEEKLY],
 						checkedAt: ago(1),
 					},
 					{ agent: "opencode", windows: [], empty: "not-reported" },
@@ -207,14 +315,12 @@ describe("UsageLimitsPanel reads of two agents at once", () => {
 				agents: [
 					{
 						agent: "claude-code",
-						windows: [],
-						empty: "no-run-yet",
+						windows: [WEEKLY],
 						checkedAt: ago(9),
 					},
 					{
 						agent: "codex",
-						windows: [],
-						empty: "no-run-yet",
+						windows: [WEEKLY],
 						checkedAt: ago(9),
 					},
 				],
@@ -271,6 +377,117 @@ describe("AgentLimitsRow (#1180)", () => {
 		expect(text("limits-checked-codex")).toBe("Checked 7m ago");
 		expect(readLimits.mock.calls.map((c) => c[0])).toEqual([
 			{ agent: "codex" },
+		]);
+	});
+
+	it.each([
+		["codex", "api-key", "Doesn't report limits: signed in with an API key"],
+		["claude-code", "no-run-yet", "Shows after a run"],
+		["codex", "not-reported", "Not reported"],
+	] as const)(
+		"says on %s's own page why it has none (%s)",
+		async (agent, empty, words) => {
+			served = { agents: [{ agent, windows: [], empty, checkedAt: ago(1) }] };
+			await act(async () => {
+				root.render(
+					<QueryClientProvider client={client}>
+						<AgentLimitsRow agent={agent} />
+					</QueryClientProvider>,
+				);
+			});
+			await settle(() => expect(text("usage-gap")).toBe(words));
+		},
+	);
+});
+
+describe("UsageLimitsPanel meters", () => {
+	const at = (min: number) => new Date(NOW + min * 60_000).toISOString();
+	const cell = (row: Element, id: string) =>
+		row.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
+	const rows = () =>
+		[...container.querySelectorAll('[data-testid="usage-window"]')].map((r) => [
+			r.getAttribute("data-state"),
+			cell(r, "usage-window-name"),
+			cell(r, "usage-window-used"),
+			cell(r, "usage-window-state"),
+			cell(r, "usage-window-forecast"),
+			cell(r, "usage-reset"),
+		]);
+
+	it("draws one meter per window in the agent's colour: share used, state, forecast and reset; no rings", async () => {
+		await render({
+			agents: [
+				{
+					agent: "claude-code",
+					windows: [
+						{
+							window: "session",
+							type: "five_hour",
+							usedPercent: 40,
+							resetsAt: at(150),
+							status: "allowed",
+							at: ago(1),
+						},
+						{
+							window: "weekly",
+							type: "seven_day",
+							usedPercent: 93,
+							resetsAt: at(130 * 60),
+							status: "allowed_warning",
+							at: ago(1),
+						},
+						{
+							key: "second-session",
+							window: "session",
+							type: "five_hour",
+							usedPercent: 100,
+							resetsAt: at(60),
+							status: "rejected",
+							at: ago(1),
+						},
+						{
+							window: "model",
+							type: "seven_day_opus",
+							usedPercent: null,
+							resetsAt: at(130 * 60),
+							status: null,
+							at: ago(1),
+						},
+					],
+				},
+			],
+		});
+		expect(container.querySelector('[data-testid="usage-ring"]')).toBeNull();
+		expect(rows()).toEqual([
+			["room", "Session, 5 hours", "40%", null, "Lasts to the reset", "2h 30m"],
+			[
+				"near",
+				"Weekly",
+				"93%",
+				"Near the limit",
+				"Runs out in 2h 52m",
+				"5d 10h",
+			],
+			["full", "Session, 5 hours", "100%", "Limit reached", null, "1h"],
+			["unknown", "Weekly, Opus", null, "Not reported", null, "5d 10h"],
+		]);
+		const tint = "var(--brand-claude-code, var(--text-2))";
+		const bars = [
+			...container.querySelectorAll('[data-testid="usage-window"]'),
+		].map((r) => {
+			const fill = r.querySelector<HTMLElement>(
+				'[data-testid="usage-meter-fill"]',
+			);
+			return [
+				r.querySelectorAll('[data-testid="usage-meter"]').length,
+				fill && [fill.style.width, fill.style.background],
+			];
+		});
+		expect(bars).toEqual([
+			[1, ["40%", tint]],
+			[1, ["93%", tint]],
+			[1, ["100%", tint]],
+			[1, null],
 		]);
 	});
 });

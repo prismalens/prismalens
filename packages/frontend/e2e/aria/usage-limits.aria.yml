@@ -1,10 +1,4 @@
-- 'heading "Usage: limits, one agent reports none" [level=2]'
-- group "Range":
-  - button /\d+[hmsp]+/
-  - button "7d" [pressed]
-  - button "30d"
-- 'button "Project: All projects"'
-- 'button "Agent: All agents"'
+- 'heading "Usage: limits, and a read that failed" [level=2]'
 - tablist "Usage":
   - tab "Tokens"
   - tab "Cost"
@@ -14,10 +8,16 @@
     - heading "Claude Code" [level=3]
     - text: /\d+:\d+/
     - button "Refresh"
-    - 'button /Session, 5 hours: \d+% left\. Resets Thu, \d+:\d+ PM UTC · \d+% of the window passed · Ahead of pace/': /\d+ Session, 5 hours \d+% left \d+[hmsp]+ [\d,.]+[bkmBKM]+/
-    - 'button /Weekly: \d+% left\. Resets Sun, \d+:\d+ PM UTC · \d+% of the window passed · On pace/': /\d+ Weekly \d+% left 3d \d+[hmsp]+/
-    - 'button /Weekly, Opus: Not reported\. Not reported · Resets Sun, \d+:\d+ PM UTC · \d+% of the window passed/': /\? Weekly, Opus 3d \d+[hmsp]+/
+    - text: /Session, 5 hours \d+% used/
+    - 'button /Session, 5 hours: \d+% used, \d+% of the window has passed/'
+    - paragraph: /Runs out in \d+[hmsp]+ [\d,.]+[bkmBKM]+/
+    - text: /Resets in \d+[hmsp]+ [\d,.]+[bkmBKM]+ \d+:\d+ Weekly \d+% used/
+    - 'button /Weekly: \d+% used, \d+% of the window has passed/'
+    - paragraph: Lasts to the reset
+    - text: /Resets in 3d \d+[hmsp]+ Sun \d+:\d+ Weekly, Opus Not reported/
+    - 'button /Weekly, Opus: not reported, \d+% of the window has passed/'
+    - text: /Resets in 3d \d+[hmsp]+ Sun \d+:\d+/
   - region "Codex":
     - heading "Codex" [level=3]
-    - text: Not reported
+    - time: /Last try failed \d+[hmsp]+ ago/
     - button "Refresh"

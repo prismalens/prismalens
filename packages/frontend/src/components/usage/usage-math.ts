@@ -9,6 +9,7 @@ import {
 	usageWindowState,
 } from "@prismalens/contracts";
 import { agentFacts } from "@/lib/agent-facts";
+import { formatComingClock } from "@/lib/format-time";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -108,13 +109,27 @@ export function paceElapsed(
 	return Math.max(0, Math.min(1, 1 - left / WINDOW_MS[window]));
 }
 
-/** How usage compares with the clock: more used than elapsed (by 5 points or more) is ahead. */
-export function paceWord(
+export type RunOut =
+	{ kind: "lasts" } | { kind: "runsOut"; inMs: number; beforeResetMs: number };
+
+/** At the window's average rate so far: lasts to the reset, or runs out how soon; null when unmeasurable. */
+export function runOut(
 	usedPercent: number | null,
-	elapsed: number | null,
-): "Ahead of pace" | "On pace" | null {
-	if (usedPercent === null || elapsed === null) return null;
-	return usedPercent >= elapsed * 100 + 5 ? "Ahead of pace" : "On pace";
+	window: LimitWindow | null,
+	resetsAt: string | null,
+	now: number,
+): RunOut | null {
+	if (usedPercent === null || usedPercent <= 0 || usedPercent >= 100)
+		return null;
+	const elapsed = paceElapsed(window, resetsAt, now);
+	if (!window || !resetsAt || !elapsed) return null;
+	const elapsedMs = elapsed * WINDOW_MS[window];
+	const toReset = Date.parse(resetsAt) - now;
+	if (toReset <= 0) return null;
+	const inMs = ((100 - usedPercent) / usedPercent) * elapsedMs;
+	return inMs >= toReset
+		? { kind: "lasts" }
+		: { kind: "runsOut", inMs, beforeResetMs: toReset - inMs };
 }
 
 /** Time until a moment: `2h 39m`, `3d 4h`, `12m`; `now` once it has passed. */
@@ -179,15 +194,9 @@ export function agentGap(id: string): string | null {
 	return `No ${missing.join(" or ")}`;
 }
 
-/** A reset as a day, time and zone: `Thu 17:54 GMT+1`. */
-export function formatResetAt(iso: string): string {
-	return new Intl.DateTimeFormat(undefined, {
-		weekday: "short",
-		hour: "2-digit",
-		minute: "2-digit",
-		timeZoneName: "short",
-	}).format(new Date(iso));
-}
+/** A reset in the app's clock, local zone: `17:54` today, `Thu 17:54` this week, else with the date. */
+export const formatResetAt = (iso: string, now: number): string =>
+	formatComingClock(iso, now);
 
 /** "1 turn", "3 turns". */
 export function countOf(n: number, word: string): string {
@@ -225,7 +234,7 @@ export function warnWindow<W extends Warnable>(
 	return worst;
 }
 
-/** The warning ring's hint: "Weekly: 94% used, resets Thu 17:54 GMT+1 (in 2d 3h)". */
+/** The warning ring's hint: "Weekly: 94% used, resets Thu 17:54 (in 2d 3h)". */
 export function warnHint(w: Warnable, now: number): string {
 	const full = usageWindowState(w) === "full";
 	const used =
@@ -235,7 +244,7 @@ export function warnHint(w: Warnable, now: number): string {
 				: "near the limit"
 			: `${Math.round(w.usedPercent)}% used`;
 	const reset = w.resetsAt
-		? `, resets ${formatResetAt(w.resetsAt)} (in ${formatUntil(w.resetsAt, now)})`
+		? `, resets ${formatResetAt(w.resetsAt, now)} (in ${formatUntil(w.resetsAt, now)})`
 		: "";
 	return `${windowLabel(w)}: ${used}${reset}`;
 }

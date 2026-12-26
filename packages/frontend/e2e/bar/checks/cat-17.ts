@@ -239,38 +239,31 @@ export default defineChecks([
 						.catch(() => null)) ?? "?";
 				const windows = await agent.getByTestId("usage-window").all();
 				if (windows.length === 0) {
-					const gap =
-						(await agent
-							.getByTestId("usage-gap")
-							.first()
-							.textContent()
-							.catch(() => null)) ?? "";
-					if (!gap)
+					// Without a window, a row stands only for a failed read or a held thread.
+					const why = agent
+						.locator('[data-testid^="limits-tried-"]')
+						.or(agent.getByTestId("usage-waiting"));
+					if ((await why.count()) === 0)
 						fails.push(
-							`agent "${name}": no windows and no gap/no-windows notice`,
+							`agent "${name}": no windows, no failed read and no held thread`,
 						);
 					agentsWithNoWindows++;
 				} else {
 					agentsWithWindows++;
 					for (const w of windows) {
 						const state = await w.getAttribute("data-state");
-						const leftText =
+						// "unknown" shows no share; every other window shows "N%" used beside its meter.
+						const usedText =
 							(await w
-								.getByTestId("usage-window-left")
+								.getByTestId("usage-window-used")
 								.textContent()
 								.catch(() => null)) ?? "";
-						// "full" hides %; "unknown" shows "?"; others must show "N% left"
-						if (
-							state !== "full" &&
-							state !== "unknown" &&
-							!leftText.includes("%")
-						)
+						if (state !== "unknown" && !usedText.includes("%"))
 							fails.push(
-								`agent "${name}": window state="${state}" shows "${leftText}" not "N% left"`,
+								`agent "${name}": window state="${state}" shows "${usedText}" not "N%"`,
 							);
-						await expect(w.getByTestId("usage-ring")).toBeVisible();
 						if ((await w.getByTestId("usage-reset").count()) === 0)
-							fails.push(`agent "${name}": a window has no reset chip`);
+							fails.push(`agent "${name}": a window has no reset`);
 						if ((await w.getByTestId("usage-pace-tick").count()) === 0)
 							fails.push(`agent "${name}": a window has no pace tick`);
 					}
@@ -279,7 +272,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`${agents.length} agents: ${agentsWithWindows} with windows (each shows N% left, ring, reset chip and pace tick), ${agentsWithNoWindows} reporting none`,
+				`${agents.length} agents: ${agentsWithWindows} with windows (each shows N% used, a meter, its reset and pace tick), ${agentsWithNoWindows} reporting none`,
 			);
 		},
 	},

@@ -14,10 +14,11 @@ import {
 	formatUntil,
 	listNames,
 	paceElapsed,
-	paceWord,
+	runOut,
 	percentLeft,
 	share,
 	warnHint,
+	formatResetAt,
 	warnWindow,
 	windowLabel,
 } from "./usage-math";
@@ -101,15 +102,6 @@ describe("usage-math", () => {
 		// Daily window is 24 hours. Resets in 6 hours means 18 hours elapsed (75%).
 		const resetsIn6Hours = new Date(now + 6 * 3600 * 1000).toISOString();
 		expect(paceElapsed("daily", resetsIn6Hours, now)).toBe(0.75);
-	});
-
-	it("paceWord evaluates pace against elapsed time", () => {
-		expect(paceWord(null, 0.5)).toBe(null);
-		expect(paceWord(50, null)).toBe(null);
-		// 55 used vs 50 elapsed (0.5 * 100): ahead by 5
-		expect(paceWord(55, 0.5)).toBe("Ahead of pace");
-		// 54 used vs 50 elapsed: on pace
-		expect(paceWord(54, 0.5)).toBe("On pace");
 	});
 
 	it("formatUntil produces human readable remaining duration", () => {
@@ -216,5 +208,56 @@ describe("the composer's usage warning (#1101)", () => {
 		expect(warnHint(w("weekly", null, "rejected", null), NOW)).toBe(
 			"Weekly: limit reached",
 		);
+	});
+});
+
+describe("runOut", () => {
+	const T = Date.parse("2026-12-24T13:20:00.000Z");
+	const at = (hours: number) => new Date(T + hours * 3_600_000).toISOString();
+
+	it("says a window lasts to its reset when its average so far would not fill it", () => {
+		// 20% in 46 of 168 hours: the other 80 points take 184 hours, past the reset in 122.
+		expect(runOut(20, "weekly", at(122), T)).toEqual({ kind: "lasts" });
+	});
+
+	it("says when a window runs out at its average so far, and how long before its reset", () => {
+		// 93% in 38 of 168 hours: 7 points left at 2.447 points an hour is 2h 52m.
+		const r = runOut(93, "weekly", at(130), T);
+		expect(r?.kind).toBe("runsOut");
+		expect(Math.round((r as { inMs: number }).inMs / 60_000)).toBe(172);
+		expect(Math.round((r as { beforeResetMs: number }).beforeResetMs / 3_600_000)).toBe(127);
+	});
+
+	it("gives nothing for a full, unused, unknown or unmeasured window", () => {
+		expect(runOut(100, "session", at(1), T)).toBeNull();
+		expect(runOut(0, "session", at(4.98), T)).toBeNull();
+		expect(runOut(null, "session", at(2), T)).toBeNull();
+		expect(runOut(40, null, at(2), T)).toBeNull();
+		expect(runOut(40, "session", null, T)).toBeNull();
+	});
+
+	it("gives nothing once the window has reset", () => {
+		expect(runOut(40, "session", at(0), T)).toBeNull();
+		expect(runOut(40, "session", at(-1), T)).toBeNull();
+	});
+});
+
+describe("formatResetAt", () => {
+	// Local times, so the expected text holds in any zone the suite runs in.
+	const now = new Date(2026, 10, 12, 10, 0).getTime();
+	const at = (d: number, h: number, m = 0) =>
+		new Date(2026, 10, d, h, m).toISOString();
+
+	it("uses the app's clock, with the day when it is not today and no zone offset", () => {
+		expect(formatResetAt(at(12, 14, 30), now)).toBe("14:30");
+		const day = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(
+			new Date(2026, 10, 14),
+		);
+		expect(formatResetAt(at(14, 9, 5), now)).toBe(`${day} 09:05`);
+		// The date is in the reader's own order: "25 Nov 2026" or "Nov 25, 2026".
+		const date = new Intl.DateTimeFormat(undefined, {
+			dateStyle: "medium",
+		}).format(new Date(2026, 10, 25));
+		expect(formatResetAt(at(25, 8), now)).toBe(`${date} 08:00`);
 	});
 });

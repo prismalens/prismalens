@@ -743,6 +743,55 @@ describe("limit reads before a run (#1180)", () => {
 		).toBe(T0);
 	});
 
+	it("says an API key has no plan limits, whatever the check calls that account, until the runtime changes", async () => {
+		let rt = "rt-1";
+		const { source: s } = source({
+			runtime: () => rt,
+			check: { label: "OpenAI API key", email: null, at: T1 },
+			reads: [{ account: "apiKey", at: T0, windows: [], apiKey: true }],
+		});
+		const svc = new UsageService(prisma, undefined, s);
+		await svc.readLimits("codex");
+		const codex = async () =>
+			(await svc.limits()).agents.find((a) => a.agent === "codex");
+		expect(await codex()).toEqual({
+			agent: "codex",
+			windows: [],
+			empty: "api-key",
+			checkedAt: T0,
+			triedAt: null,
+		});
+		rt = "rt-2";
+		expect((await codex())?.empty).toBe("no-run-yet");
+	});
+
+	it("drops the API-key reason once a newer check finds a plan's sign-in, and keeps it over an older one", async () => {
+		const at = async (check: { label: string; email: string; at: string }) => {
+			const { source: s } = source({
+				check,
+				reads: [{ account: "apiKey", at: T1, windows: [], apiKey: true }],
+			});
+			const svc = new UsageService(prisma, undefined, s);
+			await svc.readLimits("codex");
+			return (await svc.limits()).agents.find((a) => a.agent === "codex");
+		};
+		const plan = { label: "ChatGPT Plus", email: "a@example.test" };
+		expect(await at({ ...plan, at: T2 })).toEqual({
+			agent: "codex",
+			windows: [],
+			empty: "no-run-yet",
+			checkedAt: null,
+			triedAt: null,
+		});
+		expect(await at({ ...plan, at: T0 })).toEqual({
+			agent: "codex",
+			windows: [],
+			empty: "api-key",
+			checkedAt: T1,
+			triedAt: null,
+		});
+	});
+
 	it("hides a read once the agent's runtime changed", async () => {
 		let rt = "rt-1";
 		const { source: s } = source({
