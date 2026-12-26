@@ -61,6 +61,9 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 		refetch: vi.fn(),
 	}),
 }));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
+	useProjectSettings: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: undefined }),
 }));

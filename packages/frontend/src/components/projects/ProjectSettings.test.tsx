@@ -62,6 +62,8 @@ const view = (s: Server): ProjectSettings => ({
 	defaultLocation: "/default/worktrees",
 	missing: false,
 	members: [],
+	grouped: false,
+	lastRoots: null,
 	partial: false,
 	canEdit: s.canEdit,
 });
