@@ -47,8 +47,6 @@ export interface EnqueueJobInput {
 	/** 1 (critical) … 5 (scheduled). Ordering only — this is not a fairness key. */
 	priority: number;
 	kind?: string;
-	/** A scheduled attempt not claimed by then is expired; every other admission clears it (#979). */
-	startBy?: Date | null;
 	/** Not claimed before this. */
 	runAt?: Date;
 }
@@ -112,17 +110,6 @@ export interface JobStore {
 	 * ids of every row it failed, so the caller can fail those investigations too.
 	 */
 	failRunning(reason: string): Promise<string[]>;
-
-	/** Pending scheduled jobs whose deadline passed. */
-	scheduledPastDeadline(
-		now?: Date,
-	): Promise<Array<{ id: string; investigationId: string }>>;
-
-	/** Cancel one such job; false when it was claimed, re-armed or is no longer past its deadline. */
-	expireScheduledJob(jobId: string, now?: Date): Promise<boolean>;
-
-	/** Cancel pending scheduled jobs whose deadline passed; returns their investigation ids. */
-	expireScheduled(now?: Date): Promise<string[]>;
 }
 
 /** The Prisma delegate surface this store needs. Structural, so tests can fake it. */
@@ -140,7 +127,6 @@ const CLAIMABLE_SELECT = {
 	payload: true,
 	priority: true,
 	attempts: true,
-	startBy: true,
 } as const;
 
 function toJobFields(row: Record<string, unknown>): JobFields {
@@ -197,7 +183,6 @@ export class PrismaJobStore implements JobStore {
 				kind: input.kind ?? "thread-run",
 				payload,
 				priority: input.priority,
-				startBy: input.startBy ?? null,
 				status: "pending",
 				attempts: 0,
 				runAt: input.runAt ?? clock.date(),
@@ -224,7 +209,6 @@ export class PrismaJobStore implements JobStore {
 				investigationId: input.investigationId,
 				payload,
 				priority: input.priority,
-				startBy: input.startBy ?? null,
 				status: "pending",
 				runAt: input.runAt ?? clock.date(),
 			},
@@ -262,8 +246,6 @@ export class PrismaJobStore implements JobStore {
 			});
 			for (const row of rows) {
 				if (candidates.length >= limit) break;
-				const startBy = row.startBy as Date | null | undefined;
-				if (startBy && startBy.getTime() < now.getTime()) continue;
 				const scheduled = row.kind === SCHEDULED_KIND;
 				if (scheduled && scheduledRoom <= 0) continue;
 				if (!(await admit(toJobFields(row)))) continue;
@@ -371,44 +353,6 @@ export class PrismaJobStore implements JobStore {
 			},
 		});
 		return running.map((row) => String(row.investigationId));
-	}
-
-	async scheduledPastDeadline(
-		now: Date = clock.date(),
-	): Promise<Array<{ id: string; investigationId: string }>> {
-		const rows = await this.jobs.findMany({
-			where: { status: "pending", kind: SCHEDULED_KIND, startBy: { lt: now } },
-			select: { id: true, investigationId: true },
-		});
-		return rows.map((r) => ({
-			id: String(r.id),
-			investigationId: String(r.investigationId),
-		}));
-	}
-
-	async expireScheduledJob(
-		jobId: string,
-		now: Date = clock.date(),
-	): Promise<boolean> {
-		// The guard repeats the read's filter, so a row re-armed since is left alone (adversary OBJ-012).
-		const { count } = await this.jobs.updateMany({
-			where: {
-				id: jobId,
-				status: "pending",
-				kind: SCHEDULED_KIND,
-				startBy: { lt: now },
-			},
-			data: { status: "cancelled", finishedAt: now, lastError: "host_busy" },
-		});
-		return count === 1;
-	}
-
-	async expireScheduled(now: Date = clock.date()): Promise<string[]> {
-		const expired: string[] = [];
-		for (const row of await this.scheduledPastDeadline(now))
-			if (await this.expireScheduledJob(row.id, now))
-				expired.push(row.investigationId);
-		return expired;
 	}
 }
 

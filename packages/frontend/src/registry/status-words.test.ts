@@ -45,7 +45,7 @@ describe("the one status-word list", () => {
 
 	it("leadingWord takes the longest word of the vocabulary the text leads with", () => {
 		expect(
-			["Skipped and paused: its notes changed", "Skipped: the previous run was still going", "Usage limit, resets 13:30", "Stopped"].map(
+			["Skipped and paused: its notes changed", "Skipped: the last message has no answer yet", "Usage limit, resets 13:30", "Stopped"].map(
 				(t) => leadingWord("run", t),
 			),
 		).toEqual(["Skipped and paused", "Skipped", "Usage limit", "Stopped"]);

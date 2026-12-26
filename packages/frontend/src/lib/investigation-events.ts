@@ -1763,6 +1763,16 @@ export function deriveTranscript(
 							? {}
 							: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 					});
+					// A schedule may try for days: the same reason stands once, under the message.
+					const [before, unsent, last] = items.slice(-3);
+					if (
+						before?.kind === "end" &&
+						unsent?.kind === "operator" &&
+						unsent.state === "not_delivered" &&
+						last?.kind === "end" &&
+						before.text === last.text
+					)
+						cutItem(items.length - 3);
 					break;
 				}
 				standingAt = items.length;

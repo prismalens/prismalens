@@ -13,8 +13,6 @@ export interface Gap {
 
 /** A slot this close to now is on time; the loop wakes every 30 s. */
 export const ON_TIME_MS = 2 * 60_000;
-/** How long an on-time run under "Skip it" may wait for a free slot. */
-export const SKIP_START_WINDOW_MS = 15 * 60_000;
 
 export interface ScheduleClock {
 	recurrence: Recurrence;
@@ -35,8 +33,6 @@ export interface Decision {
 	missedOverflow: boolean;
 	/** The schedule's next cursor. */
 	next: Date;
-	/** A started run not claimed by then is cancelled as host-busy. */
-	startBy: Date | null;
 }
 
 /** What one evaluation does with a schedule's due slots: at most one run, the rest counted (#979). */
@@ -61,7 +57,6 @@ export function decide(
 			missedCount,
 			missedOverflow: due.overflow,
 			next: due.next,
-			startBy: null,
 		};
 	};
 	if (!due.candidate) return missed(s.nextRunAt, due.count);
@@ -70,8 +65,6 @@ export function decide(
 	const earlier = due.overflow ? due.count : due.count - 1;
 	const late = now.getTime() - slot.getTime();
 	if (late <= ON_TIME_MS) {
-		const wait =
-			s.missedPolicy === "run_once" ? windowMs : SKIP_START_WINDOW_MS;
 		return {
 			slot,
 			outcome: "started",
@@ -79,7 +72,6 @@ export function decide(
 			missedCount: earlier,
 			missedOverflow: due.overflow,
 			next: due.next,
-			startBy: new Date(slot.getTime() + wait),
 		};
 	}
 	if (s.missedPolicy === "run_once" && late <= windowMs) {
@@ -90,7 +82,6 @@ export function decide(
 			missedCount: earlier,
 			missedOverflow: due.overflow,
 			next: due.next,
-			startBy: new Date(slot.getTime() + windowMs),
 		};
 	}
 	return missed(slot, earlier + 1);

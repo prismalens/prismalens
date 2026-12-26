@@ -97,11 +97,15 @@ describe("decide (#979)", () => {
 		expect(decide(state(), after(-1), noGap)).toBeNull();
 	});
 
-	it("starts on time, with the catch-up window as the start deadline", () => {
-		const d = decide(state(), after(5_000), noGap);
-		expect(d).toMatchObject({ outcome: "started", missedCount: 0 });
-		expect(d?.startBy).toEqual(after(min(360)));
-		expect(d?.next).toEqual(new Date("2026-06-02T09:00:00Z"));
+	it("starts on time, with no start deadline", () => {
+		expect(decide(state(), after(5_000), noGap)).toEqual({
+			slot,
+			outcome: "started",
+			gap: null,
+			missedCount: 0,
+			missedOverflow: false,
+			next: new Date("2026-06-02T09:00:00Z"),
+		});
 	});
 
 	it("runs once after a sleep that spanned three slots, and says it slept", () => {
@@ -119,7 +123,7 @@ describe("decide (#979)", () => {
 	it("records a miss when it was off past the catch-up window", () => {
 		const off: Gap = { kind: "off", from: after(-min(10)), to: after(min(420)) };
 		const d = decide(state(), after(min(421)), () => off);
-		expect(d).toMatchObject({ outcome: "missed_off", missedCount: 1, startBy: null });
+		expect(d).toMatchObject({ outcome: "missed_off", missedCount: 1 });
 	});
 
 	it("skips a late slot under the Skip policy, however short the delay", () => {
@@ -128,12 +132,18 @@ describe("decide (#979)", () => {
 			from: after(-1),
 			to: after(min(4)),
 		}));
-		expect(d).toMatchObject({ outcome: "missed_asleep", startBy: null });
+		expect(d).toMatchObject({ outcome: "missed_asleep" });
 	});
 
-	it("gives an on-time slot under Skip a 15-minute start deadline", () => {
-		const d = decide(state({ missedPolicy: "skip" }), after(1_000), noGap);
-		expect(d?.startBy).toEqual(after(min(15)));
+	it("gives an on-time slot under Skip no start deadline either", () => {
+		expect(decide(state({ missedPolicy: "skip" }), after(1_000), noGap)).toEqual({
+			slot,
+			outcome: "started",
+			gap: null,
+			missedCount: 0,
+			missedOverflow: false,
+			next: new Date("2026-06-02T09:00:00Z"),
+		});
 	});
 
 	it("labels a late slot with no recorded gap as late", () => {

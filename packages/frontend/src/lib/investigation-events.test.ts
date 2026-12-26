@@ -1664,6 +1664,97 @@ describe("deriveTranscript: a follow-up PrismaLens tries again", () => {
 	});
 });
 
+describe("deriveTranscript: a schedule's message tried many times before the agent got it", () => {
+	const RUN = "00000000-0000-4000-8000-000000000001";
+	const EXITED = "harness exited early (code=1 signal=null)";
+	const SIGNED_OUT = "Claude Code needs a sign-in";
+	const GAVE_UP =
+		"The agent exited while opening its session 4 times, so PrismaLens stopped trying.";
+	const at = (seq: number) => ({
+		runId: RUN,
+		branchId: "run",
+		path: [],
+		seq,
+		label: null,
+		ts: `2026-08-22T00:00:${String(seq).padStart(2, "0")}Z`,
+	});
+	const said = (seq: number, delivered: boolean) => ({
+		kind: "operator_message",
+		...at(seq),
+		text: "Check the queue",
+		mode: "queue",
+		delivered,
+		origin: { kind: "schedule", id: "s-1", name: "Retry", link: "/schedules/s-1" },
+	});
+	const tools = (seq: number) => ({
+		kind: "harness_tools",
+		...at(seq),
+		server: "prismalens",
+		turn: "first",
+		connected: false,
+		calls: [],
+	});
+	/** Each try as a real run stores it: the message, the tools it was offered, the failure. */
+	const tries = (reasons: string[]) =>
+		reasons.flatMap((message, n) => [
+			said(n * 3, false),
+			tools(n * 3 + 1),
+			{ kind: "error", ...at(n * 3 + 2), message },
+		]);
+	const shown = (events: object[], status: "failed" | "completed") =>
+		deriveTranscript(
+			events.map((e) => CanonicalEventSchema.parse(e)),
+			{
+				run: {
+					id: RUN,
+					status,
+					live: false,
+					error: status === "failed" ? GAVE_UP : null,
+					kind: "chat",
+				},
+			},
+		).map((i) => ({
+			kind: i.kind,
+			text: "text" in i ? i.text : null,
+			state: "state" in i ? i.state : null,
+		}));
+
+	const message = (state: string) => ({ kind: "operator", text: "Check the queue", state });
+	const line = (kind: string, text: string) => ({ kind, text, state: null });
+	const stopped = (reason: string) => line("end", `The agent stopped: ${reason}.`);
+	const retry = (reason: string) => line("end", `The agent stopped: ${reason}. Reply to try again.`);
+
+	it("shows eight failed tries over two due times as the message once and the reason once", () => {
+		expect(shown(tries(Array(8).fill(EXITED)), "failed")).toEqual([
+			message("not_delivered"),
+			retry(EXITED),
+		]);
+	});
+
+	it("shows the message once, answered, when a try after eight failed ones is delivered", () => {
+		expect(
+			shown(
+				[
+					...tries(Array(8).fill(EXITED)),
+					{ kind: "session_opened", ...at(24), how: "new", cause: "first", harness: "claude-code", model: null, sharedSet: { revision: "", servers: [] }, carrier: "message" },
+					said(25, true),
+					{ kind: "turn_input", ...at(26), inputId: "00000000-0000-4000-8000-000000000002", attempt: 1, chars: 15, partKinds: ["text"] },
+					{ ...agentStep("run", 27, "The queue is empty."), runId: RUN },
+					tools(28),
+					{ kind: "branch_done", ...at(29), reason: "submitted", summary: null },
+				],
+				"completed",
+			),
+		).toEqual([stopped(EXITED), message("started"), line("prose", "The queue is empty.")]);
+	});
+
+	it("shows each reason again when it differs from the one before it", () => {
+		expect(
+			shown(tries([EXITED, EXITED, SIGNED_OUT, SIGNED_OUT, EXITED, EXITED]), "failed"),
+		).toEqual([stopped(EXITED), stopped(SIGNED_OUT), message("not_delivered"), retry(EXITED)]);
+	});
+});
+
 describe("deriveTranscript: a follow-up a quit cut off and the next start delivered", () => {
 	const T = "reply with the single word READY again";
 

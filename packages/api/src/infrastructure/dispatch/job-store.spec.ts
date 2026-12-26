@@ -356,38 +356,16 @@ describe("PrismaJobStore", () => {
 	});
 
 	describe("scheduled jobs (#979)", () => {
-		const sched = (n: number, startBy: Date | null) =>
-			job(n, { kind: "scheduled", startBy, priority: 5 });
+		const sched = (n: number) => job(n, { kind: "scheduled", priority: 5 });
 
-		it("clears a scheduled deadline when a person re-arms the row (adversary OBJ-012)", async () => {
-			await store.enqueue(sched(1, at(1_000)));
-			const [claimed] = await store.claim("o", 1, at(0));
-			await store.complete(claimed?.id as string, "succeeded");
-			await store.enqueue(job(1, {}));
-			expect(delegate.rows[0]?.startBy).toBeNull();
+		it("claims a pending scheduled job an older version stored with a start deadline now past", async () => {
+			await store.enqueue(sched(1));
+			Object.assign(delegate.rows[0] as Row, { startBy: at(1_000) });
 			expect((await store.claim("o", 1, at(60_000))).map((j) => j.investigationId)).toEqual(["inv-1"]);
 		});
 
-		it("never claims a scheduled job past its deadline, and expires it", async () => {
-			await store.enqueue(sched(1, at(1_000)));
-			expect(await store.claim("o", 1, at(2_000))).toEqual([]);
-			expect(await store.expireScheduled(at(2_000))).toEqual(["inv-1"]);
-			expect(delegate.rows[0]).toMatchObject({ status: "cancelled", lastError: "host_busy" });
-			expect(await store.expireScheduled(at(3_000))).toEqual([]);
-		});
-
-		it("leaves a row a person re-armed after the expiry read (adversary OBJ-012)", async () => {
-			await store.enqueue(sched(1, at(1_000)));
-			const [stale] = await store.scheduledPastDeadline(at(2_000));
-			const [claimed] = await store.claim("o", 1, at(500));
-			await store.complete(claimed?.id as string, "succeeded");
-			await store.enqueue(job(1, {}));
-			expect(await store.expireScheduledJob(stale?.id as string, at(2_000))).toBe(false);
-			expect(delegate.rows[0]).toMatchObject({ status: "pending", kind: "thread-run", startBy: null });
-		});
-
 		it("runs one scheduled job at a time without holding back other runs", async () => {
-			for (const n of [1, 2, 3]) await store.enqueue(sched(n, at(600_000)));
+			for (const n of [1, 2, 3]) await store.enqueue(sched(n));
 			await store.enqueue(job(4, { priority: 3 }));
 			const first = await store.claim("o", 3, at(0));
 			expect(first.map((j) => j.investigationId).sort()).toEqual(["inv-1", "inv-4"]);

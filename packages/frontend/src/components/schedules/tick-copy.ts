@@ -51,7 +51,7 @@ export function tickLine(
 			return {
 				tone: "muted",
 				status: "idle",
-				text: "Skipped: the previous run was still going",
+				text: "Skipped: the last message has no answer yet",
 				link: null,
 			};
 		case "skipped_agent_not_ready":

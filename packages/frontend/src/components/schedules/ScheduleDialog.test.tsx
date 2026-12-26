@@ -407,7 +407,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 		);
 	});
 
-	it("never saves on a Folder project, and says why", async () => {
+	it("saves a schedule on a Folder project", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render({
 			prefill: {
@@ -416,8 +416,9 @@ describe("a schedule is a saved composer (#1020)", () => {
 			},
 		});
 		await send();
-		expect(create).not.toHaveBeenCalled();
-		expect(document.body.textContent).toContain("Folder needs git first");
+		expect(create).toHaveBeenCalledWith(
+			expect.objectContaining({ repositoryId: FOLDER }),
+		);
 	});
 
 	it("never saves a copied schedule that uses Cursor (legacy), and says its terms bar automated use", async () => {
