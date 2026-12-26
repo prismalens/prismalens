@@ -5,14 +5,21 @@ import { confirmed, failed, resolved } from "@/lib/feedback";
 
 /** A copy's action key: copying the same text again clears its failure, other text leaves it. */
 export const copyKey = (text: string) => `copy:${text}`;
-/** Text that never loaded is known only by the file it would have been. */
-const loadKey = (file: string) => `copy-load:${file}`;
+/** Text that never loaded is known only by where it was to come from. */
+const loadKey = (source: string) => `copy-load:${source}`;
+
+interface CopyOf {
+	/** The name it is saved under when the clipboard is blocked. */
+	file?: string;
+	/** What is copied, such as one thread's transcript, for text that may not load. */
+	source?: string;
+}
 
 /** Copies still failing: one that the same copy's success overtook says nothing. */
 const failing = new Set<{ key: string; overtaken: boolean }>();
 
-function copied(text: string, file: string) {
-	for (const key of [copyKey(text), loadKey(file)]) {
+function copied(text: string, source?: string) {
+	for (const key of [copyKey(text), ...(source ? [loadKey(source)] : [])]) {
 		resolved(key);
 		for (const f of failing) if (f.key === key) f.overtaken = true;
 	}
@@ -23,7 +30,7 @@ export async function copyText(text: string, file?: string): Promise<boolean> {
 	return copyWith(
 		() => navigator.clipboard.writeText(text),
 		Promise.resolve(text),
-		file,
+		{ file },
 	);
 }
 
@@ -39,13 +46,13 @@ export async function copyPath(path: string): Promise<void> {
 export async function copyPending(
 	text: Promise<string>,
 	html?: Promise<string>,
-	file?: string,
+	of: CopyOf = {},
 ): Promise<boolean> {
 	if (typeof ClipboardItem === "undefined")
 		return copyWith(
 			async () => navigator.clipboard.writeText(await text),
 			text,
-			file,
+			of,
 		);
 	const blob = (type: string) => (s: string) => new Blob([s], { type });
 	return copyWith(
@@ -57,7 +64,7 @@ export async function copyPending(
 				}),
 			]),
 		text,
-		file,
+		of,
 	);
 }
 
@@ -94,13 +101,13 @@ function saveFile(text: string, name: string) {
 async function copyWith(
 	write: () => Promise<void>,
 	text: Promise<string>,
-	file = "prismalens-copy.txt",
+	{ file = "prismalens-copy.txt", source }: CopyOf,
 ): Promise<boolean> {
 	try {
 		if (!navigator.clipboard) throw new Error("no clipboard");
 		await write();
 		void text.then(
-			(t) => copied(t, file),
+			(t) => copied(t, source),
 			() => {},
 		);
 		return true;
@@ -110,10 +117,10 @@ async function copyWith(
 			() => null,
 		);
 		if (got !== null && legacyCopy(got)) {
-			copied(got, file);
+			copied(got, source);
 			return true;
 		}
-		const key = got === null ? loadKey(file) : copyKey(got);
+		const key = got === null ? loadKey(source ?? file) : copyKey(got);
 		const mine = { key, overtaken: false };
 		failing.add(mine);
 		// The notice's code loads with the first failed copy, not with every page that copies;

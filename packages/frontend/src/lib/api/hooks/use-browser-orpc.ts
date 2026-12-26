@@ -129,8 +129,8 @@ export function useBrowserActions(threadId: string) {
 	// in flight goes as one request, so a fast typist doesn't wait a round trip per key.
 	const queue = useRef<{ tab: string; input: BrowserInput }[]>([]);
 	/** Says a refusal; the same action succeeding clears it. */
-	const says = <V>(what: string, tab: (v: V) => string = () => "new") => {
-		const key = (v: V) => `browser:${threadId}:${tab(v)}:${what}`;
+	const says = <V>(what: string, of: (v: V) => string = () => "new") => {
+		const key = (v: V) => `browser:${threadId}:${of(v)}:${what}`;
 		return {
 			onSuccess: (_: unknown, v: V) => {
 				resolved(key(v));
@@ -140,6 +140,9 @@ export function useBrowserActions(threadId: string) {
 		};
 	};
 	const itsTab = (v: { tab: string }) => v.tab;
+	// Another address replaces the one that failed; Back, Forward and Reload don't.
+	const itsMove = ({ tab, to }: { tab: string; to: string }) =>
+		`${tab}:${["back", "forward", "reload"].includes(to) ? to : "address"}`;
 	const open = useMutation({
 		mutationFn: (url: string) => client.browser.open({ id: threadId, url }),
 		...says("Could not open the page"),
@@ -147,7 +150,7 @@ export function useBrowserActions(threadId: string) {
 	const navigate = useMutation({
 		mutationFn: (v: { tab: string; to: string }) =>
 			client.browser.navigate({ id: threadId, ...v }),
-		...says("Could not open the page", itsTab),
+		...says("Could not open the page", itsMove),
 	});
 	const control = useMutation({
 		mutationFn: (v: { tab: string; to: BrowserOwner }) => {

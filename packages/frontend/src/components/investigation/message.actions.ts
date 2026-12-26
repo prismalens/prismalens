@@ -79,9 +79,11 @@ export const messageCopyText = defineAction({
 	label: "Copy as text",
 	icon: Type,
 	run: (c) =>
-		void copyPending(markdown().then((m) => m.markdownToText(c.text))).then(
-			(ok) => ok && c.onCopied?.(),
-		),
+		void copyPending(
+			markdown().then((m) => m.markdownToText(c.text)),
+			undefined,
+			{ source: `message:${c.text}` },
+		).then((ok) => ok && c.onCopied?.()),
 });
 
 /** Into this thread's box as a quote chip, as Quote does on a selection. */

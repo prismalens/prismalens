@@ -59,19 +59,18 @@ it("a failed copy stays said when another text that starts the same is copied, a
 	expect(screen.standing()).toBeNull();
 });
 
-it("text that did not load stays said until that file's text is copied", async () => {
+it("text that did not load stays said when another of the same file name is copied, and clears with its own", async () => {
 	const screen = feedbackScreen();
 	writeText.mockResolvedValue(null);
 	const said =
 		"Not copied: PrismaLens couldn't load the text to copy. Try again.";
-	await copyPending(
-		Promise.reject(new Error("offline")),
-		undefined,
-		"diagnostics.txt",
-	);
+	const transcript = (id: string, text: Promise<string>) =>
+		copyPending(text, undefined, { file: "transcript.txt", source: id });
+	await transcript("a", Promise.reject(new Error("offline")));
 	expect(screen.standing()).toBe(said);
-	await copyPending(Promise.resolve("log"), undefined, "transcript.md");
+	await transcript("b", Promise.resolve("Thread b"));
 	expect(screen.standing()).toBe(said);
-	await copyPending(Promise.resolve("report"), undefined, "diagnostics.txt");
+	await transcript("a", Promise.resolve("Thread a"));
 	expect(screen.standing()).toBeNull();
+	expect(writeText.mock.calls).toEqual([["Thread b"], ["Thread a"]]);
 });

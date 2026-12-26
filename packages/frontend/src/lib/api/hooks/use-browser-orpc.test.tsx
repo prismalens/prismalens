@@ -119,6 +119,16 @@ it.each([
 		other: () => api.actions.navigate.mutateAsync({ tab: "b", to: "reload" }),
 	},
 	{
+		what: "a reload after an address that did not open",
+		server: h.navigate,
+		fail: () =>
+			api.actions.navigate.mutateAsync({
+				tab: "a",
+				to: "mailto:a@example.com",
+			}),
+		other: () => api.actions.navigate.mutateAsync({ tab: "a", to: "reload" }),
+	},
+	{
 		what: "another tab's control",
 		server: h.control,
 		fail: () => api.actions.control.mutateAsync({ tab: "a", to: "agent" }),
