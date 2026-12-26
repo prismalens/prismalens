@@ -977,7 +977,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 			if (ev.kind === "tool_result" && ++tools === 2)
 				void vi.waitFor(() => expect(existsSync(sent)).toBe(true)).then(() => stop.abort());
 		}
-		expect(readFileSync(join(o.runDir, "transcript.jsonl"), "utf8")).toContain("connection pool exhausted");
+		expect(readFileSync(join(o.runDir, "transcript.jsonl"), "utf8")).toContain("raise pool size");
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
 		expect(events.some((e) => e.kind === "branch_done")).toBe(false);
 		// No parse means no retry prompt either.
