@@ -12,6 +12,41 @@ export interface OutgoingMessage {
 	parts?: MessagePart[];
 	/** `text` is a whole prompt as it was sent before, its sender's line included. */
 	asSent?: boolean;
+	/** Who chose Send now for it while it waited. */
+	nowBy?: MessageOrigin;
+	/** When it was written, and last changed by the person, for one that waited. */
+	waited?: { since: string; edited?: string };
+}
+
+/** Younger than this, a message can't be older than the work it talks about. */
+export const AGE_FROM_MS = 10 * 60_000;
+
+const ago = (ms: number): string => {
+	const min = Math.max(0, Math.floor(ms / 60_000));
+	if (min < 60) return `${min} min ago`;
+	const h = Math.floor(min / 60);
+	return h < 48 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
+};
+
+/** When a message that waited was written, on this computer's clock; empty for a young one. */
+function age({
+	since,
+	edited,
+}: NonNullable<OutgoingMessage["waited"]>): string {
+	const now = Date.now();
+	const at = new Date(since);
+	const old = now - at.getTime();
+	if (old < AGE_FROM_MS) return "";
+	const two = (n: number) => String(n).padStart(2, "0");
+	const time = `${two(at.getHours())}:${two(at.getMinutes())}`;
+	const day =
+		at.toDateString() === new Date(now).toDateString()
+			? ""
+			: `on ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} `;
+	const changed = edited
+		? `, edited ${ago(now - new Date(edited).getTime())}`
+		: "";
+	return `. Written ${ago(old)}, ${day}at ${time}${changed}`;
 }
 
 /** A name on one line and without brackets, so it can't close the header or add a line to it. */
@@ -41,11 +76,35 @@ function senderOf(origin: MessageOrigin): string {
 	}
 }
 
-function headed(origin: MessageOrigin, text: string): string {
+/** Who put a message before the others; the words after it are still its sender's. */
+function cutIn(
+	origin: MessageOrigin,
+	by: MessageOrigin | undefined,
+	edited: boolean,
+): string {
+	if (!by) return edited ? ". The user edited it" : "";
+	if (by.kind === "person")
+		return edited
+			? ". The user edited it and sent it now"
+			: ". The user sent it now";
+	if (edited) return `. The user edited it${cutIn(origin, by, false)}`;
+	return (by.id ? by.id === origin.id : by.kind === origin.kind)
+		? ". It was sent now, ahead of others"
+		: `. Sent now by ${senderOf(by)}`;
+}
+
+function headed(
+	origin: MessageOrigin,
+	text: string,
+	{ nowBy, waited }: Pick<OutgoingMessage, "nowBy" | "waited"> = {},
+): string {
+	const now =
+		(origin.kind === "person" ? "" : cutIn(origin, nowBy, !!waited?.edited)) +
+		(waited ? age(waited) : "");
 	const header =
 		origin.kind === "person"
-			? `[From ${senderOf(origin)}]`
-			: `[From ${senderOf(origin)}, not the user]`;
+			? `[From ${senderOf(origin)}${now}]`
+			: `[From ${senderOf(origin)}, not the user${now}]`;
 	return `${header}\n${text}`;
 }
 
@@ -81,7 +140,10 @@ function markedParts(text: string, parts: readonly MessagePart[]): string[] {
 }
 
 /** A message as a queue, a job or an event holds it; `origin` is absent on one from before #1334 L12. */
-export type Said = Pick<OutgoingMessage, "text" | "parts" | "asSent"> & {
+export type Said = Pick<
+	OutgoingMessage,
+	"text" | "parts" | "asSent" | "nowBy" | "waited"
+> & {
 	origin?: MessageOrigin;
 };
 
@@ -98,19 +160,20 @@ export function commandOf(said: Said): string | null {
 
 /**
  * `text` as the agent reads it: one line first says what sent it and that it isn't the user.
- * A person's message and a slash command go as they are. `text` is the message `said`
+ * A person's message goes as it is, unless it waited long, and so does a slash command. `text` is the message `said`
  * holds, with any marks for its files.
  */
 export function withSender(text: string, said: Said): string {
 	if (said.asSent || commandOf(said)) return text;
-	const { origin, parts } = said;
+	const { origin, parts, waited } = said;
 	// A part among others names its sender even when that is the user, or it would read as the part before it.
 	if (parts?.some((p) => p.origin.kind !== "person")) {
 		const marked = markedParts(text, parts);
 		return parts
-			.map((p, i) => headed(p.origin, marked[i] ?? p.text))
+			.map((p, i) => headed(p.origin, marked[i] ?? p.text, said))
 			.join("\n\n");
 	}
-	if (parts?.length || !origin || origin.kind === "person") return text;
-	return headed(origin, text);
+	if (!origin || (parts?.length && origin.kind !== "person")) return text;
+	if (origin.kind === "person" && !(waited && age(waited))) return text;
+	return headed(origin, text, said);
 }

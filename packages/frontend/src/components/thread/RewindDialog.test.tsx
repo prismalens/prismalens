@@ -9,8 +9,10 @@ import type {
 import type { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { RewindDialog } from "./RewindDialog";
+import type { RewindTarget } from "./use-rewind";
 
 // The dialog's body and buttons, without the portal: what these tests drive is the confirm.
 vi.mock("@/components/shared/Confirm", () => ({
@@ -290,4 +292,50 @@ describe("RewindDialog binds a confirm to the preview the user saw (#1193)", () 
 			),
 		);
 	});
+});
+
+it("an Undo that failed from the notice leaves no failure behind once the transcript's dialog undoes the same edit", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const screen = feedbackScreen();
+	let calls = 0;
+	const api = {
+		"threads.rewindPreview": editPreview("t1", []),
+		"threads.rewind": {
+			state: "done",
+			rewindId: REWIND,
+			reverted: [{ repo: "app", path: "src/a.ts" }],
+			kept: [],
+			sent: true,
+		},
+		"threads.rewindUndo": () => {
+			calls += 1;
+			if (calls === 1) throw new Error("Offline.");
+			return { state: "done", restored: ["src/a.ts"], kept: [] };
+		},
+	};
+	const dialog = (target: RewindTarget) => (
+		<RewindDialog
+			threadId={ID}
+			target={target}
+			onClose={() => {}}
+			onKept={() => {}}
+		/>
+	);
+	const app = await renderWithApp(
+		dialog({ mode: "edit", seq: 3, text: "Use port 8080" }),
+		{ api },
+	);
+	await vi.waitFor(() => expect(q("rewind-during-include")).toBeNull());
+	await vi.waitFor(async () => {
+		await click(q("confirm-action"));
+		expect(screen.shown()).toBe("Rewound: 1 file set back, 0 kept");
+	});
+	await act(async () => screen.press());
+	await vi.waitFor(() => expect(screen.shown()).toBe("Not undone: Offline."));
+	await app.rerender(dialog({ mode: "undo", rewindId: REWIND, turns: 1 }));
+	await click(q("confirm-action"));
+	await vi.waitFor(() =>
+		expect(screen.shown()).toBe("Edit undone: 1 file restored, 0 kept"),
+	);
+	expect(screen.standing()).toBeNull();
 });

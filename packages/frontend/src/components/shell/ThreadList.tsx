@@ -42,6 +42,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import { setNeedsCount } from "@/lib/attention/needs-count";
 import { lazyPart } from "@/lib/lazy";
 import { setListProject, useListProject } from "@/lib/list-project";
+import { useKeptRow, withKeptRow } from "@/lib/open-row";
 import {
 	type ListNode,
 	nodesOf,
@@ -165,12 +166,16 @@ export function ThreadList() {
 	const project = useListProject();
 	const settle = useSettleThread();
 	const { undo, settle: onSettle, restore } = useSettleUndo(settle.mutate);
-	const said = useAnnouncer(units);
+	const said = useAnnouncer(units, useCurrentThread());
 	const listRef = useRef<HTMLDivElement>(null);
 	useRowKeys(listRef, 'a[data-testid="thread-row"]');
 	const land = useLandOnRow(listRef);
 	// Nothing in the list moves while the reader is in it (#1247 D25).
-	const held = useListHold(listRef, model);
+	const kept = useKeptRow();
+	const held = useListHold(
+		listRef,
+		useMemo(() => withKeptRow(model, kept), [model, kept]),
+	);
 	const archived = useSyncExternalStore(
 		archivedNow.hear,
 		archivedNow.read,
@@ -311,7 +316,12 @@ export function ThreadList() {
 					currentId={currentId}
 					open={open}
 					onSettle={onSettle}
-					leaving={(id) => id === undo?.id || held.moving.get(id) === "settled"}
+					leaving={(id) =>
+						id === undo?.id ||
+						held.moving.get(id) === "settled" ||
+						// The open thread's row keeps its place while its page is open.
+						id === kept?.id
+					}
 					total={
 						(counts?.needs ?? 0) +
 						(counts?.working ?? 0) +
@@ -418,16 +428,16 @@ export function ListFilter({
 }
 
 /** Reads background moves into Needs you or Settled; the first read says nothing. */
-function useAnnouncer(units: ThreadUnit[]): string {
+function useAnnouncer(units: ThreadUnit[], open: string | null): string {
 	const before = useRef<Map<string, ThreadRow["section"]> | null>(null);
 	const [said, setSaid] = useState("");
 	useEffect(() => {
 		const next = sectionsOf(units);
 		if (before.current) {
-			const lines = announcements(before.current, units);
+			const lines = announcements(before.current, units, open);
 			if (lines.length) setSaid(lines.join(". "));
 		}
 		before.current = next;
-	}, [units]);
+	}, [units, open]);
 	return said;
 }

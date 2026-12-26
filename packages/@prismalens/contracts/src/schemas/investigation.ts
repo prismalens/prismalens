@@ -475,13 +475,14 @@ export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
-/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen. */
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, or would not reopen, or the message was removed. */
 export const INBOUND_CAUSES = [
 	"busy",
 	"ended",
 	"stopped",
 	"settled",
 	"refused",
+	"removed",
 ] as const;
 export type InboundCause = (typeof INBOUND_CAUSES)[number];
 
@@ -1063,6 +1064,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			origin: MessageOriginSchema.optional(),
 			/** Set on a batch: each message it holds, with its own sender. */
 			parts: z.array(MessagePartSchema).optional(),
+			/** Who chose Send now for it while it waited: its sender, or the person. */
+			nowBy: MessageOriginSchema.optional(),
+			/** Set when a person changed it while it waited: when it was written and last changed. */
+			waited: z
+				.object({ since: z.string(), edited: z.string().optional() })
+				.optional(),
 			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))
@@ -1967,6 +1974,10 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			origin: MessageOriginSchema.optional(),
 			/** Every run is a conversation `chat.text` started (#673). */
 			kind: InvestigationKindSchema.optional(),
+			/** The run's first message is the thread's next queued one, picked right before the agent is called (#1334). */
+			fromQueue: z.boolean().optional(),
+			/** With `fromQueue`: the queued message a refused turn had, handed over again before the next one. */
+			again: z.string().uuid().optional(),
 			chat: z
 				.object({
 					text: z.string().max(MESSAGE_TEXT_MAX),

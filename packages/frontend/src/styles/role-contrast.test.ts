@@ -23,7 +23,7 @@ describe("role contrast hue sweep at max chroma (0.008 / 0.14)", () => {
 				accent: { l: 0.5, c: 0.14, h: accentHue },
 			};
 			const rows = contrastTable(mode, inputs);
-			expect(rows.length).toBe(34);
+			expect(rows.length).toBe(37);
 			expect(rows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 		},
 	);

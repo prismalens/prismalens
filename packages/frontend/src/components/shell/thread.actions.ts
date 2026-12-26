@@ -214,7 +214,7 @@ export const threadSettle = defineAction({
 
 export const threadUnsettle = defineAction({
 	id: "thread.unsettle",
-	label: "Unsettle",
+	label: "Reopen",
 	icon: RotateCcw,
 	// Settle's Undo outlives its toast and a reload (#1101 cat 20 item 3).
 	when: (f) => !!f.is?.settled,
@@ -317,7 +317,7 @@ export const threadSchedule = defineAction({
 			? false
 			: f.is?.scheduleLoading
 				? NOT_READY
-				: "Only a device with full access adds scheduled tasks",
+				: "Needs full access",
 	run: (c) => c.schedule?.(),
 });
 

@@ -16,12 +16,13 @@ import { aboutText, tickLine } from "@/components/schedules/tick-copy";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { HelperThread } from "@/components/thread/HelperThread";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import {
+	scheduleKey,
 	useRunScheduleNow,
 	useSchedules,
 	useSetScheduleEnabled,
 } from "@/lib/api/hooks/use-schedules-orpc";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cadenceText } from "./schedule-form";
 
@@ -105,7 +106,6 @@ export function ScheduleRow({
 	const toggle = useSetScheduleEnabled();
 	const runNow = useRunScheduleNow();
 	const navigate = useNavigate();
-	const { toast } = useToast();
 	const last = s.lastTick ? tickLine(s.lastTick, clock) : null;
 	const unread = s.unreadRuns ?? 0;
 	const setEnabled = (enabled: boolean) =>
@@ -113,8 +113,9 @@ export function ScheduleRow({
 			{ id: s.id, enabled },
 			{
 				onError: (error) =>
-					toast({
-						title: "Schedule not updated",
+					notice({
+						key: scheduleKey(s.id, "enabled"),
+						title: `Schedule not updated: ${s.name}`,
 						description: getErrorMessage(error),
 						variant: "destructive",
 					}),
@@ -157,10 +158,11 @@ export function ScheduleRow({
 					runNow.mutate(
 						{ id: s.id },
 						{
-							onSuccess: () => toast({ title: "Run started" }),
+							onSuccess: () => notice({ title: "Run started" }),
 							onError: (error) =>
-								toast({
-									title: "Run not started",
+								notice({
+									key: scheduleKey(s.id, "run"),
+									title: `Run not started: ${s.name}`,
 									description: getErrorMessage(error),
 									variant: "destructive",
 								}),

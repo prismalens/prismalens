@@ -83,6 +83,7 @@ export function RowAskPop({
 	now,
 	phone,
 	anchor,
+	pinned,
 	hold,
 	onOpen,
 	onClose,
@@ -94,6 +95,7 @@ export function RowAskPop({
 	now: number;
 	phone: boolean;
 	anchor: RefObject<HTMLElement | null>;
+	pinned: boolean;
 	hold: {
 		onPointerEnter: () => void;
 		onPointerLeave: () => void;
@@ -107,11 +109,11 @@ export function RowAskPop({
 	const text = t.latestText?.trim();
 	const body = (
 		<>
-			<p className="flex items-center gap-1.5 pb-1.5 text-meta text-text-2">
+			<p className="flex items-start gap-1.5 pb-1.5 text-meta text-text-2">
 				<StatusMark
 					status={entry.ask.kind === "question" ? "question" : "approval"}
 				/>
-				<span className="min-w-0 truncate" {...fact("title")}>
+				<span className="line-clamp-3 min-w-0 wrap-anywhere" {...fact("title")}>
 					{rowTitle(node)}
 					{t.projectName && (
 						<span className="text-text-3"> · {t.projectName}</span>
@@ -161,6 +163,7 @@ export function RowAskPop({
 			side="right"
 			label="Waiting ask"
 			testId="row-ask-card"
+			pinned={pinned}
 			onClose={onClose}
 			hold={hold}
 		>

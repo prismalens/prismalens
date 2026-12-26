@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { contextBreakdown } from "./context-breakdown";
 
 describe("contextBreakdown (#1101)", () => {
-	it("estimates categories and tokens for brief + second message + image & text attachment, harness tool, tool result, agent step", () => {
+	it("estimates categories and tokens for two messages + image & text attachment, harness tool, tool result, agent step", () => {
 		const events: CanonicalEvent[] = [
 			{
 				kind: "operator_message",
@@ -51,9 +51,8 @@ describe("contextBreakdown (#1101)", () => {
 		const breakdown = contextBreakdown(events, { used: 2000, size: 10_000 });
 		const rowMap = new Map(breakdown.rows.map((r) => [r.category, r.tokens]));
 
-		expect(rowMap.get("brief")).toBe(7);
 		expect(rowMap.get("attachments")).toBe(1700); // 1600 (image) + 100 (text)
-		expect(rowMap.get("messages")).toBe(7);
+		expect(rowMap.get("messages")).toBe(14); // both messages
 		expect(rowMap.get("pl_tools")).toBe(11); // 4 + 7
 		expect(rowMap.get("tools")).toBe(6);
 		expect(rowMap.get("replies")).toBe(6);
@@ -94,11 +93,9 @@ describe("contextBreakdown (#1101)", () => {
 		const breakdown = contextBreakdown(events, { used: 1000, size: 5000 });
 		const summaryRow = breakdown.rows.find((r) => r.category === "summary");
 		expect(summaryRow?.tokens).toBe(500);
-		// Since first operator_message after compaction is the first seen in events.slice(since),
-		// it is treated as brief
-		const briefRow = breakdown.rows.find((r) => r.category === "brief");
-		expect(briefRow?.tokens).toBe(7);
-		expect(breakdown.rows.find((r) => r.category === "messages")).toBeUndefined();
+		const messages = breakdown.rows.find((r) => r.category === "messages");
+		expect(messages?.tokens).toBe(7);
+		expect(messages?.items.map((i) => i.label)).toEqual(["Message “New message after compaction”"]);
 	});
 
 	it("orders largest items descending and caps at 5", () => {

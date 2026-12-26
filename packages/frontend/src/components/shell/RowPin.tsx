@@ -32,6 +32,8 @@ export function RowPin({
 				onClick={toggle}
 				className={cn(
 					className,
+					// No 48 px press area in a narrow window: it would cover the status mark above.
+					"after:content-none",
 					"z-10 rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:hidden touch:min-h-0! touch:min-w-0!",
 					!on &&
 						"opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100",

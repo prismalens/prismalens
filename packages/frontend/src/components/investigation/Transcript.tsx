@@ -57,7 +57,7 @@ import { MARKS, markLook } from "@/components/kit/marks";
 import { ResponseActions } from "@/components/kit/ResponseActionsPart";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
-import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
+import { TOOL_LINE, ToolLineChevron, WRAPS } from "@/components/kit/ToolLine";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
 import type { RunStep } from "@/components/run/run-steps";
 import { failLine } from "@/components/run/StepCard";
@@ -375,7 +375,7 @@ export const Transcript = memo(function Transcript({
 	steps?: TranscriptSteps;
 	/** `Run 2`, in the brief's line. */
 	runName?: string;
-	/** Who wrote the brief: you, or PrismaLens when the alert started the run. */
+	/** Who wrote the first message: you, or PrismaLens when it started the thread itself. */
 	briefBy?: string;
 	/** The starter thread's id: its name on the first prompt links there (#1101 cat 10.2). */
 	briefFrom?: string;
@@ -1268,7 +1268,7 @@ const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
 	compact: "PrismaLens compacted and resumed",
 	idle_compact: "PrismaLens resumed after idle compaction",
 	rewind: "PrismaLens sent the edited message",
-	skip: "PrismaLens carried on without the refused message",
+	skip: "PrismaLens left out the refused message",
 };
 
 function RestartNote({
@@ -1298,7 +1298,7 @@ function RestartNote({
 				type="button"
 				onClick={toggle}
 				aria-expanded={open}
-				className={TOOL_LINE}
+				className={cn(TOOL_LINE, WRAPS)}
 				title={
 					restart
 						? `PrismaLens${restartSent(restart, Date.now())}`
@@ -1306,7 +1306,7 @@ function RestartNote({
 				}
 				data-testid="transcript-restart-label"
 			>
-				<span className="truncate">
+				<span className="min-w-0 break-words">
 					{restart
 						? restartDivider(restart, Date.now(), session, stopSaid)
 						: RESUME_WORDS[cause ?? "wake"]}

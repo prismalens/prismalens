@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
-import { useToast } from "@/hooks/use-toast";
 import {
 	useBrowserSettings,
 	useClearBrowser,
@@ -25,6 +24,7 @@ import {
 } from "@/lib/api/hooks/use-browser-orpc";
 import { useRead } from "@/lib/api/read";
 import { desktopBridge } from "@/lib/desktop";
+import { confirmed } from "@/lib/feedback";
 import { browserLinks } from "./browser.settings";
 
 const HOST_ONLY = "Only the computer running PrismaLens can change this.";
@@ -49,7 +49,6 @@ export function BrowserSettings() {
 	const settings = useRead("browser settings", useBrowserSettings());
 	const update = useUpdateBrowserSettings();
 	const clear = useClearBrowser();
-	const { toast } = useToast();
 	const [asking, setAsking] = useState(false);
 	const desktop = !!desktopBridge();
 	const locked = host ? undefined : HOST_ONLY;
@@ -139,7 +138,7 @@ export function BrowserSettings() {
 				confirmLabel="Clear"
 				onConfirm={async () => {
 					const { browsers } = await clear.mutateAsync();
-					toast({ title: clearedWords(browsers, desktop) });
+					confirmed({ what: clearedWords(browsers, desktop) });
 				}}
 				testId="browser-clear-confirm"
 			/>

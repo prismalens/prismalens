@@ -59,9 +59,14 @@ export function nodesOf(
 }
 
 /** Newest first, with what needs you above the rest and an ask above a failure. */
-const byNeed = (a: ListNode, b: ListNode) => need(b) - need(a) || b.at - a.at;
+export const byNeed = (a: ListNode, b: ListNode) =>
+	need(b) - need(a) || b.at - a.at;
 const need = (n: ListNode) =>
 	isAskStatus(n.info.status) ? 2 : needsYouNow(n.thread, n.info) ? 1 : 0;
+
+/** A pin holds its place: only the person moves it. */
+export const byPin = (a: ListNode, b: ListNode) =>
+	time(a.thread.pinnedAt) - time(b.thread.pinnedAt);
 
 /** The number a badge can hold; the list has the exact one. */
 export const capped = (n: number) => (n > 9 ? "9+" : String(n));
@@ -112,8 +117,7 @@ export function threadList(
 			else active.push(n);
 		}
 	}
-	// A pin holds its place: only the person moves it.
-	pinned.sort((a, b) => time(a.thread.pinnedAt) - time(b.thread.pinnedAt));
+	pinned.sort(byPin);
 	active.sort(byNeed);
 	settled.sort((a, b) => b.at - a.at);
 	const needs = [...pinned, ...active]

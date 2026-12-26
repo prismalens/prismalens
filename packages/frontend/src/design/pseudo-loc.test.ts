@@ -34,6 +34,17 @@ describe("pseudoLocalise", () => {
 		expect(added.textContent).toBe("dog");
 		root.remove();
 	});
+	it("keeps a project mark's letter, a changed one too, and localises other single characters", async () => {
+		const root = document.createElement("div");
+		root.innerHTML = '<span data-mark="monogram">A</span><b>3</b>';
+		const restore = pseudoLocalise(root);
+		expect(root.querySelector("span")?.textContent).toBe("A");
+		expect(root.querySelector("b")?.textContent).toBe("⟦3·⟧");
+		(root.querySelector("span")?.firstChild as Text).data = "B";
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(root.querySelector("span")?.textContent).toBe("B");
+		restore();
+	});
 	it("localises character data changes and restores the changed text", async () => {
 		const root = document.createElement("div");
 		root.textContent = "cat";

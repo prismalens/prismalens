@@ -512,8 +512,13 @@ export const listGallery: GallerySection[] = [
 							key={JSON.stringify([info, kind])}
 							className="flex min-w-0 items-center gap-3"
 						>
-							<StatusLabel info={info} now={NOW} kind={kind} />
-							<span className="min-w-0 truncate text-meta text-text-3">
+							<StatusLabel
+								info={info}
+								now={NOW}
+								kind={kind}
+								className="shrink-0"
+							/>
+							<span className="min-w-0 break-words text-meta text-text-3">
 								{reason ?? "No reason"}
 							</span>
 						</li>

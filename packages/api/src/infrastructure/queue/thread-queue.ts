@@ -1,0 +1,800 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { createHash, randomUUID } from "node:crypto";
+import { Inject, Injectable } from "@nestjs/common";
+import {
+	type AttachmentRef,
+	LIVE_WORKFLOW_STATUSES,
+	type MessageHow,
+	type MessageMove,
+	type MessageOrigin,
+	type MessageOriginKind,
+	type MessageState,
+	moveMessage,
+	type NotSentReason,
+	type Quote,
+	type ReferenceRef,
+	type WaitingReason,
+} from "@prismalens/contracts";
+import type { Prisma, QueueItem } from "@prismalens/database";
+import * as clock from "../../core/clock.js";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
+
+export type QueueTx = Prisma.TransactionClient | PrismaService;
+
+/** How long a taken-back message can still be put back. */
+export const UNDO_TAKE_BACK_MS = 8_000;
+const undoable = (endedAt: Date) =>
+	endedAt.getTime() >= clock.now() - UNDO_TAKE_BACK_MS;
+
+export interface NewQueueItem {
+	/** Given by a sender that must find its message again; otherwise made here. */
+	id?: string;
+	threadId: string;
+	text: string;
+	sender: MessageOrigin;
+	kind?: "message" | "question";
+	/** What a row says for a message no person typed. */
+	label?: string;
+	/** `interrupt` is Send now, a choice of the sender and never a default. */
+	how?: MessageHow;
+	/** Files, quotes, references and the agent choice that go with it, as JSON. */
+	extras?: object;
+	dueAt?: Date;
+	/** The sender's own key: the same one again finds the first message. */
+	requestId?: string;
+	againOf?: string;
+	wakeId?: string;
+	threadMessageId?: string;
+	cronJobId?: string;
+	occurrence?: Date;
+}
+
+/** The same key came with another thread or message. */
+export class QueueRequestConflict extends Error {
+	constructor() {
+		super("This message id was already used for another message.");
+	}
+}
+
+export type PauseCause = "stop" | "failed_run";
+export interface QueuePause {
+	by: MessageOrigin;
+	cause: PauseCause;
+	since: Date;
+}
+
+/** Why an item may not go now, asked in the transaction that hands it over; null lets it go. */
+export type HandOverCheck = (
+	tx: Prisma.TransactionClient,
+	item: QueueItem,
+) => Promise<WaitingReason | null>;
+
+type Place = Pick<QueueItem, "nowOrder" | "nowBy" | "ordinal">;
+
+/** Sent now by an agent, a connected app or PrismaLens, not by a person. */
+export const cutInByAgent = (
+	item: Pick<QueueItem, "nowOrder" | "nowBy">,
+): boolean =>
+	item.nowOrder !== null &&
+	!!item.nowBy &&
+	(JSON.parse(item.nowBy) as MessageOrigin).kind !== "person";
+
+const rank = (i: Place): number =>
+	i.nowOrder === null ? 2 : cutInByAgent(i) ? 1 : 0;
+
+/** One line for every sender, in the order stored. Sent now goes before it, a person's first, each in the order asked. */
+export const queueOrder = (a: Place, b: Place): number =>
+	rank(a) - rank(b) ||
+	(a.nowOrder ?? 0) - (b.nowOrder ?? 0) ||
+	a.ordinal - b.ordinal;
+
+/** Whether `who` sent this item; a person may act on every one. */
+const mayActOn = (
+	who: MessageOrigin,
+	item: Pick<QueueItem, "senderKind" | "senderId">,
+): boolean =>
+	who.kind === "person" ||
+	(who.kind === item.senderKind && !!who.id && who.id === item.senderId);
+
+/** The mark of a sender whose own Stop lets one message of its through; a person needs none. */
+export const passOf = (by: MessageOrigin): string | null =>
+	(by.kind === "thread" || by.kind === "child") && by.id
+		? `thread:${by.id}`
+		: null;
+
+/** A stored time after `last`, also within one millisecond: what is compared or ordered by it must differ. */
+const after = (last: Date | null | undefined, now: Date): Date =>
+	last && last >= now ? new Date(last.getTime() + 1) : now;
+
+/**
+ * Holds a thread's line. A person's Stop takes over another's hold; nothing else changes one that
+ * stands. What was sent past an earlier hold and still waits is held with the rest.
+ */
+export async function holdLine(
+	tx: QueueTx,
+	threadId: string,
+	by: MessageOrigin,
+	cause: PauseCause,
+	now: Date = clock.date(),
+): Promise<void> {
+	const takesOver = by.kind === "person" && cause === "stop";
+	const held = takesOver
+		? await tx.investigation.findUnique({
+				where: { id: threadId },
+				select: { pausedAt: true },
+			})
+		: null;
+	await tx.investigation.updateMany({
+		where: { id: threadId, ...(takesOver ? {} : { pausedAt: null }) },
+		data: {
+			pausedAt: after(held?.pausedAt, now),
+			pausedBy: JSON.stringify(by),
+			pausedCause: cause,
+			pausedPass: cause === "stop" ? passOf(by) : null,
+		},
+	});
+	// In every state: one handed over or taken back can still return to the line.
+	await tx.queueItem.updateMany({
+		where: { investigationId: threadId, passesHold: true },
+		data: { passesHold: false },
+	});
+}
+
+/**
+ * Whether this sender's message is the one its own Stop lets through: the first it sends after it,
+ * and only that one.
+ */
+export async function usesPass(
+	tx: QueueTx,
+	threadId: string,
+	sender: MessageOrigin,
+): Promise<boolean> {
+	const pass = passOf(sender);
+	if (!pass) return false;
+	const { count } = await tx.investigation.updateMany({
+		where: { id: threadId, pausedAt: { not: null }, pausedPass: pass },
+		data: { pausedPass: null },
+	});
+	return count > 0;
+}
+
+/** Whose messages a person can edit: people's and agents' words, never what PrismaLens wrote for a job. */
+export const EDITABLE: readonly MessageOriginKind[] = [
+	"person",
+	"thread",
+	"child",
+];
+
+const NO_EDIT = { editId: null, editDraft: null } as const;
+
+/** `gone`: the agent has it, or it can't be edited. `moved`: another device edits it now. */
+export type EditRefusal = "gone" | "moved";
+
+/** What an edit changes: a message's text and what goes with it. */
+export interface ItemWords {
+	text: string;
+	attachments: AttachmentRef[];
+	quotes: Quote[];
+	references: ReferenceRef[];
+	/** The text the quotes and references add for the agent. */
+	addendum?: string | null;
+}
+
+/** An attempt with this end is still open: the limit's resume sends its message again. */
+export const LIMIT_CUT = "usage_limit";
+
+/**
+ * Every message a thread still has to get, from whoever sends it (#1334): one stored row each. A
+ * state changes only by a move of the contract, compared with the stored state as it is written.
+ */
+@Injectable()
+export class ThreadQueue {
+	private readonly checks = new Map<MessageOriginKind, HandOverCheck>();
+
+	constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+	/** Asked right before a message of this sender is handed over. */
+	checkBefore(sender: MessageOriginKind, check: HandOverCheck): void {
+		this.checks.set(sender, check);
+	}
+
+	/**
+	 * Stores a message at the end of the queue, which never ends a hold. `replayed`: this request was
+	 * stored before, and nothing was done now.
+	 */
+	async add(
+		tx: QueueTx,
+		item: NewQueueItem,
+	): Promise<{ item: QueueItem; replayed: boolean }> {
+		const { sender } = item;
+		const requestKey = item.requestId
+			? `${sender.kind}:${sender.id ?? ""}:${item.requestId}`
+			: null;
+		const extras = item.extras ? JSON.stringify(item.extras) : null;
+		const requestHash = createHash("sha256")
+			.update(JSON.stringify([item.threadId, item.text, extras]))
+			.digest("hex");
+		if (requestKey) {
+			const first = await tx.queueItem.findUnique({ where: { requestKey } });
+			if (first) {
+				if (first.requestHash !== requestHash) throw new QueueRequestConflict();
+				return { item: first, replayed: true };
+			}
+		}
+		const kind = item.kind ?? "message";
+		const passes =
+			(kind === "message" && (await usesPass(tx, item.threadId, sender))) ||
+			(item.how === "interrupt" && sender.kind === "person");
+		const row = await tx.queueItem.create({
+			data: {
+				id: item.id ?? randomUUID(),
+				investigationId: item.threadId,
+				kind,
+				senderKind: sender.kind,
+				senderId: sender.id ?? null,
+				senderName: sender.name ?? null,
+				text: item.text,
+				label: item.label ?? null,
+				extras: sender.link
+					? JSON.stringify({ ...item.extras, senderLink: sender.link })
+					: extras,
+				...(item.how === "interrupt"
+					? await this.nowBy(tx, item.threadId, sender)
+					: { how: item.how ?? "after" }),
+				...(passes ? { passesHold: true } : {}),
+				dueAt: item.dueAt ?? null,
+				requestKey,
+				requestHash: requestKey ? requestHash : null,
+				againOf: item.againOf ?? null,
+				wakeId: item.wakeId ?? null,
+				threadMessageId: item.threadMessageId ?? null,
+				cronJobId: item.cronJobId ?? null,
+				occurrence: item.occurrence ?? null,
+				createdAt: clock.date(),
+			},
+		});
+		return { item: row, replayed: false };
+	}
+
+	/** What waits on this thread, in the order it goes. */
+	async waiting(
+		threadId: string,
+		tx: QueueTx = this.prisma,
+	): Promise<QueueItem[]> {
+		const rows = await tx.queueItem.findMany({
+			where: { investigationId: threadId, state: "waiting", kind: "message" },
+		});
+		return rows.sort(queueOrder);
+	}
+
+	/**
+	 * The item that would go now, or null. A held line lets only what passes its hold go, an archived thread
+	 * nothing. One being edited, not due, waiting for a run while there is none, or held by its sender's
+	 * check is passed over; the rest keep their order.
+	 */
+	async next(
+		tx: Prisma.TransactionClient,
+		threadId: string,
+		opts: { running: boolean; pastHold?: boolean },
+	): Promise<QueueItem | null> {
+		const thread = await tx.investigation.findFirst({
+			where: { id: threadId, archivedAt: null, deleteAt: null },
+			select: { pausedAt: true },
+		});
+		if (!thread) return null;
+		const now = clock.date();
+		let line = (await this.waiting(threadId, tx)).filter(
+			(i) =>
+				i.editId === null &&
+				(!thread.pausedAt || i.passesHold || opts.pastHold),
+		);
+		// After an agent's cut-in the oldest ordinary message that can go is before the next one, so no stream of them holds it back.
+		if (line.some(cutInByAgent) && (await this.lastWasCutIn(tx, threadId)))
+			line = [
+				...line.filter((i) => !cutInByAgent(i)),
+				...line.filter(cutInByAgent),
+			];
+		for (const item of line) {
+			if (item.dueAt && item.dueAt > now) continue;
+			if (!opts.running && waitsForRun(item)) continue;
+			const held = await this.checks.get(
+				item.senderKind as MessageOriginKind,
+			)?.(tx, item);
+			if (held) {
+				if (item.reason !== held)
+					await tx.queueItem.updateMany({
+						where: { id: item.id, state: "waiting" },
+						data: { reason: held, reasonSince: now },
+					});
+				continue;
+			}
+			return item;
+		}
+		return null;
+	}
+
+	/** When a message is handed over: later than the thread's hand-overs before it. */
+	private async handOverAt(tx: QueueTx, threadId: string): Promise<Date> {
+		const last = await tx.queueAttempt.findFirst({
+			where: { item: { investigationId: threadId } },
+			orderBy: { handedOverAt: "desc" },
+			select: { handedOverAt: true },
+		});
+		return after(last?.handedOverAt, clock.date());
+	}
+
+	private async lastWasCutIn(tx: QueueTx, threadId: string): Promise<boolean> {
+		const last = await tx.queueAttempt.findFirst({
+			where: {
+				item: { investigationId: threadId },
+				OR: [{ endCause: null }, { endCause: { not: "not_sent" } }],
+			},
+			orderBy: { handedOverAt: "desc" },
+			select: { item: { select: { nowOrder: true, nowBy: true } } },
+		});
+		return !!last && cutInByAgent(last.item);
+	}
+
+	/** The message a usage limit cut: the limit's resume sends it again, before what waits. */
+	async cutByLimit(
+		threadId: string,
+		tx: QueueTx = this.prisma,
+	): Promise<QueueItem | null> {
+		return tx.queueItem.findFirst({
+			where: {
+				investigationId: threadId,
+				state: "handed_over",
+				attempts: { some: { endCause: LIMIT_CUT, turnEndedAt: null } },
+			},
+		});
+	}
+
+	/**
+	 * Picks the next item and commits it to the agent in one transaction, right before the agent is
+	 * called, so an edit, a Stop or a Send now made until then counts. Null: nothing may go.
+	 */
+	async claim(
+		threadId: string,
+		at: { jobId: string; turnSeq?: number; running: boolean },
+	): Promise<QueueItem | null> {
+		return this.prisma.$transaction(async (tx) => {
+			const item = await this.next(tx, threadId, { running: at.running });
+			if (!item || !(await this.move(tx, item.id, "hand_over"))) return null;
+			await tx.queueAttempt.create({
+				data: {
+					itemId: item.id,
+					jobId: at.jobId,
+					turnSeq: at.turnSeq ?? null,
+					handedOverAt: await this.handOverAt(tx, threadId),
+				},
+			});
+			return item;
+		});
+	}
+
+	/** The turn that carries these messages, stored before the agent is called. */
+	async atTurn(
+		itemIds: string[],
+		turn: { jobId: string; turnSeq: number },
+	): Promise<void> {
+		await this.prisma.queueAttempt.updateMany({
+			where: { itemId: { in: itemIds }, jobId: turn.jobId, turnEndedAt: null },
+			data: { turnSeq: turn.turnSeq },
+		});
+	}
+
+	/** This process never began to write the prompt: the message waits again, in its old place. */
+	async giveBack(
+		tx: Prisma.TransactionClient,
+		itemId: string,
+	): Promise<boolean> {
+		if (!(await this.move(tx, itemId, "give_back"))) return false;
+		await this.settleAttempts(tx, { itemId }, "not_sent");
+		return true;
+	}
+
+	/** {@link giveBack}, in a transaction of its own. */
+	back(itemId: string): Promise<boolean> {
+		return this.prisma.$transaction((tx) => this.giveBack(tx, itemId));
+	}
+
+	/** {@link turnEnded}, in a transaction of its own. */
+	ended(
+		turn: { jobId: string; turnSeq: number },
+		cause: string,
+	): Promise<void> {
+		return this.prisma.$transaction((tx) => this.turnEnded(tx, turn, cause));
+	}
+
+	/** It will never reach the agent, and why. */
+	async prevent(
+		tx: QueueTx,
+		itemId: string,
+		reason: NotSentReason,
+	): Promise<boolean> {
+		if (!(await this.move(tx, itemId, "prevent", { reason }))) return false;
+		await this.settleAttempts(tx, { itemId }, reason);
+		return true;
+	}
+
+	/**
+	 * A cut message goes to the agent again: what was open of it ends and a new attempt starts, together.
+	 * False when the queue doesn't hold it as handed over.
+	 */
+	async handAgain(
+		itemId: string,
+		turn: { jobId: string; turnSeq: number },
+	): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const item = await tx.queueItem.findFirst({
+				where: { id: itemId, state: "handed_over" },
+				select: { investigationId: true },
+			});
+			if (!item) return false;
+			await this.closeOpen(tx, { itemId });
+			await tx.queueAttempt.create({
+				data: {
+					itemId,
+					...turn,
+					handedOverAt: await this.handOverAt(tx, item.investigationId),
+				},
+			});
+			return true;
+		});
+	}
+
+	/** A rewind or a limit nobody will resume: the cut message isn't sent again. */
+	async dropCut(tx: QueueTx, threadId: string): Promise<void> {
+		await this.closeOpen(tx, {
+			item: { investigationId: threadId },
+			endCause: LIMIT_CUT,
+		});
+	}
+
+	/** The thread, which runs nothing, starts something new: no cut of an earlier turn is open any more. */
+	async dropOpen(tx: QueueTx, threadId: string): Promise<void> {
+		await this.closeOpen(tx, { item: { investigationId: threadId } });
+	}
+
+	/** Start-up: a cut on an idle thread that no limit is left to resume is dropped. */
+	async dropStrayCuts(): Promise<void> {
+		const cut = await this.prisma.queueItem.findMany({
+			where: {
+				attempts: { some: { endCause: LIMIT_CUT, turnEndedAt: null } },
+				investigation: { status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
+			},
+			select: { investigationId: true },
+			distinct: ["investigationId"],
+		});
+		for (const { investigationId } of cut) {
+			const wake = await this.prisma.threadWake.findFirst({
+				where: { investigationId, kind: "limit" },
+				orderBy: { createdAt: "desc" },
+				select: { state: true },
+			});
+			// Skipped is Blocked or given up: Retry now still resumes it.
+			if (wake?.state !== "pending" && wake?.state !== "skipped")
+				await this.dropCut(this.prisma, investigationId);
+		}
+	}
+
+	/**
+	 * The last message a job handed over since `since`, and whether its turn is over; null when none
+	 * was. One given back doesn't count: it waits again.
+	 */
+	async lastHandOver(
+		jobId: string,
+		since: Date,
+	): Promise<{
+		item: QueueItem;
+		turnSeq: number | null;
+		overAt: Date | null;
+	} | null> {
+		const last = await this.prisma.queueAttempt.findFirst({
+			where: {
+				jobId,
+				handedOverAt: { gte: since },
+				item: { state: "handed_over" },
+			},
+			orderBy: [{ handedOverAt: "desc" }, { turnSeq: "desc" }],
+			include: { item: true },
+		});
+		if (!last) return null;
+		const cut = last.endCause === "failed" || last.endCause === LIMIT_CUT;
+		return {
+			item: last.item,
+			turnSeq: last.turnSeq,
+			overAt: cut ? null : last.turnEndedAt,
+		};
+	}
+
+	/** Of these ids, the messages the queue still has to get to the agent, or has with it now. */
+	async holds(ids: string[]): Promise<Set<string>> {
+		const rows = await this.prisma.queueItem.findMany({
+			where: { id: { in: ids }, state: { in: ["waiting", "handed_over"] } },
+			select: { id: true },
+		});
+		return new Set(rows.map((r) => r.id));
+	}
+
+	async item(id: string): Promise<QueueItem | null> {
+		return this.prisma.queueItem.findUnique({ where: { id } });
+	}
+
+	/** Stores the end of one turn on the hand-overs it carried; a limit's cut leaves them open. */
+	async turnEnded(
+		tx: QueueTx,
+		turn: { jobId: string; turnSeq: number },
+		cause: string,
+	): Promise<void> {
+		if (cause === LIMIT_CUT)
+			await tx.queueAttempt.updateMany({
+				where: { ...turn, turnEndedAt: null },
+				data: { endCause: cause },
+			});
+		else await this.settleAttempts(tx, turn, cause);
+	}
+
+	/** Opens an edit on a waiting message, in place of the one the person saw there, if any. */
+	async openEdit(
+		threadId: string,
+		id: string,
+		replaces: string | null,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, replaces, async (tx) =>
+			tx.queueItem.update({ where: { id }, data: { editId: randomUUID() } }),
+		);
+	}
+
+	/** Stores the unfinished words of an open edit. */
+	async keepEdit(
+		threadId: string,
+		id: string,
+		editId: string,
+		draft: ItemWords,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, editId, (tx) =>
+			tx.queueItem.update({
+				where: { id },
+				data: { editDraft: JSON.stringify(draft) },
+			}),
+		);
+	}
+
+	/** Ends an edit without saving. */
+	async cancelEdit(
+		threadId: string,
+		id: string,
+		editId: string,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, editId, (tx) =>
+			tx.queueItem.update({ where: { id }, data: NO_EDIT }),
+		);
+	}
+
+	/** Changes what a waiting message says and ends its edit; `editId` is null when none was open. */
+	async saveEdit(
+		threadId: string,
+		id: string,
+		editId: string | null,
+		words: Pick<ItemWords, "text"> & Partial<ItemWords>,
+	): Promise<QueueItem | EditRefusal> {
+		return this.onEdit(threadId, id, editId, (tx, item) => {
+			const { text, ...with_ } = words;
+			const { parts: _parts, ...kept } = JSON.parse(
+				item.extras ?? "{}",
+			) as Record<string, unknown>;
+			return tx.queueItem.update({
+				where: { id },
+				data: {
+					text,
+					extras: JSON.stringify({ ...kept, ...with_ }),
+					editedAt: clock.date(),
+					...NO_EDIT,
+				},
+			});
+		});
+	}
+
+	/** Runs `change` on a waiting message whose open edit is `held`, or says why not. */
+	private async onEdit(
+		threadId: string,
+		id: string,
+		held: string | null,
+		change: (
+			tx: Prisma.TransactionClient,
+			item: QueueItem,
+		) => Promise<QueueItem>,
+	): Promise<QueueItem | EditRefusal> {
+		return this.prisma.$transaction(async (tx) => {
+			const item = await tx.queueItem.findUnique({ where: { id } });
+			if (
+				item?.investigationId !== threadId ||
+				item.state !== "waiting" ||
+				!EDITABLE.includes(item.senderKind as MessageOriginKind)
+			)
+				return "gone";
+			return item.editId === held ? change(tx, item) : "moved";
+		});
+	}
+
+	async takeBack(threadId: string, id: string): Promise<boolean> {
+		return this.prisma.$transaction((tx) =>
+			this.move(tx, id, "take_back", { threadId }),
+		);
+	}
+
+	/** Puts a taken-back message where it was, for a few seconds after. */
+	async undoTakeBack(threadId: string, id: string): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const row = await tx.queueItem.findUnique({ where: { id } });
+			if (!row?.endedAt || !undoable(row.endedAt)) return false;
+			return this.move(tx, id, "undo_take_back", { threadId });
+		});
+	}
+
+	/**
+	 * A waiting message goes past the line, once the turn it stops has ended: a person's choice for any
+	 * message, another sender's for its own. A person's also passes a hold, which stays on the rest.
+	 * Pressed again, it keeps its place. One being edited is sent by saving it.
+	 */
+	async sendNow(
+		threadId: string,
+		id: string,
+		by: MessageOrigin,
+	): Promise<boolean> {
+		return this.prisma.$transaction(async (tx) => {
+			const item = await tx.queueItem.findUnique({ where: { id } });
+			if (
+				item?.investigationId !== threadId ||
+				item.state !== "waiting" ||
+				item.editId !== null ||
+				!mayActOn(by, item)
+			)
+				return false;
+			const byPerson = by.kind === "person";
+			// A person's press on what an agent sent now, or on what a Stop held since, counts as a new one.
+			const placed =
+				item.nowOrder !== null &&
+				!(byPerson && (cutInByAgent(item) || !item.passesHold));
+			await tx.queueItem.update({
+				where: { id },
+				data: {
+					dueAt: null,
+					...(placed ? {} : await this.nowBy(tx, threadId, by)),
+					...(!placed && byPerson ? { passesHold: true } : {}),
+				},
+			});
+			return true;
+		});
+	}
+
+	private async nowBy(tx: QueueTx, threadId: string, by: MessageOrigin) {
+		const last = await tx.queueItem.aggregate({
+			where: { investigationId: threadId },
+			_max: { nowOrder: true },
+		});
+		return {
+			how: "interrupt" as const,
+			nowOrder: (last._max.nowOrder ?? 0) + 1,
+			nowBy: JSON.stringify(by),
+		};
+	}
+
+	async pause(
+		threadId: string,
+		by: MessageOrigin,
+		cause: PauseCause,
+		tx?: QueueTx,
+	): Promise<void> {
+		if (tx) return holdLine(tx, threadId, by, cause);
+		await this.prisma.$transaction((t) => holdLine(t, threadId, by, cause));
+	}
+
+	/** False when nothing was held, or not by the hold of `since`: a late press releases no newer Stop. */
+	async resume(
+		threadId: string,
+		since?: Date,
+		tx: QueueTx = this.prisma,
+	): Promise<boolean> {
+		return this.unpause(tx, threadId, since ? { pausedAt: since } : {});
+	}
+
+	async pauseOf(
+		threadId: string,
+		tx: QueueTx = this.prisma,
+	): Promise<QueuePause | null> {
+		const row = await tx.investigation.findUnique({
+			where: { id: threadId },
+			select: { pausedAt: true, pausedBy: true, pausedCause: true },
+		});
+		if (!row?.pausedAt) return null;
+		return {
+			by: row.pausedBy
+				? (JSON.parse(row.pausedBy) as MessageOrigin)
+				: { kind: "system" },
+			cause: row.pausedCause === "failed_run" ? "failed_run" : "stop",
+			since: row.pausedAt,
+		};
+	}
+
+	private async unpause(
+		tx: QueueTx,
+		threadId: string,
+		only: Prisma.InvestigationWhereInput = {},
+	): Promise<boolean> {
+		const { count } = await tx.investigation.updateMany({
+			where: { AND: [{ id: threadId, pausedAt: { not: null } }, only] },
+			data: {
+				pausedAt: null,
+				pausedBy: null,
+				pausedCause: null,
+				pausedPass: null,
+			},
+		});
+		return count > 0;
+	}
+
+	private async move(
+		tx: QueueTx,
+		id: string,
+		move: MessageMove,
+		opts: { threadId?: string; reason?: NotSentReason } = {},
+	): Promise<boolean> {
+		const row = await tx.queueItem.findUnique({
+			where: { id },
+			select: { state: true, investigationId: true },
+		});
+		if (!row || (opts.threadId && row.investigationId !== opts.threadId))
+			return false;
+		const from = row.state as MessageState;
+		const to = moveMessage(from, move);
+		if (!to) return false;
+		const now = clock.date();
+		const { count } = await tx.queueItem.updateMany({
+			where: { id, state: from },
+			data: {
+				state: to,
+				reason: opts.reason ?? null,
+				reasonSince: opts.reason ? now : null,
+				...(move === "take_back" ? NO_EDIT : {}),
+				endedAt: to === "waiting" || to === "handed_over" ? null : now,
+			},
+		});
+		return count > 0;
+	}
+
+	/** Ends open attempts and keeps why they were cut. */
+	private async closeOpen(
+		tx: QueueTx,
+		which: Prisma.QueueAttemptWhereInput,
+	): Promise<void> {
+		const now = clock.date();
+		await tx.queueAttempt.updateMany({
+			where: { ...which, turnEndedAt: null },
+			data: { turnEndedAt: now, settledAt: now },
+		});
+	}
+
+	private async settleAttempts(
+		tx: QueueTx,
+		which: { itemId: string } | { jobId: string; turnSeq: number },
+		endCause: string,
+	): Promise<void> {
+		const now = clock.date();
+		await tx.queueAttempt.updateMany({
+			where: { ...which, turnEndedAt: null },
+			data: { turnEndedAt: now, endCause, settledAt: now },
+		});
+	}
+}
+
+/** A pull request update set to "next pause" never starts a run by itself. */
+function waitsForRun(item: Pick<QueueItem, "extras">): boolean {
+	if (!item.extras) return false;
+	return (
+		(JSON.parse(item.extras) as { waitForRun?: unknown }).waitForRun === true
+	);
+}

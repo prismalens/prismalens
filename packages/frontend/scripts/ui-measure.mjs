@@ -85,16 +85,20 @@ export function lookFaults(report) {
 	return [...out];
 }
 
-/** Each shot whose details box has other blocks, or another order, than the first shot with a box. */
+/** Each shot whose details box orders its blocks unlike the fullest box; a block with no rows is left out. */
 export function boxFaults(report) {
 	const boxes = Object.entries(report).filter(([, m]) => m.boxBlocks?.length);
-	const [first, frame] = boxes[0] ?? [];
-	const want = frame?.boxBlocks.join(", ");
+	const [fullest, frame] = boxes.reduce(
+		(a, b) => (b[1].boxBlocks.length > a[1].boxBlocks.length ? b : a),
+		["", { boxBlocks: [] }],
+	);
+	const want = (blocks) =>
+		frame.boxBlocks.filter((b) => blocks.includes(b)).join(", ");
 	return boxes
-		.filter(([, m]) => m.boxBlocks.join(", ") !== want)
+		.filter(([, m]) => m.boxBlocks.join(", ") !== want(m.boxBlocks))
 		.map(
 			([state, m]) =>
-				`${state} box: ${m.boxBlocks.join(", ")}, but ${first} has ${want}`,
+				`${state} box: ${m.boxBlocks.join(", ")}, but ${fullest} has ${frame.boxBlocks.join(", ")}`,
 		);
 }
 

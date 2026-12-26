@@ -403,31 +403,31 @@ const PANE_TOOLS: PaneTool[] = [
 	{
 		id: "thread",
 		label: "Details",
-		detail: "Pull requests, child threads, steps",
+		detail: "PRs, child threads, steps",
 		keys: ["Alt", "1"],
 	},
 	{
 		id: "changes",
 		label: "Changes",
-		detail: "The diff, by turn or against base",
+		detail: "By turn or against base",
 		keys: ["Alt", "2"],
 	},
 	{
 		id: "files",
 		label: "Files",
-		detail: "The worktree's files",
+		detail: "In the worktree",
 		keys: ["Alt", "3"],
 	},
 	{
 		id: "browser",
 		label: "Browser",
-		detail: "A browser you and the agent share",
+		detail: "Shared with the agent",
 		keys: ["Alt", "4"],
 	},
 	{
 		id: "terminal",
 		label: "Terminal",
-		detail: "A shell on the host, below the thread",
+		detail: "A shell on the host",
 		keys: ["Ctrl", "`"],
 		unavailable: {
 			why: "The terminal opens only on the host.",

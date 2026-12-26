@@ -6,9 +6,12 @@ import type { ThreadRow } from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, surfaceEntries } from "@/components/kit/registry";
+import { sendFeedbackTo } from "@/lib/feedback";
+import { openRow, useKeptRow } from "@/lib/open-row";
 import { waitForUi } from "@/test/wait-for-ui";
 import { RowPin } from "./RowPin";
 import {
@@ -40,17 +43,16 @@ interface Said {
 	action?: ReactElement<{ onClick: () => void }>;
 }
 const said = vi.hoisted(() => [] as Said[]);
-vi.mock("@/hooks/use-toast", () => ({
-	toast: (t: Omit<Said, "gone">) => {
-		const one = { ...t, gone: false };
-		said.push(one);
-		return {
-			dismiss: () => {
-				one.gone = true;
-			},
-		};
-	},
-}));
+const say = vi.hoisted(() => (t: Omit<Said, "gone">) => {
+	const one = { ...t, gone: false };
+	said.push(one);
+	return {
+		dismiss: () => {
+			one.gone = true;
+		},
+	};
+});
+vi.mock("@/hooks/use-toast", () => ({ toast: say }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", async (real) => ({
 	...(await real<object>()),
 	threadMenuMutations: {
@@ -182,6 +184,7 @@ beforeEach(() => {
 	unsettled.length = 0;
 	archives.calls.length = 0;
 	said.length = 0;
+	sendFeedbackTo(say as Parameters<typeof sendFeedbackTo>[0]);
 });
 afterEach(async () => {
 	await act(async () => root.unmount());
@@ -251,7 +254,8 @@ describe("a row's menu settles and unsettles as its row does", () => {
 		expect(settleCalls).toEqual([{ id: "t-1", settled: false }]);
 		expect(unsettled).toEqual([null]);
 		await act(async () => pending.resolve());
-		expect(unsettled).toEqual([null]);
+		// Again once the server took it: the page follows the server from there.
+		expect(unsettled).toEqual([null, null]);
 	});
 
 	it("offers Settle, not Unsettle, on a row whose newer activity brought it back to Threads", async () => {
@@ -284,7 +288,7 @@ describe("a row's whole menu", () => {
 			expect(
 				Array.from(
 					document.querySelectorAll("[role=menuitem]"),
-					(i) => i.querySelector("span.truncate")?.textContent,
+					(i) => i.querySelector("span:not([data-testid])")?.textContent,
 				),
 			).toEqual(ALL);
 		},
@@ -322,6 +326,30 @@ describe("archiving from a row's menu", () => {
 		await act(async () => said[1]?.action?.props.onClick());
 		expect(archives.calls).toEqual([true, false, false]);
 		expect(said.map((s) => s.gone)).toEqual([true, true]);
+	});
+
+	it("the page's kept row goes with the thread once it is archived, and stays when that fails", async () => {
+		let kept: string | undefined;
+		const Kept = () => {
+			kept = useKeptRow()?.id;
+			return null;
+		};
+		const shownRow = () => {
+			renderToStaticMarkup(createElement(Kept));
+			return kept;
+		};
+		openRow.stands({ id: "t-1", section: "active" } as ThreadRow);
+		openRow.settled("t-1");
+		await ids(thread());
+		archives.answer = () => Promise.reject(new Error("No connection"));
+		await act(async () => ctx.toggleArchive());
+		expect(archives.calls).toEqual([true]);
+		expect(shownRow()).toBe("t-1");
+
+		archives.answer = () => Promise.resolve({});
+		await act(async () => ctx.toggleArchive());
+		expect(archives.calls).toEqual([true, true]);
+		expect(shownRow()).toBeUndefined();
 	});
 
 	it("says once that it was not archived when the archive itself fails after Undo", async () => {

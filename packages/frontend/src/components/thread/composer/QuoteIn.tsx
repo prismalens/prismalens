@@ -18,8 +18,8 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
+import { notice } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { holdForThread, openThreadAt, type QuoteChip } from "./quote";
 
@@ -145,7 +145,7 @@ export function QuoteIn({
 		if (!chip) return;
 		holdForThread(t.id, chip);
 		onClose();
-		toast({
+		notice({
 			title: `Quoted in ${t.title}`,
 			action: (
 				<ToastAction

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { MessageOrigin, MessagePart } from "@prismalens/contracts";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { commandOf, withSender } from "./origin.js";
 
 const link = "/threads/t1";
@@ -93,4 +93,85 @@ describe("withSender", () => {
 			);
 		},
 	);
+});
+
+describe("withSender on a message sent now", () => {
+	const alpha: MessageOrigin = { kind: "thread", id: "a", name: "Alpha" };
+
+	it.each<[string, MessageOrigin, string]>([
+		["the user", { kind: "person" }, ". The user sent it now"],
+		["another thread", { kind: "thread", id: "b", name: "Beta" }, ". Sent now by Beta, another thread"],
+		["its own sender", { ...alpha }, ". It was sent now, ahead of others"],
+	])("says who when %s sent it", (_, nowBy, words) => {
+		expect(withSender("do it", { text: "do it", origin: alpha, nowBy })).toBe(
+			`[From Alpha, another thread, not the user${words}]\ndo it`,
+		);
+	});
+
+	it("adds no line to a person's own message", () => {
+		expect(withSender("do it", { text: "do it", origin: { kind: "person" }, nowBy: { kind: "person" } })).toBe("do it");
+	});
+});
+
+describe("withSender on a message that waited", () => {
+	// Local times, so the clock the agent reads is this computer's.
+	const now = new Date(2026, 11, 25, 17, 5);
+	const before = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
+	beforeAll(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(now);
+	});
+	afterAll(() => {
+		vi.useRealTimers();
+	});
+
+	const person: MessageOrigin = { kind: "person" };
+	const thread: MessageOrigin = { kind: "thread", id: "a", name: "Fix the login page", link };
+	const read = (origin: MessageOrigin, waited: { since: string; edited?: string }, nowBy?: MessageOrigin) =>
+		withSender("do it", { text: "do it", origin, waited, ...(nowBy ? { nowBy } : {}) });
+
+	it("adds no line to a person's message under ten minutes old, edited or not", () => {
+		const since = new Date(now.getTime() - 10 * 60_000 + 1_000).toISOString();
+		expect(read(person, { since })).toBe("do it");
+		expect(read(person, { since, edited: before(2) })).toBe("do it");
+	});
+
+	it.each<[string, number, string]>([
+		["ten minutes", 10, "10 min ago, at 16:55"],
+		["three hours", 180, "3 h ago, at 14:05"],
+		["a day", 24 * 60, "24 h ago, on 2026-12-24 at 17:05"],
+	])("says when a person's message was written after %s", (_, min, when) => {
+		expect(read(person, { since: before(min) })).toBe(`[From the user. Written ${when}]\ndo it`);
+	});
+
+	it.each([
+		["ten minutes old", 10, "[From the user. Written 10 min ago, at 16:55]\na\n\nb"],
+		["nine minutes old", 9, "a\n\nb"],
+	])("treats a batch of only the person's parts as one message, %s", (_, min, read) => {
+		const parts: MessagePart[] = [
+			{ text: "a", origin: person },
+			{ text: "b", origin: person },
+		];
+		expect(withSender("a\n\nb", { text: "a\n\nb", origin: person, parts, waited: { since: before(min) } })).toBe(read);
+	});
+
+	it("gives both times of an edited one", () => {
+		expect(read(person, { since: before(180), edited: before(2) })).toBe(
+			"[From the user. Written 3 h ago, at 14:05, edited 2 min ago]\ndo it",
+		);
+	});
+
+	it.each<[string, MessageOrigin | undefined, string]>([
+		["waited", undefined, "The user edited it"],
+		["was sent now", person, "The user edited it and sent it now"],
+	])("says the user edited another thread's message that %s", (_, nowBy, words) => {
+		expect(read(thread, { since: before(1), edited: before(0) }, nowBy)).toBe(
+			`[From Fix the login page (/threads/t1), another thread, not the user. ${words}]\ndo it`,
+		);
+	});
+
+	it("sends a person's slash command as typed, however long it waited", () => {
+		const said = { text: "/compact", origin: person, waited: { since: before(180), edited: before(2) } };
+		expect(withSender("/compact", said)).toBe("/compact");
+	});
 });
