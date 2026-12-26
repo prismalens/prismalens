@@ -41,6 +41,8 @@ export interface TranscriptRowNode {
 	keep?: boolean;
 	/** A row of work: the next one sits right under it. */
 	work?: boolean;
+	/** A message to the agent: the work above isn't its own, and it stood this far from it while it waited. */
+	message?: boolean;
 }
 
 export interface TranscriptWindow {
@@ -722,7 +724,9 @@ export function WindowedTranscript({
 								className={cn(
 									"m-0 flex list-none flex-col p-0",
 									// A line of work belongs to the words under it, not to the message above.
-									all[i - 1]?.work && !r.work && "-mt-2",
+									all[i - 1]?.work && !r.work && !r.message && "-mt-2",
+									// The list hides a new row until it is measured: a message just taken from the tail would blink.
+									r.message && !away && i >= all.length - 3 && "visible",
 								)}
 							>
 								{i === dividerAt && win.divider && (

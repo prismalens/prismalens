@@ -279,6 +279,14 @@ function useGroupSteps(
 	}, [items, all, allAsks]);
 }
 
+/** A message the agent was sent, whoever wrote it. */
+const isMessage = (item: TranscriptItem) =>
+	item.kind === "operator" ||
+	item.kind === "inbound" ||
+	(item.kind === "node" &&
+		item.event.kind === "thread_message" &&
+		item.event.direction === "received");
+
 /** A segment with its items and steps, each kept by identity while unchanged (#874). */
 interface SegmentRow extends WorkSegment {
 	items: TranscriptItem[];
@@ -853,6 +861,7 @@ export const Transcript = memo(function Transcript({
 			});
 		} else if (shown && !inSegment.has(i))
 			push(i, {
+				...(isMessage(item) ? { message: true } : {}),
 				key: item.key,
 				at,
 				node: (

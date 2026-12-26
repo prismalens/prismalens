@@ -51,6 +51,9 @@ const SWAP_GUARD_MS = 500;
 const ICON_BTN =
 	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-3 max-md:size-9";
 
+/** A sender's frame, spaced as the conversation spaces it, so it keeps its height once taken. */
+const FRAMED = "gap-0.5 py-0.5";
+
 /** What holds the waiting messages, and Continue. */
 export interface HeldLine {
 	paused: LinePause;
@@ -375,7 +378,10 @@ function GivenRow({
 	const age = waitedFor(m.handedAt, now);
 	const body = <Body m={m} runId={runId} />;
 	return (
-		<li className="flex min-w-0 flex-col" data-testid="handed-row">
+		<li
+			className={cn("flex min-w-0 flex-col", other && FRAMED)}
+			data-testid="handed-row"
+		>
 			{other ? (
 				<SenderFrame {...other} at={m.handedAt} text={m.text}>
 					{body}
@@ -474,7 +480,7 @@ function WaitingRow({
 			ref={self}
 			tabIndex={-1}
 			data-waits=""
-			className="flex min-w-0 flex-col outline-none"
+			className={cn("flex min-w-0 flex-col outline-none", other && FRAMED)}
 			data-testid="waiting-row"
 			data-state={place ?? "waiting"}
 		>
