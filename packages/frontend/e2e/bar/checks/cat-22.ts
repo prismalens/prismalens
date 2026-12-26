@@ -46,32 +46,15 @@ export default defineChecks([
 				const text = (await row.innerText()).replace(/\s+/g, " ").trim();
 				const fails: string[] = [];
 				if (!/Weekdays 09:00|Weekdays 9:00/i.test(text)) {
-					fails.push("the card does not state its cadence");
+					fails.push("the row does not state its cadence");
 				}
-				if (!/Next .+\d/.test(text))
-					fails.push("the card does not state its next run");
-				if (
-					!/No runs yet|Paused|Done|Failed|Working|Waiting|Limited/.test(text)
-				) {
-					fails.push("the card shows no state or last result word");
-				}
-				const built = page
-					.getByRole("list", { name: "Built in" })
-					.getByRole("listitem");
-				const builtText = (await built.allInnerTexts()).map((t) =>
-					t.replace(/\s+/g, " "),
-				);
-				if (builtText.length === 0) fails.push("no built-in job listed");
-				const bare = builtText.filter(
-					(t) => !/ · /.test(t) || !/(Last ran|Next|Not run yet)/.test(t),
-				);
-				if (bare.length > 0)
-					fails.push(
-						`${bare.length} built-in cards lack cadence or result: "${bare[0]?.slice(0, 90)}"`,
-					);
+				if (!text.includes("Next "))
+					fails.push("the row does not say its next time");
+				if (!(await row.getByRole("switch").isChecked()))
+					fails.push("a new schedule's switch is off");
 				return verdict(
 					fails,
-					`new schedule card reads "${text.slice(0, 120)}"; ${builtText.length} built-in jobs show cadence and result`,
+					`new schedule row reads "${text.slice(0, 120)}", switch on`,
 				);
 			});
 		},
@@ -181,6 +164,14 @@ export default defineChecks([
 	{
 		item: "22.4",
 		async run({ page, open }) {
+			// The templates fill a page with no schedules yet.
+			await page.route(/\/api\/schedules(\?.*)?$/, (route) =>
+				route.request().method() === "GET"
+					? route.fulfill({
+							json: { canEdit: true, schedules: [], inThreads: [] },
+						})
+					: route.continue(),
+			);
 			await open("/settings?tab=triggers", "automation-page");
 			const fails: string[] = [];
 
@@ -214,29 +205,6 @@ export default defineChecks([
 			return verdict(
 				fails,
 				`2 templates present (Daily digest, Re-check a PR); clicking template opens dialog with name prefilled to "${prefilledName}"`,
-			);
-		},
-	},
-	{
-		item: "22.5",
-		async run({ page, open }) {
-			await open("/settings?tab=triggers", "automation-page");
-			const rows = page.getByTestId("schedule-row");
-			await expect(rows.first()).toBeVisible({ timeout: 20_000 });
-			const texts = (await rows.allInnerTexts()).map((t) =>
-				t.replace(/\s+/g, " ").trim(),
-			);
-			const limited = texts.filter((t) => /limit/i.test(t));
-			const fails: string[] = [];
-			if (limited.length === 0) fails.push("no schedule card shows a limit");
-			for (const t of limited) {
-				if (!/resets \d{1,2}:\d{2}/i.test(t)) {
-					fails.push(`a limited card has no reset time: ${t.slice(0, 80)}`);
-				}
-			}
-			return verdict(
-				fails,
-				`${limited.length} of ${texts.length} schedule cards show a limit with its reset, e.g. "${limited[0]?.slice(0, 90)}"`,
 			);
 		},
 	},

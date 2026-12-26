@@ -194,7 +194,7 @@ export default defineChecks([
 					if (!rows.includes(id))
 						fails.push(`schedule row lacks ${id} (${rows})`);
 				await page.getByTestId("menu-pause").click();
-				await expect(row).toContainText("Paused");
+				await expect(row.getByRole("switch")).not.toBeChecked();
 				await row.click({ button: "right", position: { x: 4, y: 4 } });
 				const paused = await menuRows(page);
 				await page.getByTestId("menu-open").click();

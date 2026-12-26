@@ -99,6 +99,7 @@ export function ScheduleRow({
 						editable: canEdit,
 						busy: acts.busy || stuck,
 						page: true,
+						over: s.state === "sent",
 					},
 				},
 			})}

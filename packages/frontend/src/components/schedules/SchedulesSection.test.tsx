@@ -541,6 +541,41 @@ describe("a row's menu", () => {
 		expect(items()).toEqual(all);
 	});
 
+	const once = { recurrence: { type: "once", at: AT } };
+	it.each([
+		[
+			"starts a new thread",
+			[schedule("n1", "Remind", { ...once, nextRunAt: null })],
+			[],
+		],
+		[
+			"messages a thread",
+			[],
+			[
+				inThread("j1", "Remind", {
+					...once,
+					recurring: false,
+					next: null,
+					lastFiredAt: AT,
+				}),
+			],
+		],
+	])(
+		"a finished one that %s has nothing to pause or resume",
+		async (_, fresh, inThreads) => {
+			await draw(fresh, inThreads);
+			await press(button("Show finished"));
+			await rightClick("Remind");
+			expect(items()).toEqual([
+				"Open",
+				"Run now",
+				"Edit",
+				"Copy link",
+				"Delete schedule",
+			]);
+		},
+	);
+
 	it("says Resume for a schedule that is off", async () => {
 		await draw([schedule("s1", "Report", { enabled: false })]);
 		await rightClick("Report");
