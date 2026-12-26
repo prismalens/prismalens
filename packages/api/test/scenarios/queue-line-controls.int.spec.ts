@@ -189,9 +189,8 @@ describe("a failed run with messages waiting", () => {
 
 		await pl.api(`${threadPath(t.id)}/resume`, { method: "POST", body: { turnId: cutTurnId } });
 
-		await gets([t.a, t.b], [[t.a], [t.b]]);
+		await gets([t.key, t.a, t.b], [[t.key], [t.key], [t.a], [t.b]]);
 		await becomes(t.id, "completed");
-		expect(sent(t.key)).toHaveLength(2);
 	});
 });
 

@@ -656,6 +656,23 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(scheduled[0].body.gaveUp).toBe(true);
 	});
 
+	it.each(["agent", "cron"] as const)("a due %s wake on an idle thread whose agent is off ends skipped and never joins its line", async (kind) => {
+		const h = harness();
+		h.harnessSettings.off = ["claude-code"];
+		h.dispatch.waitInLine.mockResolvedValue(true);
+		h.seedThread("thread-off-line", { status: "completed", harness: "claude-code" });
+		const wake = await h.seedWake("thread-off-line", kind, { state: "pending", at: h.now, payload: {} });
+
+		await h.svc.process(h.now);
+
+		const row = h.wakes.get(wake.id);
+		expect([row?.state, (JSON.parse(row?.payload ?? "{}") as { skipped?: string }).skipped]).toEqual([
+			"skipped",
+			"Claude Code is off. Turn it on in Settings → Agents.",
+		]);
+		expect(h.dispatch.waitInLine).not.toHaveBeenCalled();
+	});
+
 	it("a due pending limit wake on an off agent's thread with auto-resume off ends skipped too, so turning the agent on later does not send it", async () => {
 		const prev = process.env.PRISMALENS_HARNESS;
 		delete process.env.PRISMALENS_HARNESS;

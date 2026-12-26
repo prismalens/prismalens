@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { deliveryEnvelope } from "./transcript-fold.js";
+import type { CanonicalEvent } from "./investigation.js";
+import { deliveryEnvelope, timesTurn } from "./transcript-fold.js";
 
 const MERGE = "mcp__prismalens__pl_merge_pr";
 
@@ -61,5 +62,15 @@ describe("the envelope a decided PrismaLens call comes back in", () => {
 		expect(
 			deliveryEnvelope("Your call was approved: go", "merging PR #7"),
 		).toBeNull();
+	});
+});
+
+describe("what moves a turn's clock", () => {
+	it.each([
+		["agent_step", true],
+		["message_edited", false],
+		["thread_message_changed", false],
+	] as const)("%s: %s", (kind, moves) => {
+		expect(timesTurn({ kind } as CanonicalEvent)).toBe(moves);
 	});
 });

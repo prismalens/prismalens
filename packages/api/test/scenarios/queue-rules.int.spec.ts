@@ -353,7 +353,7 @@ describe("editing a waiting message", () => {
 		await gets([t.a, t.b, fresh], [[t.b], [fresh]]);
 		await quiet();
 		const prompt = prompts().find((p) => p.includes(fresh)) as string;
-		expect([prompt.includes("edit-notes"), prompt.includes(QUOTE), prompt.includes(t.a)]).toEqual([true, true, false]);
+		expect([prompt.includes("edit-notes"), prompt.includes(FILE_WORDS), prompt.includes(QUOTE), prompt.includes(t.a)]).toEqual([true, true, true, false]);
 		expect(sent(t.a, t.b, fresh)).toEqual([[t.b], [fresh]]);
 	});
 
