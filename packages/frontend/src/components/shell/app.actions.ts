@@ -22,6 +22,11 @@ import {
 } from "lucide-react";
 import { defineObject, type Facts } from "@/components/kit/actions";
 import { type AppCommand, runAppCommand } from "@/lib/app-commands";
+import {
+	TERMINAL_REFUSALS,
+	TERMINAL_WHY,
+	type TerminalRefusal,
+} from "@/lib/terminal/why";
 import { define } from "@/registry/define";
 
 /** The app itself: its commands run where their owner is mounted (lib/app-commands). */
@@ -31,7 +36,8 @@ export interface AppCtx {
 	program?: { agent: string; save: () => Promise<unknown> };
 }
 
-export type AppState = AppCommand | "addAgent";
+export type AppState =
+	AppCommand | "addAgent" | `terminal:${TerminalRefusal | "open" | "closed"}`;
 
 /** The app object: its actions are the app-wide keys. */
 export const appObject = defineObject<AppCtx, AppState>("app");
@@ -73,10 +79,20 @@ export const appFoldSidebar = define.action({
 
 export const appTerminal = define.action({
 	id: "app.terminal",
-	label: "Show or hide the terminal",
+	// The + menu knows whether it is open, so its row names the one thing it will do.
+	label: (c) =>
+		c.facts.is?.["terminal:open"]
+			? "Hide Terminal"
+			: c.facts.is?.["terminal:closed"]
+				? "Open Terminal"
+				: "Show or hide the terminal",
 	icon: SquareTerminal,
 	keys: { combo: "Ctrl+`", label: "Show or hide the terminal", group: "App" },
 	when: (f) => !!f.is?.terminal,
+	disabled: (f) => {
+		const no = TERMINAL_REFUSALS.find((r) => f.is?.[`terminal:${r}`]);
+		return no ? TERMINAL_WHY[no].why : false;
+	},
 	run: () => runAppCommand("terminal"),
 });
 

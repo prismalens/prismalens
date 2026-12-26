@@ -414,6 +414,10 @@ test.describe("#1101 — the thread's diff and panes", () => {
 			page.getByRole("tooltip", { name: "Add a tab" }),
 		).toBeVisible();
 		await paneMenu.click();
+		await expect(page.getByTestId("menu-terminal")).toBeDisabled();
+		await expect(page.getByTestId("menu-terminal-why")).toHaveText(
+			"The terminal opens only on the host.",
+		);
 		await page.getByTestId("menu-paneAll").click();
 		await expect(page.getByTestId("new-tab-page")).toBeVisible();
 		const listedWithKey = async (id: string) => {

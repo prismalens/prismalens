@@ -28,7 +28,7 @@ export const paneOpen = defineSurface({
 	],
 	words: {},
 	why: {
-		line: "The plus on the tab row lists each tool the thread can open here, by its key, and the New tab page says why one cannot.",
+		line: "The plus on the tab row lists each tool the thread can open here, by its key; the terminal's row says why it can't open, and the New tab page says it for each.",
 		issue: 1127,
 	},
 	tests: [

@@ -53,6 +53,7 @@ import { ThreadSidePanel } from "@/components/thread/panel/ThreadSidePanel";
 import { startedCount } from "@/components/thread/panel/thread-details";
 import { levelModeId } from "@/lib/access-levels";
 import { bindingOf } from "@/lib/shortcuts";
+import { TERMINAL_WHY } from "@/lib/terminal/why";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 import { GALLERY_HARNESS } from "./gallery.app";
@@ -414,8 +415,8 @@ const PANE_TOOLS: PaneTool[] = PANEL_TABS.flatMap(
 					...(id === "terminal"
 						? {
 								unavailable: {
-									why: "The terminal opens only on the host.",
-									next: "Open PrismaLens on that machine, or use Copy on any command.",
+									...TERMINAL_WHY["not-host"],
+									reason: "not-host",
 								},
 							}
 						: {}),

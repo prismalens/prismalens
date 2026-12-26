@@ -7,6 +7,7 @@ import { useAppCommand } from "@/lib/app-commands";
 import { bindingOf } from "@/lib/shortcuts";
 import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
+import { TERMINAL_WHY } from "@/lib/terminal/why";
 import type { PaneTool } from "./PaneMenu";
 import {
 	type PaneLayout,
@@ -16,21 +17,6 @@ import {
 	rememberLayout,
 } from "./panel-model";
 import { PANEL_TABS, type PanelTabNeed } from "./panel-tabs";
-
-const TERMINAL_WHY = {
-	"not-host": {
-		why: "The terminal opens only on the host.",
-		next: "Open PrismaLens on that machine, or use Copy on any command.",
-	},
-	"no-key": {
-		why: "This browser has no terminal key.",
-		next: "Run pl pair --operator on the host and open its link here.",
-	},
-	unsupported: {
-		why: "The terminal module did not load here.",
-		next: "Use Copy on any command instead.",
-	},
-} as const;
 
 /** A tool's keys as the shortcut registry binds them now (`app.pane*`, `app.terminal`). */
 const keysOf = (action: string) => keyText(bindingOf(action)).split("+");
@@ -76,7 +62,10 @@ export function useThreadPanes(o: {
 			if (needs === "worktree" && !workspace) return noCode;
 			if (needs === "folder" && !folder) return noCode;
 			if (needs === "terminal" && terminal && !terminal.available)
-				return TERMINAL_WHY[terminal.reason];
+				return {
+					...TERMINAL_WHY[terminal.reason],
+					reason: terminal.reason,
+				};
 		};
 		return PANEL_TABS.flatMap(({ pane, label, icon, offer }) => {
 			// A thread about nothing has no such tab, so nothing says why.

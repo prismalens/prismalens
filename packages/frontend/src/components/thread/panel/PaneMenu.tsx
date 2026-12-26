@@ -6,6 +6,8 @@ import { FolderGit2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
+import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
+import type { TerminalRefusal } from "@/lib/terminal/why";
 import { PANE_VIEW, type PanelId } from "./panel-model";
 
 /** A tool the panel can open, and why it cannot here (#1101 category 21). */
@@ -17,7 +19,13 @@ export interface PaneTool {
 	detail: string;
 	keys: string[];
 	/** Set when the tool cannot open here: why, then what to do. */
-	unavailable?: { why: string; next: string; action?: ReactNode };
+	unavailable?: {
+		why: string;
+		next: string;
+		action?: ReactNode;
+		/** The terminal's own reason, which its menu row shows. */
+		reason?: TerminalRefusal;
+	};
 }
 
 /** The kind pane is named by the thread's kind; each kind keeps its own icon. */
@@ -29,8 +37,8 @@ export const iconOf = (t: PaneTool) =>
 
 /**
  * The panes a thread can open (#1101 category 21), from the registry (#1127): one row
- * per tool that works here, by its app key. A tool that cannot work here is absent; the
- * New tab page says why. Tiling is on a tab's menu and the New tab page.
+ * per tool that works here, by its app key. A tool that cannot work here is absent, except
+ * the terminal, whose row says why; the New tab page says it for each. Tiling is on a tab's menu and the New tab page.
  */
 export function PaneMenu({
 	tools,
@@ -46,6 +54,9 @@ export function PaneMenu({
 }) {
 	const works = (id: PaneTool["id"]) =>
 		tools.some((t) => t.id === id && !t.unavailable);
+	const { bottomPanel } = useLayoutPrefs();
+	const terminal = tools.find((t) => t.id === "terminal");
+	const refusal = terminal?.unavailable?.reason;
 	const ctx: AppCtx = {
 		facts: {
 			is: {
@@ -53,6 +64,9 @@ export function PaneMenu({
 				paneChanges: works("changes"),
 				paneFiles: works("files"),
 				paneBrowser: works("browser"),
+				terminal: !!terminal,
+				[`terminal:${bottomPanel ? "open" : "closed"}`]: true,
+				...(refusal && { [`terminal:${refusal}`]: true }),
 				paneKind: works("kind"),
 				paneAll: true,
 			},
