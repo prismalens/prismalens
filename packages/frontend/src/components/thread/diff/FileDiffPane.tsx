@@ -333,14 +333,15 @@ export function FileDiffPane({
 			target,
 			expect: { [path]: at ?? "absent" },
 		};
-		const r = await send(input).finally(() => {
+		const not = `Not reverted: ${label}`;
+		const r = await send(input, not).finally(() => {
 			reverting.current = false;
 		});
 		if (!r) return;
 		const said = revertToast(
 			r,
 			`Reverted ${label}`,
-			"Not reverted",
+			not,
 			revertKey(runId, input),
 		);
 		// Undo is offered only for a revert that wrote something.
@@ -361,14 +362,14 @@ export function FileDiffPane({
 				<ToastAction
 					altText="Undo the revert"
 					onClick={() =>
-						void send(back, "Not undone").then(
+						void send(back, `Not undone: ${label}`).then(
 							(u) =>
 								u &&
 								notice(
 									revertToast(
 										u,
 										"Revert undone",
-										"Not undone",
+										`Not undone: ${label}`,
 										revertKey(runId, back),
 									),
 								),

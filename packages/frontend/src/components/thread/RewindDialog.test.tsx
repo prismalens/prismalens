@@ -328,7 +328,7 @@ it("an Undo that failed from the notice leaves no failure behind once the transc
 	await vi.waitFor(() => expect(q("rewind-during-include")).toBeNull());
 	await vi.waitFor(async () => {
 		await click(q("confirm-action"));
-		expect(screen.shown()).not.toBeNull();
+		expect(screen.shown()).toBe("Rewound: 1 file set back, 0 kept");
 	});
 	await act(async () => screen.press());
 	await vi.waitFor(() => expect(screen.shown()).toBe("Not undone: Offline."));

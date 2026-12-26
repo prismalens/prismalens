@@ -10,7 +10,11 @@ import { feedbackScreen } from "@/test/feedback-screen";
 
 const toast = vi.hoisted(() => vi.fn());
 
-import { renderHookWithApp, renderWithApp } from "@/test/render";
+import {
+	type ApiRequest,
+	renderHookWithApp,
+	renderWithApp,
+} from "@/test/render";
 import {
 	useInvestigation,
 	useResumeInvestigation,
@@ -110,6 +114,7 @@ it("a refused Resume stays said through another run's Resume, and clears once it
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const screen = feedbackScreen();
 	let refuse = true;
+	const asked: unknown[] = [];
 	const { result } = await renderHookWithApp(
 		() => ({
 			home: useResumeInvestigation(),
@@ -117,7 +122,8 @@ it("a refused Resume stays said through another run's Resume, and clears once it
 		}),
 		{
 			api: {
-				"investigations.resume": () => {
+				"investigations.resume": (req: ApiRequest) => {
+					asked.push([req.params.id, req.body]);
 					if (refuse) throw new Error("Offline.");
 					return {};
 				},
@@ -137,4 +143,9 @@ it("a refused Resume stays said through another run's Resume, and clears once it
 	expect(screen.standing()).toBe(said);
 	await resume("inline", "run-1");
 	expect(screen.standing()).toBeNull();
+	expect(asked).toEqual([
+		["run-1", { turnId: "t" }],
+		["run-2", { turnId: "t" }],
+		["run-1", { turnId: "t" }],
+	]);
 });

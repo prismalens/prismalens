@@ -3,9 +3,13 @@
 
 import { createContext, useContext } from "react";
 import { compose } from "@/lib/compose";
-import { failedWith, resolved } from "@/lib/feedback";
+import { failedWith } from "@/lib/feedback";
 
-/** Resolves false when the thread refused the message; `threadId` tells its failures from another thread's. */
+/** A message to one thread; the page clears its failure when the thread takes the same words. */
+export const sendKey = (threadId: string | undefined, text: string) =>
+	`send:${threadId}:${text}`;
+
+/** `threadId` tells its failures from another thread's. */
 type Send = ((text: string) => Promise<unknown>) & { threadId?: string };
 export const SendTurn = createContext<Send | null>(null);
 
@@ -23,13 +27,13 @@ export function agentRequest(
 		const previous = requests.get(text);
 		if (previous) return previous;
 		pending.set(send, requests);
-		const key = `send:${send.threadId}:${text}`;
 		const request = send(text)
-			.then((taken) => {
-				if (taken !== false) resolved(key);
-			})
+			.then(() => {})
 			.catch((error: unknown) => {
-				failedWith(error, { key, what: "Message not sent" });
+				failedWith(error, {
+					key: sendKey(send.threadId, text),
+					what: "Message not sent",
+				});
 			})
 			.finally(() => requests.delete(text));
 		requests.set(text, request);
