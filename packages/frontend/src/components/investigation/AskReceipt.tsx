@@ -3,6 +3,7 @@
 
 import { Ban, CircleCheck } from "lucide-react";
 import { useState } from "react";
+import { CommandText } from "@/components/kit/CommandText";
 import type { RunStep } from "@/components/run/run-steps";
 import { ChangeView } from "@/components/run/step-views";
 import { shortPath } from "@/lib/report-view";
@@ -45,9 +46,11 @@ function Asked({ ask, step, cwd }: Shown) {
 			)}
 			data-testid="ask-receipt-what"
 		>
-			{whole
-				? title
-				: shortPath(title, cwd).replace(/\s+/g, " ").slice(0, LINE)}
+			{whole ? (
+				<CommandText text={title} lang={step?.change ? null : undefined} />
+			) : (
+				shortPath(title, cwd).replace(/\s+/g, " ").slice(0, LINE)
+			)}
 		</button>
 	);
 	if (!whole || !step?.change) return line;

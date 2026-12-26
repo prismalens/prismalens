@@ -10,7 +10,7 @@ import {
 	useState,
 } from "react";
 import { Block } from "@/components/kit/Block";
-import { commandPairs } from "@/components/kit/CommandText";
+import { CommandText, painted } from "@/components/kit/CommandText";
 import { drawable, PageFrame } from "@/components/run/ArtifactCard";
 import { artifactSourceBlock } from "@/components/run/artifact.blocks";
 import {
@@ -21,8 +21,8 @@ import {
 	toolInputBlock,
 	toolOutputBlock,
 } from "@/components/run/step.blocks";
-import { type Paint, shellLang, usePaint } from "@/lib/highlight";
-import { useTheme } from "@/lib/providers/theme-provider";
+import { usePaint } from "@/lib/highlight";
+import { useMode } from "@/lib/providers/theme-provider";
 import { cn } from "@/lib/utils";
 
 const lineCount = (text: string) => text.trimEnd().split("\n").length;
@@ -99,37 +99,6 @@ function Region({
 const PRE =
 	"m-0 font-mono text-mono whitespace-pre-wrap [overflow-wrap:anywhere]";
 
-function useMode(): "dark" | "light" {
-	return useTheme().theme === "dark" ? "dark" : "light";
-}
-
-/** `text` from one place to another, in the colours that fall there. */
-function painted(
-	text: string,
-	paint: readonly Paint[] | null,
-	from = 0,
-	to = text.length,
-): ReactNode {
-	if (!paint) return text.slice(from, to);
-	const out: ReactNode[] = [];
-	let at = from;
-	for (const p of paint) {
-		if (p.to <= at) continue;
-		if (p.from >= to) break;
-		const start = Math.max(p.from, at);
-		if (start > at) out.push(text.slice(at, start));
-		const stop = Math.min(p.to, to);
-		out.push(
-			<span key={start} style={{ color: p.color }}>
-				{text.slice(start, stop)}
-			</span>,
-		);
-		at = stop;
-	}
-	if (at < to) out.push(text.slice(at, to));
-	return out;
-}
-
 /** The command as it ran, in shell colours; a flag stays on one line with its value. */
 export function CommandView({
 	command,
@@ -140,11 +109,6 @@ export function CommandView({
 	shown: string;
 	shell: boolean;
 }) {
-	const paint = usePaint(
-		shown,
-		shell ? { lang: shellLang(shown) } : {},
-		useMode(),
-	);
 	return (
 		<Block spec={commandBlock} data={{ command, shell }} testId="step-command">
 			{(chrome) => (
@@ -156,17 +120,7 @@ export function CommandView({
 					<pre className={cn(PRE, "text-text-1")}>
 						{shell && <span className="text-text-3 select-none">$ </span>}
 						<code>
-							{commandPairs(shown).map((p) => (
-								<span
-									key={p.at}
-									className={cn(
-										/\S\s\S/.test(p.text) &&
-											"inline-block max-w-full whitespace-pre-wrap",
-									)}
-								>
-									{painted(shown, paint, p.at, p.at + p.text.length)}
-								</span>
-							))}
+							<CommandText text={shown} lang={shell ? undefined : null} />
 						</code>
 					</pre>
 				</Region>
