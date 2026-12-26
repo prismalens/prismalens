@@ -69,11 +69,10 @@ export const pairPerDay = define.setting({
 export const cronJobs = define.setting({
 	id: "organizer.cronJobs",
 	page: "organizer",
-	label: "Repeated prompts per thread",
-	sentence: "How many repeated prompts an agent may keep on one thread.",
-	also: "cron jobs schedule limit recurring",
-	description:
-		"How many repeated prompts an agent may keep on one thread, 1 to 200.",
+	label: "Schedules per thread",
+	sentence: "How many schedules one thread may have.",
+	also: "cron jobs repeated prompts limit recurring",
+	description: "How many schedules one thread may have, 1 to 200.",
 	default: { value: 50 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.jobs" },
@@ -84,10 +83,9 @@ export const cronMinGap = define.setting({
 	id: "organizer.cronMinGap",
 	page: "organizer",
 	label: "Least time between repeats",
-	sentence: "Minutes between two fires of one repeated prompt.",
+	sentence: "Minutes between two messages of one schedule.",
 	also: "cron gap interval minutes schedule",
-	description:
-		"Least minutes between two fires of one repeated prompt, 1 to 1440.",
+	description: "Least minutes between two messages of one schedule, 1 to 1440.",
 	default: { value: 5 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.minGapMinutes" },
@@ -97,12 +95,11 @@ export const cronMinGap = define.setting({
 export const cronExpiry = define.setting({
 	id: "organizer.cronExpiry",
 	page: "organizer",
-	label: "Repeated prompts last",
-	sentence:
-		"Days a repeated prompt of an agent's keeps firing before it switches off.",
+	label: "An agent's schedules last",
+	sentence: "Days before a schedule an agent made switches off.",
 	also: "cron expiry expires days schedule",
 	description:
-		"Days a repeated prompt an agent set keeps firing before it switches off, 1 to 365. Yours never do.",
+		"Days before a schedule an agent made switches off, 1 to 365. Yours never do.",
 	default: { value: 30 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.expiresDays" },
