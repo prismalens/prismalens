@@ -10,12 +10,21 @@ import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
-	PROJECT_SCRIPT_COMMAND_MAX,
-	PROJECT_SCRIPT_NAME_MAX,
+	isSavedCommand,
+	type MomentScripts,
+	type OsCommands,
 	PROJECT_SCRIPTS_MAX,
 	type ProjectScript,
-	runnableCommand,
+	type ProjectScriptInput,
+	ProjectScriptInputSchema,
+	type RunWorkspaceSettings,
+	SAVED_COMMAND_SCRIPTS,
+	type SavedCommandId,
 } from "@prismalens/contracts";
+import {
+	readMemberOverride,
+	readProjectOverride,
+} from "../run-workspaces/project-overrides.js";
 
 /** A manifest bigger than this is skipped rather than read. */
 const MAX_BYTES = 256 * 1024;
@@ -121,7 +130,7 @@ export async function detectScripts(dir: string): Promise<ProjectScript[]> {
 	return out;
 }
 
-type Stored = { id: string; name: string; command: string };
+type Stored = ProjectScriptInput & { id: string };
 
 function metaOf(metadata: string | null | undefined): Record<string, unknown> {
 	try {
@@ -134,72 +143,174 @@ function metaOf(metadata: string | null | undefined): Record<string, unknown> {
 	}
 }
 
-const valid = (s: unknown): s is Stored => {
-	const r = s as Partial<Stored> | null;
-	return (
-		typeof r?.id === "string" &&
-		typeof r.name === "string" &&
-		r.name.length > 0 &&
-		r.name.length <= PROJECT_SCRIPT_NAME_MAX &&
-		typeof r.command === "string" &&
-		r.command.length <= PROJECT_SCRIPT_COMMAND_MAX &&
-		runnableCommand(r.command)
-	);
-};
-
-/** The scripts a project stores in `metadata.scripts` (#1176); a malformed entry is skipped. */
-export function storedScripts(
-	metadata: string | null | undefined,
-): ProjectScript[] {
+/** What `metadata.scripts` holds, in the person's order; a malformed entry is skipped. */
+function readStored(metadata: string | null | undefined): Stored[] {
 	const list = metaOf(metadata).scripts;
 	return (Array.isArray(list) ? list : [])
-		.filter(valid)
-		.slice(0, PROJECT_SCRIPTS_MAX)
-		.map((s) => ({
-			runner: "custom",
-			id: s.id,
-			name: s.name,
-			command: s.command,
-		}));
+		.flatMap((s: unknown): Stored[] => {
+			const id = (s as { id?: unknown } | null)?.id;
+			const { data } = ProjectScriptInputSchema.safeParse(s);
+			return data && typeof id === "string" ? [{ ...data, id }] : [];
+		})
+		.slice(0, PROJECT_SCRIPTS_MAX);
+}
+
+const WINDOWS = process.platform === "win32";
+
+/** The project's Setup and Cleanup commands as scripts; one it follows from the app says so. */
+function savedCommands(
+	overrides: string | null | undefined,
+	app: Pick<RunWorkspaceSettings, SavedCommandId> | null,
+): ProjectScript[] {
+	const own = readProjectOverride(overrides ?? null);
+	return (Object.keys(SAVED_COMMAND_SCRIPTS) as SavedCommandId[]).flatMap(
+		(id) => {
+			const { posix, windows } = own[id] ?? app?.[id] ?? {};
+			const command = posix?.trim() ? posix : windows;
+			if (!command?.trim()) return [];
+			const line = WINDOWS ? windows : posix;
+			const { name, moment } = SAVED_COMMAND_SCRIPTS[id];
+			return [
+				{
+					runner: "custom",
+					id,
+					name,
+					command,
+					...(windows?.trim() && windows !== command ? { windows } : {}),
+					moments: [moment],
+					...(line?.trim() ? { line } : {}),
+					...(own[id] ? {} : { inherited: true }),
+				},
+			];
+		},
+	);
+}
+
+type ScriptsOf = {
+	metadata?: string | null;
+	overrides?: string | null;
+};
+
+/** Every script a person saved for the project: its Setup and Cleanup commands, then its own list. */
+export function storedScripts(
+	project: ScriptsOf,
+	app: Pick<RunWorkspaceSettings, SavedCommandId> | null = null,
+): ProjectScript[] {
+	return [
+		...savedCommands(project.overrides, app),
+		...readStored(project.metadata).map((s) => ({
+			runner: "custom" as const,
+			...s,
+			line: (WINDOWS && s.windows) || s.command,
+		})),
+	];
+}
+
+const inside = (...parts: (string | null | undefined)[]) =>
+	parts.filter(Boolean).join("/") || undefined;
+
+/**
+ * The scripts one checkout runs at each moment. One with no folder runs in every checkout, except
+ * where the repository has a command of its own for that moment, which replaces the project's.
+ */
+export function momentScripts(
+	project: ScriptsOf & { subPath?: string | null },
+	member?: { id: string; overrides: string | null } | null,
+): MomentScripts {
+	const stored = readStored(project.metadata);
+	const own = readMemberOverride(member?.overrides ?? null);
+	const at = (id: SavedCommandId) =>
+		stored
+			.filter((s) => {
+				if (!s.moments?.includes(SAVED_COMMAND_SCRIPTS[id].moment))
+					return false;
+				return s.folder?.memberId
+					? s.folder.memberId === member?.id
+					: own[id] === undefined;
+			})
+			.map((s) => {
+				const dir = s.folder?.memberId
+					? s.folder.path
+					: inside(project.subPath, s.folder?.path);
+				return {
+					name: s.name,
+					posix: s.command,
+					windows: s.windows ?? s.command,
+					...(dir ? { in: dir } : {}),
+				};
+			});
+	return { "worktree-made": at("setup"), "worktree-removed": at("teardown") };
 }
 
 export type ScriptEdit =
-	| { op: "add"; name: string; command: string }
-	| { op: "update"; scriptId: string; name: string; command: string }
+	| ({ op: "add" } & ProjectScriptInput)
+	| ({ op: "update"; scriptId: string; to?: number } & ProjectScriptInput)
 	| { op: "remove"; scriptId: string };
 
-/** The metadata with one edit to its scripts, every other key kept; null when the id is unknown or the list is full. */
-export function writeScripts(
-	metadata: string | null,
-	edit: ScriptEdit,
-): string | null {
-	const meta = metaOf(metadata);
-	const list: Stored[] = storedScripts(metadata).map((s) => ({
-		id: s.id ?? "",
-		name: s.name,
-		command: s.command,
-	}));
+type Kept = { metadata: string | null; overrides: string | null };
+
+/** Blank, not absent: the app's own command must not take its place. */
+const NONE = {};
+
+/** A saved command only its text changed in stays where it is; any other change makes it a script. */
+const sameButText = (id: SavedCommandId, s: ProjectScriptInput) =>
+	s.name === SAVED_COMMAND_SCRIPTS[id].name &&
+	!s.folder?.memberId &&
+	!s.folder?.path &&
+	s.moments?.length === 1 &&
+	s.moments[0] === SAVED_COMMAND_SCRIPTS[id].moment;
+
+/** The project with one edit to its scripts, every other value kept; null when the id is unknown or the list is full. */
+export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
+	const list = readStored(now.metadata);
+	const save = (scripts: Stored[], overrides = now.overrides): Kept => ({
+		metadata: JSON.stringify({ ...metaOf(now.metadata), scripts }),
+		overrides,
+	});
+	const command = (id: SavedCommandId, value: OsCommands) =>
+		JSON.stringify({ ...metaOf(now.overrides), [id]: value });
+	if (edit.op !== "add" && isSavedCommand(edit.scriptId)) {
+		const { scriptId: id } = edit;
+		if (edit.op === "remove") return { ...now, overrides: command(id, NONE) };
+		const { op: _, scriptId: __, to: ___, ...script } = edit;
+		if (sameButText(id, script))
+			return {
+				...now,
+				overrides: command(id, {
+					posix: script.command,
+					windows: script.windows ?? script.command,
+				}),
+			};
+		if (list.length >= PROJECT_SCRIPTS_MAX) return null;
+		// First, where the saved command ran.
+		return save([{ id: randomUUID(), ...script }, ...list], command(id, NONE));
+	}
 	if (edit.op === "add") {
 		if (list.length >= PROJECT_SCRIPTS_MAX) return null;
-		list.push({ id: randomUUID(), name: edit.name, command: edit.command });
-	} else {
-		const i = list.findIndex((s) => s.id === edit.scriptId);
-		if (i < 0) return null;
-		if (edit.op === "remove") list.splice(i, 1);
-		else
-			list[i] = { id: edit.scriptId, name: edit.name, command: edit.command };
+		const { op: _, ...script } = edit;
+		return save([...list, { id: randomUUID(), ...script }]);
 	}
-	return JSON.stringify({ ...meta, scripts: list });
+	const i = list.findIndex((s) => s.id === edit.scriptId);
+	if (i < 0) return null;
+	if (edit.op === "remove") return save(list.filter((_, n) => n !== i));
+	const { op: _, scriptId: id, to = i, ...script } = edit;
+	return save(
+		list.filter((_, n) => n !== i).toSpliced(to, 0, { id, ...script }),
+	);
 }
 
 /** A project's scripts: the ones it stores, then the ones its folder declares; a git URL has no folder here. */
-export async function projectScripts(repo: {
-	sourceKind: string;
-	url: string;
-	subPath: string | null;
-	metadata?: string | null;
-}): Promise<ProjectScript[]> {
-	const stored = storedScripts(repo.metadata);
+export async function projectScripts(
+	repo: {
+		sourceKind: string;
+		url: string;
+		subPath: string | null;
+		metadata?: string | null;
+		overrides?: string | null;
+	},
+	app: Pick<RunWorkspaceSettings, SavedCommandId> | null = null,
+): Promise<ProjectScript[]> {
+	const stored = storedScripts(repo, app);
 	if (repo.sourceKind !== "folder") return stored;
 	const dir = repo.subPath ? join(repo.url, repo.subPath) : repo.url;
 	return [...stored, ...(await detectScripts(dir))];

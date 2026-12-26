@@ -2,9 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 /** Which repositories a thread opens, and what its job keeps of that choice. */
-import { InvestigationJobDataSchema } from "@prismalens/contracts";
+import {
+	InvestigationJobDataSchema,
+	RunWorkspaceOverrideSchema,
+} from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { jobRepos, lastRootsOf, pickRoots, RootChoiceError, type RootsProject } from "./thread-roots.js";
+import { toPolicy, settingsFor } from "../../core/harness/run-worktree.js";
+import { jobRepos, lastRootsOf, pickRoots, rootSettings, RootChoiceError, type RootsProject } from "./thread-roots.js";
 
 const member = (n: number, over: Record<string, unknown> = {}) => ({
 	id: `m${n}`,
@@ -127,5 +131,33 @@ describe("a job's repository selection", () => {
 			},
 		]);
 		expect(parsed.thread?.skipped).toEqual([{ repo: "r2", reason: "/code/plat/r2 is gone" }]);
+	});
+});
+
+describe("the scripts a thread keeps for a repository", () => {
+	it("are saved with its settings, and reach the worktree's policy from what was saved", () => {
+		const metadata = JSON.stringify({
+			scripts: [
+				{ id: "a", name: "install", command: "i", moments: ["worktree-made"] },
+				{ id: "b", name: "down", command: "d", moments: ["worktree-removed"] },
+			],
+		});
+		const made = [{ name: "install", posix: "i", windows: "i" }];
+		const removed = [{ name: "down", posix: "d", windows: "d" }];
+
+		const saved = JSON.parse(
+			JSON.stringify(
+				rootSettings({ metadata, overrides: null }, { id: "m1", overrides: null }),
+			),
+		);
+
+		expect(saved.scripts).toEqual({
+			"worktree-made": made,
+			"worktree-removed": removed,
+		});
+		expect(
+			toPolicy({ ...settingsFor(null), ...RunWorkspaceOverrideSchema.parse(saved) })
+				.scripts,
+		).toEqual({ made, removed });
 	});
 });

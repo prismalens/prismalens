@@ -28,6 +28,7 @@ import {
 	outsideRepository,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
+import { stopThreadScripts } from "../../core/harness/thread-scripts.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
@@ -206,6 +207,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/** Ends at once these threads' commands and what their runs left running, by the trees they recorded (#1101 settle.cleanup). */
 	async endProcesses(ids: readonly string[]): Promise<number> {
+		stopThreadScripts(ids);
 		let ended = (await this.commands?.stop(ids)) ?? 0;
 		for (const id of ids)
 			ended += await endLeftovers(runDirFor(id)).catch((e) => {
@@ -357,6 +359,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			return all;
 		});
 		if (!ended) return null;
+		stopThreadScripts(list);
 		const line = endedLine(ended);
 		if (line)
 			for (const id of list) {

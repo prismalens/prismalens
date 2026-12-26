@@ -145,6 +145,7 @@ async function page({
 			"sources.hostImages": { enabled: false },
 			"threads.byProject": { projects: [] },
 			"projectSettings.get": view,
+			"repositories.scripts": { scripts: [] },
 			"projectSettings.scan": view,
 			"projectSettings.locate": ({ body }: ApiRequest) => {
 				server.located.push(body);

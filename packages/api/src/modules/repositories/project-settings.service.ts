@@ -44,10 +44,10 @@ import {
 	canonical,
 } from "../../infrastructure/dispatch/folder-lock.js";
 import {
-	RunWorkspacesService,
 	readMemberOverride,
 	readProjectOverride,
-} from "../run-workspaces/run-workspaces.service.js";
+} from "../run-workspaces/project-overrides.js";
+import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { isGrouped, lastRootIds } from "../threads/thread-roots.js";
 import {
 	below,

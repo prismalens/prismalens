@@ -10,8 +10,11 @@ import { DateStringSchema } from "./common.js";
 import {
 	PROJECT_SCRIPT_COMMAND_MAX,
 	PROJECT_SCRIPT_NAME_MAX,
+	PROJECT_SCRIPTS_MAX,
+	SCRIPT_MOMENTS,
 } from "./project-script-values.js";
 import { ProjectSignSchema } from "./project-sign.js";
+import { ScriptFolderSchema } from "./run-workspace.js";
 import { runnableCommand } from "./terminal-values.js";
 
 // =============================================================================
@@ -303,7 +306,7 @@ export const SetRepositoryCredentialSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** A script the project stores (#1176): one line, run in a terminal by a person's press and never by an agent. */
+/** A script the project stores (#1176): run by a person's press, and by itself at its moments. */
 export const ProjectScriptInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		name: z.string().trim().min(1).max(PROJECT_SCRIPT_NAME_MAX),
@@ -312,20 +315,34 @@ export const ProjectScriptInputSchema = /* @__PURE__ */ lazySchema(() =>
 			.min(1)
 			.max(PROJECT_SCRIPT_COMMAND_MAX)
 			.refine(runnableCommand, "One line, with no control characters"),
+		/** On Windows in place of `command`. */
+		windows: z
+			.string()
+			.max(PROJECT_SCRIPT_COMMAND_MAX)
+			.refine(runnableCommand, "One line, with no control characters")
+			.optional(),
+		folder: ScriptFolderSchema.optional(),
+		moments: z.array(z.enum(SCRIPT_MOMENTS)).max(8).optional(),
 	}),
 );
 export type ProjectScriptInput = z.infer<typeof ProjectScriptInputSchema>;
 export const AddProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
 	ProjectScriptInputSchema.extend({ id: z.string().uuid() }),
 );
+/** A stored script, or the saved Setup or Teardown command that is listed as one. */
+const ScriptIdSchema = /* @__PURE__ */ lazySchema(() =>
+	z.union([z.string().uuid(), z.enum(["setup", "teardown"])]),
+);
 export const UpdateProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
 	ProjectScriptInputSchema.extend({
 		id: z.string().uuid(),
-		scriptId: z.string().uuid(),
+		scriptId: ScriptIdSchema,
+		/** Its new place among the project's own scripts, from 0; those at one moment run in this order. */
+		to: z.number().int().min(0).max(PROJECT_SCRIPTS_MAX).optional(),
 	}),
 );
 export const RemoveProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({ id: z.string().uuid(), scriptId: z.string().uuid() }),
+	z.object({ id: z.string().uuid(), scriptId: ScriptIdSchema }),
 );
 
 // =============================================================================

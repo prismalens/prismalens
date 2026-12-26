@@ -2013,7 +2013,11 @@ const SETUP_OUTPUT_TAIL = 64 * 1024;
 const setups = new Map<string, { name: string; result: HookResult }[]>();
 
 function noteSetup(runId: string, name: string, result: HookResult): void {
-	setups.set(runId, [...(setups.get(runId) ?? []), { name, result }]);
+	const { before = [], ...last } = result;
+	setups.set(runId, [
+		...(setups.get(runId) ?? []),
+		...[...before, last].map((result) => ({ name, result })),
+	]);
 }
 
 const SETUP_WORDS: Record<HookResult["status"], string> = {
@@ -2043,7 +2047,9 @@ export async function logWorkspaceSetup(
 		const first = seq;
 		const events: CanonicalEvent[] = ran.map(({ name, result }, i) => {
 			const ok = result.status === "ok";
-			const words = `Workspace setup in ${name} ${SETUP_WORDS[result.status]}${result.exitCode !== null && !ok ? ` (exit ${result.exitCode})` : ""}`;
+			// "repo" is what a run's only checkout is called, never a name a person gave.
+			const where = name === "repo" ? "" : ` in ${name}`;
+			const words = `${result.name ?? "Workspace setup"}${where} ${SETUP_WORDS[result.status]}${result.exitCode !== null && !ok ? ` (exit ${result.exitCode})` : ""}`;
 			return {
 				kind: "tool_result",
 				runId,
@@ -2053,7 +2059,7 @@ export async function logWorkspaceSetup(
 				ts: clock.date().toISOString(),
 				result: {
 					name: "workspace_setup",
-					toolCallId: `workspace-setup-${name}`,
+					toolCallId: `workspace-setup-${name}${i ? `-${i}` : ""}`,
 					source: words,
 					ok,
 					error: ok ? null : words,

@@ -66,6 +66,7 @@ async function page(missing: boolean) {
 			"threads.byProject": { projects: [] },
 			// The head reads it for the folder, which no test here opens.
 			"projectSettings.get": () => new Promise(() => {}),
+			"repositories.scripts": { scripts: [] },
 			"repositories.list": { data: [], total: 0 },
 			"sources.hostImages": { enabled: false },
 			"terminal.availability": { available: false, reason: "not-host" },

@@ -37,6 +37,7 @@ import {
 	PlainFolderError,
 	RepoSourceService,
 } from "../../core/harness/repo-source.service.js";
+import { settingsFor } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { checkoutWorktrees } from "../../infrastructure/dispatch/checkout-lease.js";
@@ -54,16 +55,20 @@ import {
 	GitCredentialService,
 	pickOf,
 } from "../integrations/git-credential.service.js";
+import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { ThreadLifecycleService } from "../threads/thread-lifecycle.service.js";
 import { isGrouped } from "../threads/thread-roots.js";
 import { forgetPlace } from "./project-place.js";
 import {
 	projectScripts,
 	type ScriptEdit,
+	storedScripts,
 	writeScripts,
 } from "./project-scripts.js";
 import { readSign, withSign } from "./project-sign.js";
 import { StartGitRefused, startGit } from "./start-git.js";
+
+const CHANGED = "This project changed while saving. Try again.";
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
@@ -105,6 +110,7 @@ export class RepositoriesService implements OnModuleInit {
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
 		private readonly moduleRef?: ModuleRef,
+		private readonly workspaces?: RunWorkspacesService,
 	) {}
 
 	/** A project from before signs had a tone takes one now, so it never changes with its name. */
@@ -491,19 +497,33 @@ export class RepositoriesService implements OnModuleInit {
 			});
 			if (count === 1) return { repo, metadata };
 		}
-		throw new ConflictException(
-			"This project changed while saving. Try again.",
-		);
+		throw new ConflictException(CHANGED);
 	}
 
-	/** One edit to a project's stored scripts; the metadata's other keys are kept. */
+	/** One edit to a project's scripts, its Setup and Cleanup commands included; every other value is kept. */
 	async editScripts(id: string, edit: ScriptEdit): Promise<ProjectScript[]> {
-		const saved = await this.swapMetadata(id, (m) => writeScripts(m, edit));
-		if (!saved)
-			throw edit.op === "add"
-				? new BadRequestException("This project holds 50 scripts already")
-				: new NotFoundException("Script not found");
-		return projectScripts({ ...saved.repo, metadata: saved.metadata });
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const repo = await this.prisma.repository.findUnique({ where: { id } });
+			if (!repo) throw new NotFoundException("Repository not found");
+			const next = writeScripts(repo, edit);
+			if (!next)
+				throw edit.op === "remove" ||
+					(edit.op === "update" &&
+						storedScripts(repo, settingsFor(null)).every(
+							(s) => s.id !== edit.scriptId,
+						))
+					? new NotFoundException("Script not found")
+					: new BadRequestException("This project holds 50 scripts already");
+			const { count } = await this.prisma.repository.updateMany({
+				where: { id, metadata: repo.metadata, overrides: repo.overrides },
+				data: { ...next, settingsRevision: { increment: 1 } },
+			});
+			if (count !== 1) continue;
+			// The run path holds the scripts that have a moment.
+			await this.workspaces?.refreshProject(id);
+			return projectScripts({ ...repo, ...next }, settingsFor(null));
+		}
+		throw new ConflictException(CHANGED);
 	}
 
 	/** What Remove would stop and hide (spec-project-removal row 1). */

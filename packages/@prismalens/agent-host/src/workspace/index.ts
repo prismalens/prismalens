@@ -43,10 +43,10 @@ import {
 	unblockedBranch,
 } from "./git.js";
 import {
-	commandFor,
 	type HookResult,
+	type HookStep,
 	type OsCommands,
-	runHook,
+	runHooks,
 	SETUP_SILENCE_MS,
 	TEARDOWN_CAP_MS,
 } from "./hooks.js";
@@ -63,6 +63,7 @@ export {
 	commandFor,
 	type HookResult,
 	type HookStatus,
+	type HookStep,
 	type OsCommands,
 	runHook,
 	SETUP_SILENCE_MS,
@@ -83,6 +84,8 @@ export interface WorkspacePolicy {
 	keptPerProject?: number;
 	setup?: OsCommands;
 	teardown?: OsCommands;
+	/** The user's scripts, in order: after `setup`, and after `teardown`. */
+	scripts?: { made: readonly HookStep[]; removed: readonly HookStep[] };
 	/** Paths relative to the repo root, typically ignored files such as `.env`, copied in from a local source. */
 	copyIn?: readonly string[];
 	submodules?: "skip" | "top-level" | "recursive";
@@ -496,10 +499,10 @@ async function removeGuarded(
 		(await hasLocalWork(dir, judge.env, reason).catch(() => true))
 	)
 		return record(dir, id, side, false, "changed");
-	const cmd = commandFor(policy.teardown);
-	const teardown = cmd
-		? await runHook(cmd, { cwd: dir, env: judge.env, capMs: teardownCapMs })
-		: undefined;
+	const teardown = await runHooks(
+		[policy.teardown ?? {}, ...(policy.scripts?.removed ?? [])],
+		{ cwd: dir, env: judge.env, capMs: teardownCapMs },
+	);
 	const after = guard(dir, id, side, judge);
 	if (after) return record(dir, id, side, false, after, teardown);
 	if (
@@ -739,15 +742,17 @@ export async function createWorkspace(
 			copied,
 			lock,
 		};
-		const cmd = commandFor(policy.setup);
-		if (cmd)
-			workspace.setup = await runHook(cmd, {
+		const setup = await runHooks(
+			[policy.setup ?? {}, ...(policy.scripts?.made ?? [])],
+			{
 				cwd: dir,
 				env,
 				silenceMs: input.setupSilenceMs ?? SETUP_SILENCE_MS,
 				...(input.onOutput ? { onOutput: input.onOutput } : {}),
 				...sig,
-			});
+			},
+		);
+		if (setup) workspace.setup = setup;
 		signal?.throwIfAborted();
 		writeSidecar(dir, { ...side, ready: true });
 		return workspace;

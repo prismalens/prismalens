@@ -42,6 +42,7 @@ import {
 import { HANDOFF_TRANSCRIPT_PATH } from "@prismalens/engine";
 import { folderBytes } from "../../modules/run-workspaces/disk-usage.js";
 import * as clock from "../clock.js";
+import { stopThreadTerminals } from "./thread-scripts.js";
 
 const logger = new Logger("RunWorktree");
 
@@ -85,7 +86,9 @@ export function setRunWorkspaceSource(next: RunWorkspaceSource | null): void {
 	source = next ?? NO_SOURCE;
 }
 
-export function settingsFor(ownerId?: string | null): RunWorkspaceSettings {
+export function settingsFor(
+	ownerId?: string | null,
+): RunWorkspaceSettings & Pick<RunWorkspaceOverride, "scripts"> {
 	return resolveRunWorkspaceSettings(
 		source.global(),
 		ownerId ? source.override(ownerId) : undefined,
@@ -114,7 +117,7 @@ export function worktreeRoots(): string[] {
 interface RunBinding {
 	/** The project or service whose settings these are; null is the app's. */
 	ownerId: string | null;
-	settings: RunWorkspaceSettings;
+	settings: ReturnType<typeof settingsFor>;
 	root: string;
 	branch: string;
 	roots: ReadonlyMap<string, RunWorkspaceOverride>;
@@ -237,7 +240,7 @@ export function runWorktreeDir(runId: string): string {
 }
 
 export function toPolicy(
-	s: RunWorkspaceSettings,
+	s: RunWorkspaceSettings & Pick<RunWorkspaceOverride, "scripts">,
 	branch?: string,
 ): WorkspacePolicy {
 	return {
@@ -247,6 +250,14 @@ export function toPolicy(
 		keptPerProject: Number.MAX_SAFE_INTEGER,
 		setup: s.setup,
 		teardown: s.teardown,
+		...(s.scripts
+			? {
+					scripts: {
+						made: s.scripts["worktree-made"],
+						removed: s.scripts["worktree-removed"],
+					},
+				}
+			: {}),
 		copyIn: s.copyIn,
 		submodules: s.submodules,
 		branch:
@@ -947,6 +958,7 @@ export async function removeKeptWorkspace(
 ): Promise<{ removed: boolean; reason: string }> {
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
+	if (run) stopThreadTerminals(run);
 	if (
 		run &&
 		(scratchRunOf(dir) || (runDirOf(dir) === resolve(dir) && !isWorkspace(dir)))

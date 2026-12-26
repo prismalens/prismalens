@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectScript, ThreadContext } from "@prismalens/contracts";
+import {
+	isSavedCommand,
+	type ProjectScript,
+	type ThreadContext,
+} from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -11,6 +15,7 @@ import { Empty, Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
+import { type StoredScript, storedScripts } from "@/lib/script-moments";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 import { ScriptPlay, useScript } from "../ScriptPlay";
@@ -20,8 +25,6 @@ const ScriptDialog = lazyPart(
 	() => import("./ScriptDialog").then((m) => m.ScriptDialog),
 	<Loading rows={2} />,
 );
-
-type Stored = { id: string; name: string; command: string };
 
 function IconButton({
 	label,
@@ -58,8 +61,8 @@ export function KindTab({
 	const { project, scripts } = context;
 	const owner = !!context.machine.isOwner;
 	const hasTerminal = useTerminalState((s) => s.hosts > 0);
-	const [dialog, setDialog] = useState<{ script?: Stored } | null>(null);
-	const [removing, setRemoving] = useState<Stored | null>(null);
+	const [dialog, setDialog] = useState<{ script?: StoredScript } | null>(null);
+	const [removing, setRemoving] = useState<StoredScript | null>(null);
 	return (
 		<div className="flex flex-col gap-4" data-testid="kind-tab-project">
 			<PanelSection id="project" title={project.name}>
@@ -95,9 +98,7 @@ export function KindTab({
 				) : (
 					<ul className="m-0 flex list-none flex-col gap-0.5 p-0 px-2">
 						{scripts.map((s) => {
-							const stored = s.id
-								? { id: s.id, name: s.name, command: s.command }
-								: null;
+							const [stored] = storedScripts([s]);
 							return (
 								<li
 									key={s.id ?? `${s.runner}:${s.name}`}
@@ -164,7 +165,7 @@ function PlayWhereAllowed({
 	script: ProjectScript;
 }) {
 	const run = useScript(terminalStore, threadId, script);
-	return useTerminalAvailability()?.available ? (
+	return useTerminalAvailability()?.available && run.can ? (
 		<ScriptPlay name={script.name} run={run} />
 	) : null;
 }
@@ -176,7 +177,7 @@ export function RemoveScript({
 	onClose,
 }: {
 	projectId: string;
-	script: Stored;
+	script: StoredScript;
 	onClose: () => void;
 }) {
 	const edit = useEditProjectScript(projectId);
@@ -185,7 +186,13 @@ export function RemoveScript({
 			open
 			onOpenChange={(o) => !o && onClose()}
 			title={`Remove ${script.name}?`}
-			description="The project stops listing it. Nothing else changes."
+			description={
+				isSavedCommand(script.id)
+					? "New threads here do without it. Settings keeps its own."
+					: script.moments?.length
+						? "It no longer runs in this project."
+						: "The project stops listing it. Nothing else changes."
+			}
 			confirmLabel="Remove"
 			onConfirm={() => edit.mutateAsync({ op: "remove", scriptId: script.id })}
 			testId="script-remove"

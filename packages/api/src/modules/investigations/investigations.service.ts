@@ -38,6 +38,7 @@ import {
 } from "@prismalens/contracts/schemas";
 import { type Investigation, Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
+import { stopThreadScripts } from "../../core/harness/thread-scripts.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	ResetInProgressError,
@@ -1070,6 +1071,7 @@ export class InvestigationsService {
 				where: { investigationId: id },
 				select: { id: true },
 			});
+			stopThreadScripts([id]);
 			// These have no FK to the thread and hold its words, files or host text (#1185).
 			await this.prisma.$transaction(async (tx) => {
 				await tx.prDelivery.deleteMany({ where: { investigationId: id } });

@@ -844,6 +844,55 @@ describe("one repository's own commands", () => {
 		]);
 	});
 
+	it("counts a repository's empty setup as its own, over the project's", async () => {
+		const values = settings().effective;
+		const p = await folders({
+			members: [
+				member(1, ""),
+				member(2, "/work/shop/api", { override: { setup: {} } }),
+			],
+			over: { effective: { ...values, setup: { posix: "make all" } } },
+		});
+		const own = await commands(p, "api");
+		expect(
+			own.querySelector<HTMLInputElement>(
+				'[aria-label="Setup command on macOS and Linux"]',
+			)?.value,
+		).toBe("");
+		expect(
+			own.querySelector('[data-testid="member-setting-setup-reset"]')
+				?.textContent,
+		).toBe("Reset");
+	});
+
+	it("saves a command when focus leaves its row, not when it moves between its two fields, and keeps the draft over a re-read", async () => {
+		const p = await folders({ members: SEVERAL() });
+		const own = await commands(p, "web");
+		const field = (label: string) =>
+			own.querySelector<HTMLInputElement>(
+				`[aria-label="${label}"]`,
+			) as HTMLInputElement;
+		const focus = (label: string) => act(async () => field(label).focus());
+		await focus("Setup command on macOS and Linux");
+		await p.type(field("Setup command on macOS and Linux"), "make");
+		await focus("Setup command on Windows");
+		await act(async () => {
+			await p.queryClient.invalidateQueries();
+		});
+		await idle(p.queryClient);
+		expect(p.server.writes).toStrictEqual([]);
+		expect(field("Setup command on macOS and Linux").value).toBe("make");
+		await focus("Teardown command on macOS and Linux");
+		await p.written(1);
+		expect(p.server.writes).toStrictEqual([
+			{
+				route: "update",
+				member: MEMBER(3),
+				body: { revision: 5, set: { setup: { posix: "make" } } },
+			},
+		]);
+	});
+
 	it("gives each repository's setting its own link target", async () => {
 		const p = await folders({ members: SEVERAL() });
 		await commands(p, "api");

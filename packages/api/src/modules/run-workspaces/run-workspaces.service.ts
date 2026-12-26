@@ -15,10 +15,6 @@ import {
 	type DiskWorkspace,
 	type EditorId,
 	type KeptWorkspace,
-	type MemberOverride,
-	MemberOverrideSchema,
-	type ProjectOverride,
-	ProjectOverrideSchema,
 	type RunWorkspaceGlobal,
 	type RunWorkspaceOverride,
 	RunWorkspaceOverrideSchema,
@@ -52,6 +48,7 @@ import {
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
 import { recordBranches } from "../../infrastructure/dispatch/thread-worktrees.js";
+import { momentScripts } from "../repositories/project-scripts.js";
 import { readThreadContextSettings } from "../threads/thread-context-settings.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
@@ -61,6 +58,10 @@ import {
 	existingInsideRoot,
 	launch,
 } from "./editors.js";
+import {
+	readMemberOverride,
+	readProjectOverride,
+} from "./project-overrides.js";
 
 const GLOBAL_KEY = "runWorkspace.global";
 // Read only: a service's saved override still governs the workspaces it kept (#1673).
@@ -76,16 +77,20 @@ const HOUR_MS = 60 * 60_000;
 const PROJECT_OWN = {
 	id: true,
 	url: true,
+	subPath: true,
+	metadata: true,
 	overrides: true,
 	settingsRevision: true,
-	members: { select: { path: true, overrides: true } },
+	members: { select: { id: true, path: true, overrides: true } },
 } as const;
 interface ProjectOwn {
 	id: string;
 	url: string;
+	subPath: string | null;
+	metadata: string | null;
 	overrides: string | null;
 	settingsRevision: number;
-	members: { path: string; overrides: string | null }[];
+	members: { id: string; path: string; overrides: string | null }[];
 }
 
 export class RunWorkspaceNotFoundError extends Error {}
@@ -245,6 +250,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			where: {
 				OR: [
 					{ overrides: { not: null } },
+					{ metadata: { contains: '"moments"' } },
 					{ members: { some: { overrides: { not: null } } } },
 				],
 			},
@@ -284,7 +290,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		const self = row.members.find((m) => m.path === row.url);
 		this.projects.set(row.id, {
 			revision: row.settingsRevision,
-			own: { ...project, ...readMemberOverride(self?.overrides ?? null) },
+			own: {
+				...project,
+				...readMemberOverride(self?.overrides ?? null),
+				scripts: momentScripts(row, self),
+			},
 		});
 	}
 
@@ -724,14 +734,6 @@ function keptReason(s: RunWorkspaceSettings): string {
 		s.retention.kind === "keep-until-resolved"
 		? s.retention.kind
 		: "changed";
-}
-
-export function readProjectOverride(json: string | null): ProjectOverride {
-	return ProjectOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
-}
-
-export function readMemberOverride(json: string | null): MemberOverride {
-	return MemberOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
 }
 
 function parseJson(text: string): unknown {

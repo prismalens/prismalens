@@ -26,6 +26,7 @@ import { useTerminalPlace } from "@/lib/terminal/store";
 import { OpenProject } from "./OpenProject";
 import { ProjectFolders } from "./ProjectFolders";
 import { lostOf, pathOf } from "./ProjectParts";
+import { ProjectScripts } from "./ProjectScripts";
 import { ProjectSettingsSection } from "./ProjectSettings";
 import { RemoveProject } from "./RemoveProject";
 import { SignPicker } from "./SignPicker";
@@ -159,6 +160,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 						)}
 					</PageTop>
 					<ProjectFolders project={p} />
+					<ProjectScripts project={p} />
 					<ProjectSettingsSection project={p} />
 					<div className="flex justify-end px-1">
 						<Hint label="Its files stay where they are" side="left">

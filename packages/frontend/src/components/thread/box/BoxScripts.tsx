@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectScript } from "@prismalens/contracts";
-import {
-	CircleStop,
-	Copy,
-	MessageSquarePlus,
-	Pencil,
-	Play,
-	SquareTerminal,
-	Trash2,
-} from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { ContextMenu } from "@/components/kit/Menu";
 import { Arrive } from "@/components/shared/Stay";
-import { copyText } from "@/lib/clipboard";
-import { compose } from "@/lib/compose";
 import { lazyPart } from "@/lib/lazy";
+import type { StoredScript } from "@/lib/script-moments";
 import type { TerminalStore } from "@/lib/terminal/store";
 import { ScriptPlay, useScript } from "../ScriptPlay";
+import { scriptEntries } from "../script-entries";
 import { BoxRow } from "./BoxRow";
 
 const ScriptDialog = lazyPart(() =>
@@ -27,11 +18,6 @@ const ScriptDialog = lazyPart(() =>
 const RemoveScript = lazyPart(() =>
 	import("../panel/KindTab").then((m) => m.RemoveScript),
 );
-
-export type StoredScript = ProjectScript & { id: string };
-/** The project's own; the ones its folder declares stay in the panel's list. */
-export const storedScripts = (all: readonly ProjectScript[]) =>
-	all.filter((s): s is StoredScript => !!s.id);
 
 export interface ScriptRowsProps {
 	threadId: string;
@@ -111,61 +97,12 @@ function Runnable({
 	return (
 		<ContextMenu
 			label={`${s.name} actions`}
-			entries={[
-				run.running
-					? {
-							id: "script-open",
-							label: "Open its terminal",
-							icon: SquareTerminal,
-							onSelect: run.press,
-						}
-					: {
-							id: "script-run",
-							label: "Run",
-							icon: Play,
-							onSelect: run.press,
-						},
-				...(run.running
-					? [
-							{
-								id: "script-stop",
-								label: "Stop",
-								icon: CircleStop,
-								onSelect: run.stop,
-							},
-						]
-					: []),
-				{ id: "sep-script", separator: true },
-				{
-					id: "script-message",
-					label: "Add to message",
-					icon: MessageSquarePlus,
-					onSelect: () => compose(s.command),
-				},
-				{
-					id: "script-copy",
-					label: "Copy command",
-					icon: Copy,
-					onSelect: () => void copyText(s.command),
-				},
-				...(owner
-					? [
-							{ id: "sep-own", separator: true } as const,
-							{
-								id: "script-edit",
-								label: "Edit…",
-								icon: Pencil,
-								onSelect: onEdit,
-							},
-							{
-								id: "script-remove",
-								label: "Remove…",
-								icon: Trash2,
-								onSelect: onRemove,
-							},
-						]
-					: []),
-			]}
+			entries={scriptEntries({
+				script: s,
+				...(run.can ? { run } : {}),
+				message: true,
+				...(owner ? { onEdit, onRemove } : {}),
+			})}
 		>
 			<div>
 				<BoxRow
@@ -176,7 +113,9 @@ function Runnable({
 					label={s.name}
 					hint={s.command}
 					onOpen={owner ? onEdit : undefined}
-					act={<ScriptPlay name={s.name} run={run} className="mr-1" />}
+					act={
+						run.can && <ScriptPlay name={s.name} run={run} className="mr-1" />
+					}
 				/>
 			</div>
 		</ContextMenu>

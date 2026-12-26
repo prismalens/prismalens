@@ -11,22 +11,30 @@ import { scriptKey, type TerminalStore } from "@/lib/terminal/store";
 import { cn } from "@/lib/utils";
 import { SMALL } from "./box/BoxRow";
 
-/** One script in one thread: whether it runs, and a person's press on it. */
+/** One script in one place (`scriptKey`): whether it runs, and a person's press on it. */
 export function useScript(
 	store: TerminalStore,
-	threadId: string,
+	place: string,
 	script: ProjectScript,
 ) {
-	const key = scriptKey(threadId, script);
+	const key = scriptKey(place, script);
 	const tab = useSyncExternalStore(
 		store.subscribe,
 		() => store.scriptTab(key)?.id,
 		() => undefined,
 	);
 	return {
+		/** False for a saved command with none for the computer PrismaLens runs on. */
+		can: !script.id || script.line !== undefined,
 		running: tab !== undefined,
 		/** Runs it; while it runs, shows its terminal and starts no second copy. */
-		press: () => store.runScript(key, script.name, script.command),
+		press: () =>
+			store.runScript(
+				key,
+				script.name,
+				script.line ?? script.command,
+				script.id,
+			),
 		stop: () => tab !== undefined && store.closeTab(tab),
 	};
 }

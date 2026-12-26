@@ -2959,6 +2959,53 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		}
 	});
 
+	it.each([
+		["a run with a single checkout naming none", ["repo-0"], [""]],
+		["a run with several repositories naming each", ["api", "web"], [" in api", " in web"]],
+	])("the run log holds one line per script, the plain setup command keeping its own words: %s", async (_, repos, where) => {
+		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-script-log-"));
+		openTestHome(tmpDir);
+		const ran = (over: object) => ({ status: "ok" as const, exitCode: 0, output: "", ...over });
+		const setup = ran({
+			name: "Seed",
+			status: "failed" as const,
+			exitCode: 2,
+			output: "no database\n",
+			before: [ran({ output: "installed\n" }), ran({ name: "Build" })],
+		});
+		const ports = fakePorts({
+			snapshotWith: vi.fn(async (_ref: RepoRef, dest: string) => {
+				mkdirSync(dest, { recursive: true });
+				return {
+					snap: { path: dest, head: "1a2b3c4d5e6f", branch: "main", setup },
+					credential: PUBLIC_CREDENTIAL,
+				};
+			}),
+		});
+		await resolveWorkspace(
+			minimalData({ thread: threadWith(repos.map((r) => makeRepo(`https://github.com/acme/${r}`))) }),
+			ports,
+		);
+		const io = { emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal };
+
+		await logWorkspaceSetup("inv-1", io, ports);
+
+		const [, events] = vi.mocked(ports.appendEvents).mock.calls[0] as [string, CanonicalEvent[]];
+		const results = events.map(
+			(e) => (e as { result: { source: string; toolCallId: string; ok: boolean; preview: string } }).result,
+		);
+		expect(results.map((r) => [r.source, r.ok, r.preview])).toEqual(
+			where.flatMap((w) => [
+				[`Workspace setup${w} finished`, true, "installed\n"],
+				[`Build${w} finished`, true, ""],
+				[`Seed${w} failed (exit 2)`, false, "no database\n"],
+			]),
+		);
+		expect(new Set(results.map((r) => r.toolCallId)).size).toBe(3 * repos.length);
+		rmSync(tmpDir, { recursive: true, force: true });
+		vi.unstubAllEnvs();
+	});
+
 	it("a folder worktree that finishes after the budget is unlocked and removed, not left for the boot sweep (#918)", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-late-"));
 		const src = mkdtempSync(join(os.tmpdir(), "pl-late-src-"));

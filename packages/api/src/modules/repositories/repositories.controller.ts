@@ -4,12 +4,16 @@
 import { Controller, Get, Param, ParseUUIDPipe, Res } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import { repositoriesContract } from "@prismalens/contracts";
-import type { Repository } from "@prismalens/contracts/schemas";
+import type {
+	ProjectScriptInput,
+	Repository,
+} from "@prismalens/contracts/schemas";
 import type { Repository as PrismaRepository } from "@prismalens/database";
 import type { Request, Response } from "express";
 import { isHostOwner, requireHostOwner } from "../../core/auth/host.js";
 import { requireOperate, requireOwner } from "../../core/auth/owner.js";
 import { Access } from "../../core/auth/route-access.js";
+import { settingsFor } from "../../core/harness/run-worktree.js";
 import { sendImage } from "../images/images.controller.js";
 import { browseFolders } from "./folder-browser.js";
 import {
@@ -24,6 +28,20 @@ import { pictureOf, readSign } from "./project-sign.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
+
+const scriptOf = ({
+	name,
+	command,
+	windows,
+	folder,
+	moments,
+}: ProjectScriptInput): ProjectScriptInput => ({
+	name,
+	command,
+	...(windows ? { windows } : {}),
+	...(folder?.memberId || folder?.path ? { folder } : {}),
+	...(moments?.length ? { moments } : {}),
+});
 
 const SCRIPTS_OWNER = "Only the owner adds project scripts.";
 /** A paired device may set up a project's code; one paired to view only may not. */
@@ -199,7 +217,7 @@ export class RepositoriesController {
 						throw new ORPCError("NOT_FOUND", {
 							message: "Repository not found",
 						});
-					return { scripts: await projectScripts(repo) };
+					return { scripts: await projectScripts(repo, settingsFor(null)) };
 				},
 			),
 
@@ -210,8 +228,7 @@ export class RepositoriesController {
 					return {
 						scripts: await this.repositoriesService.editScripts(input.id, {
 							op: "add",
-							name: input.name,
-							command: input.command,
+							...scriptOf(input),
 						}),
 					};
 				},
@@ -225,8 +242,8 @@ export class RepositoriesController {
 						scripts: await this.repositoriesService.editScripts(input.id, {
 							op: "update",
 							scriptId: input.scriptId,
-							name: input.name,
-							command: input.command,
+							...scriptOf(input),
+							...(input.to === undefined ? {} : { to: input.to }),
 						}),
 					};
 				},

@@ -11,6 +11,7 @@ import {
 } from "@prismalens/contracts";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import * as clock from "../../core/clock.js";
+import { onThreadTerminal } from "../../core/harness/thread-scripts.js";
 import { type PtyFactory, scriptArgs } from "./pty.js";
 import type { GateDevice, TerminalGate } from "./terminal-gate.js";
 
@@ -20,11 +21,15 @@ export interface TerminalSocketOptions {
 	authenticate: (req: IncomingMessage) => Promise<GateDevice | null>;
 	loadPty: () => Promise<PtyFactory | null>;
 	shell: () => { file: string; args: string[]; cwd: string };
-	/** The folder of the thread or project the socket names; null keeps the shell's own. */
+	/**
+	 * The folder of the thread or project the socket names; null keeps the shell's own, and
+	 * `"missing"` opens nothing: a script never runs in another folder than its own.
+	 */
 	folder?: (place: {
 		thread: string | null;
 		project: string | null;
-	}) => Promise<string | null>;
+		script: string | null;
+	}) => Promise<string | null | "missing">;
 	env: () => Record<string, string>;
 	/** Unacknowledged output bytes that pause the shell, and resume it. */
 	highWater?: number;
@@ -97,8 +102,10 @@ export class TerminalSocketServer {
 				.folder?.({
 					thread: url.searchParams.get("thread"),
 					project: url.searchParams.get("project"),
+					script: url.searchParams.get("script"),
 				})
-				.catch(() => null);
+				.catch(() => (url.searchParams.has("script") ? "missing" : null));
+			if (cwd === "missing") return refuse(socket, 404);
 			this.wss.handleUpgrade(req, socket, head, (ws) => {
 				const start = (script?: string) =>
 					this.start(ws, factory, req, deviceId, url, cwd ?? null, script);
@@ -159,6 +166,7 @@ export class TerminalSocketServer {
 			ended = true;
 			clock.clearTimeout(stall);
 			clock.clearInterval(recheck);
+			released?.();
 			this.live.delete(ws);
 			// node-pty keeps a ConPTY handle after the shell exits on Windows; kill releases it.
 			try {
@@ -179,6 +187,10 @@ export class TerminalSocketServer {
 				cutOff();
 			}
 		};
+		const thread = url.searchParams.get("thread");
+		const released = thread
+			? onThreadTerminal(thread, { script: !!script, stop: () => pty.kill() })
+			: undefined;
 		const recheck = clock.setInterval(async () => {
 			const device = await this.options.authenticate(req).catch(() => null);
 			if (!device || device.id !== deviceId) cutOff();
@@ -235,9 +247,12 @@ function clientFrame(raw: RawData): TerminalClientFrame | null {
 
 function refuse(socket: Duplex, status: number): void {
 	const text =
-		{ 403: "Forbidden", 429: "Too Many Requests", 503: "Service Unavailable" }[
-			status
-		] ?? "Error";
+		{
+			403: "Forbidden",
+			404: "Not Found",
+			429: "Too Many Requests",
+			503: "Service Unavailable",
+		}[status] ?? "Error";
 	if (socket.writable)
 		socket.write(
 			`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,

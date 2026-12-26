@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import {
+	isSavedCommand,
+	type ProjectSettings,
+	projectKindOf,
+	type Repository,
+} from "@prismalens/contracts";
+import { MoreHorizontal, Play, Plus, SquareTerminal, X } from "lucide-react";
+import { useState } from "react";
+import { ToolMark } from "@/components/icons/tool-marks";
+import { ContextMenu, Menu } from "@/components/kit/Menu";
+import { Read } from "@/components/kit/Read";
+import { Hint } from "@/components/shared/Hint";
+import { MutationError } from "@/components/shared/MutationError";
+import { SettingGroup } from "@/components/shared/SettingRow";
+import { Arrive, Holds } from "@/components/shared/Stay";
+import { ScriptPlay, useScript } from "@/components/thread/ScriptPlay";
+import { scriptEntries } from "@/components/thread/script-entries";
+import { Button } from "@/components/ui/button";
+import {
+	useEditProjectScript,
+	useProjectScripts,
+} from "@/lib/api/hooks/use-project-scripts";
+import {
+	useProjectSettings,
+	useUpdateProjectSettings,
+} from "@/lib/api/hooks/use-project-settings-orpc";
+import { useRead } from "@/lib/api/read";
+import { lazyPart } from "@/lib/lazy";
+import {
+	memberName,
+	momentsOf,
+	type StoredScript,
+	storedScripts,
+} from "@/lib/script-moments";
+import { terminalStore, useTerminalState } from "@/lib/terminal/store";
+import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
+import { cn } from "@/lib/utils";
+import { SMALL, WRAP } from "./ProjectParts";
+
+const ScriptDialog = lazyPart(() =>
+	import("@/components/thread/panel/ScriptDialog").then((m) => m.ScriptDialog),
+);
+const RemoveScript = lazyPart(() =>
+	import("@/components/thread/panel/KindTab").then((m) => m.RemoveScript),
+);
+
+const ROW =
+	"relative flex min-h-14 items-center gap-3 py-1.5 pr-3 pl-3.5 after:pointer-events-none after:absolute after:inset-x-3 after:top-0 after:h-px after:bg-hairline";
+
+/** A project's saved commands: each runs by a press, and by itself at the moments it names. */
+export function ProjectScripts({ project: p }: { project: Repository }) {
+	const scripts = useProjectScripts(p.id);
+	const read = useRead("Scripts", scripts);
+	const settings = useProjectSettings(p.id);
+	return (
+		<Read read={read} failed="Could not load its scripts." empty={null}>
+			{(data) => (
+				<ScriptList
+					project={p}
+					scripts={storedScripts(data.scripts)}
+					settings={settings.data}
+				/>
+			)}
+		</Read>
+	);
+}
+
+export function ScriptList({
+	project: p,
+	scripts,
+	settings,
+}: {
+	project: Repository;
+	scripts: readonly StoredScript[];
+	settings: ProjectSettings | undefined;
+}) {
+	const owner = !!settings?.canEdit;
+	const [edit, setEdit] = useState<StoredScript | "new" | null>(null);
+	const [remove, setRemove] = useState<StoredScript | null>(null);
+	const change = useEditProjectScript(p.id);
+	// Setup and Cleanup commands always run before these, so they have no place to change.
+	const own = scripts.filter((s) => !isSavedCommand(s.id));
+	const mover = (s: StoredScript, by: 1 | -1) => {
+		const to = own.indexOf(s) + by;
+		if (!owner || isSavedCommand(s.id) || !own[to]) return undefined;
+		const { name, command, windows, folder, moments } = s;
+		return () =>
+			change.mutate({
+				op: "update",
+				scriptId: s.id,
+				name,
+				command,
+				windows,
+				folder,
+				moments,
+				to,
+			});
+	};
+	const runs =
+		useTerminalState((s) => s.hosts > 0) &&
+		projectKindOf(p) !== "remote" &&
+		!settings?.missing;
+	const out = settings ? leftOut(settings) : [];
+	if (!owner && !scripts.length) return null;
+	return (
+		<SettingGroup
+			panel
+			title="Scripts"
+			testId="project-scripts"
+			actions={
+				owner && (
+					<Button
+						size="sm"
+						variant="secondary"
+						onClick={() => setEdit("new")}
+						data-testid="project-add-script"
+					>
+						<Plus />
+						Add script
+					</Button>
+				)
+			}
+		>
+			<Holds>
+				{scripts.map((s) => (
+					<Arrive key={s.id} className="first:[&>div]:after:hidden">
+						<ScriptRow
+							project={p}
+							script={s}
+							folder={folderName(s, settings)}
+							runs={runs}
+							onEdit={owner ? () => setEdit(s) : undefined}
+							onRemove={owner ? () => setRemove(s) : undefined}
+							onUp={mover(s, -1)}
+							onDown={mover(s, 1)}
+						/>
+					</Arrive>
+				))}
+				{settings &&
+					out.map((o) => (
+						<LeftOut key={o.id} settings={settings} id={o.id} name={o.name} />
+					))}
+			</Holds>
+			<MutationError error={change.error} />
+			{edit && (
+				<ScriptDialog
+					projectId={p.id}
+					{...(edit === "new" ? {} : { script: edit })}
+					onClose={() => setEdit(null)}
+				/>
+			)}
+			{remove && (
+				<RemoveScript
+					projectId={p.id}
+					script={remove}
+					onClose={() => setRemove(null)}
+				/>
+			)}
+		</SettingGroup>
+	);
+}
+
+/** Where it runs, when that is not simply the project. */
+function folderName(s: StoredScript, settings: ProjectSettings | undefined) {
+	const member = settings?.members.find((m) => m.id === s.folder?.memberId);
+	return [member && memberName(member), s.folder?.path]
+		.filter(Boolean)
+		.join("/");
+}
+
+function ScriptRow({
+	project: p,
+	script: s,
+	folder,
+	runs,
+	onEdit,
+	onRemove,
+	onUp,
+	onDown,
+}: {
+	project: Repository;
+	script: StoredScript;
+	folder: string;
+	runs: boolean;
+	onEdit?: () => void;
+	onRemove?: () => void;
+	onUp?: () => void;
+	onDown?: () => void;
+}) {
+	const run = useScript(terminalStore, `project:${p.id}`, s);
+	const available = useTerminalAvailability()?.available;
+	const can = runs && available && run.can ? run : undefined;
+	const entries = scriptEntries({
+		script: s,
+		run: can,
+		onEdit,
+		onRemove,
+		onUp,
+		onDown,
+	});
+	const when = momentsOf(s);
+	const command = s.line ?? s.command;
+	return (
+		<ContextMenu label={`${s.name} actions`} entries={entries}>
+			<div
+				className={cn(ROW, "hover:bg-row-hover")}
+				data-testid="project-script"
+			>
+				<ToolMark command={command} className="mx-0.5" />
+				<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span className={cn("text-body text-text-1", WRAP)}>{s.name}</span>
+					<span className="flex min-w-0 items-center gap-x-1.5 text-meta text-text-3 max-md:flex-wrap">
+						{when && (
+							<span
+								className="shrink-0 text-text-2"
+								data-testid="project-script-when"
+							>
+								{when}
+							</span>
+						)}
+						{folder && <span className={cn("min-w-10", WRAP)}>{folder}</span>}
+						<Hint label={command}>
+							<code className={cn("min-w-10 font-mono", WRAP)}>{command}</code>
+						</Hint>
+					</span>
+				</span>
+				{s.inherited && (
+					<span className="shrink-0 text-meta text-text-3">
+						From Runs settings
+					</span>
+				)}
+				{can && (
+					<span className="relative z-10 flex shrink-0 items-center justify-end gap-1 md:min-w-22">
+						{can.running && <ScriptPlay name={s.name} run={can} />}
+						<Button
+							size="sm"
+							variant="secondary"
+							aria-label={`${can.running ? "Stop" : "Run"} ${s.name}`}
+							onClick={can.running ? can.stop : can.press}
+							data-testid={can.running ? "script-stop" : "script-play"}
+						>
+							{can.running ? <X /> : <Play />}
+							{can.running ? "Stop" : "Run"}
+						</Button>
+					</span>
+				)}
+				<Menu
+					label={`${s.name} actions`}
+					entries={entries}
+					trigger={
+						<button
+							type="button"
+							aria-label={`${s.name} actions`}
+							className={cn(SMALL, "w-7 text-text-3 touch:w-11")}
+							data-testid="project-script-more"
+						>
+							<MoreHorizontal aria-hidden className="size-3.5" />
+						</button>
+					}
+				/>
+			</div>
+		</ContextMenu>
+	);
+}
+
+/** The app's Setup or Teardown command this project does without. */
+function leftOut({ override, app }: ProjectSettings) {
+	const has = (c: { posix?: string; windows?: string } | undefined) =>
+		!!(c?.posix?.trim() || c?.windows?.trim());
+	return (["setup", "teardown"] as const)
+		.filter((id) => override[id] && !has(override[id]) && has(app[id]))
+		.map((id) => ({ id, name: id === "setup" ? "Setup" : "Cleanup" }));
+}
+
+function LeftOut({
+	settings: s,
+	id,
+	name,
+}: {
+	settings: ProjectSettings;
+	id: "setup" | "teardown";
+	name: string;
+}) {
+	const update = useUpdateProjectSettings(s.id);
+	return (
+		<div
+			className={cn(ROW, "first:after:hidden")}
+			data-testid="project-script-out"
+		>
+			<SquareTerminal
+				aria-hidden
+				className="mx-0.5 size-4 shrink-0 text-text-3"
+			/>
+			<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+				<span className="text-body text-text-3">{name}</span>
+				<span className="text-meta text-text-3">Left out</span>
+				<MutationError error={update.error} />
+			</span>
+			<span className="shrink-0 text-meta text-text-3">From Runs settings</span>
+			{s.canEdit && (
+				<Button
+					size="sm"
+					variant="secondary"
+					aria-label={`Put back ${name}`}
+					disabled={update.isPending}
+					onClick={() =>
+						update.mutate({ id: s.id, revision: s.revision, reset: [id] })
+					}
+				>
+					Put back
+				</Button>
+			)}
+		</div>
+	);
+}

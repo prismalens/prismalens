@@ -60,8 +60,6 @@ const ORDER: readonly FieldKey[] = [
 	"location",
 	"copyIn",
 	"submodules",
-	"setup",
-	"teardown",
 ];
 
 const WORK_IN: Record<WorkIn, string> = {
@@ -95,8 +93,7 @@ const ABOUT: Record<FieldKey, [label: string, help: string]> = {
 		"Runs before a worktree is removed, for 60 seconds at most.",
 	],
 };
-const OWNER_ONLY =
-	"Only the owner can change these: setup and teardown run commands on the host.";
+const OWNER_ONLY = "Only the owner can change these.";
 
 /** What a project's new threads start with; a plain folder has nothing to set. */
 export function ProjectSettingsSection({ project }: { project: Repository }) {

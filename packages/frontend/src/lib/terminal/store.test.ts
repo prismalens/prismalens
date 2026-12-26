@@ -240,6 +240,15 @@ describe("a person's press on a script", () => {
 		]);
 	});
 
+	it("keeps a saved script's id on its tab, and none for a declared one", () => {
+		store.runScript(DEV, "Dev server", "pnpm dev", "s-1");
+		store.runScript("t1:pnpm:build", "build", "pnpm build");
+		expect(store.get().tabs.map((t) => [t.title, t.scriptId])).toStrictEqual([
+			["Dev server", "s-1"],
+			["build", undefined],
+		]);
+	});
+
 	it("keeps its line while the socket cannot take it", () => {
 		press();
 		const { id } = store.get().tabs[0];

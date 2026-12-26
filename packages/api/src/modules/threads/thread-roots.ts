@@ -25,16 +25,24 @@ import type {
 } from "@prismalens/database";
 import { settingsFor } from "../../core/harness/run-worktree.js";
 import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
+import { momentScripts } from "../repositories/project-scripts.js";
 import {
 	readMemberOverride,
 	readProjectOverride,
-} from "../run-workspaces/run-workspaces.service.js";
+} from "../run-workspaces/project-overrides.js";
 
 type Tx = Prisma.TransactionClient;
 type JobRepo = ScheduledRun["repos"][number];
 export type RootsProject = Pick<
 	Repository,
-	"id" | "sourceKind" | "url" | "subPath" | "plain" | "overrides" | "lastRoots"
+	| "id"
+	| "sourceKind"
+	| "url"
+	| "subPath"
+	| "plain"
+	| "metadata"
+	| "overrides"
+	| "lastRoots"
 > & { members: ProjectMember[] };
 
 /** What a root row holds, before it belongs to a thread or a schedule. */
@@ -200,8 +208,8 @@ export function pickRoots(
 
 /** The commands and files this repository uses now, saved with the thread. */
 export function rootSettings(
-	project: Pick<RootsProject, "overrides">,
-	member: Pick<ProjectMember, "overrides">,
+	project: Pick<RootsProject, "metadata" | "overrides">,
+	member: Pick<ProjectMember, "id" | "overrides">,
 ): RunWorkspaceOverride {
 	const { workIn: _, ...own } = readProjectOverride(project.overrides);
 	const { location, setup, teardown, copyIn, submodules, branchPrefix } =
@@ -209,7 +217,15 @@ export function rootSettings(
 			...own,
 			...readMemberOverride(member.overrides),
 		}).effective;
-	return { location, setup, teardown, copyIn, submodules, branchPrefix };
+	return {
+		location,
+		setup,
+		teardown,
+		copyIn,
+		submodules,
+		branchPrefix,
+		scripts: momentScripts(project, member),
+	};
 }
 
 /** One repository alone, as a Fix thread opens it at its pull request. */
@@ -311,6 +327,7 @@ export const ROOTS_PROJECT = {
 	url: true,
 	subPath: true,
 	plain: true,
+	metadata: true,
 	overrides: true,
 	lastRoots: true,
 	settingsRevision: true,

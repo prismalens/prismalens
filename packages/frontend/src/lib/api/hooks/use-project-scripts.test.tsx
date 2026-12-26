@@ -33,6 +33,14 @@ vi.mock("../orpc-client", () => ({
 				key: () => ["repositories", "scripts"],
 			},
 		},
+		projectSettings: {
+			get: {
+				key: ({ input }: { input: { id: string } }) => [
+					"projectSettings",
+					input.id,
+				],
+			},
+		},
 		threads: {
 			context: {
 				key: () => ["threads", "context"],
@@ -46,7 +54,7 @@ describe("useEditProjectScript", () => {
 		vi.clearAllMocks();
 	});
 
-	it("executes addScript and invalidates threads.context and repositories.scripts queries", async () => {
+	it("executes addScript and invalidates the threads' context, the scripts and that project's settings", async () => {
 		const { result, queryClient } = await renderHookWithApp(() =>
 			useEditProjectScript("proj-1"),
 		);
@@ -70,6 +78,9 @@ describe("useEditProjectScript", () => {
 		});
 		expect(invalidateSpy).toHaveBeenCalledWith({
 			queryKey: ["repositories", "scripts"],
+		});
+		expect(invalidateSpy).toHaveBeenCalledWith({
+			queryKey: ["projectSettings", "proj-1"],
 		});
 	});
 
@@ -96,15 +107,20 @@ describe("useEditProjectScript", () => {
 	});
 
 	it("executes removeScript", async () => {
-		const { result } = await renderHookWithApp(() =>
+		const { result, queryClient } = await renderHookWithApp(() =>
 			useEditProjectScript("proj-1"),
 		);
+		const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
 		await act(async () => {
 			await result.current.mutateAsync({
 				op: "remove",
 				scriptId: "s-1",
 			});
+		});
+
+		expect(invalidateSpy).toHaveBeenCalledWith({
+			queryKey: ["projectSettings", "proj-1"],
 		});
 
 		expect(removeScriptSpy).toHaveBeenCalledWith({

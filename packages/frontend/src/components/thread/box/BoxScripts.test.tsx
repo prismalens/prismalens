@@ -17,8 +17,15 @@ const DEV = {
 	runner: "custom" as const,
 	name: "Dev server",
 	command: "pnpm dev",
+	line: "pnpm dev",
 };
-const TESTS = { ...DEV, id: "tests", name: "Tests", command: "pnpm test" };
+const TESTS = {
+	...DEV,
+	id: "tests",
+	name: "Tests",
+	command: "pnpm test",
+	line: "pnpm test",
+};
 
 let terminal: TerminalStore;
 const onAdded = vi.fn();
@@ -43,7 +50,8 @@ async function show(p: Partial<ScriptRowsProps> = {}) {
 			onAdded={onAdded}
 			{...p}
 		/>,
-		{ api: {} },
+		// The dialog reads which repositories the project holds.
+		{ api: { "projectSettings.get": { members: [] } } },
 	);
 	await settle();
 	return app;
@@ -149,4 +157,28 @@ it("opens the empty form from the section's +", async () => {
 		"[data-testid=script-name]",
 	);
 	expect(name?.value).toBe("");
+});
+
+it("runs this computer's own line, not the command it was written for", async () => {
+	await show({ scripts: [{ ...DEV, line: "pnpm.cmd dev" }] });
+	await press(button("Run Dev server in a new terminal"));
+	expect(terminal.get().tabs.map((t) => [t.starting, t.scriptId])).toEqual([
+		["pnpm.cmd dev", "dev"],
+	]);
+});
+
+it("offers no play and no Run for a saved command with none for this computer", async () => {
+	const { line: _none, ...elsewhere } = DEV;
+	await show({ scripts: [elsewhere, TESTS] });
+	expect(rows()).toEqual([
+		["Dev server", "idle"],
+		["Tests", "idle"],
+	]);
+	expect(button("Run Dev server in a new terminal")).toBeUndefined();
+	expect((await menu(first())).map((i) => i.textContent)).toEqual([
+		"Add to message",
+		"Copy command",
+		"Edit…",
+		"Remove…",
+	]);
 });

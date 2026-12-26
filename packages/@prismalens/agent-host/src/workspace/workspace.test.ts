@@ -32,6 +32,7 @@ import {
 	type WorkspaceOwner,
 	type WorkspacePolicy,
 } from "./index.js";
+import { runHooks } from "./hooks.js";
 
 const GIT_ENV = {
 	...process.env,
@@ -800,4 +801,140 @@ describe("lostWorktree", () => {
 	it("fails when git cannot list the worktrees, instead of finding none", async () => {
 		await expect(lostWorktree(root, join(root, "nowhere"))).rejects.toThrow(/not a git repository/);
 	});
+});
+
+describe("the user's scripts at a moment", () => {
+	const env = process.env as Record<string, string>;
+	/** Appends `word` to the log outside every workspace, after `ms`, then exits with `code`. */
+	const say = (word: string, { code = 0, ms = 0 } = {}) =>
+		both(
+			nodeCmd(
+				`setTimeout(()=>{require('fs').appendFileSync(require('path').resolve(process.env.PL_LOG),'${word};');process.exit(${code})},${ms})`,
+			),
+		);
+	let log: string;
+	const said = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+	beforeEach(() => {
+		log = join(root, "scripts.log");
+		process.env.PL_LOG = log;
+	});
+	afterEach(() => {
+		delete process.env.PL_LOG;
+	});
+
+	it("runs them one at a time in order, and answers the last with those that ended well before it", async () => {
+		const got = await runHooks(
+			[{ name: "slow", ...say("a", { ms: 500 }) }, say("b"), { name: "last", ...say("c") }],
+			{ cwd: root, env },
+		);
+
+		expect(said()).toBe("a;b;c;");
+		expect(got).toEqual({
+			name: "last",
+			status: "ok",
+			exitCode: 0,
+			output: "",
+			before: [
+				{ name: "slow", status: "ok", exitCode: 0, output: "" },
+				{ status: "ok", exitCode: 0, output: "" },
+			],
+		});
+	}, 30_000);
+
+	it("stops at the first that does not end well", async () => {
+		const got = await runHooks(
+			[
+				{ name: "one", ...say("a") },
+				{ name: "two", ...say("b", { code: 3 }) },
+				{ name: "three", ...say("c") },
+			],
+			{ cwd: root, env },
+		);
+
+		expect(said()).toBe("a;b;");
+		expect(got).toMatchObject({ name: "two", status: "failed", exitCode: 3 });
+		expect(got?.before?.map((r) => [r.name, r.status])).toEqual([["one", "ok"]]);
+	}, 30_000);
+
+	it("skips a step with no command for this system, and answers nothing when none has one", async () => {
+		const elsewhere =
+			process.platform === "win32" ? { posix: say("x").posix } : { windows: say("x").windows };
+
+		expect(await runHooks([{}, elsewhere], { cwd: root, env })).toBeUndefined();
+		const got = await runHooks([elsewhere, say("a")], { cwd: root, env });
+		expect(said()).toBe("a;");
+		expect(got).toEqual({ status: "ok", exitCode: 0, output: "" });
+	}, 30_000);
+
+	it("runs a step with `in` in that folder below the checkout", async () => {
+		mkdirSync(join(root, "web"));
+		const got = await runHooks(
+			[{ in: "web", ...both(nodeCmd("process.stdout.write(process.cwd())")) }],
+			{ cwd: root, env },
+		);
+
+		expect(got?.output).toBe(join(root, "web"));
+	}, 30_000);
+
+	it("shares one cap across all of them", async () => {
+		// Each is under the cap alone; together they pass it.
+		const got = await runHooks(
+			[say("a", { ms: 5_000 }), { name: "second", ...say("b", { ms: 6_000 }) }],
+			{ cwd: root, env, capMs: 9_000 },
+		);
+
+		expect(got).toMatchObject({ name: "second", status: "capped" });
+		expect(said()).toBe("a;");
+	}, 40_000);
+
+	const scripted: WorkspacePolicy = {
+		...POLICY,
+		setup: say("setup"),
+		teardown: say("teardown"),
+		scripts: {
+			made: [{ name: "made", ...say("made") }],
+			removed: [{ name: "removed", ...say("removed") }],
+		},
+	};
+
+	it("runs setup then the made scripts, teardown then the removed ones, and again for a worktree made again", async () => {
+		const made = await create("s1", scripted);
+		expect(said()).toBe("setup;made;");
+		expect(made.setup).toMatchObject({ name: "made", status: "ok" });
+
+		await resumeWorkspace({ ...owner, id: "s1", project: "p1", policy: scripted, source: { kind: "local", repo, commit } });
+		expect(said()).toBe("setup;made;");
+
+		const [gone] = await releaseWorkspace({ ...owner, id: "s1", policy: scripted });
+		expect(said()).toBe("setup;made;teardown;removed;");
+		expect(gone).toMatchObject({ removed: true, teardown: { name: "removed", status: "ok" } });
+
+		await create("s1", scripted);
+		expect(said()).toBe("setup;made;teardown;removed;setup;made;");
+	}, 60_000);
+
+	it("a failed one still hands over the workspace, and still lets the folder go", async () => {
+		const failing: WorkspacePolicy = {
+			...POLICY,
+			scripts: {
+				made: [
+					{ name: "broken", ...say("a", { code: 2 }) },
+					{ name: "never", ...say("b") },
+				],
+				removed: [
+					{ name: "broken", ...say("c", { code: 2 }) },
+					{ name: "never", ...say("d") },
+				],
+			},
+		};
+
+		const made = await create("s2", failing);
+		expect(made.setup).toMatchObject({ name: "broken", status: "failed", exitCode: 2 });
+		expect(existsSync(join(made.dir, "a.txt"))).toBe(true);
+		const [gone] = await releaseWorkspace({ ...owner, id: "s2", policy: failing });
+
+		expect(gone).toMatchObject({ removed: true, teardown: { name: "broken", status: "failed" } });
+		expect(existsSync(made.dir)).toBe(false);
+		expect(said()).toBe("a;c;");
+	}, 60_000);
 });

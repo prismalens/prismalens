@@ -3,7 +3,7 @@
 
 /** Run workspaces under the user's settings (#925), on real git. */
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -34,6 +34,7 @@ import {
 	sweepRunWorktrees,
 	unbindRun,
 } from "./run-worktree.js";
+import { onThreadTerminal } from "./thread-scripts.js";
 
 vi.setConfig({ testTimeout: 27_000 }); // slowest test 8744 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -383,6 +384,62 @@ describe("a follow-up and the user's own Remove", () => {
 		expect(existsSync(dest)).toBe(false);
 		expect(git(["worktree", "list", "--porcelain"], repo.dir)).not.toContain(basename(dest));
 		expect(keptWorkspaces("r1")).toEqual([]);
+	});
+});
+
+describe("removing a kept workspace while its terminals run", () => {
+	/** A real command running in `cwd`, registered as a terminal of thread `id`: a script's unless `isScript` is false. */
+	async function terminal(id: string, cwd: string, isScript = true) {
+		const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd, stdio: "ignore" });
+		const exited = new Promise<void>((r) => child.once("exit", () => r()));
+		await new Promise<void>((ok, no) => child.once("spawn", () => ok()).once("error", no));
+		const stop = vi.fn(() => void child.kill());
+		const release = onThreadTerminal(id, { script: isScript, stop });
+		const done = async () => {
+			release();
+			child.kill();
+			await exited;
+		};
+		return { stop, exited, done };
+	}
+
+	it("stops that thread's script and plain shell first and removes the folder, leaving another thread's running", async () => {
+		const repo = initRepo();
+		const { dest } = await run("r1", repo);
+		writeFileSync(join(dest, "a.txt"), "edited");
+		await end("r1");
+		const other = await run("r2", repo);
+		writeFileSync(join(other.dest, "a.txt"), "edited");
+		await end("r2");
+		const mine = await terminal("r1", dest);
+		const shell = await terminal("r1", dest, false);
+		const theirs = await terminal("r2", other.dest);
+		try {
+			expect(await removeKeptWorkspace(dest)).toEqual({ removed: true, reason: "removed-by-user" });
+
+			expect(existsSync(dest)).toBe(false);
+			expect([mine, shell, theirs].map((t) => t.stop.mock.calls.length)).toEqual([1, 1, 0]);
+			await mine.exited;
+			await shell.exited;
+		} finally {
+			await mine.done();
+			await shell.done();
+			await theirs.done();
+		}
+	});
+
+	it("stops nothing while the workspace's run is live", async () => {
+		const { dest } = await run("r1", initRepo());
+		const mine = await terminal("r1", dest);
+		try {
+			expect(await removeKeptWorkspace(dest)).toEqual({ removed: false, reason: "live" });
+
+			expect(mine.stop).not.toHaveBeenCalled();
+			expect(existsSync(dest)).toBe(true);
+		} finally {
+			await mine.done();
+			await end("r1");
+		}
 	});
 });
 

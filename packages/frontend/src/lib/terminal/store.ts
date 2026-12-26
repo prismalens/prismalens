@@ -26,15 +26,17 @@ export interface TerminalTab {
 	used?: boolean;
 	/** The script a person's press runs in it, named by `scriptKey`. */
 	script?: string;
+	/** The script's id, which names the folder it runs in; a declared script has none. */
+	scriptId?: string;
 	/** That script's line, until its socket takes it: the shell starts with it and ends when it does. */
 	starting?: string;
 }
 
-/** One script in one thread, whose folder it runs in. */
+/** One script in one place: a thread's id, or `project:` and a project's. */
 export const scriptKey = (
-	threadId: string,
+	place: string,
 	s: { id?: string | undefined; runner?: string; name: string },
-) => `${threadId}:${s.id ?? `${s.runner}:${s.name}`}`;
+) => `${place}:${s.id ?? `${s.runner}:${s.name}`}`;
 
 export type TerminalPlace =
 	/** `folder` tells a thread's worktree from the one it had before; `soon` while it is being made. */
@@ -294,7 +296,7 @@ export function createTerminalStore() {
 			);
 		},
 		/** A person's press on a script: runs it in a tab of its own, or shows the one it already runs in. */
-		runScript(key: string, name: string, command: string) {
+		runScript(key: string, name: string, command: string, id?: string) {
 			if (!runnableCommand(command)) return;
 			const running = store.scriptTab(key);
 			if (running) store.activate(running.id);
@@ -302,6 +304,7 @@ export function createTerminalStore() {
 				patch(store.newTab(), {
 					title: name,
 					script: key,
+					...(id ? { scriptId: id } : {}),
 					starting: command,
 					used: true,
 				});

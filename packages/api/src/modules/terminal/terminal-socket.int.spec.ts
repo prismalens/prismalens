@@ -8,6 +8,10 @@ import { terminalKeyFor } from "@prismalens/auth";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { type Pty, type PtyFactory, scriptArgs } from "./pty.js";
+import {
+	stopThreadScripts,
+	stopThreadTerminals,
+} from "../../core/harness/thread-scripts.js";
 import { type GateDevice, TerminalGate } from "./terminal-gate.js";
 import { TerminalSocketServer } from "./terminal-socket.js";
 
@@ -371,7 +375,11 @@ describe("TerminalSocketServer", () => {
 		});
 		const { status } = await open(await ticketFor(), {}, "thread=t-42&project=p-7");
 		expect(status).toBe("open");
-		expect(folder).toHaveBeenCalledWith({ thread: "t-42", project: "p-7" });
+		expect(folder).toHaveBeenCalledWith({
+			thread: "t-42",
+			project: "p-7",
+			script: null,
+		});
 		expect(cwds).toEqual(["/repo/worktree-1"]);
 	});
 
@@ -391,5 +399,77 @@ describe("TerminalSocketServer", () => {
 		const { status } = await open(await ticketFor(), {}, "thread=t-1");
 		expect(status).toBe("open");
 		expect(cwds).toEqual(["/shell/default"]);
+	});
+});
+
+describe("a project script's terminal", () => {
+	it.each([
+		["its folder is not there", async () => "missing" as const],
+		["finding its folder fails", async () => { throw new Error("boom"); }],
+	])("is refused with 404 when %s, and no shell starts", async (_, folder) => {
+		rebuild({ folder });
+
+		const { status } = await open(await ticketFor(), {}, "thread=t-1&script=s-1");
+
+		expect(status).toBe(404);
+		expect(spawned).toEqual([]);
+	});
+
+	it("asks for the script's folder and starts its line there", async () => {
+		const folder = vi.fn(async () => "/repo/web");
+		rebuild({ folder });
+		const { ws } = await open(await ticketFor(), {}, "project=p-1&script=s-1");
+		ws.send(JSON.stringify({ t: "run", d: "pnpm dev" }));
+		await vi.waitFor(() => expect(spawned).toHaveLength(1));
+
+		expect(folder).toHaveBeenCalledWith({ thread: null, project: "p-1", script: "s-1" });
+		expect(spawned[0]?.cwd).toBe("/repo/web");
+		ws.close();
+	});
+
+	it("is killed when its thread ends, and another thread's and a plain terminal are not", async () => {
+		const script = await open(await ticketFor(), {}, "thread=end-1&script=s");
+		script.ws.send(JSON.stringify({ t: "run", d: "a" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(1));
+		const other = await open(await ticketFor(), {}, "thread=end-2&script=s");
+		other.ws.send(JSON.stringify({ t: "run", d: "b" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(2));
+		const plain = await open(await ticketFor(), {}, "thread=end-1");
+		await vi.waitFor(() => expect(ptys).toHaveLength(3));
+
+		stopThreadScripts(["end-1"]);
+
+		expect(ptys.map((p) => p.killed)).toEqual([true, false, false]);
+		for (const { ws } of [script, other, plain]) ws.close();
+	});
+
+	it("goes with every other terminal of a thread whose folder goes, another thread's left alone", async () => {
+		const script = await open(await ticketFor(), {}, "thread=go-1&script=s");
+		script.ws.send(JSON.stringify({ t: "run", d: "a" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(1));
+		const plain = await open(await ticketFor(), {}, "thread=go-1");
+		await vi.waitFor(() => expect(ptys).toHaveLength(2));
+		const other = await open(await ticketFor(), {}, "thread=go-2");
+		await vi.waitFor(() => expect(ptys).toHaveLength(3));
+
+		stopThreadTerminals("go-1");
+
+		expect(ptys.map((p) => p.killed)).toEqual([true, true, false]);
+		for (const { ws } of [script, plain, other]) ws.close();
+	});
+
+	it("is no longer held once it has ended", async () => {
+		const { ws } = await open(await ticketFor(), {}, "thread=end-3&script=s");
+		ws.send(JSON.stringify({ t: "run", d: "a" }));
+		await vi.waitFor(() => expect(ptys).toHaveLength(1));
+		const got = new Promise<string>((r) => ws.once("message", (d) => r(String(d))));
+		ptys[0]?.end(0);
+		await got;
+		const pty = ptys[0] as FakePty;
+		pty.killed = false;
+
+		stopThreadScripts(["end-3"]);
+
+		expect(pty.killed).toBe(false);
 	});
 });

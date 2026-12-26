@@ -3,6 +3,7 @@
 
 import { spawn } from "node:child_process";
 import type { Socket } from "node:net";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { killProcessTreeAndWait } from "../process.js";
 
@@ -22,6 +23,10 @@ export interface OsCommands {
 export type HookStatus = "ok" | "failed" | "silent" | "capped" | "aborted";
 
 export interface HookResult {
+	/** The script it was; absent for a plain setup or teardown command. */
+	name?: string;
+	/** The scripts that ended well before it, in order. */
+	before?: HookResult[];
 	status: HookStatus;
 	exitCode: number | null;
 	/** The last 64 KiB of stdout and stderr, for the run log. */
@@ -34,6 +39,36 @@ export function commandFor(
 ): string | undefined {
 	const cmd = platform === "win32" ? commands?.windows : commands?.posix;
 	return cmd?.trim() ? cmd : undefined;
+}
+
+/** One of a user's scripts at a moment; `in` is a folder below the checkout. */
+export interface HookStep extends OsCommands {
+	name?: string;
+	in?: string;
+}
+
+/** Runs the steps in order and stops at the first that does not end well; `capMs` is for all of them. */
+export async function runHooks(
+	steps: readonly HookStep[],
+	opts: Parameters<typeof runHook>[1],
+): Promise<HookResult | undefined> {
+	const deadline = opts.capMs ? Date.now() + opts.capMs : null;
+	const before: HookResult[] = [];
+	let last: HookResult | undefined;
+	for (const step of steps) {
+		const cmd = commandFor(step);
+		if (!cmd) continue;
+		if (last) before.push(last);
+		const ran = await runHook(cmd, {
+			...opts,
+			cwd: step.in ? join(opts.cwd, step.in) : opts.cwd,
+			// A cap used up by the steps before still cuts this one off, instead of lifting its limit.
+			...(deadline ? { capMs: Math.max(1, deadline - Date.now()) } : {}),
+		});
+		last = { ...(step.name ? { name: step.name } : {}), ...ran };
+		if (last.status !== "ok") break;
+	}
+	return last && before.length ? { ...last, before } : last;
 }
 
 /**
