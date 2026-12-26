@@ -354,6 +354,13 @@ export const RESUME_CAUSES = [
 	"skip",
 ] as const;
 export type ResumeCause = (typeof RESUME_CAUSES)[number];
+/** Why PrismaLens wrote a message: a resume, or the agent going on after a refused action or its background sub-agents. */
+export const MESSAGE_CAUSES = [
+	...RESUME_CAUSES,
+	"action_refused",
+	"subagents_done",
+] as const;
+export type MessageCause = (typeof MESSAGE_CAUSES)[number];
 export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		how: z.enum(SESSION_OPENINGS),
@@ -1100,8 +1107,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 						.optional(),
 					/** The session this message opened (#1166); its divider is drawn from here. */
 					session: SessionOpeningSchema.optional(),
-					/** PrismaLens wrote this message to resume the thread (a limit's reset, a wake): never the user's (#1193). */
-					cause: z.enum(RESUME_CAUSES).optional(),
+					/** PrismaLens wrote this message (a limit's reset, a wake, a refused action): never the user's (#1193). */
+					cause: z.enum(MESSAGE_CAUSES).optional(),
 					/** PrismaLens wrote this message, not the operator: a restart cut the run off (#981). */
 					restart: z
 						.object({

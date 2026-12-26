@@ -12,7 +12,12 @@ import { opencode } from "./agents/opencode.js";
 import type { AgentFacts } from "./facts.js";
 import type { HistorySpec } from "./history.js";
 import type { Isolation } from "./isolation.js";
-import type { AccessLevel, LevelFacts, ModeMechanism } from "./levels.js";
+import type {
+	AccessLevel,
+	JsonObject,
+	LevelFacts,
+	ModeMechanism,
+} from "./levels.js";
 
 export const AGENT_IDS = [
 	"opencode",
@@ -136,6 +141,22 @@ export interface AgentDescriptor {
 		username: string;
 		/** Its names, in a retry it waits out, for an account's own limit rather than a passing refusal. */
 		limitReasons: readonly string[];
+	};
+	/**
+	 * From `fromMajor` a level is held by asks instead: below Full access every tool asks, by a config
+	 * file whose path goes in `pathEnv`, and a check proves it before the first prompt.
+	 */
+	policyFile?: {
+		fromMajor: number;
+		file: string;
+		pathEnv: string;
+		policies: (run: { gateway?: string }) => JsonObject[];
+		/** Set with the file. */
+		env: Readonly<Record<string, string>>;
+		/** Merged into `configEnv` at Full access, which gets no file. */
+		fullAccess: JsonObject;
+		/** argv of the agent's own server the check asks, and the policy action it reads. */
+		check: { args: readonly string[]; action: string };
 	};
 	/** The agent ignores ACP `mcpServers`; the gateway goes in a run file instead (#848). */
 	gatewayDelivery?: "mcp-config-file";
