@@ -1281,37 +1281,6 @@ describe("harness child env (trust floor, #628)", () => {
 		expect(opts.policy).toEqual(policy);
 	});
 
-	it("launches a schedule's or unattended run with no GitHub token, a person's with it, unless the host allows it (#1020 R41)", async () => {
-		const githubOf = async (job: Partial<InvestigationJobData>, unattendedGithub?: boolean) => {
-			mocks.conductRun.mockReset();
-			mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
-			const policy = prismalensLaunchPolicy();
-			const ports = fakePorts({
-				agentRuntime: vi.fn(async () => ({ env: {}, policy, note: null, ...(unattendedGithub ? { unattendedGithub } : {}) })),
-			});
-			await runInvestigationJob(
-				{ id: "job-gh", investigationId: "inv-gh", attempts: 1 },
-				{ threadId: "inv-gh", ...job },
-				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-				ports,
-			);
-			const [opts] = mocks.conductRun.mock.calls[0] as [{ policy?: { github: string; floor: { mode: string } } }];
-			floors.push(`${job.startedBy ?? (job.unattended ? "system" : "person")}:${opts.policy?.floor.mode}`);
-			return opts.policy?.github;
-		};
-		const floors: string[] = [];
-		expect(await githubOf({})).toBe("include");
-		expect(await githubOf({ startedBy: "person" })).toBe("include");
-		// A Wait for me scheduled run is attended for asks, still not a person's thread.
-		expect(await githubOf({ startedBy: "schedule", unattended: false })).toBe("exclude");
-		expect(await githubOf({ unattended: true })).toBe("exclude");
-		expect(await githubOf({ startedBy: "schedule" })).toBe("exclude");
-		expect(await githubOf({ startedBy: "schedule" }, true)).toBe("include");
-		// The environment floor does not follow the GitHub setting: unattended is always the allowlist (#817).
-		expect(floors.filter((f) => f.startsWith("person"))).toEqual(["person:inherit-minus-own-secrets", "person:inherit-minus-own-secrets"]);
-		expect(floors.filter((f) => !f.startsWith("person")).every((f) => f.endsWith(":allowlist"))).toBe(true);
-	});
-
 	it("spawns with the agent's Settings runtime: env, command and arguments (#907)", async () => {
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
@@ -3457,89 +3426,73 @@ describe("a project or no-subject thread (#1020)", () => {
 	});
 });
 
-describe("a schedule's turn keeps a clock; a person's thread has none (#1334)", () => {
+describe("a thread runs the same whoever started it", () => {
 	const noReport = { report: { summary: "done", rootCause: null, nextSteps: [] } };
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
-	const clockOf = (opts: Record<string, unknown>) => ({
+	// The last one is a job an older version stored: its flags must still parse, and change nothing.
+	const starters: [string, Partial<InvestigationJobData>][] = [
+		["a schedule's thread", { startedBy: "schedule" }],
+		["a job stored as unattended", { startedBy: "schedule", unattended: true } as Partial<InvestigationJobData>],
+		["a job stored as waiting for asks", { startedBy: "schedule", unattended: false, waitForAsks: true } as Partial<InvestigationJobData>],
+	];
+	const treatment = (opts: Record<string, unknown>) => ({
+		policy: opts.policy,
+		accessLevel: opts.accessLevel,
 		limits: opts.limits,
 		promptTimeoutMs: opts.promptTimeoutMs,
 		askTimeoutMs: opts.askTimeoutMs,
 		questionTimeoutMs: opts.questionTimeoutMs,
+		unattended: opts.unattended,
+		waitForAsks: opts.waitForAsks,
 	});
-
-	describe("turnLimitMsOf", () => {
-		it("is null for a thread a person started, whatever the setting", () => {
-			const data: InvestigationJobData = { threadId: "i", startedBy: "person" };
-			expect(turnLimitMsOf(data, {})).toBeNull();
-			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 30 * 60_000 })).toBeNull();
-			expect(turnLimitMsOf({ threadId: "i"}, {})).toBeNull();
-		});
-
-		it("is the Unattended turn limit for a schedule's run, 15 minutes when the setting is absent", () => {
-			const data: InvestigationJobData = { threadId: "i", startedBy: "schedule" };
-			expect(turnLimitMsOf(data, {})).toBe(900_000);
-			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 5 * 60_000 })).toBe(300_000);
-		});
-
-		it("reads a job from before startedBy by its unattended flag, and a Wait for me scheduled run keeps its limit", () => {
-			expect(turnLimitMsOf({ threadId: "i", unattended: true }, {})).toBe(900_000);
-			expect(turnLimitMsOf({ threadId: "i", startedBy: "schedule", unattended: false }, {})).toBe(900_000);
-		});
-	});
+	const noClock = {
+		accessLevel: undefined,
+		limits: undefined,
+		promptTimeoutMs: undefined,
+		askTimeoutMs: null,
+		questionTimeoutMs: null,
+		unattended: undefined,
+		waitForAsks: undefined,
+	};
 
 	describe("the first run", () => {
 		beforeEach(() => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockResolvedValue(noReport);
 		});
-		const start = async (job: Partial<InvestigationJobData>, unattendedTurnLimitMs?: number) => {
+		const start = async (job: Partial<InvestigationJobData>, strict: boolean) => {
 			const lease = vi.fn(async (..._args: unknown[]) => null);
 			const ports = fakePorts({
-				agentRuntime: vi.fn(async () => ({ env: {}, note: null, ...(unattendedTurnLimitMs ? { unattendedTurnLimitMs } : {}) })),
+				agentRuntime: vi.fn(async () => ({ env: { GITLAB_TOKEN: "stored" }, policy: prismalensLaunchPolicy({ strict }), note: null })),
 				questionTimeoutMs: vi.fn(async () => 120_000),
 				gateway: { lease, revoke: vi.fn() },
 			});
+			mocks.conductRun.mockClear();
 			await runInvestigationJob(
-				{ id: "job-clock", investigationId: "inv-clock", attempts: 1 },
-				{ threadId: "inv-clock", ...job },
+				{ id: "job-same", investigationId: "inv-same", attempts: 1 },
+				{ threadId: "inv-same", accessLevel: "full-access", ...job },
 				io(),
 				ports,
 			);
 			const [opts] = mocks.conductRun.mock.calls[0] as [Record<string, unknown>];
-			return { opts, lease };
+			return { opts: { ...treatment(opts), env: opts.env }, scope: lease.mock.calls[0]?.[4], turnLimit: lease.mock.calls[0]?.[5] };
 		};
 
-		it("a person's thread arms no launcher kill and no prompt timeout, its asks and questions wait for an answer, and its lease has no limit", async () => {
-			const { opts, lease } = await start({ startedBy: "person" }, 5 * 60_000);
-			expect(clockOf(opts)).toEqual({
-				limits: undefined,
-				promptTimeoutMs: undefined,
-				askTimeoutMs: null,
-				questionTimeoutMs: null,
-			});
-			expect(opts).not.toHaveProperty("limits");
-			expect(opts).not.toHaveProperty("promptTimeoutMs");
-			expect(lease.mock.calls[0]?.[5]).toBeNull();
-		});
-
-		it.each(["schedule"] as const)("%s run: the kill and the prompt timeout are the Unattended turn limit, 15 minutes by default, and asks keep their own windows", async (startedBy) => {
-			const { opts, lease } = await start({ startedBy });
-			expect(clockOf(opts)).toEqual({
-				limits: { wallClockMs: 900_000 },
-				promptTimeoutMs: 900_000,
-				askTimeoutMs: undefined,
-				questionTimeoutMs: 120_000,
-			});
-			expect(opts).not.toHaveProperty("askTimeoutMs");
-			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
-		});
-
-		it("a scheduled run takes the limit the host set", async () => {
-			const { opts, lease } = await start({ startedBy: "schedule" }, 60 * 60_000);
-			expect(opts.limits).toEqual({ wallClockMs: 3_600_000 });
-			expect(opts.promptTimeoutMs).toBe(3_600_000);
-			expect(lease.mock.calls[0]?.[5]).toBe(3_600_000);
-		});
+		it.each(starters.flatMap(([name, job]) => [false, true].map((strict) => ({ name, job, strict }))))(
+			"$name keeps the environment, tokens, level, tools and open-ended turn a person's has (strict environment: $strict)",
+			async ({ job, strict }) => {
+				const person = await start({ startedBy: "person" }, strict);
+				expect(person.opts).toEqual({
+					...noClock,
+					accessLevel: "full-access",
+					policy: prismalensLaunchPolicy({ strict }),
+					env: { GITLAB_TOKEN: "stored" },
+				});
+				expect(person.opts.policy).toMatchObject({ github: "include" });
+				expect(person.turnLimit).toBeNull();
+				expect(await start(job, strict)).toEqual(person);
+			},
+		);
 	});
 
 	describe("a follow-up", () => {
@@ -3596,27 +3549,13 @@ describe("a schedule's turn keeps a clock; a person's thread has none (#1334)", 
 			return { opts, lease };
 		};
 
-		it("on a person's thread arms no clock and its asks wait for an answer", async () => {
-			const { opts, lease } = await follow({ startedBy: "person" });
-			expect(opts).not.toHaveProperty("limits");
-			expect(opts).not.toHaveProperty("promptTimeoutMs");
-			expect(opts.askTimeoutMs).toBeNull();
-			expect(opts.questionTimeoutMs).toBeNull();
+		it.each(starters)("on %s arms no clock, its asks wait for an answer, and it launches as a person's does", async (_name, job) => {
+			const person = await follow({ startedBy: "person" });
+			mocks.conductRun.mockClear();
+			const { opts, lease } = await follow(job);
+			expect(treatment(opts)).toEqual(treatment(person.opts));
+			expect(treatment(opts)).toEqual({ policy: prismalensLaunchPolicy(), ...noClock });
 			expect(lease.mock.calls[0]?.[5]).toBeNull();
-		});
-
-		it("on a schedule's thread keeps the 15-minute kill and prompt timeout, counted from the follow-up's own start", async () => {
-			// Only Date is frozen, so the follow-up's start is a known instant.
-			const startedAt = new Date("2026-11-20T10:00:00.000Z");
-			vi.useFakeTimers({ toFake: ["Date"], now: startedAt });
-			const { opts, lease } = await follow({ startedBy: "schedule" });
-			vi.useRealTimers();
-			expect(opts.limits).toEqual({ wallClockMs: 900_000 });
-			expect(opts.promptTimeoutMs).toBe(900_000);
-			expect(opts).not.toHaveProperty("askTimeoutMs");
-			expect(opts.questionTimeoutMs).toBe(120_000);
-			expect(lease.mock.calls[0]?.[3]).toEqual(startedAt);
-			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
 		});
 	});
 });

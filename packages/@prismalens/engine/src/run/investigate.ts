@@ -249,10 +249,6 @@ export interface RunInvestigationOptions {
 	permission?: PermissionPolicy;
 	/** How long the policy lets an ask wait; the conversation shows when it lapses. Null waits until answered or stopped (#1334). */
 	askTimeoutMs?: number | null;
-	/** Nobody watches the run: past reads, every ask is refused at once (#818 w5-29). */
-	unattended?: boolean;
-	/** Wait for me: a run nobody watches whose asks still wait for a person (#1020). */
-	waitForAsks?: boolean;
 	/** A side question: the strictest level and every ask refused, reads and PrismaLens tools too. */
 	toolFree?: boolean;
 	/** A schedule's asks a person allowed always; allowed again without a card (#1020). */
@@ -267,7 +263,7 @@ export interface RunInvestigationOptions {
 	opensFromQueue?: boolean;
 	/**
 	 * Holds an elicitation for the person (#1024); absent, the run declares no
-	 * elicitation and every request is declined. An unattended run declines at once.
+	 * elicitation and every request is declined.
 	 */
 	elicit?: (
 		askId: string,
@@ -929,7 +925,6 @@ export function prepareRunEnv(
 		...(opts.permissionServer
 			? { permissionServer: opts.permissionServer }
 			: {}),
-		...(opts.unattended ? { unattended: true } : {}),
 		...(opts.gateway
 			? {
 					gateway: {
@@ -1238,11 +1233,9 @@ async function* sessionRun(
 			at,
 			{ policy: opts.permission ?? denyAllPolicy },
 			{
-				unattended: !!opts.unattended,
 				reviewer: autoReviewer,
 				folder: (): ThreadFolder =>
 					sessionFolder(opts, session.takesDirectories),
-				...(opts.waitForAsks ? { waitForAsks: true } : {}),
 				...(opts.gateway ? { gateway: opts.gateway } : {}),
 				...(opts.alwaysAllow?.length ? { remembered: opts.alwaysAllow } : {}),
 			},
@@ -1388,13 +1381,11 @@ async function* sessionRun(
 		loadoutSent = true;
 		return adapter.agentLoadout(loadout);
 	};
-	// The run's ask policy decides: an unattended run declines at once (#1024).
 	const elicit = (
 		ask: ElicitationAsk,
 		ctx: { askId: string; signal: AbortSignal },
 	): { timeoutMs: number; outcome: Promise<HeldOutcome> } | HeldOutcome => {
-		if ((opts.unattended && !opts.waitForAsks) || !opts.elicit)
-			return { outcome: "unattended" };
+		if (!opts.elicit) return { outcome: "unattended" };
 		// A held ask's 0 is no window.
 		const timeoutMs =
 			askWindow(
@@ -2050,7 +2041,6 @@ async function* sessionRun(
 			fidelity: modeFidelity(sandbox[ranMode]),
 			...(keepMode ? {} : { access: level }),
 			...(ran ? { ranAccess: ran } : {}),
-			...(opts.unattended ? { unattended: true } : {}),
 		};
 		const noNetwork = fidelity.fidelity === "enforced";
 		const modeName =

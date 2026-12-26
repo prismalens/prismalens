@@ -1956,16 +1956,9 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 			context: z.record(z.string(), z.unknown()).optional(),
-			/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
-			unattended: z.boolean().optional(),
-			/**
-			 * Wait for me (#1020): nobody watches, yet every ask past reads waits for a person, whatever
-			 * the level, and lapses after ASK_TIMEOUT_MS; set with `unattended` false.
-			 */
-			waitForAsks: z.boolean().optional(),
 			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
 			toolFree: z.boolean().optional(),
-			/** Who started the thread (#1020): a schedule's run gets no GitHub token unless the host allows it. */
+			/** Who started the thread (#1020), for vendors' terms and who a message is from; never what the run may do. */
 			startedBy: z.enum(["person", "schedule"]).optional(),
 			...RunChoiceSchema.shape,
 			/** Files that go with the brief, as the host stored them (R4.3). */

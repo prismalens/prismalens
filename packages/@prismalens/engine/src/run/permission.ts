@@ -145,14 +145,6 @@ export const denyAllPolicy: PermissionPolicy = (req) =>
 export const toolFreePolicy: PermissionPolicy = (req) =>
 	deny(req, "denied", "a side question answers without tools");
 
-/** An unattended run: nobody is there, so an ask is refused at once, never approved (#818 w5-29). */
-export const unattendedPolicy: PermissionPolicy = (req) =>
-	deny(
-		req,
-		"unattended",
-		"nobody is watching this run, so no one could answer",
-	);
-
 const READS = new Set(["read", "search"]);
 
 /** The agent's allow option as PrismaLens's own answer; the card when it offered none. */
@@ -327,21 +319,18 @@ export function isGatewayToolCall(
 export type AutoReviewer =
 	{ by: "agent" } | { by: "rules"; folder: ThreadFolder };
 
-/** What the level is and who is there, for {@link levelVerdict}. */
+/** What {@link levelVerdict} answers from. */
 export interface LevelState {
 	level: AccessLevel;
 	/** Null when none can act; Auto then asks. */
 	reviewer: AutoReviewer | null;
 	/** The run's workspace and chosen folders; without it Auto-accept edits asks. */
 	folder?: ThreadFolder;
-	unattended?: boolean;
-	waitForAsks?: boolean;
 }
 
 export type LevelVerdict =
 	| { verdict: "allow" }
-	| { verdict: "ask"; why: AskWhy }
-	| { verdict: "refuse"; why: "unattended" };
+	| { verdict: "ask"; why: AskWhy };
 
 const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 	const meta = a._meta as
@@ -356,8 +345,7 @@ const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 
 /**
  * The level's own verdict on an action: reads and searches run unless they name a credential
- * file; with nobody there the rest is refused; Wait for me and Ask always ask; Auto-accept
- * edits allows file changes inside the folder; Auto allows what its reviewer passes; Full access allows.
+ * file; Ask always asks; Auto-accept edits allows file changes inside the folder; Auto allows what its reviewer passes; Full access allows.
  */
 export function levelVerdict(
 	state: LevelState,
@@ -366,9 +354,7 @@ export function levelVerdict(
 	const { kind } = action;
 	const read = !!kind && READS.has(kind);
 	if (read && !namesCredential(action)) return { verdict: "allow" };
-	if (state.unattended) return { verdict: "refuse", why: "unattended" };
 	if (read) return { verdict: "ask", why: "credential" };
-	if (state.waitForAsks) return { verdict: "ask", why: "wait_for_me" };
 	switch (state.level) {
 		case "full-access":
 			return { verdict: "allow" };
@@ -398,9 +384,6 @@ export function levelPolicy(
 	level: AccessLevel,
 	channel: { policy: PermissionPolicy },
 	opts: {
-		unattended?: boolean;
-		/** Wait for me: every ask past reads goes to a person, never answered by the level (#1020). */
-		waitForAsks?: boolean;
 		gateway?: GatewayAsks;
 		/** Who reviews at Auto now, read at each ask: the session can reach another mode than asked. */
 		reviewer?: () => AutoReviewer;
@@ -410,7 +393,7 @@ export function levelPolicy(
 		remembered?: readonly RememberedAsk[];
 	} = {},
 ): PermissionPolicy {
-	const card = opts.unattended ? unattendedPolicy : channel.policy;
+	const card = channel.policy;
 	return (req, ctx) => {
 		if (req.toolCall?.kind === "switch_mode")
 			return deny(req, "mode_kept", "the run stays in its mode");
@@ -422,8 +405,6 @@ export function levelPolicy(
 				level,
 				reviewer: opts.reviewer?.() ?? null,
 				...(opts.folder ? { folder: opts.folder() } : {}),
-				unattended: opts.unattended,
-				waitForAsks: opts.waitForAsks,
 			},
 			req.toolCall ?? {},
 		);
