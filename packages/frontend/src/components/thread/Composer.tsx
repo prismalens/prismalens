@@ -1211,11 +1211,13 @@ export function Composer({
 		// An answer is words alone: with a file, a quote or a command the box is a message again.
 		own.onWords("");
 		setAside(null);
-		if (!isEmptyDoc(aside))
-			setContentNow.current(
-				{ ...aside, content: [...aside.content, ...docNow.current.content] },
-				true,
-			);
+		if (isEmptyDoc(aside)) return;
+		const added = docNow.current.content;
+		// A command runs only from the start of a message.
+		const content = command
+			? [...added, ...aside.content]
+			: [...aside.content, ...added];
+		setContentNow.current({ ...aside, content }, true);
 	}, [doc]);
 	useEffect(() => {
 		const due = (outside ?? []).filter((x) => x.id > taken.current);

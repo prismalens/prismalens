@@ -96,10 +96,13 @@ export function goOn(ask: PendingAsk): AskAnswer | null {
 		goTo(ask.askId, open);
 		return null;
 	}
+	const said = questions.filter((q) => isGiven(givenTo(ask, q, form)));
+	if (!said.length) return { kind: "decline" };
+	// Only what was answered: the agent's side refuses a set that holds an empty answer.
 	return {
 		kind: "question",
 		answers: Object.fromEntries(
-			questions.map((q) => {
+			said.map((q) => {
 				const { options, other } = givenTo(ask, q, form);
 				const words = other.trim();
 				return [
