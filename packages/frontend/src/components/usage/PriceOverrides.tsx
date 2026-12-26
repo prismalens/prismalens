@@ -255,7 +255,7 @@ export function PriceOverrides({ agents }: { agents: readonly string[] }) {
 				{failed && <Problem text="Your prices did not load." onRetry={retry} />}
 				{saveFailed && <SaveFailed />}
 				{prices?.length === 0 && !adding && (
-					<Empty text="None of your own: the built-in list is used" />
+					<Empty text="Using the built-in prices" />
 				)}
 				{prices?.map((p) => (
 					<SettingRow
