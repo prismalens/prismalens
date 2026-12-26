@@ -1,0 +1,15 @@
+- 'heading "Tools: one needing values, one changed at its source, two in an agent''s own setup" [level=2]'
+- button "Add an MCP server"
+- heading "Shared with your agents 2" [level=3]
+- link "docs":
+  - /url: /settings?tab=tools&server=docs
+- text: node, 2 arguments · 2 agents Needs values
+- button "Add values for docs"
+- link "tickets":
+  - /url: /settings?tab=tools&server=tickets
+- text: mcp.example.com · OpenCode Changed in Codex
+- 'button "Copy again: tickets"'
+- heading "In one agent's own setup 2" [level=3]
+- text: browser OpenCode
+- button "Share browser from OpenCode"
+- text: metrics Codex · Older kind (SSE), can't be shared

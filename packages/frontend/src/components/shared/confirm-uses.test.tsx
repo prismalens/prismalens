@@ -22,7 +22,7 @@ import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
-import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
+import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
@@ -418,11 +418,12 @@ const USES: Use[] = [
 		opener: () => tid("harness-unattended-github"),
 	},
 	{
-		name: "settings/SharedSetSettings",
-		file: "components/settings/SharedSetSettings.tsx",
-		mount: () => <SharedSetSettings />,
+		name: "settings/ToolDetail",
+		file: "components/settings/ToolDetail.tsx",
+		mount: () => <ToolsSettings server="docs" />,
 		api: {
 			...settingsApi,
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
 			"settings.agentSetup.sharedSources": [],
 			"settings.agentSetup.sharedSet": j(
 				'{"unreadable":false,"decided":"shared","instructions":"","instructionsFor":[],"revision":"r1","servers":[{"name":"docs","transport":"stdio","command":"node","argCount":0,"host":null,"valueNames":[],"missingValues":[],"recipients":[],"changedInSource":false,"fromAgent":null,"fromSource":null}]}',

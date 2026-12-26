@@ -887,6 +887,22 @@ describe("parseArgs", () => {
 	});
 });
 
+describe("parseArgs with Windows paths", () => {
+	it.each([
+		["--exe C:\\tools\\x.exe", ["--exe", "C:\\tools\\x.exe"]],
+		['"C:\\Program Files\\x.exe" --a', ["C:\\Program Files\\x.exe", "--a"]],
+		["\\\\host\\share\\x.exe", ["\\\\host\\share\\x.exe"]],
+	])("keeps the backslashes of %s", (text, words) => {
+		expect(parseArgs(text)).toEqual(words);
+	});
+
+	it("still refuses shell operators beside a Windows path", () => {
+		expect(parseArgs("C:\\tools\\x.exe | tee y")).toBe(
+			"Arguments can't hold shell operators.",
+		);
+	});
+});
+
 describe("AgentDetail: which agent runs next", () => {
 	it("offers Use for new runs on a runnable agent that is not the setting, and sets the harness", async () => {
 		mockHarnesses[2].runnable = true;

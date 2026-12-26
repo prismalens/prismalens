@@ -34,6 +34,7 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	permissions: "permissions",
 	organizer: "organizer limits",
 	agent: "agents",
+	tools: "tools",
 	appearance: "appearance",
 	notifications: "notifications",
 	shortcuts: "keyboard shortcuts",
