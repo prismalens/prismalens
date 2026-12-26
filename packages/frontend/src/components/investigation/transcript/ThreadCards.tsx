@@ -168,7 +168,7 @@ export function ThreadMessageCard({
 	const held = event.held === true;
 	const id = /^[0-9a-f-]{36}$/i.test(peerId) ? peerId : undefined;
 	const how = `${
-		nowBy
+		nowBy && !steered
 			? ` · sent now by ${nowBy}`
 			: event.mode === "steer" && !event.outcome && !steered
 				? " · sent now"
@@ -193,7 +193,9 @@ export function ThreadMessageCard({
 				>
 					{body && <p className="whitespace-pre-wrap">{body}</p>}
 				</SenderFrame>
-				{steered && <SteeredLine framed wentOn={steered === "wentOn"} />}
+				{steered && (
+					<SteeredLine framed by={nowBy} wentOn={steered === "wentOn"} />
+				)}
 				{held && <PairCapNotice direction="received" />}
 			</div>
 		);

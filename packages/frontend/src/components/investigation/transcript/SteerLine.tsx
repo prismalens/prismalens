@@ -16,7 +16,7 @@ export function SteerLine({
 	framed = false,
 	children,
 }: {
-	word: "Sending" | "Steering" | "Steered";
+	word: string;
 	why?: string;
 	/** Someone else's message, in its sender's frame. */
 	framed?: boolean;
@@ -25,7 +25,10 @@ export function SteerLine({
 	return (
 		<div className={cn(UNDER_MESSAGE, framed ? "pl-[18px]" : "justify-end")}>
 			<Hint label={why ?? word} when={!!why}>
-				<span className="px-1" data-testid="steer-line">
+				<span
+					className="min-w-0 px-1 [overflow-wrap:anywhere]"
+					data-testid="steer-line"
+				>
 					{word}
 					{children}
 				</span>
@@ -37,14 +40,17 @@ export function SteerLine({
 /** What the line says once the message is in the conversation. */
 export const SteeredLine = ({
 	wentOn,
+	by,
 	framed,
 }: {
 	/** Its agent went on after it, which is all that agent can tell. */
 	wentOn?: boolean;
+	/** Who sent it now, when that wasn't its own sender: "you" or a name. */
+	by?: string;
 	framed?: boolean;
 }) => (
 	<SteerLine
-		word="Steered"
+		word={by ? `Steered by ${by}` : "Steered"}
 		framed={framed}
 		why={
 			wentOn

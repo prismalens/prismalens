@@ -139,14 +139,16 @@ export function InboundRowView({
 									<span data-testid="inbound-words">{text}</span>
 								</>
 							)}
-							{nowBy && ` · sent now by ${nowBy}`}
+							{nowBy && !steered && ` · sent now by ${nowBy}`}
 						</>
 					}
 				>
 					{quoted}
 				</SenderFrame>
 				{row.prEvents?.length ? <PrEventsList prs={row.prEvents} /> : null}
-				{steered && <SteeredLine framed wentOn={steered === "wentOn"} />}
+				{steered && (
+					<SteeredLine framed by={nowBy} wentOn={steered === "wentOn"} />
+				)}
 				{row.retries.map((r) => (
 					<span
 						key={r.attempt}

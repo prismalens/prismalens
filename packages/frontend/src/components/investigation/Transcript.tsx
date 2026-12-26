@@ -2017,7 +2017,7 @@ function OperatorMessage({
 					testId="transcript-steered"
 				/>
 			)}
-			{item.nowBy && `, sent now by ${item.nowBy}`}
+			{item.nowBy && !item.steered && `, sent now by ${item.nowBy}`}
 			{note && `, ${note}`}
 			{received && (
 				<TurnInputButton
@@ -2045,7 +2045,7 @@ function OperatorMessage({
 		/>
 	);
 	const steered = item.steered && (
-		<SteeredLine framed={other} wentOn={!!item.unproven} />
+		<SteeredLine framed={other} by={item.nowBy} wentOn={!!item.unproven} />
 	);
 	const cited = <CitedIn eventKey={itemEventKey(item.key)} />;
 	const enter = !waited.has(item.messageId ?? "") && ENTER;
