@@ -11,7 +11,7 @@ src/components/home/HomeComposer.tsx	raw-button	1
 src/components/kit/Aside.tsx	raw-button	3
 src/components/kit/Block.tsx	raw-button	3
 src/components/kit/Clamp.tsx	raw-button	1
-src/components/kit/DetailsCard.tsx	raw-button	2
+src/components/kit/DetailsCard.tsx	raw-button	1
 src/components/kit/FoldArea.tsx	raw-button	1
 src/components/kit/Help.tsx	raw-button	1
 src/components/kit/ListCard.tsx	raw-button	2
@@ -26,7 +26,6 @@ src/components/kit/Surface.tsx	raw-button	1
 src/components/kit/TileRail.tsx	raw-button	2
 src/components/kit/ToolLine.tsx	raw-button	2
 src/components/kit/ToolLine.tsx	raw-pre	1
-src/components/kit/details-registry.tsx	raw-button	1
 src/components/projects/AddProjectDialog.tsx	raw-alert	3
 src/components/projects/AddProjectDialog.tsx	raw-button	6
 src/components/projects/HostRepoPicker.tsx	raw-button	1
@@ -103,7 +102,6 @@ src/components/thread/SettledLine.tsx	raw-alert	1
 src/components/thread/StatusBox.tsx	raw-button	1
 src/components/thread/SubagentNode.tsx	raw-button	1
 src/components/thread/ThreadPage.tsx	raw-alert	1
-src/components/thread/ThreadPage.tsx	raw-button	1
 src/components/thread/ThreadPage.tsx	raw-tooltip	1
 src/components/thread/ThreadPrChip.tsx	raw-button	1
 src/components/thread/Transcript.tsx	raw-button	4
