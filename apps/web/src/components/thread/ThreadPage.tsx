@@ -149,12 +149,7 @@ import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { deriveTranscript, firstToGo, onceEach } from "@/lib/thread-events";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
-import {
-	runStatusInfo,
-	shownStatus,
-	statusOf,
-	statusWithAsks,
-} from "@/lib/thread-status";
+import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
@@ -1687,10 +1682,12 @@ export function ThreadPage({ id }: { id: string }) {
 					openAsks,
 				)
 			: null;
-	const lineState = { waiting: run.queued.length, paused: !!run.linePaused };
 	// Settled is the list's section, never the server's status: a settled thread at rest reads Settled.
 	const statusKind: StatusKind | null = statusInfo
-		? shownStatus({ settledAt, line: lineState }, statusInfo.status)
+		? settledAt &&
+			(statusInfo.status === "done" || statusInfo.status === "stopped")
+			? "settled"
+			: statusInfo.status
 		: null;
 	const hasPane = (id: string) => panes.tools.some((t) => t.id === id);
 	const phoneControls = {
@@ -1918,7 +1915,6 @@ export function ThreadPage({ id }: { id: string }) {
 							}}
 							thread={{
 								...inv,
-								line: lineState,
 								settledAt,
 								pinnedAt: feedRow?.pinnedAt ?? null,
 								archivedAt: feedRow?.archivedAt ?? null,
@@ -2032,8 +2028,7 @@ export function ThreadPage({ id }: { id: string }) {
 		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
 			? (run.resumeBlockedReason ?? "Can't continue")
 			: null;
-	const unsent =
-		inv.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
+	const unsent = undeliveredFirstMessage(run.events);
 	const retrySends = unsent ? "unread" : (run.retrySends ?? "again");
 	const canRetry =
 		failedTurn && !blocked && !inv.error?.startsWith(FIRST_MESSAGE_LOST);

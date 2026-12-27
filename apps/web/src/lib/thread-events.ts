@@ -31,12 +31,10 @@ import {
 	outcomeOf,
 	plToolName,
 	rowKey,
-	splitReportDraft,
 	stopReasonOf,
 	systemWritten,
 	timesTurn,
 	withEditedText,
-	withoutReadWholeLine,
 } from "@prismalens/wire";
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { defineClosed } from "@prismalens/wire/registry";
@@ -2462,7 +2460,7 @@ export const givenMessage = (
 	messageId: m.messageId,
 	...fromOf(m.origin),
 	kind: m.origin.kind,
-	text: m.label ?? withoutReadWholeLine(m.text),
+	text: m.label ?? m.text,
 	attachments: m.attachments,
 	quotes: m.quotes,
 	references: m.references,
@@ -2486,7 +2484,7 @@ export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
 		at: m.at,
 		...(m.editedAt ? { editedAt: m.editedAt } : {}),
 		...(m.editId ? { editId: m.editId } : {}),
-		text: m.label ?? withoutReadWholeLine(m.text),
+		text: m.label ?? m.text,
 		attachments: m.attachments,
 		quotes: m.quotes,
 		references: m.references,
@@ -2532,7 +2530,7 @@ export function queuedMessages(
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
 			...(authorOf(q) === "app" ? { notYours: true } : {}),
-			text: withoutReadWholeLine(q.text),
+			text: q.text,
 			attachments: q.attachments ?? [],
 		})),
 		...unmatchedPending(events, pending)

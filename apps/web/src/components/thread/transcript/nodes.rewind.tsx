@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	authorOf,
-	type CanonicalEvent,
-	eachPart,
-	withoutReadWholeLine,
-} from "@prismalens/wire";
+import { authorOf, type CanonicalEvent, eachPart } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { History, TriangleAlert, Undo2 } from "lucide-react";
 import {
@@ -164,7 +159,7 @@ function FoldedTurns({
 				who:
 					(authorOf(m) === "you" && m.messageId && senders.get(m.messageId)) ||
 					senderName(m),
-				text: withoutReadWholeLine(m.text),
+				text: m.text,
 			}));
 		if (e.kind === "agent_step" && e.text.trim())
 			return [{ key: `${i}`, who: "Agent", text: e.text.trim() }];

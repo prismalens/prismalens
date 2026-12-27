@@ -13,8 +13,8 @@ import {
 } from "@prismalens/wire";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import type { ReactNode } from "react";
-import { Mark } from "@/components/kit/Mark";
+import type { ComponentProps, ReactNode } from "react";
+import { PromptInputSubmit } from "@/components/ai/prompt-input";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import { ComposerMenu } from "@/components/thread/composer/ComposerMenu";
@@ -37,9 +37,10 @@ import type {
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
 import { CommandPane } from "@/components/thread/panel/CommandPane";
-import { RunDock } from "@/components/thread/RunDock";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
+import { UnsureList } from "@/components/thread/UnsureList";
 import type { EditPlace } from "@/components/thread/use-message-edit";
+import { type HeldLine, WaitingList } from "@/components/thread/WaitingList";
 import { sendWords } from "@/lib/line-words";
 import type { UnsureRow, WaitingMessage } from "@/lib/thread-events";
 import type { GallerySection } from "./gallery";

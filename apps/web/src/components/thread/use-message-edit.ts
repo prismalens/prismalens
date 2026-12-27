@@ -13,6 +13,7 @@ import { uploadThreadAttachment } from "@/lib/attachments";
 import { type SendEnvelope, uploadEach } from "@/lib/composer-send";
 import { failed } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { type MessageDoc, messageDoc } from "@/lib/message-doc";
 import type { AttachmentView, WaitingMessage } from "@/lib/thread-events";
 
@@ -81,6 +82,7 @@ export function useMessageEdit(
 	onLost: (text: string, why: string) => void,
 	onClosed: () => void,
 ): MessageEditing {
+	const host = useHost();
 	const opening = useOpenMessageEdit();
 	const keeping = useKeepMessageEdit();
 	const cancelling = useCancelMessageEdit();
@@ -97,7 +99,7 @@ export function useMessageEdit(
 			const files = await uploadEach(env.attachments, (file) => {
 				const had = uploads.current.get(file);
 				if (had) return had;
-				const sent = uploadThreadAttachment({ runId: threadId }, file);
+				const sent = uploadThreadAttachment(host, { runId: threadId }, file);
 				uploads.current.set(file, sent);
 				sent.catch(() => uploads.current.delete(file));
 				return sent;
@@ -112,7 +114,7 @@ export function useMessageEdit(
 				references: env.references,
 			};
 		},
-		[threadId],
+		[host, threadId],
 	);
 
 	const unkept = useRef<{ env: SendEnvelope; edit: Open } | null>(null);

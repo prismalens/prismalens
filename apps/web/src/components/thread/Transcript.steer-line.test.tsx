@@ -11,19 +11,6 @@ import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { Transcript } from "./Transcript";
 
-/** The previews answer with Connected apps on, or off. */
-const previews = (on = true) => [
-	{
-		id: "connected-apps",
-		label: "Connected apps",
-		sentence: "Let another app on this computer start threads and read them.",
-		on,
-		problem: null,
-		turnedOff: { says: "Apps are cut off at once.", stopsWork: false },
-		issue: null,
-	},
-];
-
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children, to }: { children: ReactNode; to: string }) => (
 		<a href={to}>{children}</a>
@@ -136,7 +123,6 @@ async function show(events: CanonicalEvent[]) {
 		{
 			run: {
 				id: RUN,
-				kind: "chat",
 				status: "completed",
 				live: false,
 				completedAt: events.at(-1)?.ts ?? null,
@@ -144,10 +130,7 @@ async function show(events: CanonicalEvent[]) {
 			nodes: () => true,
 		},
 	);
-	const drawn = await renderWithApp(
-		<Transcript items={items} agent="Codex" chat />,
-		{ api: { "previews.list": previews(false) } },
-	);
+	const drawn = await renderWithApp(<Transcript items={items} agent="Codex" />);
 	drawn.acknowledgeUnmocked();
 	await waitForUi(() => expect(drawn.queryClient.isFetching()).toBe(0));
 	const all = (id: string) => [

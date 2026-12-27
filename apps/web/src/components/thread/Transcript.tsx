@@ -1921,21 +1921,17 @@ function OperatorMessage({
 	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
-	const brief = item.state === "started" && !chat;
 	const from = item.senders?.[0];
 	const starter = item.state === "started" && !from ? briefFrom : undefined;
 	const who = from?.name ?? (item.state === "started" ? briefBy : "You");
-	const word = brief
-		? runName === "Ask"
-			? "asked"
-			: `brief for ${runName ?? "this run"}`
-		: chat && item.state === "started"
+	const word =
+		item.state === "started"
 			? "sent"
 			: deliveryWord(item.state, item.mode, item.waitingOn);
 	const waited = useContext(WaitedMessages);
 	/** An app or another thread wrote its first words. */
 	const other = !!(from && !from.you) || !!starter;
-	const cutIn = !brief && !item.steered && word === SENT_NOW;
+	const cutIn = !item.steered && word === SENT_NOW;
 	const text = starter ? withoutStartedByLine(item.text) : item.text;
 	const sender = META_SENDER.get(
 		from ? "app" : starter ? "thread" : "you",

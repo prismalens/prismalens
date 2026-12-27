@@ -365,7 +365,6 @@ export function useThreadRun(
 					mode,
 					messageId: unanswered.current.messageId,
 					branchId: opts?.branchId,
-					...(opts?.kind ? { kind: opts.kind } : {}),
 					...(opts?.retry ? { retry: true } : {}),
 					...opts?.to,
 					...opts?.fields,

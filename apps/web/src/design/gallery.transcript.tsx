@@ -8,7 +8,6 @@ import {
 	callWork,
 	type FoldedTurn,
 	type SessionOpening,
-	type StoppedBy,
 } from "@prismalens/wire";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
@@ -466,12 +465,6 @@ const end = (
 	at: "2026-11-05T14:02:00Z",
 	...p,
 });
-
-const STOPPERS: StoppedBy[] = [
-	{ by: "app", id: "app-claude", name: "Claude Code" },
-	{ by: "thread", id: fixtureId("t-1"), title: "Fix the flaky test" },
-	{ by: "thread", id: fixtureId("t-2"), title: null, gone: true },
-];
 
 /** One raw error per failure `failureWords` names, then none and one it does not know; the stage reads its error from `title`. */
 const FAILURES: { id: string; key: string; title: string | null }[] = [
@@ -1520,20 +1513,6 @@ export const transcriptGallery: GallerySection[] = [
 						}),
 					])}
 					{shot(
-						{
-							id: "run-end-stopped-by",
-							title: "Stopped by an app, a thread, and a thread since deleted",
-						},
-						STOPPERS.map((by, i) =>
-							end(`stopped-by-${i}`, {
-								tone: "stale",
-								text: `${stoppedWords(by)} at 14:02`,
-								stoppedBy: by,
-								at: null,
-							}),
-						),
-					)}
-					{shot(
 						{ id: "run-end-provider-stop", title: "A provider stop's end" },
 						[
 							end("provider-stop", {
@@ -1630,7 +1609,7 @@ export const transcriptGallery: GallerySection[] = [
 							],
 						}),
 					],
-					{ chat: true, h: "h-[260px]" },
+					{ h: "h-[260px]" },
 				)}
 				{shot(
 					{ id: "message-long", title: "Twelve lines: clamped with Show more" },

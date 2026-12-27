@@ -220,59 +220,6 @@ export interface SlashCommand {
 	run: (args: string | null) => void;
 }
 
-/** What Send does when the box can do more than one thing, shown above the box. */
-export interface ComposerMode {
-	id: string;
-	label: string;
-	/** Back to the box's first way to send; absent when this is it. */
-	onClear?: () => void;
-}
-
-/** One thing the box's Send can do: Ask, Investigate, Note, Continue Run 2, Message. */
-export interface ComposerAction {
-	id: string;
-	label: string;
-	/** One line: what happens and where the result goes. */
-	detail: string;
-	/** Send does nothing on an empty box. */
-	needsText: boolean;
-}
-
-/**
- * A box with several actions shows the current one above it and offers the rest
- * under `/` (#1020); with one action, the placeholder says what Send does.
- */
-export function actionProps(
-	actions: ComposerAction[],
-	value: string,
-	onAction: (id: string) => void,
-): Pick<ComposerProps, "mode" | "slash" | "emptySend" | "sendLabel"> {
-	const current = actions.find((a) => a.id === value) ?? actions[0];
-	const first = actions[0];
-	if (!current || !first) return {};
-	const base = {
-		emptySend: !current.needsText,
-		sendLabel: current.label,
-	};
-	if (actions.length < 2) return base;
-	return {
-		...base,
-		mode: {
-			id: current.id,
-			label: current.label,
-			...(current.id !== first.id ? { onClear: () => onAction(first.id) } : {}),
-		},
-		slash: actions
-			.filter((a) => a.id !== current.id)
-			.map((a) => ({
-				id: a.id,
-				label: a.label,
-				detail: a.detail,
-				run: () => onAction(a.id),
-			})),
-	};
-}
-
 /** The thread's waiting messages, as Send sees them. */
 export interface ComposerLine {
 	face: SendFace;
@@ -2503,7 +2450,7 @@ function EditorStandIn({
 	placeholder: string;
 	autoFocus?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
-	keyMode: KeyMode;
+	keyMode: ComposerMode;
 	onSendKey: (now: boolean, repeat: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
 	/** A key, a press or text in the box: the editor starts. */
