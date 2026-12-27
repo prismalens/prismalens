@@ -120,8 +120,8 @@ export function loadSpecs(root) {
 	);
 }
 
-/** The workspace packages with sources: `packages/@prismalens/<name>`. */
-const WORKSPACE = "packages/@prismalens";
+/** The workspace packages with sources: `packages/<name>`. */
+const WORKSPACE = "packages";
 
 /**
  * Each workspace package's import specifiers, by its `exports`, mapped to the source file its build comes
@@ -159,6 +159,22 @@ export function workspaceSources(root) {
 				.flatMap((r) => [".ts", ".tsx", ".mts"].map((e) => `${dir}/${r}${e}`))
 				.find((f) => existsSync(join(root, f)));
 			const name = `${pkg.name}${key === "." ? "" : key.slice(1)}$`;
+			// A `*` export names every source module under its folder.
+			if (key.includes("*")) {
+				const from = `${dir}/src/${rest.split("*")[0]}`;
+				for (const f of readdirSync(join(root, from), { recursive: true })) {
+					const stem = /^(.*)(?<!\.test|\.d)\.tsx?$/.exec(
+						String(f).replaceAll("\\", "/"),
+					)?.[1];
+					if (stem)
+						alias[`${pkg.name}${key.slice(1).replace("*", stem)}$`] = join(
+							root,
+							from,
+							String(f),
+						);
+				}
+				continue;
+			}
 			if (source) alias[name] = join(root, source);
 			else generated.push(name);
 		}

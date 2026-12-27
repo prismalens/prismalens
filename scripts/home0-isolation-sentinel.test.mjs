@@ -43,7 +43,7 @@ function runNode(script, args, extraEnv = {}) {
 }
 
 // Every workspace package that depends on vitest, found from disk so a new one cannot be missed.
-const PACKAGES = ["packages", "packages/@prismalens"].flatMap((parent) =>
+const PACKAGES = ["apps", "packages"].flatMap((parent) =>
 	readdirSync(join(ROOT, parent), { withFileTypes: true })
 		.filter((d) => d.isDirectory() && !d.name.startsWith("@"))
 		.map((d) => `${parent}/${d.name}`)
@@ -60,12 +60,8 @@ test("vitest.home.global.mts and vitest.home.setup.mts exist at repo root (§5)"
 	assert.equal(existsSync(join(ROOT, "vitest.home.setup.mts")), true);
 });
 
-test("the package scan finds the api, desktop and config packages", () => {
-	for (const pkg of [
-		"apps/runtime",
-		"apps/desktop",
-		"packages/@prismalens/config",
-	])
+test("the package scan finds the runtime, desktop and wire packages", () => {
+	for (const pkg of ["apps/runtime", "apps/desktop", "packages/wire"])
 		assert.ok(PACKAGES.includes(pkg), `${pkg} not in ${PACKAGES.join(", ")}`);
 });
 

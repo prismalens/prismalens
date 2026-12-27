@@ -14,7 +14,7 @@ import { agentPins, ROOT } from "./agent-pins.mjs";
 export const AGENT_TEST_DIRS = [
 	"packages/agent-host/src",
 	"packages/agent-adapters/src",
-	"apps/runtime/src/host/config/providers",
+	"packages/wire/src/config/providers",
 	"apps/runtime/scripts/engine",
 	"packages/wire/src/providers",
 	"scripts",
