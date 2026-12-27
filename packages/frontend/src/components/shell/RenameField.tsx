@@ -37,6 +37,8 @@ export function RenameField({
 				autoFocus
 				value={value}
 				maxLength={80}
+				// A name typed while the last one saves would go with the field when it closes.
+				readOnly={rename.isPending}
 				onChange={(e) => setValue(e.target.value)}
 				onBlur={() => {
 					if (!rename.isPending && !rename.isError) onDone();

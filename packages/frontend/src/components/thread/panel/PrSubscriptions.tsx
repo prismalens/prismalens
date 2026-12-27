@@ -150,7 +150,7 @@ function Row({
 							variant="text"
 							size="sm"
 							disabled={actions.busy}
-							onClick={() => void actions.retry()}
+							onClick={() => actions.retry()}
 							data-testid="pr-sub-retry"
 						>
 							Retry
@@ -161,7 +161,7 @@ function Row({
 							variant="text"
 							size="sm"
 							disabled={actions.busy}
-							onClick={() => void actions.resume(prId, s.id)}
+							onClick={() => actions.resume(prId, s.id)}
 							data-testid="pr-sub-resume"
 						>
 							Resume
@@ -225,21 +225,29 @@ export function PrSubscriptions({
 	const live = subs.filter((s) => s.state !== "ended");
 	const ended = subs.filter((s) => s.state === "ended");
 	const shownEnded = allEnded ? ended : ended.slice(0, ENDED_SHOWN);
+	const wrong = actions.error && (
+		<span className="text-meta text-danger" data-testid="pr-sub-error">
+			Didn't go through: {actions.error}
+		</span>
+	);
 	if (!subs.length)
 		return (
 			<Empty
 				text="No subscriptions"
 				testId="pr-subs-empty"
 				action={
-					<Button
-						variant="text"
-						size="sm"
-						disabled={actions.busy}
-						onClick={() => void actions.start(prId)}
-						data-testid="pr-sub-start"
-					>
-						Subscribe
-					</Button>
+					<>
+						<Button
+							variant="text"
+							size="sm"
+							disabled={actions.busy}
+							onClick={() => actions.start(prId)}
+							data-testid="pr-sub-start"
+						>
+							Subscribe
+						</Button>
+						{wrong}
+					</>
 				}
 			/>
 		);
@@ -251,13 +259,7 @@ export function PrSubscriptions({
 				))}
 			</ul>
 			<span className="flex items-center gap-1">
-				{actions.error && (
-					<Hint label={actions.error}>
-						<span className="text-meta text-danger" data-testid="pr-sub-error">
-							Didn't go through
-						</span>
-					</Hint>
-				)}
+				{wrong}
 				{ended.length > ENDED_SHOWN && !allEnded && (
 					<Button variant="text" size="sm" onClick={() => setAllEnded(true)}>
 						{ended.length - ENDED_SHOWN} more
@@ -268,7 +270,7 @@ export function PrSubscriptions({
 						variant="text"
 						size="sm"
 						disabled={actions.polling}
-						onClick={() => void actions.poll()}
+						onClick={() => actions.poll()}
 						data-testid="pr-sub-poll"
 					>
 						<RefreshCw aria-hidden className="size-3" />

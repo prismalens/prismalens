@@ -106,6 +106,7 @@ export function useManagedInstall(
 			(install.variables?.agent === agent ? install.error : null) ??
 			(cancel.variables?.agent === agent ? cancel.error : null) ??
 			offer.error,
+		cancelError: cancel.variables?.agent === agent ? cancel.error : null,
 		checkAgain: () => void offer.refetch(),
 		start: () => {
 			if (agent && version) install.mutate({ agent, version });

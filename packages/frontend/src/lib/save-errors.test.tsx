@@ -7,6 +7,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToast } from "@/hooks/use-toast";
 import { ConnectionError } from "@/lib/api/orpc-client";
+import { resetFeedback } from "@/lib/feedback";
 import { BANNER_WAIT_MS, saveErrors } from "@/lib/save-errors";
 import { queryClient as appClient } from "@/router";
 import { type RenderedApp, renderWithApp } from "@/test/render";
@@ -47,7 +48,10 @@ beforeEach(() => {
 	saved = [];
 });
 afterEach(() => {
-	act(() => toasts.dismiss());
+	act(() => {
+		resetFeedback();
+		toasts.dismiss();
+	});
 	document.documentElement.removeAttribute("data-reconnecting");
 	vi.useRealTimers();
 });
@@ -81,10 +85,72 @@ describe("a save that fails", () => {
 		await press(app);
 		expect(open().map((t) => t.id)).toEqual([first]);
 
-		act(() => toasts.dismiss());
+		// The person's close: Radix reports it through onOpenChange.
+		act(() => toasts.toasts[0]?.onOpenChange?.(false));
 		expect(open()).toEqual([]);
 		await press(app);
 		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
+	});
+
+	it("stays told when another save, another thing's or another field's lands, and goes once the same one does", async () => {
+		let error: Error | undefined = new Error(REFUSAL);
+		const queryClient = client();
+		const run = (key: string, variables: Record<string, unknown>) =>
+			act(async () => {
+				void queryClient
+					.getMutationCache()
+					.build(queryClient, {
+						mutationKey: [key],
+						mutationFn: async (_: Record<string, unknown>) => {
+							if (error) throw error;
+						},
+					})
+					.execute(variables)
+					.catch(() => {});
+				await vi.advanceTimersByTimeAsync(1);
+			});
+		await renderWithApp(<Save />, { queryClient });
+		await run("a", { id: "x", pinned: true });
+		error = undefined;
+		await run("b", { id: "x", pinned: true });
+		await run("a", { id: "y", pinned: true });
+		await run("a", { id: "x", title: "New" });
+		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
+		await run("a", { id: "x", pinned: false });
+		expect(open()).toEqual([]);
+
+		error = new Error(REFUSAL);
+		await run("a", { levels: { codex: "full" } });
+		error = undefined;
+		await run("a", { levels: { claude: "full" } });
+		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
+		await run("a", { levels: { codex: "ask" } });
+		expect(open()).toEqual([]);
+	});
+
+	it("goes when a save of the same name works, whatever else the two wrote", async () => {
+		const queryClient = client();
+		const run = (error: Error | undefined, variables: object) =>
+			act(async () => {
+				void queryClient
+					.getMutationCache()
+					.build(queryClient, {
+						mutationKey: ["pick", variables],
+						mutationFn: async (_: object) => {
+							if (error) throw error;
+						},
+						meta: { saves: (v) => `pick:${(v as { id: string }).id}` },
+					})
+					.execute(variables)
+					.catch(() => {});
+				await vi.advanceTimersByTimeAsync(1);
+			});
+		await renderWithApp(<Save />, { queryClient });
+		await run(new Error(REFUSAL), { id: "x", connectionId: "a" });
+		await run(undefined, { id: "y", connectionId: "b" });
+		expect(open().map((t) => t.title)).toEqual([REFUSAL]);
+		await run(undefined, { id: "x", connectionId: "b" });
+		expect(open()).toEqual([]);
 	});
 
 	it("with a place of its own to say so shows no toast", async () => {
@@ -113,6 +179,33 @@ describe("a save that never reached the server", () => {
 		await press(app);
 		document.documentElement.setAttribute("data-reconnecting", "");
 		await wait(BANNER_WAIT_MS);
+		expect(open()).toEqual([]);
+	});
+
+	it("is not told when the same save works before the wait ends", async () => {
+		let error: Error | undefined = new ConnectionError();
+		const queryClient = client();
+		const run = () =>
+			act(async () => {
+				void queryClient
+					.getMutationCache()
+					.build(queryClient, {
+						mutationKey: ["a"],
+						mutationFn: async () => {
+							if (error) throw error;
+							saved.push("saved");
+						},
+					})
+					.execute(undefined)
+					.catch(() => {});
+				await vi.advanceTimersByTimeAsync(1);
+			});
+		await renderWithApp(<Save />, { queryClient });
+		await run();
+		error = undefined;
+		await run();
+		await wait(BANNER_WAIT_MS);
+		expect(saved).toEqual(["saved"]);
 		expect(open()).toEqual([]);
 	});
 

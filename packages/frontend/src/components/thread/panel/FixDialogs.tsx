@@ -33,6 +33,7 @@ import {
 	useStartFixThread,
 } from "@/lib/api/hooks/use-fix-thread";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { getErrorMessage } from "@/lib/get-error-message";
 
 /** Why a fix thread can't start, in a few words; the server's detail is the hover. */
 export const REFUSAL_WORD: Record<FixRefusal, string> = {
@@ -332,7 +333,10 @@ export function FixThreadDialog({
 					</p>
 				)}
 				{start.error && !isConflict(start.error) && (
-					<Problem text="Thread didn't start" onRetry={send} />
+					<Problem
+						text={`Thread didn't start: ${getErrorMessage(start.error)}`}
+						onRetry={send}
+					/>
 				)}
 				<DialogFooter>
 					<Button variant="text" onClick={onClose}>

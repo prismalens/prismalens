@@ -37,6 +37,7 @@ export function useUpdateThreadContextSettings(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	const key = orpc.settings.threadContext.get.queryKey({ input: {} });
 	return useMutation({
+		mutationKey: ["settings.threadContext.update"],
 		meta: { ownError },
 		mutationFn: (patch: Partial<ThreadContextSettings>) =>
 			inOrder(async () => {
@@ -61,6 +62,7 @@ export function useUpdateTreeSettings() {
 	const queryClient = useQueryClient();
 	const key = orpc.threadTree.getSettings.queryKey({ input: {} });
 	return useMutation({
+		mutationKey: ["threadTree.updateSettings"],
 		mutationFn: (patch: Partial<ThreadTreeSettings>) =>
 			inOrder(async () => {
 				const saved = await orpc.threadTree.updateSettings.call({

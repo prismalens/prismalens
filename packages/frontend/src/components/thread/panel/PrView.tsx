@@ -32,6 +32,7 @@ import { Surface } from "@/components/kit/Surface";
 import { TabPanel, Tabs } from "@/components/kit/Tabs";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Hint } from "@/components/shared/Hint";
+import { MutationError } from "@/components/shared/MutationError";
 import { Ring } from "@/components/shared/Ring";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { AskAgent } from "@/components/thread/AskAgent";
@@ -43,6 +44,7 @@ import { useRerunCheck } from "@/lib/api/hooks/use-fix-thread";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { SendTurn, useAgentRequest } from "../send-turn";
@@ -91,6 +93,8 @@ export interface RerunState {
 	pending: boolean;
 	result: PrRerunResult | null;
 	failed: boolean;
+	/** Why it failed, in the server's words. */
+	why?: string;
 }
 
 /** What the panel offers a check or review thread: fix threads, re-run, and their state (#1176). */
@@ -259,7 +263,13 @@ function PrContent({
 			})
 			.then(
 				(result) => ({ key, pending: false, result, failed: false }),
-				() => ({ key, pending: false, result: null, failed: true }),
+				(e) => ({
+					key,
+					pending: false,
+					result: null,
+					failed: true,
+					why: getErrorMessage(e),
+				}),
 			)
 			.then((state) => setReruns((m) => ({ ...m, [at]: state })));
 	};
@@ -415,13 +425,14 @@ function PrContent({
 				</div>
 				{threadId && (
 					<div className="flex items-center gap-2 text-meta text-text-3">
-						<span role="status">
+						<span role="status" data-testid="pr-refreshed">
 							{refresh.isError || pr.stale
 								? "Refresh failed"
 								: pr.complete === false
 									? "Partial results"
 									: "Updated"}
 							{pr.fetchedAt ? " " + ago(pr.fetchedAt, now) : ""}
+							{refresh.isError && ` · ${getErrorMessage(refresh.error)}`}
 						</span>
 						<ActionButton
 							variant="text"
@@ -830,7 +841,7 @@ export function RerunLine({
 	if (state.failed)
 		return (
 			<Problem
-				text="Re-run didn't send"
+				text={["Re-run didn't send", state.why].filter(Boolean).join(": ")}
 				onRetry={() => kit.onRerunRetry?.(run)}
 			/>
 		);
@@ -1365,6 +1376,13 @@ function ReviewLine({
 						{t.excerpt}
 					</p>
 				)}
+				{/* The menu resolves a closed row too. */}
+				{resolution.isError && (
+					<MutationError
+						error={`Could not confirm the change: ${getErrorMessage(resolution.error)}`}
+						className="pl-[1.625rem]"
+					/>
+				)}
 				{open && (
 					<div className={OUT}>
 						<p className="m-0 whitespace-pre-line text-body text-text-2">
@@ -1399,11 +1417,6 @@ function ReviewLine({
 							>
 								{t.resolved ? "Reopen" : "Resolve"}
 							</ActionButton>
-						)}
-						{resolution.isError && (
-							<p role="alert">
-								Could not confirm the change. Refresh or open on the host.
-							</p>
 						)}
 						{canReply && threadId && (
 							<ReviewReply

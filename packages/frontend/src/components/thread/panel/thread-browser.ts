@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { client } from "@/lib/api/orpc-client";
-import { failed } from "@/lib/feedback";
+import { failedWith, resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { ownError } from "@/lib/save-errors";
 
@@ -33,13 +33,18 @@ export function onBrowserPick(
 
 /** Opens a link as a tab of the thread's browser, in front in its pane. */
 export async function openBeside(threadId: string, url: string): Promise<void> {
+	const key = `browser:${threadId}:Could not open the page`;
 	try {
 		const tab = await ownError(
-			"Its own notice names what failed",
+			"Its own toast names what failed",
 			client.browser.open({ id: threadId, url }),
 		);
+		resolved(key);
 		pickBrowserTab(threadId, tab.id);
 	} catch (e) {
-		failed({ what: "Could not open the page", why: getErrorMessage(e) });
+		failedWith(e, {
+			key,
+			what: "Could not open the page",
+		});
 	}
 }

@@ -6,6 +6,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToast } from "@/hooks/use-toast";
+import { resetFeedback } from "@/lib/feedback";
 import { saveErrors } from "@/lib/save-errors";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { RenameField } from "./RenameField";
@@ -60,7 +61,12 @@ beforeEach(() => {
 	onDone = vi.fn<() => void>();
 	sent = [];
 });
-afterEach(() => act(() => toasts.dismiss()));
+afterEach(() =>
+	act(() => {
+		resetFeedback();
+		toasts.dismiss();
+	}),
+);
 
 describe("renaming a thread in the list", () => {
 	it("a refused name says why and stays in the open field, also when it is left", async () => {
@@ -76,6 +82,7 @@ describe("renaming a thread in the list", () => {
 		await field.leave();
 		expect(onDone).not.toHaveBeenCalled();
 		expect(field.input.value).toBe("New name");
+		expect(field.input.readOnly).toBe(false);
 	});
 
 	it("a saved name closes the field once it is saved", async () => {
@@ -87,7 +94,10 @@ describe("renaming a thread in the list", () => {
 				}),
 		);
 		await field.type("New name");
+		expect(field.input.readOnly).toBe(false);
 		await field.enter();
+		// Typing now would be lost when the field closes.
+		expect(field.input.readOnly).toBe(true);
 		await field.leave();
 		expect(onDone).not.toHaveBeenCalled();
 		await act(async () => land({ id: "t1", title: "New name" }));

@@ -33,6 +33,9 @@ export function useUsageLimits(enabled = true) {
 /** A panel that opens reads an agent's limits again once its newest read is this old (#1180). */
 export const LIMIT_READ_AFTER_MS = 5 * 60 * 1000;
 
+/** One agent's limit read, asked for or not: another agent's never ends its failure. */
+const limitsKey = (v: unknown) => `limits:${(v as { agent: string }).agent}`;
+
 /**
  * On open, one limit read per agent that has one before a run and whose newest read, kept
  * or failed, is absent or older than five minutes; never twice in one mount. `refresh` reads
@@ -44,22 +47,38 @@ export function useLimitReadsOnOpen(
 ) {
 	const client = useQueryClient();
 	const [reading, setReading] = useState<readonly string[]>([]);
-	const { mutate } = useMutation({
+	// Per-call callbacks fire only for the latest mutate; this one runs for every read.
+	const onSettled = (
+		_d: unknown,
+		_e: unknown,
+		{ agent }: { agent: string },
+	) => {
+		setReading((r) => r.filter((a) => a !== agent));
+		return client.invalidateQueries({ queryKey: orpc.usage.limits.key() });
+	};
+	const { mutate: readQuietly } = useMutation({
 		...orpc.usage.readLimits.mutationOptions({
-			meta: { ownError: "The panel keeps the last read's time" },
+			meta: {
+				ownError: "Quiet: nobody asked, and the last read's time stays",
+				saves: limitsKey,
+			},
 		}),
-		// Per-call callbacks fire only for the latest mutate; this one runs for every read.
-		onSettled: (_d, _e, { agent }) => {
-			setReading((r) => r.filter((a) => a !== agent));
-			return client.invalidateQueries({ queryKey: orpc.usage.limits.key() });
-		},
+		onSettled,
 	});
-	const refresh = useCallback(
-		(agent: string) => {
+	const { mutate: readAsked } = useMutation({
+		...orpc.usage.readLimits.mutationOptions({ meta: { saves: limitsKey } }),
+		onSettled,
+	});
+	const start = useCallback(
+		(agent: string, read: (v: { agent: string }) => void) => {
 			setReading((r) => (r.includes(agent) ? r : [...r, agent]));
-			mutate({ agent });
+			read({ agent });
 		},
-		[mutate],
+		[],
+	);
+	const refresh = useCallback(
+		(agent: string) => start(agent, readAsked),
+		[start, readAsked],
 	);
 	const asked = useRef(new Set<string>());
 	useEffect(() => {
@@ -72,9 +91,9 @@ export function useLimitReadsOnOpen(
 			);
 			if (newest && now() - newest < LIMIT_READ_AFTER_MS) continue;
 			asked.current.add(a.agent);
-			refresh(a.agent);
+			start(a.agent, readQuietly);
 		}
-	}, [limits, refresh, now]);
+	}, [limits, start, readQuietly, now]);
 	return { refresh, reading };
 }
 

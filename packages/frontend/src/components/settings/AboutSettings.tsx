@@ -204,7 +204,7 @@ function StorageRow() {
 	const status = clean.isPending
 		? "Clearing caches"
 		: clean.isError
-			? "Could not clear caches"
+			? `Could not clear caches: ${getErrorMessage(clean.error)}`
 			: clean.data
 				? clean.data.bytes === 0
 					? "Nothing to clear."

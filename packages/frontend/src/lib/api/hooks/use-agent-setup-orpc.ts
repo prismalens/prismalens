@@ -222,9 +222,8 @@ export function useSetSharedMembership() {
 export function usePreviewSharedServer() {
 	return useMutation({
 		...orpc.settings.agentSetup.previewSharedServer.mutationOptions({
-			meta: { ownError: "The share dialog shows it" },
+			meta: { ownError: "The share dialog shows it", notASave: true },
 		}),
-		meta: { notASave: true },
 	});
 }
 
@@ -232,8 +231,7 @@ export function usePreviewSharedServer() {
 export function useRevealSharedServerRow() {
 	return useMutation({
 		...orpc.settings.agentSetup.revealSharedServerRow.mutationOptions({
-			meta: { ownError: "The share dialog shows it" },
+			meta: { ownError: "The share dialog shows it", notASave: true },
 		}),
-		meta: { notASave: true },
 	});
 }

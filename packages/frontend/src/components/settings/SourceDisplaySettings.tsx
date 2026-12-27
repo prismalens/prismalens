@@ -5,6 +5,7 @@ import type { ThreadContextSettings } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Read } from "@/components/kit/Read";
 import { settingOf } from "@/components/kit/registry";
+import { MutationError } from "@/components/shared/MutationError";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import {
@@ -135,9 +136,7 @@ export function PullRequestSettings() {
 					</SettingRow>
 				</Pool>
 			</SettingGroup>
-			{update.isError && (
-				<p role="alert">Could not save pull request settings.</p>
-			)}
+			<MutationError error={update.error} />
 			<PrDefaults />
 		</div>
 	);
@@ -210,7 +209,7 @@ function DefaultRows({
 				{row("prDraft", settingOf("pullRequests.draft"))}
 				{row("prSettle", settingOf("pullRequests.settle"))}
 			</Pool>
-			{update.isError && <p role="alert">Could not save the default.</p>}
+			<MutationError error={update.error} />
 		</SettingGroup>
 	);
 }

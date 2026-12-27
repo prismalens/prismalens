@@ -172,10 +172,17 @@ export function useRenameThread(ownError?: OwnError) {
 	});
 }
 
+type SettleTarget = { id: string; settled: boolean };
+/** A thread's settle, or its return, from the list, a dialog or the palette: one save. */
+export const settleKey = ({ id, settled }: SettleTarget) =>
+	`${settled ? "settle" : "unsettle"}:${id}`;
+
 export function useSettleThread(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.threads.settle.mutationOptions({ meta: { ownError } }),
+		...orpc.threads.settle.mutationOptions({
+			meta: { ownError, saves: (v) => settleKey(v as SettleTarget) },
+		}),
 		// Not awaited: a caller's Undo would wait for the whole list to load.
 		onSettled: () => void refreshSettled(queryClient),
 	});
@@ -288,7 +295,10 @@ export const threadMenuMutations = {
 	settle: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...orpc.threads.settle.mutationOptions({
-				meta: { ownError: "The menu shows its own toast" },
+				meta: {
+					ownError: "The menu shows its own toast",
+					saves: (v) => settleKey(v as SettleTarget),
+				},
 			}),
 			// Not awaited: a caller's Undo would wait for the whole list to load.
 			onSettled: () => void refreshSettled(queryClient),
@@ -331,7 +341,7 @@ export function useContinueSubagent() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.continueSubagent.mutationOptions({
-			meta: { ownError: "The sub-agent's pane says why" },
+			meta: { ownError: "The line in the sub-agent's pane" },
 		}),
 		onSettled: () => refreshThreads(queryClient),
 	});

@@ -10,10 +10,10 @@ import {
 	textDoc,
 } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
-import { type DraftContent, readJournal } from "./draft-store";
+import { type DraftContent, readJournal, writeJournal } from "./draft-store";
 import { DRAFT_DEBOUNCE_MS, useComposerDraft } from "./use-composer-draft";
 
 type Saved = { rev: number; generation: number };
@@ -96,6 +96,18 @@ const show = async (target: string | DraftContent, scope?: ComposerScope) => {
 	else app = await renderWithApp(ui);
 	_container = app.container;
 };
+/** A box as the page holds it: a restored draft becomes its content. */
+function Reopened({ scope }: { scope: ComposerScope }) {
+	const [held, setHeld] = useState(content(""));
+	api = useComposerDraft({
+		client: useQueryClient(),
+		scope,
+		content: held,
+		files: [],
+		onRestore: ({ doc, draftKey }) => setHeld({ doc, draftKey }),
+	});
+	return <p>{docText(held.doc)}</p>;
+}
 const close = async () => {
 	await app?.unmount();
 	app = undefined;
@@ -116,7 +128,7 @@ afterEach(async () => {
 });
 
 describe("saving a draft (#1024)", () => {
-	it("a draft the server refuses says why at the box, keeps each edit here, and is not sent again", async () => {
+	it("a draft the server refuses says why at the box, is kept here, and is not sent again unchanged", async () => {
 		const why = "This device can view and answer, not change this.";
 		const box = "thread:refused";
 		const held = () => docText(readJournal(box)?.doc ?? textDoc(""));
@@ -135,15 +147,169 @@ describe("saving a draft (#1024)", () => {
 			"a",
 		]);
 
-		await show("ab", box);
+		await act(async () => {
+			await api.sendFields();
+		});
+		await act(async () => api.release());
 		await wait(DRAFT_DEBOUNCE_MS * 2);
 		vi.stubGlobal("fetch", hide);
 		window.dispatchEvent(new Event("pagehide"));
 		vi.unstubAllGlobals();
 		expect(saves.map((s) => s.text)).toEqual(["a"]);
 		expect(hide).not.toHaveBeenCalled();
-		expect([api.refused, held()]).toEqual([why, "ab"]);
+		expect([api.refused, held()]).toEqual([why, "a"]);
 		expect(await api.sendFields()).toEqual({ draftScope: box });
+	});
+
+	it("a refused draft that is shortened is saved, and its line goes only then", async () => {
+		const box = "thread:refused-shortened";
+		await show("too long", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () =>
+			saves[0]?.fail({ status: 413, message: "Too long." }),
+		);
+		await show("short", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect([api.refused, saves.map((s) => s.text)]).toEqual([
+			"Too long.",
+			["too long", "short"],
+		]);
+		await act(async () => saves[1]?.done({ rev: 1, generation: 0 }));
+		expect(api.refused).toBe(undefined);
+	});
+
+	it("after a refused draft is sent, the next draft saves", async () => {
+		const box = "thread:refused-then-sent";
+		await show("too long", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () =>
+			saves[0]?.fail({ status: 413, message: "Too long." }),
+		);
+		await act(async () => {
+			await api.sendFields();
+		});
+		await act(async () => api.sent());
+		expect(api.refused).toBe(undefined);
+		await show("", box);
+		await show("next", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(saves.map((s) => s.text)).toEqual(["too long", "next"]);
+	});
+
+	it("emptying the box ends the refusal, so the same words typed again are tried again", async () => {
+		const box = "thread:refused-emptied";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () =>
+			saves[0]?.fail({ status: 413, message: "Too long." }),
+		);
+		await show("", box);
+		expect(api.refused).toBe(undefined);
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(saves.map((s) => s.text)).toEqual(["a", "a"]);
+	});
+
+	it("text the server refused is kept as never sent, through later edits, a reload and until a save lands", async () => {
+		const box = "thread:refused-kept";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(readJournal(box)?.refused).toBe(undefined);
+		await act(async () =>
+			saves[0]?.fail({ status: 403, message: "Not from this device." }),
+		);
+		expect(readJournal(box)?.refused).toBe(true);
+		await show("ab", box);
+		expect([
+			readJournal(box)?.refused,
+			docText(readJournal(box)?.doc ?? textDoc("")),
+		]).toEqual([true, "ab"]);
+
+		await close();
+		app = await renderWithApp(<Reopened scope={box} />);
+		expect([app.container.textContent, readJournal(box)?.refused]).toEqual([
+			"ab",
+			true,
+		]);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(saves.map((s) => s.text)).toEqual(["a", "ab"]);
+		await act(async () => saves[1]?.done({ rev: 1, generation: 0 }));
+		expect(readJournal(box)?.refused).toBe(undefined);
+	});
+
+	it("a refusal that answers after the box was emptied is dropped, and the same words are tried again", async () => {
+		const box = "thread:refused-after-emptied";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await show("", box);
+		await act(async () =>
+			saves[0]?.fail({ status: 413, message: "Too long." }),
+		);
+		expect([api.refused, readJournal(box)?.refused]).toEqual([
+			undefined,
+			undefined,
+		]);
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(saves.map((s) => s.text)).toEqual(["a", "a"]);
+	});
+
+	it("text refused before the page loaded stays marked until a save lands", async () => {
+		const box = "thread:refused-before";
+		writeJournal(box, {
+			...content("a"),
+			baseRev: 0,
+			generation: 0,
+			dirty: true,
+			at: 1,
+			files: [],
+			refused: true,
+		});
+		await show("a", box);
+		expect(readJournal(box)?.refused).toBe(true);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () => saves[0]?.done({ rev: 1, generation: 0 }));
+		expect(readJournal(box)?.refused).toBe(undefined);
+	});
+
+	it("a message that went out ends the refusal, so the old draft the server kept is emptied", async () => {
+		const box = "thread:refused-sent";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () => saves[0]?.done({ rev: 5, generation: 0 }));
+		await show("ab", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await act(async () =>
+			saves[1]?.fail({ status: 413, message: "Too long." }),
+		);
+		expect(api.refused).toBe("Too long.");
+		saves.length = 0;
+		serverNow = {
+			rev: 5,
+			generation: 0,
+			version: 2,
+			doc: textDoc("a"),
+			text: "a",
+			quotes: [],
+			references: [],
+			choice: {},
+			attachments: [],
+			draftKey: null,
+			scope: box,
+			updatedAt: "2026-11-11T10:00:00.000Z",
+		};
+
+		await act(async () => {
+			await api.sendFields();
+		});
+		const sent = act(async () => api.sent());
+		await show("", box);
+		await sent;
+		await wait(0);
+		expect([api.refused, saves.map((s) => [s.baseRev, s.text])]).toEqual([
+			undefined,
+			[[5, ""]],
+		]);
 	});
 
 	it("a box opened again on the same page still says its draft was refused, and another box saves", async () => {
@@ -156,7 +322,7 @@ describe("saving a draft (#1024)", () => {
 		await close();
 		saves.length = 0;
 
-		await show("ab", box);
+		await show("a", box);
 		await wait(DRAFT_DEBOUNCE_MS);
 		expect([api.refused, saves.length]).toEqual(["Not from this device.", 0]);
 
@@ -164,6 +330,19 @@ describe("saving a draft (#1024)", () => {
 		await show("b", "thread:other");
 		await wait(DRAFT_DEBOUNCE_MS);
 		expect([api.refused, saves.map((s) => s.text)]).toEqual([undefined, ["b"]]);
+	});
+
+	it("a box opened again before the refusal arrives says it too", async () => {
+		const box = "thread:refused-late";
+		await show("a", box);
+		await wait(DRAFT_DEBOUNCE_MS);
+		await close();
+		await show("a", box);
+		expect(api.refused).toBeUndefined();
+		await act(async () =>
+			saves[0]?.fail({ status: 403, message: "Not from this device." }),
+		);
+		expect(api.refused).toBe("Not from this device.");
 	});
 
 	it.each([
