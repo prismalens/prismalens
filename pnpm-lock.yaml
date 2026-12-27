@@ -109,6 +109,9 @@ importers:
       dependency-cruiser:
         specifier: 18.9.1
         version: 18.9.1
+      diff:
+        specifier: 9.0.0
+        version: 9.0.0
       publint:
         specifier: ^0.3.25
         version: 0.3.25

@@ -89,6 +89,7 @@ import {
 import { builtinModules, createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { NODE_FLOOR } from "../apps/runtime/src/host/config/node-floor.mjs";
 import {
 	NATIVE_COPIES,
@@ -207,13 +208,20 @@ export function nativeCopyOffenders(union, workspace) {
 }
 
 const argv = process.argv.slice(2);
-const flag = (name) => argv.includes(name);
-const opt = (name, fallback) => {
-	const i = argv.indexOf(name);
-	return i === -1 ? fallback : argv[i + 1];
-};
+const { values } = parseArgs({
+	args: argv,
+	strict: false,
+	options: {
+		out: { type: "string" },
+		tag: { type: "string" },
+		publish: { type: "boolean" },
+		"publish-dry-run": { type: "boolean" },
+		"skip-build": { type: "boolean" },
+		"write-lock": { type: "boolean" },
+	},
+});
 
-const OUT_DIR = resolve(ROOT, opt("--out", join(CLI_DIR, "dist-pack")));
+const OUT_DIR = resolve(ROOT, values.out ?? join(CLI_DIR, "dist-pack"));
 
 function fail(message) {
 	console.error(`\nPACK FAIL: ${message}\n`);
@@ -749,7 +757,7 @@ export function resolveBuildSha({ env = process.env, runGit = null } = {}) {
 export function resolvePublishTag(options = {}) {
 	const explicit =
 		options.tag ??
-		(options.tagArg !== undefined ? options.tagArg : opt("--tag", null));
+		(options.tagArg !== undefined ? options.tagArg : (values.tag ?? null));
 
 	const version =
 		options.version ??
@@ -787,7 +795,7 @@ export function resolvePublishTag(options = {}) {
 }
 
 export function packCli() {
-	if (flag("--publish") || flag("--publish-dry-run"))
+	if (values.publish || values["publish-dry-run"])
 		fail(
 			"the app tarball is never published; npm gets scripts/pack-launcher.mjs",
 		);
@@ -797,7 +805,7 @@ export function packCli() {
 	if (!cliPkg)
 		fail("the published package `prismalens` is not in the workspace");
 
-	if (!flag("--skip-build")) {
+	if (!values["skip-build"]) {
 		console.log("==> building every package (turbo)");
 		run("pnpm", ["build"]);
 	}
@@ -984,7 +992,7 @@ export function packCli() {
 
 	// --- lock: the tree every install of this tarball gets ----------------------
 	const lockName = relative(ROOT, APP_LOCK);
-	if (flag("--write-lock")) {
+	if (values["write-lock"]) {
 		console.log(`==> updating ${lockName}`);
 		updateLock(STAGING, APP_LOCK, run);
 	}
