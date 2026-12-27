@@ -62,6 +62,7 @@ export function AskCommand({
 					"min-w-0 rounded-control bg-surface-3 px-2.5 py-1.5",
 					line && "max-[280px]:hidden",
 				)}
+				data-clamp={ends ? "" : undefined}
 				data-testid={testId}
 				{...fact("cause")}
 			>
