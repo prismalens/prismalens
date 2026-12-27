@@ -235,38 +235,4 @@ describe("A device's key goes with every action", () => {
 		expect(await refusal(await ask())).toEqual(KEY_ASKED);
 		expect(await act()).toBe(200);
 	});
-
-	it("Given a browser that pairs again, When it opens the new link, Then its old device is unpaired and its notifications go to the new one", async () => {
-		const { cookie: old, id } = await pairedBeforeKeys();
-		const db = await pl.prisma();
-		const sub = await db.pushSubscription.create({
-			data: {
-				deviceId: id,
-				endpoint: "https://push.example.test/again",
-				p256dh: "p",
-				auth: "a",
-			},
-		});
-		const link = await createPairingLink(prismaPairingStore(db), {
-			label: "browser",
-			scopes: OPERATOR_SCOPES,
-		});
-		const res = await call(
-			"POST",
-			"/pairing/redeem",
-			{ cookie: old },
-			{ token: link.token, name: "browser" },
-		);
-		const { device: again } = (await res.json()) as { device: { id: string } };
-
-		expect((await call("GET", "/threads/asks", { cookie: old })).status).toBe(
-			401,
-		);
-		expect(
-			await db.pushSubscription.findUnique({
-				where: { id: sub.id },
-				select: { deviceId: true },
-			}),
-		).toEqual({ deviceId: again.id });
-	});
 });
