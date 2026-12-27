@@ -15,26 +15,11 @@ const terminal = vi.hoisted(() => {
 
 vi.mock("consola", () => ({ default: terminal.log, consola: terminal.log }));
 
-// The repo does not ship the API beside the CLI as the packed app does.
-vi.mock("node:module", async (importOriginal) => {
-	const original = await importOriginal<typeof import("node:module")>();
-	return {
-		...original,
-		createRequire(url: string | URL) {
-			const require = original.createRequire(url);
-			if (/[/\\]up\.[jt]s$/.test(String(url))) {
-				const resolve = require.resolve;
-				require.resolve = Object.assign(
-					(id: string) => id === "@prismalens/api/package.json"
-						? join(process.env.PRISMALENS_HOME ?? "", "..", "packaged-api", "package.json")
-						: resolve(id),
-					{ paths: resolve.paths },
-				);
-			}
-			return require;
-		},
-	};
-});
+// The repo does not ship the web app beside the CLI as the packed app does.
+vi.mock("./package-root.js", () => ({
+	packageRoot: () =>
+		join(process.env.PRISMALENS_HOME ?? "", "..", "packaged-api"),
+}));
 vi.mock("../host/config/index.js", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../host/config/index.js")>()),
 	listHarnessStatus: () => [],
@@ -68,8 +53,10 @@ it("prints the choice line once after ready only for a terminal on HTTP with an 
 	const api = join(workspace, "..", "packaged-api");
 	const publicDir = join(api, "public");
 	mkdirSync(publicDir, { recursive: true });
-	writeFileSync(join(api, "package.json"), JSON.stringify({ main: "main.mjs" }));
-	writeFileSync(join(api, "main.mjs"), "export const startup = Promise.resolve();\n");
+	const boot = join(api, "dist", "src", "bootstrap");
+	mkdirSync(boot, { recursive: true });
+	writeFileSync(join(api, "package.json"), JSON.stringify({ type: "module" }));
+	writeFileSync(join(boot, "main.js"), "export const startup = Promise.resolve();\n");
 	writeFileSync(join(publicDir, "index.html"), "<!doctype html>");
 
 	vi.stubEnv("NODE_ENV", process.env.NODE_ENV);

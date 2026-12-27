@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [, , pkg, action] = process.argv;
-const client = join(pkg, "node_modules/@prismalens/database/dist/index.js");
+const client = join(pkg, "dist/src/store/index.js");
 const { prisma } = await import(pathToFileURL(client).href);
 const key = "desktop-smoke";
 const value = "persisted";

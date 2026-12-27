@@ -14,7 +14,7 @@ import { offeredModes, type ProbeInput, probeAgent } from "./probe.js";
 // The engine's fake ACP agent, used read-only; FAKE_ACP_MODE picks its behaviour.
 const FAKE = resolve(
 	import.meta.dirname,
-	"../../engine/src/run/__fixtures__/fake-acp-harness.mjs",
+	"../../../apps/runtime/src/agents/engine/run/__fixtures__/fake-acp-harness.mjs",
 );
 const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ah-probe-")));
 afterAll(() => rmSync(cwd, { recursive: true, force: true }));

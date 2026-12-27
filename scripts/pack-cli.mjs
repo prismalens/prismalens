@@ -48,35 +48,14 @@
  * ---------------------------------------------------------------------------
  *
  *   <prefix>/lib/node_modules/prismalens/
- *   |
- *   +-- package.json ................ GENERATED manifest: dependencies = the
- *   |                                 computed third-party union (literal
- *   |                                 semver, no `catalog:` / `workspace:`),
- *   |                                 bundleDependencies = every @prismalens/*
- *   |                                 below, engines.node = ">=24".
- *   +-- dist/
- *   |   +-- bin/prismalens.js ....... the `pl` / `prismalens` bin (tsup)
- *   |   +-- src/cli/up.js ........... `pl up` — boots the API in-process
- *   |
- *   +-- node_modules/               <-- BUNDLED (npm strips node_modules from a
- *       |                               tarball unless the packages are named
- *       |                               in bundleDependencies; that mechanism
- *       |                               is load-bearing and is asserted below)
- *       +-- @prismalens/
- *       |   +-- api/
- *       |   |   +-- dist/src/main.js ......... NestJS entry, imported by `pl up`
- *       |   |   +-- public/index.html ........ the SPA, served single-origin
- *       |   +-- database/
- *       |   |   +-- dist/prisma/generated/ ... Prisma 7 generated client
- *       |   |   +-- dist/prisma/sqlite/schema/ migration SQL, applied at boot
- *       |   +-- engine|config|contracts|auth|logger|integrations|design-tokens
- *       |
- *       +-- ai/ zod/ pino/ @nestjs/* @prisma/* better-sqlite3/ ...
- *                                       ^
- *                                       | INSTALLED BY npm from the generated
- *                                       | union. This is where every copied
- *                                       | package's bare imports resolve to,
- *                                       | because resolution walks UPWARD.
+ *   +-- package.json ........ GENERATED: dependencies = the computed third-party
+ *   |                         union, bundleDependencies = every @prismalens/* below
+ *   +-- dist/bin, dist/src .. the runtime; dist/prisma/sqlite/schema, its migrations
+ *   +-- public/ ............. the SPA, served single-origin
+ *   +-- node_modules/         <-- BUNDLED (npm strips node_modules from a tarball
+ *       |                         unless named in bundleDependencies; asserted below)
+ *       +-- @prismalens/wire|agent-host|agent-adapters
+ *       +-- ... third-party, INSTALLED BY npm from the union
  *
  * Read that bottom arrow as the whole design: copied packages -> upward
  * resolution -> generated union. Break any one of the three and the artifact
@@ -280,17 +259,10 @@ function loadCatalog() {
 /** Every workspace package, keyed by its npm name. */
 function loadWorkspace() {
 	const dirs = [];
-	const packagesDir = join(ROOT, "packages");
-	for (const entry of readdirSync(packagesDir)) {
-		const full = join(packagesDir, entry);
-		if (!statSync(full).isDirectory()) continue;
-		if (entry === "@prismalens") {
-			for (const inner of readdirSync(full)) {
-				const innerFull = join(full, inner);
-				if (statSync(innerFull).isDirectory()) dirs.push(innerFull);
-			}
-		} else {
-			dirs.push(full);
+	for (const group of ["apps", "packages"]) {
+		for (const entry of readdirSync(join(ROOT, group))) {
+			const full = join(ROOT, group, entry);
+			if (statSync(full).isDirectory()) dirs.push(full);
 		}
 	}
 	const byName = new Map();
@@ -466,7 +438,7 @@ function stagedManifest(manifest) {
 function stageVendored(copied, workspace, union) {
 	const versions = {};
 	for (const name of VENDORED) {
-		const owner = [...copied].find(
+		const owner = ["prismalens", ...copied].find(
 			(c) => workspace.get(c).manifest.dependencies?.[name],
 		);
 		if (!owner)
@@ -545,15 +517,11 @@ function* walkFiles(dir) {
  * is satisfiable. This is the invariant that copying alone cannot give you: it
  * catches a first-party package that grew a dependency nobody hoisted.
  */
-function scanImports(stagedModules, union, copiedNames, optional) {
+function scanImports(stagedModules, union, copiedNames, optional, root) {
 	const missing = new Map(); // specifier -> Set(files)
-	for (const file of walkFiles(stagedModules)) {
+	for (const file of [...walkFiles(stagedModules), ...walkFiles(root)]) {
 		if (!/\.[cm]?js$/.test(file)) continue;
-		// The SPA under api/public is a finished browser bundle: its imports were
-		// already resolved by Vite and its minified output trips any source-level
-		// regex. Node never resolves anything in there.
 		const parts = relative(stagedModules, file).split(sep);
-		if (parts.includes("public")) continue;
 		// A NESTED package resolves its own imports: its bundles inline them and it carries its SDK.
 		if (parts.includes("node_modules")) continue;
 		if (NESTED_SHORT.has(parts[0])) continue;
@@ -666,19 +634,13 @@ export function assertTarball(tarball, copiedNames, hoistedNames = []) {
 	const native = entries.find((e) => NATIVE_COPIES.test(e));
 	if (native) fail(`the tarball carries a native agent copy: ${native}`);
 
-	if (
-		!has((e) => e === "package/node_modules/@prismalens/api/public/index.html")
-	) {
-		fail(
-			"the tarball has no SPA entry at node_modules/@prismalens/api/public/index.html",
-		);
+	if (!has((e) => e === "package/public/index.html")) {
+		fail("the tarball has no SPA entry at public/index.html");
 	}
 	// The migration runner reads `dist/prisma/sqlite/schema` and nothing else.
 	if (
 		!has((e) =>
-			/node_modules\/@prismalens\/database\/dist\/prisma\/sqlite\/schema\/[^/]+\/migration\.sql$/.test(
-				e,
-			),
+			/^package\/dist\/prisma\/sqlite\/schema\/[^/]+\/migration\.sql$/.test(e),
 		)
 	) {
 		fail(
@@ -691,12 +653,8 @@ export function assertTarball(tarball, copiedNames, hoistedNames = []) {
 	if (!has((e) => e === `package/${NOTICES}`)) {
 		fail(`the tarball has no ${NOTICES}`);
 	}
-	if (
-		!has((e) => e === "package/node_modules/@prismalens/api/dist/src/main.js")
-	) {
-		fail(
-			"the tarball has no API entry at node_modules/@prismalens/api/dist/src/main.js",
-		);
+	if (!has((e) => e === "package/dist/src/bootstrap/main.js")) {
+		fail("the tarball has no API entry at dist/src/bootstrap/main.js");
 	}
 	for (const name of NESTED) {
 		const short = name.replace("@prismalens/", "");
@@ -844,16 +802,11 @@ export function packCli() {
 		run("pnpm", ["build"]);
 	}
 
-	// Roots: everything `pl up` needs at runtime, plus the CLI's own first-party
-	// closure (declared as devDependencies because it used to be bundled).
-	const roots = [
-		"@prismalens/api",
-		...Object.keys(cliPkg.manifest.devDependencies ?? {}).filter((d) =>
-			d.startsWith("@prismalens/"),
-		),
-	];
+	// The published package's own workspace dependencies, and theirs.
+	const roots = Object.keys(cliPkg.manifest.dependencies ?? {}).filter((d) =>
+		workspace.has(d),
+	);
 	const copied = collectCopyClosure(roots, workspace);
-	copied.delete("@prismalens/frontend"); // shipped as built static assets, not as a package
 	console.log(
 		`==> copy closure (${copied.size}): ${[...copied].sort().join(", ")}`,
 	);
@@ -870,10 +823,30 @@ export function packCli() {
 	const cliDist = join(CLI_DIR, "dist");
 	if (!existsSync(join(cliDist, "bin", "prismalens.js"))) {
 		fail(
-			"packages/cli/dist/bin/prismalens.js is missing — run the build first",
+			"apps/runtime/dist/bin/prismalens.js is missing — run the build first",
 		);
 	}
-	copyTree(cliDist, join(STAGING, "dist"));
+	// tsc's tree only: the rest of dist is build state.
+	for (const part of ["bin", "src"])
+		copyTree(join(cliDist, part), join(STAGING, "dist", part));
+	// Migration SQL, applied at first boot. Staged from the ledger, not from a dist
+	// copy a build could have skipped: tsc emits only JS.
+	copyTree(
+		join(ROOT, "packages/@prismalens/database/prisma/sqlite/schema"),
+		join(STAGING, "dist", "prisma", "sqlite", "schema"),
+		(src) => !src.endsWith(".prisma"),
+	);
+	if (
+		!existsSync(join(STAGING, "dist", "src", "store", "generated", "client.js"))
+	)
+		fail("the Prisma generated client did not survive the copy");
+	// The SPA is served single-origin by the API process.
+	const spa = join(ROOT, "apps", "web", "dist", "client");
+	if (!existsSync(join(spa, "index.html")))
+		fail(
+			"apps/web/dist/client/index.html is missing — build the web app first",
+		);
+	copyTree(spa, join(STAGING, "public"));
 	for (const extra of ["NOTICE", "README.md", "LICENSE"]) {
 		const from = join(CLI_DIR, extra);
 		if (existsSync(from)) cpSync(from, join(STAGING, extra));
@@ -912,62 +885,6 @@ export function packCli() {
 			join(target, "package.json"),
 			`${JSON.stringify(stagedManifest(manifest), null, "\t")}\n`,
 		);
-		if (name === "@prismalens/database") {
-			// Migration SQL + schema, applied at first boot through the
-			// better-sqlite3 adapter. The `prisma` CLI is NOT in the published
-			// closure and must never be invoked at user runtime. Restaged here
-			// (not trusted from the dist copy) because tsc emits only JS: a build
-			// that skipped copy-migrations would pack a tarball with no SQL in it.
-			const from = join(dir, "prisma", "sqlite", "schema");
-			if (existsSync(from)) {
-				copyTree(from, join(target, "dist", "prisma", "sqlite", "schema"));
-			}
-			// Prisma 7's `prisma-client` generator emits TypeScript, which tsc
-			// compiles into dist/prisma/generated. Any NON-TypeScript asset it
-			// emits (a real `.wasm`, a `.node`, a `.json`) would be invisible to
-			// tsc and silently absent from the copy — assert each one made it.
-			const generated = join(dir, "prisma", "generated");
-			const stagedGenerated = join(target, "dist", "prisma", "generated");
-			if (!existsSync(join(stagedGenerated, "client.js"))) {
-				fail("the Prisma generated client did not survive the copy");
-			}
-			if (existsSync(generated)) {
-				for (const file of walkFiles(generated)) {
-					if (/\.[cm]?tsx?$/.test(file)) continue;
-					const rel = relative(generated, file);
-					const dest = join(stagedGenerated, rel);
-					if (!existsSync(dest)) {
-						mkdirSync(dirname(dest), { recursive: true });
-						cpSync(file, dest);
-						console.log(`    carried Prisma runtime asset: ${rel}`);
-					}
-				}
-			}
-		}
-
-		if (name === "@prismalens/api") {
-			const main = manifest.main;
-			if (!main)
-				fail("@prismalens/api declares no `main` — `pl up` cannot boot it");
-			if (!existsSync(join(target, main))) {
-				fail(
-					`@prismalens/api declares main "${main}" but the copied output has no ` +
-						`such file. nest build's output root moved; fix the manifest.`,
-				);
-			}
-			// The SPA is served single-origin by the API process. Plain filesystem
-			// copy — no bundler is involved in a directory of static assets.
-			const spa = join(ROOT, "apps", "web", "dist", "client");
-			if (!existsSync(join(spa, "index.html"))) {
-				fail(
-					`apps/web/dist/client/index.html is missing. TanStack Start ` +
-						`only emits an index.html when the Vite config sets ` +
-						`\`spa: { enabled: true }\`; without it you get SSR output and no ` +
-						`SPA entry.`,
-				);
-			}
-			copyTree(spa, join(target, "public"));
-		}
 	}
 
 	/**
@@ -1003,6 +920,7 @@ export function packCli() {
 		union,
 		new Set([...copied, ...Object.keys(hoisted)]),
 		optional,
+		join(STAGING, "dist"),
 	);
 	console.log(
 		`==> import scan: every bare specifier resolves` +
@@ -1039,6 +957,7 @@ export function packCli() {
 		bundleDependencies: [...copied, ...shipped].sort(),
 		files: [
 			"dist",
+			"public",
 			"NOTICE",
 			NOTICES,
 			SHRINKWRAP,

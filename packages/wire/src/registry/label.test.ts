@@ -6,7 +6,7 @@ import { labelProblems } from "./label.ts";
 
 const RATCHET = "apps/web/registry.ratchet.tsv";
 const base = {
-	protectedPaths: ["tools/registry/", "biome.json"],
+	protectedPaths: ["tools/registry/", "packages/wire/src/registry/", "biome.json"],
 	ratchet: RATCHET,
 	baseTsv: "a.ts\tL3\t2\nb.ts\tas-never\t1\nkernel\tkinds\t3\n",
 	labels: [] as string[],

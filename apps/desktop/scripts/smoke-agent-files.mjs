@@ -8,12 +8,7 @@ import { pathToFileURL } from "node:url";
 
 const pkg = process.argv[2];
 const { agentPair } = await import(
-	pathToFileURL(
-		join(
-			pkg,
-			"node_modules/@prismalens/api/dist/src/core/harness/agent-readiness.js",
-		),
-	).href
+	pathToFileURL(join(pkg, "dist/src/agents/harness/agent-readiness.js")).href
 );
 for (const id of ["claude-code", "codex"]) {
 	// This program stands in for the agent's CLI, which a CI runner doesn't have.

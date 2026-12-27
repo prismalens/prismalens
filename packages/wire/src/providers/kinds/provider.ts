@@ -142,8 +142,8 @@ export const provider = defineKind({
 	define: defineProvider,
 	index: "ProviderFamilies",
 	scaffold: {
-		dir: "src/{{object}}/{{member}}",
-		file: "src/{{object}}/{{member}}/{{member}}.provider.ts",
+		dir: "src/providers/{{object}}/{{member}}",
+		file: "src/providers/{{object}}/{{member}}/{{member}}.provider.ts",
 		imports: ['import { defineProvider } from "../../descriptor.ts";'],
 		entry: `export const {{Member}} = defineProvider({
 	id: "{{id}}",
@@ -207,11 +207,11 @@ export const {{memberName}} = {
 		},
 		files: [
 			{
-				path: "src/{{object}}/{{member}}/fixtures/ok.json",
+				path: "src/providers/{{object}}/{{member}}/fixtures/ok.json",
 				template: '{ "status": 200, "body": {} }',
 			},
 			{
-				path: "src/{{object}}/{{member}}/fixtures/rejected.json",
+				path: "src/providers/{{object}}/{{member}}/fixtures/rejected.json",
 				template: '{ "status": 401, "body": {} }',
 			},
 		],

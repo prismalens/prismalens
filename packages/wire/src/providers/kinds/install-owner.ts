@@ -46,7 +46,7 @@ export const installOwner = defineKind({
 	refs: {},
 	define: defineInstallOwner,
 	scaffold: {
-		dir: "src",
+		dir: "src/providers",
 		imports: ['import { defineInstallOwner } from "./install-owner.ts";'],
 		entry:
 			'export const {{name}} = defineInstallOwner({ kind: "installOwner", id: "{{id}}", label: "{{label}}", distributed: false, desktop: null });',

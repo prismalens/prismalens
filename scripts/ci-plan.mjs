@@ -104,15 +104,15 @@ export const firstProof = (candidates, jobNamesOf) =>
 	candidates.find((c) => countsAsProof(jobNamesOf(c)));
 
 const QUALIFICATION_INPUTS = [
-	/^packages\/@prismalens\/providers\/src\/agent\/[^/]+\/pin\.json$/,
-	/^packages\/@prismalens\/engine\/(scripts|src\/(runner|adapter))\//,
-	/^packages\/@prismalens\/agent-host\/src\/registry\/(agents\/|facts\.ts$)/,
+	/^packages\/wire\/src\/providers\/agent\/[^/]+\/pin\.json$/,
+	/^apps\/runtime\/(scripts\/engine|src\/agents\/engine\/(runner|adapter))\//,
+	/^packages\/agent-host\/src\/registry\/(agents\/|facts\.ts$)/,
 ];
 
 /** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
 export const SCAN_PATHS = [
-	/^packages\/api\/src\/modules\/repositories\/import\//,
-	/^packages\/@prismalens\/agent-host\/src\/registry\/history(\/|\.ts$)/,
+	/^apps\/runtime\/src\/projects\/repositories\/import\//,
+	/^packages\/agent-host\/src\/registry\/history(\/|\.ts$)/,
 	/^scripts\/(import-scan-gate|lib\/strace-verdict)(\.test)?\.mjs$/,
 ];
 
@@ -318,7 +318,7 @@ const OUTSIDE = [
 
 /** Data the app reads at run time; a PR of these alone installs nothing differently (#1408 ran 81 minutes of ownership proofs). */
 export const DATA = [
-	/^packages\/@prismalens\/config\/src\/(acp-registry|providers\/[^/]+)\.json$/,
+	/^packages\/wire\/src\/config\/(acp-registry|providers\/[^/]+)\.json$/,
 ];
 
 /** @param {string} file @returns {Tier[]} */
@@ -374,9 +374,9 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
 /** What release-please writes (release-please-config.json), and nothing else. */
 const RELEASE_METADATA = [
 	/^\.release-please-manifest\.json$/,
-	/^(packages\/[^/]+\/)?package\.json$/,
-	/^(packages\/[^/]+\/)?CHANGELOG\.md$/,
-	/^packages\/@prismalens\/config\/src\/acp-registry\.json$/,
+	/^((apps|packages)\/[^/]+\/)?package\.json$/,
+	/^((apps|packages)\/[^/]+\/)?CHANGELOG\.md$/,
+	/^packages\/wire\/src\/config\/acp-registry\.json$/,
 ];
 
 /**

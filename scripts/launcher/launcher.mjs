@@ -1204,24 +1204,31 @@ async function ensureClaimed(root, want, net, change) {
 
 // --- migrations ------------------------------------------------------------------------------
 
-const SCHEMA = [
-	"app",
-	"node_modules",
-	"@prismalens",
-	"database",
-	"dist",
-	"prisma",
-	"sqlite",
-	"schema",
+/** Where a version ships its migrations: this layout, then the one before it. */
+const SCHEMAS = [
+	["app", "dist", "prisma", "sqlite", "schema"],
+	// prettier-ignore
+	[
+		"app",
+		"node_modules",
+		"@prismalens",
+		"database",
+		"dist",
+		"prisma",
+		"sqlite",
+		"schema",
+	],
 ];
 
 /** The applied migrations a runtime does not ship: what its migration runner refuses on. */
 export async function migrationSkew(runtimeDir, dbFile) {
 	if (!fs.existsSync(dbFile)) return [];
-	const schema = path.join(runtimeDir, ...SCHEMA);
-	if (!fs.existsSync(schema))
+	const schema = SCHEMAS.map((s) => path.join(runtimeDir, ...s)).find((d) =>
+		fs.existsSync(d),
+	);
+	if (!schema)
 		throw new LauncherError(
-			`can't read the migrations ${runtimeDir} ships (no ${SCHEMA.join("/")}); nothing was changed`,
+			`can't read the migrations ${runtimeDir} ships (no ${SCHEMAS[0].join("/")}); nothing was changed`,
 		);
 	const shipped = new Set(
 		fs
