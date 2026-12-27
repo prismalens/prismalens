@@ -4,11 +4,11 @@
 
 ## Where it lives
 
-- **CLI**: `packages/cli/bin/prismalens.ts` is the entry; commands are in `packages/cli/src/cli/` (`up`, `doctor`, `pair`, `clean`, `reset`, `upgrade`, `service`).
+- **CLI**: `apps/runtime/bin/prismalens.ts` is the entry; commands are in `apps/runtime/src/cli/` (`up`, `doctor`, `pair`, `clean`, `reset`, `upgrade`, `service`).
 - **npm launcher**: `scripts/launcher/launcher.mjs`, with no dependencies.
-- **Desktop**: `packages/desktop/src/`.
-- **Home, channels and updates**: `packages/@prismalens/config/src/utils/`.
-- **Install owners**: the `installOwner` registry kind in `packages/@prismalens/providers`.
+- **Desktop**: `apps/desktop/src/`.
+- **Home, channels and updates**: `apps/runtime/src/host/config/utils/`.
+- **Install owners**: the `installOwner` registry kind in `packages/wire/src/providers`.
 
 ## How it works
 
@@ -30,7 +30,7 @@
 
 ## Constraints
 
-- The launcher copies the version-order rules because it has no dependencies; keep it in step with `packages/@prismalens/config/src/utils/version-order.ts`.
+- The launcher copies the version-order rules because it has no dependencies; keep it in step with `apps/runtime/src/host/config/utils/version-order.ts`.
 - The desktop app stops its backend over IPC rather than a signal, because on Windows a kill skips releasing the lock.
 
 Release mechanics are in [RELEASING.md](../../RELEASING.md) and [VERSIONING.md](../../VERSIONING.md).
