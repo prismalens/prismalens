@@ -74,7 +74,7 @@ if (hollow.length > 0)
 const licences = resolve(here, "../licences");
 addLicences(join(pkg, "node_modules"), licences);
 const pruned = prune(join(pkg, "node_modules"));
-const omitted = pruneDesktopCompilers(join(pkg, "node_modules"));
+const omitted = pruneDesktopCompilers(pkg);
 console.log(
 	`Omitted ${omitted} non-SQLite Prisma compilers from the desktop app`,
 );
