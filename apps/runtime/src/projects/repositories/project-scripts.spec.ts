@@ -169,17 +169,6 @@ describe("stored scripts validation and metadata merge (#1176)", () => {
 		expect(parsed.scripts[0].id.length).toBeGreaterThan(10);
 	});
 
-	it("writeScripts returns null when adding to a full list (50 scripts)", () => {
-		const many = Array.from({ length: 50 }, (_, i) => ({
-			id: `s-${i}`,
-			name: `script-${i}`,
-			command: `echo ${i}`,
-		}));
-		const full = JSON.stringify({ scripts: many });
-		const res = write(full, { op: "add", name: "overflow", command: "echo overflow" });
-		expect(res).toBeNull();
-	});
-
 	it("writeScripts updates an existing script by id and preserves other keys", () => {
 		const initial = JSON.stringify({
 			keepMe: "yes",

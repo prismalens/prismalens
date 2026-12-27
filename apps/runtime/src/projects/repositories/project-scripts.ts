@@ -257,7 +257,7 @@ const sameButText = (id: SavedCommandId, s: ProjectScriptInput) =>
 	s.moments?.length === 1 &&
 	s.moments[0] === SAVED_COMMAND_SCRIPTS[id].moment;
 
-/** The project with one edit to its scripts, every other value kept; null when the id is unknown or the list is full. */
+/** The project with one edit to its scripts, every other value kept; null when the id is unknown. */
 export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
 	const list = readStored(now.metadata);
 	const save = (scripts: Stored[], overrides = now.overrides): Kept => ({

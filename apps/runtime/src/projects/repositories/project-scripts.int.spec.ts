@@ -117,11 +117,9 @@ describe("editScripts", () => {
 		await workspaces().onModuleInit();
 	});
 
-	it("says which edit it refused: an unknown script, a full list, an unknown project", async () => {
-		const full = await project({
-			metadata: JSON.stringify({
-				scripts: Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, name: "n", command: "c" })),
-			}),
+	it("says which edit it refused: an unknown script, an unknown project", async () => {
+		const listed = await project({
+			metadata: JSON.stringify({ scripts: [{ id: "s0", name: "n", command: "c" }] }),
 		});
 		const unknown = randomUUID();
 
@@ -129,14 +127,10 @@ describe("editScripts", () => {
 			{ op: "remove" as const, scriptId: unknown },
 			{ op: "update" as const, scriptId: unknown, ...made },
 		])
-			await expect(repositories().editScripts(full, edit)).rejects.toMatchObject({
+			await expect(repositories().editScripts(listed, edit)).rejects.toMatchObject({
 				status: 404,
 				message: "Script not found",
 			});
-		await expect(repositories().editScripts(full, { op: "add", ...made })).rejects.toMatchObject({
-			status: 400,
-			message: "This project holds 50 scripts already",
-		});
 		await expect(repositories().editScripts(unknown, { op: "add", ...made })).rejects.toMatchObject({
 			status: 404,
 			message: "Repository not found",
@@ -144,8 +138,8 @@ describe("editScripts", () => {
 	});
 });
 
-describe("turning the app's Setup into a script on a full list", () => {
-	it("says the list is full, not that the listed Setup is unknown", async () => {
+describe("turning the app's Setup into a script on a list of 50", () => {
+	it("puts it first and keeps the 50", async () => {
 		await workspaces().setGlobal({
 			...DEFAULT_RUN_WORKSPACE_SETTINGS,
 			setup: { posix: "app-setup", windows: "app-setup" },
@@ -156,9 +150,8 @@ describe("turning the app's Setup into a script on a full list", () => {
 			}),
 		});
 
-		await expect(
-			repositories().editScripts(full, { op: "update", scriptId: "setup", ...made, name: "Other" }),
-		).rejects.toMatchObject({ status: 400, message: "This project holds 50 scripts already" });
+		const scripts = await repositories().editScripts(full, { op: "update", scriptId: "setup", ...made, name: "Other" });
+		expect(scripts.map((x) => x.name)).toEqual(["Other", ...Array.from({ length: 50 }, () => "n")]);
 		await workspaces().setGlobal(DEFAULT_RUN_WORKSPACE_SETTINGS);
 	});
 });
