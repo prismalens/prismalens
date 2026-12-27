@@ -44,7 +44,7 @@
 			"platforms": [],
 			"why": "`pnpm registry` quality runs, a contributor tool, not the product"
 		},
-		"pnpm --silent --filter prismalens dev pair --operator": {
+		"pnpm --silent --filter prismalens cli pair --operator": {
 			"platforms": [],
 			"why": "the sim, a contributor tool"
 		},

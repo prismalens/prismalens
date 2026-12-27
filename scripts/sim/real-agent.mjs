@@ -244,7 +244,7 @@ export async function main(argv) {
 		};
 
 		const token = execSync(
-			"pnpm --silent --filter prismalens dev pair --operator",
+			"pnpm --silent --filter prismalens cli pair --operator",
 			{
 				cwd: ROOT,
 				windowsHide: true,

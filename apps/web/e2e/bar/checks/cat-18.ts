@@ -279,7 +279,7 @@ export default defineChecks([
 			const state = JSON.parse(
 				readFileSync(join(simDir, "state.json"), "utf8"),
 			);
-			const out = execSync("pnpm --silent --filter prismalens dev pair", {
+			const out = execSync("pnpm --silent --filter prismalens cli pair", {
 				encoding: "utf8",
 				cwd: resolve(import.meta.dirname, "../../../.."),
 				env: { ...process.env, ...simClientEnv(state.workspace) },
