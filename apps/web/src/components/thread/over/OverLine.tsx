@@ -180,7 +180,8 @@ function Commands({ threadId }: { threadId: string }) {
 	const [asking, setAsking] = useState<RunningCommand | null>(null);
 	const all = [...(list.data?.commands ?? [])].reverse();
 	const newest = all[0];
-	const unread = list.isError && !list.data;
+	// A read with no data loses `isError` while it tries again; the count keeps the chip still.
+	const unread = !list.data && list.errorUpdateCount > 0;
 	return (
 		<>
 			{unread ? (
@@ -248,9 +249,13 @@ function Commands({ threadId }: { threadId: string }) {
 								</ul>
 							}
 						>
-							<span className="min-w-0 flex-1 truncate text-left font-mono text-mono @max-[36rem]:hidden">
+							<Text
+								overflow="truncate"
+								told
+								className="flex-1 text-left font-mono text-mono pointer-coarse:whitespace-nowrap @max-[36rem]:hidden"
+							>
 								{newest.command}
-							</span>
+							</Text>
 							{all.length > 1 && (
 								<span
 									aria-hidden

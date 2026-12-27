@@ -274,6 +274,12 @@ export function ContextMenuAt({
 					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
 					{...keys.props}
+					// Letting go of the right button that opened it picks nothing: near a screen
+					// edge the menu opens under the pointer.
+					onPointerUpCapture={(e) => {
+						const moved = Math.hypot(e.clientX - at.x, e.clientY - at.y);
+						if (e.button === 2 && moved < 5) e.preventDefault();
+					}}
 					onCloseAutoFocus={(e) => {
 						if (keys.tabbed()) return e.preventDefault();
 						if (!(back instanceof HTMLElement) || !back.isConnected) return;

@@ -5,31 +5,36 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
-    - note "fix/orders-orders. Its own worktree"
-    - 'button /PR #\d+, Open/'
-    - 'button /Watch PR #\d+/'
-    - text: acme/storefront
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-storefront. Its own worktree"
-    - 'button /PR #\d+, Checks running/'
-    - 'button /Watch PR #\d+/'
-    - text: acme/payments
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-payments. Its own worktree"
-    - 'button /PR #\d+, Ready/'
-    - 'button /Watch PR #\d+/'
-    - text: acme/mailer
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-mailer. Its own worktree"
-    - 'button /PR #\d+, 2 failing/'
-    - 'button /Watch PR #\d+/ [pressed]'
-    - text: acme/warehouse
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-warehouse. Its own worktree"
-    - 'button /PR #\d+, Merge conflict/'
-    - 'button /Watch PR #\d+/ [pressed]'
+    - group "acme/orders":
+      - text: ""
+      - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+      - note "fix/orders-orders. Its own worktree"
+      - 'button /PR #\d+, Open/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/storefront":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-storefront. Its own worktree"
+      - 'button /PR #\d+, Checks running/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/payments":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-payments. Its own worktree"
+      - 'button /PR #\d+, Ready/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/mailer":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-mailer. Its own worktree"
+      - 'button /PR #\d+, 2 failing/'
+      - 'button /Watch PR #\d+/ [pressed]'
+    - group "acme/warehouse":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-warehouse. Its own worktree"
+      - 'button /PR #\d+, Merge conflict/'
+      - 'button /Watch PR #\d+/ [pressed]'
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
