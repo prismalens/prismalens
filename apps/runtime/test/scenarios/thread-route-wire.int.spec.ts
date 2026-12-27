@@ -18,6 +18,7 @@ describe("Thread route precedence", () => {
 	it.each([
 		["/threads/feed", { units: [] }],
 		["/threads/asks", { asks: [] }],
+		["/threads/projects", { projects: [] }],
 		["/threads/settings", { settleAfterDays: 7 }],
 		["/threads/search-messages?q=x", { hits: [] }],
 	])("GET %s returns its static handler's output", async (path, output) => {

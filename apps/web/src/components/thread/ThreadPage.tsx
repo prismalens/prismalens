@@ -1261,6 +1261,7 @@ export function ThreadPage({ id }: { id: string }) {
 					id: repo.data.id,
 					name: repo.data.fullName,
 					iconUrl: repo.data.iconUrl ?? null,
+					sign: repo.data.sign ?? null,
 					plain: repo.data.plain,
 				}
 			: context.data?.kind === "project"

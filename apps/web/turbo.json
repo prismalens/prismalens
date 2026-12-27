@@ -1,0 +1,18 @@
+{
+	"$schema": "https://turborepo.com/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"typecheck": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+		},
+		"test": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+		},
+		"test:e2e": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+		},
+		"ui:check": {
+			"dependsOn": ["^build", "registry:gen", "prismalens#build"]
+		}
+	}
+}

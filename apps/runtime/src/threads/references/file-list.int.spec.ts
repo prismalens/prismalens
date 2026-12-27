@@ -78,8 +78,22 @@ describe("the workspace file list (#1024)", () => {
 		expect((await lister.list(dir)).paths).toEqual(["a.ts"]);
 		writeFileSync(join(dir, "b.ts"), "");
 		expect((await lister.list(dir)).paths).toEqual(["a.ts"]);
+		now = FILE_LIST_TTL_MS - 1;
+		expect((await lister.list(dir)).paths).toEqual(["a.ts"]);
 		now = FILE_LIST_TTL_MS;
 		expect((await lister.list(dir)).paths.sort()).toEqual(["a.ts", "b.ts"]);
+	});
+
+	it("keeps 50 roots, dropping the one listed first even when it was read since", async () => {
+		const roots = Array.from({ length: 51 }, (_, i) => join(dir, `r${i}`));
+		for (const root of roots) mkdirSync(root);
+		const lister = new FileLister(50_000, () => 0);
+		for (const root of roots.slice(0, 50)) await lister.list(root);
+		for (const root of roots.slice(0, 2)) writeFileSync(join(root, "a.ts"), "");
+		expect((await lister.list(roots[0] as string)).paths).toEqual([]);
+		await lister.list(roots[50] as string);
+		expect((await lister.list(roots[1] as string)).paths).toEqual([]);
+		expect((await lister.list(roots[0] as string)).paths).toEqual(["a.ts"]);
 	});
 
 	it("walks a plain folder without blocking the event loop (#1024)", async () => {
