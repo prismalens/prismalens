@@ -5,14 +5,15 @@ import { useThreadSchedules } from "@/lib/api/hooks/use-scheduled-orpc";
 import {
 	scheduleKey,
 	useDeleteSchedule,
+	useRestoreSchedule,
 	useRunScheduleNow,
 	useSetScheduleEnabled,
 } from "@/lib/api/hooks/use-schedules-orpc";
-import { notice } from "@/lib/feedback";
+import { confirmed, notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import type { Scheduled } from "./scheduled";
 
-/** Run now, the switch and Delete, the same for a schedule of either kind. */
+/** Run now, the switch and Delete. Only a new-thread schedule can be put back, so only that one goes at once. */
 export function useScheduleActs(s: Scheduled) {
 	const failed = (act: "enabled" | "run", title: string) => (error: unknown) =>
 		notice({
@@ -27,6 +28,7 @@ export function useScheduleActs(s: Scheduled) {
 	const toggle = useSetScheduleEnabled(switched);
 	const start = useRunScheduleNow(refused);
 	const drop = useDeleteSchedule();
+	const restore = useRestoreSchedule();
 	const jobs = useThreadSchedules({ update: switched, run: refused });
 	return {
 		busy:
@@ -52,12 +54,22 @@ export function useScheduleActs(s: Scheduled) {
 						jobId: s.of.schedule.job.id,
 						paused: !enabled,
 					}),
-		remove: (): Promise<unknown> =>
-			s.of.kind === "new"
-				? drop.mutateAsync({ id: s.of.schedule.id })
-				: jobs.remove.mutateAsync({
-						id: s.of.schedule.threadId,
-						jobId: s.of.schedule.job.id,
-					}),
+		asksFirst: s.of.kind === "thread",
+		remove: async (): Promise<void> => {
+			if (s.of.kind === "new") {
+				const { undo } = await drop.mutateAsync({ id: s.of.schedule.id });
+				confirmed({
+					what: `Removed ${s.name}`,
+					action: {
+						label: "Undo",
+						onClick: () => restore.mutate({ undo }),
+					},
+				});
+			} else
+				await jobs.remove.mutateAsync({
+					id: s.of.schedule.threadId,
+					jobId: s.of.schedule.job.id,
+				});
+		},
 	};
 }

@@ -84,7 +84,8 @@ export function ScheduleRow({
 				runNow: acts.runNow,
 				setEnabled: acts.setEnabled,
 				edit: onEdit,
-				remove: onDelete,
+				remove: () =>
+					acts.asksFirst ? onDelete() : void acts.remove().catch(() => {}),
 				facts: {
 					is: {
 						enabled: on,

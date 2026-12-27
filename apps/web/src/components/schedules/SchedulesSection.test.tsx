@@ -17,6 +17,13 @@ const h = vi.hoisted(() => ({
 	list: {} as unknown,
 	call: vi.fn<(endpoint: string, input: unknown) => Promise<unknown>>(),
 	notice: vi.fn(),
+	confirmed:
+		vi.fn<
+			(c: {
+				what: string;
+				action: { label: string; onClick: () => void };
+			}) => void
+		>(),
 	navigate: vi.fn(),
 	copy: vi.fn(),
 }));
@@ -40,6 +47,7 @@ vi.mock("@/lib/api/orpc-client", () => {
 				setEnabled: mutation("schedules.setEnabled"),
 				runNow: mutation("schedules.runNow"),
 				remove: mutation("schedules.remove"),
+				restore: mutation("schedules.restore"),
 			},
 			threads: {
 				key: () => ["threads"],
@@ -58,6 +66,7 @@ vi.mock("@/lib/api/live-refresh", () => ({
 vi.mock("@/lib/feedback", async (original) => ({
 	...(await original<typeof import("@/lib/feedback")>()),
 	notice: h.notice,
+	confirmed: h.confirmed,
 }));
 vi.mock("@/lib/api/hooks", () => ({
 	useAllRepositories: () => ({ data: { data: [] } }),
@@ -168,6 +177,7 @@ let client: QueryClient;
 beforeEach(() => {
 	h.call.mockReset().mockResolvedValue({});
 	h.notice.mockReset();
+	h.confirmed.mockReset();
 	h.navigate.mockReset();
 	h.copy.mockReset().mockResolvedValue(undefined);
 	vi.spyOn(navigator.clipboard, "writeText").mockImplementation(h.copy);
@@ -622,18 +632,35 @@ describe("a row's menu", () => {
 		);
 	});
 
-	it.each([
-		["Report", "schedules.remove", { id: "s1" }],
-		["Nudge", "threads.deleteCron", { id: "thread-of-j1", jobId: "j1" }],
-	])("deletes %s only after asking", async (name, endpoint, input) => {
+	it("deletes a schedule that starts new threads at once, and Undo puts it back", async () => {
 		await both();
-		await rightClick(name);
+		h.call.mockResolvedValue({ ok: true, undo: "undo-1" });
+		await rightClick("Report");
+		await press(item("Delete schedule"));
+		await called(["schedules.remove", { id: "s1" }]);
+		expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+		await waitForUi(() => expect(h.confirmed).toHaveBeenCalledTimes(1));
+		const [said] = h.confirmed.mock.calls[0] ?? [];
+		expect([said?.what, said?.action.label]).toEqual([
+			"Removed Report",
+			"Undo",
+		]);
+		await act(async () => said?.action.onClick());
+		await called(
+			["schedules.remove", { id: "s1" }],
+			["schedules.restore", { undo: "undo-1" }],
+		);
+	});
+
+	it("deletes a thread's own schedule only after asking", async () => {
+		await both();
+		await rightClick("Nudge");
 		await press(item("Delete schedule"));
 		const asked = () => one('[role="alertdialog"]');
-		expect(asked().textContent).toContain(`Delete ${name}?`);
+		expect(asked().textContent).toContain("Delete Nudge?");
 		expect(h.call).toHaveBeenCalledTimes(0);
 		await press(button("Delete", asked()));
-		await called([endpoint, input]);
+		await called(["threads.deleteCron", { id: "thread-of-j1", jobId: "j1" }]);
 	});
 });
 

@@ -130,9 +130,16 @@ export function useDeleteSchedule() {
 	const { orpc } = useHost();
 	const onSuccess = useInvalidate();
 	return useMutation({
-		...orpc.schedules.remove.mutationOptions({
-			meta: { ownError: "The Delete dialog shows it" },
-		}),
+		...orpc.schedules.remove.mutationOptions(),
+		onSuccess,
+	});
+}
+
+export function useRestoreSchedule() {
+	const { orpc } = useHost();
+	const onSuccess = useInvalidate();
+	return useMutation({
+		...orpc.schedules.restore.mutationOptions(),
 		onSuccess,
 	});
 }

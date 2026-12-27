@@ -36,6 +36,7 @@ export {
 	useHarnessSettings,
 	useRemoveAgentInstance,
 	useResetData,
+	useRestoreLocalAgent,
 	useThreadReadiness,
 	useUpdateHarnessSettings,
 } from "./use-settings-orpc";
