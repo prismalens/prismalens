@@ -6,7 +6,6 @@ import { resolve } from "node:path";
 import {
 	Inject,
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 	Optional,
@@ -34,6 +33,7 @@ import { missingInstance } from "../../agents/harness/agent-instance.service.js"
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import type { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";

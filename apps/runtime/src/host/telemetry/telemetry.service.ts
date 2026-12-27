@@ -30,7 +30,6 @@
 import { randomUUID } from "node:crypto";
 import {
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 } from "@nestjs/common";
@@ -49,6 +48,7 @@ import {
 	type InstallChannel,
 	installChannel,
 } from "../config/index.js";
+import { Logger } from "../logger/index.js";
 
 const SETTING_KEY = "TELEMETRY";
 /** PostHog project key: a public, ingest-only key meant to ship in clients. */

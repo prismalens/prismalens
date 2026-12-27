@@ -8,7 +8,6 @@ import {
 	ConflictException,
 	Injectable,
 	InternalServerErrorException,
-	Logger,
 	NotFoundException,
 } from "@nestjs/common";
 import { repairWorktrees } from "@prismalens/agent-host";
@@ -28,6 +27,7 @@ import {
 	RepoSourceService,
 } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma, ProjectMember, Repository } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
@@ -385,7 +385,7 @@ export class ProjectSettingsService {
 				);
 			},
 		);
-		this.logger.log(`Located project ${id}`);
+		this.logger.info(`Located project ${id}`);
 	}
 
 	/** A moved repository's worktrees still point at its old folder until git rewrites their links. */

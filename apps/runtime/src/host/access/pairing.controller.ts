@@ -9,7 +9,7 @@
  * mint another device or revoke one (the non-escalation rule).
  */
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { type PushHealth, pairingContract } from "@prismalens/wire";
 import type { Request } from "express";
@@ -29,6 +29,7 @@ import {
 	redeemPairingLink,
 } from "../auth/index.js";
 import * as clock from "../clock.js";
+import { Logger } from "../logger/index.js";
 import { pushHealth } from "../push/push.service.js";
 import { deviceCookieHeader } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { setImmediate as yieldToLoop } from "node:timers/promises";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	type CanonicalEvent,
@@ -17,6 +17,7 @@ import {
 	type ThreadState,
 	withEditedText,
 } from "@prismalens/wire";
+import { Logger } from "../../../host/logger/index.js";
 import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
 import { PrismaService } from "../../../store/prisma/prisma.service.js";
 import { AsksService } from "../../asks/asks.service.js";

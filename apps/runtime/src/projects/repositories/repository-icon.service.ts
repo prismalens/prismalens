@@ -10,11 +10,12 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import type { IconSource } from "@prismalens/wire";
 import { mirrorRoots } from "../../agents/harness/mirror-location.js";
 import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import {
 	GitCredentialService,
 	pickOf,

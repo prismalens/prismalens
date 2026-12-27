@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type {
 	AutoPause,
@@ -50,6 +50,7 @@ import { requireReadyHarness } from "../agents/harness/ready-harness.js";
 import { limitResetOf } from "../automation/wakes/session.js";
 import { VIEW_ONLY } from "../host/access/owner.js";
 import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
 import { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
 import { shownFullName } from "../projects/repositories/serialize-repository.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";

@@ -937,7 +937,7 @@ describe("GitCredentialService & host-token (#810)", () => {
 			});
 			const logger = (service as any).logger;
 			const lines: string[] = [];
-			vi.spyOn(logger, "log").mockImplementation((m: unknown) => void lines.push(String(m)));
+			vi.spyOn(logger, "info").mockImplementation((m: unknown) => void lines.push(String(m)));
 			vi.spyOn(logger, "warn").mockImplementation((m: unknown) => void lines.push(String(m)));
 			const url = "https://user:sentinel@github.com/org/repo.git?api_key=sentinel";
 			let attempts = 0;

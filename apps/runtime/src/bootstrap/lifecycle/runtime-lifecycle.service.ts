@@ -5,7 +5,6 @@ import { performance } from "node:perf_hooks";
 import {
 	type BeforeApplicationShutdown,
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 	type OnModuleInit,
 } from "@nestjs/common";
@@ -13,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { wait } from "../../agents/engine/wait.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export const LIFECYCLE_KEY = "runtime.lifecycle";

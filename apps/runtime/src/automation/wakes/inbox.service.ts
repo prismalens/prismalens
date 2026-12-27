@@ -5,7 +5,6 @@ import {
 	forwardRef,
 	Inject,
 	Injectable,
-	Logger,
 	type OnModuleInit,
 	Optional,
 } from "@nestjs/common";
@@ -28,6 +27,7 @@ import {
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { batchOf } from "../../threads/dispatch/message-origin.js";
 import { StreamRelayService } from "../../threads/runs/stream-relay.service.js";

@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { BadRequestException, Logger } from "@nestjs/common";
+import { BadRequestException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { GitSpawnError } from "../../agents/harness/git-spawn.js";
 import {
@@ -13,6 +13,7 @@ import {
 	RepoSourceService,
 	remoteFailure,
 } from "../../agents/harness/repo-source.service.js";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { GitCredentialService } from "../../integrations/api/git-credential.service.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
@@ -63,7 +64,7 @@ describe("RepositoriesService.addSource", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+		vi.spyOn(Logger.prototype, "info").mockImplementation(() => {});
 
 		mockPrisma.$transaction.mockImplementation(
 			async (fn: (tx: typeof mockTx) => unknown) => fn(mockTx),

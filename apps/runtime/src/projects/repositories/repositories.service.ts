@@ -7,7 +7,6 @@ import {
 	BadRequestException,
 	ConflictException,
 	Injectable,
-	Logger,
 	NotFoundException,
 } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
@@ -36,6 +35,7 @@ import {
 } from "../../agents/harness/repo-source.service.js";
 import { settingsFor } from "../../agents/harness/run-worktree.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { supported } from "../../integrations/api/git-access.js";
 import {
@@ -263,7 +263,7 @@ export class RepositoriesService {
 			},
 		);
 		if (repository)
-			this.logger.log(
+			this.logger.info(
 				`Project repository → ${kind} ${repoLabel(source)}${sync.syncError ? ` (git: ${sync.syncError})` : ""}`,
 			);
 		return { repository, syncError: sync.syncError };
@@ -305,7 +305,7 @@ export class RepositoriesService {
 			} catch (err) {
 				sync.syncError = (err as Error).message;
 			}
-			this.logger.log(`Started git in project ${id}`);
+			this.logger.info(`Started git in project ${id}`);
 			return await this.prisma.repository.update({
 				where: { id },
 				data: { plain: false, ...sync, syncedAt: clock.date() },
@@ -623,7 +623,7 @@ export class RepositoriesService {
 				data: { removedAt: clock.date() },
 			});
 		});
-		this.logger.log(
+		this.logger.info(
 			`Removed project ${shownRepoName(repo.sourceKind, repo.fullName)} (${id}); ${ids.length} running stopped`,
 		);
 		return { stopped: ids.length };

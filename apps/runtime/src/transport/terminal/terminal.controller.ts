@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { terminalContract } from "@prismalens/wire";
 import type { Request } from "express";
@@ -10,6 +10,7 @@ import {
 	PairingError,
 	prismaPairingStore,
 } from "../../host/auth/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { Contract } from "../http/route.js";

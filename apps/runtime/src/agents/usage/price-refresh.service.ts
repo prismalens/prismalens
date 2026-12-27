@@ -8,13 +8,13 @@
  */
 import {
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 } from "@nestjs/common";
 import { listPricesOf, MODELS_DEV_URL } from "@prismalens/wire/config/harness";
 import * as clock from "../../host/clock.js";
 import { updateCheckDisabledBy } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { readPriceList, storePriceList, withPrices } from "./price-list.js";
 

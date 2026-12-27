@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { personEnv } from "@prismalens/agent-host";
 import {
 	HARNESS_IDS,
@@ -33,6 +33,7 @@ import {
 } from "@prismalens/wire/schemas";
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import type { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";

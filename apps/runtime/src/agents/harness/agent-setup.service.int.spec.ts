@@ -6,8 +6,8 @@ import { runFileAgent } from "../../../../../packages/agent-host/src/__fixtures_
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Logger } from "@nestjs/common";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
+import { Logger } from "../../host/logger/index.js";
 import { mcpSourceHash, prepareRunEnv, readMcpSource } from "../engine/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 

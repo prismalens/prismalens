@@ -3,7 +3,7 @@
 
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 /**
  * The agent's own account and update lines for Settings → Agents (#1180): Sign out,
  * Change account and Update, each staged in the user's terminal, and the newer npm
@@ -36,6 +36,7 @@ import {
 	isNewer,
 	refreshAgentReleases,
 } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { updateChecksOn } from "../../host/settings/update.service.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 

@@ -4,7 +4,6 @@
 import { join } from "node:path";
 import {
 	Injectable,
-	Logger,
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 } from "@nestjs/common";
@@ -28,6 +27,7 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { rmSync } from "../../host/config/held-files.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {

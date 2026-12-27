@@ -4,7 +4,6 @@
 import {
 	BadRequestException,
 	Injectable,
-	Logger,
 	NotFoundException,
 	type OnModuleDestroy,
 	type OnModuleInit,
@@ -32,6 +31,7 @@ import {
 	spawnGit,
 } from "../../agents/harness/git-spawn.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import {
 	integrationKindFor,
 	TelemetryService,

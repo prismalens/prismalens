@@ -5,8 +5,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { watch } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Logger } from "@nestjs/common";
 import { agentCommand, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { Logger } from "../../host/logger/index.js";
 import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type {
 	IssueLink,
@@ -14,6 +14,7 @@ import {
 	IssueLinkStateSchema,
 } from "@prismalens/wire";
 import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
 import { TooManyRedirects } from "../integrations/api/source-request.js";
 import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";

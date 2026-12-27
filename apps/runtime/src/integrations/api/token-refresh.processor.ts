@@ -15,11 +15,11 @@
  */
 import {
 	Injectable,
-	Logger,
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { Prisma } from "../../store/index.js";
 // Constructor-injected — Nest's reflection-based DI needs the runtime class
 // reference from a value import to populate emitDecoratorMetadata. `import
@@ -146,7 +146,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 			};
 		}
 
-		this.logger.log(
+		this.logger.info(
 			`Token refresh complete: ${refreshed} refreshed, ${failed} failed`,
 		);
 	}

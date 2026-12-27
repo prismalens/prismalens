@@ -10,7 +10,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import {
 	type AccountStop,
 	annotateModel,
@@ -35,6 +35,7 @@ import {
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import { getAppDataDir } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { modelFactsOf } from "../engine/index.js";
 import { configStamp } from "./agent-config.js";
 

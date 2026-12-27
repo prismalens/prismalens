@@ -17,9 +17,10 @@ import {
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { lutimes } from "node:fs/promises";
 import { join } from "node:path";
-import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { Injectable, type OnModuleInit } from "@nestjs/common";
 import * as clock from "../../host/clock.js";
 import { homeTree } from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {

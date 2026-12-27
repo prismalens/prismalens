@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { integrationsContract, sourcesContract } from "@prismalens/wire";
 import type {
@@ -12,6 +12,7 @@ import type {
 } from "@prismalens/wire/schemas";
 import { requireOwner } from "../../host/access/owner.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import type { Connection, Integration } from "../../store/index.js";
 import { ImagesService } from "../../threads/images/images.service.js";
@@ -178,7 +179,7 @@ export class IntegrationsController {
 				requireOwner(context.request, CREDENTIALS_OWNER_ONLY);
 				const integration =
 					await this.integrationsService.createIntegration(input);
-				this.logger.log(`Created integration: ${integration.id}`);
+				this.logger.info(`Created integration: ${integration.id}`);
 				return this.serializeIntegration(integration);
 			}),
 
@@ -220,7 +221,7 @@ export class IntegrationsController {
 						message: "Integration not found",
 					});
 				}
-				this.logger.log(`Updated integration: ${id}`);
+				this.logger.info(`Updated integration: ${id}`);
 				return this.serializeIntegration(integration);
 			}),
 
@@ -237,7 +238,7 @@ export class IntegrationsController {
 					});
 				}
 				this.gitCredentials.invalidate();
-				this.logger.log(`Deleted integration: ${input.id}`);
+				this.logger.info(`Deleted integration: ${input.id}`);
 			}),
 
 			// =========================================================================
@@ -251,7 +252,7 @@ export class IntegrationsController {
 				const connection =
 					await this.integrationsService.createConnection(input);
 				this.gitCredentials.invalidate();
-				this.logger.log(`Created connection: ${connection.id}`);
+				this.logger.info(`Created connection: ${connection.id}`);
 				return this.serializeConnection(connection);
 			}),
 
@@ -297,7 +298,7 @@ export class IntegrationsController {
 					});
 				}
 				this.gitCredentials.invalidate();
-				this.logger.log(`Updated connection: ${id}`);
+				this.logger.info(`Updated connection: ${id}`);
 				return this.serializeConnection(connection);
 			}),
 
@@ -314,7 +315,7 @@ export class IntegrationsController {
 					});
 				}
 				this.gitCredentials.invalidate();
-				this.logger.log(`Deleted connection: ${input.id}`);
+				this.logger.info(`Deleted connection: ${input.id}`);
 			}),
 
 			testConnection: implement(integrationsContract.testConnection).handler(
@@ -371,7 +372,7 @@ export class IntegrationsController {
 						input.id,
 						input.config,
 					);
-				this.logger.log(`Updated config for connection: ${input.id}`);
+				this.logger.info(`Updated config for connection: ${input.id}`);
 				return this.serializeConnection(connection);
 			}),
 		};

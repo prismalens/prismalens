@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { CanonicalEvent } from "@prismalens/wire";
+import { Logger } from "../../host/logger/index.js";
 import { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
@@ -59,7 +59,7 @@ describe("ThreadRunsService — durable event record", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
+		vi.spyOn(Logger.prototype, "info").mockImplementation(() => {});
 		vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		mockPrisma = makeMockPrisma();
 		service = await buildService(mockPrisma);
