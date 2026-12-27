@@ -261,6 +261,7 @@ export {
 	disarmForcedExit,
 	LAUNCHER_STOP_MESSAGE,
 	LEGACY_LOCK_FILE,
+	markWorkspaceStarted,
 	readLockFileState,
 	readWorkspaceLock,
 	readWorkspaceLockState,
