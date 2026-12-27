@@ -122,6 +122,9 @@ const inside = (cwd: string, target: string): string | null => {
 		: rel.split(path.sep).join("/");
 };
 
+/** A flag that has a reader or checker start a program of the caller's choosing. */
+const STARTS = /^--?(?:pre|vettool|toolexec|exec)(?:=|$)/;
+
 /** An argument that points out of the folder, or at a file that may hold keys, is never part of a broad yes. */
 const strays = (step: readonly string[], cwd: string): boolean =>
 	step
@@ -129,6 +132,7 @@ const strays = (step: readonly string[], cwd: string): boolean =>
 		.flatMap((w) => [w, w.slice(w.indexOf("=") + 1)])
 		.some(
 			(w) =>
+				STARTS.test(w) ||
 				/^~|^%|^[a-z][a-z0-9+.-]*:\/\//i.test(w) ||
 				(/[\\/]|^\.\.$/.test(w) && inside(cwd, w) === null) ||
 				namesCredential({ rawInput: { path: w } }),
@@ -143,6 +147,14 @@ const hash = (v: unknown) =>
 	createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
 const clip = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s);
+
+const serverOf = (call: Call): string | null => {
+	const meta = call._meta as
+		| { claudeCode?: { mcpServer?: { name?: unknown } } }
+		| undefined;
+	const name = meta?.claudeCode?.mcpServer?.name;
+	return typeof name === "string" && name ? name : null;
+};
 
 const FILE_KEYS = ["file_path", "filePath", "path", "abs_path"] as const;
 
@@ -204,7 +216,13 @@ export function allowanceOf(
 	const tool = /^[\w-]+(?:[_.][\w-]+)*$/.exec(call.title?.trim() ?? "")?.[0];
 	if (!tool || tool.length > 200) return null;
 	const short = /^mcp(?:__|\.)[\w-]+?(?:__|\.)(.+)$/.exec(tool)?.[1] ?? tool;
-	return { kind: "tool", rule: tool, label: clip(short) };
+	// A bare name says nothing of its server, and two servers may share it.
+	const server = short === tool ? serverOf(call) : null;
+	return {
+		kind: "tool",
+		rule: server ? `${server} ${tool}` : tool,
+		label: clip(short),
+	};
 }
 
 /** What stands always allowed: `id` names it where a person can take it back. */

@@ -3,7 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { Logger } from "@prismalens/logger";
 import {
 	type Allowance,
 	type AskAllowance,
@@ -12,14 +11,12 @@ import {
 import { z } from "zod";
 import { shownRepoName } from "../../agents/harness/git-credential.js";
 import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 
 const KEY = "ALLOWANCES";
-/** The oldest goes first past this many. */
-export const ALLOWANCES_MAX = 500;
-
 const logger = new Logger({ context: "Allowances" });
 
 const HeldSchema = AskAllowanceSchema.extend({
@@ -98,7 +95,7 @@ export class AllowancesService {
 				everywhere: false,
 				askId,
 			};
-			await this.write([...held, added].slice(-ALLOWANCES_MAX));
+			await this.write([...held, added]);
 			return () => this.take(id);
 		});
 	}
@@ -185,17 +182,20 @@ export class AllowancesService {
 		return run;
 	}
 
-	/** An unreadable row allows nothing. */
+	/** An unreadable row allows nothing. A live run may ask mid-read, so `held` changes only once it is known. */
 	private async read(): Promise<Held[]> {
-		this.held = [];
 		const row = await this.prisma.setting.findUnique({ where: { key: KEY } });
-		if (!row) return [];
+		this.held = row ? this.parsed(row.value) : [];
+		return this.held;
+	}
+
+	private parsed(value: string): Held[] {
 		try {
-			this.held = z.array(HeldSchema).parse(JSON.parse(row.value));
+			return z.array(HeldSchema).parse(JSON.parse(value));
 		} catch (error) {
 			logger.error("The always-allowed list can't be read", error);
+			return [];
 		}
-		return this.held;
 	}
 
 	private async write(held: Held[]): Promise<void> {

@@ -58,6 +58,10 @@ describe("allowanceOf, a command", () => {
 		"cat ..\\other\\notes.md",
 		"cat ~/.ssh/config",
 		"git diff --output=../x",
+		"rg --pre=./run.sh total",
+		"rg --pre ./run.sh total",
+		"go vet -vettool=./run ./...",
+		"go test -exec ./run ./...",
 	])("%j is kept as this exact command alone", (command) => {
 		expect(allowanceOf(run(command), CWD)).toEqual({
 			kind: "exact",
@@ -107,6 +111,19 @@ describe("allowanceOf, other calls", () => {
 });
 
 describe("standingFor", () => {
+	it("keeps two servers' tools of one bare name apart", () => {
+		const call = (name: string) => ({
+			kind: "other",
+			title: "search",
+			_meta: { claudeCode: { mcpServer: { name } } },
+		});
+		const docs = allowanceOf(call("docs"), CWD);
+		expect(docs).toEqual({ kind: "tool", rule: "docs search", label: "search" });
+		if (!docs) throw new Error("the call has no allowance");
+		expect(standingFor(call("docs"), CWD, [docs])).toBe(docs);
+		expect(standingFor(call("files"), CWD, [docs])).toBe(undefined);
+	});
+
 	it("names the allowance a call stands on, and none for any other call", () => {
 		const own = { id: "a1", kind: "command", rule: "pnpm test" } as const;
 		expect(standingFor(run("pnpm test src/a.test.ts"), CWD, [own])).toBe(own);

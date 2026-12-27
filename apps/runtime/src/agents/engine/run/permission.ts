@@ -428,7 +428,7 @@ export function levelPolicy(
 		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
-		/** What a person allowed always in this project or thread; never for a run nobody watches. */
+		/** What a person allowed always in this project or thread; a scheduled run counts too. */
 		allowed?: Allowed;
 	} = {},
 ): PermissionPolicy {
