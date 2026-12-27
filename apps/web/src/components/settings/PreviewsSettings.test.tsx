@@ -30,10 +30,11 @@ const press = (id: string) => act(async () => by(id)?.click());
 
 const OWNER = { via: "device", scopes: ["admin:access"], reason: null };
 async function show(list: Preview[], api: ApiMap = {}) {
-	await renderWithApp(<PreviewsSettings />, {
+	const app = await renderWithApp(<PreviewsSettings />, {
 		api: { "operator.whoami": OWNER, "previews.list": () => list, ...api },
 	});
 	await waitForUi(() => expect(by("previews-settings")).not.toBeNull());
+	return app;
 }
 
 describe("Settings, Previews", () => {
@@ -84,16 +85,15 @@ describe("Settings, Previews", () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		try {
 			let held = preview("groups");
-			await show([], { "previews.list": () => [held] });
+			const { queryClient } = await show([], { "previews.list": () => [held] });
 			held = preview("groups", { on: true });
 			await act(async () => vi.advanceTimersByTime(LIVE_REFRESH_MS));
 			await waitForUi(() => expect(isOn("groups")).toBe("true"));
-			act(() => setConnected(true));
+			act(() => setConnected(queryClient, true));
 			held = preview("groups");
 			await act(async () => vi.advanceTimersByTime(LIVE_REFRESH_MS * 3));
 			expect(isOn("groups")).toBe("true");
 		} finally {
-			act(() => setConnected(false));
 			vi.useRealTimers();
 		}
 	});

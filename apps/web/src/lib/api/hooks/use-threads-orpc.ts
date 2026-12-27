@@ -202,7 +202,7 @@ export function useVisitThread(id: string | null, ended: boolean) {
 		}),
 		// The stream's `visits` hint re-reads the feed, and its first connect replays it: reading here too doubles it (#1181).
 		onSuccess: () => {
-			if (!hintComing())
+			if (!hintComing(queryClient))
 				refresh(queryClient, [{ queryKey: orpc.threads.feed.key() }]);
 		},
 	});

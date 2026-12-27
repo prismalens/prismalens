@@ -4,8 +4,8 @@
 
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyChange, forgetStreamCursor } from "./live-stream";
-import { orpc } from "./orpc-client";
+import { applyChange } from "./live-stream";
+import { homeReads, orpc } from "./orpc-client";
 import { LIVE_CURSOR_HEADER } from "./read-cursor";
 
 type EarlyWindow = Window & {
@@ -44,7 +44,7 @@ async function readThrough(qc: QueryClient) {
 }
 
 beforeEach(() => {
-	forgetStreamCursor();
+	homeReads.forget();
 	vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
