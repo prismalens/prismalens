@@ -5,6 +5,7 @@
 
 // Packs the real tarball, so it needs a built dist/ (`pnpm build`).
 
+import "../../../scripts/lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";

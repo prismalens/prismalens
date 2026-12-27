@@ -40,6 +40,8 @@ import {
 } from "../../src/store/migrator/index.js";
 import { PrismaClient } from "../../src/store/generated/client.js";
 import { SqliteWorkerAdapter } from "../../src/store/sqlite-worker-adapter.js";
+import combinedBuild from "./fixtures/combined-build-migrations.json" with { type: "json" };
+import { contents, fillHome } from "./support/used-home.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
@@ -252,6 +254,73 @@ it("a new version killed before its commit gives way to the old version on the o
 	expect(status).toBe("up-to-date");
 	expect(pl.migrations()).toEqual(old);
 	expect(pl.kept()).toEqual(["proof.before"]);
+});
+
+it("a home the combined build made opens with every row it held", async () => {
+	// Its migrations by checksum: one changed, removed or put before its last would refuse the home.
+	const names = Object.keys(combinedBuild);
+	expect(
+		Object.fromEntries(
+			readShippedMigrations(shipped)
+				.slice(0, names.length)
+				.map((m) => [m.name, m.checksum]),
+		),
+	).toEqual(combinedBuild);
+	expect(all.slice(0, names.length)).toEqual(names);
+
+	const migrationsDir = join(root, "migrations-combined");
+	for (const name of names) cpSync(join(shipped, name), join(migrationsDir, name), { recursive: true });
+	const pl = await homeAt("combined", migrationsDir);
+	const folder = join(root, "combined-project");
+	mkdirSync(folder);
+	const open = <T>(use: (db: DatabaseSync) => T): T => {
+		const db = new DatabaseSync(pl.databaseFile, { timeout: 10_000 });
+		try {
+			return use(db);
+		} finally {
+			db.close();
+		}
+	};
+	const before = open((db) => {
+		fillHome(db, folder);
+		return contents(db);
+	});
+	expect(Object.fromEntries(Object.entries(before).map(([table, { rows }]) => [table, rows.length]))).toEqual({
+		project_members: 1,
+		queue_items: 1,
+		repositories: 2,
+		schedule_ticks: 1,
+		schedules: 1,
+		settings: 3,
+		thread_events: 3,
+		thread_groups: 1,
+		thread_messages: 1,
+		threads: 2,
+		turn_inputs: 1,
+	});
+	expect(pl.migrations()).toEqual(names);
+
+	trialOf(pl.home);
+	const app = await start(pl.home, "combined", { COMMIT_AT: "before", COMMIT_THEN: "hold" });
+	await app.stoppedAtCommit();
+	expect(pl.migrations()).toEqual(all);
+	expect(open((db) => contents(db, before))).toEqual(before);
+
+	// Once it serves it may stamp a row, so only the person's own words and choices are compared.
+	const theirs = () => ({
+		settings: pl.read("SELECT key, value FROM settings WHERE key LIKE 'made-up.%' ORDER BY key"),
+		projects: pl.read("SELECT id, fullName, url, removedAt FROM repositories ORDER BY id"),
+		threads: pl.read("SELECT id, title, status, parentId, repositoryId, groupId, pinnedAt, settledAt FROM threads ORDER BY id"),
+		events: pl.read("SELECT id, threadId, seq, event FROM thread_events ORDER BY id"),
+		messages: pl.read("SELECT id, fromId, toId, text, state FROM thread_messages ORDER BY id"),
+		sent: pl.read("SELECT id, threadId, text, state FROM queue_items ORDER BY id"),
+		schedules: pl.read("SELECT id, name, repositoryId, brief, recurrence, enabled FROM schedules ORDER BY id"),
+	});
+	const kept = theirs();
+	app.release();
+	await app.serves();
+	expect(theirs()).toEqual(kept);
+	expect(readOutcome(pl.home)).toMatchObject({ from: FROM, to: TO, result: "committed" });
 });
 
 it("a new version killed right after its commit stays, with what was written since", async () => {

@@ -415,6 +415,37 @@ describe("the desktop shell and the PrismaLens home", {
 		expect(h.calls).not.toContain("relaunch");
 	});
 
+	it("moves the default folder's 0.5 home aside when asked, and the next start opens a new home there", async () => {
+		delete process.env.PRISMALENS_DESKTOP_SMOKE;
+		unguarded();
+		const home = path.join(scratch, ".prismalens");
+		mkdirSync(home);
+		writeFileSync(path.join(home, "prismalens.db"), "database");
+		writeFileSync(path.join(home, "instance.json"), '{"port":6473}');
+
+		await loadShell();
+		expect(h.calls).not.toContain("requestSingleInstanceLock");
+		await fireReady();
+		await vi.waitFor(() => expect(h.calls).toContain("quit"));
+
+		expect(named("showMessageBox:")).toEqual([
+			"showMessageBox:Move it aside and start fresh|Quit",
+		]);
+		expect(named("showErrorBox:")).toEqual([]);
+		expect(h.calls).toContain("relaunch");
+		const aside = readdirSync(scratch).filter((name) => name.startsWith(".prismalens"));
+		expect(aside).toEqual([expect.stringMatching(/^\.prismalens-0\.5-\d{8}$/)]);
+		const old = path.join(scratch, aside[0] ?? "");
+		const files = () =>
+			Object.fromEntries(readdirSync(old).map((name) => [name, readFileSync(path.join(old, name), "utf8")]));
+		expect(files()).toEqual({ "instance.json": '{"port":6473}', "prismalens.db": "database" });
+
+		await loadShell();
+		expect(h.calls).toContain("requestSingleInstanceLock");
+		expect(readdirSync(home)).toEqual(["home.json"]);
+		expect(files()).toEqual({ "instance.json": '{"port":6473}', "prismalens.db": "database" });
+	});
+
 	it.each(["legacy", "foreign"] as const)(
 		"reports a refused %s home to stderr and exits in smoke mode without changing it",
 		async (kind) => {
