@@ -18,11 +18,13 @@ import {
 	type ThreadStatusInfo,
 	type WaitingOn,
 } from "@prismalens/wire";
+import { useSyncExternalStore } from "react";
 import type { MarkState } from "@/components/kit/marks";
 import { relTime, spanWord } from "@/components/kit/rel-time";
 import { stopMode, stopRowWords } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import { threadFailureLine } from "./failure-words";
+import { stoppedWords } from "./stopped-by";
 
 /**
  * A row's status: the server's, or, for a row from before it sent one, read from
@@ -58,12 +60,25 @@ const formatClock = (at: string) => clock.format(new Date(at));
 
 /** cronstrue loads on the first cron wait shown, off every page's first paint; until then the raw schedule. */
 let cronstrue: typeof import("cronstrue").default | null = null;
+const cronHeard = new Set<() => void>();
 export const loadCronWords = () =>
 	import("cronstrue").then((m) => {
 		cronstrue = m.default;
+		for (const heard of cronHeard) heard();
 	});
-function cronWords(schedule: string): string {
-	if (!cronstrue) void loadCronWords();
+const hearCron = (heard: () => void) => {
+	cronHeard.add(heard);
+	return () => {
+		cronHeard.delete(heard);
+	};
+};
+const cronReady = () => cronstrue !== null;
+/** Redraws its component when the cron words land; for any that draws `cronWords` or a status reason. */
+export const useCronWords = () =>
+	useSyncExternalStore(hearCron, cronReady, () => false);
+/** A cron expression in words, once `loadCronWords` has landed. */
+export function cronWords(schedule: string): string {
+	if (!cronstrue) loadCronWords().catch(() => {});
 	try {
 		if (cronstrue)
 			return cronstrue.toString(schedule, { use24HourTimeFormat: false });
@@ -141,7 +156,7 @@ export function statusReason(
 		case "interrupted":
 			return interruptedStatus(info.cause);
 		case "stopped":
-			return "Stopped by you";
+			return stoppedWords(info.stoppedBy);
 		case "done":
 			return null;
 	}
@@ -297,7 +312,7 @@ export function infoReason(info: ThreadStatusInfo, now: number): string | null {
 	if (info.status === "blocked" && info.host) return stopCause(info.host).name;
 	if ((info.status === "blocked" || info.status === "limited") && info.mode)
 		return stopRowWords({ mode: info.mode, resetsAt: null }).detail;
-	if (info.status === "stopped") return "Stopped by you";
+	if (info.status === "stopped") return stoppedWords(info.stoppedBy);
 	return null;
 }
 
@@ -311,14 +326,24 @@ export type SettleFields = Pick<ThreadRow, "status" | "settledAt"> &
 export const rowSettled = (t: Pick<SettleFields, "section" | "settledAt">) =>
 	t.section ? t.section === "settled" : !!t.settledAt;
 
-/** The state a thread shows everywhere: one at rest in Settled reads Settled, as its header does. */
+/** Messages held on a stopped thread, in words; null when nothing waits or nothing holds them. */
+export function heldLine(t: Pick<ThreadRow, "line">): string | null {
+	const n = t.line?.paused ? t.line.waiting : 0;
+	return n ? `${n} ${n === 1 ? "message" : "messages"} waiting` : null;
+}
+
+/**
+ * The state a thread shows everywhere: one at rest in Settled reads Settled, as its header does,
+ * and one at rest with messages held says how many wait. An ask, a stop, a failure or a run wins.
+ */
 export const shownStatus = (
-	t: Pick<SettleFields, "section" | "settledAt">,
+	t: Pick<SettleFields, "section" | "settledAt"> & Pick<ThreadRow, "line">,
 	status: ThreadStatus,
-): ThreadStatus | "settled" =>
-	rowSettled(t) && (status === "done" || status === "stopped")
-		? "settled"
-		: status;
+): ThreadStatus | "settled" | "paused" => {
+	const rests = status === "done" || status === "stopped";
+	if (rests && rowSettled(t)) return "settled";
+	return (rests || status === "waiting") && heldLine(t) ? "paused" : status;
+};
 
 /** A row offers Settle when it is idle, not settled and not waiting on the reader's answer. */
 export function rowSettleable(t: SettleFields): boolean {

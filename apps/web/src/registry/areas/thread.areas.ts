@@ -109,6 +109,29 @@ export const composer = define.area({
 	],
 });
 
+export const box = define.area({
+	id: "thread/box",
+	label: "The details box: where a thread works, its code and its agent",
+	roots: ["apps/web/src/components/thread/box"],
+	data: [
+		"threads.cron",
+		"threadTree.links",
+		"usage.limits",
+		"src/components/thread/panel/use-details-card.tsx#useDetailsCard",
+	],
+	words: { status: ["working", "done", "failed", "stopped"] },
+	why: {
+		line: "What a thread works on, its code and its agent stand in one place on every thread, beside the conversation.",
+		issue: 1176,
+	},
+	tests: [
+		"src/components/thread/box/DetailsBox.test.tsx",
+		"src/components/thread/box/BoxGit.test.tsx",
+		"src/components/thread/open-box.test.tsx",
+		"e2e/journeys/details-box.spec.ts",
+	],
+});
+
 export const panel = define.area({
 	id: "thread/panel",
 	label: "A thread's side panel: details, panes and their menus",
@@ -128,7 +151,7 @@ export const panel = define.area({
 		issue: 1176,
 	},
 	tests: [
-		"src/components/thread/panel/ThreadSidePanel.test.tsx",
+		"src/components/thread/panel/ThreadPanel.test.tsx",
 		"src/components/thread/panel/use-thread-panes.test.tsx",
 		"src/components/thread/panel/panel-model.test.ts",
 		"src/components/thread/panel/use-details-card.test.tsx",
