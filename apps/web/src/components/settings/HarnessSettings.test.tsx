@@ -683,9 +683,7 @@ describe("Permissions → Default per agent, the level in force", () => {
 		expect([
 			container
 				.querySelector('[data-testid="permissions-agent-claude-code"]')
-				?.textContent?.includes(
-					"Ask always, until PrismaLens can read your settings.",
-				),
+				?.textContent?.includes("PrismaLens could not read your settings"),
 			container.querySelector(
 				'[data-testid="permissions-agent-claude-code-select"]',
 			)?.textContent,

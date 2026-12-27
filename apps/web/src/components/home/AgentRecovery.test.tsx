@@ -117,10 +117,11 @@ describe("AgentRecoveryView (#1239 (e) Done when 2)", () => {
 });
 
 describe("AgentRecoveryView copy (#1239 round 2)", () => {
-	it("tells an unchecked agent to press Check now", () => {
+	it("offers an unchecked agent the check and, for a sign-in, the command", () => {
 		render({ ...base, checked: null }, false);
-		expect(byId("agent-recovery")?.textContent).toContain(
-			"Press Check now. If it asks for a sign-in, run this in a terminal, then check again.",
+		expect(byId("agent-recovery-check")?.textContent).toBe("Check now");
+		expect(byId("agent-recovery-command")?.textContent).toContain(
+			"codex login",
 		);
 	});
 

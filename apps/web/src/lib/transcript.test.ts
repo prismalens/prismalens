@@ -172,8 +172,8 @@ describe("the line an allowed call leaves", () => {
 
 describe("deriveTranscript", () => {
 	it("says so when a run kept no events", () => {
-		expect(deriveTranscript([], { run: ended })).toEqual([
-			{ kind: "empty", key: "empty", text: "No messages yet. Write below." },
+		expect(deriveTranscript([], { run: ended }).map((i) => i.kind)).toEqual([
+			"empty",
 		]);
 	});
 

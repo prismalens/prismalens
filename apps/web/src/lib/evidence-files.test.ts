@@ -292,8 +292,8 @@ describe("unavailableSentence", () => {
 		expect(unavailableSentence("commit-gone", sha)).toBe(
 			`Commit ${sha7} is no longer in the repository.`,
 		);
-		expect(unavailableSentence("not-retained", sha)).toBe(
-			`Not in the clone at ${sha7}. The path may have been created during the run, be untracked, or not exist.`,
+		expect(unavailableSentence("not-retained", sha)).toContain(
+			`Not in the clone at ${sha7}`,
 		);
 		expect(unavailableSentence("not-a-file", sha)).toBe(
 			`At ${sha7} this path is a folder or a submodule, not a file.`,

@@ -13,7 +13,9 @@ describe("permissionWords (#1101 category 4 item 1)", () => {
 		expect(permissionWords("unsupported").word).toBe("Not supported");
 	});
 
-	it("the denied hint contains site settings", () => {
-		expect(permissionWords("denied").hint).toContain("site settings");
+	it("the denied hint names the browser's settings and the reload", () => {
+		const hint = permissionWords("denied").hint;
+		expect(hint).toContain("browser settings");
+		expect(hint).toContain("reload");
 	});
 });
