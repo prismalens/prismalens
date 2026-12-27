@@ -852,7 +852,7 @@ const STOP_NODES: { id: string; title: string; event: CanonicalEvent }[] = [
 			at: "2026-11-05T12:10:00Z",
 			wakeKind: "limit",
 			mode: "rate_limited",
-			nextTry: { n: 2, of: 5 },
+			attempt: 2,
 		},
 	},
 	{
@@ -1067,7 +1067,6 @@ const INBOUND_VARIANTS: { id: string; title: string; row: InboundRow }[] = [
 			retries: [
 				{
 					attempt: 2,
-					maxAttempts: 5,
 					mode: "rate_limited",
 					phase: "waiting",
 					at: "2026-11-14T09:02:00Z",
@@ -1084,7 +1083,6 @@ const INBOUND_VARIANTS: { id: string; title: string; row: InboundRow }[] = [
 			retries: [
 				{
 					attempt: 2,
-					maxAttempts: 5,
 					mode: "overloaded",
 					phase: "succeeded",
 					at: "2026-11-14T09:03:00Z",

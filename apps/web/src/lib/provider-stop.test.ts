@@ -57,7 +57,7 @@ describe("stopLine", () => {
 			since: "2026-11-11T15:00:00.000Z",
 		};
 		expect(stopLine(limit, { clock, now: fixedNow })).toBe(
-			"Usage limit reached · reset time unknown, trying again at 16:00 (try 2 of 7)",
+			"Usage limit reached · reset time unknown, trying again at 16:00",
 		);
 	});
 
@@ -87,7 +87,7 @@ describe("stopLine", () => {
 			since: "2026-11-11T15:00:00.000Z",
 		};
 		expect(stopLine(limit, { clock, now: fixedNow })).toBe(
-			"Rate limited · trying again at 15:45 (try 2 of 5)",
+			"Rate limited · trying again at 15:45",
 		);
 	});
 
@@ -116,7 +116,7 @@ describe("stopLine", () => {
 			since: "2026-11-11T15:00:00.000Z",
 		};
 		expect(stopLine(limit, { clock, now: fixedNow })).toBe(
-			"Provider busy · retrying in 30 s (try 2 of 5)",
+			"Provider busy · retrying in 30 s",
 		);
 	});
 
@@ -242,14 +242,13 @@ describe("stopRowWords", () => {
 					mode: "rate_limited",
 					resetsAt: null,
 					nextAttemptAt: "2026-11-11T15:45:00.000Z",
-					nextTry: { n: 2, of: 5 },
 				},
 				clock,
 			),
 		).toEqual({
 			state: "limited",
 			word: "Limited",
-			detail: "Next try 15:45 (2 of 5)",
+			detail: "Next try 15:45",
 		});
 	});
 
@@ -349,7 +348,7 @@ describe("stopMarkName", () => {
 			maxAttempts: 5,
 			at: "2026-11-11T15:45:00.000Z",
 		} as CanonicalEvent;
-		expect(stopMarkName(ev, clock)).toBe("Rate limited, try 2 of 5 at 15:45");
+		expect(stopMarkName(ev, clock)).toBe("Rate limited, try 2 at 15:45");
 	});
 
 	it("run_interrupted", () => {
@@ -491,10 +490,10 @@ describe("stopNodeLine", () => {
 				clock,
 				Date.parse("2026-11-11T15:40:00.000Z"),
 			),
-		).toBe("Retry 2/5 · Rate limited · next 15:45");
+		).toBe("Retry 2 · Rate limited · next 15:45");
 	});
 
-	it("resume_scheduled gave up and with maxAttempts", () => {
+	it("resume_scheduled gave up, and a later try with no ceiling", () => {
 		expect(
 			stopNodeLine(
 				{
@@ -515,20 +514,33 @@ describe("stopNodeLine", () => {
 				} as CanonicalEvent,
 				clock,
 			),
-		).toBe("Next try 15:45 (try 2 of 5)");
-		// A usage limit with no reset counts its retries, so the try comes from nextTry.
+		).toBe("Next try 15:45 (try 2)");
 		expect(
 			stopNodeLine(
 				{
 					kind: "resume_scheduled",
-					attempt: 1,
-					maxAttempts: 7,
-					nextTry: { n: 2, of: 7 },
+					attempt: 40,
 					at: "2026-11-11T08:37:00.000Z",
 				} as CanonicalEvent,
 				clock,
 			),
-		).toBe("Next try 08:37 (try 2 of 7)");
+		).toBe("Next try 08:37 (try 40)");
+	});
+
+	it("says a passed try was made and never that retrying stopped, the turn's last one included", () => {
+		expect(
+			stopNodeLine(
+				{
+					kind: "provider_retry",
+					mode: "rate_limited",
+					attempt: 5,
+					maxAttempts: 5,
+					at: "2026-11-11T15:45:00.000Z",
+				} as CanonicalEvent,
+				clock,
+				Date.parse("2026-11-11T16:00:00.000Z"),
+			),
+		).toBe("Retry 5 · Rate limited · tried 15:45");
 	});
 
 	it("resumed and run_interrupted", () => {

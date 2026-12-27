@@ -58,7 +58,7 @@ const fixtures: readonly [string, ThreadLimit, string][] = [
 			attempts: 2,
 			maxAttempts: 6,
 		},
-		"Next try 16:10 (3 of 7)",
+		"Next try 16:10",
 	],
 	[
 		"off",

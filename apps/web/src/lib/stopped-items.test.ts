@@ -79,3 +79,11 @@ describe("stoppedLine", () => {
 		expect(stoppedLine(items)).toBeNull();
 	});
 });
+
+describe("several wakes of one agent", () => {
+	it("counts each of three paused wakes", () => {
+		expect(stoppedLine([wake(true), wake(true), wake(true)])).toBe(
+			"3 wakes paused",
+		);
+	});
+});

@@ -727,3 +727,35 @@ describe("saving a draft (#1024)", () => {
 		]);
 	});
 });
+
+describe("a long draft", () => {
+	it("is saved whole, with every one of its eleven files", async () => {
+		const ids = Array.from({ length: 11 }, (_, i) => `file-${i + 1}`);
+		const long = "a".repeat(20_000);
+		const doc: ComposerDoc = {
+			type: "doc",
+			content: [
+				{
+					type: "paragraph",
+					content: [
+						{ type: "text", text: long },
+						...ids.map((id) => ({
+							type: "chip" as const,
+							attrs: {
+								chip: "file" as const,
+								key: id,
+								id,
+								name: `${id}.log`,
+								type: "text/plain",
+								size: 1,
+							},
+						})),
+					],
+				},
+			],
+		};
+		await show({ doc });
+		await wait(DRAFT_DEBOUNCE_MS);
+		expect(saves.map((s) => [s.text, s.attachments])).toEqual([[long, ids]]);
+	});
+});

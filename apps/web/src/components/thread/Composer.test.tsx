@@ -341,6 +341,51 @@ describe("the one composer (#1020)", () => {
 		expect(files()).toEqual([]);
 	});
 
+	it("sends a message of 20,000 characters whole", async () => {
+		const onSend = vi.fn(
+			(_env: SendEnvelope, _now: boolean) => "sent" as const,
+		);
+		await render({ onSend });
+		const long = "a".repeat(20_000);
+		await type(long);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(onSend.mock.calls.map(([env]) => env.text)).toEqual([long]);
+		expect(q("composer-refusal")).toBeNull();
+	});
+
+	it("takes an 11th file and sends all eleven", async () => {
+		const onSend = vi.fn(
+			(_env: SendEnvelope, _now: boolean) => "sent" as const,
+		);
+		const names = Array.from({ length: 11 }, (_, i) => `f${i + 1}.log`);
+		await render({
+			onSend,
+			initialFiles: names.map(
+				(n) => new File(["a"], n, { type: "text/plain" }),
+			),
+		});
+		await type("read these");
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(q("composer-file-refusal")).toBeNull();
+		expect(
+			onSend.mock.calls.map(([env]) => env.attachments.map((a) => a.name)),
+		).toEqual([names]);
+	});
+
+	it("folds a paste of 120,000 characters into a chip that expands back whole", async () => {
+		await render();
+		const box = q("composer-input") as HTMLElement;
+		const huge = "c".repeat(120_000);
+		await pasteInto(box, { text: huge });
+		const chip = q("composer-paste-chip") as HTMLButtonElement;
+		await act(async () => chip.click());
+		const expand = q("composer-paste-as-text") as HTMLButtonElement;
+		expect(expand.disabled).toBe(false);
+		await act(async () => expand.click());
+		expect(q("composer-paste-chip")).toBeNull();
+		expect(getText(box)).toBe(huge);
+	});
+
 	it("withholds the box with the reason when nothing can be sent", async () => {
 		await render({ blockedReason: "Sign in to Claude Code" });
 		expect(q("composer-input")?.getAttribute("aria-disabled")).toBe("true");

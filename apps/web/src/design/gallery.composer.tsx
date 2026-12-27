@@ -216,7 +216,6 @@ function ChipLine({
 			value={{
 				files: GALLERY_FILES,
 				pasteAsText: noop,
-				pasteRefusal: () => null,
 			}}
 		>
 			<EditorContent editor={editor} />
@@ -877,7 +876,7 @@ export const composerGallery: GallerySection[] = [
 							remove: noop,
 							text: "Pasted text",
 							expand: noop,
-							facts: { is: { folded: true, overLimit: false } },
+							facts: { is: { folded: true } },
 						}}
 						open
 						align="start"

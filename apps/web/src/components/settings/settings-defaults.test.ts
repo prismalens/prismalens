@@ -7,7 +7,6 @@ import {
 	DEFAULT_NOTIFY_PREFS,
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	DEFAULT_THREAD_CONTEXT_SETTINGS,
-	DISPATCH_CONCURRENCY_DEFAULT,
 	THREAD_TITLE_LENGTH,
 } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
@@ -43,7 +42,6 @@ function stored(key: string, path: string | undefined): unknown {
 			return at(BROWSER_SETTINGS_DEFAULTS, path);
 		case "HARNESS":
 			if (path === "threadTitles.maxLength") return THREAD_TITLE_LENGTH.default;
-			if (path === "concurrency.total") return DISPATCH_CONCURRENCY_DEFAULT;
 			return NONE;
 		default:
 			return NONE;
@@ -64,11 +62,19 @@ const covered = allSettings().flatMap((s) => {
 });
 
 describe("a setting's registered default", () => {
+	it("gives runs at once no number: with none set there is no limit", () => {
+		const setting = allSettings().find((s) => s.id === "agent.runsAtOnce");
+		expect(setting).toMatchObject({
+			default: { follows: "no limit" },
+			description:
+				"How many runs work at once across all agents. With none set, there is no limit.",
+		});
+	});
+
 	it("covers the entries stored in rows the contracts hold a defaults constant for", () => {
 		const ids = covered.map((c) => c.id);
 		const missing = [
 			"agent.cronExpiry",
-			"agent.runsAtOnce",
 			"agent.agentBrowser",
 			"models.titlesMaxLength",
 			"notifications.when",

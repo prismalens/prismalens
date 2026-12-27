@@ -25,7 +25,7 @@
   - listitem: /Resumes at \d+:\d+/
 - text: resume-next-try
 - list:
-  - listitem: /Next try \d+:\d+ \(try 2 of 5\)/
+  - listitem: /Next try \d+:\d+ \(try 2\)/
 - text: resume-gave-up
 - list:
   - listitem: Stopped trying to resume
@@ -61,10 +61,10 @@
   - listitem: "Interrupted: the provider refused the message"
 - text: retry-tried
 - list:
-  - listitem: /Retry 2\/5 · Provider busy · tried \d+:\d+/
+  - listitem: /Retry 2 · Provider busy · tried \d+:\d+/
 - text: retry-exhausted
 - list:
-  - listitem: Retry 5/5 · Rate limited · stopped retrying
+  - listitem: /Retry 5 · Rate limited · tried \d+:\d+/
 - text: drift-words
 - list:
   - listitem:

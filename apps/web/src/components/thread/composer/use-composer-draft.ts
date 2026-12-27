@@ -5,11 +5,9 @@ import {
 	type ComposerDoc,
 	type ComposerDraft,
 	type ComposerScope,
-	DRAFT_TEXT_MAX_CHARS,
 	docParts,
 	docText,
 	draftDoc,
-	MAX_ATTACHMENTS_PER_MESSAGE,
 	MAX_QUOTES_PER_MESSAGE,
 	MAX_REFERENCES_PER_MESSAGE,
 	sameDoc,
@@ -54,12 +52,10 @@ function bodyOf(c: DraftContent) {
 	return {
 		version: 2 as const,
 		doc: c.doc,
-		text: docText(c.doc).slice(0, DRAFT_TEXT_MAX_CHARS),
+		text: docText(c.doc),
 		draftKey: c.draftKey ?? null,
 		// The uploads the box's file chips hold, so another device can fetch them (#1101).
-		attachments: parts.files
-			.flatMap((f) => (f.id && !f.refusal ? [f.id] : []))
-			.slice(0, MAX_ATTACHMENTS_PER_MESSAGE),
+		attachments: parts.files.flatMap((f) => (f.id && !f.refusal ? [f.id] : [])),
 		quotes: parts.quotes.slice(0, MAX_QUOTES_PER_MESSAGE),
 		references: parts.references.slice(0, MAX_REFERENCES_PER_MESSAGE),
 		choice: {},
