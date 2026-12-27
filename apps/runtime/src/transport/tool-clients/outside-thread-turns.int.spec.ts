@@ -121,7 +121,7 @@ describe("the turns an app set off", () => {
 	it("end at a Disconnect that stops them, which names each with what would still wake it, and again answers the same shape", async () => {
 		const app = await newApp({}, "Stops");
 		const [plain, waking] = [await takenTurn(app, "stops-1"), await takenTurn(app, "stops-2")];
-		// The Stop ends a wake the agent asked for itself; an idle compaction stays.
+		// The Stop holds a wake the agent asked for itself; an idle compaction stays.
 		const wake = (threadId: string, kind: string) => ({
 			threadId,
 			kind,

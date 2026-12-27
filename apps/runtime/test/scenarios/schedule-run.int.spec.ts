@@ -58,14 +58,14 @@ const ended = (id: string) =>
 const gaveUp = (id: string) =>
 	eventually(
 		() => pl.api<{ status: string; error?: string | null }>(threadPath(id)),
-		(i) => i.status === "failed" && !!i.error?.includes("stopped trying"),
+		(i) => i.status === "failed" && !!i.error?.includes("times in a row"),
 		"the run to stop being retried",
 		60_000,
 	);
 
 const GAVE_UP = {
 	status: "failed",
-	error: expect.stringMatching(/exited while opening its session 4 times, so PrismaLens stopped trying\.$/),
+	error: expect.stringMatching(/exited 4 times in a row\.$/),
 };
 
 async function due(id: string, at: Date): Promise<void> {

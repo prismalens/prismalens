@@ -11,7 +11,7 @@ import { homePaths } from "../index.js";
 
 const HOME_ROOTS_JSON = resolve(
 	dirname(fileURLToPath(import.meta.url)),
-	"../../../../../scripts/install/home-roots.json",
+	"../../../../../../scripts/install/home-roots.json",
 );
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-cases-"));

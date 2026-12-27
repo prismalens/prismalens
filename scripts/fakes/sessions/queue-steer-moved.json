@@ -1,0 +1,53 @@
+{
+	"description": "Claude Code's command is moved to the background by a message and outlives the turn.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0-fake"
+	},
+	"turns": [
+		[
+			{ "spawn": { "say": "Started the build" } },
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "toolu_run",
+					"title": "sleep",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": { "command": "sleep 30" },
+					"_meta": { "claudeCode": { "toolName": "Bash" } }
+				}
+			},
+			{ "waitForRelease": true },
+			{ "readSteered": true },
+			{
+				"sdk": {
+					"type": "system",
+					"subtype": "background_tasks_changed",
+					"tasks": [{ "task_id": "bg-1", "ambient": false }]
+				}
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "toolu_run",
+					"status": "completed"
+				}
+			},
+			{ "say": "Noted, it goes on." },
+			{
+				"background": [
+					{ "delayMs": 120000 },
+					{
+						"sdk": {
+							"type": "system",
+							"subtype": "background_tasks_changed",
+							"tasks": []
+						}
+					}
+				]
+			}
+		]
+	],
+	"followUp": [{ "say": "Answered." }]
+}

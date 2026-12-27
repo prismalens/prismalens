@@ -13,6 +13,7 @@ import {
 	REFRESH_PORT,
 } from "../harness/harness-refresh.service.js";
 import { harnessLimitSource, LIMIT_SOURCE } from "./limit-reads.js";
+import { PriceRefreshService } from "./price-refresh.service.js";
 import { UsageController } from "./usage.controller.js";
 import { UsageService } from "./usage.service.js";
 
@@ -33,6 +34,7 @@ import { UsageService } from "./usage.service.js";
 			inject: [HarnessService, UsageService],
 		},
 		HarnessRefreshService,
+		PriceRefreshService,
 	],
 	exports: [HarnessRefreshService, USAGE_READ],
 })
