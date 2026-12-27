@@ -311,6 +311,21 @@ describe("What a thread's changes are measured from", () => {
 		expect(await changes()).toEqual(both(start, ["mine.txt"]));
 	});
 
+	it("works without a remote, from another local base", async () => {
+		git(["remote", "remove", "origin"], project);
+		git(["switch", "-q", "-c", "release"], project);
+		const release = commit("release.txt", project);
+		git(["switch", "-q", "main"], project);
+		addWorktree();
+		git(["switch", "-q", "-c", "fix", "release"]);
+		commit("mine.txt");
+		const repo = workspace().repos[0] as Repo;
+
+		expect(await changes()).toEqual(both(release, ["mine.txt"]));
+		expect(await against()).toEqual({ name: "release", picked: false, contained: false });
+		expect((await changesBases(run, repo, baseEnv(), "", 10)).automatic).toBe("release");
+	});
+
 	it("measures from the remote branch when git keeps no reflog", async () => {
 		addWorktree(["core.logAllRefUpdates=false"]);
 		const tip = originMovesOn();
