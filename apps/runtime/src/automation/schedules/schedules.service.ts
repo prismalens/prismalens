@@ -64,7 +64,13 @@ import {
 	saveThreadRoots,
 } from "../../threads/thread-roots.js";
 import { isUnseen } from "../../threads/thread-sections.js";
-import { cronView, timesText } from "../cron/cron.service.js";
+import {
+	ATTACHED,
+	type CronChanges,
+	CronService,
+	cronView,
+	timesText,
+} from "../cron/cron.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
 import { type Decision, decide } from "./decide.js";
@@ -118,6 +124,35 @@ type Deleted = {
 	ticks: Prisma.ScheduleTickCreateManyInput[];
 	roots: Prisma.ScheduleRootCreateManyInput[];
 };
+
+/** A thread's schedule with what its row in the list shows of the thread. */
+const THREAD_JOB = {
+	thread: {
+		select: {
+			title: true,
+			deleteAt: true,
+			repositoryId: true,
+			repository: { select: { sourceKind: true, url: true, fullName: true } },
+		},
+	},
+} satisfies Prisma.CronJobInclude;
+
+type ThreadJob = Prisma.CronJobGetPayload<{ include: typeof THREAD_JOB }>;
+
+function threadScheduleOf({ thread: own, ...job }: ThreadJob): ThreadSchedule {
+	const thread = own && !own.deleteAt ? own : null;
+	return {
+		job: cronView(job),
+		description: timesText(job),
+		threadId: thread ? job.threadId : null,
+		title: thread?.title ?? null,
+		repositoryId: thread?.repositoryId ?? null,
+		repositoryName: thread?.repository
+			? shownFullName(thread.repository)
+			: null,
+		fault: thread ? null : { kind: "thread_gone" },
+	};
+}
 
 const accessOf = (s: Row) => AccessLevelSchema.safeParse(s.accessLevel).data;
 
@@ -196,6 +231,8 @@ export class SchedulesService
 		private readonly gaps?: RuntimeGaps,
 		@Optional()
 		private readonly sessions?: SessionLifecycleService,
+		@Optional()
+		private readonly cron?: CronService,
 	) {}
 
 	onApplicationBootstrap(): void {
@@ -763,34 +800,67 @@ export class SchedulesService
 		};
 	}
 
-	/** Every thread's own schedules; a deleted thread's are hidden with it. */
+	/** Every thread's own schedules. With its thread gone, only a person's is left to show. */
 	private async inThreads(): Promise<ThreadSchedule[]> {
-		const jobs = await this.prisma.cronJob.findMany({
-			where: { thread: { deleteAt: null } },
-			orderBy: { createdAt: "asc" },
-			include: {
-				thread: {
-					select: {
-						title: true,
-						repositoryId: true,
-						repository: {
-							select: { sourceKind: true, url: true, fullName: true },
-						},
+		return (await this.threadJobs()).map(threadScheduleOf);
+	}
+
+	private threadJobs(id?: string): Promise<ThreadJob[]> {
+		return this.prisma.cronJob.findMany({
+			where: {
+				...(id ? { id } : {}),
+				OR: [
+					ATTACHED,
+					{
+						createdBy: "user",
+						OR: [
+							{ threadId: null },
+							{ thread: { is: { deleteAt: { not: null } } } },
+						],
 					},
-				},
+				],
 			},
+			orderBy: { createdAt: "asc" },
+			include: THREAD_JOB,
 		});
-		return jobs.map(({ thread, ...job }) => ({
-			job: cronView(job),
-			description: timesText(job),
-			threadId: job.threadId,
-			title: thread.title,
-			repositoryId: thread.repositoryId,
-			repositoryName: thread.repository
-				? shownFullName(thread.repository)
-				: null,
-			fault: null,
-		}));
+	}
+
+	private async threadJob(id: string): Promise<ThreadJob> {
+		const [job] = await this.threadJobs(id);
+		if (!job) throw new ScheduleError("NOT_FOUND", "That schedule is gone.");
+		return job;
+	}
+
+	private get cronJobs(): CronService {
+		if (!this.cron) throw new Error("Cron is not wired.");
+		return this.cron;
+	}
+
+	async moveThreadSchedule(
+		jobId: string,
+		threadId: string,
+	): Promise<ThreadSchedule> {
+		const job = await this.threadJob(jobId);
+		if (job.thread && !job.thread.deleteAt)
+			throw new ScheduleError("CONFLICT", "Its thread is still there.");
+		await this.cronJobs.move(job, threadId);
+		return threadScheduleOf(await this.threadJob(jobId));
+	}
+
+	async updateThreadSchedule(
+		jobId: string,
+		changes: CronChanges,
+	): Promise<ThreadSchedule> {
+		const { thread, threadId } = await this.threadJob(jobId);
+		if (threadId && thread && !thread.deleteAt)
+			await this.cronJobs.update({ ...changes, id: threadId, jobId });
+		else await this.cronJobs.updateDetached(jobId, changes);
+		return threadScheduleOf(await this.threadJob(jobId));
+	}
+
+	async removeThreadSchedule(jobId: string): Promise<{ removed: boolean }> {
+		await this.cronJobs.removeDetached(await this.threadJob(jobId));
+		return { removed: true };
 	}
 
 	async get(id: string, cursor: string | undefined, limit: number) {

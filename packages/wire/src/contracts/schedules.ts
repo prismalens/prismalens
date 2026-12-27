@@ -4,6 +4,7 @@
 import { z } from "zod";
 import {
 	ListScheduleMessagesSchema,
+	MoveThreadScheduleSchema,
 	SCHEDULE_VIEW_ONLY,
 	ScheduleDetailQuerySchema,
 	ScheduleDetailSchema,
@@ -18,6 +19,9 @@ import {
 	ScheduleTickSchema,
 	ScheduleUpdatedSchema,
 	ScheduleUpdateSchema,
+	ThreadScheduleIdSchema,
+	ThreadScheduleSchema,
+	UpdateThreadScheduleSchema,
 } from "../schemas/index.js";
 /**
  * Scheduled task route contracts (#979). Reads are open to every paired device; writes answer
@@ -113,6 +117,39 @@ export const schedulesContract = {
 		.meta(OPERATE)
 		.input(ScheduleIdSchema)
 		.output(ScheduleTickSchema),
+
+	moveThreadSchedule: oc
+		.route({
+			method: "PATCH",
+			path: "/schedules/in-threads/{jobId}/thread",
+			summary: "Put a schedule whose thread is gone on another thread",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(MoveThreadScheduleSchema)
+		.output(ThreadScheduleSchema),
+
+	updateThreadSchedule: oc
+		.route({
+			method: "PATCH",
+			path: "/schedules/in-threads/{jobId}",
+			summary: "Change or switch a thread's schedule, its thread gone or not",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(UpdateThreadScheduleSchema)
+		.output(ThreadScheduleSchema),
+
+	removeThreadSchedule: oc
+		.route({
+			method: "DELETE",
+			path: "/schedules/in-threads/{jobId}",
+			summary: "Delete a thread's schedule, its thread gone or not",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(ThreadScheduleIdSchema)
+		.output(z.object({ removed: z.boolean() })),
 
 	remove: oc
 		.route({

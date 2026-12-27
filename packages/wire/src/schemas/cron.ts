@@ -70,7 +70,8 @@ export const ThreadScheduleSchema = /* @__PURE__ */ lazySchema(() =>
 		job: CronJobSchema,
 		/** "Every weekday at 09:00"; null when its times can't be read. */
 		description: z.string().nullable(),
-		threadId: z.string(),
+		/** Null while its thread is gone, which `fault` says. */
+		threadId: z.string().nullable(),
 		title: z.string().nullable(),
 		repositoryId: z.string().nullable(),
 		repositoryName: z.string().nullable(),
@@ -130,6 +131,25 @@ export const UpdateCronJobSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type UpdateCronJob = z.infer<typeof UpdateCronJobSchema>;
+
+/** A schedule of `inThreads` by its own id, for one whose thread is gone. */
+export const ThreadScheduleIdSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		jobId: z.string().min(1).max(100),
+	}),
+);
+
+/** `PATCH /schedules/in-threads/{jobId}/thread`. */
+export const MoveThreadScheduleSchema = /* @__PURE__ */ lazySchema(() =>
+	ThreadScheduleIdSchema.extend({
+		threadId: z.string().min(1).max(100),
+	}),
+);
+
+/** `PATCH /schedules/in-threads/{jobId}`: as a thread's own change route takes it. */
+export const UpdateThreadScheduleSchema = /* @__PURE__ */ lazySchema(() =>
+	UpdateCronJobSchema.omit({ id: true }),
+);
 
 /**
  * What became of one fire. `waiting` and `held` can still change; the rest are final.

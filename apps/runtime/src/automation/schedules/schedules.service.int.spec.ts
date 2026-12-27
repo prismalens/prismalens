@@ -102,6 +102,7 @@ describe("SchedulesService (#979)", () => {
 	beforeEach(async () => {
 		await prisma.job.deleteMany();
 		await prisma.threadWake.deleteMany();
+		await prisma.cronJob.deleteMany();
 		await prisma.thread.deleteMany();
 		await prisma.schedule.deleteMany();
 		gaps.length = 0;
@@ -444,10 +445,15 @@ describe("SchedulesService (#979)", () => {
 			]);
 		});
 
-		it("leaves out the schedule of a thread waiting for deletion", async () => {
+		it("shows a person's schedule of a thread waiting for deletion as gone, and leaves an agent's out", async () => {
+			const deleteAt = new Date("2026-06-03T00:00:00Z");
 			const kept = await threadJob({});
-			await threadJob({ deleteAt: new Date("2026-06-03T00:00:00Z") });
-			expect((await scheduler().list()).inThreads.map((t) => t.threadId)).toEqual([kept.threadId]);
+			const mine = await threadJob({ deleteAt }, { createdAt: new Date("2026-06-01T08:00:01Z") });
+			await threadJob({ deleteAt }, { createdBy: "agent" });
+			expect((await scheduler().list()).inThreads.map((t) => [t.job.id, t.threadId, t.title, t.fault])).toEqual([
+				[kept.jobId, kept.threadId, "Watch the deploy", null],
+				[mine.jobId, null, null, { kind: "thread_gone" }],
+			]);
 		});
 
 		it("still lists a schedule whose stored times can't be read, with no recurrence and no words", async () => {

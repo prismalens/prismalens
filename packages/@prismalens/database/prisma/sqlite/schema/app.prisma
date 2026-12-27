@@ -1159,10 +1159,11 @@ model PrOwnWrite {
   @@map("pr_own_writes")
 }
 
-/// A recurring prompt an agent set on its own thread (#1024 surface F, `cron_create`).
+/// A recurring prompt for a thread, set by its agent (#1024 surface F, `cron_create`) or a person.
+/// A person's outlives its thread, with no thread until they pick one.
 model CronJob {
   id              String    @id @default(uuid())
-  threadId String
+  threadId String?
   name            String
   schedule        String // five-field cron, host local time; with `recurrence`, only its words
   recurrence      String? // JSON Recurrence: a time zone, an interval or one time; null: `schedule` alone
@@ -1180,7 +1181,7 @@ model CronJob {
   skipped         Int       @default(0)
   createdAt       DateTime  @default(now())
 
-  thread Thread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  thread Thread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
 
   @@index([threadId])
   @@index([nextAt])
