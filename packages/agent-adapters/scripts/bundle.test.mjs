@@ -6,6 +6,7 @@
 // Runs each built single-file adapter and completes an ACP initialize, so a bundle that
 // lost a runtime file fails here, not in a user's run (#906). Needs `pnpm build` first.
 
+import "../../../scripts/lib/test-temp.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

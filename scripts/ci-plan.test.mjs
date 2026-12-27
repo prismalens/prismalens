@@ -192,11 +192,7 @@ test("a frontend-only change turns on the browser suite and the build the sim sp
 
 test("an engine change turns on the browser suite and the intake, and not the agent legs", () => {
 	const p = planFor(["apps/runtime/src/agents/engine/run/run-thread.ts"]);
-	assert.deepEqual(p.affected.sort(), [
-		"@prismalens/desktop",
-		"@prismalens/frontend",
-		"prismalens",
-	]);
+	assert.deepEqual(p.affected.sort(), ["@prismalens/desktop", "prismalens"]);
 	assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
 });
 
