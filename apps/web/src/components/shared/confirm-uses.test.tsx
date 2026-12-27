@@ -178,7 +178,7 @@ const sub = {
 		once: false,
 	}),
 };
-const projectContext: ThreadContext = j(
+const projectContext: Extract<ThreadContext, { kind: "project" }> = j(
 	'{"threadId":"th-1","title":"Thread","machine":{"hostName":"h","os":"linux","isHost":true,"isOwner":true},"agent":{"harness":"agent","model":"m","effort":null},"workspace":null,"lineage":[],"plan":null,"pullRequests":[],"kind":"project","project":{"id":"proj-1","name":"Webapp"},"scripts":[{"id":"s-1","runner":"custom","name":"unit tests","command":"pnpm test:unit"}]}',
 );
 const rewindRepo = j(
@@ -577,9 +577,12 @@ const USES: Use[] = [
 		name: "settings/PermissionsSettings",
 		file: "components/settings/PermissionsSettings.tsx",
 		mount: () => <PermissionsSettings />,
-		api: agentApi(harness(), {
-			accessLevels: { "claude-code": "supervised" },
-		}),
+		api: {
+			...agentApi(harness(), {
+				accessLevels: { "claude-code": "supervised" },
+			}),
+			"allowances.list": [],
+		},
 		route: UPDATE,
 		sends: { accessLevels: { "claude-code": "full-access" } },
 		opener: () => tid("permissions-agent-claude-code-select"),

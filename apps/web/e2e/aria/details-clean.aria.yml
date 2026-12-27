@@ -1,0 +1,16 @@
+- text: Nothing changed, no pull request
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - text: acme/orders
+    - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status

@@ -8,10 +8,6 @@ import {
 	readJournal,
 	writeJournal,
 } from "@/components/thread/composer/draft-store";
-import {
-	rememberedLayout,
-	rememberLayout,
-} from "@/components/thread/panel/panel-model";
 import { reconnectNow, streamUp } from "@/lib/api/live-refresh";
 import { applyChange, startLiveStream } from "@/lib/api/live-stream";
 import { askPicks, setAskPicks } from "@/lib/ask-picks";
@@ -159,7 +155,7 @@ describe("two hosts shown by one browser", () => {
 		]);
 	});
 
-	it("a draft, scroll place, panel layout and ask picks set on A are absent on B and home, and home's draft keeps the plain key", () => {
+	it("a draft, scroll place and ask picks set on A are absent on B and home, and home's draft keeps the plain key", () => {
 		const a = openA();
 		const b = openB();
 		const home = openHome();
@@ -172,36 +168,24 @@ describe("two hosts shown by one browser", () => {
 			files: [],
 		};
 		const place = { key: "k", row: "r", top: 7 };
-		const layout = {
-			...rememberedLayout(home, "x"),
-			split: "changes" as const,
-			ratio: 0.3,
-		};
 
 		writeJournal(a, "thread:x", journal);
 		keepThreadView(a, "x", { place });
-		rememberLayout(a, "x", layout);
 		setAskPicks(a, "x", ["yes"]);
 
 		const seen = (h: Host) => ({
 			draft: readJournal(h, "thread:x")?.baseRev ?? null,
 			place: threadView(h, "x").place,
-			split: rememberedLayout(h, "x").split,
-			ratio: rememberedLayout(h, "x").ratio,
 			picks: askPicks(h, "x"),
 		});
 		const nothing = {
 			draft: null,
 			place: null,
-			split: null,
-			ratio: 0.5,
 			picks: [],
 		};
 		expect(seen(a)).toEqual({
 			draft: 1,
 			place,
-			split: "changes",
-			ratio: 0.3,
 			picks: ["yes"],
 		});
 		expect(seen(b)).toEqual(nothing);

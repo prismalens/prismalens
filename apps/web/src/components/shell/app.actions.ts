@@ -3,6 +3,8 @@
 
 import {
 	Bot,
+	ChevronLeft,
+	ChevronRight,
 	CircleHelp,
 	FileCode2,
 	FolderTree,
@@ -20,7 +22,9 @@ import {
 	SquarePen,
 	SquareTerminal,
 	TextSearch,
+	Undo2,
 	UnfoldVertical,
+	X,
 } from "lucide-react";
 import { defineObject, type Facts } from "@/components/kit/actions";
 import { type AppCommand, runAppCommand } from "@/lib/app-commands";
@@ -213,6 +217,50 @@ export const appPaneAll = define.action({
 	icon: LayoutGrid,
 	when: (f) => !!f.is?.paneAll,
 	run: () => runAppCommand("paneAll"),
+});
+
+export const appCloseTab = define.action({
+	id: "app.closeTab",
+	label: "Close the panel's tab",
+	icon: X,
+	keys: { combo: "Alt+W", label: "Close the panel's tab", group: "Thread" },
+	when: (f) => !!f.is?.closeTab,
+	run: () => runAppCommand("closeTab"),
+});
+
+export const appReopenTab = define.action({
+	id: "app.reopenTab",
+	label: "Reopen closed tab",
+	icon: Undo2,
+	keys: { combo: "Alt+Shift+W", label: "Reopen closed tab", group: "Thread" },
+	when: (f) => !!f.is?.reopenTab,
+	run: () => runAppCommand("reopenTab"),
+});
+
+export const appNextTab = define.action({
+	id: "app.nextTab",
+	label: "Next tab in the panel",
+	icon: ChevronRight,
+	keys: {
+		combo: "Alt+PageDown",
+		label: "Next tab in the panel",
+		group: "Thread",
+	},
+	when: (f) => !!f.is?.nextTab,
+	run: () => runAppCommand("nextTab"),
+});
+
+export const appPreviousTab = define.action({
+	id: "app.previousTab",
+	label: "Previous tab in the panel",
+	icon: ChevronLeft,
+	keys: {
+		combo: "Alt+PageUp",
+		label: "Previous tab in the panel",
+		group: "Thread",
+	},
+	when: (f) => !!f.is?.previousTab,
+	run: () => runAppCommand("previousTab"),
 });
 
 /** Widens the open right panel over the main column, or brings it back (#1101 category 21 item 5). */

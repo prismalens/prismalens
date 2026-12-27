@@ -88,6 +88,7 @@ import {
 	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
+import { allowanceOf } from "./allowance.js";
 import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
@@ -107,6 +108,7 @@ import {
 	withSender,
 } from "./origin.js";
 import {
+	type Allowed,
 	type AutoReviewer,
 	abortOutcome,
 	askWindow,
@@ -258,6 +260,8 @@ export interface RunThreadOptions {
 	toolFree?: boolean;
 	/** A schedule's asks a person allowed always; allowed again without a card (#1020). */
 	alwaysAllow?: readonly RememberedAsk[];
+	/** What a person allowed always in this project or thread, read at each ask. */
+	allowances?: () => ReturnType<Allowed["now"]>;
 	/** Whether the agent's own sandbox holds the run's mode here (#673 w51). */
 	sandboxCheck?: typeof checkSandbox;
 	/** Operator messages to the live session (#743). */
@@ -1242,6 +1246,10 @@ async function* sessionRun(
 	// The level asks are answered at: a run lowered to a narrower level answers at that one.
 	let answerLevel: AccessLevel = keepMode ? "supervised" : level;
 	let ranAt = level;
+	const standing: Allowed | undefined = opts.allowances && {
+		cwd: opts.cwd,
+		now: opts.allowances,
+	};
 	const policies = new Map<AccessLevel, PermissionPolicy>();
 	const answerAt = (at: AccessLevel): PermissionPolicy => {
 		const known = policies.get(at);
@@ -1255,6 +1263,7 @@ async function* sessionRun(
 					sessionFolder(opts, session.takesDirectories),
 				...(opts.gateway ? { gateway: opts.gateway } : {}),
 				...(opts.alwaysAllow?.length ? { remembered: opts.alwaysAllow } : {}),
+				...(standing ? { allowed: standing } : {}),
 			},
 		);
 		policies.set(at, made);
@@ -1745,6 +1754,8 @@ async function* sessionRun(
 					item.request.sessionId,
 					item.request.options,
 					item.why,
+					(opts.allowances && allowanceOf(item.request.toolCall, opts.cwd)) ||
+						undefined,
 				);
 			} else if (item.kind === "permission") {
 				wire(
@@ -1769,6 +1780,7 @@ async function* sessionRun(
 					item.askId,
 					item.outcome,
 					item.sync ? item.request.toolCall : undefined,
+					item.allowanceId,
 				);
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();

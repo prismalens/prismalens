@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import type { OpenAsk } from "./dock-tabs";
 import type { PanelSearch } from "./panel-model";
 import {
 	type OpenTab,
@@ -13,7 +14,7 @@ import type { PaneTool } from "./use-thread-panes";
 
 /** A sub-agent's place in the URL, which the thread page opens. */
 const SUBAGENT = "sub-agent:";
-export const subagentOf = (search: PanelSearch): string | null =>
+const subagentOf = (search: PanelSearch): string | null =>
 	search.panel === "sub-agents" && search.section?.startsWith(SUBAGENT)
 		? search.section.slice(SUBAGENT.length)
 		: null;
@@ -22,10 +23,12 @@ const PULL = "pull-requests:";
 
 /** The tabs a panel state shows, the top one first. */
 export function tabsOf(search: PanelSearch): TabRef[] {
-	const { panel, split, section, path } = search;
+	const { panel, split, section, path, command } = search;
 	const top = ((): TabRef | null => {
 		if (!panel || panel === "new") return null;
 		if (panel === "files" && path) return { type: "file", key: path };
+		if (panel === "command")
+			return command ? { type: "command", key: command } : null;
 		const agent = subagentOf(search);
 		if (agent) return { type: "sub-agent", key: agent };
 		if (panel === "pull-requests" && section?.startsWith(PULL))
@@ -66,23 +69,21 @@ export function useShownTabs(threadId: string): readonly TabRef[] {
 	return useSyncExternalStore(subscribe, read, () => NONE);
 }
 
-/**
- * The thread page's side: `search` is what the panel draws, not what the address asked for,
- * and an opened tab moves it. A type its thread has nothing for stays shut.
- */
+/** The thread page's side: what its panel shows, and how a tab opens in it. */
 export function useTabHost(host: {
 	threadId: string;
-	search: PanelSearch;
+	/** The tabs on screen; empty while the panel is closed. */
+	shown: readonly TabRef[];
 	tools: readonly Pick<PaneTool, "id" | "unavailable">[];
 	/** The thread is about a project or a schedule. */
 	kind: boolean;
-	openPanel: (next: PanelSearch) => void;
+	show: (search: PanelSearch, how: { from?: OpenAsk["from"] }) => void;
 	openPane: (id: PaneTool["id"]) => void;
 }): void {
 	const latest = useRef(host);
 	latest.current = host;
-	const { threadId, search } = host;
-	const shown = JSON.stringify(tabsOf(search));
+	const { threadId } = host;
+	const shown = JSON.stringify(host.shown);
 	useEffect(() => {
 		const mine: Page = {
 			threadId,
@@ -93,7 +94,8 @@ export function useTabHost(host: {
 				const can =
 					pane === "kind"
 						? h.kind
-						: h.tools.some((t) => t.id === pane && !t.unavailable);
+						: pane === "command" ||
+							h.tools.some((t) => t.id === pane && !t.unavailable);
 				if (!can) return false;
 				if (pane === "terminal") {
 					h.openPane(pane);
@@ -101,9 +103,7 @@ export function useTabHost(host: {
 				}
 				const next = searchOfTab(tab);
 				if (!next) return false;
-				// The pane's own opener keeps the tab in the row once another one shows.
-				if (Object.keys(next).length === 1) h.openPane(pane);
-				else h.openPanel(next);
+				h.show(next, tab.from ? { from: tab.from } : {});
 				return true;
 			},
 		};

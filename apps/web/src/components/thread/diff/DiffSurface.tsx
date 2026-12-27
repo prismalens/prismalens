@@ -395,105 +395,111 @@ export function DiffSurface({
 				setScopeOpen(true);
 			}}
 		>
-			<div className="flex shrink-0 flex-wrap items-center gap-1.5 px-2 pt-1.5 pb-1">
-				{repos.length > 1 && (
-					<Picker
-						label="Repository"
-						side="bottom"
-						value={repo?.repo ?? ""}
-						onChange={(r) => setRepoAt(repos.findIndex((x) => x.repo === r))}
-						options={repos.map((r) => ({ id: r.repo, name: r.repo }))}
-					/>
-				)}
-				<span className="relative inline-flex shrink-0">
-					<Picker
-						label="Compare"
-						side="bottom"
-						testId="diff-scope"
-						open={scopeOpen}
-						onOpenChange={setScopeOpen}
-						value={scopeValue(scope, turnShown, turns)}
-						onChange={(id) => onSearch(scopeSearch(id))}
-						options={scopeOptions(turns)}
-					/>
-					{scoping && (
-						<span
-							aria-hidden
-							className="pointer-events-none absolute top-1 right-0.5 size-1.5 rounded-full bg-accent"
-							data-testid="diff-scope-dot"
+			<div className="@container shrink-0">
+				<div className="flex flex-wrap items-center gap-1.5 px-2 pt-1.5 pb-1">
+					{repos.length > 1 && (
+						<Picker
+							label="Repository"
+							side="bottom"
+							value={repo?.repo ?? ""}
+							onChange={(r) => setRepoAt(repos.findIndex((x) => x.repo === r))}
+							options={repos.map((r) => ({ id: r.repo, name: r.repo }))}
 						/>
 					)}
-				</span>
-				<p
-					className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums"
-					data-testid="diff-scope-named"
-				>
-					{ok && review && (
-						<>
-							{"· "}
-							{ok.files.length} {ok.files.length === 1 ? "file" : "files"}{" "}
-							<span className="text-ok" data-testid="diff-total-add">
-								+{ok.additions}
-							</span>{" "}
-							<span className="text-danger" data-testid="diff-total-del">
-								−{ok.deletions}
-							</span>
-							{noise && (
-								<Hint
-									label={`Bulk, not read line by line: +${bulkOf(review.noise).add} −${bulkOf(review.noise).del}`}
-								>
-									<span className="text-text-3"> · {noise}</span>
-								</Hint>
-							)}
-							{scoped?.live ? " · working" : ""}
-						</>
-					)}
-				</p>
-				{scoping && (
-					<button
-						type="button"
-						onClick={() => onSearch({ scope: "all" })}
-						className="h-7 shrink-0 rounded-control px-1.5 text-meta text-text-2 hover:text-text-1"
-						data-testid="diff-scope-clear"
+					<span className="relative inline-flex shrink-0">
+						<Picker
+							label="Compare"
+							side="bottom"
+							testId="diff-scope"
+							open={scopeOpen}
+							onOpenChange={setScopeOpen}
+							value={scopeValue(scope, turnShown, turns)}
+							onChange={(id) => onSearch(scopeSearch(id))}
+							options={scopeOptions(turns)}
+						/>
+						{scoping && (
+							<span
+								aria-hidden
+								className="pointer-events-none absolute top-1 right-0.5 size-1.5 rounded-full bg-accent"
+								data-testid="diff-scope-dot"
+							/>
+						)}
+					</span>
+					<p
+						className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums @max-sm:order-last @max-sm:basis-full @max-sm:px-2"
+						data-testid="diff-scope-named"
 					>
-						Clear
-					</button>
-				)}
-				{scope === "turn" &&
-					scoped?.turn !== null &&
-					scoped?.turn !== undefined && (
-						<LazyTurnUndo runId={runId} turnId={scoped.turn} repo={ok?.repo} />
+						{ok && review && (
+							<>
+								<span className="@max-sm:hidden">{"· "}</span>
+								{ok.files.length} {ok.files.length === 1 ? "file" : "files"}{" "}
+								<span className="text-ok" data-testid="diff-total-add">
+									+{ok.additions}
+								</span>{" "}
+								<span className="text-danger" data-testid="diff-total-del">
+									−{ok.deletions}
+								</span>
+								{noise && (
+									<Hint
+										label={`Bulk, not read line by line: +${bulkOf(review.noise).add} −${bulkOf(review.noise).del}`}
+									>
+										<span className="text-text-3"> · {noise}</span>
+									</Hint>
+								)}
+								{scoped?.live ? " · working" : ""}
+							</>
+						)}
+					</p>
+					{scoping && (
+						<button
+							type="button"
+							onClick={() => onSearch({ scope: "all" })}
+							className="h-7 shrink-0 rounded-control px-1.5 text-meta text-text-2 hover:text-text-1"
+							data-testid="diff-scope-clear"
+						>
+							Clear
+						</button>
 					)}
-				<fieldset
-					className="m-0 ml-auto flex shrink-0 items-center border-0 p-0"
-					aria-label="Diff view"
-					data-testid="diff-view"
-				>
-					{VIEW_TOGGLES.map((v) => {
-						const on = v.id === "wrap" ? prefs.wrap : prefs.style === v.id;
-						return (
-							<Hint key={v.id} label={v.label}>
-								<button
-									type="button"
-									aria-label={v.label}
-									aria-pressed={on}
-									onClick={() =>
-										v.id === "wrap"
-											? setPrefs({ wrap: !prefs.wrap })
-											: setPrefs({ style: on ? "auto" : v.id })
-									}
-									className={cn(
-										"grid size-7 shrink-0 place-items-center rounded-control outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:outline focus-visible:outline-accent",
-										on ? "bg-surface-3 text-text-1" : "text-text-3",
-									)}
-									data-testid={`diff-style-${v.id}`}
-								>
-									<v.icon aria-hidden className="size-3.5" />
-								</button>
-							</Hint>
-						);
-					})}
-				</fieldset>
+					{scope === "turn" &&
+						scoped?.turn !== null &&
+						scoped?.turn !== undefined && (
+							<LazyTurnUndo
+								runId={runId}
+								turnId={scoped.turn}
+								repo={ok?.repo}
+							/>
+						)}
+					<fieldset
+						className="m-0 ml-auto flex shrink-0 items-center border-0 p-0"
+						aria-label="Diff view"
+						data-testid="diff-view"
+					>
+						{VIEW_TOGGLES.map((v) => {
+							const on = v.id === "wrap" ? prefs.wrap : prefs.style === v.id;
+							return (
+								<Hint key={v.id} label={v.label}>
+									<button
+										type="button"
+										aria-label={v.label}
+										aria-pressed={on}
+										onClick={() =>
+											v.id === "wrap"
+												? setPrefs({ wrap: !prefs.wrap })
+												: setPrefs({ style: on ? "auto" : v.id })
+										}
+										className={cn(
+											"grid size-7 shrink-0 place-items-center rounded-control outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:outline focus-visible:outline-accent",
+											on ? "bg-surface-3 text-text-1" : "text-text-3",
+										)}
+										data-testid={`diff-style-${v.id}`}
+									>
+										<v.icon aria-hidden className="size-3.5" />
+									</button>
+								</Hint>
+							);
+						})}
+					</fieldset>
+				</div>
 			</div>
 			{revertId && (
 				<div className="flex items-center gap-2 px-3 py-1 text-meta">
