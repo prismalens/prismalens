@@ -7,7 +7,7 @@
     - button "Edit Check the payment test"
     - switch "Check the payment test on" [disabled]
     - paragraph: Check for outdated dependencies and open a PR.
-    - text: /Every \d+ h Claude Code claude-haiku-5-5/
+    - text: /checkout Every \d+ hours Claude Code claude-haiku-5-5/
     - paragraph:
       - text: Can't send. The project's folder is not where it was saved. Save the schedule again to confirm.
       - button "Edit"
@@ -35,7 +35,7 @@
       - button "Edit Dependency check"
       - switch "Dependency check on" [checked]
       - paragraph: Check for outdated dependencies and open a PR.
-      - text: /Every \d+ h \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
+      - text: /Every \d+ hours \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
     - listitem:
       - link "Look for slow queries":
         - /url: /schedules/p1
@@ -43,7 +43,7 @@
       - button "Edit Look for slow queries"
       - switch "Look for slow queries on" [checked]
       - paragraph: Check for outdated dependencies and open a PR.
-      - text: /Every \d+ h \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
+      - text: /Every \d+ hours \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
       - paragraph:
         - text: "Waits: its last thread failed."
         - link "Look for slow queries":
@@ -55,7 +55,7 @@
       - button "Edit Tidy the notes"
       - switch "Tidy the notes on"
       - paragraph: Check for outdated dependencies and open a PR.
-      - text: /Every \d+ h Claude Code claude-haiku-5-5/
+      - text: /Every \d+ hours Claude Code claude-haiku-5-5/
 - region "No project":
   - heading "No project" [level=2]:
     - button "No project" [expanded]
@@ -67,7 +67,7 @@
       - button "Edit Watch the error rate"
       - switch "Watch the error rate on" [checked]
       - paragraph: Sum up what changed in this thread today, in five lines.
-      - text: /Daily \d+:\d+ \. Next Thu 5 Nov, \d+:\d+\. A message waits for the thread/
+      - text: /Every day at \d+:\d+ \. Next Thu 5 Nov, \d+:\d+\. A message waits for the thread/
       - link "Fix the checkout timeout":
         - /url: /threads/t1
     - listitem:
@@ -77,7 +77,7 @@
       - button "Edit Write the daily summary"
       - switch "Write the daily summary on" [checked]
       - paragraph: Sum up what changed in this thread today, in five lines.
-      - text: /Daily \d+:\d+ \. Next Thu 5 Nov, \d+:\d+/
+      - text: /Every day at \d+:\d+ \. Next Thu 5 Nov, \d+:\d+/
       - link "Fix the checkout timeout":
         - /url: /threads/t1
     - listitem:
@@ -87,7 +87,7 @@
       - button "Edit Ask for a review"
       - switch "Ask for a review on"
       - paragraph: Sum up what changed in this thread today, in five lines.
-      - text: /Daily \d+:\d+/
+      - text: /Every day at \d+:\d+/
       - link "Fix the checkout timeout":
         - /url: /threads/t1
       - paragraph:

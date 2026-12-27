@@ -9,4 +9,4 @@
         - /url: /schedules/s-fixture
       - switch "Nightly dependency check on" [checked] [disabled]
       - paragraph: Check for outdated dependencies and open a PR.
-      - text: /Every \d+ h \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
+      - text: /Every \d+ hours \. Next Thu 5 Nov, \d+:\d+ Claude Code claude-haiku-5-5/
