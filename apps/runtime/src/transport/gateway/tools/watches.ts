@@ -41,12 +41,7 @@ export const THREAD_WATCHES = Symbol("THREAD_WATCHES");
 export type SubscriptionAnswer =
 	| { value: unknown }
 	| {
-			error:
-				| "invalid_input"
-				| "disabled"
-				| "limit_reached"
-				| "run_ended"
-				| "not_found";
+			error: "invalid_input" | "disabled" | "run_ended" | "not_found";
 			message: string;
 			next: string;
 	  };

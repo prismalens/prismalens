@@ -82,8 +82,10 @@ function harness(opts: { prs?: PullRequest[] } = {}) {
 			[...wakes].reverse().find((w) => w.kind === kind) ?? null,
 		),
 		schedule: vi.fn(async (_t: string, kind: string, at: Date, reason: string) => {
-			for (const w of wakes)
-				if (w.kind === kind && w.state === "pending") w.state = "cancelled";
+			// As WakesService: an agent's own wakes each stand.
+			if (kind !== "agent")
+				for (const w of wakes)
+					if (w.kind === kind && w.state === "pending") w.state = "cancelled";
 			wakes.push({ kind, at, reason, state: "pending", payload: {} });
 			return "w";
 		}),
