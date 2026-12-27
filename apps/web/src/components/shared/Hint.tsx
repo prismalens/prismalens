@@ -94,10 +94,12 @@ export function Hint({
 		};
 	}, [shown, Tip]);
 	useEffect(() => () => window.clearTimeout(timer.current), []);
+	if (label.startsWith("On no branch")) console.log("DBG render", hovered, dismissed, !!Tip, performance.now());
 	// A scroll closes a hover hint, as native tips do: its placement is not redone per scroll frame (#1101 bar 1.8).
 	useEffect(() => {
 		if (!hovered && !waiting) return;
-		const off = () => {
+		const off = (ev: Event) => {
+			if (label.startsWith("On no branch")) console.log("DBG scrolled", (ev.target as Element)?.className ?? "document", performance.now());
 			window.clearTimeout(timer.current);
 			timer.current = undefined;
 			setWaiting(false);
@@ -113,6 +115,7 @@ export function Hint({
 		setWaiting(false);
 	};
 	const close = () => {
+		if (label.startsWith("On no branch")) console.log("DBG close", new Error().stack);
 		wait();
 		setHovered((was) => {
 			if (was) lastClosed = Date.now();
