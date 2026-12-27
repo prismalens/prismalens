@@ -47,7 +47,7 @@ test("no Settings page cuts off a warning at 390 px, the pinned agent's included
 			.getByTestId("settings-title")
 			.filter({ hasText: label })
 			.waitFor({ timeout: 15_000 });
-		if (tab === "models")
+		if (tab === "agent")
 			await page
 				.getByTestId("harness-pinned-notice")
 				.waitFor({ timeout: 15_000 });
