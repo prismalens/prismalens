@@ -19,8 +19,8 @@
 - tabpanel "Reviews 1":
   - list:
     - listitem:
-      - button /packages\/api\/src\/orders\/query\.ts:\d+ dana · Open/
+      - button /apps\/runtime\/src\/orders\/query\.ts:\d+ dana · Open/
       - paragraph: This still sorts in memory. Can the index cover created_at too?
     - listitem:
-      - button /packages\/api\/prisma\/schema\.prisma:\d+ lee · Resolved/
+      - button /apps\/runtime\/prisma\/schema\.prisma:\d+ lee · Resolved/
       - paragraph: Name the index so the migration diff stays readable.

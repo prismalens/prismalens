@@ -68,7 +68,9 @@ const server = createServer((request, response) => {
 
 function build(version, env) {
 	const alpha = !verifyReleaseSigning && version === versions[0];
-	const cwd = alpha ? resolve(desktop, "../../.alpha/apps/desktop") : desktop;
+	const cwd = alpha
+		? resolve(desktop, "../../.alpha/packages/desktop")
+		: desktop;
 	const manifestPath = join(cwd, "package.json");
 	const pkg = JSON.parse(alpha ? readFileSync(manifestPath, "utf8") : original);
 	const node = (...args) =>

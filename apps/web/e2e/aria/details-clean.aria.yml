@@ -5,8 +5,9 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
