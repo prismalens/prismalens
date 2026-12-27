@@ -190,6 +190,8 @@ function whyOf(
 			const on = info.waitingOn;
 			if (on?.kind === "pr")
 				return `waits for ${on.number ? `PR #${on.number}` : "a pull request"}`;
+			if (on?.kind === "command")
+				return `waits for its command: ${cut(sanitizeUntrustedLine(on.command), WHY_CHARS)}`;
 			if (on?.kind === "wake") return `wakes itself ${at(new Date(on.at))}`;
 			if (on?.kind === "cron")
 				return `next scheduled prompt ${on.nextAt ? at(new Date(on.nextAt)) : on.schedule}`;

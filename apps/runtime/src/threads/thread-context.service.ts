@@ -193,7 +193,7 @@ export class ThreadContextService implements OnModuleDestroy {
 			where: {
 				id: messageId,
 				threadId: id,
-				kind: { in: ["agent", "pr_watch", "pr_status", "cron"] },
+				kind: { in: ["agent", "pr_watch", "pr_status", "cron", "command"] },
 			},
 			select: { payload: true, reason: true },
 		});

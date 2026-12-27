@@ -350,7 +350,7 @@ export const PL_TOOL_DEFS = [
 		rule: "level",
 		title: "Run a command that outlives this turn",
 		describe: withRules(
-			"Have PrismaLens run a shell command in this thread's folder, outside your turn: it keeps running after the turn ends and through a PrismaLens restart. Use it for a long build, test run or wait that your own background command would not survive. It runs in the system shell (cmd on Windows, sh elsewhere) with your thread's environment rules, and takes no input. Read its exit code and the end of its output with pl_command_read. Stopping or settling the thread ends it. Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key: a retry with it never starts a second command.",
+			"Have PrismaLens run a shell command in this thread's folder, outside your turn: it keeps running after the turn ends and through a PrismaLens restart. Use it for a long build, test run or wait that your own background command would not survive. It runs in the system shell (cmd on Windows, sh elsewhere) with your thread's environment rules, and takes no input. When it ends, PrismaLens takes this thread up again with how it ended, so end your turn instead of waiting; then read its output with pl_command_read. Stopping or settling the thread ends it. Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key: a retry with it never starts a second command.",
 			"commands that finish within your turn: run those yourself.",
 		),
 	}),

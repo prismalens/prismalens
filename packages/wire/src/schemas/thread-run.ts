@@ -425,6 +425,7 @@ export const WAKE_KINDS = [
 	"pr_watch",
 	"pr_status",
 	"cron",
+	"command",
 ] as const;
 export type WakeKind = (typeof WAKE_KINDS)[number];
 

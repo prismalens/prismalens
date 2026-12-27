@@ -70,7 +70,7 @@ function senderOf(origin: MessageOrigin): string {
 				? `a pull request update on ${name}`
 				: "a pull request update";
 		case "wake":
-			return "a wake you scheduled";
+			return name || "a wake you scheduled";
 		case "app":
 			return `${name || "an app"}, an app the user connected to direct their threads`;
 		case "system":

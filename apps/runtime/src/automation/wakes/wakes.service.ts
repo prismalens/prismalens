@@ -98,6 +98,38 @@ export class WakesService {
 		return tx ? write(tx) : this.prisma.$transaction(write);
 	}
 
+	/**
+	 * A command's end takes its thread up once: the wake carries the command's id, so a second
+	 * one cannot be written. Several commands of a thread each have their own.
+	 */
+	async commandEnded(
+		command: { id: string; threadId: string },
+		reason: string,
+		tx: Pick<PrismaService, "threadWake">,
+	): Promise<void> {
+		await tx.threadWake.create({
+			data: { ...command, kind: "command", at: clock.date(), reason },
+		});
+	}
+
+	/** The agent read how these commands ended before their wake reached it: nothing is left to say. */
+	async commandsRead(ids: readonly string[]): Promise<void> {
+		if (!ids.length) return;
+		await this.prisma.threadWake.updateMany({
+			where: {
+				id: { in: [...ids] },
+				kind: "command",
+				state: "pending",
+				payload: null,
+			},
+			data: {
+				state: "skipped",
+				doneAt: clock.date(),
+				payload: JSON.stringify({ skipped: "read" }),
+			},
+		});
+	}
+
 	async pending(id: string): Promise<Wake | null> {
 		const row = await this.prisma.threadWake.findUnique({ where: { id } });
 		return row?.state === "pending" ? toWake(row) : null;
