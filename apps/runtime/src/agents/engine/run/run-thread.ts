@@ -2649,7 +2649,6 @@ async function* sessionRun(
 				} else {
 					await opts.queue?.ended([], turnEndOf(end, promptWent, command));
 				}
-				await opts.queue?.ended(ids, turnEndOf(end, promptWent));
 			}
 			yield* joinedRows();
 			return end;
