@@ -1,0 +1,47 @@
+name: Text shots (scratch)
+on:
+  push:
+    branches: ["scratch/text-shots"]
+permissions:
+  contents: read
+concurrency:
+  group: text-shots
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before, ref: 162161058c0bca2ca494bcc35b3d38303a8dbeb6 }
+          - { name: after, ref: arch/web-text }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: scratch-spec
+      - run: cp scratch-spec/.github/text-shot.ts "$RUNNER_TEMP/shot.ts"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+      - run: cat "$RUNNER_TEMP/shot.ts" >> apps/web/e2e/journeys/settings-harness.spec.ts
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: pnpm exec playwright test settings-harness --grep "WEBSHOT" --project=chromium --workers=2 --reporter=list
+        working-directory: apps/web
+        env:
+          WEBSHOT_DIR: ${{ runner.temp }}/shots
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: text-shots-${{ matrix.name }}
+          path: ${{ runner.temp }}/shots/*.png
