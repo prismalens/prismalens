@@ -756,6 +756,10 @@ describe("a long draft", () => {
 		};
 		await show({ doc });
 		await wait(DRAFT_DEBOUNCE_MS);
-		expect(saves.map((s) => [s.text, s.attachments])).toEqual([[long, ids]]);
+		// The flat text names each file chip after the typed words.
+		expect(docText(doc).startsWith(long)).toBe(true);
+		expect(saves.map((s) => [s.text, s.attachments])).toEqual([
+			[docText(doc), ids],
+		]);
 	});
 });

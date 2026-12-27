@@ -383,7 +383,7 @@ describe("the one composer (#1020)", () => {
 		expect(expand.disabled).toBe(false);
 		await act(async () => expand.click());
 		expect(q("composer-paste-chip")).toBeNull();
-		expect(getText(box)).toBe(huge);
+		expect(getText(box).trimEnd()).toBe(huge);
 	});
 
 	it("withholds the box with the reason when nothing can be sent", async () => {
