@@ -465,8 +465,7 @@ describe("ScheduleForm (#979)", () => {
 });
 
 describe("a schedule is a saved composer (#1020)", () => {
-	// Skipped until the message box takes a saved message: no Send, Enter is a line, a lock says why.
-	it.skip("puts the project above the box, the agent chips inside it, and no attach or Send", async () => {
+	it("puts the project above the box, the agent chips inside it, and no attach or Send", async () => {
 		agents = { ...agents, effective: claude };
 		await render();
 		const box = q("composer-input")?.closest("form");
@@ -739,8 +738,7 @@ const interval = {
 } as const;
 
 describe("where it is sent", () => {
-	// Skipped until the message box takes a saved message: no Send, Enter is a line, a lock says why.
-	it.skip("an existing thread shows its own agent, model, permission and project, locked", async () => {
+	it("an existing thread shows its own agent, model, permission and project, locked", async () => {
 		agents = { ...agents, harnesses: [claude, codex], effective: claude };
 		await render({ threadId: "t1" });
 		expect(q("schedule-thread")?.textContent).toBe("Fix the pool");
@@ -1198,8 +1196,7 @@ describe("what is missing and the message", () => {
 		]);
 	});
 
-	// Skipped until the message box takes a saved message: no Send, Enter is a line, a lock says why.
-	it.skip("Enter in the editor makes a new line and Ctrl or Cmd+Enter saves", async () => {
+	it("Enter in the editor makes a new line and Ctrl or Cmd+Enter saves", async () => {
 		ready();
 		await render({ prefill: brief });
 		const box = () => q("composer-input") as HTMLElement;
@@ -1237,8 +1234,7 @@ describe("the plain box before the editor lands", () => {
 		return event;
 	};
 
-	// Skipped until the message box takes a saved message: no Send, Enter is a line, a lock says why.
-	it.skip("leaves Enter to make a new line and saves nothing", async () => {
+	it("leaves Enter to make a new line and saves nothing", async () => {
 		await render({ prefill: brief });
 		expect(field()).not.toBeNull();
 		expect((await enter({})).defaultPrevented).toBe(false);

@@ -371,11 +371,8 @@ function Body(props: ScheduleFormProps) {
 						noFiles
 						scheduled
 						state="ready"
-						// The box never sends: its send saves the form, and keeps the text.
-						onSend={async () => {
-							root.current?.closest("form")?.requestSubmit();
-							return "cancelled" as const;
-						}}
+						// The dialog's own button saves; this box never sends.
+						onSend={() => "sent"}
 						placeholder="What should the agent do?"
 						text={d.message}
 						onText={(message) => set({ message })}
@@ -411,7 +408,7 @@ function Body(props: ScheduleFormProps) {
 										accessLevel: d.accessLevel ?? fallbackLevel,
 									}
 						}
-						locked={toThread}
+						locked={toThread ? THREADS_OWN : false}
 						accessHint={toThread ? THREADS_OWN : undefined}
 						onChoice={(n) =>
 							set({
