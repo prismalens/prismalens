@@ -14,14 +14,14 @@ import * as clock from "../../host/clock.js";
 import { eventShape, NON_AGENT_BRANCHES } from "./step-text.js";
 
 /** Which list a write to each Prisma model changes; models not listed change none. */
-const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
+const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic | LiveTopic[]>> = {
 	Thread: "threadRuns",
 	ThreadEvent: "threads",
 	QueueItem: "threads",
 	PullRequest: "threads",
 	ThreadGroup: "threads",
 	// What a thread holds between turns: its details list both.
-	CronJob: "threads",
+	CronJob: ["threads", "schedules"],
 	ThreadCommand: "threads",
 	// The project list, and a thread's panel (threads.context).
 	Repository: "projects",
@@ -172,7 +172,7 @@ export class LiveChanges {
 		}
 		if (model === "ThreadEvent") this.noteEvent(operation, args, result);
 		else if (model === "Thread") this.noteThread(operation, args, result);
-		else this.noteTopic(topic);
+		else for (const t of [topic].flat()) this.noteTopic(t);
 	}
 
 	/** For a write to a shared model (Setting) that only one list reads. */

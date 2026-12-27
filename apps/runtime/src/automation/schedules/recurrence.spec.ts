@@ -8,6 +8,7 @@ import {
 	firstSlotAtOrAfter,
 	nextSlots,
 	type Recurrence,
+	readRecurrence,
 	recurrenceError,
 } from "./recurrence.js";
 
@@ -37,7 +38,7 @@ describe("cron shapes (#979, adversary OBJ-008)", () => {
 			everyMinutes,
 			anchorAt: new Date(0),
 		});
-		const refused = "Runs must be at least 5 minutes apart.";
+		const refused = "Times must be at least 5 minutes apart.";
 		expect([
 			recurrenceError(ny("*/4 * * * *")),
 			recurrenceError(every(4)),
@@ -180,5 +181,70 @@ describe("the latest due slot (#979, adversary OBJ-007)", () => {
 		const due = dueSlots(weekdays, fri, new Date("2026-11-01T20:00:00Z"));
 		expect(due.count).toBe(1);
 		expect(iso(due.next)).toBe("2026-11-02T14:00:00.000Z"); // Mon 09:00 EST
+	});
+});
+
+describe("one time", () => {
+	const at = new Date("2026-06-01T13:00:00Z");
+	const once: Recurrence = { type: "once", at };
+	const passed = "That time has passed. Pick a later one.";
+
+	it("has one slot, then none", () => {
+		expect(nextSlots(once, new Date(at.getTime() - 1), 3).map(iso)).toEqual([iso(at)]);
+		expect(nextSlots(once, at, 1)).toEqual([]);
+		expect(dueSlots(once, at, new Date("2026-06-03T00:00:00Z"))).toEqual({
+			candidate: at,
+			count: 1,
+			overflow: false,
+			next: null,
+		});
+	});
+
+	it("is refused at or before now, and taken one millisecond ahead", () => {
+		expect([
+			recurrenceError(once, new Date(at.getTime() - 1)),
+			recurrenceError(once, at),
+			recurrenceError(once, new Date(at.getTime() + 1)),
+		]).toEqual([null, passed, passed]);
+	});
+});
+
+describe("a stored recurrence", () => {
+	it.each<[string, object, object]>([
+		[
+			"a zoned cron",
+			{ type: "cron", expr: "30 9 * * *", timezone: "Asia/Kathmandu" },
+			{ type: "cron", expr: "30 9 * * *", timezone: "Asia/Kathmandu" },
+		],
+		[
+			"an interval",
+			{ type: "interval", everyMinutes: 7, anchorAt: "2026-06-01T00:00:00.000Z" },
+			{ type: "interval", everyMinutes: 7, anchorAt: new Date("2026-06-01T00:00:00Z") },
+		],
+		[
+			"one time that has passed",
+			{ type: "once", at: "2020-01-01T00:00:00.000Z" },
+			{ type: "once", at: new Date("2020-01-01T00:00:00Z") },
+		],
+	])("reads %s", (_what, stored, read) => {
+		expect(readRecurrence(JSON.stringify(stored))).toEqual(read);
+	});
+
+	it.each([
+		["broken JSON", '{"type":"cron",'],
+		["an unknown type", '{"type":"yearly","at":"2026-06-01T00:00:00.000Z"}'],
+		["a bad expression", '{"type":"cron","expr":"61 9 * * *","timezone":"UTC"}'],
+		["an unknown time zone", '{"type":"cron","expr":"0 9 * * *","timezone":"Not/AZone"}'],
+		["one time with no time", '{"type":"once"}'],
+	])("reads as null for %s", (_what, stored) => {
+		expect(readRecurrence(stored)).toBeNull();
+	});
+
+	it("gives a zoned cron's times in that zone, whatever the host's", () => {
+		const r = readRecurrence('{"type":"cron","expr":"30 9 * * *","timezone":"Asia/Kathmandu"}');
+		expect(nextSlots(r as Recurrence, new Date("2026-06-01T00:00:00Z"), 2).map(iso)).toEqual([
+			"2026-06-01T03:45:00.000Z",
+			"2026-06-02T03:45:00.000Z",
+		]);
 	});
 });
