@@ -6,9 +6,12 @@ import {
 	agentName,
 	bucketLabel,
 	cacheHitRate,
+	costlessTurns,
 	costPerMillion,
+	costTotal,
 	countOf,
 	formatCost,
+	formatEstimate,
 	formatShare,
 	formatTokens,
 	formatUntil,
@@ -47,6 +50,22 @@ describe("usage-math", () => {
 		expect(formatCost(null)).toBe("Unpriced");
 		expect(formatCost(0.005, "USD")).toBe("<$0.01");
 		expect(formatCost(12.34, "USD")).toBe("$12.34");
+	});
+
+	it("costTotal adds reported to estimate, is null with neither, and costlessTurns leaves the estimated out", () => {
+		const cost = {
+			amount: 28.17,
+			currency: "USD",
+			estimate: 2.44,
+			unpricedTurns: 5,
+			estimatedTurns: 3,
+		};
+		expect(formatEstimate(costTotal(cost) ?? 0)).toBe("≈ $30.61");
+		expect(costTotal({ ...cost, amount: null })).toBe(2.44);
+		expect(costTotal({ ...cost, estimate: null })).toBe(28.17);
+		expect(costTotal({ ...cost, amount: null, estimate: null })).toBeNull();
+		expect(costTotal({ ...cost, amount: 0, estimate: null })).toBe(0);
+		expect(costlessTurns(cost)).toBe(2);
 	});
 
 	it("share and formatShare compute and format proportions", () => {
