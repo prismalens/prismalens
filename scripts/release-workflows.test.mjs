@@ -874,7 +874,7 @@ function draftRepo() {
 		);
 		assert.equal(r.status, 0, r.stderr);
 	};
-	const e2e = join(repo, "packages", "frontend", "e2e");
+	const e2e = join(repo, "apps", "web", "e2e");
 	mkdirSync(join(e2e, "journeys"), { recursive: true });
 	git("init", "-q");
 	for (const f of [
@@ -3106,11 +3106,11 @@ test("the native build follows the tagged artifact list and requires signing for
 	const run = (files, key) => {
 		const box = ghSandbox("exit 1");
 		mkdirSync(join(box.dir, "scripts"));
-		mkdirSync(join(box.dir, "packages", "desktop", "scripts"), {
+		mkdirSync(join(box.dir, "apps", "desktop", "scripts"), {
 			recursive: true,
 		});
 		writeFileSync(
-			join(box.dir, "packages", "desktop", "package.json"),
+			join(box.dir, "apps", "desktop", "package.json"),
 			'{"version":"0.5.11"}',
 		);
 		writeFileSync(
@@ -3118,7 +3118,7 @@ test("the native build follows the tagged artifact list and requires signing for
 			"console.log(process.env.TEST_DESKTOP_FILES);",
 		);
 		writeFileSync(
-			join(box.dir, "packages", "desktop", "scripts", "build-app.mjs"),
+			join(box.dir, "apps", "desktop", "scripts", "build-app.mjs"),
 			'import { appendFileSync, mkdirSync } from "node:fs"; mkdirSync("native", { recursive: true }); appendFileSync("builds", process.argv[2] + "\\n");',
 		);
 		const root = box.dir.replaceAll("\\", "/");

@@ -47,7 +47,7 @@ const STUB_CHILD = "00000000-0000-4000-8000-0000000000e1";
 /** The API's `gatewayTools`, loaded by path: the engine's build cannot import the api package. */
 type GatewayTools = (data: unknown) => readonly HarnessTool[];
 const API_TOOLS = new URL(
-	"../../../api/src/modules/gateway/tools/index.ts",
+	"../../src/transport/gateway/tools/index.ts",
 	import.meta.url,
 ).href;
 

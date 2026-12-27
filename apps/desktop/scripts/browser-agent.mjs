@@ -157,7 +157,7 @@ async function main() {
 	const app$ = (code) => win.webContents.executeJavaScript(code);
 
 	const { DesktopBrowser } = await import(
-		"../../api/dist/src/modules/browser/desktop-browser.js"
+		"../../runtime/dist/src/host/browser/desktop-browser.js"
 	);
 	let hear = () => {};
 	const backend = Object.assign(new EventEmitter(), {

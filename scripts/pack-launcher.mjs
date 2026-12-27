@@ -26,7 +26,7 @@ import { resolveBuildSha, resolvePublishTag } from "./pack-cli.mjs";
 import { readPublic, TARGETS } from "./release-complete.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CLI_DIR = join(ROOT, "packages", "cli");
+const CLI_DIR = join(ROOT, "apps", "runtime");
 const STAGING = join(CLI_DIR, ".launcher-staging");
 
 /** Old service units and npm's bin links point at this path; it never moves. */

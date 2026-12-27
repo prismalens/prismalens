@@ -190,7 +190,7 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 		const records = startupLog(cold);
 		const info = records.filter((r) => r.level === INFO);
 		const schemaDir = fileURLToPath(
-			new URL("../../../@prismalens/database/prisma/sqlite/schema", import.meta.url),
+			new URL("../../../../packages/@prismalens/database/prisma/sqlite/schema", import.meta.url),
 		);
 		const expectedMigrations = readdirSync(schemaDir, { withFileTypes: true })
 			.filter((entry) => entry.isDirectory() && existsSync(join(schemaDir, entry.name, "migration.sql")))

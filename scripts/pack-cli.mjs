@@ -125,7 +125,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
-const CLI_DIR = join(ROOT, "packages", "cli");
+const CLI_DIR = join(ROOT, "apps", "runtime");
 const STAGING = join(CLI_DIR, ".pack-staging");
 
 const NOTICES = "THIRD_PARTY_NOTICES.txt";
@@ -879,7 +879,7 @@ export function packCli() {
 		if (existsSync(from)) cpSync(from, join(STAGING, extra));
 	}
 	// Licences of the third-party code the SPA bundles, written by its Vite build.
-	const notices = join(ROOT, "packages", "frontend", "dist", "client", NOTICES);
+	const notices = join(ROOT, "apps", "web", "dist", "client", NOTICES);
 	if (!existsSync(notices)) fail(`${relative(ROOT, notices)} is missing`);
 	cpSync(notices, join(STAGING, NOTICES));
 
@@ -957,7 +957,7 @@ export function packCli() {
 			}
 			// The SPA is served single-origin by the API process. Plain filesystem
 			// copy — no bundler is involved in a directory of static assets.
-			const spa = join(ROOT, "packages", "frontend", "dist", "client");
+			const spa = join(ROOT, "apps", "web", "dist", "client");
 			if (!existsSync(join(spa, "index.html"))) {
 				fail(
 					`apps/web/dist/client/index.html is missing. TanStack Start ` +

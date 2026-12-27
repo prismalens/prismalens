@@ -67,7 +67,11 @@
 		},
 		"db:generate": {
 			"cache": false,
-			"dependsOn": ["@prismalens/wire#build"]
+			"dependsOn": [
+				"@prismalens/wire#build",
+				"@prismalens/agent-host#build",
+				"@prismalens/agent-adapters#build"
+			]
 		},
 		"prismalens#build": {
 			"dependsOn": ["^build", "db:generate"],

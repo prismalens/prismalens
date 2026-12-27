@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { destination } from "./map.mjs";
 
-const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 1 << 28 });
+const git = (...a) =>
+	execFileSync("git", a, { encoding: "utf8", maxBuffer: 1 << 28 });
 const files = git("ls-files", "-z", "packages").split("\0").filter(Boolean);
 const moves = [];
 const drops = [];
@@ -16,11 +17,14 @@ for (const f of files) {
 		continue;
 	}
 	const key = to.toLowerCase();
-	if (taken.has(key)) throw new Error(`collision: ${taken.get(key)} and ${f} -> ${to}`);
+	if (taken.has(key))
+		throw new Error(`collision: ${taken.get(key)} and ${f} -> ${to}`);
 	taken.set(key, f);
 	if (to !== f) moves.push([f, to]);
 }
-console.log(`${moves.length} moves, ${drops.length} dropped, ${files.length - moves.length - drops.length} stay`);
+console.log(
+	`${moves.length} moves, ${drops.length} dropped, ${files.length - moves.length - drops.length} stay`,
+);
 console.log(drops.join("\n"));
 if (process.argv.includes("--apply")) {
 	for (const [from, to] of moves) {

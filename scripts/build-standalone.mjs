@@ -485,11 +485,9 @@ async function main() {
 			throw new Error(`npm left packages empty: ${hollow.join(", ")}`);
 		}
 		const appModules = join(appDir, "node_modules");
-		addLicences(
-			appModules,
-			join(REPO_ROOT, "packages", "desktop", "licences"),
-			{ skipAbsent: oldRelease },
-		);
+		addLicences(appModules, join(REPO_ROOT, "apps", "desktop", "licences"), {
+			skipAbsent: oldRelease,
+		});
 		const pruned = prune(appModules);
 		if (!oldRelease) {
 			const omitted = pruneStandaloneRxjs(appModules);

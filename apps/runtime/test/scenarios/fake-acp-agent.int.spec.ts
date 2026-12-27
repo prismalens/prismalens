@@ -99,7 +99,7 @@ describe("the fake ACP agent through the real engine", () => {
 	it("Given the fake installed as opencode with no version, Then its version probe prints OpenCode's pinned CLI version, and an explicit version wins", () => {
 		const here = dirname(fileURLToPath(import.meta.url));
 		const pin = JSON.parse(
-			readFileSync(join(here, "../../../@prismalens/providers/src/agent/opencode/pin.json"), "utf8"),
+			readFileSync(join(here, "../../../../packages/wire/src/providers/agent/opencode/pin.json"), "utf8"),
 		) as { cli: { version: string } };
 		expect(pin.cli.version).toMatch(/^\d+\.\d+\.\d+$/);
 		const probe = (opts: { version?: string }) => {

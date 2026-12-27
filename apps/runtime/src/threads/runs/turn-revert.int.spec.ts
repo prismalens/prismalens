@@ -31,7 +31,7 @@ const A2 = "two, by turn 2\n";
 const USER = "three, saved by the user during turn 3\n";
 const RUNNING = 3;
 const FAKE = fileURLToPath(
-	new URL("../../../../@prismalens/engine/src/run/__fixtures__/fake-acp-harness.mjs", import.meta.url),
+	new URL("../../agents/engine/run/__fixtures__/fake-acp-harness.mjs", import.meta.url),
 );
 
 describe("pl_turn_revert queues an undo that runs when the running turn ends", () => {

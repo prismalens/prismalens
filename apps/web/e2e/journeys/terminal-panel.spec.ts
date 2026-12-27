@@ -20,7 +20,7 @@ const AUGGIE_COMMAND: string = (
 	JSON.parse(
 		readFileSync(
 			new URL(
-				"../../../@prismalens/config/src/acp-registry.json",
+				"../../../../packages/wire/src/config/acp-registry.json",
 				import.meta.url,
 			),
 			"utf8",

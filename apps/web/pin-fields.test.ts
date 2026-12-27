@@ -16,7 +16,7 @@ const transform = (code: string, id: string) => {
 const source = (agent: string) =>
 	readFileSync(
 		new URL(
-			`../@prismalens/providers/src/agent/${agent}/pin.json`,
+			`../../packages/wire/src/providers/agent/${agent}/pin.json`,
 			import.meta.url,
 		),
 		"utf8",

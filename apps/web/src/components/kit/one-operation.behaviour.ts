@@ -8,7 +8,7 @@ export const oneOperation = define.behaviour({
 	class: "action",
 	label: "The button and tool call the same Git operation",
 	owner: {
-		module: "../api/src/modules/threads/git-actions.service.ts",
+		module: "../runtime/src/threads/git-actions.service.ts",
 		export: "GitActionsService",
 	},
 	standard: ["scripts/git-actions-guards.test.mjs"],

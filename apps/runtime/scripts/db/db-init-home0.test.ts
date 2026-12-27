@@ -24,7 +24,7 @@ const DB_INIT = join(DB_PKG_DIR, "scripts", "db-init.ts");
 const PRISMA_BIN = createRequire(import.meta.url).resolve(
 	"prisma/build/index.js",
 );
-const API_DIR = join(REPO_ROOT, "packages", "api");
+const API_DIR = join(REPO_ROOT, "apps", "runtime");
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-dbinit-"));
 // db-init.ts imports dotenv/config with the package as cwd: point it at an empty file so a developer's .env cannot set a home.

@@ -39,7 +39,7 @@ const MEASURED = {
 function build(budget: object) {
 	const root = mkdtempSync(join(tmpdir(), "pl-entry-budget-"));
 	made.push(root);
-	const frontend = join(root, "packages", "frontend");
+	const frontend = join(root, "apps", "web");
 	const scripts = join(frontend, "scripts");
 	const assets = join(frontend, "dist", "client", "assets");
 	for (const dir of [scripts, assets, join(root, "scripts", "lib")])

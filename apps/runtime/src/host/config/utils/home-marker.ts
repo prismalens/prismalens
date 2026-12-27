@@ -64,9 +64,7 @@ export function sourceCheckout(from?: string): string | null {
 	for (;;) {
 		if (
 			existsSync(path.join(dir, "pnpm-workspace.yaml")) &&
-			existsSync(
-				path.join(dir, "packages", "@prismalens", "config", "package.json"),
-			)
+			existsSync(path.join(dir, "packages", "wire", "package.json"))
 		) {
 			found = dir;
 			break;

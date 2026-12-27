@@ -23,7 +23,7 @@ import { loadWorkspace } from "./workspace.ts";
 
 const L9 = fileURLToPath(
 	new URL(
-		"../../../../frontend/biome-plugins/registry/l9-hand-list.grit",
+		"../../../../apps/web/biome-plugins/registry/l9-hand-list.grit",
 		import.meta.url,
 	),
 );
