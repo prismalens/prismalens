@@ -159,12 +159,16 @@ export function judge(i: {
 	return { errors, fell };
 }
 
-const git = (...args: string[]) =>
-	execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: "pipe" });
+const gitIn =
+	(cwd: string) =>
+	(...args: string[]) =>
+		execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" });
+const git = gitIn(ROOT);
 
-function measure(): Hits {
+/** Counts the app's own files under `root`; throws when it finds none, so a moved folder never passes. */
+export function measure(root: string = ROOT): Hits {
 	const out = new Map<string, number[]>();
-	const files = git("ls-files", "-co", "--exclude-standard", "src")
+	const files = gitIn(root)("ls-files", "-co", "--exclude-standard", "src")
 		.split("\n")
 		.filter(
 			(f) =>
@@ -172,10 +176,11 @@ function measure(): Hits {
 				!/\.(test|spec|gen)\.tsx?$/.test(f) &&
 				!f.startsWith("src/components/ui/"),
 		);
+	if (!files.length) throw new Error(`No .ts or .tsx file under ${root}/src.`);
 	for (const f of new Set(files)) {
 		let text: string;
 		try {
-			text = readFileSync(join(ROOT, f), "utf8");
+			text = readFileSync(join(root, f), "utf8");
 		} catch (e) {
 			// Deleted in the working tree and not staged yet: git still lists it.
 			if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;

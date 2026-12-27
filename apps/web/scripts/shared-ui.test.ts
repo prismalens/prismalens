@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it } from "vitest";
-import { type Hits, hitsIn, judge, KINDS } from "./shared-ui.ts";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { type Hits, hitsIn, judge, KINDS, measure } from "./shared-ui.ts";
 
 const file = "src/components/x/X.tsx";
 const lines = (body: string, at = file) =>
@@ -112,5 +116,39 @@ describe("judge", () => {
 		expect(at(["raw-key"])).toEqual([
 			"shared-ui.ratchet.tsv: raw-key rose from 0 to 1 in all, against main. A stored count only falls.",
 		]);
+	});
+});
+
+describe("measure", () => {
+	function app(files: Record<string, string>): string {
+		const root = mkdtempSync(join(tmpdir(), "shared-ui-"));
+		onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+		execFileSync("git", ["init", "-q"], { cwd: root });
+		for (const [f, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(root, f)), { recursive: true });
+			writeFileSync(join(root, f), text);
+		}
+		return root;
+	}
+	const raw = "export const X = () => (\n<button type='button'>a</button>\n);";
+
+	it("finds a raw button in a new app file, and none in a test, a generated file or components/ui", () => {
+		const root = app({
+			"src/components/x/X.tsx": raw,
+			"src/components/x/X.test.tsx": raw,
+			"src/registry/x.gen.tsx": raw,
+			"src/components/ui/button.tsx": raw,
+			"e2e/x.tsx": raw,
+		});
+		expect([...measure(root)]).toEqual([
+			["src/components/x/X.tsx\traw-button", [2]],
+		]);
+	});
+
+	it("throws when the app's folder holds no source file", () => {
+		const root = app({ "README.md": "" });
+		expect(() => measure(root)).toThrow(
+			`No .ts or .tsx file under ${root}/src.`,
+		);
 	});
 });
