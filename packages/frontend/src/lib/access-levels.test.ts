@@ -150,14 +150,14 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		);
 	});
 
-	it("present, no equivalent: '<default label>, PrismaLens's pick. Your <agent> setting \"<value>\" in <file> has no PrismaLens Permission.'", () => {
+	it("present, no equivalent: '<default label>, PrismaLens's pick. No level matches \"<value>\" in <file>.'", () => {
 		const h = mockHarness("claude-code", {
 			localDefault: {
 				permission: { level: null, file: "~/.claude/settings.json", value: "dontAsk" },
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`Full access, PrismaLens's pick. Your Claude Code setting "dontAsk" in ~/.claude/settings.json has no PrismaLens Permission.`,
+			`Full access, PrismaLens's pick. No level matches "dontAsk" in ~/.claude/settings.json.`,
 		);
 	});
 

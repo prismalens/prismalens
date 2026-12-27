@@ -93,7 +93,7 @@ export function permissionLine(
 		return `${ACCESS_LEVEL_LABEL[local.level]}, from ${local.file} ("${local.value}").`;
 	if (local.reason)
 		return `${fallback} ${local.reason}, so "${local.value}" cannot apply.`;
-	return `${fallback} Your ${h.label} setting "${local.value}" in ${local.file} has no PrismaLens Permission.`;
+	return `${fallback} No level matches "${local.value}" in ${local.file}.`;
 }
 
 /** What each agent's own settings still decide, under the Settings rows (#673 w21). */

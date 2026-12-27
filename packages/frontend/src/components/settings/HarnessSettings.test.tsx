@@ -191,13 +191,15 @@ let mockChoice = {
 	isError: false,
 };
 
-vi.mock("@/components/agent/AgentPicker", () => ({
+vi.mock("@/components/agent/AgentPicker", async () => ({
 	useAgentChoice: () => mockChoice,
 	AgentModelPicker: () => <div data-testid="stub-agent-model-picker" />,
 	EffortChip: () => <div data-testid="stub-effort-chip" />,
-	defaultAccessOf: () => ({
-		level: { level: "supervised", from: "prismalens" },
-	}),
+	defaultAccessOf: (
+		await vi.importActual<typeof import("@/components/agent/agent-choice")>(
+			"@/components/agent/agent-choice",
+		)
+	).defaultAccessOf,
 }));
 
 if (typeof globalThis.ResizeObserver === "undefined") {
@@ -567,6 +569,25 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		expect(
 			container.querySelector('[data-testid="permissions-agent-codex"]'),
 		).toBeNull();
+	});
+
+	it("never cuts off the Full access risk, on the level's own row or on an agent's", async () => {
+		await act(async () => {
+			root.render(<PermissionsSettings />);
+		});
+		const risks = [
+			"permissions-level-full-access",
+			"permissions-agent-claude-code",
+			"permissions-agent-opencode",
+		].map((id) => {
+			const risk = container.querySelector(`[data-testid="${id}"] .text-warn`);
+			return [risk?.textContent, !!risk?.closest(".line-clamp-2")];
+		});
+		const whole = [
+			"Risk: nothing asks first; the agent can delete files, push and run any command as you.",
+			false,
+		];
+		expect(risks).toEqual([whole, whole, whole]);
 	});
 
 	it("reads Auto, set here, and offers Reset when a level is saved", async () => {
