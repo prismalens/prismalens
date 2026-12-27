@@ -917,13 +917,6 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
-	const agentSaid = useMemo(() => {
-		for (let i = run.events.length - 1; i >= 0; i--) {
-			const e = run.events[i];
-			if (e?.kind === "agent_step" && e.text.trim()) return e.text.trim();
-		}
-		return undefined;
-	}, [run.events]);
 	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
 	const [areaW, setAreaW] = useState(0);
 	const areaRef = useCallback((el: HTMLDivElement | null) => {
@@ -945,7 +938,6 @@ export function ThreadPage({ id }: { id: string }) {
 		live: run.isActive,
 		asks: openAsks,
 		decided,
-		agentSaid,
 		draft,
 		send: sendWith,
 	});

@@ -11,7 +11,6 @@ src/components/home/HomeComposer.tsx	raw-button	1
 src/components/kit/Aside.tsx	raw-button	3
 src/components/kit/Block.tsx	raw-button	3
 src/components/kit/Clamp.tsx	raw-button	1
-src/components/kit/DetailsCard.tsx	raw-button	1
 src/components/kit/FoldArea.tsx	raw-button	1
 src/components/kit/Help.tsx	raw-button	1
 src/components/kit/ListCard.tsx	raw-button	2
@@ -56,7 +55,6 @@ src/components/settings/SourceConnectDialog.tsx	raw-alert	1
 src/components/settings/SourceDisplaySettings.tsx	raw-alert	1
 src/components/settings/TelemetrySettings.tsx	raw-pre	1
 src/components/settings/about/UpdatesPanel.tsx	raw-alert	1
-src/components/shared/AskActionCard.tsx	raw-button	1
 src/components/shared/AskFold.tsx	raw-button	1
 src/components/shared/PathTail.tsx	raw-tooltip	1
 src/components/shared/Segmented.tsx	raw-button	1

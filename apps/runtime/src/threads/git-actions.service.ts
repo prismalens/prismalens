@@ -16,10 +16,8 @@ import { GitSpawnError } from "../agents/harness/git-spawn.js";
 import { originOf, supported } from "../integrations/api/git-access.js";
 import { GitCredentialService } from "../integrations/api/git-credential.service.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
-import { within } from "../shared/utils/within.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
 import type { ToOpen } from "../transport/gateway/tools/watches.js";
-import { branchFacts } from "./branch-facts.js";
 import { DispatchService } from "./dispatch/dispatch.service.js";
 import { busyAt, FOLDER_TX, holdConversion } from "./dispatch/folder-lock.js";
 import {
@@ -43,7 +41,6 @@ import {
 	localGit,
 	mergeBase,
 } from "./git-local.js";
-import { FACTS_MS } from "./pr-ask.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { forgetGitState } from "./runs/git-state.js";
@@ -153,15 +150,7 @@ export class GitActionsService {
 				action: {
 					kind: "open_pr",
 					host: PrHostSchema.safeParse(host && memberOf(host)).data ?? "other",
-					repository: remote.repo,
-					repositoryUrl: `https://${remote.host}/${remote.repo}`,
 					title: input.title,
-					head: input.head,
-					base: input.base,
-					...(await within(
-						FACTS_MS,
-						branchFacts(repo.dir, commit, input.base),
-					)),
 				},
 			};
 		} catch (e) {

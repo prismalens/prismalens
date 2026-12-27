@@ -19,7 +19,6 @@ import {
 	setThreadOpener,
 } from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
-import { knownAccessLevel } from "@/lib/access-levels";
 import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
@@ -187,9 +186,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								threadId={threadId}
 								agent={agent}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
-								said={ctx.agentSaid}
 								ended={!ctx.live}
-								accessLevel={knownAccessLevel(inv?.accessLevel)}
 							/>
 						),
 					}
