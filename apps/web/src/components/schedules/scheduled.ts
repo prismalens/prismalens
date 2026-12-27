@@ -24,6 +24,8 @@ export interface Scheduled {
 	state: "on" | "off" | "held" | "stuck" | "sent";
 	/** Why it can't send, while `stuck`. */
 	stuck: string | null;
+	/** What the row can put right itself; the stored switch stays as it is meanwhile. */
+	fault: "folder_missing" | null;
 	/** How often, in words. */
 	when: string;
 	next: string | null;
@@ -60,7 +62,12 @@ const cadence = (
 export function ofSchedule(s: Schedule): Scheduled {
 	const once = s.recurrence.type === "once";
 	const sent = once && s.enabled && !s.nextRunAt;
-	const stuck = s.enabled ? null : s.pausedReason;
+	const fault = s.fault?.kind ?? null;
+	const stuck = fault
+		? "its project folder is gone."
+		: s.enabled
+			? null
+			: s.pausedReason;
 	const run = s.lastTick?.run;
 	return {
 		id: s.id,
@@ -70,6 +77,7 @@ export function ofSchedule(s: Schedule): Scheduled {
 		thread: null,
 		state: stuck ? "stuck" : sent ? "sent" : s.enabled ? "on" : "off",
 		stuck,
+		fault,
 		when: cadence(s.recurrence, s.nextRunAt, s.description),
 		next: s.nextRunAt,
 		waits:
@@ -111,6 +119,7 @@ export function ofThreadSchedule(s: ThreadSchedule): Scheduled {
 						? "off"
 						: "on",
 		stuck,
+		fault: null,
 		when: cadence(job.recurrence, job.next, s.description),
 		next: job.next,
 		waits: job.pending

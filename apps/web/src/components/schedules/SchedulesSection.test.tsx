@@ -74,6 +74,13 @@ vi.mock("@/components/shared/ProjectMark", () => ({
 vi.mock("@/components/thread/HelperThread", () => ({
 	HelperThread: () => <div data-testid="helper-thread" />,
 }));
+vi.mock("@/components/projects/ProjectList", () => ({
+	FindFolder: ({ id, name }: { id: string; name: string }) => (
+		<button type="button" data-testid="find-folder" data-project={id}>
+			Find folder: {name}
+		</button>
+	),
+}));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	ScheduleTemplates: () => <div data-testid="schedule-templates" />,
 }));
@@ -386,6 +393,33 @@ describe("a schedule that can't send", () => {
 		await press(button("Edit", rowOf("Unreadable")));
 		expect(one('[data-testid="form"]').textContent).toBe("thread:j1");
 	});
+});
+
+describe("a schedule whose project folder is gone", () => {
+	it.each([
+		["on", true],
+		["off", false],
+	])(
+		"says so, offers Find folder for that project, and can't be switched though %s",
+		async (_, enabled) => {
+			await draw([
+				schedule("s1", "Nightly", {
+					...web,
+					enabled,
+					fault: { kind: "folder_missing" },
+				}),
+			]);
+			const find = document.querySelector('[data-testid="find-folder"]');
+			expect(find?.parentElement?.textContent).toBe(
+				"Can't send: its project folder is gone. Find folder: web",
+			);
+			expect(find?.getAttribute("data-project")).toBe("p1");
+			const toggle = labelled("Nightly on");
+			expect(toggle?.getAttribute("aria-checked")).toBe("false");
+			expect((toggle as HTMLButtonElement).disabled).toBe(true);
+			expect(h.call).not.toHaveBeenCalled();
+		},
+	);
 });
 
 describe("finished one-time schedules", () => {

@@ -10,6 +10,7 @@ import { modelName } from "@/components/agent/agent-choice";
 import { ContextMenu } from "@/components/kit/Menu";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
+import { FindFolder } from "@/components/projects/ProjectList";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
@@ -220,12 +221,19 @@ export function ScheduleNote({
 	if (s.state === "stuck")
 		return (
 			<Line mark={<TriangleAlert aria-hidden className="text-warn" />}>
-				Can't send. {s.stuck}{" "}
-				{canEdit && (
-					<Press type="button" className={LINK} onClick={onEdit}>
-						Edit
-					</Press>
-				)}
+				{s.fault ? "Can't send: " : "Can't send. "}
+				{s.stuck}{" "}
+				{canEdit &&
+					(s.fault === "folder_missing" && s.project.id ? (
+						<FindFolder
+							id={s.project.id}
+							name={shortProject(s.project.name ?? "")}
+						/>
+					) : (
+						<Press type="button" className={LINK} onClick={onEdit}>
+							Edit
+						</Press>
+					))}
 			</Line>
 		);
 	if (s.state === "held")
