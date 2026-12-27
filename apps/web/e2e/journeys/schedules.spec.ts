@@ -38,12 +38,12 @@ test.describe("#979 - schedules", () => {
 		expect(created.ok(), await created.text()).toBe(true);
 		const { id } = (await created.json()) as { id: string };
 
-		// Schedules live under Settings → Triggers (#1020).
+		// Schedules live under Settings → Schedules (#1020).
 		await page.goto("/new");
 		await page.getByTestId("sidebar").getByTestId("nav-settings").click();
 		await page.getByTestId("settings-nav-triggers").click();
 		await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
-		await expect(page.getByTestId("settings-title")).toHaveText("Triggers", {
+		await expect(page.getByTestId("settings-title")).toHaveText("Schedules", {
 			timeout: 15_000,
 		});
 
@@ -67,37 +67,34 @@ test.describe("#979 - schedules", () => {
 		await expect(
 			empty.locator("xpath=following-sibling::*[1]"),
 		).toHaveAttribute("data-testid", "schedule-templates");
-		await expect(empty.locator("xpath=following-sibling::*[2]")).toContainText(
-			"Built in",
-		);
 
 		await page.getByTestId("new-schedule").click();
-		const dialog = page.getByTestId("schedule-dialog");
-		await expect(dialog.getByTestId("schedule-subject")).toHaveText(
+		const dialog = page.getByTestId("schedule-form");
+		await expect(dialog.getByTestId("schedule-project")).toHaveText(
 			"No project",
 		);
-		await expect(
-			dialog.getByRole("button", { name: "Create schedule" }),
-		).toBeDisabled();
+		await dialog.getByTestId("schedule-form-submit").click();
+		await expect(dialog.getByTestId("schedule-box-fault")).toContainText(
+			"Write the message.",
+		);
 		// A schedules read still in flight must not outlive the test's routes.
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	});
 
-	test("a schedule is a saved composer: no project, no Report toggle (#1020)", async ({
+	test("a schedule is a saved composer: no project, no attach, its own name (#1020)", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=triggers");
 		await page.getByTestId("new-schedule").click({ timeout: 15_000 });
-		const dialog = page.getByTestId("schedule-dialog");
+		const dialog = page.getByTestId("schedule-form");
 		const name = `Saved composer ${Date.now()}`;
-		await dialog.getByLabel("Name").fill(name);
+		await dialog.getByTestId("schedule-name").fill(name);
 		const box = dialog.getByTestId("composer-input");
 		await expect(dialog.getByTestId("composer-attach")).toHaveCount(0);
 		await expect(
 			box.locator("xpath=ancestor::form").getByTestId("access-chip"),
 		).toBeVisible();
 		await box.fill("Summarise what changed this week");
-		await expect(dialog.getByTestId("schedule-report")).toHaveCount(0);
 		await expect(dialog.getByTestId("schedule-asks-wait")).toHaveCount(0);
 		await dialog.getByRole("button", { name: "Create schedule" }).click();
 		await expect(dialog).toBeHidden();

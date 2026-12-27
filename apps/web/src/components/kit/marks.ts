@@ -44,7 +44,6 @@ import {
 	HardDrive,
 	History,
 	Hourglass,
-	Inbox,
 	KeyRound,
 	Layers,
 	LightbulbOff,
@@ -475,13 +474,6 @@ export const MARKS = {
 		icon: History,
 		label: "Changed while you were away",
 		tones: { any: "muted" },
-	}),
-	/** A schedule's runs nobody has opened yet: a count, accent until read (#1101 cat 22). */
-	unreadRuns: defineMark({
-		id: "unreadRuns",
-		icon: Inbox,
-		label: "Unread runs",
-		tones: { any: "info" },
 	}),
 	/** An open ask: loudest on the row, and it lifts a parent into needs-you. */
 	ask: defineMark({
