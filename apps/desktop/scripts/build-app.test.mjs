@@ -388,6 +388,15 @@ describe("the electron-builder settings the spec pins", () => {
 			"dist/**/*.cjs",
 			"assets/**",
 			"package.json",
+			{
+				from: "../runtime",
+				to: "node_modules/prismalens",
+				filter: [
+					"package.json",
+					"dist/src/host/config/**/*.{js,mjs}",
+					"dist/src/host/auth/device-cookie.js",
+				],
+			},
 		]);
 		expect(pkg.build.extraResources).toEqual([
 			{ from: "resources/prismalens.asar", to: "prismalens.asar" },

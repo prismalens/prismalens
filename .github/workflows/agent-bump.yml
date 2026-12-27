@@ -90,7 +90,7 @@ jobs:
           exec 2> >(tee -a "$RUNNER_TEMP/candidate.err" >&2)
           node scripts/agent-bump.mjs moves --agent "$AGENT" --base HEAD > "$RUNNER_TEMP/moves.json"
           pnpm install --frozen-lockfile --ignore-scripts --filter "prismalens..."
-          pnpm --filter "prismalens..." build
+          pnpm turbo run build --filter=prismalens...
           : > "$RUNNER_TEMP/facts.md"
           MOVED="$RUNNER_TEMP/moves.json" node scripts/agent-facts.mjs sync --body "$RUNNER_TEMP/facts.md"
       - name: Keep the candidate as a patch, named by its digest

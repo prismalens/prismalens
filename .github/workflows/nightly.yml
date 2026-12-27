@@ -775,7 +775,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the packages the engine imports
-        run: pnpm --filter "@prismalens/wire..." --filter "prismalens..." --filter "prismalens..." build
+        run: pnpm turbo run build --filter=prismalens...
 
       - name: Install the pinned OpenCode
         run: |

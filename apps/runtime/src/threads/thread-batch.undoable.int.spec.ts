@@ -6,7 +6,7 @@ import type {
 	UndoableBatches,
 } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { ThreadBatchService } from "./thread-batch.service.js";
 
 vi.setConfig({ testTimeout: 10_000 });

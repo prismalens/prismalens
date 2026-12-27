@@ -358,7 +358,6 @@ describe("the saved Setup and Cleanup commands among the scripts", () => {
 				id: "setup",
 				name: "Setup",
 				command: WINDOWS ? "only-posix" : "only-windows",
-				...(WINDOWS ? {} : { windows: "only-windows" }),
 				moments: ["worktree-made"],
 			},
 		]);
