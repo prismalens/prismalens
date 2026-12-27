@@ -18,8 +18,8 @@ import {
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
+import { commandGist, shortPath } from "@/lib/command-text";
 import { refusalReason, refusalSentence } from "@/lib/refusal-sentence";
-import { commandGist, shortPath } from "@/lib/report-view";
 import { type AskRecord, askEnd, refusedVerb } from "@/lib/run-asks";
 import { NODE_ICON } from "@/lib/spine";
 import { changeText } from "@/lib/turn-summary";

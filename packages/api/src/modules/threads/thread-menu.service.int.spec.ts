@@ -23,9 +23,8 @@ afterAll(async () => {
 
 async function createThread(title = "test thread", status = "completed", over: Record<string, unknown> = {}): Promise<string> {
 	const prisma = await pl.prisma();
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status,
 			title,
 			lastTurnOutcome: "answered",
@@ -39,7 +38,7 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 	it("pin sets and clears pinnedAt without changing updatedAt", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread("pin-test-thread", "completed");
-		const original = await prisma.investigation.findUnique({
+		const original = await prisma.thread.findUnique({
 			where: { id: threadId },
 		});
 		expect(original?.pinnedAt).toBe(null);
@@ -49,7 +48,7 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 
 		// Pin thread
 		await menuService.pin(threadId, true);
-		const pinnedRow = await prisma.investigation.findUnique({
+		const pinnedRow = await prisma.thread.findUnique({
 			where: { id: threadId },
 		});
 		expect(pinnedRow?.pinnedAt).not.toBe(null);
@@ -57,7 +56,7 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 
 		// Unpin thread
 		await menuService.pin(threadId, false);
-		const unpinnedRow = await prisma.investigation.findUnique({
+		const unpinnedRow = await prisma.thread.findUnique({
 			where: { id: threadId },
 		});
 		expect(unpinnedRow?.pinnedAt).toBe(null);
@@ -99,9 +98,9 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 
 	it("feed({limited:true}) lists only the threads a usage limit holds now, however old", async () => {
 		const prisma = await pl.prisma();
-		const wake = (investigationId: string, state: string) =>
+		const wake = (threadId: string, state: string) =>
 			prisma.threadWake.create({
-				data: { investigationId, kind: "limit", at: new Date(), reason: "limit", state, payload: JSON.stringify({ mode: "rate_limited" }) },
+				data: { threadId, kind: "limit", at: new Date(), reason: "limit", state, payload: JSON.stringify({ mode: "rate_limited" }) },
 			});
 		const heldId = await createThread("held by its limit", "failed", { updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60_000) });
 		await wake(heldId, "pending");
@@ -124,16 +123,16 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 		const prisma = await pl.prisma();
 		const heldId = await createThread(title, "failed", { updatedAt: new Date(Date.now() - 6 * 24 * 60 * 60_000) });
 		const newer = Array.from({ length: 501 }, () => randomUUID());
-		await prisma.investigation.createMany({
+		await prisma.thread.createMany({
 			data: newer.map((id) => ({ id, kind: "chat", status: "completed", title: "100% went on", lastTurnOutcome: "answered" })),
 		});
-		const wake = (investigationId: string, state: string) => ({ investigationId, kind: "limit", at: new Date(), reason: "limit", state, payload: JSON.stringify({ mode: "rate_limited" }) });
+		const wake = (threadId: string, state: string) => ({ threadId, kind: "limit", at: new Date(), reason: "limit", state, payload: JSON.stringify({ mode: "rate_limited" }) });
 		await prisma.threadWake.createMany({ data: [wake(heldId, "pending"), ...newer.map((id) => wake(id, "done"))] });
 
 		const body = await pl.api<{ units: { threads: { title: string }[] }[]; nextCursor: number | null }>(
 			`/threads/feed?limited=true&limit=100${query}`,
 		);
-		await prisma.investigation.deleteMany({ where: { id: { in: [heldId, ...newer] } } });
+		await prisma.thread.deleteMany({ where: { id: { in: [heldId, ...newer] } } });
 
 		expect(body.units.flatMap((u) => u.threads.map((t) => t.title)).filter((t) => t !== "held by its limit")).toEqual([title]);
 		expect(body.nextCursor).toBe(null);
@@ -142,7 +141,7 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 	it("unarchive clears archivedAt without changing updatedAt", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread("unarchive-test-thread", "completed");
-		const original = await prisma.investigation.findUnique({
+		const original = await prisma.thread.findUnique({
 			where: { id: threadId },
 		});
 		const initialUpdatedAt = original!.updatedAt;
@@ -154,7 +153,7 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 		const unarchived = await menuService.archive(threadId, false);
 		expect(unarchived).toEqual({ id: threadId, at: null });
 
-		const unarchivedRow = await prisma.investigation.findUnique({
+		const unarchivedRow = await prisma.thread.findUnique({
 			where: { id: threadId },
 		});
 		expect(unarchivedRow?.archivedAt).toBeNull();
@@ -216,7 +215,7 @@ describe("ThreadMenuService fork", () => {
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
-			investigationId: "fork-res-1",
+			threadId: "fork-res-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -232,7 +231,7 @@ describe("ThreadMenuService fork", () => {
 		const text = "First line of fork\nSecond line";
 		const res = await menuService.fork(parentId, "fork", text, [quote]);
 		expect(res).toEqual({
-			investigationId: "fork-res-1",
+			threadId: "fork-res-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -263,7 +262,7 @@ describe("ThreadMenuService fork", () => {
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
-			investigationId: "fork-level-1",
+			threadId: "fork-level-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -301,7 +300,7 @@ describe("ThreadMenuService fork", () => {
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
-			investigationId: "fork-harness-1",
+			threadId: "fork-harness-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -319,7 +318,7 @@ describe("ThreadMenuService fork", () => {
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
-			investigationId: "side-res-1",
+			threadId: "side-res-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -327,7 +326,7 @@ describe("ThreadMenuService fork", () => {
 		const text = "Single line side question";
 		const res = await menuService.fork(parentId, "side", text);
 		expect(res).toEqual({
-			investigationId: "side-res-1",
+			threadId: "side-res-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -351,7 +350,7 @@ describe("ThreadMenuService fork", () => {
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
-			investigationId: "none-res-1",
+			threadId: "none-res-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -359,7 +358,7 @@ describe("ThreadMenuService fork", () => {
 		const longLine = "a".repeat(100);
 		const res = await menuService.fork(parentId, "fork", longLine);
 		expect(res).toEqual({
-			investigationId: "none-res-1",
+			threadId: "none-res-1",
 			jobId: "job-1",
 			queued: true,
 		});
@@ -401,7 +400,7 @@ describe("side questions stay hidden until kept (#1101 sheet §2)", () => {
 
 		const menu = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		expect(await menu.keep(side)).toEqual({ id: side });
-		const kept = await prisma.investigation.findUnique({ where: { id: side } });
+		const kept = await prisma.thread.findUnique({ where: { id: side } });
 		expect(kept?.role).toBe("fork");
 		expect((await feedIds("aside-")).sort()).toEqual([parent, side].sort());
 		// The Started section lists every child, a kept side question as a fork (#1176 D16).

@@ -294,7 +294,7 @@ export default defineCommand({
 			if (notice.line) consola.info(notice.line);
 		};
 
-		// One process: the API runs each investigation in-process.
+		// One process: the API runs each thread in-process.
 		await bootPackagedApi(app.main);
 
 		// A self-signed cert would fail the probe's TLS check, so https is ready

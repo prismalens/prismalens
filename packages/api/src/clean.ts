@@ -43,7 +43,7 @@ async function cleanMarkedHome(home: string, mode: "manual" | "inspect") {
 			home,
 			mode,
 			(id) =>
-				prisma.investigation.findUnique({
+				prisma.thread.findUnique({
 					where: { id },
 					select: { status: true, endReason: true },
 				}),

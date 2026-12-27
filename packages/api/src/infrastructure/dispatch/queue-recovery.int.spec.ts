@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import type { InvestigationJobData, MessageOrigin } from "@prismalens/contracts";
+import type { ThreadJobData, MessageOrigin } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPerson } from "./message-origin.js";
 
@@ -21,14 +21,14 @@ const env = await vi.hoisted(async () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { InvestigationsService } = await import("../../modules/investigations/investigations.service.js");
-const { attachmentsDir } = await import("../../modules/investigations/attachments.service.js");
+const { ThreadRunsService } = await import("../../modules/thread-runs/thread-runs.service.js");
+const { attachmentsDir } = await import("../../modules/thread-runs/attachments.service.js");
 const { DispatchService } = await import("./dispatch.service.js");
 const { ThreadQueue, LIMIT_CUT } = await import("../queue/thread-queue.js");
 const { runQueue } = await import("../queue/run-queue.js");
 
 let prisma: InstanceType<typeof PrismaService>;
-let investigations: InstanceType<typeof InvestigationsService>;
+let threadRuns: InstanceType<typeof ThreadRunsService>;
 let queue: InstanceType<typeof ThreadQueue>;
 
 beforeAll(async () => {
@@ -39,7 +39,7 @@ beforeAll(async () => {
 	await runMigrations({ log: () => {} });
 	prisma = new PrismaService();
 	queue = new ThreadQueue(prisma);
-	investigations = new InvestigationsService(prisma, {
+	threadRuns = new ThreadRunsService(prisma, {
 		isResetting: () => false,
 		resetGeneration: () => 0,
 		resetSince: () => false,
@@ -57,14 +57,14 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	await prisma.job.deleteMany();
-	await prisma.investigation.deleteMany();
+	await prisma.thread.deleteMany();
 });
 
 function dispatch(enabled = true) {
 	const service = new DispatchService(
 		{ publish: vi.fn(() => 0), subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })) } as never,
 		{ attach: vi.fn() } as never,
-		investigations,
+		threadRuns,
 		{
 			resolveSelection: async (asked: { harness?: string }) => ({
 				runnable: true,
@@ -125,9 +125,8 @@ const standing = { status: "completed" as const, completedAt: "2026-03-01T11:00:
 
 async function thread(data: Record<string, unknown> = {}) {
 	return (
-		await prisma.investigation.create({
+		await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "running",
 				liveTurn: "answer",
 				harness: "opencode",
@@ -140,10 +139,10 @@ async function thread(data: Record<string, unknown> = {}) {
 }
 
 /** A job that opened from the queue, claimed a minute ago and still running. */
-async function openedJob(threadId: string, over: Partial<InvestigationJobData> = {}) {
+async function openedJob(threadId: string, over: Partial<ThreadJobData> = {}) {
 	return prisma.job.create({
 		data: {
-			investigationId: threadId,
+			threadId: threadId,
 			status: "running",
 			claimedAt: new Date(Date.now() - 60_000),
 			payload: JSON.stringify({
@@ -162,16 +161,16 @@ const add = async (threadId: string, text: string, sender = person, extras?: obj
 const handOver = (threadId: string, jobId: string, turnSeq: number) =>
 	queue.claim(threadId, { jobId, turnSeq, running: turnSeq > 1 });
 const payload = async (threadId: string) =>
-	JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: threadId } })).payload) as InvestigationJobData;
+	JSON.parse((await prisma.job.findUniqueOrThrow({ where: { threadId: threadId } })).payload) as ThreadJobData;
 const openAttempts = (itemId: string) => prisma.queueAttempt.count({ where: { itemId, turnEndedAt: null } });
 const waiting = async (threadId: string) => (await queue.waiting(threadId)).map((i) => i.text);
 
 /** The run's own record that its prompt went out. */
-async function promptOut(investigationId: string) {
-	const { _max } = await prisma.investigationEvent.aggregate({ where: { investigationId }, _max: { seq: true } });
+async function promptOut(threadId: string) {
+	const { _max } = await prisma.threadEvent.aggregate({ where: { threadId }, _max: { seq: true } });
 	const seq = (_max.seq ?? 0) + 1;
-	await prisma.investigationEvent.create({
-		data: { investigationId, seq, branchId: "run", event: JSON.stringify({ kind: "turn_input", seq }) },
+	await prisma.threadEvent.create({
+		data: { threadId, seq, branchId: "run", event: JSON.stringify({ kind: "turn_input", seq }) },
 	});
 }
 
@@ -212,12 +211,12 @@ async function killedBetween() {
 }
 
 /** One of the run's own stored events. */
-async function said(investigationId: string, event: { kind: string; [k: string]: unknown }) {
-	const { _max } = await prisma.investigationEvent.aggregate({ where: { investigationId }, _max: { seq: true } });
+async function said(threadId: string, event: { kind: string; [k: string]: unknown }) {
+	const { _max } = await prisma.threadEvent.aggregate({ where: { threadId }, _max: { seq: true } });
 	const seq = (_max.seq ?? 0) + 1;
-	const base = { runId: investigationId, branchId: "run", path: [], seq, label: null, ts: A_END.toISOString() };
-	await prisma.investigationEvent.create({
-		data: { investigationId, seq, branchId: "run", event: JSON.stringify({ ...base, ...event }) },
+	const base = { runId: threadId, branchId: "run", path: [], seq, label: null, ts: A_END.toISOString() };
+	await prisma.threadEvent.create({
+		data: { threadId, seq, branchId: "run", event: JSON.stringify({ ...base, ...event }) },
 	});
 }
 const input = (id: string) => said(id, { kind: "turn_input", inputId: randomUUID(), attempt: 1, chars: 1, partKinds: ["text"] });
@@ -341,7 +340,7 @@ describe("after a kill", () => {
 		await boot();
 		// The recovered job runs: claimed again, its message handed over as the runner does it.
 		await prisma.job.update({ where: { id: job.id }, data: { status: "running", claimedAt: new Date() } });
-		await prisma.investigation.update({ where: { id }, data: { status: "running", liveTurn: "answer" } });
+		await prisma.thread.update({ where: { id }, data: { status: "running", liveTurn: "answer" } });
 		const port = runQueue(queue, {
 			threadId: id,
 			jobId: job.id,
@@ -406,9 +405,9 @@ describe("after a kill", () => {
 			[1, held.id, "held"],
 			[2, lost, "lost"],
 		] as const)
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: id,
+					threadId: id,
 					seq,
 					branchId: "run",
 					event: JSON.stringify({
@@ -428,7 +427,7 @@ describe("after a kill", () => {
 
 		await boot();
 
-		const written = (await prisma.investigationEvent.findMany({ where: { investigationId: id }, orderBy: { seq: "asc" } }))
+		const written = (await prisma.threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } }))
 			.map((e) => JSON.parse(e.event) as { kind: string; messageId?: string; delivered?: boolean })
 			.filter((e) => e.kind === "operator_message");
 		expect(written.map((e) => [e.messageId, e.delivered])).toEqual([[lost, false]]);
@@ -476,7 +475,7 @@ describe("a limit's cut at the start", () => {
 		await queue.ended({ jobId: `job-${id}`, turnSeq: 1 }, LIMIT_CUT);
 		if (wake)
 			await prisma.threadWake.create({
-				data: { investigationId: id, kind: "limit", at: new Date(Date.now() + 3_600_000), reason: "usage limit", state: wake },
+				data: { threadId: id, kind: "limit", at: new Date(Date.now() + 3_600_000), reason: "usage limit", state: wake },
 			});
 		return item.id;
 	}
@@ -508,7 +507,7 @@ describe("a new admission", () => {
 	it("closes the open hand-overs", async () => {
 		const { id, item } = await idleWithCut();
 
-		expect(await dispatch().resumeInvestigation(id, fromPerson("something new"), "queue")).toBe(true);
+		expect(await dispatch().resumeThread(id, fromPerson("something new"), "queue")).toBe(true);
 
 		expect(await openAttempts(item.id)).toBe(0);
 	});
@@ -517,7 +516,7 @@ describe("a new admission", () => {
 		const { id, item } = await idleWithCut();
 
 		expect(
-			await dispatch().resumeInvestigation(id, fromPerson("cut"), "queue", "chat", [], {}, undefined, {
+			await dispatch().resumeThread(id, fromPerson("cut"), "queue", [], {}, undefined, {
 				again: item.id,
 				cause: "limit",
 			}),

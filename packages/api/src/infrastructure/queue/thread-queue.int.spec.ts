@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 const thread = async () =>
-	(await prisma.investigation.create({ data: { kind: "chat", status: "completed", title: "A thread", harness: "claude-code" } })).id;
+	(await prisma.thread.create({ data: { status: "completed", title: "A thread", harness: "claude-code" } })).id;
 
 type AddInput = Parameters<ThreadQueue["add"]>[1];
 const add = (threadId: string, text: string, over: Partial<AddInput> = {}) =>
@@ -525,7 +525,7 @@ describe("pause", () => {
 		const t = await thread();
 		await put(t, "sent now", { how: "interrupt" });
 		await raw.$executeRawUnsafe(
-			`CREATE TRIGGER refuse BEFORE UPDATE OF passesHold ON queue_items WHEN OLD.investigationId = '${t}' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+			`CREATE TRIGGER refuse BEFORE UPDATE OF passesHold ON queue_items WHEN OLD.threadId = '${t}' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
 		);
 		onTestFinished(async () => void (await raw.$executeRawUnsafe("DROP TRIGGER refuse")));
 
@@ -545,7 +545,7 @@ describe("pause", () => {
 });
 
 describe("request ids", () => {
-	const count = (t: string) => prisma.queueItem.count({ where: { investigationId: t } });
+	const count = (t: string) => prisma.queueItem.count({ where: { threadId: t } });
 
 	it.each([
 		{ name: "a person without an id", sender: person },
@@ -822,7 +822,7 @@ describe("cutting in", () => {
 		expect([await shown(), await go(2)]).toEqual([order.slice(1), order[1]]);
 		expect([await shown(), await go(3)]).toEqual([order.slice(2), order[2]]);
 		expect([await shown(), await go(4)]).toEqual([order.slice(3), order[3]]);
-		const times = (await prisma.queueAttempt.findMany({ where: { item: { investigationId: t } }, orderBy: { turnSeq: "asc" } })).map(
+		const times = (await prisma.queueAttempt.findMany({ where: { item: { threadId: t } }, orderBy: { turnSeq: "asc" } })).map(
 			(x) => x.handedOverAt.getTime() - NOW.getTime(),
 		);
 		expect(times).toEqual([0, 1, 2, 3]);

@@ -27,10 +27,10 @@ import {
 	isolateCheck,
 	probeHarness,
 } from "../src/run/harness-doctor.js";
-import { prepareRunEnv } from "../src/run/investigate.js";
 import { readAgentLimits } from "../src/run/limits-read.js";
 import { nameThread } from "../src/run/name-thread.js";
 import { deny } from "../src/run/permission.js";
+import { prepareRunEnv } from "../src/run/run-thread.js";
 import { AcpSession } from "../src/runner/acp-client.js";
 
 /** Server names PrismaLens would find in the agent's config files (§3.1), turned off by name. */

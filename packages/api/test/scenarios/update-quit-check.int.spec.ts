@@ -24,10 +24,10 @@ it("checks the owner's running and idle state and refuses a paired non-owner", a
  expect(await denied.json()).toMatchObject({ code: "FORBIDDEN", message: "Only the owner's app can ask before quitting." });
 
  const hold = `hold-${randomUUID().slice(0, 8)}`;
- const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: `fake-session:live ${hold}` } });
+ const started = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: `fake-session:live ${hold}` } });
  try {
   await eventually(
-   () => pl.api<{ events: { kind: string; result?: { toolCallId?: string } }[] }>(`${threadPath(started.investigationId)}/events?limit=200`),
+   () => pl.api<{ events: { kind: string; result?: { toolCallId?: string } }[] }>(`${threadPath(started.threadId)}/events?limit=200`),
    (page) => page.events.some((event) => event.kind === "tool_result" && event.result?.toolCallId === "toolu_live"),
    "the fake agent to hold in its turn",
   );
@@ -37,7 +37,7 @@ it("checks the owner's running and idle state and refuses a paired non-owner", a
  } finally {
   releaseRun(hold, pl.fakeState);
  }
- await eventually(() => pl.investigation(started.investigationId), (run) => run.status === "completed", "the turn to finish");
+ await eventually(() => pl.thread(started.threadId), (run) => run.status === "completed", "the turn to finish");
  const idle = await pl.fetchAs("POST", "/settings/update/quit-check", {});
  expect(idle.status).toBe(200);
  expect(await idle.json()).toEqual({ decision: "idle" });

@@ -24,15 +24,14 @@ import { StartThreadSchema } from "./thread.js";
 const ID = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 describe("composer scopes and drafts (#1024)", () => {
-	it("accepts the four scopes and nothing else", () => {
+	it("accepts the three scopes and nothing else", () => {
 		for (const ok of [
 			`thread:${ID}`,
 			"new:home",
 			`new:project:${ID}`,
-			`new:service:${ID}`,
 		])
 			expect(ComposerScopeSchema.safeParse(ok).success).toBe(true);
-		for (const bad of ["thread:x", "new:schedule:" + ID, `new:incident:${ID}`, "home", `thread:${ID}/x`])
+		for (const bad of ["thread:x", "new:service:" + ID, "home", `thread:${ID}/x`])
 			expect(ComposerScopeSchema.safeParse(bad).success).toBe(false);
 		expect(scopeThreadId(`thread:${ID}`)).toBe(ID);
 		expect(scopeThreadId("new:home")).toBeNull();
@@ -46,9 +45,9 @@ describe("composer scopes and drafts (#1024)", () => {
 			text: "why is p99 up?",
 			draftKey: ID,
 			attachments: [ID],
-			quotes: [{ source: { threadId: ID, seq: 4, kind: "report" }, text: "pool exhausted" }],
+			quotes: [{ source: { threadId: ID, seq: 4, kind: "transcript" }, text: "pool exhausted" }],
 			references: [{ kind: "file", id: "src/db.ts", label: "db.ts" }],
-			choice: { harness: "claude-code", model: null, verb: "ask" },
+			choice: { harness: "claude-code", model: null },
 			updatedAt: "2026-11-07T10:00:00.000Z",
 		};
 		expect(ComposerDraftSchema.parse(draft)).toEqual(draft);
@@ -79,10 +78,10 @@ describe("composer scopes and drafts (#1024)", () => {
 		).toBe(false);
 		expect(
 			quoteMarkdown(
-				{ source: { threadId: ID, kind: "report" }, text: "a\nb" },
-				'from the report of thread "Pool"',
+				{ source: { threadId: ID, kind: "transcript" }, text: "a\nb" },
+				'from the transcript of thread "Pool"',
 			),
-		).toBe('> a\n> b\n> — from the report of thread "Pool"');
+		).toBe('> a\n> b\n> — from the transcript of thread "Pool"');
 		expect(
 			quoteMarkdown(
 				{

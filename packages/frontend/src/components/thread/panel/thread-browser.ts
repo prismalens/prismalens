@@ -4,6 +4,7 @@
 import { client } from "@/lib/api/orpc-client";
 import { failedWith, resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { ownError } from "@/lib/save-errors";
 
 /** The tab something outside the pane wants it on, kept until a pane of that thread takes it (#1411). */
 const waiting = new Map<string, string>();
@@ -34,7 +35,10 @@ export function onBrowserPick(
 export async function openBeside(threadId: string, url: string): Promise<void> {
 	const key = `browser:${threadId}:Could not open the page`;
 	try {
-		const tab = await client.browser.open({ id: threadId, url });
+		const tab = await ownError(
+			"Its own toast names what failed",
+			client.browser.open({ id: threadId, url }),
+		);
 		resolved(key);
 		pickBrowserTab(threadId, tab.id);
 	} catch (e) {

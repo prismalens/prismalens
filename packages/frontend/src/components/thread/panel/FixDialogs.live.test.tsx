@@ -60,7 +60,7 @@ it("a live change while the fix dialog is open keeps the reviewed preview, and S
 				"threads.fixPreview": () => current,
 				"threads.fixStart": (req: ApiRequest) => {
 					started.push({ ...req.params, body: req.body });
-					return { investigationId: "new-thread" };
+					return { threadId: "new-thread" };
 				},
 				"settings.harnesses.getHarnesses": { harnesses: [] },
 			},
@@ -77,7 +77,7 @@ it("a live change while the fix dialog is open keeps the reviewed preview, and S
 		digest: "b".repeat(64),
 		place: { ...place, own: true },
 	};
-	act(() => invalidateTopics(app.queryClient, ["threads", "investigations"]));
+	act(() => invalidateTopics(app.queryClient, ["threads", "threadRuns"]));
 	await settle();
 
 	expect(title()).toBe("Fix unit tests on PR #412");

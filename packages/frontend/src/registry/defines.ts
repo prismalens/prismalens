@@ -7,6 +7,7 @@ import type { BehaviourDef, BehaviourSpec } from "./kinds/behaviour";
 import type { BlockDef, BlockSpec } from "./kinds/block";
 import type { ConditionDef, ConditionSpec } from "./kinds/condition";
 import type { LensDef, LensSpec } from "./kinds/lens";
+import type { PanelTabDef, PanelTabSpec } from "./kinds/panelTab";
 import type { SettingSpec } from "./kinds/setting";
 
 /*
@@ -40,4 +41,8 @@ export function defineBehaviour(spec: BehaviourSpec): BehaviourDef {
 
 export function defineArea(spec: AreaSpec): AreaDef {
 	return entry("area", spec);
+}
+
+export function definePanelTab(spec: PanelTabSpec): PanelTabDef {
+	return entry("panelTab", spec);
 }

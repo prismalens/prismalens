@@ -14,6 +14,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 // =============================================================================
@@ -65,13 +66,15 @@ export function useHarnessSettings() {
 /**
  * Persist the harness choice and/or model (`PATCH /settings/harness`).
  * Invalidates both the settings echo and the selection verdict — a saved
- * harness changes whether an investigation would start right now.
+ * harness changes whether a thread would start right now.
  */
-export function useUpdateHarnessSettings() {
+export function useUpdateHarnessSettings(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		...orpc.settings.harnesses.updateSettings.mutationOptions(),
+		...orpc.settings.harnesses.updateSettings.mutationOptions({
+			meta: { ownError },
+		}),
 		// The save answers the saved settings: cached first, so a next list builds on them even
 		// when the read-back fails; pending until that read-back settles (#1180).
 		onSuccess: async (saved) => {
@@ -93,7 +96,7 @@ export function useUpdateHarnessSettings() {
  * logged in — this is the same probe `pl doctor` runs, spent only when the
  * operator asks for it, never on page load.
  */
-export function useCheckHarness(id?: string) {
+export function useCheckHarness(id?: string, ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	const pending = useIsMutating({
 		mutationKey: orpc.settings.harnesses.checkHarness.mutationKey(),
@@ -107,7 +110,7 @@ export function useCheckHarness(id?: string) {
 	const check = useMutation({
 		...orpc.settings.harnesses.checkHarness.mutationOptions(),
 		// A check reads the agent; it saves nothing, so Settings shows no Saved (#1171).
-		meta: { notASave: true },
+		meta: { notASave: true, ownError },
 		// A harness that answered may have offered its own model list (#639).
 		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
@@ -119,7 +122,9 @@ export function useCheckHarness(id?: string) {
 export function useCreateAgentInstance() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.settings.harnesses.createInstance.mutationOptions(),
+		...orpc.settings.harnesses.createInstance.mutationOptions({
+			meta: { ownError: "The Add login dialog shows it" },
+		}),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
 	});
@@ -129,7 +134,9 @@ export function useCreateAgentInstance() {
 export function useRemoveAgentInstance() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.agents.instances.remove.mutationOptions(),
+		...orpc.agents.instances.remove.mutationOptions({
+			meta: { ownError: "The Remove dialog shows it" },
+		}),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
 	});
@@ -147,8 +154,8 @@ export function useCheckAllHarnesses() {
 	});
 }
 
-export interface InvestigationReadiness {
-	/** Would an investigation start right now? */
+export interface ThreadReadiness {
+	/** Would a thread start right now? */
 	isReady: boolean;
 	/** Why it would not, worded by the server's gate. Undefined when ready. */
 	blockedReason: string | undefined;
@@ -156,11 +163,11 @@ export interface InvestigationReadiness {
 }
 
 /**
- * The ONE client-side answer to "can an investigation run, and if not why" —
+ * The ONE client-side answer to "can a thread run, and if not why" —
  * the server's gate verdict for the current selection, never re-derived here.
  * Deriving it from `activeProvider` or `harnesses.some(runnable)` is #521.
  */
-export function useInvestigationReadiness(): InvestigationReadiness {
+export function useThreadReadiness(): ThreadReadiness {
 	const { data, isLoading, isError } = useHarnesses();
 	const selection = data?.selection;
 
@@ -192,7 +199,9 @@ export function useResetData() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		...orpc.settings.danger.resetData.mutationOptions(),
+		...orpc.settings.danger.resetData.mutationOptions({
+			meta: { ownError: "The Reset dialog shows it" },
+		}),
 		onSuccess: () => {
 			// Invalidate all queries to refresh data
 			queryClient.invalidateQueries();
@@ -206,7 +215,9 @@ export function useResetData() {
 export function useFactoryReset() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.settings.danger.factoryReset.mutationOptions(),
+		...orpc.settings.danger.factoryReset.mutationOptions({
+			meta: { ownError: "The Reset dialog shows it" },
+		}),
 		// The page stays open only then; otherwise the app loads afresh.
 		onSuccess: (done) => {
 			if (done.stillRunning) void queryClient.invalidateQueries();

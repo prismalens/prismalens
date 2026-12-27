@@ -267,7 +267,7 @@
 		{
 			"includes": [
 				"packages/@prismalens/engine/src/runner/acp-client.ts",
-				"packages/api/src/modules/investigations/thread-window/resumable-stream.ts",
+				"packages/api/src/modules/thread-runs/thread-window/resumable-stream.ts",
 				"packages/api/src/modules/repositories/repository-icon.service.ts"
 			],
 			"linter": {
@@ -286,7 +286,7 @@
 				"!packages/frontend/src/lib/feedback.tsx",
 				"!packages/frontend/src/components/ui/toast-layer.tsx",
 				"!packages/frontend/src/components/thread/ThreadPage.tsx",
-				"!packages/frontend/src/components/investigation/Transcript.tsx",
+				"!packages/frontend/src/components/thread/Transcript.tsx",
 				"!packages/frontend/src/components/shell/ThreadMenu.tsx",
 				"!packages/frontend/src/components/thread/slots/slots.app.tsx"
 			],
@@ -326,7 +326,7 @@
 			"includes": [
 				"packages/{api,cli,desktop}/src/**/*.ts",
 				"packages/@prismalens/{agent-host,config,engine,logger,providers}/src/**/*.ts",
-				"!packages/api/src/modules/investigations/worktree-scopes.ts",
+				"!packages/api/src/modules/thread-runs/worktree-scopes.ts",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",
 				"!**/__fixtures__/**"
@@ -396,7 +396,7 @@
 				"!packages/@prismalens/engine/src/run/agent-config.ts",
 				"!packages/@prismalens/engine/src/run/codex-loadout.ts",
 				"!packages/@prismalens/engine/src/run/harness-doctor.ts",
-				"!packages/@prismalens/engine/src/run/investigate.ts",
+				"!packages/@prismalens/engine/src/run/run-thread.ts",
 				"!packages/@prismalens/engine/src/run/limits-read.ts",
 				"!packages/@prismalens/engine/src/run/local-default.ts",
 				"!packages/@prismalens/engine/src/run/name-thread.ts",
@@ -424,19 +424,19 @@
 				"!packages/api/src/core/settings/update.service.ts",
 				"!packages/api/src/infrastructure/dispatch/checkout-status.ts",
 				"!packages/api/src/infrastructure/dispatch/harness-receipt.ts",
-				"!packages/api/src/infrastructure/dispatch/investigation-run.ts",
+				"!packages/api/src/infrastructure/dispatch/thread-run.ts",
 				"!packages/api/src/infrastructure/dispatch/secret-files.ts",
 				"!packages/api/src/main.ts",
 				"!packages/api/src/modules/browser/browser-engine.ts",
 				"!packages/api/src/modules/browser/browser-host.service.ts",
 				"!packages/api/src/modules/composer/drafts.service.ts",
 				"!packages/api/src/modules/images/images.service.ts",
-				"!packages/api/src/modules/investigations/attachments.service.ts",
-				"!packages/api/src/modules/investigations/evidence-blob.ts",
-				"!packages/api/src/modules/investigations/git-state.ts",
-				"!packages/api/src/modules/investigations/worktree-changes.ts",
-				"!packages/api/src/modules/investigations/worktree-scopes.ts",
-				"!packages/api/src/modules/investigations/worktree-snapshots.ts",
+				"!packages/api/src/modules/thread-runs/attachments.service.ts",
+				"!packages/api/src/modules/thread-runs/evidence-blob.ts",
+				"!packages/api/src/modules/thread-runs/git-state.ts",
+				"!packages/api/src/modules/thread-runs/worktree-changes.ts",
+				"!packages/api/src/modules/thread-runs/worktree-scopes.ts",
+				"!packages/api/src/modules/thread-runs/worktree-snapshots.ts",
 				"!packages/api/src/modules/references/file-list.ts",
 				"!packages/api/src/modules/repositories/import/reader-worker.ts",
 				"!packages/api/src/modules/repositories/repository-icon.service.ts",
@@ -498,7 +498,6 @@
 				"packages/frontend/src/**/*.tsx",
 				"!packages/frontend/src/components/ui/**",
 				"!packages/frontend/src/components/shell/PageHeader.tsx",
-				"!packages/frontend/src/components/run/IncidentHeader.tsx",
 				"!packages/frontend/src/components/Sidebar.tsx",
 				"!packages/frontend/src/components/settings/PagesColumn.tsx",
 				"!packages/frontend/src/components/run/RunDetailsPanel.tsx",
@@ -508,7 +507,6 @@
 				"!packages/frontend/src/components/projects/ProjectList.tsx",
 				"!packages/frontend/src/components/projects/ProjectPage.tsx",
 				"!packages/frontend/src/components/thread/ThreadPage.tsx",
-				"!packages/frontend/src/routes/_authenticated/incidents/$id/conversation.tsx",
 				"!packages/frontend/src/components/schedules/ScheduleParts.tsx",
 				"!packages/frontend/src/routes/_authenticated/schedules/$id_.runs.$runId.tsx",
 				"!packages/frontend/src/routes/_authenticated/services/$id/index.tsx"
@@ -719,6 +717,15 @@
 			"includes": [
 				"packages/frontend/src/**",
 				"!packages/frontend/src/**/*.areas.ts",
+				"!packages/frontend/src/**/*.test.ts",
+				"!packages/frontend/src/**/*.test.tsx"
+			]
+		},
+		{
+			"path": "./packages/frontend/biome-plugins/registry/l1-panelTab.grit",
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/**/*.panelTabs.ts",
 				"!packages/frontend/src/**/*.test.ts",
 				"!packages/frontend/src/**/*.test.tsx"
 			]

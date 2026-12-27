@@ -90,7 +90,6 @@ const thread = (over: Partial<MenuThread> = {}): MenuThread => ({
 	id: "t-1",
 	title: "Thread",
 	status: "completed",
-	scheduleId: null,
 	repositoryId: null,
 	settledAt: null,
 	pinnedAt: null,
@@ -200,16 +199,13 @@ const forks = async (t: MenuThread) => {
 	);
 };
 
-describe("a row's menu forks only a thread with no schedule", () => {
-	it("offers Fork here and Side question on a plain thread, and turns both off with why on a schedule's thread", async () => {
-		expect(await forks(thread())).toEqual([
+describe("a row's menu offers its forks", () => {
+	it("offers Fork here and Side question", async () => {
+		const on = [
 			["fork", false, null],
 			["aside", false, null],
-		]);
-		expect(await forks(thread({ scheduleId: "s1" }))).toEqual([
-			["fork", true, "Not on scheduled threads"],
-			["aside", true, "Not on scheduled threads"],
-		]);
+		];
+		expect(await forks(thread())).toEqual(on);
 	});
 });
 
@@ -288,7 +284,7 @@ describe("a row's whole menu", () => {
 			expect(
 				Array.from(
 					document.querySelectorAll("[role=menuitem]"),
-					(i) => i.querySelector("span:not([data-testid])")?.textContent,
+					(i) => i.querySelector('[data-slot="name"]')?.textContent,
 				),
 			).toEqual(ALL);
 		},

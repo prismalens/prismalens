@@ -75,7 +75,7 @@ describe("InProcessEventBus", () => {
 		expect(bus.subscriberCount("t")).toBe(1);
 	});
 
-	it("keeps run topics distinct per investigation", () => {
+	it("keeps run topics distinct per thread", () => {
 		const bus = new InProcessEventBus();
 		const one = vi.fn();
 		bus.subscribe(runEventsTopic("inv-1"), one);

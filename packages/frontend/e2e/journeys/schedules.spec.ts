@@ -26,8 +26,6 @@ test.describe("#979 - schedules", () => {
 		const created = await page.request.post("/api/schedules", {
 			data: {
 				name,
-				serviceId: null,
-				runbook: null,
 				brief: "Check the checkout",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",
@@ -85,7 +83,7 @@ test.describe("#979 - schedules", () => {
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	});
 
-	test("a schedule is a saved composer: no project, no Report toggle, Wait for me (#1020)", async ({
+	test("a schedule is a saved composer: no project, no Report toggle (#1020)", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=triggers");
@@ -100,7 +98,7 @@ test.describe("#979 - schedules", () => {
 		).toBeVisible();
 		await box.fill("Summarise what changed this week");
 		await expect(dialog.getByTestId("schedule-report")).toHaveCount(0);
-		await dialog.getByTestId("schedule-asks-wait").click();
+		await expect(dialog.getByTestId("schedule-asks-wait")).toHaveCount(0);
 		await dialog.getByRole("button", { name: "Create schedule" }).click();
 		await expect(dialog).toBeHidden();
 
@@ -110,14 +108,11 @@ test.describe("#979 - schedules", () => {
 				id: string;
 				name: string;
 				subject: string;
-				whenAsks: string;
 			}>
 		).find((s) => s.name === name);
 		expect(made).toMatchObject({
 			subject: "none",
-			whenAsks: "wait",
 		});
-		expect(made).not.toHaveProperty("serviceId");
 		await expect(
 			page.getByTestId("settings-frame").getByText("No project").first(),
 		).toBeVisible();

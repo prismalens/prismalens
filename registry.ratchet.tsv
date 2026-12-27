@@ -25,9 +25,9 @@ packages/api/src/infrastructure/dispatch/dispatch.service.ts	as-never	1
 packages/api/src/modules/gateway/gateway.controller.ts	as-never	1
 packages/api/src/modules/gateway/tools/asks.ts	agent-id-handmade	2
 packages/api/src/modules/integrations/token-refresh.processor.ts	biome-ignore	2
-packages/api/src/modules/investigations/follow-up-route.ts	agent-id-handmade	1
-packages/api/src/modules/investigations/thread-window/thread-search.service.ts	biome-ignore	2
 packages/api/src/modules/run-workspaces/editors.ts	L9	1
+packages/api/src/modules/thread-runs/follow-up-route.ts	agent-id-handmade	1
+packages/api/src/modules/thread-runs/thread-window/thread-search.service.ts	biome-ignore	2
 packages/api/src/modules/thread-tree/thread-tree.service.ts	as-never	1
 packages/api/src/modules/threads/code-hosts/__fixtures__/github.contract.ts	L9	1
 packages/api/src/modules/threads/code-hosts/__fixtures__/gitlab.contract.ts	L9	1

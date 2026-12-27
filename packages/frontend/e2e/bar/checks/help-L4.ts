@@ -25,8 +25,8 @@ export async function createChatThread(
 			`createChatThread failed: ${res.status()} ${await res.text()}`,
 		);
 	}
-	const json = (await res.json()) as { investigationId: string };
-	return json.investigationId;
+	const json = (await res.json()) as { threadId: string };
+	return json.threadId;
 }
 
 export async function waitForAsk(

@@ -107,8 +107,8 @@ export function lineAsOf(s: StreamStatus, now: number): number | null {
 
 const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	// A run's record carries its PR subscriptions' changes and receipts (#1179).
-	investigations: () => [
-		orpc.investigations.key(),
+	threadRuns: () => [
+		orpc.threadRuns.key(),
 		orpc.schedules.key(),
 		orpc.threads.key(),
 		orpc.threadTree.key(),
@@ -138,14 +138,14 @@ export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];
 
 /** A run's event record and its files at a commit never change; the stream and catch-up extend the record (#874). */
 const IMMUTABLE: readonly unknown[][] = [
-	orpc.investigations.getEvents.key(),
-	orpc.investigations.getBlob.key(),
+	orpc.threadRuns.getEvents.key(),
+	orpc.threadRuns.getBlob.key(),
 ];
 
 /** Read only their own thread's row, so a hint scoped to other threads skips them (#1181). */
 const PER_THREAD: readonly unknown[][] = [
-	orpc.investigations.get.key(),
-	orpc.investigations.getStatus.key(),
+	orpc.threadRuns.get.key(),
+	orpc.threadRuns.getStatus.key(),
 ];
 
 function mutable(query: Query): boolean {

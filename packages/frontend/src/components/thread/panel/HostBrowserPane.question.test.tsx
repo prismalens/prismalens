@@ -14,7 +14,7 @@ const answer = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: false }),
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: answer, isPending: false }),
 	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 }));

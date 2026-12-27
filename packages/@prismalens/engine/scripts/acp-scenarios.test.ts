@@ -35,7 +35,7 @@ describe("hasTerminalFailure", () => {
 
 const cancelled = {
 	kind: "error",
-	message: "investigation cancelled",
+	message: "thread cancelled",
 } as unknown as CanonicalEvent;
 
 const seen = (orphan: boolean): RowObservation => ({

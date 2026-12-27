@@ -61,7 +61,7 @@ class StubStore implements JobStore {
 		return true;
 	}
 
-	async findByInvestigation() {
+	async findByThread() {
 		return null;
 	}
 
@@ -77,7 +77,7 @@ class StubStore implements JobStore {
 		return false;
 	}
 
-	async scheduledPastDeadline(): Promise<Array<{ id: string; investigationId: string }>> {
+	async scheduledPastDeadline(): Promise<Array<{ id: string; threadId: string }>> {
 		return [];
 	}
 
@@ -98,9 +98,9 @@ function job(n: number, over: { kind?: string; harness?: string } = {}): JobFiel
 	return {
 		id: `job-${n}`,
 		kind: over.kind ?? "thread-run",
-		investigationId: `inv-${n}`,
+		threadId: `inv-${n}`,
 		payload: JSON.stringify({
-			investigationId: `inv-${n}`,
+			threadId: `inv-${n}`,
 			...(over.harness ? { harness: over.harness } : {}),
 		}),
 		priority: 3,

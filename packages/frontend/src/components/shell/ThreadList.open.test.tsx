@@ -22,7 +22,6 @@ const row = (n: number, more: object = {}) => {
 	return {
 		id: idOf(n),
 		status: "completed",
-		kind: "chat",
 		title: `Thread ${n}`,
 		subject: "none",
 		section: "active",

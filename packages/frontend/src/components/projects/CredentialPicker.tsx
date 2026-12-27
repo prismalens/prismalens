@@ -25,7 +25,7 @@ function pinOf(repo: Repository): string | null {
  * or once a token is pinned, so the pin can be changed or set back to Auto.
  */
 export function CredentialPicker({ repo }: { repo: Repository }) {
-	const set = useSetRepositoryCredential();
+	const set = useSetRepositoryCredential("The line beside the picker");
 	const { credential } = repo;
 	const pin = pinOf(repo);
 	if (

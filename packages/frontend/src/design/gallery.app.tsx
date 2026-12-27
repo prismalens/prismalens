@@ -9,7 +9,6 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, type MarkId } from "@/components/kit/marks";
@@ -31,6 +30,7 @@ import {
 	RepoFailedDock,
 	ScheduledFailedDock,
 } from "@/components/thread/session/StopDocks";
+import { InboundRowView } from "@/components/thread/transcript/InboundRow";
 import { Button } from "@/components/ui/button";
 import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";

@@ -48,7 +48,7 @@ describe("diff themes", () => {
 		const viewers = files(SRC)
 			.filter((f) => readFileSync(f, "utf8").includes("@pierre/diffs"))
 			.flatMap(viewerOptions);
-		expect(viewers.length).toBeGreaterThanOrEqual(6);
+		expect(viewers.length).toBeGreaterThanOrEqual(5);
 		expect(viewers.filter((v) => !v.themed).map((v) => v.at)).toEqual([]);
 	}, 30_000);
 

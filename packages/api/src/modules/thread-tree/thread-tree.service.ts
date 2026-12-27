@@ -33,10 +33,10 @@ import {
 	type ThreadTreeSettings,
 } from "@prismalens/contracts";
 import type {
-	Investigation,
 	Prisma,
 	QueueItem,
 	SubagentSession,
+	Thread,
 	ThreadMessage as ThreadMessageRow,
 } from "@prismalens/database";
 import {
@@ -55,9 +55,9 @@ import {
 import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
 import type { PromptNote } from "../../infrastructure/queue/run-queue.js";
 import {
-	InvestigationsService,
 	isForeignKeyViolation,
-} from "../investigations/investigations.service.js";
+	ThreadRunsService,
+} from "../thread-runs/thread-runs.service.js";
 import { committedHeads } from "../threads/committed-heads.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
@@ -105,8 +105,8 @@ const REOPEN_TRIES = 30;
 const UNREAD_TRIES = 3;
 
 interface CapDb {
-	investigation: {
-		count(a: { where: Prisma.InvestigationWhereInput }): Promise<number>;
+	thread: {
+		count(a: { where: Prisma.ThreadWhereInput }): Promise<number>;
 	};
 	threadMessage: {
 		count(a: { where: Prisma.ThreadMessageWhereInput }): Promise<number>;
@@ -142,7 +142,7 @@ export interface SendArgs {
 }
 
 type Row = Pick<
-	Investigation,
+	Thread,
 	| "id"
 	| "title"
 	| "role"
@@ -329,7 +329,7 @@ export class ThreadTreeService
 		private readonly prisma: PrismaService,
 		private readonly threads: ThreadsService,
 		private readonly dispatch: DispatchService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		private readonly settings: TreeSettings,
 		private readonly actions: PendingActionsService,
 		private readonly io: TreeIo,
@@ -346,13 +346,13 @@ export class ThreadTreeService
 		dispatch.onThreadMessageChanged?.((item, change) =>
 			this.messageChanged(item, change),
 		);
-		investigations.onEventsAppended((id, events) => this.takeBack(id, events));
+		threadRuns.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
 			check: (caller) => this.startRefusal(caller),
 			run: (caller, args, actionId) =>
 				this.startThread(caller, args as StartArgs, actionId),
 			already: async (_caller, _args, actionId) =>
-				!!(await this.prisma.investigation.findFirst({
+				!!(await this.prisma.thread.findFirst({
 					where: { triggerReason: actionReason(actionId) },
 					select: { id: true },
 				})),
@@ -394,9 +394,9 @@ export class ThreadTreeService
 				this.rewindThread(caller, args as RewindArgs, actionId),
 			// A rewind that landed before a crash left its marker, keyed by the action's id.
 			already: async (_caller, args, actionId) =>
-				!!(await this.prisma.investigationEvent.findFirst({
+				!!(await this.prisma.threadEvent.findFirst({
 					where: {
-						investigationId: (args as RewindArgs).threadId,
+						threadId: (args as RewindArgs).threadId,
 						branchId: "rewinds",
 						event: { contains: `"rewindId":"${actionId}"` },
 					},
@@ -580,7 +580,7 @@ export class ThreadTreeService
 	}
 
 	private row(id: string): Promise<Row | null> {
-		return this.prisma.investigation.findUnique({ where: { id }, select: ROW });
+		return this.prisma.thread.findUnique({ where: { id }, select: ROW });
 	}
 
 	/** Where a thread's start chain began: the allowance's key. */
@@ -592,7 +592,7 @@ export class ThreadTreeService
 	async linked(a: string, b: string): Promise<boolean> {
 		if (a === b) return true;
 		const [started, messaged] = await Promise.all([
-			this.prisma.investigation.count({
+			this.prisma.thread.count({
 				where: {
 					OR: [
 						{ id: a, parentId: b },
@@ -635,7 +635,7 @@ export class ThreadTreeService
 		const row = await this.row(id);
 		if (!row) return null;
 		const starter = row.parentId ? await this.row(row.parentId) : null;
-		const started = await this.prisma.investigation.findMany({
+		const started = await this.prisma.thread.findMany({
 			where: { parentId: id },
 			orderBy: { createdAt: "asc" },
 			select: ROW,
@@ -694,7 +694,7 @@ export class ThreadTreeService
 
 	/** The newest sub-agents, plus every running one with the ancestors it sits under. */
 	private async subagentLinks(row: Row) {
-		const where = { investigationId: row.id };
+		const where = { threadId: row.id };
 		const live = (LIVE as string[]).includes(row.status);
 		const [newest, running, subagentsTotal, subagentsDirect] =
 			await Promise.all([
@@ -750,7 +750,7 @@ export class ThreadTreeService
 	): Promise<SubagentsPage | null> {
 		const row = await this.row(id);
 		if (!row) return null;
-		const where = { investigationId: id, parentSessionId: page.parent ?? null };
+		const where = { threadId: id, parentSessionId: page.parent ?? null };
 		const [found, total] = await Promise.all([
 			this.prisma.subagentSession.findMany({
 				where,
@@ -759,8 +759,8 @@ export class ThreadTreeService
 				...(page.before
 					? {
 							cursor: {
-								investigationId_sessionId: {
-									investigationId: id,
+								threadId_sessionId: {
+									threadId: id,
 									sessionId: page.before,
 								},
 							},
@@ -787,7 +787,7 @@ export class ThreadTreeService
 		const ended = !(LIVE as string[]).includes(thread.status);
 		const counts = await this.prisma.subagentSession.groupBy({
 			by: ["parentSessionId"],
-			where: { investigationId: thread.id, parentSessionId: { not: null } },
+			where: { threadId: thread.id, parentSessionId: { not: null } },
 			_count: true,
 		});
 		const children = new Map(counts.map((c) => [c.parentSessionId, c._count]));
@@ -836,7 +836,7 @@ export class ThreadTreeService
 				"Stop starting threads.",
 			);
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
-		const project = await this.prisma.investigation.findUnique({
+		const project = await this.prisma.thread.findUnique({
 			where: { id: callerId },
 			select: { repository: { select: ROOTS_PROJECT } },
 		});
@@ -855,7 +855,7 @@ export class ThreadTreeService
 		callerId: string,
 		s: ThreadTreeSettings,
 	): Promise<Failure | null> {
-		const mine = await db.investigation.count({
+		const mine = await db.thread.count({
 			where: { parentId: callerId, ...AGENT_ROLE, status: { in: LIVE } },
 		});
 		if (mine >= s.children)
@@ -864,7 +864,7 @@ export class ThreadTreeService
 				`This thread already has ${mine} running threads it started, the cap.`,
 				"Wait for one to finish or cancel one; the cap is Settings → Agent-started threads → At once per starter.",
 			);
-		const live = await db.investigation.count({
+		const live = await db.thread.count({
 			where: { ...AGENT_STARTED, status: { in: LIVE } },
 		});
 		if (live >= s.perTree)
@@ -880,7 +880,7 @@ export class ThreadTreeService
 	private async turnsToday(db: CapDb, limit: number): Promise<Failure | null> {
 		const since = new Date(clock.now() - DAY_MS);
 		const [starts, messages] = await Promise.all([
-			db.investigation.count({
+			db.thread.count({
 				where: { ...AGENT_STARTED, createdAt: { gte: since } },
 			}),
 			db.threadMessage.count({
@@ -901,7 +901,7 @@ export class ThreadTreeService
 
 	/** The new thread's subject: the starter's project or service. */
 	private async subjectFor(callerId: string) {
-		const row = await this.prisma.investigation.findUniqueOrThrow({
+		const row = await this.prisma.thread.findUniqueOrThrow({
 			where: { id: callerId },
 			select: {
 				repositoryId: true,
@@ -942,7 +942,7 @@ export class ThreadTreeService
 				"Stop starting threads.",
 			);
 		// A retried start finds the thread the first attempt made.
-		const existing = await this.prisma.investigation.findFirst({
+		const existing = await this.prisma.thread.findFirst({
 			where: { triggerReason: actionReason(actionId) },
 			select: ROW,
 		});
@@ -1009,7 +1009,7 @@ export class ThreadTreeService
 				if (e instanceof StartRefused) return e.failure;
 				throw e;
 			}
-			startedId = started.investigationId;
+			startedId = started.threadId;
 			queued = started.queued;
 			const made = (await this.row(startedId)) as Row;
 			await this.io.record(callerId, {
@@ -1205,11 +1205,11 @@ export class ThreadTreeService
 	/** Whether this sender may stop the receiver's turn, as `pl_thread_cancel` decides it without asking the user. */
 	private async mayCutIn(m: ThreadMessageRow): Promise<boolean> {
 		if (!(await this.dispatch.usesLine?.())) return true;
-		const started = await this.prisma.investigation.count({
+		const started = await this.prisma.thread.count({
 			where: { id: m.toId, parentId: m.fromId, ...AGENT_ROLE },
 		});
 		if (started) return true;
-		const from = await this.prisma.investigation.findUnique({
+		const from = await this.prisma.thread.findUnique({
 			where: { id: m.fromId },
 			select: { accessLevel: true },
 		});
@@ -1254,7 +1254,7 @@ export class ThreadTreeService
 			})
 		).map((r) => r.toId);
 		if (!receivers.length) return;
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { id: { in: receivers } },
 			select: ROW,
 		});
@@ -1340,7 +1340,7 @@ export class ThreadTreeService
 			select: { id: true },
 		});
 		if (!rows.length) return;
-		const receiver = await this.prisma.investigation.findUnique({
+		const receiver = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { status: true, stopRequestedAt: true },
 		});
@@ -1409,7 +1409,7 @@ export class ThreadTreeService
 			select: { fromId: true, type: true },
 		});
 		const from = m && (await this.row(m.fromId));
-		const to = await this.row(item.investigationId);
+		const to = await this.row(item.threadId);
 		if (!from || !to) return;
 		const said = {
 			kind: "thread_message_changed",
@@ -1432,14 +1432,14 @@ export class ThreadTreeService
 	/** What the user changed in the messages this thread sent since its agent was last told. */
 	private async changedLine(sender: string): Promise<PromptNote | null> {
 		const last = await this.prisma.turnInput.aggregate({
-			where: { investigationId: sender },
+			where: { threadId: sender },
 			_max: { seq: true },
 		});
 		const after = this.changesTold.get(sender) ?? last._max.seq ?? -1;
 		this.changesTold.set(sender, after);
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
-				investigationId: sender,
+				threadId: sender,
 				seq: { gt: after },
 				branchId: TREE_BRANCH,
 				event: { contains: '"kind":"thread_message_changed"' },
@@ -1471,7 +1471,7 @@ export class ThreadTreeService
 	private async sweepStops(): Promise<void> {
 		const since = this.stoppedTo;
 		const now = clock.date();
-		const ended = await this.prisma.investigation.findMany({
+		const ended = await this.prisma.thread.findMany({
 			where: {
 				...AGENT_STARTED,
 				status: { in: ["failed", "cancelled"] },
@@ -1584,7 +1584,7 @@ export class ThreadTreeService
 	 * or null: it rides every `pl_thread_*` result and the next prompt, so no claim goes stale.
 	 */
 	async statusLine(starter: string): Promise<string | null> {
-		const started = await this.prisma.investigation.findMany({
+		const started = await this.prisma.thread.findMany({
 			where: { parentId: starter, ...AGENT_ROLE },
 			orderBy: { createdAt: "asc" },
 			select: ROW,
@@ -1610,7 +1610,7 @@ export class ThreadTreeService
 	private async settleAllowances(): Promise<void> {
 		const all = await this.prisma.treeAllowance.findMany();
 		for (const a of all) {
-			const live = await this.prisma.investigation.count({
+			const live = await this.prisma.thread.count({
 				where: {
 					OR: [{ id: a.rootId }, { rootId: a.rootId }],
 					status: { in: LIVE },
@@ -1631,7 +1631,7 @@ export class ThreadTreeService
 			distinct: ["callerId"],
 		});
 		if (!open.length) return;
-		const cancelled = await this.prisma.investigation.findMany({
+		const cancelled = await this.prisma.thread.findMany({
 			where: { id: { in: open.map((o) => o.callerId) }, ...STOPPED_CALLER },
 			select: { id: true },
 		});
@@ -1710,13 +1710,13 @@ export class ThreadTreeService
 			row.status === "pending" &&
 			(await this.dispatch.cancelPendingJob(id))
 		) {
-			await this.investigations.cancelPending(id);
+			await this.threadRuns.cancelPending(id);
 			return;
 		}
-		await this.investigations.markStopRequested(id);
+		await this.threadRuns.markStopRequested(id);
 		if ((await this.dispatch.requestCancel(id)) === 0) {
 			await this.dispatch.cancelOrphanedRun(id);
-			await this.investigations.cancelPending(id);
+			await this.threadRuns.cancelPending(id);
 		}
 	}
 }

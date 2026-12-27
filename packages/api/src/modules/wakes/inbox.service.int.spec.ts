@@ -30,22 +30,22 @@ describe("InboxService (#1101)", () => {
 	) => Promise<void> | void;
 	let appendedListeners: AppendedListener[] = [];
 
-	const investigations = {
+	const threadRuns = {
 		onEventsAppended: (fn: AppendedListener) => {
 			appendedListeners.push(fn);
 		},
 		lastEventSeq: async (id: string) =>
 			(
-				await prisma.investigationEvent.aggregate({
-					where: { investigationId: id },
+				await prisma.threadEvent.aggregate({
+					where: { threadId: id },
 					_max: { seq: true },
 				})
 			)._max.seq ?? -1,
 		appendEvents: async (id: string, events: CanonicalEvent[]) => {
 			for (const e of events) {
-				await prisma.investigationEvent.create({
+				await prisma.threadEvent.create({
 					data: {
-						investigationId: id,
+						threadId: id,
 						seq: e.seq,
 						branchId: "branchId" in e ? (e.branchId as string) : "run",
 						event: JSON.stringify(e),
@@ -58,10 +58,9 @@ describe("InboxService (#1101)", () => {
 	};
 
 	async function thread(over: Record<string, unknown> = {}) {
-		return prisma.investigation.create({
+		return prisma.thread.create({
 			data: {
 				status: "failed",
-				kind: "report",
 				harness: "claude-code",
 				workspace: "{}",
 				...over,
@@ -70,7 +69,7 @@ describe("InboxService (#1101)", () => {
 	}
 
 	async function appendError(id: string, extra: Record<string, unknown> = {}) {
-		const seq = (await investigations.lastEventSeq(id)) + 1;
+		const seq = (await threadRuns.lastEventSeq(id)) + 1;
 		const event = {
 			kind: "error",
 			runId: id,
@@ -81,7 +80,7 @@ describe("InboxService (#1101)", () => {
 			message: "Stopped",
 			...extra,
 		} as CanonicalEvent;
-		await investigations.appendEvents(id, [event]);
+		await threadRuns.appendEvents(id, [event]);
 	}
 
 	beforeAll(async () => {
@@ -107,10 +106,10 @@ describe("InboxService (#1101)", () => {
 
 	beforeEach(async () => {
 		appendedListeners = [];
-		await prisma.investigationEvent.deleteMany();
+		await prisma.threadEvent.deleteMany();
 		await prisma.threadWake.deleteMany();
-		await prisma.investigation.deleteMany();
-		inbox = new InboxService(prisma, investigations as never);
+		await prisma.thread.deleteMany();
+		inbox = new InboxService(prisma, threadRuns as never);
 		inbox.onModuleInit();
 	});
 
@@ -134,7 +133,7 @@ describe("InboxService (#1101)", () => {
 		await appendError(failedWithWakeThread.id, {});
 		await prisma.threadWake.create({
 			data: {
-				investigationId: failedWithWakeThread.id,
+				threadId: failedWithWakeThread.id,
 				kind: "limit",
 				at: new Date(),
 				reason: "limit",
@@ -170,8 +169,8 @@ describe("InboxService (#1101)", () => {
 			text: "waiting message",
 		});
 
-		const rows = await prisma.investigationEvent.findMany({
-			where: { investigationId: t.id },
+		const rows = await prisma.threadEvent.findMany({
+			where: { threadId: t.id },
 		});
 		const events = rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
 		const inbound = events.find((e) => e.kind === "message_inbound");
@@ -211,17 +210,17 @@ describe("InboxService (#1101)", () => {
 			runId: t.id,
 			branchId: "run",
 			path: [],
-			seq: (await investigations.lastEventSeq(t.id)) + 1,
+			seq: (await threadRuns.lastEventSeq(t.id)) + 1,
 			ts: new Date().toISOString(),
 			text: "First delivery",
 			mode: "queue",
 			delivered: true,
 			delivers: ["m-waiting-deliver"],
 		} as CanonicalEvent;
-		await investigations.appendEvents(t.id, [op1]);
+		await threadRuns.appendEvents(t.id, [op1]);
 
-		const rows1 = await prisma.investigationEvent.findMany({
-			where: { investigationId: t.id },
+		const rows1 = await prisma.threadEvent.findMany({
+			where: { threadId: t.id },
 		});
 		const delivered1 = rows1
 			.map((r) => JSON.parse(r.event) as CanonicalEvent)
@@ -241,17 +240,17 @@ describe("InboxService (#1101)", () => {
 			runId: t.id,
 			branchId: "run",
 			path: [],
-			seq: (await investigations.lastEventSeq(t.id)) + 1,
+			seq: (await threadRuns.lastEventSeq(t.id)) + 1,
 			ts: new Date().toISOString(),
 			text: "Second delivery",
 			mode: "queue",
 			delivered: true,
 			delivers: ["m-waiting-deliver"],
 		} as CanonicalEvent;
-		await investigations.appendEvents(t.id, [op2]);
+		await threadRuns.appendEvents(t.id, [op2]);
 
-		const rows2 = await prisma.investigationEvent.findMany({
-			where: { investigationId: t.id },
+		const rows2 = await prisma.threadEvent.findMany({
+			where: { threadId: t.id },
 		});
 		const delivered2 = rows2
 			.map((r) => JSON.parse(r.event) as CanonicalEvent)
@@ -269,16 +268,16 @@ describe("InboxService (#1101)", () => {
 		await inbox.arrived(t.id, { messageId: "cron-old", source: "schedule", arrivedAt: first, text: "first fire" });
 		await inbox.arrived(t.id, { messageId: "fact-1", source: "thread", arrivedAt: first, text: "a fact" });
 		const wake = await prisma.threadWake.create({
-			data: { investigationId: t.id, kind: "cron", at: later, reason: "first fire\n\nsecond fire", payload: "{}" },
+			data: { threadId: t.id, kind: "cron", at: later, reason: "first fire\n\nsecond fire", payload: "{}" },
 		});
 		await inbox.arrived(t.id, { messageId: wake.id, source: "schedule", arrivedAt: later, text: "first fire\n\nsecond fire" });
-		await investigations.appendEvents(t.id, [
+		await threadRuns.appendEvents(t.id, [
 			{
 				kind: "operator_message",
 				runId: t.id,
 				branchId: "run",
 				path: [],
-				seq: (await investigations.lastEventSeq(t.id)) + 1,
+				seq: (await threadRuns.lastEventSeq(t.id)) + 1,
 				ts: new Date().toISOString(),
 				text: "first fire\n\nsecond fire",
 				mode: "queue",
@@ -287,7 +286,7 @@ describe("InboxService (#1101)", () => {
 			} as CanonicalEvent,
 		]);
 		const events = (
-			await prisma.investigationEvent.findMany({ where: { investigationId: t.id }, orderBy: { seq: "asc" } })
+			await prisma.threadEvent.findMany({ where: { threadId: t.id }, orderBy: { seq: "asc" } })
 		).map((r) => JSON.parse(r.event) as CanonicalEvent);
 		const inbound = events.flatMap((e) =>
 			e.kind === "message_inbound" ? [[e.messageId, e.state, e.mergedInto ?? null, e.line]] : [],
@@ -314,18 +313,18 @@ describe("InboxService (#1101)", () => {
 			text: "waiting message",
 		});
 
-		const countBefore = await prisma.investigationEvent.count({
-			where: { investigationId: t.id },
+		const countBefore = await prisma.threadEvent.count({
+			where: { threadId: t.id },
 		});
 		await inbox.failed(t.id, "unknown-id", { cause: "stopped" });
-		const countAfterUnknown = await prisma.investigationEvent.count({
-			where: { investigationId: t.id },
+		const countAfterUnknown = await prisma.threadEvent.count({
+			where: { threadId: t.id },
 		});
 		expect(countAfterUnknown).toBe(countBefore);
 
 		await inbox.failed(t.id, "m-waiting-fail", { cause: "stopped" });
-		const rows = await prisma.investigationEvent.findMany({
-			where: { investigationId: t.id },
+		const rows = await prisma.threadEvent.findMany({
+			where: { threadId: t.id },
 		});
 		const failed = rows
 			.map((r) => JSON.parse(r.event) as CanonicalEvent)

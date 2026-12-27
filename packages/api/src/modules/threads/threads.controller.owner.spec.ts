@@ -14,7 +14,7 @@ const pairedRequest = {
 	operator: {
 		device: {
 			id: "dev-paired",
-			scopes: ["investigate:read", "investigate:operate"],
+			scopes: ["threads:read", "threads:operate"],
 		},
 	},
 };
@@ -23,7 +23,7 @@ const ownerRequest = {
 	operator: {
 		device: {
 			id: "dev-owner",
-			scopes: ["investigate:read", "investigate:operate", ACCESS_SCOPE],
+			scopes: ["threads:read", "threads:operate", ACCESS_SCOPE],
 		},
 	},
 };
@@ -62,7 +62,7 @@ describe("ThreadsController owner guard (#1066)", () => {
 
 describe("ThreadsController fork (COMP1)", () => {
 	it("passes the fork's permission level to the menu service", async () => {
-		const menu = { fork: vi.fn(async () => ({ investigationId: "child" })) };
+		const menu = { fork: vi.fn(async () => ({ threadId: "child" })) };
 		const controller = new ThreadsController(
 			{} as never,
 			{} as never,

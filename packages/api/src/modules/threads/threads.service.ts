@@ -8,7 +8,6 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import type {
 	AutoPause,
-	Investigation as InvestigationView,
 	JobAttachment,
 	MessageOrigin,
 	RunChoice,
@@ -20,6 +19,7 @@ import type {
 	ThreadFeed,
 	ThreadFeedQuery,
 	ThreadRow,
+	Thread as ThreadRunView,
 	ThreadSettings,
 	WorkIn,
 } from "@prismalens/contracts";
@@ -32,17 +32,17 @@ import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FAILURE_NEEDS_MS,
 	FailureModeSchema,
-	type InvestigationJobData,
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
 	pendingAsks,
 	placeAttachments,
 	RunWorkspaceSchema,
 	SETTLE_UNDO_MS,
+	type ThreadJobData,
 	ThreadSettingsSchema,
 	WorkInSchema,
 } from "@prismalens/contracts";
-import { type Investigation, Prisma } from "@prismalens/database";
+import { Prisma, type Thread } from "@prismalens/database";
 import { VIEW_ONLY } from "../../core/auth/owner.js";
 import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
@@ -67,15 +67,15 @@ import { takeLeases } from "../../infrastructure/dispatch/thread-worktrees.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard, likePattern } from "../../shared/utils/literal-like.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
-import { AttachmentsService } from "../investigations/attachments.service.js";
-import { workspaceCommits } from "../investigations/branch-commits.js";
-import { workspaceGitState } from "../investigations/git-state.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
-import { workspaceBranches } from "../investigations/remote-heads.js";
-import { threadSubject } from "../investigations/run-scope.js";
 import { ReferencesService } from "../references/references.service.js";
 import { ProjectSettingsService } from "../repositories/project-settings.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
+import { AttachmentsService } from "../thread-runs/attachments.service.js";
+import { workspaceCommits } from "../thread-runs/branch-commits.js";
+import { workspaceGitState } from "../thread-runs/git-state.js";
+import { workspaceBranches } from "../thread-runs/remote-heads.js";
+import { threadSubject } from "../thread-runs/run-scope.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { limitResetOf, nextTryOf } from "../wakes/session.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -119,7 +119,7 @@ const groupOf = (id: string) => (id === "none" ? null : id);
 
 const FEED_INCLUDE = {
 	repository: { select: { sourceKind: true, url: true, fullName: true } },
-} satisfies Prisma.InvestigationInclude;
+} satisfies Prisma.ThreadInclude;
 
 /** Who started a thread (#1101 cat 10): its starter, its chain, and a label (`fork`) or none. */
 export interface TreePlacement {
@@ -192,7 +192,7 @@ function runChoice({
  * A search for a pull or merge request (#1101 category 19): "412", "#412", "!412", "PR 412"
  * match its number; "PR" or "pull request" alone matches every thread with one.
  */
-export function prSearch(search: string): Prisma.InvestigationWhereInput[] {
+export function prSearch(search: string): Prisma.ThreadWhereInput[] {
 	const words = search
 		.replace(/\b(pull|merge)\s+requests?\b|\b(prs?|mrs?)\b/gi, " ")
 		.replace(/\s+/g, " ")
@@ -216,14 +216,13 @@ export function prSearch(search: string): Prisma.InvestigationWhereInput[] {
 }
 
 /** A thread list row; agent text such as the title is shown as plain text only. */
-export function threadView(row: Investigation): InvestigationView {
+export function threadView(row: Thread): ThreadRunView {
 	return {
 		id: row.id,
 		scheduleId: row.scheduleId,
 		repositoryId: row.repositoryId,
 		subject: threadSubject(row),
-		status: row.status as InvestigationView["status"],
-		kind: "chat",
+		status: row.status as ThreadRunView["status"],
 		title: row.title,
 		accessLevel: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,
 		harness: row.harness,
@@ -233,8 +232,6 @@ export function threadView(row: Investigation): InvestigationView {
 		startedAt: row.startedAt?.toISOString() ?? null,
 		completedAt: row.completedAt?.toISOString() ?? null,
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: row.error,
 		awaitingApprovalAt: row.awaitingApprovalAt?.toISOString() ?? null,
 		origin: row.origin,
@@ -245,8 +242,7 @@ export function threadView(row: Investigation): InvestigationView {
 }
 
 /**
- * Project, service and no-subject threads (#1020). Each is its own admission unit, so
- * two never collide; the agent checks are the incident chat's.
+ * Project and no-subject threads (#1020). Each is its own admission unit, so two never collide.
  */
 /** A side question stays out of every list until Keep as thread makes it a fork. */
 export const LISTED = {
@@ -259,7 +255,7 @@ export class ThreadsService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
 		private readonly attachments: AttachmentsService,
@@ -277,21 +273,19 @@ export class ThreadsService {
 
 	/** The group a thread is in now; null for none. */
 	async groupIdOf(id: string): Promise<string | null> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { groupId: true },
 		});
 		return row?.groupId ?? null;
 	}
 
-	async admitted(investigationId: string) {
+	async admitted(threadId: string) {
 		const job = await this.prisma.job.findUnique({
-			where: { investigationId },
+			where: { threadId },
 			select: { id: true },
 		});
-		return job
-			? { investigationId, jobId: job.id, queued: true as const }
-			: null;
+		return job ? { threadId, jobId: job.id, queued: true as const } : null;
 	}
 
 	async start(
@@ -299,7 +293,7 @@ export class ThreadsService {
 		tree?: TreePlacement,
 		signal?: AbortSignal,
 	): Promise<{
-		investigationId: string;
+		threadId: string;
 		jobId: string | null;
 		queued: boolean;
 	}> {
@@ -398,7 +392,7 @@ export class ThreadsService {
 					}),
 				}
 			: pinned;
-		const thread = tree
+		const startContext = tree
 			? { ...set, byAgent: true }
 			: { ...set, ...(checkout ? { checkout } : {}) };
 		const checkouts = opened
@@ -411,13 +405,12 @@ export class ThreadsService {
 		const repositoryId = ids.repositoryId;
 		for (const path of checkouts) await this.dispatch.freeCheckout(path);
 		signal?.throwIfAborted();
-		const { investigation, created } = await this.investigations.startOrGet({
+		const { thread, created } = await this.threadRuns.startOrGet({
 			...(input.attemptId ? { attemptId: input.attemptId } : {}),
 			...(ids.repositoryId ? { repositoryId: ids.repositoryId } : {}),
 			...(helperPlace ? { helperPlace } : {}),
 			triggerType: "manual",
 			...(tree ? { triggerReason: actionReason(tree.actionId) } : {}),
-			kind,
 			title: named,
 			titleLength: (await this.harness.getSettings()).threadTitles?.maxLength,
 			accessLevel: input.accessLevel ?? null,
@@ -433,7 +426,7 @@ export class ThreadsService {
 				}
 				let attachments: JobAttachment[] = [];
 				if (input.groupId && !tree)
-					await tx.investigation.updateMany({
+					await tx.thread.updateMany({
 						where: { id },
 						data: {
 							groupId: (
@@ -445,7 +438,7 @@ export class ThreadsService {
 						},
 					});
 				if (tree)
-					await tx.investigation.update({
+					await tx.thread.update({
 						where: { id },
 						data: {
 							parentId: tree.parentId,
@@ -495,9 +488,8 @@ export class ThreadsService {
 				if (tree?.holding) {
 					await this.holdIn(tx, id, tree.holding, {
 						threadId: id,
-						thread: { ...thread, carry: tree.carry ?? "" },
+						thread: { ...startContext, carry: tree.carry ?? "" },
 						startedBy: "person",
-						kind,
 						...choice,
 					});
 					return;
@@ -507,11 +499,10 @@ export class ThreadsService {
 						{
 							threadId: id,
 							origin: tree?.origin ?? { kind: "person" },
-							thread,
+							thread: startContext,
 							...(tree?.rootId === null
 								? { startedBy: "person" as const }
 								: {}),
-							kind,
 							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 							...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
 							...choice,
@@ -534,30 +525,28 @@ export class ThreadsService {
 			},
 		});
 		if (input.attemptId && !created) {
-			const accepted = await this.admitted(investigation.id);
+			const accepted = await this.admitted(thread.id);
 			if (accepted) return accepted;
 			throw new ORPCError("CONFLICT", {
 				message: "This thread already exists.",
 			});
 		}
 		if (tree?.holding)
-			return { investigationId: investigation.id, jobId: null, queued: false };
+			return { threadId: thread.id, jobId: null, queued: false };
 		try {
-			await this.dispatch.startAdmitted(investigation.id);
+			await this.dispatch.startAdmitted(thread.id);
 		} catch {
 			this.logger.warn(
-				"Could not notify the dispatcher for thread " + investigation.id,
+				"Could not notify the dispatcher for thread " + thread.id,
 			);
 		}
 		try {
-			await this.references.cite(investigation.id, input);
+			await this.references.cite(thread.id, input);
 		} catch {
-			this.logger.warn(
-				"Could not cite references for thread " + investigation.id,
-			);
+			this.logger.warn("Could not cite references for thread " + thread.id);
 		}
 		await consumeAfterSend(this.drafts, input.draftScope, input.draftRev);
-		return { investigationId: investigation.id, jobId, queued: true };
+		return { threadId: thread.id, jobId, queued: true };
 	}
 
 	/** Leaves the new thread idle: it holds `events` as its own, and the run its first message starts. */
@@ -565,10 +554,10 @@ export class ThreadsService {
 		tx: Prisma.TransactionClient,
 		id: string,
 		events: CanonicalEvent[],
-		run: InvestigationJobData,
+		run: ThreadJobData,
 	): Promise<void> {
 		const now = clock.date();
-		await tx.investigation.update({
+		await tx.thread.update({
 			where: { id },
 			data: {
 				status: "completed",
@@ -582,9 +571,9 @@ export class ThreadsService {
 				effort: run.effort ?? null,
 			},
 		});
-		await tx.investigationEvent.createMany({
+		await tx.threadEvent.createMany({
 			data: events.map((e, seq) => ({
-				investigationId: id,
+				threadId: id,
 				seq,
 				branchId: "run",
 				event: JSON.stringify({ ...e, runId: id, branchId: "run", seq }),
@@ -593,14 +582,15 @@ export class ThreadsService {
 			})),
 		});
 		// Read to its end, so it opens on the result with no "new since" line.
-		const { eventGeneration, eventOrdinal } =
-			await tx.investigation.findUniqueOrThrow({
+		const { eventGeneration, eventOrdinal } = await tx.thread.findUniqueOrThrow(
+			{
 				where: { id },
 				select: { eventGeneration: true, eventOrdinal: true },
-			});
+			},
+		);
 		await tx.threadRead.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				generation: eventGeneration,
 				ordinal: eventOrdinal,
 				readAt: now,
@@ -785,9 +775,9 @@ export class ThreadsService {
 	async list(query: {
 		repositoryId?: string;
 		limit: number;
-	}): Promise<InvestigationView[]> {
+	}): Promise<ThreadRunView[]> {
 		if (!query.repositoryId) return [];
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: {
 				scheduleId: null,
 				repositoryId: query.repositoryId,
@@ -810,7 +800,7 @@ export class ThreadsService {
 			search && hasWildcard(search)
 				? await this.literalThreadIds(search, q, held)
 				: null;
-		const where: Prisma.InvestigationWhereInput = literal
+		const where: Prisma.ThreadWhereInput = literal
 			? {
 					id: { in: literal },
 					archivedAt: q.archived ? { not: null } : null,
@@ -835,7 +825,7 @@ export class ThreadsService {
 							}
 						: {}),
 				};
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where,
 			include: FEED_INCLUDE,
 			orderBy: { updatedAt: "desc" },
@@ -853,7 +843,7 @@ export class ThreadsService {
 		);
 		if (plain && rows.length === FEED_CAP) {
 			const have = new Set(rows.map((r) => r.id));
-			const pinned = await this.prisma.investigation.findMany({
+			const pinned = await this.prisma.thread.findMany({
 				where: { ...where, pinnedAt: { not: null } },
 				include: FEED_INCLUDE,
 			});
@@ -940,7 +930,6 @@ export class ThreadsService {
 					threads: u.threads.map(
 						(t): ThreadRow => ({
 							...threadView(t.row),
-							rootCause: t.row.rootCause,
 							section: t.section,
 							lastActivityAt: t.lastActivityAt.toISOString(),
 							lastVisitedAt: t.row.lastVisitedAt?.toISOString() ?? null,
@@ -995,15 +984,15 @@ export class ThreadsService {
 	/** How many messages wait in each thread's line, in one query; a thread with none is left out. */
 	private async waitingCounts(ids: string[]): Promise<Map<string, number>> {
 		const rows = await this.prisma.queueItem.groupBy({
-			by: ["investigationId"],
+			by: ["threadId"],
 			where: {
-				investigationId: { in: ids },
+				threadId: { in: ids },
 				state: "waiting",
 				kind: "message",
 			},
 			_count: { _all: true },
 		});
-		return new Map(rows.map((r) => [r.investigationId, r._count._all]));
+		return new Map(rows.map((r) => [r.threadId, r._count._all]));
 	}
 
 	/**
@@ -1026,7 +1015,7 @@ export class ThreadsService {
 		if (!ids.length) return new Map();
 		const found = new Map(
 			(
-				await this.prisma.investigation.findMany({
+				await this.prisma.thread.findMany({
 					where: { id: { in: ids } },
 					select: { id: true, title: true, scheduleId: true },
 				})
@@ -1056,9 +1045,9 @@ export class ThreadsService {
 			where: {
 				kind: "limit",
 				...(ids
-					? { investigationId: { in: ids } }
+					? { threadId: { in: ids } }
 					: {
-							investigation: {
+							thread: {
 								wakes: {
 									some: {
 										kind: "limit",
@@ -1070,23 +1059,22 @@ export class ThreadsService {
 			},
 			orderBy: { createdAt: "desc" },
 			select: {
-				investigationId: true,
+				threadId: true,
 				state: true,
 				at: true,
 				attempts: true,
 				payload: true,
-				investigation: {
+				thread: {
 					select: { limitResetsAt: true, status: true, autoResume: true },
 				},
 			},
 		});
 		const seen = new Set<string>();
 		for (const r of rows) {
-			if (seen.has(r.investigationId)) continue;
-			seen.add(r.investigationId);
+			if (seen.has(r.threadId)) continue;
+			seen.add(r.threadId);
 			// A nested select is a second read: a thread deleted between the two comes back null.
-			if (!r.investigation || !isWorkflowTerminal(r.investigation.status))
-				continue;
+			if (!r.thread || !isWorkflowTerminal(r.thread.status)) continue;
 			let payload: {
 				mode?: unknown;
 				gaveUp?: unknown;
@@ -1105,7 +1093,7 @@ export class ThreadsService {
 			const mode = FailureModeSchema.safeParse(payload.mode);
 			const resetsAt = limitResetOf(
 				payload as Record<string, unknown>,
-				r.investigation.limitResetsAt,
+				r.thread.limitResetsAt,
 			);
 			const nextTry = nextTryOf(
 				{
@@ -1115,11 +1103,11 @@ export class ThreadsService {
 				},
 				resetsAt,
 			);
-			out.set(r.investigationId, {
+			out.set(r.threadId, {
 				resetsAt: resetsAt?.toISOString() ?? null,
 				...(nextTry ? { nextTry } : {}),
 				...(mode.success ? { mode: mode.data } : {}),
-				...(r.state === "pending" && r.investigation.autoResume !== false
+				...(r.state === "pending" && r.thread.autoResume !== false
 					? { nextAttemptAt: r.at.toISOString() }
 					: {}),
 			});
@@ -1133,25 +1121,25 @@ export class ThreadsService {
 	): Promise<Map<string, { kind: AskKind; title: string }>> {
 		const out = new Map<string, { kind: AskKind; title: string }>();
 		if (ids.length === 0) return out;
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: { in: ids },
+				threadId: { in: ids },
 				OR: [
 					{ event: { contains: '"kind":"permission_' } },
 					{ event: { contains: '"kind":"ask_' } },
 				],
 			},
 			orderBy: { seq: "asc" },
-			select: { investigationId: true, event: true },
+			select: { threadId: true, event: true },
 		});
 		const byThread = new Map<string, CanonicalEvent[]>();
 		for (const r of rows) {
 			const parsed = CanonicalEventSchema.safeParse(JSON.parse(r.event));
 			if (!parsed.success) continue;
-			const list = byThread.get(r.investigationId) ?? [];
+			const list = byThread.get(r.threadId) ?? [];
 			list.push(parsed.data);
-			byThread.set(r.investigationId, list);
+			byThread.set(r.threadId, list);
 		}
 		for (const [id, events] of byThread) {
 			const newest = pendingAsks(id, events).at(-1);
@@ -1190,24 +1178,24 @@ export class ThreadsService {
 	private async latestTexts(ids: string[]): Promise<Map<string, string>> {
 		const found = await Promise.all(
 			ids.map((id) =>
-				this.prisma.investigationEvent.findFirst({
+				this.prisma.threadEvent.findFirst({
 					where: {
 						foldedBy: null,
-						investigationId: id,
+						threadId: id,
 						AND: [
 							{ event: { contains: '"kind":"agent_step"' } },
 							{ NOT: { event: { contains: '"text":""' } } },
 						],
 					},
 					orderBy: { seq: "desc" },
-					select: { investigationId: true, event: true },
+					select: { threadId: true, event: true },
 				}),
 			),
 		);
 		const texts = new Map<string, string>();
 		for (const e of found) {
 			const text = e ? stepText(e.event) : null;
-			if (e && text) texts.set(e.investigationId, text);
+			if (e && text) texts.set(e.threadId, text);
 		}
 		return texts;
 	}
@@ -1231,7 +1219,7 @@ export class ThreadsService {
 		onlyIf: { value?: Date | null; by?: string | null } = {},
 	): Promise<boolean> {
 		for (let attempt = 0; attempt < 3; attempt++) {
-			const row = await this.prisma.investigation.findUnique({
+			const row = await this.prisma.thread.findUnique({
 				where: { id },
 				select: { updatedAt: true, settledAt: true, settleActionId: true },
 			});
@@ -1246,7 +1234,7 @@ export class ThreadsService {
 					message: "This thread was settled or reopened since",
 					data: { reason: "changed" },
 				});
-			const { count } = await this.prisma.investigation.updateMany({
+			const { count } = await this.prisma.thread.updateMany({
 				where: {
 					id,
 					updatedAt: row.updatedAt,
@@ -1323,7 +1311,7 @@ export class ThreadsService {
 		if (!block.length)
 			throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
 		const ids = block;
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { id: { in: ids } },
 			select: {
 				id: true,
@@ -1445,7 +1433,7 @@ export class ThreadsService {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Undo names the same thread twice",
 				});
-			const states = await this.prisma.investigation.findMany({
+			const states = await this.prisma.thread.findMany({
 				where: { id: { in: back.map((r) => r.id) } },
 				select: {
 					id: true,
@@ -1536,7 +1524,7 @@ export class ThreadsService {
 }
 
 /** Why a settled row is settled and what that ended, as Undo hands it back. */
-function reasonOf(r: Pick<Investigation, "settledBy" | "settleEnds">) {
+function reasonOf(r: Pick<Thread, "settledBy" | "settleEnds">) {
 	const settledBy = settledByOf(r);
 	const settleEnds = settleEndsOf(r);
 	return {

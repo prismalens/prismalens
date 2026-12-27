@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { runInvestigation } from "@prismalens/engine";
+import { runThread } from "@prismalens/engine";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 
@@ -25,10 +25,10 @@ async function run(
 ): Promise<{ events: CanonicalEvent[]; sessionId: string }> {
 	const events: CanonicalEvent[] = [];
 	let sessionId = "";
-	for await (const ev of runInvestigation({
+	for await (const ev of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: {
-			mode: "service-check",
+			thread: { subject: "none" },
 		},
 		harness: "claude-code",
 		descriptor: {

@@ -4,7 +4,7 @@
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import { inboundText, inboundWords, retryWords } from "./inbound-rows";
-import { deriveTranscript, type TranscriptItem } from "./investigation-events";
+import { deriveTranscript, type TranscriptItem } from "./thread-events";
 
 const base = (seq: number, ts: string) => ({
 	runId: "11111111-1111-4111-8111-111111111111",

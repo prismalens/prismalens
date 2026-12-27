@@ -106,8 +106,9 @@ export function AddAgentDialog({
 }) {
 	const { data } = useHarnesses();
 	const settings = useHarnessSettings().data;
-	const update = useUpdateHarnessSettings();
-	const check = useCheckHarness();
+	const update = useUpdateHarnessSettings("The dialog shows it");
+	const check = useCheckHarness(undefined, "The dialog shows it");
+	const again = useCheckHarness();
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const canEdit = settings?.canEditRuntime !== false;
@@ -526,11 +527,11 @@ export function AddAgentDialog({
 									<Button
 										variant="secondary"
 										size="sm"
-										disabled={check.isPending}
-										onClick={() => check.mutate({ id: agent.id as HarnessId })}
+										disabled={again.isPending}
+										onClick={() => again.mutate({ id: agent.id as HarnessId })}
 										data-testid="add-agent-check-again"
 									>
-										{check.isPending ? "Checking" : "Check again"}
+										{again.isPending ? "Checking" : "Check again"}
 									</Button>
 								</div>
 							</>

@@ -59,7 +59,7 @@ describe("managed agent routes", () => {
 
 	describe.each(VERBS)("%s", (verb) => {
 		it.each([
-			["a paired device", request({}, ["investigate:operate"])],
+			["a paired device", request({}, ["threads:operate"])],
 			["a proxied owner", request({ "x-forwarded-for": "100.64.0.1" })],
 		])("refuses %s without reaching the service", async (_, req) => {
 			const { run, service } = invoke(verb, { agent: "codex", expected }, req);
@@ -181,7 +181,7 @@ describe("agent update routes", () => {
 
 	describe.each(UPDATE_ROUTES)("%s", (method) => {
 		it.each([
-			["a paired device", request({}, ["investigate:operate"])],
+			["a paired device", request({}, ["threads:operate"])],
 			["a proxied owner", request({ "x-forwarded-for": "100.64.0.1" })],
 		])("refuses %s without reaching the service", async (_, req) => {
 			const { run, service } = invokeUpdate(method, req);

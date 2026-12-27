@@ -13,18 +13,18 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { trackRequests } from "./settled";
 
 /**
- * Doubles shared by the specs that drive the live investigation stream (#280),
+ * Doubles shared by the specs that drive the live thread stream (#280),
  * the conversation and its box.
  *
  * The real producers cannot be summoned from a spec: the demo seed ships no
- * `running` investigation, and the genuine `/stream` endpoint needs a live
- * investigation run and a funded LLM provider. Only the transport and the one
+ * `running` thread, and the genuine `/stream` endpoint needs a live
+ * thread run and a funded LLM provider. Only the transport and the one
  * status field are faked — the contract boundary, the hook and the UI are all real.
  */
 
-export const INVESTIGATION_ID = "d0111111-1111-4111-8111-111111111111";
-/** The demo seed's second investigation — for navigating between two of them. */
-export const SECOND_INVESTIGATION_ID = "d0222222-2222-4222-8222-222222222222";
+export const THREAD_ID = "d0111111-1111-4111-8111-111111111111";
+/** The demo seed's second thread — for navigating between two of them. */
+export const SECOND_THREAD_ID = "d0222222-2222-4222-8222-222222222222";
 export const RUN_ID = "e0111111-1111-4111-8111-111111111111";
 
 interface StreamSourceDouble {
@@ -107,16 +107,16 @@ async function rewriteJsonResponse(
 }
 
 /**
- * Serve the seeded investigation as `running`. `isActive` is what enables the
+ * Serve the seeded thread as `running`. `isActive` is what enables the
  * stream at all; one field of the real response is rewritten, the rest is the
  * API's own payload.
  */
 export async function serveAsRunning(
 	page: Page,
-	investigationId: string = INVESTIGATION_ID,
+	threadId: string = THREAD_ID,
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api${threadPath(investigationId)}`,
+		(url) => url.pathname === `/api${threadPath(threadId)}`,
 		(route) =>
 			rewriteJsonResponse(page, route, (body) => ({
 				...body,
@@ -128,17 +128,17 @@ export async function serveAsRunning(
 /**
  * Rewrite arbitrary fields of a real `GET /api/threads/:id` response,
  * the same one-field-rewrite technique `serveAsRunning` uses for `status`.
- * Lets a spec put an investigation into a terminal state (`failed`,
+ * Lets a spec put a thread into a terminal state (`failed`,
  * `cancelled`) that the seed data does not carry, without inventing a whole
- * fixture investigation.
+ * fixture thread.
  */
-export async function serveInvestigationAs(
+export async function serveThreadAs(
 	page: Page,
-	investigationId: string,
+	threadId: string,
 	overrides: Record<string, unknown>,
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api${threadPath(investigationId)}`,
+		(url) => url.pathname === `/api${threadPath(threadId)}`,
 		(route) =>
 			rewriteJsonResponse(page, route, (body) => ({ ...body, ...overrides })),
 	);
@@ -146,17 +146,17 @@ export async function serveInvestigationAs(
 
 /**
  * Fake the durable canonical event history (`GET /threads/:id/events`)
- * for an investigation whose events the seed never wrote — the demo seed
- * ships completed investigations with a report but no event rows, so the
+ * for a thread whose events the seed never wrote — the demo seed
+ * ships completed threads with a report but no event rows, so the
  * conversation otherwise has nothing to show.
  */
 export async function serveEventsHistory(
 	page: Page,
-	investigationId: string,
+	threadId: string,
 	events: CanonicalEvent[],
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api${threadPath(investigationId)}/events`,
+		(url) => url.pathname === `/api${threadPath(threadId)}/events`,
 		async (route) => {
 			await route.fulfill({
 				status: 200,
@@ -491,16 +491,13 @@ export async function serveChat(
 	events: CanonicalEvent[] = [],
 	state: () => Record<string, unknown> = () => ({}),
 ) {
-	const id = INVESTIGATION_ID;
+	const id = THREAD_ID;
 	const title = "Check the worker";
 	const at = new Date().toISOString();
 	const row = () => ({
 		id,
 		title,
 		subject: "none",
-		kind: "chat",
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		status: "completed",
@@ -520,7 +517,7 @@ export async function serveChat(
 	);
 	await page.route(
 		(url) => url.pathname === `${path}/status`,
-		(route) => route.fulfill({ json: { investigation: row(), job: null } }),
+		(route) => route.fulfill({ json: { thread: row(), job: null } }),
 	);
 	await serveThreadWindow(page, id, () => events);
 	await serveThreadContext(page, id, () => ({

@@ -67,7 +67,7 @@ describe("operatorToken", () => {
 	it("pairs afresh when the stored token was revoked or lacks the access scope", async () => {
 		for (const whoami of [
 			response(401),
-			response(200, { via: "device", scopes: ["investigate:read"] }),
+			response(200, { via: "device", scopes: ["threads:read"] }),
 		]) {
 			const fetchImpl = vi
 				.fn()

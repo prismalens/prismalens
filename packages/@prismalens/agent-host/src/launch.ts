@@ -156,13 +156,6 @@ export const GITHUB_TOKEN_VARS = [
 	"GITHUB_ENTERPRISE_TOKEN",
 ] as const;
 
-/** Other ways to authenticate a push: the SSH agent and askpass programs; dropped with the tokens (#1020). */
-export const GIT_AUTH_VARS = [
-	"SSH_AUTH_SOCK",
-	"SSH_ASKPASS",
-	"GIT_ASKPASS",
-] as const;
-
 /** Which host variables reach the child before the row's keys. Products default to the denylist (#817); `allowlist` is the strict mode. */
 export type EnvFloor =
 	| { mode: "allowlist"; extraAllow?: readonly string[] }
@@ -174,8 +167,6 @@ export type EnvFloor =
 
 export interface LaunchPolicy {
 	userSetup: UserSetup;
-	/** `exclude` drops the GitHub token vars, the SSH agent and askpass programs, empties GH_CONFIG_DIR and blanks git's credential.helper. It does not stop a read from disk. */
-	github: "include" | "exclude";
 	floor?: EnvFloor;
 	/** Names with these prefixes never reach the child, from any layer. */
 	refuseEnvPrefixes?: readonly string[];
@@ -209,8 +200,6 @@ export interface PlanLaunchInput {
 	overrides?: Readonly<Record<string, string>>;
 	/** The loopback port and password for a row's `permissionServer`; without them it gets no session rules. */
 	permissionServer?: { port: number; password: string };
-	/** Nobody is there to answer an ask. */
-	unattended?: boolean;
 	/** The product's MCP gateway; reaches the run only on a row with `gatewayDelivery` (#848). */
 	gateway?: AgentRunEnv["gateway"];
 	/**
@@ -366,7 +355,7 @@ export interface LaunchPlan {
 	runEnv: AgentRunEnv;
 	/** Absolute path → content; `writeLaunchFiles` writes them. */
 	files: Record<string, string>;
-	/** Empty folders the run needs, such as the excluded GH_CONFIG_DIR. */
+	/** Empty folders the run needs. */
 	dirs: string[];
 }
 
@@ -556,22 +545,6 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 			env[key] = join(input.instanceHome, rel);
 
 	const dirs = [runEnv.configDir, runEnv.dataDir];
-	if (policy.github === "exclude") {
-		// Windows env names are case-insensitive: `gh_token` reaches the child as GH_TOKEN (#1020).
-		const token = refusal([...GITHUB_TOKEN_VARS, ...GIT_AUTH_VARS]);
-		for (const key of Object.keys(env)) if (token(key)) delete env[key];
-		const ghDir = join(input.runDir, "gh");
-		env.GH_CONFIG_DIR = ghDir;
-		dirs.push(ghDir);
-		for (const key of Object.keys(env))
-			if (/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/.test(key))
-				delete env[key];
-		// Git reads GIT_CONFIG_* after every file, so an empty helper resets the user's list.
-		env.GIT_CONFIG_COUNT = "1";
-		env.GIT_CONFIG_KEY_0 = "credential.helper";
-		env.GIT_CONFIG_VALUE_0 = "";
-	}
-
 	// Only a row that reads the variable, or a user who stored it, is held to it; the host's value is inherited by every row.
 	const gateway = envValue(env, "ANTHROPIC_BASE_URL");
 	const readsGateway =

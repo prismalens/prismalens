@@ -26,7 +26,7 @@ import type {
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 /**
  * ACP session over stdio (Agent Client Protocol v1, JSON-RPC). One session per
- * investigation: `initialize` → `session/new` → one or more `session/prompt`
+ * thread: `initialize` → `session/new` → one or more `session/prompt`
  * turns. Every `session/update` is yielded from the turn that caused it; every
  * `session/request_permission` is yielded as an ask, and answered by the injected
  * policy, which may wait on the operator (#673 w21). The child is

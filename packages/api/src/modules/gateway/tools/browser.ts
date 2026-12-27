@@ -105,7 +105,7 @@ const REF = z
 export function browserTools(data: BrowserData): HarnessTool[] {
 	const base = {
 		group: "core",
-		serves: { ...ANYWHERE, attended: true, dock: true },
+		serves: { ...ANYWHERE, dock: true },
 		world: "open",
 	} as const;
 	const call = (c: BrowserToolCall) => (runId: string, signal: AbortSignal) =>

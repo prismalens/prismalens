@@ -58,7 +58,7 @@ type PlaceField = "listPosition" | "pinPosition";
 /** Rows whose places are compared with each other. */
 interface PlacedList {
 	key: string;
-	model: "Investigation" | "ThreadGroup";
+	model: "Thread" | "ThreadGroup";
 	table: Prisma.Sql;
 	place: Prisma.Sql;
 	scope: Prisma.Sql;
@@ -124,8 +124,8 @@ const SHOWN_SELECT = {
 	groupId: true,
 	listPosition: true,
 	pinPosition: true,
-} satisfies Prisma.InvestigationSelect;
-type ShownRow = Prisma.InvestigationGetPayload<{ select: typeof SHOWN_SELECT }>;
+} satisfies Prisma.ThreadSelect;
+type ShownRow = Prisma.ThreadGetPayload<{ select: typeof SHOWN_SELECT }>;
 
 const FINISHED: ReadonlySet<ThreadStatus> = new Set(["done", "stopped"]);
 const LEFT: Record<
@@ -151,7 +151,7 @@ const json = (v: unknown) => JSON.stringify(v);
 function threadsIn(list: string): PlacedList {
 	return {
 		key: list,
-		model: "Investigation",
+		model: "Thread",
 		table: Prisma.sql`"threads"`,
 		...(list === "pinned"
 			? { place: Prisma.sql`"pinPosition"`, scope: Prisma.sql`1 = 1` }
@@ -264,12 +264,9 @@ export class ThreadGroupsService {
 		};
 	}
 
-	private async sections(
-		where: Prisma.InvestigationWhereInput,
-		now = clock.date(),
-	) {
+	private async sections(where: Prisma.ThreadWhereInput, now = clock.date()) {
 		const { settleAfterDays } = await this.threads.getSettings();
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { AND: [LISTED, where] },
 			select: SHOWN_SELECT,
 		});
@@ -1037,7 +1034,7 @@ export class ThreadGroupsService {
 			if (checked.ids.length)
 				await writeMany(
 					w.tx,
-					"Investigation",
+					"Thread",
 					Prisma.sql`UPDATE "threads" SET "settledAt" = ${settledAt}, "teardownAt" = ${until}, "settleActionId" = ${settleActionId},
 						"settledBy" = ${JSON.stringify({ by: "person" } satisfies SettledBy)}, "settleEnds" = NULL
 						WHERE "id" IN (SELECT value FROM json_each(${json(checked.ids)}))`,
@@ -1067,7 +1064,7 @@ export class ThreadGroupsService {
 		const ids: string[] = [];
 		const late: SettleGroupResponse["left"] = [];
 		for (const batch of inBatches(picked)) {
-			const rows = await tx.investigation.findMany({
+			const rows = await tx.thread.findMany({
 				where: { id: { in: batch } },
 				select: SHOWN_SELECT,
 			});
@@ -1079,7 +1076,7 @@ export class ThreadGroupsService {
 			);
 			const owing = new Set(
 				(
-					await tx.investigation.findMany({
+					await tx.thread.findMany({
 						where: { id: { in: batch }, OR: OUTSTANDING },
 						select: { id: true },
 					})
@@ -1120,14 +1117,14 @@ export class ThreadGroupsService {
 			if (action?.kind === "settle")
 				for (const batch of inBatches(action.ids))
 					rows.push(
-						...(await tx.investigation.findMany({
+						...(await tx.thread.findMany({
 							where: { id: { in: batch } },
 							select,
 						})),
 					);
 			else
 				rows.push(
-					...(await tx.investigation.findMany({
+					...(await tx.thread.findMany({
 						where: { settleActionId: settled },
 						select,
 					})),
@@ -1144,7 +1141,7 @@ export class ThreadGroupsService {
 			if (ids.length)
 				await writeMany(
 					tx,
-					"Investigation",
+					"Thread",
 					Prisma.sql`UPDATE "threads" SET "settledAt" = NULL, "teardownAt" = NULL, "settleActionId" = ${randomUUID()}, "settledBy" = NULL, "settleEnds" = NULL
 						WHERE "id" IN (SELECT value FROM json_each(${json(ids)}))`,
 				);
@@ -1170,7 +1167,7 @@ export class ThreadGroupsService {
 	): Promise<Placement[]> {
 		let found = 0;
 		for (const batch of inBatches(ids)) {
-			const rows = await tx.investigation.findMany({
+			const rows = await tx.thread.findMany({
 				where: { AND: [LISTED, { id: { in: batch } }] },
 				select: { pinnedAt: true },
 			});
@@ -1190,7 +1187,7 @@ export class ThreadGroupsService {
 	): Promise<void> {
 		let same = 0;
 		for (const batch of inBatches([...ids])) {
-			const rows = await tx.investigation.findMany({
+			const rows = await tx.thread.findMany({
 				where: { AND: [LISTED, { id: { in: batch } }] },
 				select: SHOWN_SELECT,
 			});
@@ -1245,11 +1242,11 @@ export class ThreadGroupsService {
 		if (!only) return;
 		if (rows.length === 1) {
 			const { id, ...data } = only;
-			const { updatedAt } = await tx.investigation.findUniqueOrThrow({
+			const { updatedAt } = await tx.thread.findUniqueOrThrow({
 				where: { id },
 				select: { updatedAt: true },
 			});
-			await tx.investigation.update({
+			await tx.thread.update({
 				where: { id },
 				data: { ...data, updatedAt },
 				select: { id: true },
@@ -1258,7 +1255,7 @@ export class ThreadGroupsService {
 		}
 		await writeMany(
 			tx,
-			"Investigation",
+			"Thread",
 			Prisma.sql`UPDATE "threads" SET "groupId" = j.value ->> 'groupId', "listPosition" = j.value ->> 'listPosition',
 				"pinPosition" = j.value ->> 'pinPosition', "placeActionId" = j.value ->> 'placeActionId'
 				FROM json_each(${json(rows)}) AS j WHERE "threads"."id" = j.value ->> 'id'`,

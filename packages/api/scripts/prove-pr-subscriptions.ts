@@ -324,7 +324,7 @@ async function newThread(
 	const pr = (...a: string[]) => host("pr", ref, ...a);
 	if (init) pr("init", "--ref", `feat/subs-${n}`);
 	before?.(pr);
-	const { investigationId } = await api("/threads", {
+	const { threadId } = await api("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: await project() },
@@ -332,7 +332,7 @@ async function newThread(
 			text: `fake-session:${session} Follow ${prUrl} until it merges.`,
 		},
 	});
-	const id = investigationId as string;
+	const id = threadId as string;
 	await idle(id);
 	const s = await waitUntil(
 		`agent subscription on ${id}`,
@@ -355,13 +355,13 @@ const poll = (threadId: string) =>
 type Row = Awaited<ReturnType<typeof prisma.prDelivery.findMany>>[number];
 async function deliveries(threadId: string, afterId = 0): Promise<Row[]> {
 	return prisma.prDelivery.findMany({
-		where: { investigationId: threadId, id: { gt: afterId } },
+		where: { threadId: threadId, id: { gt: afterId } },
 		orderBy: { id: "asc" },
 	});
 }
 async function lastDeliveryId(threadId: string): Promise<number> {
 	const d = await prisma.prDelivery.findFirst({
-		where: { investigationId: threadId },
+		where: { threadId: threadId },
 		orderBy: { id: "desc" },
 	});
 	return d?.id ?? 0;
@@ -504,7 +504,7 @@ async function ask(t: Th, text: string, tool: string) {
 async function prWakes(threadId: string) {
 	return (
 		await prisma.threadWake.findMany({
-			where: { investigationId: threadId, kind: "pr_status" },
+			where: { threadId: threadId, kind: "pr_status" },
 			orderBy: { createdAt: "asc" },
 		})
 	).map((w) => ({
@@ -577,7 +577,7 @@ async function shot(
 		try {
 			if (what === "panel") {
 				await page.goto(
-					`${url}/threads/${t.id}?panel=thread&section=pull-requests:${t.prId}`,
+					`${url}/threads/${t.id}?panel=pull-request&key=${t.prId}`,
 				);
 				await page.getByTestId("pr-subscriptions").waitFor({ timeout: 30_000 });
 				await page.waitForTimeout(1500);
@@ -1045,7 +1045,7 @@ async function core() {
 	await shot("transcript-ended-row", t, { testid: "pr-subscription-line" });
 	note("core GET pr-subscriptions", await subsOf(t.id));
 	const delivered = await prisma.prDelivery.findMany({
-		where: { investigationId: t.id, state: "delivered" },
+		where: { threadId: t.id, state: "delivered" },
 		orderBy: { id: "asc" },
 	});
 	const keys = delivered.map((d) => d.dedupeKey);
@@ -1114,7 +1114,7 @@ async function p4() {
 		"the limit wake",
 		async () =>
 			(await prisma.threadWake.findFirst({
-				where: { investigationId: t.id, kind: "limit", state: "pending" },
+				where: { threadId: t.id, kind: "limit", state: "pending" },
 			})) ?? null,
 	);
 	await idle(t.id);
@@ -1125,7 +1125,7 @@ async function p4() {
 	);
 	assert("P4 D is in its own wake W2", d.wakeId !== w1, { w1, w2: d.wakeId });
 	const early = await prisma.prDelivery.findMany({
-		where: { investigationId: t.id, state: "delivered" },
+		where: { threadId: t.id, state: "delivered" },
 	});
 	assert("P4 nothing delivered before the resume", early.length === 0, early);
 	await restart();
@@ -1327,7 +1327,7 @@ async function p8() {
 		data: {
 			writeKey: `proof-id-${Date.now()}`,
 			url: t.url,
-			investigationId: t.id,
+			threadId: t.id,
 			by: "agent",
 			account: "zed",
 			source: "issue_comment",
@@ -1339,7 +1339,7 @@ async function p8() {
 		data: {
 			writeKey: `proof-hash-${Date.now()}`,
 			url: t.url,
-			investigationId: t.id,
+			threadId: t.id,
 			by: "agent",
 			account: "bob",
 			source: "issue_comment",
@@ -1350,7 +1350,7 @@ async function p8() {
 	t.pr("comment", "--by", "bob", "--body", "Same text.");
 	const carol = t.pr("comment", "--by", "carol", "--body", "Same text.");
 	// A forced push to the tip of a branch the thread's worktree holds.
-	const inv = await prisma.investigation.findUnique({
+	const inv = await prisma.thread.findUnique({
 		where: { id: t.id },
 		select: { workspace: true },
 	});
@@ -2274,7 +2274,7 @@ async function p18() {
 	pick("pr-subscribe-fail");
 	await idle(t.id);
 	const z = await parkOne(t, "Z");
-	await prisma.investigation.update({
+	await prisma.thread.update({
 		where: { id: t.id },
 		data: {
 			autoPause: JSON.stringify({
@@ -2293,7 +2293,7 @@ async function p18() {
 			? true
 			: null;
 	});
-	const inv = await prisma.investigation.findUnique({
+	const inv = await prisma.thread.findUnique({
 		where: { id: t.id },
 		select: { autoPause: true },
 	});

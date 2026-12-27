@@ -13,6 +13,7 @@ export type ScriptChange =
 export function useEditProjectScript(projectId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		meta: { ownError: "The script's dialog shows it" },
 		mutationFn: (c: ScriptChange) =>
 			c.op === "add"
 				? orpc.repositories.addScript.call({

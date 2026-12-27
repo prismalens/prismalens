@@ -235,7 +235,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 
 	private async liveTurns(): Promise<number> {
 		const held = this.admission?.running() ?? 0;
-		const running = await this.prisma.investigation.count({
+		const running = await this.prisma.thread.count({
 			where: { status: "running" },
 		});
 		return Math.max(held, running);

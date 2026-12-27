@@ -114,7 +114,7 @@ export function RestartNotice({
 		>
 			<Link
 				to="/threads/$id"
-				params={{ id: view.open.investigationId }}
+				params={{ id: view.open.threadId }}
 				onClick={dismiss}
 			>
 				{/* A long thread title would widen a 320px phone page past its edge. */}

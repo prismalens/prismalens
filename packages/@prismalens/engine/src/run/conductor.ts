@@ -3,21 +3,21 @@
 
 /**
  * `conductRun` has exactly two ports: a live sink that may drop
- * and a durable store that must be complete. It drives one investigation and
+ * and a durable store that must be complete. It drives one thread and
  * classifies the outcome; the API owns concurrency above it.
  */
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import {
-	isCancelledError,
-	type RunInvestigationOptions,
-	runInvestigation,
-} from "./investigate.js";
 import { isShutdown } from "./permission.js";
 import { injectedSecrets, redactEvent } from "./redact.js";
+import {
+	isCancelledError,
+	type RunThreadOptions,
+	runThread,
+} from "./run-thread.js";
 
-export type InvestigationSink = (event: CanonicalEvent) => void | Promise<void>;
+export type ThreadSink = (event: CanonicalEvent) => void | Promise<void>;
 
-export interface InvestigationStore {
+export interface ThreadStore {
 	create(): Promise<void>;
 	append(event: CanonicalEvent): Promise<void>;
 	/** The run ended its turn. */
@@ -33,8 +33,8 @@ export interface ConductedOutcome {
 }
 
 export async function conductRun(
-	opts: RunInvestigationOptions,
-	io: { sink: InvestigationSink; store: InvestigationStore },
+	opts: RunThreadOptions,
+	io: { sink: ThreadSink; store: ThreadStore },
 ): Promise<ConductedOutcome> {
 	const { runId } = opts;
 	await io.store.create();
@@ -46,7 +46,7 @@ export async function conductRun(
 		[opts.gateway?.token],
 	);
 	try {
-		for await (const raw of runInvestigation(opts)) {
+		for await (const raw of runThread(opts)) {
 			const event = redactEvent(raw, secrets);
 			// PrismaLens closing is not the person's stop: the turn records no end, and boot marks it cut.
 			if (

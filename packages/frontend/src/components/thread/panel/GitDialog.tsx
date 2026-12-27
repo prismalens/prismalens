@@ -56,6 +56,7 @@ export function GitDialog(props: Props) {
 		},
 	});
 	const submit = useMutation({
+		meta: { ownError: "The Git dialog shows it" },
 		mutationFn: async (command: GitCommand) => {
 			const result = await orpc.threads.gitAction.call({
 				id,

@@ -31,14 +31,14 @@ describe("ending what an agent scheduled (#1024 spec B)", () => {
 		const db = prisma();
 		await endAgentWakes(db as never, ["t1", "t2"]);
 		expect(db.prWatch.deleteMany).toHaveBeenCalledWith({
-			where: { investigationId: { in: ["t1", "t2"] } },
+			where: { threadId: { in: ["t1", "t2"] } },
 		});
 		expect(db.cronJob.deleteMany).toHaveBeenCalledWith({
-			where: { investigationId: { in: ["t1", "t2"] } },
+			where: { threadId: { in: ["t1", "t2"] } },
 		});
 		expect(db.threadWake.updateMany).toHaveBeenCalledWith({
 			where: {
-				investigationId: { in: ["t1", "t2"] },
+				threadId: { in: ["t1", "t2"] },
 				kind: { in: ["agent", "pr_watch", "cron"] },
 				state: "pending",
 			},

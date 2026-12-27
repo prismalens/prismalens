@@ -3,7 +3,7 @@
 
 import type { AskActionChanges } from "@prismalens/contracts";
 import { askChanges } from "../asks/ask-changes.js";
-import { numstat } from "../investigations/worktree-changes.js";
+import { numstat } from "../thread-runs/worktree-changes.js";
 import { localGit } from "./git-local.js";
 
 /**

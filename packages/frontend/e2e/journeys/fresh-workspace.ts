@@ -157,7 +157,7 @@ export const USER_WORDS = [
 ].join(",");
 
 /** The words that name an advanced surface, which a first-use resting state never carries. */
-export const ADVANCED_WORDS = /incident|alert|service|webhook/i;
+export const ADVANCED_WORDS = /service|webhook/i;
 
 /**
  * Every visible text node and accessible name on the page, less the person's own words:
@@ -185,7 +185,7 @@ export async function appText(page: Page): Promise<string[]> {
 	}, USER_WORDS);
 }
 
-/** The app-owned strings on the page that name an incident, alert, service or webhook. */
+/** The app-owned strings on the page that name a service or webhook. */
 export async function advancedWordsOn(page: Page): Promise<string[]> {
 	return (await appText(page)).filter((t) => ADVANCED_WORDS.test(t));
 }

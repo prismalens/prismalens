@@ -152,7 +152,6 @@ export const WorkspaceRemovalSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		runId: z.string().nullable(),
 		dir: z.string(),
-		serviceId: z.string().nullable(),
 		removed: z.boolean(),
 		reason: z.string(),
 		at: z.string(),
@@ -172,7 +171,6 @@ export const WorkspaceRemovalsSchema = /* @__PURE__ */ lazySchema(() =>
 export const KeptWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		dir: z.string(),
-		serviceId: z.string().nullable(),
 		method: z.enum(["worktree", "clone"]),
 		keptAt: z.string(),
 		/** Why it is still here: "changed", "keep-days", "keep-until-resolved", ... */
@@ -180,25 +178,6 @@ export const KeptWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type KeptWorkspace = z.infer<typeof KeptWorkspaceSchema>;
-
-/** Settings warns about a service holding more kept workspaces than this; nothing removes them for count alone. */
-export const KEPT_WORKSPACES_WARN_OVER = 10;
-
-export const ServiceKeptWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
-	KeptWorkspaceSchema.extend({
-		runId: z.string(),
-		serviceId: z.string(),
-		serviceName: z.string().nullable(),
-	}),
-);
-export type ServiceKeptWorkspace = z.infer<typeof ServiceKeptWorkspaceSchema>;
-
-export const ServiceKeptWorkspacesSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		workspaces: z.array(ServiceKeptWorkspaceSchema),
-		canEdit: z.boolean(),
-	}),
-);
 
 /** A run's workspace with what it holds on disk, for Free space (#1101 git.worktree-disk). */
 export const DiskWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>

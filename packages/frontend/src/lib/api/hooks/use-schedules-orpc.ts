@@ -39,37 +39,59 @@ function useInvalidate() {
 
 export function useCreateSchedule() {
 	const onSuccess = useInvalidate();
-	return useMutation({ ...orpc.schedules.create.mutationOptions(), onSuccess });
+	return useMutation({
+		...orpc.schedules.create.mutationOptions({
+			meta: { ownError: "The schedule's dialog shows it" },
+		}),
+		onSuccess,
+	});
 }
 
 export function useUpdateSchedule() {
 	const onSuccess = useInvalidate();
-	return useMutation({ ...orpc.schedules.update.mutationOptions(), onSuccess });
+	return useMutation({
+		...orpc.schedules.update.mutationOptions({
+			meta: { ownError: "The schedule's dialog shows it" },
+		}),
+		onSuccess,
+	});
 }
 
-export function useSetScheduleEnabled() {
+/** `onError` is the hook's, not one call's: it still runs once the row or page is gone. */
+export function useSetScheduleEnabled(onError: (e: Error) => void) {
 	const invalidate = useInvalidate();
 	return useMutation({
-		...orpc.schedules.setEnabled.mutationOptions(),
+		...orpc.schedules.setEnabled.mutationOptions({
+			meta: { ownError: "Its own toast names what failed" },
+		}),
 		onSuccess: (_, { id }) => {
 			resolved(scheduleKey(id, "enabled"));
 			return invalidate();
 		},
+		onError,
 	});
 }
 
-export function useRunScheduleNow() {
+export function useRunScheduleNow(onError?: (e: Error) => void) {
 	const invalidate = useInvalidate();
 	return useMutation({
-		...orpc.schedules.runNow.mutationOptions(),
+		...orpc.schedules.runNow.mutationOptions({
+			meta: onError && { ownError: "Its own toast names what failed" },
+		}),
 		onSuccess: (_, { id }) => {
 			resolved(scheduleKey(id, "run"));
 			return invalidate();
 		},
+		onError,
 	});
 }
 
 export function useDeleteSchedule() {
 	const onSuccess = useInvalidate();
-	return useMutation({ ...orpc.schedules.remove.mutationOptions(), onSuccess });
+	return useMutation({
+		...orpc.schedules.remove.mutationOptions({
+			meta: { ownError: "The Delete dialog shows it" },
+		}),
+		onSuccess,
+	});
 }

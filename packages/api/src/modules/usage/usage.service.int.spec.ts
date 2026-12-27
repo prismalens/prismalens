@@ -54,14 +54,14 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-	await prisma.investigationEvent.deleteMany();
-	await prisma.investigation.deleteMany();
+	await prisma.threadEvent.deleteMany();
+	await prisma.thread.deleteMany();
 	await prisma.repository.deleteMany();
 });
 
 describe("UsageService", () => {
 	describe("summary", () => {
-		it("seeds two investigations, turn_usage inside and outside range, and computes totals, models, days, silentAgents, and scopes", async () => {
+		it("seeds two threads, turn_usage inside and outside range, and computes totals, models, days, silentAgents, and scopes", async () => {
 			const repo = await prisma.repository.create({
 				data: {
 					fullName: "acme/backend",
@@ -74,10 +74,9 @@ describe("UsageService", () => {
 			const tenDaysAgo = new Date("2026-11-02T12:00:00.000Z");
 
 			// Thread 1: claude-code with repositoryId
-			const thread1 = await prisma.investigation.create({
+			const thread1 = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "claude-code",
 					model: "claude-3-7-sonnet",
 					repositoryId: repo.id,
@@ -86,10 +85,9 @@ describe("UsageService", () => {
 			});
 
 			// Thread 2: codex without repositoryId
-			const thread2 = await prisma.investigation.create({
+			const thread2 = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 					updatedAt: threeDaysAgo,
@@ -97,10 +95,9 @@ describe("UsageService", () => {
 			});
 
 			// Thread 3: gemini-cli ran in range (updatedAt in range) but has no turn_usage events (silent agent)
-			await prisma.investigation.create({
+			await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "gemini-cli",
 					model: "gemini-1.5-pro",
 					updatedAt: threeDaysAgo,
@@ -108,9 +105,9 @@ describe("UsageService", () => {
 			});
 
 			// Event inside range for thread1
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread1.id,
+					threadId: thread1.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: threeDaysAgo,
@@ -128,9 +125,9 @@ describe("UsageService", () => {
 			});
 
 			// Event outside range for thread1 (10 days ago)
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread1.id,
+					threadId: thread1.id,
 					branchId: "main",
 					seq: 2,
 					createdAt: tenDaysAgo,
@@ -148,9 +145,9 @@ describe("UsageService", () => {
 			});
 
 			// Event inside range for thread2
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread2.id,
+					threadId: thread2.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: threeDaysAgo,
@@ -222,20 +219,18 @@ describe("UsageService", () => {
 			const now = new Date("2026-11-12T12:00:00.000Z");
 			const recent = new Date("2026-11-12T10:00:00.000Z");
 
-			const threadA = await prisma.investigation.create({
+			const threadA = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 					repositoryId: repoA.id,
 					updatedAt: recent,
 				},
 			});
-			const threadB = await prisma.investigation.create({
+			const threadB = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 					repositoryId: repoB.id,
@@ -244,9 +239,9 @@ describe("UsageService", () => {
 			});
 
 			// Valid turn_usage for threadA
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadA.id,
+					threadId: threadA.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: recent,
@@ -263,9 +258,9 @@ describe("UsageService", () => {
 			});
 
 			// Invalid turn_usage for threadA (usage fails schema)
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadA.id,
+					threadId: threadA.id,
 					branchId: "main",
 					seq: 2,
 					createdAt: recent,
@@ -277,9 +272,9 @@ describe("UsageService", () => {
 			});
 
 			// Valid turn_usage for threadB
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadB.id,
+					threadId: threadB.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: recent,
@@ -306,19 +301,17 @@ describe("UsageService", () => {
 
 	describe("limits", () => {
 		it("two agent_quota events for one window keep the newest, agent without quota has empty windows, usedPercent 140 clamps to 100", async () => {
-			const thread = await prisma.investigation.create({
+			const thread = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 				},
 			});
 
 			// Agent with runs but no quota events
-			await prisma.investigation.create({
+			await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "opencode",
 				},
 			});
@@ -327,9 +320,9 @@ describe("UsageService", () => {
 			const newer = new Date("2026-11-12T11:00:00.000Z");
 
 			// First event (older): 50%
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: older,
@@ -342,9 +335,9 @@ describe("UsageService", () => {
 			});
 
 			// Second event (newer): 140% used (should clamp to 100)
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq: 2,
 					createdAt: newer,
@@ -370,15 +363,15 @@ describe("UsageService", () => {
 		});
 
 		it("sorts windows by kind: session, weekly, then the one with no window", async () => {
-			const thread = await prisma.investigation.create({
-				data: { status: "running", kind: "chat", harness: "codex" },
+			const thread = await prisma.thread.create({
+				data: { status: "running", harness: "codex" },
 			});
 			const now = new Date("2026-11-12T10:00:00.000Z");
 
 			// window-less quota event (window: null or unknown window)
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: now,
@@ -392,9 +385,9 @@ describe("UsageService", () => {
 			});
 
 			// weekly window
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq: 2,
 					createdAt: now,
@@ -407,9 +400,9 @@ describe("UsageService", () => {
 			});
 
 			// session window
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq: 3,
 					createdAt: now,
@@ -427,18 +420,18 @@ describe("UsageService", () => {
 		});
 
 		it("skips an agent_quota event whose JSON is unreadable, and one on a thread with no harness", async () => {
-			const threadWithHarness = await prisma.investigation.create({
-				data: { status: "running", kind: "chat", harness: "claude-code" },
+			const threadWithHarness = await prisma.thread.create({
+				data: { status: "running", harness: "claude-code" },
 			});
-			const threadWithoutHarness = await prisma.investigation.create({
-				data: { status: "running", kind: "chat", harness: null },
+			const threadWithoutHarness = await prisma.thread.create({
+				data: { status: "running", harness: null },
 			});
 			const now = new Date("2026-11-12T10:00:00.000Z");
 
 			// Unreadable JSON on valid thread
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadWithHarness.id,
+					threadId: threadWithHarness.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: now,
@@ -447,9 +440,9 @@ describe("UsageService", () => {
 			});
 
 			// Valid agent_quota on thread without harness
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadWithoutHarness.id,
+					threadId: threadWithoutHarness.id,
 					branchId: "main",
 					seq: 1,
 					createdAt: now,
@@ -462,9 +455,9 @@ describe("UsageService", () => {
 			});
 
 			// Valid agent_quota on thread with harness
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: threadWithHarness.id,
+					threadId: threadWithHarness.id,
 					branchId: "main",
 					seq: 2,
 					createdAt: now,
@@ -540,17 +533,16 @@ describe("UsageService", () => {
 				mockHarness as unknown as InstanceType<typeof import("../../core/harness/harness.service.js").HarnessService>,
 			);
 
-			const thread = await prisma.investigation.create({
+			const thread = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 				},
 			});
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq: 1,
 					event: JSON.stringify({
@@ -808,12 +800,12 @@ describe("limit reads before a run (#1180)", () => {
 		const { source: s } = source({ reads: [read("a@example.test", T0)] });
 		const svc = new UsageService(prisma, undefined, s);
 		await svc.readLimits("claude-code");
-		const thread = await prisma.investigation.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+		const thread = await prisma.thread.create({
+			data: { status: "running", harness: "claude-code" },
 		});
-		await prisma.investigationEvent.create({
+		await prisma.threadEvent.create({
 			data: {
-				investigationId: thread.id,
+				threadId: thread.id,
 				branchId: "main",
 				seq: 1,
 				createdAt: new Date(T2),
@@ -840,13 +832,13 @@ describe("limit reads before a run (#1180)", () => {
 		const { source: s } = source({ reads: [read("a@example.test", T1)] });
 		const svc = new UsageService(prisma, undefined, s);
 		await svc.readLimits("claude-code");
-		const thread = await prisma.investigation.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+		const thread = await prisma.thread.create({
+			data: { status: "running", harness: "claude-code" },
 		});
 		const quota = (seq: number, at: string, extra: object) =>
-			prisma.investigationEvent.create({
+			prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq,
 					createdAt: new Date(at),
@@ -872,13 +864,13 @@ describe("limit reads before a run (#1180)", () => {
 
 	it("with no account known, keeps only the newest run's account in the row", async () => {
 		const svc = new UsageService(prisma);
-		const thread = await prisma.investigation.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+		const thread = await prisma.thread.create({
+			data: { status: "running", harness: "claude-code" },
 		});
 		const quota = (seq: number, at: string, extra: object) =>
-			prisma.investigationEvent.create({
+			prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq,
 					createdAt: new Date(at),
@@ -902,13 +894,13 @@ describe("limit reads before a run (#1180)", () => {
 		const { source: s } = source({ reads: [read("a@example.test", T0)] });
 		const svc = new UsageService(prisma, undefined, s);
 		await svc.readLimits("claude-code");
-		const thread = await prisma.investigation.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+		const thread = await prisma.thread.create({
+			data: { status: "running", harness: "claude-code" },
 		});
 		const quota = (seq: number, at: string, account: string, used: number) =>
-			prisma.investigationEvent.create({
+			prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq,
 					createdAt: new Date(at),
@@ -986,14 +978,14 @@ describe("API estimates for unpriced turns (#1180)", () => {
 		usage: Record<string, unknown>,
 		before: Record<string, unknown>[] = [],
 	) {
-		const thread = await prisma.investigation.create({
-			data: { status: "completed", kind: "chat", harness },
+		const thread = await prisma.thread.create({
+			data: { status: "completed", harness },
 		});
 		let seq = 0;
 		for (const e of [...before, { kind: "turn_usage", usage }])
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: thread.id,
+					threadId: thread.id,
 					branchId: "main",
 					seq: ++seq,
 					createdAt: new Date(NOW.getTime() - 60_000 + seq),
@@ -1101,7 +1093,7 @@ describe("API estimates for unpriced turns (#1180)", () => {
 			opened("claude-sonnet-5-5"),
 		]);
 		// The thread has since moved to another model.
-		await prisma.investigation.updateMany({
+		await prisma.thread.updateMany({
 			data: { model: "claude-opus-5-5" },
 		});
 		expect(await modelRows()).toEqual([["claude-sonnet-5-5", 3]]);

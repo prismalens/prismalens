@@ -35,13 +35,10 @@ interface ThreadState {
 async function serveThread(page: Page, state: ThreadState): Promise<void> {
 	const row = () => ({
 		id: THREAD_ID,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: state.repositoryId,
 		subject: "project",
 		status: state.status,
-		kind: "chat",
 		title: "Rename retryOnce to retry",
 		accessLevel: "supervised",
 		harness: null,
@@ -50,8 +47,6 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		startedAt: new Date().toISOString(),
 		completedAt: state.status === "running" ? null : new Date().toISOString(),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -73,7 +68,6 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		},
 		resumable: state.status !== "running",
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 	});
@@ -92,7 +86,7 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 			route.fulfill({
 				status: 200,
 				contentType: "application/json",
-				body: JSON.stringify({ investigation: row(), job: null }),
+				body: JSON.stringify({ thread: row(), job: null }),
 			}),
 	);
 	await page.route(
@@ -143,7 +137,7 @@ test.describe("#1020 — a project thread", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						investigationId: THREAD_ID,
+						threadId: THREAD_ID,
 						jobId: "job-1",
 						queued: true,
 					}),
@@ -274,7 +268,6 @@ test.describe("#1020 — a project thread", () => {
 			.poll(() => resumed)
 			.toMatchObject({
 				text: "Now run the tests",
-				kind: "chat",
 			});
 		await expect(page.getByTestId("thread-state")).toHaveText("Working");
 		await expect(branch).toHaveText("prismalens/shop-f1111111");
@@ -298,7 +291,7 @@ test.describe("#1020 — a project thread", () => {
 							status: 200,
 							contentType: "application/json",
 							body: JSON.stringify({
-								investigationId: THREAD_ID,
+								threadId: THREAD_ID,
 								jobId: "job-1",
 								queued: true,
 							}),

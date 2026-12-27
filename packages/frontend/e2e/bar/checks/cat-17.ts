@@ -485,8 +485,8 @@ export default defineChecks([
 			});
 			const fails: string[] = [];
 			try {
-				const { investigationId: id } = await apiPost<{
-					investigationId: string;
+				const { threadId: id } = await apiPost<{
+					threadId: string;
 				}>(page, "/threads", {
 					subject: { kind: "none" },
 					text: "Why is the pool exhausted? fake-session:limit-with-child-reports",

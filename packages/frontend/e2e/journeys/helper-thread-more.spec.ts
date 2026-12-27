@@ -25,7 +25,7 @@ async function captureStart(
 				status: 200,
 				contentType: "application/json",
 				body: JSON.stringify({
-					investigationId: threadId,
+					threadId: threadId,
 					jobId: "job-1",
 					queued: true,
 				}),
@@ -43,13 +43,10 @@ async function serveThread(
 ): Promise<void> {
 	const row = {
 		id: threadId,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",
 		status: "completed",
-		kind: "chat",
 		title: "Helper thread",
 		accessLevel: null,
 		harness: null,
@@ -58,14 +55,11 @@ async function serveThread(
 		startedAt: new Date().toISOString(),
 		completedAt: new Date().toISOString(),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: null,
 		workspace: null,
 		resumable: true,
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 		...overrides,
@@ -85,7 +79,7 @@ async function serveThread(
 			route.fulfill({
 				status: 200,
 				contentType: "application/json",
-				body: JSON.stringify({ investigation: row, job: null }),
+				body: JSON.stringify({ thread: row, job: null }),
 			}),
 	);
 	await page.route(

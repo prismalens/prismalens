@@ -2,15 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	HarnessStatus,
-	ThreadLinks,
-	ThreadSession,
-} from "@prismalens/contracts";
+import type { ThreadLinks } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cacheWord, SessionSection, StartedSection } from "./ThreadSections";
+import { StartedSection } from "./ThreadSections";
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({
@@ -52,104 +48,6 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
-});
-
-// 7ce8c0ffa: the status is the header's; the section keeps only the prompt cache.
-describe("cacheWord", () => {
-	it("returns Warm for a warm cache and null for an unknown one", () => {
-		expect(cacheWord({ cache: "warm" } as unknown as ThreadSession)).toBe(
-			"Warm",
-		);
-		expect(
-			cacheWord({ cache: "unknown" } as unknown as ThreadSession),
-		).toBeNull();
-	});
-});
-
-describe("SessionSection (#1024)", () => {
-	it("shows build-box · Linux and no machine-other when isHost is true", async () => {
-		const context = {
-			machine: {
-				hostName: "build-box",
-				os: "linux" as const,
-				isHost: true,
-			},
-			agent: {
-				harness: "mock-harness",
-				model: "mock-model",
-				effort: null,
-			},
-		};
-
-		await act(async () => {
-			root.render(<SessionSection context={context} />);
-		});
-
-		const machineEl = container.querySelector('[data-testid="machine"]');
-		expect(machineEl?.textContent).toContain("build-box · Linux");
-		expect(container.querySelector('[data-testid="machine-other"]')).toBeNull();
-	});
-
-	it("shows Another machine when isHost is false", async () => {
-		const context = {
-			machine: {
-				hostName: "build-box",
-				os: "linux" as const,
-				isHost: false,
-			},
-			agent: {
-				harness: "mock-harness",
-				model: "mock-model",
-				effort: null,
-			},
-		};
-
-		await act(async () => {
-			root.render(<SessionSection context={context} />);
-		});
-
-		const otherEl = container.querySelector('[data-testid="machine-other"]');
-		expect(otherEl?.textContent).toBe(" · Another machine");
-	});
-
-	it("renders Session Model row matching chipModel words (#1176)", async () => {
-		const harness: HarnessStatus = {
-			id: "mock-harness",
-			label: "Mock Harness",
-			models: {
-				source: "static",
-				asOf: "now",
-				entries: [
-					{
-						id: "mock-model-id",
-						name: "Mock Model v2",
-						reasoning: false,
-						contextWindow: 128_000,
-					},
-				],
-			},
-		} as unknown as HarnessStatus;
-
-		const context = {
-			machine: {
-				hostName: "build-box",
-				os: "linux" as const,
-				isHost: true,
-			},
-			agent: {
-				harness: "mock-harness",
-				model: "mock-model-id",
-				effort: "high",
-			},
-		};
-
-		await act(async () => {
-			root.render(<SessionSection context={context} harness={harness} />);
-		});
-
-		const modelRow = container.querySelector('[data-fact="model"]');
-		expect(modelRow?.textContent).toBe("Mock Model v2, high");
-	});
 });
 
 const LINKS = (over: Partial<ThreadLinks> = {}): ThreadLinks => ({

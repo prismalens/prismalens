@@ -29,7 +29,7 @@ import * as clock from "../clock.js";
 import { foundMcpNames } from "./agent-config.js";
 import { withCodexAppServer } from "./codex-app-server.js";
 import { removeRunDir } from "./harness-doctor.js";
-import { apiKeyIn, prepareRunEnv } from "./investigate.js";
+import { apiKeyIn, prepareRunEnv } from "./run-thread.js";
 
 export interface LimitReadWindow {
 	/** `<limitId or type>:<position or window>`, the key a run's window of the same kind carries. */

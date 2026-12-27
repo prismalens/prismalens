@@ -8,6 +8,11 @@
 	"ratchet": "registry.ratchet.tsv",
 	"ratchetDirs": ["src", "e2e"],
 	"testLint": "biome-plugins/test-lint.json",
+	"ledger": {
+		"file": "stored-ids.tsv",
+		"kind": "panelTab",
+		"field": "stored"
+	},
 	"label": "registry-approved",
 	"protected": [
 		"packages/@prismalens/registry/",
@@ -20,6 +25,7 @@
 		"packages/frontend/registry.config.json",
 		"packages/frontend/registry.ratchet.tsv",
 		"packages/frontend/registry.owed.tsv",
+		"packages/frontend/stored-ids.tsv",
 		"biome.json",
 		".github/CODEOWNERS",
 		".github/workflows/registry-guard.yml"
@@ -85,7 +91,7 @@
 		},
 		{
 			"rule": "trigger-type-handmade",
-			"fix": "Read who started a run and why from triggerTypes in components/run/trigger-types.ts (startedByUser, triggerWhy); never compare a triggerType to a string",
+			"fix": "Read who started a run from triggerTypes in components/run/trigger-types.ts (startedByUser); never compare a triggerType to a string",
 			"patterns": ["[tT]riggerType\\s*[!=]==\\s*\""],
 			"allow": [
 				"*.test.ts",
@@ -95,12 +101,12 @@
 		},
 		{
 			"rule": "link-state-handmade",
-			"fix": "Read a linked thread's status from linkStates in components/investigation/transcript/link-states.ts; never key a second map on ThreadNodeState",
+			"fix": "Read a linked thread's status from linkStates in components/thread/transcript/link-states.ts; never key a second map on ThreadNodeState",
 			"patterns": ["Record<\\s*ThreadNodeState\\b"],
 			"allow": [
 				"*.test.ts",
 				"*.test.tsx",
-				"src/components/investigation/transcript/link-states.ts"
+				"src/components/thread/transcript/link-states.ts"
 			]
 		},
 		{

@@ -3,7 +3,7 @@
 
 import { client } from "@/lib/api/orpc-client";
 
-type Opened = Awaited<ReturnType<typeof client.investigations.openWindow>>;
+type Opened = Awaited<ReturnType<typeof client.threadRuns.openWindow>>;
 interface Landing {
 	at?: string;
 	position?: string;
@@ -23,7 +23,7 @@ const keyOf = (id: string, l: Landing) =>
 export function prefetchWindow(id: string, landing: Landing): void {
 	const key = keyOf(id, landing);
 	if (early.has(key)) return;
-	const page = client.investigations.openWindow({ id, fold: true, ...landing });
+	const page = client.threadRuns.openWindow({ id, fold: true, ...landing });
 	const entry: { at: number | null; page: Promise<Opened> } = {
 		at: null,
 		page,

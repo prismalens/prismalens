@@ -40,7 +40,6 @@ const row = (dir: string, over: Record<string, unknown> = {}) => ({
 	scheduleId: null,
 	repositoryId: null,
 	status: "completed",
-	kind: "chat",
 	title: "A thread",
 	accessLevel: null,
 	harness: null,
@@ -48,7 +47,6 @@ const row = (dir: string, over: Record<string, unknown> = {}) => ({
 	effort: null,
 	startedAt: null,
 	completedAt: null,
-	rootCause: null,
 	error: null,
 	awaitingApprovalAt: null,
 	lastTurnOutcome: "answered",
@@ -86,13 +84,13 @@ async function listed(thread: ReturnType<typeof row>, query: { archived?: boolea
 			updateMany: async () => ({ count: 0 }),
 			findMany: async () => [],
 		},
-		investigation: {
+		thread: {
 			findMany: async (args?: { where?: { id?: unknown } }) =>
 				args?.where?.id ? [] : [thread],
 			findUnique: async () => null,
 		},
 		queueItem: { groupBy: vi.fn(async () => []) },
-		investigationEvent: {
+		threadEvent: {
 			groupBy: async () => [],
 			findFirst: async () => null,
 			findMany: async () => [],

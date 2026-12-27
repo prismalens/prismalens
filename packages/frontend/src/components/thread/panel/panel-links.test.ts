@@ -35,7 +35,7 @@ describe("placeOf for LinkTarget types (#1024)", () => {
 		});
 	});
 
-	it("maps pull_request to panel thread with section", () => {
+	it("maps pull_request to its place in the Pull requests tab", () => {
 		const target: LinkTarget = {
 			type: "pull_request",
 			pullRequest: { id: "pr-42" } as PullRequest,
@@ -43,7 +43,7 @@ describe("placeOf for LinkTarget types (#1024)", () => {
 		expect(placeOf(target, false)).toEqual({
 			to: "panel",
 			search: {
-				panel: "thread",
+				panel: "pull-requests",
 				section: "pull-requests:pr-42",
 			},
 		});

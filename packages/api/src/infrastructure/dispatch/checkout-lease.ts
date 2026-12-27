@@ -35,10 +35,7 @@ export const CHECKOUT_HELD_BY_ENDED =
 /** An ended run's lease is released after this, even when its agent cannot be proven gone. */
 export const STALE_LEASE_MS = 60 * 60 * 1000;
 
-type LeaseDb = Pick<
-	Prisma.TransactionClient,
-	"checkoutLease" | "investigation"
->;
+type LeaseDb = Pick<Prisma.TransactionClient, "checkoutLease" | "thread">;
 
 /** The only git subcommands that may run on a borrowed checkout; each reads, none writes. */
 const READ_ONLY = new Set(["rev-parse", "status", "symbolic-ref"]);
@@ -222,35 +219,35 @@ export function checkoutBusy(
 	return busyAt(db, path, selfId);
 }
 
-/** Takes the checkout's lease for `investigationId`, once `checkoutBusy` found it free. */
+/** Takes the checkout's lease for `threadId`, once `checkoutBusy` found it free. */
 export async function takeLease(
 	db: LeaseDb,
 	path: string,
-	investigationId: string,
+	threadId: string,
 ): Promise<void> {
 	const generation = randomUUID();
 	await db.checkoutLease.upsert({
 		where: { canonicalPath: path },
-		create: { canonicalPath: path, investigationId, generation },
-		update: { investigationId, generation, takenAt: clock.date() },
+		create: { canonicalPath: path, threadId, generation },
+		update: { threadId, generation, takenAt: clock.date() },
 	});
 }
 
-/** The checkout an investigation last leased, or null. */
+/** The checkout a thread last leased, or null. */
 export async function leasedBy(
 	db: {
 		checkoutLease: {
 			findFirst(args: {
-				where: { investigationId: string };
+				where: { threadId: string };
 				orderBy: { takenAt: "desc" };
 				select: { canonicalPath: true };
 			}): PromiseLike<{ canonicalPath: string } | null>;
 		};
 	},
-	investigationId: string,
+	threadId: string,
 ): Promise<string | null> {
 	const row = await db.checkoutLease.findFirst({
-		where: { investigationId },
+		where: { threadId },
 		orderBy: { takenAt: "desc" },
 		select: { canonicalPath: true },
 	});
@@ -259,12 +256,12 @@ export async function leasedBy(
 
 /** Whether a run's agent is proven gone; `DispatchService.previousGone` kills what is left of it first. */
 export type AgentGone = (
-	investigationId: string,
+	threadId: string,
 	acpSessionId: string | null,
 	signal?: AbortSignal,
 ) => Promise<boolean>;
 
-type LeaseRows = Pick<PrismaService, "checkoutLease" | "investigation">;
+type LeaseRows = Pick<PrismaService, "checkoutLease" | "thread">;
 type LeaseStore = LeaseRows & {
 	$transaction<T>(
 		fn: (tx: LeaseRows) => Promise<T>,
@@ -292,7 +289,7 @@ export async function releaseIfGone(
 				async (tx) => {
 					const where = {
 						canonicalPath: r.canonicalPath,
-						investigationId: r.investigationId,
+						threadId: r.threadId,
 						generation: r.generation,
 					};
 					// A matching no-op write takes SQLite's writer lock before we inspect or contain a receipt.
@@ -301,8 +298,8 @@ export async function releaseIfGone(
 						data: { takenAt: r.takenAt },
 					});
 					if (!count) return 0;
-					const run = await tx.investigation.findUnique({
-						where: { id: r.investigationId },
+					const run = await tx.thread.findUnique({
+						where: { id: r.threadId },
 						select: { status: true, acpSessionId: true, completedAt: true },
 					});
 					if (
@@ -315,7 +312,7 @@ export async function releaseIfGone(
 					if (stale)
 						return (await tx.checkoutLease.deleteMany({ where })).count;
 					const proof = await withinContainment(
-						(signal) => gone(r.investigationId, run.acpSessionId, signal),
+						(signal) => gone(r.threadId, run.acpSessionId, signal),
 						containMs,
 					);
 					if (proof === "timed-out") unfinished++;
@@ -367,13 +364,13 @@ export async function busyReason(
 	selfId?: string,
 ): Promise<string> {
 	const held = await db.checkoutLease.findMany({
-		where: selfId ? { investigationId: { not: selfId } } : {},
-		select: { canonicalPath: true, investigationId: true },
+		where: selfId ? { threadId: { not: selfId } } : {},
+		select: { canonicalPath: true, threadId: true },
 	});
 	const near = held.filter((l) => overlaps(l.canonicalPath, folder));
 	if (!near.length) return CHECKOUT_BUSY;
-	const runs = await db.investigation.findMany({
-		where: { id: { in: near.map((l) => l.investigationId) } },
+	const runs = await db.thread.findMany({
+		where: { id: { in: near.map((l) => l.threadId) } },
 		select: { status: true },
 	});
 	return runs.every(
@@ -386,9 +383,9 @@ export async function busyReason(
 /** The run's agent has exited: its lease goes. */
 export async function releaseLease(
 	db: Pick<LeaseRows, "checkoutLease">,
-	investigationId: string,
+	threadId: string,
 ): Promise<void> {
-	await db.checkoutLease.deleteMany({ where: { investigationId } });
+	await db.checkoutLease.deleteMany({ where: { threadId } });
 }
 
 /** Two canonical paths name one checkout; case folds where the disk does. */

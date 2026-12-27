@@ -11,10 +11,7 @@ import type {
 	ScheduleInput,
 	ScheduleTick,
 } from "@prismalens/contracts";
-import {
-	THREAD_RECORDS_PATH,
-	threadPath,
-} from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 
 // Set at import, before anything reads the config: a spec that imports app code
@@ -25,20 +22,12 @@ process.env.PRISMALENS_HOME = DATA_DIR;
 const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
 const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 
-export interface Investigation {
+export interface Thread {
 	id: string;
-	/** Null for a scheduled check no finding linked yet (#979). */
 	status: string;
 	triggerType?: string | null;
 	/** The harness's own session id, kept only when it can be loaded again (#747). */
 	acpSessionId?: string | null;
-	report?: {
-		rootCause: string | null;
-		hypotheses?: Array<{
-			status: string;
-			evidence: Array<{ status: string; direction: string }>;
-		}>;
-	} | null;
 	error?: string | null;
 }
 
@@ -209,14 +198,12 @@ export class ScenarioApp {
 		const input: ScheduleInput = {
 			name,
 			repositoryId: null,
-			runbook: null,
 			brief,
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
 			harness: "claude-code",
 			model: null,
 			effort: null,
 			accessLevel: null,
-			whenAsks: "decide",
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
 		};
@@ -236,14 +223,11 @@ export class ScenarioApp {
 		text: string,
 		accessLevel: "supervised" | "auto" = "supervised",
 	): Promise<string> {
-		const { investigationId } = await this.api<{ investigationId: string }>(
-			"/threads",
-			{
-				method: "POST",
-				body: { subject: { kind: "none" }, text, accessLevel },
-			},
-		);
-		return investigationId;
+		const { threadId } = await this.api<{ threadId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text, accessLevel },
+		});
+		return threadId;
 	}
 
 	async api<T>(
@@ -431,14 +415,14 @@ export class ScenarioApp {
 	}
 
 	/** A run that ended limited or blocked, once its wake and stop events exist: the lifecycle listener writes them just after the row is terminal. */
-	async stopRecorded(id: string, timeoutMs = 30_000): Promise<Investigation> {
+	async stopRecorded(id: string, timeoutMs = 30_000): Promise<Thread> {
 		const stopped = await eventually(
-			() => this.investigation(id),
+			() => this.thread(id),
 			(i) => !["pending", "running"].includes(i.status),
 			"the run to stop",
 			timeoutMs,
 		);
-		const { endReason } = stopped as Investigation & { endReason?: string };
+		const { endReason } = stopped as Thread & { endReason?: string };
 		if (endReason !== "limited" && endReason !== "blocked") return stopped;
 		await eventually(
 			async () => ({
@@ -462,11 +446,11 @@ export class ScenarioApp {
 		return stopped;
 	}
 
-	async investigation(id: string): Promise<Investigation> {
-		const body = await this.api<
-			{ investigation?: Investigation } & Investigation
-		>(`${threadPath(id)}`);
-		return body.investigation ?? body;
+	async thread(id: string): Promise<Thread> {
+		const body = await this.api<{ thread?: Thread } & Thread>(
+			`${threadPath(id)}`,
+		);
+		return body.thread ?? body;
 	}
 }
 

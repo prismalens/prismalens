@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Which repositories a thread opens, and what its job keeps of that choice. */
-import { InvestigationJobDataSchema } from "@prismalens/contracts";
+import { ThreadJobDataSchema } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import { jobRepos, lastRootsOf, pickRoots, RootChoiceError, type RootsProject } from "./thread-roots.js";
 
@@ -106,18 +106,17 @@ describe("pickRoots", () => {
 });
 
 describe("a job's repository selection", () => {
-	it("a round trip through InvestigationJobDataSchema keeps order, memberId, destination, at, checkout and skipped", () => {
+	it("a round trip through ThreadJobDataSchema keeps order, memberId, destination, at, checkout and skipped", () => {
 		const p = project(3, { 2: { missingAt: new Date(0) }, 3: { destination: "b/r3" } });
 		const picked = pickRoots(p, [{ memberId: "m3", baseRef: "release" }, { memberId: "m2" }, { memberId: "m1" }], {
 			keepMissing: true,
 		});
 		const set = jobRepos(picked, p, { checkouts: new Map([["m1", "/code/plat/r1"]]) });
 		const job = {
-			incidentId: null,
 			threadId: "11111111-1111-4111-8111-111111111111",
-			thread: { subject: "project", repositoryId: "p1", serviceId: null, name: "plat", ...set },
+			thread: { subject: "project", repositoryId: "p1", name: "plat", ...set },
 		};
-		const parsed = InvestigationJobDataSchema.parse(JSON.parse(JSON.stringify(job)));
+		const parsed = ThreadJobDataSchema.parse(JSON.parse(JSON.stringify(job)));
 		expect(parsed.thread?.repos.map((r) => ({ url: r.url, at: r.at, root: r.root }))).toEqual([
 			{ url: "/code/plat/r3", at: "release", root: { memberId: "m3", name: "r3", destination: "b/r3" } },
 			{

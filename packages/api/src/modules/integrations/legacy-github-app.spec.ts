@@ -75,7 +75,6 @@ describe("Legacy GitHub App upgrade path (§1.5.3, D9, S15)", () => {
 		const integrationId = "int-legacy-gh-app";
 		const connectionId = "conn-legacy-gh-app";
 		const repoId = "repo-linked-1";
-		const serviceId = "svc-checkout-1";
 
 		const privateKeyEnc = credentialsService.encrypt({ privateKey: "-----BEGIN RSA PRIVATE KEY-----\nMIIE..." });
 		const tokenEnc = credentialsService.encrypt({ token: "ghs_installation_token" });

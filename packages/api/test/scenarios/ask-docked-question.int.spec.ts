@@ -120,19 +120,21 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		expect(closings).toEqual(["answered", "answered"]);
 	}, 60_000);
 
-	it("Given an unattended scheduled run, When its agent elicits, Then the question is declined at once and no ask waits", async () => {
+	it("Given a scheduled run, When its agent elicits, Then the question waits in the dock like a person's thread", async () => {
 		const runId = await pl.scheduledRun("Authors check", "Check authors fake-session:elicit");
-		const said = await eventually(
-			async () =>
-				(await events(runId))
-					.flatMap((e) => (e.kind === "agent_step" ? [e.text] : []))
-					.join(""),
-			(text) => text.includes("You answered"),
-			"the agent hears the decline",
+		const opened = await eventually(
+			async () => (await events(runId)).flatMap((e) => (e.kind === "ask_opened" ? [e.ask] : [])),
+			(asks) => asks.length > 0,
+			"the scheduled run's question to open",
 			30_000,
 		);
-		expect(said).toContain('You answered: {"action":"decline"}');
-		expect((await events(runId)).some((e) => e.kind === "ask_opened")).toBe(false);
+		expect(opened.map((a) => [a.kind, a.title])).toEqual([["question", "Which environment is slow?"]]);
+		const feed = await pl.api<{ units: { threads: { id: string; waitingAsk?: unknown }[] }[] }>("/threads/feed");
+		expect(feed.units.flatMap((u) => u.threads).find((t) => t.id === runId)?.waitingAsk).toEqual({
+			kind: "question",
+			title: "Which environment is slow?",
+		});
+		expect((await events(runId)).some((e) => e.kind === "ask_closed")).toBe(false);
 	}, 60_000);
 
 	it("Given a permission ask, When the person denies it with a reason, Then the rejection reaches the agent and the reason follows as its next message", async () => {

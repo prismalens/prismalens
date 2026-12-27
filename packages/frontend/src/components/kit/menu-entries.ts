@@ -4,6 +4,17 @@
 import type { LucideIcon } from "lucide-react";
 import { isPending } from "./admission";
 
+/** What the page that draws a surface's menu adds to one of its rows. */
+export interface RowDress {
+	label?: string;
+	/** Set, the row is listed though its action cannot run here, and says this. */
+	why?: string;
+	/** Pressing the row while `why` holds: it says what to do about it. */
+	blocked?: () => void;
+	/** Runs in place of the action, when this page has its own way to do it. */
+	run?: () => void;
+}
+
 /** A menu row is an icon and a verb, nothing under it (pattern sheet §0.3). */
 export type MenuEntry =
 	| {
@@ -20,6 +31,8 @@ export type MenuEntry =
 			idle?: { disabled: boolean; why?: string };
 			/** Why a disabled entry can't run now, shown at the row's end (#1101 bar 20.3). */
 			why?: string;
+			/** Pressed while disabled: says why at length. Without it a disabled row cannot be pressed. */
+			blocked?: () => void;
 			/** A choice that is on: a tick at the row's end. */
 			checked?: boolean;
 			/** The entry's binding from the shortcut registry (`bindingOf(id)`), shown at the row's end. */

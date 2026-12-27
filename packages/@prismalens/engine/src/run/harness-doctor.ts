@@ -56,7 +56,7 @@ import {
 	ULTRA,
 } from "../runner/acp-client.js";
 import { foundMcpNames } from "./agent-config.js";
-import { prepareRunEnv } from "./investigate.js";
+import { prepareRunEnv } from "./run-thread.js";
 import { checkSandbox, type SandboxChecks } from "./sandbox-check.js";
 
 export { versionOf };

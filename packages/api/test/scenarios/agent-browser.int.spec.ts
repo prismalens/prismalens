@@ -144,11 +144,11 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 		const { BrowserHostService } = await import("../../src/modules/browser/browser-host.service.js");
 		const service = pl.resolve<BrowserHostService>(BrowserHostService) as BrowserHostService;
 		host = () => service;
-		const started = await pl.api<{ investigationId: string }>("/threads", {
+		const started = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `fake-session:browser Read ${base}/form` },
 		});
-		thread = started.investigationId;
+		thread = started.threadId;
 	}, 255_000); // the engine's three tries, then the 120 s boot and first message
 
 	afterAll(async () => {

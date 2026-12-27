@@ -13,13 +13,13 @@ let runId: string;
 
 beforeAll(async () => {
 	await pl.boot();
-	const run = await pl.api<{ investigationId: string }>("/threads", {
+	const run = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: "Run the stream replay" },
 	});
-	runId = run.investigationId;
+	runId = run.threadId;
 	const ended = await eventually(
-		() => pl.investigation(runId),
+		() => pl.thread(runId),
 		(run) => !["pending", "queued", "running"].includes(run.status),
 		"the fake agent run to end",
 		60_000,
@@ -88,12 +88,12 @@ describe("Thread stream wire", () => {
 
 	it("the former stream path returns 404 for an existing thread", async () => {
 		const res = await pl.fetchRaw(
-			`/investigations/${runId}/stream?v=2`,
+			`/thread-runs/${runId}/stream?v=2`,
 			AbortSignal.timeout(4_000),
 		);
 		expect(res.status).toBe(404);
 		expect(await res.json()).toMatchObject({
-			message: `Cannot GET /api/investigations/${runId}/stream?v=2`,
+			message: `Cannot GET /api/thread-runs/${runId}/stream?v=2`,
 		});
 	});
 });

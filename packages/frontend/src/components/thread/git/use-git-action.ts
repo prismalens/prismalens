@@ -6,6 +6,7 @@ import { QueryClientContext } from "@tanstack/react-query";
 import { useContext } from "react";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { ownError } from "@/lib/save-errors";
 
 export function useGitAction() {
 	const client = useContext(QueryClientContext);
@@ -14,9 +15,10 @@ export function useGitAction() {
 		repository?: string;
 		command: GitCommand;
 	}): Promise<GitResult> => {
-		const result = await orpc.threads.gitAction
-			.call(request)
-			.catch((e: unknown) => ({ error: true, message: getErrorMessage(e) }));
+		const result = await ownError(
+			"The line that shows the result",
+			orpc.threads.gitAction.call(request),
+		).catch((e: unknown) => ({ error: true, message: getErrorMessage(e) }));
 		void client?.invalidateQueries({
 			predicate: (q) => JSON.stringify(q.queryKey).includes(request.id),
 		});

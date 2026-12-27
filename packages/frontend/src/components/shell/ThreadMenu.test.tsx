@@ -3,38 +3,11 @@
 
 import type { CanonicalEvent, SettlePreview } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import {
-	disabledWhy,
-	type MenuThread,
-	settlePreviewLine,
-	transcriptText,
-} from "./ThreadMenu.js";
-
-const makeThread = (over: Partial<MenuThread> = {}): MenuThread => ({
-	id: "t-1",
-	title: "Test Thread",
-	status: "completed",
-	scheduleId: null,
-	repositoryId: "repo-1",
-	settledAt: null,
-	pinnedAt: null,
-	archivedAt: null,
-	...over,
-});
+import { settlePreviewLine, transcriptText } from "./ThreadMenu.js";
 
 const TS0 = "2026-11-12T12:00:00.000Z";
 
 describe("ThreadMenu helpers (#1101 category 20)", () => {
-	it("disabledWhy for archive on a running thread ('Stop the run first')", () => {
-		const runningThread = makeThread({ status: "running" });
-		expect(disabledWhy(runningThread, "archive")).toBe("Stop the run first");
-	});
-
-	// cp6 follow-up (#1101): a schedule's thread takes a reply, so it forks like any other.
-	it("disabledWhy for fork on a schedule's thread is null", () => {
-		expect(disabledWhy(makeThread({ scheduleId: "s1" }), "fork")).toBe(null);
-	});
-
 	// fd1fac924: settling never ends the threads it started, so the line counts none.
 	// 3d891b694: a cron reads as a schedule, from the SETTLE_HOLDS words.
 	it("settlePreviewLine({running:0,watches:2,crons:1,wakes:0,worktrees:[]}) === 'Ends 2 pull request watches and 1 schedule'", () => {

@@ -11,8 +11,8 @@ import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
 } from "../../../core/harness/git-spawn.js";
-import { gitDirOf } from "../../investigations/remote-heads.js";
-import { baseEnv } from "../../investigations/worktree-changes.js";
+import { gitDirOf } from "../../thread-runs/remote-heads.js";
+import { baseEnv } from "../../thread-runs/worktree-changes.js";
 import type { SnapItem } from "./derive.js";
 
 export interface LedgerRow {

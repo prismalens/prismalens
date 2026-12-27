@@ -48,7 +48,7 @@ describe("The packed and live targets", () => {
 		});
 	});
 
-	it("Given PACKED_INTAKE_REPO names a checkout, When the live target is chosen, Then it investigates that checkout", () => {
+	it("Given PACKED_INTAKE_REPO names a checkout, When the live target is chosen, Then it works on that checkout", () => {
 		expect(
 			packedConfig({ PACKED_INTAKE_REPO: "../somewhere" }).repo,
 		).toBe(resolve("../somewhere"));
@@ -72,11 +72,11 @@ describe("The packed and live targets", () => {
 	it("Given PACKED_INTAKE_JOURNEYS and PACKED_INTAKE_EVENTS_OUT, When the target is chosen, Then both are read", () => {
 		expect(
 			packedConfig({
-				PACKED_INTAKE_JOURNEYS: "case-to-report, restart-resumes",
+				PACKED_INTAKE_JOURNEYS: "scheduled-run, restart-resumes",
 				PACKED_INTAKE_EVENTS_OUT: "/tmp/events.json",
 			}),
 		).toMatchObject({
-			journeys: ["case-to-report", "restart-resumes"],
+			journeys: ["scheduled-run", "restart-resumes"],
 			eventsOut: "/tmp/events.json",
 		});
 	});
@@ -116,7 +116,7 @@ describe("Finding the tarball", () => {
 describe("The journey list", () => {
 	it("Given the journeys every target runs, When they are listed, Then they are the two core journeys, each under its own name", () => {
 		expect(journeys.map((j) => j.name)).toEqual([
-			"case-to-report",
+			"scheduled-run",
 			"restart-resumes",
 		]);
 	});

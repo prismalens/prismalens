@@ -13,8 +13,8 @@ import {
 	DispatchService,
 	FollowUpRefused,
 } from "../../infrastructure/dispatch/dispatch.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
-import { StreamRelayService } from "../investigations/stream-relay.service.js";
+import { StreamRelayService } from "../thread-runs/stream-relay.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { isSettled } from "../threads/settled.js";
 import { InboxService } from "../wakes/inbox.service.js";
 import { TREE_BRANCH } from "./tree-text.js";
@@ -60,7 +60,7 @@ export class TreeIo {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		private readonly relay: StreamRelayService,
 		@Optional() private readonly inbox?: InboxService,
 	) {}
@@ -69,7 +69,7 @@ export class TreeIo {
 	async record(threadId: string, body: TreeEventBody): Promise<void> {
 		for (let attempt = 0; attempt < 5; attempt++) {
 			try {
-				const seq = (await this.investigations.lastEventSeq(threadId)) + 1;
+				const seq = (await this.threadRuns.lastEventSeq(threadId)) + 1;
 				const event = {
 					...body,
 					runId: threadId,
@@ -78,7 +78,7 @@ export class TreeIo {
 					ts: clock.date().toISOString(),
 					seq,
 				} as CanonicalEvent;
-				const { inserted } = await this.investigations.appendEvents(threadId, [
+				const { inserted } = await this.threadRuns.appendEvents(threadId, [
 					event,
 				]);
 				if (!inserted) continue;
@@ -112,7 +112,6 @@ export class TreeIo {
 				said,
 				opts.steer ? "now" : "queue",
 				[],
-				undefined,
 				messageId,
 			);
 		} catch (e) {
@@ -122,8 +121,7 @@ export class TreeIo {
 		}
 		if (state === "queued" || state === "sent")
 			return { state: "delivered", messageId };
-		if (state === "conflict") return { state: "later" };
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: {
 				status: true,
@@ -140,11 +138,10 @@ export class TreeIo {
 		// A thread a provider stopped is not reopened: what reached it waits for the stop's resume (#1101).
 		if (await this.inbox?.providerStop(threadId)) return { state: "parked" };
 		try {
-			const resumed = await this.dispatch.resumeInvestigation(
+			const resumed = await this.dispatch.resumeThread(
 				threadId,
 				said,
 				"queue",
-				"chat",
 				[],
 				{},
 				undefined,

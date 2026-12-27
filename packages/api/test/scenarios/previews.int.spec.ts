@@ -38,9 +38,8 @@ const UNKNOWN = "Unknown tool: pl_attachments_list";
 
 /** A run's gateway, asked the way its agent asks. */
 async function agent(runId: string) {
-	const lease = await (await pl.gateway()).lease(runId, "prismalens-preview", undefined, undefined, {
+	const lease = await (await pl.gateway()).lease(runId, "prismalens-preview", undefined, {
 		subject: "none",
-		attended: true,
 	});
 	if (!lease) throw new Error("no gateway lease");
 	const rpc = async (method: string, params: object) => {

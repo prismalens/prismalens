@@ -31,12 +31,16 @@ export function useRevokeTreeAllowance() {
 export function useResolveProposal() {
 	const queryClient = useQueryClient();
 	const apply = useMutation({
-		...orpc.threadTree.applyProposal.mutationOptions(),
+		...orpc.threadTree.applyProposal.mutationOptions({
+			meta: { ownError: "The line on the proposal" },
+		}),
 		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: orpc.threadTree.key() }),
 	});
 	const dismiss = useMutation({
-		...orpc.threadTree.dismissProposal.mutationOptions(),
+		...orpc.threadTree.dismissProposal.mutationOptions({
+			meta: { ownError: "The line on the proposal" },
+		}),
 		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: orpc.threadTree.key() }),
 	});

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ComposerScope, Quote, ReferenceRef } from "@prismalens/contracts";
-import type { AttachmentView } from "./investigation-events";
+import type { AttachmentView } from "./thread-events";
 
 /** A file still on this device, or one already uploaded (a saved draft's). */
 export type EnvelopeAttachment = File | AttachmentView;

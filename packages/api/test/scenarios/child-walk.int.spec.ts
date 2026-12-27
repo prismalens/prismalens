@@ -14,8 +14,8 @@ const REPORT =
 	"The pool is exhausted: the new deploy doubled the api's retries, and each retry holds a connection.";
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).investigationEvent.findMany({
-		where: { investigationId: id },
+	const rows = await (await pl.prisma()).threadEvent.findMany({
+		where: { threadId: id },
 		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
 	});
 	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
@@ -30,11 +30,11 @@ beforeAll(async () => {
 		update: { value },
 	});
 	root = (
-		await pl.api<{ investigationId: string }>("/threads", {
+		await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: "fake-session:child-walk Why do checkouts 502?" },
 		})
-	).investigationId;
+	).threadId;
 	// The starter ends its turn, then reopens when the started thread reports back.
 	await eventually(
 		async () => (await eventsOf(root)).flatMap((e) => (e.kind === "operator_message" ? [e.text] : [])),

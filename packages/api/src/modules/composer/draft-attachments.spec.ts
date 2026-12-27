@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	draftAttachmentRows,
 	servedDraftAttachment,
-} from "../investigations/attachments.service.js";
+} from "../thread-runs/attachments.service.js";
 import { DraftsController } from "./composer.controller.js";
 import { DraftsService } from "./drafts.service.js";
 
@@ -23,8 +23,7 @@ type StoredAttachment = {
 	sha256: string;
 	createdAt: Date;
 	draftKey: string | null;
-	investigationId: string | null;
-	incidentId: string | null;
+	threadId: string | null;
 };
 
 const ATT_1 = "11111111-1111-4111-8111-111111111111";
@@ -83,7 +82,7 @@ function fakePrisma(now = () => new Date("2026-11-07T10:00:00Z")) {
 		}) => {
 			if (where.draftKey?.in) {
 				return attachments.filter(
-					(a) => a.draftKey && where.draftKey?.in.includes(a.draftKey) && !a.investigationId,
+					(a) => a.draftKey && where.draftKey?.in.includes(a.draftKey) && !a.threadId,
 				);
 			}
 			if (where.id?.in) {
@@ -162,8 +161,7 @@ describe("composer draft attachments (#1024)", () => {
 				sha256: "sha-1",
 				createdAt: new Date(),
 				draftKey: KEY,
-				investigationId: null,
-				incidentId: null,
+				threadId: null,
 			},
 			{
 				id: ATT_2,
@@ -173,8 +171,7 @@ describe("composer draft attachments (#1024)", () => {
 				sha256: "sha-2",
 				createdAt: new Date(),
 				draftKey: KEY,
-				investigationId: null,
-				incidentId: null,
+				threadId: null,
 			},
 		);
 
@@ -267,8 +264,7 @@ describe("composer draft attachments (#1024)", () => {
 			sha256: "sha-foreign",
 			createdAt: new Date(),
 			draftKey: OTHER_KEY,
-			investigationId: null,
-			incidentId: null,
+			threadId: null,
 		});
 
 		await drafts.put(
@@ -304,8 +300,7 @@ describe("composer draft attachments (#1024)", () => {
 			sha256: "sha-2",
 			createdAt: new Date(),
 			draftKey: KEY,
-			investigationId: null,
-			incidentId: null,
+			threadId: null,
 		});
 
 		writeFileSync(join(dir, "data", "attachments", ATT_2), Buffer.from("pngbytes"));
@@ -332,7 +327,7 @@ describe("composer draft attachments (#1024)", () => {
 
 		const rows = await draftAttachmentRows(
 			prisma as never,
-			{ draftKey: KEY, investigationId: null },
+			{ draftKey: KEY, threadId: null },
 			[ATT_2],
 		);
 		expect(rows).toEqual([

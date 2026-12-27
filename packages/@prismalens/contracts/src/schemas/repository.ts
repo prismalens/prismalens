@@ -140,7 +140,7 @@ export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 		url: z.string(),
 		/** Where the project sits below its repository's top folder; null at the top. */
 		subPath: z.string().nullable(),
-		/** A folder with no git: threads you start run in it, nothing unattended does (#1020). */
+		/** A folder with no git: threads run in it as it is (#1020). */
 		plain: z.boolean(),
 		/** Where the project's next thread works; null is a new worktree (#1024). */
 		workIn: WorkInSchema.nullable().optional(),

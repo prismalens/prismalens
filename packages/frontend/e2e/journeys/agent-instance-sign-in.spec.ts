@@ -210,10 +210,10 @@ test("An isolated run discards host API keys and auth tokens", async ({
 			},
 		});
 		expect(response.status(), await response.text()).toBe(200);
-		const { investigationId } = (await response.json()) as {
-			investigationId: string;
+		const { threadId } = (await response.json()) as {
+			threadId: string;
 		};
-		await visit(page, `/threads/${investigationId}`, "transcript");
+		await visit(page, `/threads/${threadId}`, "transcript");
 		await expect(accountReply(page, instance.id, false, false)).toBeVisible();
 	} finally {
 		shell("claude auth logout", instance.home);

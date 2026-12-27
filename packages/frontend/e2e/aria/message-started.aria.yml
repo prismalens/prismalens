@@ -2,5 +2,5 @@
 - log:
   - list:
     - listitem:
-      - text: /You, \d+:\d+, brief for this run/
+      - text: /You, \d+:\d+, sent/
       - paragraph: Check whether the orders index still exists.

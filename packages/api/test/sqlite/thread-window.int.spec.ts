@@ -130,9 +130,9 @@ let recorded: CanonicalEvent[] = [];
 async function insert(id: string, list: CanonicalEvent[]) {
 	const prisma = await pl.prisma();
 	for (const e of list)
-		await prisma.investigationEvent.create({
+		await prisma.threadEvent.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				seq: e.seq,
 				branchId: e.branchId,
 				event: JSON.stringify(e),
@@ -144,8 +144,8 @@ beforeAll(async () => {
 	await pl.boot();
 	const prisma = await pl.prisma();
 	const make = (title: string) =>
-		prisma.investigation.create({
-			data: { kind: "chat", status: "completed", title, lastTurnOutcome: "answered" },
+		prisma.thread.create({
+			data: { status: "completed", title, lastTurnOutcome: "answered" },
 		});
 	thread = (await make("Window thread")).id;
 	other = (await make("Other thread")).id;
@@ -318,8 +318,8 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 	beforeAll(async () => {
 		const prisma = await pl.prisma();
 		const make = (title: string) =>
-			prisma.investigation.create({
-				data: { kind: "chat", status: "completed", title },
+			prisma.thread.create({
+				data: { status: "completed", title },
 			});
 		empty = (await make("Empty thread")).id;
 		big = (await make("One oversized turn")).id;
@@ -449,8 +449,8 @@ describe("Rail marks for recorded provider stops on SQLite (#1101 categories 14 
 	it("a seeded usage limit, API-key failure and restart each produce a mark with its detail", async () => {
 		const prisma = await pl.prisma();
 		const id = (
-			await prisma.investigation.create({
-				data: { kind: "chat", status: "failed", title: "Stopped thread" },
+			await prisma.thread.create({
+				data: { status: "failed", title: "Stopped thread" },
 			})
 		).id;
 		await insert(id, [

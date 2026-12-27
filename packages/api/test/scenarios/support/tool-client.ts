@@ -18,10 +18,8 @@ export async function toolClient(pl: ScenarioApp, threadId: string) {
 		threadId,
 		"prismalens-race",
 		undefined,
-		undefined,
 		{
 			subject: "none",
-			attended: true,
 		},
 	);
 	if (!lease) throw new Error("no gateway lease");

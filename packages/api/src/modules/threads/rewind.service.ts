@@ -8,7 +8,6 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	CONVERSATION_BRANCHES,
-	InvestigationJobDataSchema,
 	type JobMessageContext,
 	type KeepWhy,
 	type PriorSessions,
@@ -26,6 +25,7 @@ import {
 	type RewindUndoResult,
 	type RunWorkspace,
 	RunWorkspaceSchema,
+	ThreadJobDataSchema,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
 import { Logger } from "@prismalens/logger";
@@ -43,9 +43,10 @@ import {
 	runEventsTopic,
 } from "../../infrastructure/dispatch/event-bus.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
-import { AttachmentsService } from "../investigations/attachments.service.js";
-import { forkSource } from "../investigations/fork-source.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { ReferencesService } from "../references/references.service.js";
+import { AttachmentsService } from "../thread-runs/attachments.service.js";
+import { forkSource } from "../thread-runs/fork-source.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import {
 	interruptedWritten,
 	markOp,
@@ -60,12 +61,8 @@ import {
 	snapshotNow,
 	storeOps,
 	undoRewindFiles,
-} from "../investigations/worktree-scopes.js";
-import {
-	snapshotStores,
-	storeGit,
-} from "../investigations/worktree-snapshots.js";
-import { ReferencesService } from "../references/references.service.js";
+} from "../thread-runs/worktree-scopes.js";
+import { snapshotStores, storeGit } from "../thread-runs/worktree-snapshots.js";
 import { treeMessageText } from "../thread-tree/tree-text.js";
 import { tryExclusive } from "./thread-gate.js";
 
@@ -131,7 +128,7 @@ export class RewindService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		private readonly harness: HarnessService,
 		private readonly attachments: AttachmentsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
@@ -141,7 +138,7 @@ export class RewindService {
 	}
 
 	private async thread(id: string): Promise<Thread | null> {
-		return this.prisma.investigation.findUnique({
+		return this.prisma.thread.findUnique({
 			where: { id },
 			select: {
 				id: true,
@@ -156,8 +153,8 @@ export class RewindService {
 
 	/** The unfolded record, in commit order: a fold reader. */
 	private async rows(id: string): Promise<Row[]> {
-		const raw = await this.prisma.investigationEvent.findMany({
-			where: { investigationId: id, foldedBy: null },
+		const raw = await this.prisma.threadEvent.findMany({
+			where: { threadId: id, foldedBy: null },
 			orderBy: { ordinal: "asc" },
 			select: { ordinal: true, branchId: true, seq: true, event: true },
 		});
@@ -238,7 +235,7 @@ export class RewindService {
 	/** Whether the thread's stored line holds a message. */
 	private async waits(id: string): Promise<boolean> {
 		return !!(await this.prisma.queueItem.findFirst({
-			where: { investigationId: id, state: "waiting" },
+			where: { threadId: id, state: "waiting" },
 			select: { id: true },
 		}));
 	}
@@ -246,7 +243,7 @@ export class RewindService {
 	private async running(t: Thread): Promise<boolean> {
 		if (LIVE.includes(t.status)) return true;
 		return !!(await this.prisma.job.findFirst({
-			where: { investigationId: t.id, status: { in: UNFINISHED_JOBS } },
+			where: { threadId: t.id, status: { in: UNFINISHED_JOBS } },
 			select: { id: true },
 		}));
 	}
@@ -515,7 +512,7 @@ export class RewindService {
 		let marker: CanonicalEvent[];
 		try {
 			marker = await this.prisma.$transaction(async (tx) => {
-				const now = await tx.investigation.findUnique({
+				const now = await tx.thread.findUnique({
 					where: { id: t.id },
 					select: {
 						status: true,
@@ -526,14 +523,14 @@ export class RewindService {
 				});
 				if (!now || LIVE.includes(now.status)) throw new Refuse("running");
 				const job = await tx.job.findFirst({
-					where: { investigationId: t.id, status: { in: UNFINISHED_JOBS } },
+					where: { threadId: t.id, status: { in: UNFINISHED_JOBS } },
 					select: { id: true },
 				});
 				if (job) throw new Refuse("running");
 				// A row the preview did not show (an ask answered during the writes) is never folded.
-				const late = await tx.investigationEvent.findFirst({
+				const late = await tx.threadEvent.findFirst({
 					where: {
-						investigationId: t.id,
+						threadId: t.id,
 						foldedBy: null,
 						branchId: { in: look.branches },
 						ordinal: { gt: look.preview.revision },
@@ -542,13 +539,13 @@ export class RewindService {
 				});
 				if (late) throw new Refuse("stale");
 				const range = {
-					investigationId: t.id,
+					threadId: t.id,
 					foldedBy: null,
 					branchId: { in: look.branches },
 					ordinal: { gte: this.foldFrom(rows, m), lte: now.eventOrdinal },
 				};
 				const out = await this.supersede(tx, t.id, range);
-				await tx.investigationEvent.updateMany({
+				await tx.threadEvent.updateMany({
 					where: range,
 					data: { foldedBy: rewindId },
 				});
@@ -572,7 +569,7 @@ export class RewindService {
 						by,
 					}),
 				);
-				await tx.investigation.update({
+				await tx.thread.update({
 					where: { id: t.id },
 					data: {
 						acpSessionId: null,
@@ -624,7 +621,7 @@ export class RewindService {
 			kept: event.kept,
 		};
 		const job = await this.prisma.job.findUnique({
-			where: { investigationId: t.id },
+			where: { threadId: t.id },
 			select: { payload: true },
 		});
 		if (job && this.jobRewindId(job.payload) === event.rewindId)
@@ -645,8 +642,8 @@ export class RewindService {
 				why: "The thread moved on before the edit was sent, so it was not sent.",
 			};
 		// The edited message itself is folded: read it on purpose for its quotes and files.
-		const edited = await this.prisma.investigationEvent.findFirst({
-			where: { investigationId: t.id, ordinal: event.messageOrdinal },
+		const edited = await this.prisma.threadEvent.findFirst({
+			where: { threadId: t.id, ordinal: event.messageOrdinal },
 			select: { event: true },
 		});
 		const m = edited
@@ -669,7 +666,7 @@ export class RewindService {
 	/** The rewind a job's edited message came from, or null for any other job. */
 	private jobRewindId(payload: string): string | null {
 		try {
-			const job = InvestigationJobDataSchema.safeParse(JSON.parse(payload));
+			const job = ThreadJobDataSchema.safeParse(JSON.parse(payload));
 			return job.data?.resume?.rewind?.rewindId ?? null;
 		} catch {
 			return null;
@@ -682,7 +679,7 @@ export class RewindService {
 		m: Extract<CanonicalEvent, { kind: "operator_message" }>,
 		text: string,
 		by: RewindBy,
-		rewind: NonNullable<Parameters<DispatchService["admitHeld"]>[7]>["rewind"],
+		rewind: NonNullable<Parameters<DispatchService["admitHeld"]>[6]>["rewind"],
 	): Promise<string | null> {
 		const ids = (m.attachments ?? []).map((a) => a.id);
 		const files = !ids.length
@@ -713,7 +710,6 @@ export class RewindService {
 				t.id,
 				said,
 				"queue",
-				"chat",
 				files,
 				{},
 				context,
@@ -738,9 +734,9 @@ export class RewindService {
 	private async supersede(
 		tx: Prisma.TransactionClient,
 		id: string,
-		range: Prisma.InvestigationEventWhereInput,
+		range: Prisma.ThreadEventWhereInput,
 	): Promise<CanonicalEvent[]> {
-		const opened = await tx.investigationEvent.findMany({
+		const opened = await tx.threadEvent.findMany({
 			where: { ...range, event: { contains: '"kind":"ask_opened"' } },
 			select: { event: true },
 		});
@@ -780,7 +776,7 @@ export class RewindService {
 	}
 
 	private published(id: string, events: CanonicalEvent[]): void {
-		this.investigations.notifyCommit(id, "reset");
+		this.threadRuns.notifyCommit(id, "reset");
 		for (const event of events)
 			this.bus.publish<RelayMessage>(runEventsTopic(id), {
 				kind: "event",
@@ -885,14 +881,14 @@ export class RewindService {
 		const kept = done.flatMap((d) => keptOf(d.repo, d.kept));
 		let events: CanonicalEvent[];
 		try {
-			const edited = await this.prisma.investigationEvent.findFirst({
+			const edited = await this.prisma.threadEvent.findFirst({
 				// The edited message itself is folded: read it on purpose for its branch.
-				where: { investigationId: id, ordinal: marker.messageOrdinal },
+				where: { threadId: id, ordinal: marker.messageOrdinal },
 				select: { branchId: true },
 			});
 			const branches = CONVERSATION_BRANCHES(edited?.branchId ?? "run");
 			events = await this.prisma.$transaction(async (tx) => {
-				const now = await tx.investigation.findUnique({
+				const now = await tx.thread.findUnique({
 					where: { id },
 					select: {
 						status: true,
@@ -903,7 +899,7 @@ export class RewindService {
 				});
 				if (!now || LIVE.includes(now.status)) throw new Refuse("running");
 				const replacement = {
-					investigationId: id,
+					threadId: id,
 					foldedBy: null,
 					branchId: { in: branches },
 					ordinal: { gt: marker.throughOrdinal, lte: now.eventOrdinal },
@@ -911,12 +907,12 @@ export class RewindService {
 					NOT: { event: { contains: '"outcome":"superseded"' } },
 				};
 				const out = await this.supersede(tx, id, replacement);
-				await tx.investigationEvent.updateMany({
+				await tx.threadEvent.updateMany({
 					where: replacement,
 					data: { foldedBy: `undo:${rewindId}` },
 				});
-				await tx.investigationEvent.updateMany({
-					where: { investigationId: id, foldedBy: rewindId },
+				await tx.threadEvent.updateMany({
+					where: { threadId: id, foldedBy: rewindId },
 					data: { foldedBy: null },
 				});
 				out.push(
@@ -932,7 +928,7 @@ export class RewindService {
 						},
 					}),
 				);
-				await tx.investigation.update({
+				await tx.thread.update({
 					where: { id },
 					data: {
 						acpSessionId: marker.priorSessions.acpSessionId,
@@ -956,9 +952,9 @@ export class RewindService {
 	/** A rewind's folded rows, for the fold row's Show: muted and read-only. */
 	async folded(id: string, rewindId: string): Promise<CanonicalEvent[]> {
 		// Reads folded rows on purpose (Fold readers: "Show folded turns").
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
-				investigationId: id,
+				threadId: id,
 				foldedBy: { in: [rewindId, `undo:${rewindId}`] },
 			},
 			orderBy: { ordinal: "asc" },
@@ -1159,9 +1155,9 @@ export class RewindService {
 			const t = await this.thread(store.runId).catch(() => null);
 			const markers = t
 				? (
-						await this.prisma.investigationEvent.findMany({
+						await this.prisma.threadEvent.findMany({
 							// Markers live on their own branch, which never folds.
-							where: { investigationId: store.runId, branchId: REWIND_BRANCH },
+							where: { threadId: store.runId, branchId: REWIND_BRANCH },
 							select: { event: true },
 						})
 					).flatMap((r) => {
@@ -1284,8 +1280,8 @@ async function appendIn(
 	branchId: string,
 	body: MarkerBody,
 ): Promise<CanonicalEvent> {
-	const { _max } = await tx.investigationEvent.aggregate({
-		where: { investigationId: id },
+	const { _max } = await tx.threadEvent.aggregate({
+		where: { threadId: id },
 		_max: { seq: true },
 	});
 	const event = {
@@ -1297,9 +1293,9 @@ async function appendIn(
 		label: null,
 		ts: clock.date().toISOString(),
 	} as CanonicalEvent;
-	await tx.investigationEvent.create({
+	await tx.threadEvent.create({
 		data: {
-			investigationId: id,
+			threadId: id,
 			seq: event.seq,
 			branchId,
 			event: JSON.stringify(event),

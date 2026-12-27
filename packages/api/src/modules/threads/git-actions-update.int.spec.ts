@@ -67,7 +67,7 @@ describe("GitActionsService.execute: update, compare, restore, markReady", () =>
 
 	const service = () => {
 		const prisma = {
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async () => ({
 					status: "idle",
 					workspace: JSON.stringify({

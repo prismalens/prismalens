@@ -9,7 +9,6 @@ export { browserContract } from "./browser.js";
 export { draftsContract, referencesContract } from "./composer.js";
 export { type InstanceInfo, instanceContract } from "./instance.js";
 export { integrationsContract } from "./integrations.js";
-export { investigationsContract } from "./investigations.js";
 export {
 	LIVE_CURSOR_HEADER,
 	LIVE_TOPICS,
@@ -63,6 +62,7 @@ export {
 export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
 export { ARRANGE_THREADS, threadGroupsContract } from "./thread-groups.js";
+export { threadRunsContract } from "./thread-runs.js";
 export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
 export { usageContract } from "./usage.js";
@@ -74,7 +74,6 @@ import { browserContract } from "./browser.js";
 import { draftsContract, referencesContract } from "./composer.js";
 import { instanceContract } from "./instance.js";
 import { integrationsContract } from "./integrations.js";
-import { investigationsContract } from "./investigations.js";
 import { liveContract } from "./live.js";
 import { operatorContract } from "./operator.js";
 import { pairingContract } from "./pairing.js";
@@ -91,6 +90,7 @@ import { setupContract } from "./setup.js";
 import { sourcesContract } from "./sources.js";
 import { terminalContract } from "./terminal.js";
 import { threadGroupsContract } from "./thread-groups.js";
+import { threadRunsContract } from "./thread-runs.js";
 import { threadTreeContract } from "./thread-tree.js";
 import { threadsContract } from "./threads.js";
 import { usageContract } from "./usage.js";
@@ -105,7 +105,7 @@ export type Contract = {
 	attention: typeof attentionContract;
 	drafts: typeof draftsContract;
 	references: typeof referencesContract;
-	investigations: typeof investigationsContract;
+	threadRuns: typeof threadRunsContract;
 	live: typeof liveContract;
 	previews: typeof previewsContract;
 	projectImport: typeof projectImportContract;
@@ -135,7 +135,7 @@ export const contract: Contract = {
 	attention: attentionContract,
 	drafts: draftsContract,
 	references: referencesContract,
-	investigations: investigationsContract,
+	threadRuns: threadRunsContract,
 	live: liveContract,
 	previews: previewsContract,
 	projectImport: projectImportContract,

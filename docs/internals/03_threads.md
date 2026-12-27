@@ -5,10 +5,10 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 ## Where it lives
 
 - **Runs and dispatch**: `packages/api/src/infrastructure/dispatch/`. The dispatcher, admission and follow-ups, the in-process event bus and restart recovery.
-- **Threads**: `packages/api/src/modules/threads/` for lifecycle, status and settling; `packages/api/src/modules/investigations/` for the message, handoff and cancel routes and `follow-up-route.ts`.
+- **Threads**: `packages/api/src/modules/threads/` for lifecycle, status and settling; `packages/api/src/modules/thread-runs/` for the message, handoff and cancel routes and `follow-up-route.ts`.
 - **Waiting and noticing**: `packages/api/src/modules/wakes/`, `attention/` and `thread-tree/`.
 - **The engine**: `packages/@prismalens/engine/`. Runs one turn over ACP and classifies how it ended.
-- **Events**: `CanonicalEventSchema` in `packages/@prismalens/contracts/src/schemas/investigation.ts`.
+- **Events**: `CanonicalEventSchema` in `packages/@prismalens/contracts/src/schemas/thread-run.ts`.
 
 ## How it works
 
@@ -42,4 +42,4 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 ## Names
 
-A thread is stored as the `Investigation` model, and much code still says "investigation".
+A thread is stored as the `Thread` model.

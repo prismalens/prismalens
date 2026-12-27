@@ -7,10 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionLifecycleService } from "./session-lifecycle.service.js";
 import { WakesService } from "./wakes.service.js";
 
-interface MemInvestigation {
+interface MemThread {
 	id: string;
 	status: string;
-	kind: string;
 	harness: string | null;
 	usage: string | null;
 	workspace: string | null;
@@ -29,7 +28,7 @@ interface MemInvestigation {
 
 interface MemThreadWake {
 	id: string;
-	investigationId: string;
+	threadId: string;
 	kind: string;
 	at: Date;
 	reason: string;
@@ -42,22 +41,22 @@ interface MemThreadWake {
 
 interface MemCronJob {
 	id: string;
-	investigationId: string;
+	threadId: string;
 	name: string;
 }
 
 function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub?: unknown) {
 	let wakeSeq = 1;
 	const now = new Date(baseNow);
-	const investigations = new Map<string, MemInvestigation>();
+	const threadRuns = new Map<string, MemThread>();
 	const wakes = new Map<string, MemThreadWake>();
 	const cronJobs = new Map<string, MemCronJob>();
-	const events: Array<{ investigationId: string; body: Record<string, unknown> }> = [];
+	const events: Array<{ threadId: string; body: Record<string, unknown> }> = [];
 
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
-				const inv = investigations.get(where.id);
+				const inv = threadRuns.get(where.id);
 				return inv ? { ...inv } : null;
 			}),
 			updateMany: vi.fn(
@@ -70,10 +69,10 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 						autoPause?: string | null | { contains: string };
 						OR?: Array<{ unitsReleasedAt: null } | { unitsReleasedAt: { lt: Date } }>;
 					};
-					data: Partial<MemInvestigation>;
+					data: Partial<MemThread>;
 				}) => {
 					let count = 0;
-					for (const inv of investigations.values()) {
+					for (const inv of threadRuns.values()) {
 						if (where.id && inv.id !== where.id) continue;
 						if (where.autoPause !== undefined) {
 							if (typeof where.autoPause === "string" || where.autoPause === null) {
@@ -120,7 +119,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 				let list = [...wakes.values()];
 				const w = args?.where;
 				if (w) {
-					if (w.investigationId) list = list.filter((x) => x.investigationId === w.investigationId);
+					if (w.threadId) list = list.filter((x) => x.threadId === w.threadId);
 					if (w.kind && typeof w.kind === "object" && "in" in (w.kind as { in: string[] })) {
 						const allowed = (w.kind as { in: string[] }).in;
 						list = list.filter((x) => allowed.includes(x.kind));
@@ -158,9 +157,9 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 				if (args?.take) list = list.slice(0, args.take);
 				return list.map((x) => ({ ...x }));
 			}),
-			findFirst: vi.fn(async ({ where, orderBy }: { where?: { investigationId?: string; kind?: string }; orderBy?: { createdAt: "desc" } }) => {
+			findFirst: vi.fn(async ({ where, orderBy }: { where?: { threadId?: string; kind?: string }; orderBy?: { createdAt: "desc" } }) => {
 				let list = [...wakes.values()];
-				if (where?.investigationId) list = list.filter((w) => w.investigationId === where.investigationId);
+				if (where?.threadId) list = list.filter((w) => w.threadId === where.threadId);
 				if (where?.kind) list = list.filter((w) => w.kind === where.kind);
 				if (orderBy?.createdAt === "desc") {
 					list.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -189,10 +188,10 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 				Object.assign(w, data);
 				return { ...w };
 			}),
-			updateMany: vi.fn(async ({ where, data }: { where: { investigationId?: string; kind?: string; state?: string; id?: string }; data: Partial<MemThreadWake> }) => {
+			updateMany: vi.fn(async ({ where, data }: { where: { threadId?: string; kind?: string; state?: string; id?: string }; data: Partial<MemThreadWake> }) => {
 				let count = 0;
 				for (const w of wakes.values()) {
-					if (where.investigationId && w.investigationId !== where.investigationId) continue;
+					if (where.threadId && w.threadId !== where.threadId) continue;
 					if (where.kind && w.kind !== where.kind) continue;
 					if (where.state && w.state !== where.state) continue;
 					if (where.id && w.id !== where.id) continue;
@@ -203,16 +202,16 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 			}),
 		},
 		cronJob: {
-			create: vi.fn(async ({ data }: { data: { investigationId: string; name: string } }) => {
+			create: vi.fn(async ({ data }: { data: { threadId: string; name: string } }) => {
 				const id = `cron-${cronJobs.size + 1}`;
 				const job: MemCronJob = { id, ...data };
 				cronJobs.set(id, job);
 				return job;
 			}),
-			deleteMany: vi.fn(async ({ where }: { where: { investigationId?: string } }) => {
+			deleteMany: vi.fn(async ({ where }: { where: { threadId?: string } }) => {
 				let count = 0;
 				for (const [id, j] of cronJobs.entries()) {
-					if (!where.investigationId || j.investigationId === where.investigationId) {
+					if (!where.threadId || j.threadId === where.threadId) {
 						cronJobs.delete(id);
 						count++;
 					}
@@ -223,7 +222,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		setting: {
 			findUnique: vi.fn(async () => null),
 		},
-		investigationEvent: {
+		threadEvent: {
 			findFirst: vi.fn(async () => null),
 		},
 		job: {
@@ -244,7 +243,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		removedFromLine: vi.fn(async () => false),
 		waitInLine: vi.fn(async () => false),
 		providerStopped: async () => false,
-		resumeInvestigation: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _kind: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
+		resumeThread: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
 			if (session?.wakeId) {
 				await wakesSvc.finish(session.wakeId, "done", undefined, session.wakeDoneAt ?? now);
 			}
@@ -261,22 +260,22 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		getSettings: vi.fn(async () => harnessSettings),
 	};
 
-	const investigationsSvc = {
+	const threadRunsSvc = {
 		lastEventSeq: vi.fn(async (id: string) => {
-			return events.filter((e) => e.investigationId === id).length;
+			return events.filter((e) => e.threadId === id).length;
 		}),
 		appendEvents: vi.fn(async (id: string, evts: Array<Record<string, unknown>>) => {
 			for (const e of evts) {
-				events.push({ investigationId: id, body: e });
+				events.push({ threadId: id, body: e });
 			}
 		}),
 		allEvents: vi.fn(async (id: string) =>
 			events
-				.filter((e) => e.investigationId === id)
+				.filter((e) => e.threadId === id)
 				.map((e, idx) => ({ seq: idx + 1, ts: now.toISOString(), ...e.body })),
 		),
 		recordEvent: vi.fn(async (id: string, body: Record<string, unknown>) => {
-			events.push({ investigationId: id, body });
+			events.push({ threadId: id, body });
 		}),
 	};
 
@@ -285,7 +284,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		wakesSvc,
 		dispatch as never,
 		harnessMock as never,
-		investigationsSvc as never,
+		threadRunsSvc as never,
 		inboxStub as never,
 	);
 	svc.now = () => now;
@@ -297,17 +296,16 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		dispatch,
 		harnessMock,
 		harnessSettings,
-		investigationsSvc,
-		investigations,
+		threadRunsSvc,
+		threadRuns,
 		wakes,
 		cronJobs,
 		events,
 		now,
-		seedThread: (id: string, over: Partial<MemInvestigation> = {}) => {
-			const thread: MemInvestigation = {
+		seedThread: (id: string, over: Partial<MemThread> = {}) => {
+			const thread: MemThread = {
 				id,
 				status: "completed",
-				kind: "chat",
 				harness: "mock",
 				usage: null,
 				workspace: null,
@@ -324,11 +322,11 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 				unitsReleasedAt: null,
 				...over,
 			};
-			investigations.set(id, thread);
+			threadRuns.set(id, thread);
 			return thread;
 		},
 		personSpoke: async (id: string) => {
-			await prisma.investigation.updateMany({
+			await prisma.thread.updateMany({
 				where: { id, autoPause: { contains: '"reason":"ceiling"' } },
 				data: { autoPause: null, unitsReleasedAt: new Date(now) },
 			});
@@ -348,7 +346,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 			const id = `wake-${wakeSeq++}`;
 			const row: MemThreadWake = {
 				id,
-				investigationId: threadId,
+				threadId: threadId,
 				kind,
 				at: over.at ?? now,
 				reason: over.reason ?? `wake ${kind}`,
@@ -395,10 +393,10 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			"done",
 			"done",
 		]);
-		expect(h.investigations.get(threadId)?.autoPause).toBeNull();
+		expect(h.threadRuns.get(threadId)?.autoPause).toBeNull();
 		expect(
 			h.events.filter(
-				(e) => e.investigationId === threadId && e.body.kind === "auto_paused",
+				(e) => e.threadId === threadId && e.body.kind === "auto_paused",
 			),
 		).toEqual([]);
 	});
@@ -418,12 +416,12 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			payload: { units: 1 },
 		});
 		await Promise.all([h.svc.process(h.now), h.svc.process(h.now)]);
-		expect(h.dispatch.resumeInvestigation.mock.calls.map((c) => c[7]?.wakeId).sort()).toEqual([wakeA.id, wakeB.id].sort());
+		expect(h.dispatch.resumeThread.mock.calls.map((c) => c[6]?.wakeId).sort()).toEqual([wakeA.id, wakeB.id].sort());
 		expect([
 			h.wakes.get(wakeA.id)?.state,
 			h.wakes.get(wakeB.id)?.state,
 		]).toEqual(["done", "done"]);
-		expect(h.investigations.get(threadId)?.autoPause).toBeNull();
+		expect(h.threadRuns.get(threadId)?.autoPause).toBeNull();
 		expect(h.events.filter((e) => e.body.kind === "auto_paused")).toEqual([]);
 	});
 
@@ -443,7 +441,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		});
 		await h.svc.process(h.now);
 		expect(h.wakes.get(ceilingWake.id)?.state).toBe("done");
-		expect(h.investigations.get(ceilingId)?.autoPause).toBe(ceilingPause);
+		expect(h.threadRuns.get(ceilingId)?.autoPause).toBe(ceilingPause);
 		expect(h.events.filter((e) => e.body.kind === "auto_paused")).toEqual([]);
 
 		const loopPause = JSON.stringify({
@@ -460,7 +458,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		});
 		await h.svc.process(h.now);
 		expect(h.wakes.get(loopWake.id)?.state).toBe("done");
-		expect(h.investigations.get(loopId)?.autoPause).toBe(loopPause);
+		expect(h.threadRuns.get(loopId)?.autoPause).toBe(loopPause);
 	});
 
 	it("A thread with a pending limit wake, or a skipped one with gaveUp: true, admits no pr_status or cron turn while it is not running (wake stays pending), with auto-resume on and off; once the limit wake is cancelled (a turn succeeded) the held wake is admitted", async () => {
@@ -476,7 +474,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(h.wakes.get(prWake.id)?.state).toBe("pending");
 
 		// 2. Pending limit wake with autoResume: false
-		h.investigations.get(threadId)!.autoResume = false;
+		h.threadRuns.get(threadId)!.autoResume = false;
 		await h.svc.process(h.now);
 		expect(h.wakes.get(prWake.id)?.state).toBe("pending");
 
@@ -525,7 +523,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		}
 	});
 
-	it("a due agent wake on a failed thread under a limit stays pending and dispatch.resumeInvestigation is not called", async () => {
+	it("a due agent wake on a failed thread under a limit stays pending and dispatch.resumeThread is not called", async () => {
 		const inbox = {
 			providerStop: vi.fn(async () => ({ mode: "usage_limit" as const })),
 			arrived: vi.fn(async () => {}),
@@ -542,7 +540,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		await h.svc.process(h.now);
 
 		expect(h.wakes.get(agentWake.id)?.state).toBe("pending");
-		expect(h.dispatch.resumeInvestigation).not.toHaveBeenCalled();
+		expect(h.dispatch.resumeThread).not.toHaveBeenCalled();
 	});
 
 	it("a report the limited turn left unread and queued again is sent once by the limit's resume, before one that came later", async () => {
@@ -556,7 +554,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		const threadId = "thread-limit-unread";
 		h.seedThread(threadId, { status: "failed", autoResume: true });
 		h.events.push({
-			investigationId: threadId,
+			threadId: threadId,
 			body: {
 				kind: "operator_message",
 				text: unread.text,
@@ -574,19 +572,19 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 
 		await h.svc.process(h.now);
 
-		expect(h.dispatch.resumeInvestigation).toHaveBeenCalledTimes(1);
-		const call = h.dispatch.resumeInvestigation.mock.calls[0];
+		expect(h.dispatch.resumeThread).toHaveBeenCalledTimes(1);
+		const call = h.dispatch.resumeThread.mock.calls[0];
 		expect(call[1].text.split("\n\n").slice(1)).toEqual([
 			unread.text,
 			later.text,
 		]);
-		expect(call[7]).toMatchObject({
+		expect(call[6]).toMatchObject({
 			claims: ["t1", "t2"],
 			delivers: ["t1", "t2"],
 		});
 	});
 
-	it("a due limit wake with two queued tree messages calls resumeInvestigation whose text ends with those two lines in order and session has claims and delivers containing both", async () => {
+	it("a due limit wake with two queued tree messages calls resumeThread whose text ends with those two lines in order and session has claims and delivers containing both", async () => {
 		const queued = [
 			{ id: "t1", text: "[FROM db #2] result: one", origin: { kind: "child" } },
 			{ id: "t2", text: "[FROM api #3] result: two", origin: { kind: "child" } },
@@ -607,10 +605,10 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 
 		await h.svc.process(h.now);
 
-		expect(h.dispatch.resumeInvestigation).toHaveBeenCalledTimes(1);
-		const call = h.dispatch.resumeInvestigation.mock.calls[0];
+		expect(h.dispatch.resumeThread).toHaveBeenCalledTimes(1);
+		const call = h.dispatch.resumeThread.mock.calls[0];
 		const text = call[1].text;
-		const session = call[7] as { claims?: string[]; delivers?: string[] };
+		const session = call[6] as { claims?: string[]; delivers?: string[] };
 		expect(
 			text.endsWith(
 				"[FROM db #2] result: one\n\n[FROM api #3] result: two",
@@ -645,11 +643,11 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(payload.skipped).toBe(
 			"Claude Code is off. Turn it on in Settings → Agents.",
 		);
-		expect(h.dispatch.resumeInvestigation).not.toHaveBeenCalled();
+		expect(h.dispatch.resumeThread).not.toHaveBeenCalled();
 
 		const scheduled = h.events.filter(
 			(e) =>
-				e.investigationId === threadId && e.body.kind === "resume_scheduled",
+				e.threadId === threadId && e.body.kind === "resume_scheduled",
 		);
 		expect(scheduled).toHaveLength(1);
 		expect(scheduled[0].body.at).toBeNull();
@@ -694,15 +692,15 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			await h.svc.process(h.now);
 
 			expect(h.wakes.get(wake.id)?.state).toBe("skipped");
-			expect(h.dispatch.resumeInvestigation).not.toHaveBeenCalled();
+			expect(h.dispatch.resumeThread).not.toHaveBeenCalled();
 
 			// Turned back on, with auto-resume on: the ended wake stays ended.
 			h.harnessSettings.off = [];
-			h.investigations.get(threadId)!.autoResume = true;
+			h.threadRuns.get(threadId)!.autoResume = true;
 			await h.svc.process(h.now);
 
 			expect(h.wakes.get(wake.id)?.state).toBe("skipped");
-			expect(h.dispatch.resumeInvestigation).not.toHaveBeenCalled();
+			expect(h.dispatch.resumeThread).not.toHaveBeenCalled();
 		} finally {
 			if (prev === undefined) delete process.env.PRISMALENS_HARNESS;
 			else process.env.PRISMALENS_HARNESS = prev;
@@ -729,9 +727,9 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 
 			await h.svc.process(h.now);
 
-			expect(h.dispatch.resumeInvestigation).toHaveBeenCalledTimes(1);
+			expect(h.dispatch.resumeThread).toHaveBeenCalledTimes(1);
 			const gaveUpEvents = h.events.filter(
-				(e) => e.investigationId === threadId && e.body.gaveUp === true,
+				(e) => e.threadId === threadId && e.body.gaveUp === true,
 			);
 			expect(gaveUpEvents).toHaveLength(0);
 		} finally {
@@ -760,9 +758,9 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 
 		await h.svc.process(h.now);
 
-		expect(h.dispatch.resumeInvestigation).toHaveBeenCalledTimes(1);
+		expect(h.dispatch.resumeThread).toHaveBeenCalledTimes(1);
 		const gaveUpEvents = h.events.filter(
-			(e) => e.investigationId === threadId && e.body.gaveUp === true,
+			(e) => e.threadId === threadId && e.body.gaveUp === true,
 		);
 		expect(gaveUpEvents).toHaveLength(0);
 	});
@@ -776,7 +774,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			if (!row) throw new Error("no thread");
 			await h.svc.recordLimit(row, "Free usage exceeded", { mode: "usage_limit", ...failure });
 			const [wake] = [...h.wakes.values()];
-			return { h, resetsAt: h.investigations.get("t1")?.limitResetsAt ?? null, wake };
+			return { h, resetsAt: h.threadRuns.get("t1")?.limitResetsAt ?? null, wake };
 		};
 
 		it("takes the time the agent gave, not its wait counted again from when the turn settled", async () => {

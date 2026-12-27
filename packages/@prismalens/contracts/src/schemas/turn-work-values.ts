@@ -6,8 +6,8 @@
  * page's live ones, so a turn's row reads the same before and after a reload.
  */
 import type { PermissionAskOutcome } from "./asks.js";
-import type { CanonicalEvent } from "./investigation.js";
-import { isPlServerName } from "./investigation-values.js";
+import type { CanonicalEvent } from "./thread-run.js";
+import { isPlServerName } from "./thread-run-values.js";
 import { plToolFace } from "./tool-labels-values.js";
 
 export type FileVerb = "read" | "write" | "edit" | "delete" | "move";

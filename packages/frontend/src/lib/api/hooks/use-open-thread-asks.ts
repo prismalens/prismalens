@@ -7,7 +7,7 @@ import {
 	pendingAsks,
 } from "@prismalens/contracts";
 import { useMemo } from "react";
-import { useAnsweredHere } from "./use-investigations-orpc";
+import { useAnsweredHere } from "./use-thread-runs-orpc";
 import { useThreadAskState } from "./use-threads-orpc";
 
 export function useOpenThreadAsks(

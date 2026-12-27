@@ -1,4 +1,4 @@
-@pr3 @area:thread @area:incidents/investigation
+@pr3 @area:thread
 Feature: Messages and permissions
   Rule: Conversation
 

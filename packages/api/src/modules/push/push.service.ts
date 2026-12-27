@@ -138,16 +138,11 @@ export class PushService
 			const payload: PushPayload = {
 				id: row.id,
 				kind: row.kind as PushKind,
-				investigationId: row.investigationId,
+				threadId: row.threadId,
 				...(row.askId ? { askId: row.askId } : {}),
 			};
 			let retry = false;
-			const choice =
-				row.kind === "finding_ready"
-					? "finished"
-					: row.kind === "run_failed"
-						? "failed"
-						: "needsYou";
+			const choice = row.kind === "run_failed" ? "failed" : "needsYou";
 			for (const sub of enabled && prefs.events[choice] ? subs : []) {
 				if (gone.has(sub.id)) continue;
 				const after = await this.deliver(sub, payload);
@@ -254,8 +249,8 @@ export class PushService
 	): Promise<{ title: string; body: string; url: string }> {
 		const row = await this.prisma.pushOutbox.findUnique({ where: { id } });
 		if (!row) throw new PushNotFoundError("No such notification.");
-		const run = await this.prisma.investigation.findUnique({
-			where: { id: row.investigationId },
+		const run = await this.prisma.thread.findUnique({
+			where: { id: row.threadId },
 			select: { id: true, archivedAt: true },
 		});
 		const url =
@@ -267,22 +262,20 @@ export class PushService
 				? "A thread needs approval."
 				: row.kind === "ask_waiting"
 					? THREAD_NOTICES.needs_you.body
-					: row.kind === "finding_ready"
-						? THREAD_NOTICES.finished.body
-						: THREAD_NOTICES.failed.body;
+					: THREAD_NOTICES.failed.body;
 		return { title: "PrismaLens", body, url };
 	}
 
-	async askState(investigationId: string, askId: string) {
-		const run = await this.prisma.investigation.findUnique({
-			where: { id: investigationId },
+	async askState(threadId: string, askId: string) {
+		const run = await this.prisma.thread.findUnique({
+			where: { id: threadId },
 			select: { status: true },
 		});
 		if (!run) throw new PushNotFoundError("No such run.");
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId,
+				threadId,
 				event: { contains: `"askId":${JSON.stringify(askId)}` },
 			},
 			orderBy: { seq: "asc" },

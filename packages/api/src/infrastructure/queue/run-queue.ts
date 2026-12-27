@@ -15,7 +15,7 @@ import {
 } from "@prismalens/contracts";
 import type { QueueItem } from "@prismalens/database";
 import type { QueuePort, SteerLine } from "@prismalens/engine";
-import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
+import { attachmentsDir } from "../../modules/thread-runs/attachments.service.js";
 import { isShutdown } from "../dispatch/run-abort.js";
 import { LIMIT_CUT, type ThreadQueue } from "./thread-queue.js";
 
@@ -79,7 +79,7 @@ export async function lineOf(
 		typeof addendum === "string"
 			? { ...asked, addendum }
 			: quotes?.length || references?.length
-				? await compose?.(asked, item.investigationId)
+				? await compose?.(asked, item.threadId)
 				: undefined;
 	return {
 		id: item.id,
