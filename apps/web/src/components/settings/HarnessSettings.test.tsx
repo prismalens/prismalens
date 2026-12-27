@@ -580,6 +580,20 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		).toBeNull();
 	});
 
+	it("says on each level's row what that level does", async () => {
+		await act(async () => {
+			root.render(<PermissionsSettings />);
+		});
+		const line = (level: AccessLevel) =>
+			container.querySelector(`[data-testid="permissions-level-${level}"]`)
+				?.textContent;
+		expect(ACCESS_LEVELS.map(line)).toEqual(
+			ACCESS_LEVELS.map(
+				(level) => `${ACCESS_LEVEL_LABEL[level]}${ACCESS_LEVEL_LINE[level]}`,
+			),
+		);
+	});
+
 	it("saves Full access the moment it is picked, with no warning on any row", async () => {
 		mockChoice = {
 			...mockChoice,
