@@ -68,7 +68,6 @@ const contract = {
 		}),
 	),
 	crash: get("/crash/{id}", z.string()),
-	refused: get("/refused/{id}", z.string()),
 	gateway: get("/gateway/{id}", z.string()),
 	missing: get("/missing/{id}", z.string()),
 	teapot: get("/teapot/{id}", z.string()),
@@ -92,9 +91,6 @@ const handlers: Record<keyof typeof contract, () => unknown> = {
 	custom: () => ({ note: SECRET }),
 	crash: () => {
 		throw new Error("the disk is full");
-	},
-	refused: () => {
-		throw new Error("\nInvalid `row.update()` invocation in\n/app/rows.ts:4:2\n\n  → 4 row.update(\nwrite refused");
 	},
 	gateway: () => {
 		throw new ORPCError("BAD_GATEWAY", { message: "the code host is down" });
@@ -231,16 +227,6 @@ describe("logOrpcError on other errors", () => {
 		expect(await call(path)).toBe(status);
 
 		expectOneLine(line);
-	});
-
-	it("prints a message of several lines as one, in the route's record and in the app's", async () => {
-		expect(await call("/refused/1")).toBe(500);
-
-		const line = "Invalid `row.update()` invocation in /app/rows.ts:4:2 → 4 row.update( write refused";
-		expect(logged.map((r) => [r.level, r.context, r.args[0]])).toEqual([
-			["error", "oRPC", `oRPC Error: GET /refused/{id}: ${line}`],
-			["error", "ExceptionsHandler", line],
-		]);
 	});
 
 	it.each([

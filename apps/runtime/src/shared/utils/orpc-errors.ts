@@ -112,14 +112,9 @@ function withoutAnswer(error: RefusedAnswer): Error {
 	return Object.assign(new ORPCError(code, { status, message }), { stack });
 }
 
-/** A Prisma message starts with a blank line and spans several; the log prints the full text with the stack. */
-export function oneLine({ message }: Error): string {
-	return message.replace(/\s+/g, " ").trim();
-}
-
 export function orpcErrorLine(error: Error, procedure: AnyProcedure): string {
 	const { route, outputSchema } = procedure["~orpc"];
-	const line = `oRPC Error: ${route.method ?? "POST"} ${route.path ?? "(no path)"}: ${oneLine(error)}`;
+	const line = `oRPC Error: ${route.method ?? "POST"} ${route.path ?? "(no path)"}: ${error.message}`;
 	return isRefusedAnswer(error)
 		? `${line} at ${refusedFields(error.cause.issues, outputSchema)}`
 		: line;
