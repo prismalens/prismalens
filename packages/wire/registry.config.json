@@ -18,6 +18,7 @@
 		]
 	},
 	"label": "registry-approved",
+	"movedFrom": "packages/@prismalens/providers",
 	"protected": [
 		"packages/wire/src/providers/kinds/",
 		"packages/wire/registry.config.json",
