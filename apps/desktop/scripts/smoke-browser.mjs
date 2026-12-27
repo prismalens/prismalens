@@ -13,9 +13,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOME_FILE, openHome } from "prismalens/host/config";
 import {
@@ -25,6 +24,7 @@ import {
 	until,
 } from "../../../scripts/lib/desktop-control.mjs";
 import { baseEnv, homeDirs } from "../../../scripts/lib/gate-portable.mjs";
+import { ownRunRoot } from "../../../scripts/lib/run-root.mjs";
 import { unpackedApp } from "./unpacked-app.mjs";
 
 const [executable = unpackedApp(), ...args] = process.argv.slice(2);
@@ -64,7 +64,7 @@ const site = createServer((req, res) => {
 await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
 const url = `http://127.0.0.1:${site.address().port}/`;
 
-const scratch = mkdtempSync(join(tmpdir(), "pl-desktop-browser-"));
+const scratch = ownRunRoot().root;
 const workspace = join(scratch, "workspace");
 const home = baseEnv({
 	home: join(scratch, "home"),
