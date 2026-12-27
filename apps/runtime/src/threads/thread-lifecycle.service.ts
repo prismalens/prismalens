@@ -25,6 +25,7 @@ import {
 	outsideRepository,
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
+import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
@@ -53,6 +54,8 @@ const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
+/** Why a folder the person chose stays: PrismaLens never touches it. */
+export const OWN_FOLDER = "Your own folder: left as it is";
 const NOTHING_ENDED: Ended = { wakes: 0, watches: 0 };
 const isDue = (r: { teardownAt: Date | null }, now: Date) =>
 	r.teardownAt !== null && r.teardownAt <= now;
@@ -205,6 +208,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/** Ends at once these threads' commands and what their runs left running, by the trees they recorded (#1101 settle.cleanup). */
 	async endProcesses(ids: readonly string[]): Promise<number> {
+		stopThreadScripts(ids);
 		let ended = (await this.commands?.stop(ids)) ?? 0;
 		for (const id of ids)
 			ended += await endLeftovers(runDirFor(id)).catch((e) => {
@@ -353,6 +357,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			return all;
 		});
 		if (!ended) return null;
+		stopThreadScripts(list);
 		const line = endedLine(ended);
 		if (line)
 			for (const id of list) {
@@ -487,7 +492,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
  * Per directory the thread worked in: removed when clean and pushed, kept with why
  * otherwise. The user's own checkout is never touched; only its lease is released.
  */
-async function worktreeVerdicts(row: {
+export async function worktreeVerdicts(row: {
 	id: string;
 	workspace: string | null;
 }): Promise<WorktreeVerdict[]> {
@@ -503,7 +508,7 @@ async function worktreeVerdicts(row: {
 				threadId: row.id,
 				dir,
 				action: "keep",
-				reason: "Your own folder: left as it is",
+				reason: OWN_FOLDER,
 			});
 			continue;
 		}

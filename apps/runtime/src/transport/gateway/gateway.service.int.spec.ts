@@ -241,6 +241,7 @@ const ALL_TOOLS = [
 	"pl_project_add",
 	"pl_propose_action",
 	"pl_run_status",
+	"pl_thread_batch",
 	"pl_thread_list",
 	"pl_thread_read",
 	"pl_thread_stop",
@@ -269,13 +270,15 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			}
 		).tools;
 		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
-		const writes = ["pl_command_start", "pl_pr_finish", "pl_pr_update"];
-		expect(tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name).sort()).toEqual([...writes, "pl_thread_stop"]);
-		expect(tools.filter((t) => writes.includes(t.name)).map((t) => t.annotations)).toEqual([
-			{ readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-		]);
+		const writes = ["pl_command_start", "pl_pr_finish", "pl_pr_update", "pl_thread_batch", "pl_thread_stop"];
+		expect(tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name).sort()).toEqual(writes);
+		expect(Object.fromEntries(tools.filter((t) => writes.includes(t.name)).map((t) => [t.name, t.annotations]))).toEqual({
+			pl_command_start: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+			pl_pr_finish: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			pl_pr_update: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			pl_thread_batch: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+			pl_thread_stop: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+		});
 	});
 
 	it("the lease names the same tools, and the prompt line sends data access to the agent's own tools", async () => {
@@ -308,6 +311,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_pr_update",
 			"pl_project_add",
 			"pl_propose_action",
+			"pl_thread_batch",
 			"pl_thread_list",
 			"pl_thread_read",
 			"pl_thread_stop",
@@ -497,6 +501,7 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_pr_update",
 			"pl_project_add",
 			"pl_propose_action",
+			"pl_thread_batch",
 			"pl_thread_stop",
 			"pl_thread_title",
 			"pl_thread_wait",

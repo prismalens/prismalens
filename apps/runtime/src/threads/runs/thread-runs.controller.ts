@@ -12,6 +12,7 @@ import {
 import type { Router } from "@orpc/server";
 import type {
 	AnswerAskResult,
+	JobMessageContext,
 	LiveTurn,
 	RunChoice,
 	SendThreadMessageResult,
@@ -68,6 +69,7 @@ import {
 	DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
+	THREAD_DELETED,
 } from "../dispatch/dispatch.service.js";
 import { fromPerson } from "../dispatch/message-origin.js";
 import type { ItemWords } from "../queue/thread-queue.js";
@@ -77,6 +79,9 @@ import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
+/** Branches one read of the base picker lists; typing narrows the rest. */
+const CHANGES_BASES_SHOWN = 100;
+
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 	return ws
 		? {
@@ -93,6 +98,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 }
 
 import * as clock from "../../host/clock.js";
+import { canMeasureFrom, changesBases } from "./changes-base.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
@@ -111,7 +117,12 @@ import {
 import { ThreadSearchService } from "./thread-window/thread-search.service.js";
 import { ThreadWindowService } from "./thread-window/thread-window.service.js";
 import { ToolAsksService } from "./tool-asks.service.js";
-import { readWorktreeChanges } from "./worktree-changes.js";
+import {
+	baseEnv,
+	changesRoots,
+	readWorktreeChanges,
+	recordedRoot,
+} from "./worktree-changes.js";
 import {
 	readChangesFile,
 	readChangesPatch,
@@ -908,9 +919,42 @@ export class ThreadRunsController {
 						input.id,
 						input.messageId,
 						{ kind: "person" },
+						input.keepWork,
 					);
 					if (!sent) throw errors.ALREADY_DELIVERED();
 					return { state: "next" as const };
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/again - Send one the agent may not have read (#1334).
+			sendMessageAgain: implement(threadRunsContract.sendMessageAgain).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					const messageId = await this.dispatchService.sendAgain(
+						input.id,
+						input.messageId,
+					);
+					if (!messageId) throw errors.ALREADY_SETTLED();
+					await this.threadRunsService.personSpoke(input.id);
+					return { messageId };
+				},
+			),
+
+			// POST /threads/:id/messages/:messageId/dismiss - Take that one off the list (#1334).
+			dismissMessage: implement(threadRunsContract.dismissMessage).handler(
+				async ({ input, context, errors }) => {
+					requireOperate(context.request);
+					await this.queuedOwner(
+						input.id,
+						context?.request as Request | undefined,
+					);
+					if (!(await this.dispatchService.dismiss(input.id, input.messageId)))
+						throw errors.ALREADY_SETTLED();
+					return { state: "dismissed" as const };
 				},
 			),
 
@@ -923,6 +967,8 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
+					if (thread.deleteAt)
+						throw new ORPCError("CONFLICT", { message: THREAD_DELETED });
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",
@@ -1024,7 +1070,13 @@ export class ThreadRunsController {
 							message: "It is already running again.",
 						});
 					// Only a message with quotes or references passes one on.
-					const withContext = messageContext ? [messageContext] : [];
+					const withContext: [JobMessageContext?, { keepWork: true }?] =
+						input.keepWork
+							? [messageContext ?? undefined, { keepWork: true }]
+							: messageContext
+								? [messageContext]
+								: [];
+					// The kind rides with every send, retries included: the turn that receives it checks it.
 					const send = () =>
 						this.dispatchService
 							.sendMessage(
@@ -1155,6 +1207,42 @@ export class ThreadRunsController {
 					}),
 			),
 
+			// GET /threads/:id/changes/bases - What the changes can be measured from
+			getChangesBases: implement(threadRunsContract.getChangesBases).handler(
+				async ({ input }) =>
+					this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						return changesBases(
+							root,
+							repo,
+							baseEnv(),
+							input.query ?? "",
+							CHANGES_BASES_SHOWN,
+						);
+					}),
+			),
+
+			// PUT /threads/:id/changes/base - Measure the changes from another branch
+			setChangesBase: implement(threadRunsContract.setChangesBase).handler(
+				async ({ input, context }) => {
+					requireOperate(context.request);
+					const { branch } = input;
+					await this.runView(input.id, async (ws) => {
+						const { root, repo } = await this.changesRepo(ws, input.repo);
+						if (branch && !(await canMeasureFrom(root, branch, baseEnv())))
+							throw new ORPCError("BAD_REQUEST", {
+								message: `There is no branch ${branch} here that this thread shares a commit with.`,
+							});
+						await this.threadRunsService.setChangesBase(
+							input.id,
+							repo.name,
+							branch,
+						);
+					});
+					return { branch };
+				},
+			),
+
 			// GET /threads/:id/changes/patch - One file's patch of a scoped diff (#1101)
 			getChangesPatch: implement(threadRunsContract.getChangesPatch).handler(
 				async ({ input }) =>
@@ -1221,6 +1309,19 @@ export class ThreadRunsController {
 				throw new ORPCError("BAD_REQUEST", { message: error.message });
 			throw error;
 		}
+	}
+
+	/** The checkout of the repository a page calls `name`, found the way the changes are read. */
+	private async changesRepo(ws: RunWorkspace | null, name: string) {
+		const i = shownWorkspace(ws)?.repos.findIndex((r) => r.name === name) ?? -1;
+		const repo = ws?.layout === "folder" ? undefined : ws?.repos[i];
+		const root =
+			ws && repo ? await recordedRoot(repo.dir, changesRoots(ws)) : null;
+		if (!repo || !root)
+			throw new ORPCError("NOT_FOUND", {
+				message: "This thread's folder isn't here to compare.",
+			});
+		return { root, repo };
 	}
 
 	private parseWorkspace(raw: Thread["workspace"]) {

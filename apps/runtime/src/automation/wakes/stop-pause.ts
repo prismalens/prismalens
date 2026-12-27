@@ -6,7 +6,7 @@ import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
 
 /** The wakes a Stop holds: the agent's own, and those its jobs and PR subscriptions send. */
-const HELD_KINDS = ["agent", "pr_watch", "pr_status", "cron"];
+const HELD_KINDS = ["agent", "pr_watch", "pr_status", "cron", "command"];
 
 /** Fires whose outcome can still change. */
 export const OPEN_FIRES = ["waiting", "held"];

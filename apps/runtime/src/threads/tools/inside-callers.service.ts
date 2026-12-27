@@ -72,7 +72,10 @@ export class InsideCallers {
 
 	async canRead(runId: string, threadId: string): Promise<boolean> {
 		return !!(await this.prisma.thread.count({
-			where: { AND: [{ id: threadId }, await this.readable(runId)] },
+			where: {
+				deleteAt: null,
+				AND: [{ id: threadId }, await this.readable(runId)],
+			},
 		}));
 	}
 

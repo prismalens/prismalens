@@ -107,6 +107,16 @@ const kept = async (db: PrismaClient) => ({
 	}),
 });
 
+/** What was stored before the migration, in the columns both schemas have. */
+const kept = async (db: PrismaClient) => ({
+	threads: await db.thread.findMany({ orderBy: { id: "asc" }, select: { id: true, kind: true, status: true, title: true } }),
+	wakes: await db.threadWake.findMany({ orderBy: { id: "asc" } }),
+	messages: await db.threadMessage.findMany({
+		orderBy: { id: "asc" },
+		select: { id: true, rootId: true, fromId: true, toId: true, type: true, text: true, state: true, requestId: true, createdAt: true },
+	}),
+});
+
 describe("the message queue migration", () => {
 	it("leaves waiting wakes and queued messages as they are, moves none into the queue and pauses no thread", async () => {
 		const db = await upgraded(mixed);

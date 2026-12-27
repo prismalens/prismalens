@@ -1,0 +1,91 @@
+{
+	"description": "Codex runs a command until released, ends it and talks on, and only later shows it went on past what was sent meanwhile.",
+	"agent": {
+		"name": "codex-acp",
+		"version": "2.12.1-fake"
+	},
+	"modes": {
+		"currentModeId": "read-only",
+		"availableModes": [
+			{
+				"id": "read-only",
+				"name": "read-only"
+			},
+			{
+				"id": "workspace-write",
+				"name": "workspace-write"
+			},
+			{
+				"id": "agent",
+				"name": "agent"
+			},
+			{
+				"id": "agent-full-access",
+				"name": "agent-full-access"
+			}
+		]
+	},
+	"turns": [
+		[
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "call_1",
+					"title": "run",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": {
+						"command": "sleep 30"
+					}
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "call_1",
+					"status": "completed"
+				}
+			},
+			{
+				"say": "Still on it."
+			},
+			{
+				"delayMs": 5000
+			},
+			{
+				"update": {
+					"sessionUpdate": "usage_update",
+					"used": 1200,
+					"size": 200000
+				}
+			},
+			{
+				"say": "Right."
+			},
+			{
+				"say": " Done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Answered."
+		}
+	],
+	"followUpWhen": [
+		{
+			"match": "PL-BUSY",
+			"steps": [
+				{
+					"waitForRelease": true
+				},
+				{
+					"say": "Free."
+				}
+			]
+		}
+	]
+}
