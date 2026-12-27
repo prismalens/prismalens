@@ -48,6 +48,8 @@ export interface ActExecutor {
 		/** The act as it reads after "You approved". */
 		doing?: string;
 	};
+	/** Each call is its own act: the same words under a new requestId ask again. */
+	eachCall?: boolean;
 	/** It takes the thread's gate itself, exclusively: held shared around it, it would refuse. */
 	takesGate?: boolean;
 	/** One line for the agent once the action ran. */
@@ -164,9 +166,11 @@ export class PendingActionsService {
 					"Approvals cannot open in this PrismaLens, so nothing that needs one can run.",
 					"Continue without it.",
 				);
-			const waiting = await this.prisma.pendingAction.findMany({
-				where: { callerId: call.runId, tool: call.tool, state: "pending" },
-			});
+			const waiting = executor.eachCall
+				? []
+				: await this.prisma.pendingAction.findMany({
+						where: { callerId: call.runId, tool: call.tool, state: "pending" },
+					});
 			for (const row of waiting) {
 				const was = JSON.parse(row.args) as LevelArgs;
 				if (sameCall(was.input) !== sameCall(call.args.input)) continue;

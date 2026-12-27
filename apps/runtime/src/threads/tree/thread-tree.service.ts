@@ -344,6 +344,7 @@ export class ThreadTreeService
 		);
 		threadRuns.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
+			eachCall: true,
 			check: (caller) => this.startRefusal(caller),
 			run: (caller, args, actionId) =>
 				this.startThread(
@@ -366,6 +367,7 @@ export class ThreadTreeService
 	/** The edit an agent asked for, bound to what it was shown (#1193 R11). */
 	private rewindExecutor(): void {
 		this.actions.register("pl_thread_rewind", {
+			eachCall: true,
 			check: (caller, args) => this.rewindRefusal(caller, boundOf(args)),
 			run: (caller, args, actionId) =>
 				this.rewindThread(caller, boundOf(args), actionId),
@@ -1442,6 +1444,8 @@ export class ThreadTreeService
 			const wake =
 				!live &&
 				list.some((n) => noticeWakes(n.requestId)) &&
+				// Nothing but the person wakes what they stopped; the notice waits.
+				!(await this.dispatch.stoppedByPerson?.(starter)) &&
 				clock.now() - (this.woken.get(starter) ?? 0) >= WAKE_GAP_MS;
 			if (!live && !wake) continue;
 			const status = await this.statusLine(starter);
