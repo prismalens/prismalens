@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import type { ThreadContextKind } from "@prismalens/wire";
 import { panelLink } from "./panel-places";
 
@@ -184,16 +185,23 @@ const LAST_KEY = "pl.panel.tab.";
 const LAYOUT_KEY = "pl.panel.layout.";
 
 /** The last tab per thread, so the panel reopens where it was (URL first, then this). */
-export function rememberTab(threadId: string, tab: PanelId): void {
+export function rememberTab(
+	host: AnyHost,
+	threadId: string,
+	tab: PanelId,
+): void {
 	if (tab === "new") return;
 	try {
-		localStorage.setItem(LAST_KEY + threadId, tab);
+		localStorage.setItem(hostSession(host).key(LAST_KEY + threadId), tab);
 	} catch {}
 }
 
-export function rememberedTab(threadId: string): PanelId | undefined {
+export function rememberedTab(
+	host: AnyHost,
+	threadId: string,
+): PanelId | undefined {
 	try {
-		const v = localStorage.getItem(LAST_KEY + threadId);
+		const v = localStorage.getItem(hostSession(host).key(LAST_KEY + threadId));
 		return PANEL_IDS.find((p) => p === v);
 	} catch {
 		return undefined;
@@ -223,16 +231,23 @@ export const DEFAULT_LAYOUT: PaneLayout = {
 	browserUrl: null,
 };
 
-export function rememberLayout(threadId: string, layout: PaneLayout): void {
+export function rememberLayout(
+	host: AnyHost,
+	threadId: string,
+	layout: PaneLayout,
+): void {
 	try {
-		localStorage.setItem(LAYOUT_KEY + threadId, JSON.stringify(layout));
+		localStorage.setItem(hostSession(host).key(LAYOUT_KEY + threadId), JSON.stringify(layout));
 	} catch {}
 }
 
-export function rememberedLayout(threadId: string): PaneLayout {
+export function rememberedLayout(
+	host: AnyHost,
+	threadId: string,
+): PaneLayout {
 	try {
 		const raw = JSON.parse(
-			localStorage.getItem(LAYOUT_KEY + threadId) ?? "null",
+			localStorage.getItem(hostSession(host).key(LAYOUT_KEY + threadId)) ?? "null",
 		) as Partial<PaneLayout> | null;
 		if (!raw || typeof raw !== "object") return DEFAULT_LAYOUT;
 		const ids = (v: unknown) =>

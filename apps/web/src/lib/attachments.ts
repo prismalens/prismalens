@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import {
 	ATTACHMENT_IMAGE_MAX_BYTES,
 	ATTACHMENT_MAX_BYTES,
@@ -98,14 +99,16 @@ export async function downscaleImage(file: File): Promise<File> {
 
 /** A thread's file: owned by its run, or by the draft key before the run exists (#1020). */
 export function uploadThreadAttachment(
+	host: AnyHost,
 	owner: { runId: string } | { draftKey: string },
 	file: File,
 	signal?: AbortSignal,
 ): Promise<Attachment> {
+	const { base } = hostSession(host);
 	return uploadTo(
 		"runId" in owner
-			? `/api/threads/${owner.runId}/attachments`
-			: `/api/threads/drafts/${owner.draftKey}/attachments`,
+			? `${base}/threads/${owner.runId}/attachments`
+			: `${base}/threads/drafts/${owner.draftKey}/attachments`,
 		file,
 		signal,
 	);

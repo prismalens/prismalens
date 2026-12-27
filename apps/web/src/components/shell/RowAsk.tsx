@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { perHost, useHost } from "@/lib/host/session";
 import type { AskAnswer, PendingAsk } from "@prismalens/wire";
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { useEffect, useState } from "react";
@@ -23,6 +24,7 @@ export interface RowAskEntry {
 /** Answering one ask from a list row: the keys and the buttons share this. */
 export function useRowAsk(entry: RowAskEntry | undefined) {
 	const answer = useAnswerAsk();
+	const host = useHost();
 	const { managesPairing: onHost } = useOperator();
 	const ask = entry?.ask;
 	const error = useAskError(ask?.askId);
@@ -73,7 +75,7 @@ export function useRowAsk(entry: RowAskEntry | undefined) {
 				: picked.includes(opt.id)
 					? picked.filter((o) => o !== opt.id)
 					: [...picked, opt.id];
-			setAskPicks(ask.askId, ids);
+			setAskPicks(host, ask.askId, ids);
 			if (single)
 				send({
 					kind: "question",
@@ -130,8 +132,8 @@ export function Kbd({
 /** How long a row says who answered its ask after the ask leaves. */
 const ANSWER_NOTE_MS = 6_000;
 type SeenAsk = { askId: string; shownAt: number; goneAt: number | null };
-/** The ask each thread's row last showed; module-wide so a row that moves sections keeps it. */
-const lastAsk = new Map<string, SeenAsk>();
+/** The ask each thread's row last showed; kept per host so a row that moves sections keeps it. */
+const lastAsks = perHost(() => new Map<string, SeenAsk>());
 
 /**
  * Keep a local Stop out of the answer note even if the ask refresh arrives before the stopped row.
@@ -141,6 +143,7 @@ export function useAnswerNote(
 	askId: string | null,
 	stopRequestedAt: number | undefined,
 ): "here" | "elsewhere" | null {
+	const lastAsk = lastAsks(useHost());
 	const answered = useAnsweredHere();
 	const [note, setNote] = useState<SeenAsk | null>(() => {
 		const s = lastAsk.get(threadId);
@@ -169,7 +172,7 @@ export function useAnswerNote(
 		setNote(s);
 		const t = setTimeout(clear, left);
 		return () => clearTimeout(t);
-	}, [threadId, askId]);
+	}, [lastAsk, threadId, askId]);
 	if (!note || askId) return null;
 	if (answered.some((a) => a.askId === note.askId)) return "here";
 	const stoppedWhileAsking =

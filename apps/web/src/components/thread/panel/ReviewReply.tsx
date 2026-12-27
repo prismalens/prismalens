@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { perHost } from "@/lib/host/session";
 import type { PrReplyFailure, PrReviewThread } from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -32,7 +33,19 @@ interface Draft {
 }
 
 /** Drafts outlive closing the row and switching tabs, until posted. */
-const drafts = new Map<string, Draft>();
+const replies = perHost(() => {
+	const listeners = new Set<() => void>();
+	return {
+		drafts: new Map<string, Draft>(),
+		listeners,
+		subscribe: (listener: () => void) => {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+	};
+});
 const newKey = randomId;
 
 /**
@@ -57,17 +70,12 @@ export const ReviewReply = forwardRef<HTMLTextAreaElement, ReplyProps>(
 		return <ReplyForm key={slot} slot={slot} {...props} ref={ref} />;
 	},
 );
-const listeners = new Set<() => void>();
-function subscribe(listener: () => void) {
-	listeners.add(listener);
-	return () => {
-		listeners.delete(listener);
-	};
-}
 const ReplyForm = forwardRef<
 	HTMLTextAreaElement,
 	ReplyProps & { slot: string }
 >(function ReplyForm({ threadId, prId, thread, onPosted, slot, account }, ref) {
+	const queryClient = useQueryClient();
+	const { drafts, listeners, subscribe } = replies(queryClient);
 	const [empty] = useState<Draft>(() => ({ text: "", key: newKey() }));
 	const draft =
 		useSyncExternalStore(
@@ -76,7 +84,6 @@ const ReplyForm = forwardRef<
 			() => undefined,
 		) ?? empty;
 	const { sending = false, failed } = draft;
-	const queryClient = useQueryClient();
 	const keep = (d?: Draft) => {
 		if (d?.text) drafts.set(slot, d);
 		else drafts.delete(slot);

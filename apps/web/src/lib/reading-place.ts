@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { type AnyHost, perHost } from "@/lib/host/session";
+
 /** The first row on screen, and how far its top sits from the top of the view. */
 export interface ReadingPlace {
 	key: string;
@@ -21,19 +23,24 @@ export interface ThreadView {
 
 const EMPTY: ThreadView = { place: null, folds: new Map(), steps: new Set() };
 const KEPT = 50;
-const views = new Map<string, ThreadView>();
+const kept = perHost(() => new Map<string, ThreadView>());
 
 /** Kept while the app is open; a reload starts afresh. */
-export function threadView(id: string | undefined): ThreadView {
-	return (id && views.get(id)) || EMPTY;
+export function threadView(
+	host: AnyHost,
+	id: string | undefined,
+): ThreadView {
+	return (id && kept(host).get(id)) || EMPTY;
 }
 
 export function keepThreadView(
+	host: AnyHost,
 	id: string | undefined,
 	part: Partial<ThreadView>,
 ): void {
 	if (!id) return;
-	const next = { ...threadView(id), ...part };
+	const views = kept(host);
+	const next = { ...threadView(host, id), ...part };
 	views.delete(id);
 	views.set(id, next);
 	const oldest = views.keys().next().value;

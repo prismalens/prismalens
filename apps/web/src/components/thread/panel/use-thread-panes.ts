@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ActionId } from "@/components/kit/actions";
@@ -51,18 +52,19 @@ export function useThreadPanes(o: {
 	const { threadId, tabs, workspace, onOpen } = o;
 	const folder = o.folder ?? workspace;
 	const terminal = useTerminalAvailability();
+	const host = useHost();
 	const [layout, setLayoutState] = useState<PaneLayout>(() =>
-		rememberedLayout(threadId),
+		rememberedLayout(host, threadId),
 	);
-	useEffect(() => setLayoutState(rememberedLayout(threadId)), [threadId]);
+	useEffect(() => setLayoutState(rememberedLayout(host, threadId)), [host, threadId]);
 	const setLayout = useCallback(
 		(next: (l: PaneLayout) => PaneLayout) =>
 			setLayoutState((l) => {
 				const out = next(l);
-				rememberLayout(threadId, out);
+				rememberLayout(host, threadId, out);
 				return out;
 			}),
-		[threadId],
+		[host, threadId],
 	);
 	const kind = tabs.some((t) => t.id === "kind");
 	const tools = useMemo<PaneTool[]>(() => {

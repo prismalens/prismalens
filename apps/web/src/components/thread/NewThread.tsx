@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import type {
 	ComposerScope,
 	HelperPlace,
@@ -176,6 +177,7 @@ export function NewThread({
 			? { project: placeSubject.repositoryId }
 			: {},
 	);
+	const host = useHost();
 	const choice = useAgentChoice();
 	const start = useStartThread();
 	const threadSettings = useThreadSettings();
@@ -394,6 +396,7 @@ export function NewThread({
 				(
 					await uploadEach(env.attachments, (f) =>
 						uploadThreadAttachment(
+							host,
 							{ draftKey: attemptId },
 							f,
 							controller.signal,

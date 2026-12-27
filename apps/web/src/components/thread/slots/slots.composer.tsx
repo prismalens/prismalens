@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import type { PendingAsk } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -77,6 +78,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const asks = ctx.asks.filter(docksHere);
 	const answer = useAnswerAsk();
 	// The oldest docked ask, when it is one question that takes typed words: Send answers it.
+	const host = useHost();
 	const typed = [...asks].sort((a, b) =>
 		a.openedAt.localeCompare(b.openedAt),
 	)[0];
@@ -164,7 +166,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 									[typedQ.id]: {
 										// What is ticked in the dock goes with the typed words.
 										options: typedQ.multiSelect
-											? [...askPicks(typed.askId)]
+											? [...askPicks(host, typed.askId)]
 											: [],
 										other: text,
 									},

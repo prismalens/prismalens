@@ -20,7 +20,7 @@ import { primeAside } from "@/components/thread/aside-bus";
 import { openNewThread } from "@/components/thread/composer/quote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { archivedNow, userMovedThreads } from "@/hooks/use-list-hold";
+import { setArchivedNow, userMovedThreads } from "@/hooks/use-list-hold";
 import { useOperator } from "@/hooks/use-operator";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -179,16 +179,16 @@ export function useThreadCtx(
 				variant: "destructive",
 				action: noticeButton("Try again", "archive-undo-again", () => {
 					failed.dismiss();
-					userMovedThreads([thread.id]);
+					userMovedThreads(queryClient, [thread.id]);
 					void unarchive();
 				}),
 			});
 		});
 	const doArchive = () => {
 		const on = !thread.archivedAt;
-		userMovedThreads([thread.id]);
+		userMovedThreads(queryClient, [thread.id]);
 		// The row leaves the list now; the list says itself where the thread is once read again.
-		if (on) archivedNow.set(thread.id, true);
+		if (on) setArchivedNow(queryClient, thread.id, true);
 		const sent = archive(on);
 		// Archived for good: the page's kept row must not bring it back into the list.
 		if (on)
@@ -200,9 +200,9 @@ export function useThreadCtx(
 			? toast({
 					title: "Thread archived",
 					action: noticeButton("Undo", "archive-undo", () => {
-						archivedNow.set(thread.id, false);
+						setArchivedNow(queryClient, thread.id, false);
 						// Its return is the reader's move too, so a list held still takes it back at once.
-						userMovedThreads([thread.id]);
+						userMovedThreads(queryClient, [thread.id]);
 						said?.dismiss();
 						// The archive itself failing is said below; there is then nothing to undo.
 						void sent.then(unarchive, () => {});
@@ -221,7 +221,7 @@ export function useThreadCtx(
 			.finally(() =>
 				queryClient
 					.invalidateQueries({ queryKey: orpc.threads.feed.key() })
-					.finally(() => archivedNow.set(thread.id, false)),
+					.finally(() => setArchivedNow(queryClient, thread.id, false)),
 			);
 	};
 	const ctx: ThreadCtx = {
@@ -256,7 +256,7 @@ export function useThreadCtx(
 		settle: done(() => onSettle?.()),
 		unsettle: done(() => {
 			// The reader moved this row back to Threads: the list applies it now (#1247 D25).
-			userMovedThreads([thread.id]);
+			userMovedThreads(queryClient, [thread.id]);
 			onUnsettled?.(null);
 			void threadMenuMutations
 				.settle(queryClient)
