@@ -75,6 +75,10 @@
 		},
 		"prismalens#build": {
 			"dependsOn": ["^build", "db:generate"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/packages/@prismalens/database/prisma/**"
+			],
 			"outputs": ["dist/**"]
 		},
 		"prismalens#typecheck": {
