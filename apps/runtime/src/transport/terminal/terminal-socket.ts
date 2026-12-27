@@ -29,6 +29,7 @@ export interface TerminalSocketOptions {
 		thread: string | null;
 		project: string | null;
 		script: string | null;
+		member: string | null;
 	}) => Promise<string | null | "missing">;
 	env: () => Record<string, string>;
 	/** Unacknowledged output bytes that pause the shell, and resume it. */
@@ -103,6 +104,7 @@ export class TerminalSocketServer {
 					thread: url.searchParams.get("thread"),
 					project: url.searchParams.get("project"),
 					script: url.searchParams.get("script"),
+					member: url.searchParams.get("member"),
 				})
 				.catch(() => (url.searchParams.has("script") ? "missing" : null));
 			if (cwd === "missing") return refuse(socket, 404);

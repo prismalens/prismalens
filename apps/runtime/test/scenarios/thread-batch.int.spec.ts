@@ -12,7 +12,7 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { batchHelpers, outcomes } from "./support/thread-batch.js";
+import { batchHelpers, outcomes, type ThreadData } from "./support/thread-batch.js";
 import { toolClient } from "./support/tool-client.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -30,7 +30,7 @@ beforeEach(clear);
 
 const HOUR = 3_600_000;
 const ago = (ms: number) => new Date(Date.now() - ms);
-const child = (parent: string, data: Record<string, unknown> = {}) =>
+const child = (parent: string, data: ThreadData = {}) =>
 	thread({ parentId: parent, rootId: parent, depth: 1, ...data });
 const sorted = (...ids: string[]) => [...ids].sort();
 const status = async (id: string) => (await row(id))?.status;
@@ -361,10 +361,8 @@ describe("delete", () => {
 	});
 
 	it("refuses a message to a deleted thread and its agent's starts, until Undo", async () => {
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		await (await db()).setting.create({ data: { key: "threads.tree", value } });
-		const gone = await thread({ status: "running" });
-		const kept = await thread({ status: "running" });
+		const gone = await thread({ status: "running", accessLevel: "full-access" });
+		const kept = await thread({ status: "running", accessLevel: "full-access" });
 		const result = await run("delete", [gone.id]);
 		const start = async (id: string) =>
 			(await toolClient(pl, id))("pl_thread_start", { title: "Sub", brief: "Find why the pool is exhausted and report the cause.", workspace: { kind: "same_project_fresh" }, requestId: randomUUID() });
@@ -434,7 +432,7 @@ describe("delete", () => {
 describe("a deleted thread while Undo is open", () => {
 	const remove = async (id: string) => run("delete", [id]);
 	/** Two threads with the same fields: the first is deleted, the second stays. */
-	const pair = async (data: Record<string, unknown> = {}) => [
+	const pair = async (data: ThreadData = {}) => [
 		(await thread({ title: "lists-mark gone", ...data })).id,
 		(await thread({ title: "lists-mark kept", ...data })).id,
 	] as const;

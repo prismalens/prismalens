@@ -203,6 +203,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
 		from: z.string().optional(),
+		/** The branch the person measures its changes from; absent is automatic. */
+		changesBase: z.string().optional(),
 		/** Where its worktree started; absent for a URL, a run from before or a pinned follow-up. */
 		base: WorktreeBaseSchema.optional(),
 		/** Which credential cloned it (#673); absent on a run from before. */
@@ -1389,6 +1391,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			outcome: z.enum(PERMISSION_ASK_OUTCOMES),
 			/** The standing allowance that answered it. */
 			allowanceId: z.string().optional(),
+			/** The person's words for a no, as they typed them. */
+			reason: z.string().optional(),
 			/** On an ask the level answered, which never showed a card: what it was. */
 			title: z.string().optional(),
 			toolKind: z.string().nullable().optional(),

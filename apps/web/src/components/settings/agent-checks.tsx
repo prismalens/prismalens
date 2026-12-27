@@ -30,8 +30,6 @@ export function safeCheck(id: HarnessId): boolean {
 	return !!HARNESS_REGISTRY[id]?.probeIsolation;
 }
 
-export const UNSAFE_CHECK_HINT =
-	"Opens a session. Its own hooks and MCP servers may run.";
 export const NOT_CHECKED_NO_SAFE_CHECK = "Not checked: no safe check";
 
 /** `Checked 3m ago` for the kept check, and `Last try failed 1m ago` when a newer try failed. */

@@ -12,7 +12,7 @@ describe("reopenRefusalCut (#1334 L3-04)", () => {
 			said: "Authentication required",
 			expected: {
 				cause: "sign_in",
-				text: "OpenCode needs you to sign in again before it can reopen this thread's conversation.",
+				text: "OpenCode needs you to sign in again.",
 			},
 		},
 		{
@@ -21,7 +21,7 @@ describe("reopenRefusalCut (#1334 L3-04)", () => {
 			said: "ACP session/load timed out after 120000ms",
 			expected: {
 				cause: "reopen",
-				text: "Codex did not answer within 120s when asked to reopen this thread's conversation. Resume tries again.",
+				text: "Codex did not answer within 120s when asked to reopen the conversation.",
 			},
 		},
 		{
@@ -30,7 +30,7 @@ describe("reopenRefusalCut (#1334 L3-04)", () => {
 			said: "boom",
 			expected: {
 				cause: "reopen",
-				text: `Claude Code could not reopen this thread's conversation ("boom"). Resume tries again.`,
+				text: `Claude Code could not reopen the conversation ("boom").`,
 			},
 		},
 	])("$kind -> $expected.cause", ({ kind, agent, said, expected }) => {
@@ -44,14 +44,14 @@ describe("reopenRefusalCut (#1334 L3-04)", () => {
 	])("unclassified trims trailing . ! ? and spaces from %j (#1334)", (said, trimmed) => {
 		expect(reopenRefusalCut("unclassified", "Codex", said)).toEqual({
 			cause: "reopen",
-			text: `Codex could not reopen this thread's conversation ("${trimmed}"). Resume tries again.`,
+			text: `Codex could not reopen the conversation ("${trimmed}").`,
 		});
 	});
 
 	it("limits unclassified refusal text to 200 characters", () => {
 		expect(reopenRefusalCut("unclassified", "X", "a".repeat(300))).toEqual({
 			cause: "reopen",
-			text: `X could not reopen this thread's conversation ("${"a".repeat(200)}"). Resume tries again.`,
+			text: `X could not reopen the conversation ("${"a".repeat(200)}").`,
 		});
 	});
 

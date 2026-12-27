@@ -20,7 +20,6 @@ import {
 	createReadStream,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
@@ -28,10 +27,10 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
+import { ownRunRoot } from "../../../scripts/lib/run-root.mjs";
 import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
 import { versionArgs } from "./build-app.mjs";
 import {
@@ -60,7 +59,7 @@ const asset = win
 	: mac
 		? "PrismaLens-macOS-ARM64-unsigned.zip"
 		: "PrismaLens-Linux-X64-unsigned.zip";
-const scratch = mkdtempSync(join(tmpdir(), "pl-installed-"));
+const scratch = ownRunRoot().root;
 const home = join(scratch, "home");
 const workspace = join(scratch, "workspace");
 mkdirSync(home, { recursive: true });

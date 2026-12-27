@@ -48,6 +48,7 @@ import { Prisma, type Thread } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { turnIdOf } from "../dispatch/job-store.js";
+import { recordChangesBase } from "../dispatch/thread-worktrees.js";
 import { instantTitle } from "../thread-titles.js";
 import { removeAttachmentFiles } from "./attachments.service.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
@@ -202,6 +203,15 @@ export class ThreadRunsService {
 	/** By id with its relations; null for a thread of a removed project, which findFirst hides. */
 	async findById(id: string): Promise<ThreadWithRelations | null> {
 		return this.prisma.thread.findFirst({ where: { id } });
+	}
+
+	/** Keeps the branch a repository's changes are measured from; null is the automatic one. */
+	setChangesBase(
+		id: string,
+		repo: string,
+		branch: string | null,
+	): Promise<void> {
+		return recordChangesBase(this.prisma, id, repo, branch);
 	}
 
 	/**

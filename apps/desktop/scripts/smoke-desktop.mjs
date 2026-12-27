@@ -14,21 +14,14 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	statSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { listPackage } from "@electron/asar";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { baseEnv, homeDirs } from "../../../scripts/lib/gate-portable.mjs";
+import { ownRunRoot } from "../../../scripts/lib/run-root.mjs";
 import { unpackedApp } from "./unpacked-app.mjs";
 
 requireDisposableWindowsRunner();
@@ -63,7 +56,7 @@ assert(files.includes(`${client}/LICENSE`));
 assert(files.includes("/prismalens/THIRD_PARTY_NOTICES.txt"));
 console.log("Packaged Prisma compilers", compilers);
 
-const scratch = mkdtempSync(join(tmpdir(), "pl-desktop-smoke-"));
+const scratch = ownRunRoot().root;
 const workspace = join(scratch, "workspace");
 const home = baseEnv({
 	home: join(scratch, "home"),

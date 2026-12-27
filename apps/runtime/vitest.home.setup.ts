@@ -9,7 +9,7 @@ import { isOnPath, openHome } from "./src/host/config/index.js";
 // Its bin directory can also contain Git itself, so keep PATH intact.
 vi.mock(import("./src/integrations/api/git-access.js"), async (original) => ({
 	...(await original()),
-	cliPath: () => undefined,
+	cliPath: async () => undefined,
 }));
 
 // A host OpenCode can keep its Bun DLL mapped inside a Windows test's temp folder.

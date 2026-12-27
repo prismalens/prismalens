@@ -231,6 +231,7 @@ import {
 	movedCheckout,
 	recordedCheckouts,
 	takeLeases,
+	withPicks,
 	worktreePorts,
 	worktreeRefusal,
 } from "./thread-worktrees.js";
@@ -390,17 +391,17 @@ export function reopenRefusalCut(
 		case "auth":
 			return {
 				cause: "sign_in",
-				text: `${agent} needs you to sign in again before it can reopen this thread's conversation.`,
+				text: `${agent} needs you to sign in again.`,
 			};
 		case "timeout":
 			return {
 				cause: "reopen",
-				text: `${agent} did not answer within ${Math.round(THREAD_DEFAULTS.harnessInitTimeoutMs / 1000)}s when asked to reopen this thread's conversation. Resume tries again.`,
+				text: `${agent} did not answer within ${Math.round(THREAD_DEFAULTS.harnessInitTimeoutMs / 1000)}s when asked to reopen the conversation.`,
 			};
 		case "unclassified":
 			return {
 				cause: "reopen",
-				text: `${agent} could not reopen this thread's conversation ("${said.slice(0, 200).replace(/[\s.!?]+$/, "")}"). Resume tries again.`,
+				text: `${agent} could not reopen the conversation ("${said.slice(0, 200).replace(/[\s.!?]+$/, "")}").`,
 			};
 		default:
 			// A missing session already continued fresh; a provider stop and an exit have their own paths.
@@ -1002,19 +1003,31 @@ export class DispatchService
 			settleFollowUp: (id, end, opts) =>
 				this.threadRunsService.settleFollowUp(id, end, opts),
 			followUpStatus: async (id, state) => {
-				await this.prisma.thread.update({
-					where: { id },
-					data: {
-						status: state.status,
-						...(state.completedAt !== undefined
-							? { completedAt: state.completedAt }
-							: {}),
-						...(state.error !== undefined ? { error: state.error } : {}),
-						...(state.workspace !== undefined
-							? { workspace: state.workspace }
-							: {}),
-						...(state.startedAt ? { startedAt: state.startedAt } : {}),
-					},
+				const { workspace } = state;
+				const data = {
+					status: state.status,
+					...(state.completedAt !== undefined
+						? { completedAt: state.completedAt }
+						: {}),
+					...(state.error !== undefined ? { error: state.error } : {}),
+					...(state.startedAt ? { startedAt: state.startedAt } : {}),
+				};
+				if (workspace === undefined) {
+					await this.prisma.thread.update({ where: { id }, data });
+					return;
+				}
+				await this.prisma.$transaction(async (tx) => {
+					const stored = await tx.thread.findUnique({
+						where: { id },
+						select: { workspace: true },
+					});
+					await tx.thread.update({
+						where: { id },
+						data: {
+							...data,
+							workspace: withPicks(workspace, stored?.workspace),
+						},
+					});
 				});
 			},
 			recordSession: async (id, acpSessionId) => {
@@ -2335,6 +2348,7 @@ export class DispatchService
 				if (session.retry) await this.queue?.endFailedHold(tx, id);
 				if (person && !session.fromQueue && !session.again)
 					await this.queue?.endEmptyHold(tx, id);
+				await this.queue?.forgetStop(tx, id);
 				if (session.wakeId) {
 					const taken = await tx.threadWake.updateMany({
 						where: { id: session.wakeId, state: "pending" },
@@ -3067,6 +3081,7 @@ export class DispatchService
 				await queue.takeBackJobs(tx, [id]);
 				if (on || (await queue.waits(id, tx)))
 					await queue.pause(id, by, "stop", tx);
+				else if (!stop.by) await queue.markStopped(tx, id);
 			}
 			// With the check, so no message the run takes on next is the one marked.
 			if (job?.status === "running") await markStop(tx, id, stop.by);
@@ -3081,6 +3096,11 @@ export class DispatchService
 			select: { payload: true },
 		});
 		return turnIdOf(job?.payload ?? "", id) === turn;
+	}
+
+	/** Whether the person stopped the thread and nothing of theirs has started it since. */
+	async stoppedByPerson(id: string): Promise<boolean> {
+		return !!(await this.queue?.stoppedByPerson(id));
 	}
 
 	/** Continue: lifts the hold, or only the one of `since`, and starts an idle thread's line. False when that hold is gone. */
@@ -4543,10 +4563,7 @@ export class DispatchService
 					cutCause: "agent_exit",
 					...(capped
 						? {
-								error:
-									prompted === 0
-										? `${NOT_RESUMED}${agent} exited while opening its session ${RESTART_ATTEMPT_CAP + 1} times, so PrismaLens stopped trying.`
-										: `${NOT_RESUMED}${agent} exited during each of the last ${RESTART_ATTEMPT_CAP} continuations of this turn, so PrismaLens stopped trying.`,
+								error: `${NOT_RESUMED}${agent} exited ${prompted === 0 ? RESTART_ATTEMPT_CAP + 1 : RESTART_ATTEMPT_CAP} times in a row.`,
 							}
 						: {}),
 				},
@@ -4973,9 +4990,7 @@ export class DispatchService
 					cutTurnId: turnId,
 					cutCause: "provider",
 					endReason: "interrupted",
-					error: refused?.toolRan
-						? `${NOT_RESUMED}${agent}'s model provider refused to go on ("${said}"). Resume carries on from the last step, or carry on without it.`
-						: `${NOT_RESUMED}${agent}'s model provider refused the message ("${said}"). Resume sends it again, or carry on without it.`,
+					error: `${NOT_RESUMED}The provider said "${said}".`,
 				},
 			});
 			if (count > 0)

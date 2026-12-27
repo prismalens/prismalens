@@ -24,6 +24,24 @@ vi.mock("@prismalens/agent-host/spawn", () => ({
 	},
 }));
 
+/** A path Windows lists but can't follow, as a Store app's alias on PATH is. */
+const alias = vi.hoisted(() => ({ path: "", link: true }));
+vi.mock("node:fs/promises", async (original) => {
+	const real = await original<typeof import("node:fs/promises")>();
+	return {
+		...real,
+		stat: (async (path, options) => {
+			if (path === alias.path)
+				throw Object.assign(new Error("denied"), { code: "EACCES" });
+			return real.stat(path, options);
+		}) as typeof real.stat,
+		lstat: (async (path, options) =>
+			path === alias.path
+				? { isSymbolicLink: () => alias.link }
+				: real.lstat(path, options)) as typeof real.lstat,
+	};
+});
+
 const { detectEditors, editorCommand, findOnPath, insideRoot, launch } = await import(
 	"./editors.js"
 );
@@ -68,28 +86,108 @@ describe("editor argument arrays (#1024 decision 7)", () => {
 });
 
 describe("finding editors on PATH", () => {
-	it("tries each PATHEXT extension on Windows", () => {
+	it("tries each PATHEXT extension on Windows", async () => {
 		const have = new Set([join("C:\\bin", "code.CMD"), join("C:\\tools", "subl.EXE")]);
 		const env = { platform: "win32" as const, PATH: "C:\\bin;C:\\tools", PATHEXT: ".EXE;.CMD" };
-		expect(findOnPath("code", env, (p) => have.has(p))).toBe(join("C:\\bin", "code.CMD"));
-		expect(detectEditors(env, (p) => have.has(p)).map((e) => e.id)).toEqual([
+		expect(await findOnPath("code", env, (p) => have.has(p))).toBe(join("C:\\bin", "code.CMD"));
+		expect((await detectEditors(env, (p) => have.has(p))).map((e) => e.id)).toEqual([
 			"vscode",
 			"sublime",
 		]);
 	});
 
-	it("reads a POSIX PATH with no extensions, first editor binary winning", () => {
+	it("reads a POSIX PATH with no extensions, first editor binary winning", async () => {
 		const have = new Set([join("/usr/bin", "zeditor"), join("/opt/bin", "webstorm")]);
 		const env = { platform: "linux" as const, PATH: "/usr/bin:/opt/bin" };
-		expect(detectEditors(env, (p) => have.has(p))).toEqual([
-			{ id: "zed", label: "Zed", command: join("/usr/bin", "zeditor") },
-			{ id: "jetbrains", label: "JetBrains", command: join("/opt/bin", "webstorm") },
+		expect(await detectEditors(env, (p) => have.has(p))).toEqual([
+			{ id: "zed", label: "Zed", kind: "editor", command: join("/usr/bin", "zeditor") },
+			{ id: "jetbrains", label: "JetBrains", kind: "editor", command: join("/opt/bin", "webstorm") },
 		]);
-		expect(findOnPath("code", { platform: "darwin" }, () => true)).toBeNull();
+		expect(await findOnPath("code", { platform: "darwin" }, () => true)).toBeNull();
 	});
 
-	it("reads the real PATH without throwing", () => {
-		expect(Array.isArray(detectEditors())).toBe(true);
+	it("reads the real PATH without throwing", async () => {
+		expect(Array.isArray(await detectEditors())).toBe(true);
+	});
+});
+
+describe("finding the apps on each system", () => {
+	const EDITORS = ["vscode", "cursor", "zed", "jetbrains", "sublime"];
+
+	it.each([
+		["win32", ["windows-terminal", "git-bash"]],
+		["darwin", ["macos-terminal", "iterm2"]],
+		["linux", ["gnome-terminal", "konsole"]],
+	] as const)("lists the editors, then %s's own terminals and no other system's", async (platform, terminals) => {
+		const found = await detectEditors({ platform, PATH: "/bin", PATHEXT: ".EXE" }, () => true);
+		expect(found.map((a) => [a.id, a.kind])).toEqual([
+			...EDITORS.map((id) => [id, "editor"]),
+			...terminals.map((id) => [id, "terminal"]),
+		]);
+	});
+
+	const only = async (platform: NodeJS.Platform, ...have: string[]) => {
+		const env = { platform, PATH: platform === "win32" ? "/g/cmd;/w" : "/bin", PATHEXT: ".EXE" };
+		return (await detectEditors(env, (p) => have.includes(p))).map((a) => [a.id, a.label, a.command]);
+	};
+
+	it("finds Windows Terminal by wt on PATH", async () => {
+		expect(await only("win32", join("/w", "wt.EXE"))).toEqual([
+			["windows-terminal", "Windows Terminal", join("/w", "wt.EXE")],
+		]);
+	});
+
+	it.each([
+		["cmd", join("/g", "cmd")],
+		["mingw64/bin", join("/g", "mingw64", "bin")],
+	])("finds Git Bash beside the git in Git's %s folder", async (_name, dir) => {
+		const git = join(dir, "git.EXE");
+		const bash = join("/g", "git-bash.exe");
+		const env = { platform: "win32" as const, PATH: dir, PATHEXT: ".EXE" };
+		expect(await detectEditors(env, (p) => p === git || p === bash)).toEqual([
+			{ id: "git-bash", label: "Git Bash", kind: "terminal", command: bash },
+		]);
+	});
+
+	it("offers no Git Bash where git has none beside it, or there is no git", async () => {
+		expect(await only("win32", join("/g/cmd", "git.EXE"))).toEqual([]);
+		expect(await only("win32", join("/g", "git-bash.exe"))).toEqual([]);
+	});
+
+	it("always has Terminal on macOS, and iTerm2 only when it is installed", async () => {
+		expect(await only("darwin")).toEqual([["macos-terminal", "Terminal", "open"]]);
+		expect(await only("darwin", "/Applications/iTerm.app/Contents/MacOS/iTerm2")).toEqual([
+			["macos-terminal", "Terminal", "open"],
+			["iterm2", "iTerm2", "open"],
+		]);
+	});
+
+	it.each([
+		["gnome-terminal", "GNOME Terminal"],
+		["konsole", "Konsole"],
+	])("finds %s on a Linux PATH", async (bin, label) => {
+		expect(await only("linux", join("/bin", bin))).toEqual([[bin, label, join("/bin", bin)]]);
+	});
+
+	it.each([
+		["windows-terminal", "C:\\a;b\\c", ["-d", "C:\\a\\;b\\c"]],
+		["git-bash", "C:\\a b", ["--cd=C:\\a b"]],
+		["macos-terminal", "/w/a b", ["-a", "Terminal", "/w/a b"]],
+		["iterm2", "/w/a b", ["-a", "iTerm", "/w/a b"]],
+		["gnome-terminal", "/w/a;b", ["--working-directory=/w/a;b"]],
+		["konsole", "/w/a;b", ["--workdir", "/w/a;b"]],
+	] as const)("starts %s in the folder", (id, target, args) => {
+		expect(editorCommand(id, target, undefined, { platform: "linux", command: "t" })).toEqual(["t", args]);
+	});
+
+	it("keeps an app on PATH that can't be followed, when it is a link", async () => {
+		alias.path = join("/store", "wt.EXE");
+		const env = { platform: "win32" as const, PATH: "/store", PATHEXT: ".EXE" };
+		alias.link = true;
+		expect(await findOnPath("wt", env)).toBe(alias.path);
+		alias.link = false;
+		expect(await findOnPath("wt", env)).toBeNull();
+		alias.path = "";
 	});
 });
 
@@ -111,6 +209,11 @@ describe("launch", () => {
 			opts: { detached: true, stdio: "ignore" },
 		});
 		expect(spawned[0]?.opts.shell).toBeUndefined();
+	});
+
+	it("starts a terminal outside spawnProgram, which would hide its window", async () => {
+		expect(await launch(process.execPath, ["-e", ""], true)).toBe(true);
+		expect(spawned).toEqual([]);
 	});
 
 	it("reports a spawn that failed", async () => {
@@ -166,7 +269,7 @@ describe("RunWorkspacesService.openInEditor", async () => {
 		await expect(
 			svc(ws).openInEditor({ id: "22222222-2222-4222-8222-222222222222" }),
 		).rejects.toThrow(/no workspace/);
-		if (!detectEditors().some((e) => e.id === "zed"))
+		if (!(await detectEditors()).some((e) => e.id === "zed"))
 			await expect(svc(ws, "zed").openInEditor({ id: RUN })).rejects.toThrow(
 				/not installed/,
 			);

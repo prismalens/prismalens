@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunUsage, ThreadContext } from "@prismalens/wire";
+import type { ProjectSign, RunUsage, ThreadContext } from "@prismalens/wire";
 import { useNavigate } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -37,6 +37,7 @@ export interface DetailsBoxProps {
 		id: string;
 		name: string;
 		iconUrl?: string | null;
+		sign?: ProjectSign | null;
 		/** A folder with no git: no worktree is made for its threads. */
 		plain?: boolean;
 	} | null;

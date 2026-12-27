@@ -7,7 +7,6 @@ import type { RepositoriesService } from "../../projects/repositories/repositori
 import type { SchedulesService } from "../../automation/schedules/schedules.service.js";
 import { AGENT_SHARE, ProposalsService } from "./proposals.service.js";
 import type { TreeIo } from "./tree-io.service.js";
-import type { TreeSettings } from "./tree-settings.service.js";
 
 const THREAD = "thread-1";
 const WHY = "the log names this repo";
@@ -54,7 +53,6 @@ function setup(storedChange?: string) {
 	const service = new ProposalsService(
 		prisma as unknown as PrismaService,
 		io as unknown as TreeIo,
-		{} as TreeSettings,
 		repositories as unknown as RepositoriesService,
 		{} as SchedulesService,
 	);

@@ -115,6 +115,7 @@ import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
+import { terminalStore } from "@/lib/terminal/store";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { putDraftText } from "@/lib/thread-drafts";
 import { threadLogin } from "@/lib/thread-login";
@@ -926,6 +927,9 @@ function ThreadView({ id }: { id: string }) {
 			toast({ title: result.message });
 		}
 	};
+	const hasTerminal = panes.tools.some(
+		(t) => t.id === "terminal" && !t.unavailable,
+	);
 	const card = useDetailsCard({
 		sendTurn,
 		execute,
@@ -935,7 +939,7 @@ function ThreadView({ id }: { id: string }) {
 		context: context.data,
 		workspace,
 		pulls: pulls.data,
-		terminal: panes.tools.some((t) => t.id === "terminal" && !t.unavailable),
+		terminal: hasTerminal,
 		openPr: (pr) =>
 			openPanel({
 				panel: "pull-requests",
@@ -983,6 +987,7 @@ function ThreadView({ id }: { id: string }) {
 					id: repo.data.id,
 					name: repo.data.fullName,
 					iconUrl: repo.data.iconUrl ?? null,
+					sign: repo.data.sign ?? null,
 					plain: repo.data.plain,
 				}
 			: context.data?.kind === "project"
@@ -995,8 +1000,7 @@ function ThreadView({ id }: { id: string }) {
 			? HARNESS_REGISTRY[inv.harness as HarnessId]?.autoCompactPercent
 			: null,
 		first: firstTurn,
-		// The API can't start a terminal on a script yet, so the box lists them without Play.
-		terminal: null,
+		terminal: hasTerminal ? terminalStore : null,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>
 			openPanel({ panel: "pull-requests", section: `pull-requests:${prId}` }),
@@ -1152,7 +1156,6 @@ function ThreadView({ id }: { id: string }) {
 					<SubagentsTab
 						threadId={id}
 						live={run.isActive}
-						isHost={!!context.data?.machine.isHost}
 						harness={inv.harness ?? null}
 						onOpen={openSubagent}
 					/>

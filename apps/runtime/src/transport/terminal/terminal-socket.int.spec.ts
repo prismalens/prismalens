@@ -360,7 +360,7 @@ describe("TerminalSocketServer", () => {
 		expect(sockets.handleUpgrade(req, {} as never, Buffer.alloc(0))).toBe(false);
 	});
 
-	it("passes thread and project query params to folder() and uses its result as pty cwd", async () => {
+	it("passes thread, project and member query params to folder() and uses its result as pty cwd", async () => {
 		const cwds: string[] = [];
 		const folder = vi.fn(async () => "/repo/worktree-1");
 		rebuild({
@@ -370,11 +370,12 @@ describe("TerminalSocketServer", () => {
 				return factory(opts);
 			},
 		});
-		const { status } = await open(await ticketFor(), {}, "thread=t-42&project=p-7");
+		const { status } = await open(await ticketFor(), {}, "thread=t-42&project=p-7&member=m-2");
 		expect(status).toBe("open");
 		expect(folder).toHaveBeenCalledWith({
 			thread: "t-42",
 			project: "p-7",
+			member: "m-2",
 			script: null,
 		});
 		expect(cwds).toEqual(["/repo/worktree-1"]);
@@ -419,7 +420,7 @@ describe("a project script's terminal", () => {
 		ws.send(JSON.stringify({ t: "run", d: "pnpm dev" }));
 		await vi.waitFor(() => expect(spawned).toHaveLength(1));
 
-		expect(folder).toHaveBeenCalledWith({ thread: null, project: "p-1", script: "s-1" });
+		expect(folder).toHaveBeenCalledWith({ thread: null, project: "p-1", member: null, script: "s-1" });
 		expect(spawned[0]?.cwd).toBe("/repo/web");
 		ws.close();
 	});

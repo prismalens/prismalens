@@ -12,6 +12,8 @@ import {
 } from "./live-stream-fixtures";
 import {
 	serveWatchThread,
+	WATCH_CWD,
+	WATCH_HEAD,
 	WATCH_THREAD_ID,
 	waitingAskThreadState,
 } from "./thread-watch-fixtures";
@@ -87,6 +89,8 @@ test.describe("the details box", () => {
 			"prismalens/shop-f5555555",
 		);
 		expect(await blocks(page)).toEqual(BLOCKS);
+		// Docked, the header offers no button for it.
+		await expect(page.getByTestId("details-button")).toHaveCount(0);
 
 		const schedules = box.getByRole("heading", { name: "Schedules" });
 		await schedules.click({ button: "right" });
@@ -192,6 +196,9 @@ test.describe("the details box", () => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await openThread(page);
 		await expect(page.getByTestId("details-card")).toHaveCount(0);
+		await expect(page.getByTestId("phone-facts")).toHaveAccessibleName(
+			"Details",
+		);
 		await page.getByTestId("phone-facts").click();
 		const box = page.getByTestId("details-card");
 		await expect(box.getByTestId("details-branch")).toBeVisible();
@@ -203,6 +210,74 @@ test.describe("the details box", () => {
 		await expect(box.getByTestId("details-schedule")).toBeFocused();
 		await expect(page).toHaveURL(
 			(url) => url.pathname.endsWith(WATCH_THREAD_ID) && !url.search,
+		);
+	});
+
+	test("on a narrow window the header's button stands in for the box, and widening docks it", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 900, height: 800 });
+		await openThread(page);
+		const button = page.getByTestId("details-button");
+		await expect(button).toBeVisible();
+		await expect(page.getByTestId("details-card")).toHaveCount(0);
+
+		await page.setViewportSize({ width: 1440, height: 800 });
+		const dock = page.getByTestId("details-dock");
+		await expect(dock).toHaveAttribute("data-dock", "docked");
+		await expect(
+			dock.getByTestId("details-card").getByTestId("details-branch"),
+		).toHaveText("prismalens/shop-f5555555");
+		await expect(button).toHaveCount(0);
+	});
+
+	test("with the panel open on a narrow window, the header's button still opens the local folder", async ({
+		page,
+	}) => {
+		// Wide enough for the panel to stand beside the thread rather than float over it.
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await openThread(page);
+		await page.getByTestId("panel-toggle").click();
+		await expect(page.getByTestId("thread-panel")).toBeVisible();
+		await page.getByTestId("details-button").click();
+		await expect(
+			page.getByTestId("details-card").getByTestId("details-open-with"),
+		).toHaveAccessibleName("Open with");
+	});
+
+	test("the keyboard reaches a detached branch, whose hint says its whole origin and commit", async ({
+		page,
+	}) => {
+		const from = "release/2026-11-checkout-retries-with-backoff-and-jitter";
+		const detached = {
+			name: "repo",
+			branch: null,
+			detached: true,
+			from,
+			head: WATCH_HEAD,
+			tip: "9f3c2ab1d4e5f60718293a4b5c6d7e8f90a1b2c3",
+			additions: 0,
+			deletions: 0,
+		};
+		await serveThreadContext(page, WATCH_THREAD_ID, () => ({
+			title: "Add backoff to retries",
+			cwd: WATCH_CWD,
+			repos: [detached],
+		}));
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await openThread(page);
+		const box = page.getByTestId("details-card");
+		const branch = box.getByTestId("details-branch");
+		await expect(branch).toHaveText("at 9f3c2ab");
+		await box.getByTestId("details-place").focus();
+		// Tab on from the project's name; the controls between them are not the point.
+		for (let i = 0; i < 6; i++) {
+			await page.keyboard.press("Tab");
+			if (await branch.evaluate((el) => el === document.activeElement)) break;
+		}
+		await expect(branch).toBeFocused();
+		await expect(page.getByTestId("hint")).toHaveText(
+			`On no branch, at 9f3c2ab, from ${from}Its own worktree: ${WATCH_CWD}`,
 		);
 	});
 

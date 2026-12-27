@@ -144,7 +144,7 @@ async function heldTurn(accessLevel = "full-access", scripts = true) {
 	const key = `command-${randomUUID()}`;
 	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `fake-session:report-held ${key}`, accessLevel },
+		body: { subject: { kind: "none" }, text: `fake-session:held-first-turn ${key}`, accessLevel },
 	});
 	await eventually(
 		async () => (await db()).threadEvent.findMany({ where: { threadId: id } }),
@@ -464,11 +464,8 @@ describe("A command passes the approval gate", () => {
 		return t;
 	};
 
-	it.each(["supervised", "auto-edits"])("Given %s, the allow setting and a chain allowance, Then an Allow once or Deny card shows the command, reason and folder, and Deny starts nothing", async (level) => {
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		await (await db()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
+	it.each(["supervised", "auto-edits"])("Given %s, Then an Allow once or Deny card shows the command, reason and folder, and Deny starts nothing", async (level) => {
 		const t = await asker(level);
-		await (await db()).treeAllowance.create({ data: { rootId: t.id, grantedBy: "host" } });
 
 		const res = await startCall(t.id, "node mark.mjs");
 
@@ -500,7 +497,7 @@ describe("A command passes the approval gate", () => {
 
 	it("Given a thread with no project whose empty folder went with its turn, When the card is approved, Then the command runs in that folder and exits 0", async () => {
 		const turn = await heldTurn("supervised", false);
-		await startCall(turn.id, "node -p process.cwd()");
+		await startCall(turn.id, 'node -p "process.cwd()"');
 		const [card] = await cards(turn.id);
 		turn.release();
 		await eventually(async () => existsSync(turn.folder), (there) => !there, "the folder to go", WAIT_MS);

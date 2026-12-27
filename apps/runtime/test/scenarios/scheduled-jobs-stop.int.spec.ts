@@ -167,8 +167,6 @@ describe("Stop holds what the thread scheduled", () => {
 	it("another thread's pl_thread_stop does the same", async () => {
 		const { id } = await kit.held();
 		const caller = await kit.finished();
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 });
-		await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
 		// Linked threads can read each other.
 		await (await pl.prisma()).thread.update({ where: { id }, data: { parentId: caller, rootId: caller, depth: 1 } });
 		const s = await seeded(id);
@@ -178,6 +176,33 @@ describe("Stop holds what the thread scheduled", () => {
 		expect([answer.isError, answer.text.split("\n")[0]]).toEqual([false, "1 stopped."]);
 		await kit.ended(id);
 
+		await assertStopped(s, from);
+	});
+
+	it("a Stop whose hold cannot be written fails and leaves every schedule as it was; the next one holds them", async () => {
+		const { id } = await kit.held();
+		const s = await seeded(id);
+		const { prisma } = await import("../../src/store/index.js");
+		const rows = async () => [
+			await kit.jobRow(s.live.id),
+			await kit.jobRow(s.paused.id),
+			await subRow(s.sub.id),
+			await wakeRow(s.wake.id),
+		];
+		const before = await rows();
+		await prisma.$executeRawUnsafe(
+			"CREATE TRIGGER refuse_hold BEFORE UPDATE OF stoppedAt ON pr_subscriptions BEGIN SELECT RAISE(ABORT, 'write refused'); END",
+		);
+		try {
+			const refused = await kit.send("POST", `${threadPath(id)}/cancel`, {});
+			expect(refused.status).toBe(500);
+			expect(await rows()).toEqual(before);
+		} finally {
+			await prisma.$executeRawUnsafe("DROP TRIGGER refuse_hold");
+		}
+
+		const from = Date.now();
+		await kit.stop(id);
 		await assertStopped(s, from);
 	});
 

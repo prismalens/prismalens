@@ -18,7 +18,7 @@ export type FolderPick =
 	| { status: "failed" };
 
 export interface FolderPicker {
-	/** The desktop app picks in its own window; there the in-page folder list stays hidden. */
+	/** The desktop app picks in its own window. */
 	desktop: boolean;
 	/** Offered only to the host's own viewer with a dialog on this computer. */
 	available: boolean;

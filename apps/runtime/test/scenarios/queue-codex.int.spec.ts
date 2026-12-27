@@ -199,6 +199,29 @@ describe("Send now while Codex runs a command", () => {
 			codexIs();
 		}
 	});
+
+	it("leaves another thread's message, handed and not read, waiting when the person presses Stop", async () => {
+		const t = await working("queue-codex-quiet");
+		const from = await thread("Sender", { accessLevel: "full-access" });
+		await (await pl.prisma()).threadMessage.create({
+			data: { rootId: from, fromId: t.id, toId: from, type: "message", text: "hello", mode: "queue", requestId: randomUUID(), state: "delivered" },
+		});
+		const key = word();
+		const text = `theirs ${key}`;
+		const answer = await call(from, "pl_thread_send", { to: t.id, text, mode: "steer", requestId: randomUUID() });
+		expect(answer.isError, answer.text).toBe(false);
+		await got(() => steers(key), key);
+		await quiet(500);
+		expect([(await row(t.id)).status, (await lineOf(t.id)).handed?.length]).toEqual(["running", 1]);
+
+		await stop(t.id);
+		await becomes(t.id, "cancelled");
+		await quiet();
+
+		const line = await lineOf(t.id);
+		expect([(await row(t.id)).status, line.paused?.cause, line.messages.map((m) => m.text)]).toEqual(["cancelled", "stop", [text]]);
+		expect([line.handed, prompts(key)]).toEqual([undefined, []]);
+	});
 });
 
 describe("a turn that ends before Codex goes on", () => {

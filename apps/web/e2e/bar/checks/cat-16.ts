@@ -154,15 +154,15 @@ export default defineChecks([
 				}).toPass({ timeout: 60_000 });
 				return (await scopeBtn.innerText()).trim();
 			};
-			const allText = await pick("all", "All vs base");
+			const allText = await pick("all", "All changes");
 			const turnText = await pick("turn", "This turn");
 
 			// Switch to "Uncommitted"
 			const uncommittedText = await pick("uncommitted", "Uncommitted");
 
-			// Restore to all vs base
+			// Restore to all changes
 			await page.getByTestId("diff-scope-clear").click();
-			await expect(scopeBtn).toContainText("All vs base", { timeout: 30_000 });
+			await expect(scopeBtn).toContainText("All changes", { timeout: 30_000 });
 
 			return verdict(
 				fails,

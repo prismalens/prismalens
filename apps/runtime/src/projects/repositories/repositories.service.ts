@@ -9,6 +9,7 @@ import {
 	Injectable,
 	Logger,
 	NotFoundException,
+	type OnModuleInit,
 } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/server";
@@ -19,6 +20,7 @@ import {
 	type ProjectRemoval,
 	type ProjectScript,
 	type RunBase,
+	signToneFor,
 	WorkInSchema,
 } from "@prismalens/wire";
 import {
@@ -42,7 +44,7 @@ import {
 	GitCredentialService,
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
-import type { Repository } from "../../store/index.js";
+import type { Prisma, Repository } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { checkoutWorktrees } from "../../threads/dispatch/checkout-lease.js";
 import {
@@ -57,12 +59,14 @@ import {
 import { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
 import { isGrouped } from "../../threads/thread-roots.js";
 import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
+import { forgetPlace } from "./project-place.js";
 import {
 	projectScripts,
 	type ScriptEdit,
 	storedScripts,
 	writeScripts,
 } from "./project-scripts.js";
+import { readSign, withSign } from "./project-sign.js";
 import { StartGitRefused, startGit } from "./start-git.js";
 
 const CHANGED = "This project changed while saving. Try again.";
@@ -118,8 +122,15 @@ async function requireFolder(path: string): Promise<void> {
 	if (!at?.isDirectory()) throw new NoSuchFolder(path);
 }
 
+async function usedTones(
+	db: Pick<Prisma.TransactionClient, "repository">,
+): Promise<number[]> {
+	const rows = await db.repository.findMany({ select: { overrides: true } });
+	return rows.flatMap((r) => readSign(r.overrides).tone ?? []);
+}
+
 @Injectable()
-export class RepositoriesService {
+export class RepositoriesService implements OnModuleInit {
 	private readonly logger = new Logger(RepositoriesService.name);
 
 	constructor(
@@ -130,6 +141,25 @@ export class RepositoriesService {
 		private readonly moduleRef?: ModuleRef,
 		private readonly workspaces?: RunWorkspacesService,
 	) {}
+
+	/** A project from before signs had a tone takes one now, so it never changes with its name. */
+	async onModuleInit(): Promise<void> {
+		const rows = await this.prisma.repository.findMany({
+			select: { id: true, fullName: true, overrides: true },
+			orderBy: { createdAt: "asc" },
+		});
+		const used = rows.flatMap((r) => readSign(r.overrides).tone ?? []);
+		for (const r of rows) {
+			const sign = readSign(r.overrides);
+			if (sign.tone !== undefined) continue;
+			const tone = signToneFor(r.fullName, used);
+			used.push(tone);
+			await this.prisma.repository.updateMany({
+				where: { id: r.id, overrides: r.overrides },
+				data: { overrides: withSign(r.overrides, { ...sign, tone }) },
+			});
+		}
+	}
 
 	async addSource(input: AddRepositorySourceInput): Promise<Repository> {
 		return (await this.add(input)).repository as Repository;
@@ -251,13 +281,20 @@ export class RepositoriesService {
 					throw new ProjectExists(sameRoot);
 				if (onlyNew && !onlyNew.write) return null;
 				const name = displayNameFor(kind, source);
+				const fullName = own ? `${name}/${own}` : name;
 				const repo = sameRoot
 					? await tx.repository.update({
 							where: { id: sameRoot.id },
 							data: fields,
 						})
 					: await tx.repository.create({
-							data: { ...fields, fullName: own ? `${name}/${own}` : name },
+							data: {
+								...fields,
+								fullName,
+								overrides: withSign(null, {
+									tone: signToneFor(fullName, await usedTones(tx)),
+								}),
+							},
 						});
 				return repo;
 			},
@@ -305,6 +342,7 @@ export class RepositoriesService {
 			} catch (err) {
 				sync.syncError = (err as Error).message;
 			}
+			forgetPlace(repo.url);
 			this.logger.log(`Started git in project ${id}`);
 			return await this.prisma.repository.update({
 				where: { id },
@@ -409,7 +447,7 @@ export class RepositoriesService {
 		search?: string;
 		limit?: number;
 		offset?: number;
-	}): Promise<{ data: Repository[]; total: number }> {
+	}) {
 		const where: Record<string, unknown> = {
 			...(options?.connectionId && { connectionId: options.connectionId }),
 		};
@@ -426,6 +464,7 @@ export class RepositoriesService {
 			this.prisma.repository.findMany({
 				where,
 				orderBy: { fullName: "asc" },
+				include: { members: { select: { path: true, ignored: true } } },
 				take: options?.limit,
 				skip: options?.offset,
 			}),

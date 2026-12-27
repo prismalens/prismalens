@@ -5,7 +5,6 @@
 
 import { forgetSharedReads } from "../../transport/live/shared-read.js";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
@@ -62,8 +61,6 @@ describe("ThreadRunsController on a scheduled run (#979)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});

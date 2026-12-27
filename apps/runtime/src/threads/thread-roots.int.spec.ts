@@ -243,14 +243,8 @@ describe("a grouped project's threads", () => {
 
 	it("Two independent threads and an authorized child can work in separate worktrees of a plain project.", async () => {
 		const p = await plainProject("apart");
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 });
-		await (await pl.prisma()).setting.upsert({
-			where: { key: "threads.tree" },
-			create: { key: "threads.tree", value },
-			update: { value },
-		});
 		await (await loop()).stop();
-		const one = await start(p.id);
+		const one = await start(p.id, { accessLevel: "full-access" });
 		const two = await start(p.id);
 		await startChild(one);
 		const child = (await (await pl.prisma()).thread.findFirstOrThrow({ where: { parentId: one } })).id;
