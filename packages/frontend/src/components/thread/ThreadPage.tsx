@@ -122,6 +122,7 @@ import {
 	useVisitThread,
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
+import { useRead } from "@/lib/api/read";
 import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
@@ -662,9 +663,13 @@ export function ThreadPage({ id }: { id: string }) {
 		setOpenSteps,
 		!!linked,
 	);
-	const { data: allowed } = useAllowances();
+	const allowed = useRead("Always allowed", useAllowances());
 	const answeredAsks = useMemo(
-		() => withAlways(run.asks, allowed),
+		() =>
+			withAlways(
+				run.asks,
+				allowed.status === "ready" ? allowed.data : undefined,
+			),
 		[run.asks, allowed],
 	);
 	const steps = useMemo(

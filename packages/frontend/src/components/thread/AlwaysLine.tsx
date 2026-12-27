@@ -4,9 +4,9 @@
 import type { Allowance } from "@prismalens/contracts";
 import { CircleCheck, FolderClosed, Globe, Undo2 } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/kit/ActionButton";
 import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
-import { Button } from "@/components/ui/button";
 import {
 	useRemoveAllowance,
 	useSetAllowanceEverywhere,
@@ -16,24 +16,23 @@ import { cn } from "@/lib/utils";
 
 /** An Always allow answer, while it holds: what it covers, where, and both ways to change that. */
 export function AlwaysLine({ allowed }: { allowed: Allowance }) {
-	const { mutate: remove } = useRemoveAllowance();
-	const { mutate: setEverywhere } = useSetAllowanceEverywhere();
+	const { mutateAsync: remove } = useRemoveAllowance();
+	const { mutateAsync: setEverywhere } = useSetAllowanceEverywhere();
 	const { id, everywhere, place } = allowed;
 	const [whole, setWhole] = useState(false);
 	const words = `Always allowed ${ALWAYS_PLACE[everywhere ? "everywhere" : place.kind]}:`;
 	const own = `Only ${ALWAYS_PLACE[place.kind]}`;
 	const move = everywhere ? own : "In every project";
 	const Move = everywhere ? FolderClosed : Globe;
+	const ctx = {
+		title: allowed.label,
+		own,
+		setEverywhere: (to: boolean) => setEverywhere({ id, everywhere: to }),
+		undo: () => remove(id),
+		facts: { is: { everywhere } },
+	};
 	return (
-		<Surface
-			id="always.line"
-			ctx={{
-				own,
-				setEverywhere: (to) => setEverywhere({ id, everywhere: to }),
-				undo: () => remove(id),
-				facts: { is: { everywhere } },
-			}}
-		>
+		<Surface id="always.line" ctx={ctx}>
 			<li
 				className="group/always flex min-w-0 items-start gap-2 text-meta text-text-3"
 				data-testid="always-line"
@@ -65,26 +64,28 @@ export function AlwaysLine({ allowed }: { allowed: Allowance }) {
 				)}
 				<span className="-my-1 flex shrink-0 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/always:opacity-100 group-hover/always:opacity-100 touch:hidden">
 					<Hint label={move}>
-						<Button
+						<ActionButton
+							action="decision.place"
+							ctx={ctx}
 							variant="text"
 							size="icon-sm"
 							aria-label={move}
-							onClick={() => setEverywhere({ id, everywhere: !everywhere })}
 							data-testid="always-line-place"
 						>
 							<Move aria-hidden />
-						</Button>
+						</ActionButton>
 					</Hint>
 					<Hint label="Undo">
-						<Button
+						<ActionButton
+							action="decision.undo"
+							ctx={ctx}
 							variant="text"
 							size="icon-sm"
 							aria-label="Undo"
-							onClick={() => remove(id)}
 							data-testid="always-line-undo"
 						>
 							<Undo2 aria-hidden />
-						</Button>
+						</ActionButton>
 					</Hint>
 				</span>
 			</li>

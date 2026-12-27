@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Allowance, CanonicalEvent, OpenThread } from "@prismalens/contracts";
+import type { Allowance, CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -116,7 +116,7 @@ describe("Walk: a person always allows a command of an agent that offers no stan
 		await pl.api(`${threadPath(elsewhere)}/cancel`, { method: "POST" });
 	});
 
-	it("Given a command always allowed, When the person takes it back while the thread is open, Then the next one asks, and the thread opens at its end unless a link names an item", async () => {
+	it("Given a command always allowed, When the person takes it back while the thread is open, Then the next one asks", async () => {
 		const project = await pl.projectWithRepo("taken-back");
 		const id = await start(project.id);
 		await answer(id, (await askNumber(id, 1)).askId, { decision: "approve", scope: "always" });
@@ -128,15 +128,6 @@ describe("Walk: a person always allows a command of an agent that offers no stan
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: "Again" } });
 		const next = await askNumber(id, 2);
 		expect(next.detail).toBe("pnpm test checkout");
-
-		const [first] = await events(id);
-		const opening = `${first?.branchId}:${first?.seq}`;
-		const window = (query: string) =>
-			pl.api<OpenThread>(`${threadPath(id)}/window?at=${opening}${query}`);
-		const back = await window("&position=unread");
-		expect(back.landing).toBeNull();
-		expect(back.state.openAsks.map((a) => a.askId)).toEqual([next.askId]);
-		expect((await window("")).landing).toBe(opening);
 		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 	});
 });

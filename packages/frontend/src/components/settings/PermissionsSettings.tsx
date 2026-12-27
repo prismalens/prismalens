@@ -17,12 +17,12 @@ import {
 	defaultAccessOf,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
+import { ActionButton } from "@/components/kit/ActionButton";
 import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Loading, Problem } from "@/components/shared/State";
-import { Button } from "@/components/ui/button";
 import {
 	agentNote,
 	asksLine,
@@ -150,15 +150,19 @@ function AlwaysAllowed() {
 									place.mutate({ id: a.id, everywhere: v === "every" })
 								}
 							/>
-							<Button
+							<ActionButton
+								action="decision.undo"
+								ctx={{
+									title: a.label,
+									undo: () => remove.mutateAsync(a.id),
+									facts: {},
+								}}
 								variant="secondary"
-								disabled={remove.isPending}
 								aria-label={`Remove ${allowanceLine(a)}: ${a.label}`}
-								onClick={() => remove.mutate(a.id)}
 								data-testid="permissions-always-remove"
 							>
 								Remove
-							</Button>
+							</ActionButton>
 						</SettingRow>
 					))}
 				</Pool>
