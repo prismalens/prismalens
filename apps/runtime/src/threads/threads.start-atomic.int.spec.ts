@@ -3,7 +3,6 @@
 
 /** A thread start commits its files and its job together, so a failed queue leaves the draft sendable. */
 import { randomUUID } from "node:crypto";
-import { Logger as NestLogger } from "@nestjs/common";
 import { type CanonicalEvent, type ComposerDraft, messageRefId } from "@prismalens/wire";
 import { Logger } from "../host/logger/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -331,13 +330,13 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		const { DispatchService } = await import("./dispatch/dispatch.service.js");
 		vi.spyOn(DispatchService.prototype, "threadRunOf").mockRejectedValueOnce(new Error("metadata unavailable"));
 		const logs = takeLogs(
-			NestLogger,
+			Logger,
 			"error",
-			({ context, text }) => context === "ExceptionsHandler" && text === "Error: metadata unavailable",
+			({ context, text }) => context === "ExceptionsHandler" && text === "metadata unavailable",
 		);
 		const failed = await send(seeded.body);
 		logs.restore();
-		expect(logs.taken).toEqual(["Error: metadata unavailable"]);
+		expect(logs.taken).toEqual(["metadata unavailable"]);
 		expect(failed).toEqual({ status: 500, body: { message: "Internal server error", statusCode: 500 } });
 		expect(await counts()).toEqual(EMPTY);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
@@ -388,8 +387,8 @@ describe("Start: guards and context", () => {
 		const seeded = await seedDraft();
 		const { SettingsService } = await import("../host/settings/settings.service.js");
 		const reset = vi.spyOn(SettingsService.prototype, "resetSince").mockReturnValue(true);
-		const reply = "ResetInProgressError: A reset is in progress. Wait for it to finish, then start the run again.";
-		const logs = takeLogs(NestLogger, "error", ({ context, text }) => context === "ExceptionsHandler" && text === reply);
+		const reply = "A reset is in progress. Wait for it to finish, then start the run again.";
+		const logs = takeLogs(Logger, "error", ({ context, text }) => context === "ExceptionsHandler" && text === reply);
 		const failed = await send(seeded.body);
 		logs.restore();
 		expect(logs.taken).toEqual([reply]);
