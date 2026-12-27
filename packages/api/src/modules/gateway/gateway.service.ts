@@ -244,7 +244,8 @@ export class GatewayService {
 			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
 		if (await tool.unasked?.(input, ctx))
 			return tool.run(input, { ...ctx, unasked: true });
-		if (level === "full-access") return tool.run(input, ctx);
+		if (level === "full-access" || level === tool.runsAt)
+			return tool.run(input, ctx);
 		const answer = levelVerdict(
 			{
 				level,

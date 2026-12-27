@@ -713,6 +713,21 @@ describe("levelVerdict at Auto: who reviews", () => {
 		expect(got).toEqual(Object.keys(actions).map((k) => [k, allow]));
 	});
 
+	const openPr = command('gh pr create --title "Fix the pool" --body-file notes.md');
+	it.each([
+		["agent", { reviewer: agent, folder }],
+		["rules", { reviewer: rules }],
+	])("opening a pull request runs at auto with %s, and asks at every lower level", (_name, state) => {
+		expect(levelVerdict({ level: "auto", ...state }, openPr)).toEqual(allow);
+		expect(levelVerdict({ level: "auto-edits", ...state }, openPr)).toEqual({ verdict: "ask", why: "not_an_edit" });
+		expect(levelVerdict({ level: "supervised", ...state }, openPr)).toEqual({ verdict: "ask", why: "level" });
+	});
+
+	it("opening a pull request asks at auto when the thread's folder isn't known, or from an MCP tool", () => {
+		expect(levelVerdict({ level: "auto", reviewer: agent }, openPr)).toEqual(ask);
+		expect(levelVerdict({ level: "auto", reviewer: rules }, { ...openPr, _meta: { is_mcp_tool_call: true } })).toEqual(ask);
+	});
+
 	it("an unknown action asks at auto even with the rules reviewer", () => {
 		expect(levelVerdict({ level: "auto", reviewer: rules }, { kind: "other", title: "mystery" })).toEqual(ask);
 	});

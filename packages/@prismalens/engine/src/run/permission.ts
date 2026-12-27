@@ -18,6 +18,7 @@ import * as clock from "../clock.js";
 import {
 	fileChangeInside,
 	namesCredential,
+	opensPullRequest,
 	type ReviewedAction,
 	reviewedByRules,
 	type ThreadFolder,
@@ -344,7 +345,7 @@ const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
 
 /**
  * The level's own verdict on an action: reads and searches run unless they name a credential
- * file; Ask always asks; Auto-accept edits allows file changes inside the folder; Auto allows what its reviewer passes; Full access allows.
+ * file; Ask always asks; Auto-accept edits allows file changes inside the folder; Auto allows what its reviewer passes and opening a pull request; Full access allows.
  */
 export function levelVerdict(
 	state: LevelState,
@@ -354,14 +355,17 @@ export function levelVerdict(
 	const read = !!kind && READS.has(kind);
 	if (read && !namesCredential(action)) return { verdict: "allow" };
 	if (read) return { verdict: "ask", why: "credential" };
+	const folder =
+		state.reviewer?.by === "rules" ? state.reviewer.folder : state.folder;
 	switch (state.level) {
 		case "full-access":
 			return { verdict: "allow" };
 		case "auto":
-			// What the agent's own reviewer still asks, it left to the person.
-			return state.reviewer?.by === "rules" &&
-				!isMcpCall(action) &&
-				reviewedByRules(action, state.reviewer.folder)
+			// What the agent's own reviewer still asks, it left to the person, except opening a pull request.
+			return !isMcpCall(action) &&
+				((state.reviewer?.by === "rules" &&
+					reviewedByRules(action, state.reviewer.folder)) ||
+					(folder && opensPullRequest(action, folder)))
 				? { verdict: "allow" }
 				: { verdict: "ask", why: "auto_passed_on" };
 		case "auto-edits":
