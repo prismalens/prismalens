@@ -161,6 +161,7 @@ import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
+import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
 import type { ComposerState } from "./Composer";
@@ -174,6 +175,7 @@ import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { notOpenedLine, openingLine } from "./opening";
+import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
 import { subagentOf, useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
@@ -264,6 +266,11 @@ const RunDock = lazyPart(() =>
 	import("@/components/thread/RunDock").then((m) => m.RunDock),
 );
 const AsideHost = lazyPart(() => import("./aside").then((m) => m.AsideHost));
+const OverLine = lazyPart(
+	() => import("./over/OverLine").then((m) => m.OverLine),
+	null,
+	{ afterFirstContent: true },
+);
 /** How long the header waits for the list's status before it shows the run's own. */
 const STATUS_WAIT_MS = 1500;
 // A pane's own body draws only once the pane opens (#1130).
@@ -2197,7 +2204,10 @@ export function ThreadPage({ id }: { id: string }) {
 					}}
 				/>
 			)}
-			<div className="@container relative min-h-0 flex-1" ref={transcriptBox}>
+			<div
+				className={cn("@container relative min-h-0 flex-1", OVER_ROOM)}
+				ref={transcriptBox}
+			>
 				<FaultBoundary place="transcript">
 					{win?.index && settled && (
 						<TranscriptRail
@@ -2252,6 +2262,22 @@ export function ThreadPage({ id }: { id: string }) {
 							{run.isActive ? "Starting the agent" : "Nothing yet"}
 						</p>
 					)}
+				</FaultBoundary>
+				<FaultBoundary place="panel">
+					<OverLine
+						threadId={id}
+						live={run.isActive}
+						agent={inv.harness}
+						plan={context.data?.plan}
+						pulls={pulls.data?.pullRequests as PullRequestView[] | undefined}
+						toolConnections={win?.state?.toolConnections}
+						onOpenPr={(prId) =>
+							openPanel({
+								panel: "pull-requests",
+								section: `pull-requests:${prId}`,
+							})
+						}
+					/>
 				</FaultBoundary>
 			</div>
 			<div className="shrink-0 pt-2 pr-4 pb-3 pl-(--lane-pl) max-md:pb-[calc(0.75rem+var(--kb-inset,0px))]">

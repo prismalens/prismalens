@@ -21,6 +21,7 @@ import { composerGallery } from "@/design/gallery.composer";
 import { importGallery } from "@/design/gallery.import";
 import { kitGallery } from "@/design/gallery.kit";
 import { listGallery } from "@/design/gallery.list";
+import { overSections } from "@/design/gallery.over";
 import { panelGallery } from "@/design/gallery.panel";
 import { phoneGallery } from "@/design/gallery.phone";
 import { prGallery } from "@/design/gallery.pr";
@@ -48,6 +49,7 @@ const LANES = {
 	blocks: blocksGallery,
 	composer: composerGallery,
 	panel: panelGallery,
+	over: overSections,
 	app: appGallery,
 	transcript: transcriptGallery,
 	list: listGallery,
