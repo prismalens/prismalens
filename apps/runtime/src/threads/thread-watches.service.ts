@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { CreatePr } from "@prismalens/wire";
 import {
 	CRON_USER_QUIET_DAYS,

@@ -9,7 +9,7 @@ import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { unblockedBranch } from "@prismalens/agent-host";
 import type { RunWorkspace, ThreadContext } from "@prismalens/wire";
 import {

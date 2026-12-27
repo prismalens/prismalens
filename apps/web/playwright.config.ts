@@ -8,9 +8,9 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
-import { openHome } from "../runtime/dist/src/host/config/index.js";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
 import { holdRunRoot, ownRunRoot } from "../../scripts/lib/run-root.mjs";
+import { openHome } from "../runtime/dist/src/host/config/index.js";
 import { seedOwnAdapters } from "./e2e/own-adapters";
 import { agentFreePath, type Stack, stackFor, workerCount } from "./e2e/stacks";
 

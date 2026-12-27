@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
 import { instanceContract } from "@prismalens/wire";
+import { implement } from "../../shared/utils/implement.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { Contract } from "../../transport/http/route.js";
 import { SERVER_API_VERSION } from "../config/index.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { Public } from "./public.decorator.js";
 
 /** Public and minimal (#763): anything more belongs behind pairing. */
 @Public()
-@Controller()
+@Injectable()
 export class InstanceController {
 	constructor(private readonly instance: InstanceIdentity) {}
 
-	@Implement(instanceContract)
+	@Contract()
 	instanceRoutes() {
 		return {
 			get: implement(instanceContract.get).handler(() => ({
