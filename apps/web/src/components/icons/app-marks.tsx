@@ -36,9 +36,7 @@ export function AppMark({ id }: { id: FolderAppId }) {
 	const mark = PATHS[id];
 	if (!mark) {
 		const brand = brandOf(id);
-		return brand ? (
-			<Logo integration brand={brand} className="size-3.5" />
-		) : null;
+		return brand ? <Logo integration brand={brand} size="row" /> : null;
 	}
 	return (
 		<svg

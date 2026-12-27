@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { isPending } from "./admission";
 
 /** What the page that draws a surface's menu adds to one of its rows. */

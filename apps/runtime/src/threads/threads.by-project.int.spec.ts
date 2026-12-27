@@ -42,7 +42,6 @@ async function thread(
 		data: {
 			id,
 			repositoryId,
-			kind: "chat",
 			status: "completed",
 			harness: "claude-code",
 			title: "a thread",

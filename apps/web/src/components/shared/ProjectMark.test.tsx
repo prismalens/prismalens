@@ -172,6 +172,7 @@ describe("a project's sign", () => {
 					sign={sign}
 					iconUrl={iconUrl}
 					images={images}
+					size="title"
 				/>,
 			);
 		});

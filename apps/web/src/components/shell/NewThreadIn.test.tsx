@@ -48,6 +48,7 @@ const serve = (rows: typeof REPOS) =>
 		{
 			api: {
 				"repositories.list": { data: rows, total: rows.length },
+				"sources.hostImages": { enabled: false },
 			},
 		},
 	);

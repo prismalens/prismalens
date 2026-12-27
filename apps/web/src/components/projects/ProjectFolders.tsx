@@ -335,7 +335,7 @@ function FolderRow({
 								) : quiet ? (
 									<FolderMinus aria-hidden className="size-4.5 text-text-3" />
 								) : f.git ? (
-									<HostLogo host={remote?.host} className="size-4.5" />
+									<HostLogo host={remote?.host} size="title" />
 								) : (
 									<Folder aria-hidden className="size-4.5 text-text-3" />
 								)}

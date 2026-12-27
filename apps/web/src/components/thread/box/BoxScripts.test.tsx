@@ -26,7 +26,6 @@ const CTX: DetailsCtx = {
 	host: "github",
 	ask: () => {},
 	openPr: () => {},
-	openFolder: () => {},
 	openTerminal: () => {},
 	facts: {},
 };

@@ -72,7 +72,7 @@ const waysOf = (choices: readonly HostChoice[], agents: boolean): Way[] => [
 	...choices.map((c) => ({
 		id: c.host,
 		label: c.label,
-		icon: <HostLogo host={c.host} className="size-5" />,
+		icon: <HostLogo host={c.host} size="title" />,
 		testId: c.kindId,
 	})),
 	{
@@ -410,7 +410,7 @@ export function AddProjectDialog({
 												>
 													<span className="flex w-5 shrink-0 justify-center">
 														{e.git ? (
-															<HostLogo className="size-4" />
+															<HostLogo size="page" />
 														) : (
 															<Folder
 																aria-hidden
@@ -636,7 +636,7 @@ function SignInTo({
 			className="flex flex-1 flex-col items-center justify-center gap-4"
 			data-testid="add-project-signed-out"
 		>
-			<HostLogo host={p.choice.host} className="size-10" />
+			<HostLogo host={p.choice.host} size="title" />
 			{p.choice.access?.state === "unknown" ? (
 				<Problem
 					text={`Could not check ${p.choice.label}.`}

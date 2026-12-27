@@ -57,7 +57,7 @@ function Items({
 						disabled={e.disabled}
 						data-testid={testId}
 					>
-						<MenuRow entry={e} testId={testId} wrap />
+						<MenuRow entry={e} testId={testId} />
 						<ChevronRight
 							aria-hidden
 							className="size-3.5 shrink-0 text-text-3"

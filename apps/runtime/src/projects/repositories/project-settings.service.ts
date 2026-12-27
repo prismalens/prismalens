@@ -554,8 +554,6 @@ export class ProjectSettingsService {
 			defaultLocation,
 			missing: !!project.missingAt,
 			partial,
-			grouped: isGrouped(project),
-			lastRoots: lastRootIds(project),
 			members: [...project.members]
 				.sort((a, b) => a.position - b.position)
 				.map((m) => ({

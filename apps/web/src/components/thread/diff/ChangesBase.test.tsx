@@ -26,7 +26,10 @@ const BASES = {
 	more: false,
 };
 
-const changes = (against?: ChangesAgainst | null, scope: DiffScope = "all") => ({
+const changes = (
+	against?: ChangesAgainst | null,
+	scope: DiffScope = "all",
+) => ({
 	repos: [
 		{
 			state: "ok",
@@ -107,11 +110,14 @@ async function open() {
 it.each([
 	["vs main", MAIN],
 	["vs start", null],
-])("the button reads %s for what the changes are against", async (words, at) => {
-	await show({ changes: () => changes(at) });
-	await until(() => button() !== null);
-	expect(button()?.textContent).toBe(words);
-});
+])(
+	"the button reads %s for what the changes are against",
+	async (words, at) => {
+		await show({ changes: () => changes(at) });
+		await until(() => button() !== null);
+		expect(button()?.textContent).toBe(words);
+	},
+);
 
 it("This turn has no button, as its changes are against no branch", async () => {
 	await show({ changes: () => changes(undefined, "turn") }, "turn");

@@ -19,6 +19,7 @@ import { KitPopover } from "@/components/kit/Popover";
 import { Status } from "@/components/kit/Status";
 import { hostKind } from "@/components/settings/source-words";
 import { Hint } from "@/components/shared/Hint";
+import type { MarkSize } from "@/components/shared/mark-size";
 import { Press } from "@/components/shared/Press";
 import { Stay, Swap } from "@/components/shared/Stay";
 import { cn } from "@/lib/utils";
@@ -35,17 +36,12 @@ export const hostName = (host: string) => codeHostNamed(host)?.name ?? host;
 /** A code host's logo; without a host, or one with none, Git's. */
 export function HostLogo({
 	host,
-	className,
+	size = "row",
 }: {
 	host?: string;
-	className?: string;
+	size?: MarkSize;
 }) {
-	return (
-		<BrandMark
-			id={host ? hostKind(host) : "git"}
-			className={cn("size-3.5", className)}
-		/>
-	);
+	return <BrandMark id={host ? hostKind(host) : "git"} size={size} />;
 }
 
 /** Why a project's folder can't be reached, in the words its page uses too. */

@@ -113,8 +113,6 @@ async function page({
 		defaultLocation: "/default/worktrees",
 		missing: server.missing,
 		members: [],
-		grouped: false,
-		lastRoots: null,
 		partial: false,
 		canEdit: owner,
 	});
