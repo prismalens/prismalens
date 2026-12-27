@@ -110,12 +110,25 @@ describe("UsageReport's estimate", () => {
 				await act(async () => el?.blur());
 				return [el?.textContent, tip];
 			};
+			expect(await tipOf("usage-headline")).toEqual(["≈ $2.44", words]);
 			expect(await tipOf("usage-api-estimate")).toEqual([
-				"≈ $2.44 API estimate",
+				"API estimate",
 				words,
 			]);
 			expect(await tipOf("usage-row-estimate")).toEqual(["≈ $2.44", words]);
 			await app.unmount();
 		},
 	);
+
+	it("stays beside the reported cost as its own figure once an agent reports one", async () => {
+		const s = summary([{ model: "m", estimate: 2.44 }]);
+		const totals = bucket(2.44);
+		totals.cost.amount = 1.5;
+		const app = await renderWithApp(view({ ...s, totals }, "cost"));
+		const text = (testId: string) =>
+			document.body.querySelector(`[data-testid="${testId}"]`)?.textContent;
+		expect(text("usage-headline")).toBe("≈ $1.50");
+		expect(text("usage-api-estimate")).toBe("≈ $2.44 API estimate");
+		await app.unmount();
+	});
 });

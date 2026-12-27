@@ -44,38 +44,47 @@ function Headline({
 	measure: UsageMeasure;
 }) {
 	const { totals } = summary;
+	// With no reported cost the estimate is the figure, and its label stays beside it.
+	const estimateOnly =
+		totals.cost.amount === null && totals.cost.estimate !== null;
+	const cost = estimateOnly ? totals.cost.estimate : totals.cost.amount;
 	const value =
 		measure === "tokens"
 			? formatTokens(totals.tokens.total)
-			: formatCost(totals.cost.amount, totals.cost.currency);
+			: formatCost(cost, totals.cost.currency);
+	const costHint = estimateOnly ? listPrices(summary.pricesFrom) : ESTIMATE;
 	const unpriced = totals.cost.unpricedTurns;
+	const estimate = measure === "cost" && totals.cost.estimate !== null && (
+		<Hint label={listPrices(summary.pricesFrom)}>
+			<span
+				className="text-body text-text-2 tabular-nums"
+				data-testid="usage-api-estimate"
+				{...fact("cost")}
+			>
+				{estimateOnly
+					? "API estimate"
+					: `≈ ${formatCost(totals.cost.estimate, totals.cost.currency)} API estimate`}
+			</span>
+		</Hint>
+	);
 	return (
 		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-			<Hint label={measure === "cost" ? ESTIMATE : "Tokens in range"}>
+			<Hint label={measure === "cost" ? costHint : "Tokens in range"}>
 				<span
 					className="text-display text-text-1 tabular-nums"
 					data-testid="usage-headline"
 					{...fact(measure === "cost" ? "cost" : "usage")}
 				>
-					{measure === "cost" && totals.cost.amount !== null ? "≈ " : ""}
+					{measure === "cost" && cost !== null ? "≈ " : ""}
 					{value}
 				</span>
 			</Hint>
+			{estimateOnly && estimate}
 			<span className="text-body text-text-2">
 				{measure === "tokens" ? "tokens · " : ""}
 				{countOf(summary.threads, "thread")}
 			</span>
-			{measure === "cost" && totals.cost.estimate !== null && (
-				<Hint label={listPrices(summary.pricesFrom)}>
-					<span
-						className="text-body text-text-2 tabular-nums"
-						data-testid="usage-api-estimate"
-						{...fact("cost")}
-					>
-						{`≈ ${formatCost(totals.cost.estimate, totals.cost.currency)} API estimate`}
-					</span>
-				</Hint>
-			)}
+			{!estimateOnly && estimate}
 			{measure === "cost" && unpriced > 0 && (
 				<Hint
 					label={
