@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import { ORPCError } from "@orpc/client";
 import type { SettledInfo } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
@@ -91,6 +92,7 @@ export function SettledLine({
 	const canUndo = !!undo && Date.parse(undo.undoUntil) > now;
 	const settle = useSettleThread();
 	// Kept with the settle it was about, so a newer one starts clean and the button keeps focus.
+	const host = useHost();
 	const [failure, setFailure] = useState<{
 		of: string | null;
 		text: string;
@@ -119,7 +121,7 @@ export function SettledLine({
 					});
 			else await plain();
 			// The person moved this row: the list applies it now, not after they leave it.
-			userMovedThreads([threadId]);
+			userMovedThreads(host, [threadId]);
 			onReopened();
 		} catch (e) {
 			setFailure({

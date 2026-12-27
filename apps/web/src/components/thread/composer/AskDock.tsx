@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import type {
 	AskAnswer,
 	AskQuestion,
@@ -682,6 +683,7 @@ function Questions({
 	const variant = useDockVariant("ask");
 	const [own, setPicks] = useState<Picks>({});
 	// A lone question shares its ticks with the list's rows, so one request never holds two answers.
+	const host = useHost();
 	const shared = useAskPicks(askId);
 	const lone = questions.length === 1 ? questions[0] : undefined;
 	const picks: Picks = lone
@@ -692,6 +694,7 @@ function Questions({
 	const toggle = (q: AskQuestion, id: string) => {
 		if (lone)
 			return setAskPicks(
+				host,
 				askId,
 				shared.includes(id) ? shared.filter((o) => o !== id) : [...shared, id],
 			);

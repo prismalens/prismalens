@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { type AnyHost, perHost } from "@/lib/host/session";
 import {
 	type ComposerDoc,
 	type ComposerDraft,
@@ -15,7 +16,7 @@ import {
 	sameDoc,
 } from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	fetchServerDraft,
 	useSaveDraft,
@@ -79,27 +80,37 @@ const refusalOf = (e: unknown): string | null => {
 /** What a save sends, so the same content is not tried twice. */
 const keyOf = (c: DraftContent) => JSON.stringify([c.doc, c.draftKey ?? null]);
 
-/** Each box's refused content and why. The line stays until a save lands, a message goes out or the box is emptied. */
-const refusedScopes = new Map<ComposerScope, { key: string; why: string }>();
-const isRefused = (scope: ComposerScope, c: DraftContent) =>
-	refusedScopes.get(scope)?.key === keyOf(c);
-const refusalSeen = new Set<() => void>();
+interface Refusals {
+	/** Each box's refused content and why. The line stays until a save lands, a message goes out or the box is emptied. */
+	scopes: Map<ComposerScope, { key: string; why: string }>;
+	seen: Set<() => void>;
+	/** Counts each box's fresh starts, so a save sent before one can't be refused after it. */
+	fresh: Map<ComposerScope, number>;
+}
+const refusals = perHost<Refusals>(() => ({
+	scopes: new Map(),
+	seen: new Set(),
+	fresh: new Map(),
+}));
+const isRefused = (host: AnyHost, scope: ComposerScope, c: DraftContent) =>
+	refusals(host).scopes.get(scope)?.key === keyOf(c);
 /** Every box on that draft hears it: the save may be one an earlier visit to the thread started. */
-const refuseScope = (scope: ComposerScope, c: DraftContent, why: string) => {
-	refusedScopes.set(scope, { key: keyOf(c), why });
-	const kept = readJournal(scope);
-	if (kept) writeJournal(scope, { ...kept, refused: true });
-	for (const hear of refusalSeen) hear();
+const refuseScope = (
+	host: AnyHost,
+	scope: ComposerScope,
+	c: DraftContent,
+	why: string,
+) => {
+	const { scopes, seen } = refusals(host);
+	scopes.set(scope, { key: keyOf(c), why });
+	const kept = readJournal(host, scope);
+	if (kept) writeJournal(host, scope, { ...kept, refused: true });
+	for (const hear of seen) hear();
 };
-/** Counts each box's fresh starts, so a save sent before one can't be refused after it. */
-const fresh = new Map<ComposerScope, number>();
-const endRefusal = (scope: ComposerScope) => {
+const endRefusal = (host: AnyHost, scope: ComposerScope) => {
+	const { scopes, seen, fresh } = refusals(host);
 	fresh.set(scope, (fresh.get(scope) ?? 0) + 1);
-	if (refusedScopes.delete(scope)) for (const hear of refusalSeen) hear();
-};
-const hearRefusals = (hear: () => void) => {
-	refusalSeen.add(hear);
-	return () => refusalSeen.delete(hear);
+	if (scopes.delete(scope)) for (const hear of seen) hear();
 };
 
 /**
@@ -121,6 +132,14 @@ export function useComposerDraft({
 	/** Puts a restored draft into the box; the journal's pending files come with it. */
 	onRestore: (content: DraftContent, files: PendingFile[]) => void;
 }) {
+	const held = refusals(client);
+	const hearRefusals = useCallback(
+		(hear: () => void) => {
+			held.seen.add(hear);
+			return () => held.seen.delete(hear);
+		},
+		[held],
+	);
 	const server = useServerDraft(scope, client);
 	const save = useSaveDraft(client);
 	const [loadedScope, setLoadedScope] = useState<ComposerScope | null>(null);
@@ -128,7 +147,7 @@ export function useComposerDraft({
 	const [unsaved, setUnsaved] = useState(false);
 	const refused = useSyncExternalStore(
 		hearRefusals,
-		() => (scope ? refusedScopes.get(scope)?.why : undefined),
+		() => (scope ? held.scopes.get(scope)?.why : undefined),
 		() => undefined,
 	);
 	const at = useRef({ rev: 0, generation: 0 });
@@ -154,7 +173,7 @@ export function useComposerDraft({
 	// Load once per scope, after the server answered (or failed: the journal still restores).
 	useEffect(() => {
 		if (!scope || loadedScope === scope || server.isPending) return;
-		const journal = readJournal(scope);
+		const journal = readJournal(client, scope);
 		const r = resolveDraft(journal, server.data ?? null);
 		at.current = { rev: 0, generation: 0 };
 		savedDoc.current = server.data ? draftDoc(server.data) : null;
@@ -194,13 +213,13 @@ export function useComposerDraft({
 		dirty,
 		at: Date.now(),
 		...(scope &&
-			(refusedBefore.current || refusedScopes.has(scope)) && { refused: true }),
+			(refusedBefore.current || held.scopes.has(scope)) && { refused: true }),
 	});
 
 	const push = async (retried = false): Promise<void> => {
 		const c = latest.current.content;
-		if (!scope || holding.current || isRefused(scope, c)) return;
-		const began = fresh.get(scope);
+		if (!scope || holding.current || isRefused(client, scope, c)) return;
+		const began = held.fresh.get(scope);
 		try {
 			const saved = await save.mutateAsync({
 				scope,
@@ -211,16 +230,16 @@ export function useComposerDraft({
 			at.current = { rev: saved.rev, generation: saved.generation };
 			landed.current++;
 			refusedBefore.current = false;
-			endRefusal(scope);
+			endRefusal(client, scope);
 			savedDoc.current = c.doc;
 			const still =
 				JSON.stringify(latest.current.content) === JSON.stringify(c);
-			writeJournal(scope, journalNow(!still));
+			writeJournal(client, scope, journalNow(!still));
 		} catch (e) {
 			const current = conflictCurrent(e);
 			if (!current) {
 				const why = refusalOf(e);
-				if (why && fresh.get(scope) === began) refuseScope(scope, c, why);
+				if (why && held.fresh.get(scope) === began) refuseScope(client, scope, c, why);
 				return; // The journal keeps it for the next load.
 			}
 			// Another device sent this draft: saving again would bring its sent text back there (#1193).
@@ -262,14 +281,14 @@ export function useComposerDraft({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: contentKey is the change signal.
 	useEffect(() => {
 		if (!scope || !loaded) return;
-		if (isEmptyContent(content)) endRefusal(scope);
+		if (isEmptyContent(content)) endRefusal(client, scope);
 		// While the choice is open the journal still keeps every edit, so a reload loses none.
-		const ok = writeJournal(scope, journalNow(true));
+		const ok = writeJournal(client, scope, journalNow(true));
 		setUnsaved(!ok);
 		if (conflict) return;
 		if (isEmptyContent(content) && at.current.rev === 0) return;
 		if (savedDoc.current && sameDoc(content.doc, savedDoc.current)) {
-			writeJournal(scope, journalNow(false));
+			writeJournal(client, scope, journalNow(false));
 			return;
 		}
 		if (isEmptyContent(content) && justSent.current) return;
@@ -284,9 +303,9 @@ export function useComposerDraft({
 		const flush = () => {
 			// Not during a send: a save landing before its consume makes the consume keep the sent text (#1100).
 			if (holding.current) return;
-			const j = readJournal(scope);
-			if (!j?.dirty || isRefused(scope, j)) return;
-			keepaliveSave(scope, {
+			const j = readJournal(client, scope);
+			if (!j?.dirty || isRefused(client, scope, j)) return;
+			keepaliveSave(client, scope, {
 				scope,
 				...bodyOf(j),
 				baseRev: at.current.rev,
@@ -342,8 +361,8 @@ export function useComposerDraft({
 			holding.current = false;
 			savedDoc.current = null;
 			refusedBefore.current = false;
-			writeJournal(scope, undefined);
-			endRefusal(scope);
+			writeJournal(client, scope, undefined);
+			endRefusal(client, scope);
 			const savesBefore = landed.current;
 			void fetchServerDraft(client, scope).then(
 				(now) => {
@@ -377,8 +396,8 @@ export function useComposerDraft({
 			restore.current(contentOf(conflict.theirs), []);
 			savedDoc.current = draftDoc(conflict.theirs);
 			refusedBefore.current = false;
-			endRefusal(scope);
-			writeJournal(scope, undefined);
+			endRefusal(client, scope);
+			writeJournal(client, scope, undefined);
 			setConflict(null);
 		},
 	};

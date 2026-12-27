@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import {
 	createContext,
 	useCallback,
@@ -35,8 +36,12 @@ export function useFoldState(
 	level: TranscriptView,
 	thread?: string,
 ): FoldState {
-	const [hand, setHand] = useState(() => threadView(thread).folds);
-	useEffect(() => keepThreadView(thread, { folds: hand }), [thread, hand]);
+	const host = useHost();
+	const [hand, setHand] = useState(() => threadView(host, thread).folds);
+	useEffect(
+		() => keepThreadView(host, thread, { folds: hand }),
+		[host, thread, hand],
+	);
 	const set = useCallback(
 		(key: string, open: boolean) => setHand((m) => new Map(m).set(key, open)),
 		[],

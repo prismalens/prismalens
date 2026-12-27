@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import { MessageSquare, SquarePen } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Problem } from "@/components/shared/State";
@@ -124,6 +125,7 @@ export function QuoteIn({
 	onNewThread: (q: QuoteChip) => void;
 	onClose: () => void;
 }) {
+	const host = useHost();
 	const [query, setQuery] = useState("");
 	const typed = useDeferredValue(query.trim());
 	const feed = useThreadFeed(
@@ -140,7 +142,7 @@ export function QuoteIn({
 		}));
 	const pick = (t: PickableThread) => {
 		if (!chip) return;
-		holdForThread(t.id, chip);
+		holdForThread(host, t.id, chip);
 		onClose();
 		notice({
 			title: `Quoted in ${t.title}`,

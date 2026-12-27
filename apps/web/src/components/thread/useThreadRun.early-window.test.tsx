@@ -189,11 +189,11 @@ async function openEndedThread(
 	id: string,
 	early: CanonicalEvent[],
 	stored: CanonicalEvent[],
-	queryClient?: QueryClient,
+	queryClient: QueryClient = new QueryClient(),
 	settleMs = 10_000,
 ) {
 	record = early;
-	prefetchWindow(id, {});
+	prefetchWindow(queryClient, id, {});
 	await advance(0);
 	expect(openWindow.mock.calls).toEqual([[{ id, fold: true }]]);
 	record = stored;

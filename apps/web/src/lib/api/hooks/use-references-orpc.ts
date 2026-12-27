@@ -3,27 +3,16 @@
 
 import type { ReferenceSearchInput } from "@prismalens/wire";
 import {
-	QueryClient,
-	QueryClientContext,
+	type QueryClient,
 	useMutation,
 	useQuery,
 } from "@tanstack/react-query";
-import { useContext, useEffect, useState } from "react";
-import { saveErrors } from "@/lib/save-errors";
+import { useEffect, useState } from "react";
+import { useHost } from "@/lib/host/session";
 import { orpc } from "../orpc-client";
 
-let fallback: QueryClient | null = null;
-
-/**
- * The page's query client, or the composer's own where a page renders the box without
- * one (a dialog in a test harness); the box never needs its host to provide it.
- */
-export function useComposerClient(): QueryClient {
-	const client = useContext(QueryClientContext);
-	if (client) return client;
-	fallback ??= new QueryClient({ mutationCache: saveErrors() });
-	return fallback;
-}
+/** The query client of the host the composer writes to. */
+export const useComposerClient = (): QueryClient => useHost().queryClient;
 
 /** Typing settles this long before the search runs. */
 export const SEARCH_DEBOUNCE_MS = 120;

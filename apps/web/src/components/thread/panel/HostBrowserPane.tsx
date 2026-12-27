@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import {
 	BROWSER_VIEWPORT_LIMITS,
 	type BrowserInput,
@@ -114,7 +115,11 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 	const [picked, setPicked] = useState<string | null>(null);
 	const agentTab = status.data?.agentTab ?? null;
 	const [asked, setAsked] = useState<string | null>(null);
-	useEffect(() => onBrowserPick(threadId, setAsked), [threadId]);
+	const session = useHost();
+	useEffect(
+		() => onBrowserPick(session, threadId, setAsked),
+		[session, threadId],
+	);
 	// The pane follows the agent to the tab it switches to, until the user picks another.
 	const [followed, setFollowed] = useState(agentTab);
 	// An address being typed belongs to the tab it was started on.

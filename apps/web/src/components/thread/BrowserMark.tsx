@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import { Globe } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { KitPopover } from "@/components/kit/Popover";
@@ -34,6 +35,7 @@ export function BrowserMark({
 	phone: boolean;
 	onShow: () => void;
 }) {
+	const host = useHost();
 	// biome-ignore lint/plugin: no answer yet, or a failed read, means no mark; the pane says why.
 	const { data } = useBrowserStatus(threadId, { live: true });
 	// A click on a link reads this from the cache (`browserLinks`).
@@ -44,7 +46,7 @@ export function BrowserMark({
 	const seen = useRef<{ thread: string; serial: number } | null>(null);
 	const onAsk = useEffectEvent(() => {
 		if (!data?.show) return;
-		pickBrowserTab(threadId, data.show.tab);
+		pickBrowserTab(host, threadId, data.show.tab);
 		if (!shown && beside) onShow();
 	});
 	useEffect(() => {
@@ -87,7 +89,7 @@ export function BrowserMark({
 				aria-label={`Show browser: ${words.toLowerCase()}`}
 				className={cn(BUTTON, "px-2")}
 				onClick={() => {
-					if (data.agentTab) pickBrowserTab(threadId, data.agentTab);
+					if (data.agentTab) pickBrowserTab(host, threadId, data.agentTab);
 					onShow();
 				}}
 				data-testid="browser-mark"

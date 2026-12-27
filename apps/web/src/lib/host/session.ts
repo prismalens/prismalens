@@ -3,12 +3,13 @@
 
 import {
 	QueryClient,
-	type QueryClientConfig,
-	useQueryClient,
+	QueryClientContext,
 } from "@tanstack/react-query";
+import { useContext } from "react";
 import { client, homeReads, orpc } from "@/lib/api/orpc-client";
 import type { ReadCursor } from "@/lib/api/read-cursor";
-import { createHostApi, type HostApi } from "./host-api";
+import { saveErrors } from "@/lib/save-errors";
+import type { HostApi } from "./host-api";
 
 /** The server this page was loaded from. */
 export const HOME = "home";
@@ -37,8 +38,10 @@ export interface HostSession extends HostAddress {
 	key(name: string): string;
 }
 
+/** Either half names the host, so a caller passes the one it holds. */
+export type AnyHost = HostSession | QueryClient;
+
 const sessions = new WeakMap<QueryClient, HostSession>();
-const open = new Map<string, { session: HostSession; end: AbortController }>();
 
 /** Home's API is the page's own, read on use so a test may stand in for either half. */
 function homeSession(queryClient: QueryClient): HostSession {
@@ -53,7 +56,9 @@ function homeSession(queryClient: QueryClient): HostSession {
 		get orpc() {
 			return orpc;
 		},
-		reads: homeReads,
+		get reads() {
+			return homeReads;
+		},
 		signal: new AbortController().signal,
 		key: (name) => name,
 	};
@@ -69,51 +74,33 @@ export function hostOf(queryClient: QueryClient): HostSession {
 	return session;
 }
 
-/** The host the surrounding `QueryClientProvider` shows. */
-export const useHost = (): HostSession => hostOf(useQueryClient());
-
-/** Opens a host other than home, or returns its open session; a new pairing replaces the old one. */
-export function openHost(
-	at: HostAddress,
-	config: QueryClientConfig,
-	createReads: () => ReadCursor,
-): HostSession {
-	if (at.id === HOME) throw new Error("home is not opened as a paired host");
-	const was = open.get(at.id)?.session;
-	if (was && was.epoch === at.epoch && was.base === at.base) return was;
-	closeHost(at.id);
-	const end = new AbortController();
-	const reads = createReads();
-	const queryClient = new QueryClient(config);
-	const session: HostSession = {
-		...at,
-		...createHostApi({ base: at.base, reads, signal: end.signal }),
-		queryClient,
-		reads,
-		signal: end.signal,
-		key: (name) => `${name}@${at.id}`,
-	};
-	sessions.set(queryClient, session);
-	open.set(at.id, { session, end });
-	return session;
+/** Ties a paired host to its query client (`paired-hosts.ts`). */
+export function claimClient(session: HostSession): void {
+	sessions.set(session.queryClient, session);
 }
 
-/** Revoked, removed or paired again: its calls and stream end, and nothing it said stays in memory. */
-export function closeHost(id: string): void {
-	const was = open.get(id);
-	if (!was) return;
-	open.delete(id);
-	was.end.abort();
-	was.session.queryClient.clear();
+export const hostSession = (at: AnyHost): HostSession =>
+	at instanceof QueryClient ? hostOf(at) : at;
+
+let alone: QueryClient | null = null;
+/**
+ * The host the surrounding `QueryClientProvider` shows. The app always has one; a part drawn
+ * by itself, as in a test, is home's.
+ */
+export function useHost(): HostSession {
+	const queryClient = useContext(QueryClientContext);
+	if (queryClient) return hostOf(queryClient);
+	alone ??= new QueryClient({ mutationCache: saveErrors() });
+	return hostOf(alone);
 }
 
 /** State one host owns, made on first use and gone with the host's session. */
 export function perHost<T>(
 	make: (host: HostSession) => T,
-): (host: HostSession | QueryClient) => T {
+): (host: AnyHost) => T {
 	const held = new WeakMap<HostSession, T>();
 	return (at) => {
-		const host = at instanceof QueryClient ? hostOf(at) : at;
+		const host = hostSession(at);
 		if (!held.has(host)) held.set(host, make(host));
 		return held.get(host) as T;
 	};

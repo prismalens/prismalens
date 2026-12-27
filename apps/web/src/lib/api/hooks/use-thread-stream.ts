@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useHost } from "@/lib/host/session";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { useEffect, useRef, useState } from "react";
@@ -49,6 +50,7 @@ export function useThreadStream(
 	threadId: string,
 	options?: { enabled?: boolean },
 ) {
+	const { base } = useHost();
 	const [state, setState] = useState<StreamState>(INITIAL_STATE);
 	const sourceRef = useRef<EventSource | null>(null);
 
@@ -80,7 +82,7 @@ export function useThreadStream(
 		// belongs to the thread just navigated away from (#280).
 		setState({ ...INITIAL_STATE, status: "connecting" });
 
-		const source = new EventSource(`/api${threadPath(threadId)}/stream`);
+		const source = new EventSource(`${base}${threadPath(threadId)}/stream`);
 		sourceRef.current = source;
 
 		source.onmessage = (e) => {
