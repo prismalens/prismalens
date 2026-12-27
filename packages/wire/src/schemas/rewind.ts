@@ -15,7 +15,6 @@ import {
 } from "./thread-run.js";
 import {
 	KEEP_WHYS,
-	MESSAGE_TEXT_MAX,
 	REWIND_PATHS_MAX,
 } from "./thread-run-values.js";
 
@@ -114,7 +113,7 @@ export const RewindInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
 		seq: z.number().int().min(0),
-		text: z.string().trim().min(1).max(MESSAGE_TEXT_MAX),
+		text: z.string().trim().min(1),
 		expect: RewindExpectSchema,
 		/** During-turn paths the user also wants set back; each must be in its repo's list. */
 		include: z.array(RewindPathSchema).max(REWIND_PATHS_MAX).default([]),

@@ -7,7 +7,6 @@ import {
 	FIX_BATCH_MAX,
 	FIX_EVIDENCE_MAX,
 	type FixRef,
-	MESSAGE_TEXT_MAX,
 	prHostTerms,
 	prLabel,
 } from "@prismalens/wire";
@@ -275,7 +274,7 @@ describe("fix-seed", () => {
 	});
 
 	describe("boundary limits (§4)", () => {
-		it("stays within both message and addendum caps when every field is at its maximum", () => {
+		it("keeps the addendum within its cap when every field is at its maximum", () => {
 			// 5 items, max field lengths, 200 log lines of 300 chars, 600-char comments
 			const maxCheck: SeedCheck = {
 				kind: "check",
@@ -320,10 +319,8 @@ describe("fix-seed", () => {
 				items: batchItems,
 			});
 
-			const text = fixText(input);
 			const evidence = fixEvidence(input);
 
-			expect(text.length).toBeLessThanOrEqual(MESSAGE_TEXT_MAX);
 			expect(evidence.length).toBeLessThanOrEqual(FIX_EVIDENCE_MAX);
 		});
 	});

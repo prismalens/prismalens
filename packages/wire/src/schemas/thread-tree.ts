@@ -35,9 +35,6 @@ export const ThreadMessageModeSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadMessageMode = z.infer<typeof ThreadMessageModeSchema>;
 
-/** The longest message text, and the longest result excerpt a parent receives. */
-export const THREAD_MESSAGE_CHARS = 2_000;
-
 /** A linked thread's state, as its status mark rings it. */
 export const ThreadNodeStateSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["queued", "running", "answered", "failed", "stopped"]),

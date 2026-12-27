@@ -3,7 +3,6 @@
 
 import {
 	AccessLevelSchema,
-	MESSAGE_TEXT_MAX,
 	PL_TOOLS,
 	THREAD_STATUSES,
 	ThreadBatchActionSchema,
@@ -28,7 +27,6 @@ const THREAD = z.string().trim().min(1).max(300);
 const THREADS = z
 	.array(THREAD)
 	.min(1)
-	.max(50)
 	.describe("Thread links or ids, or an id's first 8 characters.");
 const CURSOR = z.string().trim().min(1).max(100);
 
@@ -44,7 +42,6 @@ const CatalogInput = z.object({
 		.string()
 		.trim()
 		.min(1)
-		.max(200)
 		.optional()
 		.describe("Part of a project's name."),
 });
@@ -54,7 +51,6 @@ const ListInput = z.object({
 		.string()
 		.trim()
 		.min(1)
-		.max(200)
 		.optional()
 		.describe("Words in the title or messages."),
 	status: z.array(z.enum(THREAD_STATUSES)).min(1).optional(),
@@ -72,11 +68,16 @@ const ListInput = z.object({
 		.number()
 		.int()
 		.min(1)
-		.max(365)
 		.optional()
 		.describe("Only threads idle this long."),
 	cursor: CURSOR.optional().describe("From the last answer, for more."),
-	limit: z.number().int().min(1).max(50).default(20),
+	/** A page's size; more than 50 is served in pages, by `cursor`. */
+	limit: z
+		.number()
+		.int()
+		.min(1)
+		.default(20)
+		.transform((n) => Math.min(n, 50)),
 });
 
 const ReadInput = z.object({
@@ -86,7 +87,7 @@ const ReadInput = z.object({
 		.default("result"),
 	after: CURSOR.optional().describe("For messages and activity."),
 	before: CURSOR.optional().describe("For messages and activity."),
-	maxChars: z.number().int().min(500).max(30_000).default(8_000),
+	maxChars: z.number().int().min(1).default(8_000),
 });
 
 const WaitInput = z.object({
@@ -110,13 +111,6 @@ const REQUEST_ID = z
 /** Passed on as written; only an empty one is refused. */
 const TEXT = z
 	.string()
-	.max(MESSAGE_TEXT_MAX, {
-		// The caller can't count its own words, so it is told by how much to shorten them.
-		error: ({ input }) => {
-			const sent = String(input).length;
-			return `${sent} characters were sent and at most ${MESSAGE_TEXT_MAX} fit, so shorten it by ${sent - MESSAGE_TEXT_MAX}`;
-		},
-	})
 	.refine((t) => !!t.trim(), "Write something.");
 
 /** From outside only: a run starts and messages threads with `ThreadStartInput` and `ThreadSendInput`. */
@@ -126,7 +120,6 @@ const StartInput = z.object({
 		.string()
 		.trim()
 		.min(1)
-		.max(80)
 		.describe("3 to 7 words, or the user's own."),
 	project: z
 		.string()
@@ -186,19 +179,18 @@ const StopInput = z.object({
 const BatchInput = z
 	.object({
 		action: ThreadBatchActionSchema,
-		threads: z.array(THREAD).min(1).max(200).optional(),
+		threads: z.array(THREAD).min(1).optional(),
 		filter: z
 			.object({
 				startedByMe: z.boolean().optional(),
 				section: ThreadSectionSchema.optional(),
 				repositoryId: z.string().uuid().optional(),
 				archived: z.boolean().optional(),
-				search: z.string().trim().min(1).max(200).optional(),
+				search: z.string().trim().min(1).optional(),
 				quietDays: z
 					.number()
 					.int()
 					.min(1)
-					.max(3_650)
 					.optional()
 					.describe("No activity for this many days."),
 			})
@@ -434,7 +426,7 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 			group: "record",
 			serves: ANYWHERE,
 			input: z.object({
-				title: z.string().min(1).max(200),
+				title: z.string().min(1),
 			}),
 			run: async ({ title }, ctx) => {
 				const checked = agentTitle(title);

@@ -10,7 +10,6 @@ import { lazySchema } from "../lazy-schema.js";
 import { UnlinkPullRequestSchema } from "./pull-request.js";
 import { AccessLevelSchema } from "./settings.js";
 import { StartThreadResponseSchema } from "./thread.js";
-import { MESSAGE_TEXT_MAX } from "./thread-run-values.js";
 import { ThreadLinkSchema } from "./thread-tree.js";
 import { FIX_BATCH_MAX } from "./thread-tree-values.js";
 
@@ -99,7 +98,7 @@ export const FixPreviewSchema = /* @__PURE__ */ lazySchema(() =>
 			.max(FIX_BATCH_MAX),
 		/** Fix threads on this head that failed: they cover nothing, so Start opens another. */
 		failed: z.array(ThreadLinkSchema).max(FIX_BATCH_MAX).default([]),
-		text: z.string().max(MESSAGE_TEXT_MAX).nullable(),
+		text: z.string().nullable(),
 		evidence: z.string().max(FIX_EVIDENCE_MAX).nullable(),
 		/** sha256 hex over canonical JSON of {text, evidence, title, items, place}. */
 		digest: z.string().length(64).nullable(),
