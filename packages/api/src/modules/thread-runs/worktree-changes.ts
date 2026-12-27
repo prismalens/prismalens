@@ -37,6 +37,7 @@ import {
 	worktreeRoots,
 } from "../../core/harness/run-worktree.js";
 import { inBatches } from "../../core/in-batches.js";
+import { threadBase } from "./thread-base.js";
 import {
 	type FilterGit,
 	filteredBy,
@@ -580,15 +581,26 @@ async function repoChanges(
 	const objects = await objectsOf(root);
 	if (!objects) return gone("not-a-workspace");
 	const config = await repoConfig(root);
+	// An unborn or unreadable HEAD has moved nowhere: the start commit stands.
+	const head = await spawnGit(["rev-parse", "--verify", "HEAD^{commit}"], {
+		cwd: root,
+		timeoutMs: GIT_PROBE_TIMEOUT_MS,
+		env: baseEnv(),
+	}).then(
+		(r) => r.stdout.trim(),
+		() => repo.head,
+	);
+	const base = await threadBase(root, repo, head, baseEnv());
 	try {
 		return await withScratch(
 			root,
-			repo.head,
+			base,
 			objects,
 			config.mirrored,
 			(gitDir, fresh, memo) =>
 				readRepo(
 					repo,
+					base,
 					root,
 					roots,
 					gitDir,
@@ -611,6 +623,8 @@ class CommitGone extends Error {}
 /** One repo's changes through its kept scratch GIT_DIR; `fresh` reads the head into its index first. */
 async function readRepo(
 	repo: Repo,
+	/** Where the changes are measured from: `threadBase`. */
+	base: string,
 	root: string,
 	roots: readonly string[],
 	gitDir: string,
@@ -642,7 +656,7 @@ async function readRepo(
 	{
 		if (fresh) {
 			try {
-				await git(["read-tree", repo.head]);
+				await git(["read-tree", base]);
 			} catch {
 				throw new CommitGone();
 			}
@@ -785,7 +799,7 @@ async function readRepo(
 		const result: RepoRead = {
 			state: "ok",
 			repo: repo.name,
-			base: repo.head,
+			base,
 			branch: repo.branch,
 			files,
 			additions: sum("additions"),
