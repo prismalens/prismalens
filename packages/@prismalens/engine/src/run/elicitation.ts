@@ -24,9 +24,10 @@ export interface ElicitationParams {
 	};
 }
 
-export type ElicitationAsk =
-	| { kind: "question"; title: string; questions: AskQuestion[] }
-	| { kind: "input"; title: string; schema: ElicitForm };
+export type ElicitationAsk = { title: string } & (
+	| { kind: "question"; questions: AskQuestion[] }
+	| { kind: "input"; schema: ElicitForm }
+);
 
 interface SelectOption {
 	value: string;
@@ -127,17 +128,12 @@ function selects(params: ElicitationParams) {
 	return { fields, customs };
 }
 
-const TITLE_MAX = 500;
-
 /** What PrismaLens asks the user for an elicitation; null declines it. */
 export function elicitationAsk(
 	params: ElicitationParams,
 ): ElicitationAsk | null {
 	if (params.mode !== undefined && params.mode !== "form") return null;
-	const title = (str(params.message) ?? "The agent has a question").slice(
-		0,
-		TITLE_MAX,
-	);
+	const title = str(params.message) ?? "The agent has a question";
 	// An agent's `required` that is not a list of names declines the form, never throws.
 	const requiredList: unknown = params.requestedSchema?.required;
 	if (
@@ -164,10 +160,9 @@ export function elicitationAsk(
 				const header = str(f.field.title)?.slice(0, 40);
 				return {
 					id: f.key.slice(0, 100),
-					prompt: (single
+					prompt: single
 						? title
-						: (str(f.field.description) ?? str(f.field.title) ?? title)
-					).slice(0, 2000),
+						: (str(f.field.description) ?? str(f.field.title) ?? title),
 					...(header ? { header } : {}),
 					multiSelect: f.multi,
 					allowOther: s.customs.has(f.key),

@@ -142,6 +142,15 @@ describe("projectAsks: legacy and new events in one shape (#1024)", () => {
 		});
 	});
 
+	it("a request and a question of 75,000 characters parse whole", () => {
+		const long = "x".repeat(75_000);
+		const event = CanonicalEventSchema.parse({ ...base, seq: 1, kind: "permission_ask", askId: LEGACY, title: long, detail: long, toolKind: "execute" });
+		const [ask] = pendingAsks(THREAD, [event]);
+		expect(PendingAskSchema.parse(ask)).toMatchObject({ title: long, permission: { command: long } });
+		const question = { id: "q", prompt: long, multiSelect: false, allowOther: false, options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] };
+		expect(PendingAskSchema.parse({ ...ask, kind: "question", questions: [question] }).questions?.[0]?.prompt).toBe(long);
+	});
+
 	it("a permission_ask with no expiresAt projects to an ask with no expiry, and one with it keeps it (#1334)", () => {
 		const open = (extra: Record<string, unknown>) =>
 			CanonicalEventSchema.parse({

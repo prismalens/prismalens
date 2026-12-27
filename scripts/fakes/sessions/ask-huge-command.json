@@ -1,0 +1,34 @@
+{
+	"description": "An approval whose command is about 75,000 characters (e2e/journeys/ask-long-command.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "The column is ready to go to staging.\n\n"
+			},
+			{
+				"tool": {
+					"id": "s1-{{call}}",
+					"title": "Run every pending migration on staging",
+					"kind": "execute",
+					"rawInput": {
+						"command": "{{steps:1090}}"
+					},
+					"ask": true,
+					"output": "1,090 steps applied"
+				}
+			},
+			{
+				"say": "All done."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted: {{prompt}}."
+		}
+	]
+}
