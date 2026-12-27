@@ -28,6 +28,7 @@ import {
 	failedCause,
 	GoneDock,
 	InterruptedDock,
+	PausedJobsDock,
 	RepoFailedDock,
 	ScheduledFailedDock,
 } from "@/components/thread/session/StopDocks";
@@ -533,6 +534,13 @@ export const appGallery: GallerySection[] = [
 					<DiskDock onFreeSpace={noop} onTryAgain={noop} />
 				</div>
 				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">Paused by a stop</span>
+					<PausedJobsDock
+						line="2 schedules and 1 pull request watch paused"
+						onResume={noop}
+					/>
+				</div>
+				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>
 					<InterruptedDock onResume={noop} />
 				</div>
@@ -599,7 +607,6 @@ export const appGallery: GallerySection[] = [
 							ends: {
 								wakes: 1,
 								watches: 2,
-								crons: 1,
 								doneAt: "2026-12-20T09:41:00.000Z",
 							},
 						}}

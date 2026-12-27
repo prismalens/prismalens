@@ -61,14 +61,13 @@ beforeEach(async () => {
 		ids: ["t-1"],
 		previous,
 		undoUntil: new Date(T0 + 8000).toISOString(),
-		ended: { wakes: 0, watches: 1, crons: 0, running: 0, worktrees: [] },
+		ended: { wakes: 0, watches: 1, running: 0, worktrees: [] },
 	});
 	await renderWithApp(<Page />, {
 		api: {
 			"threads.settlePreview": {
 				wakes: 0,
 				watches: 1,
-				crons: 0,
 				running: 0,
 				worktrees: [],
 			},

@@ -40,7 +40,7 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { owePush, pushOwedBy } from "../push/push-outbox.js";
 import { withAsk } from "../schedules/allowed-asks.js";
 import { instantTitle } from "../threads/thread-titles.js";
-import { endAgentWakes } from "../wakes/agent-wakes.js";
+import { pauseForStop } from "../wakes/stop-pause.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, markStop, stoppedByOf } from "./stopped-by.js";
@@ -697,9 +697,9 @@ export class ThreadRunsService {
 		}
 	}
 
-	/** The user stopped this thread: its agent's own wakes and PR watches end. */
-	endAgentWakes(id: string): Promise<void> {
-		return endAgentWakes(this.prisma, [id]);
+	/** A Stop: the thread's jobs, wakes and PR subscriptions wait for Resume. */
+	pauseForStop(id: string): Promise<void> {
+		return pauseForStop(this.prisma, id);
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */

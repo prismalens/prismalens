@@ -19,6 +19,8 @@ export interface Wake {
 	attempts: number;
 	createdAt: Date;
 	doneAt: Date | null;
+	/** Held by a Stop until Resume. */
+	stoppedAt: Date | null;
 }
 
 type Row = Omit<Wake, "kind" | "payload" | "state"> & {

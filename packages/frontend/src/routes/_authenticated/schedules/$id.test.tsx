@@ -44,7 +44,6 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 				missedPolicy: "skip",
 			},
 			canEdit: false,
-			hostName: "host",
 			ticks: [
 				{
 					id: "tick-1",
