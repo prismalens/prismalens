@@ -752,6 +752,23 @@ describe("a row's menu", () => {
 		await press(button("Delete", asked()));
 		await called(["threads.deleteCron", { id: "thread-of-j1", jobId: "j1" }]);
 	});
+
+	it("deletes one whose thread is gone by its own id, only after asking", async () => {
+		const gone = {
+			threadId: null,
+			title: null,
+			fault: { kind: "thread_gone" },
+		};
+		await draw([], [inThread("j1", "Watch", {}, gone)]);
+		await rightClick("Watch");
+		await press(item("Delete schedule"));
+		const asked = one('[role="alertdialog"]');
+		expect(asked.textContent).toContain("It sends no more.");
+		expect(asked.textContent).not.toContain("stay in the thread");
+		expect(h.call).toHaveBeenCalledTimes(0);
+		await press(button("Delete", asked));
+		await called(["schedules.removeThreadSchedule", { jobId: "j1" }]);
+	});
 });
 
 describe("a device that can view and not change", () => {
