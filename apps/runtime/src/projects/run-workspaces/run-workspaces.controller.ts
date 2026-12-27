@@ -7,7 +7,7 @@ import { runWorkspacesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { isOwner, requireOwner } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	RunWorkspaceNotFoundError,
 	RunWorkspacesService,
@@ -38,9 +38,12 @@ async function notFoundAsync<T>(work: () => Promise<T>): Promise<T> {
 
 @Injectable()
 export class RunWorkspacesController {
+	static readonly http: HttpFace<RunWorkspacesController> = {
+		routes: { runWorkspaces: contract },
+	};
+
 	constructor(private readonly service: RunWorkspacesService) {}
 
-	@Contract()
 	runWorkspaces() {
 		return {
 			clean: implement(runWorkspacesContract.clean).handler(({ context }) => {

@@ -16,7 +16,7 @@ import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import { OutsideAppsService } from "../tool-clients/outside-apps.service.js";
 import { answerError, noRoute } from "./errors.js";
 import { serveProcedure, toExpressPath } from "./procedure.js";
-import { sourceOf, type ThrottleRule, throttleOf } from "./route.js";
+import type { HttpFace, ThrottleRule } from "./route.js";
 import { HttpServerHost } from "./server-host.js";
 import { serveWebPage } from "./static.js";
 import { throttle } from "./throttle.js";
@@ -31,6 +31,10 @@ export interface HttpRoute extends HandlerRoute {
 	root: boolean;
 	throttle?: ThrottleRule;
 	serve: RequestHandler;
+}
+
+interface HttpController {
+	http: HttpFace<Record<string, unknown>>;
 }
 
 async function procedures(
@@ -50,18 +54,17 @@ async function procedures(
 /** The routes one controller serves. */
 export async function routesOf(instance: object): Promise<HttpRoute[]> {
 	const controller = instance.constructor as HttpRoute["controller"];
+	const face = (controller as Partial<HttpController>).http;
+	if (!face) return [];
 	const methods = instance as Record<string, (...args: unknown[]) => unknown>;
+	const { throttle } = face;
 	const found: HttpRoute[] = [];
-	for (const handler of Object.getOwnPropertyNames(controller.prototype)) {
-		const fn = Object.getOwnPropertyDescriptor(controller.prototype, handler)
-			?.value as object | undefined;
-		const source = fn && sourceOf(fn);
-		if (!fn || !source) continue;
-		const throttle = throttleOf(controller, fn);
+	for (const [handler, source] of Object.entries(face.routes)) {
+		if (!source) continue;
 		const shared = { controller, handler, ...(throttle ? { throttle } : {}) };
 		if (source.kind === "plain") {
 			found.push({
-				...routeOf(controller, fn, source.method, source.path),
+				...routeOf(face, source.method, source.path),
 				...shared,
 				name: `${controller.name}.${handler}`,
 				keys: [],
@@ -78,8 +81,7 @@ export async function routesOf(instance: object): Promise<HttpRoute[]> {
 			if (!route.path) continue;
 			found.push({
 				...routeOf(
-					controller,
-					fn,
+					face,
 					route.method ?? "POST",
 					toExpressPath(route.path),
 					meta as RouteMeta,

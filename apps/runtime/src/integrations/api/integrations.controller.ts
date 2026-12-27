@@ -16,7 +16,7 @@ import { Logger } from "../../host/logger/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import type { Connection, Integration } from "../../store/index.js";
 import { ImagesService } from "../../threads/images/images.service.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import {
 	type AuthTemplate,
 	getTemplate,
@@ -37,6 +37,19 @@ const CREDENTIALS_OWNER_ONLY =
 	"Only the owner can change git host credentials.";
 @Injectable()
 export class IntegrationsController {
+	static readonly http: HttpFace<IntegrationsController> = {
+		routes: {
+			sourcesTest: contract,
+			sourcesConnect: contract,
+			projectAccess: contract,
+			sourcesGitHosts: contract,
+			sourcesHostRepositories: contract,
+			sourcesHostImages: contract,
+			sourcesSetHostImages: contract,
+			integrations: contract,
+		},
+	};
+
 	private readonly logger = new Logger(IntegrationsController.name);
 
 	constructor(
@@ -55,14 +68,12 @@ export class IntegrationsController {
 		return this.sources;
 	}
 
-	@Contract()
 	sourcesTest() {
 		return implement(sourcesContract.test).handler(({ input }) =>
 			this.sourcesOrThrow().test(input),
 		);
 	}
 
-	@Contract()
 	sourcesConnect() {
 		return implement(sourcesContract.connect).handler(
 			async ({ input, context }) => {
@@ -74,14 +85,12 @@ export class IntegrationsController {
 		);
 	}
 
-	@Contract()
 	projectAccess() {
 		return implement(sourcesContract.gitAccess).handler(({ input }) =>
 			this.gitCredentials.projectAccess(input.id),
 		);
 	}
 
-	@Contract()
 	sourcesGitHosts() {
 		return implement(sourcesContract.gitHosts).handler(() =>
 			this.gitCredentials.hosts(process.env, true),
@@ -89,7 +98,6 @@ export class IntegrationsController {
 	}
 
 	/** Add project → From a git host (#1024 E). */
-	@Contract()
 	sourcesHostRepositories() {
 		return implement(sourcesContract.hostRepositories).handler(
 			async ({ input }) => {
@@ -122,7 +130,6 @@ export class IntegrationsController {
 		);
 	}
 
-	@Contract()
 	sourcesHostImages() {
 		return implement(sourcesContract.hostImages).handler(async () => ({
 			enabled: this.images?.enabled ?? true,
@@ -130,7 +137,6 @@ export class IntegrationsController {
 	}
 
 	/** Git hosts → "Images from the git host" (#1024 E). */
-	@Contract()
 	sourcesSetHostImages() {
 		return implement(sourcesContract.setHostImages).handler(
 			async ({ input }) => {
@@ -143,7 +149,6 @@ export class IntegrationsController {
 		);
 	}
 
-	@Contract()
 	integrations() {
 		return {
 			// =========================================================================

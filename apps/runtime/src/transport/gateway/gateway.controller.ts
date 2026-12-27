@@ -7,20 +7,28 @@ import type {
 	Request as ExpressRequest,
 	Response as ExpressResponse,
 } from "express";
-import { Public } from "../../host/access/public.decorator.js";
-import { Plain } from "../http/route.js";
+import { type HttpFace, plain } from "../http/route.js";
 import { GATEWAY_ROUTE, GatewayService } from "./gateway.service.js";
 
 /**
  * The gateway's HTTP face. Public to the session guard on purpose: a device or
  * session token never opens it, only the run's own bearer, checked in `serve`.
  */
-@Public()
 @Injectable()
 export class GatewayController {
+	static readonly http: HttpFace<GatewayController> = {
+		open: true,
+		routes: {
+			handle: plain("ALL", `/${GATEWAY_ROUTE}`, (req, res) => [
+				req.params.runId,
+				req,
+				res,
+			]),
+		},
+	};
+
 	constructor(private readonly gateway: GatewayService) {}
 
-	@Plain("ALL", `/${GATEWAY_ROUTE}`, (req, res) => [req.params.runId, req, res])
 	async handle(
 		runId: string,
 		req: ExpressRequest,

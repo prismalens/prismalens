@@ -9,7 +9,7 @@ import { requireOwner } from "../host/access/owner.js";
 import { detectEditors } from "../projects/run-workspaces/editors.js";
 import { implement } from "../shared/utils/implement.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
-import { Contract } from "../transport/http/route.js";
+import { contract, type HttpFace } from "../transport/http/route.js";
 import {
 	readThreadContextSettings,
 	writeThreadContextSettings,
@@ -18,9 +18,15 @@ import {
 /** Settings → "Show pull request status" and General → "Open files in" (#1024). */
 @Injectable()
 export class ThreadContextSettingsController {
+	static readonly http: HttpFace<ThreadContextSettingsController> = {
+		routes: {
+			editors: contract,
+			threadContext: contract,
+		},
+	};
+
 	constructor(private readonly prisma: PrismaService) {}
 
-	@Contract()
 	editors() {
 		return {
 			list: implement(settingsContract.editors.list).handler(() => ({
@@ -29,7 +35,6 @@ export class ThreadContextSettingsController {
 		};
 	}
 
-	@Contract()
 	threadContext() {
 		return {
 			get: implement(settingsContract.threadContext.get).handler(() =>

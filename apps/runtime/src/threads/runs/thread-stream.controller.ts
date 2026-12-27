@@ -6,7 +6,7 @@ import { parseCursor, STREAM_BEAT_MS } from "@prismalens/wire";
 import type { Response } from "express";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
-import { Plain, Throttled } from "../../transport/http/route.js";
+import { type HttpFace, plain } from "../../transport/http/route.js";
 import { threadStreams } from "../../transport/http/throttle.js";
 import { uuid } from "../../transport/http/uuid.js";
 import { BoundedSseWriter } from "./sse-writer.js";
@@ -32,8 +32,20 @@ import { ThreadWindowService } from "./thread-window/thread-window.service.js";
  */
 // The path sits under the API's prefix; clients build it with `threadPath()` from thread-paths.
 @Injectable()
-@Throttled(threadStreams)
 export class ThreadStreamController {
+	static readonly http: HttpFace<ThreadStreamController> = {
+		throttle: threadStreams,
+		routes: {
+			stream: plain("GET", "/threads/:id/stream", (req, res) => [
+				uuid(req.params.id),
+				res,
+				req.query.v,
+				req.query.after,
+				req.headers["last-event-id"],
+			]),
+		},
+	};
+
 	private readonly logger = new Logger(ThreadStreamController.name);
 
 	constructor(
@@ -42,13 +54,6 @@ export class ThreadStreamController {
 		@Optional() private readonly window?: ThreadWindowService,
 	) {}
 
-	@Plain("GET", "/threads/:id/stream", (req, res) => [
-		uuid(req.params.id),
-		res,
-		req.query.v,
-		req.query.after,
-		req.headers["last-event-id"],
-	])
 	stream(
 		id: string,
 		res: Response,

@@ -5,18 +5,10 @@
  * The level a route declares, found from the route the router chose, never from the
  * request's URL: however the URL was spelled, the matched route carries one declaration.
  */
-import { SetMetadata } from "@nestjs/common";
 import type { RouteAccess, RouteMeta } from "@prismalens/wire";
 import type { PreviewId } from "@prismalens/wire/config/previews";
 import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "../auth/index.js";
 import { OWNER_ONLY, VIEW_ONLY } from "./owner.js";
-import { IS_PUBLIC_KEY } from "./public.decorator.js";
-
-const ROUTE_PREVIEW_KEY = "routePreview";
-
-/** The preview a plain route, or a whole controller, belongs to; a contract route says it in its `meta`. */
-export const PartOfPreview = (id: PreviewId) =>
-	SetMetadata(ROUTE_PREVIEW_KEY, id);
 
 export const NO_LEVEL = "This route declares no access level.";
 export const CANNOT_VIEW = "This device can't view runs.";
@@ -42,31 +34,23 @@ export interface HandlerRoute {
 }
 
 /**
- * One route of one controller method: `meta` is its contract's, and a GET that declares nothing is
- * `view`, anything else has no level.
+ * One route of the controller that declares `face`: `meta` is its contract's, and a GET that
+ * declares nothing is `view`, anything else has no level.
  */
 export function routeOf(
-	controller: object,
-	handler: object,
+	face: { open?: boolean; preview?: PreviewId },
 	method: string,
 	path: string,
 	meta?: RouteMeta,
 ): HandlerRoute {
-	const preview: PreviewId | undefined =
-		Reflect.getMetadata(ROUTE_PREVIEW_KEY, handler) ??
-		Reflect.getMetadata(ROUTE_PREVIEW_KEY, controller) ??
-		meta?.preview;
+	const preview = face.preview ?? meta?.preview;
 	const access = meta?.access ?? (method === "GET" ? "view" : null);
-	const open = !!(
-		Reflect.getMetadata(IS_PUBLIC_KEY, handler) ??
-		Reflect.getMetadata(IS_PUBLIC_KEY, controller)
-	);
 	return {
 		method,
 		path: `/${path.replace(/^\/+|\/+$/g, "")}`,
 		access,
 		refusal: meta?.refusal ?? (access ? LEVELS[access].refusal : NO_LEVEL),
-		open,
+		open: face.open ?? false,
 		...(preview ? { preview } : {}),
 	};
 }

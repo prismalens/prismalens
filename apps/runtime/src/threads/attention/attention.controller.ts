@@ -6,7 +6,7 @@ import { ORPCError } from "@orpc/server";
 import { attentionContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { isLoopbackPeer } from "../../transport/terminal/local-request.js";
 import { AttentionService } from "./attention.service.js";
 
@@ -20,9 +20,12 @@ function deviceOf(request: Request | undefined): string {
 /** Read state is the one operator's, on whichever device (#1101 category 3). */
 @Injectable()
 export class AttentionController {
+	static readonly http: HttpFace<AttentionController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly attention: AttentionService) {}
 
-	@Contract()
 	routes() {
 		return {
 			delivery: implement(attentionContract.delivery).handler(

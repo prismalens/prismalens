@@ -15,7 +15,7 @@ import { type PushHealth, pairingContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
 import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
 import {
@@ -34,17 +34,19 @@ import { pushHealth } from "../push/push.service.js";
 import { deviceCookieHeader } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
-import { Public } from "./public.decorator.js";
 
 @Injectable()
 export class PairingController {
+	static readonly http: HttpFace<PairingController> = {
+		routes: { manage: contract },
+	};
+
 	constructor(private readonly prisma: PrismaService) {}
 
 	private get store() {
 		return prismaPairingStore(this.prisma);
 	}
 
-	@Contract()
 	manage() {
 		return {
 			createLink: implement(pairingContract.manage.createLink).handler(
@@ -134,14 +136,17 @@ function deviceOut(
 }
 
 /**
- * The public half, on its own controller so `@Public()` cannot leak onto the
- * operator routes above (class-level is the only level that reaches the
- * handlers `@Implement` generates).
+ * The public half, on its own controller because `open` holds for every route
+ * of one.
  */
-@Public()
-@Throttled(writes)
 @Injectable()
 export class PairingRedeemController {
+	static readonly http: HttpFace<PairingRedeemController> = {
+		open: true,
+		throttle: writes,
+		routes: { redeem: contract },
+	};
+
 	private readonly logger = new Logger(PairingRedeemController.name);
 
 	constructor(
@@ -149,7 +154,6 @@ export class PairingRedeemController {
 		private readonly instance: InstanceIdentity,
 	) {}
 
-	@Contract()
 	redeem() {
 		return implement(pairingContract.redeem).handler(
 			async ({ input, context }) => {

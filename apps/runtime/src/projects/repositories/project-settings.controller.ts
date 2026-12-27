@@ -10,7 +10,7 @@ import {
 	requireOwner,
 } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { ProjectSettingsService } from "./project-settings.service.js";
 
 /** Setup and teardown run on the host, and its folders are the owner's to point at. */
@@ -19,9 +19,12 @@ const VIEW_ONLY = "This device can view and answer, not change projects.";
 
 @Injectable()
 export class ProjectSettingsController {
+	static readonly http: HttpFace<ProjectSettingsController> = {
+		routes: { projectSettings: contract },
+	};
+
 	constructor(private readonly service: ProjectSettingsService) {}
 
-	@Contract()
 	projectSettings() {
 		const c = projectSettingsContract;
 		const owned = { canEdit: true };

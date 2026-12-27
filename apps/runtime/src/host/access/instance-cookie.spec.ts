@@ -6,7 +6,6 @@ import { deviceCookieName } from "../auth/index.js";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { Logger } from "../logger/index.js";
-import { IS_PUBLIC_KEY } from "./public.decorator.js";
 import { InstanceController } from "./instance.controller.js";
 import type { InstanceIdentity } from "./instance-identity.js";
 import { OperatorController } from "./operator.controller.js";
@@ -99,7 +98,7 @@ describe("whoami renews the device cookie (#763)", () => {
 
 describe("GET /api/instance (#763)", () => {
 	it("is public and answers only the id, version and apiVersion", async () => {
-		expect(Reflect.getMetadata(IS_PUBLIC_KEY, InstanceController)).toBe(true);
+		expect(InstanceController.http.open).toBe(true);
 		const controller = new InstanceController(identity);
 		const result = await call(controller.instanceRoutes().get, {}, { context: { request: request().req } });
 		expect(Object.keys(result).sort()).toEqual([

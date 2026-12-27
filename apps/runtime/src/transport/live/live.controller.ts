@@ -4,13 +4,16 @@
 import { Injectable } from "@nestjs/common";
 import { liveContract, STREAM_BEAT_MS } from "@prismalens/wire";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../http/route.js";
+import { contract, type HttpFace } from "../http/route.js";
 import { withBeat } from "./beat.js";
 import { liveChanges } from "./live-changes.js";
 
 @Injectable()
 export class LiveController {
-	@Contract()
+	static readonly http: HttpFace<LiveController> = {
+		routes: { liveRoutes: contract },
+	};
+
 	liveRoutes() {
 		return {
 			changes: implement(liveContract.changes).handler(({ input, signal }) => {

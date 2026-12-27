@@ -3,15 +3,20 @@
 
 import { Injectable } from "@nestjs/common";
 import type { Response } from "express";
-import { Plain } from "../../transport/http/route.js";
+import { type HttpFace, plain } from "../../transport/http/route.js";
 import { ImagesService } from "./images.service.js";
 
 /** `GET /images/{key}`: a raw route, so `<img>` can load it (#1024 E). */
 @Injectable()
 export class ImagesController {
+	static readonly http: HttpFace<ImagesController> = {
+		routes: {
+			get: plain("GET", "/images/:key", (req, res) => [req.params.key, res]),
+		},
+	};
+
 	constructor(private readonly images: ImagesService) {}
 
-	@Plain("GET", "/images/:key", (req, res) => [req.params.key, res])
 	async get(key: string, res: Response): Promise<void> {
 		const image = key.length <= 4096 ? await this.images.serve(key) : null;
 		if (!image) {

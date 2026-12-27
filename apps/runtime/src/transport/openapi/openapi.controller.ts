@@ -7,14 +7,17 @@ import {
 	getConfig,
 	resolvePort,
 } from "../../host/config/index.js";
-import { Plain } from "../http/route.js";
+import { type HttpFace, plain } from "../http/route.js";
 import { buildOpenApiSpec } from "./build-spec.js";
 
 @Injectable()
 export class OpenAPIController {
+	static readonly http: HttpFace<OpenAPIController> = {
+		routes: { getOpenAPISpec: plain("GET", "/openapi.json") },
+	};
+
 	private cachedSpec: object | null = null;
 
-	@Plain("GET", "/openapi.json")
 	async getOpenAPISpec() {
 		if (this.cachedSpec) {
 			return this.cachedSpec;

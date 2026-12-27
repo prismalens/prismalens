@@ -5,14 +5,17 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { allowancesContract } from "@prismalens/wire";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { AllowancesService } from "./allowances.service.js";
 
 @Injectable()
 export class AllowancesController {
+	static readonly http: HttpFace<AllowancesController> = {
+		routes: { routes: contract },
+	};
+
 	constructor(private readonly allowances: AllowancesService) {}
 
-	@Contract()
 	routes() {
 		return {
 			list: implement(allowancesContract.list).handler(() =>

@@ -6,7 +6,7 @@ import { ORPCError } from "@orpc/server";
 import { agentsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 import { InstanceInUseError } from "./agent-instance.service.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
@@ -16,11 +16,25 @@ const { instances, managed, updates } = agentsContract;
 
 @Injectable()
 export class ManagedAgentsController {
+	static readonly http: HttpFace<ManagedAgentsController> = {
+		routes: {
+			removeInstance: contract,
+			program: contract,
+			updates: contract,
+			update: contract,
+			rollback: contract,
+			repair: contract,
+			remove: contract,
+			status: contract,
+			install: contract,
+			cancel: contract,
+		},
+	};
+
 	constructor(
 		private readonly agents: ManagedAgentsService,
 		private readonly harness: HarnessService,
 	) {}
-	@Contract()
 	removeInstance() {
 		return implement(instances.remove).handler(async ({ input, context }) => {
 			requireHostOwner(context.request);
@@ -37,28 +51,24 @@ export class ManagedAgentsController {
 		});
 	}
 	// POST carries the browser Origin required by the host check even for a same-origin read.
-	@Contract()
 	program() {
 		return implement(managed.program).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.program(input.agent);
 		});
 	}
-	@Contract()
 	updates() {
 		return implement(updates.list).handler(({ context }) => {
 			requireHostOwner(context.request);
 			return this.agents.updates();
 		});
 	}
-	@Contract()
 	update() {
 		return implement(updates.apply).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.update(input);
 		});
 	}
-	@Contract()
 	rollback() {
 		return implement(managed.rollback).handler(({ input, context }) => {
 			requireHostOwner(context.request);
@@ -70,21 +80,18 @@ export class ManagedAgentsController {
 			);
 		});
 	}
-	@Contract()
 	repair() {
 		return implement(managed.repair).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.maintain(input.agent, "repair", input.target);
 		});
 	}
-	@Contract()
 	remove() {
 		return implement(managed.remove).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.maintain(input.agent, "remove", input.target);
 		});
 	}
-	@Contract()
 	status() {
 		return implement(managed.status).handler(async ({ input, context }) => {
 			requireHostOwner(context.request);
@@ -92,14 +99,12 @@ export class ManagedAgentsController {
 			return { offer, jobs: this.agents.status() };
 		});
 	}
-	@Contract()
 	install() {
 		return implement(managed.install).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.start(input.agent, input.version);
 		});
 	}
-	@Contract()
 	cancel() {
 		return implement(managed.cancel).handler(({ input, context }) => {
 			requireHostOwner(context.request);

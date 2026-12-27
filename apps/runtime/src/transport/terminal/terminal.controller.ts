@@ -13,12 +13,16 @@ import {
 import { Logger } from "../../host/logger/index.js";
 import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { Contract } from "../http/route.js";
+import { contract, type HttpFace } from "../http/route.js";
 import { TerminalService } from "./terminal.service.js";
 import { issueTerminalKey } from "./terminal-key-issue.js";
 
 @Injectable()
 export class TerminalController {
+	static readonly http: HttpFace<TerminalController> = {
+		routes: { terminalRoutes: contract },
+	};
+
 	private readonly logger = new Logger(TerminalController.name);
 
 	constructor(
@@ -26,7 +30,6 @@ export class TerminalController {
 		private readonly prisma: PrismaService,
 	) {}
 
-	@Contract()
 	terminalRoutes() {
 		return {
 			availability: implement(terminalContract.availability).handler(

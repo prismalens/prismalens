@@ -6,7 +6,7 @@ import { type SetupStep, setupContract } from "@prismalens/wire";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { Contract } from "../../transport/http/route.js";
+import { contract, type HttpFace } from "../../transport/http/route.js";
 
 /**
  * The on-ramp status behind the empty-state hints. Nothing here gates the
@@ -15,12 +15,15 @@ import { Contract } from "../../transport/http/route.js";
  */
 @Injectable()
 export class SetupController {
+	static readonly http: HttpFace<SetupController> = {
+		routes: { setup: contract },
+	};
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly harnessService: HarnessService,
 	) {}
 
-	@Contract()
 	setup() {
 		return {
 			// GET /setup/status
