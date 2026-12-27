@@ -705,4 +705,22 @@ describe("ResumableStream", () => {
 			["main:2", 2],
 		]);
 	});
+
+	it.each(["head", "committed"] as const)(
+		"An end whose last read of %s fails closes unclean and sends no done, so the client reads on",
+		async (read) => {
+			const source = new FakeStreamSource();
+			const sink = new RecordingStreamSink();
+			const stream = new ResumableStream(source, "thread-1", { gen: 0, ordinal: 0 }, sink);
+			await stream.start();
+			source.onLiveCallback?.(makeEvent(1));
+			await stream.pull();
+			source[read] = () => Promise.reject(new Error("database is locked"));
+
+			source.onDoneCallback?.();
+			await vi.waitFor(() => expect(sink.closed).toBe(false));
+
+			expect(sink.frames.map((f) => f.name)).toEqual(["live"]);
+		},
+	);
 });
