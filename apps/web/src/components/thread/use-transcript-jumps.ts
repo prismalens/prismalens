@@ -19,6 +19,37 @@ function callsOf(e: CanonicalEvent): string[] {
 	return [];
 }
 
+/** Reads what a page cut from an item: a tool group's calls, or a message's own key. Null when nothing was cut. */
+export function useFullFor(win: ThreadWindow | null) {
+	const winRef = useRef(win);
+	winRef.current = win;
+	const items = win?.items;
+	return useMemo(() => {
+		const cutByCall = new Map<string, string[]>();
+		const cutKeys = new Set<string>();
+		for (const it of items ?? []) {
+			if (!it.cut) continue;
+			cutKeys.add(it.key);
+			for (const call of callsOf(it.event))
+				cutByCall.set(call, [...(cutByCall.get(call) ?? []), it.key]);
+		}
+		return (item: TranscriptItem): (() => Promise<void>) | null => {
+			const w = winRef.current;
+			if (!w || cutKeys.size === 0) return null;
+			const keys =
+				item.kind === "tools"
+					? item.callIds.flatMap((c) => cutByCall.get(c) ?? [])
+					: [itemEventKey(item.key)].filter(
+							(k): k is string => !!k && cutKeys.has(k),
+						);
+			if (keys.length === 0) return null;
+			return async () => {
+				await Promise.all([...new Set(keys)].map((k) => w.full(k)));
+			};
+		};
+	}, [items]);
+}
+
 /**
  * Jumps in a windowed transcript (#1101 cats 12-14): a rail tick, a find hit or a
  * `#item-` link loads the page around its item, opens the step that holds it, and
@@ -98,31 +129,7 @@ export function useTranscriptJumps(
 		});
 	}, [hashAt, source, items, holdLanding]);
 
-	// Events a page cut, by item: a tool group's calls, or a message's own key.
-	const fullFor = useMemo(() => {
-		const cutByCall = new Map<string, string[]>();
-		const cutKeys = new Set<string>();
-		for (const it of items ?? []) {
-			if (!it.cut) continue;
-			cutKeys.add(it.key);
-			for (const call of callsOf(it.event))
-				cutByCall.set(call, [...(cutByCall.get(call) ?? []), it.key]);
-		}
-		return (item: TranscriptItem): (() => Promise<void>) | null => {
-			const w = winRef.current;
-			if (!w || cutKeys.size === 0) return null;
-			const keys =
-				item.kind === "tools"
-					? item.callIds.flatMap((c) => cutByCall.get(c) ?? [])
-					: [itemEventKey(item.key)].filter(
-							(k): k is string => !!k && cutKeys.has(k),
-						);
-			if (keys.length === 0) return null;
-			return async () => {
-				await Promise.all([...new Set(keys)].map((k) => w.full(k)));
-			};
-		};
-	}, [items]);
+	const fullFor = useFullFor(win);
 
 	return { highlight, target, range, setRange, goTo, fullFor };
 }
