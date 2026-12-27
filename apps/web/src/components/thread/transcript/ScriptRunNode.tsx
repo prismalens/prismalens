@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Press } from "@C:/Program Files/Git/components/kit/Menu";
 import { type CanonicalEvent, scriptOutcome } from "@prismalens/wire";
 import { OutputView } from "@/components/run/step-views";
+import { Press } from "@/components/shared/Press";
 import { useFold } from "@/components/thread/fold-state";
 import { cn } from "@/lib/utils";
 import type { TranscriptNodeProps } from "./types";
