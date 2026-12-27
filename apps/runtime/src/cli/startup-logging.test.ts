@@ -165,7 +165,7 @@ const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 const readyRecords = (run: Run) => run.records.filter((r) => READY.test(r.msg));
 const startupLog = (run: Run) => run.records.filter((r) => !(
 	r.level === INFO &&
-	r.context === "WorkspaceLockShutdownService" &&
+	r.context === "Bootstrap" &&
 	r.msg === "Workspace lock released on SIGTERM"
 ));
 

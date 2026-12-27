@@ -86,6 +86,8 @@ beforeAll(async () => {
 }, 90_000);
 
 afterAll(async () => {
+	const { HttpServerHost } = await import("../../src/transport/http/server-host.js");
+	await app?.get(HttpServerHost).close();
 	await app?.close();
 	await prisma.$disconnect();
 });

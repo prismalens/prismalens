@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Injectable,
-	Logger,
-	OnApplicationShutdown,
-	OnModuleInit,
-} from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { liveChanges } from "../../transport/live/live-changes.js";
 import { Prisma, prisma } from "../index.js";
 
@@ -87,9 +82,7 @@ export async function writeMany(
 }
 
 @Injectable()
-export class PrismaService implements OnModuleInit, OnApplicationShutdown {
-	private readonly logger = new Logger(PrismaService.name);
-
+export class PrismaService {
 	// Expose the prisma instance methods
 	get $connect() {
 		return prisma.$connect.bind(prisma);
@@ -347,26 +340,5 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
 	get pushOutbox() {
 		return db.pushOutbox;
-	}
-
-	async onModuleInit(): Promise<void> {
-		try {
-			await prisma.$connect();
-			this.logger.debug("Database connection established");
-		} catch (error) {
-			this.logger.error("Database connection failed!");
-			this.logger.error('Run "pnpm db:init" to initialize the database');
-			throw error;
-		}
-	}
-
-	/**
-	 * The last shutdown phase, after every final write (those finish by
-	 * `beforeApplicationShutdown`) and after HTTP closes: a query after the
-	 * disconnect would silently reopen SQLite and hold its files open.
-	 */
-	async onApplicationShutdown(): Promise<void> {
-		await prisma.$disconnect();
-		this.logger.debug("Database connection closed");
 	}
 }

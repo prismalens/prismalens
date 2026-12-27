@@ -38,7 +38,6 @@ import { TerminalModule } from "../transport/terminal/terminal.module.js";
 import { ToolClientsModule } from "../transport/tool-clients/tool-clients.module.js";
 import { AppController } from "./app.controller.js";
 import { RuntimeLifecycleModule } from "./lifecycle/runtime-lifecycle.module.js";
-import { WorkspaceLockShutdownService } from "./lifecycle/workspace-lock-shutdown.service.js";
 
 @Module({
 	imports: [
@@ -94,6 +93,5 @@ import { WorkspaceLockShutdownService } from "./lifecycle/workspace-lock-shutdow
 		OpenAPIModule, // OpenAPI spec and documentation
 	],
 	controllers: [AppController],
-	providers: [WorkspaceLockShutdownService],
 })
 export class AppModule {}

@@ -4,7 +4,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { INestApplicationContext } from "@nestjs/common";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
 import { resetConfig } from "../../src/host/config/index.js";
 import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -47,12 +49,11 @@ async function bootAndReadLog(level: "info" | "debug") {
 
 	const { runMigrations } = await import("../../src/store/migrator/index.js");
 	await runMigrations({ log: () => {} });
-	const { NestFactory } = await import("@nestjs/core");
 	const { LoggerService } = await import("../../src/host/logger/integrations/nestjs/index.js");
-	const { AppModule } = await import("../../src/bootstrap/app.module.js");
+	const { openServices } = await import("../../src/bootstrap/services.js");
 
-	const app: INestApplicationContext =
-		await NestFactory.createApplicationContext(AppModule, { bufferLogs: true });
+	const scope = Scope.makeUnsafe();
+	const app = await Effect.runPromise(Scope.provide(openServices({ bufferLogs: true }), scope));
 	app.useLogger(await app.resolve(LoggerService));
 	app.flushLogs();
 
@@ -67,7 +68,7 @@ async function bootAndReadLog(level: "info" | "debug") {
 	);
 	const records = readRecords(logDir);
 	return {
-		app,
+		close: () => Effect.runPromise(Scope.close(scope, Exit.void)),
 		records,
 	};
 }
@@ -106,7 +107,7 @@ describe("Startup logging at the default info level", () => {
 		boot = await bootAndReadLog("info");
 	}, 60_000);
 	afterAll(async () => {
-		await boot?.app.close();
+		await boot?.close();
 	});
 
 	it("writes no info record while AppModule starts with no sources", () => {
@@ -136,7 +137,7 @@ describe("Startup logging at the debug level", () => {
 		boot = await bootAndReadLog("debug");
 	}, 60_000);
 	afterAll(async () => {
-		await boot?.app.close();
+		await boot?.close();
 	});
 
 	it.each([

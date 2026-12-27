@@ -21,7 +21,8 @@ const { SqliteWorkerAdapter } = await import(
 );
 
 const note = (what) => appendFileSync(PROBE_NOTES, `${JSON.stringify(what)}\n`);
-const locked = () => existsSync(join(PRISMALENS_HOME, "run", "prismalens.lock"));
+const locked = () =>
+	existsSync(join(PRISMALENS_HOME, "run", "prismalens.lock"));
 const answers = () =>
 	new Promise((done) => {
 		const socket = connect(Number(PRISMALENS_PORT), "127.0.0.1");

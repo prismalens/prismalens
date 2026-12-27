@@ -8,6 +8,9 @@ import { delimiter, join } from "node:path";
 import type { INestApplicationContext } from "@nestjs/common";
 import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
 import type { Express } from "express";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 
@@ -32,6 +35,8 @@ export interface Thread {
 export class ScenarioApp {
 	readonly workspace = WORKSPACE;
 	private app: INestApplicationContext | null = null;
+	/** What the running app holds: closing it is a stop. */
+	private scope = Scope.makeUnsafe();
 	/** The running app's Express app: a scenario reads what it registered. */
 	express: Express | null = null;
 	private cookie = "";
@@ -69,15 +74,15 @@ export class ScenarioApp {
 			"../../../src/store/migrator/index.js"
 		);
 		await runMigrations({ log: () => {} });
-		const { NestFactory } = await import("@nestjs/core");
-		const { AppModule } = await import("../../../src/bootstrap/app.module.js");
+		const { openServices } = await import("../../../src/bootstrap/services.js");
 		const { serveHttp } = await import("../../../src/transport/http/app.js");
 		const { HttpServerHost } = await import(
 			"../../../src/transport/http/server-host.js"
 		);
-		const app = await NestFactory.createApplicationContext(AppModule, {
-			logger: ["error"],
-		});
+		this.scope = Scope.makeUnsafe();
+		const app = await Effect.runPromise(
+			Scope.provide(openServices({ logger: ["error"] }), this.scope),
+		);
 		this.express = await serveHttp(app);
 		const { server } = app.get(HttpServerHost);
 		// Client and server share this event loop: after a block, an idle socket the server timed out
@@ -137,7 +142,7 @@ export class ScenarioApp {
 	}
 
 	async stop(): Promise<void> {
-		await this.app?.close();
+		await Effect.runPromise(Scope.close(this.scope, Exit.void));
 		this.app = null;
 	}
 
