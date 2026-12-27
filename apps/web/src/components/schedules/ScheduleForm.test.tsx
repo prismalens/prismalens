@@ -562,9 +562,10 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(retry).toHaveBeenCalledTimes(1);
 	});
 
-	it("names a schedule from its first line, cut at 60", () => {
+	it("names a schedule from its first line, cut at 80", () => {
 		expect(nameFrom("Run the tests\nthen report")).toBe("Run the tests");
-		expect(nameFrom("x".repeat(80))).toBe(`${"x".repeat(59)}…`);
+		expect(nameFrom("x".repeat(80))).toBe("x".repeat(80));
+		expect(nameFrom("x".repeat(81))).toBe(`${"x".repeat(79)}…`);
 	});
 });
 
@@ -1147,19 +1148,14 @@ describe("what is missing and the message", () => {
 		expect(document.activeElement).toBe(q("composer-input"));
 	});
 
-	it("refuses 4001 characters in place and takes 4000", async () => {
+	it("saves a message of 10,000 characters whole", async () => {
 		ready();
-		await render({ prefill: { ...brief, brief: "x".repeat(4001) } });
-		expect(boxFault()).toBe(
-			"The message is 4001 characters long. It can have 4000.",
-		);
-		await send();
-		expect(create).not.toHaveBeenCalled();
-		remount();
-		await render({ prefill: { ...brief, brief: "x".repeat(4000) } });
+		await render({ prefill: { ...brief, brief: "x".repeat(10_000) } });
 		expect(boxFault()).toBe("");
 		await send();
-		expect(create).toHaveBeenCalledTimes(1);
+		expect(create).toHaveBeenCalledWith(
+			expect.objectContaining({ brief: "x".repeat(10_000) }),
+		);
 	});
 
 	it("disables Create with the reason for an agent barred from automatic runs, new threads only", async () => {

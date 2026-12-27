@@ -9,7 +9,6 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
 	AccessLevelSchema,
-	FIX_BATCH_MAX,
 	type FixPlace,
 	type FixPreview,
 	type FixPreviewItem,
@@ -585,7 +584,7 @@ export class FixThreadsService {
 				ref.items.some((r) => r.kind === i.kind && r.ident === i.ident),
 			);
 			if (link.state === "failed") {
-				if (holds.length && failed.length < FIX_BATCH_MAX) failed.push(link);
+				if (holds.length) failed.push(link);
 				continue;
 			}
 			for (const i of holds)

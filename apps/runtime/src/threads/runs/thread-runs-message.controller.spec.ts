@@ -4,7 +4,6 @@
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ThrottlerStorageService } from "@nestjs/throttler";
 import { ORPCError } from "@orpc/server";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
@@ -18,9 +17,6 @@ import { onFakeTime } from "../../../test/support/fake-time.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Request, Response } from "express";
-import { throttleOf } from "../../transport/http/route.js";
-import { createThrottle, writes } from "../../transport/http/throttle.js";
 
 const mockThreadRunsService = {
 	findById: vi.fn(),
@@ -454,44 +450,5 @@ describe("ThreadRunsController.handoff (#849)", () => {
 			code: "CONFLICT",
 			message: "No workspace to continue in",
 		});
-	});
-});
-
-describe("ThreadRunsController rate limit", () => {
-	/** One write a minute, answering whether the request got through. */
-	function limitAllowingOne(): (method: string, path: string) => Promise<boolean> {
-		const limit = createThrottle(new ThrottlerStorageService(), [{ name: "default", ttl: 60_000, limit: 1 }])(writes);
-		return async (method, path) => {
-			let passed = false;
-			await limit(
-				{ method, path, ip: "127.0.0.1", headers: {} } as unknown as Request,
-				{ setHeader: () => {} } as unknown as Response,
-				() => {
-					passed = true;
-				},
-			);
-			return passed;
-		};
-	}
-
-	it("is limited as writes are", () => {
-		expect(throttleOf(ThreadRunsController, ThreadRunsController.prototype.threadRuns)).toBe(writes);
-	});
-
-	it("never throttles reading a run", async () => {
-		const send = limitAllowingOne();
-		for (const path of ["/api/threads/inv-1", "/api/threads/inv-1/status", "/api/threads/inv-1/events"]) {
-			for (let i = 0; i < 5; i++) {
-				await expect(send("GET", path)).resolves.toBe(true);
-			}
-		}
-	});
-
-	it("throttles starting and steering a run", async () => {
-		const send = limitAllowingOne();
-		for (const path of ["/api/thread-records", "/api/threads/inv-1/messages"]) {
-			await expect(send("POST", path)).resolves.toBe(true);
-			await expect(send("POST", path)).rejects.toMatchObject({ status: 429 });
-		}
 	});
 });

@@ -265,6 +265,42 @@ describe("a script that never ran to an end of its own", () => {
 	});
 });
 
+describe("a setup script that says nothing and never ends", () => {
+	const alive = (pid: number) => {
+		try {
+			process.kill(pid, 0);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	it("is ended by Stop on the thread, its process tree with it", async () => {
+		const pidFile = join(pl.workspace, "forever.pid");
+		const command = script(
+			"forever",
+			"const kid = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });" +
+				`require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + kid.pid); setInterval(() => {}, 1000);`,
+		);
+		const repo = await projectWith("forever", [{ name: "forever", command }]);
+		const { threadId } = await pl.api<{ threadId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "project", repositoryId: repo }, text: "FOREVER-WORDS", accessLevel: "auto", workIn: "worktree" },
+		});
+		const pids = await eventually(
+			async () => (existsSync(pidFile) ? readFileSync(pidFile, "utf8").split(" ").filter(Boolean).map(Number) : []),
+			(found) => found.length === 2,
+			"the setup script and its child",
+			60_000,
+		);
+
+		await pl.api(`${threadPath(threadId)}/cancel`, { method: "POST" });
+
+		await eventually(async () => pids.map(alive), (up) => !up.includes(true), "the end of the script's tree", 30_000);
+		expect(prompts().filter((p) => p.text.includes("FOREVER-WORDS"))).toEqual([]);
+	});
+});
+
 describe("a second thread working in place in the worktree another thread made", () => {
 	const worktreeOf = async (id: string) =>
 		(await pl.api<{ workspaces: { dir: string }[] }>(`${threadPath(id)}/workspaces`)).workspaces[0]?.dir as string;

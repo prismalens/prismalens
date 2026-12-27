@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 /** A short name from the text's first line. */
 export function nameFrom(text: string): string {
 	const line = (text.trim().split("\n")[0] ?? "").trim();
-	return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+	return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
 }
 
 /** Fills itself from the message until something is typed; from then on it is the person's, emptied too. */
@@ -30,7 +30,6 @@ export function NameField({
 			{/* The room at the end is for a button that writes the name again. */}
 			<Input
 				id={id}
-				maxLength={120}
 				className="pr-9 max-sm:h-11 max-sm:pr-12"
 				value={name ?? own}
 				onChange={(e) => onName(e.target.value)}

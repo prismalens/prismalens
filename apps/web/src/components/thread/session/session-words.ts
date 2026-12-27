@@ -65,10 +65,7 @@ export function needsColdPrompt(
 	);
 }
 
-export type ThreadLimit = NonNullable<ThreadSession["limit"]> & {
-	/** The policy's retry cap; Surface F adds it to the contract (#1024). */
-	maxAttempts?: number;
-};
+export type ThreadLimit = NonNullable<ThreadSession["limit"]>;
 
 export type LimitState = "resuming" | "retrying" | "off" | "gaveUp";
 
@@ -100,9 +97,7 @@ export function limitLine(
 		case "resuming":
 			return `Usage limit reached · resumes ${clock(limit.nextAttemptAt ?? (limit.resetsAt as string))}`;
 		case "retrying": {
-			const count = limit.maxAttempts
-				? `${limit.attempts} of ${limit.maxAttempts}`
-				: `try ${limit.attempts}`;
+			const count = `try ${limit.attempts}`;
 			return limit.nextAttemptAt
 				? `Usage limit reached · trying again at ${clock(limit.nextAttemptAt)} (${count})`
 				: `Usage limit reached · (${count})`;

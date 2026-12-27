@@ -93,8 +93,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 
 import * as clock from "../../host/clock.js";
 import { type HttpContext, implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
+import { Contract } from "../../transport/http/route.js";
 import { canMeasureFrom, changesBases } from "./changes-base.js";
 import {
 	agentSessionsOf,
@@ -143,7 +142,6 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
 @Injectable()
-@Throttled(writes)
 export class ThreadRunsController {
 	constructor(
 		private readonly threadRunsService: ThreadRunsService,
@@ -904,7 +902,7 @@ export class ThreadRunsController {
 					throw new ORPCError("NOT_FOUND", {
 						message: `Thread ${input.id} not found`,
 					});
-				return this.dispatchService.line(thread);
+				return this.dispatchService.line(thread, input.after);
 			}),
 
 			// POST /threads/:id/messages/:messageId/now - Send a waiting message next (#1334).

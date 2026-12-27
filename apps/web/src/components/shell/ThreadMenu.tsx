@@ -499,7 +499,6 @@ function RenameDialog({
 			<Input
 				aria-label="Thread name"
 				value={value}
-				maxLength={80}
 				onChange={(e) => setValue(e.target.value)}
 			/>
 		</FormDialog>

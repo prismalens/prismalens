@@ -868,7 +868,7 @@ model ScheduleTick {
 model ScheduleEvent {
   id         String   @id @default(uuid())
   scheduleId String
-  action     String // created | edited | paused | resumed | deleted | run_now | paused_by_prismalens
+  action     String // created | edited | paused | resumed | deleted | run_now | paused_by_prismalens | restored
   deviceId   String?
   before     String? // JSON
   after      String? // JSON

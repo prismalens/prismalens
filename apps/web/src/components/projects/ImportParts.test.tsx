@@ -65,7 +65,7 @@ const scan = (candidates: ImportCandidate[]): ProjectImportScan => ({
 			cutShort: false,
 		},
 	],
-	dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+	dropped: { otherDrives: 0, notInTime: 0 },
 });
 
 function List({

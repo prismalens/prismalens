@@ -14,7 +14,6 @@ import {
 	RunWorkspaceOverrideSchema,
 	resolveRunWorkspaceSettings,
 	type ScheduledRun,
-	THREAD_ROOTS_MAX,
 	type ThreadRootChoice,
 } from "@prismalens/wire";
 import { settingsFor } from "../agents/harness/run-worktree.js";
@@ -155,31 +154,24 @@ export function pickRoots(
 			here.map((m) => ({ memberId: m.id, name: nameOf.get(m.id) as string }));
 		if (saved?.length && !last?.length && here.length)
 			throw new RootChoiceError(
-				`None of the repositories you opened last is in this project now. Open ${here.length === 1 ? nameOf.get(here[0]?.id as string) : here.length > THREAD_ROOTS_MAX ? `the first ${THREAD_ROOTS_MAX}` : `the ${here.length} it has`}, or change the project.`,
+				`None of the repositories you opened last is in this project now. Open ${here.length === 1 ? nameOf.get(here[0]?.id as string) : `the ${here.length} it has`}, or change the project.`,
 				choose(),
 			);
 		if (!last?.length && here.length > FIRST_ROOTS_MAX)
 			throw new RootChoiceError(
-				`This project has ${here.length} repositories. ${here.length > THREAD_ROOTS_MAX ? `Open the first ${THREAD_ROOTS_MAX}` : "Open all of them"}, or ignore some in the project.`,
+				`This project has ${here.length} repositories. Open all of them, or ignore some in the project.`,
 				choose(),
 			);
 		chosen = (last?.length ? last : usable.map((m) => m.id)).map(
 			(memberId) => ({ memberId }),
 		);
 	}
-	let open = 0;
 	const picked = chosen.map(({ memberId, baseRef }): PickedRoot => {
 		const m = byId.get(memberId) as ProjectMember;
 		const name = nameOf.get(memberId) as string;
 		const skipped: CheckoutSkipped | null = m.missingAt
 			? { repo: name, reason: `${m.path} is gone` }
-			: open >= THREAD_ROOTS_MAX
-				? {
-						repo: name,
-						reason: `a thread opens at most ${THREAD_ROOTS_MAX} repositories`,
-					}
-				: null;
-		if (!skipped) open++;
+			: null;
 		return {
 			memberId,
 			name,
@@ -191,7 +183,7 @@ export function pickRoots(
 			skipped,
 		};
 	});
-	if (!open)
+	if (picked.every((r) => r.skipped))
 		throw new RootChoiceError(
 			`None of this project's repositories is on this computer now: ${picked.map((r) => r.name).join(", ")}. Locate one on the project's page.`,
 		);

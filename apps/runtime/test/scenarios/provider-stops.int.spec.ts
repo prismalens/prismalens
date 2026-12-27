@@ -1754,7 +1754,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		120_000,
 	);
 
-	it("api-rate-limit (retry-after 90 s): limited, attempts 2 of 5, restarts with same nextAttemptAt, resumes and completes", async () => {
+	it("api-rate-limit (retry-after 90 s): limited on attempt 2, restarts with same nextAttemptAt, resumes and completes", async () => {
 		const id = await startThread("api-rate-limit");
 		const stopped = await waitForStop(id);
 		expect(stopped).toMatchObject({ status: "failed", endReason: "limited" });
@@ -1763,8 +1763,8 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		expect(ses.limit).toMatchObject({
 			mode: "rate_limited",
 			attempts: 2,
-			maxAttempts: 5,
 		});
+		expect(ses.limit).not.toHaveProperty("maxAttempts");
 
 		const all = await events(id);
 		assertPartialTranscript(all, "toolu_rate");
@@ -1862,20 +1862,22 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		]);
 	}, 120_000);
 
-	it("api-overloaded-gave-up: endReason limited, session.limit gaveUp, 4 provider_retry events, retry-now resumes and completes", async () => {
+	it("api-overloaded-gave-up: endReason limited, a next try scheduled, 4 provider_retry events, retry-now resumes and completes", async () => {
 		const id = await startThread("api-overloaded-gave-up");
 		const stopped = await waitForStop(id);
 		expect(stopped).toMatchObject({ status: "failed", endReason: "limited" });
 
 		const ses = await session(id);
-		expect(ses.limit).toMatchObject({ mode: "overloaded", gaveUp: true });
+		expect(ses.limit).toMatchObject({ mode: "overloaded" });
+		expect(ses.limit?.gaveUp).toBeUndefined();
 
 		const all = await events(id);
 		assertPartialTranscript(all, "toolu_busy5");
 
 		const scheduled = all.filter((e) => e.kind === "resume_scheduled");
 		expect(scheduled).toHaveLength(1);
-		expect(scheduled[0]).toMatchObject({ gaveUp: true, maxAttempts: 5 });
+		expect(scheduled[0]).not.toHaveProperty("gaveUp");
+		expect(scheduled[0]).not.toHaveProperty("maxAttempts");
 
 		const retries = all.filter((e) => e.kind === "provider_retry");
 		expect(retries.map((e) => [e.mode, e.attempt, e.phase])).toEqual(

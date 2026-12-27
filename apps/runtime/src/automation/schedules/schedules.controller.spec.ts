@@ -30,6 +30,7 @@ describe("schedule writes need a device that may start threads (#979)", () => {
 		setEnabled: { id: "s", enabled: false },
 		runNow: { id: "s" },
 		remove: { id: "s" },
+		restore: { undo: "u" },
 	};
 	const spies = () => ({
 		create: vi.fn(async () => ({})),
@@ -37,6 +38,7 @@ describe("schedule writes need a device that may start threads (#979)", () => {
 		setEnabled: vi.fn(async () => ({})),
 		runNow: vi.fn(async () => ({})),
 		remove: vi.fn(async () => ({})),
+		restore: vi.fn(async () => ({})),
 	});
 
 	it.each(Object.entries(writes))("refuses %s from a device that may only view and answer, and changes nothing", async (name, input) => {

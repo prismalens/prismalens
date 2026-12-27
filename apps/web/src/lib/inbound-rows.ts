@@ -15,7 +15,6 @@ type Retry = Extract<CanonicalEvent, { kind: "provider_retry" }>;
 
 export interface InboundRetry {
 	attempt: number;
-	maxAttempts: number;
 	mode: Retry["mode"];
 	phase: "waiting" | "succeeded";
 	at: string;
@@ -64,7 +63,6 @@ export function foldInbound(
 export function addRetry(row: InboundRow, e: Retry): InboundRow {
 	const next: InboundRetry = {
 		attempt: e.attempt,
-		maxAttempts: e.maxAttempts,
 		mode: e.mode,
 		phase: e.phase ?? "waiting",
 		at: e.at,
@@ -118,7 +116,7 @@ export function inboundWords(
 export function retryWords(r: InboundRetry, locale?: string): string {
 	if (r.phase === "succeeded") return `Went through on try ${r.attempt}`;
 	const why = stopCause(r.mode).name;
-	return `${why} · try ${r.attempt} of ${r.maxAttempts} at ${shortTime(new Date(r.at), locale)}`;
+	return `${why} · try ${r.attempt} at ${shortTime(new Date(r.at), locale)}`;
 }
 
 /**

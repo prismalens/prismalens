@@ -44,7 +44,7 @@ function zones(current: string): PickerOption[] {
 	return Array.from(new Set([HOST_ZONE, current, "UTC", ...all])).map((id) => ({
 		id,
 		name: id,
-		...(id === HOST_ZONE ? { description: "This device's" } : {}),
+		...(id === HOST_ZONE ? { description: "This computer's" } : {}),
 	}));
 }
 

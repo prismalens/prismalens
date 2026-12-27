@@ -1,3 +1,3 @@
 - text: retry-tried
 - list:
-  - listitem: /Retry 2\/5 · Provider busy · tried \d+:\d+/
+  - listitem: /Retry 2 · Provider busy · tried \d+:\d+/

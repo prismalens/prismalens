@@ -7,7 +7,6 @@ import type {
 	RunBase,
 	ThreadStartSubject,
 } from "@prismalens/wire";
-import { THREAD_ROOTS_MAX } from "@prismalens/wire";
 import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -544,11 +543,9 @@ export function NewThread({
 							}}
 							data-testid="composer-open-all"
 						>
-							{many.roots.length > THREAD_ROOTS_MAX
-								? `Open ${THREAD_ROOTS_MAX} of ${many.roots.length}`
-								: many.roots.length === 1 && many.first
-									? `Open ${many.first}`
-									: `Open all ${many.roots.length}`}
+							{many.roots.length === 1 && many.first
+								? `Open ${many.first}`
+								: `Open all ${many.roots.length}`}
 						</Button>
 						<Button
 							type="button"

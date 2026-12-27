@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	CRON_LIMIT_DEFAULTS,
-	type RecurrenceInput,
-	RecurrenceSchema,
-} from "@prismalens/wire";
+import { type RecurrenceInput, RecurrenceSchema } from "@prismalens/wire";
 import { Cron } from "croner";
 import * as clock from "../../host/clock.js";
 
@@ -36,7 +32,6 @@ export function readRecurrence(json: string): Recurrence | null {
 	}
 }
 
-export const MIN_GAP_MINUTES = CRON_LIMIT_DEFAULTS.minGapMinutes;
 export const DUE_WALK_BOUND = 5000;
 
 const cronOf = (expr: string, timezone?: string) =>
@@ -52,32 +47,26 @@ export function cronShape(expr: string): CronShape {
 export function recurrenceError(
 	r: Recurrence,
 	now: Date = clock.date(),
-	minGapMinutes: number = MIN_GAP_MINUTES,
 ): string | null {
-	const tooOften = `Times must be at least ${minGapMinutes} minutes apart.`;
 	if (r.type === "once")
 		return r.at > now ? null : "That time has passed. Pick a later one.";
-	if (r.type === "interval")
-		return Number.isInteger(r.everyMinutes) && r.everyMinutes >= minGapMinutes
-			? null
-			: tooOften;
+	if (r.type === "interval") {
+		if (!Number.isInteger(r.everyMinutes) || r.everyMinutes < 1)
+			return "An interval is a whole number of minutes, 1 or more.";
+		const second = r.anchorAt.getTime() + r.everyMinutes * 60_000;
+		return Number.isNaN(new Date(second).getTime())
+			? "This schedule never runs."
+			: null;
+	}
 	if (r.expr.trim().split(/\s+/).length !== 5)
 		return "A cron expression has five fields: minute, hour, day of month, month, day of week.";
-	let slots: Date[];
 	try {
-		slots = cronOf(r.expr, r.timezone).nextRuns(200);
+		return cronOf(r.expr, r.timezone).nextRun()
+			? null
+			: "This cron expression never runs.";
 	} catch (error) {
 		return `Not a cron expression PrismaLens can read: ${(error as Error).message}`;
 	}
-	if (slots.length === 0) return "This cron expression never runs.";
-	for (let i = 1; i < slots.length; i++) {
-		if (
-			(slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() <
-			minGapMinutes * 60_000
-		)
-			return tooOften;
-	}
-	return null;
 }
 
 const crons = new WeakMap<Recurrence, Cron>();
@@ -157,7 +146,9 @@ function recentSlots(
 	windowMs: number,
 	counted: number,
 ): DueSlots {
-	let slot = firstSlotAtOrAfter(r, new Date(now.getTime() - windowMs));
+	// A window reaching before 1970 is the whole past.
+	const from = new Date(Math.max(now.getTime() - windowMs, 0));
+	let slot = firstSlotAtOrAfter(r, from);
 	let candidate: Date | null = null;
 	while (slot && slot.getTime() <= now.getTime()) {
 		candidate = slot;

@@ -54,6 +54,7 @@ export {
 	pushContract,
 } from "./push.js";
 export { repositoriesContract } from "./repositories.js";
+export { RESTORE_ERRORS, RestoreRemovedSchema } from "./restore.js";
 export { runWorkspacesContract } from "./run-workspaces.js";
 export { schedulesContract } from "./schedules.js";
 export { settingsContract } from "./settings.js";

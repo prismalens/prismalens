@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	CRON_PROMPT_MAX,
 	type CronJob,
 	type RecurrenceInput,
 	type Schedule,
@@ -275,11 +274,6 @@ function Body(props: ScheduleFormProps) {
 					.join(". ");
 
 	const text = d.message.trim();
-	const boxFault =
-		barred ??
-		(text.length > CRON_PROMPT_MAX
-			? `The message is ${text.length} characters long. It can have ${CRON_PROMPT_MAX}.`
-			: null);
 	const threadFault =
 		d.to === "thread" && !d.threadId ? "Pick the thread to send it to." : null;
 	const missing = [
@@ -289,7 +283,7 @@ function Body(props: ScheduleFormProps) {
 	]
 		.filter(Boolean)
 		.join(" ");
-	const boxLine = boxFault ?? (told ? missing : "");
+	const boxLine = barred ?? (told ? missing : "");
 	const dirty = useMemo(
 		() => JSON.stringify(d) !== JSON.stringify(first),
 		[d, first],
@@ -298,11 +292,11 @@ function Body(props: ScheduleFormProps) {
 	const saveDraft = useSaveDraft(props);
 	const save = () => {
 		setTold(true);
-		if (boxFault || missing || whenFault || !recurrence) {
+		if (barred || missing || whenFault || !recurrence) {
 			const at =
 				threadFault !== null
 					? '[data-testid="schedule-thread"]'
-					: boxFault || missing
+					: barred || missing
 						? "[contenteditable=true], textarea"
 						: '[data-testid="schedule-when"] [aria-invalid], [data-testid="schedule-when"] [aria-pressed]';
 			// After the faults are drawn, so the field they name is marked when it takes focus.

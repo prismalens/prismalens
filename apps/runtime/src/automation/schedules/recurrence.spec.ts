@@ -32,19 +32,17 @@ describe("cron shapes (#979, adversary OBJ-008)", () => {
 		expect(recurrenceError(ny("0 9 * * *"))).toBeNull();
 	});
 
-	it("takes runs 5 minutes apart and refuses 4, as an expression or an interval", () => {
+	it("takes runs a minute apart and refuses a zero interval", () => {
 		const every = (everyMinutes: number): Recurrence => ({
 			type: "interval",
 			everyMinutes,
 			anchorAt: new Date(0),
 		});
-		const refused = "Times must be at least 5 minutes apart.";
 		expect([
-			recurrenceError(ny("*/4 * * * *")),
-			recurrenceError(every(4)),
-			recurrenceError(ny("*/5 * * * *")),
-			recurrenceError(every(5)),
-		]).toEqual([refused, refused, null, null]);
+			recurrenceError(ny("* * * * *")),
+			recurrenceError(every(1)),
+			recurrenceError(every(0)),
+		]).toEqual([null, null, "An interval is a whole number of minutes, 1 or more."]);
 	});
 });
 

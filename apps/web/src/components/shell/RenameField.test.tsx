@@ -106,6 +106,15 @@ describe("renaming a thread in the list", () => {
 		expect(shown()).toEqual([]);
 	});
 
+	it("takes a title of 500 characters and sends it whole", async () => {
+		const field = await open(() => ({}));
+		const long = "t".repeat(500);
+		expect(field.input.getAttribute("maxlength")).toBeNull();
+		await field.type(long);
+		await field.enter();
+		expect(sent).toEqual([{ params: { id: "t1" }, body: { title: long } }]);
+	});
+
 	it("leaving an edit that was not sent drops it", async () => {
 		const field = await open(() => ({}));
 		await field.type("New name");

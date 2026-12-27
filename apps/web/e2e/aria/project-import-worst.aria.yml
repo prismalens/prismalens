@@ -35,7 +35,6 @@
     - listitem: "GitHub Copilot: no history on this computer·"
     - listitem: ": history could not be read (permission denied)·"
     - listitem: /\d+ on other drives, not read·/
-    - listitem: 3 not checked in time·
-    - listitem: /\d+ older not shown/
+    - listitem: 3 not checked in time
   - button "Choose a folder"
   - button "Add projects" [disabled]

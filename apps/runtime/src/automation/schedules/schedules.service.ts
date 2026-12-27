@@ -35,6 +35,7 @@ import { HarnessService } from "../../agents/harness/harness.service.js";
 import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import * as clock from "../../host/clock.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
+import { Removed } from "../../shared/utils/removed.js";
 import type { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
@@ -88,7 +89,8 @@ export type RuntimeGaps = Pick<
 
 export const LOOP_MS = 30_000;
 export const SCHEDULED_PRIORITY = 5;
-const MAX_SCHEDULES = 50;
+/** Due schedules read at once; the rest wait in the database for the next page. */
+const DUE_PAGE = 100;
 
 export class ScheduleError extends Error {
 	constructor(
@@ -108,6 +110,13 @@ type Row = NonNullable<
 >;
 type Tx = Prisma.TransactionClient;
 type ThreadReads = Pick<PrismaService, "thread" | "threadEvent" | "job">;
+
+/** A deleted schedule with the rows its delete cascades to. */
+type Deleted = {
+	row: Row;
+	ticks: Prisma.ScheduleTickCreateManyInput[];
+	roots: Prisma.ScheduleRootCreateManyInput[];
+};
 
 const accessOf = (s: Row) => AccessLevelSchema.safeParse(s.accessLevel).data;
 
@@ -145,6 +154,7 @@ export class SchedulesService
 	private timer: NodeJS.Timeout | null = null;
 	/** One evaluation at a time; the interval, writes and Run now all queue here (adversary OBJ-006). */
 	private chain: Promise<unknown> = Promise.resolve();
+	private readonly removed = new Removed<Deleted>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -191,16 +201,33 @@ export class SchedulesService
 			.catch((error) =>
 				this.logger.error("Wakes were not processed", error as Error),
 			);
-		const due = await this.prisma.schedule.findMany({
-			where: { enabled: true, nextRunAt: { lte: now } },
-		});
-		for (const s of due) {
-			try {
-				await this.evaluateOne(s, now);
-			} catch (error) {
-				// Its transaction rolled back, so the slot stays due and the next pass retries it.
-				this.logger.error(`Schedule ${s.id} was not evaluated`, error as Error);
+		// Paged by due time then id: a schedule left due (busy folder, failed write) is not read twice.
+		let after: Prisma.ScheduleWhereInput = {};
+		for (;;) {
+			const due = await this.prisma.schedule.findMany({
+				where: { enabled: true, nextRunAt: { lte: now }, ...after },
+				orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
+				take: DUE_PAGE,
+			});
+			for (const s of due) {
+				try {
+					await this.evaluateOne(s, now);
+				} catch (error) {
+					// Its transaction rolled back, so the slot stays due and the next pass retries it.
+					this.logger.error(
+						`Schedule ${s.id} was not evaluated`,
+						error as Error,
+					);
+				}
 			}
+			const last = due.at(-1);
+			if (due.length < DUE_PAGE || !last?.nextRunAt) return;
+			after = {
+				OR: [
+					{ nextRunAt: { gt: last.nextRunAt } },
+					{ nextRunAt: last.nextRunAt, id: { gt: last.id } },
+				],
+			};
 		}
 	}
 
@@ -801,11 +828,6 @@ export class SchedulesService
 	): Promise<ScheduleDto> {
 		return this.serial(async () => {
 			const r = this.validRecurrence(input);
-			if ((await this.prisma.schedule.count()) >= MAX_SCHEDULES)
-				throw new ScheduleError(
-					"BAD_REQUEST",
-					`PrismaLens keeps at most ${MAX_SCHEDULES} schedules.`,
-				);
 			const frozen = await this.saveable(input, "", 1, null);
 			const row = await this.prisma.$transaction(async (tx) => {
 				await this.loginStill(tx, input);
@@ -994,6 +1016,10 @@ export class SchedulesService
 		return this.serial(async () => {
 			const before = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!before) throw new ScheduleError("NOT_FOUND", "No such schedule.");
+			const [ticks, roots] = await Promise.all([
+				this.prisma.scheduleTick.findMany({ where: { scheduleId: id } }),
+				this.prisma.scheduleRoot.findMany({ where: { scheduleId: id } }),
+			]);
 			await this.prisma.$transaction([
 				this.prisma.schedule.delete({ where: { id } }),
 				this.prisma.scheduleEvent.create({
@@ -1005,8 +1031,39 @@ export class SchedulesService
 					},
 				}),
 			]);
-			return { ok: true as const };
+			const undo = this.removed.keep({ row: before, ticks, roots });
+			return { ok: true as const, undo };
 		});
+	}
+
+	/** The rows as they were, so a time that passed meanwhile is decided as any missed one. */
+	restore(undo: string, deviceId: string | null): Promise<ScheduleDto> {
+		return this.removed.restore(undo, ({ row, ticks, roots }) =>
+			this.serial(async () => {
+				const created = await this.prisma.$transaction(async (tx) => {
+					if (row.repositoryId) {
+						const project = await tx.repository.findUnique({
+							where: { id: row.repositoryId },
+							select: { removedAt: true },
+						});
+						if (!project || project.removedAt)
+							throw new ScheduleError(
+								"NOT_FOUND",
+								"That project no longer exists.",
+							);
+					}
+					await this.loginStill(tx, row);
+					const schedule = await tx.schedule.create({ data: row });
+					await tx.scheduleRoot.createMany({ data: roots });
+					await tx.scheduleTick.createMany({ data: ticks });
+					await tx.scheduleEvent.create({
+						data: { scheduleId: row.id, action: "restored", deviceId },
+					});
+					return schedule;
+				});
+				return this.toDto(created);
+			}),
+		);
 	}
 
 	// --- helpers -------------------------------------------------------------
@@ -1056,7 +1113,7 @@ export class SchedulesService
 	/** Read in the write transaction: a login removed since `saveable` resolved it refuses the save. */
 	private async loginStill(
 		tx: Prisma.TransactionClient,
-		input: ScheduleInput,
+		input: Pick<ScheduleInput, "agentInstance">,
 	): Promise<void> {
 		const gone = await missingInstance(tx, input.agentInstance);
 		if (gone) throw new ScheduleError("BAD_REQUEST", gone);
