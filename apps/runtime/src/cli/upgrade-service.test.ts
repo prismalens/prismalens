@@ -26,7 +26,7 @@ vi.mock("node:child_process", async (original) => ({
 	...(await original<typeof import("node:child_process")>()),
 	spawnSync: h.spawnSync,
 }));
-vi.mock("../version.js", () => ({ cliVersion: () => "0.5.6" }));
+vi.mock("./version.js", () => ({ cliVersion: () => "0.5.6" }));
 vi.mock("./service.js", async (original) => ({
 	...(await original<typeof import("./service.js")>()),
 	runAction: h.runAction,
