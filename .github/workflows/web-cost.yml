@@ -1,0 +1,64 @@
+name: Helper check (scratch)
+on:
+  push:
+    branches: ["scratch/web-cost"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-cost
+  cancel-in-progress: true
+jobs:
+  units:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck --continue
+      - if: always()
+        run: pnpm exec vitest run
+        working-directory: apps/web
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: pnpm exec playwright test webshot --project=chromium --workers=1 --reporter=list
+        working-directory: apps/web
+      - run: git checkout origin/arch/web -- apps/web/src/components/usage
+      - run: WEBSHOT=before pnpm exec playwright test webshot --project=chromium --workers=1 --reporter=list
+        working-directory: apps/web
+      - run: git checkout HEAD -- apps/web/src/components/usage
+      - run: pnpm exec playwright test text-guard settings-frame --project=chromium --workers=2 --reporter=list
+        working-directory: apps/web
+      - if: always()
+        run: git checkout HEAD~1 -- apps/web/src/design/gallery.usage.tsx
+      - if: always()
+        run: pnpm exec playwright test gallery-aria --project=chromium --workers=2 --reporter=list
+        working-directory: apps/web
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-cost
+          path: |
+            apps/web/design-shots
+            apps/web/test-results
+          if-no-files-found: ignore
