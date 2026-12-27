@@ -8,6 +8,7 @@ import { IntegrationsModule } from "../integrations/api/integrations.module.js";
 import { RepositoriesModule } from "../projects/repositories/repositories.module.js";
 import { RunWorkspacesModule } from "../projects/run-workspaces/run-workspaces.module.js";
 import { THREAD_WATCHES } from "../transport/gateway/tools/watches.js";
+import { CronMessagesService } from "./cron-messages.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { ImagesModule } from "./images/images.module.js";
@@ -50,6 +51,7 @@ import { ThreadsService } from "./threads.service.js";
 		ThreadGroupsController,
 	],
 	providers: [
+		CronMessagesService,
 		GitActionsService,
 		ThreadsService,
 		PullRequestsService,

@@ -126,6 +126,7 @@ const threadRuns = {
 			});
 		return { inserted: events.length, duplicates: 0 };
 	},
+	pauseForStop: vi.fn(async () => undefined),
 	cancelPending: vi.fn(async (id: string) =>
 		prisma.thread.update({ where: { id }, data: { status: "cancelled", completedAt: new Date() } }),
 	),

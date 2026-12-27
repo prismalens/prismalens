@@ -95,7 +95,7 @@ describe("the turns an app has running", () => {
 });
 
 describe("the level a thread starts at", () => {
-	const personDefault = (level: string) =>
+	const personDefault = (level: string | null) =>
 		pl.api("/settings/harness", {
 			method: "PATCH",
 			body: { accessLevels: { "claude-code": level } },
@@ -109,6 +109,8 @@ describe("the level a thread starts at", () => {
 	it.each([
 		{ mine: "full-access", limit: "auto", got: "auto" },
 		{ mine: "supervised", limit: "auto", got: "supervised" },
+		{ mine: null, limit: "auto-edits", got: "auto-edits" },
+		{ mine: null, limit: "full-access", got: "full-access" },
 	] as const)(
 		"is $got when none is named, the person's default is $mine and the app's limit is $limit",
 		async ({ mine, limit, got }) => {

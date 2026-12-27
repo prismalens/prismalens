@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { Injectable, Logger } from "@nestjs/common";
 /**
  * The agent's own account and update lines for Settings → Agents (#1180): Sign out,
  * Change account and Update, each staged in the user's terminal, and the newer npm
  * release, read once a day while update checks are on.
  */
-import { execFile } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { Injectable, Logger } from "@nestjs/common";
+import { personEnv } from "@prismalens/agent-host";
 import {
 	findOnPath,
 	pathOf,
@@ -96,7 +97,10 @@ export class AgentUpdatesService {
 					: args,
 				{
 					timeout: EXEC_TIMEOUT_MS,
-					env: { ...this.env, NoDefaultCurrentDirectoryInExePath: "1" },
+					env: {
+						...personEnv(this.env),
+						NoDefaultCurrentDirectoryInExePath: "1",
+					},
 					windowsHide: true,
 					windowsVerbatimArguments: batch,
 				},

@@ -21,6 +21,7 @@ import {
 	rateLimitRetryAt,
 	str,
 } from "../code-hosts/common.js";
+import { dropReplaced, workflowRunOf } from "../code-hosts/github-replaced.js";
 import type {
 	ListCursor,
 	ListName,
@@ -354,6 +355,42 @@ function ghRun(raw: unknown): SnapCheck | null {
 	};
 }
 
+/**
+ * The check runs that still count. A refusal of the workflow runs keeps them all; a
+ * rate limit or a failed read fails the poll, so no replaced run is announced.
+ */
+async function currentRuns(
+	ctx: Ctx,
+	base: string,
+	sha: string,
+	runs: SnapCheck[],
+	now: Date,
+): Promise<SnapCheck[]> {
+	try {
+		return await dropReplaced(
+			runs,
+			(r) => ({
+				name: r.name,
+				id: Number(r.exec),
+				workflowRun: workflowRunOf(r.url),
+			}),
+			{
+				req: ctx.req,
+				base,
+				sha,
+				cache: ctx.cache,
+				onPath: (path) => ctx.touched.add(path),
+			},
+		);
+	} catch (e) {
+		const limited = asRateLimited(e, now);
+		if (limited) throw limited;
+		if (e instanceof HostReadError && (e.status === 403 || e.status === 404))
+			return runs;
+		throw e;
+	}
+}
+
 function ghStatus(raw: unknown): SnapCheck | null {
 	const o = obj(raw);
 	const name = str(o.context);
@@ -667,7 +704,10 @@ export async function readTick(
 			const byContext = new Map<string, SnapCheck>();
 			for (const s of statuses)
 				if (!byContext.has(s.key)) byContext.set(s.key, s);
-			checks = [...runs, ...byContext.values()];
+			checks = [
+				...(await currentRuns(ctx, base, head, runs, input.now)),
+				...byContext.values(),
+			];
 		}
 		if (g.has("review_threads"))
 			threads = await ghThreads(

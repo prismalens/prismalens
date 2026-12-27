@@ -222,7 +222,10 @@ describe("an id that is taken", () => {
 		expect(turnsWith(key)).toBe(0);
 	});
 
-	it("does not let a paired device send a scheduled run's waiting message now", async () => {
+	it.each([
+		{ may: "only view and answer", scopes: ["threads:read"], status: 403, sent: 0 },
+		{ may: "start threads", scopes: ["threads:read", "threads:operate"], status: 202, sent: 1 },
+	])("answers $status to a paired device that may $may and sends a scheduled run's waiting message now", async ({ scopes, status, sent }) => {
 		const t = await working();
 		const [messageId, key] = [randomUUID(), word()];
 		await post(t.id, `later ${key}`, messageId);
@@ -233,7 +236,7 @@ describe("an id that is taken", () => {
 		await db.thread.update({ where: { id: t.id }, data: { scheduleId: schedule.id } });
 		const link = await createPairingLink(prismaPairingStore(db), {
 			label: "phone",
-			scopes: ["threads:read", "threads:operate"] as never,
+			scopes: scopes as never,
 		});
 		const headers = { "content-type": "application/json", origin: pl.url };
 		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
@@ -249,10 +252,11 @@ describe("an id that is taken", () => {
 			body: JSON.stringify({ text: `later ${key}`, mode: "now", messageId }),
 		});
 
-		expect(res.status).toBe(403);
+		expect(res.status).toBe(status);
+		await eventually(async () => turnsWith(key), (n) => n === sent, `${sent} turns with the message`);
 		await quiet();
-		expect(await waiting(t.id)).toEqual([[messageId, `later ${key}`]]);
-		expect(turnsWith(key)).toBe(0);
+		expect(await waiting(t.id)).toEqual(sent ? [] : [[messageId, `later ${key}`]]);
+		expect(turnsWith(key)).toBe(sent);
 	});
 });
 

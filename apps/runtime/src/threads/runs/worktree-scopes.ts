@@ -51,7 +51,9 @@ import {
 	worktreeRoots,
 } from "../../agents/harness/run-worktree.js";
 import * as clock from "../../host/clock.js";
+import { threadBase } from "./thread-base.js";
 import {
+	baseEnv,
 	linkedPath,
 	nameStatus,
 	numstat,
@@ -161,15 +163,8 @@ async function endsOf(
 	if (scope === "uncommitted")
 		return { from: head, to: now, turn: null, live: false };
 	if (scope === "all") {
-		// A HEAD still at the recorded commit is its own merge base: no git process.
-		const base =
-			head === store.repo.head
-				? head
-				: await store
-						.git(["merge-base", store.repo.head, head])
-						.then((o) => o.trim())
-						.catch(() => store.repo.head);
-		return { from: base || store.repo.head, to: now, turn: null, live: false };
+		const from = await threadBase(store.root, store.repo, head, baseEnv());
+		return { from, to: now, turn: null, live: false };
 	}
 	const turns = known.turns ?? (await turnSnapshots(store));
 	if (scope === "turn") {
@@ -348,7 +343,7 @@ async function repoScoped(
 		return {
 			state: "ok",
 			repo: repo.name,
-			base: repo.head,
+			base: scope === "all" || scope === "outside" ? from : repo.head,
 			branch: repo.branch,
 			files,
 			additions: sum("additions"),

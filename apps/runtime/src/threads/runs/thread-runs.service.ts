@@ -28,7 +28,7 @@ import {
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
-import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
+import { pauseForStop } from "../../automation/wakes/stop-pause.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
@@ -697,9 +697,9 @@ export class ThreadRunsService {
 		}
 	}
 
-	/** The user stopped this thread: its agent's own wakes and PR watches end. */
-	endAgentWakes(id: string): Promise<void> {
-		return endAgentWakes(this.prisma, [id]);
+	/** A Stop: the thread's jobs, wakes and PR subscriptions wait for Resume. */
+	pauseForStop(id: string): Promise<void> {
+		return pauseForStop(this.prisma, id);
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */

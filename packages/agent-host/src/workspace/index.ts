@@ -30,6 +30,7 @@ import {
 } from "node:path";
 import { AgentHostError } from "../errors.js";
 import { renameSync, rm, rmSync } from "../held-files.js";
+import { personEnv } from "../own-env.js";
 import {
 	adminKey,
 	branchAt,
@@ -584,7 +585,7 @@ export async function createWorkspace(
 	} catch (e) {
 		throw (e as NodeJS.ErrnoException).code === "EEXIST" ? taken() : e;
 	}
-	const env = gitEnv(input.env ?? process.env);
+	const env = gitEnv(input.env ?? personEnv());
 	const signal = input.signal;
 	const sig = signal ? { signal } : {};
 	const { policy, source } = input;
@@ -677,7 +678,7 @@ export async function createWorkspace(
 				env,
 				...sig,
 			});
-			fetchEnv = gitEnv(input.env ?? process.env, source.credential);
+			fetchEnv = gitEnv(input.env ?? personEnv(), source.credential);
 			const shas = [source.head, ...(source.base ? [source.base] : [])];
 			await git(
 				["fetch", "--depth", "1", "--no-tags", "--quiet", "origin", ...shas],
@@ -825,7 +826,7 @@ export async function lostWorktree(
 	dir: string,
 	branch?: string | null,
 ): Promise<{ branch: string | null; head: string } | null> {
-	const opts = { cwd: repo, env: gitEnv(process.env) };
+	const opts = { cwd: repo, env: gitEnv(personEnv()) };
 	const out = await git(["worktree", "list", "--porcelain", "-z"], opts);
 	let parent = dirname(dir);
 	// The whole thread folder may be gone: resolve the nearest part that is still there.
@@ -971,7 +972,7 @@ export async function releaseWorkspace(
 	input: ReleaseInput,
 ): Promise<RemovalRecord[]> {
 	const dir = workspaceDir(input, input.id);
-	const env = gitEnv(input.env ?? process.env);
+	const env = gitEnv(input.env ?? personEnv());
 	const judge: Judge = { owner: input, env };
 	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
 	const side = readSidecar(dir);
@@ -1065,7 +1066,7 @@ export async function mirrorHoldsWork(
 ): Promise<boolean> {
 	const opts = {
 		cwd: mirror,
-		env: gitEnv(process.env),
+		env: gitEnv(personEnv()),
 		...(signal ? { signal } : {}),
 	};
 	const refs = await lines(
@@ -1098,7 +1099,7 @@ export async function removeOrphanWorktree(
 	const common = admin && commonDirOf(admin);
 	if (!common || !madeHere(dir, lockPrefix) || protectedBy(dir, lockPrefix))
 		return null;
-	const env = { ...gitEnv(process.env), GIT_OPTIONAL_LOCKS: "0" };
+	const env = { ...gitEnv(personEnv()), GIT_OPTIONAL_LOCKS: "0" };
 	const opts = { cwd: dir, env };
 	if (await isChanged(dir, env)) return { removed: false, common };
 	const clearable = async () =>
@@ -1165,7 +1166,7 @@ export interface SweepInput extends WorkspaceOwner {
 export async function sweepWorkspaces(
 	input: SweepInput,
 ): Promise<RemovalRecord[]> {
-	const env = gitEnv(input.env ?? process.env);
+	const env = gitEnv(input.env ?? personEnv());
 	const judge: Judge = { owner: input, env, isLive: input.isLive };
 	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
 	const now = (input.now ?? new Date()).getTime();
@@ -1286,7 +1287,7 @@ export async function repairWorktrees(
 ): Promise<void> {
 	await git(["worktree", "repair", ...dirs], {
 		cwd: repo,
-		env: gitEnv(process.env),
+		env: gitEnv(personEnv()),
 	});
 }
 
@@ -1307,7 +1308,7 @@ export async function resumeWorkspace(
 	const dir = workspaceDir(input, input.id);
 	if (!existsSync(join(dir, ".git")) || lstatSync(dir).isSymbolicLink())
 		return null;
-	const env = gitEnv(input.env ?? process.env);
+	const env = gitEnv(input.env ?? personEnv());
 	const found = readSidecar(dir);
 	if (
 		!found?.ready &&

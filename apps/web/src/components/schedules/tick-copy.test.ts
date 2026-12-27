@@ -53,6 +53,14 @@ describe("tickLine (#979)", () => {
 			"Missed 3 runs: PrismaLens was off",
 		);
 	});
+	it("says a time skipped for overlap was skipped because the last message has no answer yet", () => {
+		expect(tickLine(tick({ outcome: "skipped_overlap" }), fmt)).toEqual({
+			tone: "muted",
+			status: "idle",
+			text: "Skipped: the last message has no answer yet",
+			link: null,
+		});
+	});
 });
 
 describe("tickLine status and words (#1101 category 22, cp1 L6a item 2)", () => {

@@ -52,8 +52,8 @@ export async function stopThread(
 	);
 	if (!held) return { asked: false, row: null, missed: true };
 	const { turn } = held;
-	// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
-	await threadRuns.endAgentWakes(id);
+	// First, so nothing scheduled takes the thread up again while it stops.
+	await threadRuns.pauseForStop(id);
 	const ended = async (reason: string): Promise<Stopped> => {
 		// A message sent since then has a turn of its own, which this stop never meant.
 		if (!(await dispatch.isTurn(id, turn))) return { asked: false, row: null };

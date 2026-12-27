@@ -4,7 +4,7 @@
 /** POST /threads/:id/asks/:askId (#673 w21). Mocked service + dispatch. */
 
 import { Test, type TestingModule } from "@nestjs/testing";
-import { type AskAnswer, SCHEDULE_HOST_ONLY } from "@prismalens/wire";
+import type { AskAnswer } from "@prismalens/wire";
 import { createAskChannel } from "../../agents/engine/index.js";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
@@ -117,7 +117,7 @@ describe("ThreadRunsController.answerAsk (#673 w21)", () => {
 		it("a paired device may not make a schedule remember an answer", async () => {
 			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
 			mockThreadRunsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
-			await expect(call({ ...ask, always: true }, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: SCHEDULE_HOST_ONLY });
+			await expect(call({ ...ask, always: true }, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: "Only the owner can do this." });
 			expect(mockThreadRunsService.rememberAsk).not.toHaveBeenCalled();
 			expect(mockDispatchService.answerAsk).not.toHaveBeenCalled();
 		});

@@ -59,7 +59,7 @@ export function SchedulesSection() {
 	const canEdit = data?.canEdit ?? false;
 	return (
 		<div className="@container mx-auto grid w-full grid-cols-[minmax(0,1fr)] gap-5 pt-1">
-			{data && !canEdit && <HostOnlyNote hostName={data.hostName} />}
+			{data && !canEdit && <HostOnlyNote />}
 			{isLoading ? (
 				<Loading />
 			) : error ? (

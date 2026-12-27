@@ -40,6 +40,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
+import * as clock from "../../host/clock.js";
 import { rename, rm } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
 import {
@@ -155,9 +156,6 @@ interface AppliedMigrationRow {
 }
 
 type SqliteDatabase = Database.Database;
-
-const sleep = (ms: number): Promise<void> =>
-	new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Default location of the app-data SQLite file; opens the home (home.json) the file is created in. */
 export function defaultDatabaseFile(): string {
@@ -319,7 +317,7 @@ async function backupDatabase(
 ): Promise<string> {
 	const dir = backupsDir(databaseFile);
 	mkdirSync(dir, { recursive: true });
-	const backupFile = join(dir, `prismalens.${from}-${to}.${Date.now()}.db`);
+	const backupFile = join(dir, `prismalens.${from}-${to}.${clock.now()}.db`);
 	for (const name of readdirSync(dir))
 		if (name.endsWith(PARTIAL)) await rm(join(dir, name), { force: true });
 	const source = new Database(databaseFile, { readonly: true });
@@ -347,7 +345,8 @@ async function beginImmediate(
 			lastError = error;
 			const code = (error as { code?: string }).code ?? "";
 			if (!code.startsWith("SQLITE_BUSY")) throw error;
-			if (attempt < LOCK_ATTEMPTS) await sleep(LOCK_RETRY_DELAY_MS * attempt);
+			if (attempt < LOCK_ATTEMPTS)
+				await clock.sleep(LOCK_RETRY_DELAY_MS * attempt);
 		}
 	}
 	throw new MigrationError(
@@ -367,7 +366,7 @@ function recordApplied(
 	).run(
 		randomUUID(),
 		migration.checksum,
-		Date.now(),
+		clock.now(),
 		migration.name,
 		startedAt,
 	);

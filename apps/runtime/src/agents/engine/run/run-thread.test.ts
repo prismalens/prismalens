@@ -25,7 +25,7 @@ import type {
 } from "@prismalens/wire/schemas";
 import { ACCESS_LEVEL_LABEL, CanonicalEventSchema, heldSharedRevision } from "@prismalens/wire/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAKE_AGENT_PATH } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
+import { FAKE_AGENT_PATH } from "../../../../../../scripts/fakes/fake-acp-agent.mjs";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import { AcpSession } from "../runner/acp-client.js";

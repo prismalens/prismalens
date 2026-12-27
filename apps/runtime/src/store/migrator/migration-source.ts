@@ -46,6 +46,8 @@ export function migrationDirCandidates(): string[] {
 		resolve(HERE, "..", "..", suffix),
 		resolve(HERE, "..", "..", "..", suffix),
 		resolve(HERE, "..", suffix),
+		// Run from source: the lineage keeps the folder it has always had.
+		resolve(HERE, "../../../../../packages/@prismalens/database", suffix),
 	];
 }
 

@@ -7,11 +7,12 @@ import { titleModelOf } from "./settings-values.js";
 const small = [
 	{ id: "test/large", name: "Large" },
 	{ id: "test/mini", name: "Mini" },
+	{ id: "test/marked", name: "Marked", naming: true },
 ];
 
 describe("titleModelOf", () => {
-	it("names the smallest model the agent itself listed", () => {
-		expect(titleModelOf({ source: "harness", entries: small })).toBe("test/mini");
+	it("names the marked model the agent itself listed, never one by its name", () => {
+		expect(titleModelOf({ source: "harness", entries: small })).toBe("test/marked");
 	});
 
 	it("names none from the bundled catalogue, which proves nothing is offered", () => {
@@ -24,5 +25,9 @@ describe("titleModelOf", () => {
 
 	it("names none from a list a config edit made stale", () => {
 		expect(titleModelOf({ source: "harness", state: "stale", entries: small })).toBeNull();
+	});
+
+	it("names none when no listed model is marked", () => {
+		expect(titleModelOf({ source: "harness", entries: small.slice(0, 2) })).toBeNull();
 	});
 });
