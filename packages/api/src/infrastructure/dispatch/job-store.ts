@@ -53,9 +53,8 @@ export interface EnqueueJobInput {
 	runAt?: Date;
 }
 
-/** Scheduled runs take one slot at a time, so they never crowd out runs a person started (#979). */
+/** A schedule's job: it alone may expire unclaimed, at its `startBy` (#979). */
 export const SCHEDULED_KIND = "scheduled";
-export const SCHEDULED_CAP = 1;
 /** Rows read past `limit` per page of a claim. */
 const CLAIM_PAGE = 50;
 
@@ -245,11 +244,6 @@ export class PrismaJobStore implements JobStore {
 		// Read candidates, then race for each one. The read is advisory — the write's
 		// `status: "pending"` guard is what makes the claim exclusive, so a stale
 		// candidate list costs a wasted UPDATE, never a double-claim.
-		const scheduledRunning = await this.jobs.findMany({
-			where: { status: "running", kind: SCHEDULED_KIND },
-			select: { id: true },
-		});
-		let scheduledRoom = SCHEDULED_CAP - scheduledRunning.length;
 		// Paged, so a long queue of one capped agent never hides the jobs behind it.
 		const candidates: Record<string, unknown>[] = [];
 		const page = limit + CLAIM_PAGE;
@@ -265,10 +259,7 @@ export class PrismaJobStore implements JobStore {
 				if (candidates.length >= limit) break;
 				const startBy = row.startBy as Date | null | undefined;
 				if (startBy && startBy.getTime() < now.getTime()) continue;
-				const scheduled = row.kind === SCHEDULED_KIND;
-				if (scheduled && scheduledRoom <= 0) continue;
 				if (!(await admit(toJobFields(row)))) continue;
-				if (scheduled) scheduledRoom--;
 				candidates.push(row);
 			}
 			if (rows.length < page) break;

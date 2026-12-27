@@ -116,7 +116,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			// A chat records its opening message one seq ahead of its turn.
 			seqStart: RUNNING - 2,
 			context: {
-				mode: "service-check",
+				thread: { subject: "none" },
 			},
 			harness: "opencode",
 			descriptor: {

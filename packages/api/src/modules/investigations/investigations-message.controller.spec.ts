@@ -449,7 +449,7 @@ describe("InvestigationsController.handoff (#849)", () => {
 			harness: "opencode",
 			preflight: { problem: "OpenCode is not signed in.", fix: "Sign in: opencode auth login." },
 		});
-		mockDispatchService.followUpLevel.mockResolvedValue("auto-edits");
+		mockDispatchService.followUpLevel.mockReturnValue("auto-edits");
 		mockDispatchService.afterRestart.mockResolvedValue(false);
 
 		const result = await handoffHandler()({ input: { id: "inv-1", harness: "opencode" } });

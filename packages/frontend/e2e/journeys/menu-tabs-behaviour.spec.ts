@@ -202,7 +202,6 @@ async function scheduleRowMenu(page: Page) {
 					effort: null,
 					missedPolicy: "run_once",
 					catchUpMinutes: 60,
-					whenAsks: "wait",
 					alwaysAllow: [],
 					description: "Every weekday at 09:00",
 					shape: "fixed",

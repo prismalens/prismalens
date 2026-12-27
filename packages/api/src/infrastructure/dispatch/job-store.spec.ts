@@ -385,15 +385,13 @@ describe("PrismaJobStore", () => {
 			expect(delegate.rows[0]).toMatchObject({ status: "pending", kind: "thread-run", startBy: null });
 		});
 
-		it("runs one scheduled job at a time without holding back other runs", async () => {
+		it("runs scheduled jobs side by side, up to the room there is, after a job with a higher priority", async () => {
 			for (const n of [1, 2, 3]) await store.enqueue(sched(n, at(600_000)));
 			await store.enqueue(job(4, { priority: 3 }));
-			const first = await store.claim("o", 3, at(0));
-			expect(first.map((j) => j.investigationId).sort()).toEqual(["inv-1", "inv-4"]);
-			expect(await store.claim("o", 3, at(0))).toEqual([]);
-			await store.complete(first.find((j) => j.investigationId === "inv-1")?.id as string, "succeeded");
-			expect((await store.claim("o", 3, at(0))).map((j) => j.investigationId)).toEqual(["inv-2"]);
+			expect((await store.claim("o", 3, at(0))).map((j) => j.investigationId)).toEqual(["inv-4", "inv-1", "inv-2"]);
+			expect((await store.claim("o", 3, at(0))).map((j) => j.investigationId)).toEqual(["inv-3"]);
 		});
+
 	});
 });
 

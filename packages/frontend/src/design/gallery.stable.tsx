@@ -229,7 +229,6 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	model: "claude-haiku-5-5",
 	effort: null,
 	accessLevel: null,
-	whenAsks: "decide",
 	missedPolicy: "run_once",
 	catchUpMinutes: 60,
 	subject: "project",

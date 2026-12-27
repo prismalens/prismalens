@@ -75,7 +75,6 @@ describe("SchedulesService (#979)", () => {
 		catchUpMinutes: 360,
 		repositoryId: checkoutId,
 		accessLevel: null,
-		whenAsks: "decide" as const,
 		...over,
 	});
 
@@ -164,7 +163,7 @@ describe("SchedulesService (#979)", () => {
 		});
 	});
 
-	describe("any subject, Report and When it asks (#1020)", () => {
+	describe("any subject and level (#1020)", () => {
 		const project = (over: Record<string, unknown> = {}) =>
 			prisma.repository.create({
 				data: { fullName: `org/shop-${randomUUID()}`, sourceKind: "url", url: `https://example.test/${randomUUID()}.git`, subPath: "apps/web", ...over },
@@ -183,7 +182,7 @@ describe("SchedulesService (#979)", () => {
 			const run = await prisma.investigation.findUniqueOrThrow({ where: { id: tick?.investigationId as string } });
 			expect(run).toMatchObject({ repositoryId: repo.id, scheduleId: created.id, kind: "chat", triggerType: "scheduled", title: "Morning check · 09:00" });
 			const job = await jobOf(tick?.investigationId);
-			expect(job).toMatchObject({ startedBy: "schedule", unattended: true, kind: "chat", chat: { text: "Look at the last 12 hours." } });
+			expect(job).toMatchObject({ startedBy: "schedule", kind: "chat", chat: { text: "Look at the last 12 hours." } });
 			expect(job.scheduled).toMatchObject({ subject: "project", repositoryId: repo.id });
 			expect(job.scheduled.repos).toEqual([expect.objectContaining({ url: repo.url, subPath: "apps/web" })]);
 		});
@@ -224,16 +223,16 @@ describe("SchedulesService (#979)", () => {
 			expect(job.brief).toBeUndefined();
 		});
 
-		it("Wait for me leaves the run's asks to a person, at the level the schedule saved", async () => {
+		it("runs at the level the schedule saved", async () => {
 			const s = scheduler();
-			const created = await s.create(input({ whenAsks: "wait", accessLevel: "supervised" }), "host", new Date("2026-07-05T08:00:00Z"));
-			expect(created).toMatchObject({ whenAsks: "wait", accessLevel: "supervised" });
+			const created = await s.create(input({ accessLevel: "auto-edits" }), "host", new Date("2026-07-05T08:00:00Z"));
+			expect(created).toMatchObject({ accessLevel: "auto-edits" });
 			await s.evaluate(new Date("2026-07-05T09:00:05Z"));
 			const [tick] = await ticks(created.id);
 			const job = await jobOf(tick?.investigationId);
-			expect(job).toMatchObject({ unattended: false, waitForAsks: true, accessLevel: "supervised", startedBy: "schedule" });
+			expect(job).toMatchObject({ accessLevel: "auto-edits", startedBy: "schedule" });
 			const run = await prisma.investigation.findUniqueOrThrow({ where: { id: tick?.investigationId as string } });
-			expect(run.accessLevel).toBe("supervised");
+			expect(run.accessLevel).toBe("auto-edits");
 		});
 
 		it("remembers Always allow per schedule and hands it to the next run, never to another schedule", async () => {
@@ -338,7 +337,8 @@ describe("SchedulesService (#979)", () => {
 		expect(job).toMatchObject({ kind: "scheduled", priority: 5 });
 		expect(job.startBy).toEqual(new Date("2026-06-01T15:00:00Z"));
 		const payload = JSON.parse(job.payload);
-		expect(payload).toMatchObject({ unattended: true, accessLevel: "auto" });
+		// No level chosen: the run takes the person's default from Settings, as their own threads do.
+		expect(payload).not.toHaveProperty("accessLevel");
 		expect(payload).not.toHaveProperty("incidentId");
 		expect(started).toEqual([tick?.investigationId]);
 		const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });

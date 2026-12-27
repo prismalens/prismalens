@@ -94,11 +94,12 @@ describe("a finished scheduled run keeps its result", () => {
 		const run = await check();
 		const first = await investigations.writeResultWithRelations(run.id, result());
 
-		const again = await investigations.writeResultWithRelations(run.id, result());
+		const again = await investigations.writeResultWithRelations(run.id, result({ summary: "A later answer." }));
 
 		expect(first).toMatchObject({ status: "completed" });
 		expect(again).toBeNull();
-		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("completed");
+		const { status, summary } = await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } });
+		expect({ status, summary }).toEqual({ status: "completed", summary: "The checkout pool is exhausted." });
 	});
 });
 

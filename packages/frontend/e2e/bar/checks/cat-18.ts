@@ -173,47 +173,31 @@ export default defineChecks([
 		item: "18.4",
 		async run({ page, open }) {
 			const fails: string[] = [];
-			await open("/settings?tab=pullRequests");
+			await open("/settings?tab=browser");
 
-			const riskNotice = page.getByTestId("harness-unattended-github-risk");
-			await expect(riskNotice).toBeVisible();
-			const noticeText = await riskNotice.innerText();
-			if (!noticeText.toLowerCase().includes("risk")) {
-				fails.push(`row does not state risk: "${noticeText}"`);
-			}
-
-			// Toggling dangerous setting opens confirmation dialog
-			const switchControl = page.getByTestId("harness-unattended-github");
-			await switchControl.click();
-
-			const confirmDialog = page.getByTestId(
-				"harness-unattended-github-confirm",
-			);
+			// A setting that cannot be undone asks first, and says what is lost.
+			await page.getByTestId("browser-clear").click();
+			const confirmDialog = page.getByTestId("browser-clear-confirm");
 			await expect(confirmDialog).toBeVisible();
-
 			const desc = await confirmDialog.innerText();
-			if (
-				!desc.toLowerCase().includes("push") &&
-				!desc.toLowerCase().includes("nobody watching")
-			) {
-				fails.push(`confirmation dialog does not explain risk: "${desc}"`);
+			if (!desc.toLowerCase().includes("signed out")) {
+				fails.push(`confirmation dialog does not say what is lost: "${desc}"`);
 			}
 
-			// Cancelling leaves it off
-			const cancelBtn = page.getByTestId(
-				"harness-unattended-github-confirm-cancel",
-			);
-			await cancelBtn.click();
+			// Cancelling clears nothing.
+			const cleared: string[] = [];
+			page.on("request", (r) => {
+				if (r.method() !== "GET") cleared.push(r.url());
+			});
+			await page.getByTestId("browser-clear-confirm-cancel").click();
 			await expect(confirmDialog).not.toBeVisible();
-
-			const checked = await switchControl.getAttribute("aria-checked");
-			if (checked === "true") {
-				fails.push("dangerous setting turned on despite cancel");
+			if (cleared.length) {
+				fails.push(`cancelling still sent ${cleared.join(", ")}`);
 			}
 
 			return verdict(
 				fails,
-				`dangerous choice states risk at row ("${noticeText}") and requires second confirmation dialog before saving`,
+				"clearing sign-ins says what is lost, asks first, and Cancel clears nothing",
 			);
 		},
 	},

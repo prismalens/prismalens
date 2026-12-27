@@ -697,5 +697,5 @@ const RESULT_CTX: ThreadCtx = {
 	copyLink: noop,
 	fork: noop,
 	aside: noop,
-	facts: { is: { settleable: true, standalone: true } },
+	facts: { is: { settleable: true } },
 };

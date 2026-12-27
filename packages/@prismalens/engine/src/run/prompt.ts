@@ -53,27 +53,6 @@ function renderSurfaces(
 	return surfaces;
 }
 
-/**
- * A chat run's first turn (#673): the surfaces and the untrusted-data guard,
- * then the person's message. No method and no report ask.
- */
-export function buildChatPrompt(
-	context: InvestigationContext,
-	text: string,
-	options: InvestigationPromptOptions = {},
-): string {
-	if (context.mode === "project-chat")
-		return buildThreadPrompt(context, text, options);
-	return `You are helping an engineer look into how their system behaves. Answer their message below; this is a conversation, not a report. Your job here is to answer, not to change the system.
-
-SURFACES
-${renderSurfaces(context).join("\n")}${toolsBlock(options)}
-
-${UNTRUSTED_DATA_CHAT_GUARD}
-
-${text}`;
-}
-
 /** The PrismaLens tools paragraph, ahead of the message so the message is read last (#1020). */
 function toolsBlock(options: InvestigationPromptOptions): string {
 	const tools = options.tools?.trim();
@@ -99,10 +78,10 @@ const ANSWER_FIRST =
  * assistant that may change files within the level the user picked. Nothing is
  * gathered first.
  */
-function buildThreadPrompt(
+export function buildChatPrompt(
 	context: InvestigationContext,
 	text: string,
-	options: InvestigationPromptOptions,
+	options: InvestigationPromptOptions = {},
 ): string {
 	const t = context.thread;
 	const where =

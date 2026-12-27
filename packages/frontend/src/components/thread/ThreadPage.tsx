@@ -33,14 +33,12 @@ import {
 	useState,
 } from "react";
 import {
-	defaultAccessOf,
 	forLogin,
 	modelName,
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
 import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
-import { runFollowUpLevel } from "@/components/investigation/follow-up-level";
 import { Transcript } from "@/components/investigation/Transcript";
 import {
 	RewindRowsProvider,
@@ -127,7 +125,7 @@ import {
 import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
-import { askRefusal, startedByPrismaLens } from "@/lib/ask-refusal";
+import { askRefusal } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
@@ -139,7 +137,7 @@ import {
 	uploadEach,
 } from "@/lib/composer-send";
 import { desktopBridge } from "@/lib/desktop";
-import { type FileAt, stepFile } from "@/lib/evidence-files";
+import { type FileAt, readsOf, stepFile } from "@/lib/evidence-files";
 import { confirmed, failed } from "@/lib/feedback";
 import {
 	firstContentOf,
@@ -432,7 +430,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
 	const leftAt = useKeptPlace(saved, win);
-	const { harnesses, instances, effective, axes } = useAgentChoice();
+	const { harnesses, instances, effective } = useAgentChoice();
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
@@ -1977,7 +1975,7 @@ export function ThreadPage({ id }: { id: string }) {
 			!queueOn &&
 			a.kind === "permission" &&
 			(run.isActive || a.source.kind === "tool") &&
-			!askRefusal(a, onHost, startedByPrismaLens(inv)),
+			!askRefusal(a, onHost),
 	);
 	const declineWith = (askId: string, env: SendEnvelope, now = false) =>
 		declineAsk
@@ -1999,7 +1997,6 @@ export function ThreadPage({ id }: { id: string }) {
 				},
 			);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
-	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
 		const item = items.find((i) => i.key === key);
 		if (item?.kind !== "prose") return;
@@ -2461,7 +2458,7 @@ export function ThreadPage({ id }: { id: string }) {
 								{...(line.rows.length
 									? { waits: waitsWords(line.rows.length, !!held) }
 									: {})}
-								onFork={forkable ? forkFrom : undefined}
+								onFork={forkFrom}
 								status={statusInfo?.status}
 								edit={{
 									block: run.isActive
@@ -2569,14 +2566,9 @@ export function ThreadPage({ id }: { id: string }) {
 									? nextChoice.effort
 									: standingEffort,
 							fast: nextChoice.fast ?? standing?.fast ?? null,
-							// What the next send runs at: on an alert's thread, the person's own level (#818).
+							// What the next send runs at.
 							accessLevel:
-								nextChoice.accessLevel ??
-								runFollowUpLevel(
-									inv,
-									defaultAccessOf(boxHarness, axes).level.level,
-									run.isActive,
-								),
+								nextChoice.accessLevel ?? inv.accessLevel ?? "supervised",
 						}}
 						onChoice={(next) => {
 							// Another agent takes the thread over at the next send; its own model, its own effort.

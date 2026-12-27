@@ -25,31 +25,7 @@ export const ToolCategorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["file", "search", "github", "logs", "analysis"]),
 );
 
-export const HypothesisStatusSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum([
-		"confirmed", // direct evidence
-		"supported", // consistent with evidence
-		"speculative", // no evidence yet
-		"refuted",
-	]),
-);
-
-export const EvidenceStatusSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum([
-		"verified", // a tool directly showed it
-		"inferred", // reasoned, not directly observed
-	]),
-);
-
-export const EvidenceDirectionSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["supports", "contradicts"]),
-);
-
 // Recommendations
-export const RecommendationPrioritySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["critical", "high", "medium", "low"]),
-);
-
 // Integrations
 export const ConnectionStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum([
@@ -140,11 +116,5 @@ export const CoerceDateSchema = /* @__PURE__ */ lazySchema(() =>
 export type WorkflowStatus = z.infer<typeof WorkflowStatusSchema>;
 export type RootCauseCategory = z.infer<typeof RootCauseCategorySchema>;
 export type ToolCategory = z.infer<typeof ToolCategorySchema>;
-export type HypothesisStatus = z.infer<typeof HypothesisStatusSchema>;
-export type EvidenceStatus = z.infer<typeof EvidenceStatusSchema>;
-export type EvidenceDirection = z.infer<typeof EvidenceDirectionSchema>;
-export type RecommendationPriority = z.infer<
-	typeof RecommendationPrioritySchema
->;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
 export type Pagination = z.infer<typeof PaginationSchema>;

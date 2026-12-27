@@ -110,12 +110,11 @@ export function forLogin(
 export function defaultAccessOf(
 	agent: HarnessStatus | undefined,
 	axes: Axes,
-	autoStart = false,
 ): { level: { level: AccessLevel; from: AxisSource } } {
 	if (!agent) return { level: { level: "supervised", from: "prismalens" } };
 	const id = agent.id as HarnessId;
 	return {
-		level: effectiveAccess(axes, id, agent.localDefault?.permission, autoStart),
+		level: effectiveAccess(axes, id, agent.localDefault?.permission),
 	};
 }
 

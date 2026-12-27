@@ -33,7 +33,7 @@ vi.mock("./harness-receipt.js", async (orig) => ({
 	recordLeftovers: vi.fn(async () => {}),
 }));
 
-const { observeWorkspace, personStarted, rebuildWorkspace, resolveWorkspace, logBorrowed, runDirFor, settleRun, writeHandoffTranscript } =
+const { observeWorkspace, rebuildWorkspace, resolveWorkspace, logBorrowed, runDirFor, settleRun, writeHandoffTranscript } =
 	await import(
 	"./investigation-run.js"
 );
@@ -85,17 +85,6 @@ beforeAll(() => {
 afterAll(() => rmSync(env.root, { recursive: true, force: true }));
 
 describe("in-place runs on a git checkout (#1024)", () => {
-	it("only a thread a person started on its project counts as theirs", () => {
-		expect(personStarted(job())).toBe(true);
-		expect(personStarted(job({ unattended: true }))).toBe(false);
-		expect(personStarted(job({ startedBy: "schedule" }))).toBe(false);
-		expect(
-			personStarted(
-				job({ scheduled: { subject: "project" } as InvestigationJobData["scheduled"] }),
-			),
-		).toBe(false);
-	});
-
 	it("a person's thread works in the checkout's sub-path, with its state recorded before the first turn", async () => {
 		const ws = await resolveWorkspace(job(), ports);
 		expect(ws.layout).toBe("in_place");
@@ -109,10 +98,9 @@ describe("in-place runs on a git checkout (#1024)", () => {
 		expect(ws.note).toContain("cannot undo");
 	});
 
-	it("never in place for an unattended run, even with a checkout on the job; it gets a snapshot", async () => {
-		const ws = await resolveWorkspace(job({ unattended: true }), ports);
-		expect(ws.layout).not.toBe("in_place");
-		expect((ports as { snapshotWith: ReturnType<typeof vi.fn> }).snapshotWith).toHaveBeenCalled();
+	it.each(["person", "schedule"] as const)("a %s's run works in the checkout a person picked", async (startedBy) => {
+		const ws = await resolveWorkspace(job({ startedBy }), ports);
+		expect({ layout: ws.layout, cwd: ws.cwd }).toEqual({ layout: "in_place", cwd: join(checkout, "web") });
 	});
 
 	it("an agent-started child carries no checkout from a person's start, so it never borrows", async () => {
@@ -123,7 +111,6 @@ describe("in-place runs on a git checkout (#1024)", () => {
 
 	it("an agent-started run never borrows, even when it carries the parent's checkout", async () => {
 		const child = { ...job().thread, byAgent: true } as InvestigationJobData["thread"];
-		expect(personStarted(job({ thread: child }))).toBe(false);
 		const ws = await resolveWorkspace(job({ thread: child }), ports);
 		expect(ws.layout).not.toBe("in_place");
 	});

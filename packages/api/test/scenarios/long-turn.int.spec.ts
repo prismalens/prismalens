@@ -203,65 +203,17 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 	});
 });
 
-// An unattended run waits for the agent to spawn and to be killed; CI runs slower, so 30 s.
-describe("A scheduled run keeps the Unattended turn limit (#1334)", { timeout: 30_000 }, () => {
-	/** A scheduled run which holds in its turn on `hold`. */
-	async function heldRun(name: string, hold: string) {
-		const id = await pl.scheduledRun(name, `Check ${name} fake-session:live ${hold}`);
-		await turnHeld(id, "toolu_live");
-		return id;
-	}
-
-	/** The stop the turn limit wrote, naming the limit that fired; written as the limit fires. */
-	function limitStop(minutes: number) {
-		const ms = minutes * MINUTE;
-		return new RegExp(
-			`^(ACP session/prompt timed out after ${ms}ms|harness exceeded its wall-clock limit \\(${ms}ms\\) and was killed.*)$`,
-		);
-	}
-	const stoppedBy = (id: string, minutes: number) =>
-		until(
-			async () => kinds(await eventsOf(id), "error").map((e) => (e as { message: string }).message),
-			(messages) => messages.some((m) => limitStop(minutes).test(m)),
-			`the ${minutes}-minute limit's stop on the record`,
-		);
-	// The stop is proved above; the agent's shutdown tail waits on the fake clock, so it is run through.
-	const ended = (id: string) =>
-		until(() => pl.investigation(id), (i) => !live(i.status), "the stopped run to end", END_MS, 1_000);
-
-	it("Given a scheduled run past the default 15 minutes, When the limit passes, Then it ends failed", async () => {
+describe("A scheduled run has no turn clock either", { timeout: 30_000 }, () => {
+	it("Given a scheduled run in one long turn, When 16 minutes pass, Then it is still running, and it completes when the agent does", async () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const id = await heldRun("ledger", hold);
-		await pass(14);
+		const id = await pl.scheduledRun("ledger", `Check ledger fake-session:live ${hold}`);
+		await turnHeld(id, "toolu_live");
+		await pass(16);
 		expect(await status(id)).toBe("running");
 
-		await pass(2);
-		await stoppedBy(id, 15);
-		const done = await ended(id);
-		expect(done.status).toBe("failed");
-		expect(done.error).toMatch(limitStop(15));
 		releaseRun(hold, pl.fakeState);
-	});
-
-	it("Given the host set the limit to 5 minutes, When a scheduled run passes it, Then it ends failed there", async () => {
-		// As the host, through the settings route a click would call.
-		const setLimit = (unattendedTurnMinutes: number | null) =>
-			pl.api("/settings/harness", { method: "PATCH", body: { unattendedTurnMinutes } });
-		await setLimit(5);
-		try {
-			const hold = `hold-${randomUUID().slice(0, 8)}`;
-			const id = await heldRun("inventory", hold);
-			await pass(4);
-			expect(await status(id)).toBe("running");
-
-			await pass(2);
-			await stoppedBy(id, 5);
-			const done = await ended(id);
-			expect(done.status).toBe("failed");
-			expect(done.error).toMatch(limitStop(5));
-			releaseRun(hold, pl.fakeState);
-		} finally {
-			await setLimit(null);
-		}
+		const done = await until(() => pl.investigation(id), (i) => !live(i.status), "the turn to complete");
+		expect(done.status).toBe("completed");
+		expect(kinds(await eventsOf(id), "error")).toEqual([]);
 	});
 });

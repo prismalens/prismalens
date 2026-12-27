@@ -23,7 +23,7 @@ export const PERMISSION_ASK_OUTCOMES = [
 	"restarted",
 	"allowed",
 	"mode_kept",
-	// An unattended run refused it: nobody was there to answer (#818 w5-29).
+	// Only on record from older versions, which refused a scheduled run's asks at once.
 	"unattended",
 ] as const;
 export type PermissionAskOutcome = (typeof PERMISSION_ASK_OUTCOMES)[number];
@@ -97,7 +97,7 @@ export type AskPermissionOption = z.infer<typeof AskPermissionOptionSchema>;
 
 /**
  * Why the run showed a permission ask instead of answering it: its level asks first, the level
- * asks before commands and other non-edits, Auto's review left it to the person, Wait for me holds it, the run is unattended,
+ * asks before commands and other non-edits, Auto's review left it to the person, an older version held or refused a scheduled run's,
  * a read names a credential file, or the agent offered no way to allow it (#1193).
  */
 export const ASK_WHYS = [

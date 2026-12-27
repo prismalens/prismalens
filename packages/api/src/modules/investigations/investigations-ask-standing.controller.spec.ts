@@ -160,7 +160,6 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 			const identity = askIdentity(call);
 			if (!identity) throw new Error("the fixture call has no identity");
 			const policy = levelPolicy("supervised", channel, {
-				waitForAsks: true,
 				remembered: [{ kind: "edit", identity }],
 			});
 			const decided = Promise.resolve(

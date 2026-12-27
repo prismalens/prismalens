@@ -50,7 +50,7 @@ export function openingOrigin(data: InvestigationJobData): MessageOrigin {
 		return { kind: "thread" };
 	if (data.startedBy === "schedule" || data.scheduled)
 		return { kind: "schedule" };
-	return data.unattended ? { kind: "system" } : { kind: "person" };
+	return { kind: "person" };
 }
 
 /** The connected app whose message a job carries or continues, or null. */

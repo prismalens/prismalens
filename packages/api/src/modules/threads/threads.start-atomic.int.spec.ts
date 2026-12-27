@@ -609,7 +609,7 @@ describe("Start: an agent-started child", () => {
 /** The parent's own pl_thread_start call through the MCP gateway. */
 async function startChild(threadId: string) {
 	const gateway = await pl.gateway();
-	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, undefined, {
+	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, {
 		subject: "none",
 	});
 	const res = await gateway.serve(

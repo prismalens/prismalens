@@ -20,7 +20,7 @@ const finished = (run?: { status: string } | null) =>
 	!!run && !["pending", "running"].includes(run.status);
 
 describe("Walk #979: scheduled checks run end to end", () => {
-	it("Given a project with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
+	it("Given a project with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and a job marked as a schedule's", async () => {
 		const project = await pl.projectWithRepo("books");
 
 		const input: ScheduleInput = {
@@ -39,7 +39,6 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			catchUpMinutes: 60,
 			repositoryId: project.id,
 			accessLevel: null,
-			whenAsks: "decide",
 		};
 
 		const schedule = await pl.api<Schedule>("/schedules", {
@@ -72,7 +71,7 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const job = await prisma.job.findUnique({ where: { investigationId: runId } });
 		expect(job).not.toBeNull();
 		const payload = JSON.parse(job!.payload);
-		expect(payload.unattended).toBe(true);
+		expect(payload.startedBy).toBe("schedule");
 
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
 		expect(row.overlay).toBeNull();

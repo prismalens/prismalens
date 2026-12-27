@@ -1,8 +1,7 @@
 {
 	"biome.json": 1,
 	"packages/@prismalens/contracts/src/contracts/threads.ts": 2,
-	"packages/@prismalens/contracts/src/schemas/common.ts": 2,
-	"packages/@prismalens/contracts/src/schemas/investigation.ts": 8,
+	"packages/@prismalens/contracts/src/schemas/investigation.ts": 5,
 	"packages/@prismalens/contracts/src/schemas/thread.ts": 3,
 	"packages/api/src/modules/investigations/investigations-cancel.controller.spec.ts": 1,
 	"packages/api/src/modules/investigations/investigations-message.controller.spec.ts": 1,
@@ -11,7 +10,6 @@
 	"packages/api/test/scenarios/message-origin.int.spec.ts": 1,
 	"packages/frontend/e2e/journeys/diff-panes.spec.ts": 2,
 	"packages/frontend/e2e/journeys/thread-list.spec.ts": 2,
-	"packages/frontend/src/components/thread/ThreadPage.tsx": 1,
 	"packages/frontend/src/lib/api/hooks/use-threads-orpc.ts": 1,
 	"packages/frontend/src/lib/investigation-events.ts": 1
 }

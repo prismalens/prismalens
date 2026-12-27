@@ -192,7 +192,6 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 				reason: "The wake you scheduled (pl_wakeup_schedule) is due: again 12",
 			}),
 		]);
-		expect(watchTools(h.svc)[0]?.serves.attended).toBe(true);
 	});
 
 	it("refuses a wake 8 days after the person last wrote, and accepts one at exactly 7 days", async () => {

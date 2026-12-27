@@ -53,7 +53,6 @@ export const ROW_RUN_ID = "00000000-0000-4000-8000-0000000000a1";
 const DEFAULT_PROMPT_MS = 120_000;
 
 export const CONTEXT: InvestigationContext = {
-	mode: "project-chat",
 	thread: { subject: "none" },
 };
 

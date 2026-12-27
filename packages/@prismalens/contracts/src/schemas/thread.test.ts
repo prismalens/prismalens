@@ -21,12 +21,11 @@ describe("threads on a project or nothing (#1020)", () => {
 	it("a coding chat's context has no alert and needs none", () => {
 		const built = threadChatContext({ subject: "project", name: "shop" });
 		expect(InvestigationContextSchema.parse(built)).toMatchObject({
-			mode: "project-chat",
 			thread: { subject: "project", name: "shop" },
 		});
 	});
 
-	it("refuses a context with no mode", () => {
+	it("refuses a context with no thread", () => {
 		expect(InvestigationContextSchema.safeParse({}).success).toBe(false);
 	});
 

@@ -4,7 +4,6 @@
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
-	AUTO_START_ACCESS_LEVEL,
 	type Schedule,
 	type ScheduleTick,
 	type ThreadStatusInfo,
@@ -123,7 +122,9 @@ export function Facts({ schedule: s }: { schedule: Schedule }) {
 			]
 				.filter(Boolean)
 				.join(", "),
-			`${ACCESS_LEVEL_LABEL[s.accessLevel ?? AUTO_START_ACCESS_LEVEL]} access`,
+			s.accessLevel
+				? `${ACCESS_LEVEL_LABEL[s.accessLevel]} access`
+				: "Your default access",
 		],
 		[
 			"If missed",

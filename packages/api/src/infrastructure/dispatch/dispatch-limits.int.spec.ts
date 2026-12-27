@@ -390,18 +390,19 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.stop();
 	});
 
-	it("one scheduled run at a time still holds under per-agent caps", async () => {
+	it("scheduled runs count against the same per-agent cap as a person's, with none of their own", async () => {
 		await store({ concurrency: { perAgent: { "claude-code": 3 } } });
 		const l = await loop();
 		await l.queue(names("check", 3), "claude-code", "scheduled");
-		await l.queue(["alert"], "claude-code");
+		await l.queue(["mine"], "claude-code");
 
 		await l.dispatcher.tick();
 		await l.dispatcher.tick();
 
-		expect(l.started).toEqual(["check-1", "alert"]);
+		expect(l.started).toEqual(["check-1", "check-2", "check-3"]);
 		await l.dispatcher.stop();
 	});
+
 
 	it("a per-agent cap set while that agent's runs are live counts them", async () => {
 		const l = await loop();

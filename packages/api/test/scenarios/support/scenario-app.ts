@@ -11,10 +11,7 @@ import type {
 	ScheduleInput,
 	ScheduleTick,
 } from "@prismalens/contracts";
-import {
-	THREAD_RECORDS_PATH,
-	threadPath,
-} from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 
 // Set at import, before anything reads the config: a spec that imports app code
@@ -212,7 +209,6 @@ export class ScenarioApp {
 			model: null,
 			effort: null,
 			accessLevel: null,
-			whenAsks: "decide",
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
 		};

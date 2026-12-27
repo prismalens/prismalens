@@ -246,7 +246,6 @@ export function useThreadCtx(
 					.finally(() => archivedNow.set(thread.id, false)),
 			);
 	};
-	const standalone = !thread.scheduleId;
 	const ctx: ThreadCtx = {
 		id: thread.id,
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
@@ -361,11 +360,9 @@ export function useThreadCtx(
 				settleLater:
 					!!onSettle && row && !rowSettleable(thread) && !rowSettled(thread),
 				settled: rowSettled(thread),
-				standalone,
 				held: operator.operates && !!heldLine(thread),
 				naming,
 				inProject: !!thread.repositoryId,
-				project: standalone && !!thread.repositoryId,
 				canSchedule: operator.managesPairing,
 				scheduleLoading: operator.isPending,
 			},

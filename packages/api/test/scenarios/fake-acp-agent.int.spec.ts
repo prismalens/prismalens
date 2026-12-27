@@ -28,7 +28,7 @@ async function run(
 	for await (const ev of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: {
-			mode: "service-check",
+			thread: { subject: "none" },
 		},
 		harness: "claude-code",
 		descriptor: {
