@@ -38,6 +38,9 @@ vi.mock("@/lib/api/orpc-client", () => {
 					}),
 				},
 				setEnabled: mutation("schedules.setEnabled"),
+				moveThreadSchedule: mutation("schedules.moveThreadSchedule"),
+				updateThreadSchedule: mutation("schedules.updateThreadSchedule"),
+				removeThreadSchedule: mutation("schedules.removeThreadSchedule"),
 				runNow: mutation("schedules.runNow"),
 				remove: mutation("schedules.remove"),
 			},
@@ -78,6 +81,13 @@ vi.mock("@/components/projects/ProjectList", () => ({
 	FindFolder: ({ id, name }: { id: string; name: string }) => (
 		<button type="button" data-testid="find-folder" data-project={id}>
 			Find folder: {name}
+		</button>
+	),
+}));
+vi.mock("@/components/schedules/ThreadPick", () => ({
+	ThreadPick: ({ onPick }: { onPick: (t: { id: string }) => void }) => (
+		<button type="button" onClick={() => onPick({ id: "t9" })}>
+			Pick a thread
 		</button>
 	),
 }));
@@ -420,6 +430,52 @@ describe("a schedule whose project folder is gone", () => {
 			expect(h.call).not.toHaveBeenCalled();
 		},
 	);
+});
+
+describe("a schedule whose thread was deleted", () => {
+	const gone = (job: object = {}) =>
+		inThread("j1", "Watch", job, {
+			threadId: null,
+			title: null,
+			fault: { kind: "thread_gone" },
+		});
+
+	it("says so, can't be run or switched, and goes on the picked thread", async () => {
+		await draw([], [gone()]);
+		const pick = button("Pick a thread");
+		expect(pick.closest("p")?.textContent).toBe(
+			"Can't send: its thread was deleted. Pick a thread",
+		);
+		const toggle = labelled("Watch on");
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+		expect((toggle as HTMLButtonElement).disabled).toBe(true);
+		expect((labelled("Run Watch now") as HTMLButtonElement).disabled).toBe(
+			true,
+		);
+		await press(pick);
+		expect(h.call.mock.calls).toEqual([
+			["schedules.moveThreadSchedule", { jobId: "j1", threadId: "t9" }],
+		]);
+	});
+
+	it("offers Edit instead once its one time has passed", async () => {
+		await draw(
+			[],
+			[
+				gone({
+					recurring: false,
+					recurrence: { type: "once", at: AT },
+					next: null,
+				}),
+			],
+		);
+		const edit = button("Edit");
+		expect(edit.closest("p")?.textContent).toBe(
+			"Can't send: its thread was deleted. Edit",
+		);
+		await press(edit);
+		expect(one('[data-testid="form"]').textContent).toBe("thread:j1");
+	});
 });
 
 describe("finished one-time schedules", () => {

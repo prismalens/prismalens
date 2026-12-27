@@ -99,6 +99,7 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	shape: "interval",
 	enabled: true,
 	pausedReason: null,
+	fault: null,
 	nextRunAt: at(300),
 	lastTick: null,
 	liveRunId: null,
@@ -120,10 +121,11 @@ const MANY_SCHEDULES = Array.from({ length: 15 }, (_, i) =>
 	}),
 );
 
-const inThread = (p: Partial<CronJob>, title = "Fix the checkout timeout") =>
+const inThread = (p: Partial<CronJob>, gone = false) =>
 	ofThreadSchedule({
-		threadId: "t1",
-		title,
+		threadId: gone ? null : "t1",
+		title: gone ? null : "Fix the checkout timeout",
+		fault: gone ? { kind: "thread_gone" } : null,
 		repositoryId: null,
 		repositoryName: null,
 		description: "Every day at 17:00",
@@ -196,6 +198,14 @@ const STATES = [
 		lastFiredAt: at(-300),
 	}),
 	inThread({ id: "j5", name: "Read the log", recurrence: null, next: null }),
+	inThread({ id: "j6", name: "Watch the queue" }, true),
+	ofSchedule(
+		schedule({
+			id: "p4",
+			name: "Nightly checkout report",
+			fault: { kind: "folder_missing" },
+		}),
+	),
 ];
 
 const SENT = [

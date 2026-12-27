@@ -15,11 +15,13 @@ import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useAllRepositories } from "@/lib/api/hooks";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { cn } from "@/lib/utils";
 import { shortProject } from "./ProjectName";
 import { whenText } from "./schedule-time";
 import type { Scheduled } from "./scheduled";
+import { ThreadPick } from "./ThreadPick";
 import { useScheduleActs } from "./use-schedule-acts";
 
 const LINK = "min-h-0! font-medium text-accent hover:underline";
@@ -229,6 +231,8 @@ export function ScheduleNote({
 							id={s.project.id}
 							name={shortProject(s.project.name ?? "")}
 						/>
+					) : s.fault === "thread_gone" && !s.past ? (
+						<PickThread s={s} />
 					) : (
 						<Press type="button" className={LINK} onClick={onEdit}>
 							Edit
@@ -260,6 +264,23 @@ export function ScheduleNote({
 			</Line>
 		);
 	return null;
+}
+
+/** Puts a schedule whose thread was deleted on the one picked. */
+function PickThread({ s }: { s: Scheduled }) {
+	const acts = useScheduleActs(s);
+	const projects = useAllRepositories();
+	const icons = new Map(projects.data?.data.map((p) => [p.id, p.iconUrl]));
+	return (
+		<span className="inline-flex max-w-full align-middle">
+			<ThreadPick
+				value={null}
+				onPick={(t) => acts.move(t.id)}
+				faultId={`schedule-pick-${s.id}`}
+				icons={icons}
+			/>
+		</span>
+	);
 }
 
 function Line({ mark, children }: { mark?: ReactNode; children: ReactNode }) {

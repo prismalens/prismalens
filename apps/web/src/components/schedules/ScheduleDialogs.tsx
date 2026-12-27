@@ -31,8 +31,10 @@ export function ScheduleDialogs({
 				onOpenChange={onOpenChange}
 				title={`Delete ${s.name}?`}
 				description={
-					s.thread
-						? "The messages it sent stay in the thread. It sends no more."
+					s.of.kind === "thread"
+						? s.thread
+							? "The messages it sent stay in the thread. It sends no more."
+							: "It sends no more."
 						: "The threads it started stay. It starts no more."
 				}
 				confirmLabel="Delete"

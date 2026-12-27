@@ -51,8 +51,8 @@ export function ThreadPick({
 	/** The picked thread's row; absent while it loads or none is picked. */
 	value: { id: string; row?: ThreadRow } | null;
 	onPick: (t: ThreadRow) => void;
-	/** Leaves for "a new thread each time". */
-	onNew: () => void;
+	/** Leaves for "a new thread each time"; absent where that is not offered. */
+	onNew?: () => void;
 	fault?: string;
 	faultId: string;
 	icons: ReadonlyMap<string, string | null | undefined>;
@@ -94,10 +94,13 @@ export function ThreadPick({
 				onPick(t);
 				setOpen(false);
 			}}
-			onNew={() => {
-				setOpen(false);
-				onNew();
-			}}
+			onNew={
+				onNew &&
+				(() => {
+					setOpen(false);
+					onNew();
+				})
+			}
 		/>
 	);
 	if (phone)
@@ -151,7 +154,7 @@ function ThreadList({
 }: {
 	picked: string | null;
 	onPick: (t: ThreadRow) => void;
-	onNew: () => void;
+	onNew?: () => void;
 	icons: ReadonlyMap<string, string | null | undefined>;
 }) {
 	const [query, setQuery] = useState("");
@@ -194,9 +197,11 @@ function ThreadList({
 							Clear search
 						</Button>
 					)}
-					<Button variant="text" onClick={onNew}>
-						Use a new thread each time
-					</Button>
+					{onNew && (
+						<Button variant="text" onClick={onNew}>
+							Use a new thread each time
+						</Button>
+					)}
 				</div>
 			</div>
 		);

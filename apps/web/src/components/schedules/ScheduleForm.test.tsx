@@ -44,6 +44,9 @@ const remove = vi.fn();
 const enable = vi.fn();
 const createCron = vi.fn();
 const updateCron = vi.fn();
+const updateOwn = vi.fn();
+const moveOwn = vi.fn();
+const removeOwn = vi.fn();
 const deleteCron = vi.fn();
 const notices = vi.fn();
 const navigate = vi.fn();
@@ -160,6 +163,9 @@ vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
 		create: { mutateAsync: createCron },
 		update: { mutateAsync: updateCron },
 		remove: { mutateAsync: deleteCron },
+		updateOwn: { mutateAsync: updateOwn },
+		move: { mutateAsync: moveOwn },
+		removeOwn: { mutateAsync: removeOwn },
 	}),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
@@ -328,6 +334,9 @@ beforeEach(() => {
 	enable.mockReset().mockResolvedValue({});
 	createCron.mockReset().mockResolvedValue({ id: "job-new" });
 	updateCron.mockReset().mockResolvedValue({});
+	updateOwn.mockReset().mockResolvedValue({});
+	moveOwn.mockReset().mockResolvedValue({});
+	removeOwn.mockReset().mockResolvedValue({});
 	deleteCron.mockReset().mockResolvedValue({});
 	notices.mockReset();
 	navigate.mockReset();
@@ -807,6 +816,23 @@ describe("where it is sent", () => {
 		expect(createCron).not.toHaveBeenCalled();
 		expect(deleteCron).not.toHaveBeenCalled();
 		expect(notices).not.toHaveBeenCalled();
+	});
+
+	it("saves a schedule whose thread is gone by its own id, with no thread picked", async () => {
+		await render({ editingThread: { threadId: null, job: job() } as never });
+		await typeIn(q("composer-input"), " now");
+		await save();
+		expect(updateOwn.mock.calls.map(([c]) => c)).toEqual([
+			{
+				jobId: "job-1",
+				prompt: "Ping the thread now",
+				name: "Ping",
+				skipIfBusy: true,
+				missedPolicy: "skip",
+			},
+		]);
+		for (const call of [updateCron, createCron, moveOwn, removeOwn])
+			expect(call).not.toHaveBeenCalled();
 	});
 
 	it("sends a thread schedule's times once they change", async () => {
