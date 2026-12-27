@@ -351,7 +351,7 @@ jobs:
 
       - name: Check receipt listing and every OS tool with a stripped PATH
         if: matrix.shard == 1
-        run: pnpm --filter prismalens exec vitest run src/infrastructure/dispatch/harness-receipt-windows.int.spec.ts src/infrastructure/system-tools.int.spec.ts
+        run: pnpm --filter prismalens exec vitest run src/threads/dispatch/harness-receipt-windows.int.spec.ts src/host/system-tools.int.spec.ts
 
       # Their Windows cases run nowhere else in CI; verbose names each one that ran.
       - name: Check programs start from PATH only
