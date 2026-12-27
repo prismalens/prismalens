@@ -47,9 +47,7 @@ export class SchedulesController {
 				})),
 			),
 			messages: implement(schedulesContract.messages).handler(({ input }) =>
-				mapped(() =>
-					this.schedules.messages(input.id, input.limit, input.cursor),
-				),
+				mapped(() => this.schedules.messages(input.id, input)),
 			),
 			preview: implement(schedulesContract.preview).handler(({ input }) =>
 				this.schedules.preview(input.recurrence),

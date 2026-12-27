@@ -68,6 +68,7 @@ import { cronView, timesText } from "../cron/cron.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
 import { type Decision, decide } from "./decide.js";
+import { type HistoryQuery, historyPage } from "./history-page.js";
 import {
 	cronShape,
 	nextSlots,
@@ -771,37 +772,36 @@ export class SchedulesService
 	/** The threads it started that still exist, newest first. */
 	async messages(
 		id: string,
-		limit: number,
-		cursor?: string,
+		query: HistoryQuery,
 	): Promise<ScheduleMessagePage> {
-		const before = cursor ? new Date(cursor) : null;
-		if (before && Number.isNaN(before.getTime()))
-			throw new ScheduleError("BAD_REQUEST", "Not a page cursor.");
 		if (!(await this.prisma.schedule.count({ where: { id } })))
 			throw new ScheduleError("NOT_FOUND", "No such schedule.");
 		const rows = await this.prisma.thread.findMany({
-			where: {
-				scheduleId: id,
-				deleteAt: null,
-				...(before ? { createdAt: { lt: before } } : {}),
-			},
-			orderBy: { createdAt: "desc" },
-			take: limit + 1,
-			select: { id: true, title: true, createdAt: true },
+			where: { scheduleId: id, deleteAt: null },
+			select: { id: true, createdAt: true },
 		});
-		const page = rows.slice(0, limit);
+		const { page, nextCursor, older } = historyPage(
+			rows.map((r) => ({ id: r.id, at: r.createdAt })),
+			query,
+		);
+		const titles = new Map(
+			(
+				await this.prisma.thread.findMany({
+					where: { id: { in: page.map((r) => r.id) } },
+					select: { id: true, title: true },
+				})
+			).map((r) => [r.id, r.title]),
+		);
 		return {
 			messages: page.map((r) => ({
 				threadId: r.id,
-				title: r.title,
+				title: titles.get(r.id) ?? null,
 				key: null,
-				at: r.createdAt.toISOString(),
+				at: r.at.toISOString(),
 				reply: null,
 			})),
-			nextCursor:
-				rows.length > limit
-					? (page.at(-1)?.createdAt.toISOString() ?? null)
-					: null,
+			nextCursor,
+			older,
 		};
 	}
 

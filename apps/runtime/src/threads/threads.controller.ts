@@ -465,12 +465,7 @@ export class ThreadsController {
 			),
 			cronMessages: implement(threadsContract.cronMessages).handler(
 				({ input }) =>
-					this.need(this.cronSent).list(
-						input.id,
-						input.jobId,
-						input.limit,
-						input.cursor,
-					),
+					this.need(this.cronSent).list(input.id, input.jobId, input),
 			),
 			scheduled: implement(threadsContract.scheduled).handler(({ input }) =>
 				this.cronJobs.scheduled(input.id),

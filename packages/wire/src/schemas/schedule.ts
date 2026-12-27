@@ -9,6 +9,7 @@ import { HARNESS_IDS } from "../config/harness.js";
 import { lazySchema } from "../lazy-schema.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { DateStringSchema } from "./common.js";
+import { dayHasZone, historyQuery } from "./history.js";
 import { AccessLevelSchema } from "./settings.js";
 
 export const RecurrenceSchema = /* @__PURE__ */ lazySchema(() =>
@@ -188,6 +189,13 @@ export const ScheduleDetailQuerySchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string(),
 		cursor: z.string().optional(),
 		limit: z.coerce.number().int().min(1).max(100).default(30),
+	}),
+);
+
+/** `GET /schedules/{id}/messages`. */
+export const ListScheduleMessagesSchema = /* @__PURE__ */ lazySchema(() =>
+	ScheduleDetailQuerySchema.extend(historyQuery()).refine(dayHasZone, {
+		message: "A day needs its time zone.",
 	}),
 );
 

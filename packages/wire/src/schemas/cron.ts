@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
+import { dayHasZone, historyQuery, OlderMessagesSchema } from "./history.js";
 import {
 	MissedPolicySchema,
 	RecurrenceSchema,
@@ -185,6 +186,13 @@ export const CronFirePageSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type CronFirePage = z.infer<typeof CronFirePageSchema>;
 
+/** `GET /threads/{id}/cron/{jobId}/messages`. */
+export const ListCronMessagesSchema = /* @__PURE__ */ lazySchema(() =>
+	ListCronFiresSchema.extend(historyQuery()).refine(dayHasZone, {
+		message: "A day needs its time zone.",
+	}),
+);
+
 /** One message a schedule sent that still exists; a deleted thread or message is in no list. */
 export const ScheduleMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -205,6 +213,8 @@ export const ScheduleMessagePageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		messages: z.array(ScheduleMessageSchema),
 		nextCursor: z.string().nullable(),
+		/** What the newest page leaves out; only with `tz` and neither `day` nor `cursor`. */
+		older: OlderMessagesSchema.nullable(),
 	}),
 );
 export type ScheduleMessagePage = z.infer<typeof ScheduleMessagePageSchema>;

@@ -25,6 +25,7 @@ export * from "./composer-doc.js";
 export * from "./composer-values.js";
 export * from "./cron.js";
 export * from "./cron-values.js";
+export * from "./history.js";
 export * from "./evidence-blob.js";
 export * from "./evidence-blob-values.js";
 export * from "./fix-thread.js";

@@ -6,6 +6,7 @@ import {
 	SCHEDULE_VIEW_ONLY,
 	ScheduleDetailQuerySchema,
 	ScheduleDetailSchema,
+	ListScheduleMessagesSchema,
 	ScheduleEnabledSchema,
 	ScheduleIdSchema,
 	ScheduleInputSchema,
@@ -55,7 +56,7 @@ export const schedulesContract = {
 			summary: "List the threads a schedule started",
 			tags: ["schedules"],
 		})
-		.input(ScheduleDetailQuerySchema)
+		.input(ListScheduleMessagesSchema)
 		.output(ScheduleMessagePageSchema),
 
 	preview: oc
