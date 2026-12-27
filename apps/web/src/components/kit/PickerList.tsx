@@ -308,7 +308,7 @@ export function PickerList({
 			{rowControl}
 		</Command>
 	) : (
-		<div key={rail?.value} {...shell}>
+		<div {...shell}>
 			<Listbox
 				virtualFocus
 				loop
