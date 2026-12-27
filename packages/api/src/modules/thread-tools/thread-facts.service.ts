@@ -31,7 +31,7 @@ import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { ThreadsService } from "../threads/threads.service.js";
 import type { ThreadCaller, ThreadTarget } from "./caller.js";
 
-export const THREAD_ROW = {
+const THREAD_ROW = {
 	id: true,
 	title: true,
 	status: true,
@@ -58,7 +58,7 @@ export const THREAD_ROW = {
 	accessLevel: true,
 	error: true,
 	cutTurnId: true,
-} as const;
+} as const satisfies Prisma.ThreadSelect;
 export type ThreadRow = Prisma.ThreadGetPayload<{
 	select: typeof THREAD_ROW;
 }>;
