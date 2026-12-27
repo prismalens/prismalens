@@ -208,8 +208,8 @@ test("a workspace import resolves to the source its export is built from, and a 
 		alias[name]?.replaceAll("\\", "/").replace(/^.*\/packages\//, "packages/");
 	assert.deepEqual(
 		{
-			entry: at("@prismalens/contracts$"),
-			generated: at("@prismalens/contracts/contract.min.json$"),
+			entry: at("@prismalens/wire$"),
+			generated: at("@prismalens/wire/contract.min.json$"),
 		},
 		{
 			entry: "packages/wire/src/index.ts",
