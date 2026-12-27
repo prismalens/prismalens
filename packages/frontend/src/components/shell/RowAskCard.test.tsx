@@ -219,7 +219,6 @@ describe("Always allow in the sidebar card", () => {
 							decline: vi.fn(),
 						} as unknown as RowAskState,
 						ended: false,
-						accessLevel: null,
 						now: Date.parse("2026-11-12T12:00:00.000Z"),
 						count: 1,
 						openHref: () => {},
