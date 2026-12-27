@@ -14,7 +14,6 @@ import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import type { Express, NextFunction, Request, Response } from "express";
 import { clearKept, completePendingRestore } from "../cli/upgrade-trial.js";
-import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
@@ -39,8 +38,6 @@ import {
 	WorkspaceLockedError,
 } from "../host/config/index.js";
 import { Logger } from "../host/logger/index.js";
-import { LoggerService } from "../host/logger/integrations/nestjs/index.js";
-import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { API_GLOBAL_PREFIX } from "../shared/constants/routes.js";
 import {
 	isEaddrinuseError,
@@ -48,10 +45,8 @@ import {
 } from "../shared/utils/listen-error.js";
 import { resolveServiceVersion } from "../shared/utils/service-version.js";
 import { MigrationError, runMigrations } from "../store/migrator/index.js";
-import { PrismaService } from "../store/prisma/prisma.service.js";
 import { signalProcess } from "../threads/dispatch/process-signals.js";
 import { serveHttp } from "../transport/http/app.js";
-import { HttpServerHost } from "../transport/http/server-host.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { createCrossSiteMiddleware } from "../transport/middlewares/cross-site.middleware.js";
 import { createHelmetMiddleware } from "../transport/middlewares/helmet.middleware.js";
@@ -62,9 +57,8 @@ import {
 	resolveAllowedHostnames,
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
-import { TerminalService } from "../transport/terminal/terminal.service.js";
 import { activateUpdate, takeWorkspace } from "./activation.js";
-import { openServices } from "./services.js";
+import { openServices, type RunningServices } from "./services.js";
 
 // Set service info for all loggers
 Logger.setServiceInfo({
@@ -99,8 +93,7 @@ const step = <A>(run: () => Promise<A>) =>
 const start = Effect.gen(function* () {
 	/**
 	 * PRE-BOOTSTRAP VALIDATION (Fail Fast)
-	 * This runs BEFORE NestJS even starts. If a critical variable is missing,
-	 * the process crashes here without wasting memory on the Nest container.
+	 * If a critical variable is missing, the process ends here, before anything is built.
 	 */
 	try {
 		getConfig();
@@ -193,14 +186,8 @@ const start = Effect.gen(function* () {
 	const version = resolveServiceVersion();
 	updated = yield* step(() => activateUpdate(home, version, backupFile));
 
-	const nestStart = performance.now();
-	// Nest builds the services; `serveHttp` answers requests.
-	const app = yield* openServices({
-		// Set at creation so a provider that fails to construct reaches the log file;
-		// abortOnError off lets that record flush before the exit.
-		logger: new LoggerService(),
-		abortOnError: false,
-	});
+	const servicesStart = performance.now();
+	const services = yield* openServices;
 
 	const {
 		PRISMALENS_PUBLIC_URL: publicUrl,
@@ -234,7 +221,6 @@ const start = Effect.gen(function* () {
 		);
 	}
 
-	const instance = app.get(InstanceIdentity);
 	const before = (app: Express) => {
 		// First, so the allowlist's own 403s carry the security headers too.
 		app.use(createHelmetMiddleware({ https }));
@@ -261,7 +247,7 @@ const start = Effect.gen(function* () {
 
 		app.use(
 			createCrossSiteMiddleware({
-				cookieName: () => instance.deviceCookie,
+				cookieName: () => services.instanceIdentity.deviceCookie,
 			}),
 		);
 
@@ -321,8 +307,8 @@ const start = Effect.gen(function* () {
 		);
 	}
 
-	yield* Effect.promise(() => serveHttp(app, before));
-	const { server } = app.get(HttpServerHost);
+	yield* Effect.promise(() => serveHttp(services, before));
+	const { server } = services.http;
 
 	yield* step(() =>
 		new Promise<void>((done, fail) => {
@@ -353,14 +339,14 @@ const start = Effect.gen(function* () {
 			JSON.stringify({
 				pid: process.pid,
 				migrationMs,
-				nestMs: performance.now() - nestStart,
+				nestMs: performance.now() - servicesStart,
 				workerReadyAt: worker && performance.timeOrigin + worker.startTime,
 			}),
 		);
 	}
 
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
-	app.get(TerminalService).attach(server);
+	services.terminal.attach(server);
 
 	const protocolDisplay = https ? "https" : "http";
 	const urlHost = host.includes(":") ? `[${host}]` : host;
@@ -375,12 +361,12 @@ const start = Effect.gen(function* () {
 		process.stderr.write(`INFO: ${readyMessage}\n`);
 	}
 	// Not awaited: it asks git about each unused copy, and `pl up` waits for this function. It never rejects.
-	void app.get(RunWorkspacesService).retainFiles();
+	void services.runWorkspaces.retainFiles();
 
 	if (process.env.NODE_ENV !== "production") {
 		const frontendPort = process.env.PRISMALENS_FRONTEND_PORT ?? "3000";
 		const link = yield* Effect.promise(() =>
-			createPairingLink(prismaPairingStore(app.get(PrismaService)), {
+			createPairingLink(prismaPairingStore(services.prisma), {
 				label: STARTUP_LINK_LABEL,
 				scopes: OPERATOR_SCOPES,
 			}),
@@ -389,6 +375,7 @@ const start = Effect.gen(function* () {
 			`Open this machine's session: ${buildPairingUrl(`http://localhost:${frontendPort}`, link.token)}`,
 		);
 	}
+	return services;
 });
 
 const scope = Scope.makeUnsafe();
@@ -453,7 +440,7 @@ function refusalLines(error: unknown): string[] {
 	];
 }
 
-// Named one by one: Nest's own list has signals a process should not catch, such as SIGSEGV.
+// Named one by one: a process should not catch every signal, SIGSEGV for one.
 // SIGBREAK is Windows' Ctrl-Break; Windows never delivers SIGTERM.
 const STOP_SIGNALS: readonly NodeJS.Signals[] = [
 	"SIGTERM",
@@ -471,13 +458,13 @@ process.on("message", (message) => {
 const starting = Effect.runFork(Scope.provide(start, scope));
 
 /**
- * Settles once the API listens; `pl up` waits on it before probing readiness. A start that fails or
- * is stopped never settles it: the process ends.
+ * Settles once the API listens, with the services it runs; `pl up` waits on it before probing
+ * readiness. A start that fails or is stopped never settles it: the process ends.
  */
-export const startup: Promise<void> = Effect.runPromise(
+export const startup: Promise<RunningServices> = Effect.runPromise(
 	Fiber.await(starting),
 ).then((exit) => {
-	if (Exit.isSuccess(exit)) return;
+	if (Exit.isSuccess(exit)) return exit.value;
 	return stopSignal
 		? new Promise<never>(() => {})
 		: failStart(Cause.squash(exit.cause));

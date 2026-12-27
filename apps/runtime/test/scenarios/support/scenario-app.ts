@@ -5,7 +5,6 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { INestApplicationContext } from "@nestjs/common";
 import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import * as Effect from "effect/Effect";
@@ -13,6 +12,7 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import type { Express } from "express";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
+import type { RunningServices } from "../../../src/bootstrap/services.js";
 
 // Set at import, before anything reads the config: a spec that imports app code
 // first would otherwise open ~/.prismalens. `boot()` refuses if that happened.
@@ -21,6 +21,26 @@ const DATA_DIR = join(WORKSPACE, "data");
 process.env.PRISMALENS_HOME = DATA_DIR;
 const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
 const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
+
+type ServiceClass<T> = abstract new (...args: never[]) => T;
+
+const found = <T>(
+	services: RunningServices,
+	type: ServiceClass<T>,
+): T | undefined => {
+	const built: unknown[] = Object.values(services);
+	return built.find((one): one is T => one instanceof type);
+};
+
+/** The running app's services, looked up by their class. */
+const lookup = (services: RunningServices) => ({
+	services,
+	get<T>(type: ServiceClass<T>): T {
+		const service = found(services, type);
+		if (!service) throw new Error(`PrismaLens builds no ${type.name}`);
+		return service;
+	},
+});
 
 export interface Thread {
 	id: string;
@@ -34,7 +54,7 @@ export interface Thread {
 /** PrismaLens on an empty workspace: real SQLite and HTTP, the fake agent on PATH. */
 export class ScenarioApp {
 	readonly workspace = WORKSPACE;
-	private app: INestApplicationContext | null = null;
+	private app: ReturnType<typeof lookup> | null = null;
 	/** What the running app holds: closing it is a stop. */
 	private scope = Scope.makeUnsafe();
 	/** The running app's Express app: a scenario reads what it registered. */
@@ -76,28 +96,20 @@ export class ScenarioApp {
 		await runMigrations({ log: () => {} });
 		const { openServices } = await import("../../../src/bootstrap/services.js");
 		const { serveHttp } = await import("../../../src/transport/http/app.js");
-		const { HttpServerHost } = await import(
-			"../../../src/transport/http/server-host.js"
-		);
 		this.scope = Scope.makeUnsafe();
-		const app = await Effect.runPromise(
-			Scope.provide(openServices({ logger: ["error"] }), this.scope),
+		const services = await Effect.runPromise(
+			Scope.provide(openServices, this.scope),
 		);
-		this.express = await serveHttp(app);
-		const { server } = app.get(HttpServerHost);
+		this.express = await serveHttp(services);
+		const { server } = services.http;
 		// Client and server share this event loop: after a block, an idle socket the server timed out
 		// is still pooled and the next request on it gets ECONNRESET. So the server never times it out.
 		server.keepAliveTimeout = 600_000;
-		if (pauseDispatch) {
-			const { AdmissionService } = await import(
-				"../../../src/bootstrap/lifecycle/admission.service.js"
-			);
-			app.get(AdmissionService).drain();
-		}
+		if (pauseDispatch) services.admission.drain();
 		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 		const { port } = server.address() as { port: number };
 		this.url = `http://127.0.0.1:${port}`;
-		this.app = app;
+		this.app = lookup(services);
 		// The first boot only: a restart reads what the workspace already stored.
 		if (!this.cookie) {
 			await this.pair();
@@ -134,11 +146,13 @@ export class ScenarioApp {
 
 	/** Dispatch's admission, which an update install drains (#724). */
 	async admission() {
+		return this.running().admission;
+	}
+
+	/** The running app's services. */
+	running(): RunningServices {
 		if (!this.app) throw new Error("PrismaLens is not running");
-		const { AdmissionService } = await import(
-			"../../../src/bootstrap/lifecycle/admission.service.js"
-		);
-		return this.app.get(AdmissionService);
+		return this.app.services;
 	}
 
 	async stop(): Promise<void> {
@@ -148,38 +162,22 @@ export class ScenarioApp {
 
 	/** The running app's database; every job and run lives here. */
 	async prisma() {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { PrismaService } = await import(
-			"../../../src/store/prisma/prisma.service.js"
-		);
-		return this.app.get(PrismaService);
+		return this.running().prisma;
 	}
 
 	/** Runs one dispatch pass: the loop has no poll timer, so a job moved to now waits for one (#981). */
 	async tick(): Promise<void> {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { DispatchService } = await import(
-			"../../../src/threads/dispatch/dispatch.service.js"
-		);
-		await this.app.get(DispatchService)["dispatcher"].tick();
+		await this.running().dispatch["dispatcher"].tick();
 	}
 
 	/** The running app's session lifecycle: a scenario runs a wake pass at a chosen time (#1024). */
 	async sessions() {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { SessionLifecycleService } = await import(
-			"../../../src/automation/wakes/session-lifecycle.service.js"
-		);
-		return this.app.get(SessionLifecycleService);
+		return this.running().sessions;
 	}
 
 	/** Makes this process read as having run since `startedAt`, so its stop is not a boot loop (#981). */
 	async ranSince(startedAt: Date): Promise<void> {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { RuntimeLifecycleService } = await import(
-			"../../../src/bootstrap/lifecycle/runtime-lifecycle.service.js"
-		);
-		Object.assign(this.app.get(RuntimeLifecycleService), { startedAt });
+		Object.assign(this.running().runtimeLifecycle, { startedAt });
 	}
 
 	async dispose(): Promise<void> {
@@ -315,20 +313,12 @@ export class ScenarioApp {
 
 	/** The running app's ask seat (#1024): a scenario opens a tool's ask as surface F does. */
 	async asks() {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { AsksService } = await import(
-			"../../../src/threads/asks/asks.service.js"
-		);
-		return this.app.get(AsksService);
+		return this.running().asks;
 	}
 
 	/** The running app's gateway: a scenario reads what a run's tools answer. */
 	async gateway() {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { GatewayService } = await import(
-			"../../../src/transport/gateway/gateway.service.js"
-		);
-		return this.app.get(GatewayService);
+		return this.running().gateway;
 	}
 
 	/** A request as this paired device, answered raw, so a test can read a refusal's body (#1024). */
@@ -350,14 +340,9 @@ export class ScenarioApp {
 		});
 	}
 
-	/** A provider of the running app, or undefined when nothing provides it. */
-	resolve<T>(token: unknown): T | undefined {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		try {
-			return this.app.get(token as never, { strict: false }) as T;
-		} catch {
-			return undefined;
-		}
+	/** A service of the running app by its class, or undefined when the app builds none. */
+	resolve<T>(type: ServiceClass<T>): T | undefined {
+		return found(this.running(), type);
 	}
 
 	/** A GET as this paired device, answered raw: for a stream or an error body. */
@@ -375,12 +360,8 @@ export class ScenarioApp {
 	private async pair(): Promise<void> {
 		const { createPairingLink, OPERATOR_SCOPES, prismaPairingStore } =
 			await import("../../../src/host/auth/index.js");
-		const { PrismaService } = await import(
-			"../../../src/store/prisma/prisma.service.js"
-		);
-		if (!this.app) throw new Error("PrismaLens is not running");
 		const link = await createPairingLink(
-			prismaPairingStore(this.app.get(PrismaService)),
+			prismaPairingStore(await this.prisma()),
 			{
 				label: "scenario",
 				scopes: OPERATOR_SCOPES,

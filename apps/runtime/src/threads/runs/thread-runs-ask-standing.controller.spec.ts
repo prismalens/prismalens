@@ -3,7 +3,6 @@
 
 /** AP-03 (#1365): typed permission answers through the real controller and ask channel. */
 
-import { Test, type TestingModule } from "@nestjs/testing";
 import type { AskAnswer } from "@prismalens/wire";
 import {
 	askIdentity,
@@ -12,17 +11,14 @@ import {
 	type PermissionOption,
 	type PermissionRequest,
 } from "../../agents/engine/index.js";
-import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
-import { HarnessService } from "../../agents/harness/harness.service.js";
-import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
+import {
+	asksThrough,
+	threadRunsController,
+} from "../../../test/factories/thread-runs-controller.factory.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AllowancesService } from "../asks/allowances.service.js";
-import { AsksService } from "../asks/asks.service.js";
-import { DispatchService } from "../dispatch/dispatch.service.js";
-import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
-import { AttachmentsService } from "./attachments.service.js";
-import { ThreadRunsController } from "./thread-runs.controller.js";
-import { ThreadRunsService } from "./thread-runs.service.js";
+import type { DispatchService } from "../dispatch/dispatch.service.js";
+import type { ThreadRunsController } from "./thread-runs.controller.js";
 
 const CONFLICT_MESSAGE =
 	"This ask is no longer waiting: it was answered, timed out, or the run ended.";
@@ -44,26 +40,17 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 			answerAsk: (_id: string, askId: string, answer: AskAnswer) =>
 				channel.answer(askId, answer),
 		};
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(dispatch),
-				{
-					provide: ThreadRunsService,
-					useValue: {
-						findById: async () => ({ id: "inv-1", scheduleId: null, triggerType: "manual" }),
-						rememberAsk,
-					},
-				},
-				{ provide: DispatchService, useValue: dispatch },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: async () => [] } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
+		controller = threadRunsController({
+			threadRuns: {
+				findById: async () => ({
+					id: "inv-1",
+					scheduleId: null,
+					triggerType: "manual",
+				}),
+				rememberAsk,
+			},
+			dispatch,
+		});
 	});
 
 	afterEach(() => channel.close());
@@ -231,28 +218,23 @@ describe("what an Always allow keeps", () => {
 				},
 			},
 		};
-		const module: TestingModule = await Test.createTestingModule({
-			controllers: [ThreadRunsController],
-			providers: [
-				...composerStubs(dispatch),
-				AllowancesService,
-				{ provide: PrismaService, useValue: prisma },
-				{
-					provide: ThreadRunsService,
-					useValue: {
-						findById: async () => ({ id: "inv-1", scheduleId: null, triggerType: "manual" }),
-					},
-				},
-				{ provide: DispatchService, useValue: dispatch },
-				{ provide: TelemetryService, useValue: telemetryStub() },
-				{ provide: AttachmentsService, useValue: { forJob: async () => [] } },
-				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
-		})
-			.compile();
-		controller = module.get(ThreadRunsController);
-		vi.spyOn(module.get(AsksService), "get").mockImplementation(
+		const asks = asksThrough(dispatch);
+		controller = threadRunsController({
+			threadRuns: {
+				findById: async () => ({
+					id: "inv-1",
+					scheduleId: null,
+					triggerType: "manual",
+				}),
+			},
+			dispatch,
+			asks,
+			allowances: new AllowancesService(
+				prisma as unknown as PrismaService,
+				dispatch as unknown as DispatchService,
+			),
+		});
+		vi.spyOn(asks, "get").mockImplementation(
 			async () => ({ ask: asked, closed: null }) as never,
 		);
 	});

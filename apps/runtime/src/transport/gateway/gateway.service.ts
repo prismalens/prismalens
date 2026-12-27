@@ -5,7 +5,6 @@ import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import {
 	AccessLevelSchema,
@@ -52,21 +51,16 @@ import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
 	type AsksData,
 	type AttachmentItem,
-	BROWSER_HOST,
 	BROWSER_TOOLS,
 	type BrowserData,
 	type CommandsData,
-	CRON_JOBS,
 	type CronData,
 	type GatewayToolData,
 	gatewayTools,
 	type ProposalsData,
 	type RunStatusView,
-	THREAD_WATCHES,
 	type ThreadAnswers,
 	type ThreadTreeData,
-	TOOL_ASKS,
-	USAGE_READ,
 	type UsageData,
 	type WatchesData,
 } from "./tools/index.js";
@@ -172,6 +166,15 @@ const NO_ACTIONS = {
 	next: "Continue without it.",
 } as const;
 
+/** What answers some tools, asked per call: most of it is built on dispatch, which takes the gateway. */
+export interface GatewayLinks {
+	toolAsks?: () => AsksData;
+	cron?: () => CronData;
+	usage?: () => UsageData;
+	browser?: () => BrowserData;
+	watches?: () => WatchesData;
+}
+
 @Injectable()
 export class GatewayService {
 	private readonly tokens = new RunTokens();
@@ -207,8 +210,8 @@ export class GatewayService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() private readonly http?: HttpServerHost,
-		@Optional() private readonly moduleRef?: ModuleRef,
+		private readonly http: HttpServerHost,
+		private readonly links: GatewayLinks = {},
 		@Optional() private readonly previews?: PreviewsService,
 	) {
 		this.tools = gatewayTools(this.data);
@@ -467,7 +470,7 @@ export class GatewayService {
 	): Promise<string | null> {
 		const now = this.baseUrl();
 		if (now) return now;
-		const server = this.http?.server;
+		const server = this.http.server;
 		if (!server?.once) return null;
 		await new Promise<void>((resolve) => {
 			const done = () => {
@@ -483,7 +486,7 @@ export class GatewayService {
 	}
 
 	private baseUrl(): string | null {
-		const server = this.http?.server;
+		const server = this.http.server;
 		const address = server?.address?.() as AddressInfo | string | null;
 		if (!server || !address || typeof address === "string") return null;
 		const protocol = "setSecureContext" in server ? "https" : "http";
@@ -496,61 +499,24 @@ export class GatewayService {
 		return `${protocol}://${host}:${address.port}`;
 	}
 
-	/** ToolAsksService, looked up at call time; absent outside the full app. */
 	private toolAsks(): AsksData | null {
-		try {
-			return (
-				this.moduleRef?.get<AsksData>(TOOL_ASKS, { strict: false }) ?? null
-			);
-		} catch {
-			return null;
-		}
+		return this.links.toolAsks?.() ?? null;
 	}
 
-	/** CronService, looked up at call time; absent outside the full app. */
 	private cron(): CronData | null {
-		try {
-			return (
-				this.moduleRef?.get<CronData>(CRON_JOBS, { strict: false }) ?? null
-			);
-		} catch {
-			return null;
-		}
+		return this.links.cron?.() ?? null;
 	}
 
-	/** UsageService, looked up at call time; absent outside the full app. */
 	private usage(): UsageData | null {
-		try {
-			return (
-				this.moduleRef?.get<UsageData>(USAGE_READ, { strict: false }) ?? null
-			);
-		} catch {
-			return null;
-		}
+		return this.links.usage?.() ?? null;
 	}
 
-	/** BrowserHostService, looked up at call time; absent outside the full app. */
 	private browser(): BrowserData | null {
-		try {
-			return (
-				this.moduleRef?.get<BrowserData>(BROWSER_HOST, { strict: false }) ??
-				null
-			);
-		} catch {
-			return null;
-		}
+		return this.links.browser?.() ?? null;
 	}
 
-	/** ThreadWatchesService, looked up at call time; absent outside the full app. */
 	private watches(): WatchesData | null {
-		try {
-			return (
-				this.moduleRef?.get<WatchesData>(THREAD_WATCHES, { strict: false }) ??
-				null
-			);
-		} catch {
-			return null;
-		}
+		return this.links.watches?.() ?? null;
 	}
 
 	readonly data: GatewayToolData = {

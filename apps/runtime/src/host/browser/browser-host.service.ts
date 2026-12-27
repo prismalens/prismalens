@@ -8,7 +8,6 @@ import {
 	type OnModuleDestroy,
 	Optional,
 } from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
 import {
 	BROWSER_SETTINGS_DEFAULTS,
 	BROWSER_TABS_PER_HOST,
@@ -35,7 +34,7 @@ import * as clock from "../clock.js";
 import { rmSync } from "../config/held-files.js";
 import { homeTree } from "../config/index.js";
 import { Logger } from "../logger/index.js";
-import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
+import type { RunsInFlight } from "../runs-in-flight.js";
 import {
 	type Engine,
 	LAUNCH_MS,
@@ -208,7 +207,7 @@ export class BrowserHostService
 		private readonly prisma: PrismaService,
 		@Optional() @Inject(BROWSER_PROFILE_DIR) profileDir?: string,
 		@Optional() private readonly desktop?: DesktopBrowser,
-		@Optional() private readonly moduleRef?: ModuleRef,
+		private readonly runs?: RunsInFlight,
 	) {
 		this.profileDir = profileDir ?? homeTree.browserWeb();
 	}
@@ -530,21 +529,17 @@ export class BrowserHostService
 	/** A turn may come back to a tab an earlier one left open, so it counts from its start. */
 	onApplicationBootstrap(): void {
 		if (!this.desktop?.present) return;
-		this.runs()?.onTurn((threadId) => {
+		this.runs?.onTurn((threadId) => {
 			for (const tab of this.tabs.values())
 				if (tab.threadId === threadId && tab.owner === "agent") this.use(tab);
 		});
-	}
-
-	private runs(): RunsInFlight | undefined {
-		return this.moduleRef?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false });
 	}
 
 	/** The agent's turn uses the tab until it ends: the desktop keeps it painting and its window alive. */
 	private use(tab: Tab): void {
 		const guest = tab.guest;
 		if (!guest || guest.inUse) return;
-		const turn = this.runs()?.turn(tab.threadId);
+		const turn = this.runs?.turn(tab.threadId);
 		if (!turn) return;
 		guest.inUse = true;
 		guest.tab.inUse(true);

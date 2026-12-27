@@ -3,7 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/server";
 import { needsNewerClient } from "@prismalens/agent-host";
 import type {
@@ -72,7 +71,11 @@ export class ManagedAgentsService {
 		private readonly channels: AgentChannels,
 		private readonly installs: AgentInstallService,
 		private readonly harness: HarnessService,
-		private readonly modules: ModuleRef,
+		private readonly prisma: Pick<PrismaService, "setting">,
+		private readonly settings: Pick<
+			SettingsService,
+			"resetGeneration" | "resetSince"
+		>,
 	) {}
 
 	private components(agent: HarnessId) {
@@ -457,7 +460,7 @@ export class ManagedAgentsService {
 			: {};
 	}
 	private async readJson(key: string): Promise<unknown> {
-		const row = await this.db().setting.findUnique({ where: { key } });
+		const row = await this.prisma.setting.findUnique({ where: { key } });
 		try {
 			return row ? JSON.parse(row.value) : null;
 		} catch {
@@ -466,14 +469,11 @@ export class ManagedAgentsService {
 	}
 	private async saveJson(key: string, data: unknown) {
 		const value = JSON.stringify(data);
-		await this.db().setting.upsert({
+		await this.prisma.setting.upsert({
 			where: { key },
 			update: { value, type: "json" },
 			create: { key, value, type: "json", category: "general" },
 		});
-	}
-	private db() {
-		return this.modules.get(PrismaService, { strict: false });
 	}
 
 	private refuseBusy(agent: HarnessId) {
@@ -496,10 +496,9 @@ export class ManagedAgentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Check the available version and try again.",
 			});
-		const settings = this.modules.get(SettingsService, { strict: false });
-		const generation = settings.resetGeneration();
+		const generation = this.settings.resetGeneration();
 		const select = this.harness.prepareManagedSelection(cli, () =>
-			settings.resetSince(generation),
+			this.settings.resetSince(generation),
 		);
 		return this.begin({ agent, version }, cli, { select });
 	}

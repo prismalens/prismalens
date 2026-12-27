@@ -5,7 +5,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ModuleRef } from "@nestjs/core";
 import { firstValueFrom } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Logger } from "../../host/logger/index.js";
@@ -100,12 +99,12 @@ async function setup(initial?: object) {
 			artifact: { kind: "npm", size: 123 },
 		}),
 	} as unknown as AgentChannels;
-	const moduleRef = { get: () => settings } as unknown as ModuleRef;
 	const service = new ManagedAgentsService(
 		channels,
 		installs as AgentInstallService,
 		harness,
-		moduleRef,
+		db.prisma,
+		settings,
 	);
 	await service.offer("codex");
 	/** Starts the download; the returned call finishes it and waits for the outcome. */

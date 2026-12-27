@@ -7,32 +7,13 @@ import { join } from "node:path";
 import { getConfig, resetConfig } from "../config/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Logger } from "./index.js";
-import {
-	FRAMEWORK_BOOTSTRAP_CONTEXTS,
-	LoggerService,
-} from "./integrations/nestjs/index.js";
 
 // pino-roll writes from a worker thread whose cold start grows with runner load.
 const FILE_WAIT_MS = 20_000;
 
 const INFO = 30;
-const DEBUG = 20;
-const WARN = 40;
-const ERROR = 50;
 
-const FRAMEWORK_CONTEXTS = [
-	"NestFactory",
-	"NestApplication",
-	"NestApplicationContext",
-	"InstanceLoader",
-	"RoutesResolver",
-	"RouterExplorer",
-	"MiddlewareModule",
-	"LazyModuleLoader",
-	"ExpressAdapter",
-];
-
-describe("Startup log noise", { timeout: FILE_WAIT_MS + 10_000 }, () => {
+describe("Logger output", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 	let testDir: string;
 	let stdout: string;
 	let stderr: string;
@@ -41,7 +22,7 @@ describe("Startup log noise", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 	beforeEach(() => {
 		testDir = join(
 			tmpdir(),
-			`prismalens-nest-logger-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+			`prismalens-logger-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
 		);
 		mkdirSync(testDir, { recursive: true });
 		process.env.PRISMALENS_HOME = testDir;
@@ -87,84 +68,6 @@ describe("Startup log noise", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 			.map((line) => JSON.parse(line))
 			.map((r) => [r.context, r.msg, r.level]);
 	}
-
-	/** Records are written in order, so once the closing one is on disk all earlier ones are. */
-	async function recordsBeforeSentinel(): Promise<[string, string, number][]> {
-		new Logger("Sentinel").error("sentinel");
-		await vi.waitFor(
-			() => expect(readRecords().at(-1)?.[1]).toBe("sentinel"),
-			{ timeout: FILE_WAIT_MS, interval: 50 },
-		);
-		return readRecords().slice(0, -1);
-	}
-
-	describe("LoggerService framework contexts", () => {
-		it("exports every NestJS bootstrap context as framework", () => {
-			expect([...FRAMEWORK_BOOTSTRAP_CONTEXTS].sort()).toEqual(
-				[...FRAMEWORK_CONTEXTS].sort(),
-			);
-		});
-
-		it.each(FRAMEWORK_CONTEXTS)(
-			"writes %s log() at debug and keeps its warn and error, when Nest passes the context",
-			async (context) => {
-				process.env.PRISMALENS_LOG_LEVEL = "debug";
-				const service = new LoggerService();
-
-				service.log("framework log", context);
-				service.warn("framework warn", context);
-				service.error("framework error", undefined, context);
-
-				expect(await recordsBeforeSentinel()).toEqual([
-					[context, "framework log", DEBUG],
-					[context, "framework warn", WARN],
-					[context, "framework error", ERROR],
-				]);
-			},
-		);
-
-		it.each(FRAMEWORK_CONTEXTS)(
-			"writes %s log() at debug when the context comes from setContext",
-			async (context) => {
-				process.env.PRISMALENS_LOG_LEVEL = "debug";
-				const service = new LoggerService().setContext(context);
-
-				service.log("framework log");
-
-				expect(await recordsBeforeSentinel()).toEqual([
-					[context, "framework log", DEBUG],
-				]);
-			},
-		);
-
-		it("leaves framework log() out of the file at the default level and keeps their warn and error", async () => {
-			const service = new LoggerService();
-
-			for (const context of FRAMEWORK_CONTEXTS)
-				service.log("framework log", context);
-			service.warn("framework warn", "InstanceLoader");
-			service.error("framework error", undefined, "RouterExplorer");
-
-			expect(await recordsBeforeSentinel()).toEqual([
-				["InstanceLoader", "framework warn", WARN],
-				["RouterExplorer", "framework error", ERROR],
-			]);
-		});
-
-		it("keeps log() from other contexts at info", async () => {
-			const service = new LoggerService();
-
-			service.log("feature log", "SchedulesService");
-			service.log("look-alike log", "InstanceLoaderService");
-			new LoggerService().setContext("Bootstrap").log("ready log");
-
-			expect(await recordsBeforeSentinel()).toEqual([
-				["SchedulesService", "feature log", INFO],
-				["InstanceLoaderService", "look-alike log", INFO],
-				["Bootstrap", "ready log", INFO],
-			]);
-		});
-	});
 
 	describe("Logger.flush", () => {
 		it("has every pending record in the log file once it resolves", async () => {

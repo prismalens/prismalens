@@ -5,19 +5,17 @@
  * The Express app, built in one place: what runs before every request, then each controller's
  * routes behind its access check and rate limit, then the web page.
  */
-import type { INestApplicationContext } from "@nestjs/common";
-import { ModulesContainer } from "@nestjs/core";
 import { type AnyProcedure, isProcedure, unlazy } from "@orpc/server";
 import type { RouteMeta } from "@prismalens/wire";
 import express, { type Express, type RequestHandler } from "express";
-import { AuthGuard } from "../../host/access/auth.guard.js";
+import type { AuthGuard } from "../../host/access/auth.guard.js";
 import { type HandlerRoute, routeOf } from "../../host/access/route-access.js";
 import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
-import { OutsideAppsService } from "../tool-clients/outside-apps.service.js";
+import type { OutsideAppsService } from "../tool-clients/outside-apps.service.js";
 import { answerError, noRoute } from "./errors.js";
 import { serveProcedure, toExpressPath } from "./procedure.js";
 import type { HttpFace, ThrottleRule } from "./route.js";
-import { HttpServerHost } from "./server-host.js";
+import type { HttpServerHost } from "./server-host.js";
 import { serveWebPage } from "./static.js";
 import { throttle } from "./throttle.js";
 
@@ -104,34 +102,34 @@ const rank = (path: string) =>
 		.map((s) => (s.startsWith("*") ? "2" : s.startsWith(":") ? "1" : "0"))
 		.join("");
 
-/** Every route of the services `context` built, in the order Express must try them. */
+/** Every route of `controllers`, in the order Express must try them. */
 export async function httpRoutes(
-	context: INestApplicationContext,
+	controllers: readonly object[],
 ): Promise<HttpRoute[]> {
-	const modules = context.get(ModulesContainer, { strict: false });
-	const controllers = new Set(
-		[...modules.values()].flatMap((m) =>
-			[...m.controllers.values()].map((c) => c.instance as object),
-		),
-	);
-	const routes = (await Promise.all([...controllers].map(routesOf))).flat();
+	const routes = (await Promise.all(controllers.map(routesOf))).flat();
 	return routes.sort((a, b) => rank(a.path).localeCompare(rank(b.path)));
 }
 
+interface Served {
+	controllers: readonly object[];
+	guard: AuthGuard;
+	outsideApps: OutsideAppsService;
+	http: HttpServerHost;
+}
+
 /**
- * Builds the app over `context` and puts it on its server. `before` adds what runs ahead of every
+ * Builds the app over the services and puts it on their server. `before` adds what runs ahead of every
  * route.
  */
 export async function serveHttp(
-	context: INestApplicationContext,
+	{ controllers, guard, outsideApps, http }: Served,
 	before: (app: Express) => void = () => {},
 ): Promise<Express> {
 	const app = express();
 	before(app);
 	// Not a route: a route's own 404 would tell a build with outside apps off from an unknown path.
-	app.use(context.get(OutsideAppsService, { strict: false }).page);
-	const guard = context.get(AuthGuard, { strict: false });
-	for (const route of await httpRoutes(context)) {
+	app.use(outsideApps.page);
+	for (const route of await httpRoutes(controllers)) {
 		const admit: RequestHandler = async (req, _res, next) => {
 			await guard.admit(route, req);
 			next();
@@ -157,7 +155,6 @@ export async function serveHttp(
 	app.use(noRoute);
 	app.use(answerError);
 
-	const host = context.get(HttpServerHost, { strict: false });
-	host.server.on("request", app);
+	http.server.on("request", app);
 	return app;
 }

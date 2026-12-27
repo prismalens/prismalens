@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Optional } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
@@ -73,7 +73,7 @@ export class ThreadWaits {
 		private readonly facts: ThreadFacts,
 		private readonly callers: InsideCallers,
 		private readonly io: TreeIo,
-		@Optional() private readonly tree?: ThreadTreeService,
+		private readonly tree: ThreadTreeService,
 	) {}
 
 	wait(
@@ -267,7 +267,7 @@ export class ThreadWaits {
 			),
 		]);
 		if (got.state === "delivered")
-			await this.tree?.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
+			await this.tree.told(waiter, [...changed.map((f) => f.row.id), ...gone]);
 		return true;
 	}
 

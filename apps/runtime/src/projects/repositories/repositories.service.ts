@@ -4,7 +4,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/server";
 import {
 	type AddRepositorySourceInput,
@@ -123,7 +122,7 @@ export class RepositoriesService {
 		private readonly repoSource: RepoSourceService,
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
-		private readonly moduleRef?: ModuleRef,
+		private readonly lifecycle?: ThreadLifecycleService,
 		private readonly workspaces?: RunWorkspacesService,
 	) {}
 
@@ -588,9 +587,7 @@ export class RepositoriesService {
 			});
 		const ids = running.map((r) => r.id);
 		if (ids.length) {
-			const lifecycle = this.moduleRef?.get(ThreadLifecycleService, {
-				strict: false,
-			});
+			const { lifecycle } = this;
 			if (!lifecycle) throw new Error("Thread lifecycle is not available");
 			try {
 				await lifecycle.stopRunning(ids);

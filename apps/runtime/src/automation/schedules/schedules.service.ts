@@ -4,7 +4,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import {
-	Inject,
 	Injectable,
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
@@ -158,9 +157,7 @@ export class SchedulesService
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
-		@Optional()
-		@Inject(RuntimeLifecycleService)
-		private readonly gaps?: RuntimeGaps,
+		private readonly gaps: RuntimeGaps,
 		@Optional()
 		private readonly sessions?: SessionLifecycleService,
 	) {}
@@ -241,9 +238,9 @@ export class SchedulesService
 			},
 			now,
 			(at) => {
-				if (!observed) this.gaps?.observe(now);
+				if (!observed) this.gaps.observe(now);
 				observed = true;
-				return this.gaps?.gapCovering(at) ?? null;
+				return this.gaps.gapCovering(at);
 			},
 		);
 		if (!decision) return;

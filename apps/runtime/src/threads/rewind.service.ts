@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
 	authorOf,
 	type CanonicalEvent,
@@ -132,7 +132,7 @@ export class RewindService {
 		private readonly harness: HarnessService,
 		private readonly attachments: AttachmentsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
-		@Optional() private readonly references?: ReferencesService,
+		private readonly references: ReferencesService,
 	) {
 		dispatch.onBoot(() => this.markInterrupted());
 	}
@@ -688,7 +688,7 @@ export class RewindService {
 		if (!files)
 			return "An attachment is unavailable on this thread. Attach it again and resend the edit.";
 		const context: JobMessageContext | undefined = await this.references
-			?.compose(
+			.compose(
 				{
 					...(m.quotes ? { quotes: m.quotes } : {}),
 					...(m.references ? { references: m.references } : {}),

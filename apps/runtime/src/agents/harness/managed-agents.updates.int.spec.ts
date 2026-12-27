@@ -18,7 +18,6 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { ModuleRef } from "@nestjs/core";
 import { homePaths, openHome } from "../../host/config/index.js";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { shippedVersion } from "../../host/config/harness-selection.js";
@@ -236,7 +235,7 @@ function bytes(component: string, version: string) {
 function setup(
 	qualify: (staged: StagedAgent) => Promise<void> = async () => {},
 	ownVersions?: () => Promise<{ cli?: string }>,
-	prisma: object = {},
+	prisma = {} as Pick<InstanceType<typeof PrismaService>, "setting">,
 ) {
 	const channels = new AgentChannels({
 		home,
@@ -256,7 +255,8 @@ function setup(
 		channels,
 		installs,
 		harness as unknown as HarnessService,
-		{ get: () => prisma } as unknown as ModuleRef,
+		prisma,
+		{ resetGeneration: () => 0, resetSince: () => false },
 	);
 	return { service, harness };
 }
