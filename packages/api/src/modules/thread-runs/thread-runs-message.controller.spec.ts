@@ -11,8 +11,8 @@ import { Test, type TestingModule } from "@nestjs/testing";
 import { ThrottlerException, ThrottlerStorageService } from "@nestjs/throttler";
 import { ORPCError } from "@orpc/nest";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { ThreadRunsController } from "./threadRuns.controller.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
@@ -27,14 +27,6 @@ const mockThreadRunsService = {
 	findById: vi.fn(),
 	personSpoke: vi.fn(async () => {}),
 	releaseParkedPrDeliveries: vi.fn(async () => 0),
-	// The real rule, with the run numbered 3 (#673 w59).
-	liveKindRefusal: vi.fn((inv: never, kind: "chat") =>
-		ThreadRunsService.prototype.liveKindRefusal.call(
-			{ runNumber: async () => 3 } as never,
-			inv,
-			kind,
-		),
-	),
 };
 
 const mockDispatchService = {
@@ -61,13 +53,10 @@ function thread(id: string, status: string) {
 	const now = new Date("2026-07-05T00:00:00.000Z");
 	return {
 		id,
-		incidentId: "inc-1",
 		status,
 		startedAt: status === "pending" ? null : now,
 		completedAt: null,
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		overlay: null,
 		error: null,
 		createdAt: now,
@@ -98,7 +87,7 @@ describe("ThreadRunsController.message (#743)", () => {
 		controller = module.get(ThreadRunsController);
 	});
 
-	type Input = { id: string; text: string; mode: "queue" | "now"; kind?: "chat"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
+	type Input = { id: string; text: string; mode: "queue" | "now"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
 	function messageHandler(): (args: { input: Input; context?: unknown }) => Promise<any> {
 		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
@@ -120,7 +109,7 @@ describe("ThreadRunsController.message (#743)", () => {
 
 		const result = await messageHandler()({ input: { id: "inv-1", text: "check the TTL", mode: "queue" } });
 
-		expect(mockDispatchService.sendMessage).toHaveBeenCalledWith("inv-1", { text: "check the TTL", origin: { kind: "person" } }, "queue", [], undefined, expect.any(String));
+		expect(mockDispatchService.sendMessage).toHaveBeenCalledWith("inv-1", { text: "check the TTL", origin: { kind: "person" } }, "queue", [], expect.any(String));
 		expect(mockThreadRunsService.personSpoke).toHaveBeenCalledWith("inv-1");
 		// The id its message_queued and operator_message events carry (#820).
 		expect(result).toEqual({ state: "queued", messageId: expect.any(String) });
@@ -194,7 +183,7 @@ describe("ThreadRunsController.message (#743)", () => {
 			const result = await messageHandler()({ input: { id: "inv-1", text: "why the pool?", mode: "queue" } });
 
 			expect(result).toEqual({ state: "resumed" });
-			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith("inv-1", { text: "why the pool?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith("inv-1", { text: "why the pool?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
 			expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
 			expect(mockThreadRunsService.personSpoke).toHaveBeenCalledWith("inv-1");
 		});
@@ -209,7 +198,7 @@ describe("ThreadRunsController.message (#743)", () => {
 			const result = await messageHandler()({ input: { id: "inv-1", text: "try the other way", mode: "queue" } });
 
 			expect(result).toEqual({ state: "resumed" });
-			expect(mockDispatchService.resumeThread).toHaveBeenCalledExactlyOnceWith("inv-1", { text: "try the other way", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+			expect(mockDispatchService.resumeThread).toHaveBeenCalledExactlyOnceWith("inv-1", { text: "try the other way", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
 			expect(mockThreadRunsService.personSpoke).toHaveBeenCalledExactlyOnceWith("inv-1");
 		});
 
@@ -231,7 +220,7 @@ describe("ThreadRunsController.message (#743)", () => {
 				input: { id: "inv-1", text: "fix it", mode: "queue", accessLevel: "full-access" },
 			});
 
-			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith("inv-1", { text: "fix it", origin: { kind: "person" } }, "queue", "chat", [], {
+			expect(mockDispatchService.resumeThread).toHaveBeenCalledWith("inv-1", { text: "fix it", origin: { kind: "person" } }, "queue", [], {
 				accessLevel: "full-access",
 			}, undefined, { pressed: true, messageId: expect.any(String) });
 		});
@@ -240,12 +229,12 @@ describe("ThreadRunsController.message (#743)", () => {
 			mockDispatchService.resumeThread.mockResolvedValue(true);
 			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), harness: "codex" });
 			await messageHandler()({ input: { id: "inv-1", text: "still slow?", mode: "queue", compact: true } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "still slow?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, {
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "still slow?", origin: { kind: "person" } }, "queue", [], {}, undefined, {
 				compact: { command: "compact" },
 				pressed: true, messageId: expect.any(String),
 			});
 			await messageHandler()({ input: { id: "inv-1", text: "fresh look", mode: "queue", fresh: true } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "fresh look", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, {
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "fresh look", origin: { kind: "person" } }, "queue", [], {}, undefined, {
 				fresh: true,
 				pressed: true, messageId: expect.any(String),
 			});
@@ -282,7 +271,6 @@ describe("ThreadRunsController.message (#743)", () => {
 				"inv-1",
 				{ text: "only the 14:02 deploy", origin: { kind: "person" } },
 				"queue",
-				"chat",
 				[],
 				{},
 				undefined,
@@ -298,7 +286,7 @@ describe("ThreadRunsController.message (#743)", () => {
 
 			expect(result).toEqual({ state: "resumed" });
 
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "hi", origin: { kind: "person" } }, "queue", "chat", [], {
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "hi", origin: { kind: "person" } }, "queue", [], {
 				harness: "codex",
 				model: "gpt-x",
 			}, undefined, { pressed: true, messageId: expect.any(String) });
@@ -317,12 +305,12 @@ describe("ThreadRunsController.message (#743)", () => {
 		});
 
 		it("a message on a cancelled chat is an Ask (T16)", async () => {
-			const chat = { ...finished("opencode"), kind: "chat", status: "cancelled" };
+			const chat = { ...finished("opencode"), status: "cancelled" };
 			mockThreadRunsService.findById.mockResolvedValue(chat);
 			mockDispatchService.resumeThread.mockResolvedValue(true);
 
 			await messageHandler()({ input: { id: "inv-1", text: "and then?", mode: "queue" } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
 
 		});
 
@@ -330,11 +318,11 @@ describe("ThreadRunsController.message (#743)", () => {
 			mockDispatchService.resumeThread.mockResolvedValue(true);
 			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), status: "failed", error: "boom" });
 			await messageHandler()({ input: { id: "inv-1", text: "try again", mode: "queue" } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
 
-			mockThreadRunsService.findById.mockResolvedValue({ ...finished("opencode"), report: "{}" });
+			mockThreadRunsService.findById.mockResolvedValue(finished("opencode"));
 			await messageHandler()({ input: { id: "inv-1", text: "why?", mode: "queue" } });
-			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "why?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
+			expect(mockDispatchService.resumeThread).toHaveBeenLastCalledWith("inv-1", { text: "why?", origin: { kind: "person" } }, "queue", [], {}, undefined, { pressed: true, messageId: expect.any(String) });
 		});
 
 		it("refuses a second follow-up while the first holds the run", async () => {
@@ -370,7 +358,7 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 		controller = module.get(ThreadRunsController);
 	});
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
-	const send = (input: { id: string; text: string; mode: "queue"; kind?: "chat" }): Promise<any> =>
+	const send = (input: { id: string; text: string; mode: "queue" }): Promise<any> =>
 		onFakeTime(
 			// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
 			(controller.threadRuns() as Record<string, any>).message["~orpc"].handler({
@@ -378,25 +366,15 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 				context: { request: operateRequest },
 			}),
 		);
-	const live = (liveTurn: string | null, kind = "report") => ({
+	const live = (liveTurn: string | null) => ({
 		...thread("inv-1", "running"),
-		kind,
 		liveTurn,
 	});
 
-	it.each([
-		["an explicit kind while the turn is not yet known", live(null, "chat"), "chat", "Run #3 is starting; wait"],
-	] as const)("refuses %s with CONFLICT", async (_name, row, kind, message) => {
-		mockThreadRunsService.findById.mockResolvedValue(row);
-
-		await expect(send({ id: "inv-1", text: "hi", mode: "queue", kind })).rejects.toMatchObject({ code: "CONFLICT", message });
-		expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
-	});
-
-	it("a matching kind, or no kind at all, steers the live turn", async () => {
+	it("a message steers a live run, its turn known or not yet", async () => {
 		mockDispatchService.sendMessage.mockResolvedValue("queued");
 		mockThreadRunsService.findById.mockResolvedValue(live("answer"));
-		await expect(send({ id: "inv-1", text: "also the TTL", mode: "queue", kind: "chat" })).resolves.toEqual({ state: "queued", messageId: expect.any(String) });
+		await expect(send({ id: "inv-1", text: "also the TTL", mode: "queue" })).resolves.toEqual({ state: "queued", messageId: expect.any(String) });
 
 		mockThreadRunsService.findById.mockResolvedValue(live(null));
 		await expect(send({ id: "inv-1", text: "also the TTL", mode: "queue" })).resolves.toEqual({ state: "queued", messageId: expect.any(String) });

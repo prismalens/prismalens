@@ -137,7 +137,7 @@ const CITED_TEXT = "The pool max is 5; raise it.";
 async function sourceThread() {
 	const prisma = await pl.prisma();
 	const { id } = await prisma.thread.create({
-		data: { kind: "chat", status: "completed", title: "Pool exhaustion", lastTurnOutcome: "answered" },
+		data: { status: "completed", title: "Pool exhaustion", lastTurnOutcome: "answered" },
 	});
 	const events: CanonicalEvent[] = [
 		{

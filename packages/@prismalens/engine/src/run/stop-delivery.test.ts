@@ -46,7 +46,6 @@ async function run(mode: string, extra: Partial<Options>, env: Record<string, st
 		env: { ...process.env, FAKE_MODES: "build=Build", FAKE_ACP_MODE: mode, ...env },
 		initTimeoutMs: 10_000,
 		promptTimeoutMs: 10_000,
-		kind: "chat",
 		brief: "hello",
 		...extra,
 	}))

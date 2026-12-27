@@ -233,21 +233,21 @@ export const threadsContract = {
 		.output(SearchMessagesSchema),
 
 	/**
-	 * A project's or service's threads, newest first
+	 * A project's threads, newest first
 	 * GET /threads
 	 */
 	list: oc
 		.route({
 			method: "GET",
 			path: "/threads",
-			summary: "List threads on a project or service",
+			summary: "List threads on a project",
 			tags: ["threads"],
 		})
 		.input(ThreadListQuerySchema)
 		.output(ThreadListSchema),
 
 	/**
-	 * Every thread in sections, an incident's threads paged as one unit
+	 * Every thread in sections
 	 * GET /threads/feed
 	 */
 	feed: oc
@@ -390,7 +390,7 @@ export const threadsContract = {
 		.output(z.object({ lastVisitedAt: z.string() })),
 
 	/**
-	 * Settle a thread, or undo it; an incident's thread settles its block
+	 * Settle a thread, or undo it
 	 * POST /threads/:id/settle
 	 */
 	settle: oc

@@ -50,7 +50,7 @@ vi.mock("web-push", () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { ThreadRunsService } = await import("../thread-runs/threadRuns.service.js");
+const { ThreadRunsService } = await import("../thread-runs/thread-runs.service.js");
 const { PushService } = await import("./push.service.js");
 const { createPairingLink, prismaPairingStore, redeemPairingLink } = await import("@prismalens/auth");
 
@@ -61,9 +61,9 @@ describe("PushService", () => {
 	let threadRuns: InstanceType<typeof ThreadRunsService>;
 	let deviceId: string;
 
-	async function run(status = "running", kind = "report") {
+	async function run(status = "running") {
 		return prisma.thread.create({
-			data: { status, kind, title: THREAD_TEXT },
+			data: { status, title: THREAD_TEXT },
 		});
 	}
 
@@ -172,22 +172,14 @@ describe("PushService", () => {
 		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { threadId: inv.id } })).deliveredAt).not.toBeNull();
 	});
 
-	it("writes finding_ready with a completed report, and none for a chat's answer", async () => {
-		const inv = await run();
-		await threadRuns.writeResultWithRelations(inv.id, {
-			status: "completed",
-			summary: "s",
-		} as never);
-		expect(await prisma.pushOutbox.findMany({ where: { threadId: inv.id } })).toMatchObject([
-			{ kind: "finding_ready" },
-		]);
+	it("owes no push for a completed run, and run_failed for a failed one", async () => {
+		const done = await run();
+		await threadRuns.writeResultWithRelations(done.id, { status: "completed", summary: "s" } as never);
+		expect(await prisma.pushOutbox.count({ where: { threadId: done.id } })).toBe(0);
 
-		const chat = await run("running", "chat");
-		await threadRuns.writeResultWithRelations(chat.id, {
-			status: "completed",
-			summary: "s",
-		} as never);
-		expect(await prisma.pushOutbox.count({ where: { threadId: chat.id } })).toBe(0);
+		const failed = await run();
+		await threadRuns.writeResultWithRelations(failed.id, { status: "failed", error: "agent crashed" } as never);
+		expect(await prisma.pushOutbox.findMany({ where: { threadId: failed.id } })).toMatchObject([{ kind: "run_failed" }]);
 	});
 
 	it("owes a push per waiting ask and per refused one; a duplicate event's transaction rolls its outbox row back", async () => {
@@ -254,7 +246,7 @@ describe("PushService", () => {
 		expect(call?.payload).not.toContain(THREAD_TEXT);
 		expect(call?.payload).not.toContain("rm -rf");
 		const payload = JSON.parse(call?.payload ?? "{}");
-		expect(Object.keys(payload).sort()).toEqual(["askId", "id", "threadId", "kind"]);
+		expect(Object.keys(payload).sort()).toEqual(["askId", "id", "kind", "threadId"]);
 		expect(payload).toMatchObject({ kind: "ask_waiting", threadId: inv.id, askId });
 		// The words come from this instance when the device asks, with fixed privacy-safe copy.
 		const words = await push.notification(payload.id);
@@ -266,7 +258,7 @@ describe("PushService", () => {
 	});
 
 	it.each([
-		["finding_ready", null, ""],
+		["run_failed", null, ""],
 		["ask_waiting", "ask + next", "?ask=ask%20%2B%20next"],
 	])("links a plain run's %s push to its thread", async (kind, askId, suffix) => {
 		const push = new PushService(prisma);
@@ -282,7 +274,6 @@ describe("PushService", () => {
 	it.each([
 		["ask_waiting", "A thread needs your answer."],
 		["ask_refused", "A thread needs approval."],
-		["finding_ready", "A thread finished."],
 		["run_failed", "A thread failed."],
 	] as const)(
 		"words %s for a run with fixed privacy-safe copy and links its thread and any ask",
@@ -314,7 +305,6 @@ describe("PushService", () => {
 	it.each([
 		["ask_waiting", randomUUID(), "A thread needs your answer."],
 		["ask_refused", randomUUID(), "A thread needs approval."],
-		["finding_ready", null, "A thread finished."],
 		["run_failed", null, "A thread failed."],
 	] as const)(
 		"words %s for a run that was deleted with fixed copy and root url",

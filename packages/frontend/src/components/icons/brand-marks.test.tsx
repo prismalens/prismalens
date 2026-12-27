@@ -55,16 +55,17 @@ describe("BrandMark", () => {
 		},
 	);
 
-	it.each(["graylog", "loki"])(
-		"has no mark for %s, so the caller keeps its own icon",
-		(id) => {
-			expect(brandMarkId(id)).toBeUndefined();
-			expect(render(<BrandMark id={id} />).querySelector("svg")).toBeNull();
-			expect(
-				render(<BrandMark id={id} />).querySelector("[data-brand-mark]"),
-			).toBeNull();
-		},
-	);
+	it.each(["graylog", "loki"])("has no mark for %s", (id) => {
+		expect(brandMarkId(id)).toBeUndefined();
+		expect(
+			render(<BrandMark id={id} size="page" />).querySelector("svg"),
+		).toBeNull();
+		expect(
+			render(<BrandMark id={id} size="page" />).querySelector(
+				"[data-brand-mark]",
+			),
+		).toBeNull();
+	});
 
 	it("KindIcon shows the vendor mark when there is one and its glyph otherwise", () => {
 		expect(

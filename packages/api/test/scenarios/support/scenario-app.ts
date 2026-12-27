@@ -24,14 +24,10 @@ const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 
 export interface Thread {
 	id: string;
-	/** Null for a scheduled check no finding linked yet (#979). */
 	status: string;
 	triggerType?: string | null;
 	/** The harness's own session id, kept only when it can be loaded again (#747). */
 	acpSessionId?: string | null;
-	report?: {
-		rootCause: string | null;
-	} | null;
 	error?: string | null;
 }
 
@@ -202,7 +198,6 @@ export class ScenarioApp {
 		const input: ScheduleInput = {
 			name,
 			repositoryId: null,
-			runbook: null,
 			brief,
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
 			harness: "claude-code",

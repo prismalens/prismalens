@@ -18,7 +18,7 @@ const env = await vi.hoisted(async () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { ThreadRunsService } = await import("./threadRuns.service.js");
+const { ThreadRunsService } = await import("./thread-runs.service.js");
 
 let prisma: InstanceType<typeof PrismaService>;
 let threadRuns: InstanceType<typeof ThreadRunsService>;

@@ -52,11 +52,11 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Thread & { model?: string | null; liveTurn?: string | null };
+type ThreadRow = Thread & { model?: string | null; liveTurn?: string | null };
 type Opened = Extract<CanonicalEvent, { kind: "session_opened" }>;
 
-const thread = (id: string) => pl.api<Thread>(threadPath(id));
-const settled = (t: Thread) =>
+const thread = (id: string) => pl.api<ThreadRow>(threadPath(id));
+const settled = (t: ThreadRow) =>
 	!["pending", "running"].includes(t.status) && !t.liveTurn;
 const eventsOf = async (id: string) =>
 	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;

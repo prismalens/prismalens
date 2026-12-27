@@ -362,9 +362,7 @@ export class ReferencesService {
 		q: Quote,
 		threadId: string | null,
 	): Promise<{ quote: Quote; text: string }> {
-		const words = ["transcript", "report", "tool_output"].includes(
-			q.source.kind,
-		);
+		const words = ["transcript", "tool_output"].includes(q.source.kind);
 		if (q.source.threadId === threadId || !words)
 			return { quote: q, text: quoteMarkdown(q, await this.quoteSource(q)) };
 		const msg = q.source.key
@@ -383,7 +381,6 @@ export class ReferencesService {
 		});
 		const where = {
 			transcript: "the conversation",
-			report: "the report",
 			tool_output: "a tool's output",
 			diff: "the diff",
 			file: "a file",

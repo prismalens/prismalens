@@ -11,7 +11,7 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { executeTool } from "@prismalens/integrations/harness";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import type { ThreadRunsService } from "../../src/modules/thread-runs/threadRuns.service.js";
+import type { ThreadRunsService } from "../../src/modules/thread-runs/thread-runs.service.js";
 import type { ThreadCaller } from "../../src/modules/thread-tools/caller.js";
 import type { ThreadTools } from "../../src/modules/thread-tools/thread-tools.service.js";
 import type { ThreadStatusService } from "../../src/modules/threads/thread-status.service.js";
@@ -36,7 +36,7 @@ beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
 	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
-	const { ThreadRunsService } = await import("../../src/modules/thread-runs/threadRuns.service.js");
+	const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
 	const { ThreadStatusService } = await import("../../src/modules/threads/thread-status.service.js");
 	const { ThreadTools } = await import("../../src/modules/thread-tools/thread-tools.service.js");
 	const { OutsideCallers } = await import("../../src/modules/tool-clients/outside-callers.service.js");

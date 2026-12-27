@@ -26,10 +26,10 @@ describe("composerKeyAction", () => {
 	});
 
 	it("starts the run on Enter in a draft", () => {
-		expect(composerKeyAction(key("Enter"), "draft")).toBe("run-thread");
-		expect(composerKeyAction(key("Enter"), "ended")).toBe("run-thread");
+		expect(composerKeyAction(key("Enter"), "draft")).toBe("start");
+		expect(composerKeyAction(key("Enter"), "ended")).toBe("start");
 		expect(composerKeyAction(key("Enter", { ctrlKey: true }), "draft")).toBe(
-			"run-thread",
+			"start",
 		);
 	});
 
@@ -52,19 +52,11 @@ describe("composerMode", () => {
 	});
 });
 
-describe("Esc and continue (R4.4)", () => {
+describe("Esc (R4.4)", () => {
 	it("stops a working agent, and lets go of the box otherwise", () => {
 		expect(composerKeyAction(key("Escape"), "live")).toBe("stop");
 		expect(composerKeyAction(key("Escape"), "live", false)).toBe("blur");
 		expect(composerKeyAction(key("Escape"), "draft")).toBe("blur");
-		expect(composerKeyAction(key("Escape"), "continue")).toBe("blur");
-	});
-
-	it("continues a stopped run that can be reopened, before a follow-up", () => {
-		expect(
-			composerMode({ live: false, continuable: true, resumable: true }),
-		).toBe("continue");
-		expect(composerKeyAction(key("Enter"), "continue")).toBe("queue");
 	});
 });
 

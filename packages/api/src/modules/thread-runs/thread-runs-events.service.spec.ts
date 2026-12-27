@@ -6,7 +6,7 @@ import { Test, type TestingModule } from "@nestjs/testing";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { Prisma } from "@prismalens/database";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 import { SettingsService } from "../../core/settings/settings.service.js";
 
 const INV_ID = "11111111-1111-4111-8111-111111111111";

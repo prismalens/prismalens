@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, MessageOrigin, MessagePart } from "./thread.js";
+import type {
+	CanonicalEvent,
+	MessageOrigin,
+	MessagePart,
+} from "./thread-run.js";
 import { plToolFace } from "./tool-labels-values.js";
 
 export interface AskTime {
@@ -48,7 +52,7 @@ export function workedSeconds(
 
 /**
  * What folds depends on what the content is for (#1101 category 12 item 6):
- * `read` never folds (answers, asks, notices, stops, reports); `own` is your message,
+ * `read` never folds (answers, asks, notices, stops); `own` is your message,
  * folded past about 6 lines; `thread` is a message from another thread, its sender and
  * 3 lines; `work` folds in levels: turn, then steps, then item, then output.
  */

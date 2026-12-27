@@ -94,7 +94,7 @@ export function utcMidnightTimestamp(date: Date): string {
 }
 
 export const INTEGRATION_KINDS = ["github", "slack", "other"] as const;
-export const THREAD_TRIGGERS = ["manual", "chat", "other"] as const;
+export const THREAD_TRIGGERS = ["manual", "other"] as const;
 export const THREAD_RUN_STATES = ["completed", "failed", "cancelled"] as const;
 export const DURATION_BUCKETS = ["<1m", "1-5m", "5-15m", ">15m"] as const;
 /**
@@ -114,14 +114,8 @@ export const ERROR_CLASSES = [
 	"other",
 ] as const;
 
-export function triggerFor(
-	triggerType?: string | null,
-	kind?: string | null,
-): ThreadTrigger {
-	// A chat run is started by a person's message, whatever its trigger row says (#673).
-	if (kind === "chat") return "chat";
-	if (triggerType === "manual") return "manual";
-	return "other";
+export function triggerFor(triggerType?: string | null): ThreadTrigger {
+	return triggerType === "manual" ? "manual" : "other";
 }
 
 /**
@@ -314,7 +308,7 @@ export class TelemetryService
 	/**
 	 * Per-entity "already reported" markers, with the time each was recorded, so
 	 * a long-lived install does not accumulate one entry per run forever. A run
-	 * can report failure through two ports, and the report view is polled.
+	 * can report failure through two ports.
 	 */
 	private readonly reported = new Map<string, number>();
 

@@ -3,7 +3,7 @@
 
 /**
  * Thread timeouts and caps shared by the engine and the API. Pure: no
- * `process.env` reads, safe on the `@prismalens/config/thread` subpath.
+ * `process.env` reads, safe on the `@prismalens/config/thread-run` subpath.
  */
 export { ensureAppDataDir, getAppDataDir } from "./utils/app-data.js";
 

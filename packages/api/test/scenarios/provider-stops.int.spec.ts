@@ -847,14 +847,14 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		);
 
 	/** A chat held after its first tool, so a message sent Now becomes the job's second prompt. */
-	async function heldChat(tag: string, session = "provider-report-once") {
+	async function heldChat(tag: string, session = "provider-refuse-once") {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const id = await pl.startChat(`Slow books-${tag} fake-session:${session} ${hold}`);
 		await heldAtTool(id);
 		return { id, hold };
 	}
 
-	async function heldScheduledRun(tag: string, session = "provider-report-once") {
+	async function heldScheduledRun(tag: string, session = "provider-refuse-once") {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const id = await pl.scheduledRun(`Books ${tag}`, `Slow books-${tag} fake-session:${session} ${hold}`);
 		await heldAtTool(id);

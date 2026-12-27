@@ -28,7 +28,6 @@ async function thread(title: string, endedAt: Date): Promise<string> {
 	const prisma = await pl.prisma();
 	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title,
 			lastTurnOutcome: "answered",
@@ -208,7 +207,6 @@ describe("Thread list state on SQLite (#1020)", () => {
 		const now = Date.now();
 		await prisma.thread.createMany({
 			data: Array.from({ length: 501 }, (_, i) => ({
-				kind: "chat",
 				status: "completed",
 				title: `newer thread at 80 ${i}`,
 				createdAt: new Date(now - i * 1000),
@@ -236,7 +234,6 @@ describe("Thread list state on SQLite (#1020)", () => {
 		const far = await quiet("Pinned past the cap", new Date(now - 9 * DAY_MS));
 		await prisma.thread.createMany({
 			data: Array.from({ length: 60 }, (_, i) => ({
-				kind: "chat",
 				status: "completed",
 				title: `Fresh ${i}`,
 				createdAt: new Date(now + i),

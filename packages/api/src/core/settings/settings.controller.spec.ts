@@ -69,7 +69,7 @@ function dangerHandlers(settings: Partial<SettingsService>, previews?: Partial<P
 }
 
 describe("SettingsController danger zone (#605 edge 28)", () => {
-	it("refuses both resets with CONFLICT while an thread is queued or running", async () => {
+	it("refuses both resets with CONFLICT while a thread is queued or running", async () => {
 		const settings = {
 			activeRunCount: vi.fn(async () => 2),
 			resetData: vi.fn(),

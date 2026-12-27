@@ -194,8 +194,6 @@ export async function serveWatchThread(
 		startedAt: at(0),
 		completedAt: state.status === "running" ? null : at(400),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -217,7 +215,6 @@ export async function serveWatchThread(
 		},
 		resumable: state.status !== "running",
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: at(0),
 		updatedAt: at(0),
 	});

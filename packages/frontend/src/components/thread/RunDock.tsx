@@ -9,9 +9,10 @@ import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
 import { useAnswerAsk } from "@/lib/api/hooks/use-thread-runs-orpc";
+import { mcpTool, shortPath } from "@/lib/command-text";
 import { formatClock } from "@/lib/format-time";
-import { mcpTool, shortPath } from "@/lib/report-view";
 import { type AskRecord, askTitle, askWho } from "@/lib/run-asks";
+import type { AttachmentView } from "@/lib/thread-events";
 import { cn } from "@/lib/utils";
 import { isConflict } from "./useThreadRun";
 

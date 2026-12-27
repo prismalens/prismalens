@@ -124,7 +124,7 @@ test("a completed chat offers Reply without Stop", async ({ page }) => {
 	);
 });
 test("without a session Send names the new thread", async ({ page }) => {
-	await serveChat(page, [], () => ({ resumable: false, continuable: false }));
+	await serveChat(page, [], () => ({ resumable: false }));
 	await page.goto(url);
 	await expect(page.getByTestId("composer-send")).toHaveAccessibleName(
 		"Send to a new thread",

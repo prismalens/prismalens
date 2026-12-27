@@ -60,7 +60,7 @@ export function packedConfig(env) {
 			: { name: "packed", agent: "scripted" };
 	return {
 		...kind,
-		/** A checkout to run-thread; absent: the built-in fixture. */
+		/** A checkout to run on; absent: the built-in fixture. */
 		repo: repo && repo !== "fixture" ? resolve(repo) : undefined,
 		port: env.PACKED_INTAKE_PORT ?? "3102",
 		model: env.PRISMALENS_HARNESS_MODEL,

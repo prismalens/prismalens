@@ -13,7 +13,6 @@ import { deleteRunData, getAppDataDir } from "@prismalens/config";
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	CanonicalEvent,
-	FollowUpKind,
 	HelperPlace,
 	LiveTurn,
 	MessageOrigin,
@@ -122,7 +121,6 @@ export class ThreadRunsService {
 		triggerType?: string;
 		triggerReason?: string;
 		/** A run is a thread (#673); set at create, never scanned for later. */
-		kind?: ThreadKind;
 		title?: string | null;
 		titleLength?: number;
 		accessLevel?: AccessLevel | null;
@@ -165,7 +163,6 @@ export class ThreadRunsService {
 						status: "pending",
 						...(dto.triggerType ? { triggerType: dto.triggerType } : {}),
 						...(dto.triggerReason ? { triggerReason: dto.triggerReason } : {}),
-						...(dto.kind ? { kind: dto.kind } : {}),
 						liveTurn: "answer",
 						// One line from the first sentence; a small model may rename it later (#1101).
 						...(dto.title
@@ -207,7 +204,7 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Find all threadRuns
+	 * Find all threads
 	 */
 	async findAll(options?: {
 		status?: string;
@@ -465,20 +462,6 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Why a message that names its verb cannot go to this live row, or null
-	 * (#673 w59, OBJ-004, OBJ-021): a stale page must be refused, never reread.
-	 */
-	async liveKindRefusal(
-		inv: Pick<Thread, "scheduleId" | "createdAt" | "kind" | "liveTurn"> & {
-			id?: string;
-		},
-		_kind: FollowUpKind,
-	): Promise<string | null> {
-		if (inv.liveTurn) return null;
-		return `Run #${await this.runNumber(inv)} is starting; wait`;
-	}
-
-	/**
 	 * Write what a live row owes when its job was queued before the column
 	 * existed (#673 w59, OBJ-021). Never overwrites an admission's own write.
 	 */
@@ -556,14 +539,6 @@ export class ThreadRunsService {
 		dto: InternalThreadResultDto,
 	): Promise<ThreadWithRelations | null> {
 		try {
-			const thread = await this.prisma.thread.findUnique({
-				where: { id },
-				select: { kind: true },
-			});
-
-			if (!thread) return null;
-			const chat = thread.kind === "chat";
-
 			// One statement checks and writes (#673 w59): only a live row takes it,
 			// and a stop asked for wins.
 			const applied = await this.prisma.$transaction(async (tx) => {
@@ -578,8 +553,6 @@ export class ThreadRunsService {
 					},
 					data: {
 						summary: dto.summary,
-						rootCause: dto.rootCause,
-						rootCauseCategory: dto.rootCauseCategory,
 						error: dto.error,
 						status: dto.status,
 						completedAt: clock.date(),
@@ -593,17 +566,14 @@ export class ThreadRunsService {
 					},
 				});
 				if (count === 0) return false;
-				if (!goesOn && (dto.status === "failed" || !chat))
-					await owePush(tx, {
-						kind: dto.status === "failed" ? "run_failed" : "finding_ready",
-						threadId: id,
-					});
+				if (dto.status === "failed")
+					await owePush(tx, { kind: "run_failed", threadId: id });
 
 				return true;
 			});
 			if (!applied) {
 				this.logger.warn(
-					`Result write for thread ${id} skipped (row not live, stop asked for, or report already written)`,
+					`Result write for thread ${id} skipped (row not live, or stop asked for)`,
 				);
 				return null;
 			}
@@ -845,7 +815,7 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Delete the durable canonical event record for an thread.
+	 * Delete the durable canonical event record for a thread.
 	 *
 	 * Called by the run at the START of a RERUN (attempt 2+ — a retry, or the rerun a
 	 * reclaimed claim produces): each attempt's events are keyed on
@@ -1037,7 +1007,7 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Count threadRuns
+	 * Count threads
 	 */
 	async count(options?: { status?: string }): Promise<number> {
 		return this.prisma.thread.count({
@@ -1048,7 +1018,7 @@ export class ThreadRunsService {
 	}
 
 	/**
-	 * Delete an thread
+	 * Delete a thread
 	 */
 	async delete(id: string): Promise<boolean> {
 		try {

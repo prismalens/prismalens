@@ -14,7 +14,7 @@ import {
 /** @import { Journey, JourneyContext, Target } from "./types.mjs" */
 
 /** @param {Target} target @param {string} name */
-export async function startLinkedReport(target, name) {
+export async function startScheduledRun(target, name) {
 	const { repo, project } = await projectWithRepo(target, name);
 	// A schedule names its agent; the one Settings selects is what a manual start used.
 	const { selection } = await target.api("/settings/harnesses");
@@ -23,7 +23,6 @@ export async function startLinkedReport(target, name) {
 		body: {
 			name: `${name} report`,
 			repositoryId: project.id,
-			runbook: null,
 			brief: `Empty token file${scriptedSession(target, "intake")}. The receiver answers 500 when the bearer token file is empty. Find the cause.`,
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
 			harness: selection.harness,
@@ -43,13 +42,13 @@ export async function startLinkedReport(target, name) {
 }
 
 /** @type {Journey} */
-export const caseToReport = {
-	name: "case-to-report",
+export const scheduledRun = {
+	name: "scheduled-run",
 	title:
 		"A scheduled run on a project's repository completes, its ask answered in the thread",
 	timeoutMs: 20 * 60_000,
 	async run(target, ctx) {
-		const { id } = await startLinkedReport(target, "packed-intake");
+		const { id } = await startScheduledRun(target, "packed-intake");
 		ctx.threadRuns.push(id);
 		await checkCompleted(target, ctx, id);
 		if (target.agent !== "scripted") return;

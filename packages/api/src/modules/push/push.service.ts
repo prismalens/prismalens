@@ -142,12 +142,7 @@ export class PushService
 				...(row.askId ? { askId: row.askId } : {}),
 			};
 			let retry = false;
-			const choice =
-				row.kind === "finding_ready"
-					? "finished"
-					: row.kind === "run_failed"
-						? "failed"
-						: "needsYou";
+			const choice = row.kind === "run_failed" ? "failed" : "needsYou";
 			for (const sub of enabled && prefs.events[choice] ? subs : []) {
 				if (gone.has(sub.id)) continue;
 				const after = await this.deliver(sub, payload);
@@ -267,9 +262,7 @@ export class PushService
 				? "A thread needs approval."
 				: row.kind === "ask_waiting"
 					? THREAD_NOTICES.needs_you.body
-					: row.kind === "finding_ready"
-						? THREAD_NOTICES.finished.body
-						: THREAD_NOTICES.failed.body;
+					: THREAD_NOTICES.failed.body;
 		return { title: "PrismaLens", body, url };
 	}
 

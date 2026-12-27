@@ -45,13 +45,10 @@ async function captureStart(page: Page): Promise<Record<string, unknown>[]> {
 
 const threadRow = (over: Record<string, unknown> = {}) => ({
 	id: RUN_ID,
-	incidentId: null,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	subject: "none",
 	status: "completed",
-	kind: "chat",
 	title: "Why does checkout cache miss",
 	accessLevel: null,
 	harness: null,
@@ -60,8 +57,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 	startedAt: null,
 	completedAt: new Date().toISOString(),
 	summary: null,
-	rootCause: null,
-	rootCauseCategory: null,
 	error: null,
 	awaitingApprovalAt: null,
 	origin: "local",
@@ -223,29 +218,6 @@ test.describe("#1020 — thread list and Home", () => {
 			timeout: 15_000,
 		});
 		await expect(page.getByTestId("composer-input")).toBeVisible();
-	});
-
-	// Report, Repeat and Note belong to no new thread, on any subject.
-	test("b2. Home's slash commands never offer Report, Repeat or Note, with or without a project", async ({
-		page,
-	}) => {
-		const projectId = await addProject(page);
-		await page.goto("/new?none=true");
-		const input = page.getByTestId("composer-input");
-		await expect(input).toBeVisible({ timeout: 15_000 });
-		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
-		await input.fill("");
-
-		await page.getByTestId("composer-subject").click();
-		await page.getByTestId(`subject-project-${projectId}`).click();
-		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
-		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
 
 	test("c. a thread settles from its row, and Undo pressed before Settle answers brings it back", async ({

@@ -10,12 +10,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { oc } from "./access.js";
 
-export const PUSH_KINDS = [
-	"finding_ready",
-	"run_failed",
-	"ask_waiting",
-	"ask_refused",
-] as const;
+export const PUSH_KINDS = ["run_failed", "ask_waiting", "ask_refused"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 
 /** All a push payload ever holds. */

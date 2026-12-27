@@ -18,7 +18,6 @@ const thread = (over: Partial<MenuThread>): MenuThread => ({
 	id: "t-1",
 	title: "Thread",
 	status: "completed",
-	scheduleId: null,
 	repositoryId: null,
 	settledAt: null,
 	pinnedAt: null,
@@ -70,27 +69,18 @@ async function openMenu(t: MenuThread, where: "row" | "header") {
 }
 
 describe.each(["row", "header"] as const)("the thread's %s menu", (where) => {
-	it.each([
-		["a thread started by hand", null],
-		["a thread a schedule started", "s-1"],
-	])(
-		'offers "Project settings" on %s and goes to the project\'s settings',
-		async (_, scheduleId) => {
-			const menu = await openMenu(
-				thread({ repositoryId: "repo-1", scheduleId }),
-				where,
-			);
-			const item = menu.find("Project settings");
-			expect(item?.textContent).toBe("Project settings");
-			await act(async () => item?.click());
-			await vi.waitFor(() =>
-				expect([
-					menu.router.state.location.pathname,
-					menu.router.state.location.hash,
-				]).toEqual(["/projects/repo-1", "project-settings"]),
-			);
-		},
-	);
+	it('offers "Project settings" and goes to the project\'s settings', async () => {
+		const menu = await openMenu(thread({ repositoryId: "repo-1" }), where);
+		const item = menu.find("Project settings");
+		expect(item?.textContent).toBe("Project settings");
+		await act(async () => item?.click());
+		await vi.waitFor(() =>
+			expect([
+				menu.router.state.location.pathname,
+				menu.router.state.location.hash,
+			]).toEqual(["/projects/repo-1", "project-settings"]),
+		);
+	});
 
 	it('offers no "Project settings" on a thread without a project', async () => {
 		const menu = await openMenu(thread({ repositoryId: null }), where);

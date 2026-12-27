@@ -615,7 +615,6 @@ async function schedule(
 	const s = await prisma.schedule.create({
 		data: {
 			name,
-			kind: "service_check",
 			brief: `${name} ${BRIEF_END}`,
 			recurrence: JSON.stringify(recurrence),
 			harness: "claude-code",
@@ -627,7 +626,6 @@ async function schedule(
 		const at = minutes(-r.hoursAgo * 60);
 		const run = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				title: scheduledRunTitle(name, at, new Date(), recurrence.timezone),
 				status: r.status,
 				summary: r.summary ?? null,

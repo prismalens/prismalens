@@ -9,24 +9,12 @@ import {
 	deriveTranscript,
 	latestAgentText,
 	pinnedTo,
-	splitAgentText,
 	type TranscriptItem,
 } from "./thread-events";
 import { formatClock, formatDayClock } from "./format-time";
-import walk8 from "./__fixtures__/walk8-report-drafts.json";
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
 
-/** A retired report as an old transcript holds it. */
-const VALID_REPORT = {
-	summary: "pool saturated",
-	rootCause: null,
-	rootCauseCategory: null,
-	hypotheses: [],
-	ruledOut: [],
-	coverage: { queried: [], notQueried: [] },
-	nextSteps: [],
-};
 
 function agentStep(branchId: string, seq: number, text: string): CanonicalEvent {
 	return {
@@ -97,71 +85,7 @@ describe("deriveStreamView", () => {
 		]);
 	});
 
-	it("folds a retired report's JSON, fenced or bare, leaving no text", () => {
-		const json = JSON.stringify(VALID_REPORT);
-		const items = deriveTranscript([
-			agentStep("main", 1, json),
-			agentStep("main", 2, `\`\`\`json\n${json}\n\`\`\``),
-		]);
-		expect(items).toEqual([
-			{ kind: "prose", key: "main-1", text: "", at: "2026-08-22T00:00:00Z", draft: json },
-			{ kind: "prose", key: "main-2", text: "", at: "2026-08-22T00:00:00Z", draft: json },
-		]);
-	});
-
-	it("keeps prose above a retired report's JSON and folds the JSON (#659)", () => {
-		const json = JSON.stringify(VALID_REPORT, null, 2);
-		const { text, draft } = splitAgentText(
-			`The pool ran dry.\n\n\`\`\`json\n${json}\n\`\`\`\n`,
-		);
-		expect(text).toBe("The pool ran dry.");
-		expect(draft).toBe(json);
-	});
-
-	it("folds a retired report's JSON that was cut off mid-block, keeping the prose above it", () => {
-		const cut = '{"summary":"pool saturated","rootCause":"retr';
-		const { text, draft } = splitAgentText(
-			`The pool ran dry.\n\n\`\`\`json\n${cut}`,
-		);
-		expect(text).toBe("The pool ran dry.");
-		expect(draft).toBe(cut);
-	});
-
-	it("folds a cut-off report draft in the transcript, and never takes it as the latest reply", () => {
-		const cut = '{"summary":"pool saturated","rootCause":"retr';
-		const step = agentStep("main", 1, `\`\`\`json\n${cut}`);
-		expect(deriveTranscript([step])).toEqual([
-			{ kind: "prose", key: "main-1", text: "", at: "2026-08-22T00:00:00Z", draft: cut },
-		]);
-		expect(latestAgentText([step])).toBeNull();
-	});
-
-	it("folds a complete report draft and a cut-off retry in one step, keeping only the prose", () => {
-		const json = JSON.stringify(VALID_REPORT, null, 2);
-		const cut = '{"summary":"pool saturated","rootCause":"retr';
-		const step = agentStep(
-			"main",
-			1,
-			`The pool ran dry.\n\n\`\`\`json\n${json}\n\`\`\`\n\n\`\`\`json\n${cut}`,
-		);
-		expect(deriveTranscript([step])).toEqual([
-			{
-				kind: "prose",
-				key: "main-1",
-				text: "The pool ran dry.",
-				at: "2026-08-22T00:00:00Z",
-				draft: `${json}\n\n${cut}`,
-			},
-		]);
-		expect(latestAgentText([step])).toBe("The pool ran dry.");
-	});
-
-	it("folds a cut-off report draft whatever its field order", () => {
-		const cut = '{"rootCause":null,"summary":"pool satu';
-		expect(splitAgentText(`Answer.\n\`\`\`json\n${cut}`)).toEqual({ text: "Answer.", draft: cut });
-	});
-
-	it("keeps JSON that is not the report visible", () => {
+	it("shows an answer's JSON as text", () => {
 		const config = 'Config:\n{"retries":3}';
 		const fenced = '```json\n{"status":"ok"}\n```';
 		const view = deriveStreamView([
@@ -171,27 +95,6 @@ describe("deriveStreamView", () => {
 		expect(view.flatRows.map((row) => row.message)).toEqual([config, fenced]);
 	});
 
-	/**
-	 * The counter-example from the #660 review. The old check asked only for a
-	 * string `summary` and an array `hypotheses`, so this object — which the
-	 * report schema rejects — was silently replaced by "Report drafted" and the
-	 * agent's text was lost.
-	 */
-	it("folds an object that merely LOOKS report-shaped, never losing it (#673 w8-14)", () => {
-		const lookalike = JSON.stringify({
-			summary: "what I am about to do",
-			hypotheses: ["check the pool", "check the workers"],
-		});
-		const fenced = `\`\`\`json\n${lookalike}\n\`\`\``;
-		const items = deriveTranscript(
-			[agentStep("main", 1, lookalike), agentStep("main", 2, fenced)],
-		);
-		expect(items).toMatchObject([
-			{ kind: "prose", text: "", draft: lookalike },
-			{ kind: "prose", text: "", draft: lookalike },
-		]);
-	});
-
 	// The badge only ever prints "N branches", so N is never 1.
 	it("never reports a multi-branch view with a single branch", () => {
 		for (const branchId of ["root", "b0", "supervisor"]) {
@@ -199,58 +102,6 @@ describe("deriveStreamView", () => {
 			expect(view.branches).toHaveLength(1);
 			expect(view.isMultiBranch).toBe(false);
 		}
-	});
-});
-
-describe("report drafts from walk 8 (#673 w8-14)", () => {
-	const answers = [
-		walk8.run1Answer,
-		walk8.run2Answer,
-		walk8.run3Draft,
-		walk8.run4Draft,
-		walk8.run5Answer,
-	];
-
-	it("takes every draft the engine retried out of the text, into the fold", () => {
-		for (const raw of answers) {
-			const { text, draft } = splitAgentText(raw.trim());
-			expect(text).not.toMatch(/```|"rootCause"\s*:/);
-			expect(draft).toMatch(/^\{[\s\S]*\}$/);
-			expect(JSON.parse(draft ?? "")).toBeTypeOf("object");
-		}
-	});
-
-	it("keeps the answer's prose above the fold", () => {
-		const { text } = splitAgentText(walk8.run2Answer.trim());
-		expect(text).toMatch(/^The alert is not explained yet\./);
-		expect(text).toMatch(/Compare pool-wait time with the p99 .*\.$/);
-	});
-
-	it("reads Run 2 as prose with its draft folded, then its report folded", () => {
-		const items = deriveTranscript(
-			[
-				agentStep("main", 1, walk8.run2Answer),
-				agentStep("main", 2, walk8.run2Report),
-			],
-		);
-		expect(items.map((i) => i.kind)).toEqual(["prose", "prose"]);
-		const prose = items[0] as Extract<TranscriptItem, { kind: "prose" }>;
-		expect(prose.draft).toContain('"flaggedContent"');
-		expect(items[1]).toMatchObject({ text: "" });
-		const report = items[1] as Extract<TranscriptItem, { kind: "prose" }>;
-		expect(report.draft).toMatch(/^\{\n {2}"summary": "Root cause of BooklogrApiLatencyP99High/);
-	});
-
-	it("a step that is only a draft shows the fold and no text", () => {
-		const items = deriveTranscript(
-			[
-				agentStep("main", 1, walk8.run4Draft),
-				agentStep("main", 2, walk8.run4Report),
-			],
-		);
-		expect(items[0]).toMatchObject({ kind: "prose", text: "" });
-		expect(items[1]).toMatchObject({ kind: "prose", text: "" });
-		expect(latestAgentText([agentStep("main", 1, walk8.run4Draft)])).toBeNull();
 	});
 });
 
@@ -340,7 +191,7 @@ describe("deriveTranscript: handoff record", () => {
 					accessLevel: "auto",
 					handoff: {
 						from: "claude-code",
-						carried: "the alert and 2 messages",
+						carried: "your message and 2 replies",
 						omitted: null,
 					},
 				},
@@ -360,7 +211,7 @@ describe("deriveTranscript: handoff record", () => {
 		expect(lineItems[0]).toEqual({
 			kind: "line",
 			key: "handoff-main-1",
-			text: `Codex, GPT-6.1, took over from Claude Code at ${formatClock(ts)}, in a fresh session. It got the alert and 2 messages.`,
+			text: `Codex, GPT-6.1, took over from Claude Code at ${formatClock(ts)}, in a fresh session. It got your message and 2 replies.`,
 		});
 		expect(dividerItems).toHaveLength(0);
 	});
@@ -416,7 +267,7 @@ describe("deriveTranscript: handoff record", () => {
 					accessLevel: "auto",
 					handoff: {
 						from: null,
-						carried: "the alert",
+						carried: "your message",
 						omitted: null,
 					},
 				},
@@ -432,7 +283,7 @@ describe("deriveTranscript: handoff record", () => {
 		expect(lineItems[0]).toEqual({
 			kind: "line",
 			key: "handoff-main-1",
-			text: `Codex, took over at ${formatClock(ts)}, in a fresh session. It got the alert.`,
+			text: `Codex, took over at ${formatClock(ts)}, in a fresh session. It got your message.`,
 		});
 	});
 
@@ -1056,7 +907,7 @@ describe("deriveTranscript: a provider stop is Limited or Blocked, never Failed 
 				.filter((i) => i.kind === "end")
 				.map((i) => [i.key, i.tone, i.text]),
 		).toEqual([
-			["main-2", "failed", "Failed: tool crashed"],
+			["main-2", "stale", "The agent stopped: tool crashed."],
 			["main-5", "stale", `Blocked at ${formatClock(ended.completedAt)}`],
 		]);
 	});
@@ -1151,7 +1002,11 @@ describe("deriveTranscript: a provider stop is Limited or Blocked, never Failed 
 			);
 			expect(
 				items.filter((i) => i.kind === "end").map((i) => [i.key, i.tone, i.text]),
-			).toEqual([["main-5", "failed", "Failed: 429 Too Many Requests"]]);
+			).toEqual([[
+					"main-5",
+					"stale",
+					"The agent's model provider limited the request rate.",
+				]]);
 		});
 
 		it("an earlier turn's stop event does not hide the end of a later turn that was blocked", () => {
@@ -1859,7 +1714,6 @@ describe("a run PrismaLens did not resume after two stops", () => {
 	const items = (from = events) =>
 		deriveTranscript(from, {
 			run: {
-				kind: "chat",
 				status: "failed",
 				live: false,
 				error: reason,

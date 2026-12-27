@@ -233,7 +233,6 @@ async function main(): Promise<void> {
 		await prisma.thread.create({
 			data: {
 				id: id(s.key),
-				kind: "chat",
 				status,
 				title: s.title,
 				titleSetBy: "agent",

@@ -44,7 +44,6 @@ async function create(name: string): Promise<{ schedule: Schedule; input: Schedu
 	const input: ScheduleInput = {
 		name: `${name} check`,
 		repositoryId: project.id,
-		runbook: null,
 		brief: "Check the service fake-session:ask",
 		// These checks use Run now. A wall-clock slot can fire during restart and take the next run.
 		recurrence: { type: "interval", everyMinutes: 60, anchorAt: new Date().toISOString() },

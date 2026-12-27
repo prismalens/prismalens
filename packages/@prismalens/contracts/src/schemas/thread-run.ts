@@ -21,7 +21,6 @@ import {
 import {
 	DateStringSchema,
 	QueryBooleanSchema,
-	RootCauseCategorySchema,
 	ToolCategorySchema,
 	WorkflowStatusSchema,
 } from "./common.js";
@@ -146,8 +145,6 @@ export const RunFidelitySchema = /* @__PURE__ */ lazySchema(() =>
 		/** The level the run asked for, and the one the reported mode is (#673 w21 ruling 2026-10-10). */
 		access: AccessLevelSchema.optional(),
 		ranAccess: AccessLevelSchema.optional(),
-		/** An alert started the run: past reads, every ask was refused at once (#818 w5-29). */
-		unattended: z.boolean().optional(),
 		/** The model id the run asked the harness for; absent when the harness chose its own. */
 		model: z.string().optional(),
 		/** Where that id came from (#337 run e, G11). Additive; older records have none. */
@@ -256,23 +253,8 @@ export const RunWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RunWorkspace = z.infer<typeof RunWorkspaceSchema>;
 
-/** Rows, jobs and events stored before reports were retired still name them; they read as chats. */
-export function retiredAs<const T extends readonly [string, ...string[]]>(
-	values: T,
-	retired: readonly string[],
-	to: T[number],
-) {
-	return z.preprocess(
-		(v) => (typeof v === "string" && retired.includes(v) ? to : v),
-		z.enum(values),
-	);
-}
-
 export const LiveTurnSchema = /* @__PURE__ */ lazySchema(() =>
-	retiredAs(THREAD_KINDS, ["report"], "chat"),
-);
-export const LiveTurnSchema = /* @__PURE__ */ lazySchema(() =>
-	retiredAs(LIVE_TURNS, ["report"], "answer"),
+	z.enum(LIVE_TURNS),
 );
 /** What a thread is about; separate from its identity and its admission lock (#1020). */
 export const THREAD_SUBJECTS = ["project", "schedule", "none"] as const;
@@ -541,21 +523,17 @@ export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
 		/** What the thread is about, derived from the ids above (#1020). */
 		subject: ThreadSubjectKindSchema.optional(),
 		status: WorkflowStatusSchema,
-		/** A run is a thread (#673): the alert workflow, or a chat a message started. */
-		kind: LiveTurnSchema.optional().default("chat"),
 		/** The agent's own mode id PrismaLens set; null when it set none. */
 		agentMode: z.string().nullable().optional(),
 		/** The permission level the run asked for (#673 w21); null on a run from before. */
 		accessLevel: AccessLevelSchema.nullable().optional(),
-		/** Thread: the brief's first line; chat: the message's first 120 characters. */
+		/** The first message's opening words until an agent or a person names it. */
 		title: z.string().nullable().optional(),
 		startedAt: DateStringSchema.nullable(),
 		completedAt: DateStringSchema.nullable(),
 		summary: z.string().nullable(),
-		rootCause: z.string().nullable(),
-		rootCauseCategory: RootCauseCategorySchema.nullable(),
 		error: z.string().nullable(),
-		/** The harness and model the run started with; the report's fidelity says what actually ran (#743). */
+		/** The harness and model the run started with (#743). */
 		harness: z.string().nullable().optional(),
 		/** The isolated instance the thread is bound to; null is the harness's external login (#1398). */
 		agentInstance: z.string().nullable().optional(),
@@ -568,7 +546,7 @@ export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
 		usage: RunUsageSchema.nullable().optional(),
 		/** Set when the operator asked the run to stop, so Stopping survives a reload. */
 		stopRequestedAt: DateStringSchema.nullable().optional(),
-		/** Who started the thread: `manual`, an alert trigger, or `re_trigger` on a refire (#673 w59). */
+		/** Who started the thread: `manual` or `scheduled`. */
 		triggerType: z.string().nullable().optional(),
 		/** What the live turn owes (#673 w59); null when nothing runs, or a legacy claim. */
 		liveTurn: LiveTurnSchema.nullable().optional(),
@@ -600,8 +578,6 @@ export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
 		resumable: z.boolean().optional(),
 		/** Why a finished run cannot be continued; null when it can. */
 		resumeBlockedReason: z.string().nullable().optional(),
-		/** A reportless stopped or failed thread whose session reopens to a report (R4.4, #673 w59). */
-		continuable: z.boolean().optional(),
 		/** That mode's name as the agent's last readiness check listed it; the id when it listed none. */
 		agentModeName: z.string().nullable().optional(),
 		/** Set while the agent waits on the operator's Approve or Deny (#673 w21). */
@@ -790,12 +766,6 @@ export function placeAttachments<T extends { id: string }>(
 	});
 }
 
-/** What a follow-up asks for: every follow-up is a chat turn. */
-export const FollowUpKindSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["chat"]),
-);
-export type FollowUpKind = z.infer<typeof FollowUpKindSchema>;
-
 /** Body of `POST /threads/{id}/messages`. */
 export const SendThreadMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -806,8 +776,6 @@ export const SendThreadMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		mode: OperatorMessageModeSchema.default("queue"),
 		/** With `now`: the person was told the work goes on, so where the turn takes no message it waits first instead. */
 		keepWork: z.boolean().optional(),
-		/** What the message asks for; on a live run it must match the live turn (#673 w59). */
-		kind: FollowUpKindSchema.optional(),
 		/** Uploaded with `POST /threads/{id}/attachments` first. */
 		attachments: AttachmentIdsSchema.optional(),
 		attachmentsAt: AttachmentPlacesSchema.optional(),
@@ -882,7 +850,7 @@ export const HandoffPreviewSchema = /* @__PURE__ */ lazySchema(() =>
 		route: FollowUpRouteSchema,
 		harness: z.enum(HARNESS_IDS),
 		agentInstance: z.string().nullable().optional(),
-		/** e.g. "alert, 3 messages, report, 2 refuted hypotheses, 9 cited calls". */
+		/** e.g. "3 messages, 9 cited calls". */
 		carried: z.string(),
 		/** e.g. "31 tool calls (in the transcript file)"; null when nothing is left out. */
 		omitted: z.string().nullable(),
@@ -994,7 +962,7 @@ export type SubagentState = (typeof SUBAGENT_STATES)[number];
 /** A sub-agent's own words are kept up to this many characters (#1025). */
 export const SUBAGENT_TEXT_CAP = 200 * 1024;
 
-/** An unanswered ask is denied after this long, so a run still reaches its report (#673 w21). */
+/** An unanswered ask is denied after this long, so a run still reaches its end (#673 w21). */
 export const ASK_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** One entry of the agent's latest ACP `plan` update (#1024). */
@@ -1138,8 +1106,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))
 				.optional(),
-			/** With `resumed`: the follow-up's kind; absent before #673 walk 4. */
-			followUp: retiredAs(["chat"], ["continue"], "chat").optional(),
+			/** Set on a follow-up's first message. */
+			followUp: z.literal("chat").optional(),
 			/** Files that went with the message (R4.3). */
 			attachments: z.array(AttachmentRefSchema).optional(),
 			quotes: z.array(QuoteSchema).optional(),
@@ -1847,7 +1815,6 @@ export const ScheduledRunSchema = /* @__PURE__ */ lazySchema(() =>
 		alwaysAllow: z
 			.array(z.object({ kind: z.string().nullable(), identity: z.string() }))
 			.optional(),
-		runbook: z.string().nullable(),
 		repos: z.array(
 			z.object({
 				sourceKind: z.enum(["folder", "url"]),
@@ -1952,7 +1919,7 @@ const ForkSourceSchema = /* @__PURE__ */ lazySchema(() =>
 		}),
 	}),
 );
-/** A job queued before reports were retired carries its message as `brief`; it runs as `chat`. */
+/** A job an older version queued can carry its message as `brief`; it runs as `chat`. */
 export function briefAsChat(raw: unknown): unknown {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
 	const { brief, briefContext, ...rest } = raw as Record<string, unknown>;
@@ -1973,7 +1940,7 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 	z.preprocess(
 		briefAsChat,
 		z.object({
-			/** Set on a scheduled service check: its frozen subject and values (#979). */
+			/** Set on a scheduled run: its schedule's frozen subject and values (#979). */
 			scheduled: ScheduledRunSchema.optional(),
 			/** Set on a project or no-subject thread (#1020). */
 			thread: ThreadRunSchema.optional(),
@@ -1999,8 +1966,6 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			origin: MessageOriginSchema.optional(),
 			/** The connected app whose turn this one continues by itself, when its words are not the app's. */
 			app: z.string().optional(),
-			/** Every run is a conversation `chat.text` started (#673). */
-			kind: LiveTurnSchema.optional(),
 			/** The run's first message is the thread's next queued one, picked right before the agent is called (#1334). */
 			fromQueue: z.boolean().optional(),
 			/** With `fromQueue`: the queued message this run was started for. */

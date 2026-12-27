@@ -49,9 +49,9 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Thread & { liveTurn?: string | null };
-const thread = (id: string) => pl.api<Thread>(threadPath(id));
-const settled = (t: Thread) => !["pending", "running"].includes(t.status) && !t.liveTurn;
+type ThreadRow = Thread & { liveTurn?: string | null };
+const thread = (id: string) => pl.api<ThreadRow>(threadPath(id));
+const settled = (t: ThreadRow) => !["pending", "running"].includes(t.status) && !t.liveTurn;
 
 /** The thread's events as the database holds them. */
 async function stored(id: string): Promise<CanonicalEvent[]> {

@@ -59,7 +59,7 @@ import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import {
 	isForeignKeyViolation,
 	ThreadRunsService,
-} from "../thread-runs/threadRuns.service.js";
+} from "../thread-runs/thread-runs.service.js";
 import { AGENT_STARTED_ROLE } from "../thread-tools/inside-callers.service.js";
 import { levelOf } from "../thread-tools/level.js";
 import { committedHeads } from "../threads/committed-heads.js";

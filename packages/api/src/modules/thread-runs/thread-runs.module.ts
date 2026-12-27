@@ -13,11 +13,11 @@ import { TOOL_ASKS } from "../gateway/tools/asks.js";
 import { IntegrationsModule } from "../integrations/integrations.module.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { StreamRelayService } from "./stream-relay.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 import { ThreadStreamController } from "./thread-stream.controller.js";
 import { ThreadSearchService } from "./thread-window/thread-search.service.js";
 import { ThreadWindowService } from "./thread-window/thread-window.service.js";
-import { ThreadRunsController } from "./threadRuns.controller.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
 import { ToolAsksService } from "./tool-asks.service.js";
 
 @Module({

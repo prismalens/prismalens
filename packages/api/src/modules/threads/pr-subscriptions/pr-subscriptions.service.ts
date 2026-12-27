@@ -47,7 +47,7 @@ import {
 	type EventBus,
 } from "../../../infrastructure/dispatch/event-bus.js";
 import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
-import { ThreadRunsService } from "../../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
 import { InboxService } from "../../wakes/inbox.service.js";
 import {
 	BOOT_ID,

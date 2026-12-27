@@ -22,11 +22,9 @@ const uuid = () =>
 
 const run = (over: Record<string, unknown> = {}) => ({
 	id: uuid(),
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	status: "completed",
-	kind: "chat",
 	title: "A thread",
 	accessLevel: null,
 	harness: null,
@@ -34,7 +32,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 	effort: null,
 	startedAt: null,
 	completedAt: null,
-	rootCause: null,
 	error: null,
 	awaitingApprovalAt: null,
 	lastTurnOutcome: "answered",
@@ -45,7 +42,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 	createdAt: new Date("2026-11-10T11:00:00Z"),
 	updatedAt: new Date("2026-11-10T11:00:00Z"),
 	repository: null,
-	service: null,
 	...over,
 });
 
@@ -154,7 +150,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 	it("lists every subject in sections, Needs you first, with counts", async () => {
 		const ask = run({
 			status: "running",
-			kind: "report",
 			awaitingApprovalAt: new Date("2026-11-10T11:30:00Z"),
 		});
 		const project = run({
@@ -276,7 +271,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		);
 	});
 
-	it("filters by section and time, and searches titles and names, never an incident", async () => {
+	it("filters by section and time, and searches titles and names", async () => {
 		const quiet = run({ createdAt: new Date("2026-11-01T00:00:00Z") });
 		const fresh = run();
 		feedRows = [fresh, quiet];
@@ -294,7 +289,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			.map((c) => c[0]?.where)
 			.find((w) => w?.OR?.some((o: { title?: unknown }) => o.title));
 		expect(where.OR).toContainEqual({ title: { contains: "INC-7" } });
-		expect(where.OR.filter((o: object) => "incident" in o)).toEqual([]);
 	});
 
 	it("reads the quiet days from settings, defaulting to 7", async () => {

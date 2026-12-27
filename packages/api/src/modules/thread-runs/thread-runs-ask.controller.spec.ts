@@ -13,8 +13,8 @@ import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { ThreadRunsController } from "./threadRuns.controller.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 
 const mockThreadRunsService = {
 	findById: vi.fn(),

@@ -16,8 +16,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sentinelEnv } from "./home-sentinel.mjs";
-import { startLinkedReport, waitForRun } from "./journeys/case-to-report.mjs";
 import { scriptedSession } from "./journeys/lib.mjs";
+import { startScheduledRun, waitForRun } from "./journeys/scheduled-run.mjs";
 import {
 	findTarball,
 	openPackedTarget,
@@ -85,7 +85,7 @@ async function main(
 	assertHomeMarker(home, marker);
 	log("OK   home.json is exact on first boot");
 
-	const report = await startLinkedReport(app, PROJECT);
+	const report = await startScheduledRun(app, PROJECT);
 	await completed(app, report.id);
 	const id = await chat(app);
 

@@ -7,7 +7,7 @@ import { CANCELLED_MESSAGE } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
-import type { ThreadRunsService } from "./threadRuns.service.js";
+import type { ThreadRunsService } from "./thread-runs.service.js";
 
 const logger = new Logger("StopThread");
 

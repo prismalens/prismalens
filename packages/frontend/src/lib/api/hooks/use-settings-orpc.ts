@@ -66,7 +66,7 @@ export function useHarnessSettings() {
 /**
  * Persist the harness choice and/or model (`PATCH /settings/harness`).
  * Invalidates both the settings echo and the selection verdict — a saved
- * harness changes whether an thread would start right now.
+ * harness changes whether a thread would start right now.
  */
 export function useUpdateHarnessSettings(ownError?: OwnError) {
 	const queryClient = useQueryClient();
@@ -155,7 +155,7 @@ export function useCheckAllHarnesses() {
 }
 
 export interface ThreadReadiness {
-	/** Would an thread start right now? */
+	/** Would a thread start right now? */
 	isReady: boolean;
 	/** Why it would not, worded by the server's gate. Undefined when ready. */
 	blockedReason: string | undefined;
@@ -163,7 +163,7 @@ export interface ThreadReadiness {
 }
 
 /**
- * The ONE client-side answer to "can an thread run, and if not why" —
+ * The ONE client-side answer to "can a thread run, and if not why" —
  * the server's gate verdict for the current selection, never re-derived here.
  * Deriving it from `activeProvider` or `harnesses.some(runnable)` is #521.
  */

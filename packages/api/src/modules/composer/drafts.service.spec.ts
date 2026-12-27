@@ -284,7 +284,7 @@ describe("DraftsService (#1024)", () => {
 		const { prisma, rows } = fakePrisma();
 		const drafts = new DraftsService(prisma as never);
 		const legacyQuotes = [
-			{ source: { threadId: KEY, kind: "report" as const }, text: "q1" },
+			{ source: { threadId: KEY, kind: "transcript" as const }, text: "q1" },
 		];
 		const legacyRefs = [{ kind: "issue" as const, id: "1", label: "1" }];
 		rows.set(SCOPE, {

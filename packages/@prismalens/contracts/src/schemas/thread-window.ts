@@ -15,7 +15,7 @@ import {
 	CanonicalEventSchema,
 	MessageOriginSchema,
 	MessagePartSchema,
-} from "./thread.js";
+} from "./thread-run.js";
 import {
 	findOccurrences,
 	parseEventKey,

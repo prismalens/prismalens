@@ -240,7 +240,7 @@ describe("turnFolds (#1020)", () => {
 			}),
 		);
 		const items = deriveTranscript(events, {
-			run: { kind: "chat", status: "cancelled", live: false, error: null, endReason: null, completedAt: at(85), lastTurnOutcome: "stopped" },
+			run: { status: "cancelled", live: false, error: null, endReason: null, completedAt: at(85), lastTurnOutcome: "stopped" },
 		});
 		expect(turnFolds(items, false).map((f) => f.seconds)).toEqual([42, 8]);
 	});

@@ -7,7 +7,7 @@ import { CRON_LIMIT_DEFAULTS } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { runDirFor } from "../../infrastructure/dispatch/thread-run.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { UsageService } from "../usage/usage.service.js";
 import { lastPersonMessageAt } from "./person-clock.js";
 import { ThreadWatchesService } from "./thread-watches.service.js";
@@ -44,7 +44,6 @@ async function thread(over: Record<string, unknown> = {}) {
 	await (await pl.prisma()).thread.create({
 		data: {
 			id,
-			kind: "chat",
 			status: "completed",
 			harness: "claude-code",
 			title: "limits",

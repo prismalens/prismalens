@@ -45,12 +45,6 @@ beforeEach(async () => {
 	await pl.seedFakeAdapters();
 });
 
-it("stores report as the default thread kind", async () => {
-	const prisma = await pl.prisma();
-	const thread = await prisma.thread.create({ data: {} });
-	expect((await prisma.thread.findUniqueOrThrow({ where: { id: thread.id } })).kind).toBe("report");
-});
-
 interface Concurrency {
 	total?: number | null;
 	perAgent?: Record<string, number | null>;
@@ -137,7 +131,6 @@ async function finishedThread(harness: string) {
 	await (await pl.prisma()).thread.create({
 		data: {
 			id,
-			kind: "chat",
 			status: "completed",
 			harness,
 			title: "follow-up",
@@ -153,21 +146,19 @@ async function queuedRun(title: string) {
 	const id = randomUUID();
 	const prisma = await pl.prisma();
 	await prisma.thread.create({
-		data: { id, kind: "chat", status: "pending", title },
+		data: { id, status: "pending", title },
 	});
 	await pl.resolve<DispatchService>(DispatchService)!.addThreadJob({
 		threadId: id,
 		origin: { kind: "system" },
 		startedBy: "schedule",
 		// The fake agent holds the turn until a release names text in its prompt.
-		kind: "chat",
 		chat: { text: title },
 	});
 	const job = await prisma.job.findUniqueOrThrow({ where: { threadId: id } });
 	const payload = JSON.parse(job.payload) as Record<string, unknown>;
 	expect(payload.harness).toBeUndefined();
 	expect(payload.threadId).toBe(id);
-	expect(payload).not.toHaveProperty("threadId");
 	return id;
 }
 
@@ -466,7 +457,7 @@ describe("runs at once (#1334 L10)", () => {
 		const thread = (await pl.prisma()).thread;
 		const findMany = thread.findMany.bind(thread);
 		const failed: unknown[] = [];
-		// The app's background sweeps read threadRuns too, so only the thread-agent read fails.
+		// The app's background sweeps read threads too, so only the thread-agent read fails.
 		const read = vi.spyOn(thread, "findMany").mockImplementation(((args: { select?: object }) => {
 			if (failed.length || !isDeepStrictEqual(args?.select, { id: true, harness: true })) return findMany(args as never);
 			failed.push(args);

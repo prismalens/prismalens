@@ -7,7 +7,7 @@ import { buildChatPrompt, newerRunNote } from "./prompt.js";
 describe("buildChatPrompt (#673: a chat run)", () => {
 	const ctx: ThreadRunContext = { thread: { subject: "project" } };
 
-	it("carries the surfaces, the guard and the message, and no report ask", () => {
+	it("carries the surfaces, the guard and the message", () => {
 		const prompt = buildChatPrompt(ctx, "Why did p99 jump at 10:02?");
 		expect(prompt).toContain("SURFACES");
 		expect(prompt).toContain("- Application SOURCE CODE is in your current working directory");

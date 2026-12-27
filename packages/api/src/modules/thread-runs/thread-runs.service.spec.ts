@@ -8,9 +8,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
 import type { InternalThreadResultDto } from "./dto/index.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 
-function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
+function serviceWith(stopRequestedAt: Date | null = null) {
 	// The guarded write honours the WHERE the way SQLite would (#673 w59).
 	const refuses = (where: { stopRequestedAt?: null }) =>
 		"stopRequestedAt" in where && stopRequestedAt !== null;
@@ -27,7 +27,6 @@ function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
 		thread: {
 			findUnique: vi.fn(async () => ({
 				status: "running",
-				kind,
 			})),
 			findMany: vi.fn(async () => []),
 			count: vi.fn(async () => 0),
@@ -49,7 +48,7 @@ function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
 
 describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () => {
 	it("the status write skips once stopRequestedAt is set and says so", async () => {
-		const { service, prisma, tx } = serviceWith("report", new Date());
+		const { service, prisma, tx } = serviceWith(new Date());
 		const findUnique = vi.mocked(prisma.thread.findUnique);
 		findUnique.mockClear();
 
@@ -71,7 +70,7 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 	});
 
 	it("a cancelled write is never refused by the stop guard", async () => {
-		const { service, prisma } = serviceWith("report", new Date());
+		const { service, prisma } = serviceWith(new Date());
 
 		await service.updateStatusInternal("inv-1", "cancelled", undefined, "Thread cancelled");
 
@@ -82,7 +81,7 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 	});
 
 	it("the result write skips and answers null", async () => {
-		const { service, tx } = serviceWith("chat", new Date());
+		const { service, tx } = serviceWith(new Date());
 
 		const written = await service.writeResultWithRelations("inv-1", {
 			status: "completed",
@@ -100,7 +99,7 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 
 describe("runs as threads (#673)", () => {
 	it("a chat that completes is written completed", async () => {
-		const { service, tx } = serviceWith("chat");
+		const { service, tx } = serviceWith();
 
 		await service.writeResultWithRelations("inv-1", {
 			status: "completed",
@@ -140,25 +139,24 @@ describe("admission per subject (#1020)", () => {
 	it("two project threads on one project never collide: no live lookup, a new run each time", async () => {
 		const { service, tx } = admitting({ id: "busy" });
 
-		const a = await service.startOrGet({ repositoryId: "repo-1", kind: "chat" });
+		const a = await service.startOrGet({ repositoryId: "repo-1" });
 
 		expect(a.created).toBe(true);
 		expect(tx.thread.findFirst).not.toHaveBeenCalled();
 		expect(tx.thread.create).toHaveBeenCalledWith({
-			data: expect.objectContaining({ repositoryId: "repo-1", kind: "chat", liveTurn: "answer" }),
+			data: expect.objectContaining({ repositoryId: "repo-1", liveTurn: "answer" }),
 		});
 	});
 
 	it("runs onCreate inside the create's transaction, and a throw there leaves no run behind", async () => {
 		const { service, tx } = admitting(null);
 		const onCreate = vi.fn(async () => {});
-		await service.startOrGet({ repositoryId: "repo-1", kind: "chat", onCreate });
+		await service.startOrGet({ repositoryId: "repo-1", onCreate });
 		expect(onCreate).toHaveBeenCalledWith(tx, "new");
 
 		const failing = admitting(null);
 		await expect(
 			failing.service.startOrGet({
-				kind: "chat",
 				onCreate: async () => {
 					throw new Error("claimed elsewhere");
 				},
@@ -169,7 +167,7 @@ describe("admission per subject (#1020)", () => {
 	it("a schedule still admits one live run", async () => {
 		const { service, tx } = admitting({ id: "busy" });
 
-		const got = await service.startOrGet({ scheduleId: "sch-1", kind: "chat" });
+		const got = await service.startOrGet({ scheduleId: "sch-1" });
 
 		expect(got).toEqual({ thread: { id: "busy" }, created: false });
 		expect(tx.thread.findFirst).toHaveBeenCalledWith(

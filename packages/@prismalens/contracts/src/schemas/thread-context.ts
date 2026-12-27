@@ -10,13 +10,13 @@ import { lazySchema } from "../lazy-schema.js";
 import { GitStateSchema } from "./git-state.js";
 import { PullRequestSchema } from "./pull-request.js";
 import { RecurrenceSchema } from "./schedule.js";
+import { RESOLVE_LINKS_MAX } from "./thread-context-values.js";
 import {
 	AgentPlanSchema,
 	HelperPlaceSchema,
 	RunUsageSchema,
 	SessionOpeningSchema,
-} from "./thread.js";
-import { RESOLVE_LINKS_MAX } from "./thread-context-values.js";
+} from "./thread-run.js";
 import { UsageTokensSchema } from "./usage.js";
 
 export const ProjectScriptSchema = /* @__PURE__ */ lazySchema(() =>
@@ -69,7 +69,6 @@ const ContextRepoSchema = /* @__PURE__ */ lazySchema(() =>
 export const ThreadLineageRunSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
-		kind: z.enum(["chat"]),
 		harness: z.string().nullable(),
 		model: z.string().nullable(),
 		status: z.string(),

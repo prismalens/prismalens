@@ -1702,7 +1702,7 @@ async function captureSmoke(win: BrowserWindow, path: string): Promise<void> {
 			tray.once("balloon-show", () =>
 				writeFileSync(marker("shown"), "balloon-show"),
 			);
-			showNotification({ title: "PrismaLens", body: "Report ready" }, "/");
+			showNotification({ title: "PrismaLens", body: "Thread finished" }, "/");
 			const timeout = Date.now() + 12_000;
 			while (!existsSync(marker("shown")) && Date.now() < timeout)
 				await delay(100);

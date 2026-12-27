@@ -137,13 +137,10 @@ function changes(scope: Scope, turn: number | null) {
 async function serve(page: Page) {
 	const row = {
 		id: ID,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "project",
 		status: "completed",
-		kind: "chat",
 		title: "Fix the checkout timeout",
 		accessLevel: "supervised",
 		harness: null,
@@ -152,8 +149,6 @@ async function serve(page: Page) {
 		startedAt: new Date().toISOString(),
 		completedAt: new Date().toISOString(),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: null,
 		workspace: {
@@ -175,7 +170,6 @@ async function serve(page: Page) {
 		},
 		resumable: true,
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 	};

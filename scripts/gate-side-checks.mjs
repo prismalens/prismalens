@@ -870,7 +870,7 @@ async function checkReset() {
 			const wiped = rst.status < 300;
 			assert(
 				ran || wiped,
-				`race round ${round}: run-thread ${inv.status}, reset ${rst.status}`,
+				`race round ${round}: start ${inv.status}, reset ${rst.status}`,
 			);
 			// Reset may finish before admission. Both may succeed only if the new thread survives.
 			if (ran && wiped) await readThread(inv.body.threadId);
@@ -894,10 +894,7 @@ async function checkReset() {
 			return page.body.data;
 		};
 		const threadRuns = await list("/api" + THREAD_RECORDS_PATH);
-		assert(
-			threadRuns.length === 0,
-			`not clean: ${threadRuns.length} threadRuns`,
-		);
+		assert(threadRuns.length === 0, `not clean: ${threadRuns.length} threads`);
 		await p.stop();
 		return `reset during a running run → 409 "queued or running", thread kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, no admitted thread lost; final reset leaves 0 runs`;
 	} catch (err) {

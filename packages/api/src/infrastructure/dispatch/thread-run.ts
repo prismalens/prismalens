@@ -39,7 +39,7 @@ import {
 	type LaunchProbe,
 } from "@prismalens/config/harness-selection";
 import { renameSync, rmSync } from "@prismalens/config/held-files";
-import { THREAD_DEFAULTS } from "@prismalens/config/thread";
+import { THREAD_DEFAULTS } from "@prismalens/config/thread-run";
 import {
 	AccessLevelSchema,
 	AttachmentRefSchema,
@@ -210,7 +210,6 @@ function toolScope(data: ThreadJobData, agent?: string): HarnessScope {
 export interface ThreadResult {
 	success: boolean;
 	threadId: string;
-	findings: { rootCause?: string; summary?: string };
 	error?: string;
 	errorType?: string;
 }
@@ -299,9 +298,6 @@ export default async function runThreadJob(
 	);
 }
 
-const RETIRED_ALERT_RUN =
-	"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.";
-
 /** The agent's turn ended by itself or by Stop: never a crash, a failed start or an error. */
 const endedByItself = (o: { error?: string | null; failureKind: string }) =>
 	o.failureKind === "cancelled" || !o.error;
@@ -313,17 +309,6 @@ async function runJobInternal(
 	ports: RunPorts,
 ): Promise<ThreadResult> {
 	const unvalidated = rawPayload as Partial<ThreadJobData> | undefined;
-	// A job an alert queued before the upgrade ends with a reason, not a validation dump (#1526).
-	if (
-		(unvalidated as { startedBy?: unknown } | undefined)?.startedBy === "alert"
-	) {
-		if (unvalidated?.threadId)
-			await ports.updateStatus(unvalidated.threadId, {
-				status: "failed",
-				error: RETIRED_ALERT_RUN,
-			});
-		throw new Error(RETIRED_ALERT_RUN);
-	}
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;
@@ -454,10 +439,9 @@ async function runJobInternal(
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
 			...(agentMode ? { agentMode } : {}),
 			accessLevel,
-			...(data.chat ? { chat: true } : {}),
 		});
 		const harness = selection.harness;
-		// A chat run's message is its whole first turn, with its own files (#673).
+		// The first message is the whole first turn, with its own files (#673).
 		const brief = data.chat?.text;
 		const attachments = data.chat?.attachments;
 		// A gateway that cannot lease leaves the run without PrismaLens tools, never stops it.
@@ -508,7 +492,6 @@ async function runJobInternal(
 					: {}),
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...(attachments?.length ? { attachments } : {}),
-				kind: "chat",
 				// Never process.env: the launcher's allowlist plus this agent's provider keys and Settings rows, never PRISMALENS_* (#907).
 				...runOptionsOf(runtime),
 				...secrets,
@@ -579,7 +562,7 @@ async function runJobInternal(
 		if (owned) return owned;
 		if (outcome.error) return failureResult(data, outcome.error);
 		logger.info(`Job ${job.id} chat ended`);
-		return chatResult(data);
+		return answeredResult(data);
 	} catch (error: unknown) {
 		// A cancel that lands before the harness starts (during the clone) is still a cancel (#605 edge 23).
 		const parsed = ThreadJobDataSchema.safeParse(rawPayload);
@@ -910,10 +893,8 @@ async function firstWorkspace(
 
 /**
  * A message on a finished run: the same harness session loaded again in the
- * first run's workspace, rebuilt at the same path and commits (#747). An Ask
- * never touches the report or deliveries; how it ends is
- * settled by {@link followUpEnd}. A `continue` on a reportless thread
- * is the run again (R4.4): its store writes the end as a run's would.
+ * first run's workspace, rebuilt at the same path and commits (#747). How it
+ * ends is settled by {@link followUpEnd}.
  */
 async function runFollowUp(
 	rawPayload: ThreadJobData,
@@ -1040,7 +1021,6 @@ async function runFollowUp(
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
 			resume: { note: workspace.note, first: !inv.workspace },
-			chat: true,
 		});
 		delivered = base.delivered;
 		const store = base;
@@ -1277,7 +1257,6 @@ async function runFollowUp(
 							},
 						}
 					: {}),
-				kind: "chat",
 				resume: {
 					...(resume.rewind && !fork && resume.rewind.why
 						? { rewindWhy: resume.rewind.why }
@@ -1580,14 +1559,12 @@ async function runFollowUp(
 	if (end.outcome === "stopped") return cancelledResult(data);
 	if (end.outcome === "error")
 		return failureResult(data, end.sentence ?? "the follow-up failed");
-	return chatResult(data);
+	return answeredResult(data);
 }
-
-export type ThreadKind = "chat";
 
 /**
  * How a follow-up ends the row: the settlement table, DESIGN §3.3 (#673 w59).
- * A chat's standing is its latest outcome (C1-C3); a follow-up whose agent
+ * A thread's standing is its latest outcome (C1-C3); a follow-up whose agent
  * never ran puts the standing back (X1).
  */
 export function followUpEnd(
@@ -3157,7 +3134,7 @@ async function persistRejected(
 
 function assembleThreadRunContext(data: ThreadJobData): ThreadRunContext {
 	if (data.thread) {
-		// A coding chat: never a subject made up from nothing (#1020, OBJ-003).
+		// Never a subject made up from nothing (#1020, OBJ-003).
 		const name = data.thread.name ?? undefined;
 		const place = data.thread.place ?? undefined;
 		return threadChatContext({
@@ -3169,18 +3146,17 @@ function assembleThreadRunContext(data: ThreadJobData): ThreadRunContext {
 	if (data.scheduled) {
 		const subject = data.scheduled.subject ?? "none";
 		const name = data.scheduled.projectName ?? undefined;
-		// The saved text opens a chat about the schedule's subject (#1020).
+		// The saved text opens a thread about the schedule's subject (#1020).
 		return threadChatContext({ subject, ...(name ? { name } : {}) });
 	}
 	return threadChatContext({ subject: "none" });
 }
 
-/** A chat ended its turn: success, and nothing to report (#673). */
-function chatResult(data: ThreadJobData): ThreadResult {
+/** The thread answered: success (#673). */
+function answeredResult(data: ThreadJobData): ThreadResult {
 	return {
 		success: true,
 		threadId: data.threadId,
-		findings: {},
 	};
 }
 
@@ -3188,7 +3164,6 @@ function failureResult(data: ThreadJobData, error: string): ThreadResult {
 	return {
 		success: false,
 		threadId: data.threadId,
-		findings: {},
 		error,
 	};
 }
@@ -3415,7 +3390,6 @@ function restartFacts(
 			: {}),
 		stoppedAt,
 		resumedAt,
-		turn: "answer",
 		// A provider note never quotes the message (#1334 OBJ-013).
 		...(restart.cause !== "provider" && resume.text !== CONTINUE_TEXT
 			? { question: withSender(resume.text, jobMessage(resume)) }
@@ -3432,7 +3406,6 @@ function interruptedResult(
 	return {
 		success: false,
 		threadId: data.threadId,
-		findings: {},
 		error: "PrismaLens stopped while the run was working",
 		errorType: "interrupted",
 	};
@@ -3442,7 +3415,6 @@ function cancelledResult(data: ThreadJobData): ThreadResult {
 	return {
 		success: false,
 		threadId: data.threadId,
-		findings: {},
 		error: "Thread cancelled",
 		errorType: "cancelled",
 	};

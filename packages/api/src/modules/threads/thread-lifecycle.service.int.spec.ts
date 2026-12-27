@@ -43,7 +43,6 @@ async function createThread(title = "test thread", status = "completed", over: R
 	const prisma = await pl.prisma();
 	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status,
 			title,
 			lastTurnOutcome: "answered",

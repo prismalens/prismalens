@@ -54,7 +54,6 @@ async function seed(groupId: string | null, rows: Array<[title: string, minute: 
 	for (const [title, minute, place, over] of rows) {
 		const made = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				lastTurnOutcome: "answered",
@@ -393,7 +392,7 @@ describe("What a group settle tells another window", () => {
 		await eventually(async () => w.frames, (f) => f.some((c) => c.topics.includes("threads")), "the thread list's change window to close", 15_000);
 	}
 
-	it("A group settle names the same topics as a single settle: threadRuns, and no schedules topic of its own", async () => {
+	it("A group settle names the same topics as a single settle: threads, and no schedules topic of its own", async () => {
 		const g = await group("Heard");
 		await seed(g, [["A", 40], ["B", 30]]);
 		const [single] = Object.values(await seed(null, [["Single", 20]]));

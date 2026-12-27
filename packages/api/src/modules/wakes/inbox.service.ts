@@ -31,7 +31,7 @@ import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { batchOf } from "../../infrastructure/dispatch/message-origin.js";
 import { StreamRelayService } from "../thread-runs/stream-relay.service.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { NOTICE } from "../thread-tree/stop-notices.js";
 import { TREE_BRANCH, treeMessageText } from "../thread-tree/tree-text.js";
 import { registryFacts } from "./session.js";

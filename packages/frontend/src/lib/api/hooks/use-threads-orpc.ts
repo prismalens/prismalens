@@ -143,7 +143,7 @@ export function useThreadFeed(input: ThreadFeedInput, enabled = true) {
 	});
 }
 
-/** When quiet threads with no incident settle on their own. */
+/** When quiet threads settle on their own. */
 export function useThreadSettings() {
 	return useQuery(orpc.threads.getSettings.queryOptions({ input: {} }));
 }

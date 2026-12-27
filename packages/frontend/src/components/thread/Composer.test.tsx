@@ -359,14 +359,14 @@ describe("the one composer (#1020)", () => {
 	});
 
 	it("shows a top row, and a / menu of app actions that Enter runs", async () => {
-		const run-thread = vi.fn();
+		const repeat = vi.fn();
 		const note = vi.fn();
 		const onSend = vi.fn();
 		await render({
 			onSend,
 			top: <div data-testid="top-row">subject</div>,
 			slash: [
-				{ id: "run-thread", label: "Repeat", run: run-thread },
+				{ id: "repeat", label: "Repeat…", run: repeat },
 				{ id: "note", label: "Note", run: note },
 			],
 		});
@@ -381,9 +381,7 @@ describe("the one composer (#1020)", () => {
 		).not.toBeNull();
 		expect(container.querySelector('[data-ref="command:note"]')).not.toBeNull();
 		const box = await type("/no");
-		expect(
-			container.querySelector('[data-ref="command:repeat"]'),
-		).toBeNull();
+		expect(container.querySelector('[data-ref="command:repeat"]')).toBeNull();
 		expect(container.querySelector('[data-ref="command:note"]')).not.toBeNull();
 		await act(async () => {
 			box.dispatchEvent(
@@ -421,8 +419,8 @@ describe("the one composer (#1020)", () => {
 		expect(getText(inputEl1 as HTMLElement)).toBe("check the pool\n");
 	});
 
-	it("runs the typed report action while retaining the quote and arguments", async () => {
-		const report = vi.fn();
+	it("runs the typed repeat action while retaining the quote and arguments", async () => {
+		const repeat = vi.fn();
 		const quote: Quote = {
 			source: {
 				threadId: "11111111-1111-4111-8111-111111111111",
@@ -430,7 +428,7 @@ describe("the one composer (#1020)", () => {
 			},
 			text: "the quoted slice",
 		};
-		await render({ slash: [{ id: "report", label: "Report", run: report }] });
+		await render({ slash: [{ id: "repeat", label: "Repeat…", run: repeat }] });
 		const box = q("composer-input") as HTMLElement;
 		await act(async () => {
 			getEditor(box).commands.setContent({
@@ -439,7 +437,7 @@ describe("the one composer (#1020)", () => {
 					{
 						type: "paragraph",
 						content: [
-							{ type: "text", text: "/report Inspect latency " },
+							{ type: "text", text: "/repeat Inspect latency " },
 							{ type: "chip", attrs: { chip: "quote", quote, cut: false } },
 						],
 					},
@@ -451,7 +449,7 @@ describe("the one composer (#1020)", () => {
 				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
 			),
 		);
-		expect(report).toHaveBeenCalledOnce();
+		expect(repeat).toHaveBeenCalledOnce();
 		expect(getText(box)).toBe("Inspect latency > the quoted slice");
 		expect(
 			docParts(getJSON(box) as unknown as Parameters<typeof docParts>[0])

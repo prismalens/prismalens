@@ -86,7 +86,6 @@ const agentStarted = (r: { parentId: string | null; role: string | null }) =>
 const THREAD_SELECT = {
 	id: true,
 	title: true,
-	kind: true,
 	status: true,
 	parentId: true,
 	rootId: true,
@@ -109,7 +108,7 @@ const THREAD_SELECT = {
 	endReason: true,
 	completedAt: true,
 	attention: { select: { lastStatus: true, follow: true, turnEndedAt: true } },
-} as const;
+} as const satisfies Prisma.ThreadSelect;
 
 /** PrismaLens started it: a schedule, not a person. */
 export function triggered(row: {
@@ -119,19 +118,6 @@ export function triggered(row: {
 	if (row.scheduleId) return true;
 	const t = row.triggerType;
 	return !!t && t !== "manual";
-}
-
-/** A last step that is the report itself reads as its summary, never as JSON. */
-function reportSummary(text: string | null): string | null {
-	if (!text?.startsWith("{")) return text;
-	try {
-		const r = JSON.parse(text) as { summary?: unknown; rootCause?: unknown };
-		const s = typeof r.summary === "string" ? r.summary : r.rootCause;
-		return typeof s === "string" && s.trim() ? s.trim() : null;
-	} catch {
-		// Cut at 280 chars it no longer parses: the run's summary stands in.
-		return null;
-	}
 }
 
 @Injectable()
@@ -765,7 +751,6 @@ export class AttentionService
 			return {
 				id: r.id,
 				title: r.title ?? null,
-				kind: r.kind,
 				startedBy: starterId
 					? { id: starterId, title: starterTitles.get(starterId) ?? null }
 					: null,
@@ -802,7 +787,7 @@ export class AttentionService
 		);
 		const out = new Map<string, string>();
 		for (const e of found) {
-			const text = e ? reportSummary(stepText(e.event)) : null;
+			const text = e ? stepText(e.event) : null;
 			if (e && text) out.set(e.threadId, text);
 		}
 		return out;

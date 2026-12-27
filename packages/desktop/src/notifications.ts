@@ -12,7 +12,7 @@ export interface ThreadRunSummary {
 	awaitingApprovalAt?: string | null;
 }
 
-/** How many threadRuns are queued or running, for the tray. */
+/** How many threads are queued or running, for the tray. */
 export function runningCount(current: readonly ThreadRunSummary[]): number {
 	return current.filter((i) => i.status === "pending" || i.status === "running")
 		.length;

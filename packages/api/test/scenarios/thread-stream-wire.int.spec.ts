@@ -88,12 +88,12 @@ describe("Thread stream wire", () => {
 
 	it("the former stream path returns 404 for an existing thread", async () => {
 		const res = await pl.fetchRaw(
-			`/threadRuns/${runId}/stream?v=2`,
+			`/thread-runs/${runId}/stream?v=2`,
 			AbortSignal.timeout(4_000),
 		);
 		expect(res.status).toBe(404);
 		expect(await res.json()).toMatchObject({
-			message: `Cannot GET /api/threadRuns/${runId}/stream?v=2`,
+			message: `Cannot GET /api/thread-runs/${runId}/stream?v=2`,
 		});
 	});
 });

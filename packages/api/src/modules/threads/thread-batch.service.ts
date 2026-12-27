@@ -28,7 +28,7 @@ import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { stopThread } from "../thread-runs/stop-thread.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { AGENT_STARTED } from "../thread-tree/tree-text.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";

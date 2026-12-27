@@ -78,7 +78,7 @@ import { workspaceCommits } from "../thread-runs/branch-commits.js";
 import { workspaceGitState } from "../thread-runs/git-state.js";
 import { workspaceBranches } from "../thread-runs/remote-heads.js";
 import { threadSubject } from "../thread-runs/run-scope.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { limitResetOf, nextTryOf } from "../wakes/session.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -239,7 +239,6 @@ export function threadView(row: Thread): ThreadRunView {
 		repositoryId: row.repositoryId,
 		subject: threadSubject(row),
 		status: row.status as ThreadRunView["status"],
-		kind: "chat",
 		title: row.title,
 		accessLevel: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,
 		harness: row.harness,
@@ -249,8 +248,6 @@ export function threadView(row: Thread): ThreadRunView {
 		startedAt: row.startedAt?.toISOString() ?? null,
 		completedAt: row.completedAt?.toISOString() ?? null,
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: row.error,
 		awaitingApprovalAt: row.awaitingApprovalAt?.toISOString() ?? null,
 		origin: row.origin,
@@ -261,8 +258,7 @@ export function threadView(row: Thread): ThreadRunView {
 }
 
 /**
- * Project, service and no-subject threads (#1020). Each is its own admission unit, so
- * two never collide; the agent checks are the incident chat's.
+ * Project and no-subject threads (#1020). Each is its own admission unit, so two never collide.
  */
 /** A side question stays out of every list until Keep as thread makes it a fork. */
 export const LISTED = {
@@ -415,7 +411,7 @@ export class ThreadsService {
 					}),
 				}
 			: pinned;
-		const thread = tree
+		const startContext = tree
 			? { ...set, byAgent: true }
 			: { ...set, ...(checkout ? { checkout } : {}) };
 		const checkouts = opened
@@ -434,7 +430,6 @@ export class ThreadsService {
 			...(helperPlace ? { helperPlace } : {}),
 			triggerType: "manual",
 			...(tree ? { triggerReason: actionReason(tree.actionId) } : {}),
-			kind,
 			title: named,
 			titleLength: (await this.harness.getSettings()).threadTitles?.maxLength,
 			accessLevel: input.accessLevel ?? null,
@@ -513,9 +508,8 @@ export class ThreadsService {
 				if (tree?.holding) {
 					await this.holdIn(tx, id, tree.holding, {
 						threadId: id,
-						thread: { ...thread, carry: tree.carry ?? "" },
+						thread: { ...startContext, carry: tree.carry ?? "" },
 						startedBy: "person",
-						kind,
 						...choice,
 					});
 					return;
@@ -525,11 +519,10 @@ export class ThreadsService {
 						{
 							threadId: id,
 							origin: tree?.origin ?? app?.origin ?? { kind: "person" },
-							thread,
+							thread: startContext,
 							...(tree?.rootId === null
 								? { startedBy: "person" as const }
 								: {}),
-							kind,
 							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 							...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
 							...choice,
@@ -914,7 +907,6 @@ export class ThreadsService {
 					threads: u.threads.map(
 						(t): ThreadRow => ({
 							...threadView(t.row),
-							rootCause: t.row.rootCause,
 							section: t.section,
 							lastActivityAt: t.lastActivityAt.toISOString(),
 							lastVisitedAt: t.row.lastVisitedAt?.toISOString() ?? null,

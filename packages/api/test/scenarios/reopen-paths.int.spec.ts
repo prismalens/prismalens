@@ -37,7 +37,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Thread & {
+type ThreadRow = Thread & {
 	acpSessionId?: string | null;
 	error?: string | null;
 	cut?: { turnId: string; cause: string } | null;
@@ -49,7 +49,7 @@ interface Open {
 	sessionId: string;
 }
 
-const thread = (id: string) => pl.api<Thread>(`${threadPath(id)}`);
+const thread = (id: string) => pl.api<ThreadRow>(`${threadPath(id)}`);
 const done = (i: Thread) => !["pending", "running"].includes(i.status);
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {

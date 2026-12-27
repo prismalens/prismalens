@@ -193,9 +193,8 @@ const panelState = vi.hoisted(() => ({
 const invState = vi.hoisted(() => ({
 	thread: {
 		id: "inv-1",
-		title: "Thread Thread",
+		title: "Checkout thread",
 		status: "running" as const,
-		kind: "chat",
 		harness: "claude-code",
 		model: "base-model",
 		effort: null,
@@ -225,7 +224,6 @@ const invState = vi.hoisted(() => ({
 	asks: [],
 	ended: false,
 	resumable: false,
-	continuable: false,
 	resumeBlockedReason: null as string | null,
 	stop: vi.fn(),
 }));

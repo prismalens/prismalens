@@ -36,7 +36,6 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 				id: node.id,
 				text,
 				mode: "queue",
-				kind: "chat",
 				...(retry ? { retry } : {}),
 			}),
 		onError: (e) =>

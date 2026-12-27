@@ -7,7 +7,7 @@ import { executeTool, resultValue } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { citationTools } from "../gateway/tools/citations.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { Citations } from "./citations.js";
 import { ReferencesService } from "./references.service.js";
 
@@ -54,7 +54,7 @@ let citations: Citations;
 async function thread(title: string, events: CanonicalEvent[], foldedSeqs: number[] = []) {
 	const prisma = await pl.prisma();
 	const t = await prisma.thread.create({
-		data: { kind: "chat", status: "completed", title, lastTurnOutcome: "answered" },
+		data: { status: "completed", title, lastTurnOutcome: "answered" },
 	});
 	for (const e of events)
 		await prisma.threadEvent.create({
@@ -219,7 +219,7 @@ describe("compose sends a cited message to the agent (#1195)", () => {
 		["names a message that is gone", "main:99"],
 	])("a quote that %s goes whole, with no cut and no pointer to pl_citation_read", async (_what, key) => {
 		const quote: Quote = {
-			source: { threadId: source, ...(key ? { key } : {}), kind: "report" },
+			source: { threadId: source, ...(key ? { key } : {}), kind: "transcript" },
 			text: LONG,
 		};
 		const out = await svc.compose({ quotes: [quote] }, { threadId: citing });

@@ -242,7 +242,7 @@ function assertHistoryIsCompatible(
 	if (drifted.length > 0) {
 		// Say what to DO, not just what is wrong. The naive reading of "drift" is
 		// "delete the database and start over", and on this product that means
-		// throwing away an operator's incident and investigation history. Deletion
+		// throwing away an operator's thread history. Deletion
 		// is never the first resort: the ledger is repairable in place, so the
 		// message names that path and shows the exact checksums needed to take it.
 		const detail = drifted

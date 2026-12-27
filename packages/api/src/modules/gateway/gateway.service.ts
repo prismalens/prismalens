@@ -105,7 +105,7 @@ interface RunState {
 	/** HTML pages the agent published, and who hears the next one (#871). */
 	artifacts: Artifact[];
 	published: Set<(a: Artifact) => void>;
-	/** False once the engine stopped hearing the run: a record would reach neither the stream nor the report. */
+	/** False once the engine stopped hearing the run: a record would not reach the stream. */
 	recording: boolean;
 	/** What this run lists and may execute (#848). */
 	view: RunView;

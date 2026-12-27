@@ -58,7 +58,7 @@
 		},
 		{
 			"match": "^pino: \\[(PrismaThreadStore\\] Durable event flush failed for \\d+ event\\(s\\) of thread \\S+, kept for the next flush: Invalid `prisma\\.threadEvent\\.create\\(\\)` invocation: Null constraint violation on the fields: \\(`ordinal`\\)|DispatchService\\] Job \\S+ finished but its claim was already gone; the terminal write was refused)$",
-			"why": "a workspace reset deletes an thread whose buffered events have not flushed yet: the reset waits for live jobs and runs in flight, but not for the event store's buffer, so the late flush finds no thread (reset 1/2)",
+			"why": "a workspace reset deletes a thread whose buffered events have not flushed yet: the reset waits for live jobs and runs in flight, but not for the event store's buffer, so the late flush finds no thread (reset 1/2)",
 			"ref": "#1392"
 		},
 		{

@@ -42,7 +42,7 @@ import {
 import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { ThreadCommandsService } from "../commands/thread-commands.service.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { OPEN_FIRES } from "../wakes/stop-pause.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";

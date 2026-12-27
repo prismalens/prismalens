@@ -46,7 +46,7 @@ import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import { ReferencesService } from "../references/references.service.js";
 import { AttachmentsService } from "../thread-runs/attachments.service.js";
 import { forkSource } from "../thread-runs/fork-source.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import {
 	interruptedWritten,
 	markOp,
@@ -679,7 +679,7 @@ export class RewindService {
 		m: Extract<CanonicalEvent, { kind: "operator_message" }>,
 		text: string,
 		by: RewindBy,
-		rewind: NonNullable<Parameters<DispatchService["admitHeld"]>[7]>["rewind"],
+		rewind: NonNullable<Parameters<DispatchService["admitHeld"]>[6]>["rewind"],
 	): Promise<string | null> {
 		const ids = (m.attachments ?? []).map((a) => a.id);
 		const files = !ids.length
@@ -710,7 +710,6 @@ export class RewindService {
 				t.id,
 				said,
 				"queue",
-				"chat",
 				files,
 				{},
 				context,

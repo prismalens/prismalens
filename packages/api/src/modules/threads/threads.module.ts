@@ -11,7 +11,7 @@ import { IntegrationsModule } from "../integrations/integrations.module.js";
 import { WORK_ITEMS } from "../references/work-items.provider.js";
 import { RepositoriesModule } from "../repositories/repositories.module.js";
 import { RunWorkspacesModule } from "../run-workspaces/run-workspaces.module.js";
-import { ThreadRunsModule } from "../thread-runs/threadRuns.module.js";
+import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { LinksService } from "./links.service.js";

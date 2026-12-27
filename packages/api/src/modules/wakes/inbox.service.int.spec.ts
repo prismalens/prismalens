@@ -61,7 +61,6 @@ describe("InboxService (#1101)", () => {
 		return prisma.thread.create({
 			data: {
 				status: "failed",
-				kind: "report",
 				harness: "claude-code",
 				workspace: "{}",
 				...over,

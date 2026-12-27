@@ -84,14 +84,14 @@ const EDIT_MOVED = {
 
 export const threadRunsContract = {
 	/**
-	 * List threadRuns with filtering
+	 * List threads with filtering
 	 * GET /thread-records
 	 */
 	list: oc
 		.route({
 			method: "GET",
 			path: "/thread-records",
-			summary: "List threadRuns with optional filtering",
+			summary: "List threads with optional filtering",
 			tags: ["threadRuns"],
 		})
 		.input(ThreadRunQuerySchema)
@@ -203,7 +203,7 @@ export const threadRunsContract = {
 		.output(SearchEventsSchema),
 
 	/**
-	 * Cancel an thread
+	 * Cancel a thread
 	 * POST /threads/:id/cancel
 	 */
 	cancel: oc

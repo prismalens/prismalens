@@ -26,7 +26,6 @@ test.describe("#979 - schedules", () => {
 		const created = await page.request.post("/api/schedules", {
 			data: {
 				name,
-				runbook: null,
 				brief: "Check the checkout",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",
@@ -114,7 +113,6 @@ test.describe("#979 - schedules", () => {
 		expect(made).toMatchObject({
 			subject: "none",
 		});
-		expect(made).not.toHaveProperty("serviceId");
 		await expect(
 			page.getByTestId("settings-frame").getByText("No project").first(),
 		).toBeVisible();

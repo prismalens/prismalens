@@ -537,8 +537,6 @@ export function ThreadPage({ id }: { id: string }) {
 							error: inv.error,
 							startedAt: inv.startedAt,
 							completedAt: inv.completedAt,
-							kind: inv.kind,
-							continuable: false,
 							lastTurnOutcome: inv.lastTurnOutcome,
 							stoppedBy,
 							accessLevel: inv.accessLevel,
@@ -663,7 +661,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const sendWith = useCallback(
 		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
 			const taken = await sendMessage(text, "queue", {
-				kind: "chat",
 				to: fields,
 			});
 			if (taken && fields.harness)
@@ -1093,7 +1090,6 @@ export function ThreadPage({ id }: { id: string }) {
 			);
 			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
-				kind: "chat",
 				...(retry ? { retry } : {}),
 				fields: {
 					...messageFields(env),
@@ -1153,8 +1149,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const retry = useCallback(() => {
 		setRetrying(true);
 		setResumeError(null);
-		const unsent =
-			inv?.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
+		const unsent = undeliveredFirstMessage(run.events);
 		const env: SendEnvelope = {
 			text: unsent?.text ?? RETRY_NOTE,
 			...retryAttachments(unsent?.attachments),
@@ -1166,7 +1161,7 @@ export function ThreadPage({ id }: { id: string }) {
 		)
 			.catch((error) => setResumeError(getErrorMessage(error)))
 			.finally(() => setRetrying(false));
-	}, [forward, interceptors, inv?.kind, run.events]);
+	}, [forward, interceptors, run.events]);
 	const threadPath = `/threads/${id}`;
 	const showBrowser = useCallback(() => {
 		openPanel({ panel: "browser" }, { from: "link" });
@@ -2433,8 +2428,6 @@ export function ThreadPage({ id }: { id: string }) {
 								items={shownItems}
 								cwd={workspace?.cwd}
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
-								runName={title}
-								chat={inv.kind === "chat"}
 								briefBy={briefBy}
 								briefFrom={briefFrom}
 								steps={steps}

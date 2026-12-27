@@ -205,7 +205,6 @@ export class RecordsProvider implements ReferenceProvider {
 								id: true,
 								title: true,
 								status: true,
-								kind: true,
 								updatedAt: true,
 							},
 						}),
@@ -228,7 +227,6 @@ export class RecordsProvider implements ReferenceProvider {
 								id: true,
 								title: true,
 								status: true,
-								kind: true,
 								updatedAt: true,
 							},
 						}),
@@ -238,9 +236,7 @@ export class RecordsProvider implements ReferenceProvider {
 							ref: {
 								kind: "thread",
 								id: r.id,
-								label: (
-									r.title || (r.kind === "chat" ? "Chat" : "Report")
-								).slice(0, 200),
+								label: (r.title || "Chat").slice(0, 200),
 							},
 							detail: r.status,
 							group: "Threads",

@@ -146,7 +146,6 @@ try {
 		...gatewayOpt,
 		runId: "00000000-0000-4000-8000-000000000001",
 		context,
-		kind: "chat" as const,
 		harness,
 		accessLevel: "auto",
 		cwd: cloneDir,
@@ -274,7 +273,6 @@ const r5 = await (async (): Promise<string> => {
 		...gatewayOpt,
 		runId: "00000000-0000-4000-8000-000000000001",
 		context,
-		kind: "chat" as const,
 		harness,
 		accessLevel: "auto",
 		cwd: cloneDir,
@@ -469,7 +467,6 @@ const r11 = await (async (): Promise<string> => {
 		for await (const ev of runThread({
 			runId: "00000000-0000-4000-8000-000000000011",
 			context,
-			kind: "chat" as const,
 			harness,
 			accessLevel: "auto",
 			cwd: work,
@@ -638,7 +635,6 @@ async function reopensAfterFailedTurn(): Promise<string> {
 	const common = {
 		runId: "00000000-0000-4000-8000-000000000007",
 		context,
-		kind: "chat" as const,
 		harness,
 		accessLevel: "auto" as const,
 		cwd: cloneDir,

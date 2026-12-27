@@ -76,7 +76,7 @@ To inspect the adapters tarball, run `pnpm --filter @prismalens/agent-adapters p
 
 ## Gate side checks and the upgrade chain
 
-`pnpm gate:side-checks [--tarball <path>] [--only <checks>] [--no-skip]` scripts the walk's side checks against a tarball, or packs the built CLI when none is given: telemetry and its off switches, the update notice, the workspace lock, reset racing an investigation, the Host allowlist when pairing, and `pl upgrade` through a local registry; on Linux also the trial rollback under `pl service`.
+`pnpm gate:side-checks [--tarball <path>] [--only <checks>] [--no-skip]` scripts the walk's side checks against a tarball, or packs the built CLI when none is given: telemetry and its off switches, the update notice, the workspace lock, reset racing a thread, the Host allowlist when pairing, and `pl upgrade` through a local registry; on Linux also the trial rollback under `pl service`.
 
 - Each check runs in its own throwaway HOME, workspace and port, with an agent-free PATH and the fake ACP agent; PostHog and GitHub requests go to a local stub.
 - CI passes `--no-skip`, so a SKIP fails.

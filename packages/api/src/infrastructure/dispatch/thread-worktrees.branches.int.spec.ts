@@ -62,7 +62,7 @@ const workspaceOf = (...repos: ReturnType<typeof repoAt>[]) => ({
 
 const thread = (workspace: object) =>
 	prisma.thread.create({
-		data: { status: "completed", kind: "chat", workspace: JSON.stringify(workspace), createdAt: OLD, updatedAt: OLD },
+		data: { status: "completed", workspace: JSON.stringify(workspace), createdAt: OLD, updatedAt: OLD },
 	});
 const read = (id: string) => prisma.thread.findUniqueOrThrow({ where: { id } });
 const stored = async (id: string) => JSON.parse((await read(id)).workspace as string);

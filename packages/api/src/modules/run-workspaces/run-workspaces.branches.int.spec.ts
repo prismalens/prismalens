@@ -54,7 +54,7 @@ async function removeAfter(...args: string[]) {
 	execFileSync("git", ["init", "-q", "-b", "main", repo]);
 	git(repo, "commit", "-q", "--allow-empty", "-m", "a");
 	const head = git(repo, "rev-parse", "HEAD");
-	const { id } = await prisma.thread.create({ data: { status: "completed", kind: "chat" } });
+	const { id } = await prisma.thread.create({ data: { status: "completed" } });
 	const dir = runWorktreeDir(id);
 	await bindRun(id, {});
 	await addRunWorktree(repo, dir, head, id);

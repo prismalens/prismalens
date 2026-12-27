@@ -690,7 +690,7 @@ describe("resolveWorkspace (per-thread harness cwd)", () => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 
 			await runThreadJob(
@@ -744,7 +744,7 @@ describe("resolveWorkspace (per-thread harness cwd)", () => {
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
 				await vi.waitFor(() => expect(existsSync(base)).toBe(true), { timeout: 6_000 });
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 			await runThreadJob(
 				{ id: "job-1", threadId: "inv-1", attempts: 1 },
@@ -773,7 +773,7 @@ describe("resolveWorkspace (per-thread harness cwd)", () => {
 				await io.store.create();
 				o.onUsage(usage(1_000));
 				o.onUsage(usage(182_000));
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 			await run();
 			expect(recordUsage).toHaveBeenCalledTimes(2);
@@ -782,7 +782,7 @@ describe("resolveWorkspace (per-thread harness cwd)", () => {
 			recordUsage.mockClear();
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 			await run();
 			expect(recordUsage).not.toHaveBeenCalled();
@@ -848,7 +848,7 @@ describe("resolveWorkspace (per-thread harness cwd)", () => {
 				async (_o, ioRun: { store: { create(): Promise<void>; append(e: CanonicalEvent): Promise<void> } }) => {
 					await ioRun.store.create();
 					await ioRun.store.append({ kind: "operator_message", runId: "inv-followup", branchId: "b", path: [], ts: "2026-10-11T00:00:00.000Z", seq: 42, text: "go", mode: "queue", delivered: true });
-					return { runId: "inv-followup", report: null, error: null, failureKind: "none" };
+					return { runId: "inv-followup", error: null, failureKind: "none" };
 				},
 			);
 
@@ -1019,7 +1019,7 @@ describe("runThreadJob schema validation", () => {
 		await expect(
 			runThreadJob(
 				{ id: "job-early", threadId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", attempts: 1 },
-				{ threadId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", kind: "chat", chat: { text: "look at  and say why", attachments: [{ ...file, path }] } },
+				{ threadId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", chat: { text: "look at  and say why", attachments: [{ ...file, path }] } },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			),
@@ -1059,7 +1059,7 @@ describe("runThreadJob schema validation", () => {
 		await expect(
 			runThreadJob(
 				{ id: "job-unsaved", threadId: "inv-1", attempts: 1 },
-				{ threadId: "inv-1", kind: "chat", chat: { text: "say why" } },
+				{ threadId: "inv-1", chat: { text: "say why" } },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			),
@@ -1106,7 +1106,7 @@ describe("runThreadJob schema validation", () => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 		});
 		afterEach(() => vi.unstubAllEnvs());
@@ -1147,7 +1147,7 @@ describe("the agent's own mode (#673 w21)", () => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 			const ports = fakePorts();
 			const resolve = ports.resolveHarness;
@@ -1176,7 +1176,7 @@ describe("the run's own agent, model and effort (#673 w52)", () => {
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 			await io.store.create();
-			return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const ports = fakePorts();
 		const resolve = ports.resolveHarness;
@@ -1199,7 +1199,7 @@ describe("one-run consent to a broken agent version is a person's only", () => {
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 			await io.store.create();
-			return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const ports = fakePorts();
 		await runThreadJob(
@@ -1260,7 +1260,6 @@ describe("harness child env (trust floor, #628)", () => {
 		vi.stubEnv("SOME_UNRELATED_HOST_VAR", "noise");
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({
-			report: { summary: "done", rootCause: null, nextSteps: [] },
 		});
 		const policy = prismalensLaunchPolicy({ strict: true });
 		const ports = fakePorts({
@@ -1281,7 +1280,7 @@ describe("harness child env (trust floor, #628)", () => {
 
 	it("spawns with the agent's Settings runtime: env, command and arguments (#907)", async () => {
 		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValue({ report: { summary: "done", rootCause: null, nextSteps: [] } });
+		mocks.conductRun.mockResolvedValue({ error: null, failureKind: "none" });
 		const note = { binaryPath: "/usr/bin/node", configDir: null, envNames: ["MY_KEY"], args: ["agent.mjs"] };
 		const ports = fakePorts({
 			agentRuntime: vi.fn(async () => ({
@@ -1348,7 +1347,7 @@ describe("run snapshot reaping (#637 N3)", () => {
 			mocks.conductRun.mockImplementation(async ({ transcriptFile }: { transcriptFile: string }) => {
 				mkdirSync(dirname(transcriptFile), { recursive: true });
 				writeFileSync(transcriptFile, "known transcript\n");
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 
 			await runThreadJob(
@@ -1470,7 +1469,7 @@ describe("follow-up on a finished run (#747)", () => {
 		});
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		await runThreadJob({ id: "job-rt", threadId: "inv-1", attempts: 1 }, data, io(), ports);
 		expect(ports.agentRuntime).toHaveBeenCalledWith("opencode", null);
@@ -1509,7 +1508,7 @@ describe("follow-up on a finished run (#747)", () => {
 	])("ignores acceptRating in the status and the runtime when a restart recovers %s", async (_name, job) => {
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const ports = followUpPorts();
 		const recovery: ThreadJobData = {
@@ -1538,7 +1537,7 @@ describe("follow-up on a finished run (#747)", () => {
 	it("hands a typed reply's resume.to.acceptRating to the agent runtime on a finished schedule thread", async () => {
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const ports = followUpPorts();
 		const reply: ThreadJobData = {
@@ -1547,7 +1546,6 @@ describe("follow-up on a finished run (#747)", () => {
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
-				runbook: null,
 				repos: [],
 			},
 			resume: { ...data.resume!, to: { harness: "opencode", acceptRating: true } },
@@ -1560,23 +1558,21 @@ describe("follow-up on a finished run (#747)", () => {
 		]);
 	});
 
-	it("a follow-up on a scheduled chat stays a chat (#979)", async () => {
+	it("a follow-up on a scheduled thread runs (#979)", async () => {
 		const check: ThreadJobData = {
 			...data,
-			kind: "chat",
 			chat: { text: "Look at p99." },
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
 				subject: "project",
-				runbook: null,
 				repos: [],
 			},
 		};
 		const ports = followUpPorts();
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 
 		const result = await runThreadJob({ id: "job-chk", threadId: "inv-1", attempts: 1 }, check, io(), ports);
@@ -1591,7 +1587,7 @@ describe("follow-up on a finished run (#747)", () => {
 		const ports = followUpPorts();
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const recovery: ThreadJobData = {
 			...data,
@@ -1703,7 +1699,7 @@ describe("follow-up on a finished run (#747)", () => {
 			const ports = cursorPorts(env);
 			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 				await run.store.create();
-				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 
 			const result = await runThreadJob({ id: "job-typed", threadId: "inv-1", attempts: 1 }, typed(), io(), ports);
@@ -1742,15 +1738,14 @@ describe("follow-up on a finished run (#747)", () => {
 		it("delivers the first message of a fork a person made", async () => {
 			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 				await run.store.create();
-				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 
 			const result = await runThreadJob({ id: "job-fork", threadId: "inv-1", attempts: 1 }, fork, io(), forkPorts());
 
 			expect(result.success).toBe(true);
-			const [opts] = mocks.conductRun.mock.calls[0] as [{ harness: string; context: unknown; kind?: string }];
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ harness: string; context: unknown }];
 			expect(opts.harness).toBe("cursor");
-			expect(opts.kind).toBe("chat");
 			expect(JSON.stringify(opts)).toContain("try it the other way");
 		});
 
@@ -1808,7 +1803,7 @@ describe("follow-up on a finished run (#747)", () => {
 		const ports = followUpPorts();
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 
 		const result = await runThreadJob({ id: "job-2", threadId: "inv-1", attempts: 1 }, data, io(), ports);
@@ -1828,7 +1823,7 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.seqStart).toBe(42);
 		expect(opts.model).toBe("opencode/some-model");
 		expect(opts.resume).toMatchObject({ sessionId: "ses_abc", text: "why the pool?", heads: [{ name: "repo", head: HEAD }] });
-		// An Ask: no report write, no status write that delivers; the standing is kept (#673 w59, I1).
+		// An Ask: no status write that delivers; the standing is kept (#673 w59, I1).
 		expect(ports.writeResult).not.toHaveBeenCalled();
 		expect(ports.updateStatus).not.toHaveBeenCalled();
 		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
@@ -1873,7 +1868,7 @@ describe("follow-up on a finished run (#747)", () => {
 		});
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 
 		// Follow-up planned to opencode while thread was on another agent
@@ -1911,35 +1906,6 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.resume.back).toBeUndefined();
 	});
 
-	it("runFollowUp passes kind: 'chat' to conductRun when thread is a chat run (#817)", async () => {
-		const dir = join(tmp, "worktrees", "pl-inv-1");
-		const ports = followUpPorts({
-			findThread: vi.fn(async () => ({
-				id: "inv-1",
-				status: "pending",
-				kind: "chat",
-				harness: "opencode",
-				model: "opencode/some-model",
-				acpSessionId: "ses_abc",
-				workspace: recorded(dir),
-			})),
-		});
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
-			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-		});
-
-		const result = await runThreadJob({ id: "job-chat", threadId: "inv-1", attempts: 1 }, data, io(), ports);
-
-		expect(result.success).toBe(true);
-		expect(mocks.conductRun).toHaveBeenCalledWith(
-			expect.objectContaining({
-				kind: "chat",
-			}),
-			expect.anything(),
-		);
-	});
-
 	it("hands off to a fresh session of another agent, carrying every message, at the run's own level or narrower", async () => {
 		for (const bin of ["codex", "codex.cmd"])
 			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
@@ -1974,7 +1940,7 @@ describe("follow-up on a finished run (#747)", () => {
 				linked: lstatSync(join(repo, ".prismalens-handoff")).isSymbolicLink(),
 				text: readFileSync(join(repo, ".prismalens-handoff", "transcript.md"), "utf8"),
 			};
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 
 		await runThreadJob(
@@ -2118,7 +2084,7 @@ describe("follow-up on a finished run (#747)", () => {
 		const ports = followUpPorts();
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
-			return { runId: "inv-1", report: null, error: "agent died", failureKind: "error" };
+			return { runId: "inv-1", error: "agent died", failureKind: "error" };
 		});
 
 		await runThreadJob(
@@ -2133,7 +2099,7 @@ describe("follow-up on a finished run (#747)", () => {
 
 	it("tells the engine the reopened run's model was the operator's, so the agent must take it (R4.2)", async () => {
 		const ports = followUpPorts();
-		mocks.conductRun.mockResolvedValue({ runId: "inv-1", report: null, error: null, failureKind: "none" });
+		mocks.conductRun.mockResolvedValue({ runId: "inv-1", error: null, failureKind: "none" });
 
 		await runThreadJob({ id: "job-2", threadId: "inv-1", attempts: 1 }, data, io(), ports);
 
@@ -2156,7 +2122,7 @@ describe("follow-up on a finished run (#747)", () => {
 			agentRuntime: vi.fn(async (_id: HarnessId) => ({ env: { ANTHROPIC_MODEL: "claude-sonnet-5-5" }, note: null })),
 			resolveHarness: vi.fn(async () => ({ selection: { runnable: true as const, harness: "claude-code" as const, auto: false } })),
 		});
-		mocks.conductRun.mockResolvedValue({ runId: "inv-1", report: null, error: null, failureKind: "none" });
+		mocks.conductRun.mockResolvedValue({ runId: "inv-1", error: null, failureKind: "none" });
 
 		await runThreadJob(
 			{ id: "job-2", threadId: "inv-1", attempts: 1 },
@@ -2178,7 +2144,7 @@ describe("follow-up on a finished run (#747)", () => {
 		const ports = followUpPorts({
 			newerRun: vi.fn(async () => newer),
 		});
-		mocks.conductRun.mockResolvedValue({ runId: "inv-1", report: null, error: null, failureKind: "none" });
+		mocks.conductRun.mockResolvedValue({ runId: "inv-1", error: null, failureKind: "none" });
 
 		await runThreadJob({ id: "job-2", threadId: "inv-1", attempts: 1 }, data, io(), ports);
 
@@ -2191,7 +2157,7 @@ describe("follow-up on a finished run (#747)", () => {
 		const ports = followUpPorts({
 			newerRun: vi.fn(async () => same),
 		});
-		mocks.conductRun.mockResolvedValue({ runId: "inv-1", report: null, error: null, failureKind: "none" });
+		mocks.conductRun.mockResolvedValue({ runId: "inv-1", error: null, failureKind: "none" });
 
 		await runThreadJob({ id: "job-2", threadId: "inv-1", attempts: 1 }, data, io(), ports);
 
@@ -2205,7 +2171,7 @@ describe("follow-up on a finished run (#747)", () => {
 				throw new Error("db failure");
 			}),
 		});
-		mocks.conductRun.mockResolvedValue({ runId: "inv-1", report: null, error: null, failureKind: "none" });
+		mocks.conductRun.mockResolvedValue({ runId: "inv-1", error: null, failureKind: "none" });
 
 		const result = await runThreadJob({ id: "job-2", threadId: "inv-1", attempts: 1 }, data, io(), ports);
 
@@ -2320,7 +2286,7 @@ describe("follow-up on a finished run (#747)", () => {
 				opts.onSession({ sessionId: "s-new", loadSession: true });
 				opts.onUsage({ used: 10, size: 100, at: new Date().toISOString() });
 				resolveHandoff();
-				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			},
 		);
 
@@ -2388,7 +2354,7 @@ describe("follow-up on a finished run (#747)", () => {
 				) => {
 					await run.store.create();
 					await run.sink(sessionOpened({ how: "load_broken", model: "m1" }));
-					return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+					return { runId: "inv-1", error: null, failureKind: "none" };
 				},
 			);
 
@@ -2412,7 +2378,7 @@ describe("follow-up on a finished run (#747)", () => {
 				) => {
 					await run.store.create();
 					await run.sink(sessionOpened({ how: "load", model: "m1" }));
-					return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+					return { runId: "inv-1", error: null, failureKind: "none" };
 				},
 			);
 
@@ -2436,7 +2402,7 @@ describe("follow-up on a finished run (#747)", () => {
 				) => {
 					await run.store.create();
 					await run.sink(sessionOpened({ how: "load", model: "m0" }));
-					return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+					return { runId: "inv-1", error: null, failureKind: "none" };
 				},
 			);
 
@@ -2456,7 +2422,7 @@ describe("follow-up on a finished run (#747)", () => {
 				) => {
 					await run.store.create();
 					await run.sink(sessionOpened({ how: "load", model: null }));
-					return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+					return { runId: "inv-1", error: null, failureKind: "none" };
 				},
 			);
 
@@ -2473,24 +2439,23 @@ describe("follow-up on a finished run (#747)", () => {
 });
 
 describe("a chat run (#673)", () => {
-	it("hands the engine the message as a chat and succeeds with no report, never failing the run", async () => {
+	it("hands the engine the message and succeeds, never failing the run", async () => {
 		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValue({ runId: "inv-chat", report: null, error: null, failureKind: "none" });
+		mocks.conductRun.mockResolvedValue({ runId: "inv-chat", error: null, failureKind: "none" });
 		const ports = fakePorts();
 
 		const result = await runThreadJob(
 			{ id: "job-chat", threadId: "inv-chat", attempts: 1 },
 			{
 				threadId: "inv-chat",
-				kind: "chat",
 				chat: { text: "Is the pool still saturated?" },
 			},
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
 
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ kind?: string; brief?: string }];
-		expect(opts).toMatchObject({ kind: "chat", brief: "Is the pool still saturated?" });
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ brief?: string }];
+		expect(opts).toMatchObject({ brief: "Is the pool still saturated?" });
 		expect(result).toMatchObject({ success: true, threadId: "inv-chat" });
 		expect(result).not.toHaveProperty("error");
 		expect(ports.updateStatus).not.toHaveBeenCalledWith("inv-chat", expect.objectContaining({ status: "failed" }));
@@ -2506,7 +2471,6 @@ describe("reads before the run never hold it (#848)", () => {
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({
 			failureKind: null,
-			report: { summary: "done", rootCause: null, nextSteps: [] },
 		});
 	});
 	afterEach(() => {
@@ -2579,7 +2543,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		});
 		mocks.conductRun.mockImplementation(async (_o, ioRun: { store: { create(): Promise<void> } }) => {
 			await ioRun.store.create();
-			return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		await runThreadJob(
 			{ id: "job-ts-1", threadId: "inv-ts-1", attempts: 1 },
@@ -2650,7 +2614,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 					mode: "queue",
 					delivered: true,
 				});
-				return { runId: "inv-followup", report: null, error: null, failureKind: "none" };
+				return { runId: "inv-followup", error: null, failureKind: "none" };
 			},
 		);
 
@@ -2728,7 +2692,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 					mode: "queue",
 					delivered: true,
 				});
-				return { runId: "inv-legacy", report: null, error: null, failureKind: "none" };
+				return { runId: "inv-legacy", error: null, failureKind: "none" };
 			},
 		);
 
@@ -2789,7 +2753,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 					calls: [{ name: "pl_thread_list", firstCalledAt: "2026-10-24T10:00:00.000Z", count: 1 }],
 				});
 				await (ioRun.store as unknown as { finish(r: unknown): Promise<void> }).finish(null);
-				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			},
 		);
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-events-"));
@@ -3020,7 +2984,6 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			mocks.conductRun.mockImplementation(async (opts: { cwd: string }) => {
 				expect(existsSync(opts.cwd)).toBe(true);
 				return {
-					report: { summary: "done", rootCause: null, nextSteps: [], coverage: { queried: [], notQueried: [] } },
 				};
 			});
 			const repos: RunRepo[] = [makeRepo("https://github.com/acme/primary")];
@@ -3054,7 +3017,6 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			mocks.conductRun.mockImplementation(async (opts: { cwd: string }) => {
 				expect(existsSync(opts.cwd)).toBe(true);
 				return {
-					report: { summary: "done", rootCause: null, nextSteps: [], coverage: { queried: [], notQueried: [] } },
 				};
 			});
 			const repos: RunRepo[] = [
@@ -3091,7 +3053,6 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			mocks.conductRun.mockImplementation(async (opts: { cwd: string }) => {
 				expect(existsSync(opts.cwd)).toBe(true);
 				return {
-					report: { summary: "done", rootCause: null, nextSteps: [], coverage: { queried: [], notQueried: [] } },
 				};
 			});
 			const repos: RunRepo[] = [
@@ -3132,7 +3093,6 @@ describe("a schedule run (#979)", () => {
 	const scheduled = {
 		scheduleId: "sch-1",
 		revision: 3,
-		runbook: "runbooks/latency.md",
 		repos: [
 			{ sourceKind: "url" as const, url: "https://github.com/acme/frozen", defaultBranch: "main", subPath: null, connectionId: null },
 		],
@@ -3140,7 +3100,6 @@ describe("a schedule run (#979)", () => {
 	const data = (over: Partial<ThreadJobData> = {}): ThreadJobData => ({
 		threadId: "inv-check",
 		scheduled,
-		kind: "chat",
 		chat: { text: "Look at p99 for the last day." },
 		startedBy: "schedule",
 		...over,
@@ -3151,7 +3110,7 @@ describe("a schedule run (#979)", () => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-check-run-"));
 		openTestHome(tmp);
 		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValue({ failureKind: null, report: { summary: "all quiet", rootCause: null, nextSteps: [] } });
+		mocks.conductRun.mockResolvedValue({ failureKind: null });
 	});
 	afterEach(() => {
 		vi.unstubAllEnvs();
@@ -3207,14 +3166,12 @@ describe("a schedule on a project or nothing (#1020)", () => {
 		subject: "project" as const,
 		repositoryId: "repo-1",
 		projectName: "shop-monorepo",
-		runbook: null,
 		repos: [projectRepo],
 	};
 	const onNothing = { ...onProject, scheduleId: "sch-n", subject: "none" as const, repositoryId: null, projectName: null, repos: [] };
 	const data = (over: Partial<ThreadJobData> = {}): ThreadJobData => ({
 		threadId: "inv-sched",
 		scheduled: onProject,
-		kind: "chat",
 		chat: { text: "Run the tests and say what broke." },
 		startedBy: "schedule",
 		...over,
@@ -3226,7 +3183,7 @@ describe("a schedule on a project or nothing (#1020)", () => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-sched-run-"));
 		openTestHome(tmp);
 		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValue({ failureKind: null, report: { summary: "ok", rootCause: null, nextSteps: [] } });
+		mocks.conductRun.mockResolvedValue({ failureKind: null });
 	});
 	afterEach(() => {
 		vi.unstubAllEnvs();
@@ -3259,8 +3216,7 @@ describe("a schedule on a project or nothing (#1020)", () => {
 			io(),
 			ports,
 		);
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string; brief?: string }];
-		expect(opts.kind).toBe("chat");
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.brief).toBe("Run the tests and say what broke.");
 		expect(opts.context).toMatchObject({ thread: { subject: "project", name: "shop-monorepo" } });
 		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[3]).toMatchObject({ subject: "schedule" });
@@ -3307,7 +3263,6 @@ describe("a project or no-subject thread (#1020)", () => {
 	const data = (over: Partial<ThreadJobData> = {}): ThreadJobData => ({
 		threadId: "inv-thread",
 		thread,
-		kind: "chat",
 		chat: { text: "Rename the retry helper" },
 		...over,
 	});
@@ -3317,7 +3272,7 @@ describe("a project or no-subject thread (#1020)", () => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-thread-run-"));
 		openTestHome(tmp);
 		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValue({ failureKind: null, report: null, error: null });
+		mocks.conductRun.mockResolvedValue({ failureKind: null, error: null });
 	});
 	afterEach(() => {
 		vi.unstubAllEnvs();
@@ -3350,9 +3305,8 @@ describe("a project or no-subject thread (#1020)", () => {
 		const result = await runThreadJob({ id: "job-thread", threadId: "inv-thread", attempts: 1 }, data(), io(), ports);
 
 		expect(result).toMatchObject({ success: true });
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string; brief?: string }];
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.context).toMatchObject({ thread: { subject: "project", name: "shop-monorepo" } });
-		expect(opts.kind).toBe("chat");
 		expect(opts.brief).toBe("Rename the retry helper");
 	});
 
@@ -3447,7 +3401,7 @@ describe("a project or no-subject thread (#1020)", () => {
 });
 
 describe("a thread runs the same whoever started it", () => {
-	const noReport = { report: { summary: "done", rootCause: null, nextSteps: [] } };
+	const ended = { error: null, failureKind: "none" };
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
 	// The last one is a job an older version stored: its flags must still parse, and change nothing.
 	const starters: [string, Partial<ThreadJobData>][] = [
@@ -3478,7 +3432,7 @@ describe("a thread runs the same whoever started it", () => {
 	describe("the first run", () => {
 		beforeEach(() => {
 			mocks.conductRun.mockReset();
-			mocks.conductRun.mockResolvedValue(noReport);
+			mocks.conductRun.mockResolvedValue(ended);
 		});
 		const start = async (job: Partial<ThreadJobData>, strict: boolean) => {
 			const lease = vi.fn(async (..._args: unknown[]) => null);
@@ -3526,7 +3480,7 @@ describe("a thread runs the same whoever started it", () => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 				await run.store.create();
-				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 		});
 		afterEach(() => {

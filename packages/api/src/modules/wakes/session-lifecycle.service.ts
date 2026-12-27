@@ -26,6 +26,7 @@ import {
 	type ThreadSession,
 	usageWindowState,
 } from "@prismalens/contracts";
+import type { Prisma } from "@prismalens/database";
 import type { OutgoingMessage, SteerLine } from "@prismalens/engine";
 import { classifyFailure, parseReset, retryDelayMs } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
@@ -45,7 +46,7 @@ import {
 import {
 	followUpBlockedReason,
 	ThreadRunsService,
-} from "../thread-runs/threadRuns.service.js";
+} from "../thread-runs/thread-runs.service.js";
 import { raisesApp } from "../thread-tree/app-reach.js";
 import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
@@ -80,7 +81,6 @@ export const BOOT_ID = randomUUID();
 const THREAD_FIELDS = {
 	id: true,
 	status: true,
-	kind: true,
 	harness: true,
 	agentInstance: true,
 	model: true,
@@ -96,12 +96,11 @@ const THREAD_FIELDS = {
 	settledAt: true,
 	teardownAt: true,
 	autoPause: true,
-} as const;
+} as const satisfies Prisma.ThreadSelect;
 
 type ThreadRow = {
 	id: string;
 	status: string;
-	kind: string;
 	harness: string | null;
 	agentInstance: string | null;
 	model: string | null;
@@ -610,7 +609,6 @@ export class SessionLifecycleService implements OnModuleInit {
 					wakeMessage(wake),
 					"queue",
 					[],
-					undefined,
 					wake.id,
 				);
 				if (state === "queued" || state === "sent")
@@ -623,7 +621,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		if (await this.endIfOff(wake, row)) return;
 		if (await this.joined(wake, row)) return;
-		await this.resume(wake, row, now, wakeMessage(wake), "chat", {}, "wake");
+		await this.resume(wake, row, now, wakeMessage(wake), {}, "wake");
 	}
 
 	/** An idle thread whose line is paused or holds something: the wake waits in it too. */
@@ -718,7 +716,6 @@ export class SessionLifecycleService implements OnModuleInit {
 						wakeMessage(fresh),
 						"queue",
 						[],
-						undefined,
 						wake.id,
 						undefined,
 						fresh.payload.resume === false ? { waitForRun: true } : {},
@@ -738,7 +735,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			}
 			if (seen === "queued" || (await this.endIfOff(fresh, row))) return;
 			if (await this.joined(fresh, row)) return;
-			await this.resume(fresh, row, at, wakeMessage(fresh), "chat", {}, "wake");
+			await this.resume(fresh, row, at, wakeMessage(fresh), {}, "wake");
 		});
 	}
 
@@ -855,7 +852,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			unread ? "" : resumeNoteFor(mode),
 			waiting,
 		);
-		const kind = "chat" as const;
 		// Unattended, a large context is compacted only by the agent's own command; never started fresh.
 		const command = compactCommandOf(this.facts(row.harness));
 		const session: FollowUpSession = {
@@ -875,7 +871,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			row,
 			now,
 			said,
-			kind,
 			session,
 			asked ? "retry" : "limit_reset",
 			cut ?? undefined,
@@ -923,7 +918,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			row,
 			now,
 			fromSystem(`/${command}`),
-			"chat",
 			{ compact: { command, only: true } },
 			"idle_compact",
 		);
@@ -968,7 +962,6 @@ export class SessionLifecycleService implements OnModuleInit {
 		row: ThreadRow,
 		now: Date,
 		said: OutgoingMessage,
-		kind: "chat",
 		session: FollowUpSession,
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
 		/** The message `said` sends again: its files and quotes go with it. */
@@ -991,8 +984,6 @@ export class SessionLifecycleService implements OnModuleInit {
 				row.id,
 				said,
 				"queue",
-				kind,
-				// A note stands before the text, so an inline file's place in it no longer holds.
 				(cut?.attachments ?? []).map(({ at: _at, ...file }) => file),
 				{},
 				cut?.context,
@@ -1098,7 +1089,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			id,
 			fromPerson(`/${command}`),
 			"queue",
-			"chat",
 			[],
 			{},
 			undefined,

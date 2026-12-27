@@ -10,13 +10,8 @@
 import type { AccessLevel } from "@prismalens/config/harness";
 import type { z } from "zod";
 import type { WorkflowStatus } from "./common.js";
-import type {
-	LiveTurn,
-	RunState,
-	ThreadKind,
-	TurnOutcome,
-} from "./state-semantics.js";
-import type { RunFidelity } from "./thread.js";
+import type { LiveTurn, RunState, TurnOutcome } from "./state-semantics.js";
+import type { RunFidelity } from "./thread-run.js";
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
 	pending: "Pending",
@@ -67,35 +62,12 @@ export const LEGACY_ACCESS_LEVEL: Record<string, AccessLevel> = {
 	"full-access": "full-access",
 };
 
-export const RUN_STATE_LABEL: Record<RunState, string> = {
-	starting: "Starting",
-	working: "Working",
-	stopping: "Stopping",
-	stopped: "Stopped by you",
-	failed: "Failed",
-	done: "Done",
-};
-
-/** A chat ends without a report: Ended, and Error for a failure (#673 w59). */
-const CHAT_STATE_LABEL: Record<RunState, string> = {
-	...RUN_STATE_LABEL,
-	failed: "Error",
-	done: "Ended",
-};
-
-export function runStateLabel(
-	kind: ThreadKind | string | null | undefined,
-	state: RunState,
-): string {
-	return (kind === "chat" ? CHAT_STATE_LABEL : RUN_STATE_LABEL)[state];
-}
-
 /** The status line's word for a live turn; a null turn reads plain Working. */
 export const LIVE_TURN_LABEL: Record<LiveTurn, string> = {
 	answer: "Working on an answer",
 };
 
-/** `Last message: …` on an thread whose follow-up did not answer. */
+/** `Last message: …` on a thread whose follow-up did not answer. */
 export const TURN_OUTCOME_LABEL: Record<TurnOutcome, string> = {
 	answered: "answered",
 	stopped: "stopped by you",

@@ -4,7 +4,11 @@
 // Zod-free, so the shell reads these without loading a schema (#1130).
 import type { AccessLevel } from "@prismalens/config/harness";
 import { LEGACY_ACCESS_LEVEL } from "./state-labels.js";
-import type { AttachmentRef, CanonicalEvent, RunFidelity } from "./thread.js";
+import type {
+	AttachmentRef,
+	CanonicalEvent,
+	RunFidelity,
+} from "./thread-run.js";
 
 export const FIRST_MESSAGE_LOST =
 	"The first message could not be saved. Send it again.";
@@ -70,13 +74,10 @@ export const PL_LEGACY_TOOL_NAMES: readonly string[] = [
 	"attachments_list",
 	"evidence_record",
 	"fixes_list",
-	"hypothesis_record",
 	"propose_action",
-	"report_validate",
 	"run_status",
 	"secret_request",
 	"wakeup_schedule",
-	"service_get",
 	"thread_list",
 	"thread_cancel",
 	"thread_read",
@@ -150,19 +151,6 @@ export const KEEP_WORDS: Readonly<Record<KeepWhy, string>> = {
 
 /** A rewind's paths: every list names the repo, as a thread may hold several (#1193). */
 export const REWIND_PATHS_MAX = 200;
-
-/** A retired report's top-level fields, so old transcripts still fold a report-shaped block. */
-export const MODEL_REPORT_KEYS = [
-	"summary",
-	"rootCause",
-	"rootCauseCategory",
-	"culprit",
-	"hypotheses",
-	"ruledOut",
-	"coverage",
-	"nextSteps",
-	"flaggedContent",
-] as const;
 
 /** A sub-agent's lifecycle, as its `subagent` events and stored rows carry it (#1025). */
 export const SUBAGENT_STATES = [

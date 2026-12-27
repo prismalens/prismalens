@@ -29,7 +29,7 @@ import { DraftsService } from "./drafts.service.js";
 			provide: REFERENCE_PROVIDERS,
 			inject: [ModuleRef],
 			useFactory: (refs: ModuleRef) => [
-				// Message text across threads under `#`; the threadRuns module depends on this one (#1195).
+				// Message text across threads under `#`; the threads module depends on this one (#1195).
 				new MessagesProvider(() => {
 					try {
 						return refs.get(ThreadSearchService, { strict: false });

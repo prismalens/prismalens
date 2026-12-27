@@ -10,7 +10,6 @@ import { WakesService } from "./wakes.service.js";
 interface MemThread {
 	id: string;
 	status: string;
-	kind: string;
 	harness: string | null;
 	usage: string | null;
 	workspace: string | null;
@@ -244,7 +243,7 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 		removedFromLine: vi.fn(async () => false),
 		waitInLine: vi.fn(async () => false),
 		providerStopped: async () => false,
-		resumeThread: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _kind: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
+		resumeThread: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
 			if (session?.wakeId) {
 				await wakesSvc.finish(session.wakeId, "done", undefined, session.wakeDoneAt ?? now);
 			}
@@ -308,7 +307,6 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 			const thread: MemThread = {
 				id,
 				status: "completed",
-				kind: "chat",
 				harness: "mock",
 				usage: null,
 				workspace: null,
@@ -419,7 +417,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			payload: { units: 1 },
 		});
 		await Promise.all([h.svc.process(h.now), h.svc.process(h.now)]);
-		expect(h.dispatch.resumeThread.mock.calls.map((c) => c[7]?.wakeId).sort()).toEqual([wakeA.id, wakeB.id].sort());
+		expect(h.dispatch.resumeThread.mock.calls.map((c) => c[6]?.wakeId).sort()).toEqual([wakeA.id, wakeB.id].sort());
 		expect([
 			h.wakes.get(wakeA.id)?.state,
 			h.wakes.get(wakeB.id)?.state,
@@ -581,7 +579,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			unread.text,
 			later.text,
 		]);
-		expect(call[7]).toMatchObject({
+		expect(call[6]).toMatchObject({
 			claims: ["t1", "t2"],
 			delivers: ["t1", "t2"],
 		});
@@ -611,7 +609,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(h.dispatch.resumeThread).toHaveBeenCalledTimes(1);
 		const call = h.dispatch.resumeThread.mock.calls[0];
 		const text = call[1].text;
-		const session = call[7] as { claims?: string[]; delivers?: string[] };
+		const session = call[6] as { claims?: string[]; delivers?: string[] };
 		expect(
 			text.endsWith(
 				"[FROM db #2] result: one\n\n[FROM api #3] result: two",

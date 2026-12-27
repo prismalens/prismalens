@@ -204,7 +204,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			cancel: () => controller.abort(),
 			kill: () => controller.abort(SHUTDOWN_REASON),
-			message: (said, mode, attachments, _kind, id, context) =>
+			message: (said, mode, attachments, id, context) =>
 				steer.send(
 					said,
 					// Going now ends the agent's step and its open ask, which only a person may answer.

@@ -34,7 +34,6 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		// Create finished thread
 		const thread = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				harness: "claude-code",
 				title: "Finished cron thread",
@@ -182,7 +181,7 @@ describe("A schedule's waiting message the person deletes", () => {
 		await cron.tick(at);
 		await lifecycle.process(at);
 		const wake = await prisma.threadWake.findFirstOrThrow({ where: { threadId: id, kind: "cron" } });
-		const { ThreadRunsService } = await import("../../src/modules/thread-runs/threadRuns.service.js");
+		const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
 		const store = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService)!;
 		const append = store.appendEvents.bind(store);
 		const broken = vi.spyOn(store, "appendEvents").mockImplementation(async (thread, batch) => {
@@ -275,7 +274,7 @@ describe("A schedule whose agent is turned off", () => {
 		const prisma = await pl.prisma();
 		const since = new Date();
 		const thread = await prisma.thread.create({
-			data: { kind: "chat", status: "completed", harness: "claude-code", title: "Off agent", lastTurnOutcome: "answered" },
+			data: { status: "completed", harness: "claude-code", title: "Off agent", lastTurnOutcome: "answered" },
 		});
 		const job = await prisma.cronJob.create({
 			data: { threadId: thread.id, name: "once", schedule: "0 0 * * *", prompt: "Check once", recurring: false, nextAt: null, pendingSince: since },
@@ -393,7 +392,7 @@ describe("Cron job limit", () => {
 		await prisma.setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
 		try {
 			const { id } = await prisma.thread.create({
-				data: { kind: "chat", status: "completed", harness: "claude-code", title: "Cron limit thread", lastTurnOutcome: "answered" },
+				data: { status: "completed", harness: "claude-code", title: "Cron limit thread", lastTurnOutcome: "answered" },
 			});
 			const call = await toolClient(pl, id);
 			const create = (name: string) => call("pl_cron_create", { name, schedule: "0 0 * * *", prompt: "Check memory", recurring: true });

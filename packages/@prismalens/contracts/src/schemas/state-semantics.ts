@@ -66,8 +66,7 @@ const time = (v: string | Date | null | undefined): number =>
 	v ? new Date(v).getTime() : Number.NaN;
 
 /**
- * What a run is doing, in the run's own words (#743). Kept apart from the
- * thread's lifecycle so "Reading" never reads as "an agent is working".
+ * What a run is doing, in the run's own words (#743).
  */
 export type RunState =
 	"starting" | "working" | "stopping" | "stopped" | "failed" | "done";
@@ -95,11 +94,7 @@ export function isRunStateLive(state: RunState): boolean {
 	return state === "starting" || state === "working" || state === "stopping";
 }
 
-/** A run is a thread (#673): a scheduled run, or a chat a person's message started. */
-export const THREAD_KINDS = ["chat"] as const;
-export type ThreadKind = (typeof THREAD_KINDS)[number];
-
-/** What a live turn owes (#673 w59): a report, or an answer. */
+/** What a live turn owes (#673 w59): an answer. */
 export const LIVE_TURNS = ["answer"] as const;
 export type LiveTurn = (typeof LIVE_TURNS)[number];
 
@@ -121,22 +116,3 @@ export type RunEndReason = (typeof RUN_END_REASONS)[number];
 /** How a thread's last message ended (#673 w59). */
 export const TURN_OUTCOMES = ["answered", "stopped", "error"] as const;
 export type TurnOutcome = (typeof TURN_OUTCOMES)[number];
-
-/**
- * The thread's newest run, of `kind` when given. A row from before kinds
- * existed is an thread. Chats have no report, so a consumer that wants
- * one asks for `thread` (#673).
- */
-export function latestRun<
-	R extends { kind?: string | null; createdAt: string | Date },
->(
-	thread: { threadRuns?: readonly R[] | null },
-	opts: { kind?: ThreadKind } = {},
-): R | null {
-	let newest: R | null = null;
-	for (const run of thread.threadRuns ?? []) {
-		if (opts.kind && (run.kind ?? "chat") !== opts.kind) continue;
-		if (!newest || time(run.createdAt) > time(newest.createdAt)) newest = run;
-	}
-	return newest;
-}

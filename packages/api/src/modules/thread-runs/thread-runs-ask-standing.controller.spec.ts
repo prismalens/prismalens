@@ -19,8 +19,8 @@ import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.gua
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { ThreadRunsController } from "./threadRuns.controller.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 
 const CONFLICT_MESSAGE =
 	"This ask is no longer waiting: it was answered, timed out, or the run ended.";

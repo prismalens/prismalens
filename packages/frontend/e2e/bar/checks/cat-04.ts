@@ -11,7 +11,6 @@ function makeThread(partial: Partial<AttentionThread> = {}): AttentionThread {
 	return {
 		id: "th-1",
 		title: "Test",
-		kind: "chat",
 		startedBy: null,
 		answer: null,
 		status: null,

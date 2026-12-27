@@ -974,13 +974,6 @@ function run() {
 					out.error?.message ??
 					(out.result?.content ?? []).map((c) => c.text ?? "").join("");
 			}
-			if (step.report) {
-				const body = JSON.stringify(step.report, null, 2);
-				notify(sessionId, {
-					sessionUpdate: "agent_message_chunk",
-					content: text(`\n\`\`\`json\n${fill(body, prompt)}\n\`\`\`\n`),
-				});
-			}
 			if (step.stderr) process.stderr.write(`${fill(step.stderr, prompt)}\n`);
 			if (step.exit !== undefined) process.exit(step.exit);
 			if (step.sessionStatus) {
@@ -1392,9 +1385,6 @@ function run() {
 		}
 		turns += 1;
 		const scripted = script.turns ?? [];
-		// The host's "your report did not validate" retry gets the script's own answer.
-		const retry =
-			prompt.startsWith("Your final message did not") && script.retry;
 		// The new message picks it on any turn, a fresh process's first too. The host puts it last, after
 		// any handoff, which lists earlier messages, so only the last paragraph counts; its latest match wins.
 		const said =
@@ -1408,17 +1398,15 @@ function run() {
 		const resumed =
 			script.resumedWhen !== undefined && prompt.includes(script.resumedWhen);
 		// `steer` answers a message to the run still in this process; `followUp` one after session/load.
-		const steps = retry
-			? script.retry
-			: asked
-				? asked
-				: turns <= scripted.length && !resumed
-					? scripted[turns - 1]
-					: !loaded && script.steer
-						? script.steer
-						: (script.followUpWhen?.find((w) => prompt.includes(w.match))
-								?.steps ??
-							script.followUp ?? [{ say: "{{reply}}" }]);
+		const steps = asked
+			? asked
+			: turns <= scripted.length && !resumed
+				? scripted[turns - 1]
+				: !loaded && script.steer
+					? script.steer
+					: (script.followUpWhen?.find((w) => prompt.includes(w.match))
+							?.steps ??
+						script.followUp ?? [{ say: "{{reply}}" }]);
 		respond = {};
 		refusalEnded = false;
 		cancelRequested = false;

@@ -12,8 +12,8 @@ import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { ThreadRunsController } from "./threadRuns.controller.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 
 const service = { findById: vi.fn(), findAll: vi.fn(), personSpoke: vi.fn(async () => undefined) };
 const attachments = { forRun: vi.fn(async (): Promise<unknown[]> => []) };
@@ -29,12 +29,9 @@ function check(over: Record<string, unknown> = {}) {
 		id: "inv-check",
 		scheduleId: "sch-1",
 		status: "completed",
-		kind: "chat",
 		startedAt: now,
 		completedAt: now,
 		summary: "All quiet.",
-		rootCause: null,
-		rootCauseCategory: null,
 		overlay: null,
 		error: null,
 		triggerType: "scheduled",
@@ -119,6 +116,6 @@ describe("ThreadRunsController on a scheduled run (#979)", () => {
 
 		expect(out).toEqual({ state: "resumed" });
 		expect(attachments.forRun).toHaveBeenCalledWith("inv-check", ["a1"]);
-		expect(dispatch.resumeThread.mock.calls.map((sent) => [sent[0], sent[4]])).toEqual([["inv-check", [file]]]);
+		expect(dispatch.resumeThread.mock.calls.map((sent) => [sent[0], sent[3]])).toEqual([["inv-check", [file]]]);
 	});
 });

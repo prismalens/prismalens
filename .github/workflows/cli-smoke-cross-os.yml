@@ -326,7 +326,7 @@ jobs:
       needs.pack.result != 'failure' &&
       needs.pack.result != 'cancelled'
     runs-on: ${{ matrix.os }}
-    # Boot + first-run migration + a forked investigation child, on the slowest
+    # Boot + first-run migration + a forked thread child, on the slowest
     # of the three runners. Generous, but bounded — a hung `pl up` must not sit
     # on the default 360-minute ceiling.
     timeout-minutes: 30

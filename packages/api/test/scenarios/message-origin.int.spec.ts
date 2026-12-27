@@ -117,7 +117,6 @@ const said = async (id: string, text: string) =>
 async function peer(title: string, parentId: string | null): Promise<string> {
 	const made = await (await pl.prisma()).thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title,
 			...(parentId ? { parentId, rootId: parentId, depth: 1 } : {}),
@@ -585,7 +584,6 @@ describe("Automated messages against what the person holds", () => {
 			{ text: "steer from a schedule", origin },
 			"now",
 			[],
-			undefined,
 			randomUUID(),
 		);
 		expect(state).toBe("queued");
@@ -612,7 +610,7 @@ describe("Automated messages against what the person holds", () => {
 			const teardownAt = new Date(Date.now() + 86_400_000);
 			await db.thread.update({
 				where: { id },
-				data: { triggerType: "auto_critical", accessLevel: "auto", teardownAt },
+				data: { triggerType: "scheduled", accessLevel: "auto", teardownAt },
 			});
 			const levelOfJob = async () =>
 				JSON.parse(

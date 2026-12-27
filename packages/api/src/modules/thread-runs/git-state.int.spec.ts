@@ -83,7 +83,7 @@ describe("git state", () => {
 			{
 				thread: {
 					findUnique: async () => ({
-						id, workspace, title: "Test", kind: "chat", status: "running",
+						id, workspace, title: "Test", status: "running",
 						harness: "claude-code", model: "opus", effort: "high", usage: null,
 					}),
 					findMany: async () => [],

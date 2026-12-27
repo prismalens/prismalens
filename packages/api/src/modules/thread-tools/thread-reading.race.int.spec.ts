@@ -55,7 +55,7 @@ afterAll(async () => {
 
 /** A running thread and the finished chat it started, with the chat's answer stored. */
 beforeEach(async () => {
-	const data = { kind: "chat", harness: "claude-code" };
+	const data = { harness: "claude-code" };
 	caller = (
 		await prisma.thread.create({ data: { ...data, status: "running" } })
 	).id;

@@ -35,8 +35,8 @@ const { TreeGateway } = await import("./tree-gateway.service.js");
 const { TreeIo } = await import("./tree-io.service.js");
 const { TreeSettings } = await import("./tree-settings.service.js");
 const { ProposalsService } = await import("./proposals.service.js");
-const { ThreadRunsController } = await import("../thread-runs/threadRuns.controller.js");
-const { ThreadRunsService } = await import("../thread-runs/threadRuns.service.js");
+const { ThreadRunsController } = await import("../thread-runs/thread-runs.controller.js");
+const { ThreadRunsService } = await import("../thread-runs/thread-runs.service.js");
 const { tryExclusive } = await import("../threads/thread-gate.js");
 
 const SERVER = "prismalens-abcdefgh23";
@@ -218,7 +218,7 @@ function start() {
 }
 
 async function thread(accessLevel: string | null) {
-	return (await prisma.thread.create({ data: { status: "running", kind: "chat", title: "Fix the pool", accessLevel } })).id;
+	return (await prisma.thread.create({ data: { status: "running", title: "Fix the pool", accessLevel } })).id;
 }
 
 const REPOS = [{ name: "shop", dir: "C:/work/shop" }] as never;

@@ -38,6 +38,7 @@ import type {
 	FindState,
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
+import { RunDock } from "@/components/thread/RunDock";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import { UnsureList } from "@/components/thread/UnsureList";
 import type { EditPlace } from "@/components/thread/use-message-edit";
@@ -1369,10 +1370,9 @@ export const composerGallery: GallerySection[] = [
 						{
 							id: fixtureId("t1"),
 							title: "Checkout p99 after deploy",
-							kind: "chat",
 						},
-						{ id: fixtureId("t2"), title: "Pool size review", kind: "report" },
-						{ id: fixtureId("t3"), title: "Payments 502s", kind: "chat" },
+						{ id: fixtureId("t2"), title: "Pool size review" },
+						{ id: fixtureId("t3"), title: "Payments 502s" },
 					]}
 					loading={false}
 					query=""

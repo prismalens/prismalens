@@ -43,7 +43,6 @@ async function seed(groupId: string, rows: Array<[title: string, minute: number,
 	for (const [title, minute, place, over] of rows) {
 		const made = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				lastTurnOutcome: "answered",
@@ -106,7 +105,7 @@ async function rollNextTransactionBack() {
 }
 
 describe("What a second open window hears", () => {
-	it("A move sends the other window one change for the threadRuns list after it commits", async () => {
+	it("A move sends the other window one change for the threads list after it commits", async () => {
 		const g = await group("move heard");
 		const t = await seed(g, [["A", 40, 1], ["B", 30, 2], ["C", 20, 3]]);
 		await settleSetup();

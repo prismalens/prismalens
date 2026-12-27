@@ -20,11 +20,10 @@ import {
 	type ModelSource,
 	resolveHarnessModel,
 } from "@prismalens/config/harness";
-import { THREAD_DEFAULTS } from "@prismalens/config/thread";
+import { THREAD_DEFAULTS } from "@prismalens/config/thread-run";
 import type {
 	AskAnswer,
 	CanonicalEvent,
-	FollowUpKind,
 	FollowUpRoute,
 	InterruptCause,
 	JobAttachment,
@@ -122,7 +121,7 @@ import {
 	sharesAdmission,
 } from "../../modules/thread-runs/run-scope.js";
 import { StreamRelayService } from "../../modules/thread-runs/stream-relay.service.js";
-import { ThreadRunsService } from "../../modules/thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../../modules/thread-runs/thread-runs.service.js";
 import { endedNote } from "../../modules/threads/settled.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import {
@@ -444,8 +443,8 @@ function fromTurnOf(payload: string): string | null {
 	return null;
 }
 
-/** An unlinked check's frozen subject from its stored snapshot, for its follow-up job (#979). */
-function serviceCheckOf(
+/** A scheduled run's stored subject, for its follow-up job (#979). */
+function scheduledOf(
 	snapshot: string | null,
 ): Pick<ThreadJobData, "scheduled"> {
 	try {
@@ -879,7 +878,6 @@ export class DispatchService
 							fast: thread.fast ?? null,
 							acpSessionId: thread.acpSessionId ?? null,
 							workspace: thread.workspace ?? null,
-							kind: thread.kind,
 							stopRequestedAt: thread.stopRequestedAt ?? null,
 							usage: thread.usage ?? null,
 							agentSessions: thread.agentSessions ?? null,
@@ -1393,7 +1391,7 @@ export class DispatchService
 				: await this.harnessService.resolveSelection().catch(() => null);
 			await this.telemetry.capture("run_started", {
 				harness: ran ?? (selection?.runnable ? selection.harness : null),
-				trigger: triggerFor(thread?.triggerType, thread?.kind),
+				trigger: triggerFor(thread?.triggerType),
 			});
 			return;
 		}
@@ -1686,7 +1684,6 @@ export class DispatchService
 				id: true,
 				status: true,
 				scheduleId: true,
-				kind: true,
 				stopRequestedAt: true,
 				createdAt: true,
 			},
@@ -1977,7 +1974,7 @@ export class DispatchService
 	}
 
 	private async endAtBoot(
-		row: { id: string; kind: string },
+		row: { id: string },
 		job: { status: string; payload: string; claimedAt?: Date | null } | null,
 		stopped: boolean,
 		reason = job ? RESTART_REASON : UNQUEUED_REASON,
@@ -2011,15 +2008,12 @@ export class DispatchService
 					data: { error: `${NOT_RESUMED}${notResumed}` },
 				});
 		} else {
-			const chat = row.kind === "chat";
 			await this.threadRunsService.updateStatusInternal(
 				row.id,
 				stopped ? "cancelled" : "failed",
 				undefined,
 				stopped
-					? chat
-						? "Chat stopped"
-						: "Thread cancelled"
+					? "Thread cancelled"
 					: notResumed
 						? `${NOT_RESUMED}${notResumed}`
 						: reason,
@@ -2050,7 +2044,6 @@ export class DispatchService
 		id: string,
 		said: OutgoingMessage,
 		mode: OperatorMessageMode,
-		kind: FollowUpKind = "chat",
 		attachments: JobAttachment[] = [],
 		to: RunChoice = {},
 		context?: JobMessageContext,
@@ -2084,7 +2077,7 @@ export class DispatchService
 		};
 		if (await joined()) return true;
 		const started = await this.withAdmission(id, () =>
-			this.admitHeld(id, said, mode, kind, attachments, to, context, session),
+			this.admitHeld(id, said, mode, attachments, to, context, session),
 		);
 		// Another message started the thread first, so it has a line to wait in now.
 		return started || (await joined());
@@ -2095,7 +2088,6 @@ export class DispatchService
 		id: string,
 		said: OutgoingMessage,
 		mode: OperatorMessageMode,
-		_kind: FollowUpKind = "chat",
 		attachments: JobAttachment[] = [],
 		to: RunChoice = {},
 		context?: JobMessageContext,
@@ -2114,7 +2106,6 @@ export class DispatchService
 				error: true,
 				stoppedBy: true,
 				accessLevel: true,
-				kind: true,
 				triggerType: true,
 				harness: true,
 				agentInstance: true,
@@ -2226,7 +2217,7 @@ export class DispatchService
 		const data: ThreadJobData = {
 			threadId: id,
 			startedBy: startedByPrismaLens(row.triggerType) ? "schedule" : "person",
-			...serviceCheckOf(row.configSnapshot),
+			...scheduledOf(row.configSnapshot),
 			...(row.scheduleId
 				? {}
 				: { thread: held ?? (await this.threadRunOf(row)) }),
@@ -2772,7 +2763,6 @@ export class DispatchService
 		said: OutgoingMessage,
 		mode: "queue" | "now",
 		attachments: JobAttachment[] = [],
-		kind?: FollowUpKind,
 		id?: string,
 		context?: JobMessageContext,
 		{ keepWork, ...opts }: { waitForRun?: true; keepWork?: boolean } = {},
@@ -2799,7 +2789,7 @@ export class DispatchService
 			await this.wakeLine(threadId, madeBy(said.origin, mode));
 			return "queued";
 		}
-		return this.tellRun(threadId, said, mode, attachments, kind, id, context);
+		return this.tellRun(threadId, said, mode, attachments, id, context);
 	}
 
 	/** Stores the message when the thread's line takes it, and says whether it did; it never reaches a run without one. */
@@ -3110,7 +3100,6 @@ export class DispatchService
 					id,
 					{ text: first.text, origin: originOf(first) },
 					"queue",
-					"chat",
 					[],
 					opens?.to ?? {},
 					undefined,
@@ -3296,7 +3285,6 @@ export class DispatchService
 		said: OutgoingMessage,
 		mode: "queue" | "now",
 		attachments: JobAttachment[] = [],
-		kind?: FollowUpKind,
 		id?: string,
 		context?: JobMessageContext,
 	): MessageState {
@@ -3306,7 +3294,6 @@ export class DispatchService
 			mode,
 			attachments,
 			...(context ? { context } : {}),
-			...(kind ? { kind } : {}),
 			...(id ? { id } : {}),
 			reply: (s) => {
 				state = s;
@@ -3638,8 +3625,8 @@ export class DispatchService
 	}
 
 	/**
-	 * When the run's agent last did something: its newest step, tool result, ask or
-	 * report. PrismaLens's own lines (a restart message, a refusal) never count; with
+	 * When the run's agent last did something: its newest step, tool result or
+	 * ask. PrismaLens's own lines (a restart message, a refusal) never count; with
 	 * none, when its job was claimed or the run was made, never the boot clock (#981 OBJ-006).
 	 */
 	private async lastActivity(
@@ -3740,7 +3727,7 @@ export class DispatchService
 					},
 					await this.ownSession(id),
 				);
-		const admitted = await this.rearm(id, turn, data, boot.now, "live");
+		const admitted = await this.rearm(id, data, boot.now, "live");
 		if (!admitted) return "it changed while PrismaLens was starting.";
 		boot.keep.add(id);
 		boot.resumed.push(id);
@@ -3773,7 +3760,6 @@ export class DispatchService
 		const inv = await this.prisma.thread.findUnique({
 			where: { id },
 			select: {
-				kind: true,
 				harness: true,
 				agentInstance: true,
 				model: true,
@@ -3930,19 +3916,15 @@ export class DispatchService
 	 */
 	private async rearm(
 		id: string,
-		turn: "answer",
 		data: ThreadJobData,
 		runAt: Date,
 		from: "live" | { cut: string; auto?: boolean },
 	): Promise<boolean> {
-		return this.withAdmission(id, () =>
-			this.rearmHeld(id, turn, data, runAt, from),
-		);
+		return this.withAdmission(id, () => this.rearmHeld(id, data, runAt, from));
 	}
 
 	private async rearmHeld(
 		id: string,
-		turn: "answer",
 		data: ThreadJobData,
 		runAt: Date,
 		from: "live" | { cut: string; auto?: boolean },
@@ -4014,7 +3996,7 @@ export class DispatchService
 					stopRequestedAt: null,
 					stoppedBy: null,
 					endReason: "interrupted",
-					liveTurn: turn,
+					liveTurn: "answer",
 					cutTurnId: null,
 					cutCause: null,
 				},
@@ -4448,7 +4430,7 @@ export class DispatchService
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
 		const auto = how.by === "auto";
-		if (!(await this.rearm(id, turn, data, now, { cut: turnId, auto })))
+		if (!(await this.rearm(id, data, now, { cut: turnId, auto })))
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
@@ -4545,7 +4527,7 @@ export class DispatchService
 				turn: { ...original.turn, id: turnId, retries: retries + 1 },
 			};
 			if (
-				await this.rearm(id, found.turn, data, clock.date(), {
+				await this.rearm(id, data, clock.date(), {
 					cut: turnId,
 					auto: true,
 				}).catch((e: unknown) => {
@@ -4596,7 +4578,6 @@ export class DispatchService
 				id,
 				fromSystem(SKIP_NOTE),
 				"queue",
-				"chat",
 				[],
 				{},
 				undefined,
@@ -4701,7 +4682,7 @@ export class DispatchService
 
 	/**
 	 * A refused prompt as it goes again (#1334 L3-03): messages it carried with their own
-	 * files and quote text; else (an thread's first prompt, a report repair) its body.
+	 * files and quote text; else (a thread's first prompt) its body.
 	 */
 	private async resendRefused(
 		id: string,
@@ -4765,7 +4746,7 @@ export class DispatchService
 				...(one ? { context: one } : {}),
 			};
 		}
-		// A prompt PrismaLens wrote (a report repair, a command turn) goes again as stored.
+		// A prompt PrismaLens wrote (a command turn) goes again as stored.
 		const body = await this.threadRunsService.turnInput(
 			id,
 			refused.input.inputId,
@@ -4798,9 +4779,7 @@ export class DispatchService
 			...again,
 			turn: { id: randomUUID(), retries: 0, from: turnId },
 		};
-		if (
-			!(await this.rearm(id, found.turn, data, clock.date(), { cut: turnId }))
-		)
+		if (!(await this.rearm(id, data, clock.date(), { cut: turnId })))
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
@@ -5145,7 +5124,7 @@ export class DispatchService
 		}
 	}
 
-	/** Status of the job behind an thread, or null when there is none. */
+	/** Status of the job behind a thread, or null when there is none. */
 	async getJobStatus(threadId: string): Promise<{
 		id: string;
 		status: string;

@@ -18,7 +18,7 @@ function prisma() {
 	const ev = (e: Record<string, unknown>) => ({ event: JSON.stringify({ ...base, ...e }) });
 	return {
 		thread: {
-			findMany: vi.fn(async () => [{ id: RUN, title: "Checkout slow", status: "running", kind: "chat", updatedAt: new Date(base.ts) }]),
+			findMany: vi.fn(async () => [{ id: RUN, title: "Checkout slow", status: "running", updatedAt: new Date(base.ts) }]),
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === RUN
 					? {
@@ -100,7 +100,7 @@ describe("RecordsProvider (#1024)", () => {
 
 	it("finds a thread older than the newest 50 by its acronym", async () => {
 		const OLD = "6f738495-afb0-4bc2-93e4-5f6071829304";
-		const row = (id: string, title: string) => ({ id, title, status: "completed", kind: "chat", updatedAt: new Date(base.ts) });
+		const row = (id: string, title: string) => ({ id, title, status: "completed", updatedAt: new Date(base.ts) });
 		const unrelated = Array.from({ length: 1000 }, (_, i) => row(`t-${i}`, `Other thread ${i}`));
 		const p0 = prisma();
 		const findMany = vi.fn(

@@ -3,10 +3,7 @@
 
 import { TURN_OUTCOMES, type TurnOutcome } from "@prismalens/contracts";
 import { IsEnum, IsIn, IsOptional, IsString } from "class-validator";
-import {
-	RootCauseCategory,
-	WorkflowStatus,
-} from "../../../shared/enums/index.js";
+import { WorkflowStatus } from "../../../shared/enums/index.js";
 
 /**
  * Subset of WorkflowStatus for result status (only completed or failed)
@@ -22,27 +19,17 @@ export class InternalThreadResultDto {
 	@IsEnum(ResultStatusEnum)
 	status!: ResultStatus;
 
-	/** Executive summary of findings */
+	/** What the run says it did. */
 	@IsOptional()
 	@IsString()
 	summary?: string;
-
-	/** Identified root cause */
-	@IsOptional()
-	@IsString()
-	rootCause?: string;
-
-	/** Root cause category */
-	@IsOptional()
-	@IsEnum(RootCauseCategory)
-	rootCauseCategory?: RootCauseCategory;
 
 	/** Error message if failed */
 	@IsOptional()
 	@IsString()
 	error?: string;
 
-	/** A follow-up `continue` that reported: its message was answered (#673 w59). */
+	/** How the message this run answered ended (#673 w59). */
 	@IsOptional()
 	@IsIn(TURN_OUTCOMES)
 	lastTurnOutcome?: TurnOutcome;

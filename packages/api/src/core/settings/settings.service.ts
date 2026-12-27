@@ -65,7 +65,7 @@ export class SettingsService {
 	 * What is left is ordering: a create that commits *after* the reset commits
 	 * lands on a row the reset just deleted, and fails on the foreign
 	 * key (Prisma P2003) rather than telling anyone why. This flag closes that
-	 * window at the front — `threadRuns.service.ts::startOrGet` refuses
+	 * window at the front — `thread-runs.service.ts::startOrGet` refuses
 	 * while it is set — and the P2003 mapping there covers the create that was
 	 * already in flight when it went up.
 	 *

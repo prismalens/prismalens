@@ -57,7 +57,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Thread & { liveTurn?: string | null };
+type ThreadRow = Thread & { liveTurn?: string | null };
 
 const eventsOf = async (id: string) =>
 	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
@@ -97,7 +97,7 @@ async function turn(id: string | null, body: Record<string, unknown>) {
 	}
 	const done = await eventually(
 		async () => ({
-			thread: await pl.api<Thread>(threadPath(threadId)),
+			thread: await pl.api<ThreadRow>(threadPath(threadId)),
 			events: (await eventsOf(threadId)).slice(before),
 		}),
 		({ thread, events }) =>

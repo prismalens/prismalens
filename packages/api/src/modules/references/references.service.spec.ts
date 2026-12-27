@@ -79,11 +79,11 @@ describe("ReferencesService (#1024)", () => {
 	it("a quote reaches the agent as a blockquote with its source line", async () => {
 		const svc = new ReferencesService(prisma() as never);
 		const ctx = await svc.compose(
-			{ quotes: [{ source: { threadId: RUN, seq: 7, kind: "report" }, text: "pool exhausted" }] },
+			{ quotes: [{ source: { threadId: RUN, seq: 7, kind: "transcript" }, text: "pool exhausted" }] },
 			{ threadId: RUN },
 		);
 		expect(ctx?.addendum).toBe(
-			'> pool exhausted\n> — from the report of thread "Checkout slow", event 7',
+			'> pool exhausted\n> — from the conversation of thread "Checkout slow", event 7',
 		);
 		expect(await svc.compose({}, { threadId: RUN })).toBeUndefined();
 	});

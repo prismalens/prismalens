@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { FollowUpKind, JobAttachment } from "@prismalens/contracts";
+import type { JobAttachment } from "@prismalens/contracts";
 
 /**
  * The dispatch loop: one process runs every thread
@@ -71,7 +71,6 @@ export interface RunningJob {
 		said: OutgoingMessage,
 		mode: "queue" | "now",
 		attachments?: JobAttachment[],
-		kind?: FollowUpKind,
 		id?: string,
 		context?: JobMessageContext,
 	): MessageState;
@@ -374,14 +373,8 @@ export class Dispatcher {
 			runMessageTopic(job.threadId),
 			(m) =>
 				m.reply(
-					running.message?.(
-						m.said,
-						m.mode,
-						m.attachments,
-						m.kind,
-						m.id,
-						m.context,
-					) ?? null,
+					running.message?.(m.said, m.mode, m.attachments, m.id, m.context) ??
+						null,
 				),
 		);
 		const askSub = this.bus.subscribe<RunAskRequest>(

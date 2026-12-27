@@ -11,8 +11,8 @@ import {
 	plToolName,
 	type StreamToolResult,
 } from "@prismalens/contracts";
+import { commandText, mcpTool, shortPath } from "@/lib/command-text";
 import { plArgsLine, plLabel } from "@/lib/pl-tools";
-import { commandText, mcpTool, shortPath } from "@/lib/report-view";
 import {
 	matchGateway,
 	type NodeKind,

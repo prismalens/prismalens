@@ -101,7 +101,7 @@ describe("RunWorkspacesService", () => {
 		expect(badRes.settings).toEqual(DEFAULT_RUN_WORKSPACE_SETTINGS);
 	});
 
-	it("a removal an older version stored with a service id still lists, without it", async () => {
+	it("a stored removal lists as it was", async () => {
 		const removal = {
 			runId: "r1",
 			dir: "/w/pl-r1",
@@ -112,7 +112,7 @@ describe("RunWorkspacesService", () => {
 		};
 		mockPrisma.setting.findUnique.mockResolvedValue({
 			key: "runWorkspace.removals",
-			value: JSON.stringify([{ ...removal, serviceId: "old" }]),
+			value: JSON.stringify([removal]),
 		});
 		expect(await service.removals()).toEqual([removal]);
 	});

@@ -145,7 +145,7 @@ beforeAll(async () => {
 	const prisma = await pl.prisma();
 	const make = (title: string) =>
 		prisma.thread.create({
-			data: { kind: "chat", status: "completed", title, lastTurnOutcome: "answered" },
+			data: { status: "completed", title, lastTurnOutcome: "answered" },
 		});
 	thread = (await make("Window thread")).id;
 	other = (await make("Other thread")).id;
@@ -319,7 +319,7 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 		const prisma = await pl.prisma();
 		const make = (title: string) =>
 			prisma.thread.create({
-				data: { kind: "chat", status: "completed", title },
+				data: { status: "completed", title },
 			});
 		empty = (await make("Empty thread")).id;
 		big = (await make("One oversized turn")).id;
@@ -450,7 +450,7 @@ describe("Rail marks for recorded provider stops on SQLite (#1101 categories 14 
 		const prisma = await pl.prisma();
 		const id = (
 			await prisma.thread.create({
-				data: { kind: "chat", status: "failed", title: "Stopped thread" },
+				data: { status: "failed", title: "Stopped thread" },
 			})
 		).id;
 		await insert(id, [

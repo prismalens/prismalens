@@ -20,7 +20,7 @@ async function seed(kinds: AttentionKind[]) {
 	// One transaction: the live scanner must never observe a partially seeded thread.
 	await client.$transaction(async (prisma) => {
 		await prisma.thread.create({
-			data: { id: threadId, kind: "chat", status: "completed", lastTurnOutcome: "answered", title: `t-${threadId.slice(0, 6)}` },
+			data: { id: threadId, status: "completed", lastTurnOutcome: "answered", title: `t-${threadId.slice(0, 6)}` },
 		});
 		await prisma.threadAttention.create({ data: { threadId: threadId, lastStatus: kinds.includes("needs_you") ? "approval" : "done" } });
 		for (const [seq, kind] of kinds.entries()) {

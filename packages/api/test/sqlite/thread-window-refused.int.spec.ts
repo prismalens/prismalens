@@ -51,7 +51,7 @@ describe("A refused command in a folded turn of the thread window", () => {
 		const prisma = await pl.prisma();
 		const id = (
 			await prisma.thread.create({
-				data: { kind: "chat", status: "completed", title: "Refused thread" },
+				data: { status: "completed", title: "Refused thread" },
 			})
 		).id;
 		const list: CanonicalEvent[] = [];

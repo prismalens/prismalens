@@ -32,7 +32,6 @@ async function draw(info: ListNode["info"], leaving = false) {
 		id: "t1",
 		title: "Check replica lag",
 		status: "running",
-		kind: "chat",
 		createdAt: ago(40),
 		startedAt: ago(34),
 		lastActivityAt: ago(12),

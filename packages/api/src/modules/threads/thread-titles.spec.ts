@@ -157,14 +157,14 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 describe("instantTitle (#1101)", () => {
 	it("takes the first sentence of a multi-sentence brief", () => {
 		expect(
-			instantTitle("Repeat payment webhook failures. Check database connection pool.", 80),
-		).toBe("Repeat payment webhook failures");
+			instantTitle("Investigate payment webhook failures. Check database connection pool.", 80),
+		).toBe("Investigate payment webhook failures");
 	});
 
 	it("takes the first non-empty line of multi-line text", () => {
 		expect(
 			instantTitle("\n\n  \nInvestigate payment webhook failures\nSecond line details", 80),
-		).toBe("Repeat payment webhook failures");
+		).toBe("Investigate payment webhook failures");
 	});
 
 	it("cuts a clipped title at a word, the ellipsis inside the max length", () => {
@@ -175,12 +175,12 @@ describe("instantTitle (#1101)", () => {
 
 	it("drops trailing periods", () => {
 		expect(
-			instantTitle("Repeat payment webhook failures.", 80),
-		).toBe("Repeat payment webhook failures");
+			instantTitle("Investigate payment webhook failures.", 80),
+		).toBe("Investigate payment webhook failures");
 	});
 
 	it("is never empty for text with words", () => {
-		expect(instantTitle("Repeat", 80)).toBe("Repeat");
+		expect(instantTitle("Investigate", 80)).toBe("Investigate");
 	});
 });
 
@@ -426,12 +426,12 @@ describe("title precedence, length and filler rules (#1101)", () => {
 		const res = await setAgentTitle(
 			db as never,
 			"run-1",
-			"Repeat the nightly orders export job timeouts since Tuesday",
+			"Investigate the nightly orders export job timeouts since Tuesday",
 		);
 		expect(res.title.length).toBeLessThanOrEqual(50);
-		expect(res.title).toBe("Repeat the nightly orders export job timeouts");
+		expect(res.title).toBe("Investigate the nightly orders export job timeouts");
 		expect(db.row.title.length).toBeLessThanOrEqual(50);
-		expect(db.row.title).toBe("Repeat the nightly orders export job timeouts");
+		expect(db.row.title).toBe("Investigate the nightly orders export job timeouts");
 	});
 
 	it("instantTitle strips filler repeatedly and cuts at a word", () => {

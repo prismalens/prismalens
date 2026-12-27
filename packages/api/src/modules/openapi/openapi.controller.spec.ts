@@ -21,8 +21,7 @@ describe("OpenAPIController and contracts dead routes (#1066)", () => {
 		expect(proto.getScalarDocs).toBeUndefined();
 	});
 
-	it("sourcesContract has no retest and no setRunbooks", () => {
+	it("sourcesContract has no retest", () => {
 		expect("retest" in sourcesContract).toBe(false);
-		expect("setRunbooks" in sourcesContract).toBe(false);
 	});
 });

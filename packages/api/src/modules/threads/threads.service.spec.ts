@@ -30,7 +30,6 @@ const row = (over: Record<string, unknown> = {}) => ({
 	scheduleId: null,
 	repositoryId: REPO,
 	status: "running",
-	kind: "chat",
 	title: "Rename the retry helper",
 	accessLevel: "auto-edits",
 	harness: "claude-code",
@@ -178,7 +177,6 @@ describe("ThreadsService (#1020)", () => {
 		expect(threadRuns.startOrGet).toHaveBeenCalledWith(
 			expect.objectContaining({
 				repositoryId: REPO,
-				kind: "chat",
 				title: "Rename the retry helper",
 				accessLevel: "auto-edits",
 			}),
@@ -190,7 +188,6 @@ describe("ThreadsService (#1020)", () => {
 		expect(job).toMatchObject({
 			threadId: RUN,
 			thread,
-			kind: "chat",
 			harness: "claude-code",
 			chat: { text: "Rename the retry helper", attachments: [{ id: "f1" }] },
 		});
@@ -512,7 +509,6 @@ describe("ThreadsService (#1020)", () => {
 		expect(rows[0]).toMatchObject({
 			id: RUN,
 			subject: "project",
-			kind: "chat",
 			title: "Rename the retry helper",
 		});
 		await expect(service().list({ limit: 5 })).resolves.toEqual([]);
@@ -597,18 +593,16 @@ describe("ThreadsService (#1020)", () => {
 		for (const c of teardowns) expect(c.data.updatedAt).toBe(updatedAt);
 	});
 
-	it("shows a row with an unknown level as none, and a retired report row as a chat", () => {
+	it("shows a row with an unknown level as none", () => {
 		const view = threadView(
 			row({
 				accessLevel: "bogus",
-				kind: "report",
 				startedAt: new Date("2026-11-03T00:01:00Z"),
 				completedAt: new Date("2026-11-03T00:02:00Z"),
 				awaitingApprovalAt: new Date("2026-11-03T00:01:30Z"),
 			}) as never,
 		);
 		expect(view.accessLevel).toBeNull();
-		expect(view.kind).toBe("chat");
 		expect(view.completedAt).toBe("2026-11-03T00:02:00.000Z");
 		expect(view.awaitingApprovalAt).toBe("2026-11-03T00:01:30.000Z");
 	});

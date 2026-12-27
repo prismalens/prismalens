@@ -21,7 +21,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 	repositoryId: null,
 	subject: "none",
 	status: "completed",
-	kind: "chat",
 	title: "Why does checkout cache miss",
 	accessLevel: null,
 	harness: null,
@@ -30,8 +29,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 	startedAt: null,
 	completedAt: new Date().toISOString(),
 	summary: null,
-	rootCause: null,
-	rootCauseCategory: null,
 	error: null,
 	awaitingApprovalAt: null,
 	origin: "local",
@@ -289,7 +286,6 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			threadRow({
 				id: id(302),
 				title: "Beta thread on repo two",
-				kind: "report",
 				lastActivityAt: ago(60 * MIN),
 			}),
 			threadRow({

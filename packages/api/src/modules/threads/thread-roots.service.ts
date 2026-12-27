@@ -208,7 +208,6 @@ export class ThreadRootsService {
 				id,
 				fromPerson("Continue in a new worktree."),
 				"now",
-				"chat",
 				[],
 				{},
 				{ addendum: recreatedNote(made) },

@@ -3,7 +3,6 @@
 
 import type {
 	AskAnswer,
-	FollowUpKind,
 	JobAttachment,
 	JobMessageContext,
 } from "@prismalens/contracts";
@@ -84,8 +83,6 @@ export interface RunMessageRequest {
 	mode: "queue" | "now";
 	/** Files that go with it, as the job reads them (R4.3). */
 	attachments?: JobAttachment[];
-	/** What the message asks for; the turn that receives it checks it (#804 OBJ-032). */
-	kind?: FollowUpKind;
 	/** A queued message's id, which its events carry (#820). */
 	id?: string;
 	/** Its quotes and references, and the text they add for the agent (#1024). */
@@ -150,7 +147,7 @@ export interface RunQueueRequest {
 }
 
 /** `conflict`: the receiving turn owes something else than the message asks for. */
-export type MessageState = "queued" | "sent" | "conflict" | null;
+export type MessageState = "queued" | "sent" | null;
 
 /**
  * In-process EventBus over plain Sets of handlers.

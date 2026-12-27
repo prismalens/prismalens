@@ -553,11 +553,6 @@ const OPERATOR_STATES = [
 		state: "started",
 	},
 	{
-		id: "message-resumed",
-		title: "Delivery: resumed",
-		state: "resumed",
-	},
-	{
 		id: "message-asked",
 		title: "Delivery: asked",
 		state: "asked",
@@ -1470,18 +1465,6 @@ export const transcriptGallery: GallerySection[] = [
 					)}
 					{shot(
 						{
-							id: "run-end-failed-hint",
-							title: "Failed, with what the box can do next",
-						},
-						[
-							end("hint", {
-								error: "Segmentation fault in worker 3",
-								hint: "Send a message to try again.",
-							}),
-						],
-					)}
-					{shot(
-						{
 							id: "run-end-blocked",
 							title: "The header's Blocked word on the last end",
 						},
@@ -1562,20 +1545,16 @@ export const transcriptGallery: GallerySection[] = [
 	{
 		id: "operator-states",
 		title:
-			"Your message in each delivery state, a starter's brief, clamps and a time break",
+			"Your message in each delivery state, a starter's message, clamps and a time break",
 		render: () => (
 			<div className={GRID}>
 				{OPERATOR_STATES.map(({ state, ...stage }) =>
-					shot(
-						stage,
-						[
-							op(state === "queued" ? "queued-1" : state, {
-								state,
-								mode: state === "sent_now" ? "now" : "queue",
-							}),
-						],
-						{ chat: state !== "started" },
-					),
+					shot(stage, [
+						op(state === "queued" ? "queued-1" : state, {
+							state,
+							mode: state === "sent_now" ? "now" : "queue",
+						}),
+					]),
 				)}
 				{shot(
 					{ id: "message-waiting-limit", title: "Queued behind a usage limit" },
@@ -1584,13 +1563,12 @@ export const transcriptGallery: GallerySection[] = [
 				{shot(
 					{
 						id: "message-brief-from-thread",
-						title: "A brief another thread wrote, its name linked",
+						title: "A message another thread wrote, its name linked",
 					},
 					[op("brief", { state: "started" })],
 					{
 						briefBy: "Pool size review",
 						briefFrom: "22222222-2222-4222-8222-222222222222",
-						runName: "Run 2",
 					},
 				)}
 				{shot(
@@ -2149,34 +2127,6 @@ export const transcriptGallery: GallerySection[] = [
 						/>
 					</ul>
 				</Stage>
-			</div>
-		),
-	},
-	{
-		id: "prose-draft",
-		title: "A report draft under the agent's words, and its lines",
-		render: () => (
-			<div className={GRID}>
-				{shot(
-					{
-						id: "prose-report-draft",
-						title: "The draft as the agent wrote it, folded",
-					},
-					[
-						{
-							kind: "prose",
-							key: "draft",
-							text: "Here is the report.",
-							draft:
-								'{"title":"Dropped index slows /orders","summary":"Migration 0041 dropped orders_created_at."}',
-						},
-					],
-					{ h: "h-[160px]" },
-				)}
-				{shot({ id: "report-draft-lines", title: "Drafted, and cut off" }, [
-					{ kind: "line", key: "rd-1", text: "Report drafted" },
-					{ kind: "line", key: "rd-2", text: "Report draft cut off" },
-				])}
 			</div>
 		),
 	},

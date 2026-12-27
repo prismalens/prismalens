@@ -12,7 +12,7 @@ import { MESSAGE_KEY, UUID_PATTERN } from "./composer-values.js";
 import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 
 /**
- * `thread:<id>`, `new:home`, or `new:project|service:<id>`. A new thread opened with
+ * `thread:<id>`, `new:home`, or `new:project:<id>`. A new thread opened with
  * a seed (Ask in a new thread, `/new`) adds `:<draft id>`, so it never shares the page's draft.
  */
 export const ComposerScopeSchema = /* @__PURE__ */ lazySchema(() =>
@@ -20,7 +20,7 @@ export const ComposerScopeSchema = /* @__PURE__ */ lazySchema(() =>
 		.string()
 		.regex(
 			new RegExp(
-				`^(thread:${UUID_PATTERN}|new:home(:${UUID_PATTERN})?|new:(project|service):${UUID_PATTERN}(:${UUID_PATTERN})?)$`,
+				`^(thread:${UUID_PATTERN}|new:home(:${UUID_PATTERN})?|new:project:${UUID_PATTERN}(:${UUID_PATTERN})?)$`,
 			),
 			"Not a composer scope.",
 		),
@@ -45,14 +45,7 @@ export const QuoteSchema = /* @__PURE__ */ lazySchema(() =>
 			key: z.string().regex(MESSAGE_KEY).optional(),
 			/** The turn of its thread the message sits in, counted from 1; set when the message is sent. */
 			turn: z.number().int().min(1).optional(),
-			kind: z.enum([
-				"transcript",
-				"report",
-				"tool_output",
-				"diff",
-				"file",
-				"log",
-			]),
+			kind: z.enum(["transcript", "tool_output", "diff", "file", "log"]),
 			/**
 			 * `diff` and `file`: the path and the line a quote starts on (#1101 category 16);
 			 * `log`: the log's name, such as a CI check's.
@@ -141,7 +134,6 @@ export const DraftChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 		fast: z.boolean().optional(),
 		accessLevel: AccessLevelSchema.optional(),
 		agentMode: AgentModeIdSchema.nullable().optional(),
-		verb: z.enum(["run-thread", "ask"]).optional(),
 	}),
 );
 export type DraftChoice = z.infer<typeof DraftChoiceSchema>;

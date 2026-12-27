@@ -12,7 +12,7 @@ import {
 	type CanonicalEvent,
 	RewindKeptSchema,
 	RewindPathSchema,
-} from "./thread.js";
+} from "./thread-run.js";
 import {
 	KEEP_WHYS,
 	MESSAGE_TEXT_MAX,

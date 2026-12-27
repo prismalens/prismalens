@@ -108,7 +108,7 @@ export interface JobStore {
 	/**
 	 * Fail every `running` row with `reason`, for the boot-time sweep after an
 	 * API restart abandoned whatever was mid-flight. Returns the thread
-	 * ids of every row it failed, so the caller can fail those threadRuns too.
+	 * ids of every row it failed, so the caller can fail those threads too.
 	 */
 	failRunning(reason: string): Promise<string[]>;
 

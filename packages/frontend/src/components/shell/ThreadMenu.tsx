@@ -69,7 +69,6 @@ export type MenuThread = Pick<
 	| "id"
 	| "title"
 	| "status"
-	| "scheduleId"
 	| "repositoryId"
 	| "settledAt"
 	| "pinnedAt"
@@ -81,17 +80,6 @@ export type MenuThread = Pick<
 			"section" | "state" | "waitingAsk" | "awaitingApprovalAt" | "line"
 		>
 	>;
-
-/** Why an item cannot run now, or null when it can. */
-export function disabledWhy(
-	t: MenuThread,
-	item: "fork" | "archive",
-): string | null {
-	if (item === "fork") return null;
-	return isWorkflowLive(t.status) && !t.archivedAt
-		? "Stop the run first"
-		: null;
-}
 
 /** What Settle ends, before it runs (#1101 category 2): "Ends 2 watches, 1 schedule and 3 worktrees". */
 export function settlePreviewLine(p: SettlePreview): string {

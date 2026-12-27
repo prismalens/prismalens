@@ -8,7 +8,7 @@ import {
 	commandText,
 	harnessWords,
 	shortPath,
-} from "./report-view";
+} from "./command-text";
 
 describe("commandText", () => {
 	it("shows a source with no arguments as written", () => {

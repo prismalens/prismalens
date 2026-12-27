@@ -53,7 +53,7 @@ const INTRO: Partial<Record<SettingsTab, string>> = {
 	runs: "Where a run checks out the code, and what is left of it afterwards.",
 	pullRequests: "How threads follow pull requests and open new ones.",
 	gitHosts: "Which account PrismaLens uses to read code and pull requests.",
-	notifications: "How threads reach you, and where reports go.",
+	notifications: "How threads reach you.",
 	devices: "Phones and computers paired with this instance.",
 	usage: "Tokens and cost from what the agents reported, and their limits.",
 	telemetry:

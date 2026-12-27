@@ -213,7 +213,6 @@ async function main(): Promise<void> {
 	await prisma.thread.create({
 		data: {
 			id: longId,
-			kind: "chat",
 			status: "completed",
 			lastTurnOutcome: "answered",
 			title: `Long thread (${ITEMS.toLocaleString("en")} items)`,
@@ -239,7 +238,6 @@ async function main(): Promise<void> {
 	await prisma.thread.create({
 		data: {
 			id: rootId,
-			kind: "chat",
 			status: "completed",
 			lastTurnOutcome: "answered",
 			title: "Starter: checkout 502s",
@@ -253,7 +251,6 @@ async function main(): Promise<void> {
 		await prisma.thread.create({
 			data: {
 				id,
-				kind: "chat",
 				status,
 				...(status === "completed" ? { lastTurnOutcome: "answered" } : {}),
 				title: `Started ${i}: ${words(4, i)}`,

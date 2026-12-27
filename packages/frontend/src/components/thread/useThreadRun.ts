@@ -3,7 +3,6 @@
 
 import {
 	type CanonicalEvent,
-	type FollowUpKind,
 	isWorkflowLive,
 	isWorkflowTerminal,
 	type RunChoice,
@@ -101,19 +100,16 @@ export function followUpState(
 	thread: {
 		status: string;
 		resumable?: boolean;
-		continuable?: boolean;
 		resumeBlockedReason?: string | null;
 	} | null,
 ): {
 	resumable: boolean;
-	continuable: boolean;
 	resumeBlockedReason: string | null;
 } {
 	if (!thread || !isWorkflowTerminal(thread.status))
-		return { resumable: false, continuable: false, resumeBlockedReason: null };
+		return { resumable: false, resumeBlockedReason: null };
 	return {
 		resumable: !!thread.resumable,
-		continuable: !!thread.continuable,
 		resumeBlockedReason: thread.resumeBlockedReason ?? null,
 	};
 }
@@ -323,8 +319,6 @@ export function useThreadRun(
 			opts?: {
 				branchId?: string;
 				attachments?: AttachmentView[];
-				/** What the message asks for; a live row refuses a mismatch (#673 w59). */
-				kind?: FollowUpKind;
 				/** A finished run's follow-up in another agent or model. */
 				to?: RunChoice;
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
@@ -370,7 +364,6 @@ export function useThreadRun(
 					mode,
 					messageId: unanswered.current.messageId,
 					branchId: opts?.branchId,
-					...(opts?.kind ? { kind: opts.kind } : {}),
 					...(opts?.retry ? { retry: true } : {}),
 					...opts?.to,
 					...opts?.fields,

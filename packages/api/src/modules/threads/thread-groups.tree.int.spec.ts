@@ -48,7 +48,6 @@ async function seed(groupId: string | null, rows: Row[]): Promise<Ids> {
 	for (const [title, minute, place, over] of rows) {
 		const row = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				lastTurnOutcome: "answered",
@@ -470,7 +469,6 @@ describe("Counts on a group", () => {
 		const prisma = await pl.prisma();
 		await prisma.thread.createMany({
 			data: Array.from({ length: 520 }, (_, i) => ({
-				kind: "chat",
 				status: "completed",
 				title: `Filler ${i}`,
 				lastTurnOutcome: "answered",

@@ -284,7 +284,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		const entry = await gateway().lease(RUN_A, NAME);
 		expect([...(entry?.tools ?? [])].sort()).toEqual(ALL_TOOLS);
 		expect(entry?.promptLine).toContain("use the tools your own setup gives you");
-		expect(entry?.promptLine).not.toMatch(/prometheus|loki|alertmanager|sources_list/);
+		expect(entry?.promptLine).not.toMatch(/prometheus|loki|sources_list/);
 	});
 
 	it("a no-subject thread's lease includes linked PR actions (#1020)", async () => {
@@ -391,13 +391,9 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	});
 
 	it.each([
-		"pl_incident_get",
-		"pl_timeline_read",
-		"pl_incidents_similar",
-		"pl_threadRuns_search",
+		"pl_threads_search",
 		"prometheus_query",
 		"loki_query_range",
-		"alertmanager_alerts",
 		"sources_list",
 		"vendor__tool",
 	])("rejects %s as an unknown tool", async (name) => {
@@ -576,7 +572,6 @@ describe("read tools for the coding agent (#848)", () => {
 	const SUMMARY = "checkout ran out of connections";
 	const thread = (id: string, over: Record<string, unknown> = {}) => ({
 		id,
-		kind: "report",
 		status: "completed",
 		startedAt: new Date("2026-10-20T10:00:00Z"),
 		completedAt: new Date("2026-10-20T10:09:00Z"),
@@ -718,12 +713,6 @@ describe("read tools for the coding agent (#848)", () => {
 							toolCalls: [],
 						}),
 					})),
-				]),
-			},
-			alert: {
-				findMany: vi.fn(async () => [
-					{ serviceId: "svc-1" },
-					{ serviceId: "svc-2" },
 				]),
 			},
 			setting: { findUnique: async () => null },
@@ -961,7 +950,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a run with no project lists its own files, whatever its subject (#1024)", async () => {
-			const m = mocks({ run: { serviceId: null, repositoryId: null } });
+			const m = mocks({ run: { repositoryId: null } });
 			const out = await use(m, "pl_attachments_list");
 			expect(out.isError).toBe(false);
 			expect(out.value.attachments).toMatchObject([{ id: "att-1" }, { id: "att-2" }, { id: "att-big" }]);
@@ -1036,7 +1025,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a thread with no subject reads its own file, and no other run's (#1024)", async () => {
-			const none = { serviceId: null, repositoryId: null };
+			const none = { repositoryId: null };
 			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-1" });
 			expect(own.isError).toBe(false);
 			expect(own.value.text).toBe("ERROR pool exhausted\n");

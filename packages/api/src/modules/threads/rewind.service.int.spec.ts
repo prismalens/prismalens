@@ -17,7 +17,7 @@ import {
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { rewindFiles, snapshotTurn, storeOps, undoRewindFiles } from "../thread-runs/worktree-scopes.js";
 import { snapshotStores, storeGit } from "../thread-runs/worktree-snapshots.js";

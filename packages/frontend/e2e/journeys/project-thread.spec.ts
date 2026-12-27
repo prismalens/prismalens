@@ -39,7 +39,6 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		repositoryId: state.repositoryId,
 		subject: "project",
 		status: state.status,
-		kind: "chat",
 		title: "Rename retryOnce to retry",
 		accessLevel: "supervised",
 		harness: null,
@@ -48,8 +47,6 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		startedAt: new Date().toISOString(),
 		completedAt: state.status === "running" ? null : new Date().toISOString(),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -71,7 +68,6 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		},
 		resumable: state.status !== "running",
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 	});
@@ -272,7 +268,6 @@ test.describe("#1020 — a project thread", () => {
 			.poll(() => resumed)
 			.toMatchObject({
 				text: "Now run the tests",
-				kind: "chat",
 			});
 		await expect(page.getByTestId("thread-state")).toHaveText("Working");
 		await expect(branch).toHaveText("prismalens/shop-f1111111");

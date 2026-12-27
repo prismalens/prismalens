@@ -65,7 +65,6 @@ describe("SchedulesService (#979)", () => {
 
 	const input = (over: Record<string, unknown> = {}) => ({
 		name: "Morning check",
-		runbook: null,
 		brief: "Look at the last 12 hours.",
 		recurrence: { type: "cron" as const, expr: "0 9 * * *", timezone: "UTC" },
 		harness: "claude-code" as const,
@@ -180,9 +179,9 @@ describe("SchedulesService (#979)", () => {
 			const [tick] = await ticks(created.id);
 			expect(tick?.outcome).toBe("started");
 			const run = await prisma.thread.findUniqueOrThrow({ where: { id: tick?.threadId as string } });
-			expect(run).toMatchObject({ repositoryId: repo.id, scheduleId: created.id, kind: "chat", triggerType: "scheduled", title: "Morning check · 09:00" });
+			expect(run).toMatchObject({ repositoryId: repo.id, scheduleId: created.id, triggerType: "scheduled", title: "Morning check · 09:00" });
 			const job = await jobOf(tick?.threadId);
-			expect(job).toMatchObject({ startedBy: "schedule", kind: "chat", chat: { text: "Look at the last 12 hours." } });
+			expect(job).toMatchObject({ startedBy: "schedule", chat: { text: "Look at the last 12 hours." } });
 			expect(job.scheduled).toMatchObject({ subject: "project", repositoryId: repo.id });
 			expect(job.scheduled.repos).toEqual([expect.objectContaining({ url: repo.url, subPath: "apps/web" })]);
 		});
@@ -217,9 +216,8 @@ describe("SchedulesService (#979)", () => {
 			await s.evaluate(new Date("2026-07-04T09:00:05Z"));
 			const [tick] = await ticks(created.id);
 			const run = await prisma.thread.findUniqueOrThrow({ where: { id: tick?.threadId as string } });
-			expect(run.kind).toBe("chat");
 			const job = await jobOf(tick?.threadId);
-			expect(job).toMatchObject({ kind: "chat", chat: { text: "Look at the last 12 hours." } });
+			expect(job).toMatchObject({ chat: { text: "Look at the last 12 hours." } });
 			expect(job.brief).toBeUndefined();
 		});
 
@@ -260,7 +258,7 @@ describe("SchedulesService (#979)", () => {
 			expect(all.map((t) => t.outcome)).toEqual(["started"]);
 			expect((await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } })).enabled).toBe(true);
 			const run = await prisma.thread.findUniqueOrThrow({ where: { id: all[0]?.threadId as string } });
-			expect(run).toMatchObject({ repositoryId: repo.id, scheduleId: created.id, kind: "chat", triggerType: "scheduled", title: "Morning check · 09:00" });
+			expect(run).toMatchObject({ repositoryId: repo.id, scheduleId: created.id, triggerType: "scheduled", title: "Morning check · 09:00" });
 			const job = await jobOf(all[0]?.threadId);
 			expect(job.scheduled.repos).toEqual([expect.objectContaining({ url: repo.url, subPath: "apps/web" })]);
 		});
@@ -339,7 +337,6 @@ describe("SchedulesService (#979)", () => {
 		const payload = JSON.parse(job.payload);
 		// No level chosen: the run takes the person's default from Settings, as their own threads do.
 		expect(payload).not.toHaveProperty("accessLevel");
-		expect(payload).not.toHaveProperty("incidentId");
 		expect(started).toEqual([tick?.threadId]);
 		const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
 		expect(row.nextRunAt).toEqual(new Date("2026-06-02T09:00:00Z"));

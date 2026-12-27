@@ -186,7 +186,7 @@ async function boxLoaded(page: Page) {
 const shownFacts = (page: Page) =>
 	page.evaluate((places) => {
 		const thread = (href: string | null) =>
-			href ? /\/(?:threads|threadRuns)\/([^/?#]+)/.exec(href)?.[1] : undefined;
+			href ? /\/(?:threads|threads)\/([^/?#]+)/.exec(href)?.[1] : undefined;
 		const out: ShownFact[] = [];
 		for (const el of Array.from(
 			document.querySelectorAll<HTMLElement>("[data-fact]"),
@@ -686,7 +686,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 	const sched = await page.request.post("/api/schedules", {
 		data: {
 			name: "Nightly checkout check",
-			runbook: null,
 			brief: "Check error rates and slow queries from the last day.",
 			recurrence: { type: "cron", expr: "0 2 * * *", timezone: "UTC" },
 			harness: "claude-code",

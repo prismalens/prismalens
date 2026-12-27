@@ -20,7 +20,7 @@ import { showing } from "./use-toast";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const prev: SettledState[] = [{ id: "t1", settledAt: null }];
-const row = { id: "t1", title: "Pool", kind: "chat" } as never;
+const row = { id: "t1", title: "Pool" } as never;
 
 let calls: SettleCall[];
 let hook: SettleUndo;

@@ -21,7 +21,7 @@ const env = await vi.hoisted(async () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { ThreadRunsService } = await import("../../modules/thread-runs/threadRuns.service.js");
+const { ThreadRunsService } = await import("../../modules/thread-runs/thread-runs.service.js");
 const { attachmentsDir } = await import("../../modules/thread-runs/attachments.service.js");
 const { DispatchService } = await import("./dispatch.service.js");
 const { ThreadQueue, LIMIT_CUT } = await import("../queue/thread-queue.js");
@@ -127,7 +127,6 @@ async function thread(data: Record<string, unknown> = {}) {
 	return (
 		await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "running",
 				liveTurn: "answer",
 				harness: "opencode",
@@ -517,7 +516,7 @@ describe("a new admission", () => {
 		const { id, item } = await idleWithCut();
 
 		expect(
-			await dispatch().resumeThread(id, fromPerson("cut"), "queue", "chat", [], {}, undefined, {
+			await dispatch().resumeThread(id, fromPerson("cut"), "queue", [], {}, undefined, {
 				again: item.id,
 				cause: "limit",
 			}),

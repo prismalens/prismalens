@@ -174,7 +174,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(queryClient.getQueryState(keyThreads)?.isInvalidated).toBe(true);
 	});
 
-	it("scope: hint threads/threadRuns scoped to ['a'] skips get({id:'b'}) and getStatus({id:'b'}) but refreshes get({id:'a'}) and non-per-thread queries", () => {
+	it("scope: hint threads/thread-runs scoped to ['a'] skips get({id:'b'}) and getStatus({id:'b'}) but refreshes get({id:'a'}) and non-per-thread queries", () => {
 		const queryClient = new QueryClient();
 		const keyGetA = orpc.threadRuns.get.key({ input: { id: "a" } });
 		const keyGetB = orpc.threadRuns.get.key({ input: { id: "b" } });
@@ -197,7 +197,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(queryClient.getQueryState(keyThreads)?.isInvalidated).toBe(true);
 	});
 
-	it("the threadRuns and threads topics also re-read a thread's PR subscriptions and its thread tree (#1179)", () => {
+	it("the threads and threads topics also re-read a thread's PR subscriptions and its thread tree (#1179)", () => {
 		const reread = (topic: "threadRuns" | "threads") => {
 			const queryClient = new QueryClient();
 			const subs = orpc.prSubscriptions.list.key({ input: { id: "a" } });
@@ -588,7 +588,7 @@ describe("change hints and immutable thread queries (#874)", () => {
 		};
 	}
 
-	it("invalidates mutable thread and schedule queries on threadRuns topic", () => {
+	it("invalidates mutable thread and schedule queries on threads topic", () => {
 		const queryClient = new QueryClient();
 		const { getKey, getStatusKey, listKey, schedulesListKey } =
 			seedQueries(queryClient);
@@ -603,7 +603,7 @@ describe("change hints and immutable thread queries (#874)", () => {
 		);
 	});
 
-	it("does not invalidate getEvents and getBlob queries on threadRuns topic", () => {
+	it("does not invalidate getEvents and getBlob queries on threads topic", () => {
 		const queryClient = new QueryClient();
 		const { getEventsKey, getBlobKey } = seedQueries(queryClient);
 
@@ -613,7 +613,7 @@ describe("change hints and immutable thread queries (#874)", () => {
 		expect(queryClient.getQueryState(getBlobKey)?.isInvalidated).toBe(false);
 	});
 
-	it("does not refetch an active getEvents observer on threadRuns topic", async () => {
+	it("does not refetch an active getEvents observer on threads topic", async () => {
 		const queryClient = new QueryClient();
 		const getEventsKey = orpc.threadRuns.getEvents.key({ input: { id } });
 		const queryFn = vi.fn().mockResolvedValue([]);

@@ -432,25 +432,11 @@ const json = (path, init) =>
 	}
 
 	// Use the operator session so a live handler cannot pass through an auth refusal.
-	const retired = [
-		["POST", "/api/webhooks/generic", { title: "Probe", severity: "high" }],
-		["POST", "/api/webhooks/prometheus", { alerts: [] }],
-		["POST", "/api/alerts/test", { serviceName: "probe" }],
-		["POST", "/api/alerts", { title: "Probe", severity: "high" }],
-		["POST", "/api/events", { source: "probe", eventType: "alert", payload: {} }],
-		["GET", "/api/webhooks/token"],
-		["GET", "/api/webhooks/last-delivery"],
-		["GET", "/api/alerts"],
-		["GET", "/api/alerts/stats"],
-		["GET", "/api/alerts/uncorrelated"],
-		["GET", "/api/alerts/00000000-0000-0000-0000-000000000000"],
-		["PATCH", "/api/alerts/00000000-0000-0000-0000-000000000000", {}],
-		["DELETE", "/api/alerts/00000000-0000-0000-0000-000000000000"],
-		["POST", "/api/alerts/00000000-0000-0000-0000-000000000000/acknowledge", {}],
-		["POST", "/api/alerts/00000000-0000-0000-0000-000000000000/resolve", {}],
-		["POST", "/api/alerts/00000000-0000-0000-0000-000000000000/correlate", {}],
+	const unknown = [
+		["GET", "/api/no-such-route"],
+		["POST", "/api/no-such-route", {}],
 	];
-	for (const [method, path, body] of retired) {
+	for (const [method, path, body] of unknown) {
 		const res = await json(path, { method, headers: { cookie: hostCookie }, body: JSON.stringify(body) });
 		const expected = { statusCode: 404, message: "Cannot " + method + " " + path, error: "Not Found" };
 		if (res.status === 404 && res.headers.get("content-type")?.split(";")[0] === "application/json"
@@ -465,7 +451,7 @@ const json = (path, init) =>
 		for (const table of ["threads", "jobs"]) {
 			const { n } = db.prepare("SELECT count(*) AS n FROM " + table).get();
 			if (n !== 0) bad(table, "expected no admission, found " + n);
-			else ok(table + " empty after retired requests");
+			else ok(table + " empty after unknown requests");
 		}
 	} finally {
 		db.close();

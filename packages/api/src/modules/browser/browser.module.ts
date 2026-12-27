@@ -4,7 +4,7 @@
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
 import { BROWSER_HOST } from "../gateway/tools/index.js";
-import { ThreadRunsModule } from "../thread-runs/threadRuns.module.js";
+import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
 import { BrowserController } from "./browser.controller.js";
 import { BrowserHostService } from "./browser-host.service.js";
 import { DesktopBrowser } from "./desktop-browser.js";

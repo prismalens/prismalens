@@ -14,7 +14,7 @@ import {
 	useScopedChanges,
 	useTurnChanges,
 } from "@/components/thread/diff/use-scoped-changes";
-import { shortPath } from "@/lib/report-view";
+import { shortPath } from "@/lib/command-text";
 import {
 	type ChangedFile,
 	fileFlags,

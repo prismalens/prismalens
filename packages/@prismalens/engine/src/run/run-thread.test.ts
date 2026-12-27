@@ -179,7 +179,6 @@ describe("OpenCode's permission level as session rules", () => {
 describe("runThread over a fake ACP harness", () => {
 	it("keeps terminal output, exit status and non-streamed output in an ordinary Codex transcript", async () => {
 		const { runDir, events } = await collect("codex-terminal", {
-			kind: "chat",
 			brief: "Read the file",
 			harness: "codex",
 			env: { ...process.env, FAKE_ACP_MODE: "codex-terminal", FAKE_PROFILE: "codex", FAKE_MODES: "" },
@@ -852,7 +851,7 @@ describe("runThread over a fake ACP harness", () => {
 		let deliver: ((line: { text: string }) => void) | undefined;
 		const queue: { text: string }[] = [];
 		const events: CanonicalEvent[] = [];
-		const brief = "Repeat latency.";
+		const brief = "Investigate latency.";
 		const o = opts("steerable", {
 			brief,
 			env: { ...process.env, FAKE_ACP_MODE: "steerable", FAKE_WAIT_CANCEL: "1" },
@@ -975,19 +974,17 @@ describe("runThread over a fake ACP harness", () => {
 			signal: stop.signal,
 		});
 		const sent = join(o.runDir, "report-sent");
-		o.env = { ...o.env, FAKE_REPORT_THEN_WAIT_CANCEL: sent };
+		o.env = { ...o.env, FAKE_ANSWER_THEN_WAIT_CANCEL: sent };
 		let tools = 0;
 		for await (const ev of runThread(o)) {
 			events.push(ev);
-			// Both tool calls are in; Stop lands once the fixture says the report text is sent.
+			// Both tool calls are in; Stop lands once the fixture says the answer is sent.
 			if (ev.kind === "tool_result" && ++tools === 2)
 				void vi.waitFor(() => expect(existsSync(sent)).toBe(true)).then(() => stop.abort());
 		}
 		expect(readFileSync(join(o.runDir, "transcript.jsonl"), "utf8")).toContain("raise pool size");
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "thread cancelled" });
 		expect(events.some((e) => e.kind === "branch_done")).toBe(false);
-		// No parse means no retry prompt either.
-		expect(readFileSync(join(o.runDir, "transcript.jsonl"), "utf8")).not.toContain("Your final message did not");
 	});
 
 	it("marks a message the stopped run never read as not delivered, and refuses later ones (#743)", async () => {
@@ -1171,25 +1168,19 @@ describe("runThread over a fake ACP harness", () => {
 		expect(promptOut).toContain("5d6e7f8");
 	});
 
-	it("the first operator_message of a resume carries followUp chat when resume.kind is chat and when kind is absent (#673 walk 4)", async () => {
+	it("the first operator_message of a resume is marked as a follow-up (#673 walk 4)", async () => {
 		const chat = await collect("resume", {
 			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1" },
-			resume: { sessionId: "ses_old", text: "chat message", mode: "queue", heads: [], kind: "chat" },
+			resume: { sessionId: "ses_old", text: "chat message", mode: "queue", heads: [] },
 		});
 		expect(chat.events[1]).toMatchObject({ kind: "operator_message", followUp: "chat" });
-
-		const absent = await collect("resume", {
-			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1" },
-			resume: { sessionId: "ses_old", text: "absent kind message", mode: "queue", heads: [] },
-		});
-		expect(absent.events[1]).toMatchObject({ kind: "operator_message", followUp: "chat" });
 	});
 
 	it("a reopened session switches to the run's chosen model before the operator's words reach it (R4.2)", async () => {
-		const { events, runDir } = await collect("continue", {
+		const { events, runDir } = await collect("resume", {
 			model: "asked/model",
 			modelSource: "operator",
-			env: { ...process.env, FAKE_ACP_MODE: "continue", FAKE_LOAD_SESSION: "1", FAKE_MODELS: "served/model,asked/model", FAKE_SERVED_MODEL: "served/model" },
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_MODELS: "served/model,asked/model", FAKE_SERVED_MODEL: "served/model" },
 			resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] },
 		});
 		expect(events.find((e) => e.kind === "session_config")).toMatchObject({ option: "model", value: "asked/model", accepted: true });
@@ -1200,10 +1191,10 @@ describe("runThread over a fake ACP harness", () => {
 	});
 
 	it("refuses to continue on a reopened session that reports no model option, before any prompt (R4.2)", async () => {
-		const { events, runDir } = await collect("continue", {
+		const { events, runDir } = await collect("resume", {
 			model: "asked/model",
 			modelSource: "operator",
-			env: { ...process.env, FAKE_ACP_MODE: "continue", FAKE_LOAD_SESSION: "1" },
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1" },
 			resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] },
 		});
 		expect(events.filter((e) => e.kind === "error")).toEqual([
@@ -1265,7 +1256,7 @@ describe("runThread over a fake ACP harness", () => {
 				yield { kind: "done", stopReason };
 			});
 			try {
-				return (await collect("ok", { kind: "chat", brief: "Read the notes" })).events;
+				return (await collect("ok", { brief: "Read the notes" })).events;
 			} finally {
 				spy.mockRestore();
 			}
@@ -1316,7 +1307,7 @@ describe("runThread over a fake ACP harness", () => {
 	it("a chat run sends the message as the whole first turn and finishes the store (#673)", async () => {
 		let finished = 0;
 		let failed = 0;
-		const o = opts("ok", { kind: "chat", brief: "Is the pool still saturated?" });
+		const o = opts("ok", { brief: "Is the pool still saturated?" });
 		const outcome = await conductRun(o, {
 			sink: () => {},
 			store: {
@@ -1341,7 +1332,7 @@ describe("runThread over a fake ACP harness", () => {
 		const path = join(tmp("unwritten"), "app.log");
 		writeFileSync(path, "latency");
 		const attachment = { id: "22222222-2222-4222-8222-222222222222", name: "app.log", mimeType: "text/plain", size: 7, path };
-		const o = opts("ok", { kind: "chat", brief: "Is the pool still saturated?", attachments: [attachment] });
+		const o = opts("ok", { brief: "Is the pool still saturated?", attachments: [attachment] });
 		// "blocked" is a file, so nothing can be written under it.
 		o.descriptor = { ...o.descriptor, configFiles: () => ({ blocked: "", "blocked/marker.json": "{}" }) };
 		const stored: CanonicalEvent[] = [];
@@ -1381,7 +1372,6 @@ describe("runThread over a fake ACP harness", () => {
 		if (onDisk) writeFileSync(path, "png");
 		const attachment = { id: "33333333-3333-4333-8333-333333333333", name: "shot.png", mimeType: "image/png", size: 3, path };
 		const { events, runDir } = await collect("ok", {
-			kind: "chat",
 			brief: "What does this show?",
 			attachments: [attachment],
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_IMAGES: onDisk ? "" : "1" },
@@ -2032,7 +2022,7 @@ describe("the agent's own mode (#673 w21)", () => {
 		expect(events.some((e) => e.kind === "permission_ask")).toBe(false);
 	});
 
-	it("Given Claude Code with offered modes, When an thread runs, Then session/set_mode is sent before the first session/prompt (w5-5)", async () => {
+	it("Given Claude Code with offered modes, When a thread runs, Then session/set_mode is sent before the first session/prompt (w5-5)", async () => {
 		const { runDir } = await collect("ok", {
 			harness: "claude-code",
 			env: {
@@ -2083,7 +2073,6 @@ describe("the agent's own mode (#673 w21)", () => {
 
 	it("session/new does not carry systemPrompt when kind is chat or descriptor lacks claude-meta (#817)", async () => {
 		const chatRun = await collect("ok", {
-			kind: "chat",
 			descriptor: {
 				...opts("ok").descriptor,
 				facts: HARNESS_REGISTRY["claude-code"].facts,
@@ -2273,8 +2262,8 @@ describe("harness tool call live events and summary (#848)", () => {
 			...gateway1,
 			calls: () => [{ name: "pl_thread_list", firstCalledAt: "2026-10-24T10:05:00.000Z", count: 1 }],
 		};
-		const followUp = await collect("continue", {
-			env: { ...process.env, FAKE_ACP_MODE: "continue", FAKE_LOAD_SESSION: "1", FAKE_MCP_HTTP: "1" },
+		const followUp = await collect("resume", {
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_MCP_HTTP: "1" },
 			gateway: gateway2,
 			resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] },
 		});
@@ -2615,7 +2604,7 @@ function promptsSent(runDir: string): { type: string; text?: string }[][] {
 
 describe("a command turn (#1024)", () => {
 	it("a new thread's first message that is a command: the opening turn first, then the command as the only text block", async () => {
-		const { runDir } = await collect("resume", { kind: "chat", brief: "/review fix the tests" });
+		const { runDir } = await collect("resume", { brief: "/review fix the tests" });
 		const prompts = promptsSent(runDir);
 		expect(prompts).toHaveLength(2);
 		expect(prompts[0]?.[0]?.text).toContain(COMMAND_LEAD);
@@ -4309,7 +4298,7 @@ describe("Claude Code's tool servers over stdin", () => {
 	it("a reopened session and a clean profile get them over stdin too", async () => {
 		const reopened = await run(
 			{ ...managed("2.1.329"), resume: { sessionId: "ses_old", text: "go on", mode: "queue", heads: [] } },
-			"continue",
+			"resume",
 			"session/load",
 		);
 		expect(reopened.servers).toEqual(["pl-docs"]);
@@ -5311,7 +5300,7 @@ describe("a prompt the agent has and has not answered", () => {
 	const TEXT = "Why the pool? SILENT-6604";
 
 	it.each<[string, Partial<Parameters<typeof runThread>[0]>]>([
-		["a first message", { kind: "chat", brief: TEXT }],
+		["a first message", { brief: TEXT }],
 		["a follow-up", { resume: { sessionId: "ses_old", text: TEXT, mode: "queue", heads: [] } }],
 	])("emits the row of %s, delivered, then its turn_input, before the agent says anything", async (_case, over) => {
 		const stop = new AbortController();

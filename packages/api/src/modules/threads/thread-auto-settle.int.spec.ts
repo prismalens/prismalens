@@ -92,7 +92,6 @@ async function quietThread(title: string, over: Record<string, unknown> = {}) {
 	const row = await prisma.thread.create({
 		data: {
 			id,
-			kind: "chat",
 			status: "completed",
 			harness: "claude-code",
 			title,

@@ -56,7 +56,7 @@ describe("checkout leases (#1024)", () => {
 
 	async function thread(status: string, repositoryId?: string) {
 		return prisma.thread.create({
-			data: { status, kind: "chat", ...(repositoryId ? { repositoryId } : {}) },
+			data: { status, ...(repositoryId ? { repositoryId } : {}) },
 		});
 	}
 

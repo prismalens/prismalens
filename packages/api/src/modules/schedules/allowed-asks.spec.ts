@@ -5,7 +5,7 @@ import { ALWAYS_ALLOW_MAX } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { allowedAsks, withAsk } from "./allowed-asks.js";
 
 describe("a schedule's remembered asks (#1020 R33)", () => {

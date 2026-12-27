@@ -7,7 +7,7 @@ import { lazySchema } from "../lazy-schema.js";
 import { QuoteSchema, ReferenceRefSchema } from "./composer.js";
 import { MessageHowSchema } from "./message-state.js";
 import { MESSAGE_ACTIONS } from "./message-state-values.js";
-import { AttachmentRefSchema, MessageOriginSchema } from "./thread.js";
+import { AttachmentRefSchema, MessageOriginSchema } from "./thread-run.js";
 
 export const LineMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

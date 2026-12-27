@@ -139,7 +139,6 @@ const source = {
 	id: "s1",
 	name: "Morning check",
 	repositoryId: PROJECT,
-	runbook: null,
 	brief: "Look at the pool",
 	recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 	harness: "claude-code",
@@ -373,7 +372,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 				name: "Weekly summary",
 				brief: "Summarise the week",
 				repositoryId: null,
-				runbook: null,
 				accessLevel: null,
 			}),
 		);

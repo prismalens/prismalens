@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { ThreadRunsService } from "../../modules/thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../../modules/thread-runs/thread-runs.service.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { ResetInProgressError, SettingsService } from "./settings.service.js";
 

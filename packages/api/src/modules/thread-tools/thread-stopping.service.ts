@@ -19,7 +19,7 @@ import {
 	turnIdOf,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { stopThread } from "../thread-runs/stop-thread.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { PendingActionsService } from "../thread-tree/pending-actions.service.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";

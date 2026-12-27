@@ -409,7 +409,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type HarnessStatus = z.infer<typeof HarnessStatusSchema>;
 
-/** Would an thread start right now? The gate's own words, never rewritten. */
+/** Would a thread start right now? The gate's own words, never rewritten. */
 export const HarnessSelectionStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		runnable: z.boolean(),

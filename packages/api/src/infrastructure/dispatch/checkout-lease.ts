@@ -233,7 +233,7 @@ export async function takeLease(
 	});
 }
 
-/** The checkout an thread last leased, or null. */
+/** The checkout a thread last leased, or null. */
 export async function leasedBy(
 	db: {
 		checkoutLease: {

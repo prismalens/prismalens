@@ -8,7 +8,7 @@ import {
 	projectAsks,
 	queuedLeftWaiting,
 } from "./ask-projection.js";
-import { parseEventRows } from "./thread.js";
+import { parseEventRows } from "./thread-run.js";
 import {
 	AnswerAskSchema,
 	AskAnswerSchema,
@@ -17,7 +17,7 @@ import {
 	questionTimeoutFrom,
 	toAskAnswer,
 } from "./asks.js";
-import { type CanonicalEvent, CanonicalEventSchema } from "./thread.js";
+import { type CanonicalEvent, CanonicalEventSchema } from "./thread-run.js";
 
 const THREAD = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const ASK = "0b3c2f1e-1111-4222-8333-444455556666";

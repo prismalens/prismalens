@@ -216,7 +216,7 @@ export class StreamRelayService implements OnModuleDestroy {
 	}
 
 	/**
-	 * Emit a stream event for an thread.
+	 * Emit a stream event for a thread.
 	 * Buffers the event and broadcasts to live subscribers.
 	 */
 	emit(threadId: string, event: CanonicalEvent): void {
@@ -362,7 +362,7 @@ export class StreamRelayService implements OnModuleDestroy {
 	 * hold a buffer and a bus subscription forever.
 	 *
 	 * Keyed on time since the topic's last event, never on the buffer's total age. Age
-	 * made {@link MAX_IDLE_BUFFER_MS} a hard cap on stream LENGTH — an thread
+	 * made {@link MAX_IDLE_BUFFER_MS} a hard cap on stream LENGTH — a thread
 	 * still happily emitting at minute ten had its stream completed and detached under
 	 * it, and since `attach` only runs at enqueue and at claim, nothing re-attached
 	 * (#371). Silence is the only wedged-run evidence this process has locally; a run

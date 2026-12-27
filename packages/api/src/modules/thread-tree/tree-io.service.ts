@@ -14,7 +14,7 @@ import {
 	FollowUpRefused,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { StreamRelayService } from "../thread-runs/stream-relay.service.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { isSettled } from "../threads/settled.js";
 import { InboxService } from "../wakes/inbox.service.js";
 import { TREE_BRANCH } from "./tree-text.js";
@@ -112,7 +112,6 @@ export class TreeIo {
 				said,
 				opts.steer ? "now" : "queue",
 				[],
-				undefined,
 				messageId,
 			);
 		} catch (e) {
@@ -122,7 +121,6 @@ export class TreeIo {
 		}
 		if (state === "queued" || state === "sent")
 			return { state: "delivered", messageId };
-		if (state === "conflict") return { state: "later" };
 		const row = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: {
@@ -144,7 +142,6 @@ export class TreeIo {
 				threadId,
 				said,
 				"queue",
-				"chat",
 				[],
 				{},
 				undefined,

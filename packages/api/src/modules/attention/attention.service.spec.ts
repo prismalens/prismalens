@@ -84,7 +84,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 	) => ({
 		id,
 		title: `Thread ${id}`,
-		kind: "chat",
 		status: "completed",
 		parentId: null,
 		rootId: id,
@@ -101,7 +100,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		autoResume: true,
 		eventOrdinal,
 		eventGeneration,
-		rootCause: null,
 		summary: null,
 		error: null,
 		endReason: null,

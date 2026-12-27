@@ -171,7 +171,6 @@ async function sharedSetRow(
 				env,
 				hostEnv: env,
 				permission: answerPolicy("allow"),
-				kind: "chat",
 				brief: `[row:${row.row}] Follow the scripted steps, then reply SCENARIO-OK.`,
 				sandboxCheck: async () => ({}),
 				initTimeoutMs: 60_000,

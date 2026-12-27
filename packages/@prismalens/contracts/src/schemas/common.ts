@@ -17,15 +17,10 @@ export const WorkflowStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["pending", "running", "completed", "failed", "cancelled"]),
 );
 
-export const RootCauseCategorySchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["code", "config", "infrastructure", "external", "unknown"]),
-);
-
 export const ToolCategorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["file", "search", "github", "logs", "analysis"]),
 );
 
-// Recommendations
 // Integrations
 export const ConnectionStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum([
@@ -114,7 +109,6 @@ export const CoerceDateSchema = /* @__PURE__ */ lazySchema(() =>
 // =============================================================================
 
 export type WorkflowStatus = z.infer<typeof WorkflowStatusSchema>;
-export type RootCauseCategory = z.infer<typeof RootCauseCategorySchema>;
 export type ToolCategory = z.infer<typeof ToolCategorySchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
 export type Pagination = z.infer<typeof PaginationSchema>;

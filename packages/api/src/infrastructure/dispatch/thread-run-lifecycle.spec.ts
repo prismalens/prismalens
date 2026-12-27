@@ -114,7 +114,6 @@ describe("run CANCEL path", () => {
 				});
 				return {
 					runId: opts.runId,
-					report: null,
 					error: CANCELLED_MESSAGE,
 					failureKind: "cancelled",
 				};
@@ -161,7 +160,6 @@ describe("run CANCEL path", () => {
 				});
 				return {
 					runId: opts.runId,
-					report: null,
 					error: CANCELLED_MESSAGE,
 					failureKind: "cancelled",
 				};
@@ -216,7 +214,6 @@ describe("run CANCEL path", () => {
 	it("a persistCancelled failure is swallowed — the job still returns cancelled (no rerun)", async () => {
 		mocks.conductRun.mockResolvedValue({
 			runId: "inv-1",
-			report: null,
 			error: CANCELLED_MESSAGE,
 			failureKind: "cancelled",
 		});
@@ -297,7 +294,6 @@ describe("#331 workspace record (in-process run)", () => {
 	beforeEach(() => {
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({
-			report: { summary: "done", rootCause: null, nextSteps: [] },
 		});
 	});
 
@@ -343,7 +339,6 @@ describe("rerun fresh-record path — defensive today, no live path (no reclaim)
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({
 			runId: "inv-1",
-			report: { summary: "ok", rootCause: null, nextSteps: [] },
 			error: null,
 			failureKind: "none",
 		});
@@ -381,25 +376,16 @@ describe("rerun fresh-record path — defensive today, no live path (no reclaim)
 });
 
 describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
-	const report = {
-		summary: "pool exhausted",
-		rootCause: "pool too small",
-		rootCauseCategory: "config",
-		ruledOut: [],
-		coverage: { queried: [], notQueried: [] },
-		nextSteps: [],
-	};
-
 	beforeEach(() => {
 		mocks.conductRun.mockReset();
 	});
 
-	it("Stop between parse and persist: the run re-reads the row, ends it cancelled, the job ends cancelled, no result or failure side effect (T6)", async () => {
-		// The report parsed; Stop landed before the result write, so the row refuses it.
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; finish(r: unknown): Promise<void> } }) => {
+	it("Stop between the answer and its write: the run re-reads the row, ends it cancelled, the job ends cancelled, no result or failure side effect (T6)", async () => {
+		// The answer ended; Stop landed before the result write, so the row refuses it.
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; finish(): Promise<void> } }) => {
 			await run.store.create();
-			await run.store.finish(report);
-			return { runId: "inv-1", report, error: null, failureKind: "none" };
+			await run.store.finish();
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const updateStatus = vi.fn(async (_id: string, dto: { status: string }) => dto.status !== "failed");
 		const ports = makePorts({
@@ -425,10 +411,10 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 	});
 
 	it("a result write refused with no Stop asked for ends the row failed with the reason, never succeeded", async () => {
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; finish(r: unknown): Promise<void> } }) => {
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; finish(): Promise<void> } }) => {
 			await run.store.create();
-			await run.store.finish(report);
-			return { runId: "inv-1", report, error: null, failureKind: "none" };
+			await run.store.finish();
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const updateStatus = vi.fn(async () => true);
 		const ports = makePorts({ writeResult: vi.fn(async () => false), updateStatus });
@@ -445,7 +431,7 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; fail(e: string): Promise<void> } }) => {
 			await run.store.create();
 			await run.store.fail(why);
-			return { runId: "inv-1", report: null, error: why, failureKind: "error" };
+			return { runId: "inv-1", error: why, failureKind: "error" };
 		});
 		// The first failure write is not applied, as when its transaction could not start in time.
 		let failedWrites = 0;
@@ -462,10 +448,10 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 	});
 
 	it("an applied end is never read back: a follow-up admitted after it is left alone", async () => {
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; finish(r: unknown): Promise<void> } }) => {
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; finish(): Promise<void> } }) => {
 			await run.store.create();
-			await run.store.finish(report);
-			return { runId: "inv-1", report, error: null, failureKind: "none" };
+			await run.store.finish();
+			return { runId: "inv-1", error: null, failureKind: "none" };
 		});
 		const findThread = vi.fn(async () => ({ id: "inv-1", status: "running", harness: null, model: null, acpSessionId: null, workspace: null }));
 		const ports = makePorts({ findThread });
@@ -484,7 +470,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	const R = {
 		completed: { status: "completed" as const, completedAt: "2026-10-08T17:02:00.000Z", error: null },
 		cancelled: { status: "cancelled" as const, completedAt: "2026-10-08T17:04:00.000Z", error: "Thread cancelled" },
-		failed: { status: "failed" as const, completedAt: "2026-10-08T17:04:00.000Z", error: "report did not validate" },
+		failed: { status: "failed" as const, completedAt: "2026-10-08T17:04:00.000Z", error: "the agent crashed" },
 	};
 	let tmp: string;
 	beforeEach(() => {
@@ -507,7 +493,6 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	type Outcome = "answered" | "stopped" | "error";
 	/** One follow-up through the real run, its agent ending as `outcome`. */
 	async function followUp(
-		kind: "report" | "chat",
 		restore: (typeof R)[keyof typeof R],
 		outcome: Outcome,
 		opts: {
@@ -526,7 +511,6 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			findThread: vi.fn(async () => ({
 				id: "inv-1",
 				status: "running",
-				kind,
 				harness: "opencode",
 				model: null,
 				acpSessionId: "ses_abc",
@@ -535,7 +519,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			...opts.ports,
 		});
 		mocks.conductRun.mockImplementation(
-			async (_o, run: { store: { create(): Promise<void>; append(e: unknown): Promise<void>; finish(r: unknown): Promise<void>; fail(e: string): Promise<void> } }) => {
+			async (_o, run: { store: { create(): Promise<void>; append(e: unknown): Promise<void>; finish(): Promise<void>; fail(e: string): Promise<void> } }) => {
 				if (opts.quitsFirst) controller.abort(SHUTDOWN_REASON);
 				if (opts.neverRan || opts.quitsFirst) throw new Error("the agent would not start");
 				// conductRun's order: create() before the session opens (conductor.ts).
@@ -543,18 +527,18 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 				if (opts.loadFails) {
 					await run.store.append({ kind: "error", seq: 42, message: "session/load failed: no such session" });
 					await run.store.fail("session/load failed: no such session");
-					return { runId: "inv-1", report: null, error: "session/load failed: no such session", failureKind: "error" };
+					return { runId: "inv-1", error: "session/load failed: no such session", failureKind: "error" };
 				}
 				// The engine marks the message delivered just before it prompts.
 				await run.store.append({ kind: "operator_message", seq: 42, text: "why?", mode: "queue", delivered: true });
 				await run.store.append({ kind: "agent_step", seq: 50, text: "…" });
 				if (opts.throwsAfterDelivery) throw new Error("the stream broke");
-				if (outcome === "stopped") return { runId: "inv-1", report: null, error: "thread cancelled", failureKind: "cancelled" };
+				if (outcome === "stopped") return { runId: "inv-1", error: "thread cancelled", failureKind: "cancelled" };
 				if (outcome === "error") {
 					await run.store.fail("the agent crashed");
-					return { runId: "inv-1", report: null, error: "the agent crashed", failureKind: "error" };
+					return { runId: "inv-1", error: "the agent crashed", failureKind: "error" };
 				}
-				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+				return { runId: "inv-1", error: null, failureKind: "none" };
 			},
 		);
 		const data = {
@@ -572,11 +556,11 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 
 	// Every follow-up: one settleFollowUp write each, exactly these columns.
 	it.each([
-		["C1", "chat", R.failed, "answered", { status: "completed", completedAt: NOW, error: null, lastTurnOutcome: "answered" }],
-		["C2", "chat", R.completed, "stopped", { status: "cancelled", completedAt: NOW, error: "Chat stopped", lastTurnOutcome: "stopped" }],
-		["C3", "chat", R.completed, "error", { status: "failed", completedAt: NOW, error: "the agent crashed", lastTurnOutcome: "error" }],
-	] as const)("%s: a %s follow-up ending %s writes exactly its row", async (_row, kind, restore, outcome, columns) => {
-		const { ports } = await followUp(kind, restore, outcome);
+		["C1", R.failed, "answered", { status: "completed", completedAt: NOW, error: null, lastTurnOutcome: "answered" }],
+		["C2", R.completed, "stopped", { status: "cancelled", completedAt: NOW, error: "Chat stopped", lastTurnOutcome: "stopped" }],
+		["C3", R.completed, "error", { status: "failed", completedAt: NOW, error: "the agent crashed", lastTurnOutcome: "error" }],
+	] as const)("%s: a follow-up on %j ending %s writes exactly its row", async (_row, restore, outcome, columns) => {
+		const { ports } = await followUp(restore, outcome);
 
 		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([["inv-1", columns, { stopped: outcome === "stopped" }]]);
 		expect(ports.updateStatus).not.toHaveBeenCalled();
@@ -584,7 +568,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	});
 
 	it("a follow-up that throws after its agent heard it never leaves the row live: it settles failed with the error", async () => {
-		const { ports, result } = await followUp("chat", R.cancelled, "error", { throwsAfterDelivery: true });
+		const { ports, result } = await followUp(R.cancelled, "error", { throwsAfterDelivery: true });
 
 		expect(result).toMatchObject({ success: false, error: "the stream broke" });
 		// Its message is already in the conversation as delivered, so only the error is added.
@@ -597,13 +581,10 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		expect(ports.updateStatus).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		["a retired report row's Ask", "report"],
-		["a chat's Ask", "chat"],
-	] as const)(
-		"X1 at the real boundary: %s whose session/load fails after the row went live puts the standing back (#804 OBJ-026)",
-		async (_name, kind) => {
-			const { ports, result } = await followUp(kind, R.cancelled, "error", { loadFails: true });
+	it(
+		"X1 at the real boundary: a follow-up whose session/load fails after the row went live puts the standing back (#804 OBJ-026)",
+		async () => {
+			const { ports, result } = await followUp(R.cancelled, "error", { loadFails: true });
 
 			expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
 				["inv-1", { ...kept(R.cancelled), lastTurnOutcome: "error" }, { stopped: false }],
@@ -615,7 +596,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	);
 
 	it("X1: an Ask whose agent never ran puts the standing back, error, and says so in the conversation", async () => {
-		const { ports } = await followUp("chat", R.cancelled, "error", { neverRan: true });
+		const { ports } = await followUp(R.cancelled, "error", { neverRan: true });
 
 		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
 			["inv-1", { ...kept(R.cancelled), lastTurnOutcome: "error" }, { stopped: false }],
@@ -626,7 +607,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	});
 
 	it("a follow-up PrismaLens closes on before its agent ran says nothing: the next start resumes it or says why not", async () => {
-		const { ports, result } = await followUp("chat", R.completed, "error", { quitsFirst: true });
+		const { ports, result } = await followUp(R.completed, "error", { quitsFirst: true });
 
 		expect(result.errorType).toBe("interrupted");
 		const said = vi.mocked(ports.appendEvents).mock.calls.flatMap(([, events]) => events as CanonicalEvent[]);
@@ -640,7 +621,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			if (calls++ === 0) throw new Error("SQLITE_BUSY");
 			return true;
 		});
-		const { ports, result } = await followUp("chat", R.completed, "answered", { ports: { settleFollowUp } });
+		const { ports, result } = await followUp(R.completed, "answered", { ports: { settleFollowUp } });
 
 		expect(settleFollowUp).toHaveBeenCalledTimes(2);
 		expect(result.success).toBe(true);
@@ -652,7 +633,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		const settleFollowUp = vi.fn(async (_id: string, _end: { lastTurnOutcome: string }, _o: { stopped: boolean }): Promise<boolean> => {
 			throw new Error("SQLITE_BUSY");
 		});
-		const { ports, result } = await followUp("chat", R.completed, "answered", { ports: { settleFollowUp } });
+		const { ports, result } = await followUp(R.completed, "answered", { ports: { settleFollowUp } });
 
 		expect(result.success).toBe(false);
 		expect(result.error).toMatch(/^terminal write rejected/);
@@ -672,7 +653,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			if (calls++ < 2) throw new Error("Transaction API error: Unable to start a transaction in the given time.");
 			return true;
 		});
-		const { ports, result } = await followUp("chat", R.completed, "error", { ports: { settleFollowUp } });
+		const { ports, result } = await followUp(R.completed, "error", { ports: { settleFollowUp } });
 
 		expect(result).toMatchObject({ success: false, error: "the agent crashed" });
 		expect(settleFollowUp).toHaveBeenCalledTimes(3);
@@ -681,7 +662,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 
 	it("a row that cannot be read back after a refused end is not success (#804 OBJ-024)", async () => {
 		let reads = 0;
-		const { result } = await followUp("chat", R.completed, "answered", {
+		const { result } = await followUp(R.completed, "answered", {
 			ports: {
 				settleFollowUp: vi.fn(async () => false),
 				findThread: vi.fn(async () => {
@@ -689,7 +670,6 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 					return {
 						id: "inv-1",
 						status: "running",
-						kind: "report",
 						harness: "opencode",
 						model: null,
 						acpSessionId: "ses_abc",
@@ -704,13 +684,12 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 
 	it("a follow-up end refused because Stop was asked for is settled as stopped instead", async () => {
 		const settleFollowUp = vi.fn(async (_id: string, _end: unknown, o: { stopped: boolean }) => o.stopped);
-		const { ports, result } = await followUp("chat", R.completed, "answered", {
+		const { ports, result } = await followUp(R.completed, "answered", {
 			ports: {
 				settleFollowUp,
 				findThread: vi.fn(async () => ({
 					id: "inv-1",
 					status: "running",
-					kind: "report",
 					harness: "opencode",
 					model: null,
 					acpSessionId: "ses_abc",
@@ -725,18 +704,5 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			"answered",
 			"stopped",
 		]);
-	});
-});
-
-describe("a job queued before alert-started runs were retired (#1526)", () => {
-	it("ends the job and the row failed with a message that says alert-started runs were retired", async () => {
-		const updateStatus = vi.fn(async () => true);
-		const ports = makePorts({ updateStatus });
-		const legacy = { ...makeData("inv-1"), incidentId: "inc-1", startedBy: "alert" } as unknown as ThreadJobData;
-
-		await expect(runThreadJob(makeJob("inv-1"), legacy, makeIo(new AbortController().signal), ports)).rejects.toThrow(
-			"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.",
-		);
-		expect(updateStatus).toHaveBeenCalledWith("inv-1", { status: "failed", error: "Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started." });
 	});
 });

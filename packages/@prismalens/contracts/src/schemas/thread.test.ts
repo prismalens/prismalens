@@ -6,7 +6,7 @@ import {
 	ThreadRunContextSchema,
 	ThreadJobDataSchema,
 	threadChatContext,
-} from "./thread.js";
+} from "./thread-run.js";
 import { AddRepositorySourceSchema } from "./repository.js";
 import {
 	ForkThreadSchema,
@@ -33,7 +33,6 @@ describe("threads on a project or nothing (#1020)", () => {
 		const job = ThreadJobDataSchema.parse({
 			threadId: "inv",
 			thread: { subject: "project", repositoryId: REPO, name: "shop", repos: [] },
-			kind: "chat",
 			chat: { text: "hi" },
 		});
 		expect(job.thread?.subject).toBe("project");

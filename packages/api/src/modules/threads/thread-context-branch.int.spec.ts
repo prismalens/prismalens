@@ -37,7 +37,6 @@ async function branches(layout: "in_place" | "single", dir: string) {
 		id: RUN,
 		title: "A thread",
 		status: "completed",
-		kind: "chat",
 		harness: "claude-code",
 		model: "opus",
 		effort: null,

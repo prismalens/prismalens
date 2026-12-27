@@ -20,7 +20,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 	id: RUN,
 	title: "Why is cart slow",
 	status: "completed",
-	kind: "chat",
 	harness: "claude-code",
 	model: "opus",
 	effort: "high",
@@ -41,7 +40,6 @@ function service(row: ReturnType<typeof run>, opts: { schedule?: unknown } = {})
 			findMany: vi.fn(async () => [
 				{
 					id: RUN,
-					kind: "chat",
 					harness: "claude-code",
 					model: "opus",
 					status: "completed",

@@ -9,7 +9,7 @@ import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/contracts/thread-pa
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import type { CronService } from "../../src/modules/cron/cron.service.js";
-import type { ThreadRunsService } from "../../src/modules/thread-runs/threadRuns.service.js";
+import type { ThreadRunsService } from "../../src/modules/thread-runs/thread-runs.service.js";
 import type { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
 import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -24,7 +24,7 @@ const db = () => pl.prisma();
 /** A stored thread with no run behind it. */
 async function thread(data: Record<string, unknown> = {}) {
 	return (await db()).thread.create({
-		data: { kind: "chat", status: "completed", title: "A thread", harness: "claude-code", lastTurnOutcome: "answered", ...data },
+		data: { status: "completed", title: "A thread", harness: "claude-code", lastTurnOutcome: "answered", ...data },
 	});
 }
 const startedBy = (parent: string, data: Record<string, unknown> = {}) =>
@@ -572,7 +572,7 @@ describe("an idle continued thread", () => {
 	it("still carries the task, step, result and folder after its source thread is deleted", async () => {
 		const { id, folder, source } = await made();
 		const threadRuns = await service<ThreadRunsService>(
-			"../../src/modules/thread-runs/threadRuns.service.js",
+			"../../src/modules/thread-runs/thread-runs.service.js",
 			"ThreadRunsService",
 		);
 

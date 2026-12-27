@@ -169,7 +169,6 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s1",
 	name: "Watch checkout",
 	repositoryId: null,
-	runbook: null,
 	brief: "Check checkout's errors and deploys.",
 	recurrence: { type: "interval", everyMinutes: 120, anchorAt: at(-600) },
 	harness: "claude-code",

@@ -31,9 +31,9 @@ describe("LiveChanges (walk f27)", () => {
 			live.noteWrite("Thread", "update");
 		});
 		expect(change?.topics.sort()).toEqual([
-			"threadRuns",
 			"projects",
 			"schedules",
+			"threadRuns",
 		]);
 	});
 
@@ -113,9 +113,9 @@ describe("LiveChanges (walk f27)", () => {
 		}
 		const { value } = await stream.next();
 		expect(value && "topics" in value ? value.topics.sort() : []).toEqual([
-			"threadRuns",
 			"projects",
 			"schedules",
+			"threadRuns",
 		]);
 		controller.abort();
 		await expect(stream.next()).resolves.toEqual({ done: true, value: undefined });
@@ -197,7 +197,7 @@ describe("Thread classification (#1181)", () => {
 		expect(change?.detail).toEqual(["inv-1"]);
 	});
 
-	it("{usage} without a string where.id sends unscoped threadRuns", async () => {
+	it("{usage} without a string where.id sends unscoped threads", async () => {
 		const live = new LiveChanges(10, 20);
 		const change = await firstChange(live, () => {
 			live.noteWrite("Thread", "updateMany", {
@@ -209,7 +209,7 @@ describe("Thread classification (#1181)", () => {
 		expect(change?.scope).toBeUndefined();
 	});
 
-	it("any other key sends threadRuns scoped to where.id", async () => {
+	it("any other key sends threads scoped to where.id", async () => {
 		const live = new LiveChanges(10, 20);
 		const change = await firstChange(live, () => {
 			live.noteWrite("Thread", "update", {

@@ -239,7 +239,6 @@ async function main(): Promise<void> {
 		await prisma.thread.create({
 			data: {
 				id,
-				kind: "chat",
 				status: "completed",
 				lastTurnOutcome: "answered",
 				title: built.title,

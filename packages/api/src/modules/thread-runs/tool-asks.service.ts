@@ -34,7 +34,7 @@ import {
 } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
 import { CredentialsService } from "../integrations/crypto/credentials.service.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 
 const logger = new Logger({ context: "ToolAsks" });
 
@@ -153,7 +153,6 @@ export class ToolAsksService {
 				`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
 			),
 			"queue",
-			"chat",
 		);
 	}
 
@@ -319,13 +318,12 @@ export class ToolAsksService {
 				said,
 				"queue",
 				[],
-				undefined,
 				randomUUID(),
 			);
-			if (state && state !== "conflict") return;
+			if (state) return;
 			// The run ended between the read and the send: continue it instead.
 		}
 		if (!resume) return;
-		await this.dispatch.resumeThread(threadId, said, "queue", "chat");
+		await this.dispatch.resumeThread(threadId, said, "queue");
 	}
 }

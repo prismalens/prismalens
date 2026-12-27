@@ -239,22 +239,6 @@ const KNOWN: {
 			ours: true,
 		},
 	},
-	{
-		test: /did not validate|could not parse|invalid report/i,
-		words: {
-			what: "The agent's report could not be read.",
-			next: "Try again, or pick another model.",
-			ours: true,
-		},
-	},
-	{
-		test: /produced no evidence/i,
-		words: {
-			what: "The agent finished without running a single check, so there is no report.",
-			next: "Try again, or pick another model.",
-			ours: true,
-		},
-	},
 ];
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

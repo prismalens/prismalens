@@ -873,9 +873,6 @@ describe("buckets and classes", () => {
 		expect(triggerFor("manual")).toBe("manual");
 		expect(triggerFor("scheduled")).toBe("other");
 		expect(triggerFor(null)).toBe("other");
-		// A chat run says so, whatever started it (#673).
-		expect(triggerFor("manual", "chat")).toBe("chat");
-		expect(triggerFor("manual", "thread")).toBe("manual");
 	});
 
 	it("reduces an integration template to its vendor", () => {

@@ -61,7 +61,7 @@ beforeEach(async () => {
 
 describe("UsageService", () => {
 	describe("summary", () => {
-		it("seeds two threadRuns, turn_usage inside and outside range, and computes totals, models, days, silentAgents, and scopes", async () => {
+		it("seeds two threads, turn_usage inside and outside range, and computes totals, models, days, silentAgents, and scopes", async () => {
 			const repo = await prisma.repository.create({
 				data: {
 					fullName: "acme/backend",
@@ -77,7 +77,6 @@ describe("UsageService", () => {
 			const thread1 = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "claude-code",
 					model: "claude-3-7-sonnet",
 					repositoryId: repo.id,
@@ -89,7 +88,6 @@ describe("UsageService", () => {
 			const thread2 = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 					updatedAt: threeDaysAgo,
@@ -100,7 +98,6 @@ describe("UsageService", () => {
 			await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "gemini-cli",
 					model: "gemini-1.5-pro",
 					updatedAt: threeDaysAgo,
@@ -225,7 +222,6 @@ describe("UsageService", () => {
 			const threadA = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 					repositoryId: repoA.id,
@@ -235,7 +231,6 @@ describe("UsageService", () => {
 			const threadB = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 					repositoryId: repoB.id,
@@ -309,7 +304,6 @@ describe("UsageService", () => {
 			const thread = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 				},
 			});
@@ -318,7 +312,6 @@ describe("UsageService", () => {
 			await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "opencode",
 				},
 			});
@@ -371,7 +364,7 @@ describe("UsageService", () => {
 
 		it("sorts windows by kind: session, weekly, then the one with no window", async () => {
 			const thread = await prisma.thread.create({
-				data: { status: "running", kind: "chat", harness: "codex" },
+				data: { status: "running", harness: "codex" },
 			});
 			const now = new Date("2026-11-12T10:00:00.000Z");
 
@@ -428,10 +421,10 @@ describe("UsageService", () => {
 
 		it("skips an agent_quota event whose JSON is unreadable, and one on a thread with no harness", async () => {
 			const threadWithHarness = await prisma.thread.create({
-				data: { status: "running", kind: "chat", harness: "claude-code" },
+				data: { status: "running", harness: "claude-code" },
 			});
 			const threadWithoutHarness = await prisma.thread.create({
-				data: { status: "running", kind: "chat", harness: null },
+				data: { status: "running", harness: null },
 			});
 			const now = new Date("2026-11-12T10:00:00.000Z");
 
@@ -543,7 +536,6 @@ describe("UsageService", () => {
 			const thread = await prisma.thread.create({
 				data: {
 					status: "running",
-					kind: "chat",
 					harness: "codex",
 					model: "gpt-4o",
 				},
@@ -782,7 +774,7 @@ describe("limit reads before a run (#1180)", () => {
 		const svc = new UsageService(prisma, undefined, s);
 		await svc.readLimits("claude-code");
 		const thread = await prisma.thread.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+			data: { status: "running", harness: "claude-code" },
 		});
 		await prisma.threadEvent.create({
 			data: {
@@ -814,7 +806,7 @@ describe("limit reads before a run (#1180)", () => {
 		const svc = new UsageService(prisma, undefined, s);
 		await svc.readLimits("claude-code");
 		const thread = await prisma.thread.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+			data: { status: "running", harness: "claude-code" },
 		});
 		const quota = (seq: number, at: string, extra: object) =>
 			prisma.threadEvent.create({
@@ -846,7 +838,7 @@ describe("limit reads before a run (#1180)", () => {
 	it("with no account known, keeps only the newest run's account in the row", async () => {
 		const svc = new UsageService(prisma);
 		const thread = await prisma.thread.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+			data: { status: "running", harness: "claude-code" },
 		});
 		const quota = (seq: number, at: string, extra: object) =>
 			prisma.threadEvent.create({
@@ -876,7 +868,7 @@ describe("limit reads before a run (#1180)", () => {
 		const svc = new UsageService(prisma, undefined, s);
 		await svc.readLimits("claude-code");
 		const thread = await prisma.thread.create({
-			data: { status: "running", kind: "chat", harness: "claude-code" },
+			data: { status: "running", harness: "claude-code" },
 		});
 		const quota = (seq: number, at: string, account: string, used: number) =>
 			prisma.threadEvent.create({
@@ -960,7 +952,7 @@ describe("API estimates for unpriced turns (#1180)", () => {
 		before: Record<string, unknown>[] = [],
 	) {
 		const thread = await prisma.thread.create({
-			data: { status: "completed", kind: "chat", harness },
+			data: { status: "completed", harness },
 		});
 		let seq = 0;
 		for (const e of [...before, { kind: "turn_usage", usage }])

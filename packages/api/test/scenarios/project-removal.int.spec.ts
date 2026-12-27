@@ -57,7 +57,7 @@ async function project(statuses: string[] = ["completed"]) {
 	for (const [i, status] of statuses.entries())
 		threads.push(
 			await prisma.thread.create({
-				data: { kind: "chat", status, title: `${name} thread ${i}`, repositoryId: added.id },
+				data: { status, title: `${name} thread ${i}`, repositoryId: added.id },
 			}),
 		);
 	const schedule = await prisma.schedule.create({
@@ -392,7 +392,7 @@ describe("a thread that starts while Remove stops the others", () => {
 		const end = vi.spyOn(life, "endProcesses").mockImplementation(async (ids) => {
 			const ended = await realEnd(ids);
 			await prisma.thread.create({
-				data: { kind: "chat", status: "pending", title: "late", repositoryId: p.id },
+				data: { status: "pending", title: "late", repositoryId: p.id },
 			});
 			return ended;
 		});

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { AttachmentsService, attachmentsDir } from "../thread-runs/attachments.service.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
 
 vi.setConfig({ testTimeout: 25_000 }); // slowest test 8167 ms on CI; 3x, rounded up to the second
@@ -46,7 +46,7 @@ async function failedChat(): Promise<{ parentId: string; uploaded: string[] }> {
 	const prisma = await pl.prisma();
 	const attachments = pl.resolve<AttachmentsService>(AttachmentsService)!;
 	const { id } = await prisma.thread.create({
-		data: { kind: "chat", status: "failed", title: "refused first", model: "old" },
+		data: { status: "failed", title: "refused first", model: "old" },
 	});
 	const refs: { id: string }[] = [];
 	for (const { name, bytes, at } of FILES) {

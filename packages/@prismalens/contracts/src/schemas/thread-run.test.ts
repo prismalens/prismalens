@@ -7,14 +7,13 @@ import {
 	AnswerAskSchema,
 	CanonicalEventSchema,
 	ThreadJobDataSchema,
-	LiveTurnSchema,
 	ThreadRecordSchema,
 	LiveTurnSchema,
 	RunChoiceSchema,
 	RunFidelitySchema,
 	SendThreadMessageSchema,
 	SendThreadMessageResultSchema,
-} from "./thread.js";
+} from "./thread-run.js";
 import {
 	fidelityAccess,
 	isPlServerName,
@@ -136,8 +135,6 @@ describe("ThreadRecordSchema envelope record identity stamps", () => {
 			startedAt: "2026-07-31T00:00:00.000Z",
 			completedAt: "2026-07-31T00:05:00.000Z",
 			summary: "Done",
-			rootCause: null,
-			rootCauseCategory: null,
 			error: null,
 			createdAt: "2026-07-31T00:00:00.000Z",
 			updatedAt: "2026-07-31T00:05:00.000Z",
@@ -154,8 +151,6 @@ describe("ThreadRecordSchema envelope record identity stamps", () => {
 			startedAt: null,
 			completedAt: null,
 			summary: null,
-			rootCause: null,
-			rootCauseCategory: null,
 			error: null,
 			origin: "cloud-cluster-us-east",
 			schemaVersion: 2,
@@ -174,8 +169,6 @@ describe("ThreadRecordSchema envelope record identity stamps", () => {
 			startedAt: null,
 			completedAt: null,
 			summary: null,
-			rootCause: null,
-			rootCauseCategory: null,
 			error: null,
 			createdAt: "2026-07-31T00:00:00.000Z",
 			updatedAt: "2026-07-31T00:00:00.000Z",
@@ -211,7 +204,7 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(parsed.resume?.mode).toBe("now");
 	});
 
-	it("reads a job queued before reports were retired as its chat message", () => {
+	it("reads a job queued with a brief as its chat message", () => {
 		const file = {
 			id: "00000000-0000-4000-8000-000000000001",
 			name: "log.txt",
@@ -260,18 +253,12 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(CanonicalEventSchema.parse(message).followUp).toBeUndefined();
 		expect(() => CanonicalEventSchema.parse({ ...message, followUp: "other" })).toThrow();
 	});
-
-	it("reads a stored continue follow-up as a chat", () => {
-		expect(CanonicalEventSchema.parse({ ...message, followUp: "continue" })).toMatchObject({ followUp: "chat" });
-	});
 });
 
-describe("values stored before reports were retired read as chats", () => {
-	it("maps a report kind to chat and a report live turn to answer, and still refuses an unknown one", () => {
-		expect(LiveTurnSchema.parse("report")).toBe("chat");
-		expect(LiveTurnSchema.parse("report")).toBe("answer");
-		expect(LiveTurnSchema.safeParse("thread").success).toBe(false);
-		expect(LiveTurnSchema.safeParse("other").success).toBe(false);
+describe("LiveTurnSchema", () => {
+	it("holds an answer and refuses any other turn", () => {
+		expect(LiveTurnSchema.parse("answer")).toBe("answer");
+		expect(LiveTurnSchema.safeParse("report").success).toBe(false);
 	});
 });
 

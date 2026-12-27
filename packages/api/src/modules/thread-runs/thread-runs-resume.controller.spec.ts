@@ -14,8 +14,8 @@ import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.gua
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { ThreadRunsController } from "./threadRuns.controller.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 
 const device = (scopes: string[]) => ({ operator: { device: { id: "dev-1", scopes } } });
 const PHONE = device(["threads:read", "threads:operate"]);

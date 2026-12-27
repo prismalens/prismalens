@@ -56,7 +56,7 @@ export interface LightEntry {
 	asks?: { askId: string; callId: string };
 	refused?: string;
 	toolConnection?: ReturnType<typeof toolConnectionOf>;
-	/** A turn's end the transcript reads as the run's standing (report, error). */
+	/** A turn's end the transcript reads as the run's standing (stop, error). */
 	end: boolean;
 	/** The main agent wrote prose here. */
 	prose: boolean;

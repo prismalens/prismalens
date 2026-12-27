@@ -42,7 +42,7 @@ import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.j
 import { workspaceGitState } from "../thread-runs/git-state.js";
 import { gitDirOf, workspaceBranches } from "../thread-runs/remote-heads.js";
 import { runScope, threadSubject } from "../thread-runs/run-scope.js";
-import { shownWorkspace } from "../thread-runs/threadRuns.controller.js";
+import { shownWorkspace } from "../thread-runs/thread-runs.controller.js";
 import {
 	baseEnv,
 	readWorktreeChanges,
@@ -390,7 +390,6 @@ export class ThreadContextService {
 			take: 50,
 			select: {
 				id: true,
-				kind: true,
 				harness: true,
 				model: true,
 				status: true,
@@ -401,7 +400,6 @@ export class ThreadContextService {
 		});
 		return rows.map((r) => ({
 			id: r.id,
-			kind: "chat" as const,
 			harness: r.harness,
 			model: r.model,
 			status: r.status,

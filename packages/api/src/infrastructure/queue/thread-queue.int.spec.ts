@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 const thread = async () =>
-	(await prisma.thread.create({ data: { kind: "chat", status: "completed", title: "A thread", harness: "claude-code" } })).id;
+	(await prisma.thread.create({ data: { status: "completed", title: "A thread", harness: "claude-code" } })).id;
 
 type AddInput = Parameters<ThreadQueue["add"]>[1];
 const add = (threadId: string, text: string, over: Partial<AddInput> = {}) =>

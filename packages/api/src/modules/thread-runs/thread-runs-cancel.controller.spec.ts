@@ -6,8 +6,8 @@ import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.gua
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ORPCError } from "@orpc/nest";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { ThreadRunsController } from "./threadRuns.controller.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsController } from "./thread-runs.controller.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
@@ -36,13 +36,10 @@ function thread(id: string, status: string) {
 	const now = new Date("2026-07-05T00:00:00.000Z");
 	return {
 		id,
-		incidentId: "inc-1",
 		status,
 		startedAt: status === "pending" ? null : now,
 		completedAt: null,
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		overlay: null,
 		error: null,
 		createdAt: now,

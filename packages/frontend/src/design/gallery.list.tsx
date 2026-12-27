@@ -320,7 +320,6 @@ function row(f: Fx): ThreadRow {
 				: f.state.status === "failed"
 					? "failed"
 					: "completed",
-		kind: "chat",
 		title: f.title,
 		accessLevel: "supervised",
 		harness: f.n % 5 === 0 ? "codex" : "claude-code",
@@ -331,8 +330,6 @@ function row(f: Fx): ThreadRow {
 		startedAt: ago(f.ago + 20),
 		completedAt: null,
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: f.error ?? null,
 		awaitingApprovalAt: null,
 		origin: "local",

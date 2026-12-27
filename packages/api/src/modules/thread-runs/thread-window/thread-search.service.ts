@@ -276,7 +276,7 @@ export class ThreadSearchService {
 	}
 }
 
-/** A report's JSON reads as its words, not its keys (#1101 category 19). */
+/** A JSON answer reads as its words, not its keys (#1101 category 19). */
 function readable(text: string): string | null {
 	const t = text.trim();
 	if (!t.startsWith("{") && !t.startsWith("[")) return null;

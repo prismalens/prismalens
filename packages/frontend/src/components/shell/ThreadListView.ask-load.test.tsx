@@ -49,7 +49,6 @@ const row = (
 		id,
 		title: `Thread ${id}`,
 		status: status === "failed" ? "failed" : "completed",
-		kind: "chat",
 		createdAt: ago(200),
 		lastActivityAt: ago(min),
 		lastVisitedAt: ago(min),

@@ -35,7 +35,6 @@ async function seed(groupId: string | null, rows: Row[]): Promise<Record<string,
 	for (const [title, minute, place, over] of rows) {
 		const row = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				lastTurnOutcome: "answered",

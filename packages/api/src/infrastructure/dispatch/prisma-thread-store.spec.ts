@@ -341,13 +341,12 @@ describe("createPrismaThreadStore — a follow-up's rebuilt workspace (#810)", (
 	});
 });
 
-describe("createPrismaThreadStore — a chat run (#673)", () => {
-	it("finish() completes the row with no report", async () => {
+describe("createPrismaThreadStore — a finished run (#673)", () => {
+	it("finish() completes the row", async () => {
 		const ports = makePorts(vi.fn(async () => {}));
 		const store = createPrismaThreadStore(ports, {
 			threadId: THREAD_ID,
 			runId: RUN_ID,
-			chat: true,
 		});
 
 		await store.create();

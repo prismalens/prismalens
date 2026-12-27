@@ -164,7 +164,6 @@ const interrupted = {
 	endReason: "interrupted",
 	error: NOT_RESUMED,
 	completedAt: MONDAY,
-	continuable: true,
 	id: RUN_ID,
 };
 

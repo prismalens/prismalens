@@ -37,7 +37,6 @@ async function serveThread(
 		repositoryId: state.repositoryId,
 		subject: "project",
 		status: state.status,
-		kind: "chat",
 		title: state.title ?? "Thread test title",
 		accessLevel: "supervised",
 		harness: null,
@@ -46,8 +45,6 @@ async function serveThread(
 		startedAt: new Date().toISOString(),
 		completedAt: state.status === "running" ? null : new Date().toISOString(),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -69,7 +66,6 @@ async function serveThread(
 		},
 		resumable: state.status !== "running",
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 	});
@@ -190,7 +186,7 @@ test.describe("#1020 — project thread journeys", () => {
 		// The agent produces transcript events
 		const ev = eventFactory("main");
 		const step1 = ev.agentStep(
-			"run-thread",
+			"check",
 			"Checking index efficiency on orders table",
 		);
 		const step2 = ev.agentStep(

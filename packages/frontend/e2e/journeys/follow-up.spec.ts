@@ -62,7 +62,6 @@ test.describe("#752 — a follow-up on a finished chat", () => {
 			.poll(() => sent)
 			.toMatchObject({
 				text: "Why did the pool saturate at 14:02?",
-				kind: "chat",
 			});
 		await expect(input).toBeEmpty();
 		// The refetch reads `running`, so the stream double opens.

@@ -57,9 +57,9 @@
 			"types": "./dist/desktop-browser.d.ts",
 			"import": "./dist/desktop-browser.js"
 		},
-		"./thread": {
-			"types": "./dist/thread.d.ts",
-			"import": "./dist/thread.js"
+		"./thread-run": {
+			"types": "./dist/thread-run.d.ts",
+			"import": "./dist/thread-run.js"
 		},
 		"./lazy-schema": {
 			"types": "./dist/lazy-schema.d.ts",

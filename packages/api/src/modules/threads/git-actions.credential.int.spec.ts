@@ -68,7 +68,6 @@ async function world(pin: string, url = GITHUB) {
 	});
 	const thread = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			repositoryId: project.id,
 			workspace: JSON.stringify({

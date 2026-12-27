@@ -19,7 +19,7 @@ import {
 } from "../../wakes/session-lifecycle.service.js";
 import { WakesService } from "../../wakes/wakes.service.js";
 import { InboxService } from "../../wakes/inbox.service.js";
-import { ThreadRunsService } from "../../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
 import { interruptedTurn } from "../../wakes/session.js";
 import { isQuiet } from "./filter.js";
 import { endSubscriptions } from "./ends.js";
@@ -117,7 +117,6 @@ async function createThread(
 ): Promise<string> {
 	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status,
 			title,
 			lastTurnOutcome: "answered",

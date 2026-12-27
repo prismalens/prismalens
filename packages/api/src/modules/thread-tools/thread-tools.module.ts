@@ -5,7 +5,7 @@ import { Module } from "@nestjs/common";
 import { HarnessModule } from "../../core/harness/harness.module.js";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
 import { GatewayModule } from "../gateway/gateway.module.js";
-import { ThreadRunsModule } from "../thread-runs/threadRuns.module.js";
+import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
 import { ThreadTreeModule } from "../thread-tree/thread-tree.module.js";
 import { ThreadsModule } from "../threads/threads.module.js";
 import { UsageModule } from "../usage/usage.module.js";

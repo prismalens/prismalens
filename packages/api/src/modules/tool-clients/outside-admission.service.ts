@@ -40,7 +40,7 @@ import { stopThread } from "../thread-runs/stop-thread.js";
 import {
 	followUpBlockedReason,
 	ThreadRunsService,
-} from "../thread-runs/threadRuns.service.js";
+} from "../thread-runs/thread-runs.service.js";
 import type {
 	Admitted,
 	BusyWhy,

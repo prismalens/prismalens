@@ -128,7 +128,7 @@ export async function serveAsRunning(
 /**
  * Rewrite arbitrary fields of a real `GET /api/threads/:id` response,
  * the same one-field-rewrite technique `serveAsRunning` uses for `status`.
- * Lets a spec put an thread into a terminal state (`failed`,
+ * Lets a spec put a thread into a terminal state (`failed`,
  * `cancelled`) that the seed data does not carry, without inventing a whole
  * fixture thread.
  */
@@ -146,8 +146,8 @@ export async function serveThreadAs(
 
 /**
  * Fake the durable canonical event history (`GET /threads/:id/events`)
- * for an thread whose events the seed never wrote — the demo seed
- * ships completed threadRuns with a report but no event rows, so the
+ * for a thread whose events the seed never wrote — the demo seed
+ * ships completed threads with a report but no event rows, so the
  * conversation otherwise has nothing to show.
  */
 export async function serveEventsHistory(
@@ -501,7 +501,6 @@ export async function serveChat(
 		id,
 		title,
 		subject: "none",
-		kind: "chat",
 		scheduleId: null,
 		repositoryId: null,
 		status: "completed",

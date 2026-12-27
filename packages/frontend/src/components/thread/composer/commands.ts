@@ -7,7 +7,7 @@ import type {
 } from "@prismalens/contracts";
 import type { ActiveTrigger } from "./trigger";
 
-/** A page's own `/` action (Ask, Repeat, Report), offered beside the search's commands. */
+/** A page's own `/` action, such as Repeat, offered beside the search's commands. */
 export interface LocalCommand {
 	id: string;
 	label: string;
@@ -21,12 +21,9 @@ export function shortDetail(c: LocalCommand): string | undefined {
 	return d.toLowerCase() === c.id.toLowerCase() ? undefined : d;
 }
 
-/** App commands only a page can run: the search lists them, the page's actions decide. */
-const PAGE_ACTIONS = new Set(["report", "run-thread", "ask"]);
-
 /**
  * What the menu shows (#1024): the search's hits, and under `/` the page's own actions
- * first in the PrismaLens group. A page action the page does not offer is left out.
+ * first in the PrismaLens group.
  */
 export function menuResult(
 	data: ReferenceSearchResult | undefined,
@@ -51,11 +48,7 @@ export function menuResult(
 			: undefined;
 	const ids = new Set(own.map((h) => h.ref.id));
 	const server = data.hits.filter(
-		(h) =>
-			!(
-				h.source === "app" &&
-				(PAGE_ACTIONS.has(h.ref.id) || ids.has(h.ref.id))
-			),
+		(h) => !(h.source === "app" && ids.has(h.ref.id)),
 	);
 	return { ...data, hits: [...own, ...server] };
 }

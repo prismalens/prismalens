@@ -110,7 +110,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 	});
 
 	/** The service over fakes: a thread in `status`, asks that close when told, and a dispatch that records. */
-	function wired(status: string, send: "queued" | "conflict" | null = "queued", fileDelivery = false) {
+	function wired(status: string, send: "queued" | null = "queued", fileDelivery = false) {
 		const closers = new Map<string, (c: unknown) => void>();
 		const asks = {
 			open: vi.fn(async () => ASK),
@@ -150,7 +150,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		const askId = (live.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId;
 		live.close(askId, "answered");
 		await settle();
-		expect(live.dispatch.sendMessage).toHaveBeenCalledWith(THREAD, { text: expect.stringContaining("→ Yes"), origin: { kind: "person" } }, "queue", [], undefined, expect.any(String));
+		expect(live.dispatch.sendMessage).toHaveBeenCalledWith(THREAD, { text: expect.stringContaining("→ Yes"), origin: { kind: "person" } }, "queue", [], expect.any(String));
 		expect(live.dispatch.resumeThread).not.toHaveBeenCalled();
 
 		const done = wired("completed");
@@ -163,7 +163,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		await again.svc.question(THREAD, question.questions ?? []);
 		again.close((again.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "answered");
 		await settle();
-		expect(again.dispatch.resumeThread).toHaveBeenCalledWith(THREAD, { text: expect.any(String), origin: { kind: "person" } }, "queue", "chat");
+		expect(again.dispatch.resumeThread).toHaveBeenCalledWith(THREAD, { text: expect.any(String), origin: { kind: "person" } }, "queue");
 	});
 
 	it("Given a question to a live run that nobody answered, Then the note that it ended is queued from PrismaLens, not the user", async () => {
@@ -171,11 +171,11 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		await live.svc.question(THREAD, question.questions ?? []);
 		live.close((live.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "expired");
 		await settle();
-		expect(live.dispatch.sendMessage).toHaveBeenCalledWith(THREAD, { text: expect.any(String), origin: { kind: "system" } }, "queue", [], undefined, expect.any(String));
+		expect(live.dispatch.sendMessage).toHaveBeenCalledWith(THREAD, { text: expect.any(String), origin: { kind: "system" } }, "queue", [], expect.any(String));
 	});
 
 	it("Given a live run that ended between the read and the send, Then the answer continues it instead", async () => {
-		const h = wired("running", "conflict");
+		const h = wired("running", null);
 		await h.svc.question(THREAD, question.questions ?? []);
 		h.close((h.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "answered");
 		await settle();
@@ -191,7 +191,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		await dispatch.finish(THREAD);
 		await dispatch.finish("other");
 		expect(dispatch.resumeThread).toHaveBeenCalledTimes(3);
-		expect(dispatch.resumeThread).toHaveBeenLastCalledWith(THREAD, { text: expect.stringContaining("$X_TOKEN"), origin: { kind: "person" } }, "queue", "chat");
+		expect(dispatch.resumeThread).toHaveBeenLastCalledWith(THREAD, { text: expect.stringContaining("$X_TOKEN"), origin: { kind: "person" } }, "queue");
 	});
 
 	it.each(["false", "throw"])("retries exactly once when the holder settles before admission returns %s", async (refusal) => {
@@ -205,7 +205,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		});
 		await svc.answerSecret(THREAD, ASK, "synthetic", true);
 		expect(dispatch.resumeThread).toHaveBeenCalledTimes(2);
-		expect(dispatch.resumeThread).toHaveBeenLastCalledWith(THREAD, { text: expect.stringContaining("$X_TOKEN"), origin: { kind: "person" } }, "queue", "chat");
+		expect(dispatch.resumeThread).toHaveBeenLastCalledWith(THREAD, { text: expect.stringContaining("$X_TOKEN"), origin: { kind: "person" } }, "queue");
 		await dispatch.finish(THREAD);
 		expect(dispatch.resumeThread).toHaveBeenCalledTimes(2);
 	});

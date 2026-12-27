@@ -15,7 +15,7 @@ export { HOST_STOPS, THREAD_STATUSES };
 import { DateStringSchema } from "./common.js";
 import { FailureModeSchema } from "./provider-failure.js";
 import { isWorkflowLive } from "./state-semantics.js";
-import type { InterruptCause, TurnCut } from "./thread.js";
+import type { InterruptCause, TurnCut } from "./thread-run.js";
 import { INTERRUPT_CAUSES } from "./thread-run-values.js";
 import { isNeedsYou } from "./thread-status-values.js";
 import { StoppedBySchema } from "./thread-stops.js";

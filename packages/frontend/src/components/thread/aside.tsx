@@ -55,14 +55,12 @@ function useSideAnswer(childId: string | null) {
 				? 1500
 				: false,
 	});
-	// The answer is the agent's last words, without a report block it may write.
+	// The answer is the agent's last words.
 	const words =
 		(events.data?.events ?? [])
 			.flatMap((e) =>
 				e.kind === "agent_step" && e.text?.trim() ? [e.text.trim()] : [],
 			)
-			.map((t) => t.replace(/```json[\s\S]*?(```|$)/g, "").trim())
-			.filter(Boolean)
 			.at(-1) ?? "";
 	return {
 		live,

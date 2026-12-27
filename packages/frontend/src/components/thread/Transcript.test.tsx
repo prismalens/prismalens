@@ -158,29 +158,6 @@ describe("Transcript level lines (#673 w21)", () => {
 	});
 });
 
-describe("Transcript report drafts (#673 w8-14)", () => {
-	const draft = '{\n  "rootCause": null,\n  "nextSteps": []\n}';
-
-	it("folds the draft under the answer, closed, instead of printing it", async () => {
-		await show(
-			<Transcript
-				items={[{ kind: "prose", key: "p", text: "No cause yet.", draft }]}
-				agent="Claude Code"
-			/>,
-		);
-		const fold = container.querySelector<HTMLDetailsElement>(
-			'[data-testid="transcript-report-draft"]',
-		);
-		expect(fold?.open).toBe(false);
-		expect(fold?.querySelector("summary")?.textContent).toBe(
-			"Report draft as the agent wrote it",
-		);
-		expect(
-			container.querySelector('[data-testid="transcript-prose"]')?.textContent,
-		).not.toContain("rootCause");
-	});
-});
-
 describe("a step you denied (#673 w8-18)", () => {
 	it("reads Denied by you, not Failed", async () => {
 		const denied: AskRecord = {
@@ -410,17 +387,11 @@ describe("Transcript spine (#1020)", () => {
 		).toBeNull();
 	});
 
-	it("never calls a chat's first message a brief", async () => {
+	it("says a first message was sent", async () => {
 		const items = [op("hi", "started", "2026-11-03T10:00:00Z")];
-		await show(<Transcript items={items} agent="Agent" runName="Hi" chat />);
+		await show(<Transcript items={items} agent="Agent" />);
 		const line = container.querySelector('[data-testid="transcript-delivery"]');
 		expect(line?.textContent).toBe("sent");
-		expect(container.textContent).not.toMatch(/brief/i);
-		await show(<Transcript items={items} agent="Agent" runName="Run 2" />);
-		expect(
-			container.querySelector('[data-testid="transcript-delivery"]')
-				?.textContent,
-		).toBe("brief for Run 2");
 	});
 
 	it("names each resume PrismaLens wrote in five words or fewer (#1193)", async () => {
@@ -1100,7 +1071,6 @@ describe("resumed chat follow-up Stop in rendered Transcript", () => {
 			const items = deriveTranscript(events, {
 				run: {
 					id: RUN,
-					kind: "chat",
 					status: "cancelled",
 					live: false,
 					startedAt: at(1),
@@ -1114,7 +1084,6 @@ describe("resumed chat follow-up Stop in rendered Transcript", () => {
 				<Transcript
 					items={items}
 					agent="Claude Code"
-					chat
 					foldTurns={{ live: false }}
 				/>,
 			);

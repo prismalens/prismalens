@@ -72,7 +72,7 @@ export async function assertRefusalGate({
 }) {
 	await sample();
 	if (!cookie) {
-		bad("refusal", "no session — cannot trigger an thread");
+		bad("refusal", "no session — cannot trigger a thread");
 		return { partBLogOffset: 0 };
 	}
 
@@ -92,7 +92,7 @@ export async function assertRefusalGate({
 	const expected = await resolveExpected();
 
 	if (expected.runnable) {
-		// Not a product failure: this machine can run an thread, so the
+		// Not a product failure: this machine can run a thread, so the
 		// refusal under test was never reachable. Say that, rather than reporting
 		// the invented regressions it looks like from here.
 		bad(

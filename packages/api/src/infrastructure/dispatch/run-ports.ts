@@ -219,7 +219,7 @@ export interface RunPorts {
 		opts: { stopped: boolean },
 	): Promise<boolean>;
 	/**
-	 * A follow-up's own status write: no report delivery, no telemetry, and
+	 * A follow-up's own status write: no telemetry, and
 	 * `completedAt`/`error` exactly as given, so the row can be put back (#747).
 	 */
 	followUpStatus(

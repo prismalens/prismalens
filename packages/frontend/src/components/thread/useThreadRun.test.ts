@@ -47,10 +47,8 @@ describe("followUpState (#747)", () => {
 	it("is never resumable while the run is live", () => {
 		expect(followUpState({ status: "running", resumable: true })).toEqual({
 			resumable: false,
-			continuable: false,
 			resumeBlockedReason: null,
 		});
-		expect(followUpState({ status: "cancelled", resumable: true, continuable: true }).continuable).toBe(true);
 		expect(followUpState({ status: "completed", resumable: true }).resumable).toBe(true);
 		expect(
 			followUpState({
@@ -87,7 +85,7 @@ describe("the follow-up divider (#747)", () => {
 		expect(html).not.toContain('data-testid="transcript-divider"');
 		const meta = /data-testid="message-meta">(.*?)<\/span><p/.exec(html)?.[1] ?? "";
 		expect(meta.replace(/<[^>]+>/g, "")).toMatch(
-			/^You, \d\d:\d\d, continued the run, Resumed in the same session, code at 1a2b3c4$/,
+			/^You, \d\d:\d\d, asked, Resumed in the same session, code at 1a2b3c4$/,
 		);
 	});
 });

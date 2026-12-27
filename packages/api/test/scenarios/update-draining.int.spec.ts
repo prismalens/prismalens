@@ -25,7 +25,6 @@ describe("Walk #724: work that arrives during an update install waits for the re
 		const chatId = await pl.startChat("Check books fake-session:success");
 		const input: ScheduleInput = {
 			name: "Books check",
-			runbook: null,
 			brief: "Check books fake-session:success",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 			harness: "claude-code",

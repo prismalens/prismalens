@@ -25,7 +25,6 @@ describe("Walk #979: scheduled checks run end to end", () => {
 
 		const input: ScheduleInput = {
 			name: "Books health check",
-			runbook: null,
 			brief: "Check books API health and recent commit log",
 			recurrence: {
 				type: "cron",

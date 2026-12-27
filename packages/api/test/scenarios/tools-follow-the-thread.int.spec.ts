@@ -94,7 +94,6 @@ beforeAll(async () => {
 		body: {
 			name: "Cart check",
 			repositoryId: added.id,
-			runbook: null,
 			// The echo session finds nothing, so the check stays a schedule thread.
 			brief: "fake-session:echo Check the cart",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -235,7 +234,7 @@ const REWIND_CARD = [
 
 /**
  * What pl_thread_rewind answers each subject: a card on an earlier thread a person wrote in;
- * a refusal for an thread nobody messaged, and for a thread nobody started.
+ * a refusal for a thread nobody messaged, and for a thread nobody started.
  */
 const REWIND = {
 	project: { answer: "ok", cards: [REWIND_CARD] },

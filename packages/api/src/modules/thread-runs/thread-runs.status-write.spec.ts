@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
-import { ThreadRunsService } from "./threadRuns.service.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 
 const ID = "inv-status-1";
 

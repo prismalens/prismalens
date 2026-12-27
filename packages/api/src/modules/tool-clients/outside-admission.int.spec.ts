@@ -17,7 +17,7 @@ import {
 	vi,
 } from "vitest";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import {
 	activityOf,
 	asNew,

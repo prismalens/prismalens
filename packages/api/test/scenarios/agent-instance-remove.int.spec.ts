@@ -57,7 +57,7 @@ async function schedule(name: string, agentInstance: string, enabled = true) {
 }
 async function thread(title: string, agentInstance: string, status: string) {
 	const prisma = await pl.prisma();
-	return prisma.thread.create({ data: { kind: "chat", status, title, harness: "claude-code", agentInstance } });
+	return prisma.thread.create({ data: { status, title, harness: "claude-code", agentInstance } });
 }
 
 it("refuses with CONFLICT while a pending run names the login, and keeps its row and folder", async () => {
@@ -205,7 +205,7 @@ async function followUp(title: string, from: string, to: string, status: string)
 			status,
 			payload: JSON.stringify({
 				threadId: t.id,
-				resume: { text: "carry on", mode: "queue", kind: "chat", restore: { status: "completed", completedAt: null, error: null }, to: { harness: "claude-code", agentInstance: to } },
+				resume: { text: "carry on", mode: "queue", restore: { status: "completed", completedAt: null, error: null }, to: { harness: "claude-code", agentInstance: to } },
 			}),
 		},
 	});

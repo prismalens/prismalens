@@ -72,8 +72,6 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		startedAt: at(0),
 		completedAt: state.status === "running" ? null : at(400),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: state.status === "running" ? "answer" : null,
 		workspace: {
@@ -95,7 +93,6 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		},
 		resumable: state.status !== "running",
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: at(0),
 		updatedAt: at(0),
 	});

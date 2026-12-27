@@ -26,7 +26,7 @@ import { orpc } from "../orpc-client";
 import { compactKey } from "./use-session-orpc";
 
 /**
- * Query key factory for threadRuns
+ * Query key factory for threads
  */
 export const threadRunKeys = {
 	all: () => orpc.threadRuns.key(),
@@ -38,7 +38,7 @@ export const threadRunKeys = {
 };
 
 /**
- * Fetch list of threadRuns with optional filters
+ * Fetch list of threads with optional filters
  */
 /** Default staleTime for thread data (30 seconds) */
 const THREAD_STALE_TIME = 30_000;
@@ -83,7 +83,7 @@ export function useThreadStatus(
 }
 
 /**
- * Cancel an thread
+ * Cancel a thread
  */
 export function useCancelThread() {
 	const queryClient = useQueryClient();

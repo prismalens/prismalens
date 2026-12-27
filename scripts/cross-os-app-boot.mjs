@@ -58,7 +58,7 @@
  *                    all three into `200 text/html`.
  *   SPA deep route   a client-side path with no controller returns the shell,
  *                    i.e. the fallback is still doing its job.
- *   thread    `pl up` refuses an thread server-side on a machine
+ *   thread    `pl up` refuses a thread server-side on a machine
  *                    with no harness on PATH (#520), and forks nothing when it
  *                    does. Completing a run needs a real harness binary, which
  *                    the `harness-admission` CI job covers against OpenCode.
@@ -788,7 +788,7 @@ if (
 // ---------------------------------------------------------------------------
 // The refusal (Part A), the fork (Part B), and then a clean shutdown
 // ---------------------------------------------------------------------------
-// `pl up` refuses unrunnable threadRuns server-side (412, #520). Making a
+// `pl up` refuses unrunnable threads server-side (412, #520). Making a
 // run actually START needs a harness binary on PATH, and the refusal gate above
 // asserts the opposite (a runnable machine fails its clean-machine
 // precondition), so the two cannot share one `pl up`. The run path is covered

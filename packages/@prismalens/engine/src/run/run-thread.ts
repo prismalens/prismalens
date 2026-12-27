@@ -48,7 +48,6 @@ import {
 	type AttachmentRef,
 	attachmentKind,
 	type CanonicalEvent,
-	type FollowUpKind,
 	failureLine,
 	type JobAttachment,
 	type JobMessageContext,
@@ -65,7 +64,6 @@ import {
 	type RunUsage,
 	type SessionCause,
 	type SessionOpening,
-	type ThreadKind,
 	type ThreadRunContext,
 	type TurnInputPart,
 	type TurnUsage,
@@ -262,7 +260,7 @@ export interface RunThreadOptions {
 	toolFree?: boolean;
 	/** A schedule's asks a person allowed always; allowed again without a card (#1020). */
 	alwaysAllow?: readonly RememberedAsk[];
-	/** Whether the agent's own sandbox holds the run's mode here; the report's `enforced` rests on it (#673 w51). */
+	/** Whether the agent's own sandbox holds the run's mode here (#673 w51). */
 	sandboxCheck?: typeof checkSandbox;
 	/** Operator messages to the live session (#743). */
 	steer?: SteerPort;
@@ -296,8 +294,6 @@ export interface RunThreadOptions {
 	brief?: string;
 	/** Who sent `brief`. */
 	origin?: MessageOrigin;
-	/** `chat`: `brief` is a person's message, the whole first turn; the run ends with no report (#673). */
-	kind?: ThreadKind;
 	/** Appended to the prompt. Used by the registry admission script to provoke a write; never by the API. */
 	promptSuffix?: string;
 	/** Harness stderr, chunk by chunk, for the host's logger (#600). */
@@ -369,7 +365,6 @@ export interface RunThreadOptions {
 		asSent?: boolean;
 		mode: OperatorMessageMode;
 		heads: { name: string; head: string }[];
-		kind?: FollowUpKind;
 		attachments?: JobAttachment[];
 		/** Its quotes and references, and the text they add (#1024). */
 		context?: JobMessageContext;
@@ -842,7 +837,7 @@ export function ranLevel(
  * The subset `prepareRunEnv` actually reads. Narrower than
  * `RunThreadOptions` so a caller with no thread in hand — the
  * harness doctor probe — can reuse the same config/data-home materialisation
- * without fabricating a `runId` or an `ThreadRunContext`.
+ * without fabricating a `runId` or a `ThreadRunContext`.
  */
 export type PrepareRunEnvOptions = Pick<
 	RunThreadOptions,
@@ -1681,7 +1676,7 @@ async function* sessionRun(
 			if (due) yield due;
 			if (item.kind === "update") {
 				const u = item.update;
-				// A sub-agent's words and state are its own: never the report's text, the run's usage or mode (#1025).
+				// A sub-agent's words and state are its own: never the run's usage or mode (#1025).
 				const main = !item.sessionId && !parentToolUseOf(u._meta);
 				if (
 					main &&
@@ -2721,7 +2716,7 @@ async function* sessionRun(
 								{ origin: { kind: "system" } },
 							)
 						: null;
-				// The input line is written only after the prompt went out, so a report's recovery
+				// The input line is written only after the prompt went out, so a recovery
 				// that sees it never drops an undelivered brief; a crash between may repeat it.
 				const input: CanonicalEvent[] = [];
 				for await (const e of recordInput(sent, attempt)) input.push(e);
@@ -3139,7 +3134,7 @@ async function* sessionRun(
 						mode: queued.now ? ("now" as const) : opts.resume.mode,
 					}
 				: opts.resume;
-			const { text: line, mode, heads, attachments, kind, newer } = resume;
+			const { text: line, mode, heads, attachments, newer } = resume;
 			const { context, delivers } = resume;
 			const sender = resume;
 			const handoff = fresh?.text ?? opts.resume.handoff;
@@ -3151,7 +3146,7 @@ async function* sessionRun(
 					false,
 					heads,
 					refsOf(attachments),
-					kind ?? "chat",
+					"chat",
 					queued?.id ?? lineId,
 					opened(
 						fresh && via

@@ -321,7 +321,7 @@ describe("A report its receiver's turn ended without reading", () => {
 		);
 		const reporter = (
 			await db.thread.create({
-				data: { kind: "chat", status: "completed", title: "Check the queue", harness: "claude-code", lastTurnOutcome: "answered", parentId: starter },
+				data: { status: "completed", title: "Check the queue", harness: "claude-code", lastTurnOutcome: "answered", parentId: starter },
 			})
 		).id;
 		const call = await toolClient(pl, reporter);
@@ -361,7 +361,7 @@ describe("Two calls that arrive together at one below a cap", () => {
 	async function thread(title: string, data: { parentId?: string; status?: string } = {}) {
 		return (
 			await (await pl.prisma()).thread.create({
-				data: { kind: "chat", status: "completed", title, harness: "claude-code", lastTurnOutcome: "answered", ...data },
+				data: { status: "completed", title, harness: "claude-code", lastTurnOutcome: "answered", ...data },
 			})
 		).id;
 	}

@@ -275,7 +275,6 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 				// The floor inherits the host env (#817), so a signed-out row needs a signed-out host too.
 				hostEnv: env,
 				permission: answerPolicy(row.run.answer ?? "deny"),
-				kind: "chat",
 				brief: `[row:${row.row}] Follow the scripted steps, then reply SCENARIO-OK.`,
 				...(row.row === "brief-placement"
 					? {

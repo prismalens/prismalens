@@ -61,7 +61,6 @@ describe("the run's own credentials never reach its events (#1020, CP4 OBJ-015)"
 				runId: "11111111-1111-4111-8111-111111111111",
 				gateway: { token: BEARER },
 				hostEnv: { GH_TOKEN: TOKEN },
-				kind: "chat",
 			} as never,
 			{
 				sink,

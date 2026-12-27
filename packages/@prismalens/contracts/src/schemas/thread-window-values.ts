@@ -4,7 +4,7 @@
 import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
 // Zod-free, so the shell reads these without loading a schema (#1130).
-import type { CanonicalEvent, InterruptCause } from "./thread.js";
+import type { CanonicalEvent, InterruptCause } from "./thread-run.js";
 import { isOwnStop } from "./thread-stops-values.js";
 import {
 	withoutReadWholeLine,

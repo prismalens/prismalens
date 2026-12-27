@@ -146,7 +146,6 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 		// Create completed thread with workspace pointing to branch fix-bug
 		const thread = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				harness: "claude-code",
 				title: "PR test thread",

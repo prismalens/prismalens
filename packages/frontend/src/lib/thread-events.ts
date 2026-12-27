@@ -33,7 +33,6 @@ import {
 	outcomeOf,
 	plToolName,
 	rowKey,
-	splitReportDraft,
 	stopReasonOf,
 	systemWritten,
 	timesTurn,
@@ -57,12 +56,7 @@ import { handoffRecord } from "./handoff-line";
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
 import { NOT_RESUMED, type RestartVia } from "./restart";
-import {
-	endHint,
-	isStopMessage,
-	messageEndLine,
-	stopLine,
-} from "./run-end-line";
+import { isStopMessage, messageEndLine, stopLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
 import { appSenders, type MessageSender, senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
@@ -89,9 +83,9 @@ export interface EventRow {
 	callId?: string;
 }
 
-/** The agent's text without a retired report's JSON, which old transcripts may still hold. */
+/** The agent's words, without the data block it echoes. */
 export function agentStepMessage(text: string): string {
-	return splitAgentText(text).text;
+	return withoutDataEcho(text);
 }
 
 /** The end of the JSON value starting at `at`, or -1 when it does not close. */
@@ -145,14 +139,6 @@ export function withoutDataEcho(text: string): string {
 		at = from;
 	}
 	return out === text ? text : out.trim();
-}
-
-export function splitAgentText(raw: string): {
-	text: string;
-	draft?: string;
-} {
-	const text = withoutDataEcho(raw);
-	return splitReportDraft(text);
 }
 
 export type EventKind = CanonicalEvent["kind"];
@@ -429,7 +415,6 @@ export { STALE_AFTER_S } from "./run-staleness";
 
 export type OperatorState =
 	| "started"
-	| "resumed"
 	| "asked"
 	| "queued"
 	| "sent_now"
@@ -440,7 +425,6 @@ export type OperatorState =
 /** The ruling's words for an operator message's delivery (#743 §3c). */
 export const OPERATOR_STATE_LABEL: Record<OperatorState, string> = {
 	started: "Started the run",
-	resumed: "Continued the run",
 	asked: "Asked",
 	queued: "Queued",
 	sent_now: "Sent now",
@@ -502,9 +486,6 @@ export interface PendingMessage {
 export interface TranscriptRun {
 	status: string;
 	live: boolean;
-	/** A thread's kind and what it can do next decide its end line (#673 w59). */
-	kind?: string | null;
-	continuable?: boolean;
 	/** How the last follow-up ended; read when its own events were dropped (#804 OBJ-028). */
 	lastTurnOutcome?: string | null;
 	/** Who stopped its last turn, from its status: a stop in the queue leaves no event. */
@@ -532,8 +513,6 @@ export type TranscriptItem =
 			key: string;
 			text: string;
 			at?: string;
-			/** A retired report's JSON in an old transcript, folded under the text (#673 w8-14). */
-			draft?: string;
 	  }
 	/** Where an ask was; it shows only when no step of the run carries it (#820). */
 	| { kind: "ask"; key: string; askId: string }
@@ -598,7 +577,7 @@ export type TranscriptItem =
 			session?: SessionOpening;
 			input?: string;
 	  }
-	/** What PrismaLens sent the agent in a turn no message started, such as an alert's first. */
+	/** What PrismaLens sent the agent in a turn no message started. */
 	| { kind: "input"; key: string; inputs: TurnInputRef[] }
 	/** Counts up from `since`, the last event that drew something, on the shared clock in its own leaf (#874). */
 	| {
@@ -665,9 +644,6 @@ export type TranscriptItem =
 			stoppedBy?: StoppedBy;
 			detail?: string;
 			path?: string;
-
-			/** What the box can do next, under the line (run-end-line.ts). */
-			hint?: string | null;
 			/** A restart cut the run off and nothing took it up: the card offers Resume (#981). */
 			interrupted?: boolean;
 	  }
@@ -1010,15 +986,6 @@ export function resumedLine(resumed: { name: string; head: string }[]): string {
 		: "Resumed in the same session";
 }
 
-/** A follow-up's first message: an Ask, or the run continued to its report (#673 walk 4). */
-function followUpState(
-	followUp: "chat" | "continue" | undefined,
-	kind: string | null | undefined,
-): OperatorState {
-	if (followUp === "chat" || (!followUp && kind === "chat")) return "asked";
-	return "resumed";
-}
-
 function transcriptPath(runId?: string): string {
 	return `data/runs/${runId ?? "<id>"}/transcript.jsonl`;
 }
@@ -1195,6 +1162,7 @@ export function deriveTranscript(
 	let workedTs: string | null = null;
 	let sawAgent = prior?.agent ?? false;
 	let sawError = false;
+	let failedThisTurn = false;
 	/** PrismaLens tool asks by id, so a closed one names the options you picked. */
 	const toolAsks = new Map<string, PendingAsk>();
 	const openAsks = new Set<string>();
@@ -1374,7 +1342,10 @@ export function deriveTranscript(
 		else if (event.kind === "resumed") limited = false;
 
 		if (event.kind === "run_interrupted") cutThisTurn = true;
-		else if (event.kind === "operator_message") cutThisTurn = false;
+		else if (event.kind === "operator_message") {
+			cutThisTurn = false;
+			failedThisTurn = false;
+		} else if (event.kind === "error") failedThisTurn = true;
 		if (event.kind === "error" || event.kind === "run_interrupted") {
 			const ended = operators.at(-1);
 			if (ended) ended.cutOff = true;
@@ -1405,15 +1376,14 @@ export function deriveTranscript(
 				break;
 			case "agent_step": {
 				sawAgent = true;
-				const { text, draft } = splitAgentText(event.text.trim());
-				if (text || draft) {
+				const text = withoutDataEcho(event.text.trim());
+				if (text) {
 					closeGroup();
 					items.push({
 						kind: "prose",
 						key,
 						text,
 						at: event.ts,
-						...(draft ? { draft } : {}),
 					});
 					answerPending();
 				}
@@ -1683,7 +1653,7 @@ export function deriveTranscript(
 					state: !event.delivered
 						? "not_delivered"
 						: event.resumed
-							? followUpState(event.followUp, run?.kind)
+							? "asked"
 							: brief
 								? "started"
 								: event.mode === "now"
@@ -1922,7 +1892,7 @@ export function deriveTranscript(
 				)
 					break;
 				// A message's own end on a thread whose standing it does not change (#673 w59, #804 OBJ-028).
-				if (!first || run?.kind === "chat" || isStopMessage(event.message)) {
+				if (!first || isStopMessage(event.message)) {
 					const stop = isStopMessage(event.message);
 					const by = stop
 						? stillHere(event.stoppedBy, run?.stoppedBy)
@@ -1950,11 +1920,12 @@ export function deriveTranscript(
 				items.push({
 					kind: "end",
 					key,
-					tone: "failed",
-					text: `Failed: ${event.message}`,
-					error: event.message,
-					at: event.ts,
-					path: transcriptPath(run?.id),
+					tone: "stale",
+					text: messageEndLine(event.message, event.ts, event.failure),
+					// Without PrismaLens's own notice, which the bar above the box says.
+					...(isStopMessage(event.message)
+						? {}
+						: { error: event.message.split(` ${NOT_RESUMED}`)[0] }),
 				});
 				break;
 			}
@@ -2203,7 +2174,12 @@ export function deriveTranscript(
 	if (run?.status === "cancelled" && standingAt < 0 && !recordedStop) {
 		standingAt = items.length;
 		items.push(stoppedLine(run, lastTs, run.stoppedBy));
-	} else if (run?.status === "failed" && standingAt < 0 && !sawError) {
+	} else if (
+		run?.status === "failed" &&
+		standingAt < 0 &&
+		// An earlier turn's failure says nothing about the turn a cut ended.
+		(!sawError || (cutThisTurn && !failedThisTurn))
+	) {
 		const stop = providerStopEnd(run);
 		if (stop && !stoppedIn(events.at(-1))) {
 			standingAt = items.length;
@@ -2311,10 +2287,6 @@ export function deriveTranscript(
 	});
 	settle();
 	for (const i of Array.from(drop).sort((a, b) => b - a)) items.splice(i, 1);
-	// What the box can do next sits under the last line; a provider stop's strip says it instead.
-	const hint = run && !providerStopEnd(run) && endHint(run);
-	const tail = items.findLast((i) => i.kind === "end");
-	if (hint && tail?.kind === "end" && !tail.interrupted) tail.hint = hint;
 
 	if (items.length === 0) {
 		return [

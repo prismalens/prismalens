@@ -44,7 +44,6 @@ async function threadIn(groupId: string | null, title: string, minute: number, f
 	const prisma = await pl.prisma();
 	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title,
 			lastTurnOutcome: "answered",

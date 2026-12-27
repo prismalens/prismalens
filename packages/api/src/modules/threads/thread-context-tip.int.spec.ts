@@ -156,7 +156,6 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 					id: RUN_A,
 					title: "Payment timeout",
 					status: "running",
-					kind: "chat",
 					harness: "claude-code",
 					model: "opus",
 					effort: "high",

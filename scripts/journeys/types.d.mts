@@ -10,7 +10,7 @@ export interface Target {
 	readonly baseUrl: string;
 	/** A scratch directory the journey builds fixtures in; removed by `cleanup()`. */
 	workDir: string;
-	/** A checkout to run-thread instead of the built-in fixture repo. */
+	/** A checkout to run on instead of the built-in fixture repo. */
 	repo?: string;
 	/** The app's data directory, read only to explain a stalled run. */
 	workspace?: string;

@@ -37,7 +37,6 @@ async function thread(title: string, days = 8, over: Record<string, unknown> = {
 	const row = await (await pl.prisma()).thread.create({
 		data: {
 			id: randomUUID(),
-			kind: "chat",
 			status: "completed",
 			harness: "claude-code",
 			title,

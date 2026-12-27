@@ -25,7 +25,7 @@ import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AttachmentsService } from "../thread-runs/attachments.service.js";
-import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { committedHeads } from "./committed-heads.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { subagentNote, subagentRecord } from "./subagent-record.js";
@@ -237,10 +237,7 @@ export class ThreadMenuService {
 			throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
 		// A schedule's thread is a thread: it forks like any other (#1101, every thread takes a reply).
 		const title = parent.title?.trim() || "Thread";
-		if (
-			retryFirst &&
-			(parent.workspace || parent.kind !== "chat" || parent.status !== "failed")
-		)
+		if (retryFirst && (parent.workspace || parent.status !== "failed"))
 			throw new ORPCError("CONFLICT", {
 				message: "Reload the thread before retrying.",
 			});

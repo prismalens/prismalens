@@ -94,27 +94,6 @@ describe("failureSentence", () => {
 		expect(words?.length).toBe(200);
 	});
 
-	it("formats validation retry failure as PrismaLens finding without agent attribution (#673 w34)", () => {
-		const rawError =
-			"report did not validate after one retry (no-json-block: no fenced ```json block ...)";
-		expect(failureSentence("Claude Code", rawError)).toEqual({
-			said: "The agent's report could not be read.",
-			words: null,
-			next: "Try again, or pick another model.",
-			detail: rawError,
-			source: "prismalens",
-		});
-	});
-
-	it("formats produced no evidence failure as PrismaLens finding (#673 w34)", () => {
-		const rawError = "thread produced no evidence: no tool ran";
-		const result = failureSentence("OpenCode", rawError);
-		expect(result.said).toMatch(/^The agent finished without running/);
-		expect(result.words).toBeNull();
-		expect(result.next).toBe("Try again, or pick another model.");
-		expect(result.detail).toBe(rawError);
-	});
-
 	it("takes the agent's detail from the first line that says something, not a lone brace", () => {
 		const error = [
 			"harness exited early (code=1 signal=null): {",

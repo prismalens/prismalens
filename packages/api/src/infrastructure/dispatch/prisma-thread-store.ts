@@ -15,7 +15,7 @@
  *
  * Durability is BEST-EFFORT and must NEVER fail the run (mirrors the overlay's
  * fire-and-forget posture): a flush failure logs, DROPS the batch, and counts the
- * dropped events — it never throws. The terminal events (the report / error that the
+ * dropped events — it never throws. The terminal events (the error that the
  * conductor buffers via `append` before calling `finish`/`fail`) are drained by a
  * synchronous flush at the TOP of `finish`/`fail`, before the status/result writes,
  * so the durable record is complete when the row flips terminal. The conductor's
@@ -78,8 +78,6 @@ export interface PrismaThreadStoreParams {
 		/** The thread never ran: its start is recorded once its message lands. */
 		first?: boolean;
 	};
-	/** A chat (#673): its timeline says Chat, and its first turn finishes with no report. */
-	chat?: boolean;
 	/** Waits before each resend of a failed flush at the run's end. */
 	retryDelaysMs?: readonly number[];
 }
@@ -106,7 +104,6 @@ export function createPrismaThreadStore(
 		agentMode,
 		accessLevel,
 		resume,
-		chat,
 		retryDelaysMs = [250, 1_000, 3_000],
 	}: PrismaThreadStoreParams,
 ): PrismaThreadStore {
@@ -115,7 +112,7 @@ export function createPrismaThreadStore(
 	let startedAt: Date | undefined;
 	let buffer: CanonicalEvent[] = [];
 	let flushTimer: ReturnType<typeof setTimeout> | null = null;
-	// Flushes are chained so a terminal flush awaits any in-flight one — the report
+	// Flushes are chained so a terminal flush awaits any in-flight one — the last
 	// event is durably persisted BEFORE the terminal status write, never racing it.
 	let flushChain: Promise<void> = Promise.resolve();
 	let dropped = 0;

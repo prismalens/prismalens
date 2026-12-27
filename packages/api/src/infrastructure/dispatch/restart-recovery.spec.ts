@@ -77,7 +77,6 @@ const facts = (over: Partial<RestartFacts> = {}): RestartFacts => ({
 	stoppedAt: new Date("2026-10-28T08:52:00Z"),
 	resumedAt: NOW,
 	timeZone: "UTC",
-	turn: "report",
 	deniedAsks: [],
 	workspace: [{ repo: null, state: "as-was", head: "4f1c2ab9d0" }],
 	...over,
@@ -109,7 +108,7 @@ describe("composeRestartMessage (#981)", () => {
 
 	it("an interrupted answer is told the question, and a denied ask may be asked again", () => {
 		const text = composeRestartMessage(
-			facts({ turn: "answer", question: "why did p99 jump?", deniedAsks: ["run kubectl rollout restart"] }),
+			facts({ question: "why did p99 jump?", deniedAsks: ["run kubectl rollout restart"] }),
 		);
 		expect(text).toContain(
 			"Your request to run kubectl rollout restart was closed unanswered because PrismaLens stopped; ask again if you still need it.",
@@ -118,7 +117,7 @@ describe("composeRestartMessage (#981)", () => {
 	});
 });
 
-describe("composeRestartMessage after a provider refusal or a restart on a report turn (#1334 L3-03)", () => {
+describe("composeRestartMessage after a provider refusal or a restart (#1334 L3-03)", () => {
 	it("a provider note says a tool had run, asks to confirm a state-changing command, never quotes the message, and ends Carry on from your last step.", () => {
 		const text = composeRestartMessage(
 			facts({ cause: "provider", question: "PL-SECRET refused words" }),
@@ -133,9 +132,9 @@ describe("composeRestartMessage after a provider refusal or a restart on a repor
 		expect(text).not.toContain("The message it refused was");
 	});
 
-	it("a provider note on an answer turn also never quotes the question and ends Carry on from your last step.", () => {
+	it("a provider note also never quotes the question and ends Carry on from your last step.", () => {
 		const text = composeRestartMessage(
-			facts({ cause: "provider", turn: "answer", question: "why did p99 jump?" }),
+			facts({ cause: "provider", question: "why did p99 jump?" }),
 		);
 		expect(text).not.toContain("why did p99 jump?");
 		expect(text).not.toContain("The message it refused was");
@@ -143,12 +142,12 @@ describe("composeRestartMessage after a provider refusal or a restart on a repor
 	});
 
 	it.each([undefined, "agent_exit"] as const)(
-		"a report turn with a question (cause %s) ends You were acting on the question and Carry on with it.",
+		"a turn with a question (cause %s) ends You were answering the question and Answer it.",
 		(cause) => {
 			const text = composeRestartMessage(
 				facts({ ...(cause ? { cause } : {}), question: "PL-B resent words" }),
 			);
-			expect(text.endsWith('You were acting on: "PL-B resent words". Carry on with it.')).toBe(true);
+			expect(text.endsWith('You were answering: "PL-B resent words". Answer it.')).toBe(true);
 			expect(text).not.toContain("The message it refused was");
 		},
 	);

@@ -88,7 +88,6 @@ import { whenIdle } from "@/lib/lazy";
 import { linkCandidates, linkify, targetsByText } from "@/lib/link-candidates";
 import { plLabel } from "@/lib/pl-tools";
 import { useRenderProbe } from "@/lib/render-probe";
-import { shortPath } from "@/lib/report-view";
 import { type RestartVia, restartDivider, restartSent } from "@/lib/restart";
 import {
 	type AskRecord,
@@ -187,7 +186,7 @@ function deliveryWord(
 	if (state === "queued" && waitingOn === "limit")
 		return "waiting for the limit";
 	if (state === "not_delivered") return "not delivered";
-	if (state === "started" || state === "resumed" || state === "asked")
+	if (state === "started" || state === "asked")
 		return OPERATOR_STATE_LABEL[state].toLowerCase();
 	if (state === "queued") return "waits for the next pause";
 	if (state === "answered") return "answered";
@@ -346,7 +345,6 @@ export const Transcript = memo(function Transcript({
 	cwd,
 	agent,
 	steps,
-	runName,
 	briefBy = "You",
 	briefFrom,
 	empty,
@@ -355,7 +353,6 @@ export const Transcript = memo(function Transcript({
 	runId,
 	foldsOf = runId,
 	foldTurns,
-	chat = false,
 	onOpenSubagent,
 	links,
 	window,
@@ -390,8 +387,6 @@ export const Transcript = memo(function Transcript({
 	cwd?: string | null;
 	agent: string;
 	steps?: TranscriptSteps;
-	/** `Run 2`, in the brief's line. */
-	runName?: string;
 	/** Who wrote the first message: you, or PrismaLens when it started the thread itself. */
 	briefBy?: string;
 	/** The starter thread's id: its name on the first prompt links there (#1101 cat 10.2). */
@@ -408,8 +403,6 @@ export const Transcript = memo(function Transcript({
 	foldsOf?: string;
 	/** Each finished turn's work folds behind `Worked for …`; the answer stays out (#1020). */
 	foldTurns?: { live: boolean };
-	/** A thread that owes an answer: its first message is a message, never a brief (#1020). */
-	chat?: boolean;
 	/** Opens one sub-agent's read-only view (#1025). */
 	onOpenSubagent?: (sessionId: string) => void;
 }) {
@@ -869,10 +862,8 @@ export const Transcript = memo(function Transcript({
 						item={item}
 						cwd={cwd}
 						agent={agent}
-						runName={runName}
 						briefBy={briefBy}
 						briefFrom={briefFrom}
-						chat={chat}
 						loginHint={loginHint}
 						endStatus={i === lastEnd ? status : undefined}
 						ask={
@@ -1519,13 +1510,11 @@ const TranscriptRow = memo(function TranscriptRow({
 	item,
 	cwd,
 	agent,
-	runName,
 	briefBy,
 	briefFrom,
 	loginHint,
 	ask,
 	runId,
-	chat,
 	onFork,
 	endStatus,
 	note,
@@ -1540,14 +1529,12 @@ const TranscriptRow = memo(function TranscriptRow({
 	item: TranscriptItem;
 	cwd?: string | null;
 	agent: string;
-	runName?: string;
 	briefBy: string;
 	briefFrom?: string;
 	loginHint?: string;
 
 	ask?: AskRecord;
 	runId?: string;
-	chat?: boolean;
 	/** Set on a response's last row, where the response row offers Fork too. */
 	onFork?: (itemKey: string) => void;
 }) {
@@ -1588,19 +1575,6 @@ const TranscriptRow = memo(function TranscriptRow({
 						</div>
 					)}
 					<CitedIn eventKey={itemEventKey(item.key)} />
-					{item.draft && (
-						<details
-							className={cn("text-meta text-text-3", item.text && "mt-2")}
-							data-testid="transcript-report-draft"
-						>
-							<summary className="cursor-pointer hover:text-text-2">
-								Report draft as the agent wrote it
-							</summary>
-							<pre className="m-0 mt-1.5 max-h-80 overflow-auto rounded-control bg-surface-1 px-3 py-2 font-mono text-mono whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]">
-								{item.draft}
-							</pre>
-						</details>
-					)}
 				</li>,
 			);
 		case "choice":
@@ -1743,8 +1717,6 @@ const TranscriptRow = memo(function TranscriptRow({
 					{(edit) => (
 						<SentMessage
 							item={item}
-							chat={chat}
-							runName={runName}
 							briefBy={briefBy}
 							briefFrom={briefFrom}
 							note={note}
@@ -1814,11 +1786,6 @@ const TranscriptRow = memo(function TranscriptRow({
 								)}
 								{item.detail ? ` ${item.detail}` : ""}
 								{/[.!?]$/.test(item.detail ?? item.text) ? "" : "."}
-							</span>
-						)}
-						{item.hint && (
-							<span className="text-text-2" data-testid="transcript-end-hint">
-								{item.hint}
 							</span>
 						)}
 					</p>
@@ -1953,8 +1920,6 @@ function SentMessage({
 
 function OperatorMessage({
 	item,
-	chat,
-	runName,
 	briefBy,
 	briefFrom,
 	note,
@@ -1964,8 +1929,6 @@ function OperatorMessage({
 	...slot
 }: {
 	item: Extract<TranscriptItem, { kind: "operator" }>;
-	chat?: boolean;
-	runName?: string;
 	briefBy: string;
 	briefFrom?: string;
 	note?: string;
@@ -1975,21 +1938,17 @@ function OperatorMessage({
 	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
-	const brief = item.state === "started" && !chat;
 	const from = item.senders?.[0];
 	const starter = item.state === "started" && !from ? briefFrom : undefined;
 	const who = from?.name ?? (item.state === "started" ? briefBy : "You");
-	const word = brief
-		? runName === "Ask"
-			? "asked"
-			: `brief for ${runName ?? "this run"}`
-		: chat && item.state === "started"
+	const word =
+		item.state === "started"
 			? "sent"
 			: deliveryWord(item.state, item.mode, item.waitingOn);
 	const waited = useContext(WaitedMessages);
 	/** An app or another thread wrote its first words. */
 	const other = !!(from && !from.you) || !!starter;
-	const cutIn = !brief && !item.steered && word === SENT_NOW;
+	const cutIn = !item.steered && word === SENT_NOW;
 	const text = starter ? withoutStartedByLine(item.text) : item.text;
 	const sender = META_SENDER.get(
 		from ? "app" : starter ? "thread" : "you",

@@ -47,7 +47,6 @@ describe("createInProcessRunner", () => {
 			return {
 				success: true,
 				threadId: "inv-1",
-				findings: {},
 			};
 		});
 
@@ -110,7 +109,6 @@ describe("createInProcessRunner", () => {
 		vi.mocked(runThreadJob).mockResolvedValue({
 			success: false,
 			threadId: "inv-1",
-			findings: {},
 			error: "Thread cancelled",
 			errorType: "cancelled",
 		});
@@ -137,13 +135,13 @@ describe("createInProcessRunner", () => {
 		const appendEvents = vi.fn(async () => {});
 		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
 		const running = runner(job({ threadId: "inv-1"}), sink());
-		expect(running.message?.(fromPerson("The pool is full."), "queue", [], undefined, "m-1")).toBe("queued");
+		expect(running.message?.(fromPerson("The pool is full."), "queue", [], "m-1")).toBe("queued");
 		failRun(new Error("no workspace"));
 		expect(await running.done).toEqual({ outcome: "failed", error: "no workspace" });
 		expect(appendEvents.mock.calls).toEqual([
 			["inv-1", [expect.objectContaining({ kind: "operator_message", seq: 5, text: "The pool is full.", delivered: false, messageId: "m-1" })]],
 		]);
-		expect(running.message?.(fromPerson("Late."), "queue", [], undefined, "m-2")).toBeNull();
+		expect(running.message?.(fromPerson("Late."), "queue", [], "m-2")).toBeNull();
 	});
 
 	it("records another thread's unread message with its sender and its batch's senders", async () => {
@@ -163,7 +161,7 @@ describe("createInProcessRunner", () => {
 			{ origin, text: "done" },
 			{ origin: { kind: "system" }, text: "note" },
 		] as const;
-		expect(running.message?.({ text: "done\n\nnote", origin, parts: [...parts] }, "queue", [], undefined, "m-1")).toBe("queued");
+		expect(running.message?.({ text: "done\n\nnote", origin, parts: [...parts] }, "queue", [], "m-1")).toBe("queued");
 		failRun(new Error("no workspace"));
 		await running.done;
 		expect(appendEvents.mock.calls).toEqual([
@@ -202,7 +200,6 @@ describe("createInProcessRunner", () => {
 			return {
 				success: true,
 				threadId: "inv-1",
-				findings: {},
 			};
 		});
 
@@ -259,7 +256,7 @@ describe("createInProcessRunner", () => {
 					),
 				);
 			await Promise.all(decisions);
-			return { success: true, threadId: "inv-1", findings: {} };
+			return { success: true, threadId: "inv-1" };
 		});
 		const markAwaitingApproval = vi.fn(async () => {});
 		const runner = createInProcessRunner({ markAwaitingApproval } as unknown as RunPorts);
@@ -292,7 +289,6 @@ describe("createInProcessRunner", () => {
 			return {
 				success: true,
 				threadId: "inv-1",
-				findings: {},
 			};
 		});
 

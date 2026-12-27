@@ -145,11 +145,10 @@ const starts: { input: Record<string, unknown>; tree: Record<string, unknown>; p
 const threads = {
 	start: vi.fn(async (input: Record<string, unknown>, tree: { parentId: string; rootId: string | null; role: string | null; depth: number; title: string; actionId: string; at?: (r: { url: string }) => string | undefined }) => {
 		starts.push({ input, tree, pinned: tree.at?.({ url: "repo-url" }) });
-		const subject = input.subject as { kind: string; repositoryId?: string; serviceId?: string };
+		const subject = input.subject as { kind: string; repositoryId?: string };
 		const row = await prisma.thread.create({
 			data: {
 				status: "pending",
-				kind: "chat",
 				title: tree.title,
 				triggerReason: actionReason(tree.actionId),
 				parentId: tree.parentId,
@@ -210,7 +209,7 @@ const value = (o: ToolOutcome) => {
 };
 
 async function thread(data: Record<string, unknown> = {}) {
-	return prisma.thread.create({ data: { status: "running", kind: "chat", title: "root", accessLevel: "auto", ...data } });
+	return prisma.thread.create({ data: { status: "running", title: "root", accessLevel: "auto", ...data } });
 }
 
 async function events(id: string) {
@@ -1195,11 +1194,9 @@ describe("the act gate's edges (#1024 spec F)", () => {
 });
 
 describe("delivery (#1024 spec F)", () => {
-	it("retries a busy or unclaimed run, keeps text for an ended thread, and retries a refused reopen", async () => {
+	it("retries an unclaimed run, keeps text for an ended thread, and retries a refused reopen", async () => {
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
 		const t = await thread({ status: "pending" });
-		dispatch.sendMessage.mockReturnValueOnce("conflict" as never);
-		expect((await io.deliver(t.id, fromPerson("x"), { reopen: false })).state).toBe("later");
 		expect((await io.deliver(t.id, fromPerson("x"), { reopen: false })).state).toBe("later");
 		expect((await io.deliver(randomUUID(), fromPerson("x"), { reopen: true })).state).toBe("parked");
 		const ended = await thread({ status: "completed" });
@@ -1265,7 +1262,7 @@ describe("delivery (#1024 spec F)", () => {
 
 		const liveResult = await io.deliver(liveRun.id, fromPerson("x"), { reopen: false, messageId: "m-1" });
 		expect(liveResult).toEqual({ state: "delivered", messageId: "m-1" });
-		expect(dispatch.sendMessage).toHaveBeenCalledWith(liveRun.id, fromPerson("x"), "queue", [], undefined, "m-1");
+		expect(dispatch.sendMessage).toHaveBeenCalledWith(liveRun.id, fromPerson("x"), "queue", [], "m-1");
 		live.delete(liveRun.id);
 
 		const ended = await thread({ status: "completed" });
@@ -1278,7 +1275,6 @@ describe("delivery (#1024 spec F)", () => {
 			ended.id,
 			fromPerson("x"),
 			"queue",
-			"chat",
 			[],
 			{},
 			undefined,

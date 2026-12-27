@@ -45,7 +45,6 @@ async function seed() {
 		(
 			await prisma.thread.create({
 				data: {
-					kind: "chat",
 					status: "completed",
 					lastTurnOutcome: "answered",
 					title: "T",

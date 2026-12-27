@@ -16,7 +16,6 @@ import type {
 	AnswerAskResult,
 	JobMessageContext,
 	LiveTurn,
-	RootCauseCategory,
 	RunChoice,
 	SendThreadMessageResult,
 	TurnOutcome,
@@ -101,13 +100,13 @@ import {
 import { threadSubject } from "./run-scope.js";
 import { readRunDiff, readRunTree } from "./run-views.js";
 import { CANCEL_PUBLISH_RETRY_MS, stopThread } from "./stop-thread.js";
-import { ThreadSearchService } from "./thread-window/thread-search.service.js";
-import { ThreadWindowService } from "./thread-window/thread-window.service.js";
 import {
 	followUpBlockedReason,
 	ThreadRunsService,
 	type ThreadWithRelations,
-} from "./threadRuns.service.js";
+} from "./thread-runs.service.js";
+import { ThreadSearchService } from "./thread-window/thread-search.service.js";
+import { ThreadWindowService } from "./thread-window/thread-window.service.js";
 import { ToolAsksService } from "./tool-asks.service.js";
 import { readWorktreeChanges } from "./worktree-changes.js";
 import {
@@ -258,7 +257,7 @@ export class ThreadRunsController {
 	// Named: the inferred router type is too long for declaration emit (TS7056).
 	threadRuns(): Router<typeof threadRunsContract, ORPCGlobalContext> {
 		return {
-			// GET /thread-records - List threadRuns with filtering
+			// GET /thread-records - List threads with filtering
 			list: implement(threadRunsContract.list).handler(async ({ input }) => {
 				const { data, total } = await this.threadRunsService.findAll({
 					status: input.status,
@@ -981,7 +980,6 @@ export class ThreadRunsController {
 						if (reason) throw new ORPCError("CONFLICT", { message: reason });
 						const chosen = await this.followUpSession(thread, input);
 						const model = await this.askedModel(thread, input);
-						const kind = "chat" as const;
 						const to = {
 							...(input.acceptRating ? { acceptRating: true } : {}),
 							...(input.harness ? { harness: input.harness } : {}),
@@ -1014,7 +1012,6 @@ export class ThreadRunsController {
 									input.id,
 									fromPerson(input.text),
 									input.mode,
-									kind,
 									attachments,
 									to,
 									messageContext ?? undefined,
@@ -1050,14 +1047,6 @@ export class ThreadRunsController {
 						throw new ORPCError("CONFLICT", {
 							message: "It is already running again.",
 						});
-					// A message that says what it asks for must match the live turn (#673 w59, OBJ-004).
-					if (input.kind) {
-						const refusal = await this.threadRunsService.liveKindRefusal(
-							thread,
-							input.kind,
-						);
-						if (refusal) throw new ORPCError("CONFLICT", { message: refusal });
-					}
 					// Only a message with quotes or references passes one on.
 					const withContext: [JobMessageContext?, { keepWork: true }?] =
 						input.keepWork
@@ -1073,7 +1062,6 @@ export class ThreadRunsController {
 								fromPerson(input.text),
 								input.mode,
 								attachments,
-								input.kind,
 								messageId,
 								...withContext,
 							)
@@ -1086,19 +1074,6 @@ export class ThreadRunsController {
 					for (let attempt = 0; state === null && attempt < 2; attempt++) {
 						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
 						state = await send();
-					}
-					if (state === "conflict") {
-						const now = await this.threadRunsService.findById(input.id);
-						throw new ORPCError("CONFLICT", {
-							message:
-								(now && input.kind
-									? await this.threadRunsService.liveKindRefusal(
-											now,
-											input.kind,
-										)
-									: null) ??
-								"The run is working on something else now; wait or stop it",
-						});
 					}
 					if (state === null) {
 						// It ended while the message was on its way, as right after Stop: nothing took it, so it carries on.
@@ -1344,13 +1319,11 @@ export class ThreadRunsController {
 			return {
 				resumable: false,
 				resumeBlockedReason: null,
-				continuable: false,
 			};
 		const reason = await this.blockedReason(thread);
 		return {
 			resumable: reason === null,
 			resumeBlockedReason: reason,
-			continuable: false,
 		};
 	}
 
@@ -1361,16 +1334,12 @@ export class ThreadRunsController {
 			repositoryId: thread.repositoryId ?? null,
 			subject: threadSubject(thread),
 			status: thread.status as WorkflowStatus,
-			kind: "chat" as const,
 			agentMode: thread.agentMode ?? null,
 			accessLevel: AccessLevelSchema.safeParse(thread.accessLevel).data ?? null,
 			title: thread.title ?? null,
 			startedAt: thread.startedAt?.toISOString() ?? null,
 			completedAt: thread.completedAt?.toISOString() ?? null,
 			summary: thread.summary ?? null,
-			rootCause: thread.rootCause ?? null,
-			rootCauseCategory:
-				(thread.rootCauseCategory as RootCauseCategory | null) ?? null,
 			error: thread.error ?? null,
 			harness: thread.harness ?? null,
 			agentInstance: thread.agentInstance ?? null,

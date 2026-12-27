@@ -5,7 +5,7 @@ import { ORPCError } from "@orpc/nest";
 import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "@prismalens/auth";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
-import { ThreadRunsController } from "../../modules/thread-runs/threadRuns.controller.js";
+import { ThreadRunsController } from "../../modules/thread-runs/thread-runs.controller.js";
 import { ThreadsController } from "../../modules/threads/threads.controller.js";
 import {
 	isOwner,
@@ -127,7 +127,7 @@ describe("owner and operate checks", () => {
 		["withdrawMessage", [READ_SCOPE], VIEW_ONLY],
 		["updateStatus", [READ_SCOPE, OPERATE_SCOPE], OWNER_ONLY],
 	] as const)(
-		"threadRuns.%s refuses a device without the scope before reading the run",
+		"threads.%s refuses a device without the scope before reading the run",
 		async (name, scopes, message) => {
 			const threadRunsService = { findById: vi.fn() };
 			const controller = new ThreadRunsController(

@@ -4,7 +4,7 @@
 "use client";
 
 /**
- * Replay an thread's durable canonical event record.
+ * Replay a thread's durable canonical event record.
  *
  * `GET /threads/:id/events` is seq-cursor paginated (default 100, max 200
  * per page) and never collapses to a single call for a longer thread, so

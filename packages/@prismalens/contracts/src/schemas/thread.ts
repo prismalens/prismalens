@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Threads on a project, a service, or nothing at all (#1020): a chat that is not
- * an incident's. Incident and schedule threads keep their own routes.
+ * Threads on a project or nothing at all (#1020). A schedule's threads keep their own routes.
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
@@ -20,14 +19,14 @@ import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
 import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
+import { RetrySendsSchema } from "./thread-line.js";
 import {
 	AttachmentIdsSchema,
 	AttachmentPlacesSchema,
 	HelperPlaceSchema,
 	RunChoiceSchema,
 	ThreadRecordSchema,
-} from "./thread.js";
-import { RetrySendsSchema } from "./thread-line.js";
+} from "./thread-run.js";
 import {
 	EMPTY_MESSAGE,
 	hasMessage,
@@ -373,7 +372,7 @@ export const ThreadIdSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string().uuid() }),
 );
 
-/** Settle or unsettle; on an incident's thread it covers the incident's block. */
+/** Settle or unsettle. */
 export const SettledStateSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
@@ -549,7 +548,7 @@ export const RenameThreadSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const ThreadSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/** A thread with no incident settles after this many quiet days; outstanding work keeps it (#1334 L2). */
+		/** A thread settles after this many quiet days; outstanding work keeps it (#1334 L2). */
 		settleAfterDays: z.number().int().min(1).max(90),
 		/** Where a new local repo's threads start working; absent is a new worktree (#1024). */
 		newThreadsWorkIn: WorkInSchema.optional(),

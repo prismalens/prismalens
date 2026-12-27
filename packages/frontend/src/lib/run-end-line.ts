@@ -12,10 +12,7 @@ import { stoppedWords } from "./stopped-by";
 
 /** What the end line needs to know of its thread (#673 w59, DESIGN §3). */
 export interface EndLineRun {
-	kind?: string | null;
 	status: string;
-	/** A reportless stopped or failed thread whose session reopens. */
-	continuable?: boolean;
 }
 
 /** A Stop's own end: of a running turn, or of a follow-up that hadn't started. */
@@ -31,23 +28,8 @@ export const stopLine = (
 	by?: StoppedBy,
 ): string => `${stoppedWords(by)}${at ? ` at ${formatClock(at)}` : ""}`;
 
-/** What the box can do next, said under the end line; null when there is nothing to add. */
-export function endHint(run: EndLineRun): string | null {
-	if (run.kind === "chat") return null;
-	if (run.status === "cancelled")
-		return run.continuable
-			? "Continue to finish the report, or ask about what it found."
-			: null;
-	if (run.status === "failed")
-		return run.continuable
-			? "Retry the run, or ask about the failure."
-			: "Start a new run.";
-	return null;
-}
-
 /**
- * How a message ended when the thread's standing did not change with it: a
- * follow-up on a reported thread, or a chat's turn.
+ * How a message's turn ended.
  */
 export function messageEndLine(
 	message: string,

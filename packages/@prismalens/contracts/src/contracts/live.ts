@@ -51,7 +51,7 @@ export const LiveChangeSchema = /* @__PURE__ */ lazySchema(() =>
 			/** `${epoch}.${seq}`: a reconnect sends the last one back as `after` (#1181). */
 			cursor: z.string(),
 			topics: z.array(LiveTopicSchema),
-			/** The threads a `threads` or `threadRuns` hint is about; absent means any. */
+			/** The threads a `threads` or `threads` hint is about; absent means any. */
 			scope: z.array(z.string()).optional(),
 			activity: z.array(ThreadActivitySchema).optional(),
 			/** Threads whose own row moved in a way only its page shows (usage). */

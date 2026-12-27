@@ -2575,7 +2575,7 @@ describe("shared reads, viewer changes and review writes", () => {
 		]);
 	});
 
-	it("replyReview with one client key, account, URL and conversation posts once across two threadRuns linking the pull request", async () => {
+	it("replyReview with one client key, account, URL and conversation posts once across two threads linking the pull request", async () => {
 		const host = fakeHost({
 			...recorded(),
 			"/user": { body: { login: VIEWER } },

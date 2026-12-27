@@ -501,7 +501,7 @@ describe("the app closed during a turn", () => {
 		it("keeps the files its agent made for the next turn, a settle and the boot sweep", async () => {
 			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 				writeFileSync(join(cwd, "plan.md"), "mine");
-				return { runId: ID, report: null, error: null, failureKind: "none" };
+				return { runId: ID, error: null, failureKind: "none" };
 			});
 			await runTurn();
 			const plan = () => readFileSync(join(scratch(), "plan.md"), "utf8");
@@ -510,7 +510,7 @@ describe("the app closed during a turn", () => {
 			let next: string | undefined;
 			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 				next = readFileSync(join(cwd, "plan.md"), "utf8");
-				return { runId: ID, report: null, error: null, failureKind: "none" };
+				return { runId: ID, error: null, failureKind: "none" };
 			});
 			await runTurn();
 			expect(next).toBe("mine");
@@ -526,7 +526,7 @@ describe("the app closed during a turn", () => {
 		});
 
 		it("leaves no folder behind when its agent made no file", async () => {
-			agent.turn.mockResolvedValueOnce({ runId: ID, report: null, error: null, failureKind: "none" });
+			agent.turn.mockResolvedValueOnce({ runId: ID, error: null, failureKind: "none" });
 			await runTurn();
 			expect(existsSync(scratch())).toBe(false);
 		});
@@ -541,7 +541,7 @@ describe("the app closed during a turn", () => {
 		const ws = recorded([repo("app")]);
 		agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 			work(cwd, "one");
-			return { runId: ID, report: null, ...outcome };
+			return { runId: ID, ...outcome };
 		});
 		await turn(ws, {}, new AbortController().signal);
 		expect(existsSync(join(ws.cwd, "new-one.txt"))).toBe(stays);
@@ -588,7 +588,7 @@ describe("the app closed during a turn", () => {
 		await startTurn(ws);
 		work(ws.cwd, "one");
 		await endTurn(ws);
-		const done = { runId: ID, report: null, error: null, failureKind: "none" };
+		const done = { runId: ID, error: null, failureKind: "none" };
 		const app = new AbortController();
 		agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 			writeFileSync(join(cwd, "new-two.txt"), "new in two\n");

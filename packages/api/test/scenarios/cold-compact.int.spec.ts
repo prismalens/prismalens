@@ -18,12 +18,12 @@ afterAll(async () => {
 });
 
 type Event = { kind: string; [k: string]: unknown };
-type Thread = Thread & {
+type ThreadRow = Thread & {
 	acpSessionId?: string | null;
 	session: { cache: string; contextTokens?: number; compaction: string; compactCommand?: string; lastActivityAt: string };
 };
 
-const thread = (id: string) => pl.api<Thread>(`${threadPath(id)}`);
+const thread = (id: string) => pl.api<ThreadRow>(`${threadPath(id)}`);
 const events = async (id: string) =>
 	(await pl.api<{ events: Event[] }>(`${threadPath(id)}/events?limit=200`)).events;
 const idle = (i: Thread) => !["pending", "running"].includes(i.status);

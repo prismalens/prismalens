@@ -80,7 +80,7 @@ async function followUp(
 	const from = await openedCount(id);
 	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
-		body: { text, mode: "queue", kind: "chat", ...body },
+		body: { text, mode: "queue", ...body },
 	});
 	return openingsAfter(id, from);
 }
@@ -94,21 +94,19 @@ function cap(/** @type {Parameters<typeof setFakeCapability>[0]} */ name, on) {
 	setFakeCapability(name, on, fakes);
 }
 
-async function reportCase() {
+async function scheduledCase() {
 	const { selection } = await api("/settings/harnesses");
 	const schedule = await api("/schedules", {
 		method: "POST",
 		body: {
 			name: `Session boundaries ${Date.now()}`,
 			repositoryId: null,
-			runbook: null,
 			brief: `fake-session:${SESSION}`,
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
 			harness: selection.harness,
 			model: null,
 			effort: null,
 			accessLevel: null,
-			whenAsks: "decide",
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
 		},
@@ -126,23 +124,23 @@ async function reportCase() {
 	const evs = await events(api, id);
 	const first = evs.find((e) => e.kind === "session_opened");
 	check(
-		"report run: how new, cause first",
+		"scheduled run: how new, cause first",
 		first?.how === "new" && first?.cause === "first",
 		first && { how: first.how, cause: first.cause },
 	);
 	const firstInput = evs.find((e) => e.kind === "turn_input");
 	check(
-		"report run: session_opened before its first turn_input",
+		"scheduled run: session_opened before its first turn_input",
 		evs.indexOf(first) < evs.indexOf(firstInput),
 	);
 	const b = await body(id, firstInput);
 	check(
-		"report run: the first body has a non-empty system part",
+		"scheduled run: the first body has a non-empty system part",
 		b.parts.some((p) => p.type === "system" && p.text.trim()),
 		b.parts.map((p) => p.type),
 	);
 	const t1 = (await events(api, id)).find((e) => e.kind === "turn_input");
-	check("report run: attempt 1", t1.attempt === 1);
+	check("scheduled run: attempt 1", t1.attempt === 1);
 
 	let o = (await followUp(id, {})).opened[0];
 	check(
@@ -686,7 +684,7 @@ async function sendAndEnd(
 	const before = (await events(api, id)).length;
 	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
-		body: { text, mode: "queue", kind: "chat", ...fields },
+		body: { text, mode: "queue", ...fields },
 	});
 	const until = Date.now() + ms;
 	while (Date.now() < until) {
@@ -804,7 +802,6 @@ async function p1() {
 				body: {
 					text: "Back, then stopped",
 					mode: "queue",
-					kind: "chat",
 					harness: "opencode",
 				},
 			});
@@ -861,7 +858,6 @@ async function p2() {
 						body: {
 							text: "Back before the crash",
 							mode: "queue",
-							kind: "chat",
 							harness: "opencode",
 						},
 					});
@@ -913,7 +909,6 @@ async function p2() {
 						body: {
 							text: "Back before the crash, again",
 							mode: "queue",
-							kind: "chat",
 							harness: "opencode",
 						},
 					});
@@ -1239,7 +1234,7 @@ async function main() {
 	if (!workspace) throw new Error("Set PRISMALENS_HOME.");
 	({ api } = await connect(url));
 	started = Date.now();
-	// Claude Code takes the brief as its system prompt, so the report case can see a system part.
+	// Claude Code takes the brief as its system prompt, so the scheduled case can see a system part.
 	await api("/settings/harness/check", {
 		method: "POST",
 		body: { id: "claude-code" },
@@ -1254,7 +1249,7 @@ async function main() {
 		return;
 	}
 	const before = dbSize();
-	await reportCase();
+	await scheduledCase();
 	await chatCase();
 	await agentSwitchCase();
 	await brokenLoadCase();

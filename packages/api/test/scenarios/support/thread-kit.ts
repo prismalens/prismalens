@@ -42,7 +42,6 @@ export function threadKit(pl: ScenarioApp) {
 	): Promise<string> {
 		const row = await (await pl.prisma()).thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				harness: "claude-code",

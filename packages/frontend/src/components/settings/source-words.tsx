@@ -3,7 +3,7 @@
 
 /**
  * Settings, Git hosts in words (#848): one state per token and one credential
- * chip. How a repository picks its token stays in the report and `pl doctor`.
+ * chip. How a repository picks its token stays in `pl doctor`.
  */
 import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
 import {

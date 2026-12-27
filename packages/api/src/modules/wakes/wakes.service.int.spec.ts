@@ -35,7 +35,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 	let prisma: Prisma;
 	let wakes: InstanceType<typeof WakesService>;
 	let settings: Record<string, unknown>;
-	const resumed: Array<{ id: string; text: string; kind: string; session: unknown }> = [];
+	const resumed: Array<{ id: string; text: string; session: unknown }> = [];
 	const sent: Array<{ id: string; text: string; messageId?: string }> = [];
 	let refuse: Error | null = null;
 	let sendState: "queued" | "sent" | null = "queued";
@@ -55,7 +55,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		waitInLine: vi.fn(async () => false),
 		providerStopped: async () => false,
 		resumeThread: vi.fn(
-			async (id: string, { text }: OutgoingMessage, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
+			async (id: string, { text }: OutgoingMessage, _mode: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
 				if (refuse) throw refuse;
 				const { wakeId, wakeDoneAt } = (session ?? {}) as { wakeId?: string; wakeDoneAt?: Date };
 				if (wakeId) {
@@ -65,11 +65,11 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 					});
 					if (!count) return false;
 				}
-				resumed.push({ id, text, kind, session });
+				resumed.push({ id, text, session });
 				return true;
 			},
 		),
-		sendMessage: vi.fn((id: string, { text }: OutgoingMessage, _mode?: string, _a?: unknown, _k?: unknown, messageId?: string) => {
+		sendMessage: vi.fn((id: string, { text }: OutgoingMessage, _mode?: string, _a?: unknown, messageId?: string) => {
 			sent.push({ id, text, ...(messageId ? { messageId } : {}) });
 			return sendState;
 		}),
@@ -104,7 +104,6 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		return prisma.thread.create({
 			data: {
 				status: "failed",
-				kind: "report",
 				harness: "codex",
 				workspace: "{}",
 				error: RESET_TEXT,
@@ -427,7 +426,6 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				{
 					id: t.id,
 					text: `${LIMIT_RESET_NOTE}\n\nWhy is checkout slow?`,
-					kind: "chat",
 					session: { wakeId: expect.any(String), wakeDoneAt: expect.any(Date), cause: "limit" },
 				},
 			]);
@@ -436,7 +434,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		});
 
 		it("a queued message the limit kept from the agent is what resumes", async () => {
-			const t = await thread({ kind: "chat" });
+			const t = await thread({});
 			await say(t.id, [
 				{ kind: "operator_message", text: "First.", mode: "queue", delivered: true },
 				{ kind: "message_queued", messageId: "6a1b7f0e-2a42-4c8e-9d36-0f7c1b2e3d4a", text: "Then this." },
@@ -444,7 +442,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
 			await s.process(new Date(RESET.getTime() + 3 * 60_000));
-			expect(resumed[0]).toMatchObject({ text: `${LIMIT_RESET_NOTE}\n\nThen this.`, kind: "chat" });
+			expect(resumed[0]).toMatchObject({ text: `${LIMIT_RESET_NOTE}\n\nThen this.` });
 		});
 
 		it("sends the draft at the reset only after the user's own click, which can be cleared before the wake", async () => {
@@ -686,7 +684,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await s.onSettled(t.id, { outcome: "failed", error: "Credit balance is too low" });
 			expect(await s.retryNow(t.id)).toBe(true);
 			expect(resumed).toEqual([
-				{ id: t.id, text: "Add a price formatter.", kind: expect.any(String), session: expect.objectContaining({ cause: "retry" }) },
+				{ id: t.id, text: "Add a price formatter.", session: expect.objectContaining({ cause: "retry" }) },
 			]);
 			expect((await threadRuns.allEvents(t.id)).filter((e) => e.kind === "resumed")).toEqual([
 				expect.objectContaining({ kind: "resumed", reason: "retry" }),
@@ -721,7 +719,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await prisma.thread.update({ where: { id: t.id }, data: { status: "failed" } });
 			await s.process(new Date());
 			expect(resumed).toEqual([
-				{ id: t.id, text: "Check the deploy again.", kind: "chat", session: expect.objectContaining({ wakeId: id }) },
+				{ id: t.id, text: "Check the deploy again.", session: expect.objectContaining({ wakeId: id }) },
 			]);
 		});
 
@@ -768,7 +766,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		});
 
 		it("keeps every submitted message whole, however long", async () => {
-			const t = await thread({ kind: "chat" });
+			const t = await thread({});
 			const a = `first ${"a".repeat(3990)}`;
 			const b = `second ${"b".repeat(3990)}`;
 			await say(t.id, [
@@ -838,7 +836,7 @@ ${"c".repeat(4000)}`);
 			await prisma.thread.update({ where: { id: t.id }, data: { status: "completed" } });
 			await say(t.id, [{ kind: "operator_message", text: "Check the deploy again.", mode: "queue", delivered: false, messageId: id }]);
 			await s.process(new Date());
-			expect(resumed[0]).toMatchObject({ text: "Check the deploy again.", kind: "chat" });
+			expect(resumed[0]).toMatchObject({ text: "Check the deploy again." });
 			expect((await wakes.latest(t.id, "agent"))?.state).toBe("done");
 		});
 
@@ -847,7 +845,7 @@ ${"c".repeat(4000)}`);
 			const s = lifecycle();
 			await wakes.schedule(t.id, "pr_watch", new Date(1), "The PR's checks finished.");
 			await s.process(new Date());
-			expect(resumed[0]).toMatchObject({ text: "The PR's checks finished.", kind: "chat" });
+			expect(resumed[0]).toMatchObject({ text: "The PR's checks finished." });
 			expect((await threadRuns.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resumed", reason: "wake" });
 		});
 	});

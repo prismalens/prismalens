@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { type CanonicalEvent, DEFAULT_THREAD_CONTEXT_SETTINGS, PR_SUB } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
-import { ThreadRunsService } from "../../thread-runs/threadRuns.service.js";
+import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
 import { WakesService } from "../../wakes/wakes.service.js";
 import { PullRequestsService } from "../pull-requests.service.js";
 import { writeThreadContextSettings } from "../thread-context-settings.js";
@@ -100,7 +100,6 @@ async function follower(opts: ThreadOpts = {}) {
 	const settledAt = new Date(start - HOUR);
 	const thread = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title: "later branch",
 			lastTurnOutcome: "answered",

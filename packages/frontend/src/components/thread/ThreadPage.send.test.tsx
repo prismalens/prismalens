@@ -151,9 +151,8 @@ const panelState = vi.hoisted(() => ({
 const invState = vi.hoisted(() => ({
 	thread: {
 		id: "inv-1",
-		title: "Thread Thread",
+		title: "Checkout thread",
 		status: "running" as const,
-		kind: "chat",
 		harness: "mock-harness",
 		model: "base-model",
 		effort: null,
@@ -185,7 +184,6 @@ const invState = vi.hoisted(() => ({
 	asks: [],
 	ended: false,
 	resumable: false,
-	continuable: false,
 	resumeBlockedReason: null as string | null,
 	stop: vi.fn(),
 }));
@@ -531,7 +529,7 @@ describe("ThreadPage send handling (#1024)", () => {
 	};
 	const draftScope: ComposerScope =
 		"thread:11111111-1111-1111-1111-111111111111";
-	const text = "Repeat the failure";
+	const text = "Investigate the failure";
 	const envelope: SendEnvelope = {
 		text,
 		attachments: [view],
@@ -554,7 +552,6 @@ describe("ThreadPage send handling (#1024)", () => {
 		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(sendMessage).toHaveBeenCalledWith(text, "now", {
 			attachments: [view],
-			kind: "chat",
 			fields: {
 				quotes: [quote],
 				references: [reference],
@@ -605,7 +602,6 @@ describe("ThreadPage send handling (#1024)", () => {
 		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(sendMessage).toHaveBeenCalledWith(instruction, "queue", {
 			attachments: [],
-			kind: "chat",
 			fields: {},
 		});
 		expect(interceptor).not.toHaveBeenCalled();
@@ -649,7 +645,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { model: "other-model", effort: "high" },
 			});
 			await act(async () => {
@@ -657,7 +652,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: {},
 			});
 		});
@@ -691,7 +685,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { harness: "codex", model: "gpt-x" },
 			});
 		});
@@ -721,7 +714,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { model: "other-model", effort: "high" },
 			});
 
@@ -739,7 +731,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { harness: "codex", model: "gpt-x" },
 			});
 		});
