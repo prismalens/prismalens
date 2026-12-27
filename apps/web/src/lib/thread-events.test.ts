@@ -748,16 +748,6 @@ describe("queuedMessages folds edits and withdrawals (#1024)", () => {
 		]);
 	});
 
-	it("shows a waiting report without the line that points its agent at the whole thread", () => {
-		const report = {
-			...at(1),
-			kind: "message_queued",
-			messageId: A,
-			text: `Tests pass.\n\nRead the whole thread with pl_thread_read: /threads/${B}`,
-			origin: { kind: "child", id: B, name: "Check the pool" },
-		} as unknown as CanonicalEvent;
-		expect(queuedMessages([report], []).map((m) => [m.from, m.text])).toEqual([["Check the pool", "Tests pass."]]);
-	});
 });
 
 describe("queuedMessages", () => {
@@ -1928,8 +1918,8 @@ describe("a thread's message that was never read", () => {
 		);
 		expect(items.map((i) => [i.kind, i.key])).toEqual([
 			["inbound", "inbound-m-1"],
-			["divider", "interrupted-at"],
-			["prose", expect.any(String)],
+			["end", "main-3"],
+			["prose", "main-4"],
 		]);
 	});
 

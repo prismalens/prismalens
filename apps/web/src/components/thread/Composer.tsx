@@ -722,7 +722,7 @@ export function Composer({
 		: state === "interrupted"
 			? "resume"
 			: given && given.face !== "send"
-				? "continue"
+				? "resume"
 				: "draft";
 	const blocked = !!blockedReason;
 	const parts = useMemo(() => docParts(doc), [doc]);

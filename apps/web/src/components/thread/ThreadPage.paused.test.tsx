@@ -43,6 +43,7 @@ vi.mock("./Composer", () => ({
 
 const h = vi.hoisted(() => ({ operates: true, stopped: 0, resume: vi.fn() }));
 
+vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
 vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
 	useScheduledItems: () => ({
 		items: [],
