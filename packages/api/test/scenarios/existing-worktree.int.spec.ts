@@ -43,7 +43,7 @@ async function started(name: string) {
 	git(repo, "worktree", "add", "-q", "-b", name, tree);
 	const hold = `HOLD-${name}`;
 	releaseRun(hold, pl.fakeState);
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: project },
@@ -75,7 +75,7 @@ describe("a thread started in an existing worktree", () => {
 	}, 90_000);
 
 	it("works in place there, its first prompt run in that folder", async () => {
-		const row = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: thread.id } });
+		const row = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: thread.id } });
 		const ws = JSON.parse(row.workspace ?? "{}") as { layout: string; cwd: string; borrowed?: { path: string; branch: string } };
 
 		expect([row.status, ws.layout, ws.cwd, ws.borrowed?.path, ws.borrowed?.branch]).toEqual([
@@ -94,7 +94,7 @@ describe("a thread started in an existing worktree", () => {
 		await eventually(async () => existsSync(join(thread.tree, "pl-follow-up.txt")), Boolean, "the follow-up's file", 60_000);
 		await ended(thread.id);
 
-		expect((await pl.investigation(thread.id)).status).toBe("completed");
+		expect((await pl.thread(thread.id)).status).toBe("completed");
 		expect(existsSync(join(repo, "pl-follow-up.txt"))).toBe(false);
 	});
 });
