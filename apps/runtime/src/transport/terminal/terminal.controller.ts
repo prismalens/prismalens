@@ -10,12 +10,12 @@ import {
 	PairingError,
 	prismaPairingStore,
 } from "../../host/auth/index.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { TerminalService } from "./terminal.service.js";
-import { issueTerminalKey } from "./terminal-key-issue.js";
 import { implement } from "../../shared/utils/implement.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { Contract, Throttled } from "../http/route.js";
 import { writes } from "../http/throttle.js";
+import { TerminalService } from "./terminal.service.js";
+import { issueTerminalKey } from "./terminal-key-issue.js";
 
 @Throttled(writes)
 @Injectable()

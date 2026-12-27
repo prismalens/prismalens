@@ -28,5 +28,9 @@ export const answerError: ErrorRequestHandler = (error, _req, res, _next) => {
 	const body = error.getResponse();
 	res
 		.status(error.getStatus())
-		.json(typeof body === "string" ? { statusCode: error.getStatus(), message: body } : body);
+		.json(
+			typeof body === "string"
+				? { statusCode: error.getStatus(), message: body }
+				: body,
+		);
 };

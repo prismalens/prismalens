@@ -5,14 +5,14 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import { parseCursor, STREAM_BEAT_MS } from "@prismalens/wire";
 import type { Response } from "express";
 import * as clock from "../../host/clock.js";
+import { Plain, Throttled } from "../../transport/http/route.js";
+import { threadStreams } from "../../transport/http/throttle.js";
+import { uuid } from "../../transport/http/uuid.js";
 import { BoundedSseWriter } from "./sse-writer.js";
 import { StreamRelayService } from "./stream-relay.service.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
 import { ResumableStream } from "./thread-window/resumable-stream.js";
 import { ThreadWindowService } from "./thread-window/thread-window.service.js";
-import { uuid } from "../../transport/http/uuid.js";
-import { Plain, Throttled } from "../../transport/http/route.js";
-import { threadStreams } from "../../transport/http/throttle.js";
 
 /**
  * SSE endpoint for real-time thread stream events.

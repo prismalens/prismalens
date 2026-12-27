@@ -43,13 +43,22 @@ export function createThrottle(
 		for (const { name, ttl, limit } of windows) {
 			const key = rule(req, name);
 			if (key === null) break;
-			const hit = await storage.increment(`${name} ${key}`, ttl, limit, ttl, name);
+			const hit = await storage.increment(
+				`${name} ${key}`,
+				ttl,
+				limit,
+				ttl,
+				name,
+			);
 			if (hit.isBlocked) {
 				res.setHeader(`Retry-After-${name}`, hit.timeToBlockExpire);
 				throw new HttpException("ThrottlerException: Too Many Requests", 429);
 			}
 			res.setHeader(`X-RateLimit-Limit-${name}`, limit);
-			res.setHeader(`X-RateLimit-Remaining-${name}`, Math.max(0, limit - hit.totalHits));
+			res.setHeader(
+				`X-RateLimit-Remaining-${name}`,
+				Math.max(0, limit - hit.totalHits),
+			);
 			res.setHeader(`X-RateLimit-Reset-${name}`, hit.timeToExpire);
 		}
 		next();

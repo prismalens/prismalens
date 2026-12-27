@@ -4,15 +4,13 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { EventEmitterModule } from "@nestjs/event-emitter";
-import { getConfig } from "../host/config/index.js";
-import { LoggerModule } from "../host/logger/integrations/nestjs/index.js";
-import { AppController } from "./app.controller.js";
-
 import { UsageModule } from "../agents/usage/usage.module.js";
 import { SchedulesModule } from "../automation/schedules/schedules.module.js";
 import { WakesModule } from "../automation/wakes/wakes.module.js";
 import { AuthModule } from "../host/access/index.js";
 import { BrowserModule } from "../host/browser/browser.module.js";
+import { getConfig } from "../host/config/index.js";
+import { LoggerModule } from "../host/logger/integrations/nestjs/index.js";
 // Core modules
 import { PreviewsModule } from "../host/previews/previews.module.js";
 import { PushModule } from "../host/push/push.module.js";
@@ -33,13 +31,14 @@ import { ThreadsModule } from "../threads/threads.module.js";
 import { ThreadToolsModule } from "../threads/tools/thread-tools.module.js";
 import { ThreadTreeModule } from "../threads/tree/thread-tree.module.js";
 import { HealthModule } from "../transport/health/health.module.js";
+import { HttpServerModule } from "../transport/http/server-host.js";
 import { LiveModule } from "../transport/live/live.module.js";
 import { OpenAPIModule } from "../transport/openapi/openapi.module.js";
 import { TerminalModule } from "../transport/terminal/terminal.module.js";
 import { ToolClientsModule } from "../transport/tool-clients/tool-clients.module.js";
+import { AppController } from "./app.controller.js";
 import { RuntimeLifecycleModule } from "./lifecycle/runtime-lifecycle.module.js";
 import { WorkspaceLockShutdownService } from "./lifecycle/workspace-lock-shutdown.service.js";
-import { HttpServerModule } from "../transport/http/server-host.js";
 
 @Module({
 	imports: [
@@ -95,8 +94,6 @@ import { HttpServerModule } from "../transport/http/server-host.js";
 		OpenAPIModule, // OpenAPI spec and documentation
 	],
 	controllers: [AppController],
-	providers: [
-		WorkspaceLockShutdownService,
-	],
+	providers: [WorkspaceLockShutdownService],
 })
 export class AppModule {}

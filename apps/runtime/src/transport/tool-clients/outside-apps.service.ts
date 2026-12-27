@@ -20,6 +20,7 @@ import { liveReceipts } from "../../threads/dispatch/thread-run.js";
 import type { ThreadCaller } from "../../threads/tools/caller.js";
 import { ThreadTools } from "../../threads/tools/thread-tools.service.js";
 import { jsonMcpHandler } from "../gateway/json-mcp-handler.js";
+import { HttpServerHost } from "../http/server-host.js";
 import { liveChanges } from "../live/live-changes.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
@@ -46,7 +47,6 @@ import {
 	type ToolClientLimits,
 	ToolClientsService,
 } from "./tool-clients.service.js";
-import { HttpServerHost } from "../http/server-host.js";
 
 const logger = new Logger({ context: "OutsideApps" });
 

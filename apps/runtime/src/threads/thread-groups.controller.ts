@@ -4,10 +4,10 @@
 import { Injectable } from "@nestjs/common";
 import { ARRANGE_THREADS, threadGroupsContract } from "@prismalens/wire";
 import { requireOperate } from "../host/access/owner.js";
-import { sharedRead } from "../transport/live/shared-read.js";
-import { ThreadGroupsService } from "./thread-groups.service.js";
 import { implement } from "../shared/utils/implement.js";
 import { Contract } from "../transport/http/route.js";
+import { sharedRead } from "../transport/live/shared-read.js";
+import { ThreadGroupsService } from "./thread-groups.service.js";
 
 const arranging = (request: unknown) =>
 	requireOperate(request, ARRANGE_THREADS.refusal);

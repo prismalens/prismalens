@@ -16,7 +16,7 @@ import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
 import { OutsideAppsService } from "../tool-clients/outside-apps.service.js";
 import { answerError, noRoute } from "./errors.js";
 import { serveProcedure, toExpressPath } from "./procedure.js";
-import { sourceOf, throttleOf, type ThrottleRule } from "./route.js";
+import { sourceOf, type ThrottleRule, throttleOf } from "./route.js";
 import { HttpServerHost } from "./server-host.js";
 import { serveWebPage } from "./static.js";
 import { createThrottle } from "./throttle.js";
@@ -40,7 +40,9 @@ async function procedures(
 	const { default: found } = await unlazy(router as never);
 	if (isProcedure(found)) return [{ keys, procedure: found }];
 	const all = await Promise.all(
-		Object.entries(found as object).map(([key, child]) => procedures(child, [...keys, key])),
+		Object.entries(found as object).map(([key, child]) =>
+			procedures(child, [...keys, key]),
+		),
 	);
 	return all.flat();
 }
@@ -51,7 +53,8 @@ export async function routesOf(instance: object): Promise<HttpRoute[]> {
 	const methods = instance as Record<string, (...args: unknown[]) => unknown>;
 	const found: HttpRoute[] = [];
 	for (const handler of Object.getOwnPropertyNames(controller.prototype)) {
-		const fn = Object.getOwnPropertyDescriptor(controller.prototype, handler)?.value as object | undefined;
+		const fn = Object.getOwnPropertyDescriptor(controller.prototype, handler)
+			?.value as object | undefined;
 		const source = fn && sourceOf(fn);
 		if (!fn || !source) continue;
 		const throttle = throttleOf(controller, fn);
@@ -74,7 +77,13 @@ export async function routesOf(instance: object): Promise<HttpRoute[]> {
 			const { route, meta } = procedure["~orpc"];
 			if (!route.path) continue;
 			found.push({
-				...routeOf(controller, fn, route.method ?? "POST", toExpressPath(route.path), meta as RouteMeta),
+				...routeOf(
+					controller,
+					fn,
+					route.method ?? "POST",
+					toExpressPath(route.path),
+					meta as RouteMeta,
+				),
 				...shared,
 				name: [`${controller.name}.${handler}`, ...keys].join("_"),
 				keys,
@@ -88,13 +97,20 @@ export async function routesOf(instance: object): Promise<HttpRoute[]> {
 
 /** A literal segment before `:id`, and `:id` before a wildcard: `/threads/feed` vs `/threads/:id`. */
 const rank = (path: string) =>
-	path.split("/").map((s) => (s.startsWith("*") ? "2" : s.startsWith(":") ? "1" : "0")).join("");
+	path
+		.split("/")
+		.map((s) => (s.startsWith("*") ? "2" : s.startsWith(":") ? "1" : "0"))
+		.join("");
 
 /** Every route of the services `context` built, in the order Express must try them. */
-export async function httpRoutes(context: INestApplicationContext): Promise<HttpRoute[]> {
+export async function httpRoutes(
+	context: INestApplicationContext,
+): Promise<HttpRoute[]> {
 	const modules = context.get(ModulesContainer, { strict: false });
 	const controllers = new Set(
-		[...modules.values()].flatMap((m) => [...m.controllers.values()].map((c) => c.instance as object)),
+		[...modules.values()].flatMap((m) =>
+			[...m.controllers.values()].map((c) => c.instance as object),
+		),
 	);
 	const routes = (await Promise.all([...controllers].map(routesOf))).flat();
 	return routes.sort((a, b) => rank(a.path).localeCompare(rank(b.path)));
@@ -119,9 +135,21 @@ export async function serveHttp(
 			await guard.admit(route, req);
 			next();
 		};
-		const path = route.root ? route.path : `/${API_GLOBAL_PREFIX}${route.path === "/" ? "" : route.path}`;
-		const chain = [admit, ...(route.throttle ? [throttle(route.throttle)] : []), route.serve];
-		const method = route.method.toLowerCase() as "all" | "get" | "post" | "put" | "patch" | "delete";
+		const path = route.root
+			? route.path
+			: `/${API_GLOBAL_PREFIX}${route.path === "/" ? "" : route.path}`;
+		const chain = [
+			admit,
+			...(route.throttle ? [throttle(route.throttle)] : []),
+			route.serve,
+		];
+		const method = route.method.toLowerCase() as
+			| "all"
+			| "get"
+			| "post"
+			| "put"
+			| "patch"
+			| "delete";
 		app[method](path, ...chain);
 	}
 	serveWebPage(app);

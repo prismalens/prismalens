@@ -9,10 +9,10 @@ import {
 	requireOperate,
 	requireOwner,
 } from "../../host/access/owner.js";
-import { ProjectSettingsService } from "./project-settings.service.js";
 import { implement } from "../../shared/utils/implement.js";
 import { Contract, Throttled } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
+import { ProjectSettingsService } from "./project-settings.service.js";
 
 /** Setup and teardown run on the host, and its folders are the owner's to point at. */
 const OWNER = "Only the owner can change a project's settings.";

@@ -5,14 +5,14 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { browserContract } from "@prismalens/wire";
 import type { Request } from "express";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { browserWrites } from "../../transport/http/throttle.js";
 import { OperatorResolver } from "../access/operator.resolver.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { ACCESS_SCOPE } from "../auth/index.js";
 import * as clock from "../clock.js";
 import { BrowserError, BrowserHostService } from "./browser-host.service.js";
-import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { browserWrites } from "../../transport/http/throttle.js";
 
 /** Frames can show what the user is signed in to: only the owner watches, types or decides (#1061). */
 const OWNER_ONLY = "Only the host can watch the browser.";

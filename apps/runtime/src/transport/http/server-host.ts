@@ -10,9 +10,16 @@ import { getConfig } from "../../host/config/index.js";
 
 /** `main.ts` refuses a half-configured TLS before anything is built. */
 function newServer(): Server {
-	const { PRISMALENS_PROTOCOL, PRISMALENS_SSL_KEY: key, PRISMALENS_SSL_CERT: cert } = getConfig();
+	const {
+		PRISMALENS_PROTOCOL,
+		PRISMALENS_SSL_KEY: key,
+		PRISMALENS_SSL_CERT: cert,
+	} = getConfig();
 	if (PRISMALENS_PROTOCOL !== "https" || !key || !cert) return createServer();
-	return createTlsServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) });
+	return createTlsServer({
+		key: fs.readFileSync(key),
+		cert: fs.readFileSync(cert),
+	});
 }
 
 /** The process's one HTTP server. It exists before it listens, so boot work can await its address. */

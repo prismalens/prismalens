@@ -8,8 +8,8 @@ import {
 	getAppDataDir,
 	resolvePort,
 } from "../../host/config/index.js";
-import { buildOpenApiSpec } from "./build-spec.js";
 import { Plain } from "../http/route.js";
+import { buildOpenApiSpec } from "./build-spec.js";
 
 @Injectable()
 export class OpenAPIController {

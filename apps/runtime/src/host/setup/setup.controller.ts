@@ -4,8 +4,8 @@
 import { Injectable } from "@nestjs/common";
 import { type SetupStep, setupContract } from "@prismalens/wire";
 import { HarnessService } from "../../agents/harness/harness.service.js";
-import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { implement } from "../../shared/utils/implement.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { Contract } from "../../transport/http/route.js";
 
 /**

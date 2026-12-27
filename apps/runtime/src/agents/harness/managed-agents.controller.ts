@@ -5,13 +5,13 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { agentsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 import { InstanceInUseError } from "./agent-instance.service.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
-import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
 
 const { instances, managed, updates } = agentsContract;
 

@@ -3,7 +3,9 @@
 
 import { Injectable } from "@nestjs/common";
 import { settingsContract, usageContract } from "@prismalens/wire";
+import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Contract } from "../../transport/http/route.js";
 import {
 	readPersonSettings,
 	readShortcuts,
@@ -11,8 +13,6 @@ import {
 	writeShortcuts,
 } from "./shortcuts.js";
 import { UsageService } from "./usage.service.js";
-import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
 
 /** The Usage view (#1101 cat 17), and the keyboard remaps Settings keeps (cat 18). */
 @Injectable()
