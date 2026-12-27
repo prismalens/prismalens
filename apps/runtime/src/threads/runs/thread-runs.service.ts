@@ -33,6 +33,7 @@ import {
 	type TurnInputPart,
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
+import { stopThreadScripts } from "../../agents/harness/thread-scripts.js";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
 import { pauseForStop } from "../../automation/wakes/stop-pause.js";
 import * as clock from "../../host/clock.js";
@@ -1021,6 +1022,7 @@ export class ThreadRunsService {
 	 */
 	async delete(id: string): Promise<boolean> {
 		try {
+			stopThreadScripts([id]);
 			// pr_deliveries has no FK to the thread, so its payloads (host text) go explicitly (#1185).
 			await this.prisma.$transaction([
 				this.prisma.prDelivery.deleteMany({ where: { threadId: id } }),

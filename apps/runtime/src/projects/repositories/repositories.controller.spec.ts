@@ -64,6 +64,7 @@ describe("RepositoriesController scripts routes (#1176)", () => {
 				id: SCRIPT_ID,
 				name: "lint",
 				command: "biome check",
+				line: "biome check",
 			},
 			{
 				runner: "npm",
@@ -124,6 +125,61 @@ describe("RepositoriesController scripts routes (#1176)", () => {
 			name: "seed",
 			command: "pnpm db:seed",
 		});
+	});
+
+	it("leaves a blank Windows line, an empty folder and no moments out of what is saved", async () => {
+		const editScripts = vi.fn().mockResolvedValue([]);
+		const routes = new RepositoriesController(
+			{ editScripts } as never,
+			{} as never,
+		).repositories();
+		const script = { name: "seed", command: "seed" };
+
+		await call(routes.addScript, {
+			id: REPO_ID,
+			...script,
+			windows: "",
+			folder: {},
+			moments: [],
+		});
+		await call(routes.updateScript, {
+			id: REPO_ID,
+			scriptId: "setup",
+			...script,
+			windows: "seed.cmd",
+			folder: { path: "web" },
+			moments: ["worktree-made"],
+		});
+
+		expect(editScripts.mock.calls).toStrictEqual([
+			[REPO_ID, { op: "add", ...script }],
+			[
+				REPO_ID,
+				{
+					op: "update",
+					scriptId: "setup",
+					...script,
+					windows: "seed.cmd",
+					folder: { path: "web" },
+					moments: ["worktree-made"],
+				},
+			],
+		]);
+	});
+
+	it.each([0, 2])("updateScript hands the place %i to the service", async (to) => {
+		const editScripts = vi.fn().mockResolvedValue([]);
+		const routes = new RepositoriesController(
+			{ editScripts } as never,
+			{} as never,
+		).repositories();
+		const script = { scriptId: SCRIPT_ID, name: "seed", command: "seed" };
+
+		await call(routes.updateScript, { id: REPO_ID, ...script, to });
+
+		expect(editScripts.mock.calls).toStrictEqual([
+			[REPO_ID, { op: "update", ...script, to }],
+		]);
 	});
 
 	it("updateScript edits a stored script for owner, and refuses non-owner", async () => {
