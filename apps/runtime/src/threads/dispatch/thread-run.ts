@@ -41,7 +41,7 @@ import {
 	type WorkflowStatus,
 } from "@prismalens/wire";
 import {
-	DEFAULT_ACCESS_LEVEL,
+	type AccessLevel,
 	GATEWAY_RUN_FILE,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
@@ -52,6 +52,7 @@ import {
 	reopens,
 	resolveAccess,
 	resolveHarnessModel,
+	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/wire/config/harness";
 import type { HostStop, RunUsage } from "@prismalens/wire/schemas";
 import { heldSharedRevision } from "@prismalens/wire/schemas";
@@ -313,6 +314,8 @@ async function runJobInternal(
 			},
 		});
 
+		// The level the thread already runs at; undefined when its record could not be read.
+		let held: AccessLevel | null | undefined;
 		try {
 			const current = await within(
 				ASSEMBLY_MS,
@@ -328,6 +331,13 @@ async function runJobInternal(
 				);
 				return cancelledResult(data);
 			}
+			// One that ran before levels were stored, or stored one unknown here, asked for everything.
+			if (current !== LATE)
+				held =
+					AccessLevelSchema.safeParse(current?.accessLevel).data ??
+					(current?.accessLevel || current?.startedAt
+						? UNREAD_ACCESS_LEVEL
+						: null);
 		} catch (e) {
 			logger.warn(
 				"Could not check thread status before run — cancellation will not be honoured",
@@ -376,9 +386,12 @@ async function runJobInternal(
 		const firstText = data.chat?.text;
 		if (job.attempts <= 1 && !data.toolFree && firstText)
 			ports.nameThread?.(data.threadId, selection.harness, firstText);
-		// The run's own chip, else Settings and the agent's default as resolved (#673 w21).
+		// The run's own chip, the level a retried thread holds, else Settings and the agent's default (#673 w21).
 		const accessLevel =
-			data.accessLevel ?? resolved.accessLevel ?? DEFAULT_ACCESS_LEVEL;
+			data.accessLevel ??
+			held ??
+			(held === null ? resolved.accessLevel : undefined) ??
+			UNREAD_ACCESS_LEVEL;
 		// A mode the composer picked that no level maps to wins; the level still answers PrismaLens's asks.
 		const agentMode =
 			data.agentMode ??

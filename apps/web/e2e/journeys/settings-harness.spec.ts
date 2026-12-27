@@ -1255,7 +1255,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 
 		const select = page.getByTestId("permissions-agent-claude-code-select");
 		// Unset, the select names the level a run takes, never "Default".
-		await expect(select).toHaveText("Ask always");
+		await expect(select).toHaveText("Full access");
 		await select.click();
 		await page
 			.getByRole("option", { name: "Auto-accept edits", exact: true })
@@ -1325,7 +1325,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		// Every agent that can run has its own row, each line in its own words.
 		const row = (id: string) => page.getByTestId(`permissions-agent-${id}`);
 		await expect(row("opencode")).toContainText(
-			"Ask always, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.",
+			"Full access, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.",
 		);
 		await expect(row("opencode")).toContainText(
 			"Your opencode.json rules stay; PrismaLens sets each tool's catch-all for the level.",
@@ -1342,7 +1342,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			"Your ~/.claude/settings.json allow and deny rules, hooks and sandbox apply, as in your terminal.",
 		);
 		await expect(row("grok")).toContainText(
-			"Ask always, PrismaLens's pick. Grok Build has no modes.",
+			"Full access, PrismaLens's pick. Grok Build has no modes.",
 		);
 	});
 });

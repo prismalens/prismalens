@@ -62,8 +62,8 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[ThreadRunsService\\] Result write for thread \\S+ skipped \\(row not live, stop asked for, or report already written\\)$",
-			"why": "the E2E fixture cancels every run a test leaves live (steps/fixtures.ts); C10's thread is cancelled while it writes its result, so the write is skipped (shard 3/8)",
+			"match": "^pino: \\[ThreadRunsService\\] Result write for thread \\S+ skipped \\(row not live, or stop asked for\\)$",
+			"why": "the E2E fixture cancels every run a test leaves live (steps/fixtures.ts); a run cancelled while it writes its result skips that write (run-base, C10)",
 			"ref": "#1392"
 		},
 		{

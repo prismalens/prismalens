@@ -59,6 +59,7 @@ export {
 	type SubagentStopFacts,
 	staleFacts,
 	supportedLevels,
+	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/agent-host/registry";
 
 export {

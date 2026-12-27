@@ -40,6 +40,7 @@ import {
 	refuseModel,
 	reservedEnvNames,
 	signInCommand,
+	UNREAD_ACCESS_LEVEL,
 	versionVsTested,
 } from "@prismalens/wire/config/harness";
 import {
@@ -428,7 +429,7 @@ function subagentLimitFields(depth: unknown, concurrency: unknown) {
 	};
 }
 
-/** Keeps only registry ids with a non-empty string; anything else in the stored JSON is dropped (models, efforts and modes alike). */
+/** Keeps only registry ids with a non-empty string; anything else in the stored JSON is dropped (models and efforts alike). */
 function cleanModels(raw: unknown): Partial<Record<HarnessId, string>> {
 	const out: Partial<Record<HarnessId, string>> = {};
 	if (!raw || typeof raw !== "object") return out;
@@ -443,18 +444,30 @@ function cleanModels(raw: unknown): Partial<Record<HarnessId, string>> {
 	return out;
 }
 
-/** One axis per harness: a value this build knows survives, anything else is dropped (#673 w21). */
+/** Every agent at Ask always: the stored levels are lost, and the default could be wider than them. */
+const lostLevels = () =>
+	Object.fromEntries(HARNESS_IDS.map((id) => [id, UNREAD_ACCESS_LEVEL]));
+
+/** One axis per harness: a value this build knows survives, null is none, anything else reads as Ask always (#673 w21). */
 function cleanAxis(
 	axis: Axis,
 	raw: unknown,
 ): Partial<Record<HarnessId, string>> {
-	const out = cleanModels(raw);
-	for (const id of Object.keys(out) as HarnessId[])
-		if (!AXIS_VALUES[axis].includes(out[id] ?? "")) delete out[id];
+	const out: Partial<Record<HarnessId, string>> = {};
+	if (raw === undefined || raw === null) return out;
+	if (typeof raw !== "object" || Array.isArray(raw)) return lostLevels();
+	for (const [id, stored] of Object.entries(raw)) {
+		if (!HARNESS_IDS.includes(id as HarnessId)) continue;
+		if (stored === undefined || stored === null) continue;
+		const value = typeof stored === "string" ? stored.trim() : "";
+		out[id as HarnessId] = AXIS_VALUES[axis].includes(value)
+			? value
+			: UNREAD_ACCESS_LEVEL;
+	}
 	return out;
 }
 
-/** The four axis maps of `raw`, each with its unknown values dropped and empty maps left out. */
+/** The axis maps of `raw`, each cleaned, with empty maps left out. */
 function cleanAxes(
 	raw: Partial<Record<Axis, unknown>>,
 ): Pick<HarnessSettings, Axis> {
@@ -1684,7 +1697,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				...nonEmpty("threadTitles", cleanThreadTitles(parsed.threadTitles)),
 			};
 		} catch {
-			return { harness: "auto" };
+			return { harness: "auto", accessLevels: lostLevels() };
 		}
 	}
 

@@ -20,6 +20,7 @@ import {
 	NO_MODE_KEY,
 	resolveAccess,
 	supportedLevels,
+	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/wire/config/harness";
 import { agentFacts } from "@/lib/agent-facts";
 
@@ -77,21 +78,25 @@ export function levelRowLine(h: HarnessStatus, level: AccessLevel): string {
 export function permissionLine(
 	h: HarnessStatus,
 	set: AccessLevel | undefined,
+	settingsUnread = false,
 ): string {
 	if (set) return `${ACCESS_LEVEL_LABEL[set]}, set here.`;
+	if (settingsUnread)
+		return `${ACCESS_LEVEL_LABEL[UNREAD_ACCESS_LEVEL]}, until PrismaLens can read your settings.`;
 	const fallback = `${ACCESS_LEVEL_LABEL[DEFAULT_ACCESS_LEVEL]}, PrismaLens's pick.`;
 	const facts = agentFacts(h.id);
 	if (facts?.noLevelReason) return `${fallback} ${facts.noLevelReason}`;
 	if (facts?.modeMechanism === "none")
 		return `${fallback} ${h.label} has no modes.`;
 	const local = h.localDefault?.permission;
-	if (!local)
-		return `${fallback} No level set in ${facts?.settingsFile ?? "its settings"}.`;
+	if (!local) return fallback;
+	if (local.unread)
+		return `${ACCESS_LEVEL_LABEL[UNREAD_ACCESS_LEVEL]}, because PrismaLens could not read ${local.file}.`;
 	if (local.level)
 		return `${ACCESS_LEVEL_LABEL[local.level]}, from ${local.file} ("${local.value}").`;
 	if (local.reason)
 		return `${fallback} ${local.reason}, so "${local.value}" cannot apply.`;
-	return `${fallback} Your ${h.label} setting "${local.value}" in ${local.file} has no PrismaLens Permission.`;
+	return `${fallback} No level matches "${local.value}" in ${local.file}.`;
 }
 
 /** What each agent's own settings still decide, under the Settings rows (#673 w21). */

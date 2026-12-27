@@ -825,6 +825,7 @@ export class DispatchService
 							usage: thread.usage ?? null,
 							agentSessions: thread.agentSessions ?? null,
 							accessLevel: thread.accessLevel ?? null,
+							startedAt: thread.startedAt ?? null,
 						}
 					: null;
 			},

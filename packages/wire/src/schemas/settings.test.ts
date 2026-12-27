@@ -77,7 +77,7 @@ describe("HarnessSettingsSchema", () => {
 
 describe("effectiveAccess precedence", () => {
 
-	it("follows accessLevels -> local.level -> DEFAULT_ACCESS_LEVEL", () => {
+	it("follows accessLevels -> local.level -> Full access", () => {
 		const s = {
 			accessLevels: { "claude-code": "auto-edits" as const },
 		};
@@ -99,11 +99,40 @@ describe("effectiveAccess precedence", () => {
 			from: "agent",
 		});
 
-		// 3. fallback to default
+		// 3. neither names a level
 		expect(effectiveAccess({}, "claude-code", undefined)).toEqual({
+			level: "full-access",
+			from: "prismalens",
+		});
+
+		// 4. the agent's file holds a value no level matches
+		expect(
+			effectiveAccess({}, "claude-code", {
+				level: null,
+				file: "~/.claude/settings.json",
+				value: "dontAsk",
+			}),
+		).toEqual({ level: "full-access", from: "prismalens" });
+	});
+
+	it("starts at Ask always when the agent's file could not be read, unless Settings names a level", () => {
+		const unread = {
+			level: null,
+			file: "~/.claude/settings.json",
+			value: "",
+			unread: true as const,
+		};
+		expect(effectiveAccess({}, "claude-code", unread)).toEqual({
 			level: "supervised",
 			from: "prismalens",
 		});
+		expect(
+			effectiveAccess(
+				{ accessLevels: { "claude-code": "auto" } },
+				"claude-code",
+				unread,
+			),
+		).toEqual({ level: "auto", from: "settings" });
 	});
 });
 

@@ -18,7 +18,6 @@ import {
 } from "@prismalens/agent-host";
 import {
 	type AccessLevel,
-	DEFAULT_ACCESS_LEVEL,
 	HARNESS_REGISTRY,
 	type HarnessDescriptor,
 	type HarnessId,
@@ -30,6 +29,7 @@ import {
 	modeFidelity,
 	NO_MODE_KEY,
 	resolveAccess,
+	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/wire/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
@@ -1229,7 +1229,7 @@ async function* sessionRun(
 	};
 	const level = opts.toolFree
 		? "supervised"
-		: (opts.accessLevel ?? DEFAULT_ACCESS_LEVEL);
+		: (opts.accessLevel ?? UNREAD_ACCESS_LEVEL);
 	const access = resolveAccess(opts.harness, level);
 	// A follow-up on a run from before permission levels keeps the session's mode and shows every ask (#673 w21).
 	// A level the registry sets in launch config lives outside the session: a launch without it asks nothing (#1334).

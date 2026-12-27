@@ -6,22 +6,14 @@
  * (#673 w21 ruling 2026-10-10). Files only: managed, MDM and in-memory values
  * are not seen, and every answer names the file it read. Never throws.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import {
-	type AccessLevel,
-	type HarnessId,
-	mergeConfigPatch,
-} from "@prismalens/wire/config/harness";
+import { join } from "node:path";
+import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
 import type { LocalDefault } from "@prismalens/wire/schemas";
 import { type ParseError, parse as parseJsonc } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
-import {
-	CLAUDE_MANAGED_DIR,
-	claudeManagedFiles,
-	claudeSettingAt,
-} from "./sandbox-check.js";
+import { CLAUDE_MANAGED_DIR, claudeManagedFiles } from "./sandbox-check.js";
 
 export interface LocalDefaultOptions {
 	platform?: NodeJS.Platform;
@@ -33,6 +25,22 @@ export interface LocalDefaultOptions {
 
 type Permission = LocalDefault["permission"];
 const NONE: LocalDefault = { permission: null };
+const unread = (file: string): LocalDefault => ({
+	permission: { level: null, file, value: "", unread: true },
+});
+
+/** What {@link readOnce} returns for a file that is there but cannot be opened or parsed. */
+const BROKEN = Symbol("broken");
+
+/** One read decides both the value and whether it failed; a second could find another file. Undefined when absent. */
+function readOnce(path: string, parse: (text: string) => unknown): unknown {
+	try {
+		return parse(readFileSync(path, "utf8"));
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException).code;
+		return code === "ENOENT" || code === "ENOTDIR" ? undefined : BROKEN;
+	}
+}
 
 /** `~/x` for a path under the home directory, so the line reads as the user wrote it. */
 export function shown(path: string, home: string): string {
@@ -115,18 +123,31 @@ function claude(
 		env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"),
 		"settings.json",
 	);
-	const isString = (v: unknown) => typeof v === "string";
-	const key = ["permissions", "defaultMode"];
-	const found =
-		claudeSettingAt(claudeManagedFiles(managedDir), key, isString) ??
-		claudeSettingAt([user], key, isString);
-	if (!found) return NONE;
-	const value = found.value as string;
-	const file = shown(found.file, home);
-	const id = CLAUDE_ALIASES[value.toLowerCase()];
-	return {
-		permission: { level: (id && CLAUDE_LEVEL[id]) || null, file, value },
+	const read = (file: string) => {
+		const config = readOnce(file, JSON.parse);
+		return {
+			file: shown(file, home),
+			broken: config === BROKEN,
+			value: at(config, "permissions", "defaultMode"),
+		};
 	};
+	const managed = claudeManagedFiles(managedDir).map(read);
+	const own = read(user);
+	const found =
+		managed.filter((f) => f.value !== undefined).at(-1) ??
+		(own.value === undefined ? undefined : own);
+	if (!found) {
+		const broken = [...managed, own].find((f) => f.broken);
+		return broken ? unread(broken.file) : NONE;
+	}
+	const { value, file } = found;
+	if (typeof value !== "string") return unread(file);
+	const id = CLAUDE_ALIASES[value.toLowerCase()];
+	const level = (id && CLAUDE_LEVEL[id]) || null;
+	// A managed file wins over this value, and may name a narrower level.
+	const broken = level ? undefined : managed.find((f) => f.broken);
+	if (broken) return unread(broken.file);
+	return { permission: { level, file, value } };
 }
 
 const CODEX_LEVEL: Record<string, AccessLevel> = {
@@ -141,27 +162,25 @@ function codex(
 	onDebug?: (m: string) => void,
 ): LocalDefault {
 	const path = join(env.CODEX_HOME ?? join(home, ".codex"), "config.toml");
-	const text = readText(path);
-	if (text === null) return NONE;
-	let config: Record<string, unknown>;
-	try {
-		config = parseToml(text) as Record<string, unknown>;
-	} catch {
-		onDebug?.(`could not parse ${path}`);
-		return NONE;
+	const read = readOnce(path, parseToml);
+	if (read === undefined) return NONE;
+	if (read === BROKEN) {
+		onDebug?.(`could not read ${path}`);
+		return unread(shown(path, home));
 	}
+	const config = read as Record<string, unknown>;
 	const profileName = config.profile;
 	const profile =
 		typeof profileName === "string"
 			? at(config, "profiles", profileName)
 			: undefined;
-	const pick = (k: string): string | undefined => {
-		const v = at(profile, k) ?? config[k];
-		return typeof v === "string" ? v : undefined;
-	};
+	const pick = (k: string): unknown => at(profile, k) ?? config[k];
 	const sandbox = pick("sandbox_mode");
-	if (!sandbox) return NONE;
 	const approval = pick("approval_policy");
+	if (approval !== undefined && typeof approval !== "string")
+		return unread(shown(path, home));
+	if (sandbox === undefined) return NONE;
+	if (typeof sandbox !== "string" || !sandbox) return unread(shown(path, home));
 	const asks = approval === undefined || approval === "on-request";
 	const permission: Permission = {
 		level: asks ? (CODEX_LEVEL[sandbox] ?? null) : null,
@@ -191,6 +210,6 @@ export function localDefault(
 		opts.onDebug?.(
 			`local default for ${harness}: ${err instanceof Error ? err.message : String(err)}`,
 		);
-		return NONE;
+		return unread("its settings file");
 	}
 }

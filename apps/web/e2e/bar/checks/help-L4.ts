@@ -16,9 +16,10 @@ export function getThreadRowWrap(page: Page, threadId: string): Locator {
 export async function createChatThread(
 	page: Page,
 	text: string,
+	accessLevel?: "supervised",
 ): Promise<string> {
 	const res = await page.request.post("/api/threads", {
-		data: { text, subject: { kind: "none" } },
+		data: { text, subject: { kind: "none" }, accessLevel },
 	});
 	if (!res.ok()) {
 		throw new Error(

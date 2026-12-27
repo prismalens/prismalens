@@ -209,8 +209,6 @@ export interface AgentFacts {
 	/** Its row gained `loginEnvKeys` after release, so a stop saved before holds no login folder. */
 	loginEnvKeysAddedLater?: true;
 	legacy?: { successor: string; scheduleNotice: string };
-	/** The file its own default permission is read from, as a Settings line names it. */
-	settingsFile?: string;
 	/** Where its own config lives, so What loads reads it from disk (#1180 §3.1); absent, not readable. */
 	configLayout?: ConfigLayout;
 	/**

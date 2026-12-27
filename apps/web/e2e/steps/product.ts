@@ -35,10 +35,15 @@ async function json<T>(res: {
 	return (await res.json()) as T;
 }
 
-export async function startChat(page: Page, text: string, harness?: string) {
+export async function startChat(
+	page: Page,
+	text: string,
+	harness?: string,
+	accessLevel?: "supervised",
+) {
 	const { threadId } = await json<{ threadId: string }>(
 		await page.request.post("/api/threads", {
-			data: { subject: { kind: "none" }, text, harness },
+			data: { subject: { kind: "none" }, text, harness, accessLevel },
 		}),
 	);
 	return threadId;

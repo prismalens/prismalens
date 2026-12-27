@@ -20,6 +20,7 @@ import {
 	providerName,
 	providerSignedOutLine,
 	providerSignIn,
+	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/wire/config/harness";
 import { useMemo } from "react";
 import { agentFacts } from "@/lib/agent-facts";
@@ -66,6 +67,8 @@ export function useAgentChoice() {
 			efforts: sData?.efforts ?? {},
 			axes: {
 				accessLevels: sData?.accessLevels ?? {},
+				/** The person's own levels are not known yet, or could not be read. */
+				unread: !sData,
 			},
 			customModels: sData?.customModels ?? {},
 			hiddenModels: sData?.hiddenModels ?? {},
@@ -109,9 +112,10 @@ export function forLogin(
 /** The level a run on `agent` takes when the box names none, and where it came from (#673 w21). */
 export function defaultAccessOf(
 	agent: HarnessStatus | undefined,
-	axes: Axes,
+	axes: Omit<Axes, "unread"> & { unread?: boolean },
 ): { level: { level: AccessLevel; from: AxisSource } } {
-	if (!agent) return { level: { level: "supervised", from: "prismalens" } };
+	if (!agent || axes.unread)
+		return { level: { level: UNREAD_ACCESS_LEVEL, from: "prismalens" } };
 	const id = agent.id as HarnessId;
 	return {
 		level: effectiveAccess(axes, id, agent.localDefault?.permission),
