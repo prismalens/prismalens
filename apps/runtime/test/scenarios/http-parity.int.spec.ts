@@ -224,7 +224,7 @@ describe("event streams", () => {
 	});
 });
 
-const form = (bytes: string | Uint8Array, name: string, type: string) => {
+const form = (bytes: string | Uint8Array<ArrayBuffer>, name: string, type: string) => {
 	const body = new FormData();
 	body.append("file", new File([bytes], name, { type }));
 	return body;

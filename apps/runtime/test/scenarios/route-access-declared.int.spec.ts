@@ -107,13 +107,12 @@ describe("the access each route declares", () => {
 	});
 
 	it("names a writing route that declares none, and the guard refuses it to every device", async () => {
-		const { oc } = await import("@orpc/contract");
-		const { implement } = await import("@orpc/server");
+		const { os } = await import("@orpc/server");
 		const { Contract } = await import("../../src/transport/http/route.js");
 		const { routesOf } = await import("../../src/transport/http/app.js");
 		const post = (path: `/${string}`, level?: "operate") => {
-			const route = oc.route({ method: "POST", path });
-			return implement(level ? route.meta({ access: level } as never) : route).handler(() => {});
+			const route = os.$meta<{ access?: string }>({}).route({ method: "POST", path });
+			return (level ? route.meta({ access: level }) : route).handler(() => {});
 		};
 		class LaterController {
 			change() {
