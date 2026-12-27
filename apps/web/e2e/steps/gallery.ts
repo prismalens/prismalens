@@ -10,6 +10,21 @@ export async function galleryComplete(page: Page) {
 	await expect(
 		page.locator('[data-testid="design-gallery"][data-complete="true"]'),
 	).toBeVisible(GALLERY_COMPLETE);
+	// A name measured in the fallback font is another width.
+	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+/** Returns once nothing is on its way: a box easing to its new height hides what is past its edge. */
+export async function motionDone(page: Page) {
+	await page.waitForFunction(() =>
+		document
+			.getAnimations()
+			.every(
+				(a) =>
+					a.playState !== "running" ||
+					a.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY,
+			),
+	);
 }
 
 /** Finishes the scroll of each list in `stage` that follows its end: rounding leaves some a pixel short, by timing. */
