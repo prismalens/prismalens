@@ -1,0 +1,37 @@
+name: Helper check (scratch)
+on:
+  push:
+    branches: ["scratch/arch-web-1846-rest"]
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node scripts/pack-cli.mjs --out "$RUNNER_TEMP/tarballs"
+      - run: |
+          pnpm exec playwright install chromium
+          pnpm exec playwright install msedge
+        working-directory: apps/web
+      - env:
+          PRISMALENS_CONDITIONS: fake-code-host
+        run: PRISMALENS_TARBALL="$(ls "$RUNNER_TEMP"/tarballs/prismalens-[0-9]*.tgz | head -1)" pnpm sim up --profile bare
+      - run: pnpm exec playwright test -c playwright.sim.config.ts thread-panel -g "A1 |B[0-9]:"
+        working-directory: apps/web
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arch-web-1846-rest-sim
+          path: |
+            apps/web/test-results/
+            .sim/logs/
+          include-hidden-files: true
