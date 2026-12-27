@@ -505,14 +505,10 @@ export const ThreadSessionSchema = /* @__PURE__ */ lazySchema(() =>
 				message: z.string().optional(),
 				/** No time was given and every retry was spent. */
 				gaveUp: z.boolean().optional(),
-				/** Retries PrismaLens makes when the agent gave no reset time. */
-				maxAttempts: z.number().int().positive().optional(),
 				/** Which provider stop (#1101); absent: a usage limit. A blocked mode never has a timer. */
 				mode: FailureModeSchema.optional(),
 				/** Which usage window ran out, when the agent named it. */
 				window: LimitWindowSchema.optional(),
-				/** Set when no reset is known: the next attempt is a try, not a reset. */
-				nextTry: NextTrySchema.optional(),
 				/** The agent's name, for the dock's words. */
 				agent: z.string().optional(),
 			})
@@ -1590,8 +1586,10 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			gaveUp: z.literal(true).optional(),
 			/** The provider stop it waits out (#1101); absent on older records: a usage limit. */
 			mode: FailureModeSchema.optional(),
+			/** No reset or retry time was named: `at` is only PrismaLens's own next try. */
+			noReset: z.literal(true).optional(),
+			/** `maxAttempts` and `nextTry` are no longer sent; they let stored events still parse. */
 			maxAttempts: z.number().int().min(1).optional(),
-			/** Set when no reset is known: `at` is a next try, never a reset (#1101). */
 			nextTry: NextTrySchema.optional(),
 		}),
 		z.object({

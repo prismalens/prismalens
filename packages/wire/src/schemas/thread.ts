@@ -8,13 +8,9 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AskKindSchema, PendingAskSchema } from "./asks.js";
 import { CoerceDateSchema, DateStringSchema } from "./common.js";
-import {
-	MAX_QUOTES_PER_MESSAGE,
-	MessageContextShape,
-	QuoteSchema,
-} from "./composer.js";
+import { MessageContextShape, QuoteSchema } from "./composer.js";
 import { GitStateSchema } from "./git-state.js";
-import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
+import { FailureModeSchema } from "./provider-failure.js";
 import { PrToneSchema, ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
@@ -294,8 +290,6 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 				mode: FailureModeSchema.optional(),
 				/** When PrismaLens tries again; absent when it will not by itself. */
 				nextAttemptAt: DateStringSchema.optional(),
-				/** With no known reset, `nextAttemptAt` is this try: "next try 08:37 (try 2 of 7)". */
-				nextTry: NextTrySchema.optional(),
 			})
 			.nullable()
 			.optional(),
@@ -475,7 +469,7 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			mode: z.enum(["fork", "side", "retry"]),
 			text: z.string().trim(),
 			/** Fork from a response: the response it starts from, as a quote (#1101 sheet §2). */
-			quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
+			quotes: z.array(QuoteSchema).optional(),
 			/** The composer's agent, model and effort picks (#1166); absent fields keep the parent's. */
 			acceptRating: RunChoiceSchema.shape.acceptRating,
 			harness: RunChoiceSchema.shape.harness,
@@ -484,10 +478,10 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			fast: RunChoiceSchema.shape.fast,
 			accessLevel: RunChoiceSchema.shape.accessLevel,
 		})
-		.refine(
-			(v) => v.mode === "retry" || (v.text.length > 0 && v.text.length <= 4000),
-			{ path: ["text"], message: "Enter a message of up to 4000 characters." },
-		),
+		.refine((v) => v.mode === "retry" || v.text.length > 0, {
+			path: ["text"],
+			message: "Enter a message.",
+		}),
 );
 export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 	() => StartThreadResponseSchema,

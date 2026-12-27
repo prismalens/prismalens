@@ -155,6 +155,129 @@ describe("SchedulesService (#979)", () => {
 		});
 	});
 
+	describe("Undo of a removal", () => {
+		const at = new Date("2026-07-10T08:00:00Z");
+		const ENDED = { code: "UNDO_ENDED", status: 409, message: "It was removed too long ago to undo. Add it again." };
+		const rows = async (id: string) => ({
+			schedule: await prisma.schedule.findUnique({ where: { id } }),
+			ticks: await ticks(id),
+			roots: await prisma.scheduleRoot.findMany({ where: { scheduleId: id } }),
+		});
+
+		it("puts back the same row, run history, repositories and creator", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input(), "maker", at);
+			await s.evaluate(new Date("2026-07-10T09:00:05Z"));
+			await prisma.scheduleRoot.create({
+				data: { scheduleId: id, memberId: "m1", position: 0, name: "app", path: "/p/app", gitDir: "/p/app/.git", destination: "app", baseRef: "main" },
+			});
+			await prisma.schedule.update({ where: { id }, data: { alwaysAllow: JSON.stringify([{ kind: "command", identity: "h" }]) } });
+			const before = await rows(id);
+			const shown = await s.get(id, undefined, 10);
+			expect(before.ticks.map((t) => t.outcome)).toEqual(["started"]);
+
+			const removed = await s.remove(id, "host");
+			expect(await rows(id)).toEqual({ schedule: null, ticks: [], roots: [] });
+
+			const restored = await s.restore(removed.undo, "host");
+
+			expect(await rows(id)).toEqual(before);
+			expect(restored).toEqual(shown.schedule);
+			expect(await s.get(id, undefined, 10)).toEqual(shown);
+			const events = await prisma.scheduleEvent.findMany({ where: { scheduleId: id } });
+			expect(events.map((e) => [e.action, e.deviceId]).sort()).toEqual([
+				["created", "maker"],
+				["deleted", "host"],
+				["restored", "host"],
+			]);
+		});
+
+		it("brings a paused schedule back paused", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			await s.setEnabled(id, false, "host", at);
+			const before = await rows(id);
+			const { undo } = await s.remove(id, "host");
+
+			await s.restore(undo, "host");
+
+			expect(await rows(id)).toEqual(before);
+			expect(before.schedule?.enabled).toBe(false);
+		});
+
+		it("does not fire while removed, and a time that passed meanwhile is started late as a missed run is", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+
+			await s.evaluate(new Date("2026-07-10T09:00:05Z"));
+			expect([started, await prisma.thread.count(), await ticks(id)]).toEqual([[], 0, []]);
+
+			await s.restore(undo, "host");
+			await s.evaluate(new Date("2026-07-10T09:10:00Z"));
+
+			expect((await ticks(id)).map((t) => [t.scheduledFor.toISOString(), t.outcome])).toEqual([
+				["2026-07-10T09:00:00.000Z", "late_started"],
+			]);
+		});
+
+		it("refuses a second restore and changes nothing", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			await s.restore(undo, "host");
+			const before = await rows(id);
+
+			await expect(s.restore(undo, "host")).rejects.toMatchObject(ENDED);
+			expect(await rows(id)).toEqual(before);
+		});
+
+		it("refuses a restore once the time has ended", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000 + 1);
+			try {
+				await expect(s.restore(undo, "host")).rejects.toMatchObject(ENDED);
+			} finally {
+				later.mockRestore();
+			}
+			expect(await prisma.schedule.findMany()).toEqual([]);
+		});
+
+		it("refuses a restore into a project that was removed since", async () => {
+			const s = scheduler();
+			const repo = await prisma.repository.create({
+				data: { fullName: "org/gone", sourceKind: "url", url: "https://example.test/gone.git" },
+			});
+			const { id } = await s.create(input({ repositoryId: repo.id }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			await prisma.repository.update({ where: { id: repo.id }, data: { removedAt: at } });
+
+			await expect(s.restore(undo, "host")).rejects.toMatchObject({ code: "NOT_FOUND", message: "That project no longer exists." });
+			expect(await prisma.schedule.findMany()).toEqual([]);
+		});
+
+		it("refuses a restore whose login was removed since", async () => {
+			const s = new SchedulesService(
+				prisma,
+				{ startAdmitted: () => {} } as never,
+				{ ensureReady: ready, resolveInstance: async () => ({}) } as never,
+				lifecycle as never,
+			);
+			const login = await prisma.agentInstance.create({ data: { harness: "claude-code", label: "Spare" } });
+			const { id } = await s.create(input({ agentInstance: login.id, repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			await prisma.agentInstance.delete({ where: { id: login.id } });
+
+			await expect(s.restore(undo, "host")).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: `Agent instance ${login.id} does not exist. Choose another agent in Settings → Agents.`,
+			});
+			expect(await prisma.schedule.findMany()).toEqual([]);
+		});
+	});
+
 	describe("no number stops a schedule", () => {
 		const at = new Date("2026-07-10T08:00:00Z");
 

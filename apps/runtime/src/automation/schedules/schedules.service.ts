@@ -35,6 +35,7 @@ import { HarnessService } from "../../agents/harness/harness.service.js";
 import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
 import * as clock from "../../host/clock.js";
 import { shownFullName } from "../../projects/repositories/serialize-repository.js";
+import { Removed } from "../../shared/utils/removed.js";
 import type { Prisma } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
@@ -107,6 +108,13 @@ type Row = NonNullable<
 >;
 type Tx = Prisma.TransactionClient;
 
+/** A deleted schedule with the rows its delete cascades to. */
+type Deleted = {
+	row: Row;
+	ticks: Prisma.ScheduleTickCreateManyInput[];
+	roots: Prisma.ScheduleRootCreateManyInput[];
+};
+
 const accessOf = (s: Row) => AccessLevelSchema.safeParse(s.accessLevel).data;
 
 /** An interval schedule has no zone; its run titles use the host's, which is the user's (local-first). */
@@ -153,6 +161,7 @@ export class SchedulesService
 	private timer: NodeJS.Timeout | null = null;
 	/** One evaluation at a time; the interval, writes and Run now all queue here (adversary OBJ-006). */
 	private chain: Promise<unknown> = Promise.resolve();
+	private readonly removed = new Removed<Deleted>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -974,6 +983,10 @@ export class SchedulesService
 		return this.serial(async () => {
 			const before = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!before) throw new ScheduleError("NOT_FOUND", "No such schedule.");
+			const [ticks, roots] = await Promise.all([
+				this.prisma.scheduleTick.findMany({ where: { scheduleId: id } }),
+				this.prisma.scheduleRoot.findMany({ where: { scheduleId: id } }),
+			]);
 			await this.prisma.$transaction([
 				this.prisma.schedule.delete({ where: { id } }),
 				this.prisma.scheduleEvent.create({
@@ -985,8 +998,39 @@ export class SchedulesService
 					},
 				}),
 			]);
-			return { ok: true as const };
+			const undo = this.removed.keep({ row: before, ticks, roots });
+			return { ok: true as const, undo };
 		});
+	}
+
+	/** The rows as they were, so a time that passed meanwhile is decided as any missed one. */
+	restore(undo: string, deviceId: string | null): Promise<ScheduleDto> {
+		return this.removed.restore(undo, ({ row, ticks, roots }) =>
+			this.serial(async () => {
+				const created = await this.prisma.$transaction(async (tx) => {
+					if (row.repositoryId) {
+						const project = await tx.repository.findUnique({
+							where: { id: row.repositoryId },
+							select: { removedAt: true },
+						});
+						if (!project || project.removedAt)
+							throw new ScheduleError(
+								"NOT_FOUND",
+								"That project no longer exists.",
+							);
+					}
+					await this.loginStill(tx, row);
+					const schedule = await tx.schedule.create({ data: row });
+					await tx.scheduleRoot.createMany({ data: roots });
+					await tx.scheduleTick.createMany({ data: ticks });
+					await tx.scheduleEvent.create({
+						data: { scheduleId: row.id, action: "restored", deviceId },
+					});
+					return schedule;
+				});
+				return this.toDto(created);
+			}),
+		);
 	}
 
 	// --- helpers -------------------------------------------------------------
@@ -1036,7 +1080,7 @@ export class SchedulesService
 	/** Read in the write transaction: a login removed since `saveable` resolved it refuses the save. */
 	private async loginStill(
 		tx: Prisma.TransactionClient,
-		input: ScheduleInput,
+		input: Pick<ScheduleInput, "agentInstance">,
 	): Promise<void> {
 		const gone = await missingInstance(tx, input.agentInstance);
 		if (gone) throw new ScheduleError("BAD_REQUEST", gone);

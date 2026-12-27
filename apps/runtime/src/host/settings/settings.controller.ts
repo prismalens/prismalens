@@ -262,6 +262,19 @@ export class SettingsController {
 					throw error;
 				}
 			}),
+			restoreLocalAgent: implement(
+				settingsContract.harnesses.restoreLocalAgent,
+			).handler(async ({ input, context }) => {
+				requireOwner(context.request);
+				try {
+					const saved = await this.harnessService.restoreLocalAgent(input.undo);
+					return { ...saved, canEditRuntime: true };
+				} catch (error) {
+					if (error instanceof HarnessSettingsError)
+						throw new ORPCError(error.code, { message: error.message });
+					throw error;
+				}
+			}),
 			checkHarness: implement(settingsContract.harnesses.checkHarness).handler(
 				async ({ input }) => {
 					const id = input.id as HarnessId;
@@ -350,6 +363,12 @@ export class SettingsController {
 				({ input, context }) => {
 					requireOwner(context.request);
 					return guard(() => s.removeSharedServer(input.name));
+				},
+			),
+			restoreSharedServer: implement(c.restoreSharedServer).handler(
+				({ input, context }) => {
+					requireOwner(context.request);
+					return guard(() => s.restoreSharedServer(input.undo));
 				},
 			),
 			setSharedMembership: implement(c.setSharedMembership).handler(
