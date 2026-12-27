@@ -111,7 +111,11 @@ export function useFolders(o: {
 		settled: answers.every((a) => !a.isPending),
 		loading: !!top?.isPending,
 		failed: !!top?.isError && !top.data,
-		retry: () => void top?.refetch(),
+		/** Rows are shown, and the last read of one of their folders did not finish. */
+		behind: answers.some((a) => a.isError && a.data),
+		retry: () => {
+			for (const a of answers) if (a.isError) void a.refetch();
+		},
 		gone: top?.data?.state === "unavailable" ? top.data.reason : null,
 	};
 }

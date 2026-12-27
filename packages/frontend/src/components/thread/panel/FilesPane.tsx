@@ -8,7 +8,15 @@ import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Input } from "@/components/ui/input";
 import type { FileAt } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
-import { FolderTree, FoundTree, PANE, retryIn, treeMemory } from "./FolderTree";
+import { Behind } from "./Behind";
+import {
+	FolderTree,
+	FoundTree,
+	PANE,
+	retryIn,
+	treeMemory,
+	useSlow,
+} from "./FolderTree";
 import { type Place, rowOf } from "./folder-tree-paths";
 import { useFileMarks } from "./use-file-marks";
 import { useFoundFiles } from "./use-folders";
@@ -59,6 +67,9 @@ function Files({
 	const [query, setQuery] = useState(memory.query);
 	const q = useDeferredValue(query.trim());
 	const found = useFoundFiles(threadId, q, live && !viewing);
+	const stale = found.isPlaceholderData || q !== query.trim();
+	const slow = useSlow(q !== "" && stale);
+	const field = useRef<HTMLInputElement>(null);
 	const intoFound = useRef<(() => void) | null>(null);
 	// The file shown last, so Back returns to its row.
 	const left = useRef<Place | null>(null);
@@ -108,25 +119,30 @@ function Files({
 			data-testid="files-pane"
 			id={PANE}
 			tabIndex={-1}
+			onKeyDown={(e) => {
+				if (e.nativeEvent.isComposing) return;
+				if (e.key === "Escape" && query) {
+					// Clears the search first, from its results too; the next Escape is the panel's.
+					e.preventDefault();
+					e.stopPropagation();
+					search("");
+					field.current?.focus({ preventScroll: true });
+				}
+				// From the field, or from the pane Retry left the keyboard in.
+				const outside =
+					e.target === field.current || e.target === e.currentTarget;
+				if (q && outside && intoResults(e)) {
+					e.preventDefault();
+					if (!stale) intoFound.current?.();
+				}
+			}}
 		>
 			<div className="shrink-0 px-3 pt-3 pb-1.5">
 				<Input
+					ref={field}
 					type="search"
 					value={query}
 					onChange={(e) => search(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.nativeEvent.isComposing) return;
-						if (e.key === "Escape" && query) {
-							// Clears the search first; the next Escape is the panel's.
-							e.preventDefault();
-							e.stopPropagation();
-							search("");
-						}
-						if (q && intoResults(e)) {
-							e.preventDefault();
-							intoFound.current?.();
-						}
-					}}
 					className="text-[16px] md:text-body"
 					autoComplete="off"
 					spellCheck={false}
@@ -150,7 +166,7 @@ function Files({
 					text="The search did not finish."
 					onRetry={retryIn(PANE, () => void found.refetch())}
 				/>
-			) : !found.data ? (
+			) : !found.data || slow ? (
 				<Loading className="px-3" />
 			) : !files.length ? (
 				<Empty className="px-3" text="No files found" testId="files-no-match" />
@@ -168,7 +184,11 @@ function Files({
 						returning={left.current}
 						onOpen={open}
 						modelRef={intoFound}
+						stale={stale}
 					/>
+					{found.isError && (
+						<Behind onRetry={retryIn(PANE, () => void found.refetch())} />
+					)}
 				</>
 			)}
 		</div>

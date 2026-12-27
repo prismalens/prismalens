@@ -146,3 +146,22 @@ it("Retry reads the file again and leaves the keyboard on Back", async () => {
 		"file-view-back",
 	);
 });
+
+it("stops calling the text current once reading it again fails", async () => {
+	answers({ state: "ok", contents: "one", stamp: "1:3" });
+	const app = await renderWithApp(pane());
+	const code = () =>
+		app.container.querySelector('[data-testid="file-view-code"]');
+	await waitForUi(() =>
+		expect(code()?.getAttribute("aria-label")).toBe("src/a.ts as it is now"),
+	);
+	fixture.read.mockRejectedValue(new Error("500"));
+	await act(() => app.queryClient.refetchQueries());
+	await waitForUi(() =>
+		expect(app.container.querySelector('[role="alert"]')?.textContent).toBe(
+			"May be out of dateRetry",
+		),
+	);
+	expect(code()?.getAttribute("aria-label")).toBe("src/a.ts");
+	expect(code()?.textContent).toBe("one");
+});

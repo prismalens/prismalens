@@ -14,6 +14,7 @@ import {
 } from "react";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { Behind } from "./Behind";
 import {
 	changesTo,
 	foldersAbove,
@@ -120,6 +121,17 @@ const useRowSize = () =>
 		? ("relaxed" as const)
 		: ("compact" as const);
 
+/** Most reads answer at once: only a slow one says it is loading. */
+export function useSlow(waiting: boolean) {
+	const [slow, setSlow] = useState(false);
+	useEffect(() => {
+		if (!waiting) return setSlow(false);
+		const t = window.setTimeout(() => setSlow(true), 400);
+		return () => window.clearTimeout(t);
+	}, [waiting]);
+	return slow;
+}
+
 /** What both trees do: a name for the tree, the marks, and a row's whole path on hover, and a press or Enter on a file opens it. */
 function useTreeHost(
 	model: Model,
@@ -205,14 +217,7 @@ export function FolderTree({
 	const disk = useFolders({ threadId, roots, open, live });
 	const { listed } = disk;
 	const rows = useMemo(() => rowsOf(roots, listed), [roots, listed]);
-	// Most folders answer at once: only a slow one says it is loading.
-	const waiting = [...disk.notes.values()].includes("loading");
-	const [slow, setSlow] = useState(false);
-	useEffect(() => {
-		if (!waiting) return setSlow(false);
-		const t = window.setTimeout(() => setSlow(true), 400);
-		return () => window.clearTimeout(t);
-	}, [waiting]);
+	const slow = useSlow([...disk.notes.values()].includes("loading"));
 	const notes = useRef({ of: disk.notes, slow });
 	notes.current = { of: disk.notes, slow };
 	const { model } = useFileTree({
@@ -332,6 +337,7 @@ export function FolderTree({
 			>
 				<FileTree model={model} style={{ height: "100%" }} />
 			</div>
+			{disk.behind && <Behind onRetry={retryIn(PANE, disk.retry)} />}
 		</>
 	);
 }
@@ -344,6 +350,7 @@ export function FoundTree({
 	returning,
 	onOpen,
 	modelRef,
+	stale,
 }: {
 	found: readonly Place[];
 	roots: readonly string[];
@@ -353,6 +360,8 @@ export function FoundTree({
 	onOpen: (at: Place) => void;
 	/** For the search field to move the keyboard into the results. */
 	modelRef: RefObject<(() => void) | null>;
+	/** They answer an earlier search, so none can be opened. */
+	stale: boolean;
 }) {
 	const rows = found.map((f) => rowOf(roots, f));
 	const { model } = useFileTree({
@@ -394,6 +403,7 @@ export function FoundTree({
 			ref={host}
 			className="min-h-0 flex-1 px-1"
 			style={TREE_STYLE}
+			inert={stale}
 			data-testid="files-found"
 		>
 			<FileTree model={model} style={{ height: "100%" }} />

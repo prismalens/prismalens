@@ -29,6 +29,7 @@ import { notice } from "@/lib/feedback";
 import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { sendReference } from "../composer/quote";
+import { Behind } from "../panel/Behind";
 import type { Place } from "../panel/folder-tree-paths";
 import { useDiskFile } from "../panel/use-folders";
 import { fileLines } from "./file.blocks";
@@ -114,6 +115,11 @@ export function FileView({
 			? `${at.root}/${path}`
 			: path;
 	const contents = text ?? "";
+	const behind = file.isError && !!file.data;
+	const again = () => {
+		back.current?.focus({ preventScroll: true });
+		void file.refetch();
+	};
 	return (
 		<Block
 			spec={fileExcerptBlock}
@@ -125,7 +131,7 @@ export function FileView({
 		>
 			{(chrome) => (
 				<>
-					<div className="flex shrink-0 items-center gap-1 px-2 py-1.5 shadow-[0_1px_0_var(--hairline)]">
+					<div className="flex shrink-0 items-center gap-1 px-2 py-1.5 max-md:gap-3 pointer-coarse:gap-3 shadow-[0_1px_0_var(--hairline)]">
 						<Button
 							ref={back}
 							variant="text"
@@ -215,10 +221,7 @@ export function FileView({
 						<Problem
 							className="px-3"
 							text="This file did not load."
-							onRetry={() => {
-								back.current?.focus({ preventScroll: true });
-								void file.refetch();
-							}}
+							onRetry={again}
 						/>
 					) : !text ? (
 						<Empty
@@ -231,7 +234,7 @@ export function FileView({
 							<section
 								// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must take focus to scroll by keyboard.
 								tabIndex={0}
-								aria-label={`${path} as it is now`}
+								aria-label={behind ? path : `${path} as it is now`}
 								className="flex min-h-0 flex-1 flex-col outline-none focus-visible:shadow-[0_0_0_2px_var(--accent)]"
 								style={CODE_STYLE}
 								data-testid="file-view-code"
@@ -252,6 +255,7 @@ export function FileView({
 							</section>
 						</WorkerPoolContextProvider>
 					)}
+					{behind && <Behind onRetry={again} />}
 				</>
 			)}
 		</Block>
