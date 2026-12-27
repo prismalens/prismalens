@@ -19,12 +19,14 @@ import { Segmented } from "@/components/shared/Segmented";
 import { Loading, Problem } from "@/components/shared/State";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import {
+	useLimitReadsOnOpen,
 	useUsageLimits,
 	useUsageSummary,
 } from "@/lib/api/hooks/use-usage-orpc";
 import { PriceOverrides } from "./PriceOverrides";
 import {
 	AgentGap,
+	agentsWithLimits,
 	UsageLimitsPanel,
 	type WaitingThread,
 } from "./UsageLimitsPanel";
@@ -69,13 +71,13 @@ export function UsagePanel({
 	onProjectChange,
 	agent,
 	onAgentChange,
-	tab,
+	tab: asked,
 	onTabChange,
 	summary,
 	limits,
 	now,
-	waiting,
-	readOnOpen = false,
+	waiting = [],
+	onWaitingRetry,
 	onRefresh,
 	reading,
 	prices,
@@ -92,61 +94,75 @@ export function UsagePanel({
 	limits: Loadable<UsageLimits>;
 	now: number;
 	waiting?: readonly WaitingThread[];
-	/** The live view reads limits again on open (#1180); the gallery does not. */
-	readOnOpen?: boolean;
-	/** The gallery's stand-in for the live view's Refresh, and the agents shown reading. */
+	/** Set when the held threads did not load; asks for them again. */
+	onWaitingRetry?: () => void;
+	/** Reads one agent's limits again, and the agents reading now. */
 	onRefresh?: (agent: string) => void;
 	reading?: readonly string[];
 	/** Settings → Usage → Prices under the Cost tab, drawn by the live view. */
 	prices?: ReactNode;
 }) {
 	const scope = summary.status === "ready" ? summary.data : undefined;
+	// Offered once something is known to show there; a failed load shows its retry.
+	const hasLimits =
+		limits.status === "error" ||
+		!!onWaitingRetry ||
+		(limits.status === "ready" &&
+			agentsWithLimits(limits.data, waiting).length > 0);
+	// Its last row can go while Limits is open: the tab then stays until the reader leaves it.
+	const [onLimits, setOnLimits] = useState(false);
+	const offersLimits = hasLimits || (onLimits && asked === "limits");
+	const tab = asked === "limits" && !offersLimits ? "tokens" : asked;
+	if (onLimits !== (tab === "limits")) setOnLimits(tab === "limits");
 	return (
 		<div className="grid min-w-0 gap-3" data-testid="usage-view">
-			<div className="flex flex-wrap items-center gap-1 max-sm:[&_button]:min-h-11">
-				<Hint label={`Last ${RANGE_WORD[range]}`}>
-					<span className="mr-1 inline-flex">
-						<Segmented
-							label="Range"
-							value={range}
-							onChange={onRangeChange}
-							options={USAGE_RANGES.map((r) => ({ value: r, label: r }))}
-							className="max-sm:[&_button]:h-10"
-							testId="usage-range"
-						/>
-					</span>
-				</Hint>
-				<Picker
-					label="Project"
-					side="bottom"
-					value={project ?? ALL}
-					onChange={(v) => onProjectChange(v === ALL ? undefined : v)}
-					options={[
-						{ id: ALL, name: "All projects", icon: Layers },
-						...(scope?.projects ?? []).map((p) => ({
-							id: p.id,
-							name: p.name,
-							icon: FolderGit2,
-						})),
-					]}
-					testId="usage-project"
-				/>
-				<Picker
-					label="Agent"
-					side="bottom"
-					value={agent ?? ALL}
-					onChange={(v) => onAgentChange(v === ALL ? undefined : v)}
-					options={[
-						{ id: ALL, name: "All agents", icon: MARKS.agent.icon },
-						...(scope?.agents ?? []).map((id) => ({
-							id,
-							name: agentName(id),
-							mark: <AgentMark id={id} size="row" />,
-						})),
-					]}
-					testId="usage-agent"
-				/>
-			</div>
+			{/* Limits are about now, for every agent: a range or a scope would change nothing there. */}
+			{tab !== "limits" && (
+				<div className="flex flex-wrap items-center gap-1 max-sm:[&_button]:min-h-11">
+					<Hint label={`Last ${RANGE_WORD[range]}`}>
+						<span className="mr-1 inline-flex">
+							<Segmented
+								label="Range"
+								value={range}
+								onChange={onRangeChange}
+								options={USAGE_RANGES.map((r) => ({ value: r, label: r }))}
+								className="max-sm:[&_button]:h-10"
+								testId="usage-range"
+							/>
+						</span>
+					</Hint>
+					<Picker
+						label="Project"
+						side="bottom"
+						value={project ?? ALL}
+						onChange={(v) => onProjectChange(v === ALL ? undefined : v)}
+						options={[
+							{ id: ALL, name: "All projects", icon: Layers },
+							...(scope?.projects ?? []).map((p) => ({
+								id: p.id,
+								name: p.name,
+								icon: FolderGit2,
+							})),
+						]}
+						testId="usage-project"
+					/>
+					<Picker
+						label="Agent"
+						side="bottom"
+						value={agent ?? ALL}
+						onChange={(v) => onAgentChange(v === ALL ? undefined : v)}
+						options={[
+							{ id: ALL, name: "All agents", icon: MARKS.agent.icon },
+							...(scope?.agents ?? []).map((id) => ({
+								id,
+								name: agentName(id),
+								mark: <AgentMark id={id} size="row" />,
+							})),
+						]}
+						testId="usage-agent"
+					/>
+				</div>
+			)}
 			<div className="max-sm:[&_[role=tab]]:min-h-11">
 				<Tabs
 					label="Usage"
@@ -155,7 +171,15 @@ export function UsagePanel({
 					items={[
 						{ value: "tokens", label: "Tokens", testId: "usage-tab-tokens" },
 						{ value: "cost", label: "Cost", testId: "usage-tab-cost" },
-						{ value: "limits", label: "Limits", testId: "usage-tab-limits" },
+						...(offersLimits
+							? [
+									{
+										value: "limits",
+										label: "Limits",
+										testId: "usage-tab-limits",
+									},
+								]
+							: []),
 					]}
 				>
 					<TabPanel value="tokens">
@@ -170,13 +194,18 @@ export function UsagePanel({
 						{prices}
 					</TabPanel>
 					<TabPanel value="limits">
+						{onWaitingRetry && (
+							<Problem
+								text="Held threads did not load."
+								onRetry={onWaitingRetry}
+							/>
+						)}
 						<Loaded state={limits} what="Limits">
 							{(l) => (
 								<UsageLimitsPanel
 									limits={l}
 									now={now}
 									waiting={waiting}
-									readOnOpen={readOnOpen}
 									{...(onRefresh ? { onRefresh } : {})}
 									{...(reading ? { reading } : {})}
 								/>
@@ -230,9 +259,11 @@ export function UsageView() {
 	const [agent, setAgent] = useState<string>();
 	const [tab, setTab] = useState<UsageTab>("tokens");
 	const summary = useUsageSummary({ range, project, agent });
-	const limits = useUsageLimits(tab === "limits");
-	// The sidebar's own feed, already loaded: the threads a limit holds now.
-	const feed = useThreadFeed({}, tab === "limits");
+	// Read whatever tab is open: they decide whether Limits is offered.
+	const limits = useUsageLimits();
+	const { refresh, reading } = useLimitReadsOnOpen(limits.data);
+	// Its own read: the sidebar's feed holds only the pages scrolled to.
+	const feed = useThreadFeed({ limited: true, limit: 100 });
 	const waiting = useMemo(
 		() =>
 			(feed.data?.pages ?? []).flatMap((p) =>
@@ -240,6 +271,17 @@ export function UsageView() {
 			),
 		[feed.data],
 	);
+	const { hasNextPage, isFetchingNextPage, isFetchNextPageError } = feed;
+	const { fetchNextPage } = feed;
+	useEffect(() => {
+		if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
+			void fetchNextPage();
+	}, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+	const waitingRetry = isFetchNextPageError
+		? () => void fetchNextPage()
+		: feed.isError && !feed.data
+			? () => void feed.refetch()
+			: undefined;
 	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		if (tab !== "limits") return;
@@ -261,7 +303,9 @@ export function UsageView() {
 			limits={toLoadable(limits)}
 			now={now}
 			waiting={waiting}
-			readOnOpen
+			{...(waitingRetry ? { onWaitingRetry: waitingRetry } : {})}
+			onRefresh={refresh}
+			reading={reading}
 			prices={<PriceOverrides agents={summary.data?.agents ?? []} />}
 		/>
 	);
