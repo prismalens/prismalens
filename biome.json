@@ -180,7 +180,7 @@
 			}
 		},
 		{
-			"includes": ["apps/runtime/src/**"],
+			"includes": ["apps/runtime/src/cli/**"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -312,7 +312,7 @@
 		{
 			"path": "./tools/lint/no-bare-program.grit",
 			"includes": [
-				"packages/{api,cli,desktop}/src/**/*.ts",
+				"apps/{runtime,desktop}/src/**/*.ts",
 				"packages/*/src/**/*.ts",
 				"!tools/registry/**",
 				"!**/*.spec.ts",
@@ -323,8 +323,8 @@
 		{
 			"path": "./tools/lint/no-bare-file-move.grit",
 			"includes": [
-				"packages/{api,cli,desktop}/src/**/*.ts",
-				"packages/@prismalens/{agent-host,config,engine,logger,providers}/src/**/*.ts",
+				"apps/{runtime,desktop}/src/**/*.ts",
+				"packages/{agent-host,wire}/src/**/*.ts",
 				"!apps/runtime/src/threads/runs/worktree-scopes.ts",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",
@@ -335,6 +335,8 @@
 			"path": "./tools/lint/no-direct-clock.grit",
 			"includes": [
 				"apps/runtime/src/**/*.ts",
+				"!apps/runtime/src/{cli,host/config,host/auth,host/logger,store,agents/engine}/**",
+				"!apps/runtime/src/integrations/{engine,harness,providers,templates}/**",
 				"!apps/runtime/src/**/*.spec.ts",
 				"!apps/runtime/src/host/clock.ts",
 				"!apps/runtime/src/threads/dispatch/process-signals.ts",
@@ -344,13 +346,15 @@
 		{
 			"path": "./tools/lint/no-direct-timers.grit",
 			"includes": [
-				"apps/runtime/src/agents/engine/**/*.ts",
-				"!apps/runtime/src/agents/engine/**/*.test.ts",
-				"!apps/runtime/src/agents/engine/clock.ts",
 				"apps/runtime/src/**/*.ts",
+				"!apps/runtime/src/{cli,host/config,host/auth,host/logger,store,agents/engine}/**",
+				"!apps/runtime/src/integrations/{engine,harness,providers,templates}/**",
 				"!apps/runtime/src/**/*.spec.ts",
 				"!apps/runtime/src/threads/dispatch/process-signals.ts",
-				"!apps/runtime/src/threads/commands/command-wrapper.ts"
+				"!apps/runtime/src/threads/commands/command-wrapper.ts",
+				"apps/runtime/src/agents/engine/**/*.ts",
+				"!apps/runtime/src/agents/engine/**/*.test.ts",
+				"!apps/runtime/src/agents/engine/clock.ts"
 			]
 		},
 		{
@@ -366,7 +370,9 @@
 			"path": "./tools/lint/no-sync-calls.grit",
 			"includes": [
 				"apps/runtime/src/**/*.ts",
-				"packages/@prismalens/{agent-adapters,agent-host,auth,config,database,engine,integrations,logger,providers}/src/**/*.ts",
+				"!apps/runtime/src/cli/**",
+				"!apps/runtime/src/version.ts",
+				"packages/{agent-adapters,agent-host,wire}/src/**/*.ts",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",
 				"!**/__fixtures__/**",

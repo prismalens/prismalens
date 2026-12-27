@@ -10,9 +10,10 @@
  * PrismaLens on Windows no longer reaches the command.
  */
 import { spawn } from "node:child_process";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { rename } from "@prismalens/agent-host/held-files";
 
 const TAIL_BYTES = 8 * 1024;
 /** How long a child the command left behind may hold its output open after it exits. */
