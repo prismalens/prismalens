@@ -373,7 +373,6 @@ describe("a device paired to operate", () => {
 		const schedule = {
 			name: "From the phone",
 			repositoryId: null,
-			runbook: null,
 			brief: "Look at the queue",
 			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
 			harness: "opencode",
