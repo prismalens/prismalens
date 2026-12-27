@@ -144,6 +144,8 @@ export interface AgentFacts {
 			boolean
 		>
 	>;
+	/** How a person connects this agent to PrismaLens as an outside app; `{name}` and `{url}` are filled in. */
+	outsideApp?: { add: string; signIn: string; addSignsIn?: boolean };
 	/** One line the picker and the readiness check show: how to sign this agent in. */
 	loginHint: string;
 	/** Arguments to its own CLI that sign it in, staged in the terminal (#1171); absent, none. */
@@ -207,8 +209,6 @@ export interface AgentFacts {
 	/** Its row gained `loginEnvKeys` after release, so a stop saved before holds no login folder. */
 	loginEnvKeysAddedLater?: true;
 	legacy?: { successor: string; scheduleNotice: string };
-	/** The file its own default permission is read from, as a Settings line names it. */
-	settingsFile?: string;
 	/** Where its own config lives, so What loads reads it from disk (#1180 §3.1); absent, not readable. */
 	configLayout?: ConfigLayout;
 	/**

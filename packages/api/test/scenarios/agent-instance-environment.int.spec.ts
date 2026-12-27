@@ -48,18 +48,18 @@ it("two isolated instances of one agent launch with their own config home", asyn
 it("run defaults use the selected instance's configuration", async () => {
 	const external = join(pl.workspace, "access-external");
 	mkdirSync(external);
-	writeFileSync(join(external, "settings.json"), JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
+	writeFileSync(join(external, "settings.json"), JSON.stringify({ permissions: { defaultMode: "acceptEdits" } }));
 	await pl.api("/settings/harness", { method: "PATCH", body: { configDirs: { "claude-code": external } } });
 	const instance = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Access defaults" } });
 	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
 	const app = pl["app"];
 	if (!app) throw new Error("scenario app is not running");
 	const dispatch = app.get(DispatchService);
-	expect((await dispatch.resolveHarness({ harness: "claude-code" })).accessLevel).toBe("full-access");
-	expect((await dispatch.resolveHarness({ harness: "claude-code", agentInstance: instance.id })).accessLevel).toBe("supervised");
-	const run = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto-edits" } });
+	expect((await dispatch.resolveHarness({ harness: "claude-code" })).accessLevel).toBe("auto-edits");
+	expect((await dispatch.resolveHarness({ harness: "claude-code", agentInstance: instance.id })).accessLevel).toBe("full-access");
+	const run = await pl.api<{ threadId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto" } });
 	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`${threadPath(run.threadId)}`), (r) => r.status === "completed", "explicit access", 20_000);
-	expect(detail.accessLevel).toBe("auto-edits");
+	expect(detail.accessLevel).toBe("auto");
 });
 
 it("isolated Claude runs and checks inherit the host endpoint, remove host credentials and use the instance folders while an external run inherits the host API key", async () => {

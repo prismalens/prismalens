@@ -11,6 +11,7 @@ import { type CanonicalEvent, CanonicalEventSchema, type ThreadJobData, type Run
 import { type conductRun, prismalensLaunchPolicy } from "@prismalens/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readReceipt, writeReceipt } from "./harness-receipt.js";
+import { setOutsidePorts } from "../../modules/tool-clients/outside-ports.js";
 import { changeAgentProgram } from "../../core/harness/agent-use.js";
 import { RepoSourceService, type Snapshot } from "../../core/harness/repo-source.service.js";
 import type { RunRepo, RepoRef, RunPorts } from "./run-ports.js";
@@ -81,6 +82,7 @@ function fakePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 	return {
 		findThread: vi.fn(async () => ({ id: "inv-1", status: "running", harness: null, model: null, acpSessionId: null, workspace: null })),
 		updateStatus: vi.fn(async () => true),
+		signed: vi.fn(async (_id: string, event: CanonicalEvent) => event),
 		appendEvents: vi.fn(async (_id: string, _events: CanonicalEvent[]) => {}),
 		clearEvents: vi.fn(async () => {}),
 		followUpStatus: vi.fn(async () => {}),
@@ -1140,14 +1142,20 @@ describe("runThreadJob schema validation", () => {
 });
 
 describe("the agent's own mode (#673 w21)", () => {
-	it("asks for the job's level, else the resolved one, else Ask always, and keeps it on the row", async () => {
-		const levelOf = async (job: { accessLevel?: AccessLevel }, resolved?: AccessLevel) => {
+	it("asks for the job's level, else the one the thread holds, else the resolved one, else Ask always, and keeps it on the row", async () => {
+		const levelOf = async (job: { accessLevel?: AccessLevel }, resolved?: AccessLevel, held?: AccessLevel | "unread" | "yolo", startedAt: Date | null = null) => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
 				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 			const ports = fakePorts();
+			const find = ports.findThread;
+			ports.findThread = vi.fn(async (id: string) => {
+				if (held === "unread") throw new Error("the record could not be read");
+				const thread = await find(id);
+				return thread && { ...thread, accessLevel: held ?? null, startedAt };
+			});
 			const resolve = ports.resolveHarness;
 			ports.resolveHarness = vi.fn(async () => ({ ...(await resolve()), ...(resolved ? { accessLevel: resolved } : {}) }));
 			await runThreadJob(
@@ -1165,6 +1173,13 @@ describe("the agent's own mode (#673 w21)", () => {
 		};
 		expect(await levelOf({ accessLevel: "full-access" }, "auto")).toBe("full-access");
 		expect(await levelOf({}, "auto")).toBe("auto");
+		// A thread that ran once keeps its level when its first turn runs again.
+		expect(await levelOf({}, "full-access", "supervised")).toBe("supervised");
+		expect(await levelOf({}, "full-access", "unread")).toBe("supervised");
+		expect(await levelOf({}, "full-access", "yolo")).toBe("supervised");
+		// One that ran before levels were stored asked for everything; one that never ran takes the default.
+		expect(await levelOf({}, "full-access", undefined, new Date("2026-01-01"))).toBe("supervised");
+		expect(await levelOf({}, "full-access")).toBe("full-access");
 		expect(await levelOf({})).toBe("supervised");
 	});
 });
@@ -1298,6 +1313,27 @@ describe("harness child env (trust floor, #628)", () => {
 			{ env: Record<string, string>; binaryPath?: string; launchArgs?: string[]; runtimeNote?: unknown },
 		];
 		expect(opts).toMatchObject({ env: { MY_KEY: "v" }, binaryPath: "/usr/bin/node", launchArgs: ["agent.mjs"], runtimeNote: note });
+	});
+
+	it("tells a thread's first run the outside address while outside apps are on, and nothing while off", async () => {
+		const optionsOfRun = async () => {
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockResolvedValue({ report: null });
+			await runThreadJob(
+				{ id: "job-outside", threadId: "inv-outside", attempts: 1 },
+				{ threadId: "inv-outside" },
+				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+				fakePorts(),
+			);
+			return mocks.conductRun.mock.calls[0]?.[0] as { outsideAddresses?: string[] };
+		};
+		try {
+			setOutsidePorts({ local: 41_111, https: 41_112 });
+			expect((await optionsOfRun()).outsideAddresses).toEqual(["http://localhost:41111/mcp"]);
+		} finally {
+			setOutsidePorts(null);
+		}
+		expect(await optionsOfRun()).not.toHaveProperty("outsideAddresses");
 	});
 });
 
@@ -1454,6 +1490,29 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.env).toEqual({ OPENROUTER_API_KEY: "or-1" });
 		expect(opts.binaryPath).toBe(binaryPath);
 		expect(opts.runtimeNote).toEqual(note);
+	});
+
+	it("tells a resumed run the outside address while outside apps are on, and nothing while off", async () => {
+		const ports = followUpPorts();
+		const optionsOfRun = async () => {
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+				await run.store.create();
+				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			});
+			await runThreadJob({ id: "job-outside", threadId: "inv-1", attempts: 1 }, data, io(), ports);
+			return mocks.conductRun.mock.calls[0]?.[0] as { sessionCause?: string; outsideAddresses?: string[] };
+		};
+		try {
+			setOutsidePorts({ local: 41_111, https: 41_112 });
+			const on = await optionsOfRun();
+			expect([on.sessionCause, on.outsideAddresses]).toEqual(["follow_up", ["http://localhost:41111/mcp"]]);
+		} finally {
+			setOutsidePorts(null);
+		}
+		const off = await optionsOfRun();
+		expect(off.sessionCause).toBe("follow_up");
+		expect(off).not.toHaveProperty("outsideAddresses");
 	});
 
 	it.each<[string, Partial<ThreadJobData>]>([

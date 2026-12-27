@@ -4,7 +4,6 @@
 import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
@@ -47,6 +46,7 @@ import { Citations } from "../references/citations.js";
 import { attachmentsDir } from "../thread-runs/attachments.service.js";
 import { workspaceBranches } from "../thread-runs/remote-heads.js";
 import { setAgentTitle } from "../threads/thread-titles.js";
+import { jsonMcpHandler } from "./json-mcp-handler.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
 	type AsksData,
@@ -92,27 +92,6 @@ function parseWith<T>(
 }
 
 const logger = new Logger({ context: "Gateway" });
-
-/** The MCP SDK's own notice for the response mode chosen here (#1024 surface F). */
-const SDK_MODE_NOTICE = /^responseMode: 'json' drops mid-call notifications/;
-
-/**
- * Runs `make` with the MCP SDK's startup notice about JSON responses sent to debug:
- * the SDK prints it unconditionally for the mode this gateway picks on purpose.
- */
-export function quietly<T>(make: () => T): T {
-	const warn = console.warn;
-	console.warn = (...args: unknown[]) => {
-		if (typeof args[0] === "string" && SDK_MODE_NOTICE.test(args[0]))
-			logger.debug(args[0]);
-		else warn(...args);
-	};
-	try {
-		return make();
-	} finally {
-		console.warn = warn;
-	}
-}
 
 interface RunState {
 	turnSignal?: AbortSignal;
@@ -210,28 +189,23 @@ export class GatewayService {
 	/** Every harness tool PrismaLens serves; each run gets a view of them. */
 	readonly tools: readonly HarnessTool[];
 	private readonly version = resolveServiceVersion();
-	private readonly handler = quietly(() =>
-		createMcpHandler(
-			({ authInfo }) => {
-				const runId = authInfo?.clientId ?? "";
-				return harnessMcpServer({
-					runId,
-					view: this.runs.get(runId)?.view ?? NO_TOOLS,
-					version: this.version,
-					onCall: (call) => this.called(runId, call),
-					byLevel: this.byLevel,
-					// Every thread tool's result carries what changed in the threads this run started.
-					note: async (tool) =>
-						tool.startsWith("pl_thread_") && this.treePort
-							? this.treePort.statusLine(runId)
-							: null,
-				});
-			},
-			{
-				responseMode: "json",
-				onerror: (e) => logger.warn(`gateway: ${e.message}`),
-			},
-		),
+	private readonly handler = jsonMcpHandler(
+		({ authInfo }) => {
+			const runId = authInfo?.clientId ?? "";
+			return harnessMcpServer({
+				runId,
+				view: this.runs.get(runId)?.view ?? NO_TOOLS,
+				version: this.version,
+				onCall: (call) => this.called(runId, call),
+				byLevel: this.byLevel,
+				// Every thread tool's result carries what changed in the threads this run started.
+				note: async (tool) =>
+					tool.startsWith("pl_thread_") && this.treePort
+						? this.treePort.statusLine(runId)
+						: null,
+			});
+		},
+		(e) => logger.warn(`gateway: ${e.message}`),
 	);
 
 	constructor(

@@ -147,8 +147,11 @@ test("notifications, the badge and the toast, logged", async ({
 		await setFocus(page, false);
 		const before = (await logged(page)).os.length;
 		const finished = await chat(`Check the retry budget (${size.w})`);
-		const asking = await chat(
+		const asking = await startChat(
+			page,
 			`Pick a rollout window fake-session:ask (${size.w})`,
+			undefined,
+			"supervised",
 		);
 		await waitForRun(page, finished, (r) => r.status === "completed", "chat");
 		await waitForRun(

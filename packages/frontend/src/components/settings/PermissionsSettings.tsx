@@ -60,6 +60,7 @@ export function PermissionsSettings() {
 									)}
 								</>
 							}
+							wholeDescription
 							testId={`permissions-level-${level}`}
 						/>
 					))}
@@ -110,7 +111,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 			}
 			description={
 				<>
-					{permissionLine(harness, set)}
+					{permissionLine(harness, set, axes.unread)}
 					{value === DANGEROUS && (
 						<span className="block text-warn">{FULL_ACCESS_RISK}</span>
 					)}
@@ -126,6 +127,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 					{asks && <span className="block text-text-3">{asks}</span>}
 				</>
 			}
+			wholeDescription
 			testId={`permissions-agent-${harness.id}`}
 			changed={!!set}
 			onReset={() => update.mutate({ accessLevels: { [id]: null } })}

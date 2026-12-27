@@ -142,7 +142,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 	}, 60_000);
 
 	it("Given a schedule, When its run asks, Then it waits like a person's thread and completes once approved", async () => {
-		const runId = await pl.scheduledRun("Payments check", "Check payments fake-session:ask");
+		const runId = await pl.scheduledRun("Payments check", "Check payments fake-session:ask", "supervised");
 		const waiting = await eventually(
 			() => pl.api<ThreadWithApproval>(threadPath(runId)),
 			(i) => !!i.awaitingApprovalAt,

@@ -95,6 +95,8 @@ export class ThreadWaits {
 	): Promise<{ ids: string[]; notes: string[] } | Failure> {
 		if (names?.length) {
 			const { rows, failures } = await this.facts.findAll(caller, names);
+			if (failures.some((f) => f.failure.error === "not_found"))
+				await caller.noteDenied?.("not_found", null);
 			if (!rows.length) return failures[0] as Failure;
 			return {
 				ids: rows.map((r) => r.id),

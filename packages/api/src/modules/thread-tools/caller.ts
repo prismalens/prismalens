@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel } from "@prismalens/config/harness";
-import type { MessageOrigin } from "@prismalens/contracts";
-import type { OutsideAction } from "@prismalens/contracts/schemas";
+import type { OutsideAction, StoppedBy } from "@prismalens/contracts/schemas";
 import type { Prisma } from "@prismalens/database";
 import type { Failure, ToolOutcome } from "@prismalens/integrations/harness";
 
@@ -18,7 +17,8 @@ export interface ThreadTarget {
 /** How many more threads the caller may have running. */
 export interface Room {
 	running: number;
-	limit: number;
+	/** Absent: the caller has no cap of its own. */
+	limit?: number;
 	/** It may start none at all. */
 	off?: true;
 }
@@ -67,7 +67,6 @@ export type NotAdmitted =
 				| "not_found"
 				| "view_only"
 				| "above_level"
-				| "limit_reached"
 				| "busy"
 				| "settled"
 				| "request_id_conflict";
@@ -89,6 +88,8 @@ export interface ThreadCaller {
 	mine(): Promise<Prisma.ThreadWhereInput>;
 	/** The projects it may know of. */
 	projects(): Promise<Prisma.RepositoryWhereInput>;
+	/** Only some projects: figures counted over all of them are left out. */
+	limited?(): Promise<boolean>;
 	/**
 	 * Null when it may do this now. Awaited right before a tool acts, for each thread it acts on,
 	 * and again before it gives a result.
@@ -105,8 +106,6 @@ export interface ThreadCaller {
 	link(path: string): string;
 	/** The thread that started it, for `starter`. */
 	starter?(): Promise<string | null>;
-	/** Who a Stop by this caller is from, for what waits in the thread's line. */
-	stopper(): Promise<MessageOrigin>;
 	/** The run itself, which no tool acts on. */
 	self?: string;
 	/**
@@ -117,10 +116,20 @@ export interface ThreadCaller {
 	send?(args: SendArgs, requestId: string): Promise<Admitted | NotAdmitted>;
 	/** One answer holds this thread's words. Called once per answer, however often `check` ran. */
 	noteRead(threadId: string): Promise<void>;
+	/** Refused without `check`: a thread it may not know of (null), or one it may not stop. */
+	noteDenied?(
+		reason: "not_found" | "above_level",
+		threadId: string | null,
+	): Promise<void>;
+	/** This caller as the thread it stops will name it. */
+	stopper(): Promise<StoppedBy>;
+	/** A turn of this thread was stopped at this caller's word. */
+	noteStopped?(threadId: string): Promise<void>;
 	/**
 	 * Runs `act` once for a request id and gives a repeat the first answer; the same id with other
 	 * arguments is refused. `act` binds what it is about to change before it changes it: run again
-	 * after a crash, it gets that back as `bound` and must do only what is left.
+	 * after a crash, it gets that back as `bound` and must do only what is left. From outside,
+	 * an answer given without binding isn't kept: nothing changed, so the request may be made again.
 	 */
 	once(
 		call: OnceCall,

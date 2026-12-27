@@ -89,6 +89,7 @@ export {
 	type TermsGate,
 	type TermsRuns,
 	type TermsSource,
+	UNREAD_ACCESS_LEVEL,
 } from "./providers/harness.js";
 export {
 	annotateModel,

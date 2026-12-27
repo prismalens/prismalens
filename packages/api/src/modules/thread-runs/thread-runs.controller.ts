@@ -70,6 +70,7 @@ import { compactCommandOf, registryFacts } from "../wakes/session.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { EvidenceRequestRefused } from "./evidence-blob.js";
+import { STOPPED_QUEUED, STOPPED_UNHELD } from "./stopped-by.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
@@ -507,7 +508,7 @@ export class ThreadRunsController {
 						this.threadRunsService,
 						this.dispatchService,
 						thread,
-						{ kind: "person" },
+						null,
 					);
 					// Refused or put back: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
 					return this.serializeThread(

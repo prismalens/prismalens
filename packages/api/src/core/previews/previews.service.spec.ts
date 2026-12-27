@@ -195,6 +195,7 @@ describe("what a preview keeps running", () => {
 		expect(said().sort()).toEqual([
 			UNREADABLE,
 			"Preview beta is off: its switch can't be read",
+			"Preview connected-apps is off: its switch can't be read",
 			"Preview message-queue is off: its switch can't be read",
 		]);
 		expect(log).toEqual(["door start", "door stop"]);

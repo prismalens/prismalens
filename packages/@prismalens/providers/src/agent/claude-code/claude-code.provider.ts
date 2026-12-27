@@ -97,7 +97,6 @@ export const claudeCode = defineAgent({
 		vendor: "anthropic",
 		usageReports: ["cache", "cost", "limits"],
 		modelWindow: { alias: "[1m]", base: "200k", large: "1M" },
-		settingsFile: "~/.claude/settings.json",
 		// code.claude.com/docs/en/{memory,settings,mcp,skills}; AGENTS.md only beside no CLAUDE.md (#1180).
 		// claude-agent-acp 0.109.0 forwards the init on `_claude/sdkMessage` when `_meta` asks (#1180).
 		loadoutReport: "claude-sdk-init",
@@ -187,6 +186,10 @@ export const claudeCode = defineAgent({
 					? `Claude Code runs in ${edits}: your settings turn ${bypass} off.`
 					: `Claude Code runs in ${bypass}, or ${edits} where your settings turn it off.`;
 			},
+		},
+		outsideApp: {
+			add: "claude mcp add --scope user --transport http {name} {url}",
+			signIn: "claude mcp login {name}",
 		},
 		loginHint: "`claude auth login`, or `ANTHROPIC_API_KEY` in env",
 		signInArgs: ["auth", "login"],

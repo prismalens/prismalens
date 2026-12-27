@@ -29,6 +29,8 @@ export const LIVE_TOPICS = [
 	"browser",
 	/** A preview was turned on or off. */
 	"previews",
+	/** A connected app, a waiting sign-in or an app's record changed. */
+	"apps",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),
