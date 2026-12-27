@@ -128,6 +128,9 @@ function changes(scope: Scope, turn: number | null) {
 					],
 					revert: null,
 					interrupted: [],
+					...(scope === "all" || scope === "outside"
+						? { against: { name: "main", picked: false, contained: false } }
+						: {}),
 				},
 			},
 		],
@@ -264,7 +267,8 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await page.goto(`/threads/${ID}?panel=changes&path=shop:src/app.txt`);
 		await expect(page.getByTestId("diff-surface")).toBeVisible();
 		// The scope is a picker; the line beside it counts what it holds.
-		await expect(page.getByTestId("diff-scope")).toHaveText("All vs base");
+		await expect(page.getByTestId("diff-scope")).toHaveText("All changes");
+		await expect(page.getByTestId("changes-base")).toHaveText("vs main");
 		await expect(page.getByTestId("diff-scope-named")).toHaveText(
 			"· 3 files +7 −2",
 		);
@@ -306,7 +310,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		// A scope other than All marks the picker and offers Clear back to it.
 		await expect(page.getByTestId("diff-scope-dot")).toBeVisible();
 		await page.getByTestId("diff-scope-clear").click();
-		await expect(page.getByTestId("diff-scope")).toHaveText("All vs base");
+		await expect(page.getByTestId("diff-scope")).toHaveText("All changes");
 	});
 
 	test("a revert and a turn's Undo run at once, each with the way back in its notice", async ({
