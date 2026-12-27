@@ -10,6 +10,7 @@ import { NestFactory } from "@nestjs/core";
 import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import type { NextFunction, Request, Response } from "express";
+import { completePendingRestore } from "../cli/upgrade-trial.js";
 import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
@@ -19,7 +20,6 @@ import {
 	STARTUP_LINK_LABEL,
 } from "../host/auth/index.js";
 import {
-	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,
 	ensureAppDataDir,
 	getConfig,
@@ -53,6 +53,7 @@ import {
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
 import { TerminalService } from "../transport/terminal/terminal.service.js";
+import { activateUpdate, takeWorkspace } from "./activation.js";
 import { AppModule } from "./app.module.js";
 
 // Set service info for all loggers
@@ -110,20 +111,16 @@ async function bootstrap() {
 	// workspace held can reach the owner instead of guessing; see the two known
 	// gaps documented on `acquireWorkspaceLock`.
 	// The marker is written first, even when PRISMALENS_PORT skips its port; `pl pair` reads its id (#763).
-	const port = resolvePort(process.env, ensureAppDataDir());
+	const home = ensureAppDataDir();
+	const port = resolvePort(process.env, home);
 	const host = getConfig().PRISMALENS_HOST;
 	try {
-		acquireWorkspaceLock(ensureAppDataDir(), {
-			port,
-			host,
-			installOwner: updateOwner(),
-		});
+		await takeWorkspace(home, { port, host, installOwner: updateOwner() });
 	} catch (error) {
 		if (!(error instanceof WorkspaceLockedError)) throw error;
 		await exitWithError(
 			logger,
-			serviceOwnsWorkspace(ensureAppDataDir()) &&
-				process.env.PRISMALENS_SERVICE !== "1"
+			serviceOwnsWorkspace(home) && process.env.PRISMALENS_SERVICE !== "1"
 				? `${error.message} A background service runs on this workspace: see \`pl service status\`.`
 				: error.message,
 		);
@@ -135,10 +132,17 @@ async function bootstrap() {
 	 * and is applied programmatically (#335). A current database is a no-op.
 	 */
 	const migrationStart = performance.now();
+	let backupFile: string | null = null;
 	try {
+		// A rollback cut short finishes first (#766).
+		if (completePendingRestore(home))
+			logger.warn(
+				"Finished restoring the database from an interrupted upgrade rollback.",
+			);
 		const migration = await runMigrations({
 			log: (message) => logger.debug(message),
 		});
+		backupFile = migration.backupFile;
 		if (migration.status === "applied") {
 			logger.info(
 				`Database migrated: ${migration.applied.join(", ")}${
@@ -201,6 +205,14 @@ async function bootstrap() {
 	);
 	if (refusal) {
 		await exitWithError(logger, refusal);
+	}
+
+	// Building the services starts agents, schedules, recovery and cleanup, so an update commits first.
+	const version = resolveServiceVersion();
+	try {
+		await activateUpdate(home, version, backupFile);
+	} catch (error) {
+		await exitWithError(logger, `Startup failed: ${errorMessage(error)}`);
 	}
 
 	const nestStart = performance.now();
