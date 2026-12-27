@@ -31,12 +31,13 @@ it("stores busy after either a timeout or a rejection", async () => {
  } finally { vi.useRealTimers(); }
 });
 
-it("sends the owner token and accepts only idle responses", async () => {
+it("sends the owner's headers and accepts only idle responses", async () => {
+ const owner = { authorization: "Bearer secret", "x-prismalens-device-key": "key" };
  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify({ decision: "idle" }))).mockResolvedValueOnce(new Response(JSON.stringify({ decision: "other" }))).mockResolvedValueOnce(new Response(null, { status: 503 }));
- expect(await askBackend("http://localhost:1234", "secret", fetchImpl)).toBe("idle");
- expect(fetchImpl.mock.calls[0]).toEqual(["http://localhost:1234/api/settings/update/quit-check", { method: "POST", headers: { authorization: "Bearer secret" } }]);
- expect(await askBackend("http://localhost:1234", "secret", fetchImpl)).toBe("busy");
- await expect(askBackend("http://localhost:1234", "secret", fetchImpl)).rejects.toThrow("quit-check answered 503");
+ expect(await askBackend("http://localhost:1234", owner, fetchImpl)).toBe("idle");
+ expect(fetchImpl.mock.calls[0]).toEqual(["http://localhost:1234/api/settings/update/quit-check", { method: "POST", headers: owner }]);
+ expect(await askBackend("http://localhost:1234", owner, fetchImpl)).toBe("busy");
+ await expect(askBackend("http://localhost:1234", owner, fetchImpl)).rejects.toThrow("quit-check answered 503");
 });
 
 

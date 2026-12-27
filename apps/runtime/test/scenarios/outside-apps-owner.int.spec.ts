@@ -28,14 +28,15 @@ import {
 	storePorts,
 	storeSwitch,
 } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
 let app: INestApplication;
 let port = 0;
 let here: Side;
-let owner = "";
-let device = "";
+let owner: DeviceHeaders;
+let device: DeviceHeaders;
 
 const anyPort = () =>
 	new Promise<number>((resolve) => {
@@ -48,16 +49,9 @@ const anyPort = () =>
 
 const origin = () => `http://localhost:${port}`;
 
-async function pair(scopes: readonly string[]): Promise<string> {
+async function pair(scopes: readonly string[]): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(prisma), { label: "test", scopes: scopes as never });
-	const res = await fetch(`${origin()}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: origin() },
-		body: JSON.stringify({ token: link.token, name: "test" }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (!cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] as string;
+	return redeem(origin(), link.token, "test");
 }
 
 beforeAll(async () => {
@@ -99,7 +93,7 @@ function route(method: string, path: string, body: unknown, headers: Record<stri
 }
 
 /** The owner's own page, as the browser sends it. */
-const mine = () => ({ cookie: owner, origin: origin(), "sec-fetch-site": "same-origin" });
+const mine = () => ({ ...owner, origin: origin(), "sec-fetch-site": "same-origin" });
 
 const stored = async () => ({
 	clients: await prisma.toolClient.findMany({ orderBy: { id: "asc" } }),
@@ -113,7 +107,7 @@ async function request(browser = new Browser(), clientId?: string) {
 	const id = clientId ?? (await register(here));
 	const opened = await openSignIn(here, browser, id);
 	if (!opened.uid) throw new Error("no request");
-	await browser.get(here, `/api/tool-clients/sign-in/local/${opened.uid}`, { cookie: owner });
+	await browser.get(here, `/api/tool-clients/sign-in/local/${opened.uid}`, { cookie: owner.cookie });
 	return { id: opened.uid, clientId: id, browser, verifier: opened.verifier };
 }
 
@@ -121,7 +115,7 @@ async function connect() {
 	const r = await request();
 	const allowed = await route("POST", `/tool-clients/requests/${r.id}/allow`, { limits: LIMITS }, mine());
 	if (allowed.status !== 200) throw new Error(`allow: ${allowed.text}`);
-	const page = await r.browser.get(here, `/api/tool-clients/sign-in/local/${r.id}`, { cookie: owner });
+	const page = await r.browser.get(here, `/api/tool-clients/sign-in/local/${r.id}`, { cookie: owner.cookie });
 	const done = await r.browser.get(here, page.json.continueTo);
 	const code = new URL(done.headers.location as string).searchParams.get("code") as string;
 	const token = await exchange(here, { ...r, code });
@@ -152,7 +146,7 @@ describe("managing connected apps", () => {
 		const { calls } = await targets();
 		const before = await stored();
 		const got: string[] = [];
-		const others: Record<string, string>[] = [{ origin: origin() }, { origin: origin(), cookie: device }];
+		const others: Record<string, string>[] = [{ origin: origin() }, { origin: origin(), ...device }];
 		for (const headers of others)
 			for (const [method, path, body] of calls) {
 				const r = await route(method, path, body, headers);
@@ -162,7 +156,7 @@ describe("managing connected apps", () => {
 			...calls.map(([m, p]) => `${m} ${p} 401 401`),
 			...calls.map(([m, p]) => `${m} ${p} 403 FORBIDDEN`),
 		]);
-		const refusal = await route("GET", "/tool-clients", undefined, { cookie: device });
+		const refusal = await route("GET", "/tool-clients", undefined, device);
 		expect(refusal.json?.message).toBe("Only the owner manages connected apps.");
 		expect(await stored()).toEqual(before);
 	});
@@ -184,7 +178,7 @@ describe("managing connected apps", () => {
 		const got: number[] = [];
 		for (const headers of attacks)
 			for (const [method, path, body] of writes)
-				got.push((await route(method, path, body, { cookie: owner, ...headers })).status);
+				got.push((await route(method, path, body, { ...owner, ...headers })).status);
 		expect(got).toEqual(Array(attacks.length * writes.length).fill(403));
 		expect(await stored()).toEqual(before);
 	});
@@ -198,7 +192,7 @@ describe("the owner's device cookie", () => {
 		const stored = JSON.parse(
 			(await prisma.setting.findUniqueOrThrow({ where: { key: "toolClients.ports" } })).value,
 		) as { local: number; https: number };
-		const [name, value] = owner.split("=") as [string, string];
+		const [name, value] = owner.cookie.split("=") as [string, string];
 		const leaked: string[] = [];
 		for (const to of [stored.local, stored.https]) {
 			const forHttps = to === stored.https;
@@ -214,22 +208,22 @@ describe("the owner's device cookie", () => {
 				["POST", "/mcp"],
 				["GET", "/api/tool-clients"],
 			]) {
-				const reply = await send(to, path as string, { method, headers: { ...host, cookie: owner } });
+				const reply = await send(to, path as string, { method, headers: { ...host, cookie: owner.cookie } });
 				const out = [reply.headers.location ?? "", ...(reply.headers["set-cookie"] ?? [])].join("\n");
 				if (out.includes(name) || out.includes(value)) leaked.push(`${to} ${path}`);
 			}
 			const call = await send(to, "/mcp", {
 				method: "POST",
-				headers: { ...host, "content-type": "application/json", cookie: owner },
+				headers: { ...host, "content-type": "application/json", cookie: owner.cookie },
 				body: "{}",
 			});
 			expect(call.status).toBe(401);
-			const api = await send(to, "/api/tool-clients", { headers: { ...host, cookie: owner } });
+			const api = await send(to, "/api/tool-clients", { headers: { ...host, cookie: owner.cookie } });
 			expect(api.status).toBe(404);
 		}
 		const connected = await connect();
 		expect(connected.browser.seen.filter((v) => value.includes(v) || v.includes(value))).toEqual([]);
-		expect((await mcp(here, "made-up-token-000000000000000000000000", { cookie: owner })).status).toBe(401);
+		expect((await mcp(here, "made-up-token-000000000000000000000000", { cookie: owner.cookie })).status).toBe(401);
 		expect(leaked).toEqual([]);
 	});
 });

@@ -21,6 +21,7 @@ const host: DeviceRecord = {
 	createdAt: new Date("2026-10-02T10:00:00Z"),
 	lastSeenAt: null,
 	revokedAt: null,
+	keyedAt: new Date("2026-10-02T10:00:00Z"),
 };
 const phone: DeviceRecord = {
 	...host,

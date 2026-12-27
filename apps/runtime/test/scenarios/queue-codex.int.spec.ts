@@ -10,6 +10,7 @@ import type { ThreadLine } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, releaseRun, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
 
@@ -90,10 +91,10 @@ const shown = async (id: string, text: string) =>
 	(await eventsOf(id))
 		.filter((e) => e.kind === "operator_message" && e.text === text)
 		.map((e) => [e.messageId, e.midTurn, e.wentOn]);
-const again = async (id: string, messageId: string, cookie?: string) => {
+const again = async (id: string, messageId: string, device?: DeviceHeaders) => {
 	const path = `${threadPath(id)}/messages/${messageId}/again`;
-	const res = cookie
-		? await fetch(`${pl.url}/api${path}`, { method: "POST", headers: { "content-type": "application/json", origin: pl.url, cookie }, body: "{}" })
+	const res = device
+		? await fetch(`${pl.url}/api${path}`, { method: "POST", headers: { "content-type": "application/json", origin: pl.url, ...device }, body: "{}" })
 		: await pl.fetchAs("POST", path, {});
 	const body = (await res.json()) as { code?: string; message?: string; messageId?: string };
 	return { status: res.status, ...body };
@@ -386,14 +387,9 @@ describe("Send again for a message Codex went on after", () => {
 	it("is refused to a device that may only read", async () => {
 		const m = await wentOn();
 		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "phone", scopes: ["threads:read"] as never });
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: JSON.stringify({ token: link.token, name: "phone" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const device = await redeem(pl.url, link.token, "phone");
 
-		const res = await again(m.id, m.messageId, cookie);
+		const res = await again(m.id, m.messageId, device);
 		await quiet();
 
 		expect(res.status).toBe(403);

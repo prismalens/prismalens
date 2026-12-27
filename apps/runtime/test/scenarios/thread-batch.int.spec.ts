@@ -11,6 +11,7 @@ import type { AttentionEvents, SearchMessages, ThreadLinks } from "@prismalens/w
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { batchHelpers, outcomes, type ThreadData } from "./support/thread-batch.js";
 import { toolClient } from "./support/tool-client.js";
@@ -70,16 +71,11 @@ describe("POST /threads/batch/count", () => {
 		const target = await thread();
 		const counted = await count("archive", { ids: [target.id] });
 		const link = await createPairingLink(prismaPairingStore(await db()), { label: "view-only", scopes: [READ_SCOPE] });
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: JSON.stringify({ token: link.token, name: "view-only" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] as string;
+		const device = await redeem(pl.url, link.token, "view-only");
 		const asViewer = async (path: string, body: unknown) =>
 			(await fetch(`${pl.url}/api${path}`, {
 				method: "POST",
-				headers: { "content-type": "application/json", origin: pl.url, cookie },
+				headers: { "content-type": "application/json", origin: pl.url, ...device },
 				body: JSON.stringify(body),
 			})).status;
 

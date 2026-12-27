@@ -10,6 +10,10 @@ import type {
 	ToolClientRequest,
 } from "@prismalens/wire";
 import { z } from "zod";
+import {
+	type DeviceHeaders,
+	redeem,
+} from "../../../../test/scenarios/support/device.js";
 import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
 import {
 	createPairingLink,
@@ -57,8 +61,8 @@ export let app: Running;
 export let here: Side;
 export let there: Side;
 /** A paired device with owner access, and one without it. */
-export let owner = "";
-export let operator = "";
+export let owner: DeviceHeaders;
+export let operator: DeviceHeaders;
 
 function resolve<T>(token: unknown): T {
 	const found = pl.resolve<T>(token);
@@ -66,21 +70,12 @@ function resolve<T>(token: unknown): T {
 	return found;
 }
 
-export async function pair(scopes: readonly string[]): Promise<string> {
+export async function pair(scopes: readonly string[]): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 		label: "test",
 		scopes,
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "test" }),
-	});
-	const cookie = res.headers
-		.getSetCookie()
-		.find((c) => c.startsWith("prismalens.device."));
-	if (!cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] as string;
+	return redeem(pl.url, link.token, "test");
 }
 
 /** Points the sides at the app as it stands: after each boot. */
@@ -132,12 +127,12 @@ export interface Answer<T = unknown> {
 	body: T;
 }
 
-/** A route of the app, as the device whose cookie is given (the owner's unless said). */
+/** A route of the app, as the device whose headers are given (the owner's unless said). */
 export async function api<T = Record<string, unknown>>(
 	method: string,
 	path: string,
 	body?: unknown,
-	headers: Record<string, string> = { cookie: owner },
+	headers: Record<string, string> = owner,
 ): Promise<Answer<T>> {
 	const reply: Reply = await send(app.pagePort, `/api${path}`, {
 		method,
@@ -182,15 +177,15 @@ export const turn = (on: boolean) =>
 		{ on },
 	);
 
-/** What the sign-in page is told; `device` is the paired cookie the browser also holds, if any. */
+/** What the sign-in page is told; `device` is the paired one whose cookie the browser also holds, if any. */
 export async function view(
 	side: Side,
 	id: string,
 	browser: Browser,
-	device: string | null = null,
+	device: DeviceHeaders | null = null,
 	extra = "",
 ): Promise<SignInView> {
-	const cookie = [device, extra].filter(Boolean).join("; ");
+	const cookie = [device?.cookie, extra].filter(Boolean).join("; ");
 	const reply = await browser.get(
 		side,
 		`/api/tool-clients/sign-in/${side.address}/${id}`,

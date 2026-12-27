@@ -3,6 +3,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+	actingHeaders,
+	askDeviceKey,
 	deviceTokenFrom,
 	fetchInstanceId,
 		claimTerminalKey,
@@ -10,7 +12,7 @@ import {
 	operatorToken,
 	parsePairingToken,
 	storedCandidates,
-	terminalKeyFor,
+	storedKeyFor,
 } from "./session.js";
 
 const baseUrl = "http://127.0.0.1:4100";
@@ -118,8 +120,9 @@ describe("operatorToken", () => {
 describe("the terminal key (#931)", () => {
 	it("keeps the key a fresh redeem returns", async () => {
 		const onTerminalKey = vi.fn();
+		const onDeviceKey = vi.fn();
 		const fetchImpl = vi.fn(async () =>
-			response(200, { terminalKey: "tk" }, [`${cookieName}=fresh; Path=/; HttpOnly`]),
+			response(200, { terminalKey: "tk", deviceKey: "dk" }, [`${cookieName}=fresh; Path=/; HttpOnly`]),
 		);
 		await operatorToken({
 			baseUrl,
@@ -128,12 +131,14 @@ describe("the terminal key (#931)", () => {
 			pairOperator: async () => "/pair#link",
 			fetchImpl,
 			onTerminalKey,
+			onDeviceKey,
 		});
 		expect(onTerminalKey).toHaveBeenCalledWith("tk");
+		expect(onDeviceKey).toHaveBeenCalledWith("dk");
 	});
 
 	it("claims a key for a stored session with a fresh operator link, pairing no second device", async () => {
-		const fetchImpl = vi.fn(async () => response(200, { key: "tk" }));
+		const fetchImpl = vi.fn(async () => response(200, { key: "tk", deviceKey: "dk" }));
 		await expect(
 			claimTerminalKey({
 				baseUrl,
@@ -141,7 +146,7 @@ describe("the terminal key (#931)", () => {
 				pairOperator: async () => "/pair#link",
 				fetchImpl,
 			}),
-		).resolves.toBe("tk");
+		).resolves.toEqual({ key: "tk", deviceKey: "dk" });
 		expect(fetchImpl).toHaveBeenCalledWith(`${baseUrl}/api/terminal/key`, {
 			method: "POST",
 			headers: {
@@ -166,22 +171,60 @@ describe("the terminal key (#931)", () => {
 	});
 });
 
-describe("which terminal key a window keeps (#931)", () => {
+describe("the key a window sends with every change", () => {
+	it("asks the server once with its device token, for a window paired by an older version", async () => {
+		const fetchImpl = vi.fn(async () => response(200, { deviceKey: "dk" }));
+		await expect(
+			askDeviceKey({ baseUrl, token: "old", fetchImpl }),
+		).resolves.toBe("dk");
+		expect(fetchImpl.mock.calls).toEqual([
+			[
+				`${baseUrl}/api/pairing/key`,
+				{
+					method: "POST",
+					headers: { origin: baseUrl, authorization: "Bearer old" },
+				},
+			],
+		]);
+	});
+
+	it.each([
+		["refuses", async () => response(403)],
+		["is older and has no such route", async () => response(404)],
+		["cannot be reached", () => Promise.reject(new TypeError("fetch failed"))],
+	])("has none when the server %s", async (_why, answer) => {
+		await expect(
+			askDeviceKey({ baseUrl, token: "old", fetchImpl: vi.fn(answer) }),
+		).resolves.toBeNull();
+	});
+
+	it("goes beside the token, and is left out while the window has none", () => {
+		expect(actingHeaders("t", "dk")).toEqual({
+			authorization: "Bearer t",
+			"x-prismalens-device-key": "dk",
+		});
+		expect(actingHeaders("t", undefined)).toEqual({
+			authorization: "Bearer t",
+		});
+	});
+});
+
+describe("which stored key a window keeps", () => {
 	it("prefers the key a fresh redeem returned", () => {
 		expect(
-			terminalKeyFor({ fresh: "new", stored: "old", token: "a", storedToken: "a" }),
+			storedKeyFor({ fresh: "new", stored: "old", token: "a", storedToken: "a" }),
 		).toBe("new");
 	});
 
 	it("reuses the stored key while the stored device token still holds", () => {
 		expect(
-			terminalKeyFor({ fresh: undefined, stored: "old", token: "a", storedToken: "a" }),
+			storedKeyFor({ fresh: undefined, stored: "old", token: "a", storedToken: "a" }),
 		).toBe("old");
 	});
 
 	it("drops the stored key once a replacement device was paired", () => {
 		expect(
-			terminalKeyFor({ fresh: undefined, stored: "old", token: "b", storedToken: "a" }),
+			storedKeyFor({ fresh: undefined, stored: "old", token: "b", storedToken: "a" }),
 		).toBeUndefined();
 	});
 });
@@ -239,39 +282,39 @@ describe("identity before credential", () => {
 
 describe("the background terminal-key claim (#931)", () => {
 	const claim = (over: Partial<Parameters<typeof claimTerminalKeyInBackground>[0]> = {}) => {
-		const onKey = vi.fn();
+		const onKeys = vi.fn();
 		const refusedAt = new Map<string, number>();
 		const deps = {
 			instanceId: "i1",
 			baseUrl,
 			token: "old",
 			pairOperator: vi.fn(async () => "/pair#link"),
-			fetchImpl: vi.fn(async () => response(200, { key: "tk" })),
+			fetchImpl: vi.fn(async () => response(200, { key: "tk", deviceKey: "dk" })),
 			isCurrent: () => true,
-			onKey,
+			onKeys,
 			refusedAt,
 			now: () => 1_000,
 			...over,
 		};
-		return { deps, onKey, refusedAt };
+		return { deps, onKeys, refusedAt };
 	};
 
 	it("hands the key over when the claim resolves", async () => {
-		const { deps, onKey } = claim();
+		const { deps, onKeys } = claim();
 		await claimTerminalKeyInBackground(deps);
-		expect(onKey).toHaveBeenCalledWith("tk");
+		expect(onKeys).toHaveBeenCalledWith({ key: "tk", deviceKey: "dk" });
 	});
 
 	it("drops a key that arrives after the window moved to another session", async () => {
-		const { deps, onKey } = claim({ isCurrent: () => false });
+		const { deps, onKeys } = claim({ isCurrent: () => false });
 		await claimTerminalKeyInBackground(deps);
-		expect(onKey).not.toHaveBeenCalled();
+		expect(onKeys).not.toHaveBeenCalled();
 	});
 
 	it("does not spend another operator link on an instance that just refused", async () => {
 		const refused = claim({ fetchImpl: vi.fn(async () => response(403)) });
 		await claimTerminalKeyInBackground(refused.deps);
-		expect(refused.onKey).not.toHaveBeenCalled();
+		expect(refused.onKeys).not.toHaveBeenCalled();
 		const again = claim({ refusedAt: refused.refusedAt, now: () => 2_000 });
 		await claimTerminalKeyInBackground(again.deps);
 		expect(again.deps.pairOperator).not.toHaveBeenCalled();
@@ -280,6 +323,6 @@ describe("the background terminal-key claim (#931)", () => {
 			now: () => 1_000 + 11 * 60_000,
 		});
 		await claimTerminalKeyInBackground(later.deps);
-		expect(later.onKey).toHaveBeenCalledWith("tk");
+		expect(later.onKeys).toHaveBeenCalledWith({ key: "tk", deviceKey: "dk" });
 	});
 });

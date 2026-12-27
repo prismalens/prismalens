@@ -10,6 +10,7 @@ import type { ThreadFeed } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, releaseRun, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
 
@@ -355,12 +356,7 @@ describe("a device that may only read", () => {
 			label: "phone",
 			scopes: ["threads:read"] as never,
 		});
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: JSON.stringify({ token: link.token, name: "phone" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const device = await redeem(pl.url, link.token, "phone");
 
 		const statuses: number[] = [];
 		for (const what of ["again", "dismiss"])
@@ -368,7 +364,7 @@ describe("a device that may only read", () => {
 				(
 					await fetch(`${pl.url}/api${threadPath(m.id)}/messages/${m.messageId}/${what}`, {
 						method: "POST",
-						headers: { "content-type": "application/json", origin: pl.url, cookie },
+						headers: { "content-type": "application/json", origin: pl.url, ...device },
 						body: "{}",
 					})
 				).status,

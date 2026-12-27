@@ -79,6 +79,7 @@ describe("AuthGuard", () => {
 			createdAt: new Date(),
 			lastSeenAt: null,
 			revokedAt: null,
+			keyedAt: null,
 		} as DeviceRecord;
 		mockOperator.resolveWithReason.mockResolvedValue({
 			operator: { via: "device", device },
@@ -100,6 +101,7 @@ describe("AuthGuard", () => {
 			createdAt: new Date(),
 			lastSeenAt: null,
 			revokedAt: null,
+			keyedAt: null,
 		} as DeviceRecord;
 		mockOperator.resolveWithReason.mockResolvedValue({
 			operator: { via: "device", device },

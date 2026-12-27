@@ -5,6 +5,7 @@
 import { createPairingLink, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
 import { type CronFire, type CronJob, defaultSpec } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { redeem } from "./support/device.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { DAY, holdAppLoops, hour, record, scheduledKit, shape } from "./support/scheduled.js";
 import { toolClient } from "./support/tool-client.js";
@@ -235,19 +236,14 @@ describe("A view-only device", () => {
 		["resume", "POST", "/scheduled/resume", {}],
 	])("cannot %s", async (_what, method, path, body) => {
 		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "viewer", scopes: [READ_SCOPE] });
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url },
-			body: JSON.stringify({ token: link.token, name: "viewer" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const device = await redeem(pl.url, link.token, "viewer");
 		const id = await idle();
 		const job = await kit.job(id, "guarded", { stoppedAt: new Date() });
 		const before = await kit.jobRow(job.id);
 
 		const res = await fetch(`${pl.url}/api/threads/${id}${path.replace("JOB", job.id)}`, {
 			method,
-			headers: { "content-type": "application/json", origin: pl.url, cookie },
+			headers: { "content-type": "application/json", origin: pl.url, ...device },
 			...(body === undefined ? {} : { body: JSON.stringify(body) }),
 		});
 

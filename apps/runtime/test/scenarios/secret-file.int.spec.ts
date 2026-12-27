@@ -19,6 +19,7 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { filesHolding } from "./support/files-holding.js";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -49,19 +50,12 @@ const statusIs = (runId: string, status: string) =>
 		60_000,
 	);
 
-async function pairDevice(): Promise<string> {
+async function pairDevice(): Promise<DeviceHeaders> {
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 		label: "phone",
 		scopes: DEVICE_SCOPES,
 	});
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "phone" }),
-	});
-	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
-	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
-	return cookie.split(";")[0] ?? "";
+	return redeem(pl.url, link.token, "phone");
 }
 
 /** A thread whose secret ask is open, its first turn ended unless `held`. */
@@ -159,7 +153,7 @@ describe("A secret delivered as a file (#1365)", () => {
 		const { runId, askId } = await asking("atlas", "secret-file");
 		const refused = await fetch(`${pl.url}/api${threadPath(runId)}/secrets/${askId}`, {
 			method: "POST",
-			headers: { "content-type": "application/json", origin: pl.url, cookie: await pairDevice() },
+			headers: { "content-type": "application/json", origin: pl.url, ...(await pairDevice()) },
 			body: JSON.stringify({ value: "synthetic-paired" }),
 		});
 		expect(refused.status).toBe(403);

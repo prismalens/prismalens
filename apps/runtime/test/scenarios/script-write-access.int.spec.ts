@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type DeviceHeaders, redeem } from "./support/device.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -12,7 +13,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const pl = new ScenarioApp({ mcp: true });
 let project = "";
 let script = "";
-let operator = "";
+let operator: DeviceHeaders;
 let lease: { url: string; token: string };
 
 const made = { moments: ["worktree-made"] };
@@ -27,12 +28,7 @@ beforeAll(async () => {
 	});
 	script = scripts[0]?.id as string;
 	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "phone", scopes: DEVICE_SCOPES });
-	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "phone" }),
-	});
-	operator = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] as string;
+	operator = await redeem(pl.url, link.token, "phone");
 	const thread = await pl.startChat("hold");
 	const leased = await (await pl.gateway()).lease(thread, "prismalens-access", undefined, { subject: "none", attended: true });
 	if (!leased) throw new Error("no gateway lease");
@@ -80,7 +76,7 @@ describe("writing a project's scripts", () => {
 		const before = await stored();
 		const got: unknown[] = [];
 		for (const [name, method, path, body] of writes()) {
-			const r = await send({ cookie: operator }, method, path, body);
+			const r = await send(operator, method, path, body);
 			got.push([name, r.status, r.message]);
 		}
 

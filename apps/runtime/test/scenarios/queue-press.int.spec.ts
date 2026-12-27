@@ -9,6 +9,7 @@ import { createPairingLink, prismaPairingStore } from "../../src/host/auth/index
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -241,16 +242,11 @@ describe("an id that is taken", () => {
 			scopes: scopes as never,
 		});
 		const headers = { "content-type": "application/json", origin: pl.url };
-		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
-			method: "POST",
-			headers,
-			body: JSON.stringify({ token: link.token, name: "phone" }),
-		});
-		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const device = await redeem(pl.url, link.token, "phone");
 
 		const res = await fetch(`${pl.url}/api${threadPath(t.id)}/messages`, {
 			method: "POST",
-			headers: { ...headers, cookie },
+			headers: { ...headers, ...device },
 			body: JSON.stringify({ text: `later ${key}`, mode: "now", messageId }),
 		});
 
