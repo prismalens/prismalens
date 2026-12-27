@@ -55,6 +55,7 @@ type DetailsState =
 	| "changedBox"
 	/** A project's script, whether it runs, and that this person may change it. */
 	| "script"
+	| "scriptRunnable"
 	| "scriptRunning"
 	| "ownScript";
 

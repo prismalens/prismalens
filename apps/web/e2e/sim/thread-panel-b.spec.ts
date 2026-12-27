@@ -196,7 +196,7 @@ test("B2: picking an editor opens the folder there; only the owner's pick become
 	await api(page, "/settings/thread-context", { method: "PUT", data: before });
 });
 
-test("B3: Add script stores a custom script before the detected ones, and Run stages it", async ({
+test("B3: Add script stores a custom script before the detected ones, and one press runs it", async ({
 	page,
 }) => {
 	await openThread(page, "kind");
@@ -219,10 +219,11 @@ test("B3: Add script stores a custom script before the detected ones, and Run st
 		.getByTestId("script-row")
 		.filter({ hasText: "pnpm db:seed" });
 	await expect(row).toHaveAttribute("data-runner", "custom");
-	await row.getByTestId("run-in-terminal").click();
-	await expect(page.locator("[data-testid=terminal-draft] input")).toHaveValue(
-		"pnpm db:seed",
-	);
+	const play = row.getByTestId("script-play");
+	await play.click();
+	// Its folder has no such script, so it ends at once, in a tab named after it.
+	await expect(page.getByRole("tab", { name: "seed" })).toBeVisible();
+	await expect(play).toHaveAttribute("data-is", "idle");
 	await shot(page, "03", "script-added");
 });
 

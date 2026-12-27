@@ -209,6 +209,55 @@ describe("opening a project's terminal", () => {
 	});
 });
 
+describe("a person's press on a script", () => {
+	const DEV = "t1:dev";
+	const press = () => store.runScript(DEV, "Dev server", "pnpm dev");
+	/** The tab's shell, open and taking lines. */
+	const shell = (id: number) => {
+		const send = vi.fn(() => true);
+		store.attachSender(id, send);
+		store.connected(id);
+		return send;
+	};
+
+	it("runs it once its shell answers, in a tab of its own that ends with it", () => {
+		const open = vi.fn();
+		store.onOpenRequest(open);
+		const other = store.newTab();
+		press();
+		const [, tab] = store.get().tabs;
+		expect(store.get().tabs.map((t) => t.title)).toEqual([
+			"Terminal",
+			"Dev server",
+		]);
+		expect(store.get().active).toBe(tab.id);
+		expect(tab.id).not.toBe(other);
+		expect(open).toHaveBeenCalledTimes(1);
+		const send = shell(tab.id);
+		store.connected(tab.id);
+		expect(send.mock.calls).toEqual([
+			[{ t: "run", d: "pnpm dev" }],
+		]);
+	});
+
+	it("keeps a saved script's id on its tab, and none for a declared one", () => {
+		store.runScript(DEV, "Dev server", "pnpm dev", "s-1");
+		store.runScript("t1:pnpm:build", "build", "pnpm build");
+		expect(store.get().tabs.map((t) => [t.title, t.scriptId])).toStrictEqual([
+			["Dev server", "s-1"],
+			["build", undefined],
+		]);
+	});
+
+	it("keeps its line while the socket cannot take it", () => {
+		press();
+		const { id } = store.get().tabs[0];
+		store.attachSender(id, () => false);
+		store.connected(id);
+		expect(shell(id)).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("opening a terminal in one repository of a project", () => {
 	const places = () => store.get().tabs.map((t) => t.place);
 

@@ -120,7 +120,7 @@ export const scriptRun = defineAction({
 	id: "details.runScript",
 	label: "Run",
 	icon: Play,
-	when: (f) => !!f.is?.script && !f.is.scriptRunning,
+	when: (f) => !!f.is?.scriptRunnable && !f.is.scriptRunning,
 	run: (c) => c.script?.press(),
 });
 

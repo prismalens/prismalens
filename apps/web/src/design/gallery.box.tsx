@@ -204,8 +204,20 @@ const reading = (used: number) => ({
 	context: { used, size: 200_000, at: `${HOUR}58:00Z` },
 });
 const SCRIPTS = [
-	{ id: "dev", runner: "custom", name: "Dev server", command: "pnpm dev" },
-	{ id: "test", runner: "custom", name: "Tests", command: "pnpm test" },
+	{
+		id: "dev",
+		runner: "custom",
+		name: "Dev server",
+		command: "pnpm dev",
+		line: "pnpm dev",
+	},
+	{
+		id: "test",
+		runner: "custom",
+		name: "Tests",
+		command: "pnpm test",
+		line: "pnpm test",
+	},
 ] satisfies ProjectScript[];
 /** One repository for each pull request, so each state stands on a line of its own. */
 const eachPull = (prs: [name: string, pr: PullRequest][]) =>
