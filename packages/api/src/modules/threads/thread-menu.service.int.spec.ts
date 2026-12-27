@@ -124,7 +124,7 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 		const heldId = await createThread(title, "failed", { updatedAt: new Date(Date.now() - 6 * 24 * 60 * 60_000) });
 		const newer = Array.from({ length: 501 }, () => randomUUID());
 		await prisma.thread.createMany({
-			data: newer.map((id) => ({ id, kind: "chat", status: "completed", title: "100% went on", lastTurnOutcome: "answered" })),
+			data: newer.map((id) => ({ id, status: "completed", title: "100% went on", lastTurnOutcome: "answered" })),
 		});
 		const wake = (threadId: string, state: string) => ({ threadId, kind: "limit", at: new Date(), reason: "limit", state, payload: JSON.stringify({ mode: "rate_limited" }) });
 		await prisma.threadWake.createMany({ data: [wake(heldId, "pending"), ...newer.map((id) => wake(id, "done"))] });
