@@ -223,12 +223,14 @@ export interface JobIo {
 }
 
 /** Where the agent's advertised commands are kept (#1024). */
-function commandOptions(
+async function commandOptions(
 	ports: RunPorts,
 	runId: string,
 	harness: HarnessId,
-): Pick<RunThreadOptions, "onCommands"> {
+): Promise<Pick<RunThreadOptions, "onCommands" | "allowances">> {
+	const allowances = await ports.allowances?.(runId);
 	return {
+		...(allowances ? { allowances } : {}),
 		...(ports.recordAgentCommands
 			? {
 					onCommands: (commands) => {
@@ -512,7 +514,7 @@ async function runJobInternal(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...commandOptions(ports, runId, harness),
+				...(await commandOptions(ports, runId, harness)),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
@@ -1198,7 +1200,7 @@ async function runFollowUp(
 				...(io.permission ? { permission: io.permission } : {}),
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
-				...commandOptions(ports, id, harness),
+				...(await commandOptions(ports, id, harness)),
 				...OPEN_ENDED,
 				attachmentsDir: runAttachmentsDir(id),
 				transcriptFile: runTranscriptFile(id),

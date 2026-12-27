@@ -4,6 +4,7 @@
 import type {
 	AgentLoadoutReport,
 	Artifact,
+	AskAllowance,
 	AskAnswer,
 	AskClosedOutcome,
 	AskWhy,
@@ -31,10 +32,10 @@ import {
 	type SubagentState,
 	THOUGHT_MAX_BYTES,
 } from "@prismalens/contracts/schemas";
+import { saidOfCall } from "../run/allowance.js";
 import type { GatewayCall } from "../run/gateway.js";
 import { askIdentity, type PermissionOption } from "../run/permission.js";
 import { scrub } from "../run/redact.js";
-import { saidOfCall } from "../run/said.js";
 
 /**
  * The structural subset of an ACP `session/update` payload's `update` object the
@@ -680,6 +681,8 @@ export class AcpAdapter {
 		sessionId?: string,
 		options: readonly PermissionOption[] = [],
 		why?: AskWhy,
+		/** What Always would cover. */
+		allow?: AskAllowance,
 	): CanonicalEvent {
 		const meta = toolCall?.toolCallId
 			? this.toolMeta.get(toolCall.toolCallId)
@@ -721,6 +724,7 @@ export class AcpAdapter {
 			...(offered.length ? { options: offered } : {}),
 			...(why ? { why } : {}),
 			...(says ? { says } : {}),
+			...(allow ? { allow } : {}),
 			...(sessionId ? { source: this.askSource(sessionId) } : {}),
 		};
 	}
@@ -789,6 +793,8 @@ export class AcpAdapter {
 		askId: string,
 		outcome: PermissionAskOutcome,
 		asked?: { title?: string; toolCallId?: string; kind?: string },
+		/** The standing allowance that answered. */
+		allowanceId?: string,
 	): CanonicalEvent {
 		const meta = asked?.toolCallId
 			? this.toolMeta.get(asked.toolCallId)
@@ -798,6 +804,7 @@ export class AcpAdapter {
 			...this.base(),
 			askId,
 			outcome,
+			...(allowanceId ? { allowanceId } : {}),
 			...(asked
 				? {
 						title: asked.title?.trim() || meta?.name || "A tool call",

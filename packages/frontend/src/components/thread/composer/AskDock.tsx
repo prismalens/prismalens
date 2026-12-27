@@ -42,7 +42,7 @@ import {
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useAskError } from "@/lib/ask-errors";
 import {
-	alwaysLine,
+	alwaysCovers,
 	askHeading,
 	askSubject,
 	declineLabel,
@@ -199,6 +199,7 @@ export function AskDock({
 	asks,
 	threadId,
 	agent,
+	project = null,
 	focusAskId,
 	ended = false,
 	onHost: onHostFixed,
@@ -208,6 +209,8 @@ export function AskDock({
 	asks: readonly PendingAsk[];
 	threadId: string;
 	agent: string;
+	/** The thread's project by name, where an always counts. */
+	project?: string | null;
 	/** `?ask=<id>`: the card a link or push landed on. */
 	focusAskId?: string | null;
 	/** A run PrismaLens started: only the host answers its asks. */
@@ -372,6 +375,7 @@ export function AskDock({
 						key={ask.askId}
 						ask={ask}
 						threadId={threadId}
+						project={project}
 						locked={!!refusal}
 					/>
 				</>
@@ -388,10 +392,12 @@ function singlePick(questions: readonly AskQuestion[]): boolean {
 function AskBody({
 	ask,
 	threadId,
+	project,
 	locked = false,
 }: {
 	ask: PendingAsk;
 	threadId: string;
+	project: string | null;
 	locked?: boolean;
 }) {
 	const answer = useAnswerAsk();
@@ -407,7 +413,7 @@ function AskBody({
 		answer.mutate({ id: threadId, askId: ask.askId, answer: a });
 	let body: ReactNode = null;
 	if (ask.kind === "permission")
-		body = <Approval ask={ask} busy={busy} onAnswer={send} />;
+		body = <Approval ask={ask} project={project} busy={busy} onAnswer={send} />;
 	else if (ask.kind === "question" && ask.questions)
 		body = (
 			<Questions
@@ -470,10 +476,12 @@ const KEYS = { approve: "Alt+Y", decline: "Alt+N" };
 
 function Approval({
 	ask,
+	project,
 	busy,
 	onAnswer,
 }: {
 	ask: PendingAsk;
+	project: string | null;
 	busy: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
@@ -488,7 +496,7 @@ function Approval({
 			? words(ask.askId)
 			: onAnswer({ kind: "permission", decision: "deny" });
 	useAskKeys(!busy, { approve: () => approve?.(), decline });
-	const covers = alwaysLine(ask);
+	const covers = alwaysCovers(ask, !!project);
 	const variant = useDockVariant("ask");
 	return (
 		<div className="flex">

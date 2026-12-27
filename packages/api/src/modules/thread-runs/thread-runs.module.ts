@@ -5,6 +5,8 @@ import { forwardRef, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { HarnessModule } from "../../core/harness/harness.module.js";
 import { SettingsModule } from "../../core/settings/settings.module.js";
+import { AllowancesController } from "../asks/allowances.controller.js";
+import { AllowancesService } from "../asks/allowances.service.js";
 import { ASKS_PORT } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
 import { ComposerModule } from "../composer/composer.module.js";
@@ -27,13 +29,18 @@ import { ToolAsksService } from "./tool-asks.service.js";
 		IntegrationsModule,
 		ComposerModule,
 	],
-	controllers: [ThreadRunsController, ThreadStreamController],
+	controllers: [
+		ThreadRunsController,
+		ThreadStreamController,
+		AllowancesController,
+	],
 	providers: [
 		ThreadRunsService,
 		StreamRelayService,
 		AttachmentsService,
 		ThreadWindowService,
 		ThreadSearchService,
+		AllowancesService,
 		AsksService,
 		{ provide: ASKS_PORT, useExisting: AsksService },
 		ToolAsksService,

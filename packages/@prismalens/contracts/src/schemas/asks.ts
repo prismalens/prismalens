@@ -110,6 +110,18 @@ export const ASK_WHYS = [
 ] as const;
 export type AskWhy = (typeof ASK_WHYS)[number];
 
+/** What "Always allow" on an agent's ask covers, by PrismaLens's own rules. */
+export const AskAllowanceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Every command that starts so, this exact command, edits to a file, a tool, or a site. */
+		kind: z.enum(["command", "exact", "file", "tool", "site"]),
+		rule: z.string().min(1).max(4000),
+		/** The rule as a person reads it. */
+		label: z.string().min(1).max(200),
+	}),
+);
+export type AskAllowance = z.infer<typeof AskAllowanceSchema>;
+
 export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		toolKind: z.string().nullable(),
@@ -120,6 +132,7 @@ export const AskPermissionSchema = /* @__PURE__ */ lazySchema(() =>
 		command: z.string().optional(),
 		/** The agent's own reason for the call, when it gave one. */
 		says: z.string().max(500).optional(),
+		allow: AskAllowanceSchema.optional(),
 		/** The call's input as JSON when it names no command or path. */
 		input: z.string().optional(),
 		/** What Always allow will match, shown on its button. */

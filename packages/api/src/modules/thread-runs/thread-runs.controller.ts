@@ -62,6 +62,7 @@ import {
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import type { ItemWords } from "../../infrastructure/queue/thread-queue.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { AllowancesService } from "../asks/allowances.service.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { AskInvalid, AsksService } from "../asks/asks.service.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
@@ -145,6 +146,7 @@ export class ThreadRunsController {
 		@Optional() private readonly toolAsks?: ToolAsksService,
 		@Optional() private readonly window?: ThreadWindowService,
 		@Optional() private readonly finder?: ThreadSearchService,
+		@Optional() private readonly allowances?: AllowancesService,
 	) {
 		// A refused message sent again carries the text its quotes and references add (#1334 L3-03).
 		dispatchService.composeContext = (input, threadId) =>
@@ -159,6 +161,32 @@ export class ThreadRunsController {
 		if (!this.window || !this.finder)
 			throw new ORPCError("NOT_IMPLEMENTED", { message: "No thread window" });
 		return { window: this.window, finder: this.finder };
+	}
+
+	/** "Always allow" on a plain command's ask: kept for the ask's project, and the ask answered once. */
+	private async standingYes(
+		threadId: string,
+		askId: string,
+		answer: AskAnswer,
+	) {
+		if (
+			answer.kind !== "permission" ||
+			answer.scope !== "always" ||
+			answer.decision !== "approve"
+		)
+			return null;
+		const ask = (await this.asks.get(askId))?.ask;
+		const permission = ask?.threadId === threadId ? ask.permission : undefined;
+		if (!permission?.allow || !this.allowances) return null;
+		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
+		return {
+			answer: { ...answer, scope: "once" as const },
+			undo: await this.allowances.add({
+				threadId,
+				askId,
+				allow: permission.allow,
+			}),
+		};
 	}
 
 	/** A queued message is the session's to change: a schedule's only on the host (#1024). */
@@ -682,13 +710,16 @@ export class ThreadRunsController {
 							message: "Always allow is for a schedule's runs.",
 						});
 					const host = isOwner(request);
+					const standing = rememberForSchedule
+						? null
+						: await this.standingYes(input.id, input.askId, answer);
 					const closed = await this.asks
 						.answer(
 							input.id,
 							input.askId,
 							rememberForSchedule && answer.kind === "permission"
 								? { ...answer, scope: "once" }
-								: answer,
+								: (standing?.answer ?? answer),
 							{
 								host,
 								via: "device",
@@ -702,7 +733,8 @@ export class ThreadRunsController {
 									: {}),
 							},
 						)
-						.catch((e: unknown) => {
+						.catch(async (e: unknown) => {
+							await standing?.undo();
 							if (e instanceof AskForbidden)
 								throw new ORPCError("FORBIDDEN", { message: e.message });
 							if (e instanceof AskInvalid)
