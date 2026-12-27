@@ -211,33 +211,35 @@ function ScriptRow({
 				data-testid="project-script"
 			>
 				<ToolMark command={command} className="mx-0.5" />
-				<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-					<span className={cn("text-body text-text-1", WRAP)}>{s.name}</span>
-					<span className="flex min-w-0 items-center gap-x-1.5 text-meta text-text-3 max-md:flex-wrap">
-						{when && (
-							<span
-								className="min-w-0 break-words text-text-2 md:shrink-0"
-								data-testid="project-script-when"
-							>
-								{when}
-							</span>
-						)}
-						{folder && <span className={cn("min-w-10", WRAP)}>{folder}</span>}
-						<code className="flex min-w-10 font-mono">
-							<Text
-								overflow="truncate"
-								className="max-md:whitespace-normal max-md:wrap-anywhere"
-							>
-								{command}
-							</Text>
-						</code>
+				<span className="flex min-w-0 flex-1 gap-x-3 gap-y-0.5 max-md:flex-col md:items-center">
+					<span className="flex min-w-0 flex-col gap-0.5 md:flex-1">
+						<span className={cn("text-body text-text-1", WRAP)}>{s.name}</span>
+						<span className="flex min-w-0 items-center gap-x-1.5 text-meta text-text-3 max-md:flex-wrap">
+							{when && (
+								<span
+									className="min-w-0 break-words text-text-2 md:shrink-0"
+									data-testid="project-script-when"
+								>
+									{when}
+								</span>
+							)}
+							{folder && <span className={cn("min-w-10", WRAP)}>{folder}</span>}
+							<code className="flex min-w-10 font-mono">
+								<Text
+									overflow="truncate"
+									className="max-md:whitespace-normal max-md:wrap-anywhere"
+								>
+									{command}
+								</Text>
+							</code>
+						</span>
 					</span>
+					{s.inherited && (
+						<span className="shrink-0 text-meta text-text-3">
+							From Runs settings
+						</span>
+					)}
 				</span>
-				{s.inherited && (
-					<span className="shrink-0 text-meta text-text-3">
-						From Runs settings
-					</span>
-				)}
 				{can && (
 					<span className="relative z-10 flex shrink-0 items-center justify-end gap-1 md:min-w-22">
 						{can.running && <ScriptPlay name={s.name} run={can} />}
@@ -299,12 +301,16 @@ function LeftOut({
 				aria-hidden
 				className="mx-0.5 size-4 shrink-0 text-text-3"
 			/>
-			<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span className="text-body text-text-3">{name}</span>
-				<span className="text-meta text-text-3">Left out</span>
-				<MutationError error={update.error} />
+			<span className="flex min-w-0 flex-1 gap-x-3 gap-y-0.5 max-md:flex-col md:items-center">
+				<span className="flex min-w-0 flex-col gap-0.5 md:flex-1">
+					<span className="text-body text-text-3">{name}</span>
+					<span className="text-meta text-text-3">Left out</span>
+					<MutationError error={update.error} />
+				</span>
+				<span className="shrink-0 text-meta text-text-3">
+					From Runs settings
+				</span>
 			</span>
-			<span className="shrink-0 text-meta text-text-3">From Runs settings</span>
 			{s.canEdit && (
 				<Button
 					size="sm"
