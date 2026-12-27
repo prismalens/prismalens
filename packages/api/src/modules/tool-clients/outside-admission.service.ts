@@ -218,7 +218,6 @@ export class OutsideAdmission {
 				threadId,
 				{ text: args.text, origin: await this.originOf(app) },
 				"queue",
-				"chat",
 				[],
 				{},
 				undefined,

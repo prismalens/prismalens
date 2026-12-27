@@ -19,7 +19,7 @@ import type { Request, Response } from "express";
 import * as clock from "../../core/clock.js";
 import { BoundedSseWriter } from "./sse-writer.js";
 import { StreamRelayService } from "./stream-relay.service.js";
-import { ThreadRunsService, ThreadRunsService } from "./thread-runs.service.js";
+import { ThreadRunsService } from "./thread-runs.service.js";
 import { ResumableStream } from "./thread-window/resumable-stream.js";
 import { ThreadWindowService } from "./thread-window/thread-window.service.js";
 

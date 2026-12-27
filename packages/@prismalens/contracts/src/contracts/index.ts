@@ -62,7 +62,7 @@ export {
 export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
 export { ARRANGE_THREADS, threadGroupsContract } from "./thread-groups.js";
-export { threadRunsContract, threadRunsContract } from "./thread-runs.js";
+export { threadRunsContract } from "./thread-runs.js";
 export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
 export * from "./tool-clients.js";
@@ -91,7 +91,7 @@ import { setupContract } from "./setup.js";
 import { sourcesContract } from "./sources.js";
 import { terminalContract } from "./terminal.js";
 import { threadGroupsContract } from "./thread-groups.js";
-import { threadRunsContract, threadRunsContract } from "./thread-runs.js";
+import { threadRunsContract } from "./thread-runs.js";
 import { threadTreeContract } from "./thread-tree.js";
 import { threadsContract } from "./threads.js";
 import { toolClientsContract } from "./tool-clients.js";

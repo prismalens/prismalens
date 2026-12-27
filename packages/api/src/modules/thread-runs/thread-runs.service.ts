@@ -18,7 +18,6 @@ import type {
 	MessageOrigin,
 	RunEndReason,
 	StoppedBy,
-	ThreadKind,
 	TurnOutcome,
 	WorkflowStatus,
 } from "@prismalens/contracts";

@@ -71,6 +71,7 @@ import {
 	type CustomModel,
 	type DispatchConcurrency,
 	DispatchConcurrencySchema,
+	effectiveAccess,
 	type FavouriteModel,
 	type HarnessesResponse,
 	type HarnessProbeOutcome,
@@ -1530,6 +1531,19 @@ export class HarnessService implements OnApplicationBootstrap {
 		localDefault(id, env ? { ...process.env, ...env } : process.env, {
 			onDebug: (m) => this.logger.debug(m),
 		});
+
+	/** The level a new thread of this agent starts at: Settings, then the agent's own default, then PrismaLens's. */
+	async effectiveChoice(id: HarnessId): Promise<{ accessLevel: AccessLevel }> {
+		const settings = await this.launchSettings();
+		const inst = await this.instances.resolve({ harness: id });
+		const local = this.localDefaultOf(
+			id,
+			this.runtimeOf(inst, settings, await this.readEnv()).env,
+		);
+		return {
+			accessLevel: effectiveAccess(settings, id, local.permission).level,
+		};
+	}
 
 	/** A mode's name as the agent's last check listed it; the id when it listed none (#673 w21). */
 	modeName(harness: string | null, modeId: string | null): string | null {

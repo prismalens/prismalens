@@ -1516,8 +1516,6 @@ async function* sessionRun(
 			level: answerLevel,
 			reviewer: autoReviewer(),
 			folder: sessionFolder(opts, session.takesDirectories),
-			unattended: !!opts.unattended,
-			...(opts.waitForAsks ? { waitForAsks: true } : {}),
 		};
 		return neededAsk(state, call, opts.alwaysAllow) ? call : null;
 	};

@@ -8,7 +8,6 @@ import {
 	partsOf,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-	reportDraftStart,
 	type WorktreeRepoChanges,
 } from "@prismalens/contracts";
 import { Prisma } from "@prismalens/database";
@@ -593,7 +592,5 @@ async function lastAnswer(
 		step.toolCalls.length
 	)
 		return null;
-	// A thread saved as a report keeps only the prose before its report JSON.
-	const at = row.kind === "report" ? reportDraftStart(step.text) : -1;
-	return (at < 0 ? step.text : step.text.slice(0, at)).trim() || null;
+	return step.text.trim() || null;
 }

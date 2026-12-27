@@ -9,11 +9,7 @@ import {
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { hostNameReaches } from "@prismalens/agent-host";
-import {
-	type RunningCommand,
-	RunWorkspaceSchema,
-	type ThreadJobData,
-} from "@prismalens/contracts";
+import { type RunningCommand, RunWorkspaceSchema } from "@prismalens/contracts";
 import type { ThreadCommand } from "@prismalens/database";
 import { prismalensLaunchPolicy } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
@@ -27,7 +23,6 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	isScratchOf,
 	makeScratch,
-	startedByOf,
 } from "../../infrastructure/dispatch/thread-run.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { CommandView } from "../gateway/tools/commands.js";
@@ -125,7 +120,7 @@ export class ThreadCommandsService
 	): Promise<CommandView> {
 		const before = await this.startedBy(actionId);
 		if (before) return before;
-		const env = await this.envFor(threadId);
+		const env = await this.envFor();
 		const row = await this.prisma.threadCommand.create({
 			data: { threadId: threadId, actionId, ...input },
 		});
@@ -339,23 +334,11 @@ export class ThreadCommandsService
 		);
 	}
 
-	/** What the thread's agent inherits: the user's environment, or named variables only when no person started it (#817). */
-	private async envFor(threadId: string): Promise<Record<string, string>> {
-		const [settings, job] = await Promise.all([
-			this.harness.getSettings(),
-			this.prisma.job.findUnique({
-				where: { threadId: threadId },
-				select: { payload: true },
-			}),
-		]);
-		const data = safeParseJsonObject(job?.payload ?? null);
+	/** What the thread's agent inherits: the user's environment, or named variables only. */
+	private async envFor(): Promise<Record<string, string>> {
+		const settings = await this.harness.getSettings();
 		const policy = prismalensLaunchPolicy({
 			strict: settings.strictEnv === true,
-			unattendedGithub: settings.unattendedGithub === true,
-			// A job that cannot be read is treated as nobody's, which gets the least.
-			startedBy: data
-				? startedByOf(data as unknown as ThreadJobData)
-				: "schedule",
 		});
 		return Object.fromEntries(
 			Object.entries(process.env).filter(

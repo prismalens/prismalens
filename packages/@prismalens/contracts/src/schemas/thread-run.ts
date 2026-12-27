@@ -54,7 +54,6 @@ import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 import {
 	LIVE_TURNS,
 	RUN_END_REASONS,
-	THREAD_KINDS,
 	TURN_OUTCOMES,
 } from "./state-semantics.js";
 import {

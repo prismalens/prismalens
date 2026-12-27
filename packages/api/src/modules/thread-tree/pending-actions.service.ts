@@ -170,12 +170,6 @@ export class PendingActionsService {
 					(await this.allowanceOn(call.rootId))
 				? "allow"
 				: "ask";
-		if (verdict === "refuse")
-			return fail(
-				"disabled",
-				"Nobody is there to approve this, so it was not done.",
-				"Say in your answer what you would have done.",
-			);
 		if (verdict === "allow")
 			return this.serial(laneOf(call.tool, call.rootId), () =>
 				this.runNow(call, executor),
@@ -343,8 +337,6 @@ export class PendingActionsService {
 			{
 				level: level ?? "supervised",
 				reviewer: read ? { by: "rules", folder: read.folder } : null,
-				unattended: turn?.unattended === true,
-				waitForAsks: turn?.waitForAsks === true,
 			},
 			read?.action ?? { kind: "other", title: call.tool },
 		).verdict;
