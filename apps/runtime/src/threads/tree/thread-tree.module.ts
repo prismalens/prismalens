@@ -6,6 +6,7 @@ import { SchedulesModule } from "../../automation/schedules/schedules.module.js"
 import { RepositoriesModule } from "../../projects/repositories/repositories.module.js";
 import { PrismaModule } from "../../store/prisma/prisma.module.js";
 import { GatewayModule } from "../../transport/gateway/gateway.module.js";
+import { CommandsModule } from "../commands/commands.module.js";
 import { ThreadRunsModule } from "../runs/thread-runs.module.js";
 import { ThreadsModule } from "../threads.module.js";
 import { PendingActionsService } from "./pending-actions.service.js";
@@ -21,6 +22,7 @@ import { TreeSettings } from "./tree-settings.service.js";
 	imports: [
 		PrismaModule,
 		GatewayModule,
+		CommandsModule,
 		ThreadRunsModule,
 		ThreadsModule,
 		RepositoriesModule,

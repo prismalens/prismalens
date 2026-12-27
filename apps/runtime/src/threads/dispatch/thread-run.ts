@@ -87,6 +87,7 @@ import {
 	type SweepOptions,
 	sweepRunWorktrees,
 	unbindRun,
+	workspaceHeld,
 } from "../../agents/harness/run-worktree.js";
 import { RUN_WARNING, recordRunWarning } from "../../bootstrap/run-warning.js";
 import * as clock from "../../host/clock.js";
@@ -118,6 +119,7 @@ import {
 	CheckoutUnreadable,
 	checkoutRoot,
 	checkoutState,
+	isCheckoutOf,
 	NO_FSMONITOR,
 	sameCheckout,
 } from "./checkout-lease.js";
@@ -2057,11 +2059,10 @@ async function logAllBorrowed(
 /** `asked` is a turn's own end, where Always remove takes a changed workspace too; no other end does. */
 async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 	const runDir = runDirFor(runId);
-	for (const dir of [
-		runWorktreeDir(runId),
-		join(runDir, "repo"),
-		join(runDir, "repos"),
-	]) {
+	const checkouts = workspaceHeld(runId)
+		? []
+		: [runWorktreeDir(runId), join(runDir, "repo"), join(runDir, "repos")];
+	for (const dir of checkouts) {
 		try {
 			await releaseWorktreesIn(dir, undefined, asked ? undefined : "keep-work");
 		} catch (e) {
@@ -2069,6 +2070,8 @@ async function clearRunWorkspace(runId: string, asked = false): Promise<void> {
 		}
 	}
 	for (const rel of RUN_WORKSPACE) {
+		// Asked again here: a command may have started while the checkouts were released.
+		if (rel === "unmapped" && workspaceHeld(runId)) continue;
 		// repo and repos were released above, which removes what no rule or guard kept.
 		if (rel === "repo" || rel === "repos") continue;
 		try {
@@ -2309,6 +2312,15 @@ function ownerOf(runId: string, path: string): string {
 			return !rel.startsWith("..") && !isAbsolute(rel);
 		}) ?? runDirFor(runId)
 	);
+}
+
+/** Whether `dir` is the folder PrismaLens makes for a thread with no project: an empty one goes with its turn. */
+export function isScratchOf(runId: string, dir: string): boolean {
+	return dir === join(runDirFor(runId), "unmapped");
+}
+
+export function makeScratch(runId: string): string {
+	return unmappedDir(runDirFor(runId));
 }
 
 function unmappedDir(runDir: string): string {
@@ -2768,8 +2780,7 @@ async function reopenCheckout(
 		};
 	}
 	const root = ws.borrowed?.path;
-	const now = folder ? await checkoutRoot(folder) : null;
-	if (!root || !now || !sameCheckout(now, root))
+	if (!root || !folder || !(await isCheckoutOf(folder, root)))
 		throw new Error(checkoutGoneReason(root ?? ws.cwd));
 	onDisk(root, ws.cwd, relative(root, ws.cwd));
 	return {
@@ -2812,9 +2823,9 @@ async function borrowedWorkspace(
 	root: string,
 	repo: RunRepo,
 ): Promise<Workspace> {
-	let now: string | null;
+	let held: boolean;
 	try {
-		now = await checkoutRoot(repo.url);
+		held = await isCheckoutOf(repo.url, root);
 	} catch (e) {
 		if (!(e instanceof CheckoutUnreadable)) throw e;
 		return unmappedWorkspace(
@@ -2822,7 +2833,7 @@ async function borrowedWorkspace(
 			`Ran without code: your checkout ${root} could not be read (${e.message}).`,
 		);
 	}
-	if (!now || !sameCheckout(now, root))
+	if (!held)
 		return unmappedWorkspace(
 			runDir,
 			`Ran without code: your checkout ${root} is gone or is now somewhere else.`,

@@ -9,6 +9,7 @@ import { IntegrationsModule } from "../../integrations/api/integrations.module.j
 import { TOOL_ASKS } from "../../transport/gateway/tools/asks.js";
 import { ASKS_PORT } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
+import { CommandsModule } from "../commands/commands.module.js";
 import { ComposerModule } from "../composer/composer.module.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { StreamRelayService } from "./stream-relay.service.js";
@@ -26,6 +27,7 @@ import { ToolAsksService } from "./tool-asks.service.js";
 		SettingsModule,
 		IntegrationsModule,
 		ComposerModule,
+		CommandsModule,
 	],
 	controllers: [ThreadRunsController, ThreadStreamController],
 	providers: [

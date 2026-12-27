@@ -25,11 +25,13 @@ import {
 	outsideRepository,
 	spawnGit,
 } from "../agents/harness/git-spawn.js";
+import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import * as clock from "../host/clock.js";
 import { Logger } from "../host/logger/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { Prisma } from "../store/index.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
+import { ThreadCommandsService } from "./commands/thread-commands.service.js";
 import { DispatchService } from "./dispatch/dispatch.service.js";
 import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
 import { endLeftovers } from "./dispatch/harness-receipt.js";
@@ -51,7 +53,7 @@ const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
-const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
+const NOTHING_ENDED: Ended = { wakes: 0, watches: 0 };
 const isDue = (r: { teardownAt: Date | null }, now: Date) =>
 	r.teardownAt !== null && r.teardownAt <= now;
 
@@ -73,6 +75,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		private readonly threadRuns: ThreadRunsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
 		@Optional() private readonly queue?: ThreadQueue,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {}
 
 	onModuleInit(): void {
@@ -122,7 +125,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	async preview(id: string): Promise<SettlePreview> {
 		// Threads the block started are siblings: settling never ends them (#1101 cat 20).
 		const all = await this.block(id);
-		const [wakes, subscriptions, crons, running, rows] = await Promise.all([
+		const [wakes, subscriptions, commands, running, rows] = await Promise.all([
 			this.prisma.threadWake.count({
 				where: { threadId: { in: all }, state: "pending" },
 			}),
@@ -132,7 +135,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 					state: { in: [...LIVE_SUB_STATES] },
 				},
 			}),
-			this.prisma.cronJob.count({ where: { threadId: { in: all } } }),
+			this.commands?.running(all) ?? 0,
 			this.prisma.thread.count({
 				where: { id: { in: all }, status: { in: LIVE } },
 			}),
@@ -146,7 +149,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		return {
 			wakes,
 			watches: subscriptions,
-			crons,
+			commands,
 			running,
 			worktrees,
 		};
@@ -200,9 +203,9 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		return live.length;
 	}
 
-	/** Ends at once what these threads' runs left running, by the trees they recorded (#1101 settle.cleanup). */
+	/** Ends at once these threads' commands and what their runs left running, by the trees they recorded (#1101 settle.cleanup). */
 	async endProcesses(ids: readonly string[]): Promise<number> {
-		let ended = 0;
+		let ended = (await this.commands?.stop(ids)) ?? 0;
 		for (const id of ids)
 			ended += await endLeftovers(runDirFor(id)).catch((e) => {
 				this.logger.warn(`Could not end what thread ${id} left running`, e);
@@ -280,10 +283,6 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 					.map((r) => r.id);
 				if (!list.length) return NOTHING_ENDED;
 			}
-			const crons = await tx.cronJob.findMany({
-				where: { threadId: { in: list } },
-				select: { name: true },
-			});
 			const wakes = await tx.threadWake.updateMany({
 				where: { threadId: { in: list }, state: "pending" },
 				data: { state: "cancelled", doneAt: now },
@@ -294,7 +293,18 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				"settled",
 				now,
 			);
-			await tx.cronJob.deleteMany({ where: { threadId: { in: list } } });
+			// Its schedules stay on: only what still waited to be sent is dropped.
+			await tx.cronJob.updateMany({
+				where: { threadId: { in: list } },
+				data: { pendingSince: null },
+			});
+			await tx.cronFire.updateMany({
+				where: {
+					threadId: { in: list },
+					outcome: { in: OPEN_FIRES },
+				},
+				data: { outcome: "cancelled", heldBy: null },
+			});
 			await this.queue?.takeBackJobs(tx, list);
 			await tx.proposal.updateMany({
 				where: { threadId: { in: list }, state: "open" },
@@ -309,8 +319,6 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			const all: Ended = {
 				wakes: wakes.count,
 				watches: subs.length,
-				crons: crons.length,
-				cronNames: crons.map((c) => c.name).slice(0, 3),
 			};
 			const line = endedLine(all);
 			// Nothing was left to end after all: a promise to end it goes. Counts an earlier, unfinished pass ended stay.
@@ -335,7 +343,6 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 										settleEnds: JSON.stringify({
 											wakes: all.wakes,
 											watches: all.watches,
-											crons: all.crons,
 											doneAt: now.toISOString(),
 										} satisfies SettleEnds),
 									}

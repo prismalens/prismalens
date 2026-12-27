@@ -10,10 +10,10 @@ import type { SettlePreview } from "@prismalens/wire";
 import {
 	AlarmClock,
 	Bot,
-	CalendarClock,
 	Eye,
 	FolderGit2,
 	type LucideIcon,
+	SquareTerminal,
 } from "lucide-react";
 
 export type SettleHold = keyof SettlePreview;
@@ -31,7 +31,7 @@ export const SETTLE_HOLDS: Readonly<Record<SettleHold, SettleHoldView>> = {
 		one: "pull request watch",
 		many: "pull request watches",
 	},
-	crons: { Icon: CalendarClock, one: "schedule", many: "schedules" },
+	commands: { Icon: SquareTerminal, one: "command", many: "commands" },
 	wakes: { Icon: AlarmClock, one: "wake", many: "wakes" },
 	worktrees: { Icon: FolderGit2, one: "worktree", many: "worktrees" },
 };

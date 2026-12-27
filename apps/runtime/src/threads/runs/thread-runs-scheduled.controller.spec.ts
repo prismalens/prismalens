@@ -15,10 +15,11 @@ import { AttachmentsService } from "./attachments.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
 
-const service = { findById: vi.fn(), findAll: vi.fn(), personSpoke: vi.fn(async () => undefined) };
+const service = { findById: vi.fn(), findAll: vi.fn(), personSpoke: vi.fn(async () => undefined), updateStatusInternal: vi.fn() };
 const attachments = { forRun: vi.fn(async (): Promise<unknown[]> => []) };
 const dispatch = {
 	resumeThread: vi.fn(async (..._sent: unknown[]) => true),
+	sendMessage: vi.fn(async (..._sent: unknown[]) => "queued"),
 	waitsBehind: vi.fn(async () => false),
 	recordedCheckouts: vi.fn(async () => []),
 };
@@ -72,17 +73,38 @@ describe("ThreadRunsController on a scheduled run (#979)", () => {
 		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
 		(controller.threadRuns() as Record<string, any>)[name]["~orpc"].handler;
 
-	it("refuses a paired device that messages or re-statuses a scheduled run, and lets the host (adversary OBJ-014)", async () => {
+	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
+	const as = (name: string, input: object, scopes: string[]): Promise<any> =>
+		(handler(name) as (a: unknown) => Promise<unknown>)({
+			input: { id: "inv-check", ...input },
+			context: { request: { operator: { device: { id: "p", scopes } } } },
+		});
+	const VIEW = ["threads:read"];
+	const OPERATE = [...VIEW, "threads:operate"];
+
+	it("takes a message from any device that may start threads, and refuses one that may only view and answer", async () => {
 		service.findById.mockResolvedValue(check({ status: "running" }));
-		const phone = { request: { operator: { device: { id: "p", scopes: ["threads:read", "threads:operate"] } } } };
-		const calls: Array<[string, Record<string, unknown>]> = [
-			["message", { id: "inv-check", text: "hello", mode: "queue" }],
-			["updateStatus", { id: "inv-check", status: "failed" }],
-		];
-		for (const [name, input] of calls) {
-			const route = (controller.threadRuns() as Record<string, any>)[name]["~orpc"].handler;
-			await expect(route({ input, context: phone })).rejects.toMatchObject({ code: "FORBIDDEN" });
-		}
+		const message = { text: "hello", mode: "queue" };
+
+		await expect(as("message", message, VIEW)).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "This device can view and answer, not start runs.",
+		});
+		expect(dispatch.sendMessage).not.toHaveBeenCalled();
+
+		await expect(as("message", message, OPERATE)).resolves.toMatchObject({ state: "queued" });
+		expect(dispatch.sendMessage).toHaveBeenCalledTimes(1);
+		expect((dispatch.sendMessage.mock.calls[0] as unknown[])[0]).toBe("inv-check");
+	});
+
+	it.each([
+		["view and answer", VIEW],
+		["start threads", OPERATE],
+	])("refuses to set its status from a device paired to %s: that is the owner's", async (_, scopes) => {
+		service.findById.mockResolvedValue(check({ status: "running" }));
+
+		await expect(as("updateStatus", { status: "failed" }, scopes)).rejects.toMatchObject({ code: "FORBIDDEN" });
+		expect(service.updateStatusInternal).not.toHaveBeenCalled();
 	});
 
 	it("get serialises it with its schedule", async () => {

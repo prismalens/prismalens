@@ -21,7 +21,7 @@ function bound(opts: { root?: string | null; setting?: "ask" | "allow" | "never"
 	};
 	const proposals = { propose: vi.fn(async () => ({ id: "p" })) };
 	const settings = { get: async () => ({ ...THREAD_TREE_DEFAULTS, agentsStartThreads: opts.setting ?? "ask" }) };
-	new TreeGateway(gateway as never, tree as never, actions as never, proposals as never, settings as never).onModuleInit();
+	new TreeGateway(gateway as never, tree as never, actions as never, proposals as never, settings as never, {} as never).onModuleInit();
 	return { port: port as TreePort, tree, actions, proposals };
 }
 

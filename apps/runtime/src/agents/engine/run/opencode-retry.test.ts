@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type RunThreadOptions, runThread } from "./run-thread.js";
 
 const FAKE = fileURLToPath(
-	new URL("../../../../../scripts/fakes/fake-acp-agent.mjs", import.meta.url),
+	new URL("../../../../../../scripts/fakes/fake-acp-agent.mjs", import.meta.url),
 );
 
 const dirs: string[] = [];

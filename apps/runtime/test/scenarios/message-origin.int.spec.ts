@@ -38,19 +38,19 @@ async function service<T>(path: string, name: string): Promise<T> {
 }
 const dispatch = () =>
 	service<DispatchService>(
-		"../../src/infrastructure/dispatch/dispatch.service.js",
+		"../../src/threads/dispatch/dispatch.service.js",
 		"DispatchService",
 	);
 const cron = () =>
-	service<CronService>("../../src/modules/cron/cron.service.js", "CronService");
+	service<CronService>("../../src/automation/cron/cron.service.js", "CronService");
 const tree = () =>
 	service<ThreadTreeService>(
-		"../../src/modules/thread-tree/thread-tree.service.js",
+		"../../src/threads/tree/thread-tree.service.js",
 		"ThreadTreeService",
 	);
 const lifecycle = () =>
 	service<SessionLifecycleService>(
-		"../../src/modules/wakes/session-lifecycle.service.js",
+		"../../src/automation/wakes/session-lifecycle.service.js",
 		"SessionLifecycleService",
 	);
 

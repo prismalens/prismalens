@@ -2,12 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import childProcess from "node:child_process";
-import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
-import { join } from "node:path";
 import { setTimeout as nodeSleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import * as clock from "../src/host/clock.js";
 
@@ -82,16 +79,7 @@ describe("the small tier (#1154)", () => {
 	});
 
 	it("refuses a SQLite query but not the driver being loaded", () => {
-		const fromDatabase = createRequire(
-			join(
-				realpathSync(
-					fileURLToPath(
-						new URL("../node_modules/@prismalens/database", import.meta.url),
-					),
-				),
-				"package.json",
-			),
-		);
+		const fromDatabase = createRequire(import.meta.url);
 		const fromAdapter = createRequire(
 			fromDatabase.resolve("@prisma/adapter-better-sqlite3"),
 		);

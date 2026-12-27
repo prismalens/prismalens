@@ -44,7 +44,7 @@ describe("an empty Schedules page", () => {
 	const empty = (canEdit: boolean) => ({
 		isLoading: false,
 		error: null,
-		data: { canEdit, hostName: "host", schedules: [], builtIns: [] },
+		data: { canEdit, schedules: [], builtIns: [] },
 	});
 
 	it("offers the host templates and no ask-how box", () => {
@@ -77,7 +77,7 @@ describe("a schedule row's cadence says how often it really runs", () => {
 		schedules.value = {
 			isLoading: false,
 			error: null,
-			data: { canEdit: true, hostName: "host", schedules: [s], builtIns: [] },
+			data: { canEdit: true, schedules: [s], builtIns: [] },
 		};
 		return renderToStaticMarkup(<SchedulesSection />);
 	};

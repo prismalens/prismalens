@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { CanonicalEvent, JobMessageContext } from "@prismalens/wire/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type QueuePort, runThread, type SteerLine } from "./run-thread.js";
+import { readJsonl } from "./__fixtures__/read-jsonl.js";
 
 type Options = Parameters<typeof runThread>[0];
 type End = Parameters<QueuePort["ended"]>[1];
@@ -34,10 +35,7 @@ function harness(lines: SteerLine[]) {
 	const methods = join(tmp("methods"), "methods.jsonl");
 	const received = () =>
 		existsSync(methods)
-			? readFileSync(methods, "utf8")
-					.trim()
-					.split("\n")
-					.map((l) => JSON.parse(l) as { method: string; params: { prompt?: { type: string; text?: string }[] } })
+			? readJsonl<{ method: string; params: { prompt?: { type: string; text?: string }[] } }>(methods)
 			: [];
 	const prompts = () => received().filter((r) => r.method === "session/prompt").map((r) => r.params.prompt ?? []);
 	const log: unknown[] = [];

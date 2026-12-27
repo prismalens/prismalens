@@ -122,10 +122,9 @@ import {
 	busyReason,
 	CHECKOUT_BUSY,
 	CheckoutUnreadable,
-	checkoutRoot,
+	isCheckoutOf,
 	releaseIfGone,
 	releaseLease,
-	sameCheckout,
 } from "./checkout-lease.js";
 import {
 	Dispatcher,
@@ -1461,7 +1460,12 @@ export class DispatchService
 			const interrupted = await interruptedRunIds(this.prisma);
 			// A follow-up resumeThread left pending reuses its run's workspace.
 			const live = await this.prisma.thread.findMany({
-				where: { status: { in: ["pending", "running"] } },
+				where: {
+					OR: [
+						{ status: { in: ["pending", "running"] } },
+						{ commands: { some: { state: "running" } } },
+					],
+				},
 				select: { id: true },
 			});
 			const liveIds = new Set(live.map((r) => r.id));
@@ -2357,16 +2361,15 @@ export class DispatchService
 					select: { url: true },
 				})
 			: null;
-		const now = repo
-			? await checkoutRoot(repo.url).catch((e: unknown) => {
-					// Retryable, unlike a checkout that is gone: a wake tries again.
-					if (e instanceof CheckoutUnreadable)
-						throw new FollowUpRefused(e.message);
-					throw e;
-				})
-			: null;
-		if (!now || !sameCheckout(now, recorded))
-			throw new CheckoutGone(checkoutGoneReason(recorded));
+		const held =
+			!!repo &&
+			(await isCheckoutOf(repo.url, recorded).catch((e: unknown) => {
+				// Retryable, unlike a checkout that is gone: a wake tries again.
+				if (e instanceof CheckoutUnreadable)
+					throw new FollowUpRefused(e.message);
+				throw e;
+			}));
+		if (!held) throw new CheckoutGone(checkoutGoneReason(recorded));
 		return paths;
 	}
 

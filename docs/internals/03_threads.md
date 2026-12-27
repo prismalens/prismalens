@@ -22,9 +22,9 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **A sub-agent is not a thread.** It is a helper an agent starts inside its own session, and it can start helpers too, to any depth. The thread it runs in owns it: its state, questions and results show there, and that is where you answer. It takes no messages, because an agent lets us stop its sub-agent at most, never write to it. A thread an agent starts is different: it has its own session, takes messages and can outlive its starter's turn. Every sub-agent is stored with the one that started it, so none is lost when only part of a conversation is loaded.
 
-**Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
+**Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes and pull request watches; its schedules stay on, and the next message brings it back.
 
-**Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. A user's stop or settle ends the agent's wakes.
+**Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. Settling ends all but schedules; Stop pauses them until Resume.
 
 **Messages wait in one line.** A message sent to a working or paused thread is stored in that thread's line, whoever sent it, and goes in the order stored; Send now takes one ahead of the rest. A Stop or a failed run holds the line until a person presses Continue; what they send now goes past it. A prompt that went out is never sent again by itself, except the one a usage limit cut.
 

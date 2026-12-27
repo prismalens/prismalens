@@ -54,6 +54,7 @@ import {
 	BROWSER_HOST,
 	BROWSER_TOOLS,
 	type BrowserData,
+	type CommandsData,
 	CRON_JOBS,
 	type CronData,
 	type GatewayToolData,
@@ -131,6 +132,7 @@ export interface LevelArgs {
 export interface TreePort {
 	tree: ThreadTreeData;
 	proposals: ProposalsData;
+	commands: CommandsData;
 	/** Opens the approval card for a call the thread's level asks about, and answers at once. */
 	askUser(call: AskUserCall): Promise<ToolOutcome>;
 	/** "Agents may start threads" is Never: the act tools leave the run's view. */
@@ -152,6 +154,9 @@ const NO_TREE = () =>
 		"Agent-started threads are not running in this PrismaLens.",
 		"Do the work in this thread.",
 	);
+
+const NO_COMMANDS = () =>
+	fail("disabled", "PrismaLens cannot run a command here.", "Run it yourself.");
 
 /** Pages one run may publish (#871). */
 const ARTIFACTS_PER_RUN = 20;
@@ -246,12 +251,13 @@ export class GatewayService {
 			return tool.run(input, { ...ctx, unasked: true });
 		if (level === "full-access" || level === tool.runsAt)
 			return tool.run(input, ctx);
+		const read = (await tool.reads?.(input, ctx)) ?? null;
 		const answer = levelVerdict(
 			{
 				level,
-				reviewer: null,
+				reviewer: read ? { by: "rules", folder: read.folder } : null,
 			},
-			{},
+			read?.action ?? {},
 		);
 		if (answer.verdict === "allow") return tool.run(input, ctx);
 		if (!this.treePort)
@@ -669,6 +675,17 @@ export class GatewayService {
 				this.treePort ? this.treePort.tree.send(runId, input) : NO_TREE(),
 			rewind: async (runId, input) =>
 				this.treePort ? this.treePort.tree.rewind(runId, input) : NO_TREE(),
+		},
+		commands: {
+			folder: async (runId) =>
+				this.treePort?.commands.folder(runId) ?? NO_COMMANDS(),
+			start: async (runId, input, approvedIn) =>
+				this.treePort?.commands.start(runId, input, approvedIn) ??
+				NO_COMMANDS(),
+			read: async (runId, id) =>
+				this.treePort?.commands.read(runId, id) ?? NO_COMMANDS(),
+			stop: async (runId, id) =>
+				this.treePort?.commands.stop(runId, id) ?? NO_COMMANDS(),
 		},
 		proposals: {
 			propose: async (runId, change, why) =>

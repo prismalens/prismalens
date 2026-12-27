@@ -226,6 +226,9 @@ const ALL_TOOLS = [
 	"pl_attachments_list",
 	"pl_catalog",
 	"pl_citation_read",
+	"pl_command_read",
+	"pl_command_start",
+	"pl_command_stop",
 	"pl_cron_create",
 	"pl_cron_delete",
 	"pl_cron_list",
@@ -266,9 +269,10 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			}
 		).tools;
 		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
-		const writes = ["pl_pr_finish", "pl_pr_update"];
+		const writes = ["pl_command_start", "pl_pr_finish", "pl_pr_update"];
 		expect(tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name).sort()).toEqual([...writes, "pl_thread_stop"]);
 		expect(tools.filter((t) => writes.includes(t.name)).map((t) => t.annotations)).toEqual([
+			{ readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 		]);
@@ -290,6 +294,9 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_attachments_list",
 			"pl_catalog",
 			"pl_citation_read",
+			"pl_command_read",
+			"pl_command_start",
+			"pl_command_stop",
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",
@@ -477,6 +484,9 @@ describe("gateway views, search and the call record (#848)", () => {
 		).tools.map((t) => t.name);
 		expect(listed.sort()).toEqual([
 			"pl_artifact_publish",
+			"pl_command_read",
+			"pl_command_start",
+			"pl_command_stop",
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",

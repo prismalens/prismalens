@@ -8,7 +8,6 @@
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { getConfig } from "../../host/config/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -186,19 +185,7 @@ function connect(): {
 	pragma: (sql: string) => unknown;
 	close: () => void;
 } {
-	const fromDatabase = createRequire(
-		join(
-			realpathSync(
-				fileURLToPath(
-					new URL(
-						"../../../node_modules/@prismalens/database",
-						import.meta.url,
-					),
-				),
-			),
-			"package.json",
-		),
-	);
+	const fromDatabase = createRequire(import.meta.url);
 	const Database = createRequire(
 		fromDatabase.resolve("@prisma/adapter-better-sqlite3"),
 	)("better-sqlite3");

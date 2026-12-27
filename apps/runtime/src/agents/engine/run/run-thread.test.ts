@@ -25,7 +25,7 @@ import type {
 } from "@prismalens/wire/schemas";
 import { ACCESS_LEVEL_LABEL, CanonicalEventSchema, heldSharedRevision } from "@prismalens/wire/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FAKE_AGENT_PATH } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
+import { FAKE_AGENT_PATH } from "../../../../../../scripts/fakes/fake-acp-agent.mjs";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import { AcpSession } from "../runner/acp-client.js";
@@ -108,8 +108,7 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runThread
 }
 
 describe("OpenCode's permission level as session rules", () => {
-	const httpLog = (path: string) =>
-		readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { at: string; session: string; permission?: unknown });
+	const httpLog = (path: string) => readJsonl<{ at: string; session: string; permission?: unknown }>(path);
 
 	it("sets the level's rules on the session over OpenCode's own server before the first prompt", async () => {
 		const log = join(tmp("http"), "http.jsonl");
@@ -1572,10 +1571,7 @@ describe("the agent's own mode (#673 w21)", () => {
 	const collect = (mode: string, extra: Partial<Parameters<typeof runThread>[0]> = {}) =>
 		collectRun(mode, { context: projectChat, ...extra });
 	const wireOut = (runDir: string) =>
-		readFileSync(join(runDir, "transcript.jsonl"), "utf8")
-			.split("\n")
-			.filter(Boolean)
-			.map((l) => JSON.parse(l) as { d: string; m: string })
+		readJsonl<{ d: string; m: string }>(join(runDir, "transcript.jsonl"))
 			.filter((e) => e.d === "out")
 			.map((e) => e.m);
 
@@ -2594,11 +2590,9 @@ function permissionLine(runDir: string): string | undefined {
 }
 
 function promptsSent(runDir: string): { type: string; text?: string }[][] {
-	return readFileSync(join(runDir, "transcript.jsonl"), "utf8")
-		.split("\n")
-		.filter((l) => l.includes('"d":"out"') && l.includes("session/prompt"))
-		.map((l) => {
-			const row = JSON.parse(l) as { m: string };
+	return readJsonl<{ d: string; m: string }>(join(runDir, "transcript.jsonl"))
+		.filter((row) => row.d === "out" && row.m.includes("session/prompt"))
+		.map((row) => {
 			return (JSON.parse(row.m) as { params: { prompt: { type: string; text?: string }[] } }).params.prompt;
 		});
 }

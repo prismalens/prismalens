@@ -14,9 +14,9 @@ export default {
 	dryRunTimeoutMinutes: 45,
 	mutate: [
 		"src/middlewares/host-allowlist.middleware.ts",
-		"src/core/auth/auth.guard.ts",
-		"src/core/auth/owner.ts",
-		"src/infrastructure/dispatch/**/*.ts",
+		"src/host/access/auth.guard.ts",
+		"src/host/access/owner.ts",
+		"src/threads/dispatch/**/*.ts",
 		"!src/**/*.spec.ts",
 	],
 	coverageAnalysis: "perTest",

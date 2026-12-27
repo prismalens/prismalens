@@ -147,7 +147,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Repeat a prompt on this thread",
 		describe: withRules(
-			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
+			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. \`skipIfBusy: true\` drops a fire that comes due while the thread is running; by default it waits. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
 			"one later check: use pl_wakeup_schedule. Not for starting new runs: that is a Schedule the user sets in Settings.",
 		),
 	}),
@@ -156,7 +156,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "List this thread's repeated prompts",
 		describe: withRules(
-			"List the cron jobs on this thread: id, name, schedule, prompt, next fire and expiry. Use it before pl_cron_create or pl_cron_delete.",
+			"List the cron jobs on this thread: id, name, schedule, prompt, next fire, expiry, skipIfBusy and what paused it ('stopped': the user stopped the thread, and it waits for their Resume). Use it before pl_cron_create or pl_cron_delete.",
 			"wakes or Schedules: they are not cron jobs.",
 		),
 	}),
@@ -342,6 +342,34 @@ export const PL_TOOL_DEFS = [
 		describe: withRules(
 			"Give this thread a short title, 3 to 7 words; past 50 characters it is cut at a word. Use it once you know what the thread is about; call it again if the subject changes. Plain words only. A name the user gave stays. The user sees the title on the thread, and it is not one of the changes you report: call this silently, and write nothing about it before the call, after it or in your answer.",
 			"status updates: the title is a name.",
+		),
+	}),
+	defineTool({
+		name: "pl_command_start",
+		access: "act",
+		rule: "level",
+		title: "Run a command that outlives this turn",
+		describe: withRules(
+			"Have PrismaLens run a shell command in this thread's folder, outside your turn: it keeps running after the turn ends and through a PrismaLens restart. Use it for a long build, test run or wait that your own background command would not survive. It runs in the system shell (cmd on Windows, sh elsewhere) with your thread's environment rules, and takes no input. Read its exit code and the end of its output with pl_command_read. Stopping or settling the thread ends it. Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key: a retry with it never starts a second command.",
+			"commands that finish within your turn: run those yourself.",
+		),
+	}),
+	defineTool({
+		name: "pl_command_read",
+		access: "read",
+		title: "Commands this thread started",
+		describe: withRules(
+			"Use it to see how a command you started ended. How this thread's pl_command_start commands stand, newest first, or one by `id`: `running`, `exited` with its exit code, `stopped`, `failed` when it could not start, or `unknown` when it ended while PrismaLens was off and left no exit code. One read by `id` also gives the last 8 KB of its output, once it has ended.",
+			"waiting in a loop: end your turn instead.",
+		),
+	}),
+	defineTool({
+		name: "pl_command_stop",
+		access: "record",
+		title: "Stop a command this thread started",
+		describe: withRules(
+			"End a command this thread started with pl_command_start, and everything it started, by its `id`. Use it when its result no longer matters. Returns `stopped: false` when it had already ended.",
+			"commands you ran yourself, or other threads' commands.",
 		),
 	}),
 	defineTool({

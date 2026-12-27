@@ -39,7 +39,7 @@ function gatedAgent(name: string, version: string) {
 	const [path] = installFakeAgent(bin, { binaries: ["opencode"], version });
 	const binaryPath = process.platform === "win32" ? `${path}.cmd` : (path as string);
 	const counter = join(bin, "count-acp-spawns.mjs");
-	copyFileSync(new URL("../../src/core/harness/__fixtures__/count-acp-spawns.mjs", import.meta.url), counter);
+	copyFileSync(new URL("../../src/agents/harness/__fixtures__/count-acp-spawns.mjs", import.meta.url), counter);
 	const script = readFileSync(binaryPath, "utf8");
 	const entry = `"${process.execPath}" `;
 	if (!script.includes(entry)) throw new Error("Fake OpenCode entry point is missing");

@@ -17,6 +17,7 @@
 
 import { z } from "zod";
 
+export { personEnv, setOwnEnv } from "@prismalens/agent-host";
 export * from "@prismalens/wire/config/agent-compat";
 export {
 	type ComponentId,

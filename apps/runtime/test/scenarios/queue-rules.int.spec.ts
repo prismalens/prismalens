@@ -199,6 +199,28 @@ describe("a stop an agent asks for", () => {
 });
 
 describe("Continue", () => {
+	it("brings back the schedules a Stop paused with the line, and neither for an older hold", async () => {
+		const t = await lined();
+		const db = await pl.prisma();
+		const job = await db.cronJob.create({
+			data: { threadId: t.id, name: "yearly", prompt: "look again", schedule: "0 0 1 1 *", recurring: true, nextAt: new Date(Date.now() + 3_600_000) },
+		});
+		const paused = async () => (await db.cronJob.findUniqueOrThrow({ where: { id: job.id } })).stoppedAt !== null;
+		await stop(t.id);
+		await becomes(t.id, "cancelled");
+		const since = (await holdOf(t.id))?.since;
+		const older = new Date(Date.parse(since ?? "") - 60_000).toISOString();
+		expect(await paused()).toBe(true);
+
+		expect(await continues(t.id, older)).toEqual({ resumed: 0 });
+		expect([await paused(), await waiting(t.id)]).toEqual([true, t.texts]);
+
+		release(t.a, t.b);
+		expect(await continues(t.id, since)).toEqual({ resumed: 2 });
+		expect(await paused()).toBe(false);
+		await gets([t.a, t.b], [[t.a], [t.b]]);
+	});
+
 	it("releases nothing for an older hold, and does nothing twice", async () => {
 		const t = await lined();
 		await stop(t.id);

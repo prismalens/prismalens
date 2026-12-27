@@ -6,6 +6,10 @@ import {
 	AttachmentSchema,
 	AutoSettleResponseSchema,
 	ContinueSubagentSchema,
+	CreateCronJobSchema,
+	CronFirePageSchema,
+	CronFireSchema,
+	CronJobSchema,
 	DeleteCronJobSchema,
 	FixPreviewSchema,
 	FixThreadInputSchema,
@@ -16,6 +20,7 @@ import {
 	GitCommandSchema,
 	GitResultSchema,
 	LinkPullRequestSchema,
+	ListCronFiresSchema,
 	OpenedThreadSchema,
 	PrCheckFullLogSchema,
 	PrCheckLogInputSchema,
@@ -42,6 +47,7 @@ import {
 	RewindResultSchema,
 	RewindUndoInputSchema,
 	RewindUndoResultSchema,
+	ScheduleMessagePageSchema,
 	SearchMessagesInputSchema,
 	SearchMessagesSchema,
 	ServedAttachmentSchema,
@@ -55,7 +61,9 @@ import {
 	StartFixThreadSchema,
 	StartThreadResponseSchema,
 	StartThreadSchema,
+	StopThreadCommandSchema,
 	ThreadAsksSchema,
+	ThreadCommandsSchema,
 	ThreadContextSchema,
 	ThreadCronSchema,
 	ThreadFeedQuerySchema,
@@ -68,10 +76,12 @@ import {
 	ThreadPullRequestsSchema,
 	ThreadRefusalSchema,
 	ThreadRootsSchema,
+	ThreadScheduledSchema,
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
 	UnlinkPullRequestSchema,
+	UpdateCronJobSchema,
 	UploadDraftAttachmentSchema,
 	UploadThreadAttachmentSchema,
 	WatchPullRequestSchema,
@@ -795,14 +805,102 @@ export const threadsContract = {
 		.output(z.object({ removed: z.boolean() })),
 
 	/**
-	 * Continue: lets the messages that a hold keeps waiting go on; 0 when nothing was held
+	 * A cron job the person adds
+	 * POST /threads/{id}/cron
+	 */
+	createCron: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/cron",
+			summary: "Add a cron job to a thread",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(CreateCronJobSchema)
+		.output(CronJobSchema),
+
+	/**
+	 * Changes only the fields given
+	 * PATCH /threads/{id}/cron/{jobId}
+	 */
+	updateCron: oc
+		.route({
+			method: "PATCH",
+			path: "/threads/{id}/cron/{jobId}",
+			summary: "Change one of a thread's cron jobs",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(UpdateCronJobSchema)
+		.output(CronJobSchema),
+
+	/**
+	 * One extra fire now; the job's own times stay
+	 * POST /threads/{id}/cron/{jobId}/run
+	 */
+	runCron: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/cron/{jobId}/run",
+			summary: "Fire a cron job now",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(DeleteCronJobSchema)
+		.output(CronFireSchema),
+
+	/**
+	 * A job's last fires, newest first
+	 * GET /threads/{id}/cron/{jobId}/fires
+	 */
+	cronFires: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/cron/{jobId}/fires",
+			summary: "List what became of a cron job's fires",
+			tags: ["threads"],
+		})
+		.input(ListCronFiresSchema)
+		.output(CronFirePageSchema),
+
+	/**
+	 * A job's messages the thread or its queue still holds, newest first
+	 * GET /threads/{id}/cron/{jobId}/messages
+	 */
+	cronMessages: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/cron/{jobId}/messages",
+			summary: "List the messages a cron job sent",
+			tags: ["threads"],
+		})
+		.input(ListCronFiresSchema)
+		.output(ScheduleMessagePageSchema),
+
+	/**
+	 * Cron jobs, wakes and pull request subscriptions, soonest first
+	 * GET /threads/{id}/scheduled
+	 */
+	scheduled: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/scheduled",
+			summary: "List what will start a turn on a thread by itself",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(ThreadScheduledSchema),
+
+	/**
+	 * Resume: brings back what a Stop paused, never a job the person paused, and lets waiting messages go on
 	 * POST /threads/{id}/scheduled/resume
 	 */
 	resumeScheduled: oc
 		.route({
 			method: "POST",
 			path: "/threads/{id}/scheduled/resume",
-			summary: "Let a held thread's waiting messages go on",
+			summary:
+				"Resume what a stop paused on a thread, its waiting messages included",
 			tags: ["threads"],
 		})
 		.meta({ access: "operate" })
@@ -813,6 +911,35 @@ export const threadsContract = {
 			}),
 		)
 		.output(z.object({ resumed: z.number().int().nonnegative() })),
+
+	/**
+	 * Commands its agent left running past the turn, oldest first
+	 * GET /threads/{id}/commands
+	 */
+	commands: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/commands",
+			summary: "List the commands a thread's agent left running",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(ThreadCommandsSchema),
+
+	/**
+	 * Ends one of them and everything it started; `stopped: false` when it had ended by itself
+	 * POST /threads/{id}/commands/{commandId}/stop
+	 */
+	stopCommand: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/commands/{commandId}/stop",
+			summary: "Stop a command a thread's agent left running",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(StopThreadCommandSchema)
+		.output(z.object({ stopped: z.boolean() })),
 
 	/**
 	 * Read every linked PR from its host now, and look the branch up again

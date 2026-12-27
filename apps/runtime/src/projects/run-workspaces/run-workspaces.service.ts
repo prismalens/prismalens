@@ -8,6 +8,7 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
+import { personEnv } from "@prismalens/agent-host";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
@@ -289,7 +290,12 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	private async liveIds(): Promise<Set<string>> {
 		const live = await this.prisma.thread.findMany({
-			where: { status: { in: ["pending", "running"] } },
+			where: {
+				OR: [
+					{ status: { in: ["pending", "running"] } },
+					{ commands: { some: { state: "running" } } },
+				],
+			},
 			select: { id: true },
 		});
 		return new Set(live.map((r) => r.id));
@@ -645,6 +651,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					: ["xdg-open", [target]];
 		try {
 			const child = spawn(cmd, args, {
+				env: personEnv(),
 				windowsHide: true,
 				detached: true,
 				stdio: "ignore",

@@ -337,7 +337,8 @@
 				"apps/runtime/src/**/*.ts",
 				"!apps/runtime/src/**/*.spec.ts",
 				"!apps/runtime/src/host/clock.ts",
-				"!apps/runtime/src/threads/dispatch/process-signals.ts"
+				"!apps/runtime/src/threads/dispatch/process-signals.ts",
+				"!apps/runtime/src/threads/commands/command-wrapper.ts"
 			]
 		},
 		{
@@ -348,7 +349,8 @@
 				"!apps/runtime/src/agents/engine/clock.ts",
 				"apps/runtime/src/**/*.ts",
 				"!apps/runtime/src/**/*.spec.ts",
-				"!apps/runtime/src/threads/dispatch/process-signals.ts"
+				"!apps/runtime/src/threads/dispatch/process-signals.ts",
+				"!apps/runtime/src/threads/commands/command-wrapper.ts"
 			]
 		},
 		{

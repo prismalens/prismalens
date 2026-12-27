@@ -15,6 +15,7 @@ import {
 	instanceSideEnv,
 	isolationContext,
 	type LaunchPolicy,
+	personEnv,
 	versionOf,
 } from "@prismalens/agent-host";
 import {
@@ -1010,7 +1011,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						path,
 						5_000,
 						Object.fromEntries(
-							Object.entries(process.env).filter(([name]) =>
+							Object.entries(personEnv()).filter(([name]) =>
 								hostNameReaches(policy, name),
 							),
 						),
@@ -1071,9 +1072,9 @@ export class HarnessService implements OnApplicationBootstrap {
 				strict: settings.strictEnv === true,
 			});
 			return inst.home
-				? instanceSideEnv(row, inst.home, policy, process.env)
+				? instanceSideEnv(row, inst.home, policy, personEnv())
 				: Object.fromEntries(
-						Object.entries(process.env).filter(([name]) =>
+						Object.entries(personEnv()).filter(([name]) =>
 							hostNameReaches(policy, name),
 						),
 					);

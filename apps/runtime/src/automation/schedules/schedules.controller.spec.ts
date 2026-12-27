@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_SCOPE } from "../../host/auth/index.js";
-import { SCHEDULE_HOST_ONLY } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
 import { decide, type Gap } from "./decide.js";
 import type { Recurrence } from "./recurrence.js";
@@ -15,7 +13,7 @@ const device = (scopes: string[]) => ({
 	operator: { device: { id: "dev-1", scopes } },
 });
 const PHONE = device(["threads:read", "threads:operate"]);
-const HOST = device(["threads:read", "threads:operate", ACCESS_SCOPE]);
+const VIEWER = device(["threads:read"]);
 
 function handlers(service: Partial<SchedulesService>) {
 	const routes = new SchedulesController(service as SchedulesService).routes() as unknown as Record<
@@ -25,7 +23,7 @@ function handlers(service: Partial<SchedulesService>) {
 	return (name: string) => routes[name]?.["~orpc"].handler as Handler;
 }
 
-describe("schedule writes are the host's (#979)", () => {
+describe("schedule writes need a device that may start threads (#979)", () => {
 	const writes = {
 		create: {},
 		update: { id: "s", revision: 1, schedule: {} },
@@ -33,40 +31,45 @@ describe("schedule writes are the host's (#979)", () => {
 		runNow: { id: "s" },
 		remove: { id: "s" },
 	};
+	const spies = () => ({
+		create: vi.fn(async () => ({})),
+		update: vi.fn(async () => ({})),
+		setEnabled: vi.fn(async () => ({})),
+		runNow: vi.fn(async () => ({})),
+		remove: vi.fn(async () => ({})),
+	});
 
-	it("refuses every write from a paired device, and changes nothing", async () => {
-		const service = {
-			create: vi.fn(),
-			update: vi.fn(),
-			setEnabled: vi.fn(),
-			runNow: vi.fn(),
-			remove: vi.fn(),
-		};
-		const h = handlers(service);
-		for (const [name, input] of Object.entries(writes)) {
-			await expect(h(name)({ input, context: { request: PHONE } })).rejects.toMatchObject({
-				code: "FORBIDDEN",
-				message: SCHEDULE_HOST_ONLY,
-			});
-		}
+	it.each(Object.entries(writes))("refuses %s from a device that may only view and answer, and changes nothing", async (name, input) => {
+		const service = spies();
+		await expect(handlers(service as never)(name)({ input, context: { request: VIEWER } })).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "This device can view schedules, not change them.",
+		});
 		for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
 	});
 
-	it("lets the host write, recording its device", async () => {
-		const service = { setEnabled: vi.fn(async () => ({})) };
-		await handlers(service as never)("setEnabled")({ input: writes.setEnabled, context: { request: HOST } });
+	it.each(Object.entries(writes))("lets a paired device with the operate scope %s", async (name, input) => {
+		const service = spies();
+		await handlers(service as never)(name)({ input, context: { request: PHONE } });
+		expect(service[name as keyof typeof service]).toHaveBeenCalledTimes(1);
+	});
+
+	it("records the writing device", async () => {
+		const service = spies();
+		await handlers(service as never)("setEnabled")({ input: writes.setEnabled, context: { request: PHONE } });
 		expect(service.setEnabled).toHaveBeenCalledWith("s", false, "dev-1");
 	});
 
 	it("lets every device read, and tells it whether it can edit", async () => {
-		const service = { list: vi.fn(async () => ({ schedules: [], builtIns: [] })) };
-		const h = handlers(service);
-		await expect(h("list")({ input: {}, context: { request: PHONE } })).resolves.toMatchObject({
-			canEdit: false,
-		});
-		await expect(h("list")({ input: {}, context: { request: HOST } })).resolves.toMatchObject({
-			canEdit: true,
-		});
+		const service = {
+			list: vi.fn(async () => ({ schedules: [], builtIns: [] })),
+			get: vi.fn(async () => ({})),
+		};
+		const h = handlers(service as never);
+		const read = async (name: string, request: unknown) =>
+			((await h(name)({ input: { id: "s" }, context: { request } })) as { canEdit: boolean }).canEdit;
+		expect([await read("list", VIEWER), await read("list", PHONE)]).toEqual([false, true]);
+		expect([await read("get", VIEWER), await read("get", PHONE)]).toEqual([false, true]);
 	});
 });
 
@@ -93,11 +96,15 @@ describe("decide (#979)", () => {
 		expect(decide(state(), after(-1), noGap)).toBeNull();
 	});
 
-	it("starts on time, with the catch-up window as the start deadline", () => {
-		const d = decide(state(), after(5_000), noGap);
-		expect(d).toMatchObject({ outcome: "started", missedCount: 0 });
-		expect(d?.startBy).toEqual(after(min(360)));
-		expect(d?.next).toEqual(new Date("2026-06-02T09:00:00Z"));
+	it("starts on time, with no start deadline", () => {
+		expect(decide(state(), after(5_000), noGap)).toEqual({
+			slot,
+			outcome: "started",
+			gap: null,
+			missedCount: 0,
+			missedOverflow: false,
+			next: new Date("2026-06-02T09:00:00Z"),
+		});
 	});
 
 	it("runs once after a sleep that spanned three slots, and says it slept", () => {
@@ -115,7 +122,7 @@ describe("decide (#979)", () => {
 	it("records a miss when it was off past the catch-up window", () => {
 		const off: Gap = { kind: "off", from: after(-min(10)), to: after(min(420)) };
 		const d = decide(state(), after(min(421)), () => off);
-		expect(d).toMatchObject({ outcome: "missed_off", missedCount: 1, startBy: null });
+		expect(d).toMatchObject({ outcome: "missed_off", missedCount: 1 });
 	});
 
 	it("skips a late slot under the Skip policy, however short the delay", () => {
@@ -124,12 +131,18 @@ describe("decide (#979)", () => {
 			from: after(-1),
 			to: after(min(4)),
 		}));
-		expect(d).toMatchObject({ outcome: "missed_asleep", startBy: null });
+		expect(d).toMatchObject({ outcome: "missed_asleep" });
 	});
 
-	it("gives an on-time slot under Skip a 15-minute start deadline", () => {
-		const d = decide(state({ missedPolicy: "skip" }), after(1_000), noGap);
-		expect(d?.startBy).toEqual(after(min(15)));
+	it("gives an on-time slot under Skip no start deadline either", () => {
+		expect(decide(state({ missedPolicy: "skip" }), after(1_000), noGap)).toEqual({
+			slot,
+			outcome: "started",
+			gap: null,
+			missedCount: 0,
+			missedOverflow: false,
+			next: new Date("2026-06-02T09:00:00Z"),
+		});
 	});
 
 	it("labels a late slot with no recorded gap as late", () => {

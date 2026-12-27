@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
+import {
+	forwardRef,
+	Inject,
+	Injectable,
+	Logger,
+	Optional,
+} from "@nestjs/common";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -28,7 +34,7 @@ import {
 	TurnInputPartSchema,
 } from "@prismalens/wire/schemas";
 import { withAsk } from "../../automation/schedules/allowed-asks.js";
-import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
+import { pauseForStop } from "../../automation/wakes/stop-pause.js";
 import * as clock from "../../host/clock.js";
 import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
 import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
@@ -39,6 +45,7 @@ import {
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { turnIdOf } from "../dispatch/job-store.js";
 import { instantTitle } from "../thread-titles.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
@@ -95,6 +102,7 @@ export class ThreadRunsService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly settingsService: SettingsService,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {}
 
 	/**
@@ -697,9 +705,13 @@ export class ThreadRunsService {
 		}
 	}
 
-	/** The user stopped this thread: its agent's own wakes and PR watches end. */
-	endAgentWakes(id: string): Promise<void> {
-		return endAgentWakes(this.prisma, [id]);
+	/** A Stop: the thread's jobs, wakes and PR subscriptions wait for Resume; its commands end. */
+	async pauseForStop(id: string): Promise<void> {
+		await pauseForStop(this.prisma, id);
+		// Ending a tree of processes can take seconds; the stop does not wait on it.
+		void this.commands
+			?.stop([id])
+			.catch((e) => this.logger.warn(`Could not end the commands of ${id}`, e));
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */

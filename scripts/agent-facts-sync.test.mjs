@@ -43,7 +43,7 @@ function syncFacts(pkg, patch, files = [{ filename: "src/agent.ts", patch }]) {
 			JSON.stringify({ devDependencies: {} }),
 		);
 		put(
-			"packages/@prismalens/config/dist/providers/harness.js",
+			"packages/wire/dist/config/providers/harness.js",
 			`export const HARNESS_REGISTRY = { opencode: { id: "opencode", channel: { npm: ${JSON.stringify(pkg)} }, facts: { rewindVia: { value: { nested: true }, via: "source", verifiedAt: { cli: "1.0.0", adapter: null }, where: "source.ts" } } } };
 export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) => f.verifiedAt.cli !== at.cli).map(([n, f]) => \`\${n} (\${f.via}, checked on cli \${f.verifiedAt.cli})\`);`,
 		);
