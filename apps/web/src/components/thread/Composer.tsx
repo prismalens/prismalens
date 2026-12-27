@@ -7,8 +7,6 @@ import {
 	type ComposerDoc,
 	type ComposerInline,
 	type ComposerScope,
-	DRAFT_PASTE_MAX_CHARS,
-	DRAFT_TEXT_MAX_CHARS,
 	docParts,
 	docText,
 	dropCommand,
@@ -117,7 +115,6 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { type AnyHost, hostSession, perHost } from "@/lib/host/session";
 import { whenIdle } from "@/lib/lazy";
 import { randomId } from "@/lib/random-id";
-import { textProblem } from "@/lib/send-problems";
 import { matches as matchesShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import {
@@ -1246,12 +1243,11 @@ export function Composer({
 		const others = docParts(docNow.current).files.filter(
 			(f) => !f.refusal && !keyed.some((k) => k.key === f.key),
 		);
-		let count = others.length;
 		let bytes = others.reduce((n, f) => n + f.size, 0);
 		let why: string | null = null;
 		keyed.forEach(({ key }, i) => {
 			const file = ready[i] as File;
-			const no = attachRefusal(file, { count, bytes }, agentFacts);
+			const no = attachRefusal(file, { bytes }, agentFacts);
 			const cur = view();
 			if (no) {
 				why = no;
@@ -1268,7 +1264,6 @@ export function Composer({
 					);
 				return;
 			}
-			count++;
 			bytes += file.size;
 			if (file !== keyed[i]?.file) {
 				setFiles((m) => {
@@ -1490,8 +1485,6 @@ export function Composer({
 			const typed = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(sentText);
 			if (typed && runApp(typed[1] as string, (typed[2] ?? "").trim())) return;
 		}
-		const tooLong = textProblem(sentText);
-		if (tooLong) return setRefusal(tooLong);
 		setSending(true);
 		// Send by its button: the button goes dim or becomes Stop, and focus would fall to the page.
 		const at = document.activeElement;
@@ -1792,11 +1785,6 @@ export function Composer({
 			return true;
 		}
 		const plain = data.getData("text/plain");
-		// Past what a draft keeps inline, the paste is a file chip that uploads like one (#1101 category 7).
-		if (!noFiles && plain.length > DRAFT_PASTE_MAX_CHARS) {
-			void add([new File([plain], "pasted-text.txt", { type: "text/plain" })]);
-			return true;
-		}
 		const html = data.getData("text/html");
 		// Chips copied from a composer paste back as chips: the editor parses its own HTML.
 		if (!plain || html.includes("data-chip")) return false;
@@ -1878,10 +1866,6 @@ export function Composer({
 	const chipContext: ChipContextValue = {
 		files,
 		pasteAsText,
-		pasteRefusal: (text) =>
-			docText(doc).length + text.length > DRAFT_TEXT_MAX_CHARS
-				? `Over ${DRAFT_TEXT_MAX_CHARS.toLocaleString("en")} characters`
-				: null,
 	};
 
 	const action =

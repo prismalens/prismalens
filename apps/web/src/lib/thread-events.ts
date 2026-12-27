@@ -49,6 +49,7 @@ import { handoffRecord } from "./handoff-line";
  */
 import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import { isQuietCall, plToolOf } from "./pl-tools";
+import { isNextTry } from "./provider-stop";
 import { NOT_RESUMED, type RestartVia } from "./restart";
 import { isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
@@ -1811,8 +1812,7 @@ export function deriveTranscript(
 						event.kind === "resume_scheduled" &&
 						event.at &&
 						!event.gaveUp &&
-						!event.nextTry &&
-						(event.attempt ?? 1) <= 1 &&
+						!isNextTry(event) &&
 						last?.kind === "node" &&
 						last.event.kind === "usage_limit"
 					) {

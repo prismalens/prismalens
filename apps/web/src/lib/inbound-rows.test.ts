@@ -126,7 +126,6 @@ describe("incoming messages fold to one row each (#1101 cat 17 item 9)", () => {
 		expect(row.retries).toEqual([
 			{
 				attempt: 2,
-				maxAttempts: 5,
 				mode: "rate_limited",
 				phase: "succeeded",
 				at: "2026-11-12T15:45:00.000Z",
@@ -141,7 +140,6 @@ describe("incoming messages fold to one row each (#1101 cat 17 item 9)", () => {
 			retryWords(
 				{
 					attempt: 2,
-					maxAttempts: 5,
 					mode: "overloaded",
 					phase: "waiting",
 					at: "2026-11-12T15:45:00.000Z",
@@ -149,7 +147,7 @@ describe("incoming messages fold to one row each (#1101 cat 17 item 9)", () => {
 				"en-US",
 			),
 		).toBe(
-			`Provider busy · try 2 of 5 at ${new Date("2026-11-12T15:45:00.000Z").toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ /g, " ")}`,
+			`Provider busy · try 2 at ${new Date("2026-11-12T15:45:00.000Z").toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ /g, " ")}`,
 		);
 	});
 

@@ -260,7 +260,6 @@ export function FieldEditor({
 							aria-label="Days to keep"
 							type="number"
 							min={1}
-							max={365}
 							value={r.days}
 							onChange={(e) =>
 								onChange("retention", {

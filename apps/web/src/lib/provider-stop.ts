@@ -57,16 +57,6 @@ export function blockedLine(mode: FailureMode, agent: string): string {
 	return cause.line?.(agent) ?? cause.name;
 }
 
-/** "try 2 of 5": the try a pending wake makes, of the most it makes. */
-function tryCount(limit: ThreadStop): string | null {
-	if (!limit.maxAttempts) return null;
-	// A usage limit counts its retries; a provider retry counts its tries, the first included.
-	const usage = !stopCause(stopMode(limit)).retries;
-	const n = usage ? limit.attempts + 1 : limit.attempts;
-	const of = usage ? limit.maxAttempts + 1 : limit.maxAttempts;
-	return `try ${Math.min(n, of)} of ${of}`;
-}
-
 /** The dock's first line: which stop, and when it resumes in local time. */
 export function stopLine(
 	limit: ThreadStop,
@@ -77,19 +67,17 @@ export function stopLine(
 	const cause = stopCause(mode);
 	const agent = limit.agent ?? "the agent";
 	if (cause.state === "blocked") return blockedLine(mode, agent);
-	const tries = tryCount(limit);
 	const next = limit.autoResume ? limit.nextAttemptAt : undefined;
 	if (cause.retries) {
-		const of = tries ? ` (${tries})` : "";
 		if (limit.gaveUp)
 			return `${cause.name} · stopped after ${limit.attempts - 1} tries`;
 		if (!cause.countdown)
 			return next
-				? `${cause.name} · trying again at ${clock(next)}${of}`
+				? `${cause.name} · trying again at ${clock(next)}`
 				: `${cause.name} · not trying again by itself`;
 		if (!next) return `${cause.name} · not retrying by itself`;
 		const left = Date.parse(next) - (opts.now ?? Date.now());
-		return `${cause.name} · retrying ${left > 0 ? `in ${waitWords(left)}` : "now"}${of}`;
+		return `${cause.name} · retrying ${left > 0 ? `in ${waitWords(left)}` : "now"}`;
 	}
 	const name = `${limitName(limit.window)} reached`;
 	if (limit.gaveUp) {
@@ -103,19 +91,13 @@ export function stopLine(
 	if (limit.resetsAt)
 		return `${name} · resumes ${clock(limit.nextAttemptAt ?? limit.resetsAt)}`;
 	return next
-		? `${name} · reset time unknown, trying again at ${clock(next)}${tries ? ` (${tries})` : ""}`
-		: `${name} · reset time unknown${tries ? ` (${tries})` : ""}`;
-}
-
-/** "(2 of 5)": the try a pending wake makes, of the most it makes. */
-function tryOf(limit: ThreadStop): string {
-	const t = tryCount(limit);
-	return t ? ` (${t.slice(4)})` : "";
+		? `${name} · reset time unknown, trying again at ${clock(next)}`
+		: `${name} · reset time unknown`;
 }
 
 /**
  * The strip's two parts (sheet §10): the state, bold, then one plain detail with
- * one time. "Usage limit reached" · "Resumes 13:30"; "Rate limited" · "Next try 15:45 (2 of 5)".
+ * one time. "Usage limit reached" · "Resumes 13:30"; "Rate limited" · "Next try 15:45".
  */
 export function stopStrip(
 	limit: ThreadStop,
@@ -139,8 +121,8 @@ export function stopStrip(
 				: !next
 					? "Not retrying"
 					: cause.countdown
-						? `Retrying ${left > 0 ? `in ${waitWords(left)}` : "now"}${tryOf(limit)}`
-						: `Next try ${clock(next)}${tryOf(limit)}`,
+						? `Retrying ${left > 0 ? `in ${waitWords(left)}` : "now"}`
+						: `Next try ${clock(next)}`,
 		};
 	}
 	if (limit.gaveUp) return { head, detail: stopped() };
@@ -156,7 +138,7 @@ export function stopStrip(
 		};
 	return {
 		head,
-		detail: next ? `Next try ${clock(next)}${tryOf(limit)}` : null,
+		detail: next ? `Next try ${clock(next)}` : null,
 	};
 }
 
@@ -179,7 +161,6 @@ export function stopRowWords(
 		mode?: FailureMode;
 		resetsAt: string | null;
 		nextAttemptAt?: string;
-		nextTry?: { n: number; of: number };
 	},
 	clock: (at: string) => string = formatClock,
 ): { state: "limited" | "blocked"; word: string; detail: string } {
@@ -198,7 +179,7 @@ export function stopRowWords(
 		return {
 			state: "limited",
 			word: "Limited",
-			detail: `Next try ${clock(limit.nextAttemptAt)}${limit.nextTry ? ` (${limit.nextTry.n} of ${limit.nextTry.of})` : ""}`,
+			detail: `Next try ${clock(limit.nextAttemptAt)}`,
 		};
 	return { state: "limited", word: "Limited", detail: cause };
 }
@@ -223,15 +204,15 @@ export function stopMarkName(
 		case "provider_blocked":
 			return stopCause(e.mode).name;
 		case "provider_retry":
-			return `${stopCause(e.mode).name}, try ${e.attempt} of ${e.maxAttempts} at ${clock(e.at)}`;
+			return `${stopCause(e.mode).name}, try ${e.attempt} at ${clock(e.at)}`;
 		case "resume_scheduled":
 			if (e.wakeKind !== "limit") return null;
 			return e.gaveUp
 				? "Stopped trying"
 				: !e.at
 					? null
-					: e.nextTry
-						? `Next try ${clock(e.at)}, try ${e.nextTry.n} of ${e.nextTry.of}`
+					: isNextTry(e)
+						? `Next try ${clock(e.at)}${e.attempt && e.attempt > 1 ? `, try ${e.attempt}` : ""}`
 						: `Resumes ${clock(e.at)}`;
 		case "resumed":
 			return e.reason === "limit_reset"
@@ -250,12 +231,17 @@ export function stopMarkName(
 export const retryPassed = (e: { at: string }, now: number) =>
 	Date.parse(e.at) <= now;
 
-/** A provider retry's counter, "Retry 3/5": the line leads with it so it reads at a glance. */
-export function retryCount(e: {
-	attempt: number;
-	maxAttempts: number;
-}): string {
-	return `Retry ${e.attempt}/${e.maxAttempts}`;
+/** A resume time that is only our next try; old events say it with `nextTry`. */
+export const isNextTry = (
+	e: Pick<
+		Extract<CanonicalEvent, { kind: "resume_scheduled" }>,
+		"noReset" | "nextTry"
+	>,
+) => e.noReset === true || e.nextTry !== undefined;
+
+/** A provider retry's counter, "Retry 3": the line leads with it so it reads at a glance. */
+export function retryCount(e: { attempt: number }): string {
+	return `Retry ${e.attempt}`;
 }
 
 /**
@@ -282,20 +268,15 @@ export function stopNodeLine(
 			const why = stopCause(e.mode).name;
 			if (e.phase === "succeeded")
 				return `${retryCount(e)} · went through at ${clock(e.at)}`;
-			// A try whose time has passed is history: never a past "next"; the last one ends the retries.
+			// A try whose time has passed is history: never a past "next".
 			if (retryPassed(e, now))
-				return e.attempt >= e.maxAttempts
-					? `${retryCount(e)} · ${why} · stopped retrying`
-					: `${retryCount(e)} · ${why} · tried ${clock(e.at)}`;
+				return `${retryCount(e)} · ${why} · tried ${clock(e.at)}`;
 			return `${retryCount(e)} · ${why} · next ${clock(e.at)}`;
 		}
 		case "resume_scheduled": {
 			if (e.gaveUp || !e.at) return "Stopped trying to resume";
-			if (e.nextTry)
-				return `Next try ${clock(e.at)} (try ${e.nextTry.n} of ${e.nextTry.of})`;
-			const of = e.maxAttempts ? ` of ${e.maxAttempts}` : "";
-			return e.attempt && e.attempt > 1
-				? `Next try ${clock(e.at)} (try ${e.attempt}${of})`
+			return isNextTry(e)
+				? `Next try ${clock(e.at)}${e.attempt && e.attempt > 1 ? ` (try ${e.attempt})` : ""}`
 				: `Resumes at ${clock(e.at)}`;
 		}
 		case "resumed":

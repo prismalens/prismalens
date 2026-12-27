@@ -32,9 +32,6 @@ export function scopeThreadId(scope: string): string | null {
 	return scope.startsWith("thread:") ? scope.slice("thread:".length) : null;
 }
 
-export const QUOTE_MAX_CHARS = 8000;
-export const QUOTE_COMMENT_MAX_CHARS = 4000;
-
 export const QuoteSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		source: z.object({
@@ -56,9 +53,9 @@ export const QuoteSchema = /* @__PURE__ */ lazySchema(() =>
 			end: z.number().int().min(1).optional(),
 			side: z.enum(["old", "new"]).optional(),
 		}),
-		text: z.string().min(1).max(QUOTE_MAX_CHARS),
+		text: z.string().min(1),
 		/** A diff line comment: what the user wrote about the quoted line. */
-		comment: z.string().min(1).max(QUOTE_COMMENT_MAX_CHARS).optional(),
+		comment: z.string().min(1).optional(),
 	}),
 );
 export type Quote = z.infer<typeof QuoteSchema>;
@@ -95,23 +92,14 @@ export type ReferenceRef = z.infer<typeof ReferenceRefSchema>;
 export const messageRefId = (threadId: string, key: string) =>
 	`${threadId}/${key}`;
 
-export const MAX_QUOTES_PER_MESSAGE = 10;
-export const MAX_REFERENCES_PER_MESSAGE = 20;
-
 /** What a message carries beside its text: shared by every send body. */
 export const MessageContextShape = {
-	quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
-	references: z
-		.array(ReferenceRefSchema)
-		.max(MAX_REFERENCES_PER_MESSAGE)
-		.optional(),
+	quotes: z.array(QuoteSchema).optional(),
+	references: z.array(ReferenceRefSchema).optional(),
 	/** The draft this send came from: deleted in the same transaction when `draftRev` is current. */
 	draftScope: ComposerScopeSchema.optional(),
 	draftRev: z.number().int().min(0).optional(),
 };
-
-/** Bound on the agent-facing text a message's quotes and references add. */
-export const MESSAGE_ADDENDUM_MAX_CHARS = 100_000;
 
 /**
  * What a message carries to the run beside its text: the quotes and references the
@@ -121,7 +109,7 @@ export const JobMessageContextSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		quotes: z.array(QuoteSchema).optional(),
 		references: z.array(ReferenceRefSchema).optional(),
-		addendum: z.string().max(MESSAGE_ADDENDUM_MAX_CHARS).optional(),
+		addendum: z.string().optional(),
 	}),
 );
 export type JobMessageContext = z.infer<typeof JobMessageContextSchema>;
@@ -232,8 +220,8 @@ export const DraftBodySchema = /* @__PURE__ */ lazySchema(() =>
 		attachments: z.array(z.string().uuid()),
 		/** Which of `attachments` began as a long paste, so a restored chip expands and pastes back. */
 		foldedPastes: z.array(z.string().uuid()).optional(),
-		quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE),
-		references: z.array(ReferenceRefSchema).max(MAX_REFERENCES_PER_MESSAGE),
+		quotes: z.array(QuoteSchema),
+		references: z.array(ReferenceRefSchema),
 		choice: DraftChoiceSchema,
 	}),
 );
@@ -313,6 +301,8 @@ export function quoteMarkdown(quote: Quote, sourceLabel: string): string {
 		.split("\n")
 		.map((line) => `> ${line}`)
 		.join("\n");
+	const withComment = (text: string) =>
+		quote.comment ? `${text}\n${quote.comment}` : text;
 	if (quote.source.kind === "diff") {
 		const line = quote.source.line ? `:${quote.source.line}` : "";
 		const side = quote.source.side === "old" ? " (a removed line)" : "";
@@ -322,9 +312,13 @@ export function quoteMarkdown(quote: Quote, sourceLabel: string): string {
 	if (quote.source.kind === "file") {
 		const { line, end } = quote.source;
 		const at = line ? `:${line}${end && end > line ? `-${end}` : ""}` : "";
-		return `From \`${quote.source.path ?? "a file"}${at}\`, ${sourceLabel}:\n${body}`;
+		return withComment(
+			`From \`${quote.source.path ?? "a file"}${at}\`, ${sourceLabel}:\n${body}`,
+		);
 	}
 	if (quote.source.kind === "log")
-		return `${body}\n> — the log ${quote.source.path ?? ""}, ${sourceLabel}`;
-	return `${body}\n> — ${sourceLabel}`;
+		return withComment(
+			`${body}\n> — the log ${quote.source.path ?? ""}, ${sourceLabel}`,
+		);
+	return withComment(`${body}\n> — ${sourceLabel}`);
 }

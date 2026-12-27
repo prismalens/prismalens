@@ -372,6 +372,30 @@ describe("NewThread on a project of many repositories", () => {
 		).toBe("Open web");
 	});
 
+	it("offers all 40 repositories, and Open all opens every one", async () => {
+		const roots = Array.from({ length: 40 }, (_, i) => ({
+			memberId: `m${i + 1}`,
+			name: `repo${i + 1}`,
+		}));
+		askToChoose(roots);
+		await render(base, false);
+		const box = inputBox();
+		if (!box) throw new Error("composer-input missing");
+		await act(async () => {
+			getEditor(box).commands.insertContent("go");
+		});
+		await act(async () => sendBtn()?.click());
+		const openAll = container.querySelector<HTMLButtonElement>(
+			'[data-testid="composer-open-all"]',
+		);
+		expect(openAll?.textContent).toBe("Open all 40");
+		await act(async () => openAll?.click());
+		expect(sent().map((i) => i.roots)).toEqual([
+			undefined,
+			roots.map((r) => ({ memberId: r.memberId })),
+		]);
+	});
+
 	it("keeps the typed text when asked to choose, and Open all sends it to every repository of the list it was shown", async () => {
 		askToChoose();
 		await render(base, false);

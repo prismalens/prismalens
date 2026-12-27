@@ -87,7 +87,7 @@ const LONG_SCAN = {
 			cutShort: false,
 		},
 	],
-	dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+	dropped: { otherDrives: 0, notInTime: 0 },
 };
 const IMPORT_AVAILABLE = {
 	available: true,

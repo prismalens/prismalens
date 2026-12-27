@@ -4,6 +4,7 @@
 import type { CompactionMethod } from "@prismalens/wire";
 import { Button } from "@/components/ui/button";
 import { formatClock } from "@/lib/format-time";
+import { isNextTry } from "@/lib/provider-stop";
 import { COMPACTION_METHOD_HINT, compactionLine } from "./session-words";
 
 const LINE = "flex flex-wrap items-baseline gap-x-2 py-1 text-meta text-text-3";
@@ -80,6 +81,7 @@ export function limitNodeLine(
 				kind: "resume_scheduled";
 				at: string | null;
 				attempt?: number;
+				noReset?: boolean;
 				gaveUp?: true;
 		  }
 		| { kind: "resumed"; reason: "limit_reset" | "idle_compact" | "wake" },
@@ -92,8 +94,8 @@ export function limitNodeLine(
 				: `${e.agent} reached its usage limit`;
 		case "resume_scheduled":
 			if (e.gaveUp || !e.at) return "Stopped trying to resume";
-			return e.attempt && e.attempt > 1
-				? `Trying again at ${clock(e.at)} (try ${e.attempt})`
+			return isNextTry(e)
+				? `Trying again at ${clock(e.at)}${e.attempt && e.attempt > 1 ? ` (try ${e.attempt})` : ""}`
 				: `Resumes at ${clock(e.at)}`;
 		case "resumed":
 			return e.reason === "limit_reset"

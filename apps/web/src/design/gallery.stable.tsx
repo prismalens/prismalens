@@ -85,7 +85,7 @@ const TIMED_OUT: ProjectImportScan = {
 			cutShort: true,
 		},
 	],
-	dropped: { otherDrives: 2, notInTime: 2, overLimit: 0 },
+	dropped: { otherDrives: 2, notInTime: 2 },
 } as unknown as ProjectImportScan;
 
 // --- Schedules ------------------------------------------------------------
