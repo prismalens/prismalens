@@ -16,6 +16,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { formatDate } from "@/lib/format-time";
 import { ModelCard } from "./ModelCard";
 import { UsageChart, type UsageMeasure } from "./UsageChart";
 import {
@@ -32,6 +33,8 @@ import {
 type Breakdown = "model" | "day";
 const rowKey = (m: UsageModel) => JSON.stringify([m.agent, m.model]);
 const ESTIMATE = "Estimate, from what the agents reported";
+const listPrices = (from: string | undefined) =>
+	`Estimated at list prices${from ? ` from ${formatDate(from)}` : ""}, not a bill`;
 
 function Headline({
 	summary,
@@ -63,9 +66,7 @@ function Headline({
 				{countOf(summary.threads, "thread")}
 			</span>
 			{measure === "cost" && totals.cost.estimate !== null && (
-				<Hint
-					label={`Your prices, over ${countOf(totals.cost.estimatedTurns, "unpriced turn")}`}
-				>
+				<Hint label={listPrices(summary.pricesFrom)}>
 					<span
 						className="text-body text-text-2 tabular-nums"
 						data-testid="usage-api-estimate"
@@ -100,10 +101,12 @@ function TokenCells({
 	bucket,
 	whole,
 	measure,
+	pricesFrom,
 }: {
 	bucket: UsageBucket;
 	whole: UsageBucket;
 	measure: UsageMeasure;
+	pricesFrom: string | undefined;
 }) {
 	const part =
 		measure === "tokens"
@@ -132,7 +135,7 @@ function TokenCells({
 			<TableCell className={num}>{formatShare(part)}</TableCell>
 			<TableCell className={num} {...fact("cost")}>
 				{bucket.cost.amount === null && bucket.cost.estimate !== null ? (
-					<Hint label="API estimate">
+					<Hint label={listPrices(pricesFrom)}>
 						<span data-testid="usage-row-estimate">
 							{`≈ ${formatCost(bucket.cost.estimate, bucket.cost.currency)}`}
 						</span>
@@ -213,6 +216,7 @@ function BreakdownTable({
 									bucket={m}
 									whole={summary.totals}
 									measure={measure}
+									pricesFrom={summary.pricesFrom}
 								/>
 							</TableRow>
 						))
@@ -225,6 +229,7 @@ function BreakdownTable({
 									bucket={d}
 									whole={summary.totals}
 									measure={measure}
+									pricesFrom={summary.pricesFrom}
 								/>
 							</TableRow>
 						))}

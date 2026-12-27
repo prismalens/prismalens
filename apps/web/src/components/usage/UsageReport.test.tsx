@@ -6,6 +6,7 @@ import type { UsageBucket, UsageSummary } from "@prismalens/wire";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { formatDate } from "@/lib/format-time";
 import { renderWithApp } from "@/test/render";
 import { UsageReport } from "./UsageReport";
 
@@ -56,9 +57,9 @@ const summary = (
 	silentAgents: [],
 });
 
-const view = (s: UsageSummary) => (
+const view = (s: UsageSummary, measure: "tokens" | "cost" = "tokens") => (
 	<TooltipProvider>
-		<UsageReport summary={s} measure="tokens" />
+		<UsageReport summary={s} measure={measure} />
 	</TooltipProvider>
 );
 const card = () =>
@@ -83,4 +84,38 @@ describe("UsageReport's model card (#1180)", () => {
 		expect(card()).toBeNull();
 		await app.unmount();
 	});
+});
+
+describe("UsageReport's estimate", () => {
+	it.each([
+		[
+			"2026-12-12T12:00:00.000Z",
+			`Estimated at list prices from ${formatDate("2026-12-12T12:00:00.000Z")}, not a bill`,
+		],
+		[undefined, "Estimated at list prices, not a bill"],
+	])(
+		"says on the total and on the row that prices read at %s are list prices, not a bill",
+		async (pricesFrom, words) => {
+			const s = summary([{ model: "m", estimate: 2.44 }]);
+			const app = await renderWithApp(
+				view({ ...s, totals: bucket(2.44), pricesFrom }, "cost"),
+			);
+			const tipOf = async (testId: string) => {
+				const el = document.body.querySelector<HTMLElement>(
+					`[data-testid="${testId}"]`,
+				);
+				await act(async () => el?.focus());
+				const tip =
+					document.body.querySelector('[role="tooltip"]')?.textContent;
+				await act(async () => el?.blur());
+				return [el?.textContent, tip];
+			};
+			expect(await tipOf("usage-api-estimate")).toEqual([
+				"≈ $2.44 API estimate",
+				words,
+			]);
+			expect(await tipOf("usage-row-estimate")).toEqual(["≈ $2.44", words]);
+			await app.unmount();
+		},
+	);
 });
