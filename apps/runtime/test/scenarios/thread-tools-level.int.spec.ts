@@ -6,7 +6,8 @@
  * call does. Real SQLite, approvals and gateway; no agent runs.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "./support/scenario-app.js";
+import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { threadKit } from "./support/thread-kit.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // a booted app with real SQLite, on a loaded machine (#1154)
@@ -74,6 +75,47 @@ describe("Stopping another thread follows the thread's level", () => {
 		expect((await stop(me, id)).value).toMatchObject({ status: "pending_approval" });
 		expect(await statusOf(id)).toBe("running");
 		expect(await asksOf(me)).toBe(1);
+	});
+});
+
+describe("Two identical calls made on purpose", () => {
+	const approveAll = async (from: string) => {
+		const rows = await (await pl.prisma()).pendingAction.findMany({ where: { callerId: from, state: "pending" } });
+		for (const row of rows)
+			await pl.api(`${threadPath(from)}/asks/${row.askId}`, {
+				method: "POST",
+				body: { askId: row.askId, answer: { kind: "permission", decision: "approve" } },
+			});
+		await eventually(
+			async () => (await pl.prisma()).pendingAction.count({ where: { callerId: from, state: "done" } }),
+			(n) => n === rows.length,
+			"the approved calls to run",
+			15_000,
+		);
+	};
+	const same = { title: "Fix the retry loop", brief: "Fix the retry loop in the checkout.", workspace: { kind: "same_project_fresh" } };
+
+	it.each(BELOW_FULL)("Given %s, Then two starts open two cards and start two threads, and a retry opens none", async (level) => {
+		const me = await caller(level);
+		await call(me, "pl_thread_start", { ...same, requestId: "one" });
+		await call(me, "pl_thread_start", { ...same, requestId: "two" });
+		await call(me, "pl_thread_start", { ...same, requestId: "two" });
+		expect(await asksOf(me)).toBe(2);
+
+		await approveAll(me);
+
+		expect(await startedBy(me)).toBe(2);
+	});
+
+	it("Given two identical messages, Then each has its own card and both are sent", async () => {
+		const me = await caller("supervised");
+		const to = await other();
+		for (const requestId of ["one", "two"]) await call(me, "pl_thread_send", { to, text: "Again.", requestId });
+		expect(await asksOf(me)).toBe(2);
+
+		await approveAll(me);
+
+		expect(await (await pl.prisma()).threadMessage.count({ where: { fromId: me, toId: to } })).toBe(2);
 	});
 });
 

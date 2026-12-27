@@ -53,10 +53,28 @@ const lineOf = async (id: string) => {
 	const line = await pl.api<Line>(`${threadPath(id)}/line`);
 	return [line.paused?.cause ?? null, line.messages.map((m) => m.text)];
 };
-const stop = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
+const stop = async (id: string) => {
+	await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
+	await becomes(id, "cancelled");
+	await quiet();
+};
+const resume = (id: string) => pl.api(`/threads/${id}/scheduled/resume`, { method: "POST", body: {} });
+/** Delivers, releases the turn it started, and waits for it to end. */
+async function heard(id: string, key: string) {
+	await eventually(async () => prompted(key), (n) => n > 0, "the message to reach the agent", 20_000);
+	release(key);
+	await becomes(id, "completed");
+	await quiet();
+}
 /** How the record of the message with these words stands. */
 const stateOf = async (text: string) =>
 	(await (await pl.prisma()).threadMessage.findMany({ where: { text }, select: { state: true } })).map((m) => m.state);
+
+/** One pass of the thread tree, which the app otherwise makes on its beat. */
+async function tick() {
+	const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
+	await pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService)?.tick();
+}
 
 /** A Full access thread whose first turn is held. */
 async function held() {
@@ -101,8 +119,6 @@ describe.each([false, true])("two threads messaging each other, message queue on
 		expect(await stateOf(early.text)).toEqual(["delivered"]);
 
 		await stop(b.id);
-		await becomes(b.id, "cancelled");
-		await quiet();
 		const late = await send(a.id, b.id);
 		release(early.key, late.key);
 		await quiet();
@@ -113,6 +129,48 @@ describe.each([false, true])("two threads messaging each other, message queue on
 		expect([await stateOf(early.text), await stateOf(late.text)]).toEqual([[on ? "delivered" : "queued"], ["delivered"]]);
 	});
 
+	it("Continue ends the stop: another thread's next message is delivered", async () => {
+		const { a, b } = await pair();
+		await stop(b.id);
+		await resume(b.id);
+		const next = await send(a.id, b.id);
+		await heard(b.id, next.key);
+
+		expect([await statusOf(b.id), prompted(next.key)]).toEqual(["completed", 1]);
+		expect(await lineOf(b.id)).toEqual([null, []]);
+	});
+
+	it("the person's own message ends the stop: another thread's next message is delivered", async () => {
+		const { a, b } = await pair();
+		await stop(b.id);
+		const own = word();
+		await pl.api(`${threadPath(b.id)}/messages`, { method: "POST", body: { text: `go on ${own}`, mode: "queue" } });
+		await heard(b.id, own);
+		const next = await send(a.id, b.id);
+		await heard(b.id, next.key);
+
+		expect([await statusOf(b.id), prompted(next.key)]).toEqual(["completed", 1]);
+		expect(await lineOf(b.id)).toEqual([null, []]);
+	});
+
+	it("a started thread that crashes does not wake its stopped starter; Continue does", async () => {
+		const b = await held();
+		await stop(b.id);
+		const key = word();
+		await (await pl.prisma()).thread.create({
+			data: { status: "failed", error: "boom", completedAt: new Date(), title: `Crash ${key}`, harness: "opencode", parentId: b.id, rootId: b.id, depth: 1 },
+		});
+		await tick();
+		await quiet();
+		expect([await statusOf(b.id), prompted(key)]).toEqual(["cancelled", 0]);
+
+		await resume(b.id);
+		await tick();
+		await heard(b.id, key);
+
+		expect([await statusOf(b.id), prompted(key)]).toEqual(["completed", 1]);
+	});
+
 	it("Stop on the sender: the other one gets what was sent, and nothing it sends starts the sender again", async () => {
 		const { a, b } = await pair();
 		const sent = await send(a.id, b.id);
@@ -120,8 +178,6 @@ describe.each([false, true])("two threads messaging each other, message queue on
 		release(sent.key);
 
 		await stop(a.id);
-		await becomes(a.id, "cancelled");
-		await quiet();
 		const late = await send(b.id, a.id);
 		release(early.key, late.key, b.key);
 		await becomes(b.id, "completed");

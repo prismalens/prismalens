@@ -1046,7 +1046,7 @@ describe("recorded calls' edges (#1024 spec F)", () => {
 		const root = await thread();
 		live.add(root.id);
 		value(await start(root.id, { requestId: "lapse" }));
-		value(await start(root.id, { requestId: "deny", title: "Check the cache" }));
+		value(await start(root.id, { requestId: "deny" }));
 		const [lapse, deny] = await asks.pending(root.id);
 		await actions.closed({ ask: lapse as PendingAsk, outcome: "expired", closedAt: new Date().toISOString() });
 		await actions.closed(asks.closeQuietly(deny?.askId as string, { kind: "permission", decision: "deny", reason: "too many" }));
