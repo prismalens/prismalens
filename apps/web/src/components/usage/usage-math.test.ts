@@ -6,7 +6,9 @@ import {
 	agentName,
 	bucketLabel,
 	cacheHitRate,
+	costlessTurns,
 	costPerMillion,
+	costTotal,
 	countOf,
 	formatCost,
 	formatShare,
@@ -259,5 +261,26 @@ describe("formatResetAt", () => {
 			dateStyle: "medium",
 		}).format(new Date(2026, 10, 25));
 		expect(formatResetAt(at(25, 8), now)).toBe(`${date} 08:00`);
+	});
+});
+
+describe("costTotal", () => {
+	const cost = (amount: number | null, estimate: number | null) => ({
+		amount,
+		currency: "USD",
+		unpricedTurns: 3,
+		estimate,
+		estimatedTurns: 2,
+	});
+
+	it("adds reported cost and estimate, and is null only with neither", () => {
+		expect(costTotal(cost(1.5, 2.25))).toBe(3.75);
+		expect(costTotal(cost(1.5, null))).toBe(1.5);
+		expect(costTotal(cost(null, 2.25))).toBe(2.25);
+		expect(costTotal(cost(null, null))).toBeNull();
+	});
+
+	it("counts as unpriced only the turns no price covered", () => {
+		expect(costlessTurns(cost(1.5, 2.25))).toBe(1);
 	});
 });

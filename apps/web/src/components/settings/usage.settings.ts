@@ -20,8 +20,8 @@ export const usagePrices = define.setting({
 	sentence: "API prices for models whose agent reports no cost.",
 	also: "price estimate api per million unpriced",
 	description:
-		"Your API prices per million tokens for models whose agent reports no cost; used only to estimate cost.",
-	default: { follows: "no prices" },
+		"Your API prices per million tokens for models whose agent reports no cost; used only to estimate cost, before the built-in price list.",
+	default: { follows: "the built-in price list" },
 	scope: "server",
 	store: { kind: "settings", key: "USAGE_PRICES" },
 	sensitivity: "read",
