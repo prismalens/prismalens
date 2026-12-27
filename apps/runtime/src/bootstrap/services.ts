@@ -5,9 +5,9 @@ import * as Effect from "effect/Effect";
 import { Logger } from "../host/logger/index.js";
 import { closeDatabase, openDatabase } from "../store/index.js";
 import { HttpServerHost, newServer } from "../transport/http/server-host.js";
-import { buildControllers } from "./build/controllers.js";
-import { startServices, stopsOf } from "./build/order.js";
-import { buildServices, type Services } from "./build/services.js";
+import { buildControllers } from "./wiring/controllers.js";
+import { startServices, stopsOf } from "./wiring/order.js";
+import { buildServices, type Services } from "./wiring/services.js";
 
 const openedDatabase = Effect.suspend(() => {
 	const logger = new Logger({ context: "PrismaService" });
@@ -35,13 +35,15 @@ export type RunningServices = Services & { controllers: readonly object[] };
 /** Uninterruptible: a stop that comes while they start closes every one of them. */
 const startedServices = Effect.uninterruptible(
 	Effect.gen(function* () {
-		const services = yield* Effect.promise(async (): Promise<RunningServices> => {
-			const built = buildServices(new HttpServerHost(await newServer()));
-			// Before any start: dispatch composes a held message through a controller's hook.
-			const controllers = buildControllers(built);
-			await startServices(built);
-			return { ...built, controllers };
-		});
+		const services = yield* Effect.promise(
+			async (): Promise<RunningServices> => {
+				const built = buildServices(new HttpServerHost(await newServer()));
+				// Before any start: dispatch composes a held message through a controller's hook.
+				const controllers = buildControllers(built);
+				await startServices(built);
+				return { ...built, controllers };
+			},
+		);
 		// A scope closes in reverse, and a stop that fails keeps none of the rest from running.
 		for (const stop of stopsOf(services).reverse())
 			yield* Effect.addFinalizer(() =>
@@ -60,8 +62,6 @@ const startedServices = Effect.uninterruptible(
 export const openServices = Effect.gen(function* () {
 	yield* openedDatabase;
 	const services = yield* startedServices;
-	yield* Effect.addFinalizer(() =>
-		Effect.promise(() => services.http.close()),
-	);
+	yield* Effect.addFinalizer(() => Effect.promise(() => services.http.close()));
 	return services;
 });

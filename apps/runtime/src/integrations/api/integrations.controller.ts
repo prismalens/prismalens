@@ -26,8 +26,10 @@ import {
 	HostListingError,
 	type HostRepositoriesService,
 } from "./host-repositories.service.js";
-import type { ConnectionWithIntegration } from "./integrations.service.js";
-import type { IntegrationsService } from "./integrations.service.js";
+import type {
+	ConnectionWithIntegration,
+	IntegrationsService,
+} from "./integrations.service.js";
 import { shownError } from "./source-query.js";
 import type { SourcesService } from "./sources.service.js";
 

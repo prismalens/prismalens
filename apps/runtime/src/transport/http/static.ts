@@ -46,8 +46,7 @@ export async function serveWebPage(app: Express): Promise<void> {
 		res.sendFile("index.html", { root }, (error) => {
 			if (!error) return;
 			if (res.headersSent) res.destroy();
-			else
-				next(new HttpError(404, `Cannot ${req.method} ${req.originalUrl}`));
+			else next(new HttpError(404, `Cannot ${req.method} ${req.originalUrl}`));
 		});
 	});
 }

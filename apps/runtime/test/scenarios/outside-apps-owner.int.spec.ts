@@ -79,7 +79,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	if (app) {
-		const { stopsOf } = await import("../../src/bootstrap/build/order.js");
+		const { stopsOf } = await import("../../src/bootstrap/wiring/order.js");
 		await app.http.close();
 		for (const stop of stopsOf(app)) await stop();
 	}

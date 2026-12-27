@@ -47,7 +47,7 @@ const GRAPH = graphOf([
 	[`${FE}/registry/registry.gen.ts`, `${FE}/lib/entry-only.ts`],
 	[`${FE}/components/kit/Menu.tsx`, `${FE}/registry/registry.gen.ts`],
 	[`${API}/modules/threads/threads.service.ts`, `${API}/lib/tree.ts`],
-	[`${API}/bootstrap/build/host.ts`, `${API}/lib/tree.ts`],
+	[`${API}/bootstrap/wiring/host.ts`, `${API}/lib/tree.ts`],
 	[
 		`${FE}/components/settings/Form.tsx`,
 		"packages/wire/src/contracts/schedules.ts",

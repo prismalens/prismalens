@@ -23,7 +23,7 @@ const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
  * files import every service. Following either would make every file reach every area; a change to one reaches its own owners.
  */
 const wiring = (/** @type {string} */ f) =>
-	generated(f) || f.startsWith(`${API}/src/bootstrap/build/`);
+	generated(f) || f.startsWith(`${API}/src/bootstrap/wiring/`);
 /** Test files: they import sources, and no page or request loads them. */
 const TEST =
 	/\.(test|spec)\.[cm]?[jt]sx?$|^apps\/web\/src\/(test\/|test-setup\.ts$)|^apps\/runtime\/test\//;
