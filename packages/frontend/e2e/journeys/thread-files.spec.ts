@@ -79,6 +79,8 @@ test("Files shows a plain folder as it is on disk, follows it, and keeps the pla
 	});
 	mkdirSync(join(dir, "hollow"));
 	mkdirSync(join(dir, "broken"));
+	const long = `very-${"long-".repeat(16)}name`;
+	mkdirSync(join(dir, long));
 	await page.setViewportSize({ width: 1280, height: 800 });
 	const id = await threadIn(page, dir, "fake-session:success Look around");
 	await visit(page, `/threads/${id}?panel=files`);
@@ -106,6 +108,20 @@ test("Files shows a plain folder as it is on disk, follows it, and keeps the pla
 		});
 		await row(page, "hollow").click();
 		await row(page, "broken").click();
+		await row(page, long).click();
+		const note = row(page, long).getByText("Empty");
+		await expect(note).toBeVisible();
+		// The long name is cut, never the word.
+		const [word, at] = [
+			await note.boundingBox(),
+			await row(page, long).boundingBox(),
+		];
+		if (!word || !at) throw new Error("the note or its row is not drawn");
+		expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+			true,
+		);
+		expect(word.x + word.width).toBeLessThanOrEqual(at.x + at.width);
+		await row(page, long).click();
 	});
 
 	await test.step("A file made on disk appears, a deleted one leaves, and the open folder and scroll stay", async () => {

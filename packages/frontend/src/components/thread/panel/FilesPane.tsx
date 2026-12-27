@@ -8,7 +8,7 @@ import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Input } from "@/components/ui/input";
 import type { FileAt } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
-import { FolderTree, FoundTree, treeMemory } from "./FolderTree";
+import { FolderTree, FoundTree, PANE, retryIn, treeMemory } from "./FolderTree";
 import { type Place, rowOf } from "./folder-tree-paths";
 import { useFileMarks } from "./use-file-marks";
 import { useFoundFiles } from "./use-folders";
@@ -106,7 +106,7 @@ function Files({
 		<div
 			className="flex min-h-0 flex-1 flex-col"
 			data-testid="files-pane"
-			id="run-files-tree"
+			id={PANE}
 			tabIndex={-1}
 		>
 			<div className="shrink-0 px-3 pt-3 pb-1.5">
@@ -148,7 +148,7 @@ function Files({
 				<Problem
 					className="px-3"
 					text="The search did not finish."
-					onRetry={() => void found.refetch()}
+					onRetry={retryIn(PANE, () => void found.refetch())}
 				/>
 			) : !found.data ? (
 				<Loading className="px-3" />

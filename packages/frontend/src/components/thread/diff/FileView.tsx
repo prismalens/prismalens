@@ -215,7 +215,10 @@ export function FileView({
 						<Problem
 							className="px-3"
 							text="This file did not load."
-							onRetry={() => void file.refetch()}
+							onRetry={() => {
+								back.current?.focus({ preventScroll: true });
+								void file.refetch();
+							}}
 						/>
 					) : !text ? (
 						<Empty

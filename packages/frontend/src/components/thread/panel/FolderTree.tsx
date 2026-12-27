@@ -50,6 +50,17 @@ const GONE = {
 	unreadable: "This folder can't be opened",
 } as const;
 
+/** The name gives way to the note, which is short and says what the name can't. */
+const NOTE_CSS =
+	'[data-item-section="decoration"]{flex:1 0 auto;padding-left:6px;color:var(--text-2)}';
+
+/** Retry leaves the page once pressed, so the pane takes the keyboard from it. */
+export const retryIn = (pane: string, retry: () => void) => () => {
+	document.getElementById(pane)?.focus({ preventScroll: true });
+	retry();
+};
+export const PANE = "run-files-tree";
+
 /** What a tree looked like when it was left; one per thread, until the page reloads. */
 export interface TreeMemory {
 	open: string[];
@@ -217,6 +228,7 @@ export function FolderTree({
 		// A joined chain would split and join again as its folders are read.
 		flattenEmptyDirectories: false,
 		density: useRowSize(),
+		unsafeCSS: NOTE_CSS,
 	});
 	const host = useRef<HTMLDivElement>(null);
 	useTreeHost(model, host, "Files", marks, (row) => {
@@ -301,7 +313,7 @@ export function FolderTree({
 				<Problem
 					className="px-3"
 					text="This folder did not load."
-					onRetry={disk.retry}
+					onRetry={retryIn(PANE, disk.retry)}
 				/>
 			)}
 			{empty && (

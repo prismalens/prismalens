@@ -6,6 +6,7 @@ import type { RunWorkspace, ThreadFile } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
+import { waitForUi } from "@/test/wait-for-ui";
 import { FileView } from "./FileView";
 
 const fixture = vi.hoisted(() => ({
@@ -122,4 +123,26 @@ it("opens the editor on the file in its own repository, at the cited line", asyn
 			?.click(),
 	);
 	expect(fixture.openInEditor).toHaveBeenCalledWith("t", "src/a.ts", 7, "api");
+});
+
+it("Retry reads the file again and leaves the keyboard on Back", async () => {
+	fixture.read.mockRejectedValueOnce(new Error("500"));
+	const app = await renderWithApp(pane());
+	const retry = () =>
+		[...app.container.querySelectorAll("button")].find(
+			(el) => el.textContent === "Retry",
+		);
+	await waitForUi(() => expect(retry()?.textContent).toBe("Retry"));
+	answers({ state: "ok", contents: "read", stamp: "1:4" });
+	retry()?.focus();
+	await act(async () => retry()?.click());
+	await waitForUi(() =>
+		expect(
+			app.container.querySelector('[data-testid="file-view-code"]')
+				?.textContent,
+		).toBe("read"),
+	);
+	expect(document.activeElement?.getAttribute("data-testid")).toBe(
+		"file-view-back",
+	);
 });
