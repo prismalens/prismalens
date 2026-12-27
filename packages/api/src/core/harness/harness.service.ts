@@ -443,7 +443,7 @@ function cleanModels(raw: unknown): Partial<Record<HarnessId, string>> {
 	return out;
 }
 
-/** One axis per harness: a value this build knows survives, anything else is dropped (#673 w21). */
+/** One axis per harness: a value this build knows survives, any other string reads as Ask always (#673 w21). */
 function cleanAxis(
 	axis: Axis,
 	raw: unknown,
@@ -456,7 +456,7 @@ function cleanAxis(
 	return out;
 }
 
-/** The four axis maps of `raw`, each with its unknown values dropped and empty maps left out. */
+/** The axis maps of `raw`, each cleaned, with empty maps left out. */
 function cleanAxes(
 	raw: Partial<Record<Axis, unknown>>,
 ): Pick<HarnessSettings, Axis> {
