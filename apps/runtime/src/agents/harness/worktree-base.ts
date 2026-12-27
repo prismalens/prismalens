@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { WorktreeBase } from "@prismalens/contracts";
 import { gitEnv } from "./git-env.js";
 import {
 	GIT_LS_REMOTE_TIMEOUT_MS,
@@ -10,28 +11,11 @@ import {
 	spawnGit,
 } from "./git-spawn.js";
 
-/** Why a new worktree did not start from the remote's default branch as it is now. */
-export type BaseFallback =
-	/** The repository has no remote. */
-	| "no_remote"
-	/** Several remotes, and nothing says which one is meant. */
-	| "remote_unclear"
-	/** The remote did not answer. */
-	| "remote_unreachable"
-	/** The remote answered, and names no default branch with a commit. */
-	| "remote_has_no_default"
-	/** Read without asking the remote, for a preview. */
-	| "not_fetched";
+type BaseFallback = NonNullable<WorktreeBase["fallback"]>;
 
-export interface WorktreeBase {
-	/** The full commit a new worktree starts from. */
+/** A base with the full commit it is at. */
+export interface BaseCommit extends WorktreeBase {
 	head: string;
-	/** The branch that commit is the tip of; null when HEAD is on none. */
-	branch: string | null;
-	/** The remote that branch was read from; null when it is the folder's own. */
-	remote: string | null;
-	/** Absent when it is the remote's default branch, fetched just now. */
-	fallback?: BaseFallback;
 }
 
 const HEADS = "refs/heads/";
@@ -44,7 +28,7 @@ const HEADS = "refs/heads/";
 export async function worktreeBase(
 	repo: string,
 	opts: { fetch: boolean; signal?: AbortSignal },
-): Promise<WorktreeBase> {
+): Promise<BaseCommit> {
 	const { signal } = opts;
 	const git = localGit(repo, signal);
 	const picked = await remoteOf(git);
@@ -98,7 +82,7 @@ async function fetchDefault(
 	repo: string,
 	remote: string,
 	signal?: AbortSignal,
-): Promise<WorktreeBase | BaseFallback> {
+): Promise<BaseCommit | BaseFallback> {
 	const env = await remoteGitEnv({ source: "machine" }, repo);
 	const ask = (args: string[], timeoutMs: number) =>
 		spawnGit(args, {
@@ -149,7 +133,7 @@ async function fetchDefault(
 async function lastKnownDefault(
 	git: Git,
 	remote: string,
-): Promise<WorktreeBase | null> {
+): Promise<BaseCommit | null> {
 	const prefix = `refs/remotes/${remote}/`;
 	const ref = await git("symbolic-ref", "--quiet", `${prefix}HEAD`);
 	if (!ref?.startsWith(prefix)) return null;
@@ -158,14 +142,26 @@ async function lastKnownDefault(
 }
 
 /** The folder's own default branch, or its HEAD when nothing names one. */
-async function ownDefault(git: Git): Promise<WorktreeBase> {
+async function ownDefault(git: Git): Promise<BaseCommit> {
 	const configured = await git("config", "--get", "init.defaultBranch");
-	const tipOf = (branch: string) =>
-		git("rev-parse", "--verify", "--quiet", `${HEADS}${branch}^{commit}`);
-	const found: WorktreeBase[] = [];
-	for (const branch of new Set([configured, "main", "master"])) {
-		const head = branch ? await tipOf(branch) : null;
-		if (!branch || !head) continue;
+	const names = [...new Set([configured, "main", "master"])].filter(
+		(name) => name !== null && name !== "",
+	);
+	const refs = await git(
+		"for-each-ref",
+		"--format=%(objectname) %(refname)",
+		...names.map((name) => `${HEADS}${name}`),
+	);
+	const tips = new Map(
+		(refs ?? "").split(/\r?\n/).map((line) => {
+			const [head = "", ref = ""] = line.split(" ");
+			return [ref, head];
+		}),
+	);
+	const found: BaseCommit[] = [];
+	for (const branch of names) {
+		const head = tips.get(`${HEADS}${branch}`);
+		if (!head) continue;
 		const base = { head, branch, remote: null };
 		if (branch === configured) return base;
 		found.push(base);

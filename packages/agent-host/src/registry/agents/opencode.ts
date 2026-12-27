@@ -3,7 +3,11 @@
 
 import type { AgentDescriptor } from "../agents.js";
 import { opencodeProbeIsolation } from "../isolation.js";
-import { opencodeSessionRules } from "../opencode.js";
+import {
+	OPENCODE_AUTO,
+	opencodePolicies,
+	opencodeSessionRules,
+} from "../opencode.js";
 import { probed } from "../row.js";
 
 const PROVIDER_KEYS = [
@@ -49,6 +53,22 @@ export const opencode = {
 		username: "opencode",
 		// A used-up free tier and a used-up plan (session/retry.ts, 1.19.6).
 		limitReasons: ["free_tier_limit", "account_rate_limit"],
+	},
+	// 2.x has no such server: a file it reads before the project's holds the level.
+	policyFile: {
+		fromMajor: 2,
+		file: "opencode-level.json",
+		pathEnv: "OPENCODE_CONFIG",
+		policies: opencodePolicies,
+		// Without a watcher an edit to its settings can't change the policy mid-run; it reads the second name first.
+		env: {
+			OPENCODE_DISABLE_FILEWATCHER: "1",
+			OPENCODE_FILEWATCHER_DISABLE: "1",
+		},
+		fullAccess: {
+			permissions: [{ action: "*", resource: "*", effect: "allow" }],
+		},
+		check: { args: ["serve", "--stdio", "--port", "0"], action: OPENCODE_AUTO },
 	},
 	levels: {
 		supervised: {

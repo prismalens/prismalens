@@ -208,3 +208,41 @@ describe("what a message's quotes and references add", () => {
 		expect(await texts(t)).toEqual(["why?"]);
 	});
 });
+
+describe("what the run is at", () => {
+	const claim = "loop#1";
+	/** A run that has the thread's job, past its first message, with `second` next in line. */
+	async function going() {
+		const { t, port } = await running({ claim });
+		await prisma.job.create({ data: { id: `job-${t}`, threadId: t, payload: "{}", status: "running", claimedBy: claim } });
+		const second = (await queue.waiting(t))[0] as { id: string };
+		return { t, port, second };
+	}
+	const root = async (t: string) => (await prisma.job.findUniqueOrThrow({ where: { threadId: t } })).root;
+
+	it("becomes the next message with its hand-over", async () => {
+		const { t, port, second } = await going();
+		expect(await root(t)).toBeNull();
+		expect((await port.claim())?.id).toBe(second.id);
+		expect(await root(t)).toBe(second.id);
+	});
+
+	it("becomes a message sent into the run once its turn starts", async () => {
+		const { t, port } = await going();
+		await port.started(["steered"], 9);
+		expect(await root(t)).toBe("steered");
+	});
+
+	it.each([
+		{ why: "asked to stop", data: { stopRequestedAt: new Date(0) }, by: claim },
+		{ why: "whose job another run has", data: {}, by: "loop#2" },
+	])("stays as it was for a run $why, and the next message stays in line", async ({ data, by }) => {
+		const { t, port, second } = await going();
+		await prisma.thread.update({ where: { id: t }, data });
+		await prisma.job.update({ where: { threadId: t }, data: { claimedBy: by } });
+		expect(await port.claim()).toBeNull();
+		await port.started(["steered"], 9);
+		expect(await root(t)).toBeNull();
+		expect((await queue.waiting(t)).map((i) => i.id)).toEqual([second.id]);
+	});
+});

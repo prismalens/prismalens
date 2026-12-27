@@ -3,8 +3,8 @@
 
 /**
  * `repositories.runBase` (#1239): the base a run will copy, shown above Home's box before Send.
- * Real database, real git, no doubles for the repository code: a folder answers with what is
- * checked out in it now (never the stored `defaultBranch`, which is "main" for a folder), a URL
+ * Real database, real git, no doubles for the repository code: a folder answers with its default
+ * branch as git knows it (never the stored `defaultBranch`, which is "main" for a folder), a URL
  * project with its `defaultBranch` on the mirror, a plain folder with the folder itself.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,7 +91,7 @@ beforeEach(async () => {
 const runBase = (id: string) => orpcCall(routes.runBase, { id }, { context: { request: {} as Request } });
 
 describe("repositories.runBase (#1239 PR D)", () => {
-	it("answers the checked-out branch of a folder on master, though the stored default branch is main", async () => {
+	it("answers the default branch of a folder on master, though the stored default branch is main", async () => {
 		const dir = folderRepo("on-master", "master");
 		const added = await repos.addSource({ source: dir });
 		expect(added.defaultBranch).toBe("main");
@@ -100,23 +100,30 @@ describe("repositories.runBase (#1239 PR D)", () => {
 			workspace: "worktree",
 			branch: "master",
 			head: git(dir, "rev-parse", "HEAD"),
+			base: { remote: null, branch: "master", fallback: "no_remote" },
 			worktrees: [],
 		});
 	});
 
-	it("follows the folder to feat after `git switch -c feat`, and a snapshot taken then is cut from feat at the same commit", async () => {
+	it("stays on master after `git switch -c feat`, and a snapshot taken then is cut from master at the same commit", async () => {
 		const dir = folderRepo("switches", "master");
 		const added = await repos.addSource({ source: dir });
-		expect((await runBase(added.id)).branch).toBe("master");
+		const tip = git(dir, "rev-parse", "HEAD");
 
 		git(dir, "switch", "-q", "-c", "feat");
 		writeFileSync(join(dir, "b.txt"), "v2");
 		git(dir, "add", "b.txt");
 		git(dir, "commit", "-q", "-m", "on feat");
-		const tip = git(dir, "rev-parse", "HEAD");
+		expect(git(dir, "rev-parse", "HEAD")).not.toBe(tip);
 
 		const base = await runBase(added.id);
-		expect(base).toEqual({ workspace: "worktree", branch: "feat", head: tip, worktrees: [] });
+		expect(base).toEqual({
+			workspace: "worktree",
+			branch: "master",
+			head: tip,
+			base: { remote: null, branch: "master", fallback: "no_remote" },
+			worktrees: [],
+		});
 
 		const snap = await new RepoSourceService().snapshot(
 			{ kind: "folder", source: dir },
@@ -128,13 +135,38 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		expect({ from: snap.from, head: snap.head }).toEqual({ from: base.branch, head: base.head });
 	});
 
-	it("answers branch null and the commit for a detached HEAD", async () => {
-		const dir = folderRepo("detached", "master");
+	it("answers the remote's default branch as last fetched, and says it was not asked", async () => {
+		const upstream = folderRepo("upstream", "develop");
+		const dir = join(env.root, "w", "cloned");
+		git(env.root, "clone", "-q", upstream, dir);
+		const fetched = git(upstream, "rev-parse", "HEAD");
+		git(upstream, "commit", "-q", "--allow-empty", "-m", "newer than the clone");
+		git(dir, "switch", "-q", "-c", "feat");
+		git(dir, "commit", "-q", "--allow-empty", "-m", "on feat");
+		const added = await repos.addSource({ source: dir });
+
+		expect(await runBase(added.id)).toEqual({
+			workspace: "worktree",
+			branch: "develop",
+			head: fetched,
+			base: { remote: "origin", branch: "develop", fallback: "not_fetched" },
+			worktrees: [],
+		});
+	});
+
+	it("answers branch null and the commit for a detached HEAD when no branch is a known default", async () => {
+		const dir = folderRepo("detached", "trunk");
 		const added = await repos.addSource({ source: dir });
 		const commit = git(dir, "rev-parse", "HEAD");
 		git(dir, "checkout", "-q", "--detach");
 
-		expect(await runBase(added.id)).toEqual({ workspace: "worktree", branch: null, head: commit, worktrees: [] });
+		expect(await runBase(added.id)).toEqual({
+			workspace: "worktree",
+			branch: null,
+			head: commit,
+			base: { remote: null, branch: null, fallback: "no_remote" },
+			worktrees: [],
+		});
 	});
 
 	it("answers the URL project's defaultBranch on its mirror, not the remote's own HEAD branch", async () => {
@@ -186,6 +218,7 @@ describe("repositories.runBase (#1239 PR D)", () => {
 			workspace: "worktree",
 			branch: "main",
 			head: git(dir, "rev-parse", "HEAD"),
+			base: { remote: null, branch: "main", fallback: "no_remote" },
 			worktrees,
 		});
 	}, 180_000);

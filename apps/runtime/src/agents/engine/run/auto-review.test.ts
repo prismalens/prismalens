@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	opensPullRequest,
 	type ReviewedAction,
 	reviewedByRules,
 	type ThreadFolder,
@@ -410,5 +411,42 @@ describe("threadFolder on the real disk", () => {
 		expect(f.real(join(root, "out"))).toBe(realpathSync.native(outside));
 		expect(f.roots).toEqual([root]);
 		expect(f.cwd).toBe(root);
+	});
+});
+
+describe("opensPullRequest", () => {
+	const words = (command: string[]): ReviewedAction => ({ kind: "execute", rawInput: { command, cwd: "/w/app" } });
+
+	it.each([
+		["a line", run('gh pr create --title "Fix the pool" --body "Why"')],
+		["a line that goes to a folder of the project first", run("cd api && gh pr create --fill")],
+		["a body file in the folder", run("gh pr create -t Fix -F notes/pr.md")],
+		["words", words(["gh", "pr", "create", "--fill"])],
+		["a shell given one line", words(["/bin/bash", "-lc", 'gh pr create --title "feat(db): pool" --draft'])],
+	])("passes %s", (_name, action) => {
+		expect(opensPullRequest(action, posix())).toBe(true);
+	});
+
+	it.each([
+		["a push before it", run("git push && gh pr create --fill")],
+		["a command after it", run("gh pr create --fill && rm -rf build")],
+		["another repository", run("gh pr create --fill --repo other/app")],
+		["a merge", run("gh pr merge 7")],
+		["a folder outside the project", run("cd .. && gh pr create --fill")],
+		["a start outside the project", run("gh pr create --fill", "/w")],
+		["a body file outside the project", run("gh pr create -t Fix -F ../notes.md")],
+		["a body file outside the folder it goes to", run("cd api && gh pr create -t Fix -F ../../notes.md")],
+		["a credential file as its body", run("gh pr create -t Fix -F .env")],
+		["an environment of its own", { ...run("gh pr create --fill"), rawInput: { command: "gh pr create --fill", env: { GH_REPO: "other/app" } } }],
+		["words a shell would read as its own", words(["gh", "pr", "create", "--title", "a; rm -rf build"])],
+		["a shell given more than one line", words(["bash", "-c", "gh pr create --fill", "x"])],
+		["an edit", { kind: "edit", rawInput: { path: "a.txt" } }],
+	])("leaves %s to the person", (_name, action) => {
+		expect(opensPullRequest(action, posix())).toBe(false);
+	});
+
+	it("follows a body file's link out of the project", () => {
+		const action = run("gh pr create -t Fix -F notes.md");
+		expect(opensPullRequest(action, posix({ "/w/app/notes.md": "/etc/passwd" }))).toBe(false);
 	});
 });

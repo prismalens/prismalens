@@ -170,6 +170,8 @@ export interface HarnessTool<
 	runsCode?: true;
 	/** Who allows an `act` call; with `level`, `executeTool` runs it only through the run's gate. */
 	rule?: ActRule;
+	/** `rule: "level"`: the lowest level that runs it without asking; `full-access` when absent. */
+	runsAt?: "auto";
 	/** `rule: "level"`: true when this call needs nobody's word at any level, such as stopping a thread the run started. */
 	unasked?(input: z.output<S>, ctx: ToolContext): Promise<boolean>;
 	/** `rule: "level"`: checks the call before anyone is asked, and says what they are asked. */

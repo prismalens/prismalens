@@ -8,6 +8,7 @@
  */
 import path from "node:path";
 import { parse } from "shell-quote";
+import { type OpensPr, prCreateFiles, readOpenPr } from "./open-pr-command.js";
 import { plainPathText } from "./written-path.js";
 
 /** The folder a thread works in, and what the reviewer reads of the disk there. */
@@ -55,6 +56,37 @@ export function reviewedByRules(
 		FILE_CHANGES.has(action.kind) &&
 		fileChangeAllowed(action, raw, f)
 	);
+}
+
+/**
+ * True for a command that only opens a pull request for the checkout it runs in, reading no file
+ * outside the thread's folder. Auto runs it whoever reviews; a push is still asked about.
+ */
+export function opensPullRequest(
+	action: ReviewedAction,
+	folder: ThreadFolder,
+): boolean {
+	const f = folderOf(folder);
+	const at = commandAt(rawOf(action), f);
+	const pr = at && openPrIn(at.command, f);
+	if (!pr || !shownPaths(action)?.every((w) => inside(w, f.cwd, f)))
+		return false;
+	if (pr.cd !== null && !pathArg(pr.cd, at.cwd, f)) return false;
+	const from = pr.cd === null ? at.cwd : f.p.resolve(at.cwd, pr.cd);
+	return pr.files.every((w) => pathArg(w, from, f));
+}
+
+const SHELL = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh$/;
+
+function openPrIn(command: unknown, f: Folder): OpensPr | null {
+	if (typeof command === "string") return readOpenPr(command, f.win);
+	if (!isWords(command)) return null;
+	const [shell = "", flag = "", line, ...more] = command;
+	if (SHELL.test(shell) && /^-l?c$/.test(flag) && line && !more.length)
+		return readOpenPr(line, false);
+	if (joinsAsLine(command, f)) return null;
+	const files = prCreateFiles(command);
+	return files && { cd: null, files };
 }
 
 /** True for an edit, delete or move whose every named path, both ends of a move, stays in the folder. */
@@ -236,22 +268,38 @@ const PLAIN_KEYS = new Set([
 	"workdir",
 ]);
 
-function commandAllowed(raw: Record<string, unknown>, f: Folder): boolean {
+/** The command an input holds and the folder it starts in; null when it asks for more, or starts outside. */
+function commandAt(
+	raw: Record<string, unknown>,
+	f: Folder,
+): { command: unknown; cwd: string } | null {
 	for (const [k, v] of Object.entries(raw))
 		if (!PLAIN_KEYS.has(k) && v !== undefined && v !== null && v !== false)
-			return false;
+			return null;
 	const named = [raw.cwd, raw.workdir].filter((d) => d !== undefined);
-	if (named.length > 1) return false;
+	if (named.length > 1) return null;
 	const from = named[0] ?? f.cwd;
-	if (typeof from !== "string" || !inside(from, f.cwd, f)) return false;
-	const cwd = f.p.resolve(f.cwd, from);
-	const { command } = raw;
+	if (typeof from !== "string" || !inside(from, f.cwd, f)) return null;
+	return { command: raw.command, cwd: f.p.resolve(f.cwd, from) };
+}
+
+const isWords = (command: unknown): command is string[] =>
+	Array.isArray(command) &&
+	command.length > 0 &&
+	command.every((w) => typeof w === "string");
+
+/** Some agents join the words into a line for a shell, which would read these as its own. */
+const joinsAsLine = (words: string[], f: Folder): boolean =>
+	words.some((w) => /[&|<>;()"']/.test(w) || expands(w, f));
+
+function commandAllowed(raw: Record<string, unknown>, f: Folder): boolean {
+	const at = commandAt(raw, f);
+	if (!at) return false;
+	const { command, cwd } = at;
 	if (Array.isArray(command))
 		return (
-			command.length > 0 &&
-			command.every((w): w is string => typeof w === "string") &&
-			// Some agents join the words into a line for a shell.
-			!command.some((w) => /[&|<>;()"']/.test(w) || expands(w, f)) &&
+			isWords(command) &&
+			!joinsAsLine(command, f) &&
 			stepAllowed(command, cwd, f)
 		);
 	if (typeof command !== "string") return false;

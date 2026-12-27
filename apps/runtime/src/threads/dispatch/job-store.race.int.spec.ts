@@ -20,7 +20,7 @@ const env = await vi.hoisted(async () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { PrismaJobStore } = await import("./job-store.js");
+const { PrismaJobStore, rootOf } = await import("./job-store.js");
 type Delegate = ConstructorParameters<typeof PrismaJobStore>[0];
 
 let prisma: InstanceType<typeof PrismaService>;
@@ -128,5 +128,38 @@ describe("a run that lost its job", () => {
 
 		expect(back).toBe(false);
 		expect(await row()).toMatchObject({ status: "running", attempts: 1 });
+	});
+});
+
+describe("what a stop of a thread means", () => {
+	const at = async (root: string) => {
+		await prisma.job.update({ where: { threadId }, data: { root } });
+	};
+	const now = async () => rootOf(await row(), threadId);
+
+	it("is the message the job starts, then the one its run went on to, kept by an automatic retry and dropped by a new message", async () => {
+		await store().enqueue(ask("first"));
+		expect(await now()).toBe("turn-first");
+		await store().claim("loop", 1, later());
+		await at("message-2");
+		await store().cancelOrphanedRun(threadId);
+
+		await store().enqueue({ ...ask("first"), payload: ask("first").payload.replace('"retries":0', '"retries":1') });
+		expect(await now()).toBe("message-2");
+
+		await store().cancelIfPending(threadId);
+		await store().enqueue(ask("second"));
+		expect(await now()).toBe("turn-second");
+	});
+
+	it("cancels a job only while it is still that turn's", async () => {
+		await store().enqueue(ask("second"));
+		expect(await store().cancelIfPending(threadId, "turn-first")).toBe(false);
+		expect((await row()).status).toBe("pending");
+		await store().claim("loop", 1, later());
+		expect(await store().cancelOrphanedRun(threadId, "turn-first")).toBe(false);
+		expect((await row()).status).toBe("running");
+		expect(await store().cancelOrphanedRun(threadId, "turn-second")).toBe(true);
+		expect((await row()).status).toBe("cancelled");
 	});
 });

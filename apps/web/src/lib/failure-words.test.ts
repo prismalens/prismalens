@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { ThreadRow } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { failureWords, signInNext } from "./failure-words";
+import { failureWords, signInNext, threadFailureLine } from "./failure-words";
+import { messageEndLine } from "./run-end-line";
 
 describe("failureWords", () => {
 	it("names the agent's own sign-in command when its settings give one", () => {
@@ -107,5 +109,51 @@ describe("signInNext", () => {
 		expect(
 			signInNext({ loginHint: "`ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in env" }, "Check"),
 		).toBe("Sign in with its own CLI, then Check.");
+	});
+});
+
+/** The engine's errors that name a setting, a check or a command, and the words each is shown as. */
+const HELD_LEVEL = [
+	{
+		name: "a setting that lets tools run",
+		error: String.raw`OpenCode: your own OpenCode settings let tools run without asking ("*" in C:\Users\a\.config\opencode\opencode.json), so Ask always can't hold. Change that rule, or run this thread at Full access.`,
+		what: "Your own OpenCode settings let tools run without asking, so Ask always can't hold.",
+		next: String.raw`Change "*" in C:\Users\a\.config\opencode\opencode.json, or run this thread at Full access.`,
+	},
+	{
+		name: "a setting in a file under a folder named oauth",
+		error: String.raw`OpenCode: your own OpenCode settings let tools run without asking ("*" in C:\Users\a\oauth\opencode.json), so Ask always can't hold. Change that rule, or run this thread at Full access.`,
+		what: "Your own OpenCode settings let tools run without asking, so Ask always can't hold.",
+		next: String.raw`Change "*" in C:\Users\a\oauth\opencode.json, or run this thread at Full access.`,
+	},
+	...["no answer in 10 s", "the request timed out"].map((detail) => ({
+		name: `a start check that failed: ${detail}`,
+		error: `OpenCode: PrismaLens couldn't confirm that OpenCode asks before it acts, so nothing was started (${detail}). Try again.`,
+		what: "PrismaLens couldn't confirm that OpenCode asks before it acts, so nothing was started.",
+		next: "Try again.",
+	})),
+	...["npm publish", "curl https://api.test/402", 'echo "rate limit"'].map(
+		(command) => ({
+			name: `an unasked command: ${command}`,
+			error: `OpenCode ran "${command}" without asking, though this thread is at Ask always. PrismaLens stopped the run; the work so far is kept. Continue to go on.`,
+			what: `OpenCode ran "${command}" without asking, though this thread is at Ask always.`,
+			next: "PrismaLens stopped the run; the work so far is kept. Continue to go on.",
+		}),
+	),
+];
+
+describe("a permission level PrismaLens could not hold", () => {
+	it.each(HELD_LEVEL)("says $name whole, as PrismaLens's own words", ({ error, what, next }) => {
+		expect(failureWords(error, "OpenCode")).toMatchObject({ what, next, ours: true });
+	});
+
+	it.each(HELD_LEVEL)("gives the thread row $name without its full stop", ({ error, what }) => {
+		expect(
+			threadFailureLine({ error, harness: "opencode" } as ThreadRow),
+		).toBe(what.slice(0, -1));
+	});
+
+	it.each(HELD_LEVEL)("ends the message line with $name and its next step", ({ error, what, next }) => {
+		expect(messageEndLine(error, null, undefined, "OpenCode")).toBe(`${what} ${next}`);
 	});
 });
