@@ -176,6 +176,15 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 						});
 					},
 				});
+		// Printed as it runs, so a run cut off by the job's time limit shows whether it was still moving.
+		for (let day = 1; day <= DAYS; day++)
+			actions.push({
+				at: START + day * DAY,
+				run: async () => {
+					const elapsed = Math.round((performance.now() - began) / 1000);
+					console.log(`limits-replay day ${day}/${DAYS}: ${replay.turns} wake turns, ${elapsed} s`);
+				},
+			});
 		await replay.until(END, actions, threads);
 
 		const seconds = Math.round((performance.now() - began) / 1000);
