@@ -110,6 +110,7 @@ export const rules = [
 	mod("gateway", "transport/gateway"),
 	mod("openapi", "transport/openapi"),
 	mod("terminal", "transport/terminal"),
+	mod("tool-clients", "transport/tool-clients"),
 	[`${API}/src/infrastructure/health/`, `${S}/transport/health/`],
 	[`${API}/src/middlewares/`, `${S}/transport/middlewares/`],
 	...[
