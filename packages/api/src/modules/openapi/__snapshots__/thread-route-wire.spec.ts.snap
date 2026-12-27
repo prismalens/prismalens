@@ -25,43 +25,27 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/events",
-<<<<<<< HEAD
-    "57f053449b6b6bf9efab6975d68498500c4c0ab087eeea88f93b7021b0012404",
-=======
-    "9317ae44b3cb721bcc25a09a19509e210abcb12ca20c2f645797d869aacda49d",
->>>>>>> origin/main
+    "606ab3ec8e6115e510324712de545c032347f0610dcd3136be4d40f71e015697",
   ],
   [
     "get",
     "/threads/{id}/window",
-<<<<<<< HEAD
-    "37565a63d7358339e32ccc2cf1475907dfd3e603ff6d67d60e18f554c066b1e5",
-=======
-    "3977196ddcbbbf789a52925621e10b41918f8dae0d86143e0f88ae759d5608bd",
->>>>>>> origin/main
+    "96f1e66c24cb2eab7f0885f9d36e0a3d5485b2168ed6175b906b19b185dcd2c1",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-<<<<<<< HEAD
-    "ab34332644d9eee3faf1475bd38cbf3b2a4b1708cc9c2651959957dad78e76d8",
-=======
-    "86fd29580eb36ea1a44fb360fc4b9deb0914b480a8fa4dc6b6a72d283ec10c7c",
->>>>>>> origin/main
+    "ada7cb164fb992350bfff917ebb875fa8dcc6f505327a1c93568beb95427ecbc",
   ],
   [
     "get",
     "/threads/{id}/window/index",
-    "69271059eb81853d8776ce76881f5c1019fa40420553acc7b25597fcff45f2f1",
+    "96c5388db337ba76e093b49488cb172b93fc8c08d403be67b3701e56ccc99022",
   ],
   [
     "get",
     "/threads/{id}/window/event",
-<<<<<<< HEAD
-    "e4c4f6b96237d1c21bbb2b9f467b3689f618cf128728da0f4fbec303b3a37d05",
-=======
-    "ce97bea55035223a8e0e81ada59d51eb61a9215843815a4416ee67c0151b1121",
->>>>>>> origin/main
+    "5cbcc090d06ba1c068c84e14bdc60c4e4cc35850664e19d11f297cb28f1b6ecc",
   ],
   [
     "get",
@@ -141,11 +125,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/subagents/{sessionId}/events",
-<<<<<<< HEAD
-    "c08c268131060b37904c27dc79c8ce33eb9fca7ac783bb53a01bebacc235d556",
-=======
-    "3c1c58e79fe5adae72e711401106e06b53776fa20c9feeb256d2bf8a9fd149ac",
->>>>>>> origin/main
+    "c91bc28c07a560abec33f17c497d508b15a16344131fcd8a450867473be2a177",
   ],
   [
     "post",

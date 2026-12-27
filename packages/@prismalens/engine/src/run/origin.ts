@@ -112,6 +112,13 @@ function headed(
 	return `${header}\n${text}`;
 }
 
+/** `text` with every line marked as quoted, so none of them reads as a heading. */
+const quoted = (text: string) => `> ${text.replace(/\r\n?|\n/g, "\n> ")}`;
+
+/** Another sender's message as a note holds it: who sent it, as the live prompt says it, then its words, quoted. */
+export const sentWords = (origin: MessageOrigin, text: string) =>
+	headed(origin, quoted(text));
+
 /** A file's mark in a prompt's text: it takes no place in the parts the text was joined from. */
 const MARK = /^\ue001[0-9a-f-]{36}\ue002/i;
 

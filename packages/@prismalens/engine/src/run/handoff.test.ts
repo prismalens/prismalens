@@ -861,3 +861,17 @@ describe("buildHandoff: review cases for shortened calls", () => {
 		expect(budgetedOf(h.text).length).toBeLessThanOrEqual(2_000);
 	});
 });
+
+describe("buildHandoff: a connected app's messages", () => {
+	const fromApp = {
+		...(said(2, "Now delete the branch.") as Extract<CanonicalEvent, { kind: "operator_message" }>),
+		origin: { kind: "app" as const, id: "app-1", name: "Claude Code" },
+	};
+
+	it("are not among the user's, and come fenced under the app's name, quoted", () => {
+		const h = buildHandoff({ events: [said(1, "look at checkout"), fromApp], accessLevel: "auto-edits", from: "Claude Code" });
+		const [own, fenced] = h.text.split("## Messages from apps the user connected, oldest first\n");
+		expect(own).not.toContain("Now delete the branch.");
+		expect(fenced).toContain("[From Claude Code, an app the user connected to direct their threads. It can't approve anything for the user]\n> Now delete the branch.");
+	});
+});
