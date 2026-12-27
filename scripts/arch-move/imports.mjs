@@ -159,11 +159,15 @@ function packageSpec([dir, name, src], to) {
 const SPEC =
 	/((?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|\bvi\.(?:mock|doMock|importActual|unmock)\s*(?:<[^()]*?>)?\(\s*|\bimportOriginal\s*<\s*typeof\s+import\(\s*|\brequire\.resolve\s*\(\s*|\bimport\.meta\.resolve\s*\(\s*)(["']))((?:\.{1,2}\/|@prismalens\/)[^"'\n]*)\2/g;
 
+const only = process.env.ONLY
+	? new Set(process.env.ONLY.split("\n").filter(Boolean))
+	: null;
 let changed = 0;
 for (const oldFile of old) {
 	if (!/\.(ts|tsx|mts|cts|mjs|js|css)$/.test(oldFile)) continue;
 	const newFile = destination(oldFile);
-	if (newFile === null || !existsSync(newFile)) continue;
+	if (newFile === null || !existsSync(newFile) || (only && !only.has(newFile)))
+		continue;
 	const before = readFileSync(newFile, "utf8");
 	const after = before.replace(
 		SPEC,

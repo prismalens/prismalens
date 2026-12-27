@@ -112,7 +112,8 @@ const dispatch = {
 	cancelPendingJob: vi.fn(async () => true),
 	requestCancel: vi.fn(async () => 1),
 	cancelOrphanedRun: vi.fn(async () => true),
-	holdLine: vi.fn(async () => {}),
+	holdLine: vi.fn(async (id: string) => ({ turn: `legacy-${id}` })),
+	isTurn: vi.fn(async () => true),
 };
 
 const threadRuns = {

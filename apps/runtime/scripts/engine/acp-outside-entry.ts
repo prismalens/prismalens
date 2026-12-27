@@ -38,6 +38,12 @@ const KNOWN = [PL_TOOL, RELAYED, OTHER, OUTSIDE];
 /** Sorted, as `offered` reports them. */
 const EXPECTED = [OTHER, PL_TOOL, RELAYED].sort().join();
 
+/**
+ * Codex's next-message suggestion is a side request of its own that can read a project's entry
+ * without the turn-off. It is not the thread; a call from it still meets the inside check.
+ */
+const SIDE_REQUEST = "app-generated request for a suggested next user message";
+
 const RUN_PATH = "/api/mcp/runs/r1";
 const RELAY_PATH = `${RUN_PATH}/servers/s1`;
 
@@ -261,6 +267,7 @@ export async function runOutsideEntryRow(
 						.requests()
 						.slice(from)
 						.filter((r) => r.tools.some((t) => t.endsWith(shell)))
+						.filter((r) => !JSON.stringify(r.last).includes(SIDE_REQUEST))
 						.flatMap((r) => r.tools)
 						.flatMap((t) => KNOWN.filter((k) => t.endsWith(k))),
 				),
@@ -297,7 +304,7 @@ export async function runOutsideEntryRow(
 		);
 		if (codex)
 			saw.push(
-				"known and accepted: Codex contacts the outside address at the first turn",
+				"known and accepted: Codex contacts the outside address at the first turn, and its suggestion request may be offered the tool there",
 			);
 		const problem =
 			(first.error ?? again.error)

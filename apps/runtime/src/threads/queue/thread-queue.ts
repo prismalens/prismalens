@@ -205,6 +205,25 @@ export interface ItemWords {
 /** An attempt with this end is still open: the limit's resume sends its message again. */
 export const LIMIT_CUT = "usage_limit";
 
+/** Says which message a run is at; false when a stop has it, or another run has its job. */
+async function setRoot(
+	tx: QueueTx,
+	root: string,
+	run: { jobId: string; claim: string },
+): Promise<boolean> {
+	const job = await tx.job.findFirst({
+		where: { id: run.jobId, claimedBy: run.claim },
+		select: { threadId: true },
+	});
+	if (!job) return false;
+	const stopping = await tx.thread.count({
+		where: { id: job.threadId, stopRequestedAt: { not: null } },
+	});
+	if (stopping) return false;
+	await tx.job.update({ where: { id: run.jobId }, data: { root } });
+	return true;
+}
+
 /**
  * Every message a thread still has to get, from whoever sends it (#1334): one stored row each. A
  * state changes only by a move of the contract, compared with the stored state as it is written.
@@ -464,11 +483,19 @@ export class ThreadQueue {
 	 */
 	async claim(
 		threadId: string,
-		at: { jobId: string; turnSeq?: number; running: boolean },
+		at: { jobId: string; claim?: string; turnSeq?: number; running: boolean },
 	): Promise<QueueItem | null> {
 		return this.prisma.$transaction(async (tx) => {
 			const item = await this.next(tx, threadId, { running: at.running });
-			if (!item || !(await this.move(tx, item.id, "hand_over"))) return null;
+			if (!item) return null;
+			// With the hand-over, so a stop meant for the turn before never reaches this message.
+			if (
+				at.running &&
+				at.claim &&
+				!(await setRoot(tx, item.id, { jobId: at.jobId, claim: at.claim }))
+			)
+				return null;
+			if (!(await this.move(tx, item.id, "hand_over"))) return null;
 			await tx.queueAttempt.create({
 				data: {
 					itemId: item.id,
@@ -479,6 +506,14 @@ export class ThreadQueue {
 			});
 			return item;
 		});
+	}
+
+	/** The run goes on with a message sent into it; not once it was asked to stop. */
+	async goesOnWith(
+		messageId: string,
+		run: { jobId: string; claim: string },
+	): Promise<void> {
+		await this.prisma.$transaction((tx) => setRoot(tx, messageId, run));
 	}
 
 	/** The turn that carries these messages, stored before the agent is called. */

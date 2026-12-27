@@ -45,7 +45,11 @@ import {
 	PrToneSchema,
 } from "./pull-request.js";
 import { AgentCommandsSchema } from "./references.js";
-import { RunCredentialSchema, WorkInSchema } from "./repository.js";
+import {
+	RunCredentialSchema,
+	WorkInSchema,
+	WorktreeBaseSchema,
+} from "./repository.js";
 import { RevertChangesResultSchema, RunComparisonSchema } from "./run-views.js";
 import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 import {
@@ -196,6 +200,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
 		from: z.string().optional(),
+		/** Where its worktree started; absent for a URL, a run from before or a pinned follow-up. */
+		base: WorktreeBaseSchema.optional(),
 		/** Which credential cloned it (#673); absent on a run from before. */
 		credential: RunCredentialSchema.optional(),
 		/** The project's repository it is, in a thread that opened several. */
@@ -330,6 +336,13 @@ export const RESUME_CAUSES = [
 	"skip",
 ] as const;
 export type ResumeCause = (typeof RESUME_CAUSES)[number];
+/** Why PrismaLens wrote a message: a resume, or the agent going on after a refused action or its background sub-agents. */
+export const MESSAGE_CAUSES = [
+	...RESUME_CAUSES,
+	"action_refused",
+	"subagents_done",
+] as const;
+export type MessageCause = (typeof MESSAGE_CAUSES)[number];
 export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		how: z.enum(SESSION_OPENINGS),
@@ -1117,8 +1130,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 						.optional(),
 					/** The session this message opened (#1166); its divider is drawn from here. */
 					session: SessionOpeningSchema.optional(),
-					/** PrismaLens wrote this message to resume the thread (a limit's reset, a wake): never the user's (#1193). */
-					cause: z.enum(RESUME_CAUSES).optional(),
+					/** PrismaLens wrote this message (a limit's reset, a wake, a refused action): never the user's (#1193). */
+					cause: z.enum(MESSAGE_CAUSES).optional(),
 					/** PrismaLens wrote this message, not the operator: a restart cut the run off (#981). */
 					restart: z
 						.object({

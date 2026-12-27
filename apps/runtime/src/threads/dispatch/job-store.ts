@@ -100,16 +100,17 @@ export interface JobStore {
 	/**
 	 * Cancel a job that has not been claimed yet. Returns false when it is already
 	 * running (a claimer won the race) or gone — the caller then falls back to
-	 * requesting cancellation of the live run.
+	 * requesting cancellation of the live run. With `turn`, only that turn's job.
 	 */
-	cancelIfPending(threadId: string): Promise<boolean>;
+	cancelIfPending(threadId: string, turn?: string): Promise<boolean>;
 
 	/**
 	 * Cancel a job whose row still says `running` but whose holder is provably gone —
 	 * the cancel publish found zero receivers across every grace retry, so no live run
 	 * will ever write the terminal state. Returns whether a running row was cancelled.
+	 * With `turn`, only that turn's job.
 	 */
-	cancelOrphanedRun(threadId: string): Promise<boolean>;
+	cancelOrphanedRun(threadId: string, turn?: string): Promise<boolean>;
 
 	/**
 	 * Fail every `running` row with `reason`, for the boot-time sweep after an
@@ -196,6 +197,17 @@ export class PrismaJobStore implements JobStore {
 
 	async enqueue(input: EnqueueJobInput): Promise<string> {
 		const payload = withTurn(input.payload);
+		const { threadId } = input;
+		const before = await this.jobs.findUnique({
+			where: { threadId },
+			select: { payload: true, root: true },
+		});
+		// An automatic retry goes on with what the run was at; any other start is a message of its own.
+		const again =
+			!!before &&
+			turnIdOf(String(before.payload), threadId) ===
+				turnIdOf(payload, threadId);
+		const root = again ? ((before.root as string | null) ?? null) : null;
 		const { count } = await this.jobs.updateMany({
 			where: {
 				threadId: input.threadId,
@@ -204,6 +216,7 @@ export class PrismaJobStore implements JobStore {
 			data: {
 				kind: input.kind ?? "thread-run",
 				payload,
+				root,
 				priority: input.priority,
 				startBy: input.startBy ?? null,
 				status: "pending",
@@ -340,9 +353,25 @@ export class PrismaJobStore implements JobStore {
 		return row ? toJobRecord(row) : null;
 	}
 
-	async cancelIfPending(threadId: string): Promise<boolean> {
+	/** The guard for one turn's job; null when another turn has the row. */
+	private async ofTurn(
+		threadId: string,
+		turn: string | undefined,
+	): Promise<{ payload?: string } | null> {
+		if (turn === undefined) return {};
+		const row = await this.jobs.findUnique({
+			where: { threadId },
+			select: { payload: true },
+		});
+		const payload = String(row?.payload ?? "");
+		return row && turnIdOf(payload, threadId) === turn ? { payload } : null;
+	}
+
+	async cancelIfPending(threadId: string, turn?: string): Promise<boolean> {
+		const its = await this.ofTurn(threadId, turn);
+		if (!its) return false;
 		const { count } = await this.jobs.updateMany({
-			where: { threadId, status: "pending" },
+			where: { threadId, status: "pending", ...its },
 			data: {
 				status: "cancelled",
 				claimedBy: null,
@@ -353,9 +382,11 @@ export class PrismaJobStore implements JobStore {
 		return count === 1;
 	}
 
-	async cancelOrphanedRun(threadId: string): Promise<boolean> {
+	async cancelOrphanedRun(threadId: string, turn?: string): Promise<boolean> {
+		const its = await this.ofTurn(threadId, turn);
+		if (!its) return false;
 		const { count } = await this.jobs.updateMany({
-			where: { threadId, status: "running" },
+			where: { threadId, status: "running", ...its },
 			data: {
 				status: "cancelled",
 				claimedBy: null,
@@ -422,6 +453,25 @@ export class PrismaJobStore implements JobStore {
 				expired.push(row.threadId);
 		return expired;
 	}
+}
+
+/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
+export function turnIdOf(payload: string, id: string): string {
+	try {
+		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
+		if (typeof turn?.id === "string") return turn.id;
+	} catch {
+		// An unreadable payload is a legacy one.
+	}
+	return `legacy-${id}`;
+}
+
+/** What a stop of the thread means now: the message its run is at, else the turn its job starts. */
+export function rootOf(
+	job: { payload: string; root: string | null } | null | undefined,
+	id: string,
+): string {
+	return job ? (job.root ?? turnIdOf(job.payload, id)) : "none";
 }
 
 /** A new turn gets its id here; a continuation's payload already carries its turn's (#1334 L3). */

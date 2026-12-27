@@ -93,6 +93,24 @@ it("refuses OpenCode replaced by broken 1.20.1 after checking 1.19.4, but still 
 	}
 }, 30_000);
 
+it.each(["1.19.6", "2.6.7"])("gives the launch the own OpenCode's version %s when a kept check already holds it", async (version) => {
+	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	const rated = install.compatibility.getMockImplementation();
+	install.compatibility.mockImplementation(async () => ({ schema: 1, components: {} }));
+	try {
+		const bin = join((await service.createInstance("opencode", `Kept ${version}`)).home, "own-bin");
+		mkdirSync(bin, { recursive: true });
+		installFakeAgent(bin, { binaries: ["opencode"], version });
+		const shim = join(bin, process.platform === "win32" ? "opencode.cmd" : "opencode");
+		await service.updateSettings({ agentSource: { opencode: "own" }, binaryPaths: { opencode: shim } });
+		expect(await service.check("opencode")).toMatchObject({ outcome: "answers-acp", version });
+		expect((await service.runtimeFor("opencode")).launch).toMatchObject({ source: "own", command: shim, version });
+	} finally {
+		if (rated) install.compatibility.mockImplementation(rated);
+		warn.mockRestore();
+	}
+}, 30_000);
+
 it("refuses OpenCode replaced in place by 2.6.6 after checking 1.19.6, with an empty manifest and even on a person's override", async () => {
 	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 	const rated = install.compatibility.getMockImplementation();
@@ -109,7 +127,7 @@ it("refuses OpenCode replaced in place by 2.6.6 after checking 1.19.6, with an e
 		installFakeAgent(bin, { binaries: ["opencode"], version: "2.6.6" });
 
 		const fixed = new HarnessSettingsError(
-			"OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode.",
+			"OpenCode 2.6.6 doesn't work with PrismaLens: it can't hold your permission level yet. Update it to 2.6.7 or newer with `opencode upgrade`, or use PrismaLens's copy in Settings → Agents → OpenCode.",
 		);
 		await expect(service.runtimeFor("opencode")).rejects.toStrictEqual(fixed);
 		await expect(service.runtimeFor("opencode", undefined, { acceptRating: true })).rejects.toStrictEqual(fixed);

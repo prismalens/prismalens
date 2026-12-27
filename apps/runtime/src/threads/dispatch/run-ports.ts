@@ -76,6 +76,7 @@ export interface RunPorts {
 	queue?(run: {
 		threadId: string;
 		jobId: string;
+		claim: string;
 		signal: AbortSignal;
 		again?: { id: string; opens: boolean };
 		onTurn?: (turnId: number | null) => void;

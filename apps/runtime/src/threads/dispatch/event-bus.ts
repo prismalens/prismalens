@@ -63,6 +63,12 @@ export function runEventsTopic(threadId: string): string {
 }
 
 /** The out-of-band cancel topic for one thread. */
+/** `turn`: the job's turn meant; a run of another one ignores it. None: whichever runs. */
+export interface RunCancelRequest {
+	kind: "cancel";
+	turn?: string;
+}
+
 export function runCancelTopic(threadId: string): string {
 	return `thread:cancel:${threadId}`;
 }

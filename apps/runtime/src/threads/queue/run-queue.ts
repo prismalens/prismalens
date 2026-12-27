@@ -124,6 +124,8 @@ export function runQueue(
 	run: {
 		threadId: string;
 		jobId: string;
+		/** The job claim of this run; without it nothing says what the run is at. */
+		claim?: string;
 		signal: AbortSignal;
 		/** A cut message this run sends again; `opens` when the run asks the queue for it. */
 		again?: { id: string; opens: boolean };
@@ -138,6 +140,8 @@ export function runQueue(
 	const { threadId, jobId, again } = run;
 	let turnSeq: number | null = null;
 	let opens = !!again?.opens;
+	/** The queue's message the run is at; claiming it said so. */
+	let taken: string | null = null;
 	let noted: { id: string; notes: PromptNote[] } | null = null;
 	const withNotes = async (item: QueueItem): Promise<SteerLine> => {
 		const line = await lineOf(item, run.compose);
@@ -166,8 +170,10 @@ export function runQueue(
 				jobId,
 				// Before the first turn nothing runs, so a "next pause" item never opens the run.
 				running: turnSeq !== null,
+				...(run.claim ? { claim: run.claim } : {}),
 			});
 			if (!item) return null;
+			taken = item.id;
 			try {
 				return await withNotes(item);
 			} catch (e) {
@@ -176,6 +182,10 @@ export function runQueue(
 			}
 		},
 		async started(ids, turnId) {
+			// A message sent into the run, not from the queue, is one of its own as well.
+			const [said] = ids;
+			if (run.claim && turnSeq !== null && said && !ids.includes(taken ?? ""))
+				await queue.goesOnWith(said, { jobId, claim: run.claim });
 			turnSeq = turnId;
 			if (noted && ids.includes(noted.id))
 				for (const note of noted.notes) note.told?.();

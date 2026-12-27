@@ -12,6 +12,7 @@ import {
 	MIRROR_CLONED,
 	MIRROR_TIPS,
 } from "@prismalens/agent-host";
+import type { WorktreeBase } from "@prismalens/wire";
 import { rename, rmSync } from "../../host/config/held-files.js";
 import { getAppDataDir } from "../../host/config/index.js";
 import {
@@ -37,6 +38,7 @@ import {
 } from "./git-spawn.js";
 import { mirrorRoot } from "./mirror-location.js";
 import { addRunWorktree } from "./run-worktree.js";
+import { type BaseCommit, worktreeBase } from "./worktree-base.js";
 
 export { tokenUsernameFor } from "./git-credential.js";
 
@@ -71,6 +73,8 @@ export interface Snapshot {
 	branch: string | null;
 	/** The source's branch this snapshot was cut from; a worktree itself sits on none. */
 	from?: string | null;
+	/** Where a folder's new worktree started; absent when it was pinned to a commit. */
+	base?: WorktreeBase;
 	/** A folder's worktree: the lock reason naming this attempt (#918). */
 	lock?: string;
 	/** The setup command the run workspace settings name, when one ran (#925). */
@@ -197,6 +201,7 @@ export class RepoSourceService {
 	private readonly logger = new Logger(RepoSourceService.name);
 	private readonly inFlight = new Map<string, Promise<string>>();
 	private readonly pathTail = new Map<string, Promise<string>>();
+	private readonly folderBases = new Map<string, Promise<BaseCommit>>();
 
 	/** What save shows: the branch and commit the next snapshot would take, or why git could not. */
 	async validate(src: RepoSource): Promise<SourceCheck> {
@@ -257,7 +262,7 @@ export class RepoSourceService {
 	}
 
 	/**
-	 * The committed HEAD, or commit `at`, at `dest`: a locked worktree of a folder (#918), a clone of a URL's mirror.
+	 * {@link runBase}, or commit `at`, at `dest`: a locked worktree of a folder (#918), a clone of a URL's mirror.
 	 * `signal` kills this run's git; a mirror refresh shared with other callers keeps going, this caller just stops waiting.
 	 * `at` pins it to that commit (a follow-up rebuilds the first run's workspace, #747); `runId` names the lock.
 	 */
@@ -306,14 +311,15 @@ export class RepoSourceService {
 			...check,
 			branch: check.branch ?? (mirror ? (tip?.branch ?? null) : null),
 			from: tip?.branch ?? null,
+			...(base?.base ? { base: base.base } : {}),
 			...added,
 		};
 	}
 
 	/**
-	 * What a run's copy starts from: a folder's checked-out HEAD now, a URL's default branch on
-	 * its mirror (#925). `fetch: false` reads a mirror already on disk without fetching; one not yet
-	 * cloned is cloned once (#1239).
+	 * What a run's copy starts from: the default branch of a folder's remote, a URL's default branch
+	 * on its mirror (#925). `fetch: false` reads what is on disk without asking the remote; a mirror
+	 * not yet cloned is cloned once (#1239).
 	 */
 	async runBase(
 		src: RepoSource,
@@ -322,9 +328,19 @@ export class RepoSourceService {
 			fetch?: boolean;
 			onMissing?: () => Promise<{ repo: string; tip: SourceCheck }>;
 		} = {},
-	): Promise<{ repo: string; tip: SourceCheck }> {
+	): Promise<{ repo: string; tip: SourceCheck; base?: WorktreeBase }> {
 		const mirror = src.kind === "url";
-		if (mirror && opts.fetch === false) {
+		if (!mirror) {
+			const { head, ...base } =
+				opts.fetch === false
+					? await worktreeBase(src.source, {
+							fetch: false,
+							...(signal ? { signal } : {}),
+						})
+					: await abortable(this.folderBase(src.source), signal);
+			return { repo: src.source, tip: { head, branch: base.branch }, base };
+		}
+		if (opts.fetch === false) {
 			const path = mirrorPathFor(src.source);
 			if (existsSync(join(path, "HEAD")))
 				return {
@@ -333,15 +349,19 @@ export class RepoSourceService {
 				};
 			if (opts.onMissing) return opts.onMissing();
 		}
-		const repo = mirror
-			? await abortable(this.ensureMirror(src), signal)
-			: src.source;
-		const tip = await this.headOf(
-			repo,
-			mirror ? src.defaultBranch : undefined,
-			mirror,
+		const repo = await abortable(this.ensureMirror(src), signal);
+		return { repo, tip: await this.headOf(repo, src.defaultBranch, true) };
+	}
+
+	/** Runs that start together share one fetch: two at once in a repository fail on its ref locks. */
+	private folderBase(folder: string): Promise<BaseCommit> {
+		const pending = this.folderBases.get(folder);
+		if (pending) return pending;
+		const op = worktreeBase(folder, { fetch: true }).finally(() =>
+			this.folderBases.delete(folder),
 		);
-		return { repo, tip };
+		this.folderBases.set(folder, op);
+		return op;
 	}
 
 	/**

@@ -39,10 +39,11 @@ import {
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { Prisma, type Thread } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { turnIdOf } from "../dispatch/job-store.js";
 import { instantTitle } from "../thread-titles.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
-import { isStopEnd, stoppedByOf } from "./stopped-by.js";
+import { isStopEnd, markStop, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
 export type { Thread };
@@ -381,17 +382,18 @@ export class ThreadRunsService {
 	async markStopRequested(
 		id: string,
 		by: StoppedBy | null = null,
+		/** Only while the thread's job is still this turn's. */
+		turn?: string,
 	): Promise<void> {
-		await this.prisma.thread.updateMany({
-			where: {
-				id,
-				stopRequestedAt: null,
-				status: { in: [...LIVE_WORKFLOW_STATUSES] },
-			},
-			data: {
-				stopRequestedAt: clock.date(),
-				stoppedBy: by && JSON.stringify(by),
-			},
+		await this.prisma.$transaction(async (tx) => {
+			if (turn !== undefined) {
+				const job = await tx.job.findUnique({
+					where: { threadId: id },
+					select: { payload: true },
+				});
+				if (turnIdOf(job?.payload ?? "", id) !== turn) return;
+			}
+			await markStop(tx, id, by);
 		});
 	}
 

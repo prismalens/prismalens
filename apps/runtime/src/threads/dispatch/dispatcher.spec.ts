@@ -327,6 +327,20 @@ describe("Dispatcher", () => {
 			await dispatcher.stop();
 		});
 
+		it("a cancel meant for another turn of the thread leaves its run alone", async () => {
+			const { runner, cancelled } = controllableRunner();
+			const mine = job(1);
+			store.pending = [{ ...mine, payload: JSON.stringify({ threadId: "inv-1", turn: { id: "turn-2" } }) }];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			await dispatcher.tick();
+
+			bus.publish(runCancelTopic("inv-1"), { kind: "cancel", turn: "turn-1" });
+			expect(cancelled).toEqual([]);
+			bus.publish(runCancelTopic("inv-1"), { kind: "cancel", turn: "turn-2" });
+			expect(cancelled).toEqual(["job-1"]);
+			await dispatcher.stop();
+		});
+
 		it("forwards a cancel published on the run's topic to the running job", async () => {
 			const { runner, cancelled, finish } = controllableRunner();
 			store.pending = [job(1)];

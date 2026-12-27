@@ -28,7 +28,8 @@ const mockDispatchService = {
 	getJobStatus: vi.fn(),
 	cancelPendingJob: vi.fn(),
 	cancelOrphanedRun: vi.fn(),
-	holdLine: vi.fn(async () => {}),
+	holdLine: vi.fn(async () => ({ turn: "turn-1" })),
+	isTurn: vi.fn(async () => true),
 	restoreFollowUp: vi.fn(async () => false),
 };
 
@@ -102,7 +103,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 
 		const result = await cancelHandler()({ input: { id: "inv-1" } });
 
-		expect(mockDispatchService.requestCancel).toHaveBeenCalledWith("inv-1");
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledWith("inv-1", "turn-1");
 		// A stop also ends the agent's own wakes and PR watches (#1024 spec B).
 		expect(mockThreadRunsService.endAgentWakes).toHaveBeenCalledWith("inv-1");
 		// A dispatcher received the cancel — it owns the terminal write, not this endpoint.
@@ -139,7 +140,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 
 		await cancelHandler()({ input: { id: "inv-7" } });
 
-		expect(mockDispatchService.cancelOrphanedRun).toHaveBeenCalledWith("inv-7");
+		expect(mockDispatchService.cancelOrphanedRun).toHaveBeenCalledWith("inv-7", "turn-1");
 	});
 
 	it("running run heard on a retry: no fallback write", async () => {
@@ -169,7 +170,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 		const result = await cancelHandler()({ input: { id: "inv-2" } });
 
 		// A pending run has nothing subscribed — cancelling the row is the reliable stop.
-		expect(mockDispatchService.cancelPendingJob).toHaveBeenCalledWith("inv-2");
+		expect(mockDispatchService.cancelPendingJob).toHaveBeenCalledWith("inv-2", "turn-1");
 		// The API owns the terminal write for a pending cancel (nobody holds the run).
 		expect(mockThreadRunsService.cancelPending).toHaveBeenCalledWith("inv-2");
 		// No fire-and-forget publish — it would be dropped with no subscriber.
@@ -253,7 +254,7 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 
 		const result = await cancelHandler()({ input: { id: "inv-6" } });
 
-		expect(mockDispatchService.cancelOrphanedRun).toHaveBeenCalledWith("inv-6");
+		expect(mockDispatchService.cancelOrphanedRun).toHaveBeenCalledWith("inv-6", "turn-1");
 		expect(mockDispatchService.restoreFollowUp).toHaveBeenCalledWith("inv-6", expect.any(String), "stopped");
 		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
 		expect(result).toMatchObject({ status: "completed", lastTurnOutcome: "stopped" });
@@ -269,9 +270,9 @@ describe("ThreadRunsController.cancel (CANCEL slice)", () => {
 
 		await cancelHandler()({ input: { id: "inv-4" } });
 
-		expect(mockDispatchService.cancelPendingJob).toHaveBeenCalledWith("inv-4");
+		expect(mockDispatchService.cancelPendingJob).toHaveBeenCalledWith("inv-4", "turn-1");
 		// The run is live → the publish path (the run owns the terminal write).
-		expect(mockDispatchService.requestCancel).toHaveBeenCalledWith("inv-4");
+		expect(mockDispatchService.requestCancel).toHaveBeenCalledWith("inv-4", "turn-1");
 		expect(mockThreadRunsService.cancelPending).not.toHaveBeenCalled();
 	});
 

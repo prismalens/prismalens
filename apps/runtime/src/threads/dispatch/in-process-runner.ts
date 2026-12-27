@@ -87,6 +87,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		const queue = ports.queue?.({
 			threadId: job.threadId,
 			jobId: job.id,
+			claim: job.claim,
 			signal: controller.signal,
 			...(again ? { again: { id: again, opens: !!payload.again } } : {}),
 			onTurn: (turnId) => {

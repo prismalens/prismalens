@@ -150,6 +150,8 @@ const AGENTS = [
 	{ agent: "opencode", prompted: false },
 ] as const;
 const ASKING: readonly AccessLevel[] = ["supervised", "auto-edits", "auto"];
+/** Opening a pull request is the one act Auto runs by itself. */
+const RUNS_AT_AUTO: ReadonlySet<string> = new Set(["pl_pr_create"]);
 
 /** The app's modules as the gateway looks them up: only the pull request and undo actions are here. */
 const modules = {
@@ -185,7 +187,8 @@ function start() {
 		addPromptNote: () => {},
 		requestCancel: async () => holders,
 		cancelOrphanedRun: async () => {},
-		holdLine: async () => {},
+		holdLine: async (id: string) => ({ turn: `legacy-${id}` }),
+		isTurn: async () => true,
 		restoreFollowUp: async () => false,
 		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {
 			heard.push(text);
@@ -321,7 +324,21 @@ beforeEach(async () => {
 
 describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, prompted }) => {
 	describe.each(ACTIONS)("to $does", (action) => {
-		it.each(ASKING)("at %s: one card, nothing runs before the answer, and Allow runs it once", async (level) => {
+		it.skipIf(!RUNS_AT_AUTO.has(action.tool))("at auto: runs at once with no card, and asks again once the thread is lowered", async () => {
+			const id = await thread("auto");
+			const { own, call } = await run(id, { agent, prompted, level: "auto" });
+
+			expect(await call(action.tool, action.args)).toMatchObject({ isError: false });
+			expect(own).toEqual([]);
+			expect(ran).toEqual([action.ran]);
+			expect(await cards(id)).toEqual([]);
+
+			await prisma.thread.update({ where: { id }, data: { accessLevel: "supervised" } });
+			expect(await call(action.tool, action.args)).toMatchObject({ body: { status: "pending_approval" } });
+			expect(ran).toEqual([action.ran]);
+		});
+
+		it.each(ASKING.filter((l) => l !== "auto" || !RUNS_AT_AUTO.has(action.tool)))("at %s: one card, nothing runs before the answer, and Allow runs it once", async (level) => {
 			const id = await thread(level);
 			const { own, call } = await run(id, { agent, prompted, level });
 
@@ -425,6 +442,17 @@ describe("what decides is the thread's stored level", () => {
 		await prisma.thread.delete({ where: { id } });
 		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ isError: true, body: { error: "run_ended" } });
 		expect(ran).toEqual([]);
+	});
+
+	it("at auto, a pull request the host refuses is told to the agent once, with no card and no second try", async () => {
+		const id = await thread("auto");
+		const { call } = await run(id, { ...direct, level: "auto" });
+		const message = "octocat can't open pull requests in acme/shop.";
+		watches.createPr.mockResolvedValueOnce({ error: true, message });
+		expect(await call("pl_pr_create", OPEN)).toMatchObject({ isError: true, body: { message } });
+		expect(watches.createPr.mock.calls.map(([run, input]) => [run, input])).toEqual([[id, OPEN]]);
+		expect(await cards(id)).toEqual([]);
+		expect(heard).toEqual([]);
 	});
 
 	it("a level that can't be read runs nothing and opens no card", async () => {
