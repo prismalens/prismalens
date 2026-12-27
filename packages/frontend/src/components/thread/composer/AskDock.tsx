@@ -7,6 +7,7 @@ import type {
 	ElicitField,
 	PendingAsk,
 } from "@prismalens/contracts";
+import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
 	type FormEvent,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useAskError } from "@/lib/ask-errors";
 import {
+	allowanceAnchor,
 	alwaysCovers,
 	askHeading,
 	askSubject,
@@ -65,6 +67,7 @@ export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
 const DECIDED_WHY: Record<AutoDecision["why"], string> = {
 	mode: "Approved without asking: the thread's mode or a rule allows it",
+	rule: "Approved without asking: you always allow it",
 	"mode-kept": "Blocked: the thread stays in its mode",
 	unattended: "Blocked: nobody was watching this run",
 };
@@ -154,9 +157,23 @@ export function DecidedList({
 									{d.toolKind && (
 										<Mark id="reach" state={reach.state} word={reach.word} />
 									)}
-									<span className="min-w-0 flex-1 truncate font-mono text-text-2">
-										{d.title}
-									</span>
+									{d.allowanceId ? (
+										<Hint label="Open this rule in Settings">
+											<Link
+												to="/settings"
+												search={{ tab: "permissions" }}
+												hash={allowanceAnchor(d.allowanceId)}
+												className="min-w-0 flex-1 truncate rounded-sm font-mono text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
+												data-testid="decided-rule"
+											>
+												{d.title}
+											</Link>
+										</Hint>
+									) : (
+										<span className="min-w-0 flex-1 truncate font-mono text-text-2">
+											{d.title}
+										</span>
+									)}
 									<Hint label={formatDateTimeUtc(d.at)}>
 										<time
 											className="shrink-0 text-text-3 tabular-nums"

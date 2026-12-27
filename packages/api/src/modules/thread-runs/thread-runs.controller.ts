@@ -22,6 +22,7 @@ import type {
 } from "@prismalens/contracts";
 import {
 	AccessLevelSchema,
+	type AskAnswer,
 	EMPTY_MESSAGE,
 	hasMessage,
 	placeAttachments,
@@ -170,6 +171,7 @@ export class ThreadRunsController {
 		answer: AskAnswer,
 	) {
 		if (
+			!this.allowances ||
 			answer.kind !== "permission" ||
 			answer.scope !== "always" ||
 			answer.decision !== "approve"
@@ -177,7 +179,7 @@ export class ThreadRunsController {
 			return null;
 		const ask = (await this.asks.get(askId))?.ask;
 		const permission = ask?.threadId === threadId ? ask.permission : undefined;
-		if (!permission?.allow || !this.allowances) return null;
+		if (!permission?.allow) return null;
 		if (!permission.options.some((o) => o.kind === "allow_once")) return null;
 		return {
 			answer: { ...answer, scope: "once" as const },

@@ -1675,7 +1675,8 @@ async function* sessionRun(
 					item.request.sessionId,
 					item.request.options,
 					item.why,
-					opts.allowances && allowanceOf(item.request.toolCall, opts.cwd),
+					(opts.allowances && allowanceOf(item.request.toolCall, opts.cwd)) ||
+						undefined,
 				);
 			} else if (item.kind === "permission") {
 				wire(
