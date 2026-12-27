@@ -9,7 +9,7 @@ export const projects = define.area({
 	roots: [
 		"apps/web/src/routes/_authenticated/projects",
 		"apps/web/src/components/projects",
-		"apps/runtime/src/modules/repositories",
+		"apps/runtime/src/projects/repositories",
 	],
 	data: [
 		"repositories.get",

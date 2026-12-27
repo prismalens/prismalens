@@ -25,7 +25,7 @@ const PAGES: Record<string, readonly RegExp[]> = {
 	],
 };
 
-/** zod itself, which any runtime schema from `@prismalens/contracts` brings along. */
+/** zod itself, which any runtime schema from `@prismalens/wire` brings along. */
 const ZOD =
 	/node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?zod[\\/]/;
 
@@ -36,7 +36,7 @@ const REGISTRY =
 /** What no first paint may load, by reason; each renders only behind a route that loads it. */
 export const NOT_AT_FIRST_PAINT: Readonly<Record<string, RegExp>> = {
 	"a code-host provider, which only Settings → Git hosts and Add project render":
-		/[\\/]providers[\\/](?:src|dist)[\\/](?:code-host[\\/]|code-hosts\.|registry\.code-host\.gen\.)/,
+		/[\\/]wire[\\/](?:src|dist)[\\/]providers[\\/](?:code-host[\\/]|code-hosts\.|registry\.code-host\.gen\.)/,
 };
 
 const AGENT_PICKER =

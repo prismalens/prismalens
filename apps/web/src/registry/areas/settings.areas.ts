@@ -10,8 +10,8 @@ export const settings = define.area({
 		"apps/web/src/routes/_authenticated/settings",
 		"apps/web/src/components/settings",
 		"apps/web/src/components/usage",
-		"apps/runtime/src/modules/usage",
-		"apps/runtime/src/modules/integrations",
+		"apps/runtime/src/agents/usage",
+		"apps/runtime/src/integrations/api",
 	],
 });
 
