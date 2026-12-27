@@ -191,7 +191,7 @@ async function make(/** @type {string[]} */ argv) {
 		(/** @type {{ links: string[] }} */ r) => r.links,
 	);
 	const token = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{
 			cwd: ROOT,
 			windowsHide: true,

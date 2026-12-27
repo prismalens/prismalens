@@ -35,7 +35,7 @@ for (const stack of stacks) {
 			// One command string, the workspace in the env `pl pair` reads: an args
 			// array with shell: true is DEP0190, and pnpm is a .cmd shim on Windows.
 			const out = execSync(
-				"pnpm --silent --filter prismalens dev pair --operator",
+				"pnpm --silent --filter prismalens cli pair --operator",
 				{
 					encoding: "utf8",
 					env: { ...process.env, PRISMALENS_HOME: stack.workspaceDir },

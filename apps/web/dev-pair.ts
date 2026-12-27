@@ -49,7 +49,7 @@ export function devPair(options: { apiOrigin: string }): Plugin {
 	async function pair(): Promise<string[]> {
 		const { stdout } = await run(
 			"pnpm",
-			["--silent", "--filter", "prismalens", "dev", "pair", "--operator"],
+			["--silent", "--filter", "prismalens", "cli", "pair", "--operator"],
 			{ cwd: process.cwd() },
 		);
 		const token = stdout.match(/\/pair#([^\s#]+)/)?.[1];
