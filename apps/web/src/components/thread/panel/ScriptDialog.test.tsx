@@ -293,7 +293,7 @@ describe("ScriptDialog", () => {
 		await p.type("script-windows", "make.exe seed");
 		expect(await p.openRepositories()).toEqual([
 			"Every repository",
-			"/work/shop/",
+			"shop",
 			"api",
 			"web",
 		]);

@@ -229,7 +229,7 @@ const USES: Use[] = [
 				}
 			</Opener>
 		),
-		api: {},
+		api: { "projectSettings.get": { members: [] } },
 		route: "repositories.addScript",
 		fill: async () => {
 			await typeInto_("script-name", "unit tests");

@@ -1,0 +1,9 @@
+- heading "Scripts on a device that can't change them" [level=2]
+- heading "Scripts" [level=3]
+- text: Setup When a worktree is made
+- code: pnpm install
+- text: From Runs settings
+- button "Setup actions"
+- text: Seed the database When a worktree is made packages/db
+- code: pnpm db:seed --size small
+- button "Seed the database actions"
