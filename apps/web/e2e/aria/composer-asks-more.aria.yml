@@ -17,9 +17,9 @@
     - text: ""
     - button /\d+/
     - button /\d+/
-    - textbox "Other"
-  - button "Send"
-  - button "Skip"
+  - text: 1 of 3
+  - button "Skip all"
+  - button "Next"
 - text: "Its run ended: nothing to answer"
 - region "Codex asks":
   - paragraph: Which environment should I check?

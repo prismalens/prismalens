@@ -3,9 +3,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { AskQuestion, PendingAsk } from "@prismalens/wire";
+import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { hostOf } from "@/lib/host/session";
 import { Composer, type ComposerProps } from "./Composer";
 import { AskDock } from "./composer/AskDock";
 import { readJournal } from "./composer/draft-store";
@@ -220,7 +222,10 @@ async function drafted(text = "my draft") {
 	clock += 3_001;
 }
 const savedText = () =>
-	JSON.stringify(readJournal(scope)?.doc ?? h.save.mock.calls.at(-1)?.[0]);
+	JSON.stringify(
+		readJournal(hostOf(new QueryClient()), scope)?.doc ??
+			h.save.mock.calls.at(-1)?.[0],
+	);
 
 it("sets the draft aside for the own answer, and never saves over it", async () => {
 	await drafted();

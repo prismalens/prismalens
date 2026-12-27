@@ -793,16 +793,16 @@ function Questions({
 									data-testid="ask-dock-option"
 								>
 									<OptionMark on={on} many={q.multiSelect ?? false} />
-									<span className={cn(!o.description && "flex-1")}>
-										{o.label}
+									<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+										{o.label}{" "}
+										{o.description && (
+											<span className="ml-1 text-meta text-text-3">
+												{o.description}
+											</span>
+										)}
 									</span>
 									{!o.description && n < 9 && (
 										<Kbd className="max-md:hidden">{String(n + 1)}</Kbd>
-									)}
-									{o.description && (
-										<span className="min-w-0 truncate text-meta text-text-3">
-											{o.description}
-										</span>
 									)}
 								</button>
 							);

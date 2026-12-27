@@ -5,9 +5,11 @@
 /** A reload: the page's modules start empty, and only what this browser stored is left. */
 
 import type { AskQuestion, PendingAsk } from "@prismalens/wire";
+import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { hostOf } from "@/lib/host/session";
 import type { ComposerProps } from "./Composer";
 
 const h = vi.hoisted(() => ({
@@ -239,8 +241,12 @@ it("opens at the same question with every pick and word back, the box holding it
 	expect(step()).toBe("3 of 3");
 	expect(pressed()).toEqual(["true", "false"]);
 	expect(box()).toBe("types");
-	expect(JSON.stringify(app.readJournal(scope)?.doc)).toContain('"my draft"');
-	expect(JSON.stringify(app.readJournal(scope)?.doc)).not.toContain("types");
+	expect(
+		JSON.stringify(app.readJournal(hostOf(new QueryClient()), scope)?.doc),
+	).toContain('"my draft"');
+	expect(
+		JSON.stringify(app.readJournal(hostOf(new QueryClient()), scope)?.doc),
+	).not.toContain("types");
 	await press(q("ask-dock-back"));
 	expect(pressed()).toEqual(["false", "true"]);
 	expect(box()).toBe("my draft");

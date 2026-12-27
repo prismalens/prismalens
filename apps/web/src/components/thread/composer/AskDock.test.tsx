@@ -347,11 +347,11 @@ describe("AskDock (#1024)", () => {
 	});
 
 	it.each([
-		["optional", false, false],
-		["required", true, true],
+		["optional", false],
+		["required", true],
 	])(
-		"a question with many answers that is %s and has none picked: Send off is %s",
-		async (_name, required, off) => {
+		"a question with many answers that is %s and has none picked keeps Send off and sends nothing",
+		async (_name, required) => {
 			await dock(
 				baseAsk({
 					askId: `ask-many-${required}`,
@@ -371,11 +371,9 @@ describe("AskDock (#1024)", () => {
 					],
 				}),
 			);
-			expect(q("ask-dock-submit").hasAttribute("disabled")).toBe(off);
+			expect(q("ask-dock-submit").hasAttribute("disabled")).toBe(true);
 			await act(async () => q("ask-dock-submit").click());
-			expect(mockAnswerMutate.mock.calls.map(([sent]) => sent.answer)).toEqual(
-				off ? [] : [{ kind: "question", answers: { q1: { options: [] } } }],
-			);
+			expect(mockAnswerMutate).not.toHaveBeenCalled();
 		},
 	);
 

@@ -16,6 +16,6 @@
     - text: ""
     - button /\d+/
     - button /\d+/
-    - textbox "Other"
-  - button "Send"
-  - button "Skip"
+  - text: 1 of 3
+  - button "Skip all"
+  - button "Next"

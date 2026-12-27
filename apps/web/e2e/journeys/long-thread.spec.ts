@@ -276,7 +276,7 @@ test("A live frame released before the reader leaves the tail still shows as new
 
 // The design matrix releases the frame straight after its scroll, so the two can land either way
 // round (#1238): the fixture holds the frame until the page reads the reader as away.
-test("A live frame released before the reader leaves the tail still shows as N new", async ({
+test("A live frame released before the reader leaves the tail still shows as new", async ({
 	page,
 }) => {
 	test.setTimeout(180_000);
@@ -290,7 +290,7 @@ test("A live frame released before the reader leaves the tail still shows as N n
 	await page
 		.getByTestId("transcript-scroller")
 		.evaluate((el) => el.scrollBy(0, -1500));
-	await expect(page.getByTestId("transcript-new")).toHaveText("1 new", {
+	await expect(page.getByTestId("transcript-new")).toHaveText("New messages", {
 		timeout: 30_000,
 	});
 });
