@@ -224,4 +224,17 @@ describe("The server's own answers", () => {
 		});
 		expect((await send("/api/threads/feed")).status).toBe(200);
 	});
+
+	it("Given 70 changes sent at once to one route, When the server answers, Then none is refused for coming too fast", async () => {
+		const all = await Promise.all(
+			Array.from({ length: 70 }, () =>
+				send("/api/settings/harness", {
+					method: "PATCH",
+					body: JSON.stringify({ hiddenModels: { "claude-code": ["opus"] } }),
+				}),
+			),
+		);
+
+		expect(all.map((r) => r.status)).toEqual(Array(70).fill(200));
+	});
 });
