@@ -163,7 +163,9 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 			cwd: repoRoot,
 			stdio: "inherit",
 		});
-	else if (!existsSync(join(repoRoot, "apps/runtime/dist/src/main.js")))
+	else if (
+		!existsSync(join(repoRoot, "apps/runtime/dist/src/bootstrap/main.js"))
+	)
 		throw new Error(
 			"PRISMALENS_E2E_BASIC_ONLY=1 needs a built API; run `pnpm build` first",
 		);
