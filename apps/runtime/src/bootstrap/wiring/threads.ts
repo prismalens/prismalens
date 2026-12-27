@@ -111,6 +111,7 @@ export function buildThreads(
 		prisma,
 		runWorkspaces,
 		repoSource,
+		repositoryIcons,
 	);
 	const threadStatus = new ThreadStatusService(prisma, asks);
 	const attention = new AttentionService(prisma, threadStatus, threadWindow);
