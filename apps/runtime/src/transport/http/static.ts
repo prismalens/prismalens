@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NotFoundException } from "@nestjs/common";
@@ -29,9 +29,9 @@ function staticRoot(): string {
 }
 
 /** One process on one port serves the built frontend too (#237); nothing in a tree with no build. */
-export function serveWebPage(app: Express): void {
+export async function serveWebPage(app: Express): Promise<void> {
 	const root = staticRoot();
-	if (!existsSync(root)) return;
+	if (!(await stat(root).catch(() => null))) return;
 	app.use(
 		express.static(root, {
 			// Bundle files are named by their hash: a revisit on a slow link asks for none of them.

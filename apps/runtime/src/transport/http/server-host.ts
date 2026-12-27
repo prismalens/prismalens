@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as fs from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import type { Socket } from "node:net";
-import { Global, Injectable, Module } from "@nestjs/common";
+import { Global, Module } from "@nestjs/common";
 import { getConfig } from "../../host/config/index.js";
 
 /** `main.ts` refuses a half-configured TLS before anything is built. */
-function newServer(): Server {
+async function newServer(): Promise<Server> {
 	const {
 		PRISMALENS_PROTOCOL,
 		PRISMALENS_SSL_KEY: key,
@@ -17,18 +17,16 @@ function newServer(): Server {
 	} = getConfig();
 	if (PRISMALENS_PROTOCOL !== "https" || !key || !cert) return createServer();
 	return createTlsServer({
-		key: fs.readFileSync(key),
-		cert: fs.readFileSync(cert),
+		key: await readFile(key),
+		cert: await readFile(cert),
 	});
 }
 
 /** The process's one HTTP server. It exists before it listens, so boot work can await its address. */
-@Injectable()
 export class HttpServerHost {
-	readonly server = newServer();
 	private readonly sockets = new Set<Socket>();
 
-	constructor() {
+	constructor(readonly server: Server = createServer()) {
 		this.server.on("connection", (socket) => {
 			this.sockets.add(socket);
 			socket.once("close", () => this.sockets.delete(socket));
@@ -45,5 +43,13 @@ export class HttpServerHost {
 }
 
 @Global()
-@Module({ providers: [HttpServerHost], exports: [HttpServerHost] })
+@Module({
+	providers: [
+		{
+			provide: HttpServerHost,
+			useFactory: async () => new HttpServerHost(await newServer()),
+		},
+	],
+	exports: [HttpServerHost],
+})
 export class HttpServerModule {}
