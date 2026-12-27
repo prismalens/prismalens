@@ -82,7 +82,11 @@
 			"outputs": ["dist/**"]
 		},
 		"prismalens#typecheck": {
-			"dependsOn": ["^build", "db:generate"]
+			"dependsOn": ["^build", "db:generate"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/packages/@prismalens/database/prisma/**"
+			]
 		},
 		"prismalens#test": {
 			"env": ["VITEST_TIMEOUT_BUDGET"],
