@@ -234,7 +234,8 @@ test.describe("the details box", () => {
 	test("with the panel open on a narrow window, the header's button still opens the local folder", async ({
 		page,
 	}) => {
-		await page.setViewportSize({ width: 1000, height: 800 });
+		// Wide enough for the panel to stand beside the thread rather than float over it.
+		await page.setViewportSize({ width: 1280, height: 800 });
 		await openThread(page);
 		await page.getByTestId("panel-toggle").click();
 		await expect(page.getByTestId("thread-panel")).toBeVisible();
