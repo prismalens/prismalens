@@ -11,6 +11,7 @@ import {
 	type ProjectRemoval,
 	type ProjectScript,
 	type RunBase,
+	SAVED_COMMAND_SCRIPTS,
 	WorkInSchema,
 } from "@prismalens/wire";
 import {
@@ -36,6 +37,7 @@ import {
 	pickOf,
 } from "../../integrations/api/git-credential.service.js";
 import { HttpError } from "../../shared/utils/http-error.js";
+import { Removed } from "../../shared/utils/removed.js";
 import type { Repository } from "../../store/index.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { checkoutWorktrees } from "../../threads/dispatch/checkout-lease.js";
@@ -53,8 +55,10 @@ import { isGrouped } from "../../threads/thread-roots.js";
 import type { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import {
 	projectScripts,
+	type RemovedScript,
+	restoreScript,
 	type ScriptEdit,
-	storedScripts,
+	takenScript,
 	writeScripts,
 } from "./project-scripts.js";
 import { StartGitRefused, startGit } from "./start-git.js";
@@ -114,6 +118,10 @@ async function requireFolder(path: string): Promise<void> {
 
 export class RepositoriesService {
 	private readonly logger = new Logger(RepositoriesService.name);
+	private readonly removedScripts = new Removed<{
+		projectId: string;
+		taken: RemovedScript;
+	}>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -527,18 +535,67 @@ export class RepositoriesService {
 
 	/** One edit to a project's scripts, its Setup and Cleanup commands included; every other value is kept. */
 	async editScripts(id: string, edit: ScriptEdit): Promise<ProjectScript[]> {
+		const { scripts } = await this.swapScripts(id, (repo) =>
+			this.edited(repo, edit),
+		);
+		return scripts;
+	}
+
+	/** Removes a script, keeping what it took so `restoreScript` can put it back. */
+	async removeScript(
+		id: string,
+		scriptId: string,
+	): Promise<{ scripts: ProjectScript[]; undo: string }> {
+		const { scripts, before } = await this.swapScripts(id, (repo) =>
+			this.edited(repo, { op: "remove", scriptId }),
+		);
+		const taken = takenScript(before, scriptId);
+		if (!taken) throw new HttpError(404, "Script not found");
+		return {
+			scripts,
+			undo: this.removedScripts.keep({ projectId: id, taken }),
+		};
+	}
+
+	async restoreScript(id: string, undo: string): Promise<ProjectScript[]> {
+		const { scripts } = await this.removedScripts.restore(
+			undo,
+			({ taken }) =>
+				this.swapScripts(id, (repo) => {
+					const next = restoreScript(repo, taken);
+					if (next) return next;
+					const { name } =
+						"command" in taken
+							? SAVED_COMMAND_SCRIPTS[taken.command]
+							: taken.script;
+					throw new HttpError(
+						409,
+						`${name} was set again since. Remove it first.`,
+					);
+				}),
+			(removed) => removed.projectId === id,
+		);
+		return scripts;
+	}
+
+	private edited(repo: Repository, edit: ScriptEdit) {
+		const next = writeScripts(repo, edit);
+		if (next) return next;
+		throw new HttpError(404, "Script not found");
+	}
+
+	/** Writes what `change` makes of the project's scripts, computed again after a lost race. */
+	private async swapScripts(
+		id: string,
+		change: (repo: Repository) => {
+			metadata: string | null;
+			overrides: string | null;
+		},
+	) {
 		for (let attempt = 0; attempt < 5; attempt++) {
 			const repo = await this.prisma.repository.findUnique({ where: { id } });
 			if (!repo) throw new HttpError(404, "Repository not found");
-			const next = writeScripts(repo, edit);
-			if (!next)
-				throw edit.op === "remove" ||
-					(edit.op === "update" &&
-						storedScripts(repo, settingsFor(null)).every(
-							(s) => s.id !== edit.scriptId,
-						))
-					? new HttpError(404, "Script not found")
-					: new HttpError(400, "This project holds 50 scripts already");
+			const next = change(repo);
 			const { count } = await this.prisma.repository.updateMany({
 				where: { id, metadata: repo.metadata, overrides: repo.overrides },
 				data: { ...next, settingsRevision: { increment: 1 } },
@@ -546,7 +603,11 @@ export class RepositoriesService {
 			if (count !== 1) continue;
 			// The run path holds the scripts that have a moment.
 			await this.workspaces?.refreshProject(id);
-			return projectScripts({ ...repo, ...next }, settingsFor(null));
+			const scripts = await projectScripts(
+				{ ...repo, ...next },
+				settingsFor(null),
+			);
+			return { scripts, before: repo };
 		}
 		throw new HttpError(409, CHANGED);
 	}

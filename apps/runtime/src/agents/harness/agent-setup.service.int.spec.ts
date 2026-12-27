@@ -286,6 +286,75 @@ describe("the PrismaLens set (#1180 §3.3)", () => {
 		expect(await names()).toEqual(["web"]);
 	});
 
+	describe("Undo of a removal", () => {
+		const ENDED = { code: "UNDO_ENDED", status: 409, message: "It was removed too long ago to undo. Add it again." };
+
+		it("puts the server back with its values, agents and place, and no answer holds a value", async () => {
+			await approveDocs(["claude-code"]);
+			await approveWeb("/v1", { key: SECRET });
+			const stored = await service.storedServers();
+			const shown = await service.sharedSet();
+			const sent = (await service.forRun("claude-code", home)).servers;
+
+			const removed = await service.removeSharedServer("docs");
+
+			expect(removed.servers.map((s) => s.name)).toEqual(["web"]);
+			expect((await service.forRun("claude-code", home)).servers.map((s) => s.name)).toEqual(["pl-web"]);
+
+			const restored = await service.restoreSharedServer(removed.undo as string);
+
+			expect(await service.storedServers()).toEqual(stored);
+			expect(restored).toEqual(shown);
+			expect((await service.forRun("claude-code", home)).servers).toEqual(sent);
+			expect(JSON.stringify([removed, restored])).not.toContain(SECRET);
+			expect(JSON.stringify([removed, restored])).not.toContain(ARG);
+		});
+
+		it("refuses a second restore and changes nothing", async () => {
+			await approveDocs();
+			const { undo } = await service.removeSharedServer("docs");
+			await service.restoreSharedServer(undo as string);
+			const stored = await service.storedServers();
+
+			await expect(service.restoreSharedServer(undo as string)).rejects.toMatchObject(ENDED);
+			expect(await service.storedServers()).toEqual(stored);
+		});
+
+		it("refuses a restore once the time has ended", async () => {
+			await approveDocs();
+			const { undo } = await service.removeSharedServer("docs");
+			const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000 + 1);
+			try {
+				await expect(service.restoreSharedServer(undo as string)).rejects.toMatchObject(ENDED);
+			} finally {
+				later.mockRestore();
+			}
+			expect(await names()).toEqual([]);
+		});
+
+		it("refuses while a server of the same name stands, and restores once that one is gone", async () => {
+			await approveDocs(["codex"]);
+			const stored = await service.storedServers();
+			const { undo } = await service.removeSharedServer("docs");
+			await approveDocs(["claude-code"]);
+			const replaced = await service.storedServers();
+
+			await expect(service.restoreSharedServer(undo as string)).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: 'A server named "docs" was added since. Remove it first.',
+			});
+			expect(await service.storedServers()).toEqual(replaced);
+
+			await service.removeSharedServer("docs");
+			await service.restoreSharedServer(undo as string);
+			expect(await service.storedServers()).toEqual(stored);
+		});
+
+		it("has nothing to undo for a name that is not there", async () => {
+			expect((await service.removeSharedServer("absent")).undo).toBeNull();
+		});
+	});
+
 	it("two approvals at once keep both servers", async () => {
 		await Promise.all([approveDocs(), approveWeb("/v1", { key: SECRET })]);
 		expect((await names()).sort()).toEqual(["docs", "web"]);

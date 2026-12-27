@@ -80,7 +80,7 @@ export function harnessLimitSource(
 	models: {
 		checked(
 			agent: HarnessId,
-		): { at: string; account?: AgentAccount | null } | null;
+		): { at: string; account?: AgentAccount | null } | null | undefined;
 	},
 	read: LimitSource["read"] = (agent, runtime) =>
 		readAgentLimits(agent, runtime),

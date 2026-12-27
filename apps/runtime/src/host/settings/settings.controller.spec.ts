@@ -344,6 +344,34 @@ describe("SettingsController PrismaLens set routes (#1180 §3.3)", () => {
 	});
 });
 
+describe("SettingsController restore routes", () => {
+	type Proc = { "~orpc": { handler: (args: { input: unknown; context: unknown }) => Promise<unknown> } };
+
+	it.each([
+		["agentSetupRoutes", "restoreSharedServer"],
+		["harnesses", "restoreLocalAgent"],
+	] as const)("%s %s is the owner's, and refuses a paired device", async (group, name) => {
+		const restore = vi.fn(async () => ({ harness: "auto" }));
+		const service = { [name]: restore };
+		const controller = new SettingsController(
+			{} as SettingsService,
+			service as unknown as HarnessService,
+			telemetryStub(),
+			{} as UpdateService,
+			{} as DiagnosticsService,
+			{} as HarnessRefreshService,
+			service as unknown as AgentSetupService,
+		);
+		const routes = controller[group]() as unknown as Record<string, Proc>;
+		const run = async (context: unknown) => routes[name]?.["~orpc"].handler({ input: { undo: "u" }, context });
+
+		await expect(run(paired)).rejects.toMatchObject({ code: "FORBIDDEN" });
+		expect(restore).not.toHaveBeenCalled();
+		await run(host);
+		expect(restore.mock.calls).toStrictEqual([["u"]]);
+	});
+});
+
 describe("SettingsController log mark (#1372)", () => {
 	function logMark() {
 		const controller = new SettingsController(

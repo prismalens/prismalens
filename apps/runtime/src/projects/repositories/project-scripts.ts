@@ -257,7 +257,7 @@ const sameButText = (id: SavedCommandId, s: ProjectScriptInput) =>
 	s.moments?.length === 1 &&
 	s.moments[0] === SAVED_COMMAND_SCRIPTS[id].moment;
 
-/** The project with one edit to its scripts, every other value kept; null when the id is unknown or the list is full. */
+/** The project with one edit to its scripts, every other value kept; null when the id is unknown. */
 export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
 	const list = readStored(now.metadata);
 	const save = (scripts: Stored[], overrides = now.overrides): Kept => ({
@@ -292,6 +292,45 @@ export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
 	return save(
 		list.filter((_, n) => n !== i).toSpliced(to, 0, { id, ...script }),
 	);
+}
+
+/** What one removal took: a stored script and its place, or what a saved command was set to here. */
+export type RemovedScript =
+	{ script: Stored; at: number } | { command: SavedCommandId; was: unknown };
+
+/** What `remove` of `scriptId` takes from the project as it is now. */
+export function takenScript(now: Kept, scriptId: string): RemovedScript | null {
+	if (isSavedCommand(scriptId))
+		return { command: scriptId, was: metaOf(now.overrides)[scriptId] };
+	const list = readStored(now.metadata);
+	const at = list.findIndex((s) => s.id === scriptId);
+	const script = list[at];
+	return script ? { script, at } : null;
+}
+
+/** The project with the removal taken back; null when the saved command was set again since. */
+export function restoreScript(now: Kept, taken: RemovedScript): Kept | null {
+	if ("script" in taken) {
+		const scripts = readStored(now.metadata).toSpliced(
+			taken.at,
+			0,
+			taken.script,
+		);
+		return {
+			metadata: JSON.stringify({ ...metaOf(now.metadata), scripts }),
+			overrides: now.overrides,
+		};
+	}
+	const { [taken.command]: current, ...others } = metaOf(now.overrides);
+	if (JSON.stringify(current) !== JSON.stringify(NONE)) return null;
+	const overrides =
+		taken.was === undefined
+			? others
+			: { ...others, [taken.command]: taken.was };
+	return {
+		metadata: now.metadata,
+		overrides: Object.keys(overrides).length ? JSON.stringify(overrides) : null,
+	};
 }
 
 /** A project's scripts: the ones it stores, then the ones its folder declares; a git URL has no folder here. */
