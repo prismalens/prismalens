@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
+import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Public } from "../../host/access/public.decorator.js";
 import * as clock from "../../host/clock.js";
@@ -12,6 +12,7 @@ import {
 } from "../../host/telemetry/telemetry.service.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Plain } from "../http/route.js";
 
 interface HealthResponse {
 	status: "ok" | "degraded" | "error";
@@ -28,7 +29,7 @@ interface HealthResponse {
 }
 
 @Public()
-@Controller("health")
+@Injectable()
 export class HealthController {
 	constructor(
 		readonly _configService: ConfigService<EnvironmentVariables>,
@@ -36,7 +37,7 @@ export class HealthController {
 		private readonly prisma: PrismaService,
 	) {}
 
-	@Get()
+	@Plain("GET", "/health", undefined, { root: true })
 	async health(): Promise<HealthResponse> {
 		const telemetry = await this.telemetry
 			.choiceState()
@@ -53,7 +54,7 @@ export class HealthController {
 	}
 
 	/** Ready once the database answers a read of its migration ledger; 503 otherwise. */
-	@Get("ready")
+	@Plain("GET", "/health/ready", undefined, { root: true })
 	async ready(): Promise<{ ready: boolean }> {
 		try {
 			await this.prisma
@@ -64,7 +65,7 @@ export class HealthController {
 		return { ready: true };
 	}
 
-	@Get("live")
+	@Plain("GET", "/health/live", undefined, { root: true })
 	live(): { live: boolean } {
 		return { live: true };
 	}

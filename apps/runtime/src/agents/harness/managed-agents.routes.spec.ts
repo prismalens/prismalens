@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 // Host-only routes over the managed agent copies.
-import { RequestMethod } from "@nestjs/common";
 import { call } from "@orpc/server";
 import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { agentsContract } from "@prismalens/wire";
@@ -169,12 +168,14 @@ function invokeUpdate(method: "updates" | "update", req: unknown) {
 
 describe("agent update routes", () => {
 	it.each(UPDATE_ROUTES)("binds %s() to POST /agents/updates/%s", (method, name) => {
-		const handler = ManagedAgentsController.prototype[method];
-		expect({
-			method: Reflect.getMetadata("method", handler),
-			path: Reflect.getMetadata("path", handler),
-		}).toEqual({
-			method: RequestMethod.POST,
+		const controller = new ManagedAgentsController({} as never, {} as never);
+		const { route } = (
+			controller[method]() as unknown as {
+				"~orpc": { route: { method?: string; path?: string } };
+			}
+		)["~orpc"];
+		expect({ method: route.method, path: route.path }).toEqual({
+			method: "POST",
 			path: `/agents/updates/${name}`,
 		});
 	});
