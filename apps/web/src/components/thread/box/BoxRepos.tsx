@@ -23,7 +23,6 @@ import { focusable, isMenuKey } from "@/components/kit/Menu";
 import { KitPopover } from "@/components/kit/Popover";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
-import { GLYPH } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Count, Stay } from "@/components/shared/Stay";
@@ -89,7 +88,7 @@ const nameOf = (r: Repo, context: ThreadContext, several: boolean) =>
 		? (context.project.name.split("/").pop() ?? r.name)
 		: r.name);
 const hostMark = (host: string | null | undefined) =>
-	host && brandMarkId(host) ? <BrandMark id={host} className={GLYPH} /> : null;
+	host && brandMarkId(host) ? <BrandMark id={host} size="row" /> : null;
 
 /** Each repository the thread works in, on two lines. */
 export function Repos(p: ReposProps) {

@@ -6,6 +6,7 @@ import { act, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createTerminalStore, type TerminalStore } from "@/lib/terminal/store";
 import { renderWithApp } from "@/test/render";
+import type { DetailsCtx } from "../panel/details.actions";
 import { ScriptRows, type ScriptRowsProps } from "./BoxScripts";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -19,6 +20,16 @@ const DEV = {
 	command: "pnpm dev",
 };
 const TESTS = { ...DEV, id: "tests", name: "Tests", command: "pnpm test" };
+
+const CTX: DetailsCtx = {
+	branch: null,
+	host: "github",
+	ask: () => {},
+	openPr: () => {},
+	openFolder: () => {},
+	openTerminal: () => {},
+	facts: {},
+};
 
 let terminal: TerminalStore;
 const onAdded = vi.fn();
@@ -34,6 +45,7 @@ const settle = () =>
 async function show(p: Partial<ScriptRowsProps> = {}) {
 	const app = await renderWithApp(
 		<ScriptRows
+			ctx={CTX}
 			threadId="t1"
 			projectId="p1"
 			scripts={[DEV, TESTS]}

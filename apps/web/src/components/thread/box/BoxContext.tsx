@@ -37,7 +37,7 @@ export function ContextRow({
 			factId="context"
 			part="context"
 			is={reading ? (tone ?? "normal") : "loading"}
-			mark={<AgentMark id={agent} />}
+			mark={<AgentMark id={agent} size="row" />}
 			label="Context"
 			hint={
 				reading

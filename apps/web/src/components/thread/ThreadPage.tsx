@@ -15,12 +15,7 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import { QueryClientContext } from "@tanstack/react-query";
-import {
-	Link,
-	useLocation,
-	useNavigate,
-	useSearch,
-} from "@tanstack/react-router";
+import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, FolderGit2, Layers, TriangleAlert } from "lucide-react";
 import {
 	type ReactNode,
@@ -165,6 +160,7 @@ import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
+import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
@@ -576,7 +572,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const lastMessageAt =
 		items
 			.flatMap((i) =>
-				i.kind === "operator" && !i.senders && !i.restart ? [i.at] : [],
+				i.kind === "operator" && !i.system && !i.restart ? [i.at] : [],
 			)
 			.at(-1) ?? null;
 	const subagents = useMemo(

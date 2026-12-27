@@ -65,7 +65,7 @@ export function ProjectName({
 						<ProjectMark
 							name={project.name}
 							iconUrl={project.iconUrl ?? null}
-							size="xs"
+							size="row"
 						/>
 					) : (
 						<MessageSquare className={GLYPH} />

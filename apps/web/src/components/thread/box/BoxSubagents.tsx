@@ -103,7 +103,7 @@ function SubagentRow({
 					id="subagent"
 					part="subagent"
 					is={s.state}
-					mark={<AgentMark id={agent} />}
+					mark={<AgentMark id={agent} size="row" />}
 					quiet={s.state === "completed" || s.state === "cancelled"}
 					label={
 						<span className="flex min-w-0" dir="auto">
