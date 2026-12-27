@@ -132,7 +132,11 @@ export function OverStage({ state }: { state: OverState }) {
 		if (state.commands === "unread")
 			q.getQueryCache()
 				.build(q, { queryKey })
-				.setState({ status: "error", error: new Error("down") });
+				.setState({
+					status: "error",
+					error: new Error("down"),
+					errorUpdateCount: 1,
+				});
 		else q.setQueryData(queryKey, { commands: state.commands ?? [] });
 		return q;
 	});

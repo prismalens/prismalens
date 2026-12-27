@@ -35,6 +35,7 @@ export function useWatchPullRequest(threadId: string) {
 	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const change = useMutation({
+		mutationKey: ["threads", "watchPullRequest"],
 		mutationFn: ({ prId, on }: { prId: string; on: boolean }) =>
 			(on
 				? orpc.threads.watchPullRequest

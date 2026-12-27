@@ -138,8 +138,8 @@ test("the repository's own e2e tree passes with its current tags", () => {
 	const root = join(
 		dirname(fileURLToPath(import.meta.url)),
 		"..",
-		"packages",
-		"frontend",
+		"apps",
+		"web",
 		"e2e",
 	);
 	const tags = findTags(root);

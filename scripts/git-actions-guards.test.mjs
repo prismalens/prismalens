@@ -22,7 +22,7 @@ const ts = createRequire(join(ROOT, "tools/registry/package.json"))(
 	"typescript",
 );
 
-const THREADS = "apps/runtime/src/modules/threads";
+const THREADS = "apps/runtime/src/threads";
 const WRITER = `${THREADS}/git-host-write.ts`;
 const SERVICE = `${THREADS}/git-actions.service.ts`;
 
@@ -270,7 +270,8 @@ export function hostWrites(file, text) {
 
 test("only git-host-write.ts creates or merges a change request or pushes", () => {
 	assert.ok(existsSync(join(ROOT, WRITER)), `${WRITER} does not exist`);
-	const stray = sourceFiles("packages", /\.(m?[jt]sx?)$/)
+	const stray = ["apps", "packages"]
+		.flatMap((dir) => sourceFiles(dir, /\.(m?[jt]sx?)$/))
 		.filter((f) => /\/src\//.test(f) && f !== WRITER)
 		.map((f) => [f, read(f)])
 		.filter(([, text]) => HOST_WRITE_LITERAL.test(text))

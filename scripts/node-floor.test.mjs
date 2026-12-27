@@ -52,7 +52,7 @@ test("every package.json that declares engines.node (bar those published on thei
 		[
 			"ls-files",
 			"package.json",
-			"packages/*/package.json",
+			"apps/*/package.json",
 			"packages/*/package.json",
 		],
 		{ cwd: ROOT, encoding: "utf8" },
@@ -64,10 +64,11 @@ test("every package.json that declares engines.node (bar those published on thei
 			.map((f) => [f, JSON.parse(read(f)).engines?.node])
 			.filter(([, node]) => node !== undefined),
 	);
-	assert.ok(
-		Object.keys(declared).length >= 12,
-		"too few packages declare engines",
-	);
+	assert.deepEqual(Object.keys(declared).sort(), [
+		"apps/runtime/package.json",
+		"package.json",
+		"packages/wire/package.json",
+	]);
 	assert.deepEqual(
 		declared,
 		Object.fromEntries(

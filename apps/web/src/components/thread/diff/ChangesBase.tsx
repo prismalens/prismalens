@@ -38,6 +38,7 @@ export function ChangesBase({
 		placeholderData: keepPreviousData,
 	});
 	const pick = useMutation({
+		mutationKey: ["threadRuns", "setChangesBase"],
 		mutationFn: (branch: string | null) =>
 			orpc.threadRuns.setChangesBase.call({ id: runId, repo, branch }),
 		onSettled: () =>
