@@ -96,7 +96,7 @@ function pairLink(
 ) {
 	try {
 		const out = execSync(
-			"pnpm --silent --filter prismalens dev pair --operator",
+			"pnpm --silent --filter prismalens cli pair --operator",
 			{ windowsHide: true, cwd: ROOT, env, encoding: "utf8" },
 		);
 		const token = out.match(/\/pair#([^\s#]+)/)?.[1];

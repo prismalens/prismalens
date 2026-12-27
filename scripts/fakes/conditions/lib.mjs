@@ -36,7 +36,7 @@ export async function pairClient(url, env = process.env) {
 	if (!env.PRISMALENS_HOME)
 		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	const out = execSync(
-		"pnpm --silent --filter prismalens dev pair --operator",
+		"pnpm --silent --filter prismalens cli pair --operator",
 		{ windowsHide: true, encoding: "utf8", env },
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
