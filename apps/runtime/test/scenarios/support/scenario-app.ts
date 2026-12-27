@@ -5,9 +5,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { INestApplication } from "@nestjs/common";
+import type { INestApplicationContext } from "@nestjs/common";
 import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
+import type { Express } from "express";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 
 // Set at import, before anything reads the config: a spec that imports app code
@@ -30,7 +31,9 @@ export interface Thread {
 /** PrismaLens on an empty workspace: real SQLite and HTTP, the fake agent on PATH. */
 export class ScenarioApp {
 	readonly workspace = WORKSPACE;
-	private app: INestApplication | null = null;
+	private app: INestApplicationContext | null = null;
+	/** The running app's Express app: a scenario reads what it registered. */
+	express: Express | null = null;
 	private cookie = "";
 	url = "";
 
@@ -68,28 +71,26 @@ export class ScenarioApp {
 		await runMigrations({ log: () => {} });
 		const { NestFactory } = await import("@nestjs/core");
 		const { AppModule } = await import("../../../src/bootstrap/app.module.js");
-		const { API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_EXCLUDE, API_ROUTE_OPTIONS } =
-			await import("../../../src/shared/constants/routes.js");
-		const app = await NestFactory.create(AppModule, {
-			...API_ROUTE_OPTIONS,
-			bodyParser: false,
-			forceCloseConnections: true,
+		const { serveHttp } = await import("../../../src/transport/http/app.js");
+		const { HttpServerHost } = await import(
+			"../../../src/transport/http/server-host.js"
+		);
+		const app = await NestFactory.createApplicationContext(AppModule, {
 			logger: ["error"],
 		});
-		app.setGlobalPrefix(API_GLOBAL_PREFIX, {
-			exclude: API_GLOBAL_PREFIX_EXCLUDE,
-		});
+		this.express = await serveHttp(app);
+		const { server } = app.get(HttpServerHost);
 		// Client and server share this event loop: after a block, an idle socket the server timed out
 		// is still pooled and the next request on it gets ECONNRESET. So the server never times it out.
-		app.getHttpServer().keepAliveTimeout = 600_000;
+		server.keepAliveTimeout = 600_000;
 		if (pauseDispatch) {
 			const { AdmissionService } = await import(
 				"../../../src/bootstrap/lifecycle/admission.service.js"
 			);
 			app.get(AdmissionService).drain();
 		}
-		await app.listen(0, "127.0.0.1");
-		const { port } = app.getHttpServer().address() as { port: number };
+		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+		const { port } = server.address() as { port: number };
 		this.url = `http://127.0.0.1:${port}`;
 		this.app = app;
 		// The first boot only: a restart reads what the workspace already stored.

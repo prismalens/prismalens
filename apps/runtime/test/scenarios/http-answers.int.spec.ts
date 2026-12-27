@@ -156,6 +156,54 @@ describe("The server's own answers", () => {
 		});
 	});
 
+	it("Given a run's gateway token, When it is used, Then it opens that run's gateway and nothing else", async () => {
+		const runId = randomUUID();
+		const lease = await (await pl.gateway()).lease(runId, "prismalens-preview", undefined, {
+			subject: "none",
+		});
+		if (!lease) throw new Error("no gateway lease");
+		const rpc = (url: string, token: string) =>
+			fetch(url, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					accept: "application/json, text/event-stream",
+					"mcp-protocol-version": "2025-06-18",
+					authorization: `Bearer ${token}`,
+				},
+				body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+			});
+
+		const own = await rpc(lease.url, lease.token);
+		const other = await rpc(lease.url.replace(runId, randomUUID()), lease.token);
+		const device = await rpc(lease.url, decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1)));
+
+		expect(own.status).toBe(200);
+		const refusal = async (res: Response) => ({
+			challenge: res.headers.get("www-authenticate"),
+			...(await answer(res)),
+		});
+		const unauthorized = {
+			challenge: "Bearer",
+			status: 401,
+			body: { error: "unauthorized" },
+		};
+		expect([await refusal(other), await refusal(device)]).toEqual([
+			unauthorized,
+			unauthorized,
+		]);
+		expect(
+			await answer(
+				await fetch(`${pl.url}/api/threads/feed`, {
+					headers: { authorization: `Bearer ${lease.token}` },
+				}),
+			),
+		).toEqual({
+			status: 401,
+			body: { message: "Authentication required", error: "Unauthorized", statusCode: 401 },
+		});
+	});
+
 	it("Given ten writes to one route in a second, When the eleventh comes, Then it is refused with the wait, and another route still answers", async () => {
 		const link = () =>
 			send("/api/pairing/redeem", {
@@ -175,5 +223,18 @@ describe("The server's own answers", () => {
 			message: "ThrottlerException: Too Many Requests",
 		});
 		expect((await send("/api/threads/feed")).status).toBe(200);
+	});
+
+	it("Given 70 changes sent at once to one route, When the server answers, Then none is refused for coming too fast", async () => {
+		const all = await Promise.all(
+			Array.from({ length: 70 }, () =>
+				send("/api/settings/harness", {
+					method: "PATCH",
+					body: JSON.stringify({ hiddenModels: { "claude-code": ["opus"] } }),
+				}),
+			),
+		);
+
+		expect(all.map((r) => r.status)).toEqual(Array(70).fill(200));
 	});
 });

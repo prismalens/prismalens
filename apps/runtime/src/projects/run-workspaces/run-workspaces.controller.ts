@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { runWorkspacesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { isOwner, requireOwner } from "../../host/access/owner.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract } from "../../transport/http/route.js";
 import {
 	RunWorkspaceNotFoundError,
 	RunWorkspacesService,
@@ -35,12 +36,11 @@ async function notFoundAsync<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@UseGuards(MutationThrottleGuard)
-@Controller()
+@Injectable()
 export class RunWorkspacesController {
 	constructor(private readonly service: RunWorkspacesService) {}
 
-	@Implement(runWorkspacesContract)
+	@Contract()
 	runWorkspaces() {
 		return {
 			clean: implement(runWorkspacesContract.clean).handler(({ context }) => {

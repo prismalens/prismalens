@@ -449,7 +449,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			},
 		});
 		const facts = this.facts(row.harness);
-		const at = limitWakeAt(resetsAt, attempts, now);
+		const at = limitWakeAt(resetsAt, now);
 		const events: Array<Record<string, unknown>> = [
 			{
 				...this.stopWords(row, failure ?? { mode: "usage_limit" }, text),

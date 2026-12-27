@@ -3,13 +3,8 @@
 
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
-import type { ExecutionContext } from "@nestjs/common";
-import { GUARDS_METADATA } from "@nestjs/common/constants.js";
-import { Reflector } from "@nestjs/core";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ThrottlerException, ThrottlerStorageService } from "@nestjs/throttler";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
@@ -81,8 +76,6 @@ describe("ThreadRunsController.message (#743)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
@@ -352,8 +345,6 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
@@ -399,8 +390,6 @@ describe("ThreadRunsController.handoff (#849)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
@@ -461,49 +450,5 @@ describe("ThreadRunsController.handoff (#849)", () => {
 			code: "CONFLICT",
 			message: "No workspace to continue in",
 		});
-	});
-});
-
-describe("ThreadRunsController rate limit", () => {
-	function contextFor(method: string, path: string): ExecutionContext {
-		return {
-			switchToHttp: () => ({
-				getRequest: () => ({ method, path, ip: "127.0.0.1", headers: {} }),
-				getResponse: () => ({ header: () => undefined }),
-			}),
-			getClass: () => ThreadRunsController,
-			getHandler: () => ThreadRunsController.prototype.threadRuns,
-		} as unknown as ExecutionContext;
-	}
-
-	async function guardAllowingOne(): Promise<MutationThrottleGuard> {
-		const guard = new MutationThrottleGuard(
-			{ throttlers: [{ name: "default", ttl: 60_000, limit: 1 }] },
-			new ThrottlerStorageService(),
-			new Reflector(),
-		);
-		await guard.onModuleInit();
-		return guard;
-	}
-
-	it("is guarded by the mutation throttle", () => {
-		expect(Reflect.getMetadata(GUARDS_METADATA, ThreadRunsController)).toEqual([MutationThrottleGuard]);
-	});
-
-	it("never throttles reading a run", async () => {
-		const guard = await guardAllowingOne();
-		for (const path of ["/api/threads/inv-1", "/api/threads/inv-1/status", "/api/threads/inv-1/events"]) {
-			for (let i = 0; i < 5; i++) {
-				await expect(guard.canActivate(contextFor("GET", path))).resolves.toBe(true);
-			}
-		}
-	});
-
-	it("throttles starting and steering a run", async () => {
-		const guard = await guardAllowingOne();
-		for (const path of ["/api/thread-records", "/api/threads/inv-1/messages"]) {
-			await expect(guard.canActivate(contextFor("POST", path))).resolves.toBe(true);
-			await expect(guard.canActivate(contextFor("POST", path))).rejects.toBeInstanceOf(ThrottlerException);
-		}
 	});
 });

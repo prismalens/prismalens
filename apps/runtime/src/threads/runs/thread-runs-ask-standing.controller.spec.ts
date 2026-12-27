@@ -16,7 +16,6 @@ import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { AllowancesService } from "../asks/allowances.service.js";
 import { AsksService } from "../asks/asks.service.js";
 import { DispatchService } from "../dispatch/dispatch.service.js";
@@ -63,8 +62,6 @@ describe("AP-03: standing and once-only permission answers (#1365)", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 	});
@@ -253,8 +250,6 @@ describe("what an Always allow keeps", () => {
 				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		controller = module.get(ThreadRunsController);
 		vi.spyOn(module.get(AsksService), "get").mockImplementation(

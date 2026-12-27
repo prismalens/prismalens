@@ -538,7 +538,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect((await kinds(t.id)).filter((k) => k === "resumed")).toHaveLength(1);
 			await s.process(new Date(at.getTime() + 30 * 24 * 60 * 60_000));
 			expect((await wakes.latest(t.id, "limit"))?.state).toBe("pending");
-			refuse = undefined;
+			refuse = null;
 			await s.process(new Date(at.getTime() + 31 * 24 * 60 * 60_000));
 			expect((await wakes.latest(t.id, "limit"))?.state).toBe("done");
 		});

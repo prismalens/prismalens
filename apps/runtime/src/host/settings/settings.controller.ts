@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Optional, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable, Optional } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { settingsContract } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import {
@@ -18,7 +18,8 @@ import {
 	editorCommand,
 	launch,
 } from "../../projects/run-workspaces/editors.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract } from "../../transport/http/route.js";
 import { requireHostOwner } from "../access/host.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { getAppDataDir } from "../config/index.js";
@@ -29,8 +30,7 @@ import { DiagnosticsService } from "./diagnostics.service.js";
 import { ActiveRunsError, SettingsService } from "./settings.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
 
-@UseGuards(MutationThrottleGuard)
-@Controller()
+@Injectable()
 export class SettingsController {
 	constructor(
 		private readonly settingsService: SettingsService,
@@ -44,7 +44,7 @@ export class SettingsController {
 	) {}
 
 	/** Settings → About (#717), with the update verdict for this caller (#724) */
-	@Implement(settingsContract.about)
+	@Contract()
 	about() {
 		return {
 			get: implement(settingsContract.about.get).handler(({ context }) =>
@@ -83,7 +83,7 @@ export class SettingsController {
 	}
 
 	/** Check now, Install and restart, and the update preferences (#724, #1024 E) */
-	@Implement(settingsContract.update)
+	@Contract()
 	update() {
 		const refusals = async <T>(work: () => Promise<T>): Promise<T> => {
 			try {
@@ -143,7 +143,7 @@ export class SettingsController {
 	}
 
 	/** Usage telemetry, off until the user chooses (#1459) */
-	@Implement(settingsContract.telemetry)
+	@Contract()
 	telemetry() {
 		return {
 			get: implement(settingsContract.telemetry.get).handler(() =>
@@ -190,7 +190,7 @@ export class SettingsController {
 	/**
 	 * Implement danger zone routes
 	 */
-	@Implement(settingsContract.danger)
+	@Contract()
 	danger() {
 		return {
 			resetData: implement(settingsContract.danger.resetData).handler(
@@ -231,7 +231,7 @@ export class SettingsController {
 	/**
 	 * Implement harness status routes
 	 */
-	@Implement(settingsContract.harnesses)
+	@Contract()
 	harnesses() {
 		return {
 			getHarnesses: implement(settingsContract.harnesses.getHarnesses).handler(
@@ -316,7 +316,7 @@ export class SettingsController {
 	 * What loads, and the PrismaLens set (#1180 §3.1, §3.3). Approving, previewing and revealing
 	 * answer only the host's own local session, never a paired device.
 	 */
-	@Implement(settingsContract.agentSetup)
+	@Contract()
 	agentSetupRoutes() {
 		const c = settingsContract.agentSetup;
 		const s = this.agentSetup;

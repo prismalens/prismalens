@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
-import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
+import { ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import {
 	AccessLevelSchema,
@@ -46,6 +46,7 @@ import { Citations } from "../../threads/references/citations.js";
 import { attachmentsDir } from "../../threads/runs/attachments.service.js";
 import { workspaceBranches } from "../../threads/runs/remote-heads.js";
 import { setAgentTitle } from "../../threads/thread-titles.js";
+import { HttpServerHost } from "../http/server-host.js";
 import { jsonMcpHandler } from "./json-mcp-handler.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
@@ -206,7 +207,7 @@ export class GatewayService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() private readonly http?: HttpAdapterHost,
+		@Optional() private readonly http?: HttpServerHost,
 		@Optional() private readonly moduleRef?: ModuleRef,
 		@Optional() private readonly previews?: PreviewsService,
 	) {
@@ -466,12 +467,7 @@ export class GatewayService {
 	): Promise<string | null> {
 		const now = this.baseUrl();
 		if (now) return now;
-		const server = this.http?.httpAdapter?.getHttpServer?.() as
-			| {
-					once?: (e: string, f: () => void) => void;
-					off?: (e: string, f: () => void) => void;
-			  }
-			| undefined;
+		const server = this.http?.server;
 		if (!server?.once) return null;
 		await new Promise<void>((resolve) => {
 			const done = () => {
@@ -487,9 +483,9 @@ export class GatewayService {
 	}
 
 	private baseUrl(): string | null {
-		const server = this.http?.httpAdapter?.getHttpServer?.();
+		const server = this.http?.server;
 		const address = server?.address?.() as AddressInfo | string | null;
-		if (!address || typeof address === "string") return null;
+		if (!server || !address || typeof address === "string") return null;
 		const protocol = "setSecureContext" in server ? "https" : "http";
 		const wildcard = ["0.0.0.0", "::"].includes(address.address);
 		const host = wildcard
