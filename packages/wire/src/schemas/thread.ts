@@ -19,6 +19,7 @@ import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
 import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
+import { RetrySendsSchema } from "./thread-line.js";
 import {
 	AttachmentIdsSchema,
 	AttachmentPlacesSchema,
@@ -270,7 +271,11 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 		autoSettle: AutoSettleSchema.optional(),
 		/** The newest ask the thread waits on, for the row's approval preview (#1024). */
 		waitingAsk: z
-			.object({ kind: AskKindSchema, title: z.string() })
+			.object({
+				askId: z.string().optional(),
+				kind: AskKindSchema,
+				title: z.string(),
+			})
 			.nullable()
 			.optional(),
 		/** The thread's composer keeps unsent words or files (#1024). */
@@ -307,6 +312,8 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 				paused: z.boolean(),
 			})
 			.optional(),
+		/** Failed only: what its Retry sends, as in the thread's line. */
+		retrySends: RetrySendsSchema.optional(),
 		/** The thread whose agent started it, or that a person forked it from; null otherwise (#1101 cat 10). */
 		startedBy: z
 			.object({

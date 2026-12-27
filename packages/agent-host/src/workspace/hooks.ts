@@ -2,7 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
+import { stat } from "node:fs/promises";
 import type { Socket } from "node:net";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { killProcessTreeAndWait } from "../process.js";
 
@@ -19,9 +21,12 @@ export interface OsCommands {
 	windows?: string;
 }
 
-export type HookStatus = "ok" | "failed" | "silent" | "capped" | "aborted";
+export type HookStatus =
+	"ok" | "failed" | "silent" | "capped" | "aborted" | "not-started";
 
 export interface HookResult {
+	/** The script it was; absent for a plain setup or teardown command. */
+	name?: string;
 	status: HookStatus;
 	exitCode: number | null;
 	/** The last 64 KiB of stdout and stderr, for the run log. */
@@ -34,6 +39,50 @@ export function commandFor(
 ): string | undefined {
 	const cmd = platform === "win32" ? commands?.windows : commands?.posix;
 	return cmd?.trim() ? cmd : undefined;
+}
+
+/** One of a user's scripts at a moment; `in` is a folder below the checkout. */
+export interface HookStep extends OsCommands {
+	name?: string;
+	in?: string;
+}
+
+const isFolder = (path: string) =>
+	stat(path).then(
+		(s) => s.isDirectory(),
+		() => false,
+	);
+
+/** Runs every step in order, whatever became of the one before; only an abort ends it. `capMs` is for all of them. */
+export async function runHooks(
+	steps: readonly HookStep[],
+	opts: Parameters<typeof runHook>[1],
+): Promise<HookResult[]> {
+	const deadline = opts.capMs ? Date.now() + opts.capMs : null;
+	const results: HookResult[] = [];
+	for (const step of steps) {
+		const cmd = commandFor(step);
+		if (!cmd) continue;
+		const cwd = step.in ? join(opts.cwd, step.in) : opts.cwd;
+		const left = deadline ? deadline - Date.now() : null;
+		const ran: HookResult =
+			left !== null && left <= 0
+				? { status: "capped", exitCode: null, output: "" }
+				: !(await isFolder(cwd))
+					? {
+							status: "not-started",
+							exitCode: null,
+							output: `The folder ${step.in ?? cwd} does not exist.`,
+						}
+					: await runHook(cmd, {
+							...opts,
+							cwd,
+							...(left !== null ? { capMs: left } : {}),
+						});
+		results.push({ ...(step.name ? { name: step.name } : {}), ...ran });
+		if (ran.status === "aborted") break;
+	}
+	return results;
 }
 
 /**
@@ -98,7 +147,8 @@ export function runHook(
 			}
 			resolve({
 				status: status ?? (code === 0 ? "ok" : "failed"),
-				exitCode: code,
+				// A stopped script has no code of its own: Windows would report the killer's 1.
+				exitCode: status ? null : code,
 				output,
 			});
 		};
@@ -119,6 +169,7 @@ export function runHook(
 		}
 		child.once("error", (err) => {
 			output += err.message;
+			if (child.pid === undefined) status ??= "not-started";
 			settle(null);
 		});
 		child.once("exit", (code) => {

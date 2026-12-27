@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:https";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +24,8 @@ vi.setConfig({ testTimeout: 90_000, hookTimeout: 30_000 }); // slowest test abou
 const ITEMS = 500;
 const fixture = (name: string) => fileURLToPath(new URL(`./__fixtures__/${name}`, import.meta.url));
 const script = fileURLToPath(new URL("./update-handoff.ts", import.meta.url));
+/** The fixture imports the runtime's sources, from whatever folder the handoff starts it in. */
+const TSX = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
 
 let root: string;
 let oldMigrations: string;
@@ -68,7 +71,7 @@ function install(name: string, role: "crash" | "hold") {
 	]) {
 		const bin = join(runtimeRoot, version, "bin");
 		mkdirSync(bin, { recursive: true });
-		const args = [fixture("handoff-runtime.mjs"), as, home, migrations, record].map((a) => `"${a}"`).join(" ");
+		const args = ["--import", TSX, fixture("handoff-runtime.mjs"), as, home, migrations, record].map((a) => `"${a}"`).join(" ");
 		writeFileSync(join(bin, "pl.cmd"), `@"${process.execPath}" ${args}\r\n`);
 		writeFileSync(join(bin, "pl"), `#!/bin/sh\nexec "${process.execPath}" ${args}\n`, { mode: 0o755 });
 	}

@@ -255,6 +255,7 @@ describe("readWorktreeChanges (#1020)", () => {
 		git(["add", "-A"], run);
 		git(["commit", "-q", "-m", "keys"], run);
 		const head = git(["rev-parse", "HEAD"], run);
+		git(["update-ref", "refs/heads/main", head], src);
 		write(run, { "b.key": "plain b, edited\n", "src/retry.ts": "changed\n" });
 
 		const repo = await changes(run, head);
@@ -363,6 +364,8 @@ describe("readWorktreeChanges (#1020)", () => {
 		});
 		const fresh = join(root, "pl-run-3");
 		git(["worktree", "add", "-q", "--detach", fresh, base], src);
+		// With no base branch to measure from, only the start commit is left.
+		git(["branch", "-m", "main", "trunk"], src);
 		expect(
 			(await read(ws(fresh, "f".repeat(40)))).repos[0],
 		).toMatchObject({ reason: "commit-gone" });
@@ -639,6 +642,24 @@ describe("readWorktreeChanges (#1020)", () => {
 
 		await expect(changes()).resolves.toEqual(first);
 	});
+
+	it("keeps 16 scratch folders, removing the one used longest ago", async () => {
+		const dirs = Array.from({ length: 17 }, (_, i) => join(root, `pl-kept-${i}`));
+		for (const dir of dirs) git(["worktree", "add", "-q", "--detach", dir, base], src);
+		const scratchOf = async (dir: string) => {
+			fsHooks.envs = [];
+			await changes(dir);
+			return fsHooks.envs.map((env) => env.GIT_DIR).find(Boolean) as string;
+		};
+		const kept: string[] = [];
+		for (const dir of dirs.slice(0, 16)) kept.push(await scratchOf(dir));
+		expect(await scratchOf(dirs[0] as string)).toBe(kept[0]);
+		await scratchOf(dirs[16] as string);
+
+		await vi.waitFor(() => expect(existsSync(kept[1] as string)).toBe(false));
+		expect(existsSync(kept[0] as string)).toBe(true);
+		expect(existsSync(kept[2] as string)).toBe(true);
+	}, 120_000);
 
 	// The repo's config is cached by file stamp, so a change to either file must show (#1197 review).
 	it("sees core.sparseCheckout set in config.worktree after a first read without it", async () => {

@@ -8,7 +8,7 @@
 import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { Injectable } from "@nestjs/common";
+import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import { unblockedBranch } from "@prismalens/agent-host";
 import type { RunWorkspace, ThreadContext } from "@prismalens/wire";
@@ -37,9 +37,11 @@ import { shownFullName } from "../projects/repositories/serialize-repository.js"
 import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
+import { HeadWatch } from "./head-watch.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
-import { workspaceGitState } from "./runs/git-state.js";
+import { newsOf, workspaceGitState } from "./runs/git-state.js";
 import { gitDirOf, workspaceBranches } from "./runs/remote-heads.js";
 import { runScope, threadSubject } from "./runs/run-scope.js";
 import { shownWorkspace } from "./runs/thread-runs.controller.js";
@@ -166,12 +168,20 @@ function parseJson(text: string | null): unknown {
 }
 
 @Injectable()
-export class ThreadContextService {
+export class ThreadContextService implements OnModuleDestroy {
+	private readonly heads = new HeadWatch((id) =>
+		liveChanges.noteNow("threads", id),
+	);
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly pullRequests: PullRequestsService,
 		private readonly workspaces: RunWorkspacesService,
 	) {}
+
+	onModuleDestroy(): void {
+		this.heads.stop();
+	}
 
 	async inboundOriginal(id: string, messageId: string) {
 		const message = await this.prisma.threadMessage.findFirst({
@@ -183,7 +193,7 @@ export class ThreadContextService {
 			where: {
 				id: messageId,
 				threadId: id,
-				kind: { in: ["agent", "pr_watch", "pr_status", "cron"] },
+				kind: { in: ["agent", "pr_watch", "pr_status", "cron", "command"] },
 			},
 			select: { payload: true, reason: true },
 		});
@@ -204,24 +214,36 @@ export class ThreadContextService {
 		const ws =
 			RunWorkspaceSchema.safeParse(safeParseJsonObject(run.workspace)).data ??
 			null;
-		const pullRequests = await this.pullRequests.stored(run.id);
+		await this.heads.follow(
+			run.id,
+			ws && ws.layout !== "folder" && ws.layout !== "unmapped"
+				? ws.repos.map((r) => r.dir)
+				: [],
+		);
+		// Side by side: one after another, their git calls hold a moved branch off the page for seconds.
+		const [pullRequests, workspace, git, lineage, usage, session, harness] =
+			await Promise.all([
+				this.pullRequests.stored(run.id),
+				this.workspace(run.id, ws, run.title, run.repositoryId),
+				workspaceGitState(ws),
+				this.lineage(run),
+				this.usage(run.id, run.usage),
+				this.session(run.id),
+				run.harness ?? this.askedAgent(run.id),
+			]);
 		const base = {
 			threadId: run.id,
 			title: run.title,
 			// The controller passes isOwner(request) as isHost: the host is the owner's computer.
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
-			agent: {
-				harness: run.harness ?? (await this.askedAgent(run.id)),
-				model: run.model,
-				effort: run.effort,
-			},
-			workspace: await this.workspace(run.id, ws, run.title, run.repositoryId),
-			git: await workspaceGitState(ws),
-			lineage: await this.lineage(run),
+			agent: { harness, model: run.model, effort: run.effort },
+			workspace,
+			git: newsOf(git, pullRequests),
+			lineage,
 			plan: AgentPlanSchema.safeParse(parseJson(run.agentPlan)).data ?? null,
 			pullRequests,
-			usage: await this.usage(run.id, run.usage),
-			session: await this.session(run.id),
+			usage,
+			session,
 			ownPrIds: await this.pullRequests
 				.ownPrIds(run.id, pullRequests)
 				.catch(() => []),
@@ -264,7 +286,7 @@ export class ThreadContextService {
 				...base,
 				project: { id: repo.id, name: shownFullName(repo) },
 				scripts: [
-					...storedScripts(repo.metadata),
+					...storedScripts(repo, settingsFor(null)),
 					...(folder ? await detectScripts(folder) : []),
 				],
 			};
@@ -285,37 +307,58 @@ export class ThreadContextService {
 		const ws = shownWorkspace(raw);
 		if (!ws || !raw) return null;
 		const own = OWN_LAYOUTS.has(ws.layout);
-		const suggestedBranch =
+		const inGit = ws.layout !== "folder" && ws.layout !== "unmapped";
+		const [
+			suggestedBranch,
+			dirty,
+			missing,
+			remotes,
+			tips,
+			branches,
+			changes,
+			kept,
+		] = await Promise.all([
 			own && raw.repos[0]
-				? await newBranchName(
+				? newBranchName(
 						raw.repos[0].dir,
 						runId,
 						title,
 						settingsFor(ownerId).branchPrefix,
 					)
-				: null;
-		const dirty = await Promise.all(
-			raw.repos.map((r) =>
-				ws.layout === "folder" || ws.layout === "unmapped"
-					? null
-					: probe(r.dir, [
-							"--no-optional-locks",
-							"status",
-							"--porcelain",
-							"-z",
-						]),
+				: null,
+			Promise.all(
+				raw.repos.map((r) =>
+					inGit
+						? probe(r.dir, [
+								"--no-optional-locks",
+								"status",
+								"--porcelain",
+								"-z",
+							])
+						: null,
+				),
 			),
-		);
-		const missing = await Promise.all(raw.repos.map((r) => isGone(r.dir)));
-		const remotes = await Promise.all(
-			raw.repos.map(async (r) => {
-				const url =
-					r.sourceKind === "url"
-						? r.url
-						: await originOf(r.dir).catch(() => "");
-				return url;
-			}),
-		);
+			Promise.all(raw.repos.map((r) => isGone(r.dir))),
+			Promise.all(
+				raw.repos.map((r) =>
+					r.sourceKind === "url" ? r.url : originOf(r.dir).catch(() => ""),
+				),
+			),
+			Promise.all(
+				raw.repos.map((r) =>
+					inGit ? worktreeTip(r.dir, own || ws.layout === "in_place") : {},
+				),
+			),
+			workspaceBranches(raw),
+			// Counts only: no patch, so the diff's read and this one share a kept result.
+			readWorktreeChanges(raw, {
+				deadlineMs: CHANGES_DEADLINE_MS,
+				patch: "none",
+			}).catch(() => null),
+			UNDO_LAYOUTS.has(ws.layout)
+				? this.workspaces.listForRun(runId).catch(() => [])
+				: [],
+		]);
 		const hosts = remotes.map((url) => {
 			if (urlHost(url) === "bitbucket.org") return "bitbucket" as const;
 			const cli = supported(url);
@@ -327,22 +370,6 @@ export class ThreadContextService {
 						? ("other" as const)
 						: null;
 		});
-		const tips = await Promise.all(
-			raw.repos.map((r) =>
-				ws.layout === "folder" || ws.layout === "unmapped"
-					? {}
-					: worktreeTip(r.dir, own || ws.layout === "in_place"),
-			),
-		);
-		const branches = await workspaceBranches(raw);
-		// Counts only: no patch, so the diff's read and this one share a kept result.
-		const changes = await readWorktreeChanges(raw, {
-			deadlineMs: CHANGES_DEADLINE_MS,
-			patch: "none",
-		}).catch(() => null);
-		const kept = UNDO_LAYOUTS.has(ws.layout)
-			? await this.workspaces.listForRun(runId).catch(() => [])
-			: [];
 		return {
 			layout: ws.layout,
 			cwd: ws.cwd,

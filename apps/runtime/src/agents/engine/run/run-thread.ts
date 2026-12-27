@@ -101,6 +101,7 @@ import {
 	sessionOpening,
 } from "./handoff.js";
 import { leaveOutside } from "./leave-out.js";
+import { CLAUDE_SIGNALS, claudeSignal, MidTurn } from "./mid-turn.js";
 import {
 	commandOf,
 	type OutgoingMessage,
@@ -149,7 +150,7 @@ import {
 import { userServerByOurName } from "./reserved-name.js";
 import { checkSandbox } from "./sandbox-check.js";
 import {
-	CLAUDE_INIT_META,
+	CLAUDE_INIT,
 	CLAUDE_SDK_MESSAGE,
 	initItems,
 	initOf,
@@ -290,12 +291,16 @@ export interface RunThreadOptions {
 	attachmentsDir?: string;
 	/** The first message's quotes and references, and the text they add (#1024). */
 	messageContext?: JobMessageContext;
+	/** The queue's id for the brief; its conversation row has none, which marks it as the thread's first. */
+	briefId?: string;
 	/** The operator's brief: appended to the first prompt and recorded as its first message. */
 	brief?: string;
 	/** Who sent `brief`. */
 	origin?: MessageOrigin;
 	/** Appended to the prompt. Used by the registry admission script to provoke a write; never by the API. */
 	promptSuffix?: string;
+	/** What the host tells the agent before the first message, e.g. what the worktree's scripts did. */
+	hostNote?: string | null;
 	/** Harness stderr, chunk by chunk, for the host's logger (#600). */
 	onHarnessStderr?: (chunk: string) => void;
 	/** A permission the policy allowed without naming its kind; the host logs it at warn. */
@@ -472,6 +477,10 @@ export interface QueueTurnEnd {
 	sent: boolean;
 	outcome: "done" | "stopped" | "failed";
 	failure?: RunFailure;
+	/** The turn was a slash command, and it ran. */
+	commandRan?: boolean;
+	/** Stopped: the agent keeps an unread message, and may read it with the next one. */
+	kept?: boolean;
 }
 
 /** The thread's stored queue, as one run sees it. */
@@ -480,9 +489,31 @@ export interface QueuePort {
 	claim(): Promise<SteerLine | null>;
 	/** A turn starts, with the queue's messages it carries, stored before the agent is called. */
 	started(ids: string[], turnId: number): Promise<void>;
+	/** The agent wrote, thought or called a tool since it took these: told once a turn. */
+	wentOn?(ids: string[]): void;
 	ended(ids: string[], end: QueueTurnEnd): Promise<void>;
 	/** `stop` ends that turn, and nothing when another one runs by then; true when it did. */
 	onInterrupt(stop: (turnId: number) => boolean): () => void;
+	/** Messages for the turn under way; absent, each waits for its own turn. */
+	midTurn?: MidTurnPort;
+}
+
+/** The messages that may enter a running turn, one at a time. */
+export interface MidTurnPort {
+	/** `asked` is called when one is to go in, and when {@link waits} changes; it goes once that cuts nothing off, or after the turn. */
+	onAsked(asked: () => void, takes: { images: boolean }): () => void;
+	/** Whether any message waits that may start a turn: asked while the session is kept open between turns. */
+	waits(): boolean;
+	/** The agent works on by itself in this turn, which takes no message; null once it is over. */
+	ownTurn(turnId: number | null): void;
+	/** Commits the next one to this turn, stored before the agent is called; null when none may go in. */
+	claim(turnId: number): Promise<SteerLine | null>;
+	/** A model request carried it. */
+	read(id: string): void;
+	/** The agent said something new from a request made after it took it; it can't confirm more. */
+	wentOn(id: string): void;
+	/** The agent never used it: it waits again, in its old place. */
+	unused(id: string): Promise<void>;
 }
 
 /** One operator message and the files that go with it (R4.3). */
@@ -494,6 +525,8 @@ export interface SteerLine extends OutgoingMessage {
 	context?: JobMessageContext;
 	/** A person's Send now. */
 	now?: boolean;
+	/** Why PrismaLens itself wrote it: its row is then never the person's. */
+	cause?: MessageCause;
 }
 
 /** A message's text as the agent receives it: the quotes and references it carries after it. */
@@ -634,13 +667,7 @@ export function isCancelledError(message: string): boolean {
 
 /** What the conversation shows of a message's files. */
 function refsOf(attachments: JobAttachment[] | undefined): AttachmentRef[] {
-	return (attachments ?? []).map(({ id, name, mimeType, size, at }) => ({
-		id,
-		name,
-		mimeType,
-		size,
-		...(at !== undefined ? { at } : {}),
-	}));
+	return (attachments ?? []).map(({ path: _path, ...ref }) => ref);
 }
 
 const PLACE_OPEN = "";
@@ -750,8 +777,13 @@ export function promptParts(
 const LINKED_FILES_NOTE =
 	"Some attached files are linked below instead of inlined. A file:// link is in a folder you may read; a prismalens://attachment/<id> link is read with the pl_attachment_read tool, in chunks.";
 
+/** Whether the file goes to the agent as a picture, which it must be able to take; a larger one is linked. */
+export function sentAsImage(a: Omit<JobAttachment, "path">): boolean {
+	return a.mimeType.startsWith("image/") && inlines(a);
+}
+
 /** An image to 4 MB or a text file to 256 KB goes inline; anything else is linked (#1024). */
-function inlines(a: JobAttachment): boolean {
+function inlines(a: Omit<JobAttachment, "path">): boolean {
 	const kind = attachmentKind({ name: a.name, type: a.mimeType });
 	if (kind === "image") return a.size <= ATTACHMENT_IMAGE_MAX_BYTES;
 	if (kind === "text") return a.size <= ATTACHMENT_TEXT_MAX_BYTES;
@@ -998,17 +1030,20 @@ const GATEWAY_CONFIRM_MS = 5_000;
 
 /**
  * The session `_meta`: the row's own, each system-prompt text appended, and, when the run
- * records what loads, Claude's request for its init message (#1180 §3.1).
+ * reads them, Claude's own messages by name (#1180 §3.1).
  */
 function sessionMetaOf(
 	row: Record<string, unknown> | undefined,
 	append: readonly string[],
-	askInit: boolean,
+	raw: readonly { type: string; subtype?: string }[],
 ): Record<string, unknown> | undefined {
 	let meta = (row ?? {}) as Parameters<typeof mergeConfigPatch>[0];
 	if (append.length)
 		meta = { ...meta, systemPrompt: { append: append.join("\n\n") } };
-	if (askInit) meta = mergeConfigPatch(meta, CLAUDE_INIT_META);
+	if (raw.length)
+		meta = mergeConfigPatch(meta, {
+			claudeCode: { emitRawSDKMessages: raw.map((r) => ({ ...r })) },
+		});
 	return Object.keys(meta).length ? meta : row;
 }
 
@@ -1018,7 +1053,14 @@ async function takesServersOverStdin(
 	cli: { path?: string; version: string | null; env: Record<string, string> },
 ): Promise<boolean> {
 	const since = facts?.serversOverStdin?.value.since;
-	if (!since || !cli.path) return false;
+	return !!since && cliReaches(since, cli);
+}
+
+async function cliReaches(
+	since: string,
+	cli: { path?: string; version: string | null; env: Record<string, string> },
+): Promise<boolean> {
+	if (!cli.path) return false;
 	const version =
 		cli.version ?? (await versionOf(cli.path, undefined, cli.env));
 	return !!version && (compareVersions(version, since) ?? -1) >= 0;
@@ -1392,6 +1434,14 @@ async function* sessionRun(
 			})
 		: Promise.resolve(false);
 	const row = HARNESS_REGISTRY[opts.harness];
+	const takesMidTurn =
+		opts.queue?.midTurn && row?.facts?.midTurn
+			? cliReaches(row.facts.midTurn.value.since, {
+					path: runEnv.companionPath ?? launch.command,
+					version: launch.version,
+					env,
+				})
+			: Promise.resolve(false);
 	const inSystemPrompt = row?.facts?.systemPromptVia?.value === "claude-meta";
 	const reportsInit = row?.loadoutReport === "claude-sdk-init";
 	// An agent with a system-prompt slot takes the set's instructions there; any other, in its first prompt.
@@ -1401,6 +1451,7 @@ async function* sessionRun(
 	// A compaction rebuilds Claude's system prompt from the set this session was given (§3.3).
 	const compactedTo = () =>
 		inSystemPrompt && opts.shared ? { sharedRevision: sentRevision } : {};
+	let midTurn: MidTurn | null = null;
 	let loadout: Parameters<typeof adapter.agentLoadout>[0] | null = null;
 	let loadoutSent = false;
 	/** The session's `agent_loadout`, once, as soon as Claude's init has arrived; its seq is taken here. */
@@ -1480,6 +1531,7 @@ async function* sessionRun(
 	let spawnedAt = Date.now();
 	const session = new AcpSession({
 		sessionFailure: descriptor.facts?.sessionFailure?.value,
+		promptsJoin: row?.facts?.midTurn?.value.by === "prompt",
 		terminalOutputDelta: descriptor.facts?.terminalOutputDelta?.value,
 		...(refusalEndsTurn ? { backgroundSubagents: true } : {}),
 		command: launch.command,
@@ -1513,7 +1565,7 @@ async function* sessionRun(
 				opts.limits?.wallClockMs,
 				Date.now() - spawnedAt,
 			),
-		sessionMeta: serversOverStdin.then((overStdin) => {
+		sessionMeta: serversOverStdin.then(async (overStdin) => {
 			const onStop = opts.subagentLimits?.onStop;
 			const rowMeta = descriptor.sessionMeta?.({
 				...(onStop ? { subagentsOnStop: onStop } : {}),
@@ -1527,7 +1579,10 @@ async function* sessionRun(
 						)
 					: rowMeta,
 				inSystemPrompt && sharedText ? [sharedText] : [],
-				reportsInit && !!opts.shared,
+				[
+					...(reportsInit && opts.shared ? [CLAUDE_INIT] : []),
+					...(reportsInit && (await takesMidTurn) ? CLAUDE_SIGNALS : []),
+				],
 			);
 		}),
 		...authenticateOf(descriptor, env),
@@ -1548,21 +1603,22 @@ async function* sessionRun(
 				? { resume: { fork: opts.resume.fork, fresh: !!opts.resume.fresh } }
 				: {}),
 		...(mcpServers ? { mcpServers } : {}),
-		...(reportsInit && opts.shared
-			? {
-					onExtNotification: (method: string, params: unknown) => {
-						const init =
-							method === CLAUDE_SDK_MESSAGE && !loadout ? initOf(params) : null;
-						if (init && opts.shared)
-							loadout = {
-								profile: opts.shared.profile,
-								cwd: opts.cwd,
-								fingerprint: opts.shared.fingerprint,
-								items: initItems(init),
-							};
-					},
-				}
-			: {}),
+		onMainUpdate: (u) => {
+			if (!parentToolUseOf(u._meta)) midTurn?.note(u);
+		},
+		onExtNotification: (method: string, params: unknown) => {
+			if (method !== CLAUDE_SDK_MESSAGE) return;
+			const init = !loadout && reportsInit ? initOf(params) : null;
+			if (init && opts.shared)
+				loadout = {
+					profile: opts.shared.profile,
+					cwd: opts.cwd,
+					fingerprint: opts.shared.fingerprint,
+					items: initItems(init),
+				};
+			const signal = claudeSignal(params);
+			if (signal) midTurn?.signal(signal);
+		},
 		onDrift: (drift) => {
 			wire("in", JSON.stringify({ drift }));
 			opts.onHarnessDrift?.(
@@ -1581,6 +1637,14 @@ async function* sessionRun(
 		session.stop(error);
 	};
 	let responded = false;
+	/** The messages of the turn that runs, until the agent shows it goes on after them. */
+	let unshown: string[] = [];
+	const wentOn = (): void => {
+		// What the last turn's agent still sends before this prompt goes out says nothing about it.
+		if (!unshown.length || !promptWent) return;
+		opts.queue?.wentOn?.(unshown);
+		unshown = [];
+	};
 	/** The context the agent last reported, and whether PrismaLens's own compact turn runs (#1024). */
 	let lastUsed: number | undefined = opts.resume?.compact?.before;
 	/** The session's cumulative cost and model, as the agent last reported them (#1101). */
@@ -1626,12 +1690,20 @@ async function* sessionRun(
 					main &&
 					(u.sessionUpdate === "tool_call" ||
 						u.sessionUpdate === "tool_call_update")
-				)
+				) {
 					responded = true;
-				if (main && u.sessionUpdate === "agent_message_chunk") {
+					wentOn();
+				}
+				if (
+					main &&
+					(u.sessionUpdate === "agent_message_chunk" ||
+						u.sessionUpdate === "agent_thought_chunk")
+				) {
 					const chunk = u.content;
-					responded ||=
+					const says =
 						!!flattenAcpContent(chunk).trim() || hasNonTextContent(chunk);
+					if (says) wentOn();
+					if (u.sessionUpdate === "agent_message_chunk") responded ||= says;
 				}
 				if (main && u.sessionUpdate === "usage_update") {
 					const usage = parseUsageUpdate(u);
@@ -1774,13 +1846,21 @@ async function* sessionRun(
 					for (const flushed of adapter.flush()) yield flushed;
 				}
 				openAsks.delete(item.askId);
+				midTurn?.look();
 				if (!item.allowed && REFUSALS.has(item.outcome))
 					lastRefusal = item.outcome;
+				// ACP's refusal carries no words. The turn stops here, before the agent can answer a
+				// bare no, and goes on with the refusal and the reason in one message.
+				if (item.reason) {
+					sendNow.push(declinedLine(item.reason, item.request.toolCall));
+					session.cancel();
+				}
 				yield adapter.permissionAnswer(
 					item.askId,
 					item.outcome,
 					item.sync ? item.request.toolCall : undefined,
 					item.allowanceId,
+					item.reason,
 				);
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();
@@ -1789,15 +1869,23 @@ async function* sessionRun(
 				yield adapter.askOpened(elicitedAsk(item));
 			} else if (item.kind === "elicit_closed") {
 				openElicits.delete(item.askId);
+				if (
+					item.closed.outcome === "declined" ||
+					item.closed.outcome === "expired"
+				)
+					lastRefusal = "skipped";
+				midTurn?.look();
 				yield adapter.askClosed(
 					item.askId,
 					item.closed.outcome,
 					"answer" in item.closed ? item.closed.answer : undefined,
 				);
 			} else if (item.kind === "nudge") {
+				yield* joinedRows();
 				yield* recordQueued();
 			} else if (item.kind === "harness_tool_call") {
 				responded = true;
+				wentOn();
 				if (opts.gateway && shown(`call:${item.call.callId ?? item.call.at}`))
 					yield adapter.harnessToolCall(
 						opts.gateway.serverName,
@@ -1855,10 +1943,23 @@ async function* sessionRun(
 		claimed = line?.id ?? null;
 		return line;
 	};
-	const turnEndOf = (end: TurnEnd, sent: boolean): QueueTurnEnd => ({
+	const turnEndOf = (
+		end: TurnEnd,
+		sent: boolean,
+		command = false,
+	): QueueTurnEnd => ({
 		sent,
 		outcome:
 			"error" in end ? "failed" : end.stop === "cancelled" ? "stopped" : "done",
+		// Known of a prompt its program ended itself: not of a command, nor of a program that was killed.
+		...(sent &&
+		"stop" in end &&
+		end.stop === "cancelled" &&
+		!end.forced &&
+		!command &&
+		row?.facts?.midTurn?.value.kept
+			? { kept: true }
+			: {}),
 		...("error" in end && end.failure ? { failure: end.failure } : {}),
 	});
 	/** A claimed message no turn carried after all goes back. */
@@ -1868,6 +1969,20 @@ async function* sessionRun(
 		carried = carried.filter((id) => id !== claimed);
 		claimed = null;
 		await opts.queue?.ended(ids, turnEndOf(end, false));
+	};
+	/** The rows of messages that went into the running turn, once the agent read them or can't say. */
+	const joinedRows = function* (): Generator<CanonicalEvent> {
+		const lines = midTurn?.rows() ?? [];
+		if (lines.length) yield* adapter.flush();
+		for (const line of lines)
+			yield adapter.midTurnMessage(
+				line.text,
+				line.id,
+				refsOf(line.attachments),
+				line.context,
+				line,
+				line.wentOn,
+			);
 	};
 	const recordQueued = function* (): Generator<CanonicalEvent> {
 		for (const line of opts.steer?.queued?.() ?? [])
@@ -1963,6 +2078,7 @@ async function* sessionRun(
 			);
 		}
 		yield* settleRows(false);
+		yield* joinedRows();
 		for (const askId of openAsks)
 			yield adapter.permissionAnswer(askId, abortOutcome(opts.signal));
 		openAsks.clear();
@@ -1972,6 +2088,7 @@ async function* sessionRun(
 		unsubscribe?.();
 		unInterrupt?.();
 		unQueued?.();
+		midTurn?.close();
 		unCancel?.();
 		yield* adapter.endSubagents(!!opts.signal?.aborted);
 		if (tools) yield* toolsSummary();
@@ -1984,7 +2101,12 @@ async function* sessionRun(
 				refsOf(line.attachments),
 				undefined,
 				line.id,
-				undefined,
+				line.cause && {
+					harness: opts.harness,
+					model: lastModel ?? null,
+					accessLevel: keepMode ? null : level,
+					cause: line.cause,
+				},
 				line.context,
 				undefined,
 				line,
@@ -2060,6 +2182,35 @@ async function* sessionRun(
 	try {
 		spawnedAt = Date.now();
 		await session.open();
+		const enters = row?.facts?.midTurn?.value;
+		if (
+			enters &&
+			opts.queue?.midTurn &&
+			session.steerable &&
+			(await takesMidTurn)
+		)
+			midTurn = new MidTurn(opts.queue.midTurn, {
+				tells: enters.tells,
+				keeps: (tool) =>
+					enters.keeps.some((m) =>
+						m.endsWith("*") ? tool.startsWith(m.slice(0, -1)) : tool === m,
+					),
+				images: session.takesImages,
+				parts: (line) =>
+					promptParts(
+						withAddendum(
+							withSender(markPlaces(line.text, line.attachments), line, true),
+							line.context,
+						),
+						line.attachments,
+						linkOpts(),
+					),
+				steer: (parts) => session.steer(parts),
+				changed: () => session.nudge(),
+				free: () =>
+					session.takesMessage && !session.asking && !opts.signal?.aborted,
+				stopped: () => session.stopping,
+			});
 		if (session.sessionId) {
 			opts.onSession?.({
 				sessionId: session.sessionId,
@@ -2470,24 +2621,37 @@ async function* sessionRun(
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			// Its own copy: the turn empties `carried` when it writes the receipt.
 			const ids = [...carried];
+			unshown = ids;
 			promptWent = false;
 			interrupted = false;
+			const joined: string[] = [];
 			let end: TurnEnd = { error: "the turn did not end" };
 			try {
 				end = yield* runTurn(parts, command);
 				yield* settleRows(false);
 			} finally {
 				working = null;
-				if (ids.length) {
+				joined.push(...((await midTurn?.turnEnded()) ?? []));
+				if (ids.length || joined.length) {
 					if (claimed && ids.includes(claimed)) {
 						// The queue has it again, so nothing later writes it as not delivered.
 						if (!promptWent)
 							unsentRows = unsentRows.filter((r) => r.messageId !== claimed);
 						claimed = null;
 					}
+					unshown = [];
+					const commandRan =
+						command && "stop" in end && end.stop !== "cancelled";
+					await opts.queue?.ended([...ids, ...joined], {
+						...turnEndOf(end, promptWent, command),
+						...(commandRan ? { commandRan } : {}),
+					});
+				} else {
+					await opts.queue?.ended([], turnEndOf(end, promptWent, command));
 				}
 				await opts.queue?.ended(ids, turnEndOf(end, promptWent));
 			}
+			yield* joinedRows();
 			return end;
 		};
 		const runTurn = async function* (
@@ -2602,6 +2766,8 @@ async function* sessionRun(
 				const turn = session.prompt(sent, () => {
 					went = true;
 					promptWent = true;
+					// PrismaLens's own turns and a slash command take no message.
+					if (!command && !compacting) midTurn?.turnStarted(turnId);
 				});
 				// Runs up to the send. The rows are stored before the agent's first answer, so a
 				// kill while it thinks keeps the person's message.
@@ -2650,8 +2816,8 @@ async function* sessionRun(
 						"stop" in end && !end.forced,
 					);
 				if (
-					refusalEndsTurn &&
 					lastRefusal &&
+					(refusalEndsTurn || lastRefusal === "skipped") &&
 					"stop" in end &&
 					end.stop === "cancelled" &&
 					!end.forced &&
@@ -2850,7 +3016,12 @@ async function* sessionRun(
 					refsOf(line.attachments),
 					undefined,
 					line.id,
-					undefined,
+					line.cause && {
+						harness: opts.harness,
+						model: opening.model,
+						accessLevel: keepMode ? null : level,
+						cause: line.cause,
+					},
 					line.context,
 					undefined,
 					line,
@@ -2904,6 +3075,51 @@ async function* sessionRun(
 			return held.length ? yield* flush(null) : r;
 		};
 
+		/**
+		 * Keeps the session open while a command that a message moved to the background runs, and for
+		 * what the agent says once it ends. Null: nothing keeps it open, or no longer. `end_turn`: a
+		 * message waits.
+		 */
+		const awaitMoved = async function* (): AsyncGenerator<
+			CanonicalEvent,
+			TurnEnd | null
+		> {
+			while (midTurn?.keepsOpen && !opts.signal?.aborted) {
+				const m = midTurn;
+				const called = () => !m.atWork && !!opts.queue?.midTurn?.waits();
+				const quiet = yield* consume(
+					session.follow(() => m.atWork || called() || !m.keepsOpen),
+				);
+				if (!("stop" in quiet) || quiet.stop === "cancelled") return quiet;
+				if (!m.atWork) {
+					if (called()) return quiet;
+					continue;
+				}
+				// The agent goes on by itself, in a turn no message started.
+				const turnId = adapter.peekSeq();
+				working = turnId;
+				promptWent = true;
+				opts.queue?.midTurn?.ownTurn(turnId);
+				let own: TurnEnd;
+				try {
+					await turnHook("start", turnId);
+					own = yield* consume(session.follow(() => !m.atWork));
+					await turnHook("end", turnId);
+				} finally {
+					working = null;
+					opts.queue?.midTurn?.ownTurn(null);
+				}
+				if (levelFailed) return { error: (levelFailed as Error).message };
+				if (!("stop" in own)) return own;
+				if (own.stop === "cancelled")
+					// Send now stopped it for a message; a Stop ends the run.
+					return !opts.signal?.aborted && opts.queue?.midTurn?.waits()
+						? { stop: "end_turn" }
+						: own;
+			}
+			return null;
+		};
+
 		let outcome: TurnEnd;
 		// Another thread's brief already opens with who started this one (`startedByLine`).
 		const briefSender = () =>
@@ -2946,6 +3162,7 @@ async function* sessionRun(
 						parts: queued.parts,
 						nowBy: queued.nowBy,
 						waited: queued.waited,
+						hidden: queued.hidden,
 						attachments: queued.attachments,
 						// The job's own notes go after what the message carries.
 						context: opts.resume.context?.addendum
@@ -3006,6 +3223,7 @@ async function* sessionRun(
 			carrying = !!missed;
 			const sayResumed = say(resume, context, attachments, {
 				before: [
+					...(opts.hostNote ? [opts.hostNote] : []),
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
 				],
@@ -3060,7 +3278,9 @@ async function* sessionRun(
 				text: first.brief?.trim() ?? "",
 				origin: queued ? queued.origin : briefSender(),
 			};
+			if (!opts.opensFromQueue && opts.briefId) carried = [opts.briefId];
 			outcome = yield* say(opening, first.messageContext, first.attachments, {
+				...(opts.hostNote ? { before: [opts.hostNote] } : {}),
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {
 						noNetwork,
@@ -3084,7 +3304,13 @@ async function* sessionRun(
 			const dry = !!opts.opensFromQueue && !onlyCompacts && !queued;
 			const next = lines.length || dry ? null : await claimNext();
 			if (next) lines.push(next);
-			if (lines.length === 0) break;
+			if (lines.length === 0) {
+				const rest = dry ? null : yield* awaitMoved();
+				if (!rest) break;
+				if ("stop" in rest && rest.stop !== "cancelled") continue;
+				outcome = rest;
+				break;
+			}
 			outcome = yield* sayLines(lines, now ?? (next?.now ? next : null));
 			await settleClaim(outcome);
 		}
@@ -3131,6 +3357,7 @@ async function* sessionRun(
 		unsubscribe?.();
 		unInterrupt?.();
 		unQueued?.();
+		midTurn?.close();
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);
 		rules?.close();
@@ -3176,15 +3403,36 @@ const REFUSALS: ReadonlySet<string> = new Set([
 	"timed_out",
 ]);
 
+/** A refusal and the person's words as one message; the ask's own receipt shows the words. */
+const declinedLine = (
+	reason: string,
+	call: PermissionRequest["toolCall"],
+): SteerLine => {
+	const { command } = (call?.rawInput ?? {}) as { command?: unknown };
+	const what = (typeof command === "string" ? command : call?.title)?.trim();
+	return {
+		// The person's words lead, named as theirs: an agent repeats what a refusal opens with.
+		text: `Declined. The person's reason: "${reason}"\n\nThis did not run${
+			what ? `: ${what.length > 500 ? `${what.slice(0, 500)}…` : what}` : "."
+		}`,
+		origin: { kind: "system" },
+		asSent: true,
+		cause: "action_refused",
+		id: randomUUID(),
+	};
+};
+
 /** Sent when a refused ask ended the agent's turn, so it goes on without the action. */
 const refusedNote = (outcome: string): string =>
-	`[PrismaLens] That action was refused: ${
-		outcome === "denied"
-			? "the person said no"
-			: outcome === "timed_out"
-				? "nobody answered in time"
-				: "nobody is watching this run"
-	}. It did not run. Go on without it.`;
+	outcome === "skipped"
+		? "[PrismaLens] The person skipped your question and gave no answer. Go on without one."
+		: `[PrismaLens] That action was refused: ${
+				outcome === "denied"
+					? "the person said no"
+					: outcome === "timed_out"
+						? "nobody answered in time"
+						: "nobody is watching this run"
+			}. It did not run. Go on without it.`;
 
 /** Sent once background sub-agents ended after the agent's turn did. */
 const SUBAGENTS_DONE_NOTE =

@@ -9,7 +9,12 @@ import { rmSync } from "../../host/config/held-files.js";
 import { ThreadContextSchema } from "@prismalens/wire";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadContextService } from "../thread-context.service.js";
-import { forgetGitState, readGitState } from "./git-state.js";
+import {
+	forgetGitState,
+	newsOf,
+	readGitState,
+	workspaceGitState,
+} from "./git-state.js";
 import { setRemoteHead } from "./remote-heads.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -17,6 +22,32 @@ vi.setConfig({ testTimeout: 30_000 });
 const ident = ["-c", "user.email=test@test.local", "-c", "user.name=Test"];
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+describe("what of a git state is news", () => {
+	const gone = { state: "gone", branch: "fix/cart", remote: "origin" } as never;
+	const pr = (state: string, headRef = "fix/cart") =>
+		[{ state, headRef }] as Parameters<typeof newsOf>[1];
+
+	it.each(["merged", "open", "draft"])(
+		"a branch deleted with its own pull request %s is the merge's end, no news",
+		(state) => expect(newsOf(gone, pr(state))).toBeNull(),
+	);
+
+	it.each<[string, Parameters<typeof newsOf>[1]]>([
+		["it has no pull request", []],
+		["its pull request was closed unmerged", pr("closed")],
+		["its host could not be read", pr("unknown")],
+		["only another branch was merged", pr("merged", "fix/till")],
+	])("a deleted branch is news when %s", (_when, prs) =>
+		expect(newsOf(gone, prs)).toBe(gone),
+	);
+
+	it("any other state stands, merged or not", () => {
+		const conflict = { state: "conflict", op: "merge", files: ["a"], count: 1 } as never;
+		expect(newsOf(conflict, pr("merged"))).toBe(conflict);
+		expect(newsOf(null, pr("merged"))).toBeNull();
+	});
+});
 
 describe("git state", () => {
 	const dirs: string[] = [];
@@ -38,8 +69,43 @@ describe("git state", () => {
 	};
 
 	afterEach(() => {
+		vi.useRealTimers();
 		forgetGitState();
 		for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+	});
+
+	it("answers a workspace from one read for 15 seconds, and reads again after or once forgotten", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 });
+		const dir = repo();
+		const ws = {
+			layout: "single" as const,
+			cwd: dir,
+			repos: [
+				{
+					name: "repo",
+					dir,
+					sourceKind: "folder" as const,
+					url: dir,
+					subPath: null,
+					connectionId: null,
+					head: git(dir, "rev-parse", "HEAD"),
+					branch: "main",
+				},
+			],
+		};
+		const first = workspaceGitState(ws);
+		expect(workspaceGitState(ws)).toBe(first);
+		expect(await first).toBeNull();
+		vi.setSystemTime(1_014_999);
+		expect(workspaceGitState(ws)).toBe(first);
+		vi.setSystemTime(1_015_000);
+		const second = workspaceGitState(ws);
+		expect(second).not.toBe(first);
+		expect(await second).toBeNull();
+		forgetGitState();
+		const third = workspaceGitState(ws);
+		expect(third).not.toBe(second);
+		expect(await third).toBeNull();
 	});
 
 	it("a cached remote reading of a different branch says nothing about this one", async () => {

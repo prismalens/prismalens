@@ -10,6 +10,7 @@ import { ThreadRunsModule } from "../runs/thread-runs.module.js";
 import { ThreadsModule } from "../threads.module.js";
 import { ThreadTreeModule } from "../tree/thread-tree.module.js";
 import { InsideCallers } from "./inside-callers.service.js";
+import { ThreadBatching } from "./thread-batching.service.js";
 import { ThreadCatalog } from "./thread-catalog.service.js";
 import { ThreadFacts } from "./thread-facts.service.js";
 import { ThreadListing } from "./thread-listing.service.js";
@@ -39,6 +40,7 @@ import { ThreadWaits } from "./thread-waits.service.js";
 		ThreadWaits,
 		ThreadStarting,
 		ThreadStopping,
+		ThreadBatching,
 		ThreadTools,
 	],
 	exports: [ThreadTools],

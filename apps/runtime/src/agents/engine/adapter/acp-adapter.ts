@@ -155,16 +155,20 @@ function contextRefs(c: MessageContextRefs | undefined): MessageContextRefs {
 }
 
 /** Who sent a message, as its events record it. */
-type SenderFields = Pick<
+type SenderRecord = Pick<
 	Extract<CanonicalEvent, { kind: "operator_message" }>,
-	"origin" | "parts" | "nowBy" | "waited"
+	"origin" | "parts" | "nowBy" | "waited" | "hidden"
 >;
-const senderFields = (s: SenderFields | undefined): SenderFields => ({
-	...(s?.origin ? { origin: s.origin } : {}),
-	...(s?.parts?.length ? { parts: s.parts } : {}),
-	...(s?.nowBy ? { nowBy: s.nowBy } : {}),
-	...(s?.waited?.edited ? { waited: s.waited } : {}),
-});
+type SenderFields = Omit<SenderRecord, "hidden"> & { hidden?: boolean };
+const senderFields = (s: SenderFields | undefined): SenderRecord =>
+	s?.hidden
+		? { origin: { kind: "system" }, hidden: true }
+		: {
+				...(s?.origin ? { origin: s.origin } : {}),
+				...(s?.parts?.length ? { parts: s.parts } : {}),
+				...(s?.nowBy ? { nowBy: s.nowBy } : {}),
+				...(s?.waited?.edited ? { waited: s.waited } : {}),
+			};
 
 export class AcpAdapter {
 	private seqCounter = 0;
@@ -549,6 +553,30 @@ export class AcpAdapter {
 		};
 	}
 
+	/** A message the running turn took: the turn, its budget and who it is for stay. */
+	midTurnMessage(
+		text: string,
+		messageId: string | undefined,
+		attachments: AttachmentRef[],
+		context: MessageContextRefs | undefined,
+		sender: SenderFields,
+		wentOn?: true,
+	): CanonicalEvent {
+		return {
+			kind: "operator_message",
+			...this.base(),
+			text,
+			mode: "now",
+			delivered: true,
+			midTurn: true,
+			...(wentOn ? { wentOn } : {}),
+			...senderFields(sender),
+			...(attachments.length ? { attachments } : {}),
+			...contextRefs(context),
+			...(messageId ? { messageId } : {}),
+		};
+	}
+
 	/** The message the current turn is for: a provider retry names it. */
 	turnIsFor(messageId: string | undefined): void {
 		this.turnLine = messageId;
@@ -802,6 +830,8 @@ export class AcpAdapter {
 		asked?: { title?: string; toolCallId?: string; kind?: string },
 		/** The standing allowance that answered. */
 		allowanceId?: string,
+		/** The person's own words for their no. */
+		reason?: string,
 	): CanonicalEvent {
 		const meta = asked?.toolCallId
 			? this.toolMeta.get(asked.toolCallId)
@@ -812,6 +842,7 @@ export class AcpAdapter {
 			askId,
 			outcome,
 			...(allowanceId ? { allowanceId } : {}),
+			...(reason ? { reason } : {}),
 			...(asked
 				? {
 						title: asked.title?.trim() || meta?.name || "A tool call",

@@ -843,11 +843,36 @@ test("the api's shard is skipped only when the plan's `api` is false; any other 
 	}
 });
 
+test("the api's floors are checked only once every api part's report is there", () => {
+	const step = ciStep("test-coverage", "Merge the shards and check the floors");
+	const parts = workflow("ci.yml")
+		.jobs.test.strategy.matrix.include.map((m) => m.part)
+		.filter((p) => p !== "packages");
+	const merge = (present) => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-floors-"));
+		const blobs = join(dir, ".vitest", "blob");
+		mkdirSync(blobs, { recursive: true });
+		for (const part of present)
+			writeFileSync(join(blobs, `${part}.json`), "[]");
+		return runWithPnpm(step, {}, dir);
+	};
+	assert.deepEqual(merge(parts).calls, [
+		"exec vitest run --merge-reports --coverage",
+	]);
+	for (const lost of parts)
+		assert.throws(
+			() => merge(parts.filter((p) => p !== lost)),
+			{ message: new RegExp(`^::error::no test report from ${lost}\\n`) },
+			lost,
+		);
+});
+
 test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
-		api: `--exclude ${replay}`,
+		"api-1": `--exclude ${replay} --shard=1/2`,
+		"api-2": `--exclude ${replay} --shard=2/2`,
 		"api-replay": replay,
 	};
 	assert.deepEqual(jobs.test.strategy.matrix.include, [

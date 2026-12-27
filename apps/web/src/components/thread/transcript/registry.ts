@@ -9,6 +9,7 @@ import { contextNodes } from "./nodes.context";
 import { panelNodes } from "./nodes.panel";
 import { prNodes } from "./nodes.pr";
 import { rewindNodes } from "./nodes.rewind";
+import { scriptNodes } from "./nodes.scripts";
 import type {
 	TranscriptNodeEntry,
 	TranscriptNodeProps,
@@ -28,6 +29,7 @@ const lanes = {
 	...contextNodes,
 	...prNodes,
 	...rewindNodes,
+	...scriptNodes,
 };
 
 /** Typed from `EVENT_VIEWS` (#1125): each "node" kind has a node, and no node draws another kind. */

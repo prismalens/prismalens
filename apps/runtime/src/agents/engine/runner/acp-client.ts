@@ -43,7 +43,7 @@ import {
 	type ElicitationAsk,
 	type ElicitationParams,
 	elicitationAsk,
-	elicitationContent,
+	elicitationReply,
 } from "../run/elicitation.js";
 import type { GatewayCall } from "../run/gateway.js";
 import {
@@ -93,6 +93,8 @@ export type AcpStreamItem =
 			allowed: boolean;
 			outcome: PermissionAskOutcome;
 			why?: string;
+			/** The person's own words with a refusal. */
+			reason?: string;
 			warn?: string;
 			/** The standing allowance that answered it. */
 			allowanceId?: string;
@@ -238,6 +240,8 @@ export interface AcpSessionConfig {
 		| Record<string, unknown>
 		| Promise<Record<string, unknown> | undefined>;
 	sessionFailure?: boolean;
+	/** Without `_session/steering`, a second `session/prompt` joins the turn under way, and is answered when that turn ends. */
+	promptsJoin?: boolean;
 	terminalOutputDelta?: boolean;
 	/** Sub-agents outlive the turn that started them, reported as OpenCode 2.x does. */
 	backgroundSubagents?: boolean;
@@ -283,6 +287,8 @@ export interface AcpSessionConfig {
 			tail: { prompts: number; text: string };
 		};
 	};
+	/** An update of the main session as it arrives, ahead of the turn's stream. */
+	onMainUpdate?: (update: Record<string, unknown>) => void;
 	/** An agent's own notification (method starting `_`), such as `_claude/sdkMessage` (#1180). */
 	onExtNotification?: (method: string, params: unknown) => void;
 	/** `session/new` and `session/load` `mcpServers`, chosen from what `initialize` advertised (#848). */
@@ -299,6 +305,9 @@ const LEVEL_OUTCOMES: ReadonlySet<PermissionAskOutcome> = new Set([
 	"mode_kept",
 	"unattended",
 ]);
+
+/** An agent answers a message for its running turn at once; the turn itself goes on. */
+const STEER_ANSWER_MS = 10_000;
 
 const SESSION_LOAD = "session/load";
 /** A return's load the agent refused: `open` starts a fresh session instead (#1168). */
@@ -859,6 +868,8 @@ export class AcpSession {
 	private closing?: Promise<void>;
 	/** Stop was asked: no further setup request is sent. */
 	private stopped = false;
+	/** The turn that runs, or ran last, was told to stop. */
+	private cancelled = false;
 	private exitMessage: string | null = null;
 	private readonly stderrChunks: string[] = [];
 	private readonly driftSeen = new Set<string>();
@@ -892,6 +903,10 @@ export class AcpSession {
 	private legacy: ReturnType<typeof legacyModels> = null;
 	/** `initialize` advertised `promptCapabilities.image` (R4.3). */
 	takesImages = false;
+	/** `initialize` advertised `_meta.steering`: a running turn can take a message. */
+	private takesSteers = false;
+	/** It didn't, but a second prompt joins the turn. */
+	private joins = false;
 	/** `initialize` advertised `sessionCapabilities.additionalDirectories` (#918, #1024). */
 	takesDirectories = false;
 	/** The harness advertised `loadSession` or `session/resume` at `initialize`, so a follow-up can reopen it. */
@@ -916,6 +931,10 @@ export class AcpSession {
 	private prompted = false;
 	/** A `session/prompt` is in flight. */
 	private turnOpen = false;
+	/** Prompts that joined the open turn, each until the agent answered it. */
+	private readonly joined = new Set<Promise<unknown>>();
+	/** The open turn's own prompt was answered: nothing joins it any more. */
+	private ending = false;
 	/** What the open turn ends as, whatever the agent answers once it is cancelled. */
 	private turnFailure: { message: string; failure: RunFailure } | null = null;
 	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1076,6 +1095,10 @@ export class AcpSession {
 			init?.agentCapabilities?.sessionCapabilities?.resume != null;
 		this.takesImages =
 			init?.agentCapabilities?.promptCapabilities?.image === true;
+		this.takesSteers =
+			(init?._meta?.steering as { supported?: unknown } | undefined)
+				?.supported === true;
+		this.joins = !this.takesSteers && config.promptsJoin === true;
 		this.pushesAuthStatus =
 			init?.agentCapabilities?._meta?.authStatus !== undefined;
 		this.takesDirectories =
@@ -1529,6 +1552,8 @@ export class AcpSession {
 		let turnDone = false;
 		this.prompted = true;
 		this.turnOpen = true;
+		this.ending = false;
+		this.cancelled = false;
 		this.turnFailure = null;
 		// Whatever ended before this prompt is answered by it: one note per result, even to a silent turn.
 		this.resultAfter = null;
@@ -1537,6 +1562,7 @@ export class AcpSession {
 			{ sessionId: this.currentSessionId, prompt },
 			this.config.promptTimeoutMs,
 		)
+			.finally(() => this.joinedOver())
 			.then((res) => {
 				if (this.turnFailure) {
 					this.push({ kind: "error", ...this.turnFailure });
@@ -1620,13 +1646,96 @@ export class AcpSession {
 		}
 	}
 
+	/**
+	 * Hands a message to the turn under way. False when no turn took it: the message is still the
+	 * caller's. A rejection says nothing about whether the agent has it.
+	 */
+	async steer(prompt: PromptPart[]): Promise<boolean> {
+		if (!this.takesMessage) return false;
+		if (this.joins) {
+			const answer = this.request(
+				"session/prompt",
+				{ sessionId: this.currentSessionId, prompt },
+				this.config.promptTimeoutMs,
+			).catch(() => {});
+			this.joined.add(answer);
+			void answer.then(() => this.joined.delete(answer));
+			return true;
+		}
+		const res = await this.request(
+			"_session/steering",
+			{
+				sessionId: this.currentSessionId,
+				prompt,
+				// Without it an agent whose turn just ended starts one no `session/prompt` owns.
+				_meta: { steering: { idleBehavior: "promptRequired" } },
+			},
+			STEER_ANSWER_MS,
+		);
+		const outcome = (res as { outcome?: unknown } | null)?.outcome;
+		if (outcome === "injected") return true;
+		if (outcome === "promptRequired") return false;
+		throw new Error(
+			`The agent answered ${JSON.stringify(outcome)} to a message`,
+		);
+	}
+
+	/**
+	 * One that came just as the turn ended runs on by itself, and one that came just as it was
+	 * stopped starts the work again: the turn is over once each is answered.
+	 */
+	private async joinedOver(): Promise<void> {
+		this.ending = true;
+		while (this.joined.size) {
+			if (this.cancelled)
+				this.send({
+					jsonrpc: "2.0",
+					method: "session/cancel",
+					params: { sessionId: this.currentSessionId },
+				});
+			await Promise.all(this.joined);
+		}
+	}
+
+	/** The turn that runs, or ran last, was told to stop: by a Stop, a Send now or a provider's refusal. */
+	get stopping(): boolean {
+		return this.cancelled;
+	}
+
+	/** This agent's turns take messages. */
+	get steerable(): boolean {
+		return this.takesSteers || this.joins;
+	}
+
+	/** A turn runs that a message may enter. */
+	get takesMessage(): boolean {
+		return (
+			this.steerable &&
+			this.turnOpen &&
+			!this.ending &&
+			!this.cancelled &&
+			!this.stopped &&
+			!this.closed
+		);
+	}
+
+	/** A question or an approval waits for its answer. */
+	get asking(): boolean {
+		return this.asks.size > 0;
+	}
+
 	/** Background sub-agents are at work, or one ended after the agent's last word, so its result is unread. */
 	get awaitsSubagents(): boolean {
 		return this.backgroundAgents.size > 0 || this.resultAfter !== null;
 	}
 
 	/** Between turns: what background sub-agents do, until none is left or a cancel. */
-	async *followSubagents(): AsyncGenerator<AcpStreamItem> {
+	followSubagents(): AsyncGenerator<AcpStreamItem> {
+		return this.follow(() => this.backgroundAgents.size === 0);
+	}
+
+	/** Between turns: what the agent says by itself, until `over`; {@link nudge} has it asked again. */
+	async *follow(over: () => boolean): AsyncGenerator<AcpStreamItem> {
 		this.following = true;
 		try {
 			for (;;) {
@@ -1642,7 +1751,7 @@ export class AcpSession {
 					};
 					return;
 				}
-				if (this.backgroundAgents.size === 0) {
+				if (over()) {
 					yield { kind: "done", stopReason: "end_turn" };
 					return;
 				}
@@ -1658,6 +1767,7 @@ export class AcpSession {
 	/** Cancel the in-flight turn; the harness answers with a done carrying stopReason "cancelled". */
 	cancel(reason?: unknown): void {
 		if (!this.currentSessionId) return;
+		this.cancelled = true;
 		if (this.following) this.push({ kind: "done", stopReason: "cancelled" });
 		// ACP: a cancelled turn's waiting asks are answered `cancelled`; the reason says why (#981).
 		for (const ask of this.asks) ask.abort(reason);
@@ -2046,6 +2156,7 @@ export class AcpSession {
 				if (!child) {
 					this.trackMode(u);
 					this.noteMain(u);
+					this.config.onMainUpdate?.(u);
 				}
 				if (u.sessionUpdate === "subagent_update") this.noteSubagent(u);
 				this.push({
@@ -2155,17 +2266,7 @@ export class AcpSession {
 		const finish = (closed: HeldOutcome) => {
 			this.asks.delete(controller);
 			this.askSessions.delete(controller);
-			const content =
-				"answer" in closed && closed.outcome === "answered"
-					? elicitationContent(ask, closed.answer)
-					: null;
-			reply(
-				content
-					? { action: "accept", content }
-					: closed.outcome === "stopped" || closed.outcome === "restarted"
-						? { action: "cancel" }
-						: { action: "decline" },
-			);
+			reply(elicitationReply(ask, closed, params));
 			this.push({ kind: "elicit_closed", askId, closed });
 		};
 		let held: ReturnType<NonNullable<AcpSessionConfig["elicit"]>>;
@@ -2237,7 +2338,10 @@ export class AcpSession {
 						? decision.warn
 							? { warn: decision.warn }
 							: {}
-						: { why: decision.why }),
+						: {
+								why: decision.why,
+								...(decision.reason ? { reason: decision.reason } : {}),
+							}),
 					...("allowanceId" in decision && decision.allowanceId
 						? { allowanceId: decision.allowanceId }
 						: {}),
