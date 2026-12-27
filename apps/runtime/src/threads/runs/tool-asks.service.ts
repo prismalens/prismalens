@@ -7,8 +7,6 @@ import { SAFE_ENV_ALLOWLIST } from "@prismalens/agent-host";
 import {
 	ASK_REFUSAL,
 	type AskQuestion,
-	QUESTION_ASK_TIMEOUT_MS,
-	questionTimeoutFrom,
 	SECRET_ENV_NAME,
 } from "@prismalens/wire";
 import type { OutgoingMessage } from "../../agents/engine/index.js";
@@ -27,7 +25,6 @@ import { CHECKOUT_BUSY } from "../dispatch/checkout-lease.js";
 import {
 	DispatchService,
 	FollowUpRefused,
-	QUESTION_TIMEOUT_SETTING,
 } from "../dispatch/dispatch.service.js";
 import { FOLDER_BUSY } from "../dispatch/folder-lock.js";
 import { fromPerson, fromSystem } from "../dispatch/message-origin.js";
@@ -60,6 +57,8 @@ export function secretNameRefusal(name: string): string | null {
 /** What the agent hears when its question closes. */
 export function answerText(closed: ClosedAsk): string {
 	const { ask } = closed;
+	if (closed.outcome === "declined")
+		return `The person skipped your question "${ask.title}" (pl_ask_user) and gave no answer. Go on without one.`;
 	if (closed.outcome !== "answered" || closed.answer?.kind !== "question")
 		return `Your question "${ask.title}" (pl_ask_user) was not answered: ${closed.outcome}. Decide without it, or ask again later.`;
 	const lines = (ask.questions ?? []).map((q) => {
@@ -70,7 +69,7 @@ export function answerText(closed: ClosedAsk): string {
 		const picked = (a?.options ?? []).map(
 			(id) => q.options.find((o) => o.id === id)?.label ?? id,
 		);
-		const other = a?.other ? [`Other: ${a.other}`] : [];
+		const other = a?.other ? [a.other] : [];
 		const said = [...picked, ...other].join("; ") || "no answer";
 		return `- ${q.prompt} → ${said}`;
 	});
@@ -160,7 +159,6 @@ export class ToolAsksService {
 	): Promise<{ askId: string } | { error: string }> {
 		const run = await this.threadRuns.findById(runId);
 		if (!run) return { error: "This run is gone." };
-		const timeout = await this.questionTimeout();
 		const askId = randomUUID();
 		const first = questions[0]?.prompt ?? "A question";
 		await this.asks.open(runId, {
@@ -169,7 +167,6 @@ export class ToolAsksService {
 			requiresHost: false,
 			source: { kind: "tool", tool: ASK_USER, requestId: askId },
 			title: first.slice(0, 500),
-			expiresAt: new Date(clock.now() + timeout).toISOString(),
 			questions,
 		});
 		this.deliverOnClose(askId);
@@ -185,7 +182,6 @@ export class ToolAsksService {
 		if (refused) return { error: refused };
 		const run = await this.threadRuns.findById(runId);
 		if (!run) return { error: "This run is gone." };
-		const timeout = await this.questionTimeout();
 		const requestId = randomUUID();
 		await this.prisma.secretRequested.create({
 			data: {
@@ -203,7 +199,6 @@ export class ToolAsksService {
 			title: input.name,
 			detail: input.reason,
 			// A request nobody answers closes like a question does, never waiting for good.
-			expiresAt: new Date(clock.now() + timeout).toISOString(),
 		});
 		return { requestId, name: input.name };
 	}
@@ -277,24 +272,16 @@ export class ToolAsksService {
 		);
 	}
 
-	/** Settings → Agent → "Questions from agents wait for", else the default. */
-	private async questionTimeout(): Promise<number> {
-		const set = await this.prisma.setting
-			.findUnique({ where: { key: QUESTION_TIMEOUT_SETTING } })
-			.then((row) => questionTimeoutFrom(row?.value))
-			.catch(() => undefined);
-		return set ?? QUESTION_ASK_TIMEOUT_MS;
-	}
-
 	private deliverOnClose(askId: string): void {
 		this.asks.onClosed(askId, (closed) => {
 			const text = answerText(closed);
-			// A question nobody answered does not start the agent again; one that was answered does.
+			// An answer or a skip is the person's word to go on; a question nobody took up is not.
 			const answered = closed.outcome === "answered";
+			const goesOn = answered || closed.outcome === "declined";
 			void this.deliver(
 				closed.ask.threadId,
 				answered ? fromPerson(text) : fromSystem(text),
-				answered,
+				goesOn,
 			).catch((e) =>
 				logger.warn(`Could not hand the agent its answer: ${String(e)}`),
 			);

@@ -3,7 +3,6 @@
 
 import {
 	AccessLevelSchema,
-	THREAD_MESSAGE_CHARS,
 	ThreadMessageModeSchema,
 } from "@prismalens/wire/schemas";
 import { z } from "zod";
@@ -23,8 +22,8 @@ const REQUEST_ID = z.string().trim().min(1).max(100);
 const THREAD = z.string().trim().min(1).max(300);
 
 export const ThreadStartInput = z.object({
-	title: z.string().trim().min(3).max(80),
-	brief: z.string().trim().min(20).max(6_000),
+	title: z.string().trim().min(1),
+	brief: z.string().trim().min(1),
 	agent: z.string().trim().min(1).max(64).optional(),
 	model: z.string().trim().min(1).max(200).optional(),
 	effort: z.string().trim().min(1).max(64).optional(),
@@ -47,7 +46,7 @@ export const ThreadStartInput = z.object({
 
 export const ThreadSendInput = z.object({
 	to: THREAD,
-	text: z.string().trim().min(1).max(THREAD_MESSAGE_CHARS),
+	text: z.string().trim().min(1),
 	mode: ThreadMessageModeSchema.default("queue"),
 	requestId: REQUEST_ID,
 });
@@ -56,7 +55,7 @@ export const ThreadRewindInput = z.object({
 	id: THREAD,
 	/** Sent messages from the newest: 1 is the last. */
 	back: z.number().int().min(1).max(20).default(1),
-	text: z.string().trim().min(1).max(THREAD_MESSAGE_CHARS),
+	text: z.string().trim().min(1),
 	requestId: REQUEST_ID,
 });
 

@@ -107,7 +107,8 @@ export async function missingWorktrees(
 	};
 	if (states.every((s) => s === "here") || !(await missing()).length)
 		return out;
-	await removalsReported();
+	// Only this thread's: another thread's teardown may run for as long as it likes.
+	await removalsReported(ws.repos.map((r) => r.dir));
 	for (const { repo, state } of await missing())
 		(state === "gone" ? out.gone : out.unreachable).push(repo);
 	return out;

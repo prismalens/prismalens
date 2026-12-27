@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { ASK_OPTIONS_MAX } from "./asks-values.js";
 
 /**
  * How a legacy permission ask ended (#673 w21): the operator answered, nobody
@@ -43,24 +44,6 @@ export const AskKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(ASK_KINDS),
 );
 export type AskKind = z.infer<typeof AskKindSchema>;
-
-/** Questions wait this long by default before they are declined (Settings → Agent). */
-export const QUESTION_ASK_TIMEOUT_MS = 30 * 60 * 1000;
-
-/** The stored "Questions from agents wait for" minutes as ms; undefined for anything unusable. */
-export function questionTimeoutFrom(
-	raw: string | undefined,
-): number | undefined {
-	let minutes: unknown;
-	try {
-		minutes = raw === undefined ? undefined : JSON.parse(raw);
-	} catch {
-		return undefined;
-	}
-	return typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0
-		? Math.min(minutes, 24 * 60) * 60_000
-		: undefined;
-}
 
 export const AskSourceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
@@ -167,7 +150,7 @@ export const AskQuestionSchema = /* @__PURE__ */ lazySchema(() =>
 		allowOther: z.boolean(),
 		/** The form requires an answer to it; absent on an ask from before #1024. */
 		required: z.boolean().optional(),
-		options: z.array(AskQuestionOptionSchema).min(2).max(4),
+		options: z.array(AskQuestionOptionSchema).min(1).max(ASK_OPTIONS_MAX),
 	}),
 );
 export type AskQuestion = z.infer<typeof AskQuestionSchema>;
@@ -259,7 +242,7 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 			answers: z.record(
 				z.string().min(1).max(100),
 				z.object({
-					options: z.array(z.string().min(1).max(100)).max(4),
+					options: z.array(z.string().min(1).max(100)).max(ASK_OPTIONS_MAX),
 					other: z.string().trim().max(2000).optional(),
 				}),
 			),

@@ -10,7 +10,7 @@ const ctx = { runId: "run-1", signal: new AbortController().signal };
 
 function tools(over: Partial<WatchesData> = {}) {
 	const data = {
-		wakeup: vi.fn(async () => ({ at: "2026-01-01T01:00:00.000Z", replaced: false })),
+		wakeup: vi.fn(async () => ({ at: "2026-01-01T01:00:00.000Z" })),
 		link: vi.fn(async () => ({
 			pr: {
 				id: "pr-1",
@@ -41,7 +41,7 @@ describe("the wake and PR tools (#1024 spec B)", () => {
 		const { data, call } = tools();
 		const r = await call("pl_wakeup_schedule", { delaySeconds: 600, reason: "check the rollout" });
 		expect(data.wakeup).toHaveBeenCalledWith("run-1", 600, "check the rollout");
-		expect(r.body).toEqual({ scheduled: "2026-01-01T01:00:00.000Z", replacedEarlier: false });
+		expect(r.body).toEqual({ scheduled: "2026-01-01T01:00:00.000Z" });
 	});
 
 	it("pl_wakeup_schedule takes a delay of 1 second and of 30 days, and refuses 0", async () => {

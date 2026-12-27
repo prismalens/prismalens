@@ -202,14 +202,12 @@ export class ThreadWatchesService implements WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<{ at: string; replaced: boolean } | { error: string }> {
+	): Promise<{ at: string } | { error: string }> {
 		const thread = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: { id: true },
 		});
 		if (!thread) return { error: "This run is gone." };
-		const replaced =
-			(await this.wakes.latest(runId, "agent"))?.state === "pending";
 		const at = new Date(clock.now() + delaySeconds * 1000);
 		// The agent hears this as a message when it wakes; the event keeps its own words.
 		const said = `The wake you scheduled (pl_wakeup_schedule) is due: ${reason}`;
@@ -221,9 +219,8 @@ export class ThreadWatchesService implements WatchesData {
 			wakeKind: "agent",
 			at: at.toISOString(),
 			reason,
-			...(replaced ? { replaced: true } : {}),
 		});
-		return { at: at.toISOString(), replaced };
+		return { at: at.toISOString() };
 	}
 
 	async updatePr(id: string, change: PrUpdate): Promise<ToolAnswer> {

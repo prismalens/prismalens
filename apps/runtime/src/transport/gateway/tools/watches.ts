@@ -115,7 +115,7 @@ export interface WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<{ at: string; replaced: boolean } | { error: string }>;
+	): Promise<{ at: string } | { error: string }>;
 	link(
 		runId: string,
 		url: string,
@@ -178,7 +178,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 				const r = await data.wakeup(ctx.runId, delaySeconds, reason);
 				if ("error" in r)
 					return fail("run_ended", r.error, "Finish without a wake.");
-				return { value: { scheduled: r.at, replacedEarlier: r.replaced } };
+				return { value: { scheduled: r.at } };
 			},
 		}),
 		defineHarnessTool({
