@@ -6,18 +6,22 @@
  * shell. On Windows an editor's executable is found through PATH and PATHEXT.
  */
 import { spawn } from "node:child_process";
-import { lstatSync, statSync } from "node:fs";
-import { realpath } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { personEnv } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
 import { type Editor, FOLDER_APPS, type FolderAppId } from "@prismalens/wire";
 
+type Exists = (path: string) => boolean | Promise<boolean>;
+
 interface AppSpec {
 	/** Executables tried in order; the first on PATH wins. */
 	bins?: string[];
 	/** Where it is when PATH doesn't name it. */
-	find?: (env: PathEnv, exists: (path: string) => boolean) => string | null;
+	find?: (
+		env: PathEnv,
+		exists: Exists,
+	) => string | null | Promise<string | null>;
 	/** The only system it is on; absent is any. */
 	on?: NodeJS.Platform;
 	args: (target: string, line?: number) => string[];
@@ -56,15 +60,15 @@ export const APPS: Record<FolderAppId, AppSpec> = {
 	"git-bash": {
 		on: "win32",
 		// Beside the git on PATH: `Git\cmd\git.exe` or `Git\mingw64\bin\git.exe`.
-		find: (env, exists) => {
-			const git = findOnPath("git", env, exists);
+		find: async (env, exists) => {
+			const git = await findOnPath("git", env, exists);
 			if (!git) return null;
 			const up = dirname(dirname(git));
-			return (
-				[up, dirname(up)]
-					.map((dir) => join(dir, "git-bash.exe"))
-					.find(exists) ?? null
-			);
+			for (const dir of [up, dirname(up)]) {
+				const bash = join(dir, "git-bash.exe");
+				if (await exists(bash)) return bash;
+			}
+			return null;
 		},
 		args: (target) => [`--cd=${target}`],
 	},
@@ -75,8 +79,10 @@ export const APPS: Record<FolderAppId, AppSpec> = {
 	},
 	iterm2: {
 		on: "darwin",
-		find: (_env, exists) =>
-			exists("/Applications/iTerm.app/Contents/MacOS/iTerm2") ? "open" : null,
+		find: async (_env, exists) =>
+			(await exists("/Applications/iTerm.app/Contents/MacOS/iTerm2"))
+				? "open"
+				: null,
 		args: (target) => ["-a", "iTerm", target],
 	},
 	"gnome-terminal": {
@@ -97,14 +103,14 @@ export interface PathEnv {
 	PATHEXT?: string;
 }
 
-function isFile(path: string): boolean {
+async function isFile(path: string): Promise<boolean> {
 	try {
-		return statSync(path).isFile();
+		return (await stat(path)).isFile();
 	} catch (e) {
 		// A Windows Store app on PATH is an alias that starts but can't be followed.
 		if ((e as NodeJS.ErrnoException).code !== "EACCES") return false;
 		try {
-			return lstatSync(path).isSymbolicLink();
+			return (await lstat(path)).isSymbolicLink();
 		} catch {
 			return false;
 		}
@@ -118,11 +124,11 @@ const hereEnv = (): PathEnv => ({
 });
 
 /** The executable `bin` resolves to on PATH; Windows also tries each PATHEXT extension. */
-export function findOnPath(
+export async function findOnPath(
 	bin: string,
 	env: PathEnv = hereEnv(),
-	exists: (path: string) => boolean = isFile,
-): string | null {
+	exists: Exists = isFile,
+): Promise<string | null> {
 	const win = env.platform === "win32";
 	const exts = win
 		? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)
@@ -130,23 +136,26 @@ export function findOnPath(
 	for (const dir of (env.PATH ?? "").split(win ? ";" : ":").filter(Boolean))
 		for (const ext of exts) {
 			const candidate = join(dir, bin + ext);
-			if (exists(candidate)) return candidate;
+			if (await exists(candidate)) return candidate;
 		}
 	return null;
 }
 
 /** Every known editor and terminal on this computer, in the menu's order. */
-export function detectEditors(
+export async function detectEditors(
 	env: PathEnv = hereEnv(),
-	exists: (path: string) => boolean = isFile,
-): Editor[] {
-	return FOLDER_APPS.flatMap((app) => {
-		const { on, bins = [], find } = APPS[app.id];
-		if (on && on !== env.platform) return [];
-		let command = find?.(env, exists) ?? null;
-		for (const bin of bins) command ??= findOnPath(bin, env, exists);
-		return command ? [{ ...app, command }] : [];
-	});
+	exists: Exists = isFile,
+): Promise<Editor[]> {
+	const found = await Promise.all(
+		FOLDER_APPS.map(async (app): Promise<Editor[]> => {
+			const { on, bins = [], find } = APPS[app.id];
+			if (on && on !== env.platform) return [];
+			let command = (await find?.(env, exists)) ?? null;
+			for (const bin of bins) command ??= await findOnPath(bin, env, exists);
+			return command ? [{ ...app, command }] : [];
+		}),
+	);
+	return found.flat();
 }
 
 /** The file or folder inside `root`; null for a path that leaves it. */

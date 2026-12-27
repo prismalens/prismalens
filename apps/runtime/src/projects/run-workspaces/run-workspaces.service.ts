@@ -680,7 +680,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	): Promise<{ opened: boolean; editor: FolderAppId | "system" }> {
 		const editor =
 			input.editor ?? (await readThreadContextSettings(this.prisma)).editor;
-		const found = detectEditors().find((e) => e.id === editor);
+		const found = (await detectEditors()).find((e) => e.id === editor);
 		if (editor !== "system" && !found)
 			throw new RunWorkspaceNotFoundError(`${editor} is not installed`);
 		const [cmd, args] = editorCommand(editor, target, input.line, {
