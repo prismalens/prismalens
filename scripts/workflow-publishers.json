@@ -999,7 +999,7 @@
 				"env": null
 			},
 			{
-				"run": "pnpm --filter \"@prismalens/config...\" build",
+				"run": "pnpm --filter \"prismalens...\" build",
 				"cwd": ".",
 				"env": null
 			},

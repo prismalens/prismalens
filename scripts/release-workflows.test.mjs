@@ -816,7 +816,7 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 
 test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
-	mkdirSync(join(dir, "packages", "api"), { recursive: true });
+	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
 	const step = ciStep("test", "Test the api's shard");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const off = runWithPnpm(step, { API: "false", PART: "api", SELECT: "" }, dir);
