@@ -248,9 +248,13 @@ function Commands({ threadId }: { threadId: string }) {
 								</ul>
 							}
 						>
-							<span className="min-w-0 flex-1 truncate text-left font-mono text-mono @max-[36rem]:hidden">
+							<Text
+								overflow="truncate"
+								told
+								className="flex-1 text-left font-mono text-mono pointer-coarse:whitespace-nowrap @max-[36rem]:hidden"
+							>
 								{newest.command}
-							</span>
+							</Text>
 							{all.length > 1 && (
 								<span
 									aria-hidden
