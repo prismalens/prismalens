@@ -754,6 +754,9 @@ export const AttachmentRefSchema = /* @__PURE__ */ lazySchema(() =>
 		size: z.number().int().min(0),
 		/** Its offset into the message text; the agent and the transcript place it there (#1101). */
 		at: z.number().int().min(0).optional(),
+		/** A picture's own size, as it shows: its place is kept before it loads. */
+		width: z.number().int().min(1).optional(),
+		height: z.number().int().min(1).optional(),
 	}),
 );
 export type AttachmentRef = z.infer<typeof AttachmentRefSchema>;
@@ -779,6 +782,8 @@ export const SendThreadMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Only the constant `run` branch exists until fan-out lands (#280). */
 		branchId: z.string().min(1).optional(),
 		mode: OperatorMessageModeSchema.default("queue"),
+		/** With `now`: the person was told the work goes on, so where the turn takes no message it waits first instead. */
+		keepWork: z.boolean().optional(),
 		/** Uploaded with `POST /threads/{id}/attachments` first. */
 		attachments: AttachmentIdsSchema.optional(),
 		attachmentsAt: AttachmentPlacesSchema.optional(),
@@ -1103,6 +1108,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			waited: z
 				.object({ since: z.string(), edited: z.string().optional() })
 				.optional(),
+			/** PrismaLens's own words, there only to start the turn: the thread shows no message. */
+			hidden: z.literal(true).optional(),
 			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))
@@ -1113,6 +1120,10 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			attachments: z.array(AttachmentRefSchema).optional(),
 			quotes: z.array(QuoteSchema).optional(),
 			references: z.array(ReferenceRefSchema).optional(),
+			/** It entered the turn under way, which went on: it starts none of its own. */
+			midTurn: z.literal(true).optional(),
+			/** With `midTurn`: the agent went on after taking it, and can't say it read it. */
+			wentOn: z.literal(true).optional(),
 			/** The `message_queued` this delivers or gives up on; absent before #820. */
 			messageId: z.string().uuid().optional(),
 			/** Other queued messages this one carries, as a resume after a limit does (#1024). */
@@ -1991,6 +2002,8 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			chat: z
 				.object({
 					text: z.string().max(MESSAGE_TEXT_MAX),
+					/** The stored message this is, so what became of it can be told. */
+					messageId: z.string().uuid().optional(),
 					attachments: z.array(JobAttachmentSchema).optional(),
 					context: JobMessageContextSchema.optional(),
 				})

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { installFakeAgent, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
 
@@ -17,6 +17,8 @@ const pl = new ScenarioApp({ mcp: true });
 const { thread, call } = threadKit(pl);
 
 beforeAll(async () => {
+	// Copilot takes no message while it works, so sending one now stops its turn.
+	installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["copilot"], session: "success", stateDir: pl.fakeState, mcp: true });
 	await pl.boot();
 	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
 	await (await pl.prisma()).setting.upsert({
@@ -84,10 +86,10 @@ const say = (id: string, text: string, mode: "queue" | "now" = "queue") =>
 const stop = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 
 /** A thread whose first turn is held on `key`. */
-async function held(key = word()) {
+async function held(key = word(), harness = "opencode") {
 	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${key}`, harness: "opencode" },
+		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${key}`, harness },
 	});
 	await gets([key], [[key]]);
 	return { id, key };
@@ -330,6 +332,47 @@ describe("a message that no longer goes when the run it waited for ends", { time
 	});
 });
 
+describe("a message that no longer goes when the run it waited for ends", { timeout: 90_000 }, () => {
+	it.each(["removed", "opened for editing"])("%s right after the run's end is written: the thread completes", async (how) => {
+		const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
+		const runs = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
+			typeof ThreadRunsService
+		>;
+		const id = await idle();
+		const [a, b] = [word(), word()];
+		await say(id, `first ${a}`);
+		await gets([a], [[a]]);
+		const settle = runs.settleFollowUp.bind(runs);
+		let left = "";
+		const spy = vi.spyOn(runs, "settleFollowUp").mockImplementation(async (...args) => {
+			if (args[0] !== id || left) return settle(...args);
+			// Stored after the run last looked for a message, so the run ends with this one waiting.
+			const { messageId } = await say(id, `second ${b}`);
+			const applied = await settle(...args);
+			left = await statusOf(id);
+			const path = `${threadPath(id)}/messages/${messageId}`;
+			if (how === "removed") await pl.api(path, { method: "DELETE" });
+			else await pl.api(`${path}/edit`, { method: "POST", body: { replaces: null } });
+			return applied;
+		});
+		try {
+			release(a, b);
+
+			await completes(id);
+
+			expect(left).toBe("pending");
+			const db = await pl.prisma();
+			const { completedAt } = await db.thread.findUniqueOrThrow({ where: { id } });
+			const { finishedAt } = await db.job.findUniqueOrThrow({ where: { threadId: id } });
+			expect(finishedAt).not.toBeNull();
+			expect(completedAt).toEqual(finishedAt);
+			expect(sent(b)).toEqual([]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
 describe("while the line still holds something", () => {
 	it("no finish is recorded; then it happens once", async () => {
 		const starter = await idle();
@@ -383,7 +426,7 @@ describe("while the line still holds something", () => {
 
 describe("agents that cut in", () => {
 	it("don't stop another agent's cut-in turn, and the person's waiting message goes right after it", async () => {
-		const t = await held();
+		const t = await held(word(), "copilot");
 		const [p, a, b] = [word(), word(), word()];
 		const [one, two] = [await agent(t.id), await agent(t.id)];
 		await say(t.id, `person ${p}`);
@@ -406,7 +449,7 @@ describe("agents that cut in", () => {
 	});
 
 	it("go after a person's Send now", async () => {
-		const t = await held();
+		const t = await held(word(), "copilot");
 		const [p, a, b] = [word(), word(), word()];
 		const [one, two] = [await agent(t.id), await agent(t.id)];
 		await one(`cut ${a}`, "steer");
@@ -472,7 +515,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 
 	// pl_ask_user returns at once and the agent works on, so no turn waits for its question.
 	it("stops a turn with a pl_ask_user question open, which stays open and whose answer still reaches the agent", async () => {
-		const { id, askId } = await asked("ask-user-held", "opencode", "ask_opened");
+		const { id, askId } = await asked("ask-user-held", "copilot", "ask_opened");
 		const b = word();
 		const open = async () =>
 			(await pl.api<{ asks: { ask: { askId: string }; ended?: boolean }[] }>("/threads/asks")).asks
@@ -536,8 +579,8 @@ describe("who sent a waiting message before the others", () => {
 	};
 
 	/** A held thread with a message from the thread "Alpha" waiting on it. */
-	async function waitingFromAlpha() {
-		const t = await held();
+	async function waitingFromAlpha(harness?: string) {
+		const t = await held(word(), harness);
 		const key = word();
 		release(key);
 		const alpha = await thread("Alpha", { accessLevel: "full-access" });
@@ -551,7 +594,7 @@ describe("who sent a waiting message before the others", () => {
 	}
 
 	it("the person's Send now says the user sent it, and the author stays", async () => {
-		const { t, key, messageId } = await waitingFromAlpha();
+		const { t, key, messageId } = await waitingFromAlpha("copilot");
 
 		await pl.api(`${threadPath(t.id)}/messages/${messageId}/now`, { method: "POST", body: {} });
 		await gets([key], [[key]]);
@@ -576,7 +619,7 @@ describe("who sent a waiting message before the others", () => {
 	});
 
 	it("its own sender's Send now says so and names nobody else", async () => {
-		const { t, key, alpha, messageId } = await waitingFromAlpha();
+		const { t, key, alpha, messageId } = await waitingFromAlpha("copilot");
 
 		await (await dispatch()).sendNow(t.id, messageId, { kind: "thread", id: alpha, name: "Alpha" });
 		await gets([key], [[key]]);
@@ -601,7 +644,7 @@ describe("who sent a waiting message before the others", () => {
 		["sent in its turn", false],
 		["sent now", true],
 	])("a person's own message goes out as written when %s", async (_name, now) => {
-		const t = await held();
+		const t = await held(word(), now ? "copilot" : "opencode");
 		const key = word();
 		release(key);
 		const { messageId } = await say(t.id, `mine ${key}`);

@@ -76,6 +76,7 @@ describe("MessageReceiptSchema", () => {
 		["unsure", unsure],
 		["not_sent", notSent],
 		["taken_back", takenBack],
+		["kept", { ...unsure, why: why("kept"), can: ["send_now"] }],
 	])("accepts a %s receipt", (_state, receipt) => {
 		expect(MessageReceiptSchema.parse(receipt)).toEqual(receipt);
 	});
@@ -98,6 +99,8 @@ describe("MessageReceiptSchema", () => {
 		["take_back on a read message", { ...read, can: ["take_back"] }, "can"],
 		["send_again on a waiting message", { ...waiting, can: ["send_again"] }, "can"],
 		["sooner on a message not sent as after", { ...waiting, can: ["sooner"] }, "can"],
+		["send_again on a message the agent kept", { ...unsure, why: why("kept") }, "can"],
+		["send_now on an unsure message the agent didn't keep", { ...unsure, can: ["send_now"] }, "can"],
 		["send_again before the agent went on", { ...handedOver, can: ["send_again"] }, "can"],
 	])("refuses %s", (_name, receipt, path) => {
 		expect(paths(receipt)).toEqual([path]);

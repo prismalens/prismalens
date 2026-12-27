@@ -1,0 +1,40 @@
+{
+	"description": "Claude Code reads what was sent while its command ran, then its session limit hits.",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0-fake"
+	},
+	"turns": [
+		[
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "toolu_run",
+					"title": "sleep",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": { "command": "sleep 30" },
+					"_meta": { "claudeCode": { "toolName": "Bash" } }
+				}
+			},
+			{ "waitForRelease": true },
+			{ "readSteered": true },
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "toolu_run",
+					"status": "completed"
+				}
+			},
+			{ "say": "Checked.\n\n" },
+			{
+				"error": {
+					"code": -32603,
+					"message": "Internal error: You've hit your session limit · resets 6:10am (Europe/London)",
+					"data": { "errorKind": "rate_limit" }
+				}
+			}
+		]
+	],
+	"followUp": [{ "say": "Picked up." }]
+}

@@ -36,6 +36,7 @@ import type {
 } from "../../agents/harness/repo-source.service.js";
 import type { HarnessSelection } from "../../host/config/index.js";
 import type { HarnessScope } from "../../integrations/harness/index.js";
+import type { TurnTakes } from "../queue/run-queue.js";
 import type { InternalThreadResultDto } from "../runs/dto/index.js";
 
 export interface TurnInputWrite {
@@ -81,6 +82,7 @@ export interface RunPorts {
 		again?: { id: string; opens: boolean };
 		onTurn?: (turnId: number | null) => void;
 		onInterrupt: QueuePort["onInterrupt"];
+		onTakes?: (takes: TurnTakes) => void;
 	}): QueuePort;
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(threadId: string): Promise<void>;

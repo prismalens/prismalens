@@ -1,0 +1,60 @@
+{
+	"description": "OpenCode runs a command until released and ends the turn under the message it was writing.",
+	"agent": {
+		"name": "opencode",
+		"version": "1.19.6-fake"
+	},
+	"messageIds": true,
+	"turns": [
+		[
+			{
+				"say": "Running it.",
+				"messageId": "m-1"
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call",
+					"toolCallId": "call_1",
+					"title": "run",
+					"kind": "execute",
+					"status": "in_progress",
+					"rawInput": {
+						"command": "sleep 30"
+					}
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"update": {
+					"sessionUpdate": "tool_call_update",
+					"toolCallId": "call_1",
+					"status": "completed"
+				}
+			},
+			{
+				"say": " Done.",
+				"messageId": "m-1"
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Answered."
+		}
+	],
+	"followUpWhen": [
+		{
+			"match": "PL-BUSY",
+			"steps": [
+				{
+					"waitForRelease": true
+				},
+				{
+					"say": "Free."
+				}
+			]
+		}
+	]
+}

@@ -51,6 +51,7 @@ import { turnIdOf } from "../dispatch/job-store.js";
 import { instantTitle } from "../thread-titles.js";
 import { removeAttachmentFiles } from "./attachments.service.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
+import { withPictureSizes } from "./picture-size.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, markStop, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
@@ -996,7 +997,7 @@ export class ThreadRunsService {
 			if (parsed?.success) {
 				// The text match also finds a kind nested in a tool call's arguments.
 				if (!kinds || kinds.includes(parsed.data.kind))
-					events.push(parsed.data);
+					events.push(await withPictureSizes(parsed.data));
 			} else {
 				this.logger.warn(
 					`Dropped corrupt durable event row ${row.id} for thread ${threadId}`,
