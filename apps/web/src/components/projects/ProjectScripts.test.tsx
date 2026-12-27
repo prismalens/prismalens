@@ -207,7 +207,8 @@ async function scripts({
 
 /** A row's words: its name, then when, where and what it runs, then where it comes from. */
 const words = (row: HTMLElement) => {
-	const [name, meta] = row.querySelector(":scope > span")?.children ?? [];
+	const [name, meta] =
+		row.querySelector(":scope > span > span")?.children ?? [];
 	return [
 		name?.textContent,
 		row.querySelector('[data-testid="project-script-when"]')?.textContent ??
