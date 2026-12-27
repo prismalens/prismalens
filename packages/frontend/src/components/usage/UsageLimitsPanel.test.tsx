@@ -240,8 +240,7 @@ describe("UsageLimitsPanel limit reads on open (#1180)", () => {
 				agents: [
 					{
 						agent: "codex",
-						windows: [],
-						empty: "no-run-yet",
+						windows: [WEEKLY],
 						checkedAt: ago(6),
 					},
 				],
@@ -400,8 +399,7 @@ it("one agent's failed read stays said while another agent's read works", async 
 		return { agent, windows: [] };
 	});
 	const fresh = {
-		windows: [],
-		empty: "no-run-yet" as const,
+		windows: [WEEKLY],
 		checkedAt: ago(1),
 	};
 	await render(
