@@ -404,7 +404,8 @@ function FieldRow({
 			description={help}
 			testId={testId}
 			anchor={from.anchor}
-			besideOnPhone={field === "branchPrefix"}
+			// With Reset there too, a phone has no room for all of it on one line.
+			besideOnPhone={field === "branchPrefix" && !own}
 			changed={own}
 			onReset={
 				canEdit && !pending
