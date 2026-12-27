@@ -8,6 +8,7 @@ import type {
 } from "@prismalens/wire";
 import { useEffect, useState } from "react";
 import type { SettledNow } from "@/components/shell/SettleDialog";
+import { useHost } from "@/lib/host/session";
 import { openRow } from "@/lib/open-row";
 
 /** This page's own settle or reopen; `answeredAt` once the server took it. */
@@ -23,6 +24,7 @@ export function useSettled(
 	feedRow: ThreadRow | undefined,
 	live: boolean,
 ) {
+	const host = useHost();
 	const [here, setHere] = useState<Here | null>(null);
 	const [undo, setUndo] = useState<SettledNow["undo"]>(undefined);
 	const standsIn =
@@ -35,10 +37,10 @@ export function useSettled(
 
 	const rowSettled = !!settled || feedRow?.section === "settled";
 	useEffect(() => {
-		if (rowSettled) openRow.settled(id, feedRow);
-		else if (feedRow) openRow.stands(feedRow);
-	}, [id, rowSettled, feedRow]);
-	useEffect(() => () => openRow.left(id), [id]);
+		if (rowSettled) openRow.settled(host, id, feedRow);
+		else if (feedRow) openRow.stands(host, feedRow);
+	}, [host, id, rowSettled, feedRow]);
+	useEffect(() => () => openRow.left(host, id), [host, id]);
 
 	return {
 		settled,
