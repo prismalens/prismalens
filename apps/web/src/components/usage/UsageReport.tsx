@@ -18,12 +18,15 @@ import {
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/format-time";
 import { ModelCard } from "./ModelCard";
-import { UsageChart, type UsageMeasure } from "./UsageChart";
+import { CostSwatch, UsageChart, type UsageMeasure } from "./UsageChart";
 import {
 	agentName,
 	bucketLabel,
+	costlessTurns,
+	costTotal,
 	countOf,
 	formatCost,
+	formatEstimate,
 	formatShare,
 	formatTokens,
 	modelName,
@@ -36,6 +39,9 @@ const ESTIMATE = "Estimate, from what the agents reported";
 const listPrices = (from: string | undefined) =>
 	`Estimated at list prices${from ? ` from ${formatDate(from)}` : ""}, not a bill`;
 
+const KEY =
+	"inline-flex items-center gap-1.5 text-body text-text-2 tabular-nums";
+
 function Headline({
 	summary,
 	measure,
@@ -43,30 +49,15 @@ function Headline({
 	summary: UsageSummary;
 	measure: UsageMeasure;
 }) {
-	const { totals } = summary;
-	// With no reported cost the estimate is the figure, and its label stays beside it.
-	const estimateOnly =
-		totals.cost.amount === null && totals.cost.estimate !== null;
-	const cost = estimateOnly ? totals.cost.estimate : totals.cost.amount;
-	const value =
-		measure === "tokens"
-			? formatTokens(totals.tokens.total)
-			: formatCost(cost, totals.cost.currency);
-	const costHint = estimateOnly ? listPrices(summary.pricesFrom) : ESTIMATE;
-	const unpriced = totals.cost.unpricedTurns;
-	const estimate = measure === "cost" && totals.cost.estimate !== null && (
-		<Hint label={listPrices(summary.pricesFrom)}>
-			<span
-				className="text-body text-text-2 tabular-nums"
-				data-testid="usage-api-estimate"
-				{...fact("cost")}
-			>
-				{estimateOnly
-					? "API estimate"
-					: `≈ ${formatCost(totals.cost.estimate, totals.cost.currency)} API estimate`}
-			</span>
-		</Hint>
-	);
+	const { cost, tokens } = summary.totals;
+	const total = costTotal(cost);
+	const costless = costlessTurns(cost);
+	const both = cost.amount !== null && cost.estimate !== null;
+	const costHint = both
+		? "Reported costs plus the API estimate"
+		: cost.estimate !== null
+			? listPrices(summary.pricesFrom)
+			: ESTIMATE;
 	return (
 		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
 			<Hint label={measure === "cost" ? costHint : "Tokens in range"}>
@@ -75,20 +66,42 @@ function Headline({
 					data-testid="usage-headline"
 					{...fact(measure === "cost" ? "cost" : "usage")}
 				>
-					{measure === "cost" && cost !== null ? "≈ " : ""}
-					{value}
+					{measure === "tokens"
+						? formatTokens(tokens.total)
+						: total === null
+							? formatCost(null)
+							: formatEstimate(total, cost.currency)}
 				</span>
 			</Hint>
-			{estimateOnly && estimate}
+			{measure === "cost" && both && (
+				<Hint label={ESTIMATE}>
+					<span className={KEY} data-testid="usage-reported" {...fact("cost")}>
+						<CostSwatch of="reported" />
+						{formatCost(cost.amount, cost.currency)} reported
+					</span>
+				</Hint>
+			)}
+			{measure === "cost" && cost.estimate !== null && (
+				<Hint label={listPrices(summary.pricesFrom)}>
+					<span
+						className={KEY}
+						data-testid="usage-api-estimate"
+						{...fact("cost")}
+					>
+						<CostSwatch of="estimated" />
+						{both && `${formatEstimate(cost.estimate, cost.currency)} `}
+						API estimate
+					</span>
+				</Hint>
+			)}
 			<span className="text-body text-text-2">
 				{measure === "tokens" ? "tokens · " : ""}
 				{countOf(summary.threads, "thread")}
 			</span>
-			{!estimateOnly && estimate}
-			{measure === "cost" && unpriced > 0 && (
+			{measure === "cost" && costless > 0 && (
 				<Hint
 					label={
-						totals.cost.amount === null
+						total === null
 							? "No turn reported a cost"
 							: "The total leaves these turns out"
 					}
@@ -98,7 +111,7 @@ function Headline({
 						data-testid="usage-unpriced"
 					>
 						<CircleSlash aria-hidden className="size-3.5 text-text-3" />
-						{countOf(unpriced, "turn")} unpriced
+						{countOf(costless, "turn")} unpriced
 					</span>
 				</Hint>
 			)}
@@ -120,7 +133,7 @@ function TokenCells({
 	const part =
 		measure === "tokens"
 			? share(bucket.tokens.total, whole.tokens.total)
-			: share(bucket.cost.amount ?? 0, whole.cost.amount ?? 0);
+			: share(costTotal(bucket.cost) ?? 0, costTotal(whole.cost) ?? 0);
 	const num = "text-right tabular-nums";
 	return (
 		<>
@@ -143,14 +156,14 @@ function TokenCells({
 			<TableCell className={num}>{formatTokens(bucket.tokens.total)}</TableCell>
 			<TableCell className={num}>{formatShare(part)}</TableCell>
 			<TableCell className={num} {...fact("cost")}>
-				{bucket.cost.amount === null && bucket.cost.estimate !== null ? (
+				{(bucket.cost.amount !== null || bucket.cost.estimate === null) &&
+					formatCost(bucket.cost.amount, bucket.cost.currency)}
+				{bucket.cost.estimate !== null && (
 					<Hint label={listPrices(pricesFrom)}>
-						<span data-testid="usage-row-estimate">
-							{`≈ ${formatCost(bucket.cost.estimate, bucket.cost.currency)}`}
+						<span className="block" data-testid="usage-row-estimate">
+							{formatEstimate(bucket.cost.estimate, bucket.cost.currency)}
 						</span>
 					</Hint>
-				) : (
-					formatCost(bucket.cost.amount, bucket.cost.currency)
 				)}
 			</TableCell>
 		</>

@@ -18,9 +18,12 @@ import { UsageChart } from "./UsageChart";
 import {
 	agentName,
 	cacheHitRate,
+	costlessTurns,
 	costPerMillion,
+	costTotal,
 	countOf,
 	formatCost,
+	formatEstimate,
 	formatShare,
 	formatTokens,
 	modelName,
@@ -58,20 +61,23 @@ export function ModelCardBody({
 }) {
 	const { tokens, cost } = model;
 	const hit = cacheHitRate(tokens);
-	const perMillion = costPerMillion(cost.amount, tokens.total);
+	const costless = costlessTurns(cost);
+	const perMillion = costPerMillion(costTotal(cost), tokens.total);
 	return (
 		<div className="grid min-w-0 gap-4" data-testid="usage-model-card">
 			<dl>
-				<Fact
-					id="cost"
-					label="Cost, estimate"
-					value={formatCost(cost.amount, cost.currency)}
-				/>
+				{(cost.amount !== null || cost.estimate === null) && (
+					<Fact
+						id="cost"
+						label="Cost, estimate"
+						value={formatCost(cost.amount, cost.currency)}
+					/>
+				)}
 				{cost.estimate !== null && (
 					<Fact
 						id="cost"
 						label="API estimate"
-						value={formatCost(cost.estimate, cost.currency)}
+						value={formatEstimate(cost.estimate, cost.currency)}
 					/>
 				)}
 				<Fact
@@ -80,7 +86,9 @@ export function ModelCardBody({
 					value={
 						perMillion === null
 							? "Unpriced"
-							: formatCost(perMillion, cost.currency)
+							: cost.estimate === null
+								? formatCost(perMillion, cost.currency)
+								: formatEstimate(perMillion, cost.currency)
 					}
 				/>
 				<Fact
@@ -93,10 +101,9 @@ export function ModelCardBody({
 				<Fact label="Cache write" value={formatTokens(tokens.cacheWrite)} />
 				<Fact label="Total tokens" value={formatTokens(tokens.total)} />
 			</dl>
-			{cost.unpricedTurns > 0 && cost.amount !== null && (
+			{costless > 0 && costTotal(cost) !== null && (
 				<p className="text-meta text-text-3">
-					{countOf(cost.unpricedTurns, "turn")} reported no cost, so the
-					estimate leaves them out.
+					{countOf(costless, "turn")} unpriced, left out of the cost.
 				</p>
 			)}
 			{cost.unpricedTurns > 0 && model.agent && (
@@ -170,8 +177,7 @@ export function ModelCard({
 								) : (
 									""
 								)}
-								{countOf(model.turns, "turn")}. Cost is an estimate, from what
-								the agent reported.
+								{countOf(model.turns, "turn")}.
 							</DialogDescription>
 						</DialogHeader>
 						<ModelCardBody model={model} step={step} />

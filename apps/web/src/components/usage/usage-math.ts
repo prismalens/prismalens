@@ -3,6 +3,7 @@
 
 import {
 	type LimitWindow,
+	type UsageBucket,
 	type UsageTokens,
 	type UsageWindow,
 	usageWindowState,
@@ -57,6 +58,20 @@ export function formatCost(amount: number | null, currency = "USD"): string {
 	if (amount > 0 && amount < 0.01) return `<${money.format(0.01)}`;
 	return money.format(amount);
 }
+
+/** What agents reported plus the estimate of the turns they didn't; null when there is neither. */
+export function costTotal(cost: UsageBucket["cost"]): number | null {
+	if (cost.amount === null && cost.estimate === null) return null;
+	return (cost.amount ?? 0) + (cost.estimate ?? 0);
+}
+
+/** `≈ $2.44`: a cost worked out from list prices, or a total holding one. */
+export const formatEstimate = (amount: number, currency?: string) =>
+	`≈ ${formatCost(amount, currency)}`;
+
+/** The turns neither an agent nor a price put a cost on. */
+export const costlessTurns = (cost: UsageBucket["cost"]) =>
+	cost.unpricedTurns - cost.estimatedTurns;
 
 /** `part / whole`, 0 when the whole is 0. */
 export function share(part: number, whole: number): number {
