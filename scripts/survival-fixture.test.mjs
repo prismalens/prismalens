@@ -528,11 +528,9 @@ test("publish requires an asset matching the seed digest and accepts a match on 
 
 // The script tests run unbuilt in CI, so the real schema loads from source.
 async function realStorage() {
-	const source = (path) =>
-		new URL(`../packages/@prismalens/${path}`, import.meta.url).href;
+	const source = (path) => new URL(`../${path}`, import.meta.url).href;
 	const redirects = {
-		"../lazy-schema.js": source("contracts/src/lazy-schema.ts"),
-		"@prismalens/config/lazy-schema": source("config/src/lazy-schema.ts"),
+		"../lazy-schema.js": source("packages/wire/src/config/lazy-schema.ts"),
 	};
 	const hooks = registerHooks({
 		resolve: (specifier, context, next) =>
@@ -542,10 +540,10 @@ async function realStorage() {
 	});
 	try {
 		const { TokenVault } = await import(
-			source("integrations/src/engine/token-vault.ts")
+			source("apps/runtime/src/integrations/engine/token-vault.ts")
 		);
 		const { SharedMcpServerStoredSchema } = await import(
-			source("contracts/src/schemas/agent-setup.ts")
+			source("packages/wire/src/schemas/agent-setup.ts")
 		);
 		return { TokenVault, SharedMcpServerStoredSchema };
 	} finally {

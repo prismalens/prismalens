@@ -1420,7 +1420,9 @@ test("a draft keeps the ownership proof and drops the tarball and the sim specs"
 	);
 	assert.deepEqual(on(config), ["code", "ownership"]);
 	assert.equal(config.proofs, true);
-	const api = planFor(["apps/runtime/src/bootstrap/main.ts"], { draft: true });
+	const api = planFor(["apps/runtime/src/threads/threads.controller.ts"], {
+		draft: true,
+	});
 	assert.deepEqual(on(api), ["code"]);
 	assert.deepEqual([api.proofs, api.units, api.api], [false, "affected", true]);
 });
