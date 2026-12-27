@@ -509,7 +509,7 @@ function Body(props: ScheduleFormProps) {
 					/>
 					<p
 						id={faultId}
-						role={boxLine ? "alert" : undefined}
+						aria-live="polite"
 						className="min-h-4 px-3 text-meta text-danger"
 						data-testid="schedule-box-fault"
 					>
