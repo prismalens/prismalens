@@ -28,7 +28,7 @@ const finished = (i: Thread) => !["pending", "running"].includes(i.status);
 async function startThread(sessionName: string, text: string): Promise<string> {
 	const res = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `${text} fake-session:${sessionName}` },
+		body: { subject: { kind: "none" }, text: `${text} fake-session:${sessionName}`, accessLevel: "full-access" },
 	});
 	return res.threadId;
 }
@@ -69,10 +69,6 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 	it.each([{ restart: false }, { restart: true }])(
 		"limit-with-child-reports (restart: $restart): three reports by message wait while Limited, then reach the starter once each, in order, on resume",
 		async ({ restart }) => {
-			// ce798d662 makes turnsPerDay a required tree setting; fd1fac924 drops depth and adds pairPerDay.
-			const treeSettings = { agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200, pairPerDay: 20 };
-			const put = await pl.fetchAs("PUT", "/threads/tree-settings", treeSettings);
-			expect([put.status, await put.json()]).toEqual([200, treeSettings]);
 			const id = await startThread("limit-with-child-reports", "Why is the pool exhausted?");
 			expect(await waitForStop(id, 60_000)).toMatchObject({ status: "failed", endReason: "limited" });
 

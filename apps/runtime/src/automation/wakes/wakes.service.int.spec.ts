@@ -257,18 +257,18 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect((await s.sessionOf(after)).limit).toBeUndefined();
 		});
 
-		it("with no reset known, the resume line and the session say a next try, try 2 of 7, never a reset (#1101)", async () => {
+		it("with no reset known, the resume line and the session name a next try and no count (#1101)", async () => {
 			const t = await thread();
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: "You've hit your session limit. Upgrade for more usage." });
 			const events = await threadRuns.allEvents(t.id);
-			expect(events.find((e) => e.kind === "resume_scheduled")).toMatchObject({
-				attempt: 1,
-				maxAttempts: 7,
-				nextTry: { n: 2, of: 7 },
-			});
+			const scheduled = events.find((e) => e.kind === "resume_scheduled");
+			expect(scheduled).toMatchObject({ attempt: 1 });
+			expect(scheduled).not.toHaveProperty("maxAttempts");
+			expect(scheduled).not.toHaveProperty("nextTry");
 			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
-			expect((await s.sessionOf(row)).limit).toMatchObject({ resetsAt: null, nextTry: { n: 2, of: 7 } });
+			expect((await s.sessionOf(row)).limit).toMatchObject({ resetsAt: null });
+			expect((await s.sessionOf(row)).limit?.nextTry).toBeUndefined();
 		});
 
 		it("a known reset carries no next try (#1101)", async () => {
@@ -298,16 +298,16 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect(wake).toMatchObject({
 				state: "pending",
 				attempts: 2,
-				payload: { mode: "rate_limited", maxAttempts: 5 },
+				payload: { mode: "rate_limited" },
 			});
 			expect(wake?.at).toEqual(new Date(now.getTime() + 20_000));
 		});
 
-		it("with no time, retries every 30 minutes up to 6 times, then stops and says so", async () => {
+		it("with no time, retries every 30 minutes and is still trying after the twelfth", async () => {
 			const text = "You've hit your session limit. Upgrade for more usage.";
 			const t = await thread({ harness: "claude-code", error: text });
 			let now = new Date(2026, 10, 7, 13, 0);
-			for (let attempt = 1; attempt <= 6; attempt++) {
+			for (let attempt = 1; attempt <= 12; attempt++) {
 				const s = lifecycle(now);
 				await s.onSettled(t.id, { outcome: "failed", error: text });
 				const wake = await wakes.latest(t.id, "limit");
@@ -319,12 +319,9 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			}
 			const s = lifecycle(now);
 			await s.onSettled(t.id, { outcome: "failed", error: text });
-			const last = await wakes.latest(t.id, "limit");
-			expect(last).toMatchObject({ state: "skipped", attempts: 7, payload: { gaveUp: true } });
-			expect((await threadRuns.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resume_scheduled", at: null, gaveUp: true });
+			expect(await wakes.latest(t.id, "limit")).toMatchObject({ state: "pending", attempts: 13 });
 			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
-			expect((await s.sessionOf(row)).limit).toMatchObject({ gaveUp: true });
-			expect((await s.sessionOf(row)).limit?.nextAttemptAt).toBeUndefined();
+			expect((await s.sessionOf(row)).limit?.nextAttemptAt).toBe(new Date(now.getTime() + 30 * 60_000).toISOString());
 		});
 
 		it("a usage limit whose text names no reset takes its reset from the latest agent_quota event with status rejected and future resetsAt", async () => {
@@ -529,7 +526,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			});
 		});
 
-		it("a refused resume waits for the next pass, records its resume once, and gives up after a day", async () => {
+		it("a refused resume waits for the next pass, records its resume once, and still waits after a month", async () => {
 			const t = await thread();
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
@@ -539,8 +536,11 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await s.process(new Date(at.getTime() + 120_000));
 			expect((await wakes.latest(t.id, "limit"))?.state).toBe("pending");
 			expect((await kinds(t.id)).filter((k) => k === "resumed")).toHaveLength(1);
-			await s.process(new Date(at.getTime() + 24 * 60 * 60_000));
-			expect(await wakes.latest(t.id, "limit")).toMatchObject({ state: "skipped", payload: { skipped: "The checkout is in use." } });
+			await s.process(new Date(at.getTime() + 30 * 24 * 60 * 60_000));
+			expect((await wakes.latest(t.id, "limit"))?.state).toBe("pending");
+			refuse = undefined;
+			await s.process(new Date(at.getTime() + 31 * 24 * 60 * 60_000));
+			expect((await wakes.latest(t.id, "limit"))?.state).toBe("done");
 		});
 
 		it("a Blocked stop gives endReason blocked, a skipped wake, and is cleared by a successful turn", async () => {
@@ -579,7 +579,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect(sessionCleared.limit).toBeUndefined();
 		});
 
-		it("a rate limit whose recorded failure has attempt: 5 gives up", async () => {
+		it("a rate limit whose recorded failure has attempt: 5 gets a sixth try", async () => {
 			const t = await thread({ status: "failed", error: "Rate limit exceeded" });
 			await say(t.id, [
 				{ kind: "error", message: "Rate limit exceeded", failure: { mode: "rate_limited", attempt: 5 } },
@@ -588,15 +588,13 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await s.onSettled(t.id, { outcome: "failed", error: "Rate limit exceeded" });
 			const wake = await wakes.latest(t.id, "limit");
 			expect(wake).toMatchObject({
-				state: "skipped",
+				state: "pending",
 				attempts: 6,
-				payload: { gaveUp: true, maxAttempts: 5, mode: "rate_limited" },
+				payload: { mode: "rate_limited" },
 			});
 			const events = await threadRuns.allEvents(t.id);
 			expect(events.at(-1)).toMatchObject({
 				kind: "resume_scheduled",
-				gaveUp: true,
-				maxAttempts: 5,
 				attempt: 6,
 				mode: "rate_limited",
 			});

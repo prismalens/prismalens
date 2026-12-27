@@ -464,11 +464,8 @@ describe("A command passes the approval gate", () => {
 		return t;
 	};
 
-	it.each(["supervised", "auto-edits"])("Given %s, the allow setting and a chain allowance, Then an Allow once or Deny card shows the command, reason and folder, and Deny starts nothing", async (level) => {
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		await (await db()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
+	it.each(["supervised", "auto-edits"])("Given %s, Then an Allow once or Deny card shows the command, reason and folder, and Deny starts nothing", async (level) => {
 		const t = await asker(level);
-		await (await db()).treeAllowance.create({ data: { rootId: t.id, grantedBy: "host" } });
 
 		const res = await startCall(t.id, "node mark.mjs");
 

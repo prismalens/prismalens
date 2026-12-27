@@ -240,6 +240,9 @@ const ALL_TOOLS = [
 	"pl_thread_batch",
 	"pl_thread_list",
 	"pl_thread_read",
+	"pl_thread_rewind",
+	"pl_thread_send",
+	"pl_thread_start",
 	"pl_thread_stop",
 	"pl_thread_title",
 	"pl_thread_wait",
@@ -266,13 +269,16 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			}
 		).tools;
 		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
-		const writes = ["pl_command_start", "pl_pr_finish", "pl_pr_update", "pl_thread_batch", "pl_thread_stop"];
+		const writes = ["pl_command_start", "pl_pr_finish", "pl_pr_update", "pl_thread_batch", "pl_thread_rewind", "pl_thread_send", "pl_thread_start", "pl_thread_stop"];
 		expect(tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name).sort()).toEqual(writes);
 		expect(Object.fromEntries(tools.filter((t) => writes.includes(t.name)).map((t) => [t.name, t.annotations]))).toEqual({
 			pl_command_start: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 			pl_pr_finish: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 			pl_pr_update: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 			pl_thread_batch: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+			pl_thread_rewind: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+			pl_thread_send: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+			pl_thread_start: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 			pl_thread_stop: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 		});
 	});
@@ -310,6 +316,9 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_thread_batch",
 			"pl_thread_list",
 			"pl_thread_read",
+			"pl_thread_rewind",
+			"pl_thread_send",
+			"pl_thread_start",
 			"pl_thread_stop",
 			"pl_thread_title",
 			"pl_thread_wait",
@@ -498,6 +507,9 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_project_add",
 			"pl_propose_action",
 			"pl_thread_batch",
+			"pl_thread_rewind",
+			"pl_thread_send",
+			"pl_thread_start",
 			"pl_thread_stop",
 			"pl_thread_title",
 			"pl_thread_wait",

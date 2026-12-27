@@ -47,7 +47,7 @@ import {
 } from "@prismalens/wire";
 import { HarnessService } from "../agents/harness/harness.service.js";
 import { requireReadyHarness } from "../agents/harness/ready-harness.js";
-import { limitResetOf, nextTryOf } from "../automation/wakes/session.js";
+import { limitResetOf } from "../automation/wakes/session.js";
 import { VIEW_ONLY } from "../host/access/owner.js";
 import * as clock from "../host/clock.js";
 import { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
@@ -149,8 +149,6 @@ export interface TreePlacement {
 	title: string;
 	/** The pending action that started it: a retried start finds this thread again. */
 	actionId: string;
-	/** Runs in the start's transaction before this thread is placed, so a cap never counts it; a throw leaves no thread. */
-	admit?: (tx: Prisma.TransactionClient) => Promise<void>;
 	/** Who wrote the opening message: the thread that started this one, or the person who forked it. */
 	origin: MessageOrigin;
 	/** The commit or ref each repo is checked out at; absent takes the default branch. */
@@ -446,7 +444,6 @@ export class ThreadsService {
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
-				await tree?.admit?.(tx);
 				await app?.admit(tx, id);
 				if (repositoryId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
@@ -1169,17 +1166,8 @@ export class ThreadsService {
 				payload as Record<string, unknown>,
 				r.thread.limitResetsAt,
 			);
-			const nextTry = nextTryOf(
-				{
-					state: r.state as "pending",
-					attempts: r.attempts,
-					payload: payload as Record<string, unknown>,
-				},
-				resetsAt,
-			);
 			out.set(r.threadId, {
 				resetsAt: resetsAt?.toISOString() ?? null,
-				...(nextTry ? { nextTry } : {}),
 				...(mode.success ? { mode: mode.data } : {}),
 				...(r.state === "pending" && r.thread.autoResume !== false
 					? { nextAttemptAt: r.at.toISOString() }

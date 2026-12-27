@@ -7,8 +7,7 @@ import { SCHEDULE_VIEW_ONLY, schedulesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { mayOperate, requireOperate } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
+import { Contract } from "../../transport/http/route.js";
 import { ScheduleError, SchedulesService } from "./schedules.service.js";
 
 /** Every device reads; one that may start threads writes. Answers its id. */
@@ -27,7 +26,6 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@Throttled(writes)
 @Injectable()
 export class SchedulesController {
 	constructor(private readonly schedules: SchedulesService) {}

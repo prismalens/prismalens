@@ -482,7 +482,24 @@ describe("TokenRefresher — OAuth2 refresh strategy", () => {
 		expect(deps.updates).toHaveLength(0);
 	});
 
-	it("marks REFRESH_FAILED on a server error without leaking the body", async () => {
+	it.each([
+		["a 500", () => Promise.resolve(new Response("down", { status: 500 }))],
+		["a 429", () => Promise.resolve(new Response("slow", { status: 429 }))],
+		["no network", () => Promise.reject(new TypeError("fetch failed"))],
+	])("keeps the connection ACTIVE through 4 failures of %s", async (_why, answer) => {
+		const deps = new MemoryRefreshDeps();
+		seed(deps);
+		fetchMock.mockImplementation(answer);
+		const refresher = new TokenRefresher(VAULT, deps);
+
+		for (let i = 0; i < 4; i++)
+			await expect(refresher.getValidToken("conn_1")).rejects.toThrow();
+
+		expect(deps.errors.map((e) => e.status)).toEqual(["ACTIVE", "ACTIVE", "ACTIVE", "ACTIVE"]);
+		expect(fetchMock).toHaveBeenCalledTimes(4);
+	});
+
+	it("records a server error without leaking the body", async () => {
 		const deps = new MemoryRefreshDeps();
 		seed(deps);
 		fetchMock.mockResolvedValue(
@@ -493,7 +510,7 @@ describe("TokenRefresher — OAuth2 refresh strategy", () => {
 		await expect(refresher.getValidToken("conn_1")).rejects.toThrow(
 			"Token refresh failed (HTTP 500)",
 		);
-		expect(deps.errors[0].status).toBe("REFRESH_FAILED");
+		expect(deps.errors[0].status).toBe("ACTIVE");
 		expect(deps.errors[0].error).not.toContain("secret-xyz");
 		expect(deps.updates).toHaveLength(0);
 	});

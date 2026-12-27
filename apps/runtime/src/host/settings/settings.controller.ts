@@ -19,8 +19,7 @@ import {
 	launch,
 } from "../../projects/run-workspaces/editors.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
+import { Contract } from "../../transport/http/route.js";
 import { requireHostOwner } from "../access/host.js";
 import { isOwner, requireOwner } from "../access/owner.js";
 import { getAppDataDir } from "../config/index.js";
@@ -31,7 +30,6 @@ import { DiagnosticsService } from "./diagnostics.service.js";
 import { ActiveRunsError, SettingsService } from "./settings.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
 
-@Throttled(writes)
 @Injectable()
 export class SettingsController {
 	constructor(

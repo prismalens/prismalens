@@ -38,14 +38,12 @@ import {
 	asksLeftOpen,
 	type CustomModel,
 	customModelsOf,
-	DISPATCH_CONCURRENCY_DEFAULT,
 	effectiveAccess,
 	FOLLOW_UP_CUT,
 	HelperPlaceSchema,
 	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
-	MAX_WAITING_MESSAGES,
 	type MessageEdit,
 	type MessageOrigin,
 	type MessageOriginKind,
@@ -87,8 +85,10 @@ import { RepoSourceService } from "../../agents/harness/repo-source.service.js";
 import { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
 import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
 import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import * as clock from "../../host/clock.js";
 import { getConfig } from "../../host/config/index.js";
 import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
+import { readPreview } from "../../host/previews/preview-state.js";
 import {
 	TelemetryService,
 	triggerFor,
@@ -107,6 +107,30 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { Prisma, QueueItem, Thread } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import {
+	handedView,
+	lineView,
+	unreadView,
+	unsureView,
+} from "../queue/line-view.js";
+import {
+	extrasOf,
+	type ItemExtras,
+	type ItemOpening,
+	lineOf,
+	midTurnFit,
+	originOf,
+	type PromptNote,
+	runQueue,
+} from "../queue/run-queue.js";
+import {
+	type EditRefusal,
+	type ItemWords,
+	KEPT_ASK,
+	QUEUE_PREVIEW,
+	ThreadQueue,
+	UNDO_TAKE_BACK_MS,
+} from "../queue/thread-queue.js";
 import { agentCommandsKey } from "../references/references.service.js";
 import { attachmentsDir } from "../runs/attachments.service.js";
 import type { InternalThreadResultDto } from "../runs/dto/index.js";
@@ -158,47 +182,6 @@ import {
 } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 import {
-	appOf,
-	batchOf,
-	fromSystem,
-	jobMessage,
-	labelOf,
-	type OpeningJob,
-	openingOrigin,
-	pressedByPerson,
-	senderOf,
-} from "./message-origin.js";
-
-/** Settings → Agent → "Questions from agents wait for", in minutes (#1024). */
-export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
-
-import * as clock from "../../host/clock.js";
-import { readPreview } from "../../host/previews/preview-state.js";
-import {
-	handedView,
-	lineView,
-	unreadView,
-	unsureView,
-} from "../queue/line-view.js";
-import {
-	extrasOf,
-	type ItemExtras,
-	type ItemOpening,
-	lineOf,
-	midTurnFit,
-	originOf,
-	type PromptNote,
-	runQueue,
-} from "../queue/run-queue.js";
-import {
-	type EditRefusal,
-	type ItemWords,
-	KEPT_ASK,
-	QUEUE_PREVIEW,
-	ThreadQueue,
-	UNDO_TAKE_BACK_MS,
-} from "../queue/thread-queue.js";
-import {
 	type Containment,
 	containPrevious,
 	machineRestarted,
@@ -216,6 +199,17 @@ import {
 	STILL_FINISHING,
 	turnIdOf,
 } from "./job-store.js";
+import {
+	appOf,
+	batchOf,
+	fromSystem,
+	jobMessage,
+	labelOf,
+	type OpeningJob,
+	openingOrigin,
+	pressedByPerson,
+	senderOf,
+} from "./message-origin.js";
 import {
 	APP_TURN_CUT,
 	BOOT_LOOP_MS,
@@ -1212,9 +1206,7 @@ export class DispatchService
 			this.bus,
 			createInProcessRunner(ports),
 			{
-				concurrency:
-					getConfig().PRISMALENS_DISPATCH_CONCURRENCY ??
-					DISPATCH_CONCURRENCY_DEFAULT,
+				concurrency: getConfig().PRISMALENS_DISPATCH_CONCURRENCY,
 				limits: () => this.dispatchLimits(),
 				mayStart: (job) => this.appMayStart(job),
 				// A claim still races the stream controller's own subscribe, so
@@ -1275,12 +1267,15 @@ export class DispatchService
 	 */
 	async dispatchLimits(): Promise<DispatchLimits> {
 		const env = getConfig().PRISMALENS_DISPATCH_CONCURRENCY;
-		// Unreadable settings keep the env cap: the pass runs at the default only when none is set.
+		// A set number may be what can't be read, so only the env cap lets the pass go on without it.
 		const set = await this.harnessService
 			.getSettings()
 			.then((s) => s.concurrency)
-			.catch(() => undefined);
-		const total = env ?? set?.total ?? DISPATCH_CONCURRENCY_DEFAULT;
+			.catch((error: unknown) => {
+				if (env === undefined) throw error;
+				return undefined;
+			});
+		const total = env ?? set?.total ?? Number.POSITIVE_INFINITY;
 		const perAgent = set?.perAgent ?? {};
 		const pinned = process.env.PRISMALENS_HARNESS?.trim() || null;
 		// Resolving Auto scans PATH, about a second on Windows: only a capped pass meeting a job that
@@ -1573,7 +1568,7 @@ export class DispatchService
 		if (process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL)
 			performance.mark("dispatch-started");
 		this.logger.debug(
-			`Dispatch loop started, concurrency cap ${getConfig().PRISMALENS_DISPATCH_CONCURRENCY ?? "from settings"}, owner ${this.dispatcher.ownerToken}`,
+			`Dispatch loop started, runs at once ${getConfig().PRISMALENS_DISPATCH_CONCURRENCY ?? "from settings"}, owner ${this.dispatcher.ownerToken}`,
 		);
 	}
 
@@ -2371,6 +2366,7 @@ export class DispatchService
 				if (session.retry) await this.queue?.endFailedHold(tx, id);
 				if (person && !session.fromQueue && !session.again)
 					await this.queue?.endEmptyHold(tx, id);
+				await this.queue?.forgetStop(tx, id);
 				if (session.wakeId) {
 					const taken = await tx.threadWake.updateMany({
 						where: { id: session.wakeId, state: "pending" },
@@ -2864,13 +2860,6 @@ export class DispatchService
 				!(on && mode === "queue" && (await limitResumes(tx, id)))
 			)
 				return null;
-			if (["person", "thread", "app"].includes(origin.kind)) {
-				const n = await tx.queueItem.count({
-					where: { threadId: id, state: "waiting" },
-				});
-				if (n >= MAX_WAITING_MESSAGES)
-					throw new FollowUpRefused(SEND_REFUSALS.queue_full());
-			}
 			const { item } = await queue.add(tx, {
 				...(with_.id ? { id: with_.id } : {}),
 				threadId: id,
@@ -3094,6 +3083,7 @@ export class DispatchService
 				await queue.takeBackJobs(tx, [id]);
 				if (on || (await queue.waits(id, tx)))
 					await queue.pause(id, by, "stop", tx);
+				else if (!stop.by) await queue.markStopped(tx, id);
 			}
 			// With the check, so no message the run takes on next is the one marked.
 			if (job?.status === "running") await markStop(tx, id, stop.by);
@@ -3108,6 +3098,11 @@ export class DispatchService
 			select: { payload: true },
 		});
 		return turnIdOf(job?.payload ?? "", id) === turn;
+	}
+
+	/** Whether the person stopped the thread and nothing of theirs has started it since. */
+	async stoppedByPerson(id: string): Promise<boolean> {
+		return !!(await this.queue?.stoppedByPerson(id));
 	}
 
 	/** Continue: lifts the hold, or only the one of `since`, and starts an idle thread's line. False when that hold is gone. */
@@ -3242,11 +3237,10 @@ export class DispatchService
 	}
 
 	/** The thread's line for its screen; empty for a thread that has none. */
-	async line(thread: {
-		id: string;
-		status: string;
-		harness: string | null;
-	}): Promise<ThreadLine> {
+	async line(
+		thread: { id: string; status: string; harness: string | null },
+		after?: string,
+	): Promise<ThreadLine> {
 		if (!this.queue) return { paused: null, messages: [] };
 		const agent = thread.harness ? agentLabel(thread.harness) : "The agent";
 		const sends =
@@ -3281,6 +3275,7 @@ export class DispatchService
 			{ id: thread.id, status: thread.status, agent },
 			!isWorkflowLive(thread.status) && (await this.providerStopped(thread.id)),
 			isWorkflowLive(thread.status) ? this.askTurn(thread.id)?.takes : null,
+			after,
 		);
 		return { ...line, ...unsure };
 	}

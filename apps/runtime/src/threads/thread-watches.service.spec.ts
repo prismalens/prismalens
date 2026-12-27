@@ -132,17 +132,17 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		expect(watchMet(pr({ checks: none, fetchedAt: "2026-01-01T00:00:00.000Z" }), "checks_done")).toBe("checks none");
 	});
 
-	it("Given a wake, Then one agent wake is pending with the agent's reason, a second replaces it, and the thread records each", async () => {
+	it("Given two wakes, Then both are pending with the agent's reasons, and the thread records each", async () => {
 		const h = harness();
-		expect(await h.svc.wakeup(THREAD, 120, "Check the rollout")).toMatchObject({ replaced: false });
-		const second = await h.svc.wakeup(THREAD, 600, "Check again");
-		expect(second).toMatchObject({ replaced: true });
-		expect(h.wakes.filter((w) => w.state === "pending")).toEqual([
-			expect.objectContaining({ kind: "agent", reason: "The wake you scheduled (pl_wakeup_schedule) is due: Check again" }),
+		await h.svc.wakeup(THREAD, 120, "Check the rollout");
+		await h.svc.wakeup(THREAD, 600, "Check again");
+		expect(h.wakes.filter((w) => w.state === "pending").map((w) => w.reason)).toEqual([
+			"The wake you scheduled (pl_wakeup_schedule) is due: Check the rollout",
+			"The wake you scheduled (pl_wakeup_schedule) is due: Check again",
 		]);
-		expect(h.events.map((e) => [e.kind, e.reason, e.replaced ?? false, e.branchId])).toEqual([
-			["wake_scheduled", "Check the rollout", false, "watches"],
-			["wake_scheduled", "Check again", true, "watches"],
+		expect(h.events.map((e) => [e.kind, e.reason, e.branchId])).toEqual([
+			["wake_scheduled", "Check the rollout", "watches"],
+			["wake_scheduled", "Check again", "watches"],
 		]);
 		expect(h.bus.publish).toHaveBeenCalledTimes(2);
 	});
@@ -159,33 +159,16 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		const h = harness();
 		expect(await h.svc.link(THREAD, "https://github.com/acme/shop/pull/12")).toMatchObject({ pr: { id: "pr1" } });
 		expect(h.prSvc.linkFromUser).toHaveBeenCalledWith(THREAD, expect.any(String), "agent");
-		const [wakeup] = watchTools(h.svc);
  const link = watchTools(h.svc).find(t => t.name === "pl_pr_link");
 		const ctx = { runId: THREAD, signal: new AbortController().signal };
 		expect(await link?.run({ url: "https://example.com/other/pull/1" }, ctx)).toMatchObject({ failure: { error: "invalid_input" } });
-		expect(wakeup?.input.safeParse({ delaySeconds: 30, reason: "x" }).success).toBe(false);
-		expect(wakeup?.input.safeParse({ delaySeconds: 86_401, reason: "x" }).success).toBe(false);
 	});
 
-	it("accepts 13 wakes in a day, and each later one replaces the pending wake", async () => {
+	it("accepts 13 wakes in a day and keeps every one", async () => {
 		const h = harness();
 		const results: Awaited<ReturnType<typeof h.svc.wakeup>>[] = [];
 		for (let i = 0; i < 13; i++) results.push(await h.svc.wakeup(THREAD, 60, `again ${i}`));
-		expect(results.map((r) => ("replaced" in r ? r.replaced : r.error))).toEqual([
-			false,
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-		]);
+		expect(results.map((r) => ("error" in r ? r.error : "scheduled"))).toEqual(Array(13).fill("scheduled"));
 		expect(h.wakes.filter((w) => w.state === "pending")).toEqual([
 			expect.objectContaining({
 				kind: "agent",
@@ -194,32 +177,11 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		]);
 	});
 
-	it("refuses a wake 8 days after the person last wrote, and accepts one at exactly 7 days", async () => {
-		const late = harness();
-		late.spoke.at = new Date(Date.now() - 8 * 24 * 60 * 60_000);
-		expect(await late.svc.wakeup(THREAD, 60, "late")).toEqual({
-			error: "The user has not written in this thread for 7 days.",
-			silent: true,
-		});
-		const [tool] = watchTools(late.svc);
-		expect(
-			await tool?.run(
-				{ delaySeconds: 60, reason: "late" },
-				{ runId: THREAD, signal: new AbortController().signal },
-			),
-		).toMatchObject({
-			failure: {
-				error: "disabled",
-				message: "The user has not written in this thread for 7 days.",
-				next: "Ask the user to keep this running.",
-			},
-		});
-
-		const edge = harness();
-		edge.spoke.at = new Date(Date.now() - 7 * 24 * 60 * 60_000);
-		const accepted = await edge.svc.wakeup(THREAD, 120, "on the day");
-		expect(accepted).toMatchObject({ replaced: false });
-		expect(accepted).not.toHaveProperty("error");
+	it("accepts a wake 30 days after the person last wrote", async () => {
+		const h = harness();
+		h.spoke.at = new Date(Date.now() - 30 * 24 * 60 * 60_000);
+		const accepted = await h.svc.wakeup(THREAD, 120, "still going");
+		expect(Object.keys(accepted)).toEqual(["at"]);
 	});
 
 	it.each([

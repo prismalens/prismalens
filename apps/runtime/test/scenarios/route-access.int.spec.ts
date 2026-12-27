@@ -112,7 +112,6 @@ const groups: Record<string, () => Call[]> = {
 	"proposals and thread settings": () => [
 		["POST", `${threadPath(thread)}/proposals/${randomUUID()}/dismiss`, {}],
 		["PUT", "/threads/settings", {}],
-		["PUT", "/threads/tree-settings", {}],
 	],
 	"notification choices": () => [
 		["PUT", "/attention/prefs", PREFS],

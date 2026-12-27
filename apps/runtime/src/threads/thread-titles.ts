@@ -24,7 +24,7 @@ export function plainTitle(raw: string): string {
 	return flatTitle(raw).slice(0, THREAD_TITLE_MAX).trim();
 }
 
-/** `plainTitle` before its length cap. */
+/** `plainTitle` before the cut a derived title gets. */
 function flatTitle(raw: string): string {
 	return inlinePlain(raw.replace(BREAKS, " "))
 		.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1")
@@ -78,7 +78,7 @@ export async function renameThread(
 	id: string,
 	raw: string,
 ): Promise<{ id: string; title: string }> {
-	const title = plainTitle(raw);
+	const title = flatTitle(raw);
 	if (!title)
 		throw new ORPCError("BAD_REQUEST", { message: "A title needs text" });
 	const { count } = await db.thread.updateMany({

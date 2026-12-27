@@ -20,6 +20,7 @@ import {
 	type OnModuleInit,
 } from "@nestjs/common";
 import * as clock from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
 // Constructor-injected — Nest's reflection-based DI needs the runtime class
 // reference from a value import to populate emitDecoratorMetadata. `import
 // type` here breaks boot with UnknownDependenciesException.
@@ -35,10 +36,7 @@ export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 /** Refresh tokens expiring within this window */
 const EXPIRY_BUFFER_MS = 10 * 60 * 1000;
 
-/** Max consecutive failures before marking connection broken */
-const MAX_CONSECUTIVE_ERRORS = 3;
-
-/** Max connections to refresh per cycle (prevents unbounded queries) */
+/** Connections read at once; a sweep reads page after page. */
 const BATCH_SIZE = 100;
 
 /**
@@ -104,63 +102,48 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 
 		const cutoff = new Date(clock.now() + EXPIRY_BUFFER_MS);
 
-		const expiringConnections = await this.prisma.connection.findMany({
-			where: {
-				status: "ACTIVE",
-				tokenExpiresAt: { lt: cutoff },
-				integration: { templateId: { in: OAUTH2_TEMPLATE_IDS } },
-			},
-			select: { id: true },
-			orderBy: { tokenExpiresAt: "asc" },
-			take: BATCH_SIZE,
-		});
-
-		if (expiringConnections.length === 0) {
-			this.logger.debug("No tokens expiring soon");
-			return;
-		}
-
-		this.logger.log(
-			`Found ${expiringConnections.length} connections with expiring tokens`,
-		);
-
 		let refreshed = 0;
 		let failed = 0;
+		// Paged past each row read, so connections that keep failing never hide the rest.
+		let after: Prisma.ConnectionWhereInput = {};
 
-		for (const conn of expiringConnections) {
-			if (this.stopped) break;
-			try {
-				await this.integrationsService.resolveAccessToken(conn.id);
-				refreshed++;
-			} catch (error) {
-				failed++;
-				this.logger.warn(
-					`Failed to refresh token for connection ${conn.id}: ${
-						error instanceof Error ? error.message : "Unknown"
-					}`,
-				);
+		for (;;) {
+			const page = await this.prisma.connection.findMany({
+				where: {
+					status: "ACTIVE",
+					tokenExpiresAt: { lt: cutoff },
+					integration: { templateId: { in: OAUTH2_TEMPLATE_IDS } },
+					...after,
+				},
+				select: { id: true, tokenExpiresAt: true },
+				orderBy: [{ tokenExpiresAt: "asc" }, { id: "asc" }],
+				take: BATCH_SIZE,
+			});
 
-				// Error recording (consecutiveErrors increment, lastErrorMessage, lastErrorAt)
-				// is already handled by TokenRefresher.doRefresh → deps.markConnectionError.
-				// Only check threshold here to mark REFRESH_FAILED.
-				const conn_updated = await this.prisma.connection.findUnique({
-					where: { id: conn.id },
-					select: { consecutiveErrors: true },
-				});
-
-				if (
-					conn_updated &&
-					conn_updated.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS
-				) {
-					await this.prisma.connection.update({
-						where: { id: conn.id },
-						data: { status: "REFRESH_FAILED" },
-					});
+			for (const conn of page) {
+				if (this.stopped) return;
+				try {
+					await this.integrationsService.resolveAccessToken(conn.id);
+					refreshed++;
+				} catch (error) {
+					failed++;
+					// TokenRefresher records the error and the connection's status.
 					this.logger.warn(
-						`Connection ${conn.id} marked REFRESH_FAILED after ${conn_updated.consecutiveErrors} consecutive errors`,
+						`Failed to refresh token for connection ${conn.id}: ${
+							error instanceof Error ? error.message : "Unknown"
+						}`,
 					);
 				}
 			}
+
+			const last = page.at(-1);
+			if (page.length < BATCH_SIZE || !last?.tokenExpiresAt) break;
+			after = {
+				OR: [
+					{ tokenExpiresAt: { gt: last.tokenExpiresAt } },
+					{ tokenExpiresAt: last.tokenExpiresAt, id: { gt: last.id } },
+				],
+			};
 		}
 
 		this.logger.log(

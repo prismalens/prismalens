@@ -51,7 +51,6 @@ import { record, type Tx } from "./tool-clients.service.js";
 
 const logger = new Logger({ context: "OutsideAdmission" });
 
-const REQUEST_DAYS = 30;
 const STOP_MS = 10_000;
 const STOP_LOOK_MS = 200;
 const MAY_NOT = "The app that asked for this may no longer do it.";
@@ -307,47 +306,6 @@ export class OutsideAdmission {
 				logger.error("Could not cancel a queued turn", e);
 			}
 		}
-	}
-
-	/** Finished requests of threads that rest, past their age. A key used again after that is new. */
-	async prune(): Promise<void> {
-		const oldest = new Date(date().getTime() - REQUEST_DAYS * 86_400_000);
-		const live = await this.prisma.thread.findMany({
-			where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
-			select: { id: true },
-		});
-		// What says an app's limit stands behind a thread, for as long as the thread is there.
-		const reach = await this.prisma.toolClientRequest.findMany({
-			where: { tool: { in: ["start", "send"] }, targetId: { not: null } },
-			orderBy: { createdAt: "desc" },
-			distinct: ["toolClientId", "targetId"],
-			select: { id: true, targetId: true },
-		});
-		const threads = await this.prisma.thread.findMany({
-			where: { id: { in: reach.flatMap((r) => r.targetId ?? []) } },
-			select: { id: true },
-		});
-		const there = new Set(threads.map((t) => t.id));
-		const kept = reach.filter((r) => r.targetId && there.has(r.targetId));
-		await this.prisma.toolClientRequest.deleteMany({
-			where: {
-				id: { notIn: kept.map((r) => r.id) },
-				AND: [
-					{
-						OR: [
-							{ finishedAt: { lt: oldest } },
-							{ finishedAt: null, createdAt: { lt: oldest } },
-						],
-					},
-					{
-						OR: [
-							{ targetId: null },
-							{ targetId: { notIn: live.map((r) => r.id) } },
-						],
-					},
-				],
-			},
-		});
 	}
 
 	private async once(

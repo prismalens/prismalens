@@ -10,7 +10,6 @@ export const dispatchSchema = /* @__PURE__ */ lazySchema(() =>
 			.number()
 			.int()
 			.min(1, "Concurrency must be at least 1")
-			.max(100, "Concurrency must not exceed 100")
 			.optional()
 			.describe(
 				"Runs at once; when set it wins over Settings → Agents → Runs at once (#1334 L10)",

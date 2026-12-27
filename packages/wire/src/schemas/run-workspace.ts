@@ -15,14 +15,14 @@ export const RetentionSchema = /* @__PURE__ */ lazySchema(() =>
 		z.object({ kind: z.literal("always-remove") }),
 		z.object({
 			kind: z.literal("keep-days"),
-			days: z.number().int().min(1).max(365),
+			days: z.number().int().min(1),
 		}),
 		z.object({ kind: z.literal("keep-until-resolved") }),
 	]),
 );
 export type Retention = z.infer<typeof RetentionSchema>;
 
-const Command = /* @__PURE__ */ lazySchema(() => z.string().max(4000));
+const Command = /* @__PURE__ */ lazySchema(() => z.string());
 export const OsCommandsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		posix: Command.optional(),

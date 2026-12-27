@@ -9,15 +9,13 @@ import { requireOwner } from "../host/access/owner.js";
 import { detectEditors } from "../projects/run-workspaces/editors.js";
 import { implement } from "../shared/utils/implement.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
-import { Contract, Throttled } from "../transport/http/route.js";
-import { writes } from "../transport/http/throttle.js";
+import { Contract } from "../transport/http/route.js";
 import {
 	readThreadContextSettings,
 	writeThreadContextSettings,
 } from "./thread-context-settings.js";
 
 /** Settings → "Show pull request status" and General → "Open files in" (#1024). */
-@Throttled(writes)
 @Injectable()
 export class ThreadContextSettingsController {
 	constructor(private readonly prisma: PrismaService) {}

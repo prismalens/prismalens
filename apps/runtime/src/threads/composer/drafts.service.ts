@@ -13,7 +13,6 @@ import {
 	type ComposerDraft,
 	DRAFT_FILE_ORPHAN_AFTER_MS,
 	DRAFT_SWEEP_AFTER_MS,
-	DRAFT_TEXT_MAX_CHARS,
 	type DraftAttachment,
 	type DraftBody,
 	DraftBodySchema,
@@ -73,7 +72,7 @@ function flattened(body: DraftBody): DraftBody {
 	return {
 		...body,
 		version: 2,
-		text: docText(body.doc).slice(0, DRAFT_TEXT_MAX_CHARS),
+		text: docText(body.doc),
 		quotes: parts.quotes.slice(0, MAX_QUOTES_PER_MESSAGE),
 		references: parts.references.slice(0, MAX_REFERENCES_PER_MESSAGE),
 	};

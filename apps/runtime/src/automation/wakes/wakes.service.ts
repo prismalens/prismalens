@@ -69,10 +69,12 @@ export class WakesService {
 		const stopped =
 			kind === "limit" && (payload.blocked === true || payload.gaveUp === true);
 		const write = async (tx: Pick<PrismaService, "threadWake">) => {
-			await tx.threadWake.updateMany({
-				where: { threadId: threadId, kind, state: "pending" },
-				data: { state: "cancelled", doneAt: clock.date() },
-			});
+			// An agent's own wakes each stand; every other kind has one pending.
+			if (kind !== "agent")
+				await tx.threadWake.updateMany({
+					where: { threadId: threadId, kind, state: "pending" },
+					data: { state: "cancelled", doneAt: clock.date() },
+				});
 			// `latest` goes by creation: two in one millisecond, or a clock set back, must not tie or invert.
 			const prior = await tx.threadWake.findFirst({
 				where: { threadId: threadId, kind },

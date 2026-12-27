@@ -88,8 +88,6 @@ export const ProjectImportScanSchema = /* @__PURE__ */ lazySchema(() =>
 			otherDrives: z.number().int(),
 			/** Not classified and read by the deadline, or a probe timed out. */
 			notInTime: z.number().int(),
-			/** Past the 200 newest. */
-			overLimit: z.number().int(),
 		}),
 	}),
 );

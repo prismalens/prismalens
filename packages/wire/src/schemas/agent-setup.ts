@@ -95,25 +95,20 @@ export const SharedMcpDefSchema = /* @__PURE__ */ lazySchema(() =>
 		// The command absolute; an argument the person marked secret is `{ value: name }`.
 		z.object({
 			type: z.literal("stdio"),
-			command: z.string().min(1).max(1024),
-			args: z
-				.array(
-					z.union([
-						z.string().max(1024),
-						z.object({ value: SharedValueNameSchema }),
-					]),
-				)
-				.max(64),
+			command: z.string().min(1),
+			args: z.array(
+				z.union([z.string(), z.object({ value: SharedValueNameSchema })]),
+			),
 			/** Env var names whose values are stored values. */
-			env: z.array(SharedValueNameSchema).max(32).default([]),
+			env: z.array(SharedValueNameSchema).default([]),
 		}),
 		// Origin and path only: no userinfo, query or fragment; a marked query part is a value.
 		z.object({
 			type: z.literal("http"),
-			url: z.string().url().max(2048),
-			query: z.array(SharedValueNameSchema).max(16),
+			url: z.string().url(),
+			query: z.array(SharedValueNameSchema),
 			/** Header names whose values are stored values. */
-			headers: z.array(SharedValueNameSchema).max(32).default([]),
+			headers: z.array(SharedValueNameSchema).default([]),
 		}),
 	]),
 );
@@ -125,10 +120,8 @@ export const SharedMcpServerStoredSchema = /* @__PURE__ */ lazySchema(() =>
 		name: SharedServerNameSchema,
 		def: SharedMcpDefSchema,
 		/** The resolved command and every absolute file argument, hashed at approval. */
-		files: z
-			.array(z.object({ path: z.string().max(1024), sha256: z.string() }))
-			.max(65),
-		values: z.record(SharedValueNameSchema, z.string().max(8192)),
+		files: z.array(z.object({ path: z.string(), sha256: z.string() })),
+		values: z.record(SharedValueNameSchema, z.string()),
 		/** sha256 of def, files and value names, set at approval. */
 		hash: z.string(),
 		/** The hash the values were entered for. */
@@ -173,12 +166,12 @@ export const SharedSetSchema = /* @__PURE__ */ lazySchema(() =>
 		unreadable: z.boolean().default(false),
 		decided: z.enum(["as-is", "shared"]).nullable(),
 		/** The person's own PrismaLens text. */
-		instructions: z.string().max(32768),
+		instructions: z.string(),
 		/** Agent ids the instructions reach. */
 		instructionsFor: z.array(z.string()),
 		/** Changes on every instructions edit; recorded per session. */
 		revision: z.string(),
-		servers: z.array(SharedMcpServerViewSchema).max(32),
+		servers: z.array(SharedMcpServerViewSchema),
 	}),
 );
 export type SharedSet = z.infer<typeof SharedSetSchema>;
@@ -187,8 +180,8 @@ export const ApproveSharedServerInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		name: SharedServerNameSchema,
 		def: SharedMcpDefSchema,
-		values: z.record(SharedValueNameSchema, z.string().max(8192)),
-		recipients: z.array(z.string().min(1).max(64)).max(32),
+		values: z.record(SharedValueNameSchema, z.string()),
+		recipients: z.array(z.string().min(1).max(64)),
 		/** The agent config entry the form was pre-filled from. */
 		from: z
 			.object({
@@ -209,8 +202,8 @@ export type ApproveSharedServerInput = z.infer<
 export const UpdateSharedSetInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		decided: z.enum(["as-is", "shared"]).optional(),
-		instructions: z.string().max(32768).optional(),
-		instructionsFor: z.array(z.string().min(1).max(64)).max(32).optional(),
+		instructions: z.string().optional(),
+		instructionsFor: z.array(z.string().min(1).max(64)).optional(),
 	}),
 );
 export type UpdateSharedSetInput = z.infer<typeof UpdateSharedSetInputSchema>;
@@ -254,7 +247,7 @@ export const RevealSharedRowInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		source: SharedSourceSchema,
 		/** An argument's index, or `path` for the URL path. */
-		row: z.union([z.number().int().min(0).max(63), z.literal("path")]),
+		row: z.union([z.number().int().min(0), z.literal("path")]),
 		revision: z.string().max(128),
 	}),
 );

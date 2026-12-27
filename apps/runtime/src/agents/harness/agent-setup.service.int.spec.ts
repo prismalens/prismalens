@@ -316,15 +316,13 @@ describe("the PrismaLens set (#1180 §3.3)", () => {
 		expect([set.servers[0]?.recipients, set.instructionsFor]).toEqual([["claude-code"], []]);
 	});
 
-	it("refuses a 33rd server, and still replaces one of 32", async () => {
+	it("takes a 33rd server", async () => {
 		for (let i = 0; i < 32; i++)
 			await service.approveSharedServer({ name: `s${i}`, def: docsDef, values: {}, recipients: [], from: null });
-		await expect(
-			service.approveSharedServer({ name: "s32", def: docsDef, values: {}, recipients: [], from: null }),
-		).rejects.toEqual(refused("The PrismaLens set holds at most 32 servers"));
+		await service.approveSharedServer({ name: "s32", def: docsDef, values: {}, recipients: [], from: null });
 		await service.approveSharedServer({ name: "s0", def: docsDef, values: {}, recipients: ["codex"], from: null });
 		const set = await service.sharedSet();
-		expect([set.servers.length, set.servers.find((s) => s.name === "s0")?.recipients]).toEqual([32, ["codex"]]);
+		expect([set.servers.length, set.servers.find((s) => s.name === "s0")?.recipients]).toEqual([33, ["codex"]]);
 	});
 
 	it("the preview masks every argument and the URL path, and never returns sign-in, query or fragment", async () => {

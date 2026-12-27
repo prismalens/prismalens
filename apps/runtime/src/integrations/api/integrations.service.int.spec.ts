@@ -293,6 +293,26 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 		});
 	});
 
+	describe("the refresh sweep reads every expiring connection", () => {
+		it("tries all 101 that fail, 100 to a page, and changes none of their statuses", async () => {
+			const processor = new TokenRefreshProcessor(mockPrisma as unknown as PrismaService, service);
+			const all = Array.from({ length: 101 }, (_, i) => ({ id: `c${String(i).padStart(3, "0")}`, tokenExpiresAt: new Date(0) }));
+			mockPrisma.connection.findMany.mockResolvedValueOnce(all.slice(0, 100)).mockResolvedValueOnce(all.slice(100));
+			mockPrisma.connection.findUnique.mockResolvedValue({ consecutiveErrors: 9 });
+			const tried: string[] = [];
+			vi.spyOn(service, "resolveAccessToken").mockImplementation(async (id) => {
+				tried.push(id);
+				throw new Error("Token refresh failed (HTTP 500)");
+			});
+
+			await processor.process();
+
+			expect(tried).toEqual(all.map((c) => c.id));
+			expect(mockPrisma.connection.findMany).toHaveBeenCalledTimes(2);
+			expect(mockPrisma.connection.update).not.toHaveBeenCalled();
+		});
+	});
+
 	describe("T15: sweep leaves an expired api_key row ACTIVE and never calls resolveAccessToken for it", () => {
 		it("does not select non-oauth2 templates during proactive refresh sweep", async () => {
 			const processor = new TokenRefreshProcessor(

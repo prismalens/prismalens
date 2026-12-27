@@ -83,9 +83,6 @@ export class AgentSetupError extends Error {
 const isAgent = (id: string): id is HarnessId =>
 	(HARNESS_IDS as readonly string[]).includes(id);
 
-/** `SharedSetSchema` holds at most this many servers. */
-const MAX_SHARED_SERVERS = 32;
-
 const sourceChanged = () =>
 	new AgentSetupError(
 		"BAD_REQUEST",
@@ -339,11 +336,6 @@ export class AgentSetupService {
 		await this.serial(async () => {
 			const servers = await this.writableServers();
 			const existing = servers.find((s) => s.name === input.name);
-			if (!existing && servers.length >= MAX_SHARED_SERVERS)
-				throw new AgentSetupError(
-					"BAD_REQUEST",
-					`The PrismaLens set holds at most ${MAX_SHARED_SERVERS} servers`,
-				);
 			const kept =
 				existing && existing.hash === hash && existing.valuesFor === hash
 					? existing.values

@@ -37,7 +37,6 @@ import {
 } from "./derive.js";
 import {
 	type FilterContext,
-	isQuiet,
 	passes,
 	wants,
 } from "./filter.js";
@@ -1455,27 +1454,6 @@ describe("filter.ts", () => {
 		expect(passes(spec, { kind: "comment", payload }, ctx)).toBe(true);
 	});
 
-	it("isQuiet handles bots, associations, ledger accounts, and GitLab (D8, D9)", () => {
-		const ledger = new Set(["prismabot", "serviceacct"]);
-
-		// 1. Bot is quiet
-		expect(isQuiet({ bot: true }, ledger)).toBe(true);
-
-		// 2. Human comment without agent marker is never quiet
-		expect(isQuiet({ bot: false, agentPosted: false, association: "OWNER" }, ledger)).toBe(false);
-
-		// 3. Marker by NONE is not quiet
-		expect(isQuiet({ bot: false, agentPosted: true, association: "NONE" }, ledger)).toBe(false);
-
-		// 4. Marker by COLLABORATOR is quiet
-		expect(isQuiet({ bot: false, agentPosted: true, association: "COLLABORATOR" }, ledger)).toBe(true);
-
-		// 5. Marker by ledger account is quiet even with NONE association
-		expect(isQuiet({ bot: false, agentPosted: true, association: "NONE", author: "PrismaBot" }, ledger)).toBe(true);
-
-		// 6. Marker on GitLab without association and not in ledger is not quiet
-		expect(isQuiet({ bot: false, agentPosted: true, association: undefined, author: "outsider" }, ledger)).toBe(false);
-	});
 });
 
 describe("message.ts", () => {

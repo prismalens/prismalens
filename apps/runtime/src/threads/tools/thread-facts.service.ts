@@ -223,7 +223,8 @@ export class ThreadFacts {
 	async rows(
 		caller: ThreadCaller,
 		where: Prisma.ThreadWhereInput,
-		take: number,
+		/** Absent reads every match. */
+		take?: number,
 	): Promise<ThreadRow[]> {
 		const found = await this.prisma.thread.findMany({
 			where: { AND: [LISTED, await caller.visible(), where] },

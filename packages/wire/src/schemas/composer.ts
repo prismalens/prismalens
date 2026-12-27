@@ -138,14 +138,6 @@ export const DraftChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type DraftChoice = z.infer<typeof DraftChoiceSchema>;
 
-/** Above the 4000 a send takes, so a long draft is kept while the user trims it. */
-export const DRAFT_TEXT_MAX_CHARS = 16000;
-
-/** A folded paste keeps its text in the document, so a second device can expand it. */
-export const DRAFT_PASTE_MAX_CHARS = 100_000;
-export const DRAFT_DOC_MAX_CHIPS = 60;
-export const DRAFT_DOC_MAX_BLOCKS = 400;
-
 const nullableText = (max: number) => z.string().max(max).nullable().optional();
 
 /** One inline chip in the composer's document (#1101 category 7). */
@@ -179,7 +171,8 @@ export const ChipAttrsSchema = /* @__PURE__ */ lazySchema(() =>
 			name: z.string().max(255),
 			type: z.string().max(255),
 			size: z.number().int().min(0),
-			pasted: nullableText(DRAFT_PASTE_MAX_CHARS),
+			/** A folded paste keeps its text in the document, so a second device can expand it. */
+			pasted: z.string().nullable().optional(),
 			refusal: nullableText(300),
 		}),
 	]),
@@ -189,7 +182,7 @@ export type ChipAttrs = z.infer<typeof ChipAttrsSchema>;
 const TextNodeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		type: z.literal("text"),
-		text: z.string().min(1).max(DRAFT_TEXT_MAX_CHARS),
+		text: z.string().min(1),
 	}),
 );
 const ChipNodeSchema = /* @__PURE__ */ lazySchema(() =>
@@ -213,38 +206,17 @@ export type ComposerInline = z.infer<typeof InlineNodeSchema>;
  * JSON, so a draft loads into the editor without a conversion step.
  */
 export const ComposerDocSchema = /* @__PURE__ */ lazySchema(() =>
-	z
-		.object({
-			type: z.literal("doc"),
-			content: z
-				.array(
-					z.object({
-						type: z.literal("paragraph"),
-						content: z.array(InlineNodeSchema).max(2000).optional(),
-					}),
-				)
-				.min(1)
-				.max(DRAFT_DOC_MAX_BLOCKS),
-		})
-		.superRefine((doc, ctx) => {
-			let chips = 0;
-			let chars = 0;
-			for (const p of doc.content)
-				for (const n of p.content ?? []) {
-					if (n.type === "chip") chips++;
-					if (n.type === "text") chars += n.text.length;
-				}
-			if (chips > DRAFT_DOC_MAX_CHIPS)
-				ctx.addIssue({
-					code: "custom",
-					message: "Too many chips in one draft.",
-				});
-			if (chars > DRAFT_TEXT_MAX_CHARS)
-				ctx.addIssue({
-					code: "custom",
-					message: "The draft's text is too long.",
-				});
-		}),
+	z.object({
+		type: z.literal("doc"),
+		content: z
+			.array(
+				z.object({
+					type: z.literal("paragraph"),
+					content: z.array(InlineNodeSchema).optional(),
+				}),
+			)
+			.min(1),
+	}),
 );
 export type ComposerDoc = z.infer<typeof ComposerDocSchema>;
 
@@ -254,12 +226,12 @@ export const DraftBodySchema = /* @__PURE__ */ lazySchema(() =>
 		/** 2 when `doc` is the source of truth; a body without it is a legacy draft. */
 		version: z.literal(2).optional(),
 		doc: ComposerDocSchema.optional(),
-		text: z.string().max(DRAFT_TEXT_MAX_CHARS),
+		text: z.string(),
 		/** The key its attachments were uploaded under. */
 		draftKey: z.string().uuid().nullable(),
-		attachments: z.array(z.string().uuid()).max(10),
+		attachments: z.array(z.string().uuid()),
 		/** Which of `attachments` began as a long paste, so a restored chip expands and pastes back. */
-		foldedPastes: z.array(z.string().uuid()).max(10).optional(),
+		foldedPastes: z.array(z.string().uuid()).optional(),
 		quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE),
 		references: z.array(ReferenceRefSchema).max(MAX_REFERENCES_PER_MESSAGE),
 		choice: DraftChoiceSchema,

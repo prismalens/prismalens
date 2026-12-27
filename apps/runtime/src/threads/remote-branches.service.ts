@@ -17,9 +17,7 @@ import {
 	setRemoteHead,
 } from "./runs/remote-heads.js";
 
-/** Live threads active this recently have their pushed branches looked up. */
-const ACTIVE_DAYS = 7;
-const MAX_THREADS = 50;
+/** Git runs this many at a time; the rest of the branches wait their turn. */
 const AT_ONCE = 4;
 
 /**
@@ -47,7 +45,7 @@ export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
 		if (this.timer) clock.clearInterval(this.timer);
 	}
 
-	async tick(now = clock.date()): Promise<void> {
+	async tick(): Promise<void> {
 		if (this.ticking) return;
 		this.ticking = true;
 		try {
@@ -57,16 +55,12 @@ export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
 					archivedAt: null,
 					teardownAt: null,
 					workspace: { not: null },
-					updatedAt: {
-						gte: new Date(now.getTime() - ACTIVE_DAYS * 86_400_000),
-					},
 					// The PR poll reads the host for these.
 					prSubscriptions: {
 						none: { state: { in: ["active", "disconnected"] } },
 					},
 				},
 				orderBy: { updatedAt: "desc" },
-				take: MAX_THREADS,
 				select: { workspace: true },
 			});
 			const dirs = rows.flatMap((r) => {

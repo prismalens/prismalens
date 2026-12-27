@@ -22,14 +22,12 @@ import {
 	type SubagentsPage,
 	startedByLine,
 	stopReasonOf,
-	THREAD_MESSAGE_CHARS,
 	type ThreadLink,
 	type ThreadLinks,
 	type ThreadMessageChange,
 	type ThreadMessageMode,
 	type ThreadNodeState,
 	type ThreadStopReason,
-	type ThreadTreeSettings,
 } from "@prismalens/wire";
 import {
 	ACCESS_LEVELS,
@@ -52,6 +50,7 @@ import type {
 	ThreadMessage as ThreadMessageRow,
 } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
 import { committedHeads } from "../committed-heads.js";
 import {
 	DispatchService,
@@ -87,7 +86,6 @@ import {
 	stopperOf,
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
 import {
 	AGENT_ROLE,
 	AGENT_STARTED,
@@ -105,28 +103,10 @@ const logger = new Logger({ context: "ThreadTree" });
 const TICK_MS = 2_000;
 /** Queued messages one delivery pass reads. */
 const MESSAGE_BATCH = 100;
-/** An idle starter is woken for stop notices at most this often; a burst becomes one notice. */
-const WAKE_GAP_MS = 60_000;
 /** Refused reopens of an idle receiver before its message waits for the receiver's next run. */
 const REOPEN_TRIES = 30;
 /** Turns that may end without reading one message before it waits for the receiver's next run. */
 const UNREAD_TRIES = 3;
-
-interface CapDb {
-	thread: {
-		count(a: { where: Prisma.ThreadWhereInput }): Promise<number>;
-	};
-	threadMessage: {
-		count(a: { where: Prisma.ThreadMessageWhereInput }): Promise<number>;
-	};
-}
-
-/** A cap refused a start inside its transaction, which rolls it back. */
-class StartRefused extends Error {
-	constructor(readonly failure: Failure) {
-		super(failure.failure.message);
-	}
-}
 
 export type WorkspaceKind =
 	"new_from_parent" | "new_from_ref" | "same_project_fresh";
@@ -224,12 +204,7 @@ export function nodeState(row: { status: string }): ThreadNodeState {
 	}
 }
 
-const cap = (text: string, n = THREAD_MESSAGE_CHARS) =>
-	text.length > n ? `${text.slice(0, n - 1)}…` : text;
-
 const rank = (level: AccessLevel) => ACCESS_LEVELS.indexOf(level);
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const nameOf = (row: { title: string | null }) =>
 	row.title?.trim() || "a thread";
@@ -262,6 +237,10 @@ interface RewindArgs {
 	/** The bound preview, as the card shows it. */
 	card: string;
 }
+
+/** What an edit was bound to, as the call's card pinned it. */
+const boundOf = (args: unknown) =>
+	JSON.parse((args as LevelArgs).asked.pins?.bound ?? "{}") as RewindArgs;
 
 /** A block as the agent reads it, with what to do instead. */
 function rewindBlockFailure(block: RewindBlock | null): Failure | null {
@@ -301,7 +280,7 @@ export type CanRead = (runId: string, threadId: string) => Promise<boolean>;
 
 /**
  * Threads that start threads (#1101 cat 10): flat siblings. An agent starts a thread and
- * messages any thread it can read, as a person would, inside the user's caps.
+ * messages any thread it can read, as a person would.
  */
 /** What the sender is told about a message that waits in the receiver's line. */
 const LINE_WAITS: Record<LineWait, string> = {
@@ -334,8 +313,6 @@ export class ThreadTreeService
 	sweepWaits: () => Promise<void> = async () => {};
 	/** Started threads that ended after this were not yet looked at; the first tick reads the last hour. */
 	private stoppedTo = new Date(clock.now() - 60 * 60_000);
-	/** When each starter was last woken for a stop notice. */
-	private readonly woken = new Map<string, number>();
 	/** The state of each started thread its starter last read, by starter (#1101 cat 10). */
 	private readonly seen = new Map<string, Map<string, string>>();
 	/** The newest message change each sender's agent was told of, by its event's seq. */
@@ -346,7 +323,6 @@ export class ThreadTreeService
 		private readonly threads: ThreadsService,
 		private readonly dispatch: DispatchService,
 		private readonly threadRuns: ThreadRunsService,
-		private readonly settings: TreeSettings,
 		private readonly actions: PendingActionsService,
 		private readonly io: TreeIo,
 		@Optional() private readonly inbox?: InboxService,
@@ -364,21 +340,20 @@ export class ThreadTreeService
 		);
 		threadRuns.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
+			eachCall: true,
 			check: (caller) => this.startRefusal(caller),
 			run: (caller, args, actionId) =>
-				this.startThread(caller, args as StartArgs, actionId),
+				this.startThread(
+					caller,
+					(args as LevelArgs<StartArgs>).input,
+					actionId,
+				),
 			already: async (_caller, _args, actionId) =>
 				!!(await this.prisma.thread.findFirst({
 					where: { triggerReason: actionReason(actionId) },
 					select: { id: true },
 				})),
-			describe: (args) => {
-				const a = args as StartArgs;
-				return {
-					title: `Start a thread: ${a.title}`,
-					detail: a.brief,
-				};
-			},
+			describe: (args) => (args as LevelArgs).asked,
 			done: (_args, value) =>
 				`started ${(value as { link: string }).link}. Nothing comes back by itself: it messages you only if its brief asks it to.`,
 		});
@@ -388,33 +363,28 @@ export class ThreadTreeService
 	/** The edit an agent asked for, bound to what it was shown (#1193 R11). */
 	private rewindExecutor(): void {
 		this.actions.register("pl_thread_rewind", {
-			check: (caller, args) => this.rewindRefusal(caller, args as RewindArgs),
+			eachCall: true,
+			check: (caller, args) => this.rewindRefusal(caller, boundOf(args)),
 			run: (caller, args, actionId) =>
-				this.rewindThread(caller, args as RewindArgs, actionId),
+				this.rewindThread(caller, boundOf(args), actionId),
 			// A rewind that landed before a crash left its marker, keyed by the action's id.
 			already: async (_caller, args, actionId) =>
 				!!(await this.prisma.threadEvent.findFirst({
 					where: {
-						threadId: (args as RewindArgs).threadId,
+						threadId: boundOf(args).threadId,
 						branchId: "rewinds",
 						event: { contains: `"rewindId":"${actionId}"` },
 					},
 					select: { id: true },
 				})),
-			describe: (args) => {
-				const a = args as RewindArgs;
-				return {
-					title: `Edit a thread's message: ${cap(a.text, 80)}`,
-					detail: `${a.card}\n\nThe new message:\n${a.text}`,
-				};
-			},
+			describe: (args) => (args as LevelArgs).asked,
 			done: (args, value) =>
 				(value as { line?: string }).line ??
-				`Rewound ${(args as RewindArgs).threadId}.`,
+				`Rewound ${boundOf(args).threadId}.`,
 		});
 	}
 
-	/** Binds `back` to the message and what a preview showed, before the gate (#1193 R11). */
+	/** Binds `back` to the message and what a preview showed, before it runs (#1193 R11). */
 	async bindRewind(
 		callerId: string,
 		input: { id: string; back: number; text: string; requestId: string },
@@ -577,7 +547,6 @@ export class ThreadTreeService
 				await this.sweepWaits();
 				await this.drain();
 				await this.actions.deliverOutcomes();
-				await this.settleAllowances();
 			} catch (e) {
 				logger.warn(`Thread tick failed: ${(e as Error).message}`);
 			}
@@ -650,10 +619,6 @@ export class ThreadTreeService
 		});
 		const subagents = await this.subagentLinks(row);
 		const chainId = this.chainOf(row);
-		const allowance = await this.prisma.treeAllowance.findUnique({
-			where: { rootId: chainId },
-		});
-		const s = await this.settings.get();
 		// The list's status set, so an asking or limited thread never reads Done (#1101 cat 2).
 		const status = await this.statuses
 			?.statuses(
@@ -686,17 +651,7 @@ export class ThreadTreeService
 				}),
 			),
 			...subagents,
-			allowance: allowance
-				? { grantedAt: allowance.grantedAt.toISOString() }
-				: null,
 			chainId,
-			limits: {
-				agentsStartThreads: s.agentsStartThreads,
-				perStarter: s.children,
-				total: s.perTree,
-				turnsPerDay: s.turnsPerDay,
-				pairPerDay: s.pairPerDay,
-			},
 		};
 	}
 
@@ -826,16 +781,17 @@ export class ThreadTreeService
 		return id ? this.row(id) : null;
 	}
 
+	/** Whether `to` is the thread that directly started `selfId`, however it is named. */
+	async isStarterOf(selfId: string, to: string): Promise<boolean> {
+		const self = await this.row(selfId);
+		if (!self?.parentId) return false;
+		return (await this.resolve(selfId, to))?.id === self.parentId;
+	}
+
 	// ---------- pl_thread_start ----------
 
-	private async startRefusal(callerId: string): Promise<Failure | null> {
-		const s = await this.settings.get();
-		if (s.agentsStartThreads === "never")
-			return fail(
-				"disabled",
-				"The user turned off starting threads.",
-				"Do the work yourself in this thread.",
-			);
+	/** Why the caller can't start a thread now, asked about or not. */
+	async startRefusal(callerId: string): Promise<Failure | null> {
 		const caller = await this.row(callerId);
 		if (!caller)
 			return fail(
@@ -860,57 +816,7 @@ export class ThreadTreeService
 				"This project is a plain folder with no git, so a new thread would work in the same folder as this one.",
 				"Do the work in this thread, or tell the user that Start git on the project gives each thread its own worktree.",
 			);
-		return this.startCaps(this.prisma, callerId, s);
-	}
-
-	/** The three caps on a start. Counted again in the start's own transaction, where no other write can land between. */
-	private async startCaps(
-		db: CapDb,
-		callerId: string,
-		s: ThreadTreeSettings,
-	): Promise<Failure | null> {
-		const mine = await db.thread.count({
-			where: { parentId: callerId, ...AGENT_ROLE, status: { in: LIVE } },
-		});
-		if (mine >= s.children)
-			return fail(
-				"limit_reached",
-				`This thread already has ${mine} running threads it started, the cap.`,
-				"Wait for one to finish or cancel one; the cap is Settings → Agent-started threads → At once per starter.",
-			);
-		const live = await db.thread.count({
-			where: { ...AGENT_STARTED, status: { in: LIVE } },
-		});
-		if (live >= s.perTree)
-			return fail(
-				"limit_reached",
-				`Agents already have ${live} threads running, the cap.`,
-				"Wait for one to finish; the cap is Settings → Agent-started threads → At once in total.",
-			);
-		return this.turnsToday(db, s.turnsPerDay);
-	}
-
-	/** Settings → Agent-started threads → A day: starts and delivered-or-queued messages in 24 hours. */
-	private async turnsToday(db: CapDb, limit: number): Promise<Failure | null> {
-		const since = new Date(clock.now() - DAY_MS);
-		const [starts, messages] = await Promise.all([
-			db.thread.count({
-				where: { ...AGENT_STARTED, createdAt: { gte: since } },
-			}),
-			db.threadMessage.count({
-				where: {
-					createdAt: { gte: since },
-					state: { not: "held" },
-					type: { not: NOTICE },
-				},
-			}),
-		]);
-		if (starts + messages < limit) return null;
-		return fail(
-			"limit_reached",
-			`Agents have started or messaged ${starts + messages} threads in the last 24 hours, the daily cap.`,
-			"Finish with what you have; the cap is Settings → Agent-started threads → A day.",
-		);
+		return null;
 	}
 
 	/** The new thread's subject: the starter's project or service. */
@@ -980,49 +886,37 @@ export class ThreadTreeService
 				args.model ??
 				(use && agent === use.harness ? use.model : undefined) ??
 				(agent === starter.harness ? starter.model : undefined);
-			const s = await this.settings.get();
-			let started: Awaited<ReturnType<ThreadsService["start"]>>;
-			try {
-				started = await this.threads.start(
-					{
-						subject,
-						text: firstPrompt(caller, args.brief),
-						accessLevel: access,
-						...(agent ? { harness: agent as never } : {}),
-						...(model ? { model } : {}),
-						...((args.effort ?? starter.effort)
-							? { effort: args.effort ?? starter.effort }
-							: {}),
+			const started = await this.threads.start(
+				{
+					subject,
+					text: firstPrompt(caller, args.brief),
+					accessLevel: access,
+					...(agent ? { harness: agent as never } : {}),
+					...(model ? { model } : {}),
+					...((args.effort ?? starter.effort)
+						? { effort: args.effort ?? starter.effort }
+						: {}),
+				},
+				{
+					parentId: callerId,
+					rootId: this.chainOf(caller),
+					role: null,
+					depth: caller.depth + 1,
+					title: args.title,
+					actionId,
+					origin: {
+						kind: "thread",
+						id: caller.id,
+						name: nameOf(caller).slice(0, 200),
+						link: threadLink(caller),
 					},
-					{
-						parentId: callerId,
-						rootId: this.chainOf(caller),
-						role: null,
-						depth: caller.depth + 1,
-						title: args.title,
-						actionId,
-						origin: {
-							kind: "thread",
-							id: caller.id,
-							name: nameOf(caller).slice(0, 200),
-							link: threadLink(caller),
-						},
-						admit: async (tx) => {
-							const refused = await this.startCaps(tx, callerId, s);
-							if (refused) throw new StartRefused(refused);
-						},
-						...(pins
-							? {
-									at: (r) =>
-										typeof pins === "string" ? pins : pins.get(r.url),
-								}
-							: {}),
-					},
-				);
-			} catch (e) {
-				if (e instanceof StartRefused) return e.failure;
-				throw e;
-			}
+					...(pins
+						? {
+								at: (r) => (typeof pins === "string" ? pins : pins.get(r.url)),
+							}
+						: {}),
+				},
+			);
 			startedId = started.threadId;
 			queued = started.queued;
 			const made = (await this.row(startedId)) as Row;
@@ -1074,12 +968,9 @@ export class ThreadTreeService
 				"Pass a link from pl_thread_list, or `starter`.",
 			);
 		const from = { fromId: callerId, rootId: this.chainOf(self) };
-		const [s, behindApps] = await Promise.all([
-			this.settings.get(),
-			appsBehind(this.prisma, from),
-		]);
+		const behindApps = await appsBehind(this.prisma, from);
 		const above = await raisesApp(this.prisma, { ...from, behindApps }, to.id);
-		// Counted and written in one transaction, so two sends at a cap admit only one.
+		// Looked up and written in one transaction, so a retry that races is sent once.
 		const wrote = await this.prisma.$transaction(async (tx) => {
 			const seen = await tx.threadMessage.findUnique({
 				where: {
@@ -1096,19 +987,6 @@ export class ThreadTreeService
 						"Tell the user instead, or start a new thread.",
 					),
 				};
-			const refused = await this.turnsToday(tx, s.turnsPerDay);
-			if (refused) return { refused };
-			const pair = await tx.threadMessage.count({
-				where: {
-					createdAt: { gte: new Date(clock.now() - DAY_MS) },
-					type: { not: NOTICE },
-					OR: [
-						{ fromId: callerId, toId: to.id },
-						{ fromId: to.id, toId: callerId },
-					],
-				},
-			});
-			const held = pair >= s.pairPerDay;
 			const message = await tx.threadMessage.create({
 				data: {
 					...from,
@@ -1118,14 +996,13 @@ export class ThreadTreeService
 					text: args.text,
 					mode: args.mode,
 					requestId: args.requestId,
-					...(held ? { state: "held" } : {}),
 				},
 			});
-			return { message, held, pair };
+			return { message };
 		});
 		if ("seen" in wrote) return this.sent(wrote.seen, to);
 		if ("refused" in wrote) return wrote.refused;
-		const { message, held, pair } = wrote;
+		const { message } = wrote;
 		const sentEvent = {
 			kind: "thread_message",
 			direction: "sent",
@@ -1138,30 +1015,6 @@ export class ThreadTreeService
 			mode: args.mode,
 			messageId: message.id,
 		} as const;
-		if (held) {
-			await this.io.record(callerId, { ...sentEvent, held: true });
-			// Both ends show the cap; the receiver's agent is not woken for it.
-			await this.io.record(to.id, {
-				kind: "thread_message",
-				direction: "received",
-				peerId: self.id,
-				peerRole: "thread",
-				peerTitle: nameOf(self),
-				peerLink: threadLink(self),
-				type: "message",
-				text: args.text,
-				mode: args.mode,
-				held: true,
-			});
-			return {
-				value: {
-					status: "held",
-					messageId: message.id,
-					link: threadLink(to),
-					note: `You and ${threadLink(to)} have sent each other ${pair} messages in 24 hours, the cap. It stays unread and wakes nothing; finish with what you have.`,
-				},
-			};
-		}
 		await this.inbox?.arrived(to.id, {
 			messageId: message.id,
 			source: "thread",
@@ -1571,7 +1424,7 @@ export class ThreadTreeService
 
 	/**
 	 * One notice per starter for every stop queued for it: at a running starter's next pause;
-	 * an idle one is woken only for a crash, error, provider failure or interruption, once a minute.
+	 * an idle one is woken only for a crash, error, provider failure or interruption.
 	 */
 	private async deliverNotices(open: string[], running: Set<string>) {
 		const notices = await this.prisma.threadMessage.findMany({
@@ -1587,7 +1440,8 @@ export class ThreadTreeService
 			const wake =
 				!live &&
 				list.some((n) => noticeWakes(n.requestId)) &&
-				clock.now() - (this.woken.get(starter) ?? 0) >= WAKE_GAP_MS;
+				// Nothing but the person wakes what they stopped; the notice waits.
+				!(await this.dispatch.stoppedByPerson?.(starter));
 			if (!live && !wake) continue;
 			const status = await this.statusLine(starter);
 			const text = [noticeText(list.map((n) => n.text)), status]
@@ -1598,7 +1452,6 @@ export class ThreadTreeService
 					reopen: wake,
 					messageId: list[0]?.id as string,
 				});
-				if (wake) this.woken.set(starter, clock.now());
 				if (got.state !== "delivered") continue;
 				await this.prisma.threadMessage.updateMany({
 					where: { id: { in: list.map((n) => n.id) }, state: "queued" },
@@ -1676,23 +1529,6 @@ export class ThreadTreeService
 		this.refused.set(id, (this.refused.get(id) ?? 0) + 1);
 	}
 
-	/** An allowance ends when its chain settles: nothing in it runs. */
-	private async settleAllowances(): Promise<void> {
-		const all = await this.prisma.treeAllowance.findMany();
-		for (const a of all) {
-			const live = await this.prisma.thread.count({
-				where: {
-					OR: [{ id: a.rootId }, { rootId: a.rootId }],
-					status: { in: LIVE },
-				},
-			});
-			if (!live)
-				await this.prisma.treeAllowance.deleteMany({
-					where: { rootId: a.rootId },
-				});
-		}
-	}
-
 	/** A stopped caller's actions wait on nobody. */
 	private async sweepCancelled(): Promise<void> {
 		const open = await this.prisma.pendingAction.findMany({
@@ -1706,16 +1542,6 @@ export class ThreadTreeService
 			select: { id: true },
 		});
 		for (const c of cancelled) await this.actions.cancelFor(c.id);
-	}
-
-	/** Ends the allowance of the chain this thread is in; false when the thread is gone. */
-	async revokeAllowance(id: string): Promise<boolean> {
-		const row = await this.row(id);
-		if (!row) return false;
-		await this.prisma.treeAllowance.deleteMany({
-			where: { rootId: this.chainOf(row) },
-		});
-		return true;
 	}
 }
 

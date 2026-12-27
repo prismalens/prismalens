@@ -13,7 +13,6 @@ import {
 	MessageContextShape,
 	QuoteSchema,
 } from "./composer.js";
-import { CRON_LIMIT_RANGES } from "./cron-values.js";
 import { GitStateSchema } from "./git-state.js";
 import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
 import { ThreadRowPrSchema } from "./pull-request.js";
@@ -27,17 +26,13 @@ import {
 	RunChoiceSchema,
 	ThreadRecordSchema,
 } from "./thread-run.js";
-import {
-	EMPTY_MESSAGE,
-	hasMessage,
-	MESSAGE_TEXT_MAX,
-} from "./thread-run-values.js";
+import { EMPTY_MESSAGE, hasMessage } from "./thread-run-values.js";
 import {
 	SettledBySchema,
 	SettleEndsSchema,
 	ThreadStatusInfoSchema,
 } from "./thread-status.js";
-import { STARTED_BY_VIAS, THREAD_ROOTS_MAX } from "./thread-tree-values.js";
+import { STARTED_BY_VIAS } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
 
 export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
@@ -108,7 +103,7 @@ export type ThreadRoots = z.infer<typeof ThreadRootsSchema>;
 export const StartAgainSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		without: z.array(z.string().uuid()).max(THREAD_ROOTS_MAX).optional(),
+		without: z.array(z.string().uuid()).optional(),
 	}),
 );
 
@@ -119,7 +114,7 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			subject: ThreadStartSubjectSchema,
 			/** Stable thread UUID for retries of one first send whose response may have been lost. */
 			attemptId: z.string().uuid().optional(),
-			text: z.string().trim().max(MESSAGE_TEXT_MAX),
+			text: z.string().trim(),
 			...RunChoiceSchema.shape,
 			/** Uploaded first with `POST /threads/drafts/{draftKey}/attachments`. */
 			attachments: AttachmentIdsSchema.optional(),
@@ -138,8 +133,6 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			roots: z
 				.array(ThreadRootChoiceSchema)
 				.min(1)
-				// Past THREAD_ROOTS_MAX they are named as not opened, so every one may be sent.
-				.max(500)
 				.refine((r) => new Set(r.map((x) => x.memberId)).size === r.length, {
 					message: "Each repository can be picked once.",
 				})
@@ -477,7 +470,7 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			id: z.string().uuid(),
 			// An older server must reject recovery rather than silently creating a plain fork.
 			mode: z.enum(["fork", "side", "retry"]),
-			text: z.string().trim().max(MESSAGE_TEXT_MAX),
+			text: z.string().trim(),
 			/** Fork from a response: the response it starts from, as a quote (#1101 sheet §2). */
 			quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
 			/** The composer's agent, model and effort picks (#1166); absent fields keep the parent's. */
@@ -539,13 +532,13 @@ export const ThreadAsksSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadAsks = z.infer<typeof ThreadAsksSchema>;
 
-/** A thread title: one line of plain text (#1020). */
+/** How long a title PrismaLens derives may be; a typed one is stored whole (#1020). */
 export const THREAD_TITLE_MAX = 80;
 
 export const RenameThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		title: z.string().trim().min(1).max(THREAD_TITLE_MAX),
+		title: z.string().trim().min(1),
 	}),
 );
 
@@ -555,27 +548,10 @@ export const ThreadSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		settleAfterDays: z.number().int().min(1).max(90),
 		/** Where a new local repo's threads start working; absent is a new worktree (#1024). */
 		newThreadsWorkIn: WorkInSchema.optional(),
-		/** A thread's cron limits (#1334 L10); an absent one is `CRON_LIMIT_DEFAULTS`. */
+		/** A thread's cron settings (#1334 L10); an absent one is `CRON_DEFAULTS`. */
 		cron: z
 			.object({
-				jobs: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.jobs.min)
-					.max(CRON_LIMIT_RANGES.jobs.max)
-					.optional(),
-				minGapMinutes: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.minGapMinutes.min)
-					.max(CRON_LIMIT_RANGES.minGapMinutes.max)
-					.optional(),
-				expiresDays: z
-					.number()
-					.int()
-					.min(CRON_LIMIT_RANGES.expiresDays.min)
-					.max(CRON_LIMIT_RANGES.expiresDays.max)
-					.optional(),
+				expiresDays: z.number().int().min(1).optional(),
 			})
 			.optional(),
 	}),
