@@ -1038,6 +1038,51 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect(store.HARNESS_ENV).toBeUndefined();
 	});
 
+	it("restores a removed local agent whose program is gone, though a save of it is refused", async () => {
+		const { svc } = runtimeService();
+		const dir = pathWith("my-agent");
+		const localAgent = { command: join(dir, "my-agent"), args: ["--acp"] };
+		await svc.updateSettings({ localAgent });
+		const removed = await svc.updateSettings({ localAgent: null });
+		expect(removed.localAgent).toBeUndefined();
+		rmSync(dir, { recursive: true, force: true });
+		await expect(svc.updateSettings({ localAgent })).rejects.toMatchObject({ message: `No program at ${localAgent.command}.` });
+
+		const restored = await svc.restoreLocalAgent(removed.undo as string);
+
+		expect(restored.localAgent).toEqual(localAgent);
+		expect((await svc.getSettings()).localAgent).toEqual(localAgent);
+		await expect(svc.restoreLocalAgent(removed.undo as string)).rejects.toMatchObject({
+			code: "UNDO_ENDED",
+			status: 409,
+			message: "It was removed too long ago to undo. Add it again.",
+		});
+	});
+
+	it("refuses to restore a local agent over one set up since, and restores once that one is removed", async () => {
+		const { svc } = runtimeService();
+		const localAgent = { command: join(pathWith("old-agent"), "old-agent"), args: [] };
+		const newer = { command: join(pathWith("new-agent"), "new-agent"), args: [] };
+		await svc.updateSettings({ localAgent });
+		const { undo } = await svc.updateSettings({ localAgent: null });
+		await svc.updateSettings({ localAgent: newer });
+
+		await expect(svc.restoreLocalAgent(undo as string)).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "A local agent was set up since. Remove it first.",
+		});
+		expect((await svc.getSettings()).localAgent).toEqual(newer);
+
+		await svc.updateSettings({ localAgent: null });
+		expect((await svc.restoreLocalAgent(undo as string)).localAgent).toEqual(localAgent);
+	});
+
+	it("offers no undo for a save that removed no local agent", async () => {
+		const { svc } = runtimeService();
+		expect((await svc.updateSettings({ localAgent: null })).undo).toBeUndefined();
+		expect((await svc.updateSettings({ strictEnv: true })).undo).toBeUndefined();
+	});
+
 	it("refuses a missing program and a missing folder by path", async () => {
 		const { svc } = runtimeService();
 		const gone = join(mkdtempSync(join(tmpdir(), "gone-")), "claude");

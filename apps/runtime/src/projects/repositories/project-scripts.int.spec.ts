@@ -144,6 +144,85 @@ describe("editScripts", () => {
 	});
 });
 
+describe("Undo of a removed script", () => {
+	const ENDED = { code: "UNDO_ENDED", status: 409, message: "It was removed too long ago to undo. Add it again." };
+	const stored = async (id: string) => {
+		const after = await row(id);
+		return { metadata: JSON.parse(after.metadata ?? "{}"), overrides: JSON.parse(after.overrides ?? "{}") };
+	};
+	const threeScripts = async () => {
+		const ids = [randomUUID(), randomUUID(), randomUUID()] as const;
+		const id = await project({
+			metadata: JSON.stringify({ scripts: ids.map((sid, i) => ({ id: sid, ...made, name: `s${i}` })) }),
+		});
+		await workspaces().refreshProject(id);
+		return { id, ids };
+	};
+
+	it("puts the script back with its id, in its place, over the routes", async () => {
+		const { id, ids } = await threeScripts();
+		const before = await stored(id);
+		const listed = await pl.api<{ scripts: unknown[] }>(`/repositories/${id}/scripts`);
+
+		const removed = await pl.api<{ scripts: { id: string }[]; undo: string }>(`/repositories/${id}/scripts/${ids[1]}`, { method: "DELETE" });
+		expect(removed.scripts.map((s) => s.id)).toEqual([ids[0], ids[2]]);
+
+		const restored = await pl.api(`/repositories/${id}/scripts/restore`, { method: "POST", body: { undo: removed.undo } });
+
+		expect(restored).toEqual(listed);
+		expect(await stored(id)).toEqual(before);
+		expect(settingsFor(id).scripts?.["worktree-made"].map((s) => s.name)).toEqual(["s0", "s1", "s2"]);
+	});
+
+	it("refuses a second restore, one for another project, and one after the time ended", async () => {
+		const { id, ids } = await threeScripts();
+		const other = await project();
+		const { undo } = await repositories().removeScript(id, ids[0]);
+
+		await expect(repositories().restoreScript(other, undo)).rejects.toMatchObject(ENDED);
+		await repositories().restoreScript(id, undo);
+		const before = await stored(id);
+		await expect(repositories().restoreScript(id, undo)).rejects.toMatchObject(ENDED);
+		expect(await stored(id)).toEqual(before);
+
+		const again = await repositories().removeScript(id, ids[0]);
+		const removed = await stored(id);
+		const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000 + 1);
+		try {
+			await expect(repositories().restoreScript(id, again.undo)).rejects.toMatchObject(ENDED);
+		} finally {
+			later.mockRestore();
+		}
+		expect(await stored(id)).toEqual(removed);
+	});
+
+	it("lets the app's Setup run for the project again, unless it was set again since", async () => {
+		await workspaces().setGlobal({
+			...DEFAULT_RUN_WORKSPACE_SETTINGS,
+			setup: { posix: "app-setup", windows: "app-setup" },
+		});
+		const id = await project();
+		await workspaces().refreshProject(id);
+
+		const first = await repositories().removeScript(id, "setup");
+		await repositories().restoreScript(id, first.undo);
+		expect((await stored(id)).overrides).toEqual({});
+		expect(settingsFor(id).setup).toEqual({ posix: "app-setup", windows: "app-setup" });
+
+		const second = await repositories().removeScript(id, "setup");
+		await (await pl.prisma()).repository.update({
+			where: { id },
+			data: { overrides: JSON.stringify({ setup: { posix: "mine", windows: "mine" } }) },
+		});
+		await expect(repositories().restoreScript(id, second.undo)).rejects.toMatchObject({
+			status: 409,
+			message: "Setup was set again since. Remove it first.",
+		});
+		expect((await stored(id)).overrides).toEqual({ setup: { posix: "mine", windows: "mine" } });
+		await workspaces().setGlobal(DEFAULT_RUN_WORKSPACE_SETTINGS);
+	});
+});
+
 describe("turning the app's Setup into a script on a full list", () => {
 	it("says the list is full, not that the listed Setup is unknown", async () => {
 		await workspaces().setGlobal({
