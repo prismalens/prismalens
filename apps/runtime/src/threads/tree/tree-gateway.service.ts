@@ -47,6 +47,7 @@ export class TreeGateway implements OnModuleInit {
 				this.actions.register(tool.name, {
 					check: async () => null,
 					takesGate: tool.takesGate,
+					eachCall: tool.name === "pl_thread_send",
 					run: (caller, args) =>
 						this.gateway.runAllowed(tool, caller, args as LevelArgs),
 					describe: (args) => withDoing((args as LevelArgs).asked),
