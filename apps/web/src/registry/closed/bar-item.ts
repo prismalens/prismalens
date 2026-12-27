@@ -781,7 +781,7 @@ export const barItems = defineClosed(
 		"16.2": {
 			category: "16",
 			mark: "checked",
-			text: "Scopes: all vs base, this turn, and uncommitted. The active scope is named.",
+			text: "Scopes: all changes, this turn, and uncommitted. The active scope is named, and so is the branch it is compared with, which the person can change.",
 		},
 		"16.3": {
 			category: "16",

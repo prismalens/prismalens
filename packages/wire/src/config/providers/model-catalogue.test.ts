@@ -69,7 +69,7 @@ describe("model catalogue (#639)", () => {
 	it("finds the naming model in an agent's list by its id, else by its family alias", () => {
 		const marked: ModelCatalogue = {
 			...base,
-			harnesses: { alpha: { models: [{ id: "alpha-tiny-2", name: "Tiny 2", status: "current", naming: true }] } },
+			harnesses: { alpha: { naming: ["alpha-tiny-2"], models: [] } },
 		};
 		expect(namingModelId(marked, "alpha", ["big", "tiny", "alpha-tiny-2"])).toBe("alpha-tiny-2");
 		expect(namingModelId(marked, "alpha", ["default", "big", "tiny"])).toBe("tiny");
@@ -77,13 +77,25 @@ describe("model catalogue (#639)", () => {
 		expect(namingModelId(marked, "beta", ["alpha-tiny-2"])).toBeUndefined();
 	});
 
-	it("every listed agent marks exactly one naming model, a current one", () => {
-		const marks = Object.fromEntries(
-			Object.entries(BUNDLED_MODEL_CATALOGUE.harnesses).map(([harness, h]) => [
-				harness,
-				h.models.filter((m) => m.naming).map((m) => m.status),
-			]),
-		);
-		expect(marks).toEqual({ "claude-code": ["current"], codex: ["current"], opencode: ["current"] });
+	it("takes the first naming model the agent offers, and none when it offers none of them", () => {
+		const ordered: ModelCatalogue = { ...base, harnesses: { alpha: { naming: ["alpha/first", "alpha/second"], models: [] } } };
+		expect(namingModelId(ordered, "alpha", ["alpha/other", "alpha/second", "alpha/first"])).toBe("alpha/first");
+		expect(namingModelId(ordered, "alpha", ["alpha/other", "alpha/second"])).toBe("alpha/second");
+		expect(namingModelId(ordered, "alpha", ["alpha/other-free"])).toBeUndefined();
+	});
+
+	it("every listed agent has naming models, each current and none paid for with prompts", () => {
+		const picked = Object.entries(BUNDLED_MODEL_CATALOGUE.harnesses).map(([harness, h]) => [
+			harness,
+			h.naming?.map((id) => [id, h.models.find((m) => m.id === id)?.status, h.models.find((m) => m.id === id)?.training ?? false]),
+		]);
+		expect(Object.fromEntries(picked)).toEqual({
+			"claude-code": [["claude-haiku-5-5", "current", false]],
+			codex: [["gpt-6-luna", "current", false]],
+			opencode: [
+				["opencode/deepseek-v4.1-flash-free", "current", false],
+				["opencode/hy4-flash-free", "current", false],
+			],
+		});
 	});
 });

@@ -51,6 +51,23 @@ export interface AgentFacts {
 	systemPromptVia?: AgentFact<"claude-meta", "source">;
 	/** The adapter joins every text block once a file goes as a link; absent, it keeps their order. */
 	regroupsLinks?: AgentFact<true, "source">;
+	/**
+	 * A running turn takes a message, from this CLI version on. `keeps`: the tools one leaves
+	 * running, a trailing `*` for a prefix. `tells`: how the agent shows it took one, by naming it in
+	 * a model request, or only by new words, after a request's usage or under a new message id.
+	 * `by`: a second `session/prompt` joins the turn when it offers no `_session/steering`. `kept`: an
+	 * unread one stays in the agent's session after a Stop. Absent, a message waits for the turn's end.
+	 */
+	midTurn?: AgentFact<
+		{
+			since: string;
+			keeps: readonly string[];
+			tells: "named" | "went-on" | "new-id";
+			by?: "prompt";
+			kept?: true;
+		},
+		"source"
+	>;
 	/** What a stop does to its sub-agents; absent, unknown. */
 	subagentsOnStop?: AgentFact<SubagentStopFacts, "source">;
 	/**

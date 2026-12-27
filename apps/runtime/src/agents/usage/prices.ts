@@ -44,6 +44,16 @@ export async function writePrices(
 
 type Turn = Pick<ModelIdentity, "agent" | "provider" | "model">;
 
+/** The agent and model a turn is priced by; null for several models at once or one only guessed. */
+export function pricedAs(turn: Turn): { agent: string; model: string } | null {
+	const agent = turn.agent.value;
+	const model = turn.model.value;
+	if (!agent || !model || model === "mixed") return null;
+	return turn.model.source === "reported" || turn.model.source === "selected"
+		? { agent, model }
+		: null;
+}
+
 /**
  * The one price-match rule (#1180), for estimates and the per-model rows alike: agent and
  * model equal the price's, the model `reported` or `selected`. A provider-specific price
@@ -53,11 +63,8 @@ export function matchPrice(
 	prices: readonly ModelPrice[],
 	turn: Turn,
 ): ModelPrice | null {
-	const agent = turn.agent.value;
-	const model = turn.model.value;
-	if (!agent || !model || model === "mixed") return null;
-	if (turn.model.source !== "reported" && turn.model.source !== "selected")
-		return null;
+	const { agent, model } = pricedAs(turn) ?? {};
+	if (!agent || !model) return null;
 	const same = prices.filter((p) => p.agent === agent && p.model === model);
 	const provider =
 		turn.provider.source === "reported" || turn.provider.source === "inferred"
@@ -70,14 +77,29 @@ export function matchPrice(
 	);
 }
 
-/** Tokens x price / 1e6; cache tokens without their own price go at the input price, thoughts at output. */
-export function estimateCost(usage: TurnUsage, price: ModelPrice): number {
-	const m = price.perMillion;
+/**
+ * Tokens x price / 1e6; cache tokens without their own price go at the input price, thoughts
+ * at output. The total tells the adapter's shape: equal to the parts without thoughts, output
+ * holds them; equal to input + output with cache, input holds the cache. Else each part once.
+ */
+export function estimateCost(
+	usage: TurnUsage,
+	m: ModelPrice["perMillion"],
+): number {
+	const input = usage.inputTokens ?? 0;
+	const output = usage.outputTokens ?? 0;
+	const cacheRead = usage.cacheReadTokens ?? 0;
+	const cacheWrite = usage.cacheWriteTokens ?? 0;
+	const thought = usage.thoughtTokens ?? 0;
+	const total = usage.totalTokens;
+	const cache = cacheRead + cacheWrite;
+	const thoughtsInOutput = thought > 0 && total === input + output + cache;
+	const cacheInInput = cache > 0 && cache <= input && total === input + output;
 	return (
-		((usage.inputTokens ?? 0) * m.input +
-			((usage.outputTokens ?? 0) + (usage.thoughtTokens ?? 0)) * m.output +
-			(usage.cacheReadTokens ?? 0) * (m.cacheRead ?? m.input) +
-			(usage.cacheWriteTokens ?? 0) * (m.cacheWrite ?? m.input)) /
+		((cacheInInput ? input - cache : input) * m.input +
+			(output + (thoughtsInOutput ? 0 : thought)) * m.output +
+			cacheRead * (m.cacheRead ?? m.input) +
+			cacheWrite * (m.cacheWrite ?? m.input)) /
 		1e6
 	);
 }

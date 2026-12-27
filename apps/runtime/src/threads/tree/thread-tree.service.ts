@@ -89,7 +89,8 @@ import {
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
 import {
-	NOT_AGENT_STARTED,
+	AGENT_ROLE,
+	AGENT_STARTED,
 	TREE_BRANCH,
 	threadIdOf,
 	threadLink,
@@ -208,11 +209,6 @@ const SUBAGENTS_NEWEST = [
 	{ id: "desc" },
 ] satisfies Prisma.SubagentSessionOrderByWithRelationInput[];
 
-const AGENT_ROLE = {
-	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
-};
-const AGENT_STARTED = { parentId: { not: null }, ...AGENT_ROLE };
-
 export function nodeState(row: { status: string }): ThreadNodeState {
 	switch (row.status) {
 		case "pending":
@@ -313,6 +309,8 @@ const LINE_WAITS: Record<LineWait, string> = {
 		"is stopped: your message waits in line until the user presses Continue.",
 	question:
 		"waits for an answer from the user: your message goes once that is given.",
+	next_step:
+		"goes on working and gets your message at its next step. If its turn ends first, your message starts the next one.",
 	cut_in:
 		"runs a turn another agent's `steer` started: your message goes after it.",
 	turn: "gets this when the turn it runs and the messages before yours are done.",
@@ -646,7 +644,7 @@ export class ThreadTreeService
 		if (!row) return null;
 		const starter = row.parentId ? await this.row(row.parentId) : null;
 		const started = await this.prisma.thread.findMany({
-			where: { parentId: id },
+			where: { parentId: id, deleteAt: null },
 			orderBy: { createdAt: "asc" },
 			select: ROW,
 		});
@@ -848,8 +846,14 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.thread.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: ROOTS_PROJECT } },
+			select: { deleteAt: true, repository: { select: ROOTS_PROJECT } },
 		});
+		if (project?.deleteAt)
+			return fail(
+				"run_ended",
+				"The user deleted this thread.",
+				"Stop starting threads.",
+			);
 		if (project?.repository?.plain && !isGrouped(project.repository))
 			return fail(
 				"invalid_input",

@@ -398,14 +398,14 @@ export class ThreadStatusService {
 		return out;
 	}
 
-	/** What each thread waits on, the most specific first: a PR, a wake, a cron. A thread is never waited on (#1101 cat 2). */
+	/** What each thread waits on, the most specific first: a PR, a command, a wake, a cron. A thread is never waited on (#1101 cat 2). */
 	private async waitingOn(
 		ids: string[],
 		now: Date,
 	): Promise<Map<string, WaitingOn>> {
 		const out = new Map<string, WaitingOn>();
 		if (!ids.length) return out;
-		const [watches, wakes, crons] = await Promise.all([
+		const [watches, wakes, crons, commands] = await Promise.all([
 			// A subscription a person or the agent made; an automatic one is not a wait (#1179).
 			this.prisma.prSubscription.findMany({
 				where: {
@@ -436,6 +436,7 @@ export class ThreadStatusService {
 				},
 				orderBy: { nextAt: "asc" },
 			}),
+			this.commandsAwaited(ids),
 		]);
 		const prs = await this.prisma.pullRequest.findMany({
 			where: { id: { in: watches.map((w) => w.prId) } },
@@ -458,6 +459,15 @@ export class ThreadStatusService {
 				});
 				continue;
 			}
+			const command = commands.find((c) => c.threadId === id);
+			if (command) {
+				out.set(id, {
+					kind: "command",
+					command: command.command,
+					since: command.startedAt.toISOString(),
+				});
+				continue;
+			}
 			const wake = wakes.find((w) => w.threadId === id);
 			if (wake) {
 				out.set(id, { kind: "wake", at: wake.at.toISOString() });
@@ -472,6 +482,27 @@ export class ThreadStatusService {
 				});
 		}
 		return out;
+	}
+
+	/** Commands still running, and those whose end has not reached the agent yet, oldest first. */
+	private async commandsAwaited(ids: string[]) {
+		const ended = await this.prisma.threadWake.findMany({
+			where: {
+				threadId: { in: ids },
+				kind: "command",
+				state: "pending",
+				stoppedAt: null,
+			},
+			select: { id: true },
+		});
+		return this.prisma.threadCommand.findMany({
+			where: {
+				threadId: { in: ids },
+				OR: [{ state: "running" }, { id: { in: ended.map((w) => w.id) } }],
+			},
+			orderBy: { startedAt: "asc" },
+			select: { threadId: true, command: true, startedAt: true },
+		});
 	}
 
 	/** Each named thread's status, for surfaces outside the list (#1101 category 2). */

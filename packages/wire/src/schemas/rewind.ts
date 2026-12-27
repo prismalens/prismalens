@@ -244,6 +244,9 @@ export function forkPointOf(
 		(e) => e.kind === "operator_message" && e.seq === fromSeq,
 	);
 	if (at < 0) return { point: null, why: "the message is not in the record" };
+	const own = mine[at];
+	if (own?.kind === "operator_message" && own.midTurn)
+		return { point: null, why: "the agent took it in the middle of a turn" };
 	const prompts = mine
 		.slice(0, at)
 		.filter((e) => e.kind === "operator_message" && e.delivered).length;

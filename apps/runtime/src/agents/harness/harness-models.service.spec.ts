@@ -67,13 +67,23 @@ describe("HarnessModelsService (#639)", () => {
 		dropIn({
 			version: 1,
 			updatedAt: "2999-01-01T00:00:00Z",
-			harnesses: { "claude-code": { models: [{ id: "claude-tiny-2", name: "Tiny 2", status: "current", naming: true }] } },
+			harnesses: { "claude-code": { naming: ["claude-tiny-2"], models: [] } },
 		});
 		service.remember("claude-code", [{ id: "default", name: "Default" }, { id: "tiny", name: "Tiny" }]);
 		expect(service.modelsFor("claude-code").entries.map((m) => [m.id, m.naming])).toEqual([
 			["default", undefined],
 			["tiny", true],
 		]);
+	});
+
+	it("names OpenCode's threads with the shipped picks it lists, in their order, and with no other free model", () => {
+		const named = (...ids: string[]) => {
+			service.remember("opencode", ids.map((id) => ({ id, name: id })));
+			return service.modelsFor("opencode").entries.filter((m) => m.naming).map((m) => m.id);
+		};
+		expect(named("opencode/big-pickle", "opencode/hy4-flash-free", "opencode/deepseek-v4.1-flash-free")).toEqual(["opencode/deepseek-v4.1-flash-free"]);
+		expect(named("opencode/big-pickle", "opencode/hy4-flash-free")).toEqual(["opencode/hy4-flash-free"]);
+		expect(named("opencode/big-pickle")).toEqual([]);
 	});
 
 	it("an agent that lists no models is empty, never the bundled catalogue", () => {
