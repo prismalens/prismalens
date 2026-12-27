@@ -159,6 +159,7 @@ describe("New thread asks which project first", () => {
 					"repositories.list": () => {
 						throw new Error("offline");
 					},
+					"sources.hostImages": { enabled: false },
 				},
 			},
 		);
