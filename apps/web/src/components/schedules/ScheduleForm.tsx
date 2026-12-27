@@ -614,7 +614,6 @@ function Choice<T extends string>({
 					<RadioGroupItem
 						id={`${id}${v}`}
 						value={v}
-						className="size-4 min-h-0 min-w-0 shrink-0"
 						data-testid={`schedule-choice-${v}`}
 					/>
 					{words}

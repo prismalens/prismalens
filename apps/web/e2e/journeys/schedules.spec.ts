@@ -116,3 +116,43 @@ test.describe("#979 - schedules", () => {
 		await page.request.delete(`/api/schedules/${made?.id}`);
 	});
 });
+
+test.describe("a schedule form on a touch phone", () => {
+	test.use({
+		hasTouch: true,
+		isMobile: true,
+		viewport: { width: 390, height: 844 },
+	});
+
+	test("its radios draw 16 px circles and take a tap 20 px above", async ({
+		page,
+	}) => {
+		await page.goto("/settings?tab=triggers");
+		await page.getByTestId("new-schedule").click({ timeout: 15_000 });
+		const dialog = page.getByTestId("schedule-form");
+		for (const id of ["new", "thread"]) {
+			const radio = dialog.getByTestId(`schedule-choice-${id}`);
+			await expect(radio).toBeVisible();
+			expect(
+				await radio.evaluate((el: HTMLElement) => [
+					el.offsetWidth,
+					el.offsetHeight,
+				]),
+			).toEqual([16, 16]);
+		}
+		const first = dialog.getByTestId("schedule-choice-new");
+		// Polled: the dialog is still sliding in when it first shows.
+		await expect
+			.poll(() =>
+				first.evaluate((el) => {
+					const box = el.getBoundingClientRect();
+					const hit = document.elementFromPoint(
+						box.x + box.width / 2,
+						box.y + box.height / 2 - 20,
+					);
+					return hit === el;
+				}),
+			)
+			.toBe(true);
+	});
+});
