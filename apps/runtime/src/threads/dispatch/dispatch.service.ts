@@ -1577,15 +1577,22 @@ export class DispatchService
 		);
 	}
 
-	/** Tries `work` every `ms` until it answers true, then does `after`. A stop lets a try end, and skips `after`. */
+	/** Tries `work` every `ms` until it answers true, then does `after`; a throw is a no. A stop lets a try end, and skips `after`. */
 	private retry(
 		ms: number,
 		work: () => Promise<boolean>,
 		after = () => {},
 	): void {
+		const tryOnce = () =>
+			work().catch((e: unknown) => {
+				this.logger.warn(
+					`A step left from the start failed, trying again in ${ms / 1000} s: ${e instanceof Error ? e.message : String(e)}`,
+				);
+				return false;
+			});
 		const tries = Effect.gen(function* () {
 			do yield* wait(ms, true);
-			while (!(yield* Effect.uninterruptible(Effect.promise(work))));
+			while (!(yield* Effect.uninterruptible(Effect.promise(tryOnce))));
 			after();
 		});
 		Fiber.runIn(Effect.runFork(tries), this.retries);
