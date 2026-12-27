@@ -84,6 +84,7 @@ export const codex = defineAgent({
 		acpRegistryIds: ["codex-acp"],
 		vendor: "openai",
 		usageReports: ["cache"],
+		reportsContext: true,
 		limitsBeforeRun: "codex-app-server",
 		// Codex docs agents-md, config-advanced, hooks, build-skills; project config only when trusted (#1180).
 		// config/read, skills/list, hooks/list and plugin/installed in 0.171.0's app-server schema (#1180).

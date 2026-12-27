@@ -5,6 +5,7 @@
  * One payload per kind of thread for the right panel (#1024 decision 1). Reads
  * only what PrismaLens stored and the run's own workspace; it never calls a git host.
  */
+import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
@@ -66,6 +67,13 @@ const probe = async (dir: string, args: string[]): Promise<string | null> => {
 		return null;
 	}
 };
+
+/** Whether a folder is off the disk; one that can't be read for another reason still counts as there. */
+const isGone = (dir: string): Promise<boolean> =>
+	access(dir).then(
+		() => false,
+		(e: NodeJS.ErrnoException) => e.code === "ENOENT" || e.code === "ENOTDIR",
+	);
 
 /** PR A's strict ref charset (#1176 §4 safeRef): nothing a shell or git reads specially. */
 const SAFE_REF =
@@ -202,7 +210,11 @@ export class ThreadContextService {
 			title: run.title,
 			// The controller passes isOwner(request) as isHost: the host is the owner's computer.
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
-			agent: { harness: run.harness, model: run.model, effort: run.effort },
+			agent: {
+				harness: run.harness ?? (await this.askedAgent(run.id)),
+				model: run.model,
+				effort: run.effort,
+			},
 			workspace: await this.workspace(run.id, ws, run.title, run.repositoryId),
 			git: await workspaceGitState(ws),
 			lineage: await this.lineage(run),
@@ -294,6 +306,7 @@ export class ThreadContextService {
 						]),
 			),
 		);
+		const missing = await Promise.all(raw.repos.map((r) => isGone(r.dir)));
 		const remotes = await Promise.all(
 			raw.repos.map(async (r) => {
 				const url =
@@ -348,6 +361,7 @@ export class ThreadContextService {
 							? repoPath(remotes[i] ?? "")
 							: undefined,
 					dirty: dirty[i] == null ? undefined : !!dirty[i],
+					...(missing[i] ? { missing: true } : {}),
 					head: r.head,
 					...(r.from ? { from: r.from } : {}),
 					additions: ok ? ok.additions : null,
@@ -390,6 +404,16 @@ export class ThreadContextService {
 			outcome: r.lastTurnOutcome ?? r.endReason,
 			at: r.createdAt.toISOString(),
 		}));
+	}
+
+	/** The agent a thread was started with, until its session says which one runs. */
+	private async askedAgent(id: string): Promise<string | null> {
+		const job = await this.prisma.job.findUnique({
+			where: { threadId: id },
+			select: { payload: true },
+		});
+		const harness = safeParseJsonObject(job?.payload ?? null)?.harness;
+		return typeof harness === "string" ? harness : null;
 	}
 
 	/** From stored rows only: the last usage_update and every turn_usage (#1176 D10). */
