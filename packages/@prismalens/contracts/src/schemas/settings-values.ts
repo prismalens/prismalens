@@ -5,6 +5,7 @@ import {
 	type AccessLevel,
 	DEFAULT_ACCESS_LEVEL,
 	type HarnessId,
+	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/config/harness";
 // Zod-free, so the shell reads these without loading a schema (#1130).
 import type { LocalDefault } from "./settings.js";
@@ -28,6 +29,8 @@ export function effectiveAccess(
 	const set = s.accessLevels?.[harness];
 	if (set) return { level: set, from: "settings" };
 	if (local?.level) return { level: local.level, from: "agent" };
+	// A settings file that could not be read may name a narrower level.
+	if (local?.unread) return { level: UNREAD_ACCESS_LEVEL, from: "prismalens" };
 	return { level: DEFAULT_ACCESS_LEVEL, from: "prismalens" };
 }
 

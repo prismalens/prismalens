@@ -1140,14 +1140,20 @@ describe("runThreadJob schema validation", () => {
 });
 
 describe("the agent's own mode (#673 w21)", () => {
-	it("asks for the job's level, else the resolved one, else Ask always, and keeps it on the row", async () => {
-		const levelOf = async (job: { accessLevel?: AccessLevel }, resolved?: AccessLevel) => {
+	it("asks for the job's level, else the one the thread holds, else the resolved one, else Ask always, and keeps it on the row", async () => {
+		const levelOf = async (job: { accessLevel?: AccessLevel }, resolved?: AccessLevel, held?: AccessLevel | "unread" | "yolo", startedAt: Date | null = null) => {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
 				return { runId: "inv-1", error: null, failureKind: "none" };
 			});
 			const ports = fakePorts();
+			const find = ports.findThread;
+			ports.findThread = vi.fn(async (id: string) => {
+				if (held === "unread") throw new Error("the record could not be read");
+				const thread = await find(id);
+				return thread && { ...thread, accessLevel: held ?? null, startedAt };
+			});
 			const resolve = ports.resolveHarness;
 			ports.resolveHarness = vi.fn(async () => ({ ...(await resolve()), ...(resolved ? { accessLevel: resolved } : {}) }));
 			await runThreadJob(
@@ -1165,6 +1171,13 @@ describe("the agent's own mode (#673 w21)", () => {
 		};
 		expect(await levelOf({ accessLevel: "full-access" }, "auto")).toBe("full-access");
 		expect(await levelOf({}, "auto")).toBe("auto");
+		// A thread that ran once keeps its level when its first turn runs again.
+		expect(await levelOf({}, "full-access", "supervised")).toBe("supervised");
+		expect(await levelOf({}, "full-access", "unread")).toBe("supervised");
+		expect(await levelOf({}, "full-access", "yolo")).toBe("supervised");
+		// One that ran before levels were stored asked for everything; one that never ran takes the default.
+		expect(await levelOf({}, "full-access", undefined, new Date("2026-01-01"))).toBe("supervised");
+		expect(await levelOf({}, "full-access")).toBe("full-access");
 		expect(await levelOf({})).toBe("supervised");
 	});
 });

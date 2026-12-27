@@ -194,7 +194,11 @@ export class ScenarioApp {
 		});
 	}
 
-	async scheduledRun(name: string, brief: string): Promise<string> {
+	async scheduledRun(
+		name: string,
+		brief: string,
+		accessLevel: "supervised" | null = null,
+	): Promise<string> {
 		const input: ScheduleInput = {
 			name,
 			repositoryId: null,
@@ -203,7 +207,7 @@ export class ScenarioApp {
 			harness: "claude-code",
 			model: null,
 			effort: null,
-			accessLevel: null,
+			accessLevel,
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
 		};

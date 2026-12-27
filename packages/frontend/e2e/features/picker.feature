@@ -24,9 +24,9 @@ Feature: Agent and model picker
 
   Scenario: The panel keeps a permission level the agent lacks in its place and dims it
     When I pick Codex and open a new run's draft
-    Then the permission is "Ask always"
+    Then the permission is "Full access"
     When I open the permission part
-    Then "Ask always" is pressed and only "Auto-accept edits" can't be picked
+    Then "Full access" is pressed and only "Auto-accept edits" can't be picked
 
   Scenario: A chip changes only this run, never Settings
     Given OpenCode and Codex are checked and Settings names OpenCode

@@ -120,6 +120,8 @@ export interface RunPorts {
 		agentSessions?: string | null;
 		/** The level the run was started at; a follow-up whose job names none keeps it (#1334). */
 		accessLevel?: string | null;
+		/** When its first turn last started; null on a thread that never ran. */
+		startedAt?: Date | null;
 	} | null>;
 	/** Every stored event of the run, in order; a handoff is built from them. */
 	events(id: string): Promise<CanonicalEvent[]>;
