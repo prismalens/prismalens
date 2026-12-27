@@ -4,6 +4,7 @@
 import { ChevronDown } from "lucide-react";
 import { Menu, type MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
+import { Press } from "@/components/shared/Press";
 import { cn } from "@/lib/utils";
 import type { GitAction } from "../panel/git-action";
 import type { useDetailsCard } from "../panel/use-details-card";
@@ -43,14 +44,17 @@ export function GitButton({
 			? entryOf(`details.${primary}`, ctx)
 			: null;
 	const word = next && !next.disabled && primary ? WORD[primary] : undefined;
-	const all = surfaceEntries("thread.details", "context", ctx).filter(
-		(e) => "separator" in e || !NOT_GIT.has(e.id),
-	);
-	const steps = all.filter((e) => !("separator" in e));
-	if (!steps.length) return null;
-	const entries: MenuEntry[] = [
-		...steps.filter((e) => e.id === primary),
-		...steps.filter((e) => e.id !== primary),
+	/** The surface's Git steps, the next one first. */
+	const stepsOf = (all: readonly MenuEntry[]) => {
+		const steps = all.filter((e) => !("separator" in e) && !NOT_GIT.has(e.id));
+		return [
+			...steps.filter((e) => e.id === primary),
+			...steps.filter((e) => e.id !== primary),
+		];
+	};
+	if (!stepsOf(surfaceEntries("thread.details", "context", ctx)).length)
+		return null;
+	const which: MenuEntry[] = [
 		// The steps are about one repository, so a thread with several says which.
 		...(repos.length > 1
 			? [
@@ -68,10 +72,12 @@ export function GitButton({
 		<Menu
 			label="Git"
 			align="end"
-			entries={entries}
+			entries={[
+				...stepsOf(surfaceEntries("thread.details", "context", ctx)),
+				...which,
+			]}
 			trigger={
-				<button
-					type="button"
+				<Press
 					aria-label={word ? `${word}, and more Git steps` : "Git steps"}
 					data-testid="details-git"
 					data-action={word && primary ? primary : undefined}
@@ -89,7 +95,7 @@ export function GitButton({
 				>
 					{word ?? "Git"}
 					<ChevronDown aria-hidden className="size-3" />
-				</button>
+				</Press>
 			}
 		/>
 	);

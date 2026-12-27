@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { RunUsage } from "@prismalens/wire";
+import { Link } from "@tanstack/react-router";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Count } from "@/components/shared/Stay";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -67,7 +68,9 @@ export function ContextRow({
 					</span>
 				)
 			}
-			link={{ to: "/settings", search: { tab: "usage" } } as never}
+			link={(line) => (
+				<Link to="/settings" search={{ tab: "usage" }} {...line} />
+			)}
 		/>
 	);
 }

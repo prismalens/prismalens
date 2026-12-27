@@ -48,6 +48,22 @@ export const appearancePanelWidth = define.setting({
 	sensitivity: "read",
 });
 
+/** The details box's block order and hidden rows; set in the box itself, so no Settings row draws it. */
+export const appearanceDetailsBox = define.setting({
+	id: "appearance.detailsBox",
+	page: "appearance",
+	label: "Details box",
+	sentence:
+		"Right-click a section of the box beside a thread to move it or choose what shows.",
+	also: "reorder hide show sections project context schedules sub-agents reset",
+	description:
+		"The order of the details box's sections and which ones show. Unset is the default layout. Follows you across devices.",
+	default: { follows: "the default layout" },
+	scope: "person",
+	store: { kind: "settings", key: "ui.person", path: "values.pl.detailsBox" },
+	sensitivity: "read",
+});
+
 /** How much of a thread shows folded (#1101 category 12 item 6); the first option is the default. */
 export const appearanceTranscriptView = define.setting({
 	id: "appearance.transcriptView",

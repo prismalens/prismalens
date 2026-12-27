@@ -98,6 +98,8 @@ export interface ActionDef<Id extends ActionId = ActionId> {
 	disabled?: (facts: ActionFacts<Id>) => boolean | string;
 	/** A choice that is on: a tick at the menu row's end. */
 	checked?: (ctx: ActionCtx<Id>) => boolean;
+	/** Its menu stays when it runs, for a choice among several. */
+	staysOpen?: boolean;
 	/**
 	 * Returns the write's Promise so the dispatcher holds admission until it settles;
 	 * `io.step` keeps a declared step's result across a failed attempt.

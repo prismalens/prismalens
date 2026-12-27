@@ -8,11 +8,7 @@ import {
 	readPersonSetting,
 	writePersonSetting,
 } from "@/lib/person-settings";
-import {
-	type BoxBlockId,
-	boxBlock,
-	boxBlocks,
-} from "@/registry/closed/box-item";
+import { BOX_BLOCKS, type BoxBlockId, boxBlock } from "./box-blocks";
 
 const KEY = appearanceDetailsBox.store.path.slice("values.".length);
 
@@ -26,9 +22,9 @@ const NONE: Prefs = { order: [], hidden: [] };
 
 const known = (v: unknown): BoxBlockId[] =>
 	Array.isArray(v)
-		? boxBlocks.members
-				.filter((m) => v.includes(m))
-				.sort((a, b) => v.indexOf(a) - v.indexOf(b))
+		? BOX_BLOCKS.filter((m) => v.includes(m)).sort(
+				(a, b) => v.indexOf(a) - v.indexOf(b),
+			)
 		: [];
 
 /** A stored layout, dropping what this version doesn't know; anything unreadable is the default. */
@@ -55,13 +51,10 @@ function get(): Prefs {
 const write = (next: Prefs) => writePersonSetting(KEY, JSON.stringify(next));
 
 const orderOf = (p: Prefs): BoxBlockId[] => {
-	const all = [
-		...p.order,
-		...boxBlocks.members.filter((b) => !p.order.includes(b)),
-	];
+	const all = [...p.order, ...BOX_BLOCKS.filter((b) => !p.order.includes(b))];
 	return [
 		...all.filter((b) => !boxBlock(b).last),
-		...boxBlocks.members.filter((b) => boxBlock(b).last),
+		...BOX_BLOCKS.filter((b) => boxBlock(b).last),
 	];
 };
 
@@ -70,17 +63,10 @@ export function useBoxPrefs() {
 	return {
 		order: orderOf(p),
 		shows: (id: BoxBlockId) => !p.hidden.includes(id),
-	};
-}
-
-/** Read when the menu draws, which stays open while the person ticks. */
-export const boxPrefs = () => {
-	const p = get();
-	return {
-		shows: (id: BoxBlockId) => !p.hidden.includes(id),
+		/** The person moved or hid something. */
 		changed: p.hidden.length + p.order.length > 0,
 	};
-};
+}
 
 export function toggleBoxBlock(id: BoxBlockId): void {
 	const { hidden, order } = get();
@@ -101,7 +87,7 @@ export function moveBoxBlock(id: BoxBlockId, to: BoxBlockId): void {
 	next.splice(now.indexOf(to), 0, id);
 	write({
 		...p,
-		order: next.join() === boxBlocks.members.join() ? [] : next,
+		order: next.join() === BOX_BLOCKS.join() ? [] : next,
 	});
 }
 

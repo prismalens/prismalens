@@ -2,22 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import type { ProjectScript } from "@prismalens/wire";
-import {
-	CircleStop,
-	Copy,
-	MessageSquarePlus,
-	Pencil,
-	Play,
-	SquareTerminal,
-	Trash2,
-} from "lucide-react";
+import { SquareTerminal } from "lucide-react";
 import { useState } from "react";
-import { ContextMenu } from "@/components/kit/Menu";
+import { Surface } from "@/components/kit/Surface";
 import { Arrive } from "@/components/shared/Stay";
-import { copyText } from "@/lib/clipboard";
-import { compose } from "@/lib/compose";
 import { lazyPart } from "@/lib/lazy";
 import type { TerminalStore } from "@/lib/terminal/store";
+import type { DetailsCtx } from "../panel/details.actions";
 import { ScriptPlay, useScript } from "../ScriptPlay";
 import { BoxRow } from "./BoxRow";
 
@@ -34,6 +25,8 @@ export const storedScripts = (all: readonly ProjectScript[]) =>
 	all.filter((s): s is StoredScript => !!s.id);
 
 export interface ScriptRowsProps {
+	/** The thread's details, which a script's menu acts on. */
+	ctx: DetailsCtx;
 	threadId: string;
 	projectId: string;
 	scripts: readonly StoredScript[];
@@ -95,13 +88,14 @@ export function ScriptRows({ adding, onAdded, ...p }: ScriptRowsProps) {
 }
 
 function Runnable({
+	ctx,
 	threadId,
 	owner,
 	terminal,
 	script: s,
 	onEdit,
 	onRemove,
-}: Pick<ScriptRowsProps, "threadId" | "owner"> & {
+}: Pick<ScriptRowsProps, "ctx" | "threadId" | "owner"> & {
 	terminal: TerminalStore;
 	script: StoredScript;
 	onEdit: () => void;
@@ -109,63 +103,21 @@ function Runnable({
 }) {
 	const run = useScript(terminal, threadId, s);
 	return (
-		<ContextMenu
-			label={`${s.name} actions`}
-			entries={[
-				run.running
-					? {
-							id: "script-open",
-							label: "Open its terminal",
-							icon: SquareTerminal,
-							onSelect: run.press,
-						}
-					: {
-							id: "script-run",
-							label: "Run",
-							icon: Play,
-							onSelect: run.press,
-						},
-				...(run.running
-					? [
-							{
-								id: "script-stop",
-								label: "Stop",
-								icon: CircleStop,
-								onSelect: run.stop,
-							},
-						]
-					: []),
-				{ id: "sep-script", separator: true },
-				{
-					id: "script-message",
-					label: "Add to message",
-					icon: MessageSquarePlus,
-					onSelect: () => compose(s.command),
+		<Surface
+			id="thread.script"
+			ctx={{
+				...ctx,
+				script: {
+					command: s.command,
+					press: run.press,
+					stop: run.stop,
+					edit: onEdit,
+					remove: onRemove,
 				},
-				{
-					id: "script-copy",
-					label: "Copy command",
-					icon: Copy,
-					onSelect: () => void copyText(s.command),
+				facts: {
+					is: { script: true, scriptRunning: run.running, ownScript: owner },
 				},
-				...(owner
-					? [
-							{ id: "sep-own", separator: true } as const,
-							{
-								id: "script-edit",
-								label: "Edit…",
-								icon: Pencil,
-								onSelect: onEdit,
-							},
-							{
-								id: "script-remove",
-								label: "Remove…",
-								icon: Trash2,
-								onSelect: onRemove,
-							},
-						]
-					: []),
-			]}
+			}}
 		>
 			<div>
 				<BoxRow
@@ -179,6 +131,6 @@ function Runnable({
 					act={<ScriptPlay name={s.name} run={run} className="mr-1" />}
 				/>
 			</div>
-		</ContextMenu>
+		</Surface>
 	);
 }

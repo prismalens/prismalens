@@ -13,12 +13,12 @@ import {
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPersonSettings } from "@/lib/person-settings";
-import { boxBlocks } from "@/registry/closed/box-item";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import "../panel/details.actions";
 import "./details.surface";
 import { useDetailsCard } from "../panel/use-details-card";
 import { SendTurn } from "../send-turn";
+import { BOX_BLOCKS } from "./box-blocks";
 import { DetailsBox, type DetailsBoxProps } from "./DetailsBox";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -1098,7 +1098,7 @@ describe("a person's layout", () => {
 		applyPersonSettings({
 			"pl.detailsBox": JSON.stringify({
 				order: [],
-				hidden: boxBlocks.members,
+				hidden: BOX_BLOCKS,
 			}),
 		});
 		const app = await show(full(), EVERY);
@@ -1125,8 +1125,8 @@ describe("a person's layout", () => {
 
 	it("fits the server's limit with every section moved and hidden", () => {
 		const most = JSON.stringify({
-			order: [...boxBlocks.members].reverse(),
-			hidden: boxBlocks.members,
+			order: [...BOX_BLOCKS].reverse(),
+			hidden: BOX_BLOCKS,
 		});
 		expect(
 			PersonSettingsSchema.safeParse({ values: { "pl.detailsBox": most } })

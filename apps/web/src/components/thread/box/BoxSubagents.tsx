@@ -3,7 +3,7 @@
 
 import type { SubagentSummary } from "@prismalens/wire";
 import { AgentMark } from "@/components/agent/AgentMark";
-import { Status, type StatusKind, statusWord } from "@/components/kit/Status";
+import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { Arrive, Swap } from "@/components/shared/Stay";
@@ -83,7 +83,6 @@ function SubagentRow({
 	onOpen: () => void;
 }) {
 	const ask = useAgentRequest();
-	const word = statusWord(STATUS[s.state]);
 	const name = agentFacts(agent)?.label ?? agent;
 	return (
 		<Surface
@@ -114,7 +113,7 @@ function SubagentRow({
 						</span>
 					}
 					hint={s.title}
-					meta={`${name}, ${word.toLowerCase()}`}
+					meta={`${name}, ${STATUS[s.state]}`}
 					value={<StateMark state={s.state} />}
 					onOpen={onOpen}
 				/>

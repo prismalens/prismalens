@@ -5,6 +5,7 @@ import type { ProjectScript } from "@prismalens/wire";
 import { Play } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { Ring } from "@/components/shared/Ring";
 import { Swap } from "@/components/shared/Stay";
 import { scriptKey, type TerminalStore } from "@/lib/terminal/store";
@@ -49,8 +50,7 @@ export function ScriptPlay({
 			label={run.running ? "Open its terminal" : "Run in a new terminal"}
 			side="bottom"
 		>
-			<button
-				type="button"
+			<Press
 				aria-label={says}
 				onClick={run.press}
 				data-testid="script-play"
@@ -68,7 +68,7 @@ export function ScriptPlay({
 						<Play aria-hidden className="size-3.5" />
 					)}
 				</Swap>
-			</button>
+			</Press>
 		</Hint>
 	);
 }

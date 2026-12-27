@@ -16,18 +16,15 @@ import {
 import { Plus, SlidersHorizontal } from "lucide-react";
 import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ContextMenu, Menu, type MenuEntry } from "@/components/kit/Menu";
+import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { Holds, usePresence } from "@/components/shared/Stay";
 import { cn } from "@/lib/utils";
-import {
-	type BoxBlockId,
-	boxBlock,
-	boxBlocks,
-} from "@/registry/closed/box-item";
+import type { DetailsCtx } from "../panel/details.actions";
 import { SMALL } from "./BoxRow";
+import { BOX_BLOCKS, type BoxBlockId, boxBlock } from "./box-blocks";
 import {
-	boxPrefs,
 	moveBoxBlock,
 	resetBox,
 	toggleBoxBlock,
@@ -37,62 +34,52 @@ import { useEdge } from "./use-edge";
 
 const labelOf = (id: BoxBlockId) => boxBlock(id).label;
 
-/** Runs without closing the menu, so a person ticks several in one go. */
-const keepOpen = (run: () => void) => (e?: Event) => {
-	e?.preventDefault();
-	run();
-};
+type Prefs = ReturnType<typeof useBoxPrefs>;
+type SectionActs = Pick<
+	NonNullable<DetailsCtx["box"]>,
+	"openProject" | "path" | "openUsage" | "whatFills"
+>;
 
-/** What shows, a tick on each section that does, then Reset. */
-function showEntries(): MenuEntry[] {
-	const { shows, changed } = boxPrefs();
-	return [
-		...boxBlocks.members.map((b) => ({
-			id: `box-${b}`,
-			label: labelOf(b),
-			checked: shows(b),
-			onSelect: keepOpen(() => toggleBoxBlock(b)),
-		})),
-		{ id: "sep-reset", separator: true },
-		{
-			id: "box-reset",
-			label: "Reset to default",
-			disabled: !changed,
-			onSelect: keepOpen(resetBox),
+/** What the box's menus act on: which sections show, and on one section, its own rows' acts and moves. */
+function boxCtx(
+	base: DetailsCtx,
+	prefs: Prefs,
+	at?: { id: BoxBlockId; shown: readonly BoxBlockId[]; acts?: SectionActs },
+): DetailsCtx {
+	const free = (at?.shown ?? []).filter((b) => !boxBlock(b).last);
+	const place = at ? free.indexOf(at.id) : -1;
+	const to = (by: -1 | 1) => (place < 0 ? undefined : free[place + by]);
+	return {
+		...base,
+		box: {
+			...at?.acts,
+			shows: prefs.shows,
+			toggle: toggleBoxBlock,
+			reset: resetBox,
+			move: (by) => {
+				const next = to(by);
+				if (at && next) moveBoxBlock(at.id, next);
+			},
 		},
-	];
-}
-
-/** A section's own menu: the way to move and hide it without a mouse. */
-function sectionEntries(
-	id: BoxBlockId,
-	shown: readonly BoxBlockId[],
-): MenuEntry[] {
-	const free = shown.filter((b) => !boxBlock(b).last);
-	const at = free.indexOf(id);
-	const why = boxBlock(id).last
-		? "It grows while the agent works, so it stays last"
-		: undefined;
-	const step = (by: -1 | 1): Partial<MenuEntry> & { onSelect: () => void } => {
-		const to = at < 0 ? undefined : free[at + by];
-		return {
-			disabled: !to,
-			...(why ? { why } : {}),
-			onSelect: () => to && moveBoxBlock(id, to),
-		};
+		facts: {
+			is: {
+				inProject: !!at?.acts?.openProject,
+				hasPath: !!at?.acts?.path,
+				context: !!at?.acts?.openUsage,
+				section: !!at,
+				lastSection: !!at && !!boxBlock(at.id).last,
+				canUp: !!to(-1),
+				canDown: !!to(1),
+				changedBox: prefs.changed,
+			},
+		},
 	};
-	return [
-		{ id: "box-up", label: "Move up", ...step(-1) },
-		{ id: "box-down", label: "Move down", ...step(1) },
-		{ id: "sep-show", separator: true },
-		...showEntries(),
-	];
 }
 
 export interface BoxBlockContent {
 	body: ReactNode;
 	/** What its right-click offers above moving and hiding, for a section that is one row. */
-	menu?: MenuEntry[];
+	acts?: SectionActs;
 	/** A section a person fills carries a + on its heading, and may stand empty. */
 	add?: { part: string; label: string; onSelect: () => void };
 }
@@ -118,13 +105,13 @@ function Part({ block }: { block: ReactNode }) {
 
 function Block({
 	id,
-	shown,
 	line,
 	block,
+	ctx,
 }: {
 	id: BoxBlockId;
+	ctx: DetailsCtx;
 	block: BoxBlockContent;
-	shown: readonly BoxBlockId[];
 	/** Where a section let go now would land. */
 	line: "top" | "bottom" | null;
 }) {
@@ -137,15 +124,7 @@ function Block({
 			| undefined,
 	};
 	return (
-		<ContextMenu
-			label={`${labelOf(id)} section`}
-			entries={[
-				...(block.menu?.length
-					? [...block.menu, { id: "sep-move", separator: true } as const]
-					: []),
-				...sectionEntries(id, shown),
-			]}
-		>
+		<Surface id="thread.box" ctx={ctx}>
 			<section
 				ref={(el) => {
 					drag.setNodeRef(el);
@@ -183,8 +162,7 @@ function Block({
 						</h3>
 						{block.add && (
 							<Hint label={block.add.label} side="left">
-								<button
-									type="button"
+								<Press
 									aria-label={block.add.label}
 									onClick={block.add.onSelect}
 									data-testid={`details-add-${id}`}
@@ -196,14 +174,14 @@ function Block({
 									)}
 								>
 									<Plus aria-hidden className="size-3.5" />
-								</button>
+								</Press>
 							</Hint>
 						)}
 					</div>
 				)}
 				{block.body}
 			</section>
-		</ContextMenu>
+		</Surface>
 	);
 }
 
@@ -219,13 +197,17 @@ const under: CollisionDetection = (a) => {
  */
 export function BoxFrame({
 	blocks,
+	ctx,
 	className,
 }: {
+	/** The thread's details, which the box's menus act on. */
+	ctx: DetailsCtx;
 	/** A section with nothing in it is left out, its heading too. */
 	blocks: Partial<Record<BoxBlockId, BoxBlockContent>>;
 	className?: string;
 }) {
-	const { order, shows } = useBoxPrefs();
+	const prefs = useBoxPrefs();
+	const { order, shows } = prefs;
 	const [drag, setDrag] = useState<{
 		id: BoxBlockId;
 		over: BoxBlockId | null;
@@ -239,7 +221,7 @@ export function BoxFrame({
 	const shown = order.filter((b) => blocks[b] && shows(b));
 	const lifted = drag ? shown.indexOf(drag.id) : -1;
 	// Hidden to the last section, the box has no row left to right-click, so it keeps this one.
-	if (!shown.length && boxBlocks.members.every(shows)) return null;
+	if (!shown.length && BOX_BLOCKS.every(shows)) return null;
 	return (
 		<section
 			ref={box}
@@ -277,7 +259,11 @@ export function BoxFrame({
 									<Block
 										id={id}
 										block={blocks[id] as BoxBlockContent}
-										shown={shown}
+										ctx={boxCtx(ctx, prefs, {
+											id,
+											shown,
+											acts: blocks[id]?.acts,
+										})}
 										line={
 											drag?.over === id && drag.id !== id
 												? lifted < shown.indexOf(id)
@@ -303,19 +289,18 @@ export function BoxFrame({
 			</DndContext>
 			{!shown.length && (
 				<div className="px-1.5">
-					<Menu
-						label="Show in details"
+					<SurfaceMore
+						id="thread.box"
+						ctx={boxCtx(ctx, prefs)}
 						align="end"
-						entries={showEntries()}
 						trigger={
-							<button
-								type="button"
+							<Press
 								data-testid="details-choose"
-								className="flex h-7 w-full items-center gap-2 rounded-control px-2 text-body text-text-3 outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset touch:h-11"
+								className="flex h-7 w-full items-center gap-2 rounded-control px-2 text-body text-text-3 hover:bg-row-hover focus-visible:ring-inset touch:h-11"
 							>
 								<SlidersHorizontal aria-hidden className="size-3.5" />
 								Choose what shows
-							</button>
+							</Press>
 						}
 					/>
 				</div>

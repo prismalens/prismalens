@@ -4,6 +4,7 @@
 import { FileDiff, PanelRight } from "lucide-react";
 import { type ReactNode, Suspense } from "react";
 import { KitPopover } from "@/components/kit/Popover";
+import { Press } from "@/components/shared/Press";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { cn } from "@/lib/utils";
 import { useBoxPrefs } from "./box-prefs";
@@ -70,10 +71,9 @@ export function DetailsButton({
 			label="Details"
 			hint={label}
 			trigger={
-				<button
-					type="button"
+				<Press
 					aria-label={label}
-					className="relative flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3 max-md:h-auto max-md:min-h-11"
+					className="relative flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums hover:bg-surface-3 hover:text-text-1 data-[state=open]:bg-surface-3 max-md:h-auto max-md:min-h-11"
 					data-testid={phone ? "phone-facts" : "details-button"}
 					data-tone={tone}
 				>
@@ -97,7 +97,7 @@ export function DetailsButton({
 							)}
 						/>
 					)}
-				</button>
+				</Press>
 			}
 		>
 			<Suspense fallback={null}>{children}</Suspense>

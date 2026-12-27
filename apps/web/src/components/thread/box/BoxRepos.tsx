@@ -25,6 +25,7 @@ import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";
 import { GLYPH } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { Count, Stay } from "@/components/shared/Stay";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWatchPullRequest } from "@/lib/api/hooks/use-thread-pull-requests";
@@ -200,8 +201,9 @@ function RepoLines(
 	const pickOn = (when: boolean) => when && pick();
 	return (
 		<Surface id="thread.details" ctx={card.ctx}>
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: its menu is the Surface's, by mouse, keys and touch */}
 			<div
+				role="group"
+				aria-label={name}
 				className="flex min-w-0 flex-col rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
 				onContextMenuCapture={pick}
 				onKeyDownCapture={(e) => pickOn(isMenuKey(e))}
@@ -307,8 +309,7 @@ function Changes({
 	if (add === null || del === null)
 		return (
 			<Hint label="Changes didn't load. Press to read again" side="left">
-				<button
-					type="button"
+				<Press
 					aria-label="Changes didn't load. Read again"
 					onClick={onRefresh}
 					className={cn(SMALL, "w-7 text-text-3 touch:w-9")}
@@ -316,15 +317,14 @@ function Changes({
 					{...at}
 				>
 					<RefreshCw aria-hidden className="size-3.5" />
-				</button>
+				</Press>
 			</Hint>
 		);
 	if (!add && !del) return null;
 	const since = `Since this thread started, at ${r.head.slice(0, 7)}. Committed or not`;
 	return (
 		<Hint label="Show changes" meta={since} side="left">
-			<button
-				type="button"
+			<Press
 				aria-label={`${add} lines added, ${del} removed. ${since}`}
 				onClick={onOpen}
 				className={cn(
@@ -345,7 +345,7 @@ function Changes({
 						<Count>{`−${count(del)}`}</Count>
 					</span>
 				)}
-			</button>
+			</Press>
 		</Hint>
 	);
 }
@@ -386,8 +386,7 @@ function Pull({ prs, ...p }: ReposProps & { prs: PullRequest[] }) {
 					label={`Pull request ${label}`}
 					hint={[lead.title, says].filter(Boolean).join(" · ")}
 					trigger={
-						<button
-							type="button"
+						<Press
 							aria-label={`${label}, ${says}${rest.length ? `, and ${rest.length} more` : ""}`}
 							className={cn(
 								SMALL,
@@ -405,7 +404,7 @@ function Pull({ prs, ...p }: ReposProps & { prs: PullRequest[] }) {
 							{rest.length > 0 && (
 								<span className="text-text-3">+{rest.length}</span>
 							)}
-						</button>
+						</Press>
 					}
 				>
 					<PullCard {...p} pr={lead} says={says} own={own} rest={rest} />
@@ -422,8 +421,7 @@ function Pull({ prs, ...p }: ReposProps & { prs: PullRequest[] }) {
 					>
 						{/* Unwatched it shows nothing: hover and focus offer it in the room it keeps, and on
 						    touch a hold opens the menu, so an unseen button never takes a tap. */}
-						<button
-							type="button"
+						<Press
 							aria-pressed={on}
 							aria-label={`Watch ${label}`}
 							onClick={flip}
@@ -439,7 +437,7 @@ function Pull({ prs, ...p }: ReposProps & { prs: PullRequest[] }) {
 							)}
 						>
 							<Eye aria-hidden className="size-3.5" />
-						</button>
+						</Press>
 					</Hint>
 				) : (
 					<span className="w-6 touch:w-9" data-part="watch" data-is="none" />
@@ -495,18 +493,17 @@ function PullCard({
 				/>
 			</span>
 			{rest.map((x) => (
-				<button
+				<Press
 					key={x.id}
-					type="button"
 					onClick={() => onOpenPr(x.id)}
-					className="-mx-2 flex h-7 min-w-0 items-center gap-2 rounded-control px-2 text-left text-meta text-text-2 outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent touch:h-11"
+					className="-mx-2 flex h-7 min-w-0 items-center gap-2 rounded-control px-2 text-left text-meta text-text-2 hover:bg-row-hover touch:h-11"
 				>
 					<PullIcon pr={x} />
 					<span className="shrink-0 tabular-nums">
 						{prLabel(x.host, x.number)}
 					</span>
 					<Text overflow="truncate">{x.title || prSays(x)}</Text>
-				</button>
+				</Press>
 			))}
 		</div>
 	);

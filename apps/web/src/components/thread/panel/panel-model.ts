@@ -55,6 +55,10 @@ export function rememberPaneWide(id: PanelId, wide: boolean): void {
 export const DIFF_SCOPES = ["all", "turn", "uncommitted", "outside"] as const;
 export type DiffScope = (typeof DIFF_SCOPES)[number];
 
+/** Where in the details box an address lands. */
+export const BOX_SECTIONS = ["workspace", "scheduled", "machine"] as const;
+export type BoxSection = (typeof BOX_SECTIONS)[number];
+
 /**
  * `?panel=<tab>&section=<id>&path=&line=&scope=&turn=&view=&split=`: the panel's state on
  * every thread route. `path=<repo>:<path>&line=N` is the stable "file at line" address; `split`
@@ -72,11 +76,15 @@ export interface PanelSearch {
 	split?: PanelId;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
 	find?: string;
+	/** The details box, which the page opens and then drops from the address. */
+	box?: BoxSection;
 }
+
+const boxSection = (id: unknown) => BOX_SECTIONS.find((s) => s === id);
 
 /**
  * `panel=thread` once named a tab of the thread's details. Its pull requests and sub-agents are
- * tabs of their own now; an address for the rest opens the thread, or the pane tiled under it.
+ * tabs of their own now; an address for the rest opens the pane tiled under it, else the details box.
  */
 function withoutDetails(
 	search: Record<string, unknown>,
@@ -96,11 +104,19 @@ function withoutDetails(
 			panel: "sub-agents",
 			section: at === "threads" ? undefined : at,
 		};
-	return { ...search, panel: split, section: undefined, split: undefined };
+	const rest = { ...search, section: undefined, split: undefined };
+	return PANEL_IDS.some((p) => p === split)
+		? { ...rest, panel: split }
+		: {
+				...rest,
+				panel: undefined,
+				box: boxSection(section) ?? "workspace",
+			};
 }
 
 export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 	const search = withoutDetails(panelLink(raw));
+	const box = boxSection(search.box);
 	const panel = PANEL_IDS.find((p) => p === search.panel);
 	const line = Number(search.line);
 	const turn = search.turn === undefined ? Number.NaN : Number(search.turn);
@@ -130,6 +146,7 @@ export function panelSearchOf(raw: Record<string, unknown>): PanelSearch {
 		...(typeof search.find === "string" && search.find
 			? { find: search.find.slice(0, 200) }
 			: {}),
+		...(box ? { box } : {}),
 	};
 }
 

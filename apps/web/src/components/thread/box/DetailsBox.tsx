@@ -3,13 +3,11 @@
 
 import type { RunUsage, ThreadContext } from "@prismalens/wire";
 import { useNavigate } from "@tanstack/react-router";
-import { Bot, Copy, FolderOpen, Gauge, Info } from "lucide-react";
+import { Bot } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { MenuEntry } from "@/components/kit/Menu";
 import { Problem } from "@/components/shared/State";
 import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
-import { copyText } from "@/lib/clipboard";
 import { openContextMeter } from "@/lib/context-meter";
 import type { TerminalStore } from "@/lib/terminal/store";
 import { cn } from "@/lib/utils";
@@ -107,49 +105,6 @@ export function DetailsBox(p: DetailsBoxProps) {
 
 	const cwd = context.workspace?.cwd;
 	const { project } = p;
-	const projectMenu: MenuEntry[] = [
-		...(project
-			? [
-					{
-						id: "box-project",
-						label: "Open project",
-						icon: FolderOpen,
-						onSelect: () =>
-							void navigate({
-								to: "/projects/$id",
-								params: { id: project.id },
-							}),
-					},
-				]
-			: []),
-		...(cwd
-			? [
-					{
-						id: "box-path",
-						label: "Copy path",
-						icon: Copy,
-						onSelect: () => void copyText(cwd),
-					},
-				]
-			: []),
-	];
-
-	const contextMenu: MenuEntry[] = [
-		{
-			id: "box-usage",
-			label: "Open usage",
-			icon: Gauge,
-			onSelect: () =>
-				void navigate({ to: "/settings", search: { tab: "usage" } } as never),
-		},
-		{
-			id: "box-meter",
-			label: "What fills it",
-			icon: Info,
-			onSelect: openContextMeter,
-		},
-	];
-
 	const subs = currentSubagents(
 		links.data?.subagents ?? [],
 		p.lastMessageAt ?? null,
@@ -165,10 +120,22 @@ export function DetailsBox(p: DetailsBoxProps) {
 
 	return (
 		<BoxFrame
+			ctx={card.ctx}
 			className={p.className}
 			blocks={{
 				project: {
-					menu: projectMenu,
+					acts: {
+						...(project
+							? {
+									openProject: () =>
+										void navigate({
+											to: "/projects/$id",
+											params: { id: project.id },
+										}),
+								}
+							: {}),
+						...(cwd ? { path: cwd } : {}),
+					},
 					body: (
 						<>
 							<ProjectLine
@@ -192,7 +159,14 @@ export function DetailsBox(p: DetailsBoxProps) {
 				...(agent && contextStands && (reading || waits)
 					? {
 							context: {
-								menu: contextMenu,
+								acts: {
+									openUsage: () =>
+										void navigate({
+											to: "/settings",
+											search: { tab: "usage" },
+										}),
+									whatFills: openContextMeter,
+								},
 								body: (
 									<ContextRow
 										agent={agent}
@@ -226,6 +200,7 @@ export function DetailsBox(p: DetailsBoxProps) {
 									: {}),
 								body: (
 									<ScriptRows
+										ctx={card.ctx}
 										threadId={p.threadId}
 										projectId={ofProject.project.id}
 										scripts={scripts}

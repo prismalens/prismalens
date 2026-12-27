@@ -2,12 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import type { CronJob, ThreadContext } from "@prismalens/wire";
+import { Link } from "@tanstack/react-router";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { Text } from "@/components/kit/Text";
 import { Arrive } from "@/components/shared/Stay";
 import { useNow } from "@/hooks/use-now";
 import type { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
+import { formatClock, formatDate, formatDateTime } from "@/lib/format-time";
 import { lazyPart } from "@/lib/lazy";
 import { recurrenceLine } from "@/lib/recurrence";
 import { cronWords, useCronWords } from "@/lib/thread-status";
@@ -19,21 +21,12 @@ const Confirm = lazyPart(() =>
 	import("@/components/shared/Confirm").then((m) => m.Confirm),
 );
 
-const TIME = new Intl.DateTimeFormat(undefined, {
-	hour: "numeric",
-	minute: "2-digit",
-});
-const DAY = new Intl.DateTimeFormat(undefined, {
-	month: "short",
-	day: "numeric",
-});
-
-/** "next 09:00" today, "next Dec 26" after it; none planned says so. */
+/** "next 09:00" today, its day after it; none planned says so. */
 export function nextWord(at: string | null, now: number): string {
 	if (!at) return "no next run";
 	const next = new Date(at);
 	const today = next.toDateString() === new Date(now).toDateString();
-	return `next ${(today ? TIME : DAY).format(next)}`;
+	return `next ${today ? formatClock(next) : formatDate(next)}`;
 }
 
 /** One row for the schedule whose runs this thread holds, and one per timed job set on it. */
@@ -107,8 +100,7 @@ const label = (name: string, repeats: string) => (
 		</span>
 	</>
 );
-const nextRun = (at: string) =>
-	`Next run ${DAY.format(new Date(at))}, ${TIME.format(new Date(at))}`;
+const nextRun = (at: string) => `Next run ${formatDateTime(at)}`;
 
 /** The schedule whose run this thread is; its page lists every run. */
 function Line({
@@ -137,7 +129,9 @@ function Line({
 			meta={next ? nextRun(next) : "No next run"}
 			link={
 				scheduleId
-					? { to: "/schedules/$id", params: { id: scheduleId } }
+					? (line) => (
+							<Link to="/schedules/$id" params={{ id: scheduleId }} {...line} />
+						)
 					: undefined
 			}
 		/>

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { type FactId, fact } from "@/components/kit/fact";
 import { focusable } from "@/components/kit/Menu";
 import { Text } from "@/components/kit/Text";
@@ -62,7 +61,8 @@ export function BoxRow({
 	/** Set on a row that unfolds `children` under it. */
 	open?: boolean;
 	onOpen?: (() => void) | undefined;
-	link?: LinkProps;
+	/** Draws the line as a link to where it leads. */
+	link?: (line: { className: string; children: ReactNode }) => ReactElement;
 	factId?: FactId;
 	/** The part of the box it is and the state it is in, as `details.surface.ts` names them. */
 	part?: string;
@@ -117,9 +117,7 @@ export function BoxRow({
 		...fact(factId),
 	};
 	const line = link ? (
-		<Link {...link} className={cn(LINE, PRESS)} {...data}>
-			{body}
-		</Link>
+		link({ className: cn(LINE, PRESS), children: body, ...data })
 	) : onOpen ? (
 		<Press
 			className={cn(LINE, PRESS)}
