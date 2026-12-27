@@ -149,8 +149,6 @@ export interface TreePlacement {
 	title: string;
 	/** The pending action that started it: a retried start finds this thread again. */
 	actionId: string;
-	/** Runs in the start's transaction before this thread is placed, so a cap never counts it; a throw leaves no thread. */
-	admit?: (tx: Prisma.TransactionClient) => Promise<void>;
 	/** Who wrote the opening message: the thread that started this one, or the person who forked it. */
 	origin: MessageOrigin;
 	/** The commit or ref each repo is checked out at; absent takes the default branch. */
@@ -444,7 +442,6 @@ export class ThreadsService {
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
-				await tree?.admit?.(tx);
 				await app?.admit(tx, id);
 				if (repositoryId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);

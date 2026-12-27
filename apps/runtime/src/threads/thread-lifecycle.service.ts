@@ -240,7 +240,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * Ends everything these threads started (#1024 surface F): every pending wake,
-	 * PR watch, feed and cron job, open proposals, old waits, and its chain's allowance.
+	 * PR watch, feed and cron job, open proposals and old waits.
 	 * The summary rides the thread's next turn and is written into the thread.
 	 * Only a thread whose settle still stands and is due; one reopened since keeps everything.
 	 */
@@ -319,7 +319,6 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				data: { state: "cancelled", decidedAt: now },
 			});
 			await tx.threadWait.deleteMany({ where: { waiterId: { in: list } } });
-			await tx.treeAllowance.deleteMany({ where: { rootId: { in: list } } });
 			const all: Ended = {
 				wakes: wakes.count,
 				watches: subs.length,

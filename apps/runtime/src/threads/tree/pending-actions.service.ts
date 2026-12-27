@@ -7,7 +7,6 @@ import {
 	type AskAnswer,
 	type AskPermission,
 	LIVE_WORKFLOW_STATUSES,
-	plTool,
 	plToolName,
 } from "@prismalens/wire";
 import * as clock from "../../host/clock.js";
@@ -33,11 +32,10 @@ import {
 import { withShared } from "../thread-gate.js";
 import { PutOff } from "./put-off.js";
 import { type Delivery, isDuplicate, TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
 
-/** What one `act` tool does once allowed; `check` runs at the call and again at approval. */
+/** What one `act` tool does once allowed; `check` runs before it, whether or not the user was asked. */
 export interface ActExecutor {
-	/** A refusal now: a cap, the setting, the caller's tree. */
+	/** A refusal now: the caller or its target changed. */
 	check(callerId: string, args: unknown): Promise<Failure | null>;
 	/** Idempotent on `actionId`: a retry finds what the first attempt did. */
 	run(callerId: string, args: unknown, actionId: string): Promise<ToolOutcome>;
@@ -82,19 +80,6 @@ export const STOPPED_CALLER = {
 const REOPEN_TRIES = 30;
 /** Outcomes one pass reads for running callers. */
 const OUTCOME_BATCH = 50;
-const SETTING_NEXT =
-	"Tell the user; they can change Settings → Agent → Agents may start threads.";
-
-/**
- * Starts share one lane: the "at once in total" cap counts every chain, so two chains'
- * starts must not both pass it (#1101 cat 10). Other tools queue per start chain.
- */
-const laneOf = (tool: string, chain: string) =>
-	tool === "pl_thread_start" ? "pl_thread_start" : chain;
-
-/** The thread's level decided to ask: one answer allows one call, whatever else the thread may do. */
-const followsLevel = (tool: string) => plTool(tool)?.rule === "level";
-
 const ALLOW_ONCE = {
 	optionId: "allow",
 	name: "Allow once",
@@ -124,7 +109,7 @@ export const requestIdConflict = (requestId: string) =>
 export class PendingActionsService {
 	private readonly executors = new Map<string, ActExecutor>();
 	private readonly listening = new Map<string, () => void>();
-	/** One check-then-run at a time per lane (`laneOf`), so concurrent calls cannot both pass a cap. */
+	/** One check-then-run at a time per start chain. */
 	private readonly lanes = new Map<string, Promise<unknown>>();
 	private readonly reopenTries = new Map<string, number>();
 	private delivering: Promise<void> = Promise.resolve();
@@ -134,7 +119,6 @@ export class PendingActionsService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		private readonly settings: TreeSettings,
 		private readonly io: TreeIo,
 		@Optional() @Inject(ASKS_PORT) private readonly asks?: AsksPort,
 	) {}
@@ -143,8 +127,8 @@ export class PendingActionsService {
 		this.executors.set(tool, executor);
 	}
 
-	/** Runs an `act` call now, or opens the host's card and answers `pending_approval`. */
-	async gate(call: GateCall): Promise<ToolOutcome> {
+	/** Runs a call the thread's level let through, recorded so a retry gets the same answer. */
+	async run(call: GateCall): Promise<ToolOutcome> {
 		const executor = this.executors.get(plToolName(call.tool));
 		if (!executor)
 			return fail(
@@ -154,33 +138,7 @@ export class PendingActionsService {
 			);
 		const seen = await this.byRequest(call.callerId, call.requestId);
 		if (seen) return this.replayFor(seen, call);
-		const { agentsStartThreads } = await this.settings.get();
-		const allowed =
-			agentsStartThreads === "allow" || (await this.allowanceOn(call.rootId));
-		if (allowed)
-			return this.serial(laneOf(call.tool, call.rootId), () =>
-				this.runNow(call, executor),
-			);
-		const refused = await executor.check(call.callerId, call.args);
-		if (refused) return refused;
-		if (!this.asks)
-			return fail(
-				"disabled",
-				"Approvals cannot open in this PrismaLens, so nothing that needs one can run.",
-				SETTING_NEXT,
-			);
-		return this.openCard(call, executor, this.asks, {
-			input: JSON.stringify(call.args),
-			options: [
-				ALLOW_ONCE,
-				{
-					optionId: "allow_tree",
-					name: "Allow for threads started from here",
-					kind: "allow_always",
-				},
-				DENY,
-			],
-		});
+		return this.serial(call.rootId, () => this.runNow(call, executor));
 	}
 
 	/**
@@ -254,7 +212,7 @@ export class PendingActionsService {
 		const askId = await asks
 			.open(call.callerId, {
 				kind: "permission",
-				requiresHost: !followsLevel(call.tool),
+				requiresHost: false,
 				source: { kind: "tool", tool: call.tool, requestId: call.requestId },
 				title: card.title,
 				detail: card.detail,
@@ -329,7 +287,7 @@ export class PendingActionsService {
 		}
 	}
 
-	/** An allowed call, inside its tree's lane: check, record and run, answered in the call itself. */
+	/** An allowed call, inside its chain's lane: check, record and run, answered in the call itself. */
 	private runNow(call: GateCall, executor: ActExecutor): Promise<ToolOutcome> {
 		// Held shared on the caller until the action ends: a rewind of it waits or refuses (#1193 R15).
 		return withShared(call.callerId, () => this.runNowHeld(call, executor));
@@ -425,12 +383,6 @@ export class PendingActionsService {
 		});
 	}
 
-	async allowanceOn(rootId: string): Promise<boolean> {
-		return !!(await this.prisma.treeAllowance.findUnique({
-			where: { rootId },
-		}));
-	}
-
 	private listen(askId: string): void {
 		if (!this.asks || this.listening.has(askId)) return;
 		const off = this.asks.onClosed(askId, (closed) => {
@@ -452,7 +404,7 @@ export class PendingActionsService {
 		const approved = await withShared(row.callerId, () =>
 			this.decide(row, closed),
 		);
-		if (!approved || !followsLevel(row.tool)) return;
+		if (!approved) return;
 		await this.execute(row.id);
 		await this.deliverOutcomes();
 	}
@@ -480,21 +432,7 @@ export class PendingActionsService {
 			},
 		});
 		if (!count) return false;
-		const byLevel = followsLevel(row.tool);
-		if (
-			approved &&
-			!byLevel &&
-			answer?.kind === "permission" &&
-			answer.scope === "tree"
-		)
-			await this.prisma.treeAllowance.upsert({
-				where: { rootId: row.rootId },
-				create: { rootId: row.rootId, grantedBy: "host" },
-				update: {},
-			});
-		if (approved && byLevel) return true;
-		if (approved) await this.execute(row.id);
-		await this.deliverOutcomes();
+		if (!approved) await this.deliverOutcomes();
 		return approved;
 	}
 
@@ -506,7 +444,7 @@ export class PendingActionsService {
 		const row = await this.prisma.pendingAction.findUnique({ where: { id } });
 		if (!row)
 			return fail("not_found", "No such action.", "Continue without it.");
-		return this.serial(laneOf(row.tool, row.rootId), () =>
+		return this.serial(row.rootId, () =>
 			this.executors.get(plToolName(row.tool))?.takesGate
 				? this.executeNow(id)
 				: withShared(row.callerId, () => this.executeNow(id)),
@@ -520,7 +458,7 @@ export class PendingActionsService {
 		if (row.state !== "approved" && row.state !== "executing")
 			return this.answerFor(row);
 		// A person's Stop ends what they allowed before it; an ordinary end of the turn does not.
-		if (followsLevel(row.tool) && (await this.stopped(row.callerId))) {
+		if (await this.stopped(row.callerId)) {
 			const { count } = await this.prisma.pendingAction.updateMany({
 				where: { id, state: row.state },
 				data: { state: "cancelled", deliveredAt: clock.date() },
@@ -741,8 +679,6 @@ export class PendingActionsService {
 
 	/** What the person decided, for the thread's one line about it. Words never hold a delivery back. */
 	private about(row: PendingAction): { about?: string } {
-		// Only a call that follows the level names its action.
-		if (!followsLevel(row.tool)) return {};
 		try {
 			const executor = this.executors.get(plToolName(row.tool));
 			const doing = executor?.describe(JSON.parse(row.args)).doing;
@@ -754,9 +690,7 @@ export class PendingActionsService {
 	}
 
 	private outcomeText(row: PendingAction): string {
-		// A call that follows the level carries no key of the agent's.
-		const key = followsLevel(row.tool) ? "" : ` (requestId "${row.requestId}")`;
-		const head = `[PrismaLens] Your ${row.tool} call${key}`;
+		const head = `[PrismaLens] Your ${row.tool} call`;
 		const value = row.result ? JSON.parse(row.result) : null;
 		if (row.state === "done") {
 			const executor = this.executors.get(plToolName(row.tool));
