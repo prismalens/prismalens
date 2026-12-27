@@ -303,19 +303,31 @@ describe("A thread waits", () => {
 		expect(toWaiter(me)).toEqual([]);
 	});
 
-	it("Given a wait seven days old, Then it is dropped without a message; one a minute younger is kept", async () => {
+	it("Given a wait months old, Then it is kept and still tells of the change", async () => {
 		const me = await running("Waiter");
-		const [old, young] = [await running("Old"), await running("Young")];
-		await (await pl.prisma()).threadWait.createMany({
-			data: [
-				{ waiterId: me, targetId: old, createdAt: new Date(Date.now() - 7 * DAY) },
-				{ waiterId: me, targetId: young, createdAt: new Date(Date.now() - 7 * DAY + 60_000) },
-			],
+		const other = await running("Old");
+		await (await pl.prisma()).threadWait.create({
+			data: { waiterId: me, targetId: other, createdAt: new Date(Date.now() - 90 * DAY) },
 		});
-		await set(old, { title: "Old, renamed" });
 		await tick();
-		expect(await waits(me)).toEqual([young]);
-		expect(toWaiter(me)).toEqual([]);
+		expect(await waits(me)).toEqual([other]);
+
+		await end(other);
+		await tick();
+		await tick();
+		expect(toWaiter(me)).toHaveLength(1);
+		expect(toWaiter(me)[0]).toContain(`${short(other)} "Old" · done since `);
+	});
+
+	it("Given 51 open threads it started, Then it waits for every one", async () => {
+		const me = await running("Waiter");
+		const started: string[] = [];
+		for (let n = 0; n < 51; n++) started.push(await running(`Started ${n}`, { parentId: me }));
+
+		const out = await call(me, "pl_thread_wait", {});
+
+		expect(out.text.split("\n")[0]).toContain("Waiting for 51 threads.");
+		expect((await waits(me)).sort()).toEqual(started.sort());
 	});
 });
 
