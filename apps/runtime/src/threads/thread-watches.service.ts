@@ -5,7 +5,6 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import type { CreatePr } from "@prismalens/wire";
 import {
-	CRON_USER_QUIET_DAYS,
 	isWorkflowLive,
 	type PrFinishInput,
 	type PullRequest,
@@ -23,7 +22,6 @@ import type {
 } from "../transport/gateway/tools/watches.js";
 import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
 import { GitActionsService } from "./git-actions.service.js";
-import { lastPersonMessageAt, personSilent } from "./person-clock.js";
 import {
 	PrSubscriptionsService,
 	type SubscribeInput,
@@ -207,14 +205,11 @@ export class ThreadWatchesService implements WatchesData {
 	): Promise<
 		{ at: string; replaced: boolean } | { error: string; silent?: true }
 	> {
-		// No daily quota (#1334 L10): a wake chain stops only when no person writes for 7 days.
-		const spoke = await lastPersonMessageAt(this.prisma, runId);
-		if (!spoke) return { error: "This run is gone." };
-		if (personSilent(spoke, clock.date()))
-			return {
-				error: `The user has not written in this thread for ${CRON_USER_QUIET_DAYS} days.`,
-				silent: true,
-			};
+		const thread = await this.prisma.thread.findUnique({
+			where: { id: runId },
+			select: { id: true },
+		});
+		if (!thread) return { error: "This run is gone." };
 		const replaced =
 			(await this.wakes.latest(runId, "agent"))?.state === "pending";
 		const at = new Date(clock.now() + delaySeconds * 1000);

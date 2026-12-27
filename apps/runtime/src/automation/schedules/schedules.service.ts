@@ -86,7 +86,8 @@ export type RuntimeGaps = Pick<
 
 export const LOOP_MS = 30_000;
 export const SCHEDULED_PRIORITY = 5;
-const MAX_SCHEDULES = 50;
+/** Due schedules read at once; the rest wait in the database for the next page. */
+const DUE_PAGE = 100;
 
 export class ScheduleError extends Error {
 	constructor(
@@ -198,16 +199,33 @@ export class SchedulesService
 			.catch((error) =>
 				this.logger.error("Wakes were not processed", error as Error),
 			);
-		const due = await this.prisma.schedule.findMany({
-			where: { enabled: true, nextRunAt: { lte: now } },
-		});
-		for (const s of due) {
-			try {
-				await this.evaluateOne(s, now);
-			} catch (error) {
-				// Its transaction rolled back, so the slot stays due and the next pass retries it.
-				this.logger.error(`Schedule ${s.id} was not evaluated`, error as Error);
+		// Paged by due time then id: a schedule left due (busy folder, failed write) is not read twice.
+		let after: Prisma.ScheduleWhereInput = {};
+		for (;;) {
+			const due = await this.prisma.schedule.findMany({
+				where: { enabled: true, nextRunAt: { lte: now }, ...after },
+				orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
+				take: DUE_PAGE,
+			});
+			for (const s of due) {
+				try {
+					await this.evaluateOne(s, now);
+				} catch (error) {
+					// Its transaction rolled back, so the slot stays due and the next pass retries it.
+					this.logger.error(
+						`Schedule ${s.id} was not evaluated`,
+						error as Error,
+					);
+				}
 			}
+			const last = due.at(-1);
+			if (due.length < DUE_PAGE || !last?.nextRunAt) return;
+			after = {
+				OR: [
+					{ nextRunAt: { gt: last.nextRunAt } },
+					{ nextRunAt: last.nextRunAt, id: { gt: last.id } },
+				],
+			};
 		}
 	}
 
@@ -770,11 +788,6 @@ export class SchedulesService
 	): Promise<ScheduleDto> {
 		return this.serial(async () => {
 			const r = this.validRecurrence(input);
-			if ((await this.prisma.schedule.count()) >= MAX_SCHEDULES)
-				throw new ScheduleError(
-					"BAD_REQUEST",
-					`PrismaLens keeps at most ${MAX_SCHEDULES} schedules.`,
-				);
 			const frozen = await this.saveable(input, "", 1, null);
 			const row = await this.prisma.$transaction(async (tx) => {
 				await this.loginStill(tx, input);

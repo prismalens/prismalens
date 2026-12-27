@@ -12,10 +12,10 @@ const NOW = new Date("2026-11-11T12:00:00Z");
 
 describe("cron seams (#1024 surface F)", () => {
 	it("Given four fields, Then the schedule is refused with the five-field message; Given Feb 30, Then it never runs", () => {
-		expect(cronScheduleError("0 9 * *", NOW)).toBe(
+		expect(cronScheduleError("0 9 * *")).toBe(
 			"A cron expression has five fields: minute, hour, day of month, month, day of week.",
 		);
-		expect(cronScheduleError("0 9 30 2 *", NOW)).toBe("This cron expression never runs.");
+		expect(cronScheduleError("0 9 30 2 *")).toBe("This cron expression never runs.");
 	});
 
 	it("Given a thread that is gone, When pl_cron_create runs, Then it is refused as invalid input with next 'Finish without a cron job.'", async () => {
