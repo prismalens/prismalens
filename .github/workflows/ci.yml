@@ -316,10 +316,15 @@ jobs:
           TURBO_SCM_BASE: HEAD^1
           AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
           PACKAGES: ${{ needs.changes.outputs.packages }}
+          API: ${{ needs.changes.outputs.api }}
         # A warning scripts/warnings/unit.json does not name fails the step (#1372).
         run: |
           if [ "$PACKAGES" = "false" ]; then
             echo "the plan's units are the affected packages, and none but the api is one"; exit 0
+          fi
+          # Web tests read the API's source and build, an edge --affected cannot see.
+          if [ -n "$AFFECTED" ] && [ "$API" = "true" ]; then
+            node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter=@prismalens/frontend
           fi
           node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED
 

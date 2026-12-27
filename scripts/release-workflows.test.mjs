@@ -814,6 +814,17 @@ test("the packages' unit tests are skipped only when the plan's `packages` is fa
 	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
 });
 
+test("an API change under --affected still runs the web tests, which read its source", () => {
+	const step = ciStep("test", "Test with coverage thresholds");
+	assert.equal(step.env.API, "${{ needs.changes.outputs.api }}");
+	assert.ok(
+		step.run.includes(
+			'if [ -n "$AFFECTED" ] && [ "$API" = "true" ]; then\n  node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter=@prismalens/frontend\nfi\n',
+		),
+		step.run,
+	);
+});
+
 test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
 	mkdirSync(join(dir, "apps", "runtime"), { recursive: true });
