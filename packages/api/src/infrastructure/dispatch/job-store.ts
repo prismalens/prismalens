@@ -29,7 +29,10 @@ export interface JobFields {
 	attempts: number;
 }
 
-export type ClaimedJob = JobFields;
+export interface ClaimedJob extends JobFields {
+	/** This claim alone: one row serves every run of its thread, so its id can't tell them apart. */
+	claim: string;
+}
 
 export interface JobRecord extends JobFields {
 	status: JobStatus;
@@ -72,21 +75,24 @@ export interface JobStore {
 		limit: number,
 		now?: Date,
 		/** False skips a job (its agent is at its cap) and the claim looks further down the queue. */
-		admit?: (job: ClaimedJob) => boolean | Promise<boolean>,
+		admit?: (job: JobFields) => boolean | Promise<boolean>,
 	): Promise<ClaimedJob[]>;
 
 	/**
-	 * Mark a running job terminal. Returns whether the write landed — false
-	 * when the row was no longer `running` (e.g. already cancelled).
+	 * Mark a claimed job terminal. Returns whether the write landed — false when
+	 * the claim no longer holds the row (cancelled, or a later run has it).
 	 */
 	complete(
-		jobId: string,
+		job: Pick<ClaimedJob, "id" | "claim">,
 		status: Extract<JobStatus, "succeeded" | "failed" | "cancelled">,
 		error?: string,
 	): Promise<boolean>;
 
 	/** Hand a claim back unstarted, as it was before `claim`; false when it moved on (#981 OBJ-017). */
-	release(jobId: string, owner: string): Promise<boolean>;
+	release(job: Pick<ClaimedJob, "id" | "claim">): Promise<boolean>;
+
+	/** Whether the claim still has its row: a stop takes it from a run that hasn't started. */
+	holds(job: Pick<ClaimedJob, "id" | "claim">): Promise<boolean>;
 
 	/** Look a job up by the thread it belongs to. */
 	findByThread(threadId: string): Promise<JobRecord | null>;
@@ -237,7 +243,7 @@ export class PrismaJobStore implements JobStore {
 		owner: string,
 		limit: number,
 		now: Date = clock.date(),
-		admit: (job: ClaimedJob) => boolean | Promise<boolean> = () => true,
+		admit: (job: JobFields) => boolean | Promise<boolean> = () => true,
 	): Promise<ClaimedJob[]> {
 		if (limit <= 0) return [];
 
@@ -268,24 +274,40 @@ export class PrismaJobStore implements JobStore {
 		const claimed: ClaimedJob[] = [];
 		for (const row of candidates) {
 			const job = toJobFields(row);
+			const claim = `${owner}#${randomUUID()}`;
+			// The payload holds its turn's id: a row queued again since the read is left for the next pass.
 			const { count } = await this.jobs.updateMany({
-				where: { id: job.id, status: "pending" },
+				where: {
+					id: job.id,
+					status: "pending",
+					payload: job.payload,
+					runAt: { lte: now },
+				},
 				data: {
 					status: "running",
-					claimedBy: owner,
+					claimedBy: claim,
 					claimedAt: now,
 					attempts: { increment: 1 },
 				},
 			});
 			// count === 0 ⇒ another claimer got there first. Not an error.
-			if (count === 1) claimed.push({ ...job, attempts: job.attempts + 1 });
+			if (count === 1)
+				claimed.push({ ...job, attempts: job.attempts + 1, claim });
 		}
 		return claimed;
 	}
 
-	async release(jobId: string, owner: string): Promise<boolean> {
+	async holds(job: Pick<ClaimedJob, "id" | "claim">): Promise<boolean> {
+		const row = await this.jobs.findUnique({
+			where: { id: job.id },
+			select: { status: true, claimedBy: true },
+		});
+		return row?.status === "running" && row.claimedBy === job.claim;
+	}
+
+	async release(job: Pick<ClaimedJob, "id" | "claim">): Promise<boolean> {
 		const { count } = await this.jobs.updateMany({
-			where: { id: jobId, status: "running", claimedBy: owner },
+			where: { id: job.id, status: "running", claimedBy: job.claim },
 			data: {
 				status: "pending",
 				claimedBy: null,
@@ -297,12 +319,12 @@ export class PrismaJobStore implements JobStore {
 	}
 
 	async complete(
-		jobId: string,
+		job: Pick<ClaimedJob, "id" | "claim">,
 		status: Extract<JobStatus, "succeeded" | "failed" | "cancelled">,
 		error?: string,
 	): Promise<boolean> {
 		const { count } = await this.jobs.updateMany({
-			where: { id: jobId, status: "running" },
+			where: { id: job.id, status: "running", claimedBy: job.claim },
 			data: {
 				status,
 				claimedBy: null,

@@ -21,6 +21,7 @@ function job(payload: unknown): ClaimedJob {
 		payload: JSON.stringify(payload),
 		priority: 3,
 		attempts: 1,
+		claim: "loop#1",
 	};
 }
 

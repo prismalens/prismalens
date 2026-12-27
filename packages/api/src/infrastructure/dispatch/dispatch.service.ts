@@ -197,6 +197,7 @@ import {
 	type ClaimedJob,
 	FollowUpRefused,
 	type JobDelegate,
+	type JobFields,
 	PrismaJobStore,
 	SCHEDULED_KIND,
 	STILL_FINISHING,
@@ -1377,7 +1378,7 @@ export class DispatchService
 	takeBackQueued: () => Promise<void> = async () => {};
 
 	/** A turn left queued because taking it back failed never reaches an agent; it is taken back again. */
-	private async appMayStart(job: ClaimedJob): Promise<boolean> {
+	private async appMayStart(job: JobFields): Promise<boolean> {
 		const data = ThreadJobDataSchema.safeParse(safeJson(job.payload));
 		const app = data.success ? appOf(data.data) : null;
 		if (!data.success || !app || pressedByPerson(data.data)) return true;

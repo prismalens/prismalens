@@ -23,7 +23,7 @@ import type { ClaimedJob, JobFields, JobStore } from "./job-store.js";
 /** A JobStore stub with just enough behaviour to drive the loop. */
 class StubStore implements JobStore {
 	pending: JobFields[] = [];
-	/** jobId → owner that currently holds the row. */
+	/** jobId → claim that currently holds the row. */
 	claimed = new Map<string, string>();
 	completed: Array<{ id: string; status: string; error?: string }> = [];
 	released: string[] = [];
@@ -36,14 +36,15 @@ class StubStore implements JobStore {
 		owner: string,
 		limit: number,
 		_now?: Date,
-		admit: (job: ClaimedJob) => boolean | Promise<boolean> = () => true,
+		admit: (job: JobFields) => boolean | Promise<boolean> = () => true,
 	): Promise<ClaimedJob[]> {
 		const taken: ClaimedJob[] = [];
 		const stay: JobFields[] = [];
 		for (const job of this.pending) {
 			if (taken.length < limit && (await admit(job))) {
-				taken.push(job);
-				this.claimed.set(job.id, owner);
+				const claim = `${owner}#${job.id}`;
+				taken.push({ ...job, claim });
+				this.claimed.set(job.id, claim);
 			} else stay.push(job);
 		}
 		this.pending = stay;
@@ -51,11 +52,11 @@ class StubStore implements JobStore {
 	}
 
 	async complete(
-		id: string,
+		{ id, claim }: ClaimedJob,
 		status: string,
 		error?: string,
 	): Promise<boolean> {
-		if (!this.claimed.has(id)) return false;
+		if (this.claimed.get(id) !== claim) return false;
 		this.claimed.delete(id);
 		this.completed.push({ id, status, ...(error ? { error } : {}) });
 		return true;
@@ -65,9 +66,12 @@ class StubStore implements JobStore {
 		return null;
 	}
 
-	async release(jobId: string): Promise<boolean> {
-		this.released.push(jobId);
+	async release({ id }: ClaimedJob): Promise<boolean> {
+		this.released.push(id);
 		return true;
+	}
+	async holds({ id, claim }: ClaimedJob): Promise<boolean> {
+		return this.claimed.get(id) === claim;
 	}
 	async cancelIfPending(): Promise<boolean> {
 		return false;
@@ -557,6 +561,55 @@ describe("Dispatcher", () => {
 
 			expect(started).toEqual([]);
 			expect(store.released).toEqual(["job-1", "job-2"]);
+		});
+	});
+
+	describe("a claim that lost its job", () => {
+		it("while it waited to start, starts nothing, and the claim after it still starts", async () => {
+			const { runner, started } = controllableRunner();
+			store.pending = [job(1), job(2)];
+			const dispatcher = new Dispatcher(store, bus, runner, {
+				...OPTS,
+				// A Stop finds no run to ask, so it cancels the row itself.
+				beforeStart: async (j) => {
+					if (j.id === "job-1") store.claimed.delete(j.id);
+				},
+			});
+
+			await dispatcher.tick();
+
+			expect(started.map((j) => j.id)).toEqual(["job-2"]);
+			expect(dispatcher.running).toBe(1);
+			await dispatcher.stop();
+		});
+
+		it("ends without taking its slot count or its end from the thread's next run", async () => {
+			const { runner, started } = controllableRunner();
+			const ends: Array<(o: RunOutcome) => void> = [];
+			const ending: JobRunner = (j, sink) => ({
+				...runner(j, sink),
+				done: new Promise<RunOutcome>((r) => ends.push(r)),
+			});
+			let claims = 0;
+			const claim = store.claim.bind(store);
+			store.claim = (_owner, limit) => claim(`claim-${++claims}`, limit);
+			const dispatcher = new Dispatcher(store, bus, ending, { ...OPTS, concurrency: 2 });
+			store.pending = [job(1)];
+			await dispatcher.tick();
+			store.claimed.delete("job-1");
+			store.pending = [job(1)];
+			await dispatcher.tick();
+			expect(started.map((j) => j.claim)).toEqual(["claim-1#job-1", "claim-2#job-1"]);
+
+			ends[0]?.({ outcome: "succeeded" });
+
+			await vi.waitFor(() => expect(dispatcher.running).toBe(1));
+			expect(store.completed).toEqual([]);
+			expect(store.claimed.get("job-1")).toBe("claim-2#job-1");
+			expect(dispatcher.turn("inv-1")).not.toBeNull();
+			ends[1]?.({ outcome: "failed" });
+			await vi.waitFor(() => expect(store.completed).toEqual([{ id: "job-1", status: "failed" }]));
+			await dispatcher.stop();
 		});
 	});
 

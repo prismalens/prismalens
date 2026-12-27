@@ -115,7 +115,7 @@ describe("a run that lost its job", () => {
 		const first = await replaced();
 
 		// The claim itself is passed, so the store can tell the two runs of one row apart.
-		const ended = await store().complete(...endOf(first, "succeeded"));
+		const ended = await store().complete(first, "succeeded");
 
 		expect(ended).toBe(false);
 		expect(await row()).toMatchObject({ status: "running", finishedAt: null });
@@ -124,13 +124,9 @@ describe("a run that lost its job", () => {
 	it("cannot hand back the run that has it now", async () => {
 		const first = await replaced();
 
-		const back = await store().release(...backOf(first));
+		const back = await store().release(first);
 
 		expect(back).toBe(false);
 		expect(await row()).toMatchObject({ status: "running", attempts: 1 });
 	});
 });
-
-type Claimed = Awaited<ReturnType<InstanceType<typeof PrismaJobStore>["claim"]>>[number];
-const endOf = (job: Claimed, status: "succeeded") => [job.id, status] as const;
-const backOf = (job: Claimed) => [job.id, "loop"] as const;

@@ -971,7 +971,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			this: PrismaJobStore,
 			...args: Parameters<PrismaJobStore["complete"]>
 		) {
-			if (args[0] === old.id && !held) {
+			if (args[0].id === old.id && !held) {
 				held = true;
 				await gate;
 			}

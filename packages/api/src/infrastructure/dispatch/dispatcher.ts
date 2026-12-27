@@ -44,7 +44,7 @@ import {
 	runQueueTopic,
 	runSubagentTopic,
 } from "./event-bus.js";
-import type { ClaimedJob, JobStore } from "./job-store.js";
+import type { ClaimedJob, JobFields, JobStore } from "./job-store.js";
 
 /** What a run reports back when it ends. */
 export interface RunOutcome {
@@ -97,7 +97,7 @@ export interface DispatchLimits {
 	total: number;
 	perAgent: Partial<Record<string, number>>;
 	/** The agent a job would start on; null when it can't be told, which no per-agent cap holds. */
-	agentOf(job: ClaimedJob): string | null | Promise<string | null>;
+	agentOf(job: JobFields): string | null | Promise<string | null>;
 	/** The job as started on `agent`, so a default changed after the count can't move it. */
 	pin?(job: ClaimedJob, agent: string): ClaimedJob;
 }
@@ -110,7 +110,7 @@ export interface DispatcherOptions {
 	/** Owner token for this loop's claims. Defaults to a per-process uuid. */
 	owner?: string;
 	/** False leaves the job queued. Asked for each one a pass would claim. */
-	mayStart?: (job: ClaimedJob) => Promise<boolean>;
+	mayStart?: (job: JobFields) => Promise<boolean>;
 	/** Called when a job is claimed, before it starts. */
 	onClaim?: (job: ClaimedJob) => void;
 	/** Awaited between a job's claim and its start: a thread's rewind finishes first (#1193). */
@@ -137,6 +137,7 @@ const NOOP_LOG = {
 
 export class Dispatcher {
 	private readonly owner: string;
+	/** By claim, as `agents` is: a run that lost its job may end after the thread's next one started. */
 	private readonly inFlight = new Map<string, RunningJob>();
 	/** Each in-flight job's end, by thread. */
 	private readonly turns = new Map<string, Promise<void>>();
@@ -260,7 +261,7 @@ export class Dispatcher {
 				for (const a of this.agents.values())
 					if (a) used.set(a, (used.get(a) ?? 0) + 1);
 				// Counted as each job is admitted, so one claim never takes more than an agent's room.
-				const admit = async (job: ClaimedJob): Promise<boolean> => {
+				const admit = async (job: JobFields): Promise<boolean> => {
 					if ((await this.options.mayStart?.(job)) === false) return false;
 					const agent = await limits.agentOf(job);
 					const cap = agent ? limits.perAgent[agent] : undefined;
@@ -279,7 +280,7 @@ export class Dispatcher {
 				// A claim that lands after stop() or a drain is handed back, never started (#981 OBJ-017).
 				const handBack = async (jobs: ClaimedJob[]) => {
 					for (const job of jobs)
-						await this.store.release(job.id, this.owner).catch(() => false);
+						await this.store.release(job).catch(() => false);
 				};
 				if (this.stopped || this.draining) {
 					await handBack(claimed);
@@ -288,16 +289,19 @@ export class Dispatcher {
 				let halted = false;
 				for (const [i, job] of claimed.entries()) {
 					await this.options.beforeStart?.(job).catch(() => {});
+					const agent = await limits.agentOf(job);
+					// A stop while it waited to start found no run to ask, and took the job.
+					const held = await this.store.holds(job).catch(() => true);
 					// stop() already snapshotted inFlight, so a run started now could never be killed.
 					if (this.stopped || this.draining) {
 						await handBack(claimed.slice(i));
 						halted = true;
 						break;
 					}
-					const agent = await limits.agentOf(job);
-					this.agents.set(job.id, agent);
+					if (!held) continue;
+					this.agents.set(job.claim, agent);
 					this.startJob(agent && limits.pin ? limits.pin(job, agent) : job);
-					if (!this.inFlight.has(job.id)) this.agents.delete(job.id);
+					if (!this.inFlight.has(job.claim)) this.agents.delete(job.claim);
 				}
 				if (halted) break;
 			} catch (error) {
@@ -339,14 +343,14 @@ export class Dispatcher {
 			const message = error instanceof Error ? error.message : String(error);
 			this.log.error(`Failed to start job ${job.id}`, error);
 			void this.store
-				.complete(job.id, "failed", message)
+				.complete(job, "failed", message)
 				.catch((e) =>
 					this.log.error(`Failed to record job ${job.id} as failed`, e),
 				);
 			return;
 		}
 
-		this.inFlight.set(job.id, running);
+		this.inFlight.set(job.claim, running);
 		const turn = running.done.then(
 			() => {},
 			() => {},
@@ -364,7 +368,7 @@ export class Dispatcher {
 		const agentSub = this.bus.subscribe<string>(
 			runAgentTopic(job.threadId),
 			(agent) => {
-				if (this.inFlight.has(job.id)) this.agents.set(job.id, agent);
+				if (this.inFlight.has(job.claim)) this.agents.set(job.claim, agent);
 			},
 		);
 		const messageSub = this.bus.subscribe<RunMessageRequest>(
@@ -400,7 +404,7 @@ export class Dispatcher {
 			// Closing: the job stays claimed for boot, which tells a cut from a Stop (#981).
 			if (this.stopped) return outcome;
 			const written = await this.store
-				.complete(job.id, outcome.outcome, outcome.error)
+				.complete(job, outcome.outcome, outcome.error)
 				.catch((error) => {
 					this.log.error(`Settling job ${job.id} failed`, error);
 					return true;
@@ -438,10 +442,10 @@ export class Dispatcher {
 				subagentSub.unsubscribe();
 				queueSub.unsubscribe();
 				interruptSub.unsubscribe();
-				this.inFlight.delete(job.id);
+				this.inFlight.delete(job.claim);
 				if (this.turns.get(job.threadId) === turn)
 					this.turns.delete(job.threadId);
-				this.agents.delete(job.id);
+				this.agents.delete(job.claim);
 				// A freed slot is worth claiming into immediately rather than waiting for
 				// the next enqueue — but not from inside this callback's stack.
 				setImmediate(() => void this.tick());
