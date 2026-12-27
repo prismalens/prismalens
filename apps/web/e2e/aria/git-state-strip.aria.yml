@@ -4,7 +4,7 @@
   - button "Resolve conflicts"
   - button "Open the files"
 - region "Rewritten":
-  - text: "Rewritten fix/orders-index was rewritten on origin: 1 commit only here, 1 commit only there; re-read the diff."
+  - text: "Rewritten fix/orders-index was rewritten on origin: 1 commit only here, 1 commit only there."
   - button "Compare"
   - button "Re-read the diff and checks"
 - region "Branch deleted":
@@ -12,6 +12,6 @@
   - button "Restore branch"
   - button "Settle"
 - region "Remote moved":
-  - text: Remote moved fix/orders-index moved to 4be1c0d on acme/shop; re-read the diff.
+  - text: Remote moved fix/orders-index moved to 4be1c0d on acme/shop.
   - button "Compare"
   - button "Re-read the diff and checks"

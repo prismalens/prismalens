@@ -42,6 +42,6 @@ export function gitLine(g: GitState): string {
 		case "gone":
 			return `${g.branch} was deleted on ${where(g.upstream, g.branch)}.`;
 		case "moved":
-			return `${g.branch} moved to ${g.sha.slice(0, 7)} on ${where(g.remote, g.branch)}; re-read the diff.`;
+			return `${g.branch} moved to ${g.sha.slice(0, 7)} on ${where(g.remote, g.branch)}.`;
 	}
 }
