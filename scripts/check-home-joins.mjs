@@ -13,8 +13,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The config package defines the layout; the logger's default mirrors its `logs` default. */
 const OWNERS = [
-	/^packages\/@prismalens\/config\/src\//,
-	/^packages\/@prismalens\/logger\/src\/core\/logger\.ts$/,
+	/^apps\/runtime\/src\/host\/config\//,
+	/^apps\/runtime\/src\/host\/logger\/core\/logger\.ts$/,
 ];
 const HOME = String.raw`(?:\w+\.)?(?:getAppDataDir|ensureAppDataDir)\(\s*\)|homePaths\(\s*\)\.home`;
 /** `join(H, …)`, `path.resolve(H, …)`: a sub-path built on the home, on one line or across several. */
