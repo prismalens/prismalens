@@ -121,13 +121,9 @@ test("the sideways guard sees a spill inside the thread sheet", async ({
 		/spans \d+ to \d+ of 390/,
 	);
 });
-test("phone Details warns when tools did not reach the model", async ({
+test("on a phone the message box warns when tools did not reach the model", async ({
 	page,
 }) => {
-	test.skip(
-		true,
-		"the thread has no place that shows this warning until the details box has a row for it",
-	);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await serveChat(page, [
 		{
@@ -144,26 +140,23 @@ test("phone Details warns when tools did not reach the model", async ({
 		},
 	]);
 	await page.goto(url);
-	const tools = page.getByTestId("session-row-tools");
+	const tools = page.getByRole("button", {
+		name: "Tools not connected. Reconnect",
+	});
 	await expect(tools).toBeVisible();
-	await expect(tools).toHaveClass(/text-warn/);
-	await expect(tools).toHaveText("Did not reach the model");
+	await expect(tools).toHaveText(/Reconnect$/);
 });
 
-test("Session keeps the disconnected warning outside the summary's transcript page", async ({
+test("the message box keeps the disconnected warning outside the summary's transcript page", async ({
 	page,
 }) => {
-	test.skip(
-		true,
-		"the thread has no place that shows this warning until the details box has a row for it",
-	);
 	await serveChat(page);
 	await serveThreadWindow(page, THREAD_ID, () => makeToolStepEvents(2), {
 		first: false,
 	});
-	await page.goto(url + "#item-2");
+	await page.goto(`${url}#item-2`);
 	await expect(page.locator("#step-1")).toBeVisible();
-	await expect(page.getByTestId("session-row-tools")).toHaveText(
-		"Did not reach the model",
+	await expect(page.getByTestId("over-tools")).toHaveText(
+		"Tools not connected Reconnect",
 	);
 });

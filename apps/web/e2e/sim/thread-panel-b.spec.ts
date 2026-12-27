@@ -196,7 +196,7 @@ test("B2: picking an editor opens the folder there; only the owner's pick become
 	await api(page, "/settings/thread-context", { method: "PUT", data: before });
 });
 
-test("B3: Add script stores a custom script before the detected ones, and Run stages it", async ({
+test("B3: Add script stores a custom script before the detected ones, and one press runs it", async ({
 	page,
 }) => {
 	await openThread(page, "kind");
@@ -219,10 +219,22 @@ test("B3: Add script stores a custom script before the detected ones, and Run st
 		.getByTestId("script-row")
 		.filter({ hasText: "pnpm db:seed" });
 	await expect(row).toHaveAttribute("data-runner", "custom");
-	await row.getByTestId("run-in-terminal").click();
-	await expect(page.locator("[data-testid=terminal-draft] input")).toHaveValue(
-		"pnpm db:seed",
-	);
+	// One press is the box's; the panel's list stages the command.
+	await openThread(page);
+	const box = page.getByTestId("details-card");
+	await box.getByRole("button", { name: "Run seed in a new terminal" }).click();
+	const terminal = page.getByTestId("terminal-panel");
+	const tab = terminal.getByRole("tab", { name: "seed" });
+	await expect(tab).toHaveAttribute("aria-selected", "true");
+	const running = box.getByRole("button", {
+		name: "seed runs. Open its terminal",
+	});
+	await expect(running).toHaveAttribute("data-is", "running");
+	await terminal.getByRole("button", { name: "Hide the terminal" }).click();
+	await expect(terminal).toBeHidden();
+	await running.click();
+	await expect(tab).toHaveAttribute("aria-selected", "true");
+	await expect(terminal.getByRole("tab", { name: "seed" })).toHaveCount(1);
 	await shot(page, "03", "script-added");
 });
 
