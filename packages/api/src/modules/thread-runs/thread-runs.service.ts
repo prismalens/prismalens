@@ -11,6 +11,7 @@ import type {
 	LiveTurn,
 	MessageOrigin,
 	RunEndReason,
+	StoppedBy,
 	TurnOutcome,
 	WorkflowStatus,
 } from "@prismalens/contracts";
@@ -41,6 +42,7 @@ import { instantTitle } from "../threads/thread-titles.js";
 import { endAgentWakes } from "../wakes/agent-wakes.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
+import { isStopEnd, stoppedByOf } from "./stopped-by.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
 export type { Thread };
@@ -372,16 +374,69 @@ export class ThreadRunsService {
 		return await this.writeStatus(id, status, updateData);
 	}
 
-	/** Record that the operator asked a running run to stop (#743). */
-	async markStopRequested(id: string): Promise<void> {
+	/**
+	 * Record that a running run was asked to stop (#743), and by whom: null is the user. The first
+	 * one asked for names who stopped it.
+	 */
+	async markStopRequested(
+		id: string,
+		by: StoppedBy | null = null,
+	): Promise<void> {
 		await this.prisma.thread.updateMany({
 			where: {
 				id,
 				stopRequestedAt: null,
 				status: { in: [...LIVE_WORKFLOW_STATUSES] },
 			},
-			data: { stopRequestedAt: clock.date() },
+			data: {
+				stopRequestedAt: clock.date(),
+				stoppedBy: by && JSON.stringify(by),
+			},
 		});
+	}
+
+	/** Who stops a turn no agent has: written before its end, which no run is there to write. */
+	async noteStopper(id: string, by: StoppedBy | null): Promise<void> {
+		await this.prisma.thread.updateMany({
+			where: { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } },
+			data: { stoppedBy: by && JSON.stringify(by) },
+		});
+	}
+
+	/**
+	 * Names who stopped the thread before a turn that never ran. Written before that turn's end:
+	 * a stop asked for since then is newer and keeps its own name.
+	 */
+	async putBackStopper(
+		id: string,
+		stoppedBy: string | null | undefined,
+		db: {
+			thread: {
+				updateMany(a: Prisma.ThreadUpdateManyArgs): PromiseLike<unknown>;
+			};
+		} = this.prisma,
+	): Promise<void> {
+		if (!stoppedBy) return;
+		await db.thread.updateMany({
+			where: {
+				id,
+				status: { in: [...LIVE_WORKFLOW_STATUSES] },
+				stopRequestedAt: null,
+				stoppedBy: null,
+			},
+			data: { stoppedBy },
+		});
+	}
+
+	/** The end of a stopped turn, naming the app or thread that stopped it; any other event as it is. */
+	async signed(id: string, event: CanonicalEvent): Promise<CanonicalEvent> {
+		if (event.kind !== "error" || !isStopEnd(event.message)) return event;
+		const row = await this.prisma.thread.findUnique({
+			where: { id },
+			select: { stoppedBy: true },
+		});
+		const stoppedBy = stoppedByOf(row?.stoppedBy);
+		return stoppedBy ? { ...event, stoppedBy } : event;
 	}
 
 	/** `Run #N` as the sidebar counts it: every thread in its scope, oldest first. */
@@ -422,10 +477,14 @@ export class ThreadRunsService {
 			completedAt: Date | null;
 			error: string | null;
 			lastTurnOutcome: TurnOutcome;
+			stoppedBy?: string | null;
 		},
 		opts: { stopped: boolean },
 	): Promise<boolean> {
+		const { stoppedBy, ...standing } = end;
 		const count = await this.prisma.$transaction(async (tx) => {
+			if (end.lastTurnOutcome !== "stopped")
+				await this.putBackStopper(id, stoppedBy, tx);
 			const goesOn =
 				end.status === "completed" &&
 				end.lastTurnOutcome === "answered" &&
@@ -437,7 +496,7 @@ export class ThreadRunsService {
 					...(opts.stopped ? {} : { stopRequestedAt: null }),
 				},
 				data: {
-					...end,
+					...standing,
 					...(goesOn ? BETWEEN_RUNS : {}),
 					liveTurn: null,
 					stopRequestedAt: null,
@@ -598,7 +657,8 @@ export class ThreadRunsService {
 		stored: CanonicalEvent[],
 		count: (n: { inserted: number; duplicates: number }) => void,
 	): Promise<void> {
-		for (const event of events) {
+		for (const raw of events) {
+			const event = await this.signed(threadId, raw);
 			const { branchId } = event;
 			const data = {
 				threadId,

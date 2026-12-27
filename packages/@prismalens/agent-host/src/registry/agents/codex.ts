@@ -3,7 +3,7 @@
 
 import type { AgentDescriptor } from "../agents.js";
 import { codexServedModels } from "../codex-models.js";
-import { codexProbeIsolation } from "../isolation.js";
+import { codexLeaveOut, codexProbeIsolation } from "../isolation.js";
 import { probed } from "../row.js";
 
 export const codex = {
@@ -122,6 +122,7 @@ export const codex = {
 		},
 	},
 	probeIsolation: codexProbeIsolation,
+	leaveOut: codexLeaveOut,
 	history: {
 		env: ["CODEX_HOME"],
 	},

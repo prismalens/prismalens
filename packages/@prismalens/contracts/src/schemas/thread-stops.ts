@@ -37,6 +37,29 @@ export interface StopReasonDef {
 	status: ThreadStatus;
 }
 
+/** What stopped a turn when it wasn't the user, named as it was then; absent is the user. */
+export const StoppedBySchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("by", [
+		/** A connected app. */
+		z.object({
+			by: z.literal("app"),
+			id: z.string(),
+			name: z.string(),
+			/** On a thread's status only: the user removed the app since. */
+			gone: z.boolean().optional(),
+		}),
+		/** An agent working in another thread. */
+		z.object({
+			by: z.literal("thread"),
+			id: z.string(),
+			title: z.string().nullable(),
+			/** On a thread's status only: that thread was deleted since. */
+			gone: z.boolean().optional(),
+		}),
+	]),
+);
+export type StoppedBy = z.infer<typeof StoppedBySchema>;
+
 /** One stop in a starter's notice. */
 export const ThreadStopShape = {
 	threadId: z.string(),

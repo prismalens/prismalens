@@ -381,7 +381,7 @@ test.describe
 			expect(label, "the default agent has a label").toMatch(/\S/);
 			await expect(dialog.getByTestId("fix-place-agent")).toContainText(
 				new RegExp(
-					`${escapeRegExp(label as string)}, (?!Agent default)[^,]+, (.+, )?Ask always`,
+					`${escapeRegExp(label as string)}, (?!Agent default)[^,]+, (.+, )?Full access`,
 				),
 			);
 			const shown = (await dialog.getByTestId("fix-text").innerText()).trim();

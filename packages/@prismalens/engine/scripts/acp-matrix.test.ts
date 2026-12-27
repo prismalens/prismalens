@@ -7,11 +7,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** What scripts/admission-fake.mjs passes; no row below starts an agent, so nothing calls it. */
+const LAUNCHED = { PL_MATRIX_MODEL: "http://127.0.0.1:9" };
 const matrix = (...args: string[]) => {
 	const r = spawnSync(process.execPath, ["--import", "tsx", "scripts/acp-matrix.ts", ...args], {
 		cwd: ENGINE,
 		encoding: "utf8",
 		timeout: 120_000,
+		env: { ...process.env, ...LAUNCHED },
 	});
 	return { code: r.status, rows: r.stdout.split(/\r?\n/).filter((l) => l.startsWith("ROW ")) };
 };
@@ -45,7 +48,7 @@ describe("acp-matrix PL_MATRIX_SHARD", { timeout: 120_000 }, () => {
 		const r = spawnSync(
 			process.execPath,
 			["--import", "tsx", "scripts/acp-matrix.ts", "cursor", "--only", "probe-runs-no-user-code"],
-			{ cwd: ENGINE, encoding: "utf8", timeout: 120_000, env: { ...process.env, PL_MATRIX_SHARD: value } },
+			{ cwd: ENGINE, encoding: "utf8", timeout: 120_000, env: { ...process.env, ...LAUNCHED, PL_MATRIX_SHARD: value } },
 		);
 		return { code: r.status, rows: r.stdout.split(/\r?\n/).filter((l) => l.startsWith("ROW ")) };
 	};
@@ -62,5 +65,37 @@ describe("acp-matrix PL_MATRIX_SHARD", { timeout: 120_000 }, () => {
 
 	it("exits 2 on a shard outside its count", () => {
 		expect(shard("3/2")).toEqual({ code: 2, rows: [] });
+	});
+});
+
+describe("acp-matrix without its launcher", { timeout: 60_000 }, () => {
+	const alone = (...flags: string[]) => {
+		const { PL_MATRIX_MODEL: _, ...env } = process.env;
+		const r = spawnSync(
+			process.execPath,
+			["--import", "tsx", "scripts/acp-matrix.ts", "cursor", "--only", "probe-runs-no-user-code", ...flags],
+			// The variable alone is not proof: anyone running the script by hand may set it.
+			{ cwd: ENGINE, encoding: "utf8", timeout: 60_000, env: { ...env, PL_MATRIX_SIGNED_OUT: "{}" } },
+		);
+		return { code: r.status, out: r.stdout.trim().split(/\r?\n/), err: r.stderr.trim() };
+	};
+
+	it("runs no row, exits 2 and names the launcher and the flag", () => {
+		expect(alone()).toEqual({
+			code: 2,
+			out: [""],
+			err: "This would use your own agent sign-ins. Run node scripts/admission-fake.mjs <agent> <cloneDir> --only matrix, or pass --real-sign-ins.",
+		});
+	});
+
+	it("runs with --real-sign-ins", () => {
+		expect(alone("--real-sign-ins")).toMatchObject({
+			code: 0,
+			out: [
+				"SEARCH off",
+				"ROW probe-runs-no-user-code: n/a (no documented switch: a background pass never starts it)",
+				"matrix: Cursor (legacy), 0 failed",
+			],
+		});
 	});
 });

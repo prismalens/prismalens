@@ -451,11 +451,11 @@ Then(
 			expect(await optionsOf(page, "access-menu"), id).toEqual({
 				all: LEVELS,
 				off,
-				pressed: ["Ask always"],
+				pressed: ["Full access"],
 			});
 			await expect(chip).toHaveAttribute(
 				"aria-label",
-				"Permission: Ask always",
+				"Permission: Full access",
 			);
 			await page.keyboard.press("Escape");
 			await expect(page.getByTestId("access-menu")).toBeHidden();

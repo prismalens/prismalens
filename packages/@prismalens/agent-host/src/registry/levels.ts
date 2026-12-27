@@ -9,7 +9,10 @@ export const ACCESS_LEVELS = [
 	"full-access",
 ] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
-export const DEFAULT_ACCESS_LEVEL: AccessLevel = "supervised";
+/** What a new thread starts at when neither Settings nor the agent's own file names a level. */
+export const DEFAULT_ACCESS_LEVEL: AccessLevel = "full-access";
+/** What a thread runs at when its level is missing or could not be read: never the default above. */
+export const UNREAD_ACCESS_LEVEL: AccessLevel = "supervised";
 
 /** How a mode reaches the agent: ACP `session/set_mode` (or its `mode` config option), or not at all. */
 export type ModeMechanism = "acp" | "none";
