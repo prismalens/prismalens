@@ -170,7 +170,7 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 		});
 		seedOwnAdapters(stack.workspaceDir);
 	}
-	// Built once and run from dist: `nest start` per stack would rebuild one outDir concurrently.
+	// Built once and run from dist: a build per stack would write one outDir concurrently.
 	if (!BASIC_ONLY)
 		execSync("pnpm --filter prismalens build", {
 			cwd: repoRoot,

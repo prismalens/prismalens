@@ -6,6 +6,7 @@ import { ThreadRunsController } from "../../src/threads/runs/thread-runs.control
 import { telemetryStub } from "./telemetry.factory.js";
 
 type Deps = ConstructorParameters<typeof ThreadRunsController>;
+type AskDeps = ConstructorParameters<typeof AsksService>;
 
 export interface ThreadRunsControllerSeams {
 	threadRuns: object;
@@ -23,10 +24,10 @@ export function asksThrough(dispatch: object): AsksService {
 		{
 			toolAsk: { findUnique: async () => null },
 			schedule: { findUnique: async () => ({ revision: 1 }) },
-		} as never,
-		{ onBoot: () => {}, ...dispatch } as never,
-		{ allEvents: async () => [] } as never,
-		{ publish: () => 0 } as never,
+		} as unknown as AskDeps[0],
+		{ onBoot: () => {}, ...dispatch } as unknown as AskDeps[1],
+		{ allEvents: async () => [] } as unknown as AskDeps[2],
+		{ publish: () => 0 } as unknown as AskDeps[3],
 	);
 }
 

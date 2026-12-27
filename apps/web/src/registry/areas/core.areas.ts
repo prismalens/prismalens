@@ -28,7 +28,7 @@ export const core = define.area({
 		"apps/web/src/components/ThemeToggle.tsx",
 		"apps/web/src/components/TitleBarStrip.tsx",
 		"apps/runtime/src/bootstrap/main.ts",
-		"apps/runtime/src/bootstrap/app.module.ts",
+		"apps/runtime/src/bootstrap/build",
 		"apps/runtime/src/bootstrap/app.controller.ts",
 		"apps/runtime/src/bootstrap/lifecycle",
 		"apps/runtime/src/agents/harness",
