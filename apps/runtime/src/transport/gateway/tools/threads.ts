@@ -6,6 +6,8 @@ import {
 	MESSAGE_TEXT_MAX,
 	PL_TOOLS,
 	THREAD_STATUSES,
+	ThreadBatchActionSchema,
+	ThreadSectionSchema,
 } from "@prismalens/wire/schemas";
 import { z } from "zod";
 import {
@@ -181,6 +183,48 @@ const StopInput = z.object({
 	requestId: REQUEST_ID,
 });
 
+const BatchInput = z
+	.object({
+		action: ThreadBatchActionSchema,
+		threads: z.array(THREAD).min(1).max(200).optional(),
+		filter: z
+			.object({
+				startedByMe: z.boolean().optional(),
+				section: ThreadSectionSchema.optional(),
+				repositoryId: z.string().uuid().optional(),
+				archived: z.boolean().optional(),
+				search: z.string().trim().min(1).max(200).optional(),
+				quietDays: z
+					.number()
+					.int()
+					.min(1)
+					.max(3_650)
+					.optional()
+					.describe("No activity for this many days."),
+			})
+			.strict()
+			.refine(
+				(f) => Object.values(f).some((v) => v !== undefined && v !== false),
+				{ message: "Give at least one condition" },
+			)
+			.optional(),
+		reason: z.string().trim().min(1).max(500),
+		requestId: REQUEST_ID,
+	})
+	.refine((v) => !!v.threads !== !!v.filter, {
+		message: "Pass `threads` or `filter`, not both",
+	});
+
+/** One line for the agent once an allowed batch ran. */
+const batchDone = (value: unknown): string => {
+	const { action, done, leftCount } = value as {
+		action: string;
+		done: number;
+		leftCount: number;
+	};
+	return `${action}: ${done} done${leftCount ? `, ${leftCount} not` : ""}.`;
+};
+
 type StopContext = Pick<ToolContext, "approved" | "unasked" | "signal">;
 
 /** What the thread tools answer, for a run and for a connected app alike. */
@@ -227,6 +271,16 @@ export interface ThreadAnswers {
 	stopCard(
 		caller: ThreadCaller,
 		input: z.output<typeof StopInput>,
+	): Promise<AskedCall | Failure>;
+	/** One action on many threads; an allowed call acts on the set its card counted. */
+	batch(
+		caller: ThreadCaller,
+		input: z.output<typeof BatchInput>,
+		ctx: Pick<ToolContext, "approved">,
+	): Promise<ToolOutcome>;
+	batchCard(
+		caller: ThreadCaller,
+		input: z.output<typeof BatchInput>,
 	): Promise<AskedCall | Failure>;
 }
 
@@ -360,6 +414,21 @@ export function threadToolset(
 export function threadTools(data: ThreadsData): HarnessTool[] {
 	return [
 		...threadToolset(data.answers),
+		defineHarnessTool({
+			...registered("pl_thread_batch"),
+			group: "core",
+			serves: ANYWHERE,
+			input: BatchInput,
+			askFirst: async (input, ctx) => {
+				const a = data.answers();
+				return a ? a.batchCard(a.run(ctx.runId), input) : NOT_HERE();
+			},
+			done: batchDone,
+			run: async (input, ctx) => {
+				const a = data.answers();
+				return a ? a.batch(a.run(ctx.runId), input, ctx) : NOT_HERE();
+			},
+		}),
 		defineHarnessTool({
 			...registered("pl_thread_title"),
 			group: "record",

@@ -21,6 +21,7 @@ import { PullRequestsService } from "./pull-requests.service.js";
 import { RewindService } from "./rewind.service.js";
 import { AttachmentsService } from "./runs/attachments.service.js";
 import { ThreadSearchService } from "./runs/thread-window/thread-search.service.js";
+import { ThreadBatchService } from "./thread-batch.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
@@ -56,6 +57,7 @@ export class ThreadsController {
 		@Optional() private readonly roots?: ThreadRootsService,
 		@Optional() private readonly cronSent?: CronMessagesService,
 		@Optional() private readonly commands?: ThreadCommandsService,
+		@Optional() private readonly batches?: ThreadBatchService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -294,6 +296,29 @@ export class ThreadsController {
 					...(input.onlyIf !== undefined ? { onlyIf: input.onlyIf } : {}),
 					operate: canOperate(context.request),
 				}),
+			),
+
+			// POST /threads/batch/* - One action on many threads, counted first (#1334 L16)
+			countBatch: implement(threadsContract.countBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).count(input);
+				},
+			),
+			applyBatch: implement(threadsContract.applyBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).apply(input.batchId);
+				},
+			),
+			undoableBatches: implement(threadsContract.undoableBatches).handler(() =>
+				this.need(this.batches).undoable(),
+			),
+			undoBatch: implement(threadsContract.undoBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).undo(input.batchId);
+				},
 			),
 
 			// POST /threads/:id/subagents/:sessionId/continue (#1334 L8)

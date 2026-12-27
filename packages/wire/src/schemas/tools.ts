@@ -327,6 +327,16 @@ export const PL_TOOL_DEFS = [
 		},
 	}),
 	defineTool({
+		name: "pl_thread_batch",
+		access: "act",
+		rule: "level",
+		title: "Stop, settle, archive or delete threads",
+		describe: withRules(
+			"Stop, settle, archive or delete several threads you can read in one call: name them in `threads` (links, ids or `starter`), or pass a `filter` whose conditions must all hold; `startedByMe` is the threads you started, and with stop also your running sub-agents. The set is fixed when you call. Delete takes a thread's sub-agents and side questions with it, never the threads it started; the user can undo all but stop for 8 seconds. Archive refuses a running thread. Each thread gets its own outcome. Use it only for what the user asked for. Asynchronous: it may answer `pending_approval`; do not poll. `requestId` is your key.",
+			"this thread itself, or stopping one thread: use pl_thread_stop.",
+		),
+	}),
+	defineTool({
 		name: "pl_citation_read",
 		access: "read",
 		title: "Read a message cited from another thread",

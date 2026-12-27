@@ -49,6 +49,7 @@ import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { turnIdOf } from "../dispatch/job-store.js";
 import { instantTitle } from "../thread-titles.js";
+import { removeAttachmentFiles } from "./attachments.service.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, markStop, stoppedByOf } from "./stopped-by.js";
@@ -1023,12 +1024,26 @@ export class ThreadRunsService {
 	async delete(id: string): Promise<boolean> {
 		try {
 			stopThreadScripts([id]);
-			// pr_deliveries has no FK to the thread, so its payloads (host text) go explicitly (#1185).
-			await this.prisma.$transaction([
-				this.prisma.prDelivery.deleteMany({ where: { threadId: id } }),
-				this.prisma.thread.delete({ where: { id } }),
-			]);
-		} catch {
+			const files = await this.prisma.attachment.findMany({
+				where: { threadId: id },
+				select: { id: true },
+			});
+			// These have no FK to the thread and hold its words, files or host text (#1185).
+			await this.prisma.$transaction(async (tx) => {
+				await tx.prDelivery.deleteMany({ where: { threadId: id } });
+				await tx.job.deleteMany({ where: { threadId: id } });
+				await tx.toolAsk.deleteMany({ where: { threadId: id } });
+				await tx.composerDraft.deleteMany({
+					where: { scope: `thread:${id}` },
+				});
+				await tx.attachment.deleteMany({ where: { threadId: id } });
+				await tx.pushOutbox.deleteMany({ where: { threadId: id } });
+				await leaveChain(tx, id);
+				await tx.thread.delete({ where: { id } });
+			});
+			removeAttachmentFiles(files.map((f) => f.id));
+		} catch (error) {
+			this.logger.warn(`Could not delete thread ${id}: ${error}`);
 			return false;
 		}
 		await deleteRunData(getAppDataDir(), id).catch((error) =>
@@ -1038,4 +1053,31 @@ export class ThreadRunsService {
 		);
 		return true;
 	}
+}
+
+/**
+ * The threads a deleted one started stay, so each starts its own chain. Raw SQL, since
+ * Prisma would move `updatedAt`, which orders the list (#1020).
+ */
+async function leaveChain(
+	tx: Prisma.TransactionClient,
+	id: string,
+): Promise<void> {
+	await tx.$executeRaw`
+		WITH RECURSIVE chain(id, top) AS (
+			SELECT "id", "id" FROM "threads"
+			WHERE "rootId" = ${id} AND "id" <> ${id}
+				AND ("parentId" IS NULL OR "parentId" = ${id})
+			UNION ALL
+			SELECT t."id", c.top FROM "threads" t JOIN chain c ON t."parentId" = c.id
+			WHERE t."rootId" = ${id}
+		)
+		UPDATE "threads"
+		SET "rootId" = (SELECT top FROM chain WHERE chain.id = "threads"."id")
+		WHERE "id" IN (SELECT id FROM chain)`;
+	// An approval still waiting grants its allowance to the chain it names.
+	await tx.$executeRaw`
+		UPDATE "pending_actions"
+		SET "rootId" = (SELECT t."rootId" FROM "threads" t WHERE t."id" = "callerId")
+		WHERE "rootId" = ${id} AND "callerId" <> ${id}`;
 }

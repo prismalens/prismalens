@@ -79,8 +79,9 @@ interface OpenStep {
 	at: Date;
 }
 
-/** Hidden from every list: side questions, and the threads of a project the user removed. */
+/** Hidden from every list: side questions, deleted threads, and the threads of a project the user removed. */
 export const LISTED: Prisma.ThreadWhereInput = {
+	deleteAt: null,
 	AND: [
 		{ OR: [{ role: null }, { role: { not: SIDE_QUESTION } }] },
 		{ OR: [{ repositoryId: null }, { repository: { removedAt: null } }] },

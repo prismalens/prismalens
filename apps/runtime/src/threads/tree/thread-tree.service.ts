@@ -89,7 +89,8 @@ import {
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
 import {
-	NOT_AGENT_STARTED,
+	AGENT_ROLE,
+	AGENT_STARTED,
 	TREE_BRANCH,
 	threadIdOf,
 	threadLink,
@@ -207,11 +208,6 @@ const SUBAGENTS_NEWEST = [
 	{ startedAt: "desc" },
 	{ id: "desc" },
 ] satisfies Prisma.SubagentSessionOrderByWithRelationInput[];
-
-const AGENT_ROLE = {
-	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
-};
-const AGENT_STARTED = { parentId: { not: null }, ...AGENT_ROLE };
 
 export function nodeState(row: { status: string }): ThreadNodeState {
 	switch (row.status) {
@@ -646,7 +642,7 @@ export class ThreadTreeService
 		if (!row) return null;
 		const starter = row.parentId ? await this.row(row.parentId) : null;
 		const started = await this.prisma.thread.findMany({
-			where: { parentId: id },
+			where: { parentId: id, deleteAt: null },
 			orderBy: { createdAt: "asc" },
 			select: ROW,
 		});
@@ -848,8 +844,14 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.thread.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: ROOTS_PROJECT } },
+			select: { deleteAt: true, repository: { select: ROOTS_PROJECT } },
 		});
+		if (project?.deleteAt)
+			return fail(
+				"run_ended",
+				"The user deleted this thread.",
+				"Stop starting threads.",
+			);
 		if (project?.repository?.plain && !isGrouped(project.repository))
 			return fail(
 				"invalid_input",

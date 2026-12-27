@@ -66,6 +66,7 @@ import {
 	DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
+	THREAD_DELETED,
 } from "../dispatch/dispatch.service.js";
 import { fromPerson } from "../dispatch/message-origin.js";
 import type { ItemWords } from "../queue/thread-queue.js";
@@ -889,6 +890,8 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} not found`,
 						});
 					}
+					if (thread.deleteAt)
+						throw new ORPCError("CONFLICT", { message: THREAD_DELETED });
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",

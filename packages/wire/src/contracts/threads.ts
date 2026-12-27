@@ -6,6 +6,7 @@ import {
 	AttachmentSchema,
 	AutoSettleResponseSchema,
 	ContinueSubagentSchema,
+	CountThreadBatchSchema,
 	CreateCronJobSchema,
 	CronFirePageSchema,
 	CronFireSchema,
@@ -63,6 +64,9 @@ import {
 	StartThreadSchema,
 	StopThreadCommandSchema,
 	ThreadAsksSchema,
+	ThreadBatchCountSchema,
+	ThreadBatchIdSchema,
+	ThreadBatchResultSchema,
 	ThreadCommandsSchema,
 	ThreadContextSchema,
 	ThreadCronSchema,
@@ -80,6 +84,8 @@ import {
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
+	UndoableBatchesSchema,
+	UndoThreadBatchResultSchema,
 	UnlinkPullRequestSchema,
 	UpdateCronJobSchema,
 	UploadDraftAttachmentSchema,
@@ -168,6 +174,53 @@ export const threadsContract = {
 		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
+
+	/** Fix and count the threads one action would touch (#1334 L16) */
+	countBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/count",
+			summary:
+				"Count the threads a stop, settle, archive or delete would touch",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(CountThreadBatchSchema)
+		.output(ThreadBatchCountSchema),
+
+	/** Apply a counted batch: each thread gets its own outcome */
+	applyBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/{batchId}/apply",
+			summary: "Stop, settle, archive or delete the threads a count fixed",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(ThreadBatchIdSchema)
+		.output(ThreadBatchResultSchema),
+
+	/** Put back what a settle, archive or delete did, until its deadline */
+	undoBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/{batchId}/undo",
+			summary: "Undo a settle, archive or delete within its window",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(ThreadBatchIdSchema)
+		.output(UndoThreadBatchResultSchema),
+
+	/** Agents' batches a person can still undo */
+	undoableBatches: oc
+		.route({
+			method: "GET",
+			path: "/threads/batch/undoable",
+			summary: "List the bulk changes agents made that can still be undone",
+			tags: ["threads"],
+		})
+		.output(UndoableBatchesSchema),
 
 	/** Message text across threads, newest activity first; `next` walks on past them (#1101 cat 13). */
 	searchMessages: oc
