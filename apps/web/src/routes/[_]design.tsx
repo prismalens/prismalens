@@ -75,7 +75,6 @@ const laneOnly = (): (typeof LANE_SECTIONS)[number][] | null => {
 };
 
 const NOW = Date.parse("2026-11-05T12:00:00Z");
-const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 
 const ITEMS: TranscriptItem[] = [
 	{ kind: "prose", key: "p1", text: "Looking at **recent commits** first." },

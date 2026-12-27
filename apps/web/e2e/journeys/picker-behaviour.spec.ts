@@ -87,8 +87,6 @@ const PICKERS: Record<
 	},
 };
 
-type FocusMark = { testId: string; label: string; role: string; text: string };
-
 function pop(label: string) {
 	return `[data-float="pop"][aria-label="${label}"]`;
 }
@@ -143,18 +141,6 @@ async function walk(
 		await page.keyboard.press(key);
 		await expectSelected(popup, name);
 	}
-}
-
-async function focusMark(page: Page): Promise<FocusMark> {
-	return page.evaluate(() => {
-		const el = document.activeElement as HTMLElement | null;
-		return {
-			testId: el?.getAttribute("data-testid") ?? "",
-			label: el?.getAttribute("aria-label") ?? "",
-			role: el?.getAttribute("role") ?? "",
-			text: (el?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40),
-		};
-	});
 }
 
 async function focusInside(

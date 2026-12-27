@@ -9,7 +9,6 @@ import {
 	type ThreadContext,
 	type ThreadLinks,
 } from "@prismalens/wire";
-import { keyText } from "@/components/kit/menu-entries";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Loading, Problem } from "@/components/shared/State";
 import type {
@@ -42,12 +41,9 @@ import {
 } from "@/components/thread/panel/ThreadSections";
 import { ThreadSidePanel } from "@/components/thread/panel/ThreadSidePanel";
 import { startedCount } from "@/components/thread/panel/thread-details";
-import { levelModeId } from "@/lib/access-levels";
-import { bindingOf } from "@/lib/shortcuts";
 import { TERMINAL_WHY } from "@/lib/terminal/why";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
-import { GALLERY_HARNESS } from "./gallery.app";
 import { browserGallery } from "./gallery.browser";
 
 const TONE_STATE: Record<PrTone, PullRequestView["state"]> = {

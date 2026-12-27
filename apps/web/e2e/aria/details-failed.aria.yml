@@ -1,0 +1,5 @@
+- text: Its read failed
+- region "Details":
+  - alert:
+    - text: Details didn't load
+    - button "Retry"
