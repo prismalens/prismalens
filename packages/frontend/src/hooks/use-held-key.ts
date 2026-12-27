@@ -10,13 +10,14 @@ export function useHeldKey(key: "Alt", enabled = true): boolean {
 	useEffect(() => {
 		if (!enabled) return;
 		const off = () => setHeld(false);
-		const up = (e: KeyboardEvent) => e.key === key && off();
 		const stop = listenKeys((e) => e.key === key && setHeld(true));
-		window.addEventListener("keyup", up);
+		const stopUp = listenKeys((e) => e.key === key && off(), {
+			type: "keyup",
+		});
 		window.addEventListener("blur", off);
 		return () => {
 			stop();
-			window.removeEventListener("keyup", up);
+			stopUp();
 			window.removeEventListener("blur", off);
 			off();
 		};

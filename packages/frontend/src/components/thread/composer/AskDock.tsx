@@ -15,6 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { markLook, reachOf } from "@/components/kit/marks";
 import { OptionMark } from "@/components/kit/OptionMark";
@@ -295,7 +296,9 @@ export function AskDock({
 	const heading = askHeading(ask);
 	// The exact command or path: never an Approve without it (#1101 cat 8 item 2).
 	const what = subject && (
-		<AskCommand ask={ask} wide={64} testId="ask-dock-subject" />
+		<div className="min-w-0" {...fact("cause")}>
+			<AskCommand ask={ask} wide={64} testId="ask-dock-subject" />
+		</div>
 	);
 	if (hidden)
 		return (

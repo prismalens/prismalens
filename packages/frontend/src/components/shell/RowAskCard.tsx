@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useState } from "react";
+import { fact } from "@/components/kit/fact";
 import { OptionMark } from "@/components/kit/OptionMark";
 import { Status } from "@/components/kit/Status";
 import { AskAnswers } from "@/components/shared/AskAnswers";
@@ -71,7 +72,11 @@ export function RowAsk({
 				className={state.question && "pl-5.5"}
 				testId="row-ask-title"
 			/>
-			{subject && <AskCommand ask={ask} wide={34} testId="row-ask-subject" />}
+			{subject && (
+				<div className="min-w-0" {...fact("cause")}>
+					<AskCommand ask={ask} wide={34} testId="row-ask-subject" />
+				</div>
+			)}
 			{ended ? (
 				<p className="text-meta text-text-2" data-testid="row-ask-ended">
 					Ended
