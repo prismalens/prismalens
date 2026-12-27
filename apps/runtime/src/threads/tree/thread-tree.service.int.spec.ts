@@ -1868,6 +1868,8 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 		const b = value(await start(root.id)).id as string;
 		await stopIt(a, { status: "failed", error: "boom" });
 		await tree.tick();
+		// The turn it was woken for is over; until then a notice goes to the queued run instead.
+		await prisma.thread.update({ where: { id: root.id }, data: { status: "completed" } });
 		await stopIt(b, { status: "failed", error: "boom" });
 		await tree.tick();
 		expect(resumed.map((r) => r.id)).toEqual([root.id, root.id]);

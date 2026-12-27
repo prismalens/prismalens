@@ -245,10 +245,9 @@ export class AsksService implements AsksPort {
 	): Promise<{ ask: PendingAsk; closed: ClosedAsk | null } | null> {
 		const row = await this.prisma.toolAsk.findUnique({ where: { askId } });
 		if (row) {
-			const fresh = (await this.expireIfDue(row)) ?? row;
 			return {
-				ask: askOf(fresh),
-				closed: closedOf(fresh),
+				ask: askOf(row),
+				closed: closedOf(row),
 			};
 		}
 		const ev = await this.prisma.threadEvent.findFirst({
@@ -305,8 +304,6 @@ export class AsksService implements AsksPort {
 			throw new AskForbidden(ASK_REFUSAL.toolAsk);
 		if (answer.kind !== "decline" && answer.kind !== ask.kind)
 			throw new AskInvalid(`This ask takes a ${ask.kind} answer.`);
-		if (await this.expireIfDue(row))
-			throw new AskConflict("This ask is no longer waiting.");
 		if (answer.kind === "question") {
 			const questions = ask.questions ?? [];
 			for (const id of Object.keys(answer.answers)) {
@@ -385,24 +382,12 @@ export class AsksService implements AsksPort {
 		return closed;
 	}
 
-	/** A tool ask past its `expiresAt` closes as `expired` on the next read; returns the closed row. */
-	private async expireIfDue(row: Row): Promise<Row | null> {
-		if (row.status !== "open") return null;
-		const ask = askOf(row);
-		if (!ask.expiresAt || Date.parse(ask.expiresAt) > clock.now()) return null;
-		await this.settle(row, "expired");
-		return this.prisma.toolAsk.findUnique({ where: { askId: row.askId } });
-	}
-
 	private async openToolAsks(threadId: string): Promise<PendingAsk[]> {
 		const rows = await this.prisma.toolAsk.findMany({
 			where: { threadId, status: "open" },
 			orderBy: { openedAt: "asc" },
 		});
-		const out: PendingAsk[] = [];
-		for (const row of rows)
-			if (!(await this.expireIfDue(row))) out.push(askOf(row));
-		return out;
+		return rows.map(askOf);
 	}
 
 	/**

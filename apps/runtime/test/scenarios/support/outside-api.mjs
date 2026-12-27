@@ -8,16 +8,22 @@
 const built = (path) =>
 	import(new URL(`../../../dist/src/${path}`, import.meta.url).href);
 
-const running = built("bootstrap/main.js").then(async ({ startup }) => {
-	const app = await startup;
+const { prisma } = await built("store/index.js");
+const { PreviewsService } = await built("host/previews/previews.service.js");
+
+// On before the services start, as their boot reads the switch.
+const boot = PreviewsService.prototype.onApplicationBootstrap;
+PreviewsService.prototype.onApplicationBootstrap = async function () {
 	const key = "preview.connected-apps";
-	await app.prisma.setting.upsert({
+	await prisma.setting.upsert({
 		where: { key },
 		create: { key, value: "true", type: "boolean", category: "previews" },
 		update: { value: "true" },
 	});
-	return app;
-});
+	return boot.call(this);
+};
+
+const { startup: running } = await built("bootstrap/main.js");
 
 const ops = {
 	drain: (app) => app.admission.drain(),

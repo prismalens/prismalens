@@ -685,7 +685,7 @@ describe("TokenRefresher — concurrent refresh within the locked cron path (#25
 		// A fresh Response per call, so a second fetch shows up as a call-count
 		// failure rather than a consumed-body error.
 		fetchMock.mockImplementation(() =>
-			jsonResponse({ access_token: "at_new", expires_in: 3600 }),
+			Promise.resolve(jsonResponse({ access_token: "at_new", expires_in: 3600 })),
 		);
 		const refresher = new TokenRefresher(VAULT, deps);
 
@@ -701,8 +701,9 @@ describe("TokenRefresher — concurrent refresh within the locked cron path (#25
 	it("fails every concurrent caller once, then allows a retry", async () => {
 		const deps = new MemoryRefreshDeps();
 		seed(deps);
+		// A refusal, not an outage: only that marks the connection.
 		fetchMock.mockImplementationOnce(() =>
-			delayed(new Response("boom", { status: 500 })),
+			delayed(new Response(JSON.stringify({ error: "invalid_client" }), { status: 400 })),
 		);
 		const refresher = new TokenRefresher(VAULT, deps);
 

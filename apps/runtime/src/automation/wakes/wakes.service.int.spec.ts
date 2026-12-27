@@ -601,12 +601,12 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		});
 
 		it.each([
-			["key_rejected", "Invalid API key", 1],
-			["out_of_credit", "Insufficient credits", 1],
-			["spend_cap", "Spend cap reached", 1],
-			["rate_limited", "Rate limit exceeded", 5],
-			["usage_limit", "Session limit reached", 6],
-		] as const)("a sweep immediately after writing %s leaves Retry now to the user", async (mode, error, attempt) => {
+			["key_rejected", "Invalid API key", 1, "skipped"],
+			["out_of_credit", "Insufficient credits", 1, "skipped"],
+			["spend_cap", "Spend cap reached", 1, "skipped"],
+			["rate_limited", "Rate limit exceeded", 5, "pending"],
+			["usage_limit", "Session limit reached", 6, "pending"],
+		] as const)("a sweep immediately after writing %s leaves Retry now to the user", async (mode, error, attempt, state) => {
 			const t = await thread({ error });
 			await say(t.id, [{ kind: "error", message: error, failure: { mode, attempt } }]);
 			const s = lifecycle();
@@ -624,7 +624,12 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect(write).toHaveBeenCalledOnce();
 			expect(await kinds(t.id)).not.toContain("resumed");
 			expect(dispatch.resumeThread).not.toHaveBeenCalled();
-			expect(await wakes.latest(t.id, "limit")).toMatchObject({ state: "skipped", doneAt: s.now(), payload: { mode } });
+			expect(await wakes.latest(t.id, "limit")).toMatchObject({
+				state,
+				// A stop the app retries by itself keeps its wake.
+				doneAt: state === "skipped" ? s.now() : null,
+				payload: { mode },
+			});
 			expect(await s.retryNow(t.id)).toBe(true);
 			expect(await s.retryNow(t.id)).toBe(false);
 			expect(resumed).toHaveLength(1);

@@ -270,9 +270,11 @@ describe("AsksService (#1024)", () => {
 		await expect(svc.answer(THREAD, askId, approve, { host: false, via: "push" })).rejects.toThrow(new AskForbidden(ASK_REFUSAL.toolAsk));
 		await expect(svc.answer(THREAD, askId, approve, { host: true, via: "run" })).rejects.toThrow(new AskForbidden(ASK_REFUSAL.run));
 		expect((await svc.answer(THREAD, askId, approve, DEVICE)).outcome).toBe("approved");
-		// Starting a thread is still the host's to allow.
+		// Starting a thread follows the thread's level too.
 		const start = await svc.open(THREAD, { ...toolAsk, source: { kind: "tool" as const, tool: "pl_thread_start", requestId: "r2" } });
-		await expect(svc.answer(THREAD, start, approve, DEVICE)).rejects.toThrow(new AskForbidden(ASK_REFUSAL.toolAsk));
+		expect((await svc.get(start))?.ask.requiresHost).toBe(false);
+		await expect(svc.answer(THREAD, start, approve, { host: false, via: "push" })).rejects.toThrow(new AskForbidden(ASK_REFUSAL.toolAsk));
+		expect((await svc.answer(THREAD, start, approve, DEVICE)).outcome).toBe("approved");
 	});
 
 	it("a tree answer is only for a tool's ask; an answer of the wrong kind is refused", async () => {
@@ -321,15 +323,15 @@ describe("AsksService (#1024)", () => {
 		expect(rows.get(secret)?.answer).toBeNull();
 	});
 
-	it("a tool's ask past its expiresAt closes as expired on the next read", async () => {
+	it("a tool's ask stays open past the deadline an earlier version stored with it", async () => {
 		const { make } = store();
 		const svc = make();
 		const askId = await svc.open(THREAD, {
 			...toolAsk,
 			expiresAt: "2020-01-01T00:00:00.000Z",
 		});
-		expect(await svc.pending(THREAD)).toEqual([]);
-		expect((await svc.get(askId))?.closed?.outcome).toBe("expired");
+		expect((await svc.pending(THREAD)).map((a) => a.askId)).toEqual([askId]);
+		expect((await svc.get(askId))?.closed).toBeNull();
 	});
 
 	it("an agent's ask goes straight to its run; a second answer is a conflict; a legacy ask is read back", async () => {

@@ -196,7 +196,6 @@ export class ToolAsksService {
 			source: { kind: "tool", tool: SECRET_REQUEST, requestId },
 			title: input.name,
 			detail: input.reason,
-			// A request nobody answers closes like a question does, never waiting for good.
 		});
 		return { requestId, name: input.name };
 	}
