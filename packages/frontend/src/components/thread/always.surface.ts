@@ -4,7 +4,7 @@
 import { defineSurface } from "@/components/kit/actions";
 
 export const alwaysLine = defineSurface({
-	id: "always.line",
+	id: "decision.always",
 	label: "Always allowed",
 	menus: { context: ["decision.place", "decision.undo"] },
 	states: { default: "always-lines", phone: "always-lines" },

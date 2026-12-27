@@ -32,7 +32,7 @@ export function AlwaysLine({ allowed }: { allowed: Allowance }) {
 		facts: { is: { everywhere } },
 	};
 	return (
-		<Surface id="always.line" ctx={ctx}>
+		<Surface id="decision.always" ctx={ctx}>
 			<li
 				className="group/always flex min-w-0 items-start gap-2 text-meta text-text-3"
 				data-testid="always-line"
