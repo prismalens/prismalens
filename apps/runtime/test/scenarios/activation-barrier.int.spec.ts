@@ -21,6 +21,7 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
+	awaitTrial,
 	commitUpdate,
 	readOutcome,
 	readTrial,
@@ -29,7 +30,8 @@ import {
 	type Trial,
 	takeSnapshot,
 } from "../../src/cli/upgrade-trial.js";
-import { openHome, readWorkspaceLock } from "../../src/host/config/index.js";
+import { settleUpgradeTrial } from "../../src/cli/upgrade.js";
+import { openHome, readWorkspaceLock, withoutLogFields } from "../../src/host/config/index.js";
 import { resolveServiceVersion } from "../../src/shared/utils/service-version.js";
 import {
 	readShippedMigrations,
@@ -125,18 +127,28 @@ function trialOf(home: string): Trial {
 	return takeSnapshot(home, { from: FROM, to: TO, channel: "installer", startedAt: new Date().toISOString() });
 }
 
-async function freePort(): Promise<number> {
-	const server = createServer().listen(0, "127.0.0.1");
+/** A port another program listens on, until `free`. */
+async function takenPort() {
+	const server = createServer((socket) => socket.destroy()).listen(0, "127.0.0.1");
 	await once(server, "listening");
-	const { port } = server.address() as AddressInfo;
-	server.close();
-	await once(server, "close");
+	return {
+		port: (server.address() as AddressInfo).port,
+		free: async () => {
+			server.close();
+			await once(server, "close");
+		},
+	};
+}
+
+async function freePort(): Promise<number> {
+	const { port, free } = await takenPort();
+	await free();
 	return port;
 }
 
 /** Starts the new version on `home`, stopped at its commit as `at` says. No agent is on its PATH. */
-async function start(home: string, name: string, at: Record<string, string> = {}) {
-	const port = await freePort();
+async function start(home: string, name: string, at: Record<string, string> = {}, onPort?: number) {
+	const port = onPort ?? (await freePort());
 	const file = (what: string) => join(root, `${name}.${what}`);
 	const child = spawn(process.execPath, ["--import", AT_COMMIT, MAIN], {
 		env: {
@@ -172,6 +184,12 @@ async function start(home: string, name: string, at: Record<string, string> = {}
 		child,
 		answers,
 		output: () => output,
+		/** Its console's error lines, without the level and the record's fields. */
+		errors: () =>
+			output
+				.split(/\r?\n/)
+				.filter((line) => line.startsWith("ERROR: "))
+				.map(withoutLogFields),
 		exited: async () => {
 			await exited;
 			return child.exitCode;
@@ -355,6 +373,90 @@ it("a new version that can't read the database it migrated puts the old one back
 	expect(pl.kept()).toEqual(["proof.before"]);
 	expect(readdirSync(join(pl.home, "data", "backups"))).toEqual([]);
 	expect(readOutcome(pl.home)).toBeNull();
+});
+
+const KEPT = `PrismaLens ${TO} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`;
+const MOVE_SERVICE = "Stop what uses it, or move the service with: pl service install --port <number>";
+
+it.each([
+	["terminal", {}, "Specify a different port with --port or PRISMALENS_PORT."],
+	["service", { PRISMALENS_SERVICE: "1" }, MOVE_SERVICE],
+	["desktop", { PRISMALENS_RUN_MODE: "electron" }, "Press Restart to try again or to pick a free port."],
+])("a committed version whose port is taken says under the %s that it is installed, why it stopped and what to do", async (where, env, step) => {
+	const pl = await homeAt(`port-${where}`, oldMigrations);
+	trialOf(pl.home);
+	const { port, free } = await takenPort();
+	const taken = `Port ${port} on 127.0.0.1 is already in use. ${step}`;
+	try {
+		const app = await start(pl.home, `port-${where}`, env, port);
+		expect(await app.exited()).toBe(1);
+		expect(app.errors()).toEqual([KEPT, taken]);
+		expect(readOutcome(pl.home)).toMatchObject({ from: FROM, to: TO, result: "committed" });
+		expect(pl.migrations()).toEqual(all);
+		expect(pl.kept()).toEqual(["proof.before"]);
+
+		// The update is over, so the next start on the same port is an ordinary one.
+		const again = await start(pl.home, `port-${where}-again`, env, port);
+		expect(await again.exited()).toBe(1);
+		expect(again.errors()).toEqual([taken]);
+	} finally {
+		await free();
+	}
+});
+
+it("pl upgrade says a committed version whose port is taken is kept, and its next good start clears that", async () => {
+	const pl = await homeAt("port-judged", oldMigrations);
+	const trial = trialOf(pl.home);
+	const { port, free } = await takenPort();
+	const log = join(root, "port-judged.log");
+	const said: string[] = [];
+	try {
+		const app = await start(pl.home, "port-judged", { PRISMALENS_SERVICE: "1" }, port);
+		expect(await app.exited()).toBe(1);
+		// The Windows service writes its own line after the app's.
+		writeFileSync(log, `${app.output()}2026-12-28T10:00:00.000Z [service] PrismaLens exited (1); starting it again in 5s\n`);
+		const settled = await settleUpgradeTrial({
+			deps: {
+				workspace: pl.home,
+				trial,
+				check: () =>
+					awaitTrial({
+						base: `http://127.0.0.1:${port}`,
+						instanceId: "",
+						version: TO,
+						deadlineMs: 0,
+						logPath: log,
+						serviceProbe: () => true,
+					}),
+				stop: () => {
+					throw new Error("a committed version was stopped");
+				},
+				start: () => {
+					throw new Error("a committed version was started again");
+				},
+				switchBack: () => {
+					throw new Error("a committed version was switched back");
+				},
+			},
+			receiptPath: join(root, "no-receipt"),
+			rerunCommand: "",
+			log: { error: (line) => said.push(line), warn: (line) => said.push(line) },
+		});
+		expect(settled).toBe(false);
+	} finally {
+		await free();
+	}
+	const why = `${TO} exited during the trial: Port ${port} on 127.0.0.1 is already in use. ${MOVE_SERVICE} (full log: ${log})`;
+	expect(said).toEqual([
+		`${TO} is installed and your data is kept, but it isn't answering: ${why}. Once that is fixed, run: pl service restart`,
+	]);
+	expect(readOutcome(pl.home)).toMatchObject({ result: "committed", reason: why });
+	expect(pl.kept()).toEqual(["proof.before"]);
+
+	const next = await start(pl.home, "port-judged-next", {}, port);
+	await next.serves();
+	await until("the outcome forgets the reason", () => readOutcome(pl.home)?.reason === undefined);
+	expect(readOutcome(pl.home)).toMatchObject({ from: FROM, to: TO, result: "committed" });
 });
 
 it("an older pl upgrade that gives up on a committed version can't put its snapshot back", async () => {

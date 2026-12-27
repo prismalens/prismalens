@@ -138,6 +138,21 @@ describe("supervisor", () => {
 		});
 	});
 
+	it("a new version that is installed but found its port taken says both, and offers Restart", () => {
+		const fields = '{"service":{"name":"prismalens-api"},"context":"Bootstrap"}';
+		const lines = [
+			"PrismaLens 0.6.1 is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.",
+			"Port 6473 on 127.0.0.1 is already in use. Press Restart to try again or to pick a free port.",
+		];
+		const d = stopDialog({ owned: true, code: 1, stderrTail: lines.map((line) => `ERROR: ${line} ${fields}`) });
+		expect(d).toEqual({
+			kind: "crashed",
+			message: "PrismaLens stopped (exit code 1)",
+			detail: lines.join("\n"),
+			buttons: ["Restart", "Quit"],
+		});
+	});
+
 	describe("portTakenDialog", () => {
 		it("names the port and what holds it, never an instance id (#673 w50)", () => {
 			const other = portTakenDialog({ port: 6473, byPrismaLens: false, freePort: null, homeFile: "/w/home.json" });

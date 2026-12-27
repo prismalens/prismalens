@@ -598,6 +598,15 @@ describe("trial failure reason (#673)", () => {
 		expect(failureLine([])).toBeNull();
 	});
 
+	it("names the app's error, not the supervisor's line after it, and drops the record's fields", () => {
+		const fields = '{"service":{"name":"prismalens-api"},"context":"Bootstrap"}';
+		const supervisor = "2026-12-28T10:00:00.000Z [service] PrismaLens exited (1); starting it again in 5s";
+		expect(failureLine([`ERROR: Port 6473 on 127.0.0.1 is already in use. ${fields}`, supervisor])).toBe(
+			"Port 6473 on 127.0.0.1 is already in use.",
+		);
+		expect(failureLine(["[error] Port 6473 is in use.", supervisor])).toBe("Port 6473 is in use.");
+	});
+
 	it("redacts a bare pairing token in an error line", () => {
 		const bare = generateToken();
 		const reason = failureLine([`Error: pairing rejected ${bare}`]);
