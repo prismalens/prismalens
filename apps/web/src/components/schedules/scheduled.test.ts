@@ -95,14 +95,14 @@ describe("what a row knows of each kind", () => {
 		]);
 	});
 
-	it("gives a schedule with no saved access the automatic runs' level", () => {
+	it("keeps a schedule with no saved access as the person's default", () => {
 		expect(
 			ofSchedule(schedule({ effort: null, accessLevel: null })).agent,
 		).toEqual({
 			harness: "opencode",
 			model: null,
 			effort: null,
-			access: "auto",
+			access: null,
 		});
 	});
 

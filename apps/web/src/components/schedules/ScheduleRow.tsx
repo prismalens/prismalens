@@ -4,6 +4,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessageSquare, Pencil, Play, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import { useRef } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { modelName } from "@/components/agent/agent-choice";
 import { ContextMenu } from "@/components/kit/Menu";
@@ -147,14 +148,7 @@ export function ScheduleRow({
 						/>
 					)}
 				</div>
-				<p
-					className={cn(
-						"col-span-2 m-0 line-clamp-1 text-pretty text-body max-sm:-mt-1.5 sm:col-span-1 sm:col-start-1 sm:line-clamp-2",
-						quiet ? "text-text-3" : "text-text-2",
-					)}
-				>
-					{s.message}
-				</p>
+				<Message text={s.message} quiet={quiet} />
 				<div className="col-span-2 mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-meta text-text-3 max-sm:pb-1.5">
 					<span className="shrink-0">
 						<Hint label={words} when={on && !!words}>
@@ -175,7 +169,9 @@ export function ScheduleRow({
 					{s.agent && (
 						<span className="inline-flex min-w-0 items-center gap-1.5">
 							{/* One brand sets a taller least size: it must not grow the line. */}
-							<AgentMark id={s.agent.harness} className="-my-1 size-3.5" />
+							<span className="-my-1 flex shrink-0">
+								<AgentMark id={s.agent.harness} className="size-3.5" />
+							</span>
 							<span className="truncate">
 								<span className="sr-only">
 									{agent?.label ?? s.agent.harness}{" "}
@@ -256,5 +252,29 @@ function Line({ mark, children }: { mark?: ReactNode; children: ReactNode }) {
 			{mark}
 			<span className="min-w-0 wrap-anywhere">{children}</span>
 		</p>
+	);
+}
+
+/** The message's first lines; cut, its hint says it all, and a touch screen wraps it. */
+function Message({ text, quiet }: { text: string; quiet: boolean }) {
+	const el = useRef<HTMLParagraphElement>(null);
+	return (
+		<Hint
+			label={text}
+			skip={() =>
+				!el.current || el.current.scrollHeight <= el.current.clientHeight
+			}
+		>
+			<p
+				ref={el}
+				data-full-text=""
+				className={cn(
+					"col-span-2 m-0 line-clamp-1 text-pretty text-body pointer-coarse:line-clamp-none max-sm:-mt-1.5 sm:col-span-1 sm:col-start-1 sm:line-clamp-2",
+					quiet ? "text-text-3" : "text-text-2",
+				)}
+			>
+				{text}
+			</p>
+		</Hint>
 	);
 }

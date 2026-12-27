@@ -25,7 +25,7 @@ export function ProjectBadge({
 			className="size-4 shrink-0 text-text-3"
 		/>
 	) : (
-		<ProjectMark name={name} iconUrl={iconUrl} size="xs" />
+		<ProjectMark name={name} iconUrl={iconUrl} size="row" />
 	);
 }
 

@@ -374,7 +374,7 @@ function Body(props: ScheduleFormProps) {
 						// The box never sends: its send saves the form, and keeps the text.
 						onSend={async () => {
 							root.current?.closest("form")?.requestSubmit();
-							return "cancelled";
+							return "cancelled" as const;
 						}}
 						placeholder="What should the agent do?"
 						text={d.message}

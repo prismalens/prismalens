@@ -196,7 +196,9 @@ function Facts({ s }: { s: Scheduled }) {
 			{s.agent && (
 				<Fact term="Runs with">
 					<span className="flex items-start gap-1.5">
-						<AgentMark id={s.agent.harness} className="mt-0.75 size-3.5" />
+						<span className="mt-0.75 flex shrink-0">
+							<AgentMark id={s.agent.harness} className="size-3.5" />
+						</span>
 						{[
 							agent?.label ?? s.agent.harness,
 							modelName(agent, s.agent.model),

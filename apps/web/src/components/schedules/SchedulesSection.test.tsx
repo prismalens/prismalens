@@ -51,6 +51,10 @@ vi.mock("@/lib/api/orpc-client", () => {
 		},
 	};
 });
+// The list reads no live stream; the real module keys queries this mock leaves out.
+vi.mock("@/lib/api/live-refresh", () => ({
+	useLiveRefreshInterval: () => false,
+}));
 vi.mock("@/lib/feedback", async (original) => ({
 	...(await original<typeof import("@/lib/feedback")>()),
 	notice: h.notice,

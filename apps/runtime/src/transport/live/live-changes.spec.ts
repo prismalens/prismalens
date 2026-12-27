@@ -43,7 +43,7 @@ describe("LiveChanges (walk f27)", () => {
 			live.noteWrite("CronJob", "update");
 			live.noteWrite("Repository", "update");
 		});
-		expect(change?.topics.sort()).toEqual(["projects", "schedules", "threads"]);
+		expect(change?.topics.sort()).toEqual(["projects", "schedules"]);
 	});
 
 	it("ignores reads and models no list shows", async () => {

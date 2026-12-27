@@ -228,7 +228,6 @@ const source = {
 	effort: "high",
 	accessLevel: null,
 	alwaysAllow: [],
-	whenAsks: "decide",
 	missedPolicy: "skip",
 	catchUpMinutes: 90,
 } as unknown as Schedule;
@@ -449,7 +448,7 @@ describe("ScheduleForm (#979)", () => {
 		expect(update.mock.calls.map(([u]) => u.schedule.fast)).toEqual([true]);
 	});
 
-	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
+	it("Duplicate keeps the source's effort, catch-up window, subject", async () => {
 		await render({
 			copyOf: { ...source, whenAsks: "wait" } as Schedule,
 		});
@@ -474,7 +473,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 		const box = q("composer-input")?.closest("form");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
-		expect(q("access-chip")?.textContent).toBe("auto");
+		expect(q("access-chip")?.textContent).toBe("supervised");
 		expect(q("schedule-project")?.textContent).toBe("No project");
 		expect(q("composer-attach")).toBeNull();
 		expect(q("composer-send")).toBeNull();
@@ -482,7 +481,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(document.body.textContent).not.toContain("When it asks");
 	});
 
-	it("saves a schedule about no project, with the level left to the server and whenAsks decide", async () => {
+	it("saves a schedule about no project, with the level left to the server and no When it asks", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render();
 		await typeIn(q("schedule-name"), "Weekly summary");
@@ -493,7 +492,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 				name: "Weekly summary",
 				brief: "Summarise the week",
 				repositoryId: null,
-				whenAsks: "decide",
 				missedPolicy: "run_once",
 				catchUpMinutes: 360,
 				accessLevel: null,

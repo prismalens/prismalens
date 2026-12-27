@@ -83,7 +83,7 @@ const typeInto_ = (id: string, value: string) =>
 /** The first field a person would type into: an editable input or a textarea. */
 const firstField = () =>
 	dialog()?.querySelector<Field>(
-		"form input:not([type=hidden]):not([readonly]):not([aria-hidden]), form textarea",
+		"form input:not([type=hidden]):not([readonly]):not([aria-hidden]):not([type=time]), form textarea",
 	) ?? null;
 const submitButton = () =>
 	dialog()?.querySelector<HTMLElement>("button[type=submit]") ?? null;

@@ -220,9 +220,7 @@ function ThreadList({
 						{t.id === picked && <span className="sr-only">, picked</span>}
 					</span>
 					<span className="col-start-2 flex min-w-0 items-center gap-1.5 text-meta text-text-3">
-						{t.harness && (
-							<AgentMark id={t.harness} className="size-3 shrink-0" />
-						)}
+						{t.harness && <AgentMark id={t.harness} className="size-3.5" />}
 						<ProjectName
 							name={t.projectName}
 							iconUrl={t.repositoryId ? icons.get(t.repositoryId) : null}

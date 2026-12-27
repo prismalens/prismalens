@@ -158,7 +158,7 @@ describe("SchedulesService (#979)", () => {
 	describe("the list of every schedule", () => {
 		const threadJob = async (thread: Record<string, unknown>, job: Record<string, unknown> = {}) => {
 			const { id } = await prisma.thread.create({
-				data: { kind: "chat", status: "completed", title: "Watch the deploy", harness: "claude-code", ...thread },
+				data: { status: "completed", title: "Watch the deploy", harness: "claude-code", ...thread },
 			});
 			const row = await prisma.cronJob.create({
 				data: {
@@ -292,7 +292,7 @@ describe("SchedulesService (#979)", () => {
 			const { s, id, threadId } = await firstRun();
 			await leave(threadId, { status: "running", createdAt: new Date("2026-06-02T09:00:10Z") }, false);
 			await prisma.thread.create({
-				data: { kind: "chat", status: "completed", title: "Newer", harness: "claude-code", scheduleId: id, createdAt: new Date("2026-06-03T09:00:10Z") },
+				data: { status: "completed", title: "Newer", harness: "claude-code", scheduleId: id, createdAt: new Date("2026-06-03T09:00:10Z") },
 			});
 			expect(await waitsFor(s)).toEqual([null]);
 		});
