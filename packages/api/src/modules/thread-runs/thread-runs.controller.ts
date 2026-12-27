@@ -97,6 +97,7 @@ import {
 } from "./follow-up-route.js";
 import { threadSubject } from "./run-scope.js";
 import { readRunDiff, readRunTree } from "./run-views.js";
+import { CANCEL_PUBLISH_RETRY_MS, stopThread } from "./stop-thread.js";
 import {
 	followUpBlockedReason,
 	ThreadRunsService,
@@ -126,7 +127,6 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
  * the job to reach its cancel subscribe (milliseconds after lock), short enough
  * that the cancel request stays interactive.
  */
-const CANCEL_PUBLISH_RETRY_MS = 250;
 
 // Reads pass: a record view reads its run three ways, and a 429 left it "did not load".
 @Controller()
@@ -503,77 +503,18 @@ export class ThreadRunsController {
 							message: `Thread ${input.id} is already ${thread.status}`,
 						});
 					}
-					// A stop ends what the agent asked for too: its own wakes and PR watches (#1024 spec B).
-					await this.threadRunsService.endAgentWakes(input.id);
-					await this.dispatchService.holdLine(
-						input.id,
+					const stopped = await stopThread(
+						this.threadRunsService,
+						this.dispatchService,
+						thread,
 						{ kind: "person" },
-						true,
 					);
-					if (thread.status === "pending") {
-						const cancelledJob = await this.dispatchService.cancelPendingJob(
-							input.id,
-						);
-						if (cancelledJob) {
-							// A follow-up is put back, never cancelled as a first run (#804 OBJ-031).
-							const restoredFollowUp = await this.restoreStoppedFollowUp(
-								input.id,
-								"Stopped before the follow-up started.",
-							);
-							if (restoredFollowUp) {
-								const restored = await this.threadRunsService.findById(
-									input.id,
-								);
-								return this.serializeThread(restored ?? thread);
-							}
-							const cancelled = await this.threadRunsService.cancelPending(
-								input.id,
-							);
-							// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
-							return this.serializeThread(
-								cancelled ??
-									(await this.threadRunsService.findById(input.id)) ??
-									thread,
-							);
-						}
-						// Lost the race — a dispatcher claimed the job. Fall through to publish
-						// so the run that holds it owns the terminal write.
-					}
-					await this.threadRunsService.markStopRequested(input.id);
-					let receivers = await this.dispatchService.requestCancel(input.id);
-					for (let attempt = 0; receivers === 0 && attempt < 2; attempt++) {
-						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
-						receivers = await this.dispatchService.requestCancel(input.id);
-					}
-					if (receivers === 0) {
-						// Nobody holds the run, so the job row is orphaned too. Cancel it
-						// before writing the thread record: a row left `running` would
-						// otherwise sit there until the next restart, when `failRunning`
-						// marks it failed instead of the cancellation the user asked for.
-						await this.dispatchService.cancelOrphanedRun(input.id);
-						// An orphaned follow-up puts its thread's standing back, as a stop (#673 w59).
-						const restored = await this.restoreStoppedFollowUp(
-							input.id,
-							"Stopped; no run held the follow-up.",
-						);
-						if (restored) {
-							const after = await this.threadRunsService.findById(input.id);
-							return this.serializeThread(after ?? thread);
-						}
-						const cancelled = await this.threadRunsService.cancelPending(
-							input.id,
-						);
-						// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
-						return this.serializeThread(
-							cancelled ??
-								(await this.threadRunsService.findById(input.id)) ??
-								thread,
-						);
-					}
-					// The run heard the cancel; the row still runs and now carries the Stop.
-					// "cancelled" arrives from the run and the stream's terminal event.
-					const asked = await this.threadRunsService.findById(input.id);
-					return this.serializeThread(asked ?? thread);
+					// Refused or put back: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
+					return this.serializeThread(
+						(!stopped.asked && stopped.row) ||
+							(await this.threadRunsService.findById(input.id)) ||
+							thread,
+					);
 				},
 			),
 
@@ -1288,16 +1229,6 @@ export class ThreadRunsController {
 	 * run. It is retried once and never falls back to cancelling the row: a
 	 * row it cannot reach stays live for boot to settle (#804 OBJ-031).
 	 */
-	private async restoreStoppedFollowUp(
-		id: string,
-		reason: string,
-	): Promise<boolean> {
-		try {
-			return await this.dispatchService.restoreFollowUp(id, reason, "stopped");
-		} catch {
-			return this.dispatchService.restoreFollowUp(id, reason, "stopped");
-		}
-	}
 
 	/** The model the message asks for; its agent's default by name where the open session would keep another. */
 	private async askedModel(

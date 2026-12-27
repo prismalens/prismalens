@@ -297,6 +297,7 @@
 							"level": "error",
 							"options": {
 								"paths": {
+									"date-fns": "import date-fns/<function>: the root barrel loads every function, which costs a cold unit test seconds.",
 									"@/hooks/use-toast": "report through @/lib/feedback (failed, confirmed, notice): it keeps one slot, keeps failures until dismissed and lets the same action's success clear its own failure."
 								}
 							}

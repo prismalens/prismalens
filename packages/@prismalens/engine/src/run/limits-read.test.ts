@@ -124,6 +124,27 @@ describe("readLimits through codex app-server (#1180)", () => {
 		}
 	});
 
+	it("says an account signed in with an API key has no plan limits, and asks for none", async () => {
+		const asked = join(dir, "asked.txt");
+		const read = await readLimits(
+			"codex",
+			codexPlan("error", {
+				FAKE_CODEX_ASKED: asked,
+				FAKE_CODEX_ANSWERS: JSON.stringify({
+					"account/read": { account: { type: "apiKey" }, requiresOpenaiAuth: true },
+				}),
+			}),
+			{ now: () => AT },
+		);
+		expect(read).toEqual({
+			account: "apiKey",
+			at: AT.toISOString(),
+			windows: [],
+			apiKey: true,
+		});
+		expect(readFileSync(asked, "utf8")).toBe("initialize\ninitialized\naccount/read\n");
+	});
+
 	it("returns null when the rate-limit read answers with an error", async () => {
 		expect(await readLimits("codex", codexPlan("error"))).toBeNull();
 	});
