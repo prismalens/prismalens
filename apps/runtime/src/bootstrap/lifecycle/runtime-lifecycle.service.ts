@@ -9,6 +9,9 @@ import {
 	type OnApplicationBootstrap,
 	type OnModuleInit,
 } from "@nestjs/common";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import { wait } from "../../agents/engine/wait.js";
 import * as clock from "../../host/clock.js";
 import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
@@ -65,7 +68,7 @@ export class RuntimeLifecycleService
 	private gaps: Gap[] = [];
 	private startedAt = new Date(0);
 	private last = { wall: 0, mono: 0 };
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private beats: Fiber.Fiber<never> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -119,21 +122,25 @@ export class RuntimeLifecycleService
 		this.last = { wall: booted.getTime(), mono: this.monotonic() };
 		// Awaited, so a crash in the first minute leaves this boot's time, not the last run's.
 		await this.write(null);
-		if (this.heartbeat) {
-			this.timer = clock.setInterval(() => void this.beat(), HEARTBEAT_MS);
-			this.timer.unref();
-		}
+		if (this.heartbeat) this.beats = Effect.runFork(this.beating);
 	}
+
+	/** Every beat runs to its end, so a stop waits for the one under way. */
+	private readonly beating = Effect.forever(
+		Effect.andThen(
+			wait(HEARTBEAT_MS, true),
+			Effect.uninterruptible(Effect.promise(() => this.beat())),
+		),
+	);
 
 	async onApplicationBootstrap(): Promise<void> {
 		if (!this.restarted) return;
 		await this.publish(this.restartHandlers, this.restarted, "restart");
 	}
 
-	/** The clean-stop stamp: before the database closes in the last shutdown phase. */
+	/** The clean-stop stamp, after the last beat, which would say again that this process runs. */
 	async beforeApplicationShutdown(): Promise<void> {
-		if (this.timer) clock.clearInterval(this.timer);
-		this.timer = null;
+		if (this.beats) await Effect.runPromise(Fiber.interrupt(this.beats));
 		const at = this.now();
 		this.last = { wall: at.getTime(), mono: this.monotonic() };
 		await this.write(at);

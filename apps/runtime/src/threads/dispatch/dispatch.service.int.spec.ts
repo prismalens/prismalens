@@ -1727,7 +1727,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const updateMany = prisma.job.updateMany.bind(prisma.job);
 		const parking = vi.spyOn(prisma.job, "updateMany").mockImplementation(((args: { data?: { runAt?: Date } }) =>
 			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
-		const timers = vi.spyOn(globalThis, "setInterval");
+		const timers = vi.spyOn(globalThis, "setTimeout");
 
 		await service.onModuleInit();
 
@@ -1747,11 +1747,11 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		vi.spyOn(service as unknown as { checkRecoveries(): Promise<boolean> }, "checkRecoveries")
 			.mockResolvedValueOnce(false)
 			.mockReturnValueOnce(new Promise((done) => (checked = done)));
-		const timers = [vi.spyOn(globalThis, "setInterval"), vi.spyOn(globalThis, "setTimeout")];
+		const timers = vi.spyOn(globalThis, "setTimeout");
 		await service.onModuleInit();
-		const recheck = timers.flatMap((t) => t.mock.calls as [() => void, number][]).find(([, ms]) => ms === 10_000)?.[0];
-		for (const timer of timers) timer.mockRestore();
-		recheck?.();
+		const recheck = timers.mock.calls.find(([, ms]) => ms === 10_000)?.[0] as () => void;
+		timers.mockRestore();
+		recheck();
 		const order: string[] = [];
 
 		const stopped = service.beforeApplicationShutdown().then(() => order.push("stopped"));
@@ -1772,7 +1772,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const updateMany = prisma.job.updateMany.bind(prisma.job);
 		const parking = vi.spyOn(prisma.job, "updateMany").mockImplementation(((args: { data?: { runAt?: Date } }) =>
 			args?.data?.runAt ? Promise.reject(new Error("database is locked")) : updateMany(args as never)) as never);
-		const timers = vi.spyOn(globalThis, "setInterval");
+		const timers = vi.spyOn(globalThis, "setTimeout");
 
 		await service.onModuleInit();
 		expect(service["dispatcher"]["held"]).toBe(true);

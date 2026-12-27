@@ -269,9 +269,11 @@ describe("RuntimeLifecycleService", () => {
 			() => new Date(T0),
 			() => 0,
 		);
+		const timers = vi.spyOn(globalThis, "setTimeout");
 		await svc.onModuleInit();
-		const { timer } = svc as unknown as { timer: NodeJS.Timeout };
-		expect(timer.hasRef()).toBe(false);
+		const beats = timers.mock.calls.flatMap(([, ms], i) => (ms === HEARTBEAT_MS ? [timers.mock.results[i]?.value.hasRef()] : []));
+		timers.mockRestore();
+		expect(beats).toEqual([false]);
 		await svc.beforeApplicationShutdown();
 	});
 

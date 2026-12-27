@@ -67,6 +67,10 @@ import {
 	type ModelSource,
 	resolveHarnessModel,
 } from "@prismalens/wire/config/harness";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Scope from "effect/Scope";
 import {
 	type AskResult,
 	classifyFailure,
@@ -75,6 +79,7 @@ import {
 	reapLiveHarnesses,
 	type SteerLine,
 } from "../../agents/engine/index.js";
+import { wait } from "../../agents/engine/wait.js";
 import { missingInstance } from "../../agents/harness/agent-instance.service.js";
 import { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
@@ -753,8 +758,8 @@ export class DispatchService
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
 	private readonly turnListeners: ((threadId: string) => void)[] = [];
-	private recheckTimer: ReturnType<typeof setInterval> | undefined;
-	private leaseRetry?: ReturnType<typeof setTimeout>;
+	/** What boot left to try again; closing it ends the waits and lets a try under way finish. */
+	private readonly retries = Scope.makeUnsafe();
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
 	private readonly messageListeners: ThreadMessageListener[] = [];
 	private readonly promptNotes: {
@@ -1517,7 +1522,9 @@ export class DispatchService
 		);
 		const checked = boot ? await this.checkRecoveries(boot) : true;
 		// After every boot write: a lease frees its checkout once its run ended and its agent is proven gone (#1024).
-		await this.releaseEndedLeases(boot);
+		// One that fails is tried again each minute, so a checkout is never left busy for good.
+		if (!(await this.releaseEndedLeases(boot)))
+			this.retry(LEASE_RETRY_MS, () => this.releaseEndedLeases(null));
 		// The boot sweep applies each workspace's own retention rule, so the settings load first.
 		await this.runWorkspaces?.ready();
 		try {
@@ -1556,15 +1563,11 @@ export class DispatchService
 		// Fail closed: with recoveries neither checked nor parked, nothing is claimed until a check succeeds (#981 OBJ-013).
 		if (!checked && boot) {
 			this.dispatcher.hold();
-			this.recheckTimer = clock
-				.setInterval(() => {
-					void this.checkRecoveries(boot).then((ok) => {
-						if (!ok) return;
-						clock.clearInterval(this.recheckTimer);
-						this.dispatcher.unhold();
-					});
-				}, RECHECK_MS)
-				.unref();
+			this.retry(
+				RECHECK_MS,
+				() => this.checkRecoveries(boot),
+				() => this.dispatcher.unhold(),
+			);
 		}
 		this.dispatcher.start();
 		if (process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL)
@@ -1574,11 +1577,24 @@ export class DispatchService
 		);
 	}
 
-	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
+	/** Tries `work` every `ms` until it answers true, then does `after`. A stop lets a try end, and skips `after`. */
+	private retry(
+		ms: number,
+		work: () => Promise<boolean>,
+		after = () => {},
+	): void {
+		const tries = Effect.gen(function* () {
+			do yield* wait(ms, true);
+			while (!(yield* Effect.uninterruptible(Effect.promise(work))));
+			after();
+		});
+		Fiber.runIn(Effect.runFork(tries), this.retries);
+	}
+
+	/** Stopping runs writes their ends, so it finishes before the database closes. */
 	async beforeApplicationShutdown(): Promise<void> {
-		clock.clearInterval(this.recheckTimer);
-		clock.clearTimeout(this.leaseRetry);
 		await this.dispatcher.stop();
+		await Effect.runPromise(Scope.close(this.retries, Exit.void));
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
 		reapLiveHarnesses();
@@ -2535,13 +2551,10 @@ export class DispatchService
 		await releaseLease(this.prisma, threadId);
 	}
 
-	/**
-	 * Releases ended runs' leases; one that fails is retried each minute, so a
-	 * failed release at boot never leaves a checkout busy for good.
-	 */
+	/** Releases ended runs' leases; false when one could not be. */
 	private async releaseEndedLeases(
 		boot: { contained: Map<string, boolean> } | null,
-	): Promise<void> {
+	): Promise<boolean> {
 		const { released, failed } = await releaseIfGone(
 			this.prisma,
 			async (id, session, signal) =>
@@ -2554,17 +2567,11 @@ export class DispatchService
 		});
 		if (released > 0)
 			this.logger.log(`Released ${released} checkout lease(s) of ended runs`);
-		if (failed > 0) {
+		if (failed > 0)
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
 			);
-			clock.clearTimeout(this.leaseRetry);
-			this.leaseRetry = clock.setTimeout(
-				() => void this.releaseEndedLeases(null),
-				LEASE_RETRY_MS,
-			);
-			this.leaseRetry.unref?.();
-		}
+		return failed === 0;
 	}
 
 	/** Before an admission: a lease on `path` whose run ended and whose agent is proven gone is released (#1024). */
