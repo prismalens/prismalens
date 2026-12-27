@@ -39,10 +39,10 @@ describe("tool registry guard tests (#1125)", () => {
 		}
 	});
 
-	it("says who allows every tool that acts, and only those: running a command, merging, opening a pull request, stopping threads and undoing a turn follow the thread's level", () => {
+	it("says who allows every tool that acts, and only those: running a command, merging, opening a pull request, stopping, settling, archiving or deleting threads and undoing a turn follow the thread's level", () => {
 		const rules = Object.fromEntries(PL_TOOL_DEFS.flatMap((d) => (d.rule ? [[d.name, d.rule]] : [])));
 		expect(Object.keys(rules).sort()).toEqual(PL_TOOL_DEFS.filter((d) => d.access === "act").map((d) => d.name).sort());
-		expect(Object.keys(rules).filter((n) => rules[n] === "level").sort()).toEqual(["pl_command_start", "pl_pr_create", "pl_pr_finish", "pl_thread_stop", "pl_turn_revert"]);
+		expect(Object.keys(rules).filter((n) => rules[n] === "level").sort()).toEqual(["pl_command_start", "pl_pr_create", "pl_pr_finish", "pl_thread_batch", "pl_thread_stop", "pl_turn_revert"]);
 		expect(Object.keys(rules).filter((n) => rules[n] === "agent").sort()).toEqual(["pl_browser_run_script", "pl_pr_update"]);
 	});
 
