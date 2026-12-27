@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { QueryClient } from "@tanstack/react-query";
 import { type ComposerDraft, textDoc } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -12,6 +13,8 @@ import {
 	readJournal,
 	resolveDraft,
 } from "./draft-store";
+
+const host = new QueryClient();
 
 const journal = (over: Partial<Journal> = {}): Journal => ({
 	doc: textDoc("my work in progress"),
@@ -96,7 +99,7 @@ describe("draft-store (#1024)", () => {
 				files: [],
 			}),
 		);
-		const j = readJournal(scope);
+		const j = readJournal(host, scope);
 		expect(j?.doc).toEqual(textDoc("legacy work"));
 		expect(j?.baseRev).toBe(1);
 	});
@@ -110,12 +113,12 @@ describe("draft-store (#1024)", () => {
 		vi.stubGlobal("fetch", fetchSpy);
 
 		const hugeBody = { text: "x".repeat(62 * 1024) };
-		const rejected = keepaliveSave("new:home", hugeBody);
+		const rejected = keepaliveSave(host, "new:home", hugeBody);
 		expect(rejected).toBe(false);
 		expect(fetchSpy).not.toHaveBeenCalled();
 
 		const smallBody = { text: "save this note" };
-		const accepted = keepaliveSave("new:home", smallBody);
+		const accepted = keepaliveSave(host, "new:home", smallBody);
 		expect(accepted).toBe(true);
 		expect(fetchSpy).toHaveBeenCalledOnce();
 		expect(fetchSpy).toHaveBeenCalledWith(

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import {
 	afterClose,
@@ -13,6 +14,8 @@ import {
 	rememberedTab,
 	shownTab,
 } from "./panel-model";
+
+const host = new QueryClient();
 
 describe("panelTabs (#1024)", () => {
 	it.each([
@@ -207,8 +210,8 @@ describe("addresses and layouts that name the old Details tab", () => {
 				browserUrl: null,
 			}),
 		);
-		expect(rememberedTab("t1")).toBe(undefined);
-		expect(rememberedLayout("t1")).toEqual({
+		expect(rememberedTab(host, "t1")).toBe(undefined);
+		expect(rememberedLayout(host, "t1")).toEqual({
 			split: null,
 			ratio: 0.3,
 			opened: ["browser"],

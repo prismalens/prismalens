@@ -49,6 +49,7 @@ import {
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
+import { useHost } from "@/lib/host/session";
 import { rememberSubject } from "@/lib/last-subject";
 import { randomId } from "@/lib/random-id";
 import { useTerminalPlace } from "@/lib/terminal/store";
@@ -176,6 +177,7 @@ export function NewThread({
 			? { project: placeSubject.repositoryId }
 			: {},
 	);
+	const host = useHost();
 	const choice = useAgentChoice();
 	const start = useStartThread();
 	const threadSettings = useThreadSettings();
@@ -394,6 +396,7 @@ export function NewThread({
 				(
 					await uploadEach(env.attachments, (f) =>
 						uploadThreadAttachment(
+							host,
 							{ draftKey: attemptId },
 							f,
 							controller.signal,

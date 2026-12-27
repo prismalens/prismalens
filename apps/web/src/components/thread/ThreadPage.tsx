@@ -144,6 +144,7 @@ import {
 } from "@/lib/first-paint";
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import {
 	keepThreadView,
@@ -406,10 +407,11 @@ export function ThreadPage({ id }: { id: string }) {
 	// then (#1101 category 12).
 	const afterFirst = useAfterFirstContent();
 	const transcriptWaits = !afterFirst && firstContentOf() === "diff";
-	const [landing] = useState(() => threadLanding(id));
+	const host = useHost();
+	const [landing] = useState(() => threadLanding(host, id));
 	// A link goes to its item; without one, a thread left mid-way reopens at that place.
 	const [linked] = useState(itemFromHash);
-	const [saved] = useState(() => (linked ? null : threadView(id).place));
+	const [saved] = useState(() => (linked ? null : threadView(host, id).place));
 	// With no link, the thread opens at its first unseen event (#1101 category 3).
 	const run = useThreadRun(id, {
 		windowed: landing,
@@ -429,10 +431,13 @@ export function ThreadPage({ id }: { id: string }) {
 	const navigate = useNavigate();
 	const panelOpen = !!search.panel;
 	const [browserOpened, setBrowserOpened] = useState(false);
-	const [openSteps, setOpenSteps] = useState(() => threadView(id).steps);
-	useEffect(() => keepThreadView(id, { steps: openSteps }), [id, openSteps]);
+	const [openSteps, setOpenSteps] = useState(() => threadView(host, id).steps);
+	useEffect(
+		() => keepThreadView(host, id, { steps: openSteps }),
+		[host, id, openSteps],
+	);
 	const keepPlace = useCallback(
-		(place: ReadingPlace | null) => keepThreadView(id, { place }),
+		(place: ReadingPlace | null) => keepThreadView(host, id, { place }),
 		[id],
 	);
 	const subagentId = subagentOf(search);
@@ -1031,7 +1036,7 @@ export function ThreadPage({ id }: { id: string }) {
 				return;
 			}
 			const attachments = await uploadEach(env.attachments, (f) =>
-				uploadThreadAttachment({ runId: id }, f),
+				uploadThreadAttachment(host, { runId: id }, f),
 			);
 			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
@@ -1126,7 +1131,7 @@ export function ThreadPage({ id }: { id: string }) {
 							.querySelector(`[data-artifact-id="${CSS.escape(place.id)}"]`)
 							?.scrollIntoView({ block: "center" });
 					case "browser":
-						void openBeside(id, place.href);
+						void openBeside(host, id, place.href);
 						return showBrowser();
 					case "tab":
 						window.open(place.href, "_blank", "noreferrer");
@@ -1226,7 +1231,7 @@ export function ThreadPage({ id }: { id: string }) {
 		null;
 	const splitTab = splitId ? tabs.find((t) => t.id === splitId) : undefined;
 	useEffect(() => {
-		if (tab && search.panel) rememberTab(id, tab);
+		if (tab && search.panel) rememberTab(host, id, tab);
 	}, [id, tab, search.panel]);
 	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
 	const [areaW, setAreaW] = useState(0);
@@ -1239,7 +1244,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const toggleDetails = () =>
 		panelOpen
 			? closePanel()
-			: openPanel({ panel: shownTab(tabs, rememberedTab(id)) ?? "new" });
+			: openPanel({ panel: shownTab(tabs, rememberedTab(host, id)) ?? "new" });
 	const startLinks = useThreadLinks(id, run.isActive);
 	useLinksFollowSubagents(
 		id,
@@ -1419,7 +1424,7 @@ export function ThreadPage({ id }: { id: string }) {
 	function tilePane(t: PanelId) {
 		// From the empty panel, the pane shown before it stays on top.
 		const others = tabs.map((x) => x.id).filter((x) => x !== t && x !== "new");
-		const before = tab === "new" ? rememberedTab(id) : tab;
+		const before = tab === "new" ? rememberedTab(host, id) : tab;
 		const top = others.find((x) => x === before) ?? others[0];
 		if (!top) return panes.open(t);
 		panes.setLayout((l) => ({

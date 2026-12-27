@@ -158,7 +158,7 @@ export function useAnswerAsk() {
 		// An answer goes now or says why not: held until the browser is online, it would look sent and act later.
 		networkMode: "always",
 		onMutate: async ({ askId }) => {
-			setAskError(askId, null);
+			setAskError(client, askId, null);
 			await client.cancelQueries({ queryKey: asksKey });
 			const before = client.getQueryData<ThreadAsks>(asksKey);
 			if (before)
@@ -168,7 +168,7 @@ export function useAnswerAsk() {
 			return { before };
 		},
 		onError: (e, { askId }, ctx) => {
-			setAskError(askId, getErrorMessage(e));
+			setAskError(client, askId, getErrorMessage(e));
 			if (ctx?.before) client.setQueryData(asksKey, ctx.before);
 		},
 		onSettled: () => client.invalidateQueries({ queryKey: orpc.threads.key() }),

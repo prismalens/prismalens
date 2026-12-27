@@ -26,7 +26,7 @@ const wiring = (/** @type {string} */ f) =>
 	generated(f) || (f.startsWith(`${API}/src/`) && f.endsWith(".module.ts"));
 /** Test files: they import sources, and no page or request loads them. */
 const TEST =
-	/\.(test|spec)\.[cm]?[jt]sx?$|^packages\/frontend\/src\/(test\/|test-setup\.ts$)|^packages\/api\/test\//;
+	/\.(test|spec)\.[cm]?[jt]sx?$|^apps\/web\/src\/(test\/|test-setup\.ts$)|^apps\/runtime\/test\//;
 
 /** @typedef {import("./area-ids.mjs").Area} Area */
 /** @typedef {{ importers: Map<string, Set<string>>, unresolved: string[] }} Graph */
@@ -291,7 +291,7 @@ export function areasForPaths(paths, { areas, graph }, ignore = () => false) {
 		}
 		if (TEST.test(p)) continue;
 		if (p.startsWith(`${FRONTEND}/e2e/`)) return all(`${p} is e2e support`);
-		if (!/^packages\/(frontend|api|@prismalens\/[^/]+)\/src\//.test(p))
+		if (!/^(apps\/[^/]+|packages\/(@prismalens\/)?[^/]+)\/src\//.test(p))
 			return all(`${p} is in no area's sources`);
 		const owners = new Set(
 			[...importersOf(p, graph)].flatMap((f) => ownersOf(f, areas)),

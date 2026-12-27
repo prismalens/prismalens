@@ -23,6 +23,7 @@ import { knownAccessLevel } from "@/lib/access-levels";
 import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
+import { useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
@@ -77,6 +78,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const asks = ctx.asks.filter(docksHere);
 	const answer = useAnswerAsk();
 	// The oldest docked ask, when it is one question that takes typed words: Send answers it.
+	const host = useHost();
 	const typed = [...asks].sort((a, b) =>
 		a.openedAt.localeCompare(b.openedAt),
 	)[0];
@@ -164,7 +166,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 									[typedQ.id]: {
 										// What is ticked in the dock goes with the typed words.
 										options: typedQ.multiSelect
-											? [...askPicks(typed.askId)]
+											? [...askPicks(host, typed.askId)]
 											: [],
 										other: text,
 									},

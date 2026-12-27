@@ -20,6 +20,7 @@ import {
 import { ToastAction } from "@/components/ui/toast";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import { notice } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { cn } from "@/lib/utils";
 import { holdForThread, openThreadAt, type QuoteChip } from "./quote";
 
@@ -124,6 +125,7 @@ export function QuoteIn({
 	onNewThread: (q: QuoteChip) => void;
 	onClose: () => void;
 }) {
+	const host = useHost();
 	const [query, setQuery] = useState("");
 	const typed = useDeferredValue(query.trim());
 	const feed = useThreadFeed(
@@ -140,7 +142,7 @@ export function QuoteIn({
 		}));
 	const pick = (t: PickableThread) => {
 		if (!chip) return;
-		holdForThread(t.id, chip);
+		holdForThread(host, t.id, chip);
 		onClose();
 		notice({
 			title: `Quoted in ${t.title}`,

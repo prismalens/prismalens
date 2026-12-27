@@ -9,7 +9,9 @@ import {
 	useReducer,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
+import { type AnyHost, perHost, useHost } from "@/lib/host/session";
 import {
 	type Held,
 	type HeldLayout,
@@ -30,29 +32,37 @@ const OWN_MS = 5000;
 /** A move made on a slow server still lands as the reader's own. */
 const OWN_MOVE_MS = 60_000;
 
-const moved = new Map<string, number>();
+const moves = perHost(() => {
+	const goers = new Set<() => void>();
+	return {
+		moved: new Map<string, number>(),
+		going: new Set<string>() as ReadonlySet<string>,
+		goers,
+		hear: (f: () => void) => {
+			goers.add(f);
+			return () => void goers.delete(f);
+		},
+	};
+});
 /** Threads the reader moved (pin, archive): their move applies at once; the rest stay held. */
-export const userMovedThreads = (ids: readonly string[]) => {
-	for (const id of ids) moved.set(id, Date.now());
+export const userMovedThreads = (host: AnyHost, ids: readonly string[]) => {
+	for (const id of ids) moves(host).moved.set(id, Date.now());
 };
-let going: ReadonlySet<string> = new Set();
-const goers = new Set<() => void>();
 /** Rows archived a moment ago: gone from the list before the server answers, back if it refuses. */
-export const archivedNow = {
-	set: (id: string, gone: boolean) => {
-		const next = new Set(going);
-		if (gone) next.add(id);
-		else next.delete(id);
-		going = next;
-		for (const f of goers) f();
-	},
-	read: () => going,
-	hear: (f: () => void) => {
-		goers.add(f);
-		return () => void goers.delete(f);
-	},
+export const setArchivedNow = (host: AnyHost, id: string, gone: boolean) => {
+	const at = moves(host);
+	const next = new Set(at.going);
+	if (gone) next.add(id);
+	else next.delete(id);
+	at.going = next;
+	for (const f of at.goers) f();
 };
-const ownMoves = () =>
+export function useArchivedNow(): ReadonlySet<string> {
+	const at = moves(useHost());
+	const read = () => at.going;
+	return useSyncExternalStore(at.hear, read, read);
+}
+const ownMoves = (moved: ReadonlyMap<string, number>) =>
 	new Set(
 		[...moved]
 			.filter(([, at]) => Date.now() - at <= OWN_MOVE_MS)
@@ -75,6 +85,7 @@ export function useListHold(
 	expectMore: () => void;
 	still: number | null;
 } {
+	const { moved } = moves(useHost());
 	// The list can mount after a loading render, so the listeners follow the element.
 	const [el, setEl] = useState<HTMLElement | null>(null);
 	const inside = useRef(false);
@@ -130,7 +141,7 @@ export function useListHold(
 	// A move the reader made applies once the live list shows it in its new section.
 	const heldNow = held.current;
 	const own = new Set(
-		[...ownMoves()].filter(
+		[...ownMoves(moved)].filter(
 			(id) => heldNow && sectionOf(heldNow, id) !== sectionOf(live, id),
 		),
 	);
@@ -154,7 +165,7 @@ export function useListHold(
 			// A move that landed with nobody in the list is done: the next one there waits like any other.
 			const was = shown.current;
 			if (was)
-				for (const id of ownMoves())
+				for (const id of ownMoves(moved))
 					if (sectionOf(was, id) !== sectionOf(live, id)) moved.delete(id);
 			shown.current = layoutOf(live);
 			asked.current = false;

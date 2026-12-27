@@ -2,12 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { useState } from "react";
-import { readCookie, writeCookie } from "./theme";
+import { readCookie, writeCookie } from "./theme.ts";
 
 /**
  * The interface font (#848): IBM Plex Sans, the app's own, or the system's.
  * Stored per browser in a cookie like the theme, so the pre-paint script in
- * `__root.tsx` applies it before first paint.
+ * `head-scripts.ts` applies it before first paint.
  */
 export type InterfaceFont = "plex" | "system";
 

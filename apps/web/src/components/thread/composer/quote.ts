@@ -3,6 +3,7 @@
 
 import type { Quote, ReferenceRef } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 
 /** A quote is cut here (#1024); the chip says so. */
@@ -127,36 +128,43 @@ export function selectionSource(
 	return "transcript";
 }
 
-const heldKey = (threadId: string) => `pl.quotesFor.${threadId}`;
+const heldKey = (host: AnyHost, threadId: string) =>
+	hostSession(host).key(`pl.quotesFor.${threadId}`);
 
 /** Quotes sent to a thread whose box is not open: its box takes them when it opens (#1195). */
-export function holdForThread(threadId: string, q: QuoteChip) {
+export function holdForThread(host: AnyHost, threadId: string, q: QuoteChip) {
 	try {
-		const held = heldForThread(threadId);
+		const held = heldForThread(host, threadId);
 		const same = (h: QuoteChip) =>
 			h.quote.text === q.quote.text &&
 			h.quote.source.threadId === q.quote.source.threadId &&
 			h.quote.source.key === q.quote.source.key;
 		if (held.some(same)) return;
-		sessionStorage.setItem(heldKey(threadId), JSON.stringify([...held, q]));
+		sessionStorage.setItem(
+			heldKey(host, threadId),
+			JSON.stringify([...held, q]),
+		);
 	} catch {
 		// No storage: the quote is lost, as a closed tab's would be.
 	}
 }
 
-export function heldForThread(threadId: string | null): QuoteChip[] {
+export function heldForThread(
+	host: AnyHost,
+	threadId: string | null,
+): QuoteChip[] {
 	if (!threadId) return [];
 	try {
-		const raw = sessionStorage.getItem(heldKey(threadId));
+		const raw = sessionStorage.getItem(heldKey(host, threadId));
 		return raw ? (JSON.parse(raw) as QuoteChip[]) : [];
 	} catch {
 		return [];
 	}
 }
 
-export function dropHeld(threadId: string) {
+export function dropHeld(host: AnyHost, threadId: string) {
 	try {
-		sessionStorage.removeItem(heldKey(threadId));
+		sessionStorage.removeItem(heldKey(host, threadId));
 	} catch {
 		// Nothing held.
 	}

@@ -10,8 +10,8 @@ export const home = define.area({
 		"apps/web/src/routes/_authenticated/index.tsx",
 		"apps/web/src/components/home",
 		"apps/web/src/components/attention",
-		"apps/runtime/src/modules/attention",
-		"apps/runtime/src/modules/push",
+		"apps/runtime/src/threads/attention",
+		"apps/runtime/src/host/push",
 	],
 	data: ["attention.events", "threads.start"],
 	words: {

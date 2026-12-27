@@ -15,6 +15,7 @@ import {
 	type Query,
 	type QueryClient,
 } from "@tanstack/react-query";
+import { HOME, hostOf, perHost } from "@/lib/host/session";
 import { joinLiveChannel, type LiveChannel, type Relay } from "./live-channel";
 import {
 	ALL_TOPICS,
@@ -28,19 +29,16 @@ import {
 	streamUp,
 	trailingFor,
 } from "./live-refresh";
-import { client, orpc } from "./orpc-client";
-import {
-	forgetReadCursor,
-	missedSince,
-	noteApplied,
-	noteJoined,
-	readCursor,
-} from "./read-cursor";
+import { orpc } from "./orpc-client";
 import { onDeviceOffline, watchSilence } from "./stream-liveness";
 
 const RETRY_MS = 3_000;
-/** Cuts this tab's wait before its next attempt short; set while it waits. */
-let ownRetry: (() => void) | null = null;
+const place = perHost(() => ({
+	/** Cuts this tab's wait before its next attempt short; set while it waits. */
+	ownRetry: null as (() => void) | null,
+	/** This page's place in the change stream: what a reconnect sends back as `after`. */
+	lastCursor: undefined as string | undefined,
+}));
 
 const ACTIVITY_KEEP_MS = 60_000;
 /** `textAt`: when `text` was said; a later activity without text never makes it newer. */
@@ -137,13 +135,6 @@ export function applyActivity(
 		patch(qc, q);
 }
 
-/** This page's place in the change stream: what a reconnect sends back as `after`. */
-let lastCursor: string | undefined;
-/** Tests start from a page that has not joined the stream. */
-export function forgetStreamCursor(): void {
-	lastCursor = undefined;
-	forgetReadCursor();
-}
 const parseCursor = (c: string) => {
 	const [epoch, seq] = c.split(".");
 	return { epoch, seq: Number(seq) };
@@ -154,27 +145,29 @@ export function applyChange(
 	qc: QueryClient,
 	m: LiveChange | LiveReset | LiveBeat,
 ): void {
-	if (!lastCursor) {
+	const { reads } = hostOf(qc);
+	const at = place(qc);
+	if (!at.lastCursor) {
 		markJoined(qc);
-		noteJoined(m.cursor, !("topics" in m), () => rereadInFlight(qc));
+		reads.noteJoined(m.cursor, !("topics" in m), () => rereadInFlight(qc));
 	}
-	noteApplied(m.cursor);
+	reads.noteApplied(m.cursor);
 	if ("beat" in m) {
-		lastCursor ??= m.cursor;
+		at.lastCursor ??= m.cursor;
 		return;
 	}
 	if ("reset" in m) {
-		lastCursor = m.cursor;
+		at.lastCursor = m.cursor;
 		performance.mark("pl:live-reset");
 		invalidateTopics(qc, ALL_TOPICS);
 		return;
 	}
-	if (lastCursor) {
-		const was = parseCursor(lastCursor);
+	if (at.lastCursor) {
+		const was = parseCursor(at.lastCursor);
 		const now = parseCursor(m.cursor);
 		if (was.epoch === now.epoch && now.seq <= was.seq) return;
 	}
-	lastCursor = m.cursor;
+	at.lastCursor = m.cursor;
 	if (m.topics.length) invalidateTopics(qc, m.topics, m.scope);
 	if (m.detail?.length)
 		refresh(qc, [
@@ -199,6 +192,8 @@ async function holdStream(
 	signal: AbortSignal,
 	relay: (m: Relay) => void,
 ): Promise<void> {
+	const host = hostOf(qc);
+	const at = place(qc);
 	while (!signal.aborted) {
 		// One attempt: a silent link, the device going offline or the page leaving ends it.
 		const attempt = new AbortController();
@@ -208,12 +203,12 @@ async function holdStream(
 		const watch = watchSilence(end);
 		try {
 			// A first connect replays from where this page's reads began, so nothing slips between.
-			const stream = await client.live.changes(
-				{ after: lastCursor ?? readCursor() },
+			const stream = await host.client.live.changes(
+				{ after: at.lastCursor ?? host.reads.readCursor() },
 				{ signal: attempt.signal },
 			);
 			watch.open();
-			setConnected(true);
+			setConnected(qc, true);
 			relay({ kind: "status", connected: true });
 			for await (const m of stream) {
 				watch.beat();
@@ -228,7 +223,7 @@ async function holdStream(
 			signal.removeEventListener("abort", end);
 		}
 		if (signal.aborted) break;
-		setConnected(false);
+		setConnected(qc, false);
 		relay({ kind: "status", connected: false });
 		await new Promise<void>((r) => {
 			// Offline, the next try waits for the device to say it is back.
@@ -240,41 +235,47 @@ async function holdStream(
 				clearTimeout(t);
 				window.removeEventListener("online", done);
 				signal.removeEventListener("abort", done);
-				ownRetry = null;
+				at.ownRetry = null;
 				r();
 			}
-			ownRetry = done;
+			at.ownRetry = done;
 		});
 	}
 }
 
 /** Joins the browser's one change stream: this tab holds it, or hears it relayed. Returns the leave. */
 export function startLiveStream(queryClient: QueryClient): () => void {
+	const host = hostOf(queryClient);
+	const at = place(queryClient);
 	let channel: LiveChannel | undefined;
 	channel = joinLiveChannel({
+		scope: host.id === HOME ? "" : `:${host.id}:${host.epoch}`,
 		lead: (signal) =>
 			void holdStream(queryClient, signal, (m) => channel?.relay(m)),
 		follow: (m) => {
-			if (m.kind === "status") return setConnected(m.connected);
+			if (m.kind === "status") return setConnected(queryClient, m.connected);
 			// A follower hears only what the leader relays after it joined; frames before that re-read once.
 			const first = m.kind === "beat" ? m.cursor : m.change.cursor;
-			if (!lastCursor && missedSince(first, m.kind === "beat"))
+			if (!at.lastCursor && host.reads.missedSince(first, m.kind === "beat"))
 				invalidateTopics(queryClient, ALL_TOPICS);
 			applyChange(
 				queryClient,
 				m.kind === "beat" ? { beat: true, cursor: m.cursor } : m.change,
 			);
 		},
-		retry: () => ownRetry?.(),
-		connected: streamUp,
-		setConnected,
-		cursor: () => lastCursor,
+		retry: () => at.ownRetry?.(),
+		connected: () => streamUp(queryClient),
+		setConnected: (up) => setConnected(queryClient, up),
+		cursor: () => at.lastCursor,
 	});
-	setRetry(() => channel?.retry());
-	return () => {
-		setRetry(null);
+	setRetry(queryClient, () => channel?.retry());
+	const stop = () => {
+		host.signal.removeEventListener("abort", stop);
+		setRetry(queryClient, null);
 		channel?.stop();
 	};
+	host.signal.addEventListener("abort", stop);
+	return stop;
 }
 
 onRead(patch);

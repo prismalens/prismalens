@@ -34,7 +34,7 @@ if (!entry)
 		"dist/client/index.html has no entry script; run `pnpm build` first.",
 	);
 const preloads = [
-	...html.matchAll(/modulepreload" href="\/(assets\/[^"]+\.js)"/g),
+	...html.matchAll(/modulepreload"[^>]* href="\/(assets\/[^"]+\.js)"/g),
 ].map((m) => m[1]);
 const gz = (f) => gzipSync(readFileSync(new URL(f, dir))).length;
 const report = JSON.parse(
@@ -58,9 +58,9 @@ const FIX = {
 	thread: PAGE_FIX,
 	diff: PAGE_FIX,
 	homeZod:
-		"import the value from its zod-free `*-values.ts` module in @prismalens/contracts, or load the schema with the route that validates with it (#1130)",
+		"import the value from its zod-free `*-values.ts` module in @prismalens/wire, or load the schema with the route that validates with it (#1130)",
 	threadZod:
-		"import the value from its zod-free `*-values.ts` module in @prismalens/contracts, or load the schema with the route that validates with it (#1130)",
+		"import the value from its zod-free `*-values.ts` module in @prismalens/wire, or load the schema with the route that validates with it (#1130)",
 	registryShare:
 		"switch heavy `run` handlers to a lazy loader (`run: (c) => import(...).then(...)`); L8 keeps feature code out",
 };

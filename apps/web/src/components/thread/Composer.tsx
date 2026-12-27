@@ -114,6 +114,7 @@ import {
 } from "@/lib/composer-send";
 import { openContextMeter } from "@/lib/context-meter";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { type AnyHost, hostSession, perHost } from "@/lib/host/session";
 import { whenIdle } from "@/lib/lazy";
 import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
@@ -345,9 +346,10 @@ const sentDoc = (s: StoredSent): ComposerDoc =>
 	typeof s === "string" ? textDoc(s) : s;
 
 /** This tab's copies of recently sent files; IndexedDB keeps them past a close (#1101). */
-const sentFiles = new Map<string, File>();
+const sentFilesOf = perHost(() => new Map<string, File>());
 const SENT_FILES_KEPT = 30;
-function rememberFile(key: string, file: File) {
+function rememberFile(host: AnyHost, key: string, file: File) {
+	const sentFiles = sentFilesOf(host);
 	sentFiles.set(key, file);
 	while (sentFiles.size > SENT_FILES_KEPT) {
 		const oldest = sentFiles.keys().next().value;
@@ -355,7 +357,8 @@ function rememberFile(key: string, file: File) {
 		sentFiles.delete(oldest);
 	}
 }
-const sentFile = (key: string) => sentFiles.get(key) ?? null;
+const sentFile = (host: AnyHost, key: string) =>
+	sentFilesOf(host).get(key) ?? null;
 
 const without = (id: string) => (h: ReadonlySet<string>) => {
 	const next = new Set(h);
@@ -584,12 +587,14 @@ export function Composer({
 	// Only the thread page's follow-up box (locked) reads the address; a dialog's box keeps nothing.
 	const scope = givenScope ?? null;
 	const threadId = scope ? scopeThreadId(scope) : null;
+	const client = useComposerClient();
+	const { key: hostKey } = hostSession(client);
 	const [files, setFiles] = useState<ReadonlyMap<string, ChipFile>>(
 		() => new Map(),
 	);
 	// Quotes another thread sent here while this box was closed (#1195) join it like a seed.
 	const [opened] = useState(() => {
-		const held = heldForThread(threadId);
+		const held = heldForThread(client, threadId);
 		return held.length
 			? {
 					...(seed ?? { references: [] }),
@@ -598,8 +603,8 @@ export function Composer({
 			: (seed ?? null);
 	});
 	useEffect(() => {
-		if (threadId) dropHeld(threadId);
-	}, [threadId]);
+		if (threadId) dropHeld(client, threadId);
+	}, [client, threadId]);
 	const [start] = useState(() => {
 		const typed = keptText ? "" : standInText();
 		const doc = startDoc(opened, keptText || typed || undefined);
@@ -637,14 +642,15 @@ export function Composer({
 		query: string;
 	} | null>(null);
 	const [active, setActive] = useState(0);
-	const historyKey = `pl.sent.${scope ?? "none"}`;
+	const historyKey = hostKey(`pl.sent.${scope ?? "none"}`);
+	const sentAnywhere = hostKey(SENT_ANYWHERE);
 	const [stored, setHistory] = usePersistedState<StoredSent[]>(
 		historyKey,
 		NO_HISTORY,
 	);
 	// A box with no thread recalls what was last sent from any box (#1101 7 row 13).
 	const [anywhere, setAnywhere] = usePersistedState<StoredSent[]>(
-		SENT_ANYWHERE,
+		sentAnywhere,
 		NO_HISTORY,
 	);
 	const history = useMemo(
@@ -669,7 +675,6 @@ export function Composer({
 	useToastClearance(root);
 	const keysId = useId();
 	const rawPaste = useRef(false);
-	const client = useComposerClient();
 	const compact = useCompactThread(client);
 	const resolve = useResolveLinks(client);
 	const use = useReferenceUse(client);
@@ -975,7 +980,8 @@ export function Composer({
 				const file =
 					f.pasted !== undefined
 						? new File([f.pasted], f.name, { type: f.type })
-						: ((await keptFile(scope, f)) ?? (await draftFileBytes(scope, f)));
+						: ((await keptFile(client, scope, f)) ??
+							(await draftFileBytes(client, scope, f)));
 				return file ? ([f.key, chipFile(file)] as const) : null;
 			}),
 		).then((back) => {
@@ -1179,7 +1185,7 @@ export function Composer({
 			draftKeyNow.current = dk;
 			setDraftKey(dk);
 		}
-		void uploadThreadAttachment({ draftKey: dk }, file).then(
+		void uploadThreadAttachment(client, { draftKey: dk }, file).then(
 			(att) => {
 				const cur = view();
 				if (cur) editorKit().patchFileChip(cur, key, { id: att.id });
@@ -1192,7 +1198,7 @@ export function Composer({
 
 	const keepBytes = (key: string, file: File) => {
 		if (!scope) return;
-		void keepFile(scope, key, file).then((ok) => {
+		void keepFile(client, scope, key, file).then((ok) => {
 			if (!ok)
 				setFiles((m) => {
 					const at = m.get(key);
@@ -1326,7 +1332,7 @@ export function Composer({
 		if (scope)
 			for (const key of Array.from(filesNow.current.keys()))
 				if (sentKeys.has(key) || !docHasFile(docNow.current, key))
-					void dropFile(scope, key);
+					void dropFile(client, scope, key);
 		setRefusal(null);
 		setHint(null);
 		// The server deleted the draft's uploads with the send; the next file starts a new key.
@@ -1506,9 +1512,10 @@ export function Composer({
 		};
 		const recorded = !(isEmptyDoc(sentDocNow) && !sent.length);
 		if (recorded) {
-			for (const f of sent) rememberFile(f.key, f.file);
+			for (const f of sent) rememberFile(client, f.key, f.file);
 			const kept = [sentDocNow, ...before].slice(0, HISTORY_SIZE);
 			void keepSentFiles(
+				client,
 				sent,
 				new Set(
 					kept.flatMap((d) => docParts(sentDoc(d)).files.map((f) => f.key)),
@@ -1521,19 +1528,19 @@ export function Composer({
 				].slice(0, HISTORY_SIZE),
 			);
 		}
-		const elsewhere = readStored<StoredSent[]>(SENT_ANYWHERE, NO_HISTORY);
+		const elsewhere = readStored<StoredSent[]>(sentAnywhere, NO_HISTORY);
 		if (recorded) {
 			const all = [
 				sentDocNow,
 				...elsewhere.filter((x) => !sameDoc(sentDoc(x), sentDocNow)),
 			].slice(0, HISTORY_SIZE);
-			writeStored(SENT_ANYWHERE, all);
+			writeStored(sentAnywhere, all);
 			setAnywhere(all);
 		}
 		const takeBack = () => {
 			if (!recorded) return;
 			record(before);
-			writeStored(SENT_ANYWHERE, elsewhere);
+			writeStored(sentAnywhere, elsewhere);
 			setAnywhere(elsewhere);
 		};
 		try {
@@ -1659,7 +1666,8 @@ export function Composer({
 		void Promise.all(
 			docParts(back).files.map(async (f) => {
 				const file =
-					sentFile(f.key) ?? (await sentFileBytes(f.key, f.name, f.type));
+					sentFile(client, f.key) ??
+					(await sentFileBytes(client, f.key, f.name, f.type));
 				return file ? ([f.key, chipFile(file)] as const) : null;
 			}),
 		).then((list) => {

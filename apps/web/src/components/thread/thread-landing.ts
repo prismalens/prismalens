@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useRef } from "react";
+import type { AnyHost } from "@/lib/host/session";
 import { type ReadingPlace, threadView } from "@/lib/reading-place";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
 
@@ -33,13 +34,16 @@ export function wasOpenedBySend(id: string): boolean {
  * Where a thread opens: at a linked item, else where you left off reading, else at its
  * first unseen event (#1101 category 3); the server takes that too when a rewind took the place away.
  */
-export function threadLanding(id: string): {
+export function threadLanding(
+	host: AnyHost,
+	id: string,
+): {
 	at?: string;
 	position?: string;
 } {
 	const linked = itemFromHash();
 	if (linked) return { at: linked };
-	const at = threadView(id).place?.key;
+	const at = threadView(host, id).place?.key;
 	return { ...(at ? { at } : {}), position: "unread" };
 }
 

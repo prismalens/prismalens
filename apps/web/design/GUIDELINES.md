@@ -33,7 +33,7 @@ Plugin headers cite these numbers.
 
 9. Empty-state text is five words or fewer: `scripts/ui-gates.sh`.
 10. No em dashes, sparkles, trailing arrows or uppercase mini-headings: `scripts/ui-gates.sh`.
-12. One status per row, from `thread-status.ts` in `@prismalens/contracts`: `shell/ThreadListView.test.tsx`.
+12. One status per row, from `thread-status.ts` in `@prismalens/wire`: `shell/ThreadListView.test.tsx`.
 13. Tokens only, from `styles/tokens.css`: Biome plugin `token-colours.grit` and `nursery/noTailwindRawColors`.
 14. Edges are hairlines, not borders: `hairline-edges.grit`, `scripts/lint-look.sh`.
 15. One spinner, `shared/Ring` (`shared/RingTick` when the work ends in a tick or a cross): `one-spinner.grit`.
@@ -47,6 +47,7 @@ Plugin headers cite these numbers.
 23. Pointing at a row never moves, narrows or covers its title: design matrix `hoverShifts`.
 24. A state's mark has one colour on every page of a theme: design matrix `looks`.
 25. Agent, project and code host marks: 14 px in list rows, menus and the message box; 16 in page rows; 20 in Settings lists and page titles (`size`, `shared/mark-size`).
+26. No new raw button, key, input, alert, `<pre>`, title or spin: `scripts/shared-ui.ts`.
 
 Plugins live in `biome-plugins/`. A plugin's exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
 

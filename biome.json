@@ -21,6 +21,7 @@
 			"!**/*.yaml",
 			"!**/*.yml",
 			"!**/routeTree.gen.ts",
+			"!**/boot-frame.html",
 			"!**/registry.gen.ts",
 			"!**/registry.*.gen.ts",
 			"!**/registry.manifest.json",

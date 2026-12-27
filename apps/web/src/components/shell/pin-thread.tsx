@@ -16,7 +16,7 @@ export function pinThread(
 	const on = !pinnedAt;
 	const key = `pin:${id}`;
 	// The reader moved this row: the list applies it now, not after they leave (#1247 D25).
-	userMovedThreads([id]);
+	userMovedThreads(queryClient, [id]);
 	return threadMenuMutations
 		.pin(queryClient)
 		.mutate({ id, on })

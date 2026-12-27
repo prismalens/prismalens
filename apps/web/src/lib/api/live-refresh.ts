@@ -9,7 +9,8 @@ import {
 	type QueryClient,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { HOME, hostOf, perHost, useHost } from "@/lib/host/session";
 import { orpc } from "./orpc-client";
 
 /** Lists re-read on this interval only while the change stream is down (walk f27). */
@@ -26,45 +27,56 @@ interface StreamStatus {
 	ever?: boolean;
 }
 
-let status: StreamStatus = { connected: false, lostAt: Date.now() };
-const listeners = new Set<() => void>();
-export function setConnected(next: boolean) {
-	// The packaged desktop's proof reads it to tell the stream from list polling.
-	if (typeof document !== "undefined")
-		document.documentElement.dataset.liveStream = next ? "up" : "down";
-	if (status.connected === next) return;
-	status = {
-		connected: next,
-		lostAt: next ? status.lostAt : Date.now(),
-		ever: status.ever || next,
-	};
-	listeners.forEach((l) => {
-		l();
-	});
-}
-function subscribeConnected(l: () => void) {
-	listeners.add(l);
-	return () => listeners.delete(l);
-}
+const live = perHost(() => ({
+	status: { connected: false, lostAt: Date.now() } as StreamStatus,
+	listeners: new Set<() => void>(),
+	/** Cuts the stream's wait before its next attempt short, in whichever tab holds the stream. */
+	retrySoon: null as (() => void) | null,
+}));
 
-/** Cuts the stream's wait before its next attempt short, in whichever tab holds the stream. */
-let retrySoon: (() => void) | null = null;
+export function setConnected(queryClient: QueryClient, next: boolean) {
+	const at = live(queryClient);
+	// The packaged desktop's proof reads it to tell the stream from list polling.
+	if (typeof document !== "undefined" && hostOf(queryClient).id === HOME)
+		document.documentElement.dataset.liveStream = next ? "up" : "down";
+	if (at.status.connected === next) return;
+	at.status = {
+		connected: next,
+		lostAt: next ? at.status.lostAt : Date.now(),
+		ever: at.status.ever || next,
+	};
+	for (const l of at.listeners) l();
+}
 
 /** live-stream.ts sets it: the stream's own retry, or the leader's over the channel. */
-export function setRetry(fn: (() => void) | null): void {
-	retrySoon = fn;
+export function setRetry(
+	queryClient: QueryClient,
+	fn: (() => void) | null,
+): void {
+	live(queryClient).retrySoon = fn;
 }
 
 /** The connection dock's Retry now (#1101): the next attempt starts at once, in whichever tab holds the stream. */
-export function reconnectNow(): void {
-	retrySoon?.();
+export function reconnectNow(queryClient: QueryClient): void {
+	live(queryClient).retrySoon?.();
+}
+
+function useLive<T>(read: (status: StreamStatus) => T, onServer: () => T): T {
+	const at = live(useHost());
+	const subscribe = useCallback(
+		(l: () => void) => {
+			at.listeners.add(l);
+			return () => at.listeners.delete(l);
+		},
+		[at],
+	);
+	return useSyncExternalStore(subscribe, () => read(at.status), onServer);
 }
 
 /** `refetchInterval` for a list: off while hints arrive, polling while they can't. */
 export function useLiveRefreshInterval(): number | false {
-	const up = useSyncExternalStore(
-		subscribeConnected,
-		() => status.connected,
+	const up = useLive(
+		(s) => s.connected,
 		() => false,
 	);
 	return up ? false : LIVE_REFRESH_MS;
@@ -73,22 +85,26 @@ export function useLiveRefreshInterval(): number | false {
 const SERVER_STATUS: StreamStatus = { connected: true, lostAt: 0 };
 
 /** The change stream is up now: the server's hints re-read what changed. */
-export const streamUp = (): boolean => status.connected;
+export const streamUp = (queryClient: QueryClient): boolean =>
+	live(queryClient).status.connected;
 
 /** The change stream was up once on this page: the server was reached at least once. */
-export const hasConnected = (): boolean => status.ever === true;
+export const hasConnected = (queryClient: QueryClient): boolean =>
+	live(queryClient).status.ever === true;
 
 /**
  * A write's own hint will reach this page: the stream is up, or its first connect replays from
  * where the page's reads began. A write's caller re-reads by hand only when this is false (#1181).
  */
-export const hintComing = (): boolean => status.connected || !status.ever;
+export const hintComing = (queryClient: QueryClient): boolean => {
+	const { status } = live(queryClient);
+	return status.connected || !status.ever;
+};
 
 /** Whether the change stream is up, and since when it is not. */
 export function useStreamStatus(): StreamStatus {
-	return useSyncExternalStore(
-		subscribeConnected,
-		() => status,
+	return useLive(
+		(s) => s,
 		() => SERVER_STATUS,
 	);
 }
@@ -105,6 +121,7 @@ export function lineAsOf(s: StreamStatus, now: number): number | null {
 	return s.ever ? s.lostAt : reconnectAsOf(s, now);
 }
 
+// Keys name a procedure and its input, not a host: each host's query client holds its own.
 const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	// A run's record carries its PR subscriptions' changes and receipts (#1179).
 	threadRuns: () => [

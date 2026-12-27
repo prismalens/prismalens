@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	draftFileBytes,
 	keepSentFiles,
 	sentFileBytes,
 } from "./draft-store";
+
+const host = new QueryClient();
 
 const idbStore = new Map<string, unknown>();
 
@@ -34,7 +37,7 @@ describe("draft-store file operations (#1101)", () => {
 		const fetchMock = vi.fn().mockResolvedValue(new Response(fileBlob, { status: 200 }));
 		vi.stubGlobal("fetch", fetchMock);
 
-		const file = await draftFileBytes("new:home", {
+		const file = await draftFileBytes(host, "new:home", {
 			id: "att-123",
 			name: "notes.txt",
 			type: "text/plain",
@@ -52,7 +55,7 @@ describe("draft-store file operations (#1101)", () => {
 		const fetchNoId = vi.fn();
 		vi.stubGlobal("fetch", fetchNoId);
 
-		const missingId = await draftFileBytes("new:home", {
+		const missingId = await draftFileBytes(host, "new:home", {
 			id: undefined,
 			name: "notes.txt",
 			type: "text/plain",
@@ -63,7 +66,7 @@ describe("draft-store file operations (#1101)", () => {
 		const fetch404 = vi.fn().mockResolvedValue(new Response("Not Found", { status: 404 }));
 		vi.stubGlobal("fetch", fetch404);
 
-		const notFound = await draftFileBytes("new:home", {
+		const notFound = await draftFileBytes(host, "new:home", {
 			id: "att-missing",
 			name: "notes.txt",
 			type: "text/plain",
@@ -86,6 +89,7 @@ describe("draft-store file operations (#1101)", () => {
 
 		const newBlob = new Blob(["new sent file"]);
 		await keepSentFiles(
+			host,
 			[{ key: "k-new", file: newBlob }],
 			new Set(["k-keep", "k-new"]),
 		);
@@ -106,13 +110,13 @@ describe("draft-store file operations (#1101)", () => {
 		const storedBlob = new Blob(["recalled bytes"], { type: "image/png" });
 		idbStore.set("sent|file-key-1", storedBlob);
 
-		const file = await sentFileBytes("file-key-1", "diagram.png", "image/png");
+		const file = await sentFileBytes(host, "file-key-1", "diagram.png", "image/png");
 		expect(file?.name).toBe("diagram.png");
 		expect(file?.type).toBe("image/png");
 		expect(file?.size).toBe(14);
 		expect(await file?.text()).toBe("recalled bytes");
 
-		const absent = await sentFileBytes("non-existent-key", "missing.png", "image/png");
+		const absent = await sentFileBytes(host, "non-existent-key", "missing.png", "image/png");
 		expect(absent).toBeNull();
 	});
 });

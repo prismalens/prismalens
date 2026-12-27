@@ -9,7 +9,7 @@ import {
 	docText,
 	textDoc,
 } from "@prismalens/wire";
-import { useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
@@ -93,7 +93,7 @@ const show = async (target: string | DraftContent, scope?: ComposerScope) => {
 			<Harness draftContent={target} />
 		);
 	if (app) await app.rerender(ui);
-	else app = await renderWithApp(ui);
+	else app = await renderWithApp(ui, { queryClient: host });
 	_container = app.container;
 };
 /** A box as the page holds it: a restored draft becomes its content. */
@@ -114,7 +114,9 @@ const close = async () => {
 };
 const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
 
+let host = new QueryClient();
 beforeEach(() => {
+	host = new QueryClient();
 	vi.useFakeTimers();
 	window.localStorage.clear();
 	serverNow = null;
@@ -131,7 +133,7 @@ describe("saving a draft (#1024)", () => {
 	it("a draft the server refuses says why at the box, is kept here, and is not sent again unchanged", async () => {
 		const why = "This device can view and answer, not change this.";
 		const box = "thread:refused";
-		const held = () => docText(readJournal(box)?.doc ?? textDoc(""));
+		const held = () => docText(readJournal(host, box)?.doc ?? textDoc(""));
 		const hide = vi.fn(async (..._args: unknown[]) => new Response("{}"));
 		await show("", box);
 		expect(api.refused).toBeUndefined();
@@ -214,27 +216,27 @@ describe("saving a draft (#1024)", () => {
 		const box = "thread:refused-kept";
 		await show("a", box);
 		await wait(DRAFT_DEBOUNCE_MS);
-		expect(readJournal(box)?.refused).toBe(undefined);
+		expect(readJournal(host, box)?.refused).toBe(undefined);
 		await act(async () =>
 			saves[0]?.fail({ status: 403, message: "Not from this device." }),
 		);
-		expect(readJournal(box)?.refused).toBe(true);
+		expect(readJournal(host, box)?.refused).toBe(true);
 		await show("ab", box);
 		expect([
-			readJournal(box)?.refused,
-			docText(readJournal(box)?.doc ?? textDoc("")),
+			readJournal(host, box)?.refused,
+			docText(readJournal(host, box)?.doc ?? textDoc("")),
 		]).toEqual([true, "ab"]);
 
 		await close();
 		app = await renderWithApp(<Reopened scope={box} />);
-		expect([app.container.textContent, readJournal(box)?.refused]).toEqual([
-			"ab",
-			true,
-		]);
+		expect([
+			app.container.textContent,
+			readJournal(host, box)?.refused,
+		]).toEqual(["ab", true]);
 		await wait(DRAFT_DEBOUNCE_MS);
 		expect(saves.map((s) => s.text)).toEqual(["a", "ab"]);
 		await act(async () => saves[1]?.done({ rev: 1, generation: 0 }));
-		expect(readJournal(box)?.refused).toBe(undefined);
+		expect(readJournal(host, box)?.refused).toBe(undefined);
 	});
 
 	it("a refusal that answers after the box was emptied is dropped, and the same words are tried again", async () => {
@@ -245,7 +247,7 @@ describe("saving a draft (#1024)", () => {
 		await act(async () =>
 			saves[0]?.fail({ status: 413, message: "Too long." }),
 		);
-		expect([api.refused, readJournal(box)?.refused]).toEqual([
+		expect([api.refused, readJournal(host, box)?.refused]).toEqual([
 			undefined,
 			undefined,
 		]);
@@ -256,7 +258,7 @@ describe("saving a draft (#1024)", () => {
 
 	it("text refused before the page loaded stays marked until a save lands", async () => {
 		const box = "thread:refused-before";
-		writeJournal(box, {
+		writeJournal(host, box, {
 			...content("a"),
 			baseRev: 0,
 			generation: 0,
@@ -266,10 +268,10 @@ describe("saving a draft (#1024)", () => {
 			refused: true,
 		});
 		await show("a", box);
-		expect(readJournal(box)?.refused).toBe(true);
+		expect(readJournal(host, box)?.refused).toBe(true);
 		await wait(DRAFT_DEBOUNCE_MS);
 		await act(async () => saves[0]?.done({ rev: 1, generation: 0 }));
-		expect(readJournal(box)?.refused).toBe(undefined);
+		expect(readJournal(host, box)?.refused).toBe(undefined);
 	});
 
 	it("a message that went out ends the refusal, so the old draft the server kept is emptied", async () => {

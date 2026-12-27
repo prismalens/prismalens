@@ -14,7 +14,6 @@ import { Sidebar } from "./Sidebar";
 
 const state = {
 	pathname: "/threads",
-	hydrated: true,
 	sidebarHidden: false,
 	toggleSidebar: vi.fn(),
 };
@@ -25,10 +24,6 @@ vi.mock("@tanstack/react-router", () => ({
 		const l = { pathname: state.pathname };
 		return o?.select ? o.select(l) : l;
 	},
-	useHydrated: () => state.hydrated,
-	useRouter: () => ({
-		buildLocation: ({ to }: { to: string }) => ({ href: `${to}#built` }),
-	}),
 	useMatch: () => undefined,
 	useSearch: () => ({}),
 	useNavigate: () => vi.fn(),
@@ -110,7 +105,6 @@ beforeEach(() => {
 	openSearch.mockClear();
 	needs.list = [];
 	state.pathname = "/threads";
-	state.hydrated = true;
 	state.sidebarHidden = false;
 	state.toggleSidebar = vi.fn();
 	container = document.createElement("div");
@@ -330,33 +324,6 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(badge?.textContent).toBe("3");
 		// An ask is the warning colour; a failure alone is the danger one.
 		expect(badge?.classList.contains("bg-warn")).toBe(true);
-	});
-});
-
-// The built app's shell is prerendered at "/", so the first render must draw "/" too (#418).
-describe("Sidebar before hydration", () => {
-	it("draws the '/' shell on /settings: no current door, plain anchors with built hrefs", async () => {
-		state.hydrated = false;
-		state.pathname = "/settings";
-		await act(async () => root.render(createElement(Sidebar)));
-		const settings = container.querySelector('[data-testid="nav-settings"]');
-		expect(settings?.getAttribute("href")).toBe("/settings#built");
-		expect(settings?.getAttribute("aria-current")).toBeNull();
-		expect(
-			container.querySelector('[data-testid="nav-new"]')?.getAttribute("href"),
-		).toBe("/new#built");
-	});
-
-	it("draws the shell on /pair until hydrated, then hides itself there", async () => {
-		state.hydrated = false;
-		state.pathname = "/pair";
-		await act(async () => root.render(createElement(Sidebar)));
-		expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-		state.hydrated = true;
-		await act(async () =>
-			root.render(createElement(Sidebar, { key: "after" })),
-		);
-		expect(container.querySelector('[data-testid="sidebar"]')).toBeNull();
 	});
 });
 

@@ -45,6 +45,7 @@ import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { perHost, useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { SendTurn, useAgentRequest } from "../send-turn";
@@ -141,7 +142,7 @@ export type PrViewTab = "checks" | "reviews" | "files";
  * tabs. Lines open in place like tool lines; no nested cards, no badges.
  */
 type PrPanelState = { tab: PrViewTab; othersOpen: boolean };
-const rememberedTabs = new Map<string, PrPanelState>();
+const tabsOf = perHost(() => new Map<string, PrPanelState>());
 const standaloneTabs = new WeakMap<PullRequestView, PrPanelState>();
 
 export function PrView({
@@ -188,6 +189,7 @@ function PrContent({
 	const open = threads.filter((t) => !t.resolved).length;
 	const tabKey =
 		actions.threadId && JSON.stringify([actions.threadId, pr.id, pr.account]);
+	const rememberedTabs = tabsOf(useHost());
 	const saved = tabKey ? rememberedTabs.get(tabKey) : standaloneTabs.get(pr);
 	const remember = (next: PrPanelState) => {
 		if (!tabKey) {

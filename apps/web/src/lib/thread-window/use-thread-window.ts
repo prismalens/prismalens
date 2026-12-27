@@ -3,15 +3,8 @@
 
 "use client";
 
-/**
- * A long thread read in windows (#1101 cat 12): one round trip opens it at the tail,
- * a linked item or a named position; pages load before and after as the reader
- * scrolls; a jump loads the page around its target; the stream resumes from a
- * commit cursor and reconnects without a reload; a cached window renders first.
- */
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
-import { createStore, del, get, set } from "idb-keyval";
 import {
 	useCallback,
 	useEffect,
@@ -20,20 +13,27 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { client } from "@/lib/api/orpc-client";
 import {
 	onDeviceOffline,
 	type SilenceWatch,
 	watchSilence,
 } from "@/lib/api/stream-liveness";
 import { firstContentOf, markFirstContent } from "@/lib/first-paint";
+/**
+ * A long thread read in windows (#1101 cat 12): one round trip opens it at the tail,
+ * a linked item or a named position; pages load before and after as the reader
+ * scrolls; a jump loads the page around its target; the stream resumes from a
+ * commit cursor and reconnects without a reload; a cached window renders first.
+ */
+import { useHost } from "@/lib/host/session";
 import {
 	loadThreadSchemas,
 	type ThreadSchemas,
 	threadSchemas,
 } from "@/lib/thread-schemas-load";
 import { takeWindow } from "./prefetch";
-import { ThreadWindowStore, type WindowSnapshot } from "./window-store";
+import { readSnapshot, writeSnapshot } from "./snapshots";
+import { ThreadWindowStore } from "./window-store";
 
 /** Waits before each reconnect after a drop; the last repeats. */
 export const RECONNECT_MS = [1_000, 2_000, 5_000, 15_000];
@@ -44,32 +44,6 @@ const timeout = () => ({ signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
 const INDEX_REFRESH_MS = 5_000;
 
 export type Connection = "idle" | "connecting" | "live" | "reconnecting";
-
-let snapshots: ReturnType<typeof createStore> | null = null;
-function snapshotStore() {
-	if (typeof indexedDB === "undefined") return null;
-	snapshots ??= createStore("prismalens-thread-window", "snapshots");
-	return snapshots;
-}
-
-async function readSnapshot(id: string): Promise<WindowSnapshot | null> {
-	try {
-		const store = snapshotStore();
-		return store ? ((await get<WindowSnapshot>(id, store)) ?? null) : null;
-	} catch {
-		return null;
-	}
-}
-
-function writeSnapshot(id: string, s: WindowSnapshot | null): void {
-	try {
-		const store = snapshotStore();
-		if (!store) return;
-		void (s ? set(id, s, store) : del(id, store)).catch(() => {});
-	} catch {
-		// Private mode or blocked storage: the window simply opens from the server.
-	}
-}
 
 /** A hidden tab lets its transcript stream go after this; the cursor resumes it when shown. */
 export const HIDDEN_CLOSE_MS = 5_000;
@@ -147,7 +121,8 @@ export interface ThreadWindowOptions {
 }
 
 export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
-	const store = useMemo(() => new ThreadWindowStore(), [id]);
+	const host = useHost();
+	const store = useMemo(() => new ThreadWindowStore(), [host, id]);
 	const subscribe = useMemo(() => paced(store), [store]);
 	const version = useSyncExternalStore(
 		subscribe,
@@ -178,11 +153,11 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 				};
 				// A fast run can finish after the route prefetched an empty page but
 				// before this view saw it live. No stream will fill that page.
-				const early = await takeWindow(id, landing);
+				const early = await takeWindow(host, id, landing);
 				const result =
 					early && (liveNow.current || early.index.total > 0)
 						? early
-						: await client.threadRuns.openWindow({
+						: await host.client.threadRuns.openWindow({
 								id,
 								fold: true,
 								...landing,
@@ -203,7 +178,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 				setOpening(false);
 			}
 		},
-		[id, store],
+		[host, id, store],
 	);
 
 	// A cached window renders first, then the server's replaces it.
@@ -211,31 +186,31 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 	useEffect(() => {
 		if (!enabled || !id) return;
 		let gone = false;
-		void readSnapshot(id).then((s) => {
+		void readSnapshot(host, id).then((s) => {
 			if (!gone && s) store.hydrate(s);
 		});
 		void open(at, position);
 		return () => {
 			gone = true;
 		};
-	}, [enabled, id, at, position, open, store]);
+	}, [enabled, host, id, at, position, open, store]);
 
 	// The last-seen window, kept for the next visit (committed events only).
 	useEffect(() => {
 		if (store.source !== "server") return;
 		const t = setTimeout(
-			() => writeSnapshot(id, store.snapshot()),
+			() => writeSnapshot(host, id, store.snapshot()),
 			SNAPSHOT_DEBOUNCE_MS,
 		);
 		return () => clearTimeout(t);
-	}, [version, id, store]);
+	}, [version, host, id, store]);
 
 	const loadBefore = useCallback(async () => {
 		if (!store.hasBefore || !store.lo || store.edges.before === "loading")
 			return;
 		store.setEdge("before", "loading");
 		try {
-			const page = await client.threadRuns.windowPage(
+			const page = await host.client.threadRuns.windowPage(
 				{
 					id,
 					gen: store.gen,
@@ -249,13 +224,13 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 			if (isStale(e)) return void open();
 			store.setEdge("before", "error");
 		}
-	}, [id, store, open]);
+	}, [host, id, store, open]);
 
 	const loadAfter = useCallback(async () => {
 		if (!store.hasAfter || !store.hi || store.edges.after === "loading") return;
 		store.setEdge("after", "loading");
 		try {
-			const page = await client.threadRuns.windowPage(
+			const page = await host.client.threadRuns.windowPage(
 				{
 					id,
 					gen: store.gen,
@@ -269,14 +244,14 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 			if (isStale(e)) return void open();
 			store.setEdge("after", "error");
 		}
-	}, [id, store, open]);
+	}, [host, id, store, open]);
 
 	/** Load the page around an item when the window lacks it; resolves once it is in. */
 	const jumpTo = useCallback(
 		async (key: string): Promise<boolean> => {
 			if (store.items.has(key)) return true;
 			try {
-				const page = await client.threadRuns.windowPage(
+				const page = await host.client.threadRuns.windowPage(
 					{
 						id,
 						gen: store.gen,
@@ -292,7 +267,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 				return store.items.has(key);
 			}
 		},
-		[id, store, open],
+		[host, id, store, open],
 	);
 
 	/** Back to the record's end: the tail page, unless the window already holds it. */
@@ -304,39 +279,39 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 
 	const unfold = useCallback(
 		async (turnKey: string) => {
-			const page = await client.threadRuns.windowPage({
+			const page = await host.client.threadRuns.windowPage({
 				id,
 				gen: store.gen,
 				turn: turnKey,
 			});
 			store.applyTurn(turnKey, page);
 		},
-		[id, store],
+		[host, id, store],
 	);
 
 	const full = useCallback(
 		async (key: string) => {
-			const r = await client.threadRuns.eventFull({
+			const r = await host.client.threadRuns.eventFull({
 				id,
 				gen: store.gen,
 				key,
 			});
 			store.applyFull(key, r.event);
 		},
-		[id, store],
+		[host, id, store],
 	);
 
 	// The index's turn summaries lag a commit that started a turn; refetch them after a pause.
 	useEffect(() => {
 		if (!store.indexStale) return;
 		const t = setTimeout(() => {
-			client.threadRuns
+			host.client.threadRuns
 				.windowIndex({ id })
 				.then((index) => store.applyIndex(index))
 				.catch(() => {});
 		}, INDEX_REFRESH_MS);
 		return () => clearTimeout(t);
-	}, [version, id, store]);
+	}, [version, host, id, store]);
 
 	// The stream: held while live, once more when a run ends, and on `pull()`.
 	const live = opts.live;
@@ -386,7 +361,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 			if (stopped) return;
 			setConnection(attempt === 0 ? "connecting" : "reconnecting");
 			const es = new EventSource(
-				`/api${threadPath(id)}/stream?v=2&after=${store.gen}.${store.through}`,
+				`${host.base}${threadPath(id)}/stream?v=2&after=${store.gen}.${store.through}`,
 			);
 			source = es;
 			// A silent link never errors the source; its missing beats do (#1101 category 12).
@@ -448,7 +423,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 				es.close();
 				stopped = true;
 				setConnection("idle");
-				writeSnapshot(id, null);
+				writeSnapshot(host, id, null);
 				void open().then(() => setCatchUp((n) => n + 1));
 			};
 			es.addEventListener("reset", (m) => {
@@ -498,7 +473,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 			source?.close();
 			setConnection("idle");
 		};
-	}, [enabled, opened, shown, live, catchUp, gen, id, store, open]);
+	}, [enabled, opened, shown, live, catchUp, gen, host, id, store, open]);
 
 	/** Read what was committed since the cursor, once: a follow-up that ended before it streamed. */
 	const pull = useCallback(() => setCatchUp((n) => n + 1), []);

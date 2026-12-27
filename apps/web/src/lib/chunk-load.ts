@@ -104,8 +104,8 @@ export function installChunkLoader(): void {
 	} catch {}
 	// The entry chunk's hashed name marks the build; a page without one (dev) never reloads.
 	const entry = document
-		.querySelector('link[rel="modulepreload"][href*="/assets/index-"]')
-		?.getAttribute("href");
+		.querySelector('script[type="module"][src*="/assets/index-"]')
+		?.getAttribute("src");
 	(globalThis as { __plChunkLoad?: unknown }).__plChunkLoad = chunkLoader({
 		build: () =>
 			fetch("/", { cache: "no-store", signal: AbortSignal.timeout(3_000) })

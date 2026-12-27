@@ -3,6 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/wire";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	Activity,
 	act,
@@ -20,6 +21,8 @@ import {
 	useListHold,
 	userMovedThreads,
 } from "./use-list-hold";
+
+const host = new QueryClient();
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -149,7 +152,12 @@ beforeEach(() => {
 	vi.useFakeTimers({ now: Date.parse("2026-11-12T12:00:00.000Z") });
 	container = document.createElement("div");
 	document.body.appendChild(container);
-	root = createRoot(container);
+	const page = createRoot(container);
+	root = {
+		render: (ui) =>
+			page.render(createElement(QueryClientProvider, { client: host }, ui)),
+		unmount: () => page.unmount(),
+	};
 });
 
 afterEach(async () => {
@@ -211,7 +219,7 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 	it("applies only the move the reader caused (pin, archive); another thread's move still waits", async () => {
 		await draw(firstWithC);
 		await pointer("pointerenter");
-		userMovedThreads(["b"]);
+		userMovedThreads(host, ["b"]);
 		await draw(third);
 		expect(seen).toMatchObject({
 			pinned: ["b"],
@@ -335,7 +343,7 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 	it("keeps the reader's exemption until their move reaches the list, though the list draws first", async () => {
 		await draw(firstWithC);
 		await pointer("pointerenter");
-		userMovedThreads(["b"]);
+		userMovedThreads(host, ["b"]);
 		// The list redraws before the pin or archive has reached the live model.
 		await draw(firstWithC);
 		await draw(third);
@@ -347,7 +355,7 @@ describe("useListHold keeps the list still while the reader is in it (#1247 D25)
 	});
 	it("holds a later move of a thread whose own move landed while nobody was in the list", async () => {
 		await draw(firstWithC);
-		userMovedThreads(["b"]);
+		userMovedThreads(host, ["b"]);
 		await draw(third);
 		await act(async () => vi.advanceTimersByTime(20_000));
 		await pointer("pointerenter");

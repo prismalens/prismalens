@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useCurrentThread } from "@/hooks/use-current-thread";
 import { useLandOnRow } from "@/hooks/use-focus-keeper";
 import {
-	archivedNow,
+	useArchivedNow,
 	useListHold,
 	userMovedThreads,
 } from "@/hooks/use-list-hold";
@@ -40,6 +40,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { setNeedsCount } from "@/lib/attention/needs-count";
+import { useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { setListProject, useListProject } from "@/lib/list-project";
 import { useKeptRow, withKeptRow } from "@/lib/open-row";
@@ -175,16 +176,13 @@ export function ThreadList() {
 	useRowKeys(listRef, 'a[data-testid="thread-row"]');
 	const land = useLandOnRow(listRef);
 	// Nothing in the list moves while the reader is in it (#1247 D25).
+	const host = useHost();
 	const kept = useKeptRow();
 	const held = useListHold(
 		listRef,
 		useMemo(() => withKeptRow(model, kept), [model, kept]),
 	);
-	const archived = useSyncExternalStore(
-		archivedNow.hear,
-		archivedNow.read,
-		archivedNow.read,
-	);
+	const archived = useArchivedNow();
 	const navigate = useNavigate();
 	const currentId = useCurrentThread();
 	const openRow = useFeedRow(currentId);
@@ -223,7 +221,7 @@ export function ThreadList() {
 		if (!undo) return;
 		// A row the list still holds is already where Undo puts it.
 		if (held.model.settled.some((n) => n.id === undo.id))
-			userMovedThreads([undo.id]);
+			userMovedThreads(host, [undo.id]);
 		restore();
 		land(undo.id);
 	};

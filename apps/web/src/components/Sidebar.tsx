@@ -1,14 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	Link,
-	type LinkComponent,
-	type LinkComponentProps,
-	useHydrated,
-	useLocation,
-	useRouter,
-} from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import {
 	ArrowUpCircle,
 	ChartColumn,
@@ -19,14 +12,7 @@ import {
 	SlidersHorizontal,
 	SquarePen,
 } from "lucide-react";
-import {
-	Activity,
-	type ComponentProps,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { Activity, useCallback, useEffect, useRef, useState } from "react";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { useAbout } from "@/components/settings/use-about";
 import { Hint } from "@/components/shared/Hint";
@@ -70,42 +56,20 @@ const ICON = "size-4 shrink-0 stroke-[1.5]";
 const goKey = (label: string) =>
 	goCaps(GO_SHORTCUTS.find((s) => s.label === label)?.keys);
 
-/**
- * The prerendered shell is drawn at "/", so until the app hydrates the sidebar draws
- * "/" too; drawing the real route first failed hydration (React error #418).
- */
-const SHELL_PATH = "/";
-
 /** Pages drawn without the app's frame; they run no change stream either. */
 export const frameless = (pathname: string) =>
 	pathname.startsWith("/pair") || pathname.startsWith("/_design");
 
 export function Sidebar() {
 	// Only the path: a thread page's search (a diff file pick) must not redraw the sidebar.
-	const live = useLocation({ select: (l) => l.pathname });
-	const pathname = useHydrated() ? live : SHELL_PATH;
+	const pathname = useLocation({ select: (l) => l.pathname });
 	if (frameless(pathname)) return null;
 	return <Shell pathname={pathname} />;
 }
 
-/**
- * A sidebar link: a plain anchor until the app hydrates, then a router Link. A Link
- * marks the live route active on its first render, which the "/" shell never drew.
- */
-const NavLink: LinkComponent<"a"> = (props) => {
-	const router = useRouter();
-	if (useHydrated()) return <Link {...props} />;
-	const { to, search, ...anchor } = props as LinkComponentProps<"a">;
-	const { href } = router.buildLocation({ to, search } as Parameters<
-		typeof router.buildLocation
-	>[0]);
-	return <a {...(anchor as ComponentProps<"a">)} href={href} />;
-};
-
 function Shell({ pathname }: { pathname: string }) {
 	const { via } = useOperator();
-	// The shell is prerendered with no session, so it hydrates signed out (React error #418).
-	const signedIn = useHydrated() && via !== null;
+	const signedIn = via !== null;
 	const { sidebarHidden: hidden, toggleSidebar: toggle } = useLayoutPrefs();
 	// The button pressed leaves with its side, so focus goes to the one that undoes it.
 	const pressed = useRef(false);
@@ -184,7 +148,7 @@ function MainBar({
 			>
 				{/* The mark is the way Home; there is no Home row. */}
 				<Hint label="Home" side="right" skip={sidebarFull}>
-					<NavLink
+					<Link
 						to="/new"
 						aria-current={pathname === "/new" ? "page" : undefined}
 						className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold hover:bg-row-hover"
@@ -203,7 +167,7 @@ function MainBar({
 								Nightly
 							</Badge>
 						)}
-					</NavLink>
+					</Link>
 				</Hint>
 				<span className={cn("ml-auto", FULL_ONLY)}>
 					<Hint label="Hide the sidebar" keys={["["]} side="right">
@@ -257,14 +221,14 @@ function MainBar({
 						}
 					/>
 				) : (
-					<NavLink
+					<Link
 						to="/new"
 						aria-label="New thread"
 						className={cn(FOOT_ICON, "shrink-0")}
 						data-testid="nav-new"
 					>
 						<SquarePen className={ICON} aria-hidden />
-					</NavLink>
+					</Link>
 				)}
 			</div>
 			<nav className="grid gap-0.5 px-2" aria-label="Areas">
@@ -309,7 +273,7 @@ function UpdateReady() {
 			}
 			side="right"
 		>
-			<NavLink
+			<Link
 				to="/settings"
 				search={{ tab: "about" }}
 				className="mx-2 flex h-8 items-center gap-2 rounded-control px-2 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1"
@@ -317,7 +281,7 @@ function UpdateReady() {
 			>
 				<ArrowUpCircle className={ICON} aria-hidden />
 				<span>Update to {latest}</span>
-			</NavLink>
+			</Link>
 		</Hint>
 	);
 }
@@ -326,7 +290,7 @@ function UpdateReady() {
 function UsageDoor() {
 	return (
 		<Hint label="Usage: tokens, cost and limits" side="right">
-			<NavLink
+			<Link
 				to="/settings"
 				search={{ tab: "usage" }}
 				aria-label="Usage"
@@ -334,7 +298,7 @@ function UsageDoor() {
 				data-testid="nav-usage"
 			>
 				<ChartColumn className={ICON} aria-hidden />
-			</NavLink>
+			</Link>
 		</Hint>
 	);
 }
@@ -395,8 +359,7 @@ function ShowButton({ onShow }: { onShow: () => void }) {
 
 const DOOR =
 	"relative flex h-8 items-center gap-2.5 rounded-control px-2.5 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1 max-xl:h-12 max-xl:flex-col max-xl:justify-center max-xl:gap-1 max-xl:px-0 [[data-sidebar-folded]_&]:h-12 [[data-sidebar-folded]_&]:flex-col [[data-sidebar-folded]_&]:justify-center [[data-sidebar-folded]_&]:gap-1 [[data-sidebar-folded]_&]:px-0";
-// Full width (from 1280, not folded) and the rail are CSS, so the prerendered sidebar is
-// already right and hydration changes nothing (#1101 category 12).
+// Full width (from 1280, not folded) and the rail are CSS, so the first render is already right.
 const RAIL_ONLY = "contents xl:hidden [[data-sidebar-folded]_&]:contents";
 const FULL_BLOCK = "hidden xl:block [[data-sidebar-folded]_&]:hidden";
 /** At full width the door's label shows, so its hint stays shut. */
@@ -488,10 +451,9 @@ const leaves = (at: EventTarget) =>
 const SHEET_X =
 	"[&>button]:top-0 [&>button]:right-1 [&>button]:h-(--header-h) [&>button]:w-10 [&>button]:-outline-offset-2 [&>button]:ring-inset";
 
-/** The list's place while this device's sign-in is read; the prerendered shell leaves it empty. */
+/** The list's place while this device's sign-in is read. */
 function SigningIn() {
-	const reading = useOperator().isPending;
-	return useHydrated() && reading ? <ListLoading /> : null;
+	return useOperator().isPending ? <ListLoading /> : null;
 }
 
 /** Under the doors: the threads, on every page. */
@@ -512,7 +474,7 @@ const FOOT_ICON =
 function SettingsIcon({ update }: { update: boolean }) {
 	return (
 		<Hint label="Settings" keys={goKey("Settings")} side="right">
-			<NavLink
+			<Link
 				to="/settings"
 				aria-label={update ? "Settings, update available" : "Settings"}
 				className={FOOT_ICON}
@@ -526,7 +488,7 @@ function SettingsIcon({ update }: { update: boolean }) {
 						data-testid="nav-settings-dot"
 					/>
 				)}
-			</NavLink>
+			</Link>
 		</Hint>
 	);
 }
@@ -592,7 +554,7 @@ function PhoneStrip({
 								/>
 							</div>
 						)}
-						<NavLink
+						<Link
 							to="/settings"
 							aria-current={pathname === "/settings" ? "page" : undefined}
 							className={cn(MENU_ROW, pathname === "/settings" && MENU_ON)}
@@ -600,7 +562,7 @@ function PhoneStrip({
 						>
 							<SlidersHorizontal className={ICON} />
 							Settings
-						</NavLink>
+						</Link>
 					</div>
 					<div className="min-h-0 flex-1 overflow-y-auto pb-2">
 						{signedIn ? <ThreadList /> : <SigningIn />}
@@ -628,14 +590,14 @@ function PhoneStrip({
 					}
 				/>
 			) : (
-				<NavLink
+				<Link
 					to="/new"
 					aria-label="New"
 					data-testid="strip-new"
 					className={STRIP_NEW}
 				>
 					<SquarePen className={ICON} />
-				</NavLink>
+				</Link>
 			)}
 		</nav>
 	);

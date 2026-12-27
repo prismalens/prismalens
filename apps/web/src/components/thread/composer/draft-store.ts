@@ -13,6 +13,7 @@ import {
 } from "@prismalens/wire";
 import { createStore, del, get, keys, set } from "idb-keyval";
 import { readStored, writeStored } from "@/hooks/use-persisted-state";
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 
 /** What the box holds, as the journal and the server keep it: the editor document (#1101). */
@@ -60,8 +61,14 @@ interface LegacyJournal extends Omit<Journal, "doc"> {
 }
 
 /** The journal, a legacy one converted to the document on read. */
-export const readJournal = (scope: ComposerScope): Journal | null => {
-	const j = readStored<Journal | LegacyJournal | null>(journalKey(scope), null);
+export const readJournal = (
+	host: AnyHost,
+	scope: ComposerScope,
+): Journal | null => {
+	const j = readStored<Journal | LegacyJournal | null>(
+		hostSession(host).key(journalKey(scope)),
+		null,
+	);
 	if (!j) return null;
 	if (j.doc) return j;
 	const { text, quotes, references, ...rest } = j as LegacyJournal;
@@ -76,8 +83,11 @@ export const readJournal = (scope: ComposerScope): Journal | null => {
 };
 
 /** False when storage refused it: the box then says "Not saved yet". */
-export const writeJournal = (scope: ComposerScope, j: Journal | undefined) =>
-	writeStored(journalKey(scope), j);
+export const writeJournal = (
+	host: AnyHost,
+	scope: ComposerScope,
+	j: Journal | undefined,
+) => writeStored(hostSession(host).key(journalKey(scope)), j);
 
 export const isEmptyContent = (c: DraftContent) => isEmptyDoc(c.doc);
 
@@ -134,13 +144,17 @@ export function resolveDraft(
 export const KEEPALIVE_MAX_BYTES = 60 * 1024;
 
 /** The page-hide save: false when it was too big to send, so the journal must carry it. */
-export function keepaliveSave(scope: ComposerScope, body: unknown): boolean {
+export function keepaliveSave(
+	host: AnyHost,
+	scope: ComposerScope,
+	body: unknown,
+): boolean {
 	const json = JSON.stringify(body);
 	if (new Blob([json]).size > KEEPALIVE_MAX_BYTES) return false;
 	try {
 		void ownError(
 			"Quiet: the page is leaving, and this browser keeps the draft",
-			fetch(`/api/drafts/${encodeURIComponent(scope)}`, {
+			fetch(`${hostSession(host).base}/drafts/${encodeURIComponent(scope)}`, {
 				method: "PUT",
 				body: json,
 				headers: { "content-type": "application/json" },
@@ -159,16 +173,20 @@ const fileStore = () => {
 	files ??= createStore("prismalens-drafts", "files");
 	return files;
 };
-const fileKey = (scope: ComposerScope, key: string) => `${scope}|${key}`;
+const fileKey = (host: AnyHost, scope: ComposerScope, key: string) =>
+	hostSession(host).key(`${scope}|${key}`);
+/** Ends in the bar, so one host's prefix never matches another's keys. */
+const sentPrefix = (host: AnyHost) => `${hostSession(host).key("sent")}|`;
 
 /** Keeps a file's bytes until its upload is acknowledged; false where IndexedDB is unavailable. */
 export async function keepFile(
+	host: AnyHost,
 	scope: ComposerScope,
 	key: string,
 	file: Blob,
 ): Promise<boolean> {
 	try {
-		await set(fileKey(scope, key), file, fileStore());
+		await set(fileKey(host, scope, key), file, fileStore());
 		return true;
 	} catch {
 		return false;
@@ -176,20 +194,25 @@ export async function keepFile(
 }
 
 export async function keptFile(
+	host: AnyHost,
 	scope: ComposerScope,
 	f: PendingFile,
 ): Promise<File | null> {
 	try {
-		const blob = await get<Blob>(fileKey(scope, f.key), fileStore());
+		const blob = await get<Blob>(fileKey(host, scope, f.key), fileStore());
 		return blob ? new File([blob], f.name, { type: f.type }) : null;
 	} catch {
 		return null;
 	}
 }
 
-export async function dropFile(scope: ComposerScope, key: string) {
+export async function dropFile(
+	host: AnyHost,
+	scope: ComposerScope,
+	key: string,
+) {
 	try {
-		await del(fileKey(scope, key), fileStore());
+		await del(fileKey(host, scope, key), fileStore());
 	} catch {
 		// Nothing kept, nothing to drop.
 	}
@@ -200,13 +223,15 @@ export async function dropFile(scope: ComposerScope, key: string) {
  * the browser closes (#1101). Only the keys `keep` names stay.
  */
 export async function keepSentFiles(
+	host: AnyHost,
 	files: { key: string; file: Blob }[],
 	keep: ReadonlySet<string>,
 ): Promise<void> {
 	try {
-		for (const f of files) await set(`sent|${f.key}`, f.file, fileStore());
+		const prefix = sentPrefix(host);
+		for (const f of files) await set(prefix + f.key, f.file, fileStore());
 		for (const k of await keys<string>(fileStore()))
-			if (k.startsWith("sent|") && !keep.has(k.slice(5)))
+			if (k.startsWith(prefix) && !keep.has(k.slice(prefix.length)))
 				await del(k, fileStore());
 	} catch {
 		// Storage refused: recall still has this tab's copies.
@@ -214,12 +239,13 @@ export async function keepSentFiles(
 }
 
 export async function sentFileBytes(
+	host: AnyHost,
 	key: string,
 	name: string,
 	type: string,
 ): Promise<File | null> {
 	try {
-		const blob = await get<Blob>(`sent|${key}`, fileStore());
+		const blob = await get<Blob>(sentPrefix(host) + key, fileStore());
 		return blob ? new File([blob], name, { type }) : null;
 	} catch {
 		return null;
@@ -228,13 +254,14 @@ export async function sentFileBytes(
 
 /** A draft upload's bytes from the server, for a reload or another device (#1101). */
 export async function draftFileBytes(
+	host: AnyHost,
 	scope: ComposerScope,
 	f: Pick<PendingFile, "id" | "name" | "type">,
 ): Promise<File | null> {
 	if (!f.id) return null;
 	try {
 		const res = await fetch(
-			`/api/drafts/${encodeURIComponent(scope)}/attachments/${f.id}`,
+			`${hostSession(host).base}/drafts/${encodeURIComponent(scope)}/attachments/${f.id}`,
 			{ credentials: "include" },
 		);
 		if (!res.ok) return null;

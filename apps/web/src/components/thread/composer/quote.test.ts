@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { QueryClient } from "@tanstack/react-query";
 import type { Quote } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,6 +12,8 @@ import {
 	setItemJumper,
 	showQuoteSource,
 } from "./quote";
+
+const host = new QueryClient();
 
 const HERE = "11111111-1111-4111-8111-111111111111";
 const SOURCE_A = "22222222-2222-4222-8222-222222222222";
@@ -33,12 +36,12 @@ describe("quotes held for a closed thread box (#1195)", () => {
 	beforeEach(() => sessionStorage.clear());
 
 	it("keeps two quotes of the same words from different messages, and drops a repeat of one message", () => {
-		holdForThread(HERE, chip(SOURCE_A, "main:1", "Approved"));
-		holdForThread(HERE, chip(SOURCE_B, "main:1", "Approved"));
-		holdForThread(HERE, chip(SOURCE_A, "main:2", "Approved"));
-		holdForThread(HERE, chip(SOURCE_A, "main:1", "Approved"));
+		holdForThread(host, HERE, chip(SOURCE_A, "main:1", "Approved"));
+		holdForThread(host, HERE, chip(SOURCE_B, "main:1", "Approved"));
+		holdForThread(host, HERE, chip(SOURCE_A, "main:2", "Approved"));
+		holdForThread(host, HERE, chip(SOURCE_A, "main:1", "Approved"));
 		expect(
-			heldForThread(HERE).map((h) => [
+			heldForThread(host, HERE).map((h) => [
 				h.quote.source.threadId,
 				h.quote.source.key,
 				h.quote.text,

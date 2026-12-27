@@ -528,22 +528,24 @@ describe("a projects hint (#1335)", () => {
 
 describe("hintComing", () => {
 	it("marks the document up when connected and down when disconnected", async () => {
+		const qc = new QueryClient();
 		const m = await import("./live-refresh");
-		m.setConnected(true);
+		m.setConnected(qc, true);
 		expect(document.documentElement.dataset.liveStream).toBe("up");
-		m.setConnected(false);
+		m.setConnected(qc, false);
 		expect(document.documentElement.dataset.liveStream).toBe("down");
 	});
 	it("is true before the stream's first connect and while it is up, and false once it drops", async () => {
 		vi.resetModules();
+		const qc = new QueryClient();
 		const m = await import("./live-refresh");
-		expect(m.hintComing()).toBe(true);
-		m.setConnected(true);
-		expect(m.hintComing()).toBe(true);
-		m.setConnected(false);
-		expect(m.hintComing()).toBe(false);
-		m.setConnected(true);
-		expect(m.hintComing()).toBe(true);
+		expect(m.hintComing(qc)).toBe(true);
+		m.setConnected(qc, true);
+		expect(m.hintComing(qc)).toBe(true);
+		m.setConnected(qc, false);
+		expect(m.hintComing(qc)).toBe(false);
+		m.setConnected(qc, true);
+		expect(m.hintComing(qc)).toBe(true);
 	});
 });
 

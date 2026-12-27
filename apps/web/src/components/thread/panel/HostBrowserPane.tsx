@@ -50,6 +50,7 @@ import {
 } from "@/lib/api/hooks/use-browser-orpc";
 import { desktopBridge, LEAVE_HINT } from "@/lib/desktop";
 import { showGuest, useGuests } from "@/lib/guest-slots";
+import { useHost } from "@/lib/host/session";
 import { isMac } from "@/lib/shortcuts";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";
@@ -114,7 +115,11 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 	const [picked, setPicked] = useState<string | null>(null);
 	const agentTab = status.data?.agentTab ?? null;
 	const [asked, setAsked] = useState<string | null>(null);
-	useEffect(() => onBrowserPick(threadId, setAsked), [threadId]);
+	const session = useHost();
+	useEffect(
+		() => onBrowserPick(session, threadId, setAsked),
+		[session, threadId],
+	);
 	// The pane follows the agent to the tab it switches to, until the user picks another.
 	const [followed, setFollowed] = useState(agentTab);
 	// An address being typed belongs to the tab it was started on.
