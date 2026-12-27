@@ -231,6 +231,7 @@ import {
 	movedCheckout,
 	recordedCheckouts,
 	takeLeases,
+	withPicks,
 	worktreePorts,
 	worktreeRefusal,
 } from "./thread-worktrees.js";
@@ -999,19 +1000,31 @@ export class DispatchService
 			settleFollowUp: (id, end, opts) =>
 				this.threadRunsService.settleFollowUp(id, end, opts),
 			followUpStatus: async (id, state) => {
-				await this.prisma.thread.update({
-					where: { id },
-					data: {
-						status: state.status,
-						...(state.completedAt !== undefined
-							? { completedAt: state.completedAt }
-							: {}),
-						...(state.error !== undefined ? { error: state.error } : {}),
-						...(state.workspace !== undefined
-							? { workspace: state.workspace }
-							: {}),
-						...(state.startedAt ? { startedAt: state.startedAt } : {}),
-					},
+				const { workspace } = state;
+				const data = {
+					status: state.status,
+					...(state.completedAt !== undefined
+						? { completedAt: state.completedAt }
+						: {}),
+					...(state.error !== undefined ? { error: state.error } : {}),
+					...(state.startedAt ? { startedAt: state.startedAt } : {}),
+				};
+				if (workspace === undefined) {
+					await this.prisma.thread.update({ where: { id }, data });
+					return;
+				}
+				await this.prisma.$transaction(async (tx) => {
+					const stored = await tx.thread.findUnique({
+						where: { id },
+						select: { workspace: true },
+					});
+					await tx.thread.update({
+						where: { id },
+						data: {
+							...data,
+							workspace: withPicks(workspace, stored?.workspace),
+						},
+					});
 				});
 			},
 			recordSession: async (id, acpSessionId) => {
