@@ -167,7 +167,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 		queryClient.setQueryData(keyThreads, []);
 
 		invalidateTopics(queryClient, [
-			"incidents",
+			"retired-topic",
 			"threads",
 		] as unknown as Parameters<typeof invalidateTopics>[1]);
 

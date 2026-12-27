@@ -156,7 +156,6 @@ export async function startStubGateway(
 		}),
 		attachments: {
 			list: async () => ({
-				incident: 1,
 				attachments: [
 					{
 						id: STUB_ATTACHMENT,

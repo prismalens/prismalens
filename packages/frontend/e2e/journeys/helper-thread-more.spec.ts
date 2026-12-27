@@ -43,8 +43,6 @@ async function serveThread(
 ): Promise<void> {
 	const row = {
 		id: threadId,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",

@@ -26,7 +26,6 @@ test.describe("#979 - schedules", () => {
 		const created = await page.request.post("/api/schedules", {
 			data: {
 				name,
-				serviceId: null,
 				runbook: null,
 				brief: "Check the checkout",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },

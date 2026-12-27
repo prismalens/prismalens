@@ -315,7 +315,7 @@ export default defineChecks([
 			const pairedPage = await pairedCtx.newPage();
 			try {
 				await pairedPage.goto(`/pair#${token}`);
-				await pairedPage.waitForURL(/\/(new|incidents|threads)/);
+				await pairedPage.waitForURL(/\/(new|threads)/);
 
 				// Navigate paired device to organizer settings (Agent-started threads)
 				await pairedPage.goto("/settings?tab=organizer");

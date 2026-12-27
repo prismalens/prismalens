@@ -55,7 +55,7 @@ describe("BrandMark", () => {
 		},
 	);
 
-	it.each(["alertmanager", "loki"])(
+	it.each(["graylog", "loki"])(
 		"has no mark for %s, so the caller keeps its own icon",
 		(id) => {
 			expect(brandMarkId(id)).toBeUndefined();

@@ -14,7 +14,6 @@ import {
 const row = (over: Partial<ThreadRow> = {}): ThreadRow =>
 	({
 		id: "t1",
-		incidentId: null,
 		scheduleId: null,
 		status: "completed",
 		kind: "chat",

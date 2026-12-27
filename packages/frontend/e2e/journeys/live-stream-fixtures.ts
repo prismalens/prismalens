@@ -502,8 +502,6 @@ export async function serveChat(
 		title,
 		subject: "none",
 		kind: "chat",
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		status: "completed",

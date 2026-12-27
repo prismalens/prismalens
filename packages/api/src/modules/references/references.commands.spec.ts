@@ -24,7 +24,6 @@ function prisma() {
 				where.id === RUN
 					? {
 							id: RUN,
-							incidentId: null,
 							repositoryId: null,
 							workspace: null,
 							harness: "claude-code",

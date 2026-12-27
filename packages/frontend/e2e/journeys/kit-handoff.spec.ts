@@ -77,7 +77,6 @@ async function kitMenu(page: Page) {
 	const made = await page.request.post("/api/schedules", {
 		data: {
 			name,
-			serviceId: null,
 			runbook: null,
 			brief: "Check the checkout",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },

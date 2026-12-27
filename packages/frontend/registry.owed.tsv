@@ -2,8 +2,6 @@
 # A row covers an entry only while its fingerprint matches; rows only leave this file (docs/contributing/registry-facts.md).
 area	core	a5f58d90ddd2	data,words,why,tests
 area	design	d0db26e9335c	data,words,why,tests
-area	incidents/investigation	1b99d3b7ad25	data,words,why,tests
-area	incidents/run	f34f88f044b4	data,words,why,tests
 area	settings	8e6b06c0f65a	data,words,why,tests
 area	settings/about	93f43cc5e3a7	data,words,why,tests
 area	settings/agents	354ce56e321f	data,words,why,tests

@@ -20,8 +20,6 @@ const THREAD_ID = "e1020000-0000-4000-8000-000000000001";
 
 const threadRow = (over: Record<string, unknown> = {}) => ({
 	id: THREAD_ID,
-	incidentId: null,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	subject: "none",
@@ -106,8 +104,6 @@ test.describe("#1020 — pages, titles, schedules", () => {
 					contentType: "application/json",
 					body: JSON.stringify({
 						id: THREAD_ID,
-						incidentId: null,
-						serviceId: null,
 						scheduleId: null,
 						repositoryId: null,
 						subject: "none",
@@ -258,7 +254,6 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		const created = await page.request.post("/api/schedules", {
 			data: {
 				name: scheduleName,
-				serviceId: null,
 				runbook: null,
 				brief: "Check the metrics and report anomalies",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },

@@ -43,7 +43,7 @@
 		},
 		{
 			"match": "^pino: \\[(InvestigationProcessor\\] (No comparison recorded for repo: This operation was aborted|Failed to keep the harness session id)|InvestigationsService\\] Status write \"cancelled\" for investigation \\S+ skipped \\(missing, cancelled, or stop asked for\\))$",
-			"why": "the workspace reset cancels the investigation advanced-reach's test alert started, and the cancel cuts its comparison and session write short (reset 1/2)",
+			"why": "the workspace reset cancels a running thread, and the cancel cuts its comparison and session write short (reset 1/2)",
 			"ref": "#1392"
 		},
 		{

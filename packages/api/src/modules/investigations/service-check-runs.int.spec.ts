@@ -89,7 +89,7 @@ describe("a scheduled run's writes (#979)", () => {
 	});
 });
 
-describe("a service check keeps its original scope", () => {
+describe("a finished scheduled run keeps its result", () => {
 	it("a repeated result write changes nothing", async () => {
 		const run = await check();
 		const first = await investigations.writeResultWithRelations(run.id, result());

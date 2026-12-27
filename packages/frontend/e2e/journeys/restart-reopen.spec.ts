@@ -109,7 +109,7 @@ test("a thread a crash cut off reopens its session once the old agent is gone, a
 	expect(newPid).not.toBe(oldPid);
 	expect(alive(oldPid)).toBe(false);
 
-	// Recovery waits 30 s for the alert catch-up (restart-recovery.ts), then reopens the session.
+	// Recovery waits 30 s (restart-recovery.ts), then reopens the session.
 	await expect
 		.poll(
 			async () => {

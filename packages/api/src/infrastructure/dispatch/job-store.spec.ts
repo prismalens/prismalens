@@ -141,7 +141,6 @@ const at = (offsetMs: number) => new Date(T0.getTime() + offsetMs);
 function job(n: number, overrides: Partial<EnqueueJobInput> = {}) {
 	return {
 		investigationId: `inv-${n}`,
-		incidentId: `inc-${n}`,
 		payload: JSON.stringify({ threadId: `inv-${n}` }),
 		priority: 3,
 		...overrides,

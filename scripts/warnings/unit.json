@@ -147,11 +147,6 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[ServicesService\\] (Service \\S+ could not claim waiting incidents: Error: db locked)",
-			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
 			"match": "^nest: \\[StreamRelayService\\] (Cleaning up idle buffer for investigation )",
 			"why": "the idle-relay spec waits past the relay's idle limit",
 			"ref": "#1392"

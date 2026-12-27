@@ -91,7 +91,6 @@ const uploadedReply = () =>
 			type: "text/plain",
 			size: 5,
 			kind: "file",
-			incidentId: null,
 			sha256: "x",
 			createdAt: "2026-01-01T00:00:00.000Z",
 		}),

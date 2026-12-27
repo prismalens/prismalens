@@ -191,7 +191,6 @@ async function scheduleRowMenu(page: Page) {
 					id: `00000000-0000-4000-8000-00000000000${i}`,
 					name,
 					subject: "none",
-					serviceId: null,
 					serviceName: "",
 					repositoryId: null,
 					repositoryName: null,

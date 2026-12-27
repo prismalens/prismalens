@@ -96,13 +96,13 @@ describe("threadList (#1101 category 1, 561805422)", () => {
 		expect(model.active.map((n) => n.id)).toEqual([]);
 	});
 
-	it("an incident's threads are rows of their own", () => {
-		const a = makeThread({ id: "inc-a", lastActivityAt: "2026-11-12T10:00:00.000Z", state: { status: "working" } });
-		const b = makeThread({ id: "inc-b", lastActivityAt: "2026-11-12T11:00:00.000Z", state: { status: "done" }, unseen: true });
+	it("a unit's threads are rows of their own", () => {
+		const a = makeThread({ id: "unit-a", lastActivityAt: "2026-11-12T10:00:00.000Z", state: { status: "working" } });
+		const b = makeThread({ id: "unit-b", lastActivityAt: "2026-11-12T11:00:00.000Z", state: { status: "done" }, unseen: true });
 
 		const model = threadList([makeUnit([a, b])]);
 
-		expect(model.active.map((n) => n.id)).toEqual(["inc-b", "inc-a"]);
+		expect(model.active.map((n) => n.id)).toEqual(["unit-b", "unit-a"]);
 	});
 });
 

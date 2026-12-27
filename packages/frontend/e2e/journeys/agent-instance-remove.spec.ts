@@ -32,7 +32,6 @@ test("Remove is refused while a schedule uses the login, then deletes the login 
 	const bound = await page.request.post("/api/schedules", {
 		data: {
 			name: "Nightly bound",
-			serviceId: null,
 			runbook: null,
 			brief: "Check error rates.",
 			recurrence: { type: "cron", expr: "0 2 * * *", timezone: "UTC" },

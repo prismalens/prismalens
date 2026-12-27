@@ -62,7 +62,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 	it("Given a run that is told to stop, When it is still live on the first check, Then stopRunning returns only once it has ended", async () => {
 		const findMany = vi
 			.fn()
-			.mockResolvedValueOnce([{ id: "held", status: "running", incidentId: null }])
+			.mockResolvedValueOnce([{ id: "held", status: "running" }])
 			.mockResolvedValueOnce([{ id: "held" }])
 			.mockResolvedValueOnce([]);
 		const dispatch = { requestCancel: vi.fn().mockResolvedValue(1) };
@@ -77,8 +77,8 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 
 	it("Given a pending run whose cancel confirmed nothing and a zero-receiver run likewise, Then stopRunning waits on both and refuses while they stay live", async () => {
 		const live = [
-			{ id: "queued", status: "pending", incidentId: null },
-			{ id: "orphan", status: "running", incidentId: null },
+			{ id: "queued", status: "pending" },
+			{ id: "orphan", status: "running" },
 		];
 		const findMany = vi
 			.fn()
@@ -109,7 +109,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 	it("Given a stopped run still live at the deadline, Then stopRunning refuses with the count instead of letting Settle write settledAt", async () => {
 		const findMany = vi
 			.fn()
-			.mockResolvedValueOnce([{ id: "slow", status: "running", incidentId: null }])
+			.mockResolvedValueOnce([{ id: "slow", status: "running" }])
 			.mockResolvedValue([{ id: "slow" }]);
 		const dispatch = { requestCancel: vi.fn().mockResolvedValue(1) };
 		const investigations = { markStopRequested: vi.fn().mockResolvedValue(undefined) };
@@ -142,7 +142,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 		const count = vi.fn().mockResolvedValue(0);
 		const svc = lifecycle({
 			investigation: {
-				findUnique: vi.fn().mockResolvedValue({ incidentId: null }),
+				findUnique: vi.fn().mockResolvedValue({}),
 				findMany: vi.fn(async (q: { where: { parentId?: unknown } }) => (q.where.parentId ? [] : rows)),
 				count,
 			},

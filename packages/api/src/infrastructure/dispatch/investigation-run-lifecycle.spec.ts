@@ -385,7 +385,6 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 		summary: "pool exhausted",
 		rootCause: "pool too small",
 		rootCauseCategory: "config",
-		hypotheses: [],
 		ruledOut: [],
 		coverage: { queried: [], notQueried: [] },
 		nextSteps: [],

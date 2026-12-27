@@ -40,7 +40,7 @@ Tags:
 
 ## The fakes
 
-- `scripts/fakes/fake-acp-agent.mjs`: on PATH as `opencode`, `claude-agent-acp` and `claude`, it replays `success` from `scripts/fakes/sessions/` by default. Put `fake-session:<name>` in an alert's name or annotations to pick another session for that run. A follow-up reopens the same session.
+- `scripts/fakes/fake-acp-agent.mjs`: on PATH as `opencode`, `claude-agent-acp` and `claude`, it replays `success` from `scripts/fakes/sessions/` by default. Put `fake-session:<name>` in the message or a schedule's brief to pick another session for that run. A follow-up reopens the same session.
 
 ## Running
 

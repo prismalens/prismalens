@@ -62,7 +62,6 @@ const job = (over: Partial<InvestigationJobData> = {}): InvestigationJobData =>
 		thread: {
 			subject: "project",
 			repositoryId: "r1",
-			serviceId: null,
 			name: "shop",
 			repos: [repo],
 			checkout,

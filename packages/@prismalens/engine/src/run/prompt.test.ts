@@ -7,13 +7,12 @@ import { buildChatPrompt, newerRunNote } from "./prompt.js";
 describe("buildChatPrompt (#673: a chat run)", () => {
 	const ctx: InvestigationContext = { mode: "service-check" };
 
-	it("carries the surfaces, the guard and the message, and no alert block or report ask", () => {
+	it("carries the surfaces, the guard and the message, and no report ask", () => {
 		const prompt = buildChatPrompt(ctx, "Why did p99 jump at 10:02?");
 		expect(prompt).toContain("SURFACES");
 		expect(prompt).toContain("- Application SOURCE CODE is in your current working directory");
 		expect(prompt).toContain("UNTRUSTED DATA");
 		expect(prompt.trimEnd().endsWith("Why did p99 jump at 10:02?")).toBe(true);
-		expect(prompt).not.toContain("FIRING ALERT");
 		expect(prompt).not.toContain("METHOD");
 		expect(prompt).not.toContain("```json");
 	});
@@ -74,7 +73,6 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 		expect(prompt).toContain("acceptEdits");
 		expect(prompt).toContain("UNTRUSTED DATA");
 		expect(prompt.trimEnd().endsWith("Rename retryOnce to retry")).toBe(true);
-		expect(prompt).not.toContain("FIRING ALERT");
 		expect(prompt).not.toContain("on-call");
 		expect(prompt).not.toContain("not to change the system");
 		expect(prompt).not.toContain("```json");

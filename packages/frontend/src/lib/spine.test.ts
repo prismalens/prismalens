@@ -64,7 +64,7 @@ describe("outcomeLine (#1020)", () => {
 
 	it("skips the data note every result leads with, and shows no raw JSON", () => {
 		const lines = (...l: string[]) => l.join(String.fromCharCode(10));
-		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "No incident") })).toBe("No incident");
+		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "No thread") })).toBe("No thread");
 		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "{", '  "title": "x"', "}") })).toBeNull();
 		expect(outcomeLine({ output: lines(HARNESS_DATA_NOTE, "[]"), isError: true })).toBe("Failed");
 		expect(outcomeLine({ output: HARNESS_DATA_NOTE })).toBeNull();

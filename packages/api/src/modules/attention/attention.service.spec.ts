@@ -92,7 +92,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		depth: 0,
 		triggerType: "manual",
 		scheduleId: null,
-		incidentId: null,
 		createdAt: new Date("2026-11-12T09:00:00Z"),
 		updatedAt: now,
 		lastActivityAt: now,

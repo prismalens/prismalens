@@ -113,9 +113,8 @@ describe("a job's repository selection", () => {
 		});
 		const set = jobRepos(picked, p, { checkouts: new Map([["m1", "/code/plat/r1"]]) });
 		const job = {
-			incidentId: null,
 			threadId: "11111111-1111-4111-8111-111111111111",
-			thread: { subject: "project", repositoryId: "p1", serviceId: null, name: "plat", ...set },
+			thread: { subject: "project", repositoryId: "p1", name: "plat", ...set },
 		};
 		const parsed = InvestigationJobDataSchema.parse(JSON.parse(JSON.stringify(job)));
 		expect(parsed.thread?.repos.map((r) => ({ url: r.url, at: r.at, root: r.root }))).toEqual([
