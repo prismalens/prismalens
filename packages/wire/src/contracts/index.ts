@@ -7,6 +7,18 @@ export * from "./agents.js";
 export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
 export { draftsContract, referencesContract } from "./composer.js";
+export {
+	HOME_HOST,
+	HOST_STATES,
+	type HostFrame,
+	HostFrameSchema,
+	HostLiveSchema,
+	type HostState,
+	HostStateSchema,
+	hostsContract,
+	type PairedHost,
+	PairedHostSchema,
+} from "./hosts.js";
 export { type InstanceInfo, instanceContract } from "./instance.js";
 export { integrationsContract } from "./integrations.js";
 export {
@@ -73,6 +85,7 @@ import { agentsContract } from "./agents.js";
 import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
 import { draftsContract, referencesContract } from "./composer.js";
+import { hostsContract } from "./hosts.js";
 import { instanceContract } from "./instance.js";
 import { integrationsContract } from "./integrations.js";
 import { liveContract } from "./live.js";
@@ -121,6 +134,7 @@ export type Contract = {
 	sources: typeof sourcesContract;
 	setup: typeof setupContract;
 	operator: typeof operatorContract;
+	hosts: typeof hostsContract;
 	instance: typeof instanceContract;
 	pairing: typeof pairingContract;
 	push: typeof pushContract;
@@ -152,6 +166,7 @@ export const contract: Contract = {
 	sources: sourcesContract,
 	setup: setupContract,
 	operator: operatorContract,
+	hosts: hostsContract,
 	instance: instanceContract,
 	pairing: pairingContract,
 	push: pushContract,

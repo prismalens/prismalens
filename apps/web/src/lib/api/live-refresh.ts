@@ -149,6 +149,7 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	],
 	browser: () => [orpc.browser.status.key()],
 	previews: () => [orpc.previews.key()],
+	hosts: () => [orpc.hosts.list.key()],
 	apps: () => [orpc.toolClients.key()],
 };
 

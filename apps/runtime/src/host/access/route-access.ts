@@ -93,6 +93,15 @@ export function routeOf(controller: object, handler: object): HandlerRoute {
 		Reflect.getMetadata(ROUTE_PREVIEW_KEY, handler) ??
 		Reflect.getMetadata(ROUTE_PREVIEW_KEY, controller) ??
 		meta?.preview;
+	return levelled(method, path, meta, preview);
+}
+
+function levelled(
+	method: string,
+	path: string,
+	meta: RouteMeta | undefined,
+	preview = meta?.preview,
+): HandlerRoute {
 	const access = meta?.access ?? (method === "GET" ? "view" : null);
 	return {
 		method,
@@ -101,6 +110,41 @@ export function routeOf(controller: object, handler: object): HandlerRoute {
 		refusal: meta?.refusal ?? (access ? LEVELS[access].refusal : NO_LEVEL),
 		...(preview ? { preview } : {}),
 	};
+}
+
+/** The plain Nest routes a page reads, which no contract lists; each is a GET any device may make. */
+const PLAIN_READS = [
+	"GET /repositories/:id/icon",
+	"GET /images/:key",
+	"GET /threads/:id/stream",
+];
+const patterns = [...PLAIN_READS, ...declared.keys()].map((key) => {
+	const [method = "", path = ""] = key.split(" ");
+	// Sorts literal before `:id` before `*path` at each step, as Nest's "specificity" order matches.
+	const rank = path.replace(/[^/]+/g, (s) =>
+		s[0] === "*" ? "2" : s[0] === ":" ? "1" : "0",
+	);
+	return { key, method, path, parts: path.split("/"), rank };
+});
+
+/**
+ * The route a request for another computer names, by method and path below the API's prefix.
+ * Null when this version knows none: a path it can't place has no level to hold a device to.
+ */
+export function routeFor(method: string, path: string): HandlerRoute | null {
+	const asked = path.split("/");
+	if (asked.slice(1).includes("")) return null;
+	const [hit] = patterns
+		.filter(
+			(p) =>
+				p.method === method &&
+				p.parts.every((part, i) =>
+					/^[:*]/.test(part) ? i < asked.length : part === asked[i],
+				) &&
+				(p.parts.length === asked.length || p.parts.at(-1)?.startsWith("*")),
+		)
+		.sort((a, b) => (a.rank < b.rank ? -1 : 1));
+	return hit ? levelled(method, hit.path, declared.get(hit.key)) : null;
 }
 
 /** Why a device with `scopes` may not call `route`, or null when it may. */

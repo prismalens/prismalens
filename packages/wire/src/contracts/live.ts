@@ -29,6 +29,8 @@ export const LIVE_TOPICS = [
 	"browser",
 	/** A preview was turned on or off. */
 	"previews",
+	/** A paired computer was added, renamed or removed. */
+	"hosts",
 	/** A connected app, a waiting sign-in or an app's record changed. */
 	"apps",
 ] as const;

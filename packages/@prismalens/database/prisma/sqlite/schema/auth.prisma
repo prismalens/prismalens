@@ -131,6 +131,21 @@ model DeviceSession {
   @@map("device_session")
 }
 
+/// Another computer running PrismaLens that this one is paired with, as one of its devices
+model PairedHost {
+  id           String    @id // its own instance id
+  name         String
+  origin       String // scheme, host and port, from the pairing link; the only place its key is sent
+  keyEnc       Bytes // the device token it gave, encrypted with this home's key
+  epoch        String // new for each pairing
+  version      String
+  canStartRuns Boolean
+  pairedAt     DateTime
+  lastSeenAt   DateTime?
+
+  @@map("paired_hosts")
+}
+
 // =============================================================================
 // PHONE PUSH (#859)
 // =============================================================================

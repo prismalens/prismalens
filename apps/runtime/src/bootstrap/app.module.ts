@@ -69,6 +69,7 @@ import { WakesModule } from "../automation/wakes/wakes.module.js";
 import { AuthGuard, AuthModule } from "../host/access/index.js";
 import { BrowserModule } from "../host/browser/browser.module.js";
 // Core modules
+import { PairedHostsModule } from "../host/paired-hosts/paired-hosts.module.js";
 import { PreviewsModule } from "../host/previews/previews.module.js";
 import { PushModule } from "../host/push/push.module.js";
 import { SettingsModule } from "../host/settings/settings.module.js";
@@ -155,6 +156,7 @@ import { WorkspaceLockShutdownService } from "./lifecycle/workspace-lock-shutdow
 		SetupModule, // on-ramp status (oRPC)
 		SettingsModule,
 		PreviewsModule, // unfinished add-ons and their switches
+		PairedHostsModule, // other computers, relayed under /api/hosts/{id}
 		TelemetryModule,
 		RuntimeLifecycleModule, // When PrismaLens last ran and the gaps since (#981, #979)
 
