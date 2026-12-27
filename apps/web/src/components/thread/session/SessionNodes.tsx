@@ -81,7 +81,7 @@ export function limitNodeLine(
 				kind: "resume_scheduled";
 				at: string | null;
 				attempt?: number;
-				noReset?: boolean;
+				noReset?: true;
 				gaveUp?: true;
 		  }
 		| { kind: "resumed"; reason: "limit_reset" | "idle_compact" | "wake" },
