@@ -68,12 +68,6 @@ export interface ThreadTreeData {
 		runId: string,
 		input: z.output<typeof ThreadSendInput>,
 	): Promise<ToolOutcome>;
-	cancel(
-		runId: string,
-		id: string,
-		reason: string,
-		requestId: string,
-	): Promise<ToolOutcome>;
 	/** Bound to the message and its preview before the gate (#1193). */
 	rewind(
 		runId: string,
@@ -81,7 +75,7 @@ export interface ThreadTreeData {
 	): Promise<ToolOutcome>;
 }
 
-/** Threads that start threads (#1101 cat 10): start, message and stop sibling threads. */
+/** Threads that start threads (#1101 cat 10): start, message and edit sibling threads. */
 export function threadTreeTools(data: ThreadTreeData): HarnessTool[] {
 	return [
 		defineHarnessTool({
@@ -97,18 +91,6 @@ export function threadTreeTools(data: ThreadTreeData): HarnessTool[] {
 			serves: ANYWHERE,
 			input: ThreadSendInput,
 			run: (input, ctx) => data.send(ctx.runId, input),
-		}),
-		defineHarnessTool({
-			...registered("pl_thread_cancel"),
-			group: "core",
-			serves: ANYWHERE,
-			input: z.object({
-				id: THREAD,
-				reason: z.string().trim().min(1).max(500),
-				requestId: REQUEST_ID,
-			}),
-			run: ({ id, reason, requestId }, ctx) =>
-				data.cancel(ctx.runId, id, reason, requestId),
 		}),
 		defineHarnessTool({
 			...registered("pl_thread_rewind"),

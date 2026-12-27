@@ -18,7 +18,7 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Home**: the `PRISMALENS_HOME` folder (default `~/.prismalens`) holding one backend's database, secrets, logs and worktrees.
 
-**Agent**: a coding agent the user already has, such as Claude Code, Codex or OpenCode. The model is what an agent runs on; switching one doesn't switch the other.
+**Agent**: a coding agent the user already has. The model is what an agent runs on; switching one doesn't switch the other.
 
 **Provider**: a descriptor in `@prismalens/providers` for an agent or a code host, stating what it is, how to reach it and what it can do.
 
@@ -32,7 +32,7 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Adapter**: a small program that lets an agent without native ACP support speak it.
 
-**Code host**: where a project's pull requests live: GitHub, GitLab or Bitbucket.
+**Code host**: where a project's pull requests live.
 
 **Link**: ties a thread to a pull request. The thread shows its last known state. A link gives the agent no new permission.
 

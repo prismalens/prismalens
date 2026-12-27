@@ -21,6 +21,7 @@ import type {
 	ThreadRow,
 	Thread as ThreadRunView,
 	ThreadSettings,
+	ThreadStatusInfo,
 	WorkIn,
 } from "@prismalens/contracts";
 import {
@@ -97,8 +98,14 @@ import {
 	type RootsProject,
 	saveThreadRoots,
 } from "./thread-roots.js";
-import { unitsOf } from "./thread-sections.js";
 import {
+	isQuiet,
+	type SectionFacts,
+	threadSection,
+	unitsOf,
+} from "./thread-sections.js";
+import {
+	holdingWork,
 	sectionThreads,
 	settledByOf,
 	settleEndsOf,
@@ -1172,6 +1179,34 @@ export class ThreadsService {
 			ORDER BY i.updatedAt DESC
 			LIMIT ${q.groupId || held ? -1 : FEED_CAP}`;
 		return rows.map((r) => r.id);
+	}
+
+	/** Which of these the list shows as settled: by the user, or after its quiet days. */
+	async settledOf(
+		rows: ({ id: string } & SectionFacts)[],
+		statuses: Map<string, ThreadStatusInfo>,
+		now = clock.date(),
+	): Promise<Set<string>> {
+		const { settleAfterDays } = await this.getSettings();
+		const quiet = rows.filter(
+			(r) =>
+				r.autoSettle !== "never" &&
+				isQuiet({ lastActivityAt: r.lastActivityAt }, now, settleAfterDays),
+		);
+		const holding = await holdingWork(this.prisma, quiet);
+		return new Set(
+			rows
+				.filter(
+					(r) =>
+						threadSection(
+							{ ...r, holdsWork: holding.has(r.id) },
+							now,
+							settleAfterDays,
+							statuses.get(r.id)?.status,
+						) === "settled",
+				)
+				.map((r) => r.id),
+		);
 	}
 
 	/** The agent's latest sentence per thread, plain text, capped. */

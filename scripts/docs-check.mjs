@@ -99,6 +99,63 @@ export function retiredKb(file, text) {
 
 const UNBUDGETED = "docs/internals/";
 
+const PROVIDER =
+	/^packages\/@prismalens\/providers\/src\/(?:agent|code-host)\/([\w-]+)\/\1\.provider\.ts$/;
+const ACP_REGISTRY = "packages/@prismalens/config/src/acp-registry.json";
+/** What a product's name adds to its brand; on its own it names no one. */
+const GENERIC = /\b(?:Agent|ACP|Build|CLI|Code)\b|\(.*?\)/g;
+
+/** The outside agents, code hosts and sign-in accounts PrismaLens registers, as whole words. */
+export function outsideNames(files, read) {
+	const names = new Set();
+	for (const f of files) {
+		const id = PROVIDER.exec(f)?.[1];
+		if (!id || id === "local") continue;
+		const source = read(f);
+		const name = /^\tname: "([^"]+)"/m.exec(source)?.[1];
+		if (!name) throw new Error(`${f}: no name to read`);
+		// "cursor" is also an English word, so only the capital names the product.
+		if (id !== "cursor") names.add(id);
+		for (const word of name.replace(GENERIC, " ").split(/\s+/)) names.add(word);
+		for (const m of source.matchAll(/label: "([^"]+) account"/g))
+			names.add(m[1]);
+	}
+	if (!names.size) throw new Error("no registered provider found");
+	for (const { name } of JSON.parse(read(ACP_REGISTRY)))
+		names.add(name.replace(GENERIC, " ").trim());
+	return [...names].filter((n) => n.length > 2);
+}
+
+/** The rule for scheduled runs names the one host whose token it drops; delete this when that rule goes. */
+const TOKEN_RULE = {
+	phrase: "no GitHub token",
+	files: ["docs/internals/03_threads.md", "docs/internals/08_trust.md"],
+};
+
+/** Internals state rules that hold for every agent and host, so they name none (docs/internals only). */
+export function namesOutsiders(file, text, names) {
+	if (!file.startsWith(UNBUDGETED)) return [];
+	// A name may wrap onto the next line, but never across a blank one.
+	const gap = "(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)";
+	const any = new RegExp(
+		`(?<![\\w-])(?:${names.map((n) => n.split(/\s+/).map(RegExp.escape).join(gap)).join("|")})(?![\\w-])`,
+		"g",
+	);
+	const found = new Map();
+	const checked = TOKEN_RULE.files.includes(file)
+		? text.replaceAll(TOKEN_RULE.phrase, TOKEN_RULE.phrase.replace(/\w/g, "x"))
+		: text;
+	for (const m of checked.matchAll(any)) {
+		const line = text.slice(0, m.index).split("\n").length;
+		const onLine = found.get(line) ?? new Set();
+		found.set(line, onLine.add(m[0].replace(/\s+/g, " ")));
+	}
+	return [...found].map(
+		([line, on]) =>
+			`${file}:${line}: names ${[...on].join(", ")}; state the rule for every agent, code host or service`,
+	);
+}
+
 /** Finds every problem in one doc. `ctx` answers which paths and scripts exist. */
 export function checkDoc(file, text, budget, ctx) {
 	const problems = [];
@@ -214,9 +271,12 @@ export function run(root) {
 	const docs = files.filter(
 		(f) => f.endsWith(".md") && !/(^|\/)CHANGELOG\.md$/.test(f),
 	);
-	const problems = docs.flatMap((f) =>
-		checkDoc(f, readFileSync(join(root, f), "utf8"), budgets[f], ctx),
-	);
+	const read = (f) => readFileSync(join(root, f), "utf8");
+	const names = outsideNames(files, read);
+	const problems = docs.flatMap((f) => [
+		...checkDoc(f, read(f), budgets[f], ctx),
+		...namesOutsiders(f, read(f), names),
+	]);
 	for (const f of files.filter((f) => !BINARY.test(f))) {
 		const text = readFileSync(join(root, f), "utf8");
 		problems.push(...privateNotes(f, text), ...retiredKb(f, text));
