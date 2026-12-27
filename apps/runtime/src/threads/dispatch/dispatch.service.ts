@@ -123,6 +123,7 @@ import { runScope, runScopeKey, sharesAdmission } from "../runs/run-scope.js";
 import { markStop } from "../runs/stopped-by.js";
 import { StreamRelayService } from "../runs/stream-relay.service.js";
 import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { endWarmSummaries } from "../runs/worktree-scopes.js";
 import { endedNote } from "../settled.js";
 import {
 	busyReason,
@@ -1606,6 +1607,7 @@ export class DispatchService
 		// never saw the terminal's signal, so kill it before the API exits.
 		reapLiveHarnesses();
 		while (this.settling.size > 0) await Promise.all(this.settling);
+		await endWarmSummaries();
 	}
 
 	/** Wake the relay and dispatcher only after the caller's transaction commits. */
