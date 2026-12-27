@@ -831,3 +831,57 @@ describe("checkout leases (#1024)", () => {
 		});
 	});
 });
+
+describe("isCheckoutOf", () => {
+	/** A repository, a worktree git lists for it, and both as the disk names them. */
+	async function shopWithTree(name: string) {
+		const dir = repo(name);
+		const tree = join(env.root, `${name}-tree`);
+		git(dir, "worktree", "add", "-q", "-b", "side", tree);
+		return { dir, own: (await canonical(dir)) as string, tree: (await canonical(tree)) as string };
+	}
+
+	it.each([
+		["the project folder", (dir: string) => dir],
+		["a folder below the checkout as the project's", (dir: string) => join(dir, "packages", "api")],
+	])("takes the project's own checkout and a worktree git lists for it, asked with %s", async (name, folder) => {
+		const { dir, own, tree } = await shopWithTree(`held-${name.length}`);
+
+		expect(await lease.isCheckoutOf(folder(dir), own)).toBe(true);
+		expect(await lease.isCheckoutOf(folder(dir), tree)).toBe(true);
+	});
+
+	it("refuses a worktree once it is removed", async () => {
+		const { dir, tree } = await shopWithTree("removed");
+		git(dir, "worktree", "remove", "--force", tree);
+
+		expect(await lease.isCheckoutOf(dir, tree)).toBe(false);
+	});
+
+	it.each([
+		["git removed the worktree there", true],
+		["its folder was only deleted, and git still lists the path", false],
+	])("refuses another repository's checkout at a worktree's path after %s", async (_, removed) => {
+		const { dir, tree } = await shopWithTree(removed ? "swapped" : "replaced");
+		if (removed) git(dir, "worktree", "remove", "--force", tree);
+		else rmSync(tree, { recursive: true, force: true });
+		mkdirSync(tree);
+		git(tree, "init", "-q", "-b", "main");
+
+		expect(await lease.isCheckoutOf(dir, tree)).toBe(false);
+	});
+
+	it("refuses another repository's checkout git does not list", async () => {
+		const { dir } = await shopWithTree("elsewhere");
+
+		expect(await lease.isCheckoutOf(dir, (await canonical(repo("other"))) as string)).toBe(false);
+	});
+
+	it("refuses everything once the project folder is missing", async () => {
+		const { dir, own, tree } = await shopWithTree("lost");
+		rmSync(dir, { recursive: true, force: true });
+
+		expect(await lease.isCheckoutOf(dir, own)).toBe(false);
+		expect(await lease.isCheckoutOf(dir, tree)).toBe(false);
+	});
+});

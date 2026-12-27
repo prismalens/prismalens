@@ -124,6 +124,7 @@ import {
 	CheckoutUnreadable,
 	checkoutRoot,
 	checkoutState,
+	isCheckoutOf,
 	NO_FSMONITOR,
 	sameCheckout,
 } from "./checkout-lease.js";
@@ -2774,8 +2775,7 @@ async function reopenCheckout(
 		};
 	}
 	const root = ws.borrowed?.path;
-	const now = folder ? await checkoutRoot(folder) : null;
-	if (!root || !now || !sameCheckout(now, root))
+	if (!root || !folder || !(await isCheckoutOf(folder, root)))
 		throw new Error(checkoutGoneReason(root ?? ws.cwd));
 	onDisk(root, ws.cwd, relative(root, ws.cwd));
 	return {
@@ -2818,9 +2818,9 @@ async function borrowedWorkspace(
 	root: string,
 	repo: RunRepo,
 ): Promise<Workspace> {
-	let now: string | null;
+	let held: boolean;
 	try {
-		now = await checkoutRoot(repo.url);
+		held = await isCheckoutOf(repo.url, root);
 	} catch (e) {
 		if (!(e instanceof CheckoutUnreadable)) throw e;
 		return unmappedWorkspace(
@@ -2828,7 +2828,7 @@ async function borrowedWorkspace(
 			`Ran without code: your checkout ${root} could not be read (${e.message}).`,
 		);
 	}
-	if (!now || !sameCheckout(now, root))
+	if (!held)
 		return unmappedWorkspace(
 			runDir,
 			`Ran without code: your checkout ${root} is gone or is now somewhere else.`,
