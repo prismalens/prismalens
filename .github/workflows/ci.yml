@@ -259,14 +259,16 @@ jobs:
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
-    # The limits replay is the api's long pole, so it runs beside the rest of the api's suite; `test-coverage` holds the floors.
+    # The limits replay is the api's long pole, so it runs beside the rest, itself in two shards; `test-coverage` holds the floors.
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: packages
-          - part: api
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts
+          - part: api-1
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
+          - part: api-2
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
           - part: api-replay
             vitest: test/scenarios/limits-replay.int.spec.ts
     steps:
@@ -430,8 +432,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: api
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts
+          - part: api-1
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
+          - part: api-2
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
           - part: api-replay
             vitest: test/scenarios/limits-replay.int.spec.ts
     steps:
@@ -487,13 +491,12 @@ jobs:
           SELECT: ${{ matrix.vitest }}
         # A real browser has no coherent clock here: faked, it takes over 20 s to start; exempted
         # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. Every spec that
-        # launches one has "browser" in its name and runs on the real clock only. So do the unit
-        # project and the logger: they read real files' times and wait on worker threads.
+        # launches one has "browser" in its name and runs on the real clock only. So does the
+        # unit project: its tests read real files' times and wait on worker threads.
         run: >-
           LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
-          pnpm exec vitest run $SELECT --exclude 'src/host/logger/**' --project small --project medium
-          --exclude 'test/scenarios/*browser*.int.spec.ts'
-          --exclude 'src/host/browser/*.int.spec.ts'
+          pnpm exec vitest run $SELECT --exclude 'test/scenarios/*browser*.int.spec.ts'
+          --exclude 'src/host/browser/*.int.spec.ts' --project small --project medium
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball
   # (prismalens — the @prismalens/* closure is bundled into it, issue #193) and

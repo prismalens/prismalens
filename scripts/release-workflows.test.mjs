@@ -847,7 +847,8 @@ test("the limits replay runs in its own leg in both clock modes, and the api's o
 	const { jobs } = workflow("ci.yml");
 	const replay = "test/scenarios/limits-replay.int.spec.ts";
 	const legs = {
-		api: `--exclude ${replay}`,
+		"api-1": `--exclude ${replay} --shard=1/2`,
+		"api-2": `--exclude ${replay} --shard=2/2`,
 		"api-replay": replay,
 	};
 	assert.deepEqual(jobs.test.strategy.matrix.include, [

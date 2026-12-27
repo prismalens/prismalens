@@ -12,13 +12,16 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const pl = new ScenarioApp();
 const asked: { agent: string; model?: string; prompt: string }[] = [];
-let models: Models;
+let remember: Models["remember"];
 
 beforeAll(async () => {
 	await pl.boot();
 	const { HarnessModelsService } = await import("../../src/agents/harness/harness-models.service.js");
 	const { ThreadNamerService } = await import("../../src/agents/harness/thread-namer.service.js");
-	models = pl.resolve<Models>(HarnessModelsService) as Models;
+	const models = pl.resolve<Models>(HarnessModelsService) as Models;
+	remember = models.remember.bind(models);
+	// The boot's own check of the fake agent never replaces the lists these tests offer.
+	models.remember = () => {};
 	const namer = pl.resolve<Namer>(ThreadNamerService) as Namer;
 	namer.name = async (agent, { model, prompt }) => {
 		asked.push({ agent, model, prompt });
@@ -31,7 +34,7 @@ afterAll(async () => {
 });
 
 async function titleAfter(offered: string[], until: (title: string | null) => boolean) {
-	models.remember(
+	remember(
 		"claude-code",
 		offered.map((id) => ({ id, name: id })),
 	);
