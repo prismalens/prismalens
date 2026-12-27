@@ -127,7 +127,7 @@ jobs:
           node -e '
             const bom = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             if (bom.bomFormat !== "CycloneDX") throw new Error(`bomFormat is ${bom.bomFormat}`);
-            if (!bom.components?.some((c) => c.name === "@prismalens/api")) throw new Error("no @prismalens/api component");
+            if (!bom.components?.some((c) => c.name === "@prismalens/wire")) throw new Error("no @prismalens/wire component");
             console.log(`${bom.components.length} components`);
           ' "$sbom"
 

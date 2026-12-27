@@ -318,7 +318,7 @@ jobs:
           if [ "$PACKAGES" = "false" ]; then
             echo "the plan's units are the affected packages, and none but the api is one"; exit 0
           fi
-          node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED
+          node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED
 
       - name: Test the api's shard
         if: matrix.part != 'packages'
@@ -484,7 +484,7 @@ jobs:
         run: >-
           LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
           pnpm exec vitest run $SELECT --exclude 'test/scenarios/*browser*.int.spec.ts'
-          --exclude 'src/modules/browser/*.int.spec.ts'
+          --exclude 'src/host/browser/*.int.spec.ts'
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball
   # (prismalens — the @prismalens/* closure is bundled into it, issue #193) and

@@ -67,7 +67,7 @@ const DOCS = [
  * @type {Record<"e2e" | "intake" | "ship" | "sim" | "ownership" | "agents", string[]>}
  */
 export const TIER_PACKAGES = {
-	e2e: ["@prismalens/frontend", "@prismalens/api"],
+	e2e: ["@prismalens/frontend", "prismalens"],
 	intake: ["prismalens"],
 	ship: ["prismalens", "@prismalens/frontend", "@prismalens/agent-adapters"],
 	sim: ["prismalens", "@prismalens/frontend"],
@@ -441,9 +441,9 @@ export function plan(input) {
 				result.full ||
 				result.scan ||
 				result.agents),
-		api: result.units === "all" || affected.includes("@prismalens/api"),
+		api: result.units === "all" || affected.includes("prismalens"),
 		packages:
-			result.units === "all" || affected.some((p) => p !== "@prismalens/api"),
+			result.units === "all" || affected.some((p) => p !== "prismalens"),
 	};
 }
 
