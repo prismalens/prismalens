@@ -1,0 +1,48 @@
+name: Open row (scratch)
+on:
+  push:
+    branches: ["scratch/web-open-row"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-open-row
+  cancel-in-progress: true
+jobs:
+  units:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck --continue
+      - if: always()
+        run: cd apps/web && pnpm exec vitest run
+      - if: always()
+        run: pnpm exec biome check apps/web --diagnostic-level=error
+      # The two-host test on the old code: this step passes only when the test fails there.
+      - if: always()
+        run: |
+          git fetch -q --depth=1 origin 44ba10c1467f8226bb9927d78d0867f857914884
+          git checkout -q FETCH_HEAD -- apps/web/src/lib/open-row.ts apps/web/src/components/thread/use-settled.ts apps/web/src/components/shell/ThreadMenu.tsx
+          cd apps/web && ! pnpm exec vitest run open-row.hosts
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cd apps/web && pnpm exec playwright install --with-deps chromium
+      - run: cd apps/web && pnpm exec playwright test render-cost --project=chromium --workers=1 --retries=0 --reporter=list
+      - if: always()
+        run: cd apps/web && pnpm exec playwright test transcript panel-shell details-box thread-list follow-up menu-tabs-behaviour --project=chromium --workers=2 --reporter=list
