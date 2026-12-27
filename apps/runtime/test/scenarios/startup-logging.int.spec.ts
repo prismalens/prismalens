@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { INestApplication } from "@nestjs/common";
+import type { INestApplicationContext } from "@nestjs/common";
 import { resetConfig } from "../../src/host/config/index.js";
 import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -49,17 +49,12 @@ async function bootAndReadLog(level: "info" | "debug") {
 	await runMigrations({ log: () => {} });
 	const { NestFactory } = await import("@nestjs/core");
 	const { LoggerService } = await import("../../src/host/logger/integrations/nestjs/index.js");
-	const { API_ROUTE_OPTIONS } = await import("../../src/shared/constants/routes.js");
 	const { AppModule } = await import("../../src/bootstrap/app.module.js");
 
-	const app: INestApplication = await NestFactory.create(AppModule, {
-		...API_ROUTE_OPTIONS,
-		bufferLogs: true,
-		forceCloseConnections: true,
-	});
+	const app: INestApplicationContext =
+		await NestFactory.createApplicationContext(AppModule, { bufferLogs: true });
 	app.useLogger(await app.resolve(LoggerService));
-	await app.init();
-
+	app.flushLogs();
 
 	// Records are written in order, so once this one is on disk all earlier ones are.
 	new Logger("StartupLoggingSentinel").warn("startup complete");
@@ -147,9 +142,6 @@ describe("Startup logging at the debug level", () => {
 	it.each([
 		"NestFactory",
 		"InstanceLoader",
-		"RoutesResolver",
-		"RouterExplorer",
-		"NestApplication",
 	])("writes %s bootstrap records, all at debug", (context) => {
 		const levels = boot.records
 			.filter((r) => r.context === context)
@@ -161,7 +153,6 @@ describe("Startup logging at the debug level", () => {
 	it.each([
 		["NestFactory", "Starting Nest application..."],
 		["InstanceLoader", "AppModule dependencies initialized"],
-		["NestApplication", "Nest application successfully started"],
 	])("writes %s '%s' once, at debug", (context, message) => {
 		expect(
 			boot.records

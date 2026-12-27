@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
 import { type SetupStep, setupContract } from "@prismalens/wire";
 import { HarnessService } from "../../agents/harness/harness.service.js";
+import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Contract } from "../../transport/http/route.js";
 
 /**
  * The on-ramp status behind the empty-state hints. Nothing here gates the
  * app: there is no account. It returns booleans only, never a
  * provider name, a checkout path or a count.
  */
-@Controller()
+@Injectable()
 export class SetupController {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly harnessService: HarnessService,
 	) {}
 
-	@Implement(setupContract)
+	@Contract()
 	setup() {
 		return {
 			// GET /setup/status
