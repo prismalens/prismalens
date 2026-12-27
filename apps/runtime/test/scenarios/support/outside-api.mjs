@@ -23,7 +23,7 @@ PreviewsService.prototype.onApplicationBootstrap = async function () {
 	return boot.call(this);
 };
 
-const { startup: running } = await built("bootstrap/main.js");
+const running = built("bootstrap/main.js").then(({ startup }) => startup);
 
 const ops = {
 	drain: (app) => app.admission.drain(),
