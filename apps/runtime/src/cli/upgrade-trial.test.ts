@@ -15,12 +15,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateToken } from "../host/auth/index.js";
+import { WORKSPACE_LOCK_FILE, WorkspaceLockedError } from "../host/config/index.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	awaitTrial,
 	failureLine,
 	readLastLogLines,
+	commitUpdate,
 	completePendingRestore,
+	pendingUpdate,
 	readOutcome,
 	readTrial,
 	restorePending,
@@ -203,6 +206,53 @@ describe("settleTrial", () => {
 		expect(read("prismalens.db")).toBe("old-db, used again");
 	});
 
+	it.each([
+		["answers once it starts again", true, { result: "committed", reason: undefined }],
+		["still doesn't answer", false, { result: "committed", restored: false, reason: "timed out" }],
+	])("a trial that commits while it is being stopped is started again and kept: it %s", async (_how, answers, expected) => {
+		takeSnapshot(ws, trial);
+		migrate();
+		const started: string[] = [];
+		const switchBack = vi.fn(() => null);
+		const outcome = await settleTrial({
+			workspace: ws,
+			trial,
+			check: async () => ({ ok: false, reason: "timed out" }),
+			stop: () => {
+				commitUpdate(ws, "0.5.2");
+				return true;
+			},
+			switchBack,
+			start: (version) => {
+				started.push(version);
+				return answers;
+			},
+		});
+		expect({ result: outcome.result, reason: outcome.reason, ...(answers ? {} : { restored: outcome.restored }) }).toEqual(expected);
+		expect(started).toEqual(["0.5.2"]);
+		expect(switchBack).not.toHaveBeenCalled();
+		expect(read("prismalens.db")).toBe("new-db");
+	});
+
+	it("restores nothing while another process has the home", async () => {
+		takeSnapshot(ws, trial);
+		migrate();
+		holdElsewhere();
+		const start = vi.fn(() => true);
+		const outcome = await settleTrial({
+			workspace: ws,
+			trial,
+			check: async () => ({ ok: false, reason: "crashed" }),
+			stop: () => true,
+			start,
+			switchBack: () => null,
+		});
+		expect(outcome).toMatchObject({ result: "restored-only", restored: false });
+		expect(start).not.toHaveBeenCalled();
+		expect(read("prismalens.db")).toBe("new-db");
+		expect(readTrial(ws)).toEqual(trial);
+	});
+
 	it("leaves the service stopped when the channel can't switch back", async () => {
 		takeSnapshot(ws, trial);
 		migrate();
@@ -266,7 +316,46 @@ describe("settleTrial", () => {
 	});
 });
 
+/** A live process other than this one has the home: this test's parent. */
+function holdElsewhere() {
+	mkdirSync(join(ws, "run"), { recursive: true });
+	writeFileSync(
+		join(ws, WORKSPACE_LOCK_FILE),
+		JSON.stringify({ pid: process.ppid, port: 6473, startedAt: "2026-01-01T00:00:00.000Z" }),
+	);
+}
+
+describe("pendingUpdate", () => {
+	const handoff = (result: string) => {
+		mkdirSync(join(ws, "state", "update"), { recursive: true });
+		writeFileSync(join(ws, "state", "update", "handoff.json"), JSON.stringify({ from: "0.6.0", to: "0.6.1", startedAt: 7 }));
+		writeFileSync(join(ws, "state", "update", "result.json"), result);
+	};
+
+	it("is an Install and restart to this version until its handoff judged it or it committed", () => {
+		handoff("{}\n");
+		expect(pendingUpdate(ws, "0.6.1")).toEqual({ from: "0.6.0", to: "0.6.1", startedAt: "7" });
+		expect(pendingUpdate(ws, "0.6.0")).toBeNull();
+		commitUpdate(ws, "0.6.1");
+		expect(pendingUpdate(ws, "0.6.1")).toBeNull();
+		expect(readOutcome(ws)).toMatchObject({ from: "0.6.0", to: "0.6.1", result: "committed", startedAt: "7" });
+	});
+
+	it("is nothing once the handoff recorded a result, and a start then writes no outcome", () => {
+		handoff(JSON.stringify({ from: "0.6.0", to: "0.6.1", result: "done", at: "t" }));
+		expect(pendingUpdate(ws, "0.6.1")).toBeNull();
+		commitUpdate(ws, "0.6.1");
+		expect(readOutcome(ws)).toBeNull();
+	});
+});
+
 describe("snapshot", () => {
+	it("is not taken while another process has the home", () => {
+		holdElsewhere();
+		expect(() => takeSnapshot(ws, trial)).toThrow(WorkspaceLockedError);
+		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(false);
+	});
+
 	it("snapshots data database files flat and restores them after data is removed", () => {
 		const db = readFileSync(join(ws, "data", "prismalens.db"));
 		const wal = readFileSync(join(ws, "data", "prismalens.db-wal"));

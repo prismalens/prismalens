@@ -434,7 +434,7 @@ export async function settleUpgradeTrial(input: {
 }): Promise<boolean> {
 	const { deps, receiptPath, rerunCommand, log } = input;
 	const outcome = await settleTrial(deps);
-	if (outcome.result === "committed") return true;
+	if (outcome.result === "committed" && !outcome.reason) return true;
 	const restored = outcome.restored !== false;
 	log.error(
 		outcome.result === "rolled-back"
@@ -715,8 +715,8 @@ export default defineCommand({
 						return free();
 					},
 					// Rolled back only once the previous version serves this home again.
-					start: async () =>
-						(await startService()) && (await serves(trial.from)).ok,
+					start: async (version) =>
+						(await startService()) && (await serves(version)).ok,
 					switchBack: switchBackFor(config, trial),
 				},
 				receiptPath: join(config.installerDataDir(), "receipt"),
@@ -764,8 +764,10 @@ export default defineCommand({
 		}
 
 		// Stopped, so the copy is consistent; the new version migrates only after this (#766).
-		const trial = viaService
-			? takeSnapshot(workspace, {
+		let trial: Trial | null = null;
+		if (viaService) {
+			try {
+				trial = takeSnapshot(workspace, {
 					from: current,
 					to: target,
 					channel,
@@ -780,8 +782,15 @@ export default defineCommand({
 							launcher: info.version,
 						},
 					}),
-				})
-			: null;
+				});
+			} catch (error) {
+				// Another copy took the home since the check above.
+				if (!(error instanceof config.WorkspaceLockedError)) throw error;
+				consola.error(error.message);
+				await startService();
+				process.exit(1);
+			}
+		}
 		const steps = plan?.steps ?? [argv];
 		consola.start(
 			`Upgrading ${current} → ${target} with ${channel}: ${steps.map((step) => step.join(" ")).join(" && ")}`,
