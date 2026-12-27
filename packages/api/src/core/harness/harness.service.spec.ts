@@ -208,6 +208,24 @@ describe("HarnessService", () => {
 	});
 
 	describe("updateSettings", () => {
+		it("keeps every agent at Ask always when a save replaces a value that could not be read", async () => {
+			mockPrismaService.setting.findUnique.mockResolvedValue({ key: "HARNESS", value: "{not json", type: "json" });
+			await service().updateSettings({ harness: "codex" });
+			expect(JSON.parse(mockPrismaService.setting.upsert.mock.calls[0][0].create.value)).toEqual({
+				harness: "codex",
+				accessLevels: {
+					opencode: "supervised",
+					"claude-code": "supervised",
+					codex: "supervised",
+					cursor: "supervised",
+					copilot: "supervised",
+					grok: "supervised",
+					antigravity: "supervised",
+					local: "supervised",
+				},
+			});
+		});
+
 		it("merges the patch over what is stored and upserts it", async () => {
 			mockPrismaService.setting.findUnique.mockResolvedValue(
 				settingRow({ harness: "opencode", models: { opencode: "synthetic/model-a" } }),

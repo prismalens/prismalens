@@ -17,11 +17,7 @@ import {
 import type { LocalDefault } from "@prismalens/contracts/schemas";
 import { type ParseError, parse as parseJsonc } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
-import {
-	CLAUDE_MANAGED_DIR,
-	claudeManagedFiles,
-	claudeSettingAt,
-} from "./sandbox-check.js";
+import { CLAUDE_MANAGED_DIR, claudeManagedFiles } from "./sandbox-check.js";
 
 export interface LocalDefaultOptions {
 	platform?: NodeJS.Platform;
@@ -37,14 +33,16 @@ const unread = (file: string): LocalDefault => ({
 	permission: { level: null, file, value: "", unread: true },
 });
 
-/** A settings file that is there but cannot be opened or parsed; absent is not broken. */
-function isBroken(path: string, parse: (text: string) => unknown): boolean {
+/** What {@link readOnce} returns for a file that is there but cannot be opened or parsed. */
+const BROKEN = Symbol("broken");
+
+/** One read decides both the value and whether it failed; a second could find another file. Undefined when absent. */
+function readOnce(path: string, parse: (text: string) => unknown): unknown {
 	try {
-		parse(readFileSync(path, "utf8"));
-		return false;
+		return parse(readFileSync(path, "utf8"));
 	} catch (err) {
 		const code = (err as NodeJS.ErrnoException).code;
-		return code !== "ENOENT" && code !== "ENOTDIR";
+		return code === "ENOENT" || code === "ENOTDIR" ? undefined : BROKEN;
 	}
 }
 
@@ -129,23 +127,30 @@ function claude(
 		env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"),
 		"settings.json",
 	);
-	const key = ["permissions", "defaultMode"];
-	const managed = claudeManagedFiles(managedDir);
-	const found = claudeSettingAt(managed, key) ?? claudeSettingAt([user], key);
+	const read = (file: string) => {
+		const config = readOnce(file, JSON.parse);
+		return {
+			file: shown(file, home),
+			broken: config === BROKEN,
+			value: at(config, "permissions", "defaultMode"),
+		};
+	};
+	const managed = claudeManagedFiles(managedDir).map(read);
+	const own = read(user);
+	const found =
+		managed.filter((f) => f.value !== undefined).at(-1) ??
+		(own.value === undefined ? undefined : own);
 	if (!found) {
-		const broken = [...managed, user].find((f) => isBroken(f, JSON.parse));
-		return broken ? unread(shown(broken, home)) : NONE;
+		const broken = [...managed, own].find((f) => f.broken);
+		return broken ? unread(broken.file) : NONE;
 	}
-	const { value } = found;
-	const file = shown(found.file, home);
+	const { value, file } = found;
 	if (typeof value !== "string") return unread(file);
 	const id = CLAUDE_ALIASES[value.toLowerCase()];
 	const level = (id && CLAUDE_LEVEL[id]) || null;
 	// A managed file wins over this value, and may name a narrower level.
-	const broken = level
-		? undefined
-		: managed.find((f) => isBroken(f, JSON.parse));
-	if (broken) return unread(shown(broken, home));
+	const broken = level ? undefined : managed.find((f) => f.broken);
+	if (broken) return unread(broken.file);
 	return { permission: { level, file, value } };
 }
 
@@ -161,16 +166,13 @@ function codex(
 	onDebug?: (m: string) => void,
 ): LocalDefault {
 	const path = join(env.CODEX_HOME ?? join(home, ".codex"), "config.toml");
-	const text = readText(path);
-	if (text === null)
-		return isBroken(path, String) ? unread(shown(path, home)) : NONE;
-	let config: Record<string, unknown>;
-	try {
-		config = parseToml(text) as Record<string, unknown>;
-	} catch {
-		onDebug?.(`could not parse ${path}`);
+	const read = readOnce(path, parseToml);
+	if (read === undefined) return NONE;
+	if (read === BROKEN) {
+		onDebug?.(`could not read ${path}`);
 		return unread(shown(path, home));
 	}
+	const config = read as Record<string, unknown>;
 	const profileName = config.profile;
 	const profile =
 		typeof profileName === "string"
