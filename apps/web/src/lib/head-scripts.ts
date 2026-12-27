@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 // Relative imports only: vite.config.ts loads this file, and `@/` does not resolve there.
-import { FONT_COOKIE, SYSTEM_FONT_STACK } from "./appearance";
-import { EARLY_KEYS_SCRIPT } from "./early-keys";
-import { EARLY_FETCH_SCRIPT } from "./first-paint";
-import { MANAGING } from "./managing";
-import { DEFAULT_THEME, SYSTEM_DARK, THEME_COOKIE } from "./theme";
+import { FONT_COOKIE, SYSTEM_FONT_STACK } from "./appearance.ts";
+import { EARLY_KEYS_SCRIPT } from "./early-keys.ts";
+import { EARLY_FETCH_SCRIPT } from "./first-paint.ts";
+import { MANAGING } from "./managing.ts";
+import { DEFAULT_THEME, SYSTEM_DARK, THEME_COOKIE } from "./theme.ts";
 
 /**
  * Stamps the theme, the sidebar's side, the desktop frame and the font on `<html>` before
