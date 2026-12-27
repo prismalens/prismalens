@@ -196,7 +196,7 @@ test("B2: picking an editor opens the folder there; only the owner's pick become
 	await api(page, "/settings/thread-context", { method: "PUT", data: before });
 });
 
-test("B3: Add script stores a custom script before the detected ones, and Run stages it", async ({
+test("B3: Add script stores a custom script before the detected ones, and one press runs it", async ({
 	page,
 }) => {
 	await openThread(page, "kind");
@@ -219,10 +219,47 @@ test("B3: Add script stores a custom script before the detected ones, and Run st
 		.getByTestId("script-row")
 		.filter({ hasText: "pnpm db:seed" });
 	await expect(row).toHaveAttribute("data-runner", "custom");
-	await row.getByTestId("run-in-terminal").click();
-	await expect(page.locator("[data-testid=terminal-draft] input")).toHaveValue(
-		"pnpm db:seed",
+	// One press is the box's; the panel's list stages the command.
+	const added = await api<{ scripts: Script[] }>(
+		page,
+		`/repositories/${fixture.project}/scripts`,
+		{
+			method: "POST",
+			data: {
+				name: "wait",
+				command: 'node -e "setTimeout(() => {}, 120000)"',
+			},
+		},
 	);
+	const wait = added.scripts.find((s) => s.name === "wait");
+	await openThread(page);
+	const box = page.getByTestId("details-card");
+	const terminal = page.getByTestId("terminal-panel");
+	const press = (name: string) =>
+		box.getByRole("button", { name: `Run ${name} in a new terminal` });
+	// Its folder has no such script, so it ends at once, in a tab named after it.
+	await press("seed").click();
+	await expect(terminal.getByRole("tab", { name: "seed" })).toBeVisible();
+	await expect(press("seed")).toHaveAttribute("data-is", "idle");
+
+	await press("wait").click();
+	const tab = terminal.getByRole("tab", { name: "wait" });
+	await expect(tab).toHaveAttribute("aria-selected", "true");
+	const running = box.getByRole("button", {
+		name: "wait runs. Open its terminal",
+	});
+	await expect(running).toHaveAttribute("data-is", "running");
+	await terminal.getByRole("button", { name: "Hide the terminal" }).click();
+	await expect(terminal).toBeHidden();
+	await running.click();
+	await expect(tab).toHaveAttribute("aria-selected", "true");
+	await expect(tab).toHaveCount(1);
+	await terminal.locator(".xterm:visible").click();
+	await page.keyboard.press("Control+c");
+	await expect(press("wait")).toHaveAttribute("data-is", "idle");
+	await api(page, `/repositories/${fixture.project}/scripts/${wait?.id}`, {
+		method: "DELETE",
+	});
 	await shot(page, "03", "script-added");
 });
 
