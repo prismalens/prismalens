@@ -21,20 +21,53 @@ export function useSchedules() {
 	return useQuery(orpc.schedules.list.queryOptions({ input: {} }));
 }
 
-/** Rows a schedule's history shows at first, and adds each time. */
+/** Rows a schedule's history shows at first. */
 const SENT_PAGE = 10;
+/** Rows read at a time of a day opened in place. */
+const DAY_PAGE = 100;
+/** The zone the server splits the history's days in: the one the rows are shown in. */
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** The messages a schedule sent that still exist, newest first; `threadId` for one that messages that thread. */
+/** The newest messages a schedule sent that still exist, and how many each day holds beyond them. */
 export function useSentMessages(id: string, threadId: string | null) {
 	const { orpc } = useHost();
+	const own = useQuery({
+		...orpc.schedules.messages.queryOptions({
+			input: { id, limit: SENT_PAGE, tz: zone() },
+		}),
+		enabled: threadId === null,
+	});
+	const inThread = useQuery({
+		...orpc.threads.cronMessages.queryOptions({
+			input: { id: threadId ?? "", jobId: id, limit: SENT_PAGE, tz: zone() },
+		}),
+		enabled: threadId !== null,
+	});
+	return threadId === null ? own : inThread;
+}
+
+/** One day's messages, newest first; `from` skips the ones the first page already shows. */
+export function useSentDay(
+	id: string,
+	threadId: string | null,
+	day: string,
+	from: string | null,
+) {
+	const { orpc } = useHost();
 	const page = {
-		initialPageParam: undefined as string | undefined,
+		initialPageParam: from ?? undefined,
 		getNextPageParam: (last: ScheduleMessagePage) =>
 			last.nextCursor ?? undefined,
 	};
+	const rest = (cursor: string | undefined) => ({
+		cursor,
+		day,
+		limit: DAY_PAGE,
+		tz: zone(),
+	});
 	const own = useInfiniteQuery({
 		...orpc.schedules.messages.infiniteOptions({
-			input: (cursor: string | undefined) => ({ id, cursor, limit: SENT_PAGE }),
+			input: (cursor: string | undefined) => ({ id, ...rest(cursor) }),
 			...page,
 		}),
 		enabled: threadId === null,
@@ -44,8 +77,7 @@ export function useSentMessages(id: string, threadId: string | null) {
 			input: (cursor: string | undefined) => ({
 				id: threadId ?? "",
 				jobId: id,
-				cursor,
-				limit: SENT_PAGE,
+				...rest(cursor),
 			}),
 			...page,
 		}),
