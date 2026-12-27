@@ -37,7 +37,6 @@ export const THREAD_ROW = {
 	id: true,
 	title: true,
 	status: true,
-	kind: true,
 	repositoryId: true,
 	repository: { select: { fullName: true, url: true, sourceKind: true } },
 	scheduleId: true,

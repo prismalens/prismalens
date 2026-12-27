@@ -573,10 +573,7 @@ function repoLines(r: WorktreeRepoChanges): string[] {
 }
 
 /** The last answer of a finished thread: only a step after its newest prompt that ended the turn. */
-async function lastAnswer(
-	db: Db,
-	row: { id: string; kind: string },
-): Promise<string | null> {
+async function lastAnswer(db: Db, row: { id: string }): Promise<string | null> {
 	// A prompt or tool call can end a turn without a reply. Never reach past it for older prose.
 	const [last] = await db.$queryRaw<{ event: string }[]>`
 		SELECT event FROM thread_events

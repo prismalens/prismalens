@@ -41,7 +41,6 @@ export function batchHelpers(pl: ScenarioApp) {
 	const thread = async (data: Record<string, unknown> = {}) =>
 		(await db()).thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title: "A thread",
 				harness: "claude-code",

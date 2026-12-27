@@ -45,7 +45,6 @@ beforeEach(async () => {
 		id: RUN,
 		title: "A thread",
 		status: "running",
-		kind: "chat",
 		harness: "claude-code",
 		workspace: JSON.stringify({
 			layout: "single",

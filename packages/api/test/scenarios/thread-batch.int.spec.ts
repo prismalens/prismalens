@@ -418,7 +418,7 @@ describe("delete", () => {
 	it("archives and then deletes 2,000 threads in one call each, with 2,000 outcomes", async () => {
 		const prisma = await db();
 		const ids = Array.from({ length: 2_000 }, () => randomUUID());
-		await prisma.thread.createMany({ data: ids.map((id) => ({ id, kind: "chat", status: "completed", title: "bulk", lastTurnOutcome: "answered" })) });
+		await prisma.thread.createMany({ data: ids.map((id) => ({ id, status: "completed", title: "bulk", lastTurnOutcome: "answered" })) });
 
 		const archived = await run("archive", ids);
 		expect([archived.outcomes.length, archived.done]).toEqual([2_000, 2_000]);
