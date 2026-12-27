@@ -345,6 +345,23 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 		"aria-label",
 		/^Open in .+$/,
 	);
+	// The project's line holds its long name and both openers inside the dock.
+	const dock = page.getByTestId("details-dock");
+	await expect(dock.getByTestId("details-open-folder")).toBeVisible();
+	await expect(dock.getByTestId("details-open-with")).toBeVisible();
+	const fit = await dock.getByTestId("details-place").evaluate((place) => {
+		const line = place.parentElement as HTMLElement;
+		const edge = line.closest('[data-testid="details-dock"]') as HTMLElement;
+		const end = line.querySelector('[data-testid="details-open-with"]');
+		return {
+			overflow: line.scrollWidth - line.clientWidth,
+			past:
+				(end?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY) -
+				edge.getBoundingClientRect().right,
+		};
+	});
+	expect(fit.overflow).toBe(0);
+	expect(fit.past).toBeLessThanOrEqual(0);
 	await page
 		.getByTestId("details-card")
 		.first()

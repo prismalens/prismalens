@@ -248,6 +248,52 @@ describe("the folder split names no provisional default (#1176)", () => {
 		return container;
 	}
 
+	/** What the folder button's hint says once a pointer rests on it. */
+	const hinted = async (button: HTMLButtonElement | null) => {
+		await act(async () => {
+			button?.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+			await new Promise((r) => setTimeout(r, 450));
+		});
+		return document.querySelector('[data-testid="hint"]')?.textContent;
+	};
+
+	it("explains a pending read in the button's hint", async () => {
+		h.settings.mockReturnValue(new Promise(() => {}));
+		const container = await renderSplit();
+		expect(await hinted(folderButton(container))).toBe("Reading editors");
+	});
+
+	it("explains a failed read in the button's hint", async () => {
+		h.editors.mockRejectedValue(new Error("no editors"));
+		const container = await renderSplit();
+		await settle();
+		expect(await hinted(folderButton(container))).toBe(
+			"Editors unavailable; saved default opens",
+		);
+	});
+
+	it("keeps the button's element when the read lands", async () => {
+		const read = defer();
+		h.settings.mockReturnValue(read.promise);
+		const container = await renderSplit();
+		const before = folderButton(container);
+		expect(before?.getAttribute("data-read")).toBe("loading");
+		await act(async () => {
+			read.resolve({ editor: "vscode", keep: 1 });
+		});
+		await settle();
+		expect(folderButton(container)?.getAttribute("aria-label")).toBe(
+			"Open in VS Code",
+		);
+		expect(folderButton(container)).toBe(before);
+		expect(before?.isConnected).toBe(true);
+	});
+
 	it("says 'Open folder', not Files, while a read is pending", async () => {
 		h.settings.mockReturnValue(new Promise(() => {}));
 		const container = await renderSplit();

@@ -290,13 +290,14 @@ async function tabs(page: Page, id: PickerId, dir: 1 | -1) {
 	await expect(page.locator(pop(meta.label))).toHaveCount(0);
 	await expect(trigger).toHaveAccessibleName(meta.value);
 	const stop = NEIGHBOURS[id][dir === 1 ? "after" : "before"];
-	// The gallery's next section starts with a line whose toggle has no name of its own.
-	const at = await page.evaluate(() =>
-		document.activeElement
-			?.closest("[data-testid]")
-			?.getAttribute("data-testid"),
-	);
-	expect(at).toBe(stop);
+	// The gallery's next section starts with a line whose toggle carries no test id.
+	const neighbour =
+		stop === "tool-line"
+			? page
+					.locator('[data-kit-state="tool-lines"]')
+					.getByRole("button", { name: /^Ran kubectl logs checkout-241-0/ })
+			: page.getByTestId(stop);
+	await expect(neighbour).toBeFocused();
 }
 
 async function caretMid(page: Page, id: "picker-model" | "picker-rail") {
