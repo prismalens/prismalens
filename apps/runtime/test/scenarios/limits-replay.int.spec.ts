@@ -8,7 +8,7 @@
  * GitHub through the subscription poll; every admitted turn run by the fake agent. Time is a
  * fake `Date` that jumps to the next due instant (`Replay`), so only the turns cost real time.
  */
-import { partsOf } from "@prismalens/contracts";
+import { partsOf } from "@prismalens/wire";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,10 +16,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	FakeCodeHost,
 	type HostEvent,
-} from "../../src/modules/threads/code-hosts/__fixtures__/fake-code-host.js";
+} from "../../src/threads/code-hosts/__fixtures__/fake-code-host.js";
 import { Replay, type ReplayAction } from "./support/replay.js";
 import { ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 7_900_000 }); // 3x the slowest, 2,635 s on a busy Windows laptop (#1154)
 
@@ -100,8 +100,8 @@ afterAll(async () => {
 describe("the reference schedule set over 13 days (#1334 L10)", () => {
 	it("is never paused or refused while the person writes weekly, and delivers every fire, wake and PR update once", async () => {
 		// Imported here: app code read before `ScenarioApp` would open the real workspace.
-		const { CronService } = await import("../../src/modules/cron/cron.service.js");
-		const { ThreadWatchesService } = await import("../../src/modules/threads/thread-watches.service.js");
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		const { ThreadWatchesService } = await import("../../src/threads/thread-watches.service.js");
 		const prisma = await pl.prisma();
 		const cron = pl.resolve<InstanceType<typeof CronService>>(CronService)!;
 		const watches = pl.resolve<InstanceType<typeof ThreadWatchesService>>(ThreadWatchesService)!;

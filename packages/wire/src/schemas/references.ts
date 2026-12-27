@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { z } from "zod";
 /**
  * One reference search behind `/`, `@`, `#` and Ctrl K (#1024): `/` to do,
  * `@` to mention anything, `#` to find work items by number, key or title.
  */
-import { HARNESS_IDS } from "@prismalens/config/harness";
-import { z } from "zod";
+import { HARNESS_IDS } from "../config/harness.js";
 import { lazySchema } from "../lazy-schema.js";
 import {
 	ComposerScopeSchema,

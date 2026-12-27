@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PreviewId } from "@prismalens/config/previews";
-import type { Preview } from "@prismalens/contracts";
+import type { Preview } from "@prismalens/wire";
+import type { PreviewId } from "@prismalens/wire/config/previews";
 import { allSettings, settingOf } from "@/components/kit/registry";
 import { previewIsOn } from "@/lib/api/hooks/use-previews-orpc";
 import { desktopBridge } from "@/lib/desktop";

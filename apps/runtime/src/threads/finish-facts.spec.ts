@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The card for finishing a pull request opens with what the host says now, and never waits long for it. */
-import { NO_CHECKS, type PrFiles, type PullRequest } from "@prismalens/contracts";
+import { NO_CHECKS, type PrFiles, type PullRequest } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadWatchesService } from "./thread-watches.service.js";
 

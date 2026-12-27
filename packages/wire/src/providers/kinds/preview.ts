@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind, guard } from "@prismalens/registry";
 import { z } from "zod";
+import { defineKind, guard } from "../../registry/index.ts";
 import { definePreview, type PreviewDef } from "../preview.ts";
 
 const text = z.string().trim().min(1);

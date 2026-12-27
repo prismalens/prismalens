@@ -5,7 +5,7 @@ import {
 	type About,
 	isWorkflowLive,
 	type UpdateInstallStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";

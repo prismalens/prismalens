@@ -13,8 +13,8 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { ThreadRunsService } from "../../modules/thread-runs/thread-runs.service.js";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { ResetInProgressError, SettingsService } from "./settings.service.js";
 
 /** A Prisma client whose only job is to let one reset transaction run. */

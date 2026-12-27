@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 
 /** Every agent with a registry adapter, opted into the fake adapter the stack puts on PATH. */
 export const OWN_ADAPTERS = Object.fromEntries(

@@ -6,8 +6,8 @@ import {
 	type FailureMode,
 	type HostStop,
 	type ThreadRow,
-} from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+} from "@prismalens/wire";
+import { defineClosed } from "@prismalens/wire/registry";
 import type { ActionId } from "@/components/kit/actions";
 
 type PauseReason = NonNullable<ThreadRow["paused"]>["reason"];

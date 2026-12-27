@@ -3,14 +3,14 @@
 
 import { Controller, Get, Param, ParseUUIDPipe, Res } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { repositoriesContract } from "@prismalens/contracts";
-import type { Repository } from "@prismalens/contracts/schemas";
-import type { Repository as PrismaRepository } from "@prismalens/database";
+import { repositoriesContract } from "@prismalens/wire";
+import type { Repository } from "@prismalens/wire/schemas";
 import type { Request, Response } from "express";
-import { isHostOwner, requireHostOwner } from "../../core/auth/host.js";
-import { requireOperate, requireOwner } from "../../core/auth/owner.js";
-import { Access } from "../../core/auth/route-access.js";
-import { sendImage } from "../images/images.controller.js";
+import { isHostOwner, requireHostOwner } from "../../host/access/host.js";
+import { requireOperate, requireOwner } from "../../host/access/owner.js";
+import { Access } from "../../host/access/route-access.js";
+import type { Repository as PrismaRepository } from "../../store/index.js";
+import { sendImage } from "../../threads/images/images.controller.js";
 import { browseFolders } from "./folder-browser.js";
 import {
 	type DialogDeps,

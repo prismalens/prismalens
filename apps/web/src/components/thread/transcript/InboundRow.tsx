@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { shortTime } from "@prismalens/contracts";
+import { shortTime } from "@prismalens/wire";
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useState } from "react";
 import { BlockThread } from "@/components/kit/blocks";

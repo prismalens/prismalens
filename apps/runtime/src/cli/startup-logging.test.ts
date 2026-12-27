@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openHome } from "@prismalens/config";
+import { openHome } from "../host/config/index.js";
 import { hasIpv6 } from "./up-console.js";
 
 // The API entrypoint `pl up` imports and the desktop app spawns; turbo builds it

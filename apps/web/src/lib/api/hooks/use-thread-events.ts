@@ -12,7 +12,7 @@
  * nothing refetches it whole after the first read; `catchUp` reads past the last
  * seen `seq` and appends (#874).
  */
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { useWindowEventsFor } from "@/lib/thread-window/window-events-context";

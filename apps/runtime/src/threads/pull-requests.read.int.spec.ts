@@ -6,7 +6,7 @@
  * every part of it was read; a partial or failed refresh keeps the last good read, its time,
  * and says it is incomplete. Seam: PullRequestsService.list().
  */
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { type FakeRoute, fakeHost, hostFixture } from "./__fixtures__/fake-host.js";

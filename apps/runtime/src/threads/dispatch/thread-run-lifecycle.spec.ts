@@ -5,9 +5,9 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import type { CanonicalEvent, ThreadJobData } from "@prismalens/contracts";
+import type { CanonicalEvent, ThreadJobData } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Snapshot } from "../../core/harness/repo-source.service.js";
+import type { Snapshot } from "../../agents/harness/repo-source.service.js";
 import type { RepoRef, RunPorts, RunRepo } from "./run-ports.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 
@@ -15,22 +15,22 @@ const CANCELLED_MESSAGE = "thread cancelled by request";
 
 const mocks = vi.hoisted(() => ({ conductRun: vi.fn() }));
 
-vi.mock("@prismalens/engine", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@prismalens/engine")>();
+vi.mock("../../agents/engine/index.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../agents/engine/index.js")>();
 	return {
 		...actual,
 		conductRun: mocks.conductRun,
 	};
 });
 
-vi.mock("@prismalens/logger", () => ({
+vi.mock("../../host/logger/index.js", () => ({
 	Logger: vi.fn(function MockLogger() {
 		return { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() };
 	}),
 	enrichContext: vi.fn(),
 }));
 
-vi.mock("@prismalens/logger/standalone", () => ({
+vi.mock("../../host/logger/integrations/standalone/index.js", () => ({
 	runWithWideEvent: (_name: string, fn: () => unknown) => fn(),
 }));
 

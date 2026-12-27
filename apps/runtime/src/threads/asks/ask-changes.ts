@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	ASK_ACTION_FILES_MAX,
-	type AskActionChanges,
-} from "@prismalens/contracts";
+import { ASK_ACTION_FILES_MAX, type AskActionChanges } from "@prismalens/wire";
 
 /**
  * Changed files as a card carries them: the first ones, and totals over all of them.

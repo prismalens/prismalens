@@ -4,27 +4,20 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
-	DATABASE_FILE,
-	existingEncryptionKey,
-	homePaths,
-	readHomeMarker,
-} from "@prismalens/config";
-import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import {
 	AgentInstanceIdSchema,
 	type AgentReadiness,
 	HarnessSettingsSchema,
-} from "@prismalens/contracts/schemas";
-import { TokenVault } from "@prismalens/integrations";
+} from "@prismalens/wire/schemas";
 import { z } from "zod";
-import { accountStopsOf } from "./core/harness/account-stops.js";
-import { AgentChannels } from "./core/harness/agent-channels.js";
-import { readLaunchCopies } from "./core/harness/agent-install.service.js";
-import type { ResolvedInstance } from "./core/harness/agent-instance.service.js";
+import { accountStopsOf } from "../agents/harness/account-stops.js";
+import { AgentChannels } from "../agents/harness/agent-channels.js";
+import { readLaunchCopies } from "../agents/harness/agent-install.service.js";
+import type { ResolvedInstance } from "../agents/harness/agent-instance.service.js";
 import {
 	accountKey,
 	agentPair,
@@ -32,19 +25,26 @@ import {
 	checkInputs,
 	checkRuntimeKey,
 	replacementNotice,
-} from "./core/harness/agent-readiness.js";
+} from "../agents/harness/agent-readiness.js";
 import {
 	ChecksSnapshotSchema,
 	HarnessModelsService,
-} from "./core/harness/harness-models.service.js";
-import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
-import { checksInBackground } from "./core/harness/harness-refresh.service.js";
+} from "../agents/harness/harness-models.service.js";
+import { HarnessProbeService } from "../agents/harness/harness-probe.service.js";
+import { checksInBackground } from "../agents/harness/harness-refresh.service.js";
 import {
 	SHARED_SERVERS_KEY,
 	StoredServersSchema,
-} from "./core/harness/shared-servers.js";
-import { cleanUseDefaults } from "./core/harness/use-defaults.js";
-import { previewLines } from "./core/previews/preview-state.js";
+} from "../agents/harness/shared-servers.js";
+import { cleanUseDefaults } from "../agents/harness/use-defaults.js";
+import {
+	DATABASE_FILE,
+	existingEncryptionKey,
+	homePaths,
+	readHomeMarker,
+} from "../host/config/index.js";
+import { previewLines } from "../host/previews/preview-state.js";
+import { TokenVault } from "../integrations/index.js";
 import { repeatedRunWarning } from "./run-warning.js";
 
 const status = {
@@ -66,9 +66,7 @@ const StoredHarnessSettingsSchema = HarnessSettingsSchema.extend({
 async function snapshot(home: string) {
 	const path = join(home, DATABASE_FILE);
 	if (!readHomeMarker(home) || !existsSync(path)) return null;
-	const { openReadOnlyDatabase } = await import(
-		"@prismalens/database/readonly"
-	);
+	const { openReadOnlyDatabase } = await import("../store/readonly.js");
 	const db = openReadOnlyDatabase(path);
 	try {
 		const read = async (key: string) => {

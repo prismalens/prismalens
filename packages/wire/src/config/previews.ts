@@ -6,4 +6,4 @@ export {
 	type PreviewDef,
 	type PreviewId,
 	previews,
-} from "@prismalens/providers/previews";
+} from "../providers/previews.js";

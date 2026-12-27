@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { UsageLimits, UsageQuery } from "@prismalens/contracts";
+import type { UsageLimits, UsageQuery } from "@prismalens/wire";
 import {
 	keepPreviousData,
 	useMutation,

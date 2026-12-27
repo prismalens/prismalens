@@ -2,13 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import type { AccessLevel } from "@prismalens/config/harness";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import {
 	ASK_TIMEOUT_MS,
 	type AskAnswer,
 	type AskWhy,
 	type PermissionAskOutcome,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 /**
  * The agent's own mode decides what it asks; the run's permission level
  * answers it (#673 w21 ruling 2026-10-10). At Ask always every ask waits on

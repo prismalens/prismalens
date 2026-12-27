@@ -5,10 +5,10 @@
  * One preview no build lists, through the real app: its route, its agent tool and what it
  * keeps running follow the switch a person moves in Settings, Previews.
  */
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "@prismalens/auth";
-import type { Preview } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
-import { PL_TOOLS } from "@prismalens/contracts/schemas";
+import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
+import type { Preview } from "@prismalens/wire";
+import { Logger } from "../../src/host/logger/index.js";
+import { PL_TOOLS } from "@prismalens/wire/schemas";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 
@@ -68,7 +68,7 @@ async function agent(runId: string) {
 }
 
 beforeAll(async () => {
-	const { previews } = await import("@prismalens/config/previews");
+	const { previews } = await import("@prismalens/wire/config/previews");
 	previews.contribute("a test", [
 		{
 			kind: "preview",
@@ -79,11 +79,11 @@ beforeAll(async () => {
 			leaves: { tracks: "#1", when: "never" },
 		},
 	]);
-	const { PartOfPreview } = await import("../../src/core/auth/route-access.js");
-	const { AttentionController } = await import("../../src/modules/attention/attention.controller.js");
+	const { PartOfPreview } = await import("../../src/host/access/route-access.js");
+	const { AttentionController } = await import("../../src/threads/attention/attention.controller.js");
 	PartOfPreview(ID)(AttentionController);
 	TOOL.preview = ID;
-	const { PreviewsService } = await import("../../src/core/previews/previews.service.js");
+	const { PreviewsService } = await import("../../src/host/previews/previews.service.js");
 	await pl.boot();
 	const service = pl.resolve<InstanceType<typeof PreviewsService>>(PreviewsService);
 	service?.follow(ID, {

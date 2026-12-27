@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The run's MCP server name is reserved (#1101): a server of the user's own by that name is reported. */
-import { PL_SERVER_NAME } from "@prismalens/contracts/schemas";
+import { PL_SERVER_NAME } from "@prismalens/wire/schemas";
 import { allOnDisk, type ConfigFs, nodeConfigFs } from "./agent-config.js";
 
 /** The first of the agent's own config files that defines a `prismalens` MCP server, or null. */

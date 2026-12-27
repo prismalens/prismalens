@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { agentName, type ThreadRow } from "@prismalens/contracts";
+import { agentName, type ThreadRow } from "@prismalens/wire";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";

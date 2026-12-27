@@ -5,7 +5,7 @@
  * Settings, Git hosts in words (#848): one state per token and one credential
  * chip. How a repository picks its token stays in `pl doctor`.
  */
-import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
+import { codeHostNamed, memberOf } from "@prismalens/wire/config/code-hosts";
 import {
 	CircleCheck,
 	CircleDashed,

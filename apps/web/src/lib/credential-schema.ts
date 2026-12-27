@@ -7,7 +7,7 @@
  * Uses TemplateField[] from @prismalens/integrations templates.
  */
 
-import type { TemplateField } from "@prismalens/contracts/schemas";
+import type { TemplateField } from "@prismalens/wire/schemas";
 
 // =============================================================================
 // TEMPLATE FIELD VALIDATION

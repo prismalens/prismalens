@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PendingAsk } from "@prismalens/contracts";
+import type { PendingAsk } from "@prismalens/wire";
 import type { ReactNode } from "react";
 import { Mark } from "@/components/kit/Mark";
 import { ConnectionWordView } from "@/components/shell/ConnectionWord";

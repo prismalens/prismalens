@@ -12,8 +12,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import { homeTree } from "@prismalens/config";
-import { rmSync } from "@prismalens/config/held-files";
 import {
 	ATTACHMENT_IMAGE_TYPES,
 	ATTACHMENT_MAX_BYTES,
@@ -22,10 +20,12 @@ import {
 	attachmentKind,
 	type JobAttachment,
 	type ServedAttachment,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
+} from "@prismalens/wire";
 import { fileTypeFromBuffer } from "file-type";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { rmSync } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export function attachmentsDir(): string {
 	return homeTree.attachments();

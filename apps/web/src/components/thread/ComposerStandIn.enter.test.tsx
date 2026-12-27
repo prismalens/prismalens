@@ -6,7 +6,7 @@ import {
 	type ComposerDraft,
 	type HarnessStatus,
 	textDoc,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { Editor } from "@tiptap/react";
 import {
 	act,

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** How far each repository of a starting thread is, held in memory: it only matters while one starts. */
-import type { ThreadRootState } from "@prismalens/contracts";
+import type { ThreadRootState } from "@prismalens/wire";
 
 const starting = new Map<string, Map<string, ThreadRootState>>();
 

@@ -5,7 +5,7 @@ import {
 	type GitAccess,
 	projectKindOf,
 	type Repository,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { GitBranchPlus, MessagesSquare, SquarePen } from "lucide-react";

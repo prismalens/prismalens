@@ -4,10 +4,10 @@
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { homePaths } from "@prismalens/config";
-import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
-import { HarnessStatusSchema } from "@prismalens/contracts/schemas";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import { homePaths } from "../../host/config/index.js";
+import { HARNESS_IDS, type HarnessId } from "@prismalens/wire/config/harness";
+import { HarnessStatusSchema } from "@prismalens/wire/schemas";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { agentReadiness } from "./agent-readiness.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
@@ -15,8 +15,8 @@ import { HarnessService } from "./harness.service.js";
 
 // Only the ACP handshake is faked; publishing and status reading are the real services.
 const probeHarness = vi.hoisted(() => vi.fn());
-vi.mock("@prismalens/engine", async (original) => ({
-	...(await original<typeof import("@prismalens/engine")>()),
+vi.mock("../engine/index.js", async (original) => ({
+	...(await original<typeof import("../engine/index.js")>()),
 	probeHarness,
 }));
 

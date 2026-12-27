@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Preview } from "@prismalens/contracts";
+import type { Preview } from "@prismalens/wire";
 import { previewIsOn, usePreviews } from "@/lib/api/hooks/use-previews-orpc";
 import { useRead } from "@/lib/api/read";
 import { SETTINGS_SECTIONS, type SettingsTab } from "./settings-sections";

@@ -14,16 +14,16 @@ import {
 	programOnPath,
 	windowsProgram,
 } from "@prismalens/agent-host/path-lookup";
+import type { Diagnostics } from "@prismalens/wire";
+import { gitEnv } from "../../agents/harness/git-env.js";
+import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import * as clock from "../clock.js";
 import {
 	type DiagnosticGitRun,
 	getAppDataDir,
 	runDiagnostics,
 	type VersionRun,
-} from "@prismalens/config";
-import type { Diagnostics } from "@prismalens/contracts";
-import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import * as clock from "../clock.js";
-import { gitEnv } from "../harness/git-env.js";
+} from "../config/index.js";
 
 export type GitRun = DiagnosticGitRun;
 

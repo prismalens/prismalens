@@ -5,7 +5,7 @@ import {
 	type CanonicalEvent,
 	type PendingAsk,
 	pendingAsks,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useMemo } from "react";
 import { useAnsweredHere } from "./use-thread-runs-orpc";
 import { useThreadAskState } from "./use-threads-orpc";

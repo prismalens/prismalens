@@ -6,7 +6,7 @@
  * flag github.readReviewThreads reads from viewerCanResolve / viewerCanUnresolve.
  */
 import { describe, expect, it } from "vitest";
-import { sourceRequestFn } from "../../integrations/source-request.js";
+import { sourceRequestFn } from "../../integrations/api/source-request.js";
 import { github } from "./github.js";
 
 const BASE = "https://api.github.com";

@@ -15,11 +15,6 @@ import {
 	windowsProgram,
 } from "@prismalens/agent-host/path-lookup";
 import {
-	type AgentReleaseCache,
-	isNewer,
-	refreshAgentReleases,
-} from "@prismalens/config";
-import {
 	agentCommand,
 	type CommandOpts,
 	type FoundChannel,
@@ -27,16 +22,21 @@ import {
 	type HarnessId,
 	installChannelOf,
 	updateRoute,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
+import * as clock from "../../host/clock.js";
 import {
 	type HarnessSelectionInput,
 	launchProbeOf,
 	resolveOnPath,
 	selectedCopy,
-} from "@prismalens/config/harness-selection";
-import * as clock from "../clock.js";
-import { PrismaService } from "../prisma/prisma.service.js";
-import { updateChecksOn } from "../settings/update.service.js";
+} from "../../host/config/harness-selection.js";
+import {
+	type AgentReleaseCache,
+	isNewer,
+	refreshAgentReleases,
+} from "../../host/config/index.js";
+import { updateChecksOn } from "../../host/settings/update.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 
 const RELEASES_KEY = "AGENT_RELEASES";
 const EXEC_TIMEOUT_MS = 5_000;

@@ -6,7 +6,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 	hostAccountKey,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import type { KeptStop } from "./harness-models.service.js";
 
 /** Which of a harness's variables have a value of their own saved in Settings. */

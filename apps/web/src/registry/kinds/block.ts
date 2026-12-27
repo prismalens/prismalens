@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { FOLD_CLASSES, type FoldClass } from "@prismalens/contracts";
-import { defineKind } from "@prismalens/registry";
+import { FOLD_CLASSES, type FoldClass } from "@prismalens/wire";
+import { defineKind } from "@prismalens/wire/registry";
 import type { MarkId } from "@/components/kit/marks";
 import { defineBlock } from "../defines";
 import {

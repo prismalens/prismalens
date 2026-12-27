@@ -3,8 +3,8 @@
 
 "use client";
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { ThreadAsks, ThreadRunQuery } from "@prismalens/contracts";
+import type { ThreadAsks, ThreadRunQuery } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 /**
  * Thread hooks using oRPC client
  *

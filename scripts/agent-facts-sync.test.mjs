@@ -33,13 +33,13 @@ function syncFacts(pkg, patch, files = [{ filename: "src/agent.ts", patch }]) {
 				join(box, "scripts", file),
 			);
 		put(
-			"packages/@prismalens/providers/src/agent/opencode/pin.json",
+			"packages/wire/src/providers/agent/opencode/pin.json",
 			JSON.stringify({
 				cli: { package: pkg, version: "2.0.0", channel: "npm" },
 			}),
 		);
 		put(
-			"packages/@prismalens/agent-adapters/package.json",
+			"packages/agent-adapters/package.json",
 			JSON.stringify({ devDependencies: {} }),
 		);
 		put(
@@ -50,7 +50,7 @@ export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) =>
 		const original =
 			'export const facts = { rewindVia: { value: { nested: true }, via: "source", verifiedAt: { cli: "1.0.0", adapter: null } } };\n';
 		const factFile = put(
-			"packages/@prismalens/agent-host/src/registry/agents/opencode.ts",
+			"packages/agent-host/src/registry/agents/opencode.ts",
 			original,
 		);
 		const moved = put(

@@ -28,7 +28,7 @@ import {
 	type SignInMethod,
 	type TermsGate,
 	termsGate,
-} from "@prismalens/providers/agents";
+} from "../../providers/agents.js";
 import CATALOGUE_SOURCES from "./catalogue-sources.json" with { type: "json" };
 import { modelProvider, providerName } from "./model-makers.js";
 
@@ -77,7 +77,7 @@ export {
 	type TermsGate,
 	type TermsRuns,
 	type TermsSource,
-} from "@prismalens/providers/agents";
+} from "../../providers/agents.js";
 
 export const HARNESS_IDS = AGENT_IDS;
 export type HarnessId = AgentId;

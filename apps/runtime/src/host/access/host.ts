@@ -3,8 +3,8 @@
 
 import { ORPCError } from "@orpc/nest";
 import type { Request } from "express";
-import { localRequestRefusal } from "../../modules/terminal/local-request.js";
-import { devOrigin } from "../../modules/terminal/terminal-key-issue.js";
+import { localRequestRefusal } from "../../transport/terminal/local-request.js";
+import { devOrigin } from "../../transport/terminal/terminal-key-issue.js";
 import { isOwner } from "./owner.js";
 
 export const HOST_ONLY = "This only works on the computer running PrismaLens.";

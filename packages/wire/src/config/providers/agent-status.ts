@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { installCommand } from "@prismalens/providers/agents";
 /** What Settings → Agents says about an agent beside its check (#1171): its sign-in line and version. */
 import semver from "semver";
 import { quote } from "shell-quote";
-import type { LaunchCopy } from "../harness-selection.js";
+import { installCommand } from "../../providers/agents.js";
 import type { HarnessDescriptor } from "./harness.js";
+
+/** An installed copy of a component, as the host found it. */
+export interface LaunchCopy {
+	version: string;
+	entry: string;
+	pathDirs: string[];
+	args: string[];
+}
 
 type CommandRow = Pick<
 	HarnessDescriptor,

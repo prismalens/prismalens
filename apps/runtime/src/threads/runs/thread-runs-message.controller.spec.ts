@@ -3,20 +3,20 @@
 
 /** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import type { ExecutionContext } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants.js";
 import { Reflector } from "@nestjs/core";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ThrottlerException, ThrottlerStorageService } from "@nestjs/throttler";
 import { ORPCError } from "@orpc/nest";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { DispatchService } from "../dispatch/dispatch.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
-import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
+import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

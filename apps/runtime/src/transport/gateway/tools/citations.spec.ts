@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { executeTool, resultValue } from "@prismalens/integrations/harness";
+import { executeTool, resultValue } from "../../../integrations/harness/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { type CitationsData, citationTools } from "./citations.js";
 

@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUNDLED_MODEL_CATALOGUE } from "@prismalens/config/harness";
+import { BUNDLED_MODEL_CATALOGUE } from "@prismalens/wire/config/harness";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { configStamp } from "./agent-config.js";
 import {

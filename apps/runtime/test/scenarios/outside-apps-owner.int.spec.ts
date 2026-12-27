@@ -8,8 +8,8 @@
 import { createServer } from "node:net";
 import type { INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore } from "@prismalens/auth";
-import { prisma as database } from "@prismalens/database";
+import { createPairingLink, DEVICE_SCOPES, OPERATOR_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
+import { prisma as database } from "../../src/store/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	Browser,
@@ -27,7 +27,7 @@ import {
 	type Side,
 	storePorts,
 	storeSwitch,
-} from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+} from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -73,10 +73,10 @@ beforeAll(async () => {
 		app = await create(...args);
 		return app;
 	}) as typeof NestFactory.create);
-	const { startup } = await import("../../src/main.js");
+	const { startup } = await import("../../src/bootstrap/main.js");
 	await startup;
 	spy.mockRestore();
-	const { OutsideAppsService } = await import("../../src/modules/tool-clients/outside-apps.service.js");
+	const { OutsideAppsService } = await import("../../src/transport/tool-clients/outside-apps.service.js");
 	here = local(
 		{ service: app.get(OutsideAppsService), pagePort: port, pageOrigin: origin() } as Running,
 		ports,
@@ -192,7 +192,7 @@ describe("managing connected apps", () => {
 
 describe("the owner's device cookie", () => {
 	it("is in no redirect or Set-Cookie of either outside port, and buys nothing there", async () => {
-		await app.get((await import("../../src/modules/tool-clients/outside-apps.service.js")).OutsideAppsService).open(
+		await app.get((await import("../../src/transport/tool-clients/outside-apps.service.js")).OutsideAppsService).open(
 			"https://box.example.test",
 		);
 		const stored = JSON.parse(

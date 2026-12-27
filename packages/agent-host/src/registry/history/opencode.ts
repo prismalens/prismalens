@@ -31,7 +31,7 @@ export const read: HistoryReader = (deps) =>
 		return fromStorage(deps, deps.join(dir, "storage", "session"));
 	});
 
-/** upstream `packages/cli/src/database-path.ts`: `$OPENCODE_DB`, else each channel's db. */
+/** upstream `apps/runtime/src/database-path.ts`: `$OPENCODE_DB`, else each channel's db. */
 function databases(deps: HistoryDeps, dir: string): string[] {
 	const set = envOf(deps, "OPENCODE_DB");
 	if (set) {

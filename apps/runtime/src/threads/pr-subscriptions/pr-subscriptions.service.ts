@@ -35,27 +35,23 @@ import {
 	RunWorkspaceSchema,
 	resolveSpec,
 	subscriptionSummary,
-} from "@prismalens/contracts";
-import type { Prisma, PrSubscription } from "@prismalens/database";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../../core/clock.js";
-import { PrismaService } from "../../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../../infrastructure/dispatch/dispatch.service.js";
-import {
-	EVENT_BUS,
-	type EventBus,
-} from "../../../infrastructure/dispatch/event-bus.js";
-import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
-import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
-import { InboxService } from "../../wakes/inbox.service.js";
+} from "@prismalens/wire";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import { InboxService } from "../../automation/wakes/inbox.service.js";
 import {
 	BOOT_ID,
 	SessionLifecycleService,
-} from "../../wakes/session-lifecycle.service.js";
-import { WakesService } from "../../wakes/wakes.service.js";
+} from "../../automation/wakes/session-lifecycle.service.js";
+import { WakesService } from "../../automation/wakes/wakes.service.js";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import type { Prisma, PrSubscription } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { EtagCache } from "../code-hosts/common.js";
 import { HostReadError } from "../code-hosts/common.js";
+import { DispatchService } from "../dispatch/dispatch.service.js";
+import { EVENT_BUS, type EventBus } from "../dispatch/event-bus.js";
 import { parsePrUrl } from "../pr-url.js";
 import {
 	hostDown,
@@ -64,6 +60,7 @@ import {
 	pullRequestView,
 	type ThreadBranch,
 } from "../pull-requests.service.js";
+import { ThreadRunsService } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { readThreadContextSettings } from "../thread-context-settings.js";
 import { recordWatchEvent } from "../watch-events.js";

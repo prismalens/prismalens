@@ -3,18 +3,18 @@
 
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { DESKTOP_BROWSER } from "@prismalens/config";
 import type {
 	BrowserOwner,
 	DesktopBrowserCommand,
 	DesktopBrowserEvent,
-} from "@prismalens/config/desktop-browser";
+} from "@prismalens/wire/config/desktop-browser";
 import {
 	type BrowserWindow,
 	type Event,
 	ipcMain,
 	type WebContents,
 } from "electron";
+import { DESKTOP_BROWSER } from "prismalens/host/config";
 import {
 	BROWSER_CHANNEL,
 	browserUrl,

@@ -13,8 +13,8 @@ import {
 	type PrSubscriptionSpec,
 	type PullRequest,
 	safeLink,
-} from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+} from "@prismalens/wire";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
 import {
 	type EtagCache,
 	type HostRead,

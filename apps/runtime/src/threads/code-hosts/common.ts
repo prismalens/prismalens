@@ -15,16 +15,16 @@ import type {
 	PrReview,
 	PrReviewThread,
 	PrState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	NO_CHECKS,
 	PR_CHECK_RUNS_MAX,
 	PR_FAILING_RUNS_MAX,
 	PR_FILE_PATCH_MAX,
-} from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
-import * as clock from "../../../core/clock.js";
-import { TRUNCATED_HEADER } from "../../integrations/source-request.js";
+} from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import { TRUNCATED_HEADER } from "../../integrations/api/source-request.js";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
 
 export interface HostRead {
 	title: string | null;

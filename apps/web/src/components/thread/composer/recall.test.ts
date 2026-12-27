@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { docText, textDoc } from "@prismalens/contracts";
+import { docText, textDoc } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { recallList } from "../Composer";
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PreviewId } from "@prismalens/config/previews";
-import type { Preview } from "@prismalens/contracts";
+import type { Preview } from "@prismalens/wire";
+import type { PreviewId } from "@prismalens/wire/config/previews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLiveRefreshInterval } from "../live-refresh";
 import { client, orpc } from "../orpc-client";

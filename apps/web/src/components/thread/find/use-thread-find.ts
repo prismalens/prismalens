@@ -11,7 +11,7 @@ import {
 	type FindScope,
 	findOccurrences,
 	type SearchEvents,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { client } from "@/lib/api/orpc-client";
 

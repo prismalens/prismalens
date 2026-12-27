@@ -10,7 +10,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AGENT_REGISTRY, versionOf } from "@prismalens/agent-host";
-import type { HarnessId } from "@prismalens/config/harness";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import {
 	configVar,
 	rootKeys,
@@ -26,12 +26,12 @@ import {
 	type HarnessProbeResult,
 	isolateCheck,
 	probeHarness,
-} from "../src/run/harness-doctor.js";
-import { readAgentLimits } from "../src/run/limits-read.js";
-import { nameThread } from "../src/run/name-thread.js";
-import { deny } from "../src/run/permission.js";
-import { prepareRunEnv } from "../src/run/run-thread.js";
-import { AcpSession } from "../src/runner/acp-client.js";
+} from "../../src/agents/engine/run/harness-doctor.js";
+import { readAgentLimits } from "../../src/agents/engine/run/limits-read.js";
+import { nameThread } from "../../src/agents/engine/run/name-thread.js";
+import { deny } from "../../src/agents/engine/run/permission.js";
+import { prepareRunEnv } from "../../src/agents/engine/run/run-thread.js";
+import { AcpSession } from "../../src/agents/engine/runner/acp-client.js";
 
 /** Server names PrismaLens would find in the agent's config files (§3.1), turned off by name. */
 const FOUND_MCP = ["mk-user", "mk-project"];

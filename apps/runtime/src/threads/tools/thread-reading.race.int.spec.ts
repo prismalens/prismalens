@@ -9,7 +9,7 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getConfig } from "@prismalens/config";
+import { getConfig } from "../../host/config/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 36 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -24,11 +24,11 @@ await vi.hoisted(async () => {
 	process.env.PRISMALENS_HOME = path.join(root, "d");
 });
 
-import { isFailure } from "@prismalens/integrations/harness";
+import { isFailure } from "../../integrations/harness/index.js";
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { ThreadStatusService } = await import(
-	"../threads/thread-status.service.js"
+	"../thread-status.service.js"
 );
 const { InsideCallers } = await import("./inside-callers.service.js");
 const { ThreadFacts } = await import("./thread-facts.service.js");
@@ -42,7 +42,7 @@ let target: string;
 
 beforeAll(async () => {
 	const { resolveMigrationsDir, runMigrations } = await import(
-		"@prismalens/database/migrator"
+		"../../store/migrator/index.js"
 	);
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();

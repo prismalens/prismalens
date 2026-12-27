@@ -206,9 +206,9 @@ async function make(/** @type {string[]} */ argv) {
 	/** @type {Map<number, string>} */
 	const planted = new Map(shots.map((s, i) => [s, plan[i]]));
 
-	const { chromium } = createRequire(
-		join(ROOT, "packages/frontend/package.json"),
-	)("@playwright/test");
+	const { chromium } = createRequire(join(ROOT, "apps/web/package.json"))(
+		"@playwright/test",
+	);
 	const browser = await chromium.launch();
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },

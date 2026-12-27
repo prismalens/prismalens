@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
-import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
+import { ACCESS_LEVEL_LABEL } from "@prismalens/wire";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/kit/Mark";

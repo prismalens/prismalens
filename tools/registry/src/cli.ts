@@ -7,6 +7,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Manifest } from "../../../packages/wire/src/registry/manifest.ts";
 import { behaviourBrief, behaviourIds, coverage } from "./gen/behaviour.ts";
 import {
 	apply,
@@ -23,7 +24,6 @@ import { inspect, inspectText } from "./gen/inspect.ts";
 import { guardLabelCheck, labelCheck } from "./gen/label-run.ts";
 import { ratchet } from "./gen/ratchet-run.ts";
 import { generateWorkspace, workspaceOf } from "./gen/workspace.ts";
-import type { Manifest } from "./manifest.ts";
 import { profileConditions, profileSeeds } from "./ui/quality.ts";
 import {
 	briefRun,

@@ -16,12 +16,15 @@ import { dirname, join, relative, resolve, win32 } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { getCACertificates } from "node:tls";
 import { createBrotliDecompress } from "node:zlib";
-import type { ComponentId, ManagedComponent } from "@prismalens/config";
-import { networkSettings, readNpmConfig } from "@prismalens/config/npm-network";
 import pacote from "pacote";
 import { extract } from "tar";
 import { fetch as download, EnvHttpProxyAgent } from "undici";
 import { openPromise, parseExtraFields } from "yauzl";
+import type { ComponentId, ManagedComponent } from "../../host/config/index.js";
+import {
+	networkSettings,
+	readNpmConfig,
+} from "../../host/config/npm-network.mjs";
 
 export type Artifact =
 	| {

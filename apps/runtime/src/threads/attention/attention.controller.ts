@@ -3,9 +3,9 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { attentionContract } from "@prismalens/contracts";
+import { attentionContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { isLoopbackPeer } from "../terminal/local-request.js";
+import { isLoopbackPeer } from "../../transport/terminal/local-request.js";
 import { AttentionService } from "./attention.service.js";
 
 function deviceOf(request: Request | undefined): string {

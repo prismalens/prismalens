@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { liveChanges } from "../../core/live/live-changes.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AttentionService } from "./attention.service.js";
 
 describe("AttentionService.markThreadRead (#1181)", () => {

@@ -35,13 +35,13 @@ vi.mock("node:module", async (importOriginal) => {
 		},
 	};
 });
-vi.mock("@prismalens/config", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@prismalens/config")>()),
+vi.mock("../host/config/index.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../host/config/index.js")>()),
 	listHarnessStatus: () => [],
 	serviceOwnsWorkspace: () => false,
 	setSecretNotice: () => {},
 }));
-vi.mock("@prismalens/auth", () => ({
+vi.mock("../host/auth/index.js", () => ({
 	createStartupLinkInWorkspace: async () => ({ token: "fake-startup-token" }),
 	buildPairingUrl: (base: string) => base + "/pair#fake-startup-token",
 	onDevicePaired: () => {},

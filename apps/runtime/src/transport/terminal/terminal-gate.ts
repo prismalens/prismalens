@@ -3,9 +3,9 @@
 
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { ACCESS_SCOPE, terminalKeyMatches } from "@prismalens/auth";
-import type { TerminalAvailability } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
+import type { TerminalAvailability } from "@prismalens/wire";
+import { ACCESS_SCOPE, terminalKeyMatches } from "../../host/auth/index.js";
+import * as clock from "../../host/clock.js";
 import { localRequestRefusal } from "./local-request.js";
 
 export interface GateDevice {

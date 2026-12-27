@@ -24,9 +24,9 @@ const who = vi.hoisted(() => ({
 	email: "ada@example.com",
 	excludes: "",
 }));
-vi.mock("../../core/harness/git-spawn.js", async (orig) => {
+vi.mock("../../agents/harness/git-spawn.js", async (orig) => {
 	const real =
-		await orig<typeof import("../../core/harness/git-spawn.js")>();
+		await orig<typeof import("../../agents/harness/git-spawn.js")>();
 	return {
 		...real,
 		gitConfigRead: async (args: string[]) => {

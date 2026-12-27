@@ -3,8 +3,8 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	deliverLive,

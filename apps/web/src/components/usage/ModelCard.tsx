@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { UsageModel } from "@prismalens/contracts";
+import type { UsageModel } from "@prismalens/wire";
 import { useState } from "react";
 import { type FactId, fact } from "@/components/kit/fact";
 import { Problem } from "@/components/shared/State";

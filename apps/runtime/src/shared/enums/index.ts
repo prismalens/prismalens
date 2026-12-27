@@ -9,7 +9,7 @@
  *
  * @module shared/enums
  */
-import { WorkflowStatusSchema } from "@prismalens/contracts/schemas";
+import { WorkflowStatusSchema } from "@prismalens/wire/schemas";
 
 export const WorkflowStatus = WorkflowStatusSchema.enum;
 

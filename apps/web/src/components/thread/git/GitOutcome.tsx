@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitResult } from "@prismalens/contracts";
+import type { GitResult } from "@prismalens/wire";
 import { useContext, useState } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { Button } from "@/components/ui/button";

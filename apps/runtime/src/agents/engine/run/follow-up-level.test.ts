@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type AccessLevel, HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { type AccessLevel, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { afterEach, describe, expect, it } from "vitest";
 import { runThread } from "./run-thread.js";
 import { optionOf } from "./permission.js";

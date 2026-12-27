@@ -20,25 +20,25 @@ afterAll(() => pl.dispose());
 const LOOPS = [
 	{
 		name: "a thread tree tick",
-		load: async () => (await import("../../src/modules/thread-tree/thread-tree.service.js")).ThreadTreeService,
+		load: async () => (await import("../../src/threads/tree/thread-tree.service.js")).ThreadTreeService,
 		step: "sweepCancelled",
 		start: "tick",
 	},
 	{
 		name: "a cron pass",
-		load: async () => (await import("../../src/modules/cron/cron.service.js")).CronService,
+		load: async () => (await import("../../src/automation/cron/cron.service.js")).CronService,
 		step: "pass",
 		start: "tick",
 	},
 	{
 		name: "a settle teardown pass",
-		load: async () => (await import("../../src/modules/threads/thread-lifecycle.service.js")).ThreadLifecycleService,
+		load: async () => (await import("../../src/threads/thread-lifecycle.service.js")).ThreadLifecycleService,
 		step: "teardownDue",
 		start: "tick",
 	},
 	{
 		name: "an attention scan",
-		load: async () => (await import("../../src/modules/attention/attention.service.js")).AttentionService,
+		load: async () => (await import("../../src/threads/attention/attention.service.js")).AttentionService,
 		step: "scanOnce",
 		start: "scan",
 	},

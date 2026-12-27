@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { HarnessStatus } from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,9 +29,9 @@ vi.mock("@/lib/api/hooks", () => ({
 	useUpdateHarnessSettings: () => mocks.update,
 }));
 
-vi.mock("@prismalens/config/harness", async (importOriginal) => {
+vi.mock("@prismalens/wire/config/harness", async (importOriginal) => {
 	const real =
-		await importOriginal<typeof import("@prismalens/config/harness")>();
+		await importOriginal<typeof import("@prismalens/wire/config/harness")>();
 	return {
 		...real,
 		HARNESS_REGISTRY: {

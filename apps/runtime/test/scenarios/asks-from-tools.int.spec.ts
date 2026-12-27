@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { filesHolding } from "./support/files-holding.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 58_000 }); // slowest test 19068 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

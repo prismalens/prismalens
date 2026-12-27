@@ -21,16 +21,16 @@ import {
 	type ThreadJobData,
 	type RunWorkspace,
 	type RunWorkspaceSettings,
-} from "@prismalens/contracts";
-import { MACHINE_CREDENTIAL } from "../../core/harness/git-credential.js";
-import { RepoSourceService } from "../../core/harness/repo-source.service.js";
+} from "@prismalens/wire";
+import { MACHINE_CREDENTIAL } from "../../agents/harness/git-credential.js";
+import { RepoSourceService } from "../../agents/harness/repo-source.service.js";
 import {
 	bindRun,
 	releaseWorktreesIn,
 	runWorktreeDir,
 	setRunWorkspaceSource,
 	unbindRun,
-} from "../../core/harness/run-worktree.js";
+} from "../../agents/harness/run-worktree.js";
 import runThreadJob, {
 	logWorkspaceSetup,
 	rebuildWorkspace,
@@ -42,8 +42,8 @@ import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
 
 const agent = vi.hoisted(() => ({ turn: vi.fn() }));
-vi.mock("@prismalens/engine", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@prismalens/engine")>()),
+vi.mock("../../agents/engine/index.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../agents/engine/index.js")>()),
 	conductRun: agent.turn,
 }));
 

@@ -7,7 +7,7 @@ import {
 	type StatePhase,
 	WORKFLOW_STATUS_PHASE,
 	type WorkflowStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { StateTone } from "@/components/shared/StateWord";
 
 /**

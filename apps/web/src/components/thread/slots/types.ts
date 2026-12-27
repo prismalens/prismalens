@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { PendingAsk } from "@prismalens/contracts";
+import type { PendingAsk } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import type { ReactNode } from "react";
 import type { AutoDecision } from "@/components/thread/composer/AskDock";
 import type { SendInterceptor } from "@/lib/composer-send";

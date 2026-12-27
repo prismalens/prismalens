@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ReferenceTrigger } from "@prismalens/contracts";
+import type { ReferenceTrigger } from "@prismalens/wire";
 
 /** The trigger the caret sits in, and the text it replaces when a hit is picked. */
 export interface ActiveTrigger {

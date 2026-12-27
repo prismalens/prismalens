@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PairedDevice } from "@prismalens/contracts";
+import type { PairedDevice } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { settingOf } from "@/components/kit/registry";

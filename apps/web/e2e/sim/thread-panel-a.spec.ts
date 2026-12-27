@@ -12,7 +12,7 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { simClientEnv } from "../../../../scripts/sim/lib.mjs";
 import { readSim } from "../bar/bar";
 
@@ -239,7 +239,7 @@ test.describe
 			const out =
 				process.env.FIXTURE_OUT ??
 				execSync(
-					`pnpm --silent --filter @prismalens/api fixture:pr-checks --url ${sim.url} --remote`,
+					`pnpm --silent --filter prismalens fixture:pr-checks --url ${sim.url} --remote`,
 					{
 						cwd: ROOT,
 						encoding: "utf8",

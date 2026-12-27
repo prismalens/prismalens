@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import type { ThreadRow, ThreadUnit } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { capped, needsWords, threadList } from "./thread-list.js";
 

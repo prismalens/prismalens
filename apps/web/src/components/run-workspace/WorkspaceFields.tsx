@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Retention, RunWorkspaceSettings } from "@prismalens/contracts";
+import type { Retention, RunWorkspaceSettings } from "@prismalens/wire";
 import { type ReactNode, useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import {

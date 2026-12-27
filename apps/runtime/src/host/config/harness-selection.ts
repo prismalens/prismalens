@@ -19,6 +19,7 @@ export {
 	windowsProgram,
 } from "@prismalens/agent-host/path-lookup";
 
+import type { LaunchCopy } from "@prismalens/wire/config/providers/agent-status";
 import {
 	type ComponentId,
 	HARNESS_AUTO_ORDER,
@@ -28,8 +29,8 @@ import {
 	type HarnessId,
 	type HarnessSelectionFailure,
 	harnessEnvModel,
-} from "./providers/harness.js";
-import { isWindowsMountPath, isWsl } from "./utils/wsl.js";
+} from "@prismalens/wire/config/providers/harness";
+import { isWindowsMountPath, isWsl } from "@prismalens/wire/config/wsl";
 
 // Re-exported so the union stays importable from the module that produces it,
 // even though it is now declared beside the registry.
@@ -134,12 +135,7 @@ export function windowsInstallOnPath(
 	return scanPath(bin, pathEnv, options).windowsOnly;
 }
 
-export interface LaunchCopy {
-	version: string;
-	entry: string;
-	pathDirs: string[];
-	args: string[];
-}
+export type { LaunchCopy };
 
 export type LaunchCopies = Partial<Record<ComponentId, LaunchCopy | null>>;
 export type AgentSource = "managed" | "own";

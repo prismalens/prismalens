@@ -3,7 +3,7 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { test } from "../steps/fixtures";
 import { designChat, waitForChat } from "./design-chat";
 

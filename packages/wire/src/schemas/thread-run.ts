@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	HARNESS_IDS,
-	HARNESS_SELECTION_FAILURES,
-} from "@prismalens/config/harness";
 import { z } from "zod";
+import { HARNESS_IDS, HARNESS_SELECTION_FAILURES } from "../config/harness.js";
 import { lazySchema } from "../lazy-schema.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { AgentLoadoutReportSchema } from "./agent-setup.js";
@@ -77,6 +74,7 @@ import {
 	ThreadMessageEventShape,
 	ThreadStartedShape,
 } from "./thread-tree.js";
+import { RootRequestIdSchema } from "./turn-stop.js";
 
 // Keep the tool and stored page on the same code-point cap (#871).
 export const ArtifactHtmlSchema = /* @__PURE__ */ lazySchema(() =>
@@ -538,6 +536,8 @@ export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
 		usage: RunUsageSchema.nullable().optional(),
 		/** Set when the operator asked the run to stop, so Stopping survives a reload. */
 		stopRequestedAt: DateStringSchema.nullable().optional(),
+		/** The prompt group a Stop names; null when nothing runs. */
+		rootRequestId: RootRequestIdSchema.nullable().optional(),
 		/** Who started the thread: `manual` or `scheduled`. */
 		triggerType: z.string().nullable().optional(),
 		/** What the live turn owes (#673 w59); null when nothing runs, or a legacy claim. */

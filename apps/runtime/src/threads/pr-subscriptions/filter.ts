@@ -7,7 +7,7 @@ import {
 	PR_AUTHOR_LEVEL_RANK,
 	PR_EVENT_GROUP_OF,
 	type PrSubscriptionSpec,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { DerivedEvent, EventPayload } from "./derive.js";
 
 export interface FilterContext {

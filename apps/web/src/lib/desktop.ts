@@ -16,7 +16,7 @@ export interface DesktopBrowser {
 	onPress: (listener: (tab: string) => void) => () => void;
 }
 
-/** What the Electron preload exposes (`packages/desktop/src/preload.cts`); absent in a browser. */
+/** What the Electron preload exposes (`apps/desktop/src/preload.cts`); absent in a browser. */
 interface DesktopBridge {
 	keepAwake?: (enabled?: boolean) => Promise<boolean | null>;
 	update?: (action: "status" | "check" | "restart") => Promise<{
@@ -47,7 +47,7 @@ declare global {
 }
 
 /**
- * The desktop title row, `--header-h` and TITLEBAR_HEIGHT in packages/desktop (#1020):
+ * The desktop title row, `--header-h` and TITLEBAR_HEIGHT in apps/desktop (#1020):
  * floating menus keep below the window controls.
  */
 export function titleRowHeight(): number {

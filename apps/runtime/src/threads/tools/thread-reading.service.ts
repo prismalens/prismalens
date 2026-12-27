@@ -9,21 +9,21 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 	type WorktreeRepoChanges,
-} from "@prismalens/contracts";
-import { Prisma } from "@prismalens/database";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
+} from "@prismalens/wire";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import {
 	type Failure,
 	fail,
 	isFailure,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../integrations/harness/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AsksService } from "../asks/asks.service.js";
-import { readWorktreeChanges } from "../thread-runs/worktree-changes.js";
-import { threadLink } from "../thread-tree/tree-text.js";
-import { PullRequestsService } from "../threads/pull-requests.service.js";
+import { PullRequestsService } from "../pull-requests.service.js";
+import { readWorktreeChanges } from "../runs/worktree-changes.js";
+import { threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
 import { said } from "./said.js";
 import {

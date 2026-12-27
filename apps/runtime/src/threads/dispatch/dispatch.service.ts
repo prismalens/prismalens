@@ -11,16 +11,6 @@ import {
 	OnModuleInit,
 	Optional,
 } from "@nestjs/common";
-import { getConfig } from "@prismalens/config";
-import {
-	type AccessLevel,
-	HARNESS_IDS,
-	HARNESS_REGISTRY,
-	type HarnessId,
-	type ModelSource,
-	resolveHarnessModel,
-} from "@prismalens/config/harness";
-import { THREAD_DEFAULTS } from "@prismalens/config/thread-run";
 import type {
 	AskAnswer,
 	CanonicalEvent,
@@ -40,7 +30,7 @@ import type {
 	ThreadRun,
 	TurnOutcome,
 	WorkflowStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	AccessLevelSchema,
 	agentSignedOut,
@@ -66,8 +56,15 @@ import {
 	SEND_REFUSALS,
 	systemWritten,
 	ThreadJobDataSchema,
-} from "@prismalens/contracts";
-import type { Prisma, QueueItem, Thread } from "@prismalens/database";
+} from "@prismalens/wire";
+import {
+	type AccessLevel,
+	HARNESS_IDS,
+	HARNESS_REGISTRY,
+	type HarnessId,
+	type ModelSource,
+	resolveHarnessModel,
+} from "@prismalens/wire/config/harness";
 import {
 	type AskResult,
 	classifyFailure,
@@ -75,33 +72,37 @@ import {
 	type OutgoingMessage,
 	reapLiveHarnesses,
 	type SteerLine,
-} from "@prismalens/engine";
-import { missingInstance } from "../../core/harness/agent-instance.service.js";
-import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { RepoSourceService } from "../../core/harness/repo-source.service.js";
-import { ThreadNamerService } from "../../core/harness/thread-namer.service.js";
-import { AdmissionService } from "../../core/lifecycle/admission.service.js";
-import { RuntimeLifecycleService } from "../../core/lifecycle/runtime-lifecycle.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../agents/engine/index.js";
+import { missingInstance } from "../../agents/harness/agent-instance.service.js";
+import { AgentSetupService } from "../../agents/harness/agent-setup.service.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { RepoSourceService } from "../../agents/harness/repo-source.service.js";
+import { ThreadNamerService } from "../../agents/harness/thread-namer.service.js";
+import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
+import { RuntimeLifecycleService } from "../../bootstrap/lifecycle/runtime-lifecycle.service.js";
+import { getConfig } from "../../host/config/index.js";
+import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
 import {
 	TelemetryService,
 	triggerFor,
-} from "../../core/telemetry/telemetry.service.js";
-import { GatewayService } from "../../modules/gateway/gateway.service.js";
-import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
+} from "../../host/telemetry/telemetry.service.js";
+import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import {
 	GitCredentialService,
 	pickOf,
-} from "../../modules/integrations/git-credential.service.js";
-import { agentCommandsKey } from "../../modules/references/references.service.js";
-import { shownFullName } from "../../modules/repositories/serialize-repository.js";
+} from "../../integrations/api/git-credential.service.js";
+import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import {
 	interruptedRunIds,
 	RunWorkspacesService,
-} from "../../modules/run-workspaces/run-workspaces.service.js";
-import { attachmentsDir } from "../../modules/thread-runs/attachments.service.js";
-import type { InternalThreadResultDto } from "../../modules/thread-runs/dto/index.js";
+} from "../../projects/run-workspaces/run-workspaces.service.js";
+import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import type { Prisma, QueueItem, Thread } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import { agentCommandsKey } from "../references/references.service.js";
+import { attachmentsDir } from "../runs/attachments.service.js";
+import type { InternalThreadResultDto } from "../runs/dto/index.js";
 import {
 	type AgentSessions,
 	agentSessionsOf,
@@ -109,17 +110,12 @@ import {
 	handoffPreflight,
 	rowKey,
 	sessionKey,
-} from "../../modules/thread-runs/follow-up-route.js";
-import { forkSource } from "../../modules/thread-runs/fork-source.js";
-import {
-	runScope,
-	runScopeKey,
-	sharesAdmission,
-} from "../../modules/thread-runs/run-scope.js";
-import { StreamRelayService } from "../../modules/thread-runs/stream-relay.service.js";
-import { ThreadRunsService } from "../../modules/thread-runs/thread-runs.service.js";
-import { endedNote } from "../../modules/threads/settled.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+} from "../runs/follow-up-route.js";
+import { forkSource } from "../runs/fork-source.js";
+import { runScope, runScopeKey, sharesAdmission } from "../runs/run-scope.js";
+import { StreamRelayService } from "../runs/stream-relay.service.js";
+import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { endedNote } from "../settled.js";
 import {
 	busyReason,
 	CHECKOUT_BUSY,
@@ -167,8 +163,8 @@ import {
 /** Settings → Agent → "Questions from agents wait for", in minutes (#1024). */
 export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
-import * as clock from "../../core/clock.js";
-import { readPreview } from "../../core/previews/preview-state.js";
+import * as clock from "../../host/clock.js";
+import { readPreview } from "../../host/previews/preview-state.js";
 import { lineView } from "../queue/line-view.js";
 import {
 	extrasOf,

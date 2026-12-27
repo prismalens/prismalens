@@ -2,14 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { needsNewerClient } from "@prismalens/agent-host";
+import type { AgentUpdateRow } from "@prismalens/wire";
 import {
 	type AgentCompat,
 	type ComponentId,
 	isNewer,
 	rate,
 	ratePair,
-} from "@prismalens/config";
-import type { AgentUpdateRow } from "@prismalens/contracts";
+} from "../../host/config/index.js";
 import type { AgentInstallService } from "./agent-install.service.js";
 
 /** One half of an agent: its program or its adapter. */

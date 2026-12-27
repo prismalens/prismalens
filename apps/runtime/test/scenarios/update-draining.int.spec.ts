@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/contracts";
+import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 

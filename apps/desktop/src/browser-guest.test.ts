@@ -7,7 +7,7 @@
  */
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { DESKTOP_BROWSER } from "@prismalens/config";
+import { DESKTOP_BROWSER } from "prismalens/host/config";
 import type { BrowserWindow } from "electron";
 import { beforeEach, expect, it, vi } from "vitest";
 

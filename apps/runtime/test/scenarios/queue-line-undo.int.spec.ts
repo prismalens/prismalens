@@ -5,8 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createPairingLink, prismaPairingStore } from "@prismalens/auth";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { createPairingLink, prismaPairingStore } from "../../src/host/auth/index.js";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";

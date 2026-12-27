@@ -11,22 +11,22 @@ import {
 	STALL_AFTER_MS,
 	type ThreadStatus,
 	type ThreadStatusInfo,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
+} from "@prismalens/wire";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
 import {
 	type Failure,
 	fail,
 	isFailure,
-} from "@prismalens/integrations/harness";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../integrations/harness/index.js";
+import { shownFullName } from "../../projects/repositories/serialize-repository.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { shownFullName } from "../repositories/serialize-repository.js";
-import { threadIdOf, threadLink } from "../thread-tree/tree-text.js";
-import { SIDE_QUESTION } from "../threads/side-question.js";
-import { ThreadStatusService } from "../threads/thread-status.service.js";
-import { ThreadsService } from "../threads/threads.service.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { SIDE_QUESTION } from "../side-question.js";
+import { ThreadStatusService } from "../thread-status.service.js";
+import { ThreadsService } from "../threads.service.js";
+import { threadIdOf, threadLink } from "../tree/tree-text.js";
 import type { ThreadCaller, ThreadTarget } from "./caller.js";
 import { levelOf } from "./level.js";
 

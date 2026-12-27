@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
-import { sourceRequestFn } from "../../integrations/source-request.js";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
+import { sourceRequestFn } from "../../integrations/api/source-request.js";
 import { fakeHost } from "../__fixtures__/fake-host.js";
 import { bitbucket } from "./bitbucket.js";
 import { HostWriteError } from "./common.js";

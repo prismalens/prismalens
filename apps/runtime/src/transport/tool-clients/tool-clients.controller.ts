@@ -3,12 +3,12 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { toolClientsContract } from "@prismalens/contracts";
+import { toolClientsContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { readCookie } from "../../core/auth/device-cookie.js";
-import { OperatorResolver } from "../../core/auth/operator.resolver.js";
-import { Public } from "../../core/auth/public.decorator.js";
+import { readCookie } from "../../host/access/device-cookie.js";
+import { OperatorResolver } from "../../host/access/operator.resolver.js";
+import { Public } from "../../host/access/public.decorator.js";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { ConnectedAppsService } from "./connected-apps.service.js";
 import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";

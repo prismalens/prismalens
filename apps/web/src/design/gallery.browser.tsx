@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { BrowserTab, PendingAsk } from "@prismalens/contracts";
+import type { BrowserTab, PendingAsk } from "@prismalens/wire";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import {

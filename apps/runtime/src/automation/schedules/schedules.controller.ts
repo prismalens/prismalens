@@ -3,11 +3,11 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { STARTUP_LINK_LABEL } from "@prismalens/auth";
-import { SCHEDULE_HOST_ONLY, schedulesContract } from "@prismalens/contracts";
+import { SCHEDULE_HOST_ONLY, schedulesContract } from "@prismalens/wire";
 import type { Request } from "express";
-import { isOwner, requireOwner } from "../../core/auth/owner.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
+import { isOwner, requireOwner } from "../../host/access/owner.js";
+import { STARTUP_LINK_LABEL } from "../../host/auth/index.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { ScheduleError, SchedulesService } from "./schedules.service.js";
 
 /** Every device reads; only the owner writes (#979, #982). */

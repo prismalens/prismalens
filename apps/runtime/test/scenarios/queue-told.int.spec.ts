@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -223,8 +223,8 @@ describe("the sender's agent", () => {
 	it("is still told after a turn that was refused before it started", async () => {
 		const t = await sentAndWaiting();
 		await remove(t.to, t.messageId);
-		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
-		const { FollowUpRefused } = await import("../../src/infrastructure/dispatch/job-store.js");
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
+		const { FollowUpRefused } = await import("../../src/threads/dispatch/job-store.js");
 		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService) as InstanceType<typeof DispatchService>;
 		const spy = vi.spyOn(dispatch, "borrowedCheckouts").mockRejectedValueOnce(new FollowUpRefused("Not now."));
 		const res = await pl.fetchAs("POST", `${threadPath(t.from)}/messages`, { text: "refused", mode: "queue" });

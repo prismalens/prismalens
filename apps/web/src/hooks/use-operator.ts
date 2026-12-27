@@ -8,7 +8,7 @@
  * cannot disagree.
  */
 
-import type { Whoami } from "@prismalens/contracts";
+import type { Whoami } from "@prismalens/wire";
 import {
 	CancelledError,
 	type QueryClient,

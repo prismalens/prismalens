@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitCommand } from "@prismalens/contracts";
+import type { GitCommand } from "@prismalens/wire";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { GitActionsService } from "./git-actions.service.js";
@@ -30,8 +30,8 @@ vi.mock("./git-host-write.js", async (orig) => ({
 	openRequest: hoisted.openRequest,
 	publishRepository: hoisted.publishRepository,
 }));
-vi.mock("../integrations/git-access.js", async (orig) => ({
-	...(await orig<typeof import("../integrations/git-access.js")>()),
+vi.mock("../integrations/api/git-access.js", async (orig) => ({
+	...(await orig<typeof import("../integrations/api/git-access.js")>()),
 	originOf: hoisted.originOf,
 }));
 vi.mock("./git-local.js", async (orig) => ({

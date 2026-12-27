@@ -9,9 +9,9 @@ import {
 	programOnPath,
 	windowsProgram,
 } from "@prismalens/agent-host/path-lookup";
-import { homeTree } from "@prismalens/config";
-import { signalProcess } from "../../infrastructure/dispatch/process-signals.js";
-import * as clock from "../clock.js";
+import * as clock from "../../host/clock.js";
+import { homeTree } from "../../host/config/index.js";
+import { signalProcess } from "../../threads/dispatch/process-signals.js";
 import { type GitSignIn, gitEnv, type TokenEnv } from "./git-env.js";
 import { scrubGitStderr } from "./git-failure.js";
 

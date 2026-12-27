@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { BrowserResizeInputSchema } from "@prismalens/contracts";
+import { BrowserResizeInputSchema } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 
 describe("BrowserResizeInputSchema", () => {

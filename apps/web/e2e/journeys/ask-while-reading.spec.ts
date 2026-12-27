@@ -3,7 +3,7 @@
 // Areas (#1419): @area:thread/composer
 
 import { expect } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { visit, waitForRun } from "../steps/product";
 

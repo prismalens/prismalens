@@ -10,7 +10,7 @@ import {
 	chipText,
 	type LinkTarget,
 	type ReferenceRef,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** The attribute the composer reads a chip from. */
 export const chipData = (attrs: ChipAttrs) => ({

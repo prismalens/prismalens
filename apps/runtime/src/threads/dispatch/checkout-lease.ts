@@ -7,11 +7,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { relative } from "node:path";
-import type { BorrowedCheckout } from "@prismalens/contracts";
-import { LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+import type { BorrowedCheckout } from "@prismalens/wire";
+import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitMissingError,
@@ -19,9 +17,11 @@ import {
 	GitSpawnError,
 	type SpawnGitOptions,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { inBatches } from "../../core/in-batches.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../agents/harness/git-spawn.js";
+import * as clock from "../../host/clock.js";
+import { inBatches } from "../../host/in-batches.js";
+import type { Prisma } from "../../store/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { checkoutStatus } from "./checkout-status.js";
 import { busyAt, CanonicalBusy, canonical, overlaps } from "./folder-lock.js";
 

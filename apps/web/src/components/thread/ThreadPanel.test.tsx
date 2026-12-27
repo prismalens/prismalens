@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { WorktreeChanges } from "@prismalens/contracts";
+import type { WorktreeChanges } from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AskCard } from "@/components/thread/RunDock";

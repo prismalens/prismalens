@@ -7,7 +7,7 @@ import {
 	askActionTitle,
 	capitalTerm,
 	prHostTerms,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import {
 	ArrowUpFromLine,

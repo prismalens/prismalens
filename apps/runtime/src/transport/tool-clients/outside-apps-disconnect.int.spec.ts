@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** What a connected app may still do after Disconnect or lower limits, mid-call and between calls. */
-import { resultValue } from "@prismalens/integrations/harness";
+import { resultValue } from "../../integrations/harness/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type AddedCall,

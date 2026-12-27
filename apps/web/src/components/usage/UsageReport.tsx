@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	UsageBucket,
-	UsageModel,
-	UsageSummary,
-} from "@prismalens/contracts";
+import type { UsageBucket, UsageModel, UsageSummary } from "@prismalens/wire";
 import { CircleSlash } from "lucide-react";
 import { useState } from "react";
 import { fact } from "@/components/kit/fact";

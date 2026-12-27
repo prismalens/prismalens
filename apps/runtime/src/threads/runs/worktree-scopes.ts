@@ -43,14 +43,14 @@ import {
 	type WorktreeFileContent,
 	type WorktreePatch,
 	type WorktreeRepoChanges,
-} from "@prismalens/contracts";
-import { pathAsWritten } from "@prismalens/engine";
-import * as clock from "../../core/clock.js";
+} from "@prismalens/wire";
+import { pathAsWritten } from "../../agents/engine/index.js";
 import {
 	borrowedPaths,
 	WORKTREE_PREFIX,
 	worktreeRoots,
-} from "../../core/harness/run-worktree.js";
+} from "../../agents/harness/run-worktree.js";
+import * as clock from "../../host/clock.js";
 import {
 	linkedPath,
 	nameStatus,

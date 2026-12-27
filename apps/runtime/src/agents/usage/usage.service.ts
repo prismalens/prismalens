@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import {
 	type AgentLimits,
 	LIMIT_WINDOWS,
@@ -16,10 +15,14 @@ import {
 	type UsageQuery,
 	type UsageSummary,
 	type UsageWindow,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import * as clock from "../../host/clock.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { HarnessService } from "../harness/harness.service.js";
 import {
 	LIMIT_SOURCE,
 	type LimitReadEntry,

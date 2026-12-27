@@ -6,7 +6,7 @@ import type {
 	ReferenceSearchResult,
 	ReferenceTrigger,
 	ThreadStatusInfo,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import {
 	CircleDot,

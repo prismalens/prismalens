@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import type { SharedRevisionEvent } from "@prismalens/contracts/schemas";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import type { SharedRevisionEvent } from "@prismalens/wire/schemas";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useContext, useEffect, useState } from "react";
 

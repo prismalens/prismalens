@@ -5,7 +5,7 @@ import {
 	type AgentsStartThreads,
 	THREAD_TREE_DEFAULTS,
 	type ThreadTreeSettings,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";

@@ -20,6 +20,22 @@ import {
 	type OnModuleInit,
 	Optional,
 } from "@nestjs/common";
+import type {
+	About,
+	QuitCheck,
+	UpdateAutoInstall,
+	UpdateInstallAvailability,
+	UpdateInstallStatus,
+	UpdatePrefs,
+} from "@prismalens/wire";
+import { AgentInstallService } from "../../agents/harness/agent-install.service.js";
+import type { ManagedAgentsService } from "../../agents/harness/managed-agents.service.js";
+import { MANAGED_AGENTS } from "../../agents/harness/managed-agents.token.js";
+import { AdmissionService } from "../../bootstrap/lifecycle/admission.service.js";
+import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import * as clock from "../clock.js";
+import { rm } from "../config/held-files.js";
 import {
 	autoInstallBlockedBy,
 	effectiveUpdateChannel,
@@ -45,23 +61,7 @@ import {
 	updateOwner,
 	upgradeCommand,
 	writeUpdateChannel,
-} from "@prismalens/config";
-import { rm } from "@prismalens/config/held-files";
-import type {
-	About,
-	QuitCheck,
-	UpdateAutoInstall,
-	UpdateInstallAvailability,
-	UpdateInstallStatus,
-	UpdatePrefs,
-} from "@prismalens/contracts";
-import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import * as clock from "../clock.js";
-import { AgentInstallService } from "../harness/agent-install.service.js";
-import type { ManagedAgentsService } from "../harness/managed-agents.service.js";
-import { MANAGED_AGENTS } from "../harness/managed-agents.token.js";
-import { AdmissionService } from "../lifecycle/admission.service.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+} from "../config/index.js";
 import { AboutService, resolveLogDir } from "./about.service.js";
 import {
 	type HandoffConfig,

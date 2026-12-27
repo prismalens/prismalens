@@ -19,6 +19,8 @@ import {
 } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { dirname, join, win32 } from "node:path";
+import { defineCommand } from "citty";
+import consola from "consola";
 import {
 	capServiceLog,
 	installedService,
@@ -29,9 +31,7 @@ import {
 	type SupervisorStatus,
 	servicePipe,
 	type WindowsServiceUnit,
-} from "@prismalens/config";
-import { defineCommand } from "citty";
-import consola from "consola";
+} from "../host/config/index.js";
 import { HOME_FLAG } from "./home-flag.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
 

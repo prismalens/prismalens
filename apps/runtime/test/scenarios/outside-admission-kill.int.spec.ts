@@ -9,22 +9,22 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { LAUNCHER_STOP_MESSAGE } from "@prismalens/config";
+import { LAUNCHER_STOP_MESSAGE } from "../../src/host/config/index.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
 	type Answered,
 	queuedTurn,
 	threadOf,
-} from "../../src/modules/tool-clients/__fixtures__/admission.js";
+} from "../../src/transport/tool-clients/__fixtures__/admission.js";
 import {
 	connectDatabase,
 	freePair,
 	LIMITS,
 	prisma,
 	storePorts,
-} from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
-import { pl } from "../../src/modules/tool-clients/__fixtures__/owner.js";
-import { ToolClientsService } from "../../src/modules/tool-clients/tool-clients.service.js";
+} from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
+import { pl } from "../../src/transport/tool-clients/__fixtures__/owner.js";
+import { ToolClientsService } from "../../src/transport/tool-clients/tool-clients.service.js";
 import { completed, promptsWith } from "./support/outside-turns.js";
 import { eventually } from "./support/scenario-app.js";
 

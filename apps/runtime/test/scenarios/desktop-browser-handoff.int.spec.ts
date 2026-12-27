@@ -3,12 +3,12 @@
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import type { BrowserHostService } from "../../src/modules/browser/browser-host.service.js";
-import type { DesktopChannel } from "../../src/modules/browser/desktop-browser.js";
-import type { BrowserToolCall } from "../../src/modules/gateway/tools/browser.js";
+import type { BrowserHostService } from "../../src/host/browser/browser-host.service.js";
+import type { DesktopChannel } from "../../src/host/browser/desktop-browser.js";
+import type { BrowserToolCall } from "../../src/transport/gateway/tools/browser.js";
 import { DesktopPeer } from "./support/desktop-peer.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -22,7 +22,7 @@ const pl = new ScenarioApp();
 const peer = new DesktopPeer();
 
 const wire = vi.hoisted(() => ({ channel: undefined as DesktopChannel | undefined }));
-vi.mock(import("../../src/modules/browser/desktop-browser.js"), async (original) => {
+vi.mock(import("../../src/host/browser/desktop-browser.js"), async (original) => {
 	const real = await original();
 	return {
 		...real,
@@ -58,7 +58,7 @@ beforeAll(async () => {
 	await peer.start();
 	wire.channel = peer;
 	await pl.boot();
-	const { BrowserHostService } = await import("../../src/modules/browser/browser-host.service.js");
+	const { BrowserHostService } = await import("../../src/host/browser/browser-host.service.js");
 	host = pl.resolve<BrowserHostService>(BrowserHostService) as BrowserHostService;
 }, 255_000); // the engine's three tries, then the 120 s boot
 
@@ -293,7 +293,7 @@ describe("A desktop window that cannot hold a tab (#1411)", () => {
 	});
 
 	it("Given a window that never attaches the tab, When 10 s pass, Then the tab is closed there and opens streamed", async () => {
-		const clock = await import("../../src/core/clock.js");
+		const clock = await import("../../src/host/clock.js");
 		const armed: Array<() => void> = [];
 		clock.useTimers({
 			setTimeout: ((fn: () => void, ms?: number) =>
@@ -374,7 +374,7 @@ describe("Clear signs out of both browsers (#1411)", () => {
 	});
 
 	it("Given a clear that timed out, When its late answer arrives during the next clear, Then the next clear keeps its own answer", async () => {
-		const clock = await import("../../src/core/clock.js");
+		const clock = await import("../../src/host/clock.js");
 		const timeouts: Array<() => void> = [];
 		clock.useTimers({
 			setTimeout: ((fn: () => void, ms?: number) =>

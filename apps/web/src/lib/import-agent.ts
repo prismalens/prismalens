@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { HarnessStatus } from "@prismalens/wire";
 import { agentReadiness } from "@/components/agent/agent-readiness";
 
 /** What the import hands the composer: the project's agents, newest use first. */

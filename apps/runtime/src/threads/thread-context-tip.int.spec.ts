@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BranchPrefixSchema, ThreadContextSchema } from "@prismalens/contracts";
+import { BranchPrefixSchema, ThreadContextSchema } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	newBranchName,

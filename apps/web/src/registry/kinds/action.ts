@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind } from "@prismalens/registry";
+import { defineKind } from "@prismalens/wire/registry";
 import { defineAction } from "@/components/kit/actions";
 import { labelled, reachable } from "../guards";
 import { dottedId, fn, icon, text, z } from "./schema";

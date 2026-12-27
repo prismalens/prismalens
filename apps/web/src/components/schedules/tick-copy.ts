@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Schedule, ScheduleTick } from "@prismalens/contracts";
+import type { Schedule, ScheduleTick } from "@prismalens/wire";
 import { type StatusKind, statusWord } from "@/components/kit/Status";
 
 /** What a schedule is about, in the list and on its page (#1020). */

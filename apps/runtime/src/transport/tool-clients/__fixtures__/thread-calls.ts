@@ -6,9 +6,9 @@
 import "../../../../test/scenarios/support/scenario-app.js";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import type { Prisma } from "@prismalens/database";
-import { DATA_NOTE, resultValue } from "@prismalens/integrations/harness";
-import { date } from "../../../core/clock.js";
+import { date } from "../../../host/clock.js";
+import { DATA_NOTE, resultValue } from "../../../integrations/harness/index.js";
+import type { Prisma } from "../../../store/index.js";
 import type { ToolClientLimits } from "../tool-clients.service.js";
 import { LIMITS, mcp, prisma, type Side } from "./outside-apps.js";
 import { api, connected, here } from "./owner.js";

@@ -2,24 +2,24 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { HarnessModule } from "../../core/harness/harness.module.js";
-import { CronModule } from "../cron/cron.module.js";
-import { THREAD_WATCHES } from "../gateway/tools/watches.js";
-import { ImagesModule } from "../images/images.module.js";
-import { IntegrationsModule } from "../integrations/integrations.module.js";
-import { WORK_ITEMS } from "../references/work-items.provider.js";
-import { RepositoriesModule } from "../repositories/repositories.module.js";
-import { RunWorkspacesModule } from "../run-workspaces/run-workspaces.module.js";
-import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
+import { HarnessModule } from "../agents/harness/harness.module.js";
+import { CronModule } from "../automation/cron/cron.module.js";
+import { IntegrationsModule } from "../integrations/api/integrations.module.js";
+import { RepositoriesModule } from "../projects/repositories/repositories.module.js";
+import { RunWorkspacesModule } from "../projects/run-workspaces/run-workspaces.module.js";
+import { THREAD_WATCHES } from "../transport/gateway/tools/watches.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
+import { ImagesModule } from "./images/images.module.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PrSubscriptionsController } from "./pr-subscriptions.controller.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import { WORK_ITEMS } from "./references/work-items.provider.js";
 import { RemoteBranchesService } from "./remote-branches.service.js";
 import { RewindService } from "./rewind.service.js";
+import { ThreadRunsModule } from "./runs/thread-runs.module.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadContextSettingsController } from "./thread-context-settings.controller.js";
 import { ThreadGroupsController } from "./thread-groups.controller.js";

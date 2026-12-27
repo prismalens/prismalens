@@ -3,7 +3,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ThreadJobData } from "@prismalens/contracts";
+import type { ThreadJobData } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunPorts } from "./run-ports.js";
 import { fromPerson, fromSystem } from "./message-origin.js";
@@ -30,9 +30,9 @@ vi.mock("./in-process-runner.js", async (importOriginal) => {
 	};
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { ThreadRunsService } = await import(
-	"../../modules/thread-runs/thread-runs.service.js"
+	"../runs/thread-runs.service.js"
 );
 const {
 	CheckoutGone,
@@ -48,7 +48,7 @@ const { createPrismaThreadStore } = await import(
 	"./prisma-thread-store.js"
 );
 const { agentSessionsOf } = await import(
-	"../../modules/thread-runs/follow-up-route.js"
+	"../runs/follow-up-route.js"
 );
 
 type Row = Record<string, unknown>;
@@ -74,7 +74,7 @@ class FakeJobDelegate {
 }
 
 function fakePrisma(rows: Row[]) {
-	return { job: new FakeJobDelegate(rows) } as unknown as import("../../core/prisma/prisma.service.js").PrismaService;
+	return { job: new FakeJobDelegate(rows) } as unknown as import("../../store/prisma/prisma.service.js").PrismaService;
 }
 
 function fakeBus() {
@@ -96,12 +96,12 @@ const legacy: Record<"initial" | "chat" | "ask" | "continue", string> = {
 };
 
 beforeAll(async () => {
-	const { getConfig } = await import("@prismalens/config");
+	const { getConfig } = await import("../../host/config/index.js");
 	if (!getConfig().PRISMALENS_DB_URL.includes(env.root))
 		throw new Error(`refusing to run: the config was read first (${getConfig().PRISMALENS_DB_URL})`);
-	const { runMigrations } = await import("@prismalens/database/migrator");
+	const { runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ log: () => {} });
-	const { prisma: raw } = await import("@prismalens/database");
+	const { prisma: raw } = await import("../../store/index.js");
 	const seed = async (form: keyof typeof legacy, payload: (id: string) => Row) => {
 		legacyNo++;
 		const id = `10000000-0000-4000-8000-0000000000${String(legacyNo).padStart(2, "0")}`;
@@ -881,9 +881,9 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 	it("snapshotWith returns the repository's pinned credential when another saved token comes first", async () => {
 		const { ports, service } = realDispatch();
 		const {ConfigService}=await import("@nestjs/config");
-		const {CredentialsService}=await import("../../modules/integrations/crypto/credentials.service.js");
-		const {GitCredentialService}=await import("../../modules/integrations/git-credential.service.js");
-		const {IntegrationsService}=await import("../../modules/integrations/integrations.service.js");
+		const {CredentialsService}=await import("../../integrations/api/crypto/credentials.service.js");
+		const {GitCredentialService}=await import("../../integrations/api/git-credential.service.js");
+		const {IntegrationsService}=await import("../../integrations/api/integrations.service.js");
 		const {telemetryStub}=await import("../../../test/factories/index.js");
 		const creds=new CredentialsService(new ConfigService({PRISMALENS_ENCRYPTION_KEY:"0123456789abcdef".repeat(4)}));
 		const gitCredentials = new GitCredentialService(prisma,creds,new IntegrationsService(prisma,creds,telemetryStub()));
@@ -2346,7 +2346,7 @@ describe("DispatchService.borrowedCheckouts: a checkout that cannot be read righ
 	it("is refused as retryable, not as gone, so a wake tries again", async () => {
 		const { service } = realDispatch();
 		const lease = await import("./checkout-lease.js");
-		const { GitSpawnError } = await import("../../core/harness/git-spawn.js");
+		const { GitSpawnError } = await import("../../agents/harness/git-spawn.js");
 		vi.spyOn(service, "recordedCheckouts").mockResolvedValue(["/code/shop"]);
 		vi.spyOn(prisma.repository, "findUnique").mockResolvedValue({ url: "/code/shop" } as never);
 		lease.setCheckoutGit(async () =>

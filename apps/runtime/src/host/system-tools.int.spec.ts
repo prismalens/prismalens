@@ -4,8 +4,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { resolveWindowsPowerShell } from "@prismalens/config";
-import { resolveOnPath } from "@prismalens/config/harness-selection";
+import { resolveWindowsPowerShell } from "./config/index.js";
+import { resolveOnPath } from "./config/harness-selection.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 31_000 }); // a cold Windows PowerShell took 10.2 s on a hosted runner; 3x, rounded up (#1154)

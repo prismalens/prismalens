@@ -13,7 +13,7 @@ import {
 	MAX_QUOTES_PER_MESSAGE,
 	MAX_REFERENCES_PER_MESSAGE,
 	sameDoc,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {

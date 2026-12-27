@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import { TOOL_ASK_BRANCH } from "../../modules/asks/asks.service.js";
-import { TREE_BRANCH } from "../../modules/thread-tree/tree-text.js";
-import { LINKS_BRANCH } from "../../modules/threads/pull-requests.service.js";
-import { WATCHES_BRANCH } from "../../modules/threads/thread-watches.service.js";
+import { TOOL_ASK_BRANCH } from "../../threads/asks/asks.service.js";
+import { TREE_BRANCH } from "../../threads/tree/tree-text.js";
+import { LINKS_BRANCH } from "../../threads/pull-requests.service.js";
+import { WATCHES_BRANCH } from "../../threads/thread-watches.service.js";
 import { LiveChanges, mergeChanges } from "./live-changes.js";
 import { NON_AGENT_BRANCHES } from "./step-text.js";
 

@@ -13,8 +13,8 @@ import { pathToFileURL } from "node:url";
 import { Logger } from "@nestjs/common";
 import { MIRROR_TIPS } from "@prismalens/agent-host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setMirrorLocations, sweepUnusedMirrors } from "../../core/harness/mirror-location.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { setMirrorLocations, sweepUnusedMirrors } from "../../agents/harness/mirror-location.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // a real start of the API; 3x the slowest expected case (#1154)

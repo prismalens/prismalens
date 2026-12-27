@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
 	agentName,
 	type PendingAsk,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { CommandText } from "@/components/kit/CommandText";

@@ -7,7 +7,7 @@ import {
 	type CanonicalEvent,
 	isWorkflowLive,
 	workedSeconds,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 export type Timed = {
 	status: string;

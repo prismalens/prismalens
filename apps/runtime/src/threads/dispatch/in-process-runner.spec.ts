@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SteerPort } from "@prismalens/engine";
+import type { SteerPort } from "../../agents/engine/index.js";
 import { describe, expect, it, vi } from "vitest";
 import type { RunSink } from "./dispatcher.js";
 import { createInProcessRunner } from "./in-process-runner.js";

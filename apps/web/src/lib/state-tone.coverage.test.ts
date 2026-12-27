@@ -3,7 +3,7 @@
 
 import {
 	WORKFLOW_STATUS_PHASE,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import type { StateTone } from "@/components/shared/StateWord";
 import {

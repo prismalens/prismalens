@@ -20,7 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RunWorkspace, ScopedDiff } from "@prismalens/contracts";
+import type { RunWorkspace, ScopedDiff } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	forgetNow,
@@ -48,7 +48,7 @@ const gitHook = vi.hoisted(() => ({
 }));
 
 // Runs `gitHook.before` ahead of every git call the stores make, so a test can fail one.
-vi.mock(import("../../core/harness/git-spawn.js"), async (importOriginal) => {
+vi.mock(import("../../agents/harness/git-spawn.js"), async (importOriginal) => {
 	const real = await importOriginal();
 	return {
 		...real,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { StartedByVia } from "@prismalens/contracts";
+import type { StartedByVia } from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { startedByLabel } from "@/components/kit/MarkBadges";
 import { MARKS } from "@/components/kit/marks";

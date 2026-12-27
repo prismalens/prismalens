@@ -15,7 +15,7 @@ import type {
 	LoadedItem,
 	SharedMcpDef,
 	SharedMcpServerStored,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 
 /** Files over this are refused at share: `Too large to check`. */
 export const MAX_HASHED_FILE = 64 * 1024 * 1024;

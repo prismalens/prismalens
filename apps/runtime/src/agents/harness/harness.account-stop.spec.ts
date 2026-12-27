@@ -5,16 +5,16 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HarnessId } from "@prismalens/config/harness";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { HarnessId } from "@prismalens/wire/config/harness";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
 import { HarnessService } from "./harness.service.js";
 
 // Only the ACP handshake is faked; selection, checks and status are the real services.
 const probeHarness = vi.hoisted(() => vi.fn());
-vi.mock("@prismalens/engine", async (original) => ({
-	...(await original<typeof import("@prismalens/engine")>()),
+vi.mock("../engine/index.js", async (original) => ({
+	...(await original<typeof import("../engine/index.js")>()),
 	probeHarness,
 }));
 

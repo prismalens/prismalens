@@ -18,7 +18,7 @@ import type {
 	DiffScope,
 	RevertChangesInput,
 	RunWorkspace,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	FileText,

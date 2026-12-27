@@ -28,7 +28,7 @@ export const threadsMany = define.condition({
 	ci: { debt: "climb" },
 	status: "active",
 	stage: {
-		run: "pnpm --filter @prismalens/api seed:thread-list --stamp",
+		run: "pnpm --filter prismalens seed:thread-list --stamp",
 		live: "the list with 40 more threads in every status, 12 started by agents (the started-by filter), asks waiting in several",
 	},
 });

@@ -3,7 +3,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import routes from "@prismalens/contracts/contract.min.json";
+import routes from "@prismalens/wire/contract.min.json";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 

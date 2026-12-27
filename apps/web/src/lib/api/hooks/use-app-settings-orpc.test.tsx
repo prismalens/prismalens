@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { THREAD_TREE_DEFAULTS } from "@prismalens/contracts";
+import { THREAD_TREE_DEFAULTS } from "@prismalens/wire";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHookWithApp } from "@/test/render";

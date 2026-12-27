@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PL_SERVER_NAME, PL_TOOLS } from "@prismalens/contracts";
+import { PL_SERVER_NAME, PL_TOOLS } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { allSettings, surfaceById } from "@/components/kit/registry";
 import { STATUS_DEFS } from "@/components/kit/Status";

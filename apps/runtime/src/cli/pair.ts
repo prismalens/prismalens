@@ -62,7 +62,7 @@ export default defineCommand({
 	},
 	async run({ args }) {
 		const { getAppDataDir, readHomeMarker, readWorkspaceLock } = await import(
-			"@prismalens/config"
+			"../host/config/index.js"
 		);
 		const workspaceDir = getAppDataDir();
 		const lock = readWorkspaceLock(workspaceDir);
@@ -128,7 +128,7 @@ export default defineCommand({
 			OPERATOR_SCOPES,
 			STARTUP_LINK_LABEL,
 			WorkspaceError,
-		} = await import("@prismalens/auth");
+		} = await import("../host/auth/index.js");
 		try {
 			const link = await createPairingLinkInWorkspace(workspaceDir, {
 				label: args.operator

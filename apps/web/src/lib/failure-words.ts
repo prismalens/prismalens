@@ -5,7 +5,7 @@ import {
 	ACP_REFUSAL,
 	type HarnessStatus,
 	type ThreadRow,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { agentFacts } from "./agent-facts";
 import { firstClause } from "./short-text";
 import { type StopCause, type StopSource, stopCause } from "./stop-causes";

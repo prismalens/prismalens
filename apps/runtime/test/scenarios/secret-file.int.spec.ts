@@ -13,9 +13,9 @@ import {
 } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "@prismalens/auth";
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
+import type { CanonicalEvent, PendingAsk } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { filesHolding } from "./support/files-holding.js";

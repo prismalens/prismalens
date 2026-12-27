@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { TerminalUnavailableReason } from "@prismalens/contracts";
+import type { TerminalUnavailableReason } from "@prismalens/wire";
 import { ChevronDown, ChevronUp, Plus, SquareTerminal, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Ring } from "@/components/shared/Ring";

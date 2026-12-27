@@ -16,17 +16,17 @@ import {
 	connect as dial,
 	type Server as TcpServer,
 } from "node:net";
-import { homeTree } from "@prismalens/config";
-import { prisma as database } from "@prismalens/database";
+import { vi } from "vitest";
+import { now } from "../../../host/clock.js";
+import { homeTree } from "../../../host/config/index.js";
+import { previewKey } from "../../../host/previews/preview-state.js";
+import { PreviewsService } from "../../../host/previews/previews.service.js";
+import { prisma as database } from "../../../store/index.js";
 import {
 	resolveMigrationsDir,
 	runMigrations,
-} from "@prismalens/database/migrator";
-import { vi } from "vitest";
-import { now } from "../../../core/clock.js";
-import { previewKey } from "../../../core/previews/preview-state.js";
-import { PreviewsService } from "../../../core/previews/previews.service.js";
-import { PrismaService } from "../../../core/prisma/prisma.service.js";
+} from "../../../store/migrator/index.js";
+import { PrismaService } from "../../../store/prisma/prisma.service.js";
 import { OutsideAppsService } from "../outside-apps.service.js";
 import {
 	type ToolClientLimits,

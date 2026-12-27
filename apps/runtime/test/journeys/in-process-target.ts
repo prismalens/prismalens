@@ -3,7 +3,7 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Target } from "../../../../scripts/journeys/types.mjs";
+import type { Target } from "../../../../scripts/journeys/types.d.mjs";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
 
 /** PrismaLens in this process on an empty workspace: real SQLite and HTTP, the scripted agent on PATH. */

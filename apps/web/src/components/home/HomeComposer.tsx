@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
 import {
 	type HarnessStatus,
 	projectKindOf,
 	type ThreadStartSubject,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
 	Bot,

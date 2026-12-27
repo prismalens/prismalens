@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	runnableCommand,
-	type TerminalClientFrame,
-} from "@prismalens/contracts";
+import { runnableCommand, type TerminalClientFrame } from "@prismalens/wire";
 import { useEffect, useSyncExternalStore } from "react";
 
 /**

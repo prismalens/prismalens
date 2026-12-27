@@ -6,7 +6,7 @@ import type {
 	PullRequest,
 	RunWorkspace,
 	ThreadContext,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";

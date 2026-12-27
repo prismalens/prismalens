@@ -3,7 +3,7 @@
 
 /** The fallback title a thread carries from its first prompt, until something names it. */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 25_000 }); // slowest test 8185 ms on CI; 3x, rounded up to the second
 
@@ -12,7 +12,7 @@ const pl = new ScenarioApp();
 beforeAll(async () => {
 	await pl.boot();
 	// Nothing claims a job here: no agent runs, so no title replaces the fallback.
-	const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+	const { DispatchService } = await import("./dispatch/dispatch.service.js");
 	await pl.resolve<InstanceType<typeof DispatchService>>(DispatchService)!["dispatcher"].stop();
 }, 60_000);
 
@@ -44,7 +44,7 @@ describe("the fallback title of a long prompt", () => {
 		[30, "Investigate why the checkout…"],
 		[80, "Investigate why the checkout service returns intermittent gateway timeouts…"],
 	])("stays inside a configured length of %i, ellipsis included", async (maxLength, title) => {
-		const { HarnessService } = await import("../../core/harness/harness.service.js");
+		const { HarnessService } = await import("../agents/harness/harness.service.js");
 		const harness = pl.resolve<InstanceType<typeof HarnessService>>(HarnessService)!;
 		await harness.updateSettings({ threadTitles: { enabled: false, maxLength } });
 		try {

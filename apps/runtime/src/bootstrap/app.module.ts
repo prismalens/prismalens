@@ -13,9 +13,9 @@ import { ThrottlerModule } from "@nestjs/throttler";
 // oRPC imports
 import { ORPCError, ORPCModule, onError } from "@orpc/nest";
 import { experimental_RethrowHandlerPlugin as RethrowHandlerPlugin } from "@orpc/server/plugins";
-import { getConfig } from "@prismalens/config";
-import { LoggerModule } from "@prismalens/logger/nestjs";
 import type { Request } from "express";
+import { getConfig } from "../host/config/index.js";
+import { LoggerModule } from "../host/logger/integrations/nestjs/index.js";
 import { AppController } from "./app.controller.js";
 
 /**
@@ -57,38 +57,38 @@ declare module "@orpc/nest" {
 	}
 }
 
-import { AuthGuard, AuthModule } from "./core/auth/index.js";
-import { RuntimeLifecycleModule } from "./core/lifecycle/runtime-lifecycle.module.js";
-import { WorkspaceLockShutdownService } from "./core/lifecycle/workspace-lock-shutdown.service.js";
-import { LiveModule } from "./core/live/live.module.js";
+import { UsageModule } from "../agents/usage/usage.module.js";
+import { SchedulesModule } from "../automation/schedules/schedules.module.js";
+import { WakesModule } from "../automation/wakes/wakes.module.js";
+import { AuthGuard, AuthModule } from "../host/access/index.js";
+import { BrowserModule } from "../host/browser/browser.module.js";
 // Core modules
-import { PreviewsModule } from "./core/previews/previews.module.js";
-import { PrismaModule } from "./core/prisma/prisma.module.js";
-import { SettingsModule } from "./core/settings/settings.module.js";
-import { SetupModule } from "./core/setup/setup.module.js";
-import { TelemetryModule } from "./core/telemetry/telemetry.module.js";
-// Infrastructure modules
-import { DispatchModule } from "./infrastructure/dispatch/dispatch.module.js";
-import { HealthModule } from "./infrastructure/health/health.module.js";
+import { PreviewsModule } from "../host/previews/previews.module.js";
+import { PushModule } from "../host/push/push.module.js";
+import { SettingsModule } from "../host/settings/settings.module.js";
+import { SetupModule } from "../host/setup/setup.module.js";
+import { TelemetryModule } from "../host/telemetry/telemetry.module.js";
+import { IntegrationsModule } from "../integrations/api/integrations.module.js";
+import { RepositoriesModule } from "../projects/repositories/repositories.module.js";
+import { logOrpcError } from "../shared/utils/orpc-errors.js";
+import { resolveServiceVersion } from "../shared/utils/service-version.js";
+import { PrismaModule } from "../store/prisma/prisma.module.js";
 // Feature modules
-import { AttentionModule } from "./modules/attention/attention.module.js";
-import { BrowserModule } from "./modules/browser/browser.module.js";
-import { ImagesModule } from "./modules/images/images.module.js";
-import { IntegrationsModule } from "./modules/integrations/integrations.module.js";
-import { OpenAPIModule } from "./modules/openapi/openapi.module.js";
-import { PushModule } from "./modules/push/push.module.js";
-import { RepositoriesModule } from "./modules/repositories/repositories.module.js";
-import { SchedulesModule } from "./modules/schedules/schedules.module.js";
-import { TerminalModule } from "./modules/terminal/terminal.module.js";
-import { ThreadRunsModule } from "./modules/thread-runs/thread-runs.module.js";
-import { ThreadToolsModule } from "./modules/thread-tools/thread-tools.module.js";
-import { ThreadTreeModule } from "./modules/thread-tree/thread-tree.module.js";
-import { ThreadsModule } from "./modules/threads/threads.module.js";
-import { ToolClientsModule } from "./modules/tool-clients/tool-clients.module.js";
-import { UsageModule } from "./modules/usage/usage.module.js";
-import { WakesModule } from "./modules/wakes/wakes.module.js";
-import { logOrpcError } from "./shared/utils/orpc-errors.js";
-import { resolveServiceVersion } from "./shared/utils/service-version.js";
+import { AttentionModule } from "../threads/attention/attention.module.js";
+// Infrastructure modules
+import { DispatchModule } from "../threads/dispatch/dispatch.module.js";
+import { ImagesModule } from "../threads/images/images.module.js";
+import { ThreadRunsModule } from "../threads/runs/thread-runs.module.js";
+import { ThreadsModule } from "../threads/threads.module.js";
+import { ThreadToolsModule } from "../threads/tools/thread-tools.module.js";
+import { ThreadTreeModule } from "../threads/tree/thread-tree.module.js";
+import { HealthModule } from "../transport/health/health.module.js";
+import { LiveModule } from "../transport/live/live.module.js";
+import { OpenAPIModule } from "../transport/openapi/openapi.module.js";
+import { TerminalModule } from "../transport/terminal/terminal.module.js";
+import { ToolClientsModule } from "../transport/tool-clients/tool-clients.module.js";
+import { RuntimeLifecycleModule } from "./lifecycle/runtime-lifecycle.module.js";
+import { WorkspaceLockShutdownService } from "./lifecycle/workspace-lock-shutdown.service.js";
 
 @Module({
 	imports: [

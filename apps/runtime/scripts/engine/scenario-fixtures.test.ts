@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { validateFixtures } from "@copilotkit/aimock";
-import { HARNESS_IDS } from "@prismalens/config/harness";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { describe, expect, it } from "vitest";
 import {
 	agentTools,

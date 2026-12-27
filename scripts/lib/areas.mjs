@@ -13,8 +13,8 @@ import { areaTags, CORE, ownersOf, SPEC } from "./area-ids.mjs";
 
 export { CORE, related } from "./area-ids.mjs";
 
-const FRONTEND = "packages/frontend";
-const API = "packages/api";
+const FRONTEND = "apps/web";
+const API = "apps/runtime";
 const MANIFEST = `${FRONTEND}/src/registry/registry.manifest.json`;
 /** A generated module, by its path or its import specifier: `routeTree.gen.ts`, `./registry.agent.gen.ts`, `@/registry/registry.gen`. */
 const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
@@ -97,8 +97,7 @@ export function loadAreas(root) {
 		};
 		visit(source);
 	}
-	if (areas.length === 0)
-		throw new Error("no define.area under packages/frontend/src");
+	if (areas.length === 0) throw new Error("no define.area under apps/web/src");
 	return areas.sort((a, b) => a.id.localeCompare(b.id));
 }
 

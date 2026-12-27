@@ -5,10 +5,10 @@ import type {
 	AskAction,
 	RevertChangesResult,
 	RunWorkspace,
-} from "@prismalens/contracts";
-import { worktreeRoots } from "../../core/harness/run-worktree.js";
+} from "@prismalens/wire";
+import { worktreeRoots } from "../../agents/harness/run-worktree.js";
+import type { SubscriptionAnswer } from "../../transport/gateway/tools/watches.js";
 import { askChanges } from "../asks/ask-changes.js";
-import type { SubscriptionAnswer } from "../gateway/tools/watches.js";
 import { readScopedChanges, revertChanges } from "./worktree-scopes.js";
 import { openStore, turnSnapshots } from "./worktree-snapshots.js";
 

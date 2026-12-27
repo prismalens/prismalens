@@ -5,15 +5,15 @@
 // Huge-output conditions (#1101): huge.log, huge.paste and huge.binary, one thread each,
 // shaped as the app stores them: tool output already cut to its 4,000-character preview,
 // so the size rides on an agent's reply, a folded paste and an attached file.
-//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:huge-output [log|paste|binary|all]
+//   PRISMALENS_HOME=<dir> pnpm --filter prismalens seed:huge-output [log|paste|binary|all]
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { homeTree } from "@prismalens/config";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { runMigrations } from "@prismalens/database/migrator";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { writeStamp } from "../../../scripts/fakes/conditions/stamp.mjs";
+import { homeTree } from "../src/host/config/index.js";
+import { runMigrations } from "../src/store/migrator/index.js";
 import { clearSeed, seedId } from "./seed-ids.js";
 
 const SEED = "huge-output";
@@ -230,7 +230,7 @@ async function main(): Promise<void> {
 	if (!kinds.every((k) => k in HUGE))
 		throw new Error("Usage: seed-huge-output.ts [log|paste|binary|all]");
 	await runMigrations({ databaseFile: homeTree.database() });
-	const { prisma } = await import("@prismalens/database");
+	const { prisma } = await import("../src/store/index.js");
 	const now = Date.now();
 	for (const kind of kinds) {
 		const id = seedId(SEED, kind);

@@ -20,7 +20,7 @@ import {
 	type RunWorkspaceOverride,
 	type RunWorkspaceSettings,
 	type WorkspaceRemoval,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	addRunWorktree,

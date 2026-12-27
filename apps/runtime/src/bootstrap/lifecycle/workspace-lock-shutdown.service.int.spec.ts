@@ -4,9 +4,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireWorkspaceLock, readWorkspaceLock } from "@prismalens/config";
+import { acquireWorkspaceLock, readWorkspaceLock } from "../../host/config/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { WorkspaceLockShutdownService } from "./workspace-lock-shutdown.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 20 ms; 3x, rounded up to the second, at least 5 s (#1154)

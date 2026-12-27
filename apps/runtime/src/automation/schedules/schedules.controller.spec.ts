@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { SCHEDULE_HOST_ONLY } from "@prismalens/contracts";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
+import { SCHEDULE_HOST_ONLY } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
 import { decide, type Gap } from "./decide.js";
 import type { Recurrence } from "./recurrence.js";

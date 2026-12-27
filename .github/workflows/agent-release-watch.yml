@@ -38,21 +38,21 @@ on:
       - ".github/workflows/agent-bump.yml"
       - "scripts/agent-locks.mjs"
       - "scripts/agent-locks/**"
-      - "packages/@prismalens/agent-host/src/registry/agents.ts"
-      - "packages/@prismalens/agent-host/src/registry/agents/**"
-      - "packages/@prismalens/agent-host/src/registry/row.ts"
-      - "packages/@prismalens/agent-host/src/registry/facts.ts"
-      - "packages/@prismalens/agent-host/src/probe.ts"
-      - "packages/@prismalens/agent-host/src/launch.ts"
-      - "packages/@prismalens/agent-host/src/process.ts"
-      - "packages/@prismalens/config/src/providers/harness.ts"
-      - "packages/@prismalens/providers/src/agent/**"
-      - "packages/@prismalens/providers/src/agents.ts"
+      - "packages/agent-host/src/registry/agents.ts"
+      - "packages/agent-host/src/registry/agents/**"
+      - "packages/agent-host/src/registry/row.ts"
+      - "packages/agent-host/src/registry/facts.ts"
+      - "packages/agent-host/src/probe.ts"
+      - "packages/agent-host/src/launch.ts"
+      - "packages/agent-host/src/process.ts"
+      - "packages/wire/src/config/providers/harness.ts"
+      - "packages/wire/src/providers/agent/**"
+      - "packages/wire/src/providers/agents.ts"
       - "scripts/sync-models.mjs"
-      - "packages/@prismalens/agent-adapters/**"
-      - "packages/api/src/core/harness/agent-install.service.ts"
-      - "packages/api/src/core/harness/agent-artifact.ts"
-      - "packages/api/src/core/harness/agent-channels.ts"
+      - "packages/agent-adapters/**"
+      - "apps/runtime/src/agents/harness/agent-install.service.ts"
+      - "apps/runtime/src/agents/harness/agent-artifact.ts"
+      - "apps/runtime/src/agents/harness/agent-channels.ts"
 
 permissions:
   contents: read
@@ -91,7 +91,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build the managed installer and its launch dependencies
-        run: pnpm exec turbo run build --filter="@prismalens/api..."
+        run: pnpm exec turbo run build --filter="prismalens..."
 
       - name: Qualify every managed component at its newest release
         shell: bash
@@ -158,7 +158,7 @@ jobs:
       - name: Refresh the bundled compatibility fallback
         run: |
           git fetch --depth=1 origin refs/heads/agent-compat
-          git show FETCH_HEAD:agent-compat.json > packages/@prismalens/config/src/agent-compat.json
+          git show FETCH_HEAD:agent-compat.json > packages/wire/src/config/agent-compat.json
       # The ACP registry snapshot rides here, not in the release path, so an upstream entry can't block a release.
       - name: Open or update the catalogue PR
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
@@ -166,11 +166,11 @@ jobs:
           token: ${{ secrets.RELEASE_PAT }}
           branch: chore/model-catalogue
           add-paths: |
-            packages/@prismalens/config/src/providers/model-catalogue.json
-            packages/@prismalens/config/src/providers/model-makers.json
-            packages/@prismalens/config/src/acp-registry.json
-            packages/@prismalens/config/src/acp-marks.json
-            packages/@prismalens/config/src/agent-compat.json
+            packages/wire/src/config/providers/model-catalogue.json
+            packages/wire/src/config/providers/model-makers.json
+            packages/wire/src/config/acp-registry.json
+            packages/wire/src/config/acp-marks.json
+            packages/wire/src/config/agent-compat.json
           commit-message: "chore(config): model catalogue and ACP registry"
           committer: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
           author: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
@@ -199,7 +199,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter "@prismalens/config..." build
+      - run: pnpm --filter "prismalens..." build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: agent-compat

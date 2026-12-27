@@ -8,7 +8,35 @@ import {
 	NotFoundException,
 	type OnModuleInit,
 } from "@nestjs/common";
-import type { Connection, Integration } from "@prismalens/database";
+import {
+	GIT_HOST_RULE,
+	GitCredential,
+	normalizeGitHost,
+	repoPath,
+	shownRepoName,
+	urlHost,
+} from "../../agents/harness/git-credential.js";
+import {
+	diagnoseGitFailure,
+	type GitErrorKind,
+	gitErrorKind,
+	gitErrorSentence,
+} from "../../agents/harness/git-failure.js";
+import {
+	effectiveGitUrl,
+	GIT_LS_REMOTE_TIMEOUT_MS,
+	GitSpawnError,
+	outsideRepository,
+	remoteGitEnv,
+	spawnGit,
+} from "../../agents/harness/git-spawn.js";
+import * as clock from "../../host/clock.js";
+import {
+	integrationKindFor,
+	TelemetryService,
+} from "../../host/telemetry/telemetry.service.js";
+import type { Connection, Integration } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	type AuthenticatedRequestFn,
 	AuthManager,
@@ -17,35 +45,7 @@ import {
 	getAllTemplates,
 	getTemplate,
 	isLegacyTemplateId,
-} from "@prismalens/integrations";
-import * as clock from "../../core/clock.js";
-import {
-	GIT_HOST_RULE,
-	GitCredential,
-	normalizeGitHost,
-	repoPath,
-	shownRepoName,
-	urlHost,
-} from "../../core/harness/git-credential.js";
-import {
-	diagnoseGitFailure,
-	type GitErrorKind,
-	gitErrorKind,
-	gitErrorSentence,
-} from "../../core/harness/git-failure.js";
-import {
-	effectiveGitUrl,
-	GIT_LS_REMOTE_TIMEOUT_MS,
-	GitSpawnError,
-	outsideRepository,
-	remoteGitEnv,
-	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import {
-	integrationKindFor,
-	TelemetryService,
-} from "../../core/telemetry/telemetry.service.js";
+} from "../index.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import type {
 	CreateConnectionDto,

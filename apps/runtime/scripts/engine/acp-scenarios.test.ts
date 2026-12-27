@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import { describe, expect, it } from "vitest";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
 import { checkRow, expectationFor, hasTerminalFailure, type RowObservation } from "./acp-scenarios.js";

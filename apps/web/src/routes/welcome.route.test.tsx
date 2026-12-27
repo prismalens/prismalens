@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectImportAvailability, Whoami } from "@prismalens/contracts";
+import type { ProjectImportAvailability, Whoami } from "@prismalens/wire";
 import {
 	createMemoryHistory,
 	createRouter,

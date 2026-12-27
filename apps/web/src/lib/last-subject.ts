@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadStartSubject } from "@prismalens/contracts";
+import type { ThreadStartSubject } from "@prismalens/wire";
 
 /** Per browser, like recent project sources: a convenience, never a default (#1101). */
 const KEY = "pl.lastSubject";

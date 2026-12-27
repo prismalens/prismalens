@@ -9,7 +9,7 @@ export const read = define.behaviour({
 	label:
 		"A read says loading, failed or empty only when it knows; a failed one retries what failed",
 	owner: { module: "src/components/kit/Read.tsx", export: "Read" },
-	standard: ["packages/frontend/design/GUIDELINES.md"],
+	standard: ["apps/web/design/GUIDELINES.md"],
 	rows: [
 		"precedence",
 		"disabled",

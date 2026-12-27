@@ -39,9 +39,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { homeTree } from "@prismalens/config";
-import { rename, rm } from "@prismalens/config/held-files";
 import Database from "better-sqlite3";
+import { rename, rm } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
 import {
 	readShippedMigrations,
 	resolveMigrationsDir,

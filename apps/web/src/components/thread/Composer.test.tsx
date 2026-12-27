@@ -8,7 +8,7 @@ import {
 	type HarnessStatus,
 	type Quote,
 	textDoc,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";

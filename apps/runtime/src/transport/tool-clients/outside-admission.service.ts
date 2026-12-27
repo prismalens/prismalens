@@ -5,7 +5,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { HttpException, Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/agent-host";
-import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	LIVE_WORKFLOW_STATUSES,
@@ -13,38 +12,39 @@ import {
 	StartThreadSchema,
 	type StopResultSchema,
 	ThreadJobDataSchema,
-} from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
+} from "@prismalens/wire";
+import { HARNESS_IDS, type HarnessId } from "@prismalens/wire/config/harness";
 import type { z } from "zod";
-import { date, now, sleep } from "../../core/clock.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { readPreview } from "../../core/previews/preview-state.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { date, now, sleep } from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { readPreview } from "../../host/previews/preview-state.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	APP_GONE,
 	DispatchService,
 	type FollowUpBefore,
 	FollowUpRefused,
-} from "../../infrastructure/dispatch/dispatch.service.js";
+} from "../../threads/dispatch/dispatch.service.js";
 import {
 	appOf,
 	pressedByPerson,
-} from "../../infrastructure/dispatch/message-origin.js";
-import { stopThread } from "../thread-runs/stop-thread.js";
+} from "../../threads/dispatch/message-origin.js";
+import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
+import { stopThread } from "../../threads/runs/stop-thread.js";
 import {
 	followUpBlockedReason,
 	ThreadRunsService,
-} from "../thread-runs/thread-runs.service.js";
+} from "../../threads/runs/thread-runs.service.js";
+import { isSettled } from "../../threads/settled.js";
+import { ThreadsService } from "../../threads/threads.service.js";
 import type {
 	Admitted,
 	NotAdmitted,
 	SendArgs,
 	StartArgs,
-} from "../thread-tools/caller.js";
-import { LISTED } from "../thread-tools/thread-facts.service.js";
-import { LIVE_SUB_STATES } from "../threads/pr-subscriptions/ends.js";
-import { isSettled } from "../threads/settled.js";
-import { ThreadsService } from "../threads/threads.service.js";
+} from "../../threads/tools/caller.js";
+import { LISTED } from "../../threads/tools/thread-facts.service.js";
 import { may, type ToolClientAction, type ToolClientTarget } from "./grant.js";
 import type { AppCall } from "./outside-door.js";
 import { record, type Tx } from "./tool-clients.service.js";

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind } from "@prismalens/registry";
 import { z } from "zod";
+import { defineKind } from "../../registry/index.ts";
 import { defineEntryPoint, FAMILIES } from "../descriptor.ts";
 import { entryPointShape } from "./guards.ts";
 
@@ -33,7 +33,7 @@ export const entryPoint = defineKind({
 	family: "agent",
 	required: true,
 	about: "{{label}}",
-	screen: "packages/frontend/src/components/TODO.tsx",
+	screen: "apps/web/src/components/TODO.tsx",
 });`,
 		test: false,
 	},

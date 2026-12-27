@@ -11,7 +11,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
-import { getAppDataDir } from "@prismalens/config";
 import {
 	type AccountStop,
 	annotateModel,
@@ -24,17 +23,18 @@ import {
 	modelMakerId,
 	pickModelCatalogue,
 	preferredModel,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import {
 	AccountStopSchema,
 	type HarnessStatus,
 	HarnessStatusSchema,
 	type ModelOptions,
 	ModelOptionsSchema,
-} from "@prismalens/contracts/schemas";
-import { modelFactsOf } from "@prismalens/engine";
+} from "@prismalens/wire/schemas";
 import { z } from "zod";
-import * as clock from "../clock.js";
+import * as clock from "../../host/clock.js";
+import { getAppDataDir } from "../../host/config/index.js";
+import { modelFactsOf } from "../engine/index.js";
 import { configStamp } from "./agent-config.js";
 
 export const OPERATOR_CATALOGUE_FILE = "model-catalogue.json";

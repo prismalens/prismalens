@@ -7,7 +7,7 @@ import {
 	type UsageDay,
 	type UsageRange,
 	type UsageTokens,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;

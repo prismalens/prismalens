@@ -87,6 +87,15 @@ export default defineConfig({
 					testTimeout: 1_000,
 				},
 			},
+			// The former packages' own suites (`*.test.ts`), which had no Nest setup and no 1s budget.
+			{
+				extends: true,
+				test: {
+					name: "unit",
+					include: ["src/**/*.test.ts"],
+					setupFiles: ["../../vitest.home.setup.mts"],
+				},
+			},
 			{
 				extends: true,
 				test: {

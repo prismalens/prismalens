@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { ORPCError } from "@orpc/nest";
-import type { FixThreadInput, PullRequest } from "@prismalens/contracts";
+import type { FixThreadInput, PullRequest } from "@prismalens/wire";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 

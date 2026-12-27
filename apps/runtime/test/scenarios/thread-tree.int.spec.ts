@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, ThreadLinks } from "@prismalens/contracts";
+import type { CanonicalEvent, ThreadLinks } from "@prismalens/wire";
 import {
 	executeTool,
 	resolveCall,
 	resultValue,
 	runView,
 	servedTo,
-} from "@prismalens/integrations/harness";
+} from "../../src/integrations/harness/index.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { ASKS_PORT } from "../../src/modules/asks/asks.contract.js";
+import { ASKS_PORT } from "../../src/threads/asks/asks.contract.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { type ToolAnswer, toolClient } from "./support/tool-client.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 56_000 }); // slowest test 18504 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

@@ -14,14 +14,14 @@ import {
 	type EvidenceBlob,
 	isSafeRepoPath,
 	type RunWorkspace,
-} from "@prismalens/contracts";
-import { gitEnv } from "../../core/harness/git-env.js";
+} from "@prismalens/wire";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { mirrorRoots } from "../../core/harness/mirror-location.js";
-import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
+} from "../../agents/harness/git-spawn.js";
+import { mirrorRoots } from "../../agents/harness/mirror-location.js";
+import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 
 /** The request names something this run never recorded, or no path at all. */
 export class EvidenceRequestRefused extends Error {}

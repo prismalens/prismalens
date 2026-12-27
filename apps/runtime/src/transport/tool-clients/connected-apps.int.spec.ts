@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 /** The list of connected apps and waiting sign-ins, their activity, limits and change hints. */
-import type { LiveChange, LiveReset } from "@prismalens/contracts";
+import type { LiveChange, LiveReset } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { liveChanges } from "../../core/live/live-changes.js";
+import { liveChanges } from "../live/live-changes.js";
 import {
 	allowOwn,
 	allowRoute,

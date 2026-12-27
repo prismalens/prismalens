@@ -67,16 +67,16 @@
 		},
 		"db:generate": {
 			"cache": false,
-			"dependsOn": ["@prismalens/config#build"]
+			"dependsOn": ["@prismalens/wire#build"]
 		},
-		"@prismalens/database#build": {
+		"prismalens#build": {
 			"dependsOn": ["^build", "db:generate"],
 			"outputs": ["dist/**"]
 		},
-		"@prismalens/database#typecheck": {
+		"prismalens#typecheck": {
 			"dependsOn": ["^build", "db:generate"]
 		},
-		"@prismalens/database#test": {
+		"prismalens#test": {
 			"env": ["VITEST_TIMEOUT_BUDGET"],
 			"dependsOn": ["build", "^build", "db:generate"],
 			"outputs": ["coverage/**", "*.xml"]

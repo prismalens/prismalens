@@ -6,17 +6,17 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BrowserStreamEvent, BrowserTab, CanonicalEvent } from "@prismalens/contracts";
+import type { BrowserStreamEvent, BrowserTab, CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type LaunchFailure, launchEngine } from "../../src/modules/browser/browser-engine.js";
+import { type LaunchFailure, launchEngine } from "../../src/host/browser/browser-engine.js";
 import jpeg from "jpeg-js";
-import { jpegSize } from "../../src/modules/browser/browser-frame.js";
-import type { BrowserHostService } from "../../src/modules/browser/browser-host.service.js";
-import type { DesktopChannel } from "../../src/modules/browser/desktop-browser.js";
-import type { BrowserToolCall } from "../../src/modules/gateway/tools/browser.js";
+import { jpegSize } from "../../src/host/browser/browser-frame.js";
+import type { BrowserHostService } from "../../src/host/browser/browser-host.service.js";
+import type { DesktopChannel } from "../../src/host/browser/desktop-browser.js";
+import type { BrowserToolCall } from "../../src/transport/gateway/tools/browser.js";
 import { DesktopPeer, PEER_SIZE } from "./support/desktop-peer.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6396 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -29,7 +29,7 @@ const pl = new ScenarioApp({ mcp: true });
 
 /** The desktop's channel of the app booted next; unset, it is a plain `pl up` (#1411). */
 const wire = vi.hoisted(() => ({ channel: undefined as DesktopChannel | undefined }));
-vi.mock(import("../../src/modules/browser/desktop-browser.js"), async (original) => {
+vi.mock(import("../../src/host/browser/desktop-browser.js"), async (original) => {
 	const real = await original();
 	return {
 		...real,
@@ -141,7 +141,7 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 		await peer?.start();
 		wire.channel = peer ?? undefined;
 		await pl.boot();
-		const { BrowserHostService } = await import("../../src/modules/browser/browser-host.service.js");
+		const { BrowserHostService } = await import("../../src/host/browser/browser-host.service.js");
 		const service = pl.resolve<BrowserHostService>(BrowserHostService) as BrowserHostService;
 		host = () => service;
 		const started = await pl.api<{ threadId: string }>("/threads", {

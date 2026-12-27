@@ -39,15 +39,15 @@ import {
 	type ThreadStatus,
 	ThreadStatusSchema,
 	threadNoticeBody,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { stepText } from "../../core/live/step-text.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { ThreadWindowService } from "../thread-runs/thread-window/thread-window.service.js";
-import { SIDE_QUESTION } from "../threads/side-question.js";
-import { ThreadStatusService } from "../threads/thread-status.service.js";
+} from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { liveChanges } from "../../transport/live/live-changes.js";
+import { stepText } from "../../transport/live/step-text.js";
+import { ThreadWindowService } from "../runs/thread-window/thread-window.service.js";
+import { SIDE_QUESTION } from "../side-question.js";
+import { ThreadStatusService } from "../thread-status.service.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
 import { DELIVERY_LIMIT, DeliveryDesk } from "./delivery.js";
 import { PRESENCE_TTL_MS, PresenceLeases } from "./presence.js";

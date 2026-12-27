@@ -3,13 +3,13 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { homePaths } from "@prismalens/config";
+import { homePaths } from "../../host/config/index.js";
 import { expect, it, vi } from "vitest";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AgentInstanceService, removeInstanceDir, removeInstanceDirs } from "./agent-instance.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 
-vi.mock("../prisma/prisma.service.js", () => ({ PrismaService: class {} }));
+vi.mock("../../store/prisma/prisma.service.js", () => ({ PrismaService: class {} }));
 
 it("removes the home and rejects when reset deletes the instance during resolve", async () => {
 	const id = `c${"f".repeat(24)}`;

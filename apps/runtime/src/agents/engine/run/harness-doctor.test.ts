@@ -12,7 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { homeTree } from "@prismalens/config";
+import { homeTree } from "../../../host/config/index.js";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -21,8 +21,8 @@ import {
 	codexProbeIsolation,
 	opencodeProbeIsolation,
 } from "@prismalens/agent-host";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { harnessLaunch } from "@prismalens/config/harness-selection";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { harnessLaunch } from "../../../host/config/harness-selection.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import {
 	answeredDetail,

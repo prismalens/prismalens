@@ -3,7 +3,6 @@
 
 import { Injectable } from "@nestjs/common";
 import type { AccessLevel } from "@prismalens/agent-host";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type {
 	SignInView,
 	ToolClientEvent,
@@ -11,11 +10,12 @@ import type {
 	ToolClientList,
 	ToolClient as ToolClientOut,
 	ToolClientRequest,
-} from "@prismalens/contracts";
-import type { ToolClient } from "@prismalens/database";
-import { Logger } from "@prismalens/logger";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { Logger } from "../../host/logger/index.js";
+import type { ToolClient } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { projectsOf } from "./grant.js";
 import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";

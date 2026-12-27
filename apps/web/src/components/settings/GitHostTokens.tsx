@@ -4,7 +4,7 @@
 import type {
 	GitHostView,
 	TestConnectionResponse,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import { useQueryClient } from "@tanstack/react-query";
 import { GitBranch, RefreshCw, TriangleAlert } from "lucide-react";
 import { ActionButton, useActionPending } from "@/components/kit/ActionButton";

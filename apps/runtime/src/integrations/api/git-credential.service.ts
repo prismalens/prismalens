@@ -2,10 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { CODE_HOSTS, codeHostOrder } from "@prismalens/config/code-hosts";
-import type { GitHostView } from "@prismalens/contracts/schemas";
-import { isLegacyTemplateId } from "@prismalens/integrations";
-import * as clock from "../../core/clock.js";
+import { CODE_HOSTS, codeHostOrder } from "@prismalens/wire/config/code-hosts";
+import type { GitHostView } from "@prismalens/wire/schemas";
 import {
 	type EnvGitToken,
 	envTokenFor,
@@ -19,13 +17,13 @@ import {
 	repoPath,
 	shownRepoUrl,
 	urlHost,
-} from "../../core/harness/git-credential.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+} from "../../agents/harness/git-credential.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	formatDay,
 	GitFailure,
 	type GitFailureCode,
-} from "../../core/harness/git-failure.js";
+} from "../../agents/harness/git-failure.js";
 import {
 	effectiveGitUrl,
 	GIT_PROBE_TIMEOUT_MS,
@@ -33,8 +31,10 @@ import {
 	gitConfigRead,
 	outsideRepository,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../agents/harness/git-spawn.js";
+import * as clock from "../../host/clock.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { isLegacyTemplateId } from "../index.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import {
 	type CheckedAccess,
@@ -54,7 +54,7 @@ import { shownError } from "./source-query.js";
 export {
 	GitCredential,
 	type GitCredentialDisplay,
-} from "../../core/harness/git-credential.js";
+} from "../../agents/harness/git-credential.js";
 export { isGitHostTemplate, pickOf } from "./host-token.js";
 export type GitCredentialSource = GitCredentialDisplay["source"];
 type Candidate = NonNullable<

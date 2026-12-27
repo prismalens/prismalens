@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HarnessId } from "@prismalens/config/harness";
-import type { ThreadTitleSettings } from "@prismalens/contracts/schemas";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { HarnessId } from "@prismalens/wire/config/harness";
+import type { ThreadTitleSettings } from "@prismalens/wire/schemas";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { HarnessService } from "./harness.service.js";
 import type { HarnessModelsService } from "./harness-models.service.js";
 import { ThreadNamerService } from "./thread-namer.service.js";

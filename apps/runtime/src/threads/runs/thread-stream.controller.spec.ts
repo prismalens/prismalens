@@ -20,7 +20,7 @@ import {
 	InProcessEventBus,
 	type RelayMessage,
 	runEventsTopic,
-} from "../../infrastructure/dispatch/event-bus.js";
+} from "../dispatch/event-bus.js";
 import { ThreadStreamController } from "./thread-stream.controller.js";
 import { StreamRelayService } from "./stream-relay.service.js";
 

@@ -7,10 +7,10 @@ import "./support/scenario-app.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { RunWorkspace, RunWorkspaceSettings } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { RunWorkspace, RunWorkspaceSettings } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThreadLifecycleService } from "../../src/modules/threads/thread-lifecycle.service.js";
+import { ThreadLifecycleService } from "../../src/threads/thread-lifecycle.service.js";
 import {
 	asNew,
 	type Caller,
@@ -20,12 +20,12 @@ import {
 	sendAs,
 	startAs,
 	threadOf,
-} from "../../src/modules/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+} from "../../src/transport/tool-clients/__fixtures__/admission.js";
+import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
 import {
 	closeOwnerApp,
 	pl,
-} from "../../src/modules/tool-clients/__fixtures__/owner.js";
+} from "../../src/transport/tool-clients/__fixtures__/owner.js";
 import {
 	bootWithAgent,
 	completed,

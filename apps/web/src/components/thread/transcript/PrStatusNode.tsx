@@ -6,7 +6,7 @@ import {
 	type PrStatusMark,
 	prHostTerms,
 	prLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useNavigate } from "@tanstack/react-router";
 import { SquareArrowOutUpRight } from "lucide-react";
 import { markLook } from "@/components/kit/marks";

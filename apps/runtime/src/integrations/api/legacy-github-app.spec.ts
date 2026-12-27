@@ -3,8 +3,8 @@
 
 import { devNull } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { TelemetryService } from "../../core/telemetry/telemetry.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { TelemetryService } from "../../host/telemetry/telemetry.service.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import { GitCredentialService } from "./git-credential.service.js";
 import { IntegrationsController } from "./integrations.controller.js";

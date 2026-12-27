@@ -23,8 +23,8 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { STAGED_RESTORE_FILE, UPDATE_PATHS } from "@prismalens/config";
-import { renameSync, rmSync } from "@prismalens/config/held-files";
+import { renameSync, rmSync } from "../host/config/held-files.js";
+import { STAGED_RESTORE_FILE, UPDATE_PATHS } from "../host/config/index.js";
 import { instanceUrl } from "./instance-check.js";
 
 export const DB_FILES = [

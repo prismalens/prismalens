@@ -14,19 +14,22 @@ import {
 	type CronLimits,
 	type MessagePart,
 	ThreadSettingsSchema,
-} from "@prismalens/contracts";
-import type { CronJob as CronJobRow } from "@prismalens/database";
-import { commandOf } from "@prismalens/engine";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import { commandOf } from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import type { CronJob as CronJobRow } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import {
+	lastPersonMessageAt,
+	personSilent,
+} from "../../threads/person-clock.js";
+import { isSettled } from "../../threads/settled.js";
 import {
 	nextSlots,
 	type Recurrence,
 	recurrenceError,
 } from "../schedules/recurrence.js";
-import { lastPersonMessageAt, personSilent } from "../threads/person-clock.js";
-import { isSettled } from "../threads/settled.js";
 import { type Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ComposerScope } from "@prismalens/contracts";
+import type { ComposerScope } from "@prismalens/wire";
 import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 

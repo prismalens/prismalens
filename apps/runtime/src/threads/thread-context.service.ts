@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import { unblockedBranch } from "@prismalens/agent-host";
-import type { RunWorkspace, ThreadContext } from "@prismalens/contracts";
+import type { RunWorkspace, ThreadContext } from "@prismalens/wire";
 import {
 	AgentPlanSchema,
 	HelperPlaceSchema,
@@ -18,37 +18,31 @@ import {
 	RunUsageSchema,
 	RunWorkspaceSchema,
 	SessionOpeningSchema,
-} from "@prismalens/contracts";
-import { repoPath, urlHost } from "../../core/harness/git-credential.js";
-import {
-	GIT_PROBE_TIMEOUT_MS,
-	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "@prismalens/wire";
+import { repoPath, urlHost } from "../agents/harness/git-credential.js";
+import { GIT_PROBE_TIMEOUT_MS, spawnGit } from "../agents/harness/git-spawn.js";
 import {
 	ownBranch,
 	projectSlug,
 	settingsFor,
-} from "../../core/harness/run-worktree.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { originOf, supported } from "../integrations/git-access.js";
+} from "../agents/harness/run-worktree.js";
+import { addTurn, emptyBucket, readTurnUsage } from "../agents/usage/usage.js";
+import { originOf, supported } from "../integrations/api/git-access.js";
 import {
 	detectScripts,
 	storedScripts,
-} from "../repositories/project-scripts.js";
-import { shownFullName } from "../repositories/serialize-repository.js";
-import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
-import { workspaceGitState } from "../thread-runs/git-state.js";
-import { gitDirOf, workspaceBranches } from "../thread-runs/remote-heads.js";
-import { runScope, threadSubject } from "../thread-runs/run-scope.js";
-import { shownWorkspace } from "../thread-runs/thread-runs.controller.js";
-import {
-	baseEnv,
-	readWorktreeChanges,
-} from "../thread-runs/worktree-changes.js";
-import { addTurn, emptyBucket, readTurnUsage } from "../usage/usage.js";
+} from "../projects/repositories/project-scripts.js";
+import { shownFullName } from "../projects/repositories/serialize-repository.js";
+import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import { workspaceGitState } from "./runs/git-state.js";
+import { gitDirOf, workspaceBranches } from "./runs/remote-heads.js";
+import { runScope, threadSubject } from "./runs/run-scope.js";
+import { shownWorkspace } from "./runs/thread-runs.controller.js";
+import { baseEnv, readWorktreeChanges } from "./runs/worktree-changes.js";
 
 /** Layouts whose kept worktree is the thread's own copy; a folder or in-place run has nothing to undo. */
 const UNDO_LAYOUTS: ReadonlySet<string> = new Set([

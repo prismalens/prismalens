@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SharedSet } from "@prismalens/contracts/schemas";
+import type { SharedSet } from "@prismalens/wire/schemas";
 import { describe, expect, it } from "vitest";
 import { SHARED_SET_COMPACT_LINE, sharedSetLine } from "./shared-set-line";
 

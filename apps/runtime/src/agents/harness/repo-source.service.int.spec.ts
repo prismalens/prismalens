@@ -44,7 +44,7 @@ import {
 	sweepRunWorktrees,
 	worktreeRoot,
 } from "./run-worktree.js";
-import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
+import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 
 vi.setConfig({ testTimeout: 62_000 }); // slowest test 20462 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

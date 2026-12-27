@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HelperPlace } from "@prismalens/contracts";
+import type { HelperPlace } from "@prismalens/wire";
 import { cn } from "@/lib/utils";
 import { NewThread } from "./NewThread";
 

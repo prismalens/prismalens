@@ -31,7 +31,7 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const lease = await import("./checkout-lease.js");
 const { canonical, folderBusy, holdConversion } = await import("./folder-lock.js");
 
@@ -62,7 +62,7 @@ describe("checkout leases (#1024)", () => {
 
 	beforeAll(async () => {
 		const { resolveMigrationsDir, runMigrations } = await import(
-			"@prismalens/database/migrator"
+			"../../store/migrator/index.js"
 		);
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
@@ -84,7 +84,7 @@ describe("checkout leases (#1024)", () => {
 
 	it("a checkout git cannot read right now is unreadable, not gone; one git says is not a work tree is gone", async () => {
 		const { GitMissingError, GitSpawnError } = await import(
-			"../../core/harness/git-spawn.js"
+			"../../agents/harness/git-spawn.js"
 		);
 		const failWith = (e: Error) => lease.setCheckoutGit(async () => Promise.reject(e));
 		try {
@@ -189,7 +189,7 @@ describe("checkout leases (#1024)", () => {
 			writeFileSync(join(dir, "ignored.txt"), "ignored\n");
 			const file = join(dir, "packages", "api", "a.txt");
 			rmSync(file);
-			git(dir, "checkout", "--", "packages/api/a.txt");
+			git(dir, "checkout", "--", "apps/runtime/a.txt");
 			expect(readFileSync(file, "utf8")).toBe("a\r\n");
 			expect(git(dir, "status", "--porcelain")).toBe("");
 			utimesSync(file, new Date(1), new Date(1));
@@ -465,7 +465,7 @@ describe("checkout leases (#1024)", () => {
 		const seen: string[][] = [];
 		lease.setCheckoutGit(async (args, opts) => {
 			seen.push(args.slice(lease.NO_FSMONITOR.length));
-			const { spawnGit } = await import("../../core/harness/git-spawn.js");
+			const { spawnGit } = await import("../../agents/harness/git-spawn.js");
 			return spawnGit(args, opts);
 		});
 		try {

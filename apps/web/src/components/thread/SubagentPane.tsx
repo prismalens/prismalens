@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, SubagentSummary } from "@prismalens/contracts";
+import type { CanonicalEvent, SubagentSummary } from "@prismalens/wire";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquarePlus } from "lucide-react";

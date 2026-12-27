@@ -17,8 +17,8 @@ import {
 	workspaceSources,
 } from "./areas.mjs";
 
-const FE = "packages/frontend/src";
-const API = "packages/api/src";
+const FE = "apps/web/src";
+const API = "apps/runtime/src";
 const AREAS = [
 	{ id: "core", roots: [`${FE}/components/kit`, `${API}/core`] },
 	{
@@ -50,7 +50,7 @@ const GRAPH = graphOf([
 	[`${API}/core/settings/settings.module.ts`, `${API}/lib/tree.ts`],
 	[
 		`${FE}/components/settings/Form.tsx`,
-		"packages/@prismalens/contracts/src/contracts/schedules.ts",
+		"packages/wire/src/contracts/schedules.ts",
 	],
 ]);
 const reach = (/** @type {string[]} */ paths, graph = GRAPH) =>
@@ -62,9 +62,7 @@ test("a changed file, in a workspace package too, reaches the areas whose roots 
 			leaf: reach([`${FE}/components/thread/panel/Pane.tsx`]),
 			lib: reach([`${FE}/lib/pane-model.ts`]),
 			shared: reach([`${FE}/lib/shared.ts`]),
-			workspace: reach([
-				"packages/@prismalens/contracts/src/contracts/schedules.ts",
-			]),
+			workspace: reach(["packages/wire/src/contracts/schedules.ts"]),
 		},
 		{
 			leaf: { areas: ["thread", "thread/panel"], specs: [], all: null },
@@ -89,11 +87,9 @@ test("core, a file no area imports, a path outside the sources, e2e support and 
 			core: reach([`${FE}/lib/menu-keys.ts`]).all,
 			orphan: reach([`${FE}/lib/route-only.ts`]).all,
 			generated: reach([`${FE}/lib/entry-only.ts`]).all,
-			config: reach(["packages/frontend/vite.config.ts"]).all,
-			build: reach([
-				"packages/@prismalens/contracts/scripts/minify-contract.mjs",
-			]).all,
-			support: reach(["packages/frontend/e2e/steps/fixtures.ts"]).all,
+			config: reach(["apps/web/vite.config.ts"]).all,
+			build: reach(["packages/wire/scripts/minify-contract.mjs"]).all,
+			support: reach(["apps/web/e2e/steps/fixtures.ts"]).all,
 			incomplete: reach(
 				[`${FE}/components/settings/Form.tsx`],
 				graphOf([], [`${FE}/a.ts imports ./b`]),
@@ -103,10 +99,10 @@ test("core, a file no area imports, a path outside the sources, e2e support and 
 			core: `${FE}/lib/menu-keys.ts reaches core`,
 			orphan: `${FE}/lib/route-only.ts is in no area and no area imports it`,
 			generated: `${FE}/lib/entry-only.ts is in no area and no area imports it`,
-			config: "packages/frontend/vite.config.ts is in no area's sources",
+			config: "apps/web/vite.config.ts is in no area's sources",
 			build:
-				"packages/@prismalens/contracts/scripts/minify-contract.mjs is in no area's sources",
-			support: "packages/frontend/e2e/steps/fixtures.ts is e2e support",
+				"packages/wire/scripts/minify-contract.mjs is in no area's sources",
+			support: "apps/web/e2e/steps/fixtures.ts is e2e support",
 			incomplete: `the import graph is incomplete: ${FE}/a.ts imports ./b does not resolve`,
 		},
 	);
@@ -117,16 +113,16 @@ test("tests, docs and ignored paths reach nothing; a changed e2e test file is na
 		reach([
 			`${FE}/components/settings/Form.test.tsx`,
 			`${API}/modules/threads/threads.service.spec.ts`,
-			"packages/api/test/scenarios/limits-replay.int.spec.ts",
+			"apps/runtime/test/scenarios/limits-replay.int.spec.ts",
 			"docs/ci.md",
-			"packages/frontend/e2e/journeys/thread-list.spec.ts",
-			"packages/frontend/e2e/features/settings.feature",
+			"apps/web/e2e/journeys/thread-list.spec.ts",
+			"apps/web/e2e/features/settings.feature",
 		]),
 		{
 			areas: [],
 			specs: [
-				"packages/frontend/e2e/journeys/thread-list.spec.ts",
-				"packages/frontend/e2e/features/settings.feature",
+				"apps/web/e2e/journeys/thread-list.spec.ts",
+				"apps/web/e2e/features/settings.feature",
 			],
 			all: null,
 		},
@@ -136,13 +132,13 @@ test("tests, docs and ignored paths reach nothing; a changed e2e test file is na
 test("areaOf answers a source file's owners, a test file's tags and a surface's owners", () => {
 	const ctx = {
 		areas: AREAS,
-		specs: { "packages/frontend/e2e/journeys/panel.spec.ts": ["thread/panel"] },
+		specs: { "apps/web/e2e/journeys/panel.spec.ts": ["thread/panel"] },
 		surfaces: { "pane.menu": `${FE}/components/thread/panel/pane.surface.ts` },
 	};
 	assert.deepEqual(
 		[
 			areaOf(`${FE}/components/thread/panel/Pane.tsx`, ctx),
-			areaOf("packages/frontend/e2e/journeys/panel.spec.ts", ctx),
+			areaOf("apps/web/e2e/journeys/panel.spec.ts", ctx),
 			areaOf("surface:pane.menu", ctx),
 			areaOf("surface:missing", ctx),
 			areaOf(`${FE}/lib/shared.ts`, ctx),
@@ -167,23 +163,20 @@ test("on this repo, dependency-cruiser's graph places a leaf, an API service acr
 	assert.deepEqual(
 		{
 			about: areasForPaths(
-				["packages/frontend/src/components/settings/AboutSettings.tsx"],
+				["apps/web/src/components/settings/AboutSettings.tsx"],
 				repo,
 			),
 			threadTree: areasForPaths(
-				["packages/api/src/modules/thread-tree/thread-tree.service.ts"],
+				["apps/runtime/src/threads/tree/thread-tree.service.ts"],
 				repo,
 			),
-			kit: areasForPaths(
-				["packages/frontend/src/components/kit/Picker.tsx"],
-				repo,
-			).all,
+			kit: areasForPaths(["apps/web/src/components/kit/Picker.tsx"], repo).all,
 			unresolved: repo.graph.unresolved,
 		},
 		{
 			about: { areas: ["settings", "settings/about"], specs: [], all: null },
 			threadTree: { areas: ["thread"], specs: [], all: null },
-			kit: "packages/frontend/src/components/kit/Picker.tsx reaches core",
+			kit: "apps/web/src/components/kit/Picker.tsx reaches core",
 			unresolved: [],
 		},
 	);
@@ -195,7 +188,7 @@ test("the areas read from their sources are the ones the registry's manifest col
 	const root = join(import.meta.dirname, "..", "..");
 	const manifest = JSON.parse(
 		readFileSync(
-			join(root, "packages/frontend/src/registry/registry.manifest.json"),
+			join(root, "apps/web/src/registry/registry.manifest.json"),
 			"utf8",
 		),
 	);
@@ -219,8 +212,8 @@ test("a workspace import resolves to the source its export is built from, and a 
 			generated: at("@prismalens/contracts/contract.min.json$"),
 		},
 		{
-			entry: "packages/@prismalens/contracts/src/index.ts",
-			generated: "packages/@prismalens/contracts/src/index.ts",
+			entry: "packages/wire/src/index.ts",
+			generated: "packages/wire/src/index.ts",
 		},
 	);
 });

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type {
+	FollowUpRoute,
+	HarnessProbeOutcome,
+	RunChoice,
+} from "@prismalens/wire";
 import {
 	type AccessLevel,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
 	reopens,
-} from "@prismalens/config/harness";
-import type { HarnessSelection } from "@prismalens/config/harness-selection";
-import type {
-	FollowUpRoute,
-	HarnessProbeOutcome,
-	RunChoice,
-} from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 import { z } from "zod";
+import type { HarnessSelection } from "../../host/config/harness-selection.js";
 
 /** One agent's own session in a thread (#1168); `seenSeq` null until its seed or first prompt landed. */
 const AgentSessionSchema = z.object({

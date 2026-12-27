@@ -4,7 +4,6 @@
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	type AutoSettle,
@@ -17,16 +16,17 @@ import {
 	RunWorkspaceSchema,
 	retryAttachments,
 	undeliveredFirstMessage,
-} from "@prismalens/contracts";
-import type { Thread } from "@prismalens/database";
-import { buildFreshSummary, type Handoff } from "@prismalens/engine";
-import * as clock from "../../core/clock.js";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { AttachmentsService } from "../thread-runs/attachments.service.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+} from "@prismalens/wire";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { buildFreshSummary, type Handoff } from "../agents/engine/index.js";
+import * as clock from "../host/clock.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import type { Thread } from "../store/index.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
 import { committedHeads } from "./committed-heads.js";
+import { AttachmentsService } from "./runs/attachments.service.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { subagentNote, subagentRecord } from "./subagent-record.js";
 import { ThreadsService } from "./threads.service.js";

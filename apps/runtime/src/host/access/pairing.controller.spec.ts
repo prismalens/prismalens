@@ -7,10 +7,10 @@ import {
 	type DeviceRecord,
 	OPERATE_SCOPE,
 	READ_SCOPE,
-} from "@prismalens/auth";
+} from "../auth/index.js";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { PairingController } from "./pairing.controller.js";
 
 const host: DeviceRecord = {
@@ -43,8 +43,8 @@ const store = {
 		id === "phone" ? { ...phone, name } : null,
 	),
 };
-vi.mock("@prismalens/auth", async (original) => ({
-	...(await original<typeof import("@prismalens/auth")>()),
+vi.mock("../auth/index.js", async (original) => ({
+	...(await original<typeof import("../auth/index.js")>()),
 	prismaPairingStore: () => store,
 }));
 

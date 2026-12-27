@@ -6,7 +6,7 @@ import {
 	isPlServerName,
 	plToolFace,
 	plToolName,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /**
  * What an ask names its tool by: never a raw id such as

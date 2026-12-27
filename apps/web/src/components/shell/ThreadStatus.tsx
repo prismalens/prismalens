@@ -5,7 +5,7 @@ import type {
 	ThreadRow,
 	ThreadStatus,
 	ThreadStatusInfo,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { createContext } from "react";
 /** How a thread's status is drawn and worded wherever a thread is listed. */
 import { fact } from "@/components/kit/fact";

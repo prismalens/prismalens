@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { resultValue } from "@prismalens/integrations/harness";
+import { resultValue } from "../../integrations/harness/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { GatewayService } from "./gateway.service.js";
 import { THREAD_WATCHES, type WatchesData } from "./tools/watches.js";

@@ -6,8 +6,8 @@ import {
 	type MessagePart,
 	partsOf,
 	type ThreadJobData,
-} from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
+} from "@prismalens/wire";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
 import { CONTINUE_TEXT } from "./restart-recovery.js";
 
 /** A job for a new thread: its opening message names its sender, so a forgotten one does not compile. */

@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.ts";
-import { HEADER } from "../ratchet.ts";
+import { HEADER } from "../../../../packages/wire/src/registry/ratchet.ts";
 import { git } from "./git.ts";
 import { ratchetGuard } from "./guard.ts";
 import { guardLabelCheck } from "./label-run.ts";
@@ -28,7 +28,7 @@ const L9 = fileURLToPath(
 	),
 );
 
-const KIND = `import { defineKind } from "@prismalens/registry";
+const KIND = `import { defineKind } from "@prismalens/wire/registry";
 export const widget = defineKind({
 	name: "widget",
 	suffix: ".widgets.ts",

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type HarnessStatus, textDoc } from "@prismalens/contracts";
+import { type HarnessStatus, textDoc } from "@prismalens/wire";
 import type { Editor } from "@tiptap/react";
 import { act, type ReactNode, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";

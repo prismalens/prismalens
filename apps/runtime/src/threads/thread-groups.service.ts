@@ -19,10 +19,10 @@ import {
 	type UndoResponse,
 	type UnsettleGroupResponse,
 	type UpdateThreadGroupInput,
-} from "@prismalens/contracts";
-import { Prisma, type ThreadGroup } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { PrismaService, writeMany } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import * as clock from "../host/clock.js";
+import { Prisma, type ThreadGroup } from "../store/index.js";
+import { PrismaService, writeMany } from "../store/prisma/prisma.service.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { isSettled } from "./settled.js";
 import {

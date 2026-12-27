@@ -8,8 +8,11 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { acquireWorkspaceLock, releaseWorkspaceLock } from "@prismalens/config";
-import { runMigrations } from "@prismalens/database/migrator";
+import { runMigrations } from "../../../store/migrator/index.js";
+import {
+	acquireWorkspaceLock,
+	releaseWorkspaceLock,
+} from "../../config/index.js";
 
 const [role, home, migrationsDir, record] = process.argv.slice(2);
 const databaseFile = join(home, "data", "prismalens.db");

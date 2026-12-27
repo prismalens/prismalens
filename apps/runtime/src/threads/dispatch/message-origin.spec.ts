@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadJobData, MessagePart } from "@prismalens/contracts";
+import type { ThreadJobData, MessagePart } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { batchOf, jobMessage, openingOrigin, pressedByPerson } from "./message-origin.js";
 import { CONTINUE_TEXT } from "./restart-recovery.js";

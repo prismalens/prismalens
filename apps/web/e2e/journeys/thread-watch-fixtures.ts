@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import type { Page } from "@playwright/test";
-import type { CanonicalEvent, WorktreeChanges } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent, WorktreeChanges } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import {
 	RUN_ID,
 	serveThreadContext,

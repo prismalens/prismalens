@@ -4,10 +4,10 @@
 import type {
 	CanonicalEvent,
 	PendingAsk,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 35_000 }); // slowest test 11461 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

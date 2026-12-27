@@ -6,7 +6,7 @@ import type {
 	ProjectKind,
 	ProjectMember,
 	ProjectSettings,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {

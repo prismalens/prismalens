@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { vi } from "vitest";
-import type { TelemetryService } from "../../src/core/telemetry/telemetry.service.js";
+import type { TelemetryService } from "../../src/host/telemetry/telemetry.service.js";
 
 /**
  * A `TelemetryService` that records nothing and sends nothing (#602, #673 w45).

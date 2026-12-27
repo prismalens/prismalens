@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { FAILURE_NEEDS_MS } from "@prismalens/contracts";
+import { FAILURE_NEEDS_MS } from "@prismalens/wire";
 import {
 	createMemoryHistory,
 	createRootRoute,

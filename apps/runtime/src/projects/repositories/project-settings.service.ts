@@ -20,20 +20,20 @@ import {
 	type UpdateProjectMemberInput,
 	type UpdateProjectSettingsInput,
 	WorkInSchema,
-} from "@prismalens/contracts";
-import type { Prisma, ProjectMember, Repository } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
+} from "@prismalens/wire";
 import {
 	type FolderCheck,
 	NoHeadError,
 	PlainFolderError,
 	RepoSourceService,
-} from "../../core/harness/repo-source.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../agents/harness/repo-source.service.js";
+import * as clock from "../../host/clock.js";
+import type { Prisma, ProjectMember, Repository } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CanonicalBusy,
 	canonical,
-} from "../../infrastructure/dispatch/folder-lock.js";
+} from "../../threads/dispatch/folder-lock.js";
 import {
 	RunWorkspacesService,
 	readMemberOverride,

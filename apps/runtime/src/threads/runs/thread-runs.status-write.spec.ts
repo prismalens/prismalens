@@ -3,8 +3,8 @@
 
 import { Logger } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { SettingsService } from "../../core/settings/settings.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { SettingsService } from "../../host/settings/settings.service.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
 

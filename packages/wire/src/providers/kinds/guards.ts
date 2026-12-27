@@ -4,8 +4,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { guard, stringsIn } from "@prismalens/registry";
 import { z } from "zod";
+import { guard, stringsIn } from "../../registry/index.ts";
 import {
 	type EntryPointDef,
 	FAMILIES,

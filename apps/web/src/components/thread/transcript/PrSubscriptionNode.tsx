@@ -5,7 +5,7 @@ import {
 	type CanonicalEvent,
 	PR_SUB_END_WORDS,
 	prLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { BellOff, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {

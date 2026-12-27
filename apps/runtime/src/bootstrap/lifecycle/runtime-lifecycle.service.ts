@@ -9,8 +9,8 @@ import {
 	type OnApplicationBootstrap,
 	type OnModuleInit,
 } from "@nestjs/common";
-import * as clock from "../clock.js";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import * as clock from "../../host/clock.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 export const LIFECYCLE_KEY = "runtime.lifecycle";
 export const HEARTBEAT_MS = 60_000;

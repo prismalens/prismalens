@@ -24,7 +24,7 @@ import {
 	turnDid,
 	workedSeconds,
 	workOf,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** One stored event, light: enough to page, fold, index and count without its payload. */
 export interface LightEntry {

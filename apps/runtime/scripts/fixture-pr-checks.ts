@@ -8,16 +8,16 @@
 // and a run held by a usage limit. The PR's host data is recorded: nothing calls a git host.
 // #1176 adds a head commit on the PR's branch, usage, sub-agents and the PRs #413 and #414;
 // the project stores one script and a separate chat has a PR.
-//   PRISMALENS_HOME=<server's workspace> pnpm --filter @prismalens/api fixture:pr-checks --url http://127.0.0.1:3311 [--remote]
+//   PRISMALENS_HOME=<server's workspace> pnpm --filter prismalens fixture:pr-checks --url http://127.0.0.1:3311 [--remote]
 import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { threadPath } from "@prismalens/contracts/thread-paths";
-import { prisma } from "@prismalens/database";
-import { firstSlotAtOrAfter } from "../src/modules/schedules/recurrence.js";
-import { scheduledRunTitle } from "../src/modules/schedules/schedule-text.js";
+import { threadPath } from "@prismalens/wire/thread-paths";
+import { firstSlotAtOrAfter } from "../src/automation/schedules/recurrence.js";
+import { scheduledRunTitle } from "../src/automation/schedules/schedule-text.js";
+import { prisma } from "../src/store/index.js";
 
 const MARK = "fixture:pr-checks";
 const BRIEF_END = "(recorded by the PR and checks fixture)";
@@ -128,8 +128,8 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 	const source = join(workspace, `pr-checks-shop-${Date.now().toString(36)}`);
 	const files: Record<string, string> = {
 		"README.md": "# shop\n",
-		"packages/api/src/orders/query.ts": `${QUERY_TS}\n`,
-		"packages/api/prisma/schema.prisma": `${SCHEMA}\n`,
+		"apps/runtime/src/orders/query.ts": `${QUERY_TS}\n`,
+		"apps/runtime/prisma/schema.prisma": `${SCHEMA}\n`,
 	};
 	for (const [path, text] of Object.entries(files)) {
 		mkdirSync(dirname(join(source, path)), { recursive: true });
@@ -155,7 +155,7 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 	// The PR's head: the query change committed on its branch, so a fix thread can start there.
 	git("checkout", "-q", "-b", "fix/orders-index");
 	writeFileSync(
-		join(source, "packages/api/src/orders/query.ts"),
+		join(source, "apps/runtime/src/orders/query.ts"),
 		`${QUERY_TS.replace(
 			"findMany({ where: { customerId } })",
 			'findMany({ where: { customerId }, orderBy: { createdAt: "desc" } })',
@@ -191,7 +191,7 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 		if (!["pending", "running", "queued"].includes(run.status)) {
 			const cwd = run.workspace?.cwd;
 			if (!cwd) throw new Error("The thread has no worktree");
-			const file = join(cwd, "packages/api/src/orders/query.ts");
+			const file = join(cwd, "apps/runtime/src/orders/query.ts");
 			const remote = process.argv.includes("--remote");
 			// With a remote, the worktree sits on #412's head, so that PR is the thread's own (#1176 D5).
 			if (remote)
@@ -353,7 +353,7 @@ async function attachPr(id: string, spec: PrSpec): Promise<void> {
 				reviewThreads: [
 					{
 						id: "rt1",
-						path: "packages/api/src/orders/query.ts",
+						path: "apps/runtime/src/orders/query.ts",
 						line: 31,
 						author: "dana",
 						resolved: false,
@@ -364,7 +364,7 @@ async function attachPr(id: string, spec: PrSpec): Promise<void> {
 					},
 					{
 						id: "rt2",
-						path: "packages/api/prisma/schema.prisma",
+						path: "apps/runtime/prisma/schema.prisma",
 						line: 88,
 						author: "lee",
 						resolved: true,
@@ -374,7 +374,7 @@ async function attachPr(id: string, spec: PrSpec): Promise<void> {
 					},
 					{
 						id: "rt3",
-						path: "packages/api/src/orders/query.ts",
+						path: "apps/runtime/src/orders/query.ts",
 						line: 12,
 						author: "review-bot",
 						resolved: false,

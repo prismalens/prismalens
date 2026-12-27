@@ -3,8 +3,6 @@
 
 import { EventEmitter } from "node:events";
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
-import { deleteRunData, getAppDataDir } from "@prismalens/config";
-import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	CanonicalEvent,
 	HelperPlace,
@@ -14,32 +12,34 @@ import type {
 	StoppedBy,
 	TurnOutcome,
 	WorkflowStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	AllowedAskSchema,
 	CanonicalEventSchema,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	SUBAGENT_EVENTS_MAX,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import {
 	THREAD_TITLE_LENGTH,
 	type TurnInput,
 	type TurnInputPart,
 	TurnInputPartSchema,
-} from "@prismalens/contracts/schemas";
-import { Prisma, type Thread } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire/schemas";
+import { withAsk } from "../../automation/schedules/allowed-asks.js";
+import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
+import * as clock from "../../host/clock.js";
+import { deleteRunData, getAppDataDir } from "../../host/config/index.js";
+import { owePush, pushOwedBy } from "../../host/push/push-outbox.js";
 import {
 	ResetInProgressError,
 	SettingsService,
-} from "../../core/settings/settings.service.js";
+} from "../../host/settings/settings.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { owePush, pushOwedBy } from "../push/push-outbox.js";
-import { withAsk } from "../schedules/allowed-asks.js";
-import { instantTitle } from "../threads/thread-titles.js";
-import { endAgentWakes } from "../wakes/agent-wakes.js";
+import { Prisma, type Thread } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { instantTitle } from "../thread-titles.js";
 import { type InternalThreadResultDto } from "./dto/index.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { isStopEnd, stoppedByOf } from "./stopped-by.js";

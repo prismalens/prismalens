@@ -8,7 +8,7 @@ import {
 	type RunChoice,
 	type RunState,
 	runState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	replaceEqualDeep,
 	useMutationState,

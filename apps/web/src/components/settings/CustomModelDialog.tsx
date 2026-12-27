@@ -5,7 +5,7 @@ import {
 	type CustomModel,
 	MODEL_LABELS,
 	type ModelLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useState } from "react";
 import { MARKS } from "@/components/kit/marks";
 import { FormDialog } from "@/components/shared/FormDialog";

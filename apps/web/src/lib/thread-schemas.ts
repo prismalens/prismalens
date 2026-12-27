@@ -9,4 +9,4 @@ export {
 	DoneFrameSchema,
 	LiveFrameSchema,
 	ResetFrameSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";

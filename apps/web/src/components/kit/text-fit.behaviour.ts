@@ -9,7 +9,7 @@ export const textFit = define.behaviour({
 	label:
 		"Text that doesn't fit is cut with its whole text one hover away, or wraps",
 	owner: { module: "src/components/kit/Text.tsx", export: "Text" },
-	standard: ["packages/frontend/design/GUIDELINES.md"],
+	standard: ["apps/web/design/GUIDELINES.md"],
 	rows: ["cut-shows-whole", "fits-no-hint", "touch-wraps", "wrap-breaks"],
 	states: { default: "text-fit", phone: "text-fit" },
 	keywords: ["truncate", "ellipsis", "overflow", "clip", "long text", "wrap"],

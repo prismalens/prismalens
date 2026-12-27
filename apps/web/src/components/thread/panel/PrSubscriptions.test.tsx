@@ -6,7 +6,7 @@ import {
 	type CanonicalEvent,
 	type PrSubscriptionView,
 	resolveSpec,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InboundRowView } from "@/components/thread/transcript/InboundRow";

@@ -9,11 +9,14 @@
  */
 import { Injectable, Logger } from "@nestjs/common";
 import type { LaunchPolicy } from "@prismalens/agent-host";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import type { HarnessLaunch } from "@prismalens/config/harness-selection";
-import type { HarnessProbeResult } from "@prismalens/contracts/schemas";
-import { probeHarness } from "@prismalens/engine";
-import * as clock from "../clock.js";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import type { HarnessProbeResult } from "@prismalens/wire/schemas";
+import * as clock from "../../host/clock.js";
+import type { HarnessLaunch } from "../../host/config/harness-selection.js";
+import { probeHarness } from "../engine/index.js";
 import { configStamp } from "./agent-config.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 

@@ -9,15 +9,15 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
+import { rmdirSync, unlinkSync } from "../../host/config/held-files.js";
 import {
 	homeTree,
 	icacls,
 	SECRET_DIRECTORY_PREFIX as prefix,
 	windowsUser,
-} from "@prismalens/config";
-import { rmdirSync, unlinkSync } from "@prismalens/config/held-files";
-import { Logger } from "@prismalens/logger";
-import { z } from "zod";
+} from "../../host/config/index.js";
+import { Logger } from "../../host/logger/index.js";
 
 const logger = new Logger({ context: "TurnSecretFiles" });
 

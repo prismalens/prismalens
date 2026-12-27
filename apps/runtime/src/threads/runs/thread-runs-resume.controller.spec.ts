@@ -4,15 +4,15 @@
 /** POST /threads/:id/resume on a scheduled run is the host's, as its other writes are (#979, #1334 L3). */
 
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { SCHEDULE_HOST_ONLY } from "@prismalens/contracts";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
+import { SCHEDULE_HOST_ONLY } from "@prismalens/wire";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { ThreadFactory } from "../../../test/factories/thread.factory.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { DispatchService } from "../dispatch/dispatch.service.js";
+import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";
 import { ThreadRunsService } from "./thread-runs.service.js";

@@ -11,10 +11,10 @@
 			"**",
 			"!**/*.test.ts",
 			"!**/*.spec.ts",
-			"packages/frontend/e2e/**/*.spec.ts",
-			"packages/frontend/e2e/**/*.test.ts",
-			"packages/api/src/**/*.spec.ts",
-			"packages/api/test/**/*.spec.ts",
+			"apps/web/e2e/**/*.spec.ts",
+			"apps/web/e2e/**/*.test.ts",
+			"apps/runtime/src/**/*.spec.ts",
+			"apps/runtime/test/**/*.spec.ts",
 			"!tools/lint/fixtures",
 			"!**/*.md",
 			"!scripts/launcher/ini.cjs",
@@ -25,10 +25,10 @@
 			"!**/registry.*.gen.ts",
 			"!**/registry.manifest.json",
 			"!**/project.inlang",
-			"!packages/@prismalens/engine/eval/captures",
-			"!packages/@prismalens/engine/src/run/__fixtures__/red-team-corpus.json",
-			"!packages/frontend/src/app.css",
-			"!packages/frontend/src/styles/tailwind-preset.css",
+			"!apps/runtime/scripts/engine/eval/captures",
+			"!apps/runtime/src/agents/engine/run/__fixtures__/red-team-corpus.json",
+			"!apps/web/src/app.css",
+			"!apps/web/src/styles/tailwind-preset.css",
 			"!**/app.css",
 			"!**/tailwind-preset.css"
 		]
@@ -75,8 +75,8 @@
 	"overrides": [
 		{
 			"includes": [
-				"packages/frontend/src/assets/brands/*.svg",
-				"packages/frontend/src/assets/octicons/*.svg"
+				"apps/web/src/assets/brands/*.svg",
+				"apps/web/src/assets/octicons/*.svg"
 			],
 			"linter": {
 				"rules": {
@@ -88,8 +88,8 @@
 		},
 		{
 			"includes": [
-				"packages/api/src/**/*.spec.ts",
-				"packages/api/test/**/*.spec.ts"
+				"apps/runtime/src/**/*.spec.ts",
+				"apps/runtime/test/**/*.spec.ts"
 			],
 			"linter": {
 				"rules": {
@@ -104,7 +104,7 @@
 			}
 		},
 		{
-			"includes": ["packages/frontend/e2e/**"],
+			"includes": ["apps/web/e2e/**"],
 			"linter": {
 				"rules": {
 					"suspicious": {
@@ -114,7 +114,7 @@
 			}
 		},
 		{
-			"includes": ["packages/frontend/e2e/journeys/**/*.spec.ts"],
+			"includes": ["apps/web/e2e/journeys/**/*.spec.ts"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -150,8 +150,8 @@
 		},
 		{
 			"includes": [
-				"packages/@prismalens/engine/src/**",
-				"packages/@prismalens/engine/eval/**"
+				"apps/runtime/src/agents/engine/**",
+				"apps/runtime/scripts/engine/eval/**"
 			],
 			"linter": {
 				"rules": {
@@ -169,7 +169,7 @@
 								"patterns": [
 									{
 										"group": ["../**/api/**", "../**/frontend/**"],
-										"message": "the engine must not reach into packages/api or packages/frontend via relative import — that breaks the extraction seam."
+										"message": "the engine must not reach into apps/runtime or apps/web via relative import — that breaks the extraction seam."
 									}
 								]
 							}
@@ -179,7 +179,7 @@
 			}
 		},
 		{
-			"includes": ["packages/cli/src/**"],
+			"includes": ["apps/runtime/src/**"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -195,7 +195,7 @@
 								"patterns": [
 									{
 										"group": ["../**/api/**", "../**/frontend/**"],
-										"message": "the CLI must not reach into packages/api or packages/frontend via relative import — that breaks the extraction seam."
+										"message": "the CLI must not reach into apps/runtime or apps/web via relative import — that breaks the extraction seam."
 									}
 								]
 							}
@@ -205,10 +205,7 @@
 			}
 		},
 		{
-			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/components/ui/**"
-			],
+			"includes": ["apps/web/src/**", "!apps/web/src/components/ui/**"],
 			"linter": {
 				"rules": {
 					"nursery": {
@@ -266,9 +263,9 @@
 		},
 		{
 			"includes": [
-				"packages/@prismalens/engine/src/runner/acp-client.ts",
-				"packages/api/src/modules/thread-runs/thread-window/resumable-stream.ts",
-				"packages/api/src/modules/repositories/repository-icon.service.ts"
+				"apps/runtime/src/agents/engine/runner/acp-client.ts",
+				"apps/runtime/src/threads/runs/thread-window/resumable-stream.ts",
+				"apps/runtime/src/projects/repositories/repository-icon.service.ts"
 			],
 			"linter": {
 				"rules": {
@@ -280,15 +277,15 @@
 		},
 		{
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.test.*",
-				"!packages/frontend/src/hooks/use-toast.ts",
-				"!packages/frontend/src/lib/feedback.tsx",
-				"!packages/frontend/src/components/ui/toast-layer.tsx",
-				"!packages/frontend/src/components/thread/ThreadPage.tsx",
-				"!packages/frontend/src/components/thread/Transcript.tsx",
-				"!packages/frontend/src/components/shell/ThreadMenu.tsx",
-				"!packages/frontend/src/components/thread/slots/slots.app.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.test.*",
+				"!apps/web/src/hooks/use-toast.ts",
+				"!apps/web/src/lib/feedback.tsx",
+				"!apps/web/src/components/ui/toast-layer.tsx",
+				"!apps/web/src/components/thread/ThreadPage.tsx",
+				"!apps/web/src/components/thread/Transcript.tsx",
+				"!apps/web/src/components/shell/ThreadMenu.tsx",
+				"!apps/web/src/components/thread/slots/slots.app.tsx"
 			],
 			"linter": {
 				"rules": {
@@ -308,15 +305,15 @@
 		}
 	],
 	"tailwind": {
-		"stylesheet": "packages/frontend/src/app.css"
+		"stylesheet": "apps/web/src/app.css"
 	},
 	"plugins": [
 		{
 			"path": "./tools/lint/no-bare-program.grit",
 			"includes": [
 				"packages/{api,cli,desktop}/src/**/*.ts",
-				"packages/@prismalens/*/src/**/*.ts",
-				"!packages/@prismalens/registry/**",
+				"packages/*/src/**/*.ts",
+				"!tools/registry/**",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",
 				"!**/__fixtures__/**"
@@ -327,7 +324,7 @@
 			"includes": [
 				"packages/{api,cli,desktop}/src/**/*.ts",
 				"packages/@prismalens/{agent-host,config,engine,logger,providers}/src/**/*.ts",
-				"!packages/api/src/modules/thread-runs/worktree-scopes.ts",
+				"!apps/runtime/src/threads/runs/worktree-scopes.ts",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",
 				"!**/__fixtures__/**"
@@ -336,399 +333,396 @@
 		{
 			"path": "./tools/lint/no-direct-clock.grit",
 			"includes": [
-				"packages/api/src/**/*.ts",
-				"!packages/api/src/**/*.spec.ts",
-				"!packages/api/src/core/clock.ts",
-				"!packages/api/src/infrastructure/dispatch/process-signals.ts"
+				"apps/runtime/src/**/*.ts",
+				"!apps/runtime/src/**/*.spec.ts",
+				"!apps/runtime/src/host/clock.ts",
+				"!apps/runtime/src/threads/dispatch/process-signals.ts"
 			]
 		},
 		{
 			"path": "./tools/lint/no-direct-timers.grit",
 			"includes": [
-				"packages/@prismalens/engine/src/**/*.ts",
-				"!packages/@prismalens/engine/src/**/*.test.ts",
-				"!packages/@prismalens/engine/src/clock.ts",
-				"packages/api/src/**/*.ts",
-				"!packages/api/src/**/*.spec.ts",
-				"!packages/api/src/infrastructure/dispatch/process-signals.ts"
+				"apps/runtime/src/agents/engine/**/*.ts",
+				"!apps/runtime/src/agents/engine/**/*.test.ts",
+				"!apps/runtime/src/agents/engine/clock.ts",
+				"apps/runtime/src/**/*.ts",
+				"!apps/runtime/src/**/*.spec.ts",
+				"!apps/runtime/src/threads/dispatch/process-signals.ts"
 			]
 		},
 		{
 			"path": "./tools/lint/small-spec-no-child-process.grit",
 			"includes": [
-				"packages/api/src/**/*.spec.ts",
-				"packages/api/test/**/*.spec.ts",
-				"!packages/api/**/*.int.spec.ts",
-				"!packages/api/test/small-tier*.spec.ts"
+				"apps/runtime/src/**/*.spec.ts",
+				"apps/runtime/test/**/*.spec.ts",
+				"!apps/runtime/**/*.int.spec.ts",
+				"!apps/runtime/test/small-tier*.spec.ts"
 			]
 		},
 		{
 			"path": "./tools/lint/no-sync-calls.grit",
 			"includes": [
-				"packages/api/src/**/*.ts",
+				"apps/runtime/src/**/*.ts",
 				"packages/@prismalens/{agent-adapters,agent-host,auth,config,database,engine,integrations,logger,providers}/src/**/*.ts",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",
 				"!**/__fixtures__/**",
-				"!packages/@prismalens/agent-adapters/src/index.ts",
-				"!packages/@prismalens/agent-host/src/held-files.ts",
-				"!packages/@prismalens/agent-host/src/launch.ts",
-				"!packages/@prismalens/agent-host/src/workspace/git.ts",
-				"!packages/@prismalens/agent-host/src/workspace/index.ts",
-				"!packages/@prismalens/auth/src/workspace.ts",
-				"!packages/@prismalens/config/src/env/readers.ts",
-				"!packages/@prismalens/config/src/harness-selection.ts",
-				"!packages/@prismalens/config/src/utils/app-data.ts",
-				"!packages/@prismalens/config/src/utils/background-service.ts",
-				"!packages/@prismalens/config/src/utils/diagnostics.ts",
-				"!packages/@prismalens/config/src/utils/encryption-key.ts",
-				"!packages/@prismalens/config/src/utils/home-marker.ts",
-				"!packages/@prismalens/config/src/utils/home-paths.ts",
-				"!packages/@prismalens/config/src/utils/home-tree.ts",
-				"!packages/@prismalens/config/src/utils/process-start.ts",
-				"!packages/@prismalens/config/src/utils/update-channel.ts",
-				"!packages/@prismalens/config/src/utils/update-check.ts",
-				"!packages/@prismalens/config/src/utils/update-install.ts",
-				"!packages/@prismalens/config/src/utils/windows-acl.ts",
-				"!packages/@prismalens/config/src/utils/windows-powershell.ts",
-				"!packages/@prismalens/config/src/utils/workspace-lock.ts",
-				"!packages/@prismalens/database/src/migrator/migration-source.ts",
-				"!packages/@prismalens/database/src/migrator/runner.ts",
-				"!packages/@prismalens/engine/src/run/agent-config.ts",
-				"!packages/@prismalens/engine/src/run/codex-loadout.ts",
-				"!packages/@prismalens/engine/src/run/harness-doctor.ts",
-				"!packages/@prismalens/engine/src/run/run-thread.ts",
-				"!packages/@prismalens/engine/src/run/limits-read.ts",
-				"!packages/@prismalens/engine/src/run/local-default.ts",
-				"!packages/@prismalens/engine/src/run/name-thread.ts",
-				"!packages/@prismalens/engine/src/run/sandbox-check.ts",
-				"!packages/@prismalens/engine/src/run/shared-set.ts",
-				"!packages/@prismalens/engine/src/run/thread-folder.ts",
-				"!packages/@prismalens/logger/src/core/logger.ts",
-				"!packages/@prismalens/providers/src/kinds/guards.ts",
-				"!packages/api/src/agent-doctor.ts",
-				"!packages/api/src/app.module.ts",
-				"!packages/api/src/clean.ts",
-				"!packages/api/src/core/harness/agent-instance.service.ts",
-				"!packages/api/src/core/harness/agent-readiness.ts",
-				"!packages/api/src/core/harness/agent-setup.service.ts",
-				"!packages/api/src/core/harness/agent-updates.service.ts",
-				"!packages/api/src/core/harness/copy-index.ts",
-				"!packages/api/src/core/harness/git-spawn.ts",
-				"!packages/api/src/core/harness/harness-models.service.ts",
-				"!packages/api/src/core/harness/harness.service.ts",
-				"!packages/api/src/core/harness/mirror-location.ts",
-				"!packages/api/src/core/harness/repo-source.service.ts",
-				"!packages/api/src/core/harness/run-worktree.ts",
-				"!packages/api/src/core/settings/diagnostics.service.ts",
-				"!packages/api/src/core/settings/update-handoff.ts",
-				"!packages/api/src/core/settings/update.service.ts",
-				"!packages/api/src/infrastructure/dispatch/checkout-status.ts",
-				"!packages/api/src/infrastructure/dispatch/harness-receipt.ts",
-				"!packages/api/src/infrastructure/dispatch/thread-run.ts",
-				"!packages/api/src/infrastructure/dispatch/secret-files.ts",
-				"!packages/api/src/main.ts",
-				"!packages/api/src/modules/browser/browser-engine.ts",
-				"!packages/api/src/modules/browser/browser-host.service.ts",
-				"!packages/api/src/modules/composer/drafts.service.ts",
-				"!packages/api/src/modules/images/images.service.ts",
-				"!packages/api/src/modules/thread-runs/attachments.service.ts",
-				"!packages/api/src/modules/thread-runs/evidence-blob.ts",
-				"!packages/api/src/modules/thread-runs/git-state.ts",
-				"!packages/api/src/modules/thread-runs/worktree-changes.ts",
-				"!packages/api/src/modules/thread-runs/worktree-scopes.ts",
-				"!packages/api/src/modules/thread-runs/worktree-snapshots.ts",
-				"!packages/api/src/modules/references/file-list.ts",
-				"!packages/api/src/modules/repositories/import/reader-worker.ts",
-				"!packages/api/src/modules/repositories/repository-icon.service.ts",
-				"!packages/api/src/modules/repositories/start-git.ts",
-				"!packages/api/src/modules/run-workspaces/clean-storage.ts",
-				"!packages/api/src/modules/run-workspaces/disk-usage.ts",
-				"!packages/api/src/modules/run-workspaces/editors.ts",
-				"!packages/api/src/modules/terminal/pty.ts",
-				"!packages/api/src/modules/threads/thread-lifecycle.service.ts",
-				"!packages/api/src/run-warning.ts",
-				"!packages/api/src/shared/utils/service-version.ts"
+				"!packages/agent-adapters/src/index.ts",
+				"!packages/agent-host/src/held-files.ts",
+				"!packages/agent-host/src/launch.ts",
+				"!packages/agent-host/src/workspace/git.ts",
+				"!packages/agent-host/src/workspace/index.ts",
+				"!apps/runtime/src/host/auth/workspace.ts",
+				"!apps/runtime/src/host/config/env/readers.ts",
+				"!apps/runtime/src/host/config/harness-selection.ts",
+				"!apps/runtime/src/host/config/utils/app-data.ts",
+				"!apps/runtime/src/host/config/utils/background-service.ts",
+				"!apps/runtime/src/host/config/utils/diagnostics.ts",
+				"!apps/runtime/src/host/config/utils/encryption-key.ts",
+				"!apps/runtime/src/host/config/utils/home-marker.ts",
+				"!apps/runtime/src/host/config/utils/home-paths.ts",
+				"!apps/runtime/src/host/config/utils/home-tree.ts",
+				"!apps/runtime/src/host/config/utils/process-start.ts",
+				"!apps/runtime/src/host/config/utils/update-channel.ts",
+				"!apps/runtime/src/host/config/utils/update-check.ts",
+				"!apps/runtime/src/host/config/utils/update-install.ts",
+				"!apps/runtime/src/host/config/utils/windows-acl.ts",
+				"!apps/runtime/src/host/config/utils/windows-powershell.ts",
+				"!apps/runtime/src/host/config/utils/workspace-lock.ts",
+				"!apps/runtime/src/store/migrator/migration-source.ts",
+				"!apps/runtime/src/store/migrator/runner.ts",
+				"!apps/runtime/src/agents/engine/run/agent-config.ts",
+				"!apps/runtime/src/agents/engine/run/codex-loadout.ts",
+				"!apps/runtime/src/agents/engine/run/harness-doctor.ts",
+				"!apps/runtime/src/agents/engine/run/run-thread.ts",
+				"!apps/runtime/src/agents/engine/run/limits-read.ts",
+				"!apps/runtime/src/agents/engine/run/local-default.ts",
+				"!apps/runtime/src/agents/engine/run/name-thread.ts",
+				"!apps/runtime/src/agents/engine/run/sandbox-check.ts",
+				"!apps/runtime/src/agents/engine/run/shared-set.ts",
+				"!apps/runtime/src/agents/engine/run/thread-folder.ts",
+				"!apps/runtime/src/host/logger/core/logger.ts",
+				"!packages/wire/src/providers/kinds/guards.ts",
+				"!apps/runtime/src/bootstrap/agent-doctor.ts",
+				"!apps/runtime/src/bootstrap/app.module.ts",
+				"!apps/runtime/src/bootstrap/clean.ts",
+				"!apps/runtime/src/agents/harness/agent-instance.service.ts",
+				"!apps/runtime/src/agents/harness/agent-readiness.ts",
+				"!apps/runtime/src/agents/harness/agent-setup.service.ts",
+				"!apps/runtime/src/agents/harness/agent-updates.service.ts",
+				"!apps/runtime/src/agents/harness/copy-index.ts",
+				"!apps/runtime/src/agents/harness/git-spawn.ts",
+				"!apps/runtime/src/agents/harness/harness-models.service.ts",
+				"!apps/runtime/src/agents/harness/harness.service.ts",
+				"!apps/runtime/src/agents/harness/mirror-location.ts",
+				"!apps/runtime/src/agents/harness/repo-source.service.ts",
+				"!apps/runtime/src/agents/harness/run-worktree.ts",
+				"!apps/runtime/src/host/settings/diagnostics.service.ts",
+				"!apps/runtime/src/host/settings/update-handoff.ts",
+				"!apps/runtime/src/host/settings/update.service.ts",
+				"!apps/runtime/src/threads/dispatch/checkout-status.ts",
+				"!apps/runtime/src/threads/dispatch/harness-receipt.ts",
+				"!apps/runtime/src/threads/dispatch/thread-run.ts",
+				"!apps/runtime/src/threads/dispatch/secret-files.ts",
+				"!apps/runtime/src/bootstrap/main.ts",
+				"!apps/runtime/src/host/browser/browser-engine.ts",
+				"!apps/runtime/src/host/browser/browser-host.service.ts",
+				"!apps/runtime/src/threads/composer/drafts.service.ts",
+				"!apps/runtime/src/threads/images/images.service.ts",
+				"!apps/runtime/src/threads/runs/attachments.service.ts",
+				"!apps/runtime/src/threads/runs/evidence-blob.ts",
+				"!apps/runtime/src/threads/runs/git-state.ts",
+				"!apps/runtime/src/threads/runs/worktree-changes.ts",
+				"!apps/runtime/src/threads/runs/worktree-scopes.ts",
+				"!apps/runtime/src/threads/runs/worktree-snapshots.ts",
+				"!apps/runtime/src/threads/references/file-list.ts",
+				"!apps/runtime/src/projects/repositories/import/reader-worker.ts",
+				"!apps/runtime/src/projects/repositories/repository-icon.service.ts",
+				"!apps/runtime/src/projects/repositories/start-git.ts",
+				"!apps/runtime/src/projects/run-workspaces/clean-storage.ts",
+				"!apps/runtime/src/projects/run-workspaces/disk-usage.ts",
+				"!apps/runtime/src/projects/run-workspaces/editors.ts",
+				"!apps/runtime/src/transport/terminal/pty.ts",
+				"!apps/runtime/src/threads/thread-lifecycle.service.ts",
+				"!apps/runtime/src/bootstrap/run-warning.ts",
+				"!apps/runtime/src/shared/utils/service-version.ts"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/no-wait-inside-act.grit",
-			"includes": ["packages/frontend/src/**/*.test.tsx"]
+			"path": "./apps/web/biome-plugins/no-wait-inside-act.grit",
+			"includes": ["apps/web/src/**/*.test.tsx"]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/one-spinner.grit",
+			"path": "./apps/web/biome-plugins/one-spinner.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/components/shared/Ring.tsx"
+				"apps/web/src/**/*.tsx",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/components/shared/Ring.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/one-confirm.grit",
+			"path": "./apps/web/biome-plugins/one-confirm.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"packages/frontend/src/**/*.ts",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/test-setup.ts",
-				"!packages/frontend/src/components/shared/Confirm.tsx"
+				"apps/web/src/**/*.tsx",
+				"apps/web/src/**/*.ts",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/test-setup.ts",
+				"!apps/web/src/components/shared/Confirm.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/one-form-dialog.grit",
+			"path": "./apps/web/biome-plugins/one-form-dialog.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/components/shared/FormDialog.tsx",
-				"!packages/frontend/src/components/schedules/ScheduleDialog.tsx",
-				"!packages/frontend/src/components/thread/git/GitOutcome.tsx",
-				"!packages/frontend/src/components/thread/panel/FixDialogs.tsx",
-				"!packages/frontend/src/components/thread/session/ContextMeter.tsx"
+				"apps/web/src/**/*.tsx",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/components/shared/FormDialog.tsx",
+				"!apps/web/src/components/schedules/ScheduleDialog.tsx",
+				"!apps/web/src/components/thread/git/GitOutcome.tsx",
+				"!apps/web/src/components/thread/panel/FixDialogs.tsx",
+				"!apps/web/src/components/thread/session/ContextMeter.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/token-colours.grit",
+			"path": "./apps/web/biome-plugins/token-colours.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/components/icons/prismalens-mark.tsx"
+				"apps/web/src/**/*.tsx",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/components/icons/prismalens-mark.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/one-page-header.grit",
+			"path": "./apps/web/biome-plugins/one-page-header.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/components/shell/PageHeader.tsx",
-				"!packages/frontend/src/components/Sidebar.tsx",
-				"!packages/frontend/src/components/settings/PagesColumn.tsx",
-				"!packages/frontend/src/components/run/RunDetailsPanel.tsx",
-				"!packages/frontend/src/components/thread/ThreadPanel.tsx",
-				"!packages/frontend/src/components/thread/panel/ThreadSidePanel.tsx",
-				"!packages/frontend/src/components/TitleBarStrip.tsx",
-				"!packages/frontend/src/components/projects/ProjectList.tsx",
-				"!packages/frontend/src/components/projects/ProjectPage.tsx",
-				"!packages/frontend/src/components/thread/ThreadPage.tsx",
-				"!packages/frontend/src/components/schedules/ScheduleParts.tsx",
-				"!packages/frontend/src/routes/_authenticated/schedules/$id_.runs.$runId.tsx",
-				"!packages/frontend/src/routes/_authenticated/services/$id/index.tsx"
+				"apps/web/src/**/*.tsx",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/components/shell/PageHeader.tsx",
+				"!apps/web/src/components/Sidebar.tsx",
+				"!apps/web/src/components/settings/PagesColumn.tsx",
+				"!apps/web/src/components/run/RunDetailsPanel.tsx",
+				"!apps/web/src/components/thread/ThreadPanel.tsx",
+				"!apps/web/src/components/thread/panel/ThreadSidePanel.tsx",
+				"!apps/web/src/components/TitleBarStrip.tsx",
+				"!apps/web/src/components/projects/ProjectList.tsx",
+				"!apps/web/src/components/projects/ProjectPage.tsx",
+				"!apps/web/src/components/thread/ThreadPage.tsx",
+				"!apps/web/src/components/schedules/ScheduleParts.tsx",
+				"!apps/web/src/routes/_authenticated/schedules/$id_.runs.$runId.tsx",
+				"!apps/web/src/routes/_authenticated/services/$id/index.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/native-elements.grit",
+			"path": "./apps/web/biome-plugins/native-elements.grit",
+			"includes": ["apps/web/src/**/*.tsx", "!apps/web/src/components/ui/**"]
+		},
+		{
+			"path": "./apps/web/biome-plugins/hairline-edges.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/ui/**"
+				"apps/web/src/**/*.tsx",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/components/shared/Row.tsx",
+				"!apps/web/src/components/shared/SettingRow.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/hairline-edges.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-action.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/components/shared/Row.tsx",
-				"!packages/frontend/src/components/shared/SettingRow.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.actions.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-action.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-block.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.actions.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.blocks.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-block.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-setting.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.blocks.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.settings.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-setting.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-surface.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.settings.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.surface.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-surface.grit",
+			"path": "./apps/web/biome-plugins/registry/l2-literal-id.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.surface.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**/*.actions.ts",
+				"apps/web/src/**/*.surface.ts",
+				"apps/web/src/**/*.blocks.ts",
+				"apps/web/src/**/*.settings.ts"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l2-literal-id.grit",
+			"path": "./apps/web/biome-plugins/registry/l3-inline-menu.grit",
 			"includes": [
-				"packages/frontend/src/**/*.actions.ts",
-				"packages/frontend/src/**/*.surface.ts",
-				"packages/frontend/src/**/*.blocks.ts",
-				"packages/frontend/src/**/*.settings.ts"
+				"apps/web/src/**/*.tsx",
+				"!apps/web/src/components/kit/Menu.tsx",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l3-inline-menu.grit",
+			"path": "./apps/web/biome-plugins/registry/l4-typed-when.grit",
+			"includes": ["apps/web/src/**/*.actions.ts"]
+		},
+		{
+			"path": "./apps/web/biome-plugins/registry/l5-surface-attr.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/kit/Menu.tsx",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**/*.tsx",
+				"!apps/web/src/components/kit/Surface.tsx",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l4-typed-when.grit",
-			"includes": ["packages/frontend/src/**/*.actions.ts"]
-		},
-		{
-			"path": "./packages/frontend/biome-plugins/registry/l5-surface-attr.grit",
+			"path": "./apps/web/biome-plugins/registry/l10-composite.grit",
 			"includes": [
-				"packages/frontend/src/**/*.tsx",
-				"!packages/frontend/src/components/kit/Surface.tsx",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/components/kit/**",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/components/settings/AppearanceSettings.tsx",
+				"!apps/web/src/components/settings/SourceConnectDialog.tsx",
+				"!apps/web/src/components/shell/Palette.tsx",
+				"!apps/web/src/components/terminal/TerminalPanel.tsx",
+				"!apps/web/src/components/thread/Composer.tsx",
+				"!apps/web/src/components/thread/composer/ComposerMenu.tsx",
+				"!apps/web/src/components/thread/composer/QuoteIn.tsx",
+				"!apps/web/src/components/thread/composer/QuotePopover.tsx",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l10-composite.grit",
+			"path": "./apps/web/biome-plugins/registry/l11-arrow-keys.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/components/kit/**",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/components/settings/AppearanceSettings.tsx",
-				"!packages/frontend/src/components/settings/SourceConnectDialog.tsx",
-				"!packages/frontend/src/components/shell/Palette.tsx",
-				"!packages/frontend/src/components/terminal/TerminalPanel.tsx",
-				"!packages/frontend/src/components/thread/Composer.tsx",
-				"!packages/frontend/src/components/thread/composer/ComposerMenu.tsx",
-				"!packages/frontend/src/components/thread/composer/QuoteIn.tsx",
-				"!packages/frontend/src/components/thread/composer/QuotePopover.tsx",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/components/kit/**",
+				"!apps/web/src/components/ui/**",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l11-arrow-keys.grit",
+			"path": "./apps/web/biome-plugins/registry/l12-mutate-in-handler.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/components/kit/**",
-				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l12-mutate-in-handler.grit",
+			"path": "./apps/web/biome-plugins/registry/l13-read-data.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/lib/api/**",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l13-read-data.grit",
+			"path": "./apps/web/biome-plugins/registry/l6-key-listener.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/lib/api/**",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/hooks/use-global-shortcuts.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l6-key-listener.grit",
+			"path": "./apps/web/biome-plugins/registry/l7-registry-imports.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/hooks/use-global-shortcuts.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.actions.ts",
+				"!apps/web/src/**/*.surface.ts",
+				"!apps/web/src/**/*.blocks.ts",
+				"!apps/web/src/**/*.settings.ts",
+				"!apps/web/src/registry/**",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l7-registry-imports.grit",
+			"path": "./apps/web/biome-plugins/registry/l8-registry-deps.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.actions.ts",
-				"!packages/frontend/src/**/*.surface.ts",
-				"!packages/frontend/src/**/*.blocks.ts",
-				"!packages/frontend/src/**/*.settings.ts",
-				"!packages/frontend/src/registry/**",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**/*.actions.ts",
+				"apps/web/src/**/*.surface.ts",
+				"apps/web/src/**/*.blocks.ts",
+				"apps/web/src/**/*.settings.ts"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l8-registry-deps.grit",
+			"path": "./apps/web/biome-plugins/registry/l9-hand-list.grit",
 			"includes": [
-				"packages/frontend/src/**/*.actions.ts",
-				"packages/frontend/src/**/*.surface.ts",
-				"packages/frontend/src/**/*.blocks.ts",
-				"packages/frontend/src/**/*.settings.ts"
+				"apps/web/src/**",
+				"!apps/web/src/registry/**",
+				"!apps/web/src/**/*.actions.ts",
+				"!apps/web/src/**/*.surface.ts",
+				"!apps/web/src/**/*.blocks.ts",
+				"!apps/web/src/**/*.settings.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx",
+				"!apps/web/src/design/gallery.*.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l9-hand-list.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-behaviour.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/registry/**",
-				"!packages/frontend/src/**/*.actions.ts",
-				"!packages/frontend/src/**/*.surface.ts",
-				"!packages/frontend/src/**/*.blocks.ts",
-				"!packages/frontend/src/**/*.settings.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx",
-				"!packages/frontend/src/design/gallery.*.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.behaviour.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-behaviour.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-condition.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.behaviour.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.conditions.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-condition.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-lens.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.conditions.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.lenses.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-lens.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-area.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.lenses.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.areas.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		},
 		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-area.grit",
+			"path": "./apps/web/biome-plugins/registry/l1-panelTab.grit",
 			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.areas.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
-			]
-		},
-		{
-			"path": "./packages/frontend/biome-plugins/registry/l1-panelTab.grit",
-			"includes": [
-				"packages/frontend/src/**",
-				"!packages/frontend/src/**/*.panelTabs.ts",
-				"!packages/frontend/src/**/*.test.ts",
-				"!packages/frontend/src/**/*.test.tsx"
+				"apps/web/src/**",
+				"!apps/web/src/**/*.panelTabs.ts",
+				"!apps/web/src/**/*.test.ts",
+				"!apps/web/src/**/*.test.tsx"
 			]
 		}
 	]

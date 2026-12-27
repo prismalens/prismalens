@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type CanonicalEvent,
 	type ForkPoint,
 	forkPointOf,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { agentSessionsOf, sessionKey } from "./follow-up-route.js";
 
 /** A new session forked from an agent's own at a message (#1193). */

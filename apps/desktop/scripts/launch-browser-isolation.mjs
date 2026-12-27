@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireBrowserLock, openHome } from "@prismalens/config";
 import electron from "electron";
+import { acquireBrowserLock, openHome } from "prismalens/host/config";
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-browser-"));
 const script = fileURLToPath(
@@ -18,7 +18,7 @@ const agentScript = fileURLToPath(
 );
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-const configEntry = import.meta.resolve("@prismalens/config");
+const configEntry = import.meta.resolve("prismalens/host/config");
 // A Node process that takes the home's browser lock and exits without releasing it (#1520).
 const crashedHolder = `const { acquireBrowserLock } = await import(process.argv[1]);
 if (!acquireBrowserLock(process.argv[2])) throw new Error("the lock was already held");

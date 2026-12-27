@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { HOST_ONLY } from "../../core/auth/host.js";
+import { HOST_ONLY } from "../../host/access/host.js";
 import type { DialogDeps, DialogRun } from "./native-folder-dialog.js";
 import { RepositoriesController } from "./repositories.controller.js";
 

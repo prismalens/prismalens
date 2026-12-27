@@ -4,16 +4,16 @@
 import {
 	ATTACHMENT_READ_BYTES,
 	ATTACHMENT_READ_CHARS,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
+import { extractText, getDocumentProxy } from "unpdf";
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	fail,
 	type HarnessTool,
 	RESULT_CHARS,
 	registered,
-} from "@prismalens/integrations/harness";
-import { extractText, getDocumentProxy } from "unpdf";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 
 export interface AttachmentItem {
 	id: string;

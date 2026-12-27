@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { codeHostNamed } from "@prismalens/config/code-hosts";
-import type { PrHost } from "@prismalens/contracts";
+import type { PrHost } from "@prismalens/wire";
+import { codeHostNamed } from "@prismalens/wire/config/code-hosts";
 import {
 	isSshUrl,
 	repoPath,
 	urlHost,
-} from "../../core/harness/git-credential.js";
+} from "../agents/harness/git-credential.js";
 import { CODE_HOSTS, codeHost } from "./code-hosts/registry.js";
 
 /** A pull request URL as written; nothing about it is trusted yet. */

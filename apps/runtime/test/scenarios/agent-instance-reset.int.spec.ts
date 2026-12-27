@@ -3,7 +3,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { homePaths } from "@prismalens/config";
+import { homePaths } from "../../src/host/config/index.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 

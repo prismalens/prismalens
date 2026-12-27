@@ -2,12 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { GatewayModule } from "../gateway/gateway.module.js";
-import { RepositoriesModule } from "../repositories/repositories.module.js";
-import { SchedulesModule } from "../schedules/schedules.module.js";
-import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
-import { ThreadsModule } from "../threads/threads.module.js";
+import { SchedulesModule } from "../../automation/schedules/schedules.module.js";
+import { RepositoriesModule } from "../../projects/repositories/repositories.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { GatewayModule } from "../../transport/gateway/gateway.module.js";
+import { ThreadRunsModule } from "../runs/thread-runs.module.js";
+import { ThreadsModule } from "../threads.module.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeController } from "./thread-tree.controller.js";

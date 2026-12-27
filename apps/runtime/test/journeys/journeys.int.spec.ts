@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, it, vi } from "vitest";
-import type { Target } from "../../../../scripts/journeys/types.mjs";
+import type { Target } from "../../../../scripts/journeys/types.d.mjs";
 import { journeys } from "../../../../scripts/journeys/index.mjs";
 import { inProcessTarget } from "./in-process-target.js";
 

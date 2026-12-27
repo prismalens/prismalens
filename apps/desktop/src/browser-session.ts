@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { app, type Session, session } from "electron";
 import {
 	acquireBrowserLock,
 	ensureAppDataDir,
 	homeTree,
-} from "@prismalens/config";
-import { app, type Session, session } from "electron";
+} from "prismalens/host/config";
 import { prepareProfileDirectory } from "./browser-permissions.js";
 
 interface BrowserProfile {

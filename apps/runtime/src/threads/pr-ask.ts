@@ -8,8 +8,8 @@ import {
 	type PrFiles,
 	type PrFinishInput,
 	type PullRequest,
-} from "@prismalens/contracts";
-import { askChanges } from "../asks/ask-changes.js";
+} from "@prismalens/wire";
+import { askChanges } from "./asks/ask-changes.js";
 
 /** How long a card waits for each thing it would show; it opens without what is not there by then. */
 export const FACTS_MS = 5_000;

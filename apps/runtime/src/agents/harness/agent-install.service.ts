@@ -15,28 +15,28 @@ import { basename, delimiter, dirname, join, relative } from "node:path";
 import { Logger } from "@nestjs/common";
 import { probeAgent, probeVersion, shimTarget } from "@prismalens/agent-host";
 import {
-	bundledAgentCompat,
-	type ComponentId,
-	homePaths,
-	isNewer,
-	managedComponents,
-} from "@prismalens/config";
-import {
 	factMismatches,
 	HARNESS_REGISTRY,
 	type HarnessId,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
+import { z } from "zod";
+import * as clock from "../../host/clock.js";
 import {
 	type AgentSource,
 	type LaunchCopies,
 	resolveOnPath,
 	shippedAdapter,
 	shippedVersion,
-} from "@prismalens/config/harness-selection";
-import { rename, rm } from "@prismalens/config/held-files";
-import { isolateCheck } from "@prismalens/engine";
-import { z } from "zod";
-import * as clock from "../clock.js";
+} from "../../host/config/harness-selection.js";
+import { rename, rm } from "../../host/config/held-files.js";
+import {
+	bundledAgentCompat,
+	type ComponentId,
+	homePaths,
+	isNewer,
+	managedComponents,
+} from "../../host/config/index.js";
+import { isolateCheck } from "../engine/index.js";
 import {
 	AgentInstallError,
 	type Artifact,

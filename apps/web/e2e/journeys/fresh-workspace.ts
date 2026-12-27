@@ -10,11 +10,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import {
-	THREAD_RECORDS_PATH,
-	threadPath,
-} from "@prismalens/contracts/thread-paths";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/wire/thread-paths";
 import {
 	apiOriginOf,
 	optIntoOwnAdapters,

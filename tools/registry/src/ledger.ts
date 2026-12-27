@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ManifestEntry } from "./manifest.ts";
+import type { ManifestEntry } from "../../../packages/wire/src/registry/manifest.ts";
 
 /**
  * The stored-id ledger: one row per value the database holds for an entry, committed and

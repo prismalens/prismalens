@@ -26,7 +26,7 @@ import {
 	type ThreadState,
 	toolConnectionOf,
 	turnAuthorOf,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { isAskEvent } from "./overlay";
 
 export interface WindowItem {

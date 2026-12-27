@@ -11,7 +11,7 @@ import {
 	type PlToolName,
 	plToolFace,
 	plToolName,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 export type PlState = "running" | "done" | "failed";
 

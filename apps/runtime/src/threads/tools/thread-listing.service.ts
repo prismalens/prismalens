@@ -2,14 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import type { ThreadStatus } from "@prismalens/contracts/schemas";
-import type { Prisma } from "@prismalens/database";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
-import { fail, type ToolOutcome } from "@prismalens/integrations/harness";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { ThreadSearchService } from "../thread-runs/thread-window/thread-search.service.js";
-import { NOT_AGENT_STARTED } from "../thread-tree/tree-text.js";
+import type { ThreadStatus } from "@prismalens/wire/schemas";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
+import { fail, type ToolOutcome } from "../../integrations/harness/index.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { ThreadSearchService } from "../runs/thread-window/thread-search.service.js";
+import { NOT_AGENT_STARTED } from "../tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
 import type { ThreadSets } from "./kept.js";
 import { said } from "./said.js";

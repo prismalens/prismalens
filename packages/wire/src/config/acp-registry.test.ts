@@ -10,7 +10,7 @@ import {
 } from "./acp-registry.js";
 import bundled from "./acp-registry.json" with { type: "json" };
 import { HARNESS_REGISTRY } from "./providers/harness.js";
-import { listHarnessStatus } from "./harness-selection.js";
+import { listHarnessStatus } from "../../../../apps/runtime/src/host/config/harness-selection.js";
 // @ts-expect-error script helper module
 import { installOf, marksOf, snapshotOf } from "../../../../scripts/acp-registry-snapshot.mjs";
 

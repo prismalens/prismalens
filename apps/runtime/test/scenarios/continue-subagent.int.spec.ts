@@ -4,14 +4,14 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CanonicalEvent, ThreadFeed, ThreadRow } from "@prismalens/contracts";
-import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent, ThreadFeed, ThreadRow } from "@prismalens/wire";
+import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import type { CronService } from "../../src/modules/cron/cron.service.js";
-import type { ThreadRunsService } from "../../src/modules/thread-runs/thread-runs.service.js";
-import type { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
-import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
+import type { CronService } from "../../src/automation/cron/cron.service.js";
+import type { ThreadRunsService } from "../../src/threads/runs/thread-runs.service.js";
+import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
+import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { toolClient } from "./support/tool-client.js";
 

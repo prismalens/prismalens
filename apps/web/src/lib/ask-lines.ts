@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ACCESS_LEVEL_LABEL, type PendingAsk } from "@prismalens/wire";
 /**
  * The words around an ask (#1101 category 8 items 2 and 6): the exact thing to
  * approve, why it asked, and what Always remembers. Agent text stays plain.
  */
-import type { AccessLevel } from "@prismalens/config/harness";
-import { ACCESS_LEVEL_LABEL, type PendingAsk } from "@prismalens/contracts";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { relTime } from "@/components/kit/rel-time";
 
 /** The exact command, path or input an approval is for; null when the ask names none. */

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/agent-host";
-import type { ToolClient } from "@prismalens/database";
+import type { ToolClient } from "../../store/index.js";
 
 /** What an outside app may ever ask for. Merge, delete, settings and answering for the person have no entry. */
 export type ToolClientAction = "read" | "start" | "send" | "stop" | "organize";

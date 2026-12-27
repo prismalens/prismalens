@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createPairingLink, DEVICE_SCOPES, OPERATE_SCOPE, prismaPairingStore } from "@prismalens/auth";
-import type { SettleGroupResponse, ThreadGroupInfo, ThreadOrderResponse } from "@prismalens/contracts";
+import { createPairingLink, DEVICE_SCOPES, OPERATE_SCOPE, prismaPairingStore } from "../host/auth/index.js";
+import type { SettleGroupResponse, ThreadGroupInfo, ThreadOrderResponse } from "@prismalens/wire";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 13_000 });
 

@@ -4,7 +4,7 @@
 import type {
 	ThreadJobData,
 	RestartRecovery,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { recoveryPayload } from "./dispatch.service.js";
 import {

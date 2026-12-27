@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type CanonicalEvent,
 	COLD_RESUME_TOKENS,
@@ -17,9 +16,10 @@ import {
 	type SaidMessage,
 	type SessionCacheState,
 	type ThreadSession,
-} from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
-import { batchOf } from "../../infrastructure/dispatch/message-origin.js";
+} from "@prismalens/wire";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
+import { batchOf } from "../../threads/dispatch/message-origin.js";
 import type { Wake } from "./wakes.service.js";
 
 /** What PrismaLens tells the agent when it resumes after a limit (#1024). */

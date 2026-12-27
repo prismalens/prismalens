@@ -6,7 +6,7 @@ import {
 	type Manifest,
 	type ManifestEntry,
 	refsResolve,
-} from "@prismalens/registry";
+} from "@prismalens/wire/registry";
 import { describe, expect, it } from "vitest";
 import { factsData, factsTests, factsWhy, factsWords, owedProblems } from "./guards";
 import { fingerprint, type OwedRow, owedRowProblems, parseOwed } from "./owed";

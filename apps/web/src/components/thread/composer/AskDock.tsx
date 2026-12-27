@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	AskAnswer,
 	AskQuestion,
 	ElicitField,
 	PendingAsk,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
 	type FormEvent,

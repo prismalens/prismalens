@@ -11,11 +11,11 @@ import type {
 	ThreadGroupList,
 	ThreadOrderResponse,
 	UndoResponse,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { requireReadyHarness } from "../../core/harness/ready-harness.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { HarnessService } from "../agents/harness/harness.service.js";
+import { requireReadyHarness } from "../agents/harness/ready-harness.js";
 
 vi.setConfig({ testTimeout: 13_000 });
 

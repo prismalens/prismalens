@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SettledInfo } from "@prismalens/contracts";
+import type { SettledInfo } from "@prismalens/wire";
 import { formatClock, formatDate, formatDayClock } from "@/lib/format-time";
 import { holdWords } from "@/lib/settle-holds";
 

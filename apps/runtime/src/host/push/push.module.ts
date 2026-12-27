@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { PushController } from "./push.controller.js";
 import { PushService } from "./push.service.js";
 

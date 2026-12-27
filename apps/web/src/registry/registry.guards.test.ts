@@ -6,7 +6,7 @@ import {
 	formatProblems,
 	type Manifest,
 	runGuards,
-} from "@prismalens/registry";
+} from "@prismalens/wire/registry";
 import { describe, expect, it } from "vitest";
 import { kinds } from "./kinds";
 import { checkModules, entryModules } from "./registry.gen";

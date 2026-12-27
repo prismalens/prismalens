@@ -7,7 +7,7 @@ import {
 	type RunWorkspaceSettings as Settings,
 	type WorkIn,
 	type WorkspaceRemoval,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";

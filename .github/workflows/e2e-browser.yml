@@ -51,7 +51,7 @@ on:
         type: string
         default: ""
       specs:
-        description: "Playwright filters (spec paths under packages/frontend, or regexes), space-separated; each leg runs all of them"
+        description: "Playwright filters (spec paths under apps/web, or regexes), space-separated; each leg runs all of them"
         type: string
         default: ""
       grep:
@@ -128,7 +128,7 @@ jobs:
 
       - name: Resolve the Playwright version
         id: playwright
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright's browsers
@@ -142,7 +142,7 @@ jobs:
       # xvfb, and twice in one day the apt mirror served them at 20-80 kB/s (#885). No test compares
       # pixels, so apt runs only when the browser cannot launch.
       - name: Install Playwright Chromium Browser
-        working-directory: packages/frontend
+        working-directory: apps/web
         env:
           BROWSERS_CACHED: ${{ steps.browsers.outputs.cache-hit }}
         run: |
@@ -200,7 +200,7 @@ jobs:
           PRISMALENS_SIM_PREBUILT: "1"
           PRISMALENS_E2E_BASIC_ONLY: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-basic.json
-          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report/basic
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/apps/web/playwright-report/basic
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}
           AREA_BASIC: ${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].basic || '' }}
         run: |
@@ -220,7 +220,7 @@ jobs:
         if: ${{ startsWith(matrix.shard, 'reset-') }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-reset.json
-          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report-reset
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/apps/web/playwright-report-reset
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/2', matrix.shard == 'reset-1' && '1' || '2') }}
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
@@ -239,7 +239,7 @@ jobs:
         continue-on-error: true
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-quarantine.json
-          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report-quarantine
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/apps/web/playwright-report-quarantine
         # Its own output directory: Playwright empties it at start, and the reset traces must survive.
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine --pass-with-no-tests --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
@@ -290,10 +290,10 @@ jobs:
         with:
           name: playwright-report-${{ matrix.shard }}
           path: |
-            packages/frontend/playwright-report/
-            packages/frontend/playwright-report-reset/
-            packages/frontend/playwright-report-quarantine/
-            packages/frontend/test-results/
+            apps/web/playwright-report/
+            apps/web/playwright-report-reset/
+            apps/web/playwright-report-quarantine/
+            apps/web/test-results/
           retention-days: 7
 
   # The basic journeys on Windows against the built app, as `pl up` serves it: .cmd agent shims,
@@ -339,7 +339,7 @@ jobs:
 
       - name: Resolve the Playwright version
         id: playwright
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright's browsers
@@ -351,20 +351,20 @@ jobs:
 
       - name: Check receipt listing and every OS tool with a stripped PATH
         if: matrix.shard == 1
-        run: pnpm --filter @prismalens/api exec vitest run src/infrastructure/dispatch/harness-receipt-windows.int.spec.ts src/infrastructure/system-tools.int.spec.ts
+        run: pnpm --filter prismalens exec vitest run src/infrastructure/dispatch/harness-receipt-windows.int.spec.ts src/infrastructure/system-tools.int.spec.ts
 
       # Their Windows cases run nowhere else in CI; verbose names each one that ran.
       - name: Check programs start from PATH only
         if: matrix.shard == 1
         run: |
           pnpm --filter @prismalens/agent-host exec vitest run --reporter=verbose src/path-lookup.test.ts src/process.test.ts src/workspace/git.test.ts
-          pnpm --filter @prismalens/engine exec vitest run --reporter=verbose src/run/provider-list.test.ts
+          pnpm --filter prismalens exec vitest run --reporter=verbose src/run/provider-list.test.ts
           pnpm --filter prismalens exec vitest run --reporter=verbose src/cli/program-starts.test.ts
-          pnpm --filter @prismalens/api exec vitest run --reporter=verbose src/core/harness/agent-updates.starts.int.spec.ts src/core/harness/git-missing.int.spec.ts src/infrastructure/dispatch/this-machine.int.spec.ts src/modules/references/file-list.int.spec.ts
+          pnpm --filter prismalens exec vitest run --reporter=verbose src/core/harness/agent-updates.starts.int.spec.ts src/core/harness/git-missing.int.spec.ts src/infrastructure/dispatch/this-machine.int.spec.ts src/modules/references/file-list.int.spec.ts
 
       - name: Install Playwright Chromium Browser
         if: steps.browsers.outputs.cache-hit != 'true'
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: pnpm exec playwright install chromium
 
       # `pnpm build` above built the API and the frontend it serves, so neither is built again,
@@ -403,8 +403,8 @@ jobs:
         with:
           name: playwright-report-windows-${{ matrix.shard }}
           path: |
-            packages/frontend/playwright-report/
-            packages/frontend/test-results/
+            apps/web/playwright-report/
+            apps/web/test-results/
           retention-days: 7
 
   # The basic journeys on macOS against the built app, on the OS's own PATH (/usr/bin, /bin, /usr/sbin,
@@ -449,10 +449,10 @@ jobs:
 
       - name: Check every OS tool with only the system directories on PATH
         if: matrix.shard == 1
-        run: pnpm --filter @prismalens/api exec vitest run src/infrastructure/system-tools.int.spec.ts
+        run: pnpm --filter prismalens exec vitest run src/infrastructure/system-tools.int.spec.ts
 
       - name: Install Playwright Chromium Browser
-        working-directory: packages/frontend
+        working-directory: apps/web
         run: pnpm exec playwright install chromium
 
       - name: Run the basic journeys
@@ -487,8 +487,8 @@ jobs:
         with:
           name: playwright-report-macos-${{ matrix.shard }}
           path: |
-            packages/frontend/playwright-report/
-            packages/frontend/test-results/
+            apps/web/playwright-report/
+            apps/web/test-results/
           retention-days: 7
 
   # A filtered leg passes with no test, so the run as a whole must have picked one.
@@ -556,7 +556,7 @@ jobs:
       # Vitest gets only the files whose titles carry the tag: `-t` alone loads all ~440 files.
       - name: Check the behaviour rows' coverage
         run: |
-          pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json" $(git grep -l "@behaviour:" -- 'packages/frontend/src/*.test.ts' 'packages/frontend/src/*.test.tsx' | sed 's|^packages/frontend/||')
+          pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json" $(git grep -l "@behaviour:" -- 'apps/web/src/*.test.ts' 'apps/web/src/*.test.tsx' | sed 's|^apps/web/||')
           reports=()
           for f in "$RUNNER_TEMP"/behaviour-e2e/*/playwright-main.json; do reports+=(--report "$f"); done
           pnpm registry coverage "${reports[@]}" --report "$RUNNER_TEMP/behaviour-unit.json"
@@ -570,7 +570,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: e2e-durations
-          path: packages/frontend/e2e/durations.json
+          path: apps/web/e2e/durations.json
           retention-days: 30
 
   # Measures the shadow plan (#1419): a spec that failed here but sat outside what the PR's change alone would

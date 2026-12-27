@@ -6,8 +6,8 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { AGENT_MARK } from "@prismalens/agent-host";
-import { resolveWindowsPowerShell } from "@prismalens/config";
-import { PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
+import { PRISMALENS_OWN_SECRETS } from "../../agents/engine/index.js";
+import { resolveWindowsPowerShell } from "../../host/config/index.js";
 
 /** The slice of node-pty the terminal uses, so tests can pass a fake. */
 export interface Pty {

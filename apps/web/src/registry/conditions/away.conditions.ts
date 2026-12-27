@@ -28,7 +28,7 @@ export const awayHours = define.condition({
 	ci: { debt: "climb" },
 	status: "active",
 	stage: {
-		run: "pnpm --filter @prismalens/api seed:away --stamp",
+		run: "pnpm --filter prismalens seed:away --stamp",
 		live: "Home and the list after a 9-hour night: the first visible tab opens the away view, once (a second judge on the same server finds it spent)",
 		order: "last",
 	},

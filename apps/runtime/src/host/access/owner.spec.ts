@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/nest";
-import { ACCESS_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE } from "../auth/index.js";
 import { describe, expect, it } from "vitest";
 import { isOwner, OWNER_ONLY, requireOwner } from "./owner.js";
 

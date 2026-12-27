@@ -7,13 +7,13 @@ import "../../../../test/scenarios/support/scenario-app.js";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import type { AccessLevel } from "@prismalens/agent-host";
-import { date } from "../../../core/clock.js";
+import { date } from "../../../host/clock.js";
 import type {
 	Admitted,
 	NotAdmitted,
 	SendArgs,
 	StartArgs,
-} from "../../thread-tools/caller.js";
+} from "../../../threads/tools/caller.js";
 import { OutsideAdmission } from "../outside-admission.service.js";
 import type { ToolClientLimits } from "../tool-clients.service.js";
 import { LIMITS, prisma } from "./outside-apps.js";

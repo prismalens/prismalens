@@ -15,8 +15,8 @@ import {
 	plToolName,
 	type ToolKind,
 	workedSeconds,
-} from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+} from "@prismalens/wire";
+import { defineClosed } from "@prismalens/wire/registry";
 import {
 	ChartLine,
 	CircleAlert,

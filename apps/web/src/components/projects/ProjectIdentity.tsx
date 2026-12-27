@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Repository } from "@prismalens/contracts";
+import type { Repository } from "@prismalens/wire";
 import { useState } from "react";
 import { MutationError } from "@/components/shared/MutationError";
 import { PathWhole } from "@/components/shared/PathTail";

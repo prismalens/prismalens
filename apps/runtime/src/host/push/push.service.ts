@@ -14,7 +14,6 @@ import {
 	type OnApplicationBootstrap,
 	type OnApplicationShutdown,
 } from "@nestjs/common";
-import { getOrCreateVapidKeys } from "@prismalens/config";
 import {
 	ATTENTION_PREFS_KEY,
 	DEFAULT_NOTIFY_PREFS,
@@ -25,10 +24,11 @@ import {
 	type PushKind,
 	type PushPayload,
 	THREAD_NOTICES,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import * as webpush from "web-push";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import * as clock from "../clock.js";
+import { getOrCreateVapidKeys } from "../config/index.js";
 import { askLinkState } from "./ask-state.js";
 
 // Apple's push service refuses a VAPID subject that is not mailto: or https:.

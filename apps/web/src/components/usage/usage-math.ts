@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type LimitWindow,
 	type UsageTokens,
 	type UsageWindow,
 	usageWindowState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import { agentFacts } from "@/lib/agent-facts";
 import { formatComingClock } from "@/lib/format-time";
 

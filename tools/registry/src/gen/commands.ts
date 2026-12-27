@@ -4,9 +4,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import ts from "typescript";
-import { GENERIC_GUARDS } from "../guards.ts";
-import type { Scaffold } from "../kind.ts";
-import { fieldAt, type Manifest, stringsIn } from "../manifest.ts";
+import { GENERIC_GUARDS } from "../../../../packages/wire/src/registry/guards.ts";
+import type { Scaffold } from "../../../../packages/wire/src/registry/kind.ts";
+import {
+	fieldAt,
+	type Manifest,
+	stringsIn,
+} from "../../../../packages/wire/src/registry/manifest.ts";
 import { BEHAVIOUR, behaviourList } from "./behaviour.ts";
 import { parse } from "./extract.ts";
 
@@ -347,9 +351,9 @@ export function planKind(
 	if (read(kindFile) !== null) throw new Error(`${kindFile} exists.`);
 	const Name = `${name[0]?.toUpperCase()}${name.slice(1)}`;
 	const suffix = `.${/(?:s|x|ch|sh)$/.test(name) ? `${name}es` : `${name}s`}.ts`;
-	const kindText = `${HEADER}import { defineKind } from "@prismalens/registry";
+	const kindText = `${HEADER}import { defineKind } from "@prismalens/wire/registry";
 import { define${Name} } from "../defines";
-import { labelled } from "../guards";
+import { labelled } from "../../../../packages/wire/src/registry/guards";
 import { dottedId, text, z } from "./schema";
 
 /** One ${name}: replace these fields with what the app reads. */

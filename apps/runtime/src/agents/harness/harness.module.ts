@@ -4,11 +4,11 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { ModuleRef } from "@nestjs/core";
-import { homePaths } from "@prismalens/config";
-import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
-import { PrismaModule } from "../prisma/prisma.module.js";
-import { PrismaService } from "../prisma/prisma.service.js";
-import { updateChecksOn } from "../settings/update.service.js";
+import { homePaths } from "../../host/config/index.js";
+import { updateChecksOn } from "../../host/settings/update.service.js";
+import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService, qualifyAgent } from "./agent-install.service.js";
 import { AgentInstanceService } from "./agent-instance.service.js";

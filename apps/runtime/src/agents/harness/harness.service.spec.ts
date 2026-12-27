@@ -4,13 +4,13 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { homePaths, openHome } from "@prismalens/config";
-import type { AgentCompat } from "@prismalens/config/agent-compat";
-import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
-import { HarnessesResponseSchema } from "@prismalens/contracts/schemas";
-import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import { homePaths, openHome } from "../../host/config/index.js";
+import type { AgentCompat } from "@prismalens/wire/config/agent-compat";
+import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/wire/config/harness";
+import { type LaunchCopies, resolveOnPath, shippedAdapter } from "../../host/config/harness-selection.js";
+import { HarnessesResponseSchema } from "@prismalens/wire/schemas";
+import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "../engine/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	envVarStates,
 	HarnessService,

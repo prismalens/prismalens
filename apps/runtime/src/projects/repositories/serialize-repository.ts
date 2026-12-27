@@ -4,14 +4,14 @@
 import type {
 	GitCredentialDisplay,
 	Repository,
-} from "@prismalens/contracts/schemas";
-import type { Repository as PrismaRepository } from "@prismalens/database";
+} from "@prismalens/wire/schemas";
 import {
 	shownRepoName,
 	shownRepoUrl,
 	UNSHOWN_REPO,
-} from "../../core/harness/git-credential.js";
-import { displayNameFor } from "../../core/harness/repo-source.service.js";
+} from "../../agents/harness/git-credential.js";
+import { displayNameFor } from "../../agents/harness/repo-source.service.js";
+import type { Repository as PrismaRepository } from "../../store/index.js";
 import type { IconView } from "./repository-icon.service.js";
 
 /** A legacy row's fullName was derived from its address and may hold the same credential (#938). */

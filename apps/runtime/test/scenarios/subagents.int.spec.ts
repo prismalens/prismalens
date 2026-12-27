@@ -4,9 +4,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { type PermissionPolicy, runThread } from "@prismalens/engine";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
+import { type PermissionPolicy, runThread } from "../../src/agents/engine/index.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 

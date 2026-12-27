@@ -6,7 +6,7 @@ import type {
 	ImportCandidate,
 	ProjectImportResult,
 	ProjectImportScan,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	Check,
 	ChevronRight,

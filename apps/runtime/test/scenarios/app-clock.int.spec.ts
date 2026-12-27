@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import * as appClock from "../../src/core/clock.js";
+import * as appClock from "../../src/host/clock.js";
 import { type AppClock, installAppClock } from "./support/app-clock.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 

@@ -8,7 +8,7 @@ import {
 	type SettlePreview,
 	type ThreadRow,
 	type ThreadStartSubject,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";

@@ -24,7 +24,7 @@ after(() => {
 
 /**
  * The desktop checker walks `../release` beside its own file, so it runs from a copy in a
- * scratch tree: `packages/desktop/scripts/` and `scripts/lib/budget-verdict.mjs` as in the repo.
+ * scratch tree: `apps/desktop/scripts/` and `scripts/lib/budget-verdict.mjs` as in the repo.
  */
 function checker({ files, size = 1 }) {
 	const root = mkdtempSync(join(tmpdir(), "check-release-paths-"));
@@ -33,7 +33,7 @@ function checker({ files, size = 1 }) {
 	mkdirSync(scripts, { recursive: true });
 	mkdirSync(join(root, "scripts", "lib"), { recursive: true });
 	copyFileSync(
-		here("../packages/desktop/scripts/check-release-paths.mjs"),
+		here("../apps/desktop/scripts/check-release-paths.mjs"),
 		join(scripts, "check-release-paths.mjs"),
 	);
 	copyFileSync(

@@ -9,7 +9,7 @@
  *
  * @example
  * ```typescript
- * import { MCP_SERVERS, mcpServerIdSchema } from '@prismalens/config/mcp';
+ * import { MCP_SERVERS, mcpServerIdSchema } from './mcp.js';
  * ```
  */
 

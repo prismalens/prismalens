@@ -10,13 +10,16 @@ import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import "dotenv/config";
-import { homeTree } from "@prismalens/config";
-import { MigrationError, runMigrations } from "../src/migrator/index.js";
+import { homeTree } from "../../src/host/config/index.js";
+import {
+	MigrationError,
+	runMigrations,
+} from "../../src/store/migrator/index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // __dirname is packages/@prismalens/database/scripts. prisma.config.ts, the
 // schema, and the migrations all live one level up, in the database package
-// itself — NOT in packages/api.
+// itself — NOT in apps/runtime.
 const DATABASE_PATH = resolve(__dirname, "..");
 const MIGRATIONS_PATH = resolve(DATABASE_PATH, "prisma/sqlite/schema");
 

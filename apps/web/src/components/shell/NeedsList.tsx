@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadStatus } from "@prismalens/contracts";
+import type { ThreadStatus } from "@prismalens/wire";
 import { useCallback, useState } from "react";
 import { fact } from "@/components/kit/fact";
 import { Empty } from "@/components/shared/State";

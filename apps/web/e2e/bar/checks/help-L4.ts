@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import type { Ctx, Result } from "../bar";
 
 /** Shared helpers for bar check categories 8, 9, 10 (#1101). */

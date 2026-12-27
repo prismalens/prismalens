@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { runMigrations } from "@prismalens/database/migrator";
+import { runMigrations } from "../store/migrator/index.js";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
 const CLI_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");

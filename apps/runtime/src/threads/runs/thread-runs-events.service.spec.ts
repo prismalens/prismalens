@@ -3,11 +3,11 @@
 
 import { Logger } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { Prisma } from "@prismalens/database";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
-import { SettingsService } from "../../core/settings/settings.service.js";
+import { SettingsService } from "../../host/settings/settings.service.js";
 
 const INV_ID = "11111111-1111-4111-8111-111111111111";
 const RUN_ID = "33333333-3333-4333-8333-333333333333";

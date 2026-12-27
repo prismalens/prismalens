@@ -6,7 +6,7 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	type OpenThread,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import {

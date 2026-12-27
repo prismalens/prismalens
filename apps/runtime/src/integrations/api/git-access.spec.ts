@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GitCredential } from "../../core/harness/git-credential.js";
+import { GitCredential } from "../../agents/harness/git-credential.js";
 
 vi.unmock("./git-access.js");
 const { verify } = await import("./git-access.js");

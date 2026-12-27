@@ -5,7 +5,7 @@ import type {
 	CanonicalEvent,
 	SubagentState,
 	SubagentSummary,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** One sub-agent the agent started (#1025), at its latest state. */
 export interface SubagentView {

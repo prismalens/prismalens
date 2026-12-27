@@ -9,7 +9,7 @@ import type {
 	ReferenceRef,
 	SettledInfo,
 	ThreadContext,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -525,7 +525,7 @@ describe("ThreadPage send handling (#1024)", () => {
 	};
 	const reference: ReferenceRef = {
 		kind: "file",
-		id: "packages/frontend/src/index.ts",
+		id: "apps/web/src/index.ts",
 		label: "index.ts",
 	};
 	const draftScope: ComposerScope =

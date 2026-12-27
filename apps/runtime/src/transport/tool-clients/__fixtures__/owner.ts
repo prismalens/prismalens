@@ -4,20 +4,23 @@
 /** The whole app with outside apps on: the owner answers over its routes, apps call its ports. */
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "../../../../test/scenarios/support/scenario-app.js";
-import { createPairingLink, prismaPairingStore } from "@prismalens/auth";
 import type {
 	SignInView,
 	ToolClientList,
 	ToolClientRequest,
-} from "@prismalens/contracts";
-import { prisma as database } from "@prismalens/database";
+} from "@prismalens/wire";
+import { z } from "zod";
+import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
+import {
+	createPairingLink,
+	prismaPairingStore,
+} from "../../../host/auth/index.js";
 import {
 	defineHarnessTool,
 	type HarnessTool,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
-import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
-import type { ThreadCaller } from "../../thread-tools/caller.js";
+} from "../../../integrations/harness/index.js";
+import { prisma as database } from "../../../store/index.js";
+import type { ThreadCaller } from "../../../threads/tools/caller.js";
 import type { ToolClientAction, ToolClientTarget } from "../grant.js";
 import { OutsideAppsService } from "../outside-apps.service.js";
 import {
@@ -100,7 +103,9 @@ export async function bootOwnerApp(): Promise<void> {
 	await storeSwitch(true);
 	await pl.boot({ pauseDispatch: true });
 	await attach();
-	const { DEVICE_SCOPES, OPERATOR_SCOPES } = await import("@prismalens/auth");
+	const { DEVICE_SCOPES, OPERATOR_SCOPES } = await import(
+		"../../../host/auth/index.js"
+	);
 	owner = await pair(OPERATOR_SCOPES);
 	operator = await pair(DEVICE_SCOPES);
 	await app.service.open(HTTPS_ORIGIN);

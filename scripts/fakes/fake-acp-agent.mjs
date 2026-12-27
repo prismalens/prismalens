@@ -279,7 +279,7 @@ export function mcpReplyJson(body, contentType) {
 	return events.at(-1) ?? "";
 }
 
-const AGENT_PINS = join(HERE, "../../packages/@prismalens/providers/src/agent");
+const AGENT_PINS = join(HERE, "../../packages/wire/src/providers/agent");
 
 /** The pinned CLI version of the agent whose binary is `bin`, so a version probe sees a real one (#1392). */
 function pinnedCliVersion(/** @type {string} */ bin) {

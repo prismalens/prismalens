@@ -11,7 +11,7 @@ import {
 	type ReferenceSearchResult,
 	type ThreadStatusInfo,
 	textDoc,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ReactNode } from "react";

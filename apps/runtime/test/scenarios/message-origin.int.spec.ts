@@ -4,13 +4,13 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CanonicalEvent, MessageOrigin } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent, MessageOrigin } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import type { CronService } from "../../src/modules/cron/cron.service.js";
-import type { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
-import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
+import type { CronService } from "../../src/automation/cron/cron.service.js";
+import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
+import type { SessionLifecycleService } from "../../src/automation/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6413 ms; 3x, rounded up to the second, at least 5 s (#1154)

@@ -5,7 +5,7 @@ import type {
 	AttentionEvent,
 	AttentionKind,
 	NotifyPrefs,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { DeliveryDesk } from "./delivery.js";
 

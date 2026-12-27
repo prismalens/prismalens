@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineClosed } from "@prismalens/registry";
+import { defineClosed } from "@prismalens/wire/registry";
 
 /** Data `pnpm sim up` writes after the stages, for walks no condition owns. */
 interface Seed {
@@ -21,7 +21,7 @@ interface Profile {
 
 const LONG_THREAD: Seed = {
 	id: "long-thread",
-	run: "pnpm --filter @prismalens/api seed:long-thread",
+	run: "pnpm --filter prismalens seed:long-thread",
 	live: "the thread with 5,000 items (Ctrl+F, the rail, scrolling back), and a starter with 39 threads it started",
 };
 

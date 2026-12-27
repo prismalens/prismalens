@@ -7,8 +7,8 @@ import {
 	PersonSettingsSchema,
 	type ShortcutRemaps,
 	ShortcutRemapsSchema,
-} from "@prismalens/contracts";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 const KEY = "ui.shortcuts";
 

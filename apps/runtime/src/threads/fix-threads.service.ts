@@ -22,13 +22,12 @@ import {
 	RunChoiceSchema,
 	type StartFixThreadInput,
 	type ThreadLink,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { shownRepoUrl } from "../../core/harness/git-credential.js";
-import { settingsFor } from "../../core/harness/run-worktree.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
-import { threadLink } from "../thread-tree/tree-text.js";
+} from "@prismalens/wire";
+import { shownRepoUrl } from "../agents/harness/git-credential.js";
+import { settingsFor } from "../agents/harness/run-worktree.js";
+import * as clock from "../host/clock.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { sameCheckout } from "./dispatch/checkout-lease.js";
 import { checkRef, fetchHead, hasCommit, pushUrls } from "./fix-git.js";
 import {
 	checkIdent,
@@ -47,6 +46,7 @@ import { keyedQueue, PullRequestsService } from "./pull-requests.service.js";
 import { readThreadContextSettings } from "./thread-context-settings.js";
 import { isGrouped } from "./thread-roots.js";
 import { ThreadsService, type TreePlacement } from "./threads.service.js";
+import { threadLink } from "./tree/tree-text.js";
 
 /** An unadmitted fix thread this young is still starting, so it covers its items (OBJ-006). */
 const STARTING_MS = 60_000;

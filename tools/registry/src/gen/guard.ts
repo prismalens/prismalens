@@ -6,7 +6,10 @@ import { existsSync, globSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, posix, relative } from "node:path";
 import { parse } from "yaml";
-import { countText, lintFacts } from "../ratchet.ts";
+import {
+	countText,
+	lintFacts,
+} from "../../../../packages/wire/src/registry/ratchet.ts";
 import { readForbidden } from "./extract.ts";
 import { familyIds } from "./ids.ts";
 import type { Config } from "./index.ts";

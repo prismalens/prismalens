@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { UsageBucket, UsageSummary } from "@prismalens/contracts";
+import type { UsageBucket, UsageSummary } from "@prismalens/wire";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";

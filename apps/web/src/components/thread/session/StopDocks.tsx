@@ -5,8 +5,8 @@ import type {
 	HarnessStatus,
 	InterruptCause,
 	ThreadRoots,
-} from "@prismalens/contracts";
-import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { interruptedAt, interruptedLabel } from "@prismalens/wire";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";

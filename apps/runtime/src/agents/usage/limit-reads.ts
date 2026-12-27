@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import { type AgentAccount, LIMIT_WINDOWS } from "@prismalens/contracts";
-import { type LimitRead, readAgentLimits } from "@prismalens/engine";
+import { type AgentAccount, LIMIT_WINDOWS } from "@prismalens/wire";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { z } from "zod";
-import type { HarnessService } from "../../core/harness/harness.service.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { type LimitRead, readAgentLimits } from "../engine/index.js";
+import type { HarnessService } from "../harness/harness.service.js";
 
 export const LIMIT_READS_KEY = "AGENT_LIMIT_READS";
 /** A panel that opens finds the newest read older than this and starts one (#1180). */

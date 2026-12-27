@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 610 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -49,10 +49,10 @@ vi.mock("web-push", () => {
 	};
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { ThreadRunsService } = await import("../thread-runs/thread-runs.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
+const { ThreadRunsService } = await import("../../threads/runs/thread-runs.service.js");
 const { PushService } = await import("./push.service.js");
-const { createPairingLink, prismaPairingStore, redeemPairingLink } = await import("@prismalens/auth");
+const { createPairingLink, prismaPairingStore, redeemPairingLink } = await import("../auth/index.js");
 
 const THREAD_TEXT = "checkout-db disk full on prod-eu";
 
@@ -98,7 +98,7 @@ describe("PushService", () => {
 	}
 
 	beforeAll(async () => {
-		const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+		const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();

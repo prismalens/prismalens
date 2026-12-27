@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { isSafeRepoPath, type RunWorkspace } from "@prismalens/contracts";
+import { isSafeRepoPath, type RunWorkspace } from "@prismalens/wire";
 import type { RunStep } from "@/components/run/run-steps";
 import { type FileAt, locate } from "./evidence-files";
 

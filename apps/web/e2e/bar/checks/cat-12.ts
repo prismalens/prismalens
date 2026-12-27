@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect } from "@playwright/test";
-import { threadPath as threadRecordPath } from "@prismalens/contracts/thread-paths";
+import { threadPath as threadRecordPath } from "@prismalens/wire/thread-paths";
 import { defineChecks, verdict } from "../bar";
 import {
 	firstVisibleRow,

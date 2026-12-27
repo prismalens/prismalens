@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Repository as PrismaRepository } from "@prismalens/database";
+import type { Repository as PrismaRepository } from "../../store/index.js";
 import { describe, expect, it } from "vitest";
 import { serializeRepository } from "./serialize-repository.js";
 

@@ -2,7 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /** The settled test and the line a settle's teardown leaves (#1024 surface F); no services, so any layer imports it. */
-import { fenceUntrusted, sanitizeUntrustedLine } from "@prismalens/engine";
+import {
+	fenceUntrusted,
+	sanitizeUntrustedLine,
+} from "../agents/engine/index.js";
 
 /**
  * The one settled test (#1024 surface F): settled, and nothing happened since.

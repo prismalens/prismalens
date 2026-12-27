@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { useEffect } from "react";
 import { useCheckHarness } from "@/lib/api/hooks";
 import type { LoginHarness } from "./agent-choice";

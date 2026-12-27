@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContextSettings } from "@prismalens/contracts";
+import type { ThreadContextSettings } from "@prismalens/wire";
 import {
 	DEFAULT_THREAD_CONTEXT_SETTINGS,
 	ThreadContextSettingsSchema,
-} from "@prismalens/contracts";
-import { liveChanges } from "../../core/live/live-changes.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
 
 const KEY = "threads.context";
 

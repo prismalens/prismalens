@@ -3,12 +3,12 @@
 
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import type { CanonicalEvent, MessageOrigin, PendingAsk } from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
-import { isFailure, type ToolOutcome } from "@prismalens/integrations/harness";
+import type { CanonicalEvent, MessageOrigin, PendingAsk } from "@prismalens/wire";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
+import { isFailure, type ToolOutcome } from "../../integrations/harness/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AsksPort, ClosedAsk, OpenAsk } from "../asks/asks.contract.js";
-import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
+import { fromPerson } from "../dispatch/message-origin.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1753 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -21,17 +21,17 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { PendingActionsService } = await import("./pending-actions.service.js");
 const { ThreadTreeService } = await import("./thread-tree.service.js");
 const { ProposalsService } = await import("./proposals.service.js");
 const { TreeIo } = await import("./tree-io.service.js");
 const { TreeSettings } = await import("./tree-settings.service.js");
-const { actionReason } = await import("../threads/threads.service.js");
+const { actionReason } = await import("../threads.service.js");
 const { nodeState, threadLink } = await import("./thread-tree.service.js");
-const { FollowUpRefused } = await import("../../infrastructure/dispatch/dispatch.service.js");
-const { InboxService } = await import("../wakes/inbox.service.js");
-type RewindService = import("../threads/rewind.service.js").RewindService;
+const { FollowUpRefused } = await import("../dispatch/dispatch.service.js");
+const { InboxService } = await import("../../automation/wakes/inbox.service.js");
+type RewindService = import("../rewind.service.js").RewindService;
 
 type Prisma = InstanceType<typeof PrismaService>;
 let prisma: Prisma;
@@ -218,7 +218,7 @@ async function events(id: string) {
 }
 
 beforeAll(async () => {
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
@@ -1686,7 +1686,7 @@ describe("proposals refuse what cannot apply (#1024 spec F)", () => {
 	});
 
 	it("Given a schedule the schedules service refuses, Then apply answers that refusal and reopens the card", async () => {
-		const { ScheduleError } = await import("../schedules/schedules.service.js");
+		const { ScheduleError } = await import("../../automation/schedules/schedules.service.js");
 		const create = vi.fn(async () => {
 			throw new ScheduleError("BAD_REQUEST", "That cron runs more than once a minute.");
 		});

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { openHome } from "@prismalens/config";
+import { openHome } from "../host/config/index.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";

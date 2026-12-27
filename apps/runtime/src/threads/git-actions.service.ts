@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
 import {
 	type CreatePr,
 	type GitCommand,
@@ -10,23 +9,19 @@ import {
 	PrHostSchema,
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
-} from "@prismalens/contracts";
-import { workspaceRepoName } from "../../core/harness/git-credential.js";
-import { GitSpawnError } from "../../core/harness/git-spawn.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import {
-	busyAt,
-	FOLDER_TX,
-	holdConversion,
-} from "../../infrastructure/dispatch/folder-lock.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { within } from "../../shared/utils/within.js";
-import type { ToOpen } from "../gateway/tools/watches.js";
-import { originOf, supported } from "../integrations/git-access.js";
-import { GitCredentialService } from "../integrations/git-credential.service.js";
-import { forgetGitState } from "../thread-runs/git-state.js";
+} from "@prismalens/wire";
+import { codeHostNamed, memberOf } from "@prismalens/wire/config/code-hosts";
+import { workspaceRepoName } from "../agents/harness/git-credential.js";
+import { GitSpawnError } from "../agents/harness/git-spawn.js";
+import { originOf, supported } from "../integrations/api/git-access.js";
+import { GitCredentialService } from "../integrations/api/git-credential.service.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import { within } from "../shared/utils/within.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import type { ToOpen } from "../transport/gateway/tools/watches.js";
 import { branchFacts } from "./branch-facts.js";
+import { DispatchService } from "./dispatch/dispatch.service.js";
+import { busyAt, FOLDER_TX, holdConversion } from "./dispatch/folder-lock.js";
 import {
 	CreateUnconfirmed,
 	fetchBranch,
@@ -51,6 +46,7 @@ import {
 import { FACTS_MS } from "./pr-ask.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import { forgetGitState } from "./runs/git-state.js";
 import {
 	effectivePrSettings,
 	readThreadContextSettings,

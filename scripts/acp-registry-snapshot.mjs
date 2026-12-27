@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Writes packages/@prismalens/config/src/acp-registry.json from the public ACP registry,
+ * Writes packages/wire/src/config/acp-registry.json from the public ACP registry,
  * nightly into a rolling PR (agent-release-watch.yml).
  * Source: the agentclientprotocol/registry repository, served aggregated from REGISTRY_URL.
  *
@@ -12,7 +12,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makerLetters } from "../packages/@prismalens/config/src/providers/model-makers.ts";
+import { makerLetters } from "../packages/wire/src/config/providers/model-makers.ts";
 import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 export const REGISTRY_URL =
@@ -20,17 +20,17 @@ export const REGISTRY_URL =
 const DECISIONS = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"packages/@prismalens/config/src/acp-mark-terms.json",
+	"packages/wire/src/config/acp-mark-terms.json",
 );
 const MARKS_OUT = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"packages/@prismalens/config/src/acp-marks.json",
+	"packages/wire/src/config/acp-marks.json",
 );
 const OUT = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"..",
-	"packages/@prismalens/config/src/acp-registry.json",
+	"packages/wire/src/config/acp-registry.json",
 );
 
 // Registry text is untrusted: a part outside these charsets drops its line (#848).

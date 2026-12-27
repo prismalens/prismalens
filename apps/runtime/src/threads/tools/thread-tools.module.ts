@@ -2,13 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { HarnessModule } from "../../core/harness/harness.module.js";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { GatewayModule } from "../gateway/gateway.module.js";
-import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
-import { ThreadTreeModule } from "../thread-tree/thread-tree.module.js";
-import { ThreadsModule } from "../threads/threads.module.js";
-import { UsageModule } from "../usage/usage.module.js";
+import { HarnessModule } from "../../agents/harness/harness.module.js";
+import { UsageModule } from "../../agents/usage/usage.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { GatewayModule } from "../../transport/gateway/gateway.module.js";
+import { ThreadRunsModule } from "../runs/thread-runs.module.js";
+import { ThreadsModule } from "../threads.module.js";
+import { ThreadTreeModule } from "../tree/thread-tree.module.js";
 import { InsideCallers } from "./inside-callers.service.js";
 import { ThreadCatalog } from "./thread-catalog.service.js";
 import { ThreadFacts } from "./thread-facts.service.js";

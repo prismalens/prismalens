@@ -3,7 +3,7 @@
 
 import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
-import { homePaths, homeTree } from "@prismalens/config";
+import { homePaths, homeTree } from "../host/config/index.js";
 
 export const RUN_WARNING = "Could not record what the run left running";
 

@@ -6,14 +6,14 @@
 import "./scenario-app.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { expect, vi } from "vitest";
-import { prisma } from "../../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+import { prisma } from "../../../src/transport/tool-clients/__fixtures__/outside-apps.js";
 import {
 	attach,
 	bootOwnerApp,
 	pl,
-} from "../../../src/modules/tool-clients/__fixtures__/owner.js";
+} from "../../../src/transport/tool-clients/__fixtures__/owner.js";
 import { eventually, type Thread } from "./scenario-app.js";
 
 const STEP = 40_000;

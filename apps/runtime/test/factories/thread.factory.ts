@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { faker } from "@faker-js/faker";
-import type { Thread } from "@prismalens/database";
+import type { Thread } from "../../src/store/index.js";
 
 /**
  * Factory for Thread test data

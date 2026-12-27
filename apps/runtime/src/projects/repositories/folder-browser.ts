@@ -10,9 +10,9 @@ import {
 	FOLDER_LIST_MAX,
 	FOLDER_READ_MS,
 	type FolderEntry,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { sameAsDisk } from "../../infrastructure/dispatch/folder-lock.js";
+} from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import { sameAsDisk } from "../../threads/dispatch/folder-lock.js";
 
 class ReadTimeout extends Error {}
 class Busy extends Error {}

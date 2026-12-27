@@ -6,16 +6,16 @@
  * the user. Real SQLite, routes and gateway; dispatch is paused, so no agent runs and a queued turn waits.
  */
 import { randomUUID } from "node:crypto";
-import type { StoppedBy, ThreadStatusInfo } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
-import { executeTool } from "@prismalens/integrations/harness";
+import type { StoppedBy, ThreadStatusInfo } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
+import { executeTool } from "../../src/integrations/harness/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import type { ThreadRunsService } from "../../src/modules/thread-runs/thread-runs.service.js";
-import type { ThreadCaller } from "../../src/modules/thread-tools/caller.js";
-import type { ThreadTools } from "../../src/modules/thread-tools/thread-tools.service.js";
-import type { ThreadStatusService } from "../../src/modules/threads/thread-status.service.js";
-import type { OutsideCallers } from "../../src/modules/tool-clients/outside-callers.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
+import type { ThreadRunsService } from "../../src/threads/runs/thread-runs.service.js";
+import type { ThreadCaller } from "../../src/threads/tools/caller.js";
+import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
+import type { ThreadStatusService } from "../../src/threads/thread-status.service.js";
+import type { OutsideCallers } from "../../src/transport/tool-clients/outside-callers.service.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
 
@@ -35,11 +35,11 @@ let callers: OutsideCallers;
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
-	const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
-	const { ThreadStatusService } = await import("../../src/modules/threads/thread-status.service.js");
-	const { ThreadTools } = await import("../../src/modules/thread-tools/thread-tools.service.js");
-	const { OutsideCallers } = await import("../../src/modules/tool-clients/outside-callers.service.js");
+	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
+	const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
+	const { ThreadStatusService } = await import("../../src/threads/thread-status.service.js");
+	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
+	const { OutsideCallers } = await import("../../src/transport/tool-clients/outside-callers.service.js");
 	dispatch = pl.resolve<DispatchService>(DispatchService) as DispatchService;
 	threadRuns = pl.resolve<ThreadRunsService>(ThreadRunsService) as ThreadRunsService;
 	statuses = pl.resolve<ThreadStatusService>(ThreadStatusService) as ThreadStatusService;
@@ -268,7 +268,7 @@ describe("a new turn that never ran leaves the thread as the app stopped it", ()
 	it("ended by its own run before the agent had it: the app", async () => {
 		const { claude, id } = await stoppedThenMessaged("Never delivered");
 		const { payload } = await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } });
-		const { followUpEnd } = await import("../../src/infrastructure/dispatch/thread-run.js");
+		const { followUpEnd } = await import("../../src/threads/dispatch/thread-run.js");
 		const end = followUpEnd(false, JSON.parse(payload).resume.restore, "error", "it could not start");
 		expect(await threadRuns.settleFollowUp(id, end.row, { stopped: false })).toBe(true);
 		expect(await info(id)).toEqual({ status: "stopped", stoppedBy: claude.by });

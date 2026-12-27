@@ -21,10 +21,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { homeTree } from "@prismalens/config";
-import type { RunWorkspace } from "@prismalens/contracts";
+import { homeTree } from "../../host/config/index.js";
+import type { RunWorkspace } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GitSpawnError } from "../../core/harness/git-spawn.js";
+import { GitSpawnError } from "../../agents/harness/git-spawn.js";
 import { readWorktreeChanges, repoConfig } from "./worktree-changes.js";
 
 vi.setConfig({ testTimeout: 25_000 }); // slowest test 8298 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -62,12 +62,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 // The reader's deadline runs on `core/clock`; a test moves it past the deadline at a chosen read.
 const clockHooks = vi.hoisted(() => ({ skew: 0 }));
-vi.mock("../../core/clock.js", async (importOriginal) => {
-	const real = await importOriginal<typeof import("../../core/clock.js")>();
+vi.mock("../../host/clock.js", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../../host/clock.js")>();
 	return { ...real, now: () => real.now() + clockHooks.skew };
 });
-vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
-	const real = await importOriginal<typeof import("../../core/harness/git-spawn.js")>();
+vi.mock("../../agents/harness/git-spawn.js", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../../agents/harness/git-spawn.js")>();
 	return {
 		...real,
 		spawnGit: (args: string[], opts: Parameters<typeof real.spawnGit>[1]) => {

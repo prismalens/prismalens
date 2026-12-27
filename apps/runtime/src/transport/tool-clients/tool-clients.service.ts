@@ -4,11 +4,11 @@
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { AccessLevel } from "@prismalens/agent-host";
-import type { ToolClientKind } from "@prismalens/contracts";
-import type { Prisma, ToolClient } from "@prismalens/database";
-import { Logger } from "@prismalens/logger";
-import { date } from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { ToolClientKind } from "@prismalens/wire";
+import { date } from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import type { Prisma, ToolClient } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	type Ended,
 	type EndedReason,

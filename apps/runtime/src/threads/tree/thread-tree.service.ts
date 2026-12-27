@@ -7,7 +7,6 @@ import {
 	type OnModuleDestroy,
 	Optional,
 } from "@nestjs/common";
-import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
 import {
 	type CanonicalEvent,
 	isWorkflowTerminal,
@@ -31,41 +30,45 @@ import {
 	type ThreadNodeState,
 	type ThreadStopReason,
 	type ThreadTreeSettings,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+} from "@prismalens/wire/config/harness";
+import { storedUseDefault } from "../../agents/harness/harness.service.js";
+import { InboxService } from "../../automation/wakes/inbox.service.js";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import {
+	type Failure,
+	fail,
+	type ToolOutcome,
+} from "../../integrations/harness/index.js";
 import type {
 	Prisma,
 	QueueItem,
 	SubagentSession,
 	Thread,
 	ThreadMessage as ThreadMessageRow,
-} from "@prismalens/database";
-import {
-	type Failure,
-	fail,
-	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { storedUseDefault } from "../../core/harness/harness.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { committedHeads } from "../committed-heads.js";
 import {
 	DispatchService,
 	type LineWait,
-} from "../../infrastructure/dispatch/dispatch.service.js";
-import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
-import type { PromptNote } from "../../infrastructure/queue/run-queue.js";
+} from "../dispatch/dispatch.service.js";
+import { fromSystem } from "../dispatch/message-origin.js";
+import type { PromptNote } from "../queue/run-queue.js";
+import { RewindService } from "../rewind.service.js";
 import {
 	isForeignKeyViolation,
 	ThreadRunsService,
-} from "../thread-runs/thread-runs.service.js";
-import { committedHeads } from "../threads/committed-heads.js";
-import { RewindService } from "../threads/rewind.service.js";
-import { isSettled } from "../threads/settled.js";
-import { fixOf, startedVia } from "../threads/started-via.js";
-import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
-import { ThreadStatusService } from "../threads/thread-status.service.js";
-import { actionReason, ThreadsService } from "../threads/threads.service.js";
-import { InboxService } from "../wakes/inbox.service.js";
+} from "../runs/thread-runs.service.js";
+import { isSettled } from "../settled.js";
+import { fixOf, startedVia } from "../started-via.js";
+import { isGrouped, ROOTS_PROJECT } from "../thread-roots.js";
+import { ThreadStatusService } from "../thread-status.service.js";
+import { actionReason, ThreadsService } from "../threads.service.js";
 import { appsBehind, raisesApp } from "./app-reach.js";
 import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import {

@@ -5,9 +5,9 @@
  * Issues and PRs by number or title, for the `#` menu (#1024 decision 2). Each
  * request goes through the same origin-bound request function as PR state.
  */
-import type { PrPerson, WorkItem } from "@prismalens/contracts";
-import { WORK_ITEM_SEARCH_MAX } from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+import type { PrPerson, WorkItem } from "@prismalens/wire";
+import { WORK_ITEM_SEARCH_MAX } from "@prismalens/wire";
+import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import { imageUrl } from "./pr-hosts.js";
 
 export type WorkHost = "github" | "gitlab" | "bitbucket";

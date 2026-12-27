@@ -24,12 +24,12 @@
 		"dist:native": "node scripts/build-app.mjs native"
 	},
 	"dependencies": {
-		"@prismalens/auth": "workspace:*",
-		"@prismalens/config": "workspace:*",
+		"@prismalens/wire": "workspace:*",
 		"builder-util-runtime": "10.0.0-alpha.16",
 		"electron-context-menu": "5.1.0",
 		"electron-updater": "6.8.12",
 		"electron-window-state": "5.0.3",
+		"prismalens": "workspace:*",
 		"yaml": "2.9.1"
 	},
 	"devDependencies": {

@@ -8,7 +8,7 @@ import {
 	type Attachment,
 	attachmentKind,
 	MAX_ATTACHMENTS_PER_MESSAGE,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { ownError } from "@/lib/save-errors";
 import { uploadProblem } from "./send-problems";
 

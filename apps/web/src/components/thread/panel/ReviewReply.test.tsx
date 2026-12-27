@@ -6,7 +6,7 @@
  * PRVIEW 1 (X9): a reply draft belongs to one PR and one conversation, survives navigation and
  * a refused post, and Ctrl/Cmd+Enter posts it once. Seam: the ReviewReply component with the API faked.
  */
-import type { PrReviewThread } from "@prismalens/contracts";
+import type { PrReviewThread } from "@prismalens/wire";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {

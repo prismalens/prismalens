@@ -3,11 +3,11 @@
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentCommand, HARNESS_REGISTRY } from "@prismalens/config/harness";
-import type { AgentInstance, HarnessesResponse, HarnessProbeResult } from "@prismalens/contracts";
+import { agentCommand, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import type { AgentInstance, HarnessesResponse, HarnessProbeResult } from "@prismalens/wire";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 90_000 });
 const pl = new ScenarioApp();
@@ -51,7 +51,7 @@ it("run defaults use the selected instance's configuration", async () => {
 	writeFileSync(join(external, "settings.json"), JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
 	await pl.api("/settings/harness", { method: "PATCH", body: { configDirs: { "claude-code": external } } });
 	const instance = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Access defaults" } });
-	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 	const app = pl["app"];
 	if (!app) throw new Error("scenario app is not running");
 	const dispatch = app.get(DispatchService);

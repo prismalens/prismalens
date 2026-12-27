@@ -7,13 +7,13 @@
  * passed only to it. Runtime fields are the host's alone (decision 11).
  */
 
-import type { HarnessId } from "@prismalens/config/harness";
 import {
 	type CustomModel,
 	customModelsOf,
 	type HarnessStatus,
 	RUNTIME_HOST_ONLY,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { Link } from "@tanstack/react-router";
 import {
 	ArrowDown,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type PullRequest, prHostTerms, prLabel } from "@prismalens/contracts";
+import { type PullRequest, prHostTerms, prLabel } from "@prismalens/wire";
 import type { ReactElement } from "react";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";

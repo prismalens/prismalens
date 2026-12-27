@@ -7,14 +7,14 @@
  * the thread tick; no agent runs, so what the waiter is sent is read at the dispatcher.
  */
 import { randomUUID } from "node:crypto";
-import { threadPath } from "@prismalens/contracts/thread-paths";
-import { executeTool } from "@prismalens/integrations/harness";
+import { threadPath } from "@prismalens/wire/thread-paths";
+import { executeTool } from "../../src/integrations/harness/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import type { ThreadRunsService } from "../../src/modules/thread-runs/thread-runs.service.js";
-import type { ThreadCaller } from "../../src/modules/thread-tools/caller.js";
-import type { ThreadTools } from "../../src/modules/thread-tools/thread-tools.service.js";
-import type { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
+import type { ThreadRunsService } from "../../src/threads/runs/thread-runs.service.js";
+import type { ThreadCaller } from "../../src/threads/tools/caller.js";
+import type { ThreadTools } from "../../src/threads/tools/thread-tools.service.js";
+import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -35,10 +35,10 @@ let sent: { to: string; text: string }[] = [];
 beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	shared = await project("shared");
-	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
-	const { ThreadRunsService } = await import("../../src/modules/thread-runs/thread-runs.service.js");
-	const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
-	const { ThreadTools } = await import("../../src/modules/thread-tools/thread-tools.service.js");
+	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
+	const { ThreadRunsService } = await import("../../src/threads/runs/thread-runs.service.js");
+	const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
+	const { ThreadTools } = await import("../../src/threads/tools/thread-tools.service.js");
 	dispatch = pl.resolve<DispatchService>(DispatchService) as DispatchService;
 	threadRuns = pl.resolve<ThreadRunsService>(ThreadRunsService) as ThreadRunsService;
 	tree = pl.resolve<ThreadTreeService>(ThreadTreeService) as ThreadTreeService;

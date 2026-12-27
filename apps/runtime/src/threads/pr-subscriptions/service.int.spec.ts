@@ -7,23 +7,23 @@ import {
 	type CanonicalEvent,
 	PR_SUB,
 	resolveSpec,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
+} from "@prismalens/wire";
+import type { Prisma } from "../../store/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../../core/prisma/prisma.service.js";
-import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import {
 	BOOT_ID,
 	seenAs,
 	SessionLifecycleService,
-} from "../../wakes/session-lifecycle.service.js";
-import { WakesService } from "../../wakes/wakes.service.js";
-import { InboxService } from "../../wakes/inbox.service.js";
-import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
-import { interruptedTurn } from "../../wakes/session.js";
+} from "../../automation/wakes/session-lifecycle.service.js";
+import { WakesService } from "../../automation/wakes/wakes.service.js";
+import { InboxService } from "../../automation/wakes/inbox.service.js";
+import { ThreadRunsService } from "../runs/thread-runs.service.js";
+import { interruptedTurn } from "../../automation/wakes/session.js";
 import { isQuiet } from "./filter.js";
 import { endSubscriptions } from "./ends.js";
-import { endAgentWakes } from "../../wakes/agent-wakes.js";
+import { endAgentWakes } from "../../automation/wakes/agent-wakes.js";
 import { PR_SUB_PROMISE, PrSubscriptionsService } from "./pr-subscriptions.service.js";
 import { writeThreadContextSettings } from "../thread-context-settings.js";
 import type { PollSnapshot } from "./derive.js";

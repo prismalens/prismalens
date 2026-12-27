@@ -3,14 +3,14 @@
 
 import { EventEmitter } from "node:events";
 import { Inject, Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
+import type { CanonicalEvent } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
 import {
 	EVENT_BUS,
 	type EventBus,
 	type RelayMessage,
 	runEventsTopic,
-} from "../../infrastructure/dispatch/event-bus.js";
+} from "../dispatch/event-bus.js";
 
 /** Ring buffer size per thread */
 const BUFFER_SIZE = 50;

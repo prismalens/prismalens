@@ -14,7 +14,7 @@ import {
 	type SharedServerPreview,
 	type SharedSet,
 	type SharedSource,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	useCallback,
 	useEffect,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, Proposal } from "@prismalens/contracts";
+import type { CanonicalEvent, Proposal } from "@prismalens/wire";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";

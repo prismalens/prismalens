@@ -5,7 +5,7 @@
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "../../../test/scenarios/support/scenario-app.js";
 import { randomUUID } from "node:crypto";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import {
 	afterAll,
 	afterEach,
@@ -16,8 +16,8 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
+import { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
 import { OutsideAdmission } from "./outside-admission.service.js";
 import {
 	activityOf,

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { HarnessProbeResult } from "@prismalens/contracts/schemas";
+import type { HarnessId } from "@prismalens/wire/config/harness";
+import type { HarnessProbeResult } from "@prismalens/wire/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
@@ -15,8 +15,8 @@ import {
 
 const mocks = vi.hoisted(() => ({ probeHarness: vi.fn() }));
 
-vi.mock("@prismalens/engine", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@prismalens/engine")>()),
+vi.mock("../engine/index.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../engine/index.js")>()),
 	probeHarness: mocks.probeHarness,
 }));
 

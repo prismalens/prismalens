@@ -5,12 +5,12 @@
 // Dev fixture for #1101 categories 12-14: a 5,000-item thread with long tool outputs,
 // a compaction, a usage limit, an API-key failure and a restart, plus a starter with
 // 39 flat threads it started in mixed states, into the database under PRISMALENS_HOME.
-//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:long-thread
+//   PRISMALENS_HOME=<dir> pnpm --filter prismalens seed:long-thread
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { homeTree } from "@prismalens/config";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { runMigrations } from "@prismalens/database/migrator";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { homeTree } from "../src/host/config/index.js";
+import { runMigrations } from "../src/store/migrator/index.js";
 import { clearSeed, seedId } from "./seed-ids.js";
 
 const ITEMS = Number(process.env.SEED_ITEMS ?? 5000);
@@ -201,7 +201,7 @@ async function main(): Promise<void> {
 	if (!dir)
 		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
 	await runMigrations({ databaseFile: homeTree.database() });
-	const { prisma } = await import("@prismalens/database");
+	const { prisma } = await import("../src/store/index.js");
 	const now = Date.now();
 
 	const longId = seedId("long-thread", "long");

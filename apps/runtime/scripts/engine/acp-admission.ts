@@ -14,25 +14,37 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveWindowsPowerShell } from "@prismalens/config";
 import {
 	authenticateMethod,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
 	reopens,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import type {
 	CanonicalEvent,
 	ThreadRunContext,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
-import { createProcessLauncher } from "../src/launch/process.js";
-import type { HarnessChild, HarnessLauncher } from "../src/launch/types.js";
-import { buildHandoff } from "../src/run/handoff.js";
-import { denyAllPolicy, optionOf } from "../src/run/permission.js";
-import { prepareRunEnv, runThread } from "../src/run/run-thread.js";
-import { AcpSession, type ReopenPath } from "../src/runner/acp-client.js";
+import { createProcessLauncher } from "../../src/agents/engine/launch/process.js";
+import type {
+	HarnessChild,
+	HarnessLauncher,
+} from "../../src/agents/engine/launch/types.js";
+import { buildHandoff } from "../../src/agents/engine/run/handoff.js";
+import {
+	denyAllPolicy,
+	optionOf,
+} from "../../src/agents/engine/run/permission.js";
+import {
+	prepareRunEnv,
+	runThread,
+} from "../../src/agents/engine/run/run-thread.js";
+import {
+	AcpSession,
+	type ReopenPath,
+} from "../../src/agents/engine/runner/acp-client.js";
+import { resolveWindowsPowerShell } from "../../src/host/config/index.js";
 import {
 	admissionBrief,
 	admissionExit,

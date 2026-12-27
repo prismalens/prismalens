@@ -18,12 +18,12 @@ import {
 	type RunTree,
 	type RunTreeEntry,
 	type RunWorkspace,
-} from "@prismalens/contracts";
-import { gitEnv } from "../../core/harness/git-env.js";
+} from "@prismalens/wire";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "../../agents/harness/git-spawn.js";
 import { EvidenceRequestRefused, objectDirFor } from "./evidence-blob.js";
 
 const READ_TIMEOUT_MS = 30_000;

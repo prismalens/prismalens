@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel } from "@prismalens/config/harness";
-import type { AskAnswer, PendingAsk } from "@prismalens/contracts";
+import type { AskAnswer, PendingAsk } from "@prismalens/wire";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { useEffect, useState } from "react";
 import { KEYCAP } from "@/components/shared/glyph";
 import { useOperator } from "@/hooks/use-operator";

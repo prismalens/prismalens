@@ -9,7 +9,7 @@ export const settingsAgents = defineEntryPoint({
 	required: true,
 	about:
 		"Settings → Agents: each agent's readiness, sign-in and permission level.",
-	screen: "packages/frontend/src/components/settings/HarnessSettings.tsx",
+	screen: "apps/web/src/components/settings/HarnessSettings.tsx",
 });
 
 export const agentPicker = defineEntryPoint({
@@ -18,7 +18,7 @@ export const agentPicker = defineEntryPoint({
 	required: true,
 	about:
 		"The agent picker on every composer and schedule, where a run chooses its agent.",
-	screen: "packages/frontend/src/components/agent/AgentPicker.tsx",
+	screen: "apps/web/src/components/agent/AgentPicker.tsx",
 });
 
 export const homeAgentReady = defineEntryPoint({
@@ -26,7 +26,7 @@ export const homeAgentReady = defineEntryPoint({
 	family: "agent",
 	required: true,
 	about: "The agent chip on Home: ready, or what to fix.",
-	screen: "packages/frontend/src/components/home/HomeComposer.tsx",
+	screen: "apps/web/src/components/home/HomeComposer.tsx",
 });
 
 export const projectsImport = defineEntryPoint({
@@ -34,5 +34,5 @@ export const projectsImport = defineEntryPoint({
 	family: "agent",
 	required: false,
 	about: "The folders the agent's local history names, offered as projects.",
-	screen: "packages/frontend/src/components/projects/ImportProjects.tsx",
+	screen: "apps/web/src/components/projects/ImportProjects.tsx",
 });

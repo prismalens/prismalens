@@ -3,7 +3,7 @@
 
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import * as clock from "../../../core/clock.js";
+import * as clock from "../../../host/clock.js";
 import { FakeDisk } from "./__fixtures__/fake-disk.js";
 import { parseMountinfo } from "./classify.js";
 import { OpGate } from "./gate.js";

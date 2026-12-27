@@ -12,7 +12,7 @@ import {
 	type PrState,
 	type PrWatchUntil,
 	type PullRequest,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { z } from "zod";
 import { WATCH_WORDS, watchMet } from "../watch-events.js";
 

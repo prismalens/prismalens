@@ -10,8 +10,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ home: "", serviceHome: "", unit: "", installed: false, log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), success: vi.fn(), start: vi.fn() } }));
 vi.mock("consola", () => ({ default: h.log, consola: h.log }));
 vi.mock("node:child_process", async (original) => ({ ...(await original<typeof import("node:child_process")>()), spawnSync: vi.fn(() => ({ status: 0, stdout: "", stderr: "" })) }));
-vi.mock("@prismalens/config", async (original) => ({
-	...(await original<typeof import("@prismalens/config")>()),
+vi.mock("../host/config/index.js", async (original) => ({
+	...(await original<typeof import("../host/config/index.js")>()),
 	getAppDataDir: () => h.home,
 	serviceManagerKind: () => "systemd",
 	serviceUnitPath: () => h.unit,
@@ -19,7 +19,7 @@ vi.mock("@prismalens/config", async (original) => ({
 	installChannel: () => "npm",
 }));
 vi.mock("./up-console.js", async (original) => ({ ...(await original<typeof import("./up-console.js")>()), waitForReady: async () => true }));
-vi.mock("@prismalens/auth", async (original) => ({ ...(await original<typeof import("@prismalens/auth")>()), createPairingLinkInWorkspace: async () => ({ token: "test-token" }), buildPairingUrl: () => "http://localhost:6500/pair" }));
+vi.mock("../host/auth/index.js", async (original) => ({ ...(await original<typeof import("../host/auth/index.js")>()), createPairingLinkInWorkspace: async () => ({ token: "test-token" }), buildPairingUrl: () => "http://localhost:6500/pair" }));
 import service from "./service.js";
 import upgrade from "./upgrade.js";
 

@@ -34,6 +34,8 @@ const kernel = [
 	"label.test.ts",
 	"kernel.test.ts",
 	"manifest.ts",
+	"ratchet.ts",
+	"ratchet.test.ts",
 ].map((n) => [`${P}/registry/src/${n}`, `${W}/src/registry/${n}`]);
 
 export const rules = [

@@ -5,8 +5,8 @@
  * Wakes and the session lifecycle over a temp SQLite database (#1024).
  */
 import { rmSync } from "node:fs";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
+import type { CanonicalEvent } from "@prismalens/wire";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4279 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -20,8 +20,8 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { CheckoutGone, FollowUpRefused } = await import("../../infrastructure/dispatch/dispatch.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
+const { CheckoutGone, FollowUpRefused } = await import("../../threads/dispatch/dispatch.service.js");
 const { WakesService } = await import("./wakes.service.js");
 const { SessionLifecycleService } = await import("./session-lifecycle.service.js");
 const { LIMIT_RESET_NOTE } = await import("./session.js");
@@ -126,7 +126,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 	}
 
 	beforeAll(async () => {
-		const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+		const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();

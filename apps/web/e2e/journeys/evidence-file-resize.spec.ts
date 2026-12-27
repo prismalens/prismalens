@@ -4,8 +4,8 @@
 
 import { resolveTheme } from "@pierre/diffs";
 import { expect, type Page } from "@playwright/test";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { DIFF_THEMES } from "../../src/components/thread/diff/diff-themes";
 import { test } from "../steps/fixtures";
 import {

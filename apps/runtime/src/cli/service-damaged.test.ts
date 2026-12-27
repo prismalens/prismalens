@@ -3,7 +3,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { serviceUnitPath } from "@prismalens/config";
+import { serviceUnitPath } from "../host/config/index.js";
 import { type CommandDef, runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import service from "./service.js";
@@ -35,8 +35,8 @@ const task = vi.hoisted(() => ({
 }));
 
 // The Windows service on any host: its real file reading, with Task Scheduler faked.
-vi.mock("@prismalens/config", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@prismalens/config")>();
+vi.mock("../host/config/index.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../host/config/index.js")>();
 	return {
 		...actual,
 		...task,

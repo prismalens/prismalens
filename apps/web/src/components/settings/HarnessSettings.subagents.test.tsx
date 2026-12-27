@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

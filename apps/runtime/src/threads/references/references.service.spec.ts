@@ -4,7 +4,7 @@
 import {
 	REFERENCE_SNAPSHOT_MAX_CHARS,
 	REFERENCE_SNAPSHOTS_MAX_CHARS,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { FILE_LIST_TIMED_OUT, FileLister } from "./file-list.js";
 import { type ReferenceProvider, SourceUnavailable } from "./reference-provider.js";
 import { ReferencesService } from "./references.service.js";

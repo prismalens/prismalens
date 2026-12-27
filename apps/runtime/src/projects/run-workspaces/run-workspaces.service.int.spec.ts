@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Logger } from "@nestjs/common";
-import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
+import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	addRunWorktree,
@@ -19,8 +19,8 @@ import {
 	runWorktreeDir,
 	setRunWorkspaceSource,
 	unbindRun,
-} from "../../core/harness/run-worktree.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../agents/harness/run-worktree.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { RunWorkspacesService } from "./run-workspaces.service.js";
 
 vi.setConfig({ testTimeout: 30_000 }); // real git; 3x the slowest expected case, at least 5 s (#1154)

@@ -2,14 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 /** The git probes a fix thread's preview and Start run in a project's folder (#1176 D4, D7), argv only. */
-import { gitEnv } from "../../core/harness/git-env.js";
+import { gitEnv } from "../agents/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	outsideRepository,
 	remoteGitEnv,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
+} from "../agents/harness/git-spawn.js";
 
 const FETCH_TIMEOUT_MS = 60_000;
 const local = () => gitEnv({ source: "machine", coreSshCommand: null });

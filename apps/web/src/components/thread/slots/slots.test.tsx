@@ -5,7 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mergeSlots } from "./index";
+import { mergeSlots } from ".";
 import { DOCK_ORDER, type LaneSlots } from "./types";
 
 (

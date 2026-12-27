@@ -5,7 +5,7 @@ import type {
 	SettledInfo,
 	ThreadRow,
 	ThreadStatusInfo,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useEffect, useState } from "react";
 import type { SettledNow } from "@/components/shell/SettleDialog";
 import { openRow } from "@/lib/open-row";

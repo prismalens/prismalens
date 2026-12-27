@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import type { RunWorkspace } from "@prismalens/contracts";
+import type { RunWorkspace } from "@prismalens/wire";
 import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 import { orpc } from "@/lib/api/orpc-client";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
+import { CODE_HOSTS, memberOf } from "@prismalens/wire/config/code-hosts";
 import { siBitbucket, siGitlab, siPrometheus, siRender } from "simple-icons";
 import { brandOf } from "@/assets/brands";
 import { Logo } from "@/components/agent/AgentMark";

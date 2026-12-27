@@ -12,8 +12,8 @@ import { createReadStream } from "node:fs";
 import { copyFile, lstat, mkdtemp, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { rm } from "@prismalens/config/held-files";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
+import { rm } from "../../host/config/held-files.js";
 
 /** git on a GIT_DIR of ours over the worktree, with no filter configured. */
 export type FilterGit = (

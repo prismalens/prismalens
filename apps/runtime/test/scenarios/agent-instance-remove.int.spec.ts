@@ -11,8 +11,8 @@ vi.setConfig({ testTimeout: 30_000 });
 
 /** The one folder whose delete fails, as a file held open does on Windows. */
 const held = vi.hoisted(() => ({ folder: null as string | null }));
-vi.mock("@prismalens/config/held-files", async (original) => {
-	const real = await original<typeof import("@prismalens/config/held-files")>();
+vi.mock("../../src/host/config/held-files.js", async (original) => {
+	const real = await original<typeof import("../../src/host/config/held-files.js")>();
 	return {
 		...real,
 		rmSync: (...args: Parameters<typeof real.rmSync>) => {

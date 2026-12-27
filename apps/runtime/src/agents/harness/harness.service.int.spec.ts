@@ -6,13 +6,13 @@ import { watch } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Logger } from "@nestjs/common";
-import { agentCommand, HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
+import { agentCommand, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import { resolveMigrationsDir, runMigrations } from "../../store/migrator/index.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
-import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
-import * as clock from "../clock.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import * as clock from "../../host/clock.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 import { HarnessService } from "./harness.service.js";
 

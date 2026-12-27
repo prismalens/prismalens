@@ -3,7 +3,7 @@
 
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 29_000 }); // slowest test 9451 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

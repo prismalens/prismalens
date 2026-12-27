@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { previews } from "@prismalens/config/previews";
-import { Logger } from "@prismalens/logger";
+import { previews } from "@prismalens/wire/config/previews";
+import { Logger } from "../logger/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { previewLines, readPreview } from "./preview-state.js";
 import { PreviewError, PreviewsService } from "./previews.service.js";

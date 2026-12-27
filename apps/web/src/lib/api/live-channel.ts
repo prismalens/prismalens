@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { LiveChange, LiveReset } from "@prismalens/contracts";
+import type { LiveChange, LiveReset } from "@prismalens/wire";
 import { randomId } from "../random-id";
 
 /** A claim to hold the browser's one change stream. */

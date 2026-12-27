@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Quote, ReferenceRef } from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+import type { Quote, ReferenceRef } from "@prismalens/wire";
+import { defineClosed } from "@prismalens/wire/registry";
 import type { BlockSource } from "./blocks";
 
 type Kind = BlockSource["kind"];

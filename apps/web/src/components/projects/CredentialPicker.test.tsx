@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Repository } from "@prismalens/contracts";
+import type { Repository } from "@prismalens/wire";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";

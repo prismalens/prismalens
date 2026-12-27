@@ -3,7 +3,7 @@
 
 import { Logger } from "@nestjs/common";
 import { call } from "@orpc/server";
-import { deviceCookieName } from "@prismalens/auth";
+import { deviceCookieName } from "../auth/index.js";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { IS_PUBLIC_KEY } from "./public.decorator.js";
@@ -13,8 +13,8 @@ import { OperatorController } from "./operator.controller.js";
 import { PairingRedeemController } from "./pairing.controller.js";
 import type { Operator, OperatorResolver } from "./operator.resolver.js";
 
-vi.mock("@prismalens/auth", async (original) => ({
-	...(await original<typeof import("@prismalens/auth")>()),
+vi.mock("../auth/index.js", async (original) => ({
+	...(await original<typeof import("../auth/index.js")>()),
 	prismaPairingStore: () => ({}),
 	redeemPairingLink: vi
 		.fn()
@@ -134,7 +134,7 @@ describe("redeem leaves other instances' device cookies alone (#763)", () => {
 	it("logs a one-line warn without a stack when redeeming an expired or used link", async () => {
 		const warnSpy = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		const { req } = request();
-		const { redeemPairingLink, PairingError } = await import("@prismalens/auth");
+		const { redeemPairingLink, PairingError } = await import("../auth/index.js");
 		vi.mocked(redeemPairingLink).mockRejectedValueOnce(
 			new PairingError("used", "This pairing link was already used. Create a new one on the host."),
 		);

@@ -11,7 +11,7 @@ import {
 	type PrReviewThread,
 	prHostTerms,
 	type ThreadLink,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {

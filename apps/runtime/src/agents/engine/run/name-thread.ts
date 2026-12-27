@@ -8,9 +8,9 @@
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { type LaunchPolicy, versionOf } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
-import type { HarnessId } from "@prismalens/config/harness";
-import type { TurnUsage } from "@prismalens/contracts/schemas";
+import type { HarnessId } from "@prismalens/wire/config/harness";
+import type { TurnUsage } from "@prismalens/wire/schemas";
+import { homeTree } from "../../../host/config/index.js";
 import { flattenAcpContent } from "../adapter/acp-adapter.js";
 import { AcpSession } from "../runner/acp-client.js";
 import {

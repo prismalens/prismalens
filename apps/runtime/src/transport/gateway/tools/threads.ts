@@ -6,7 +6,8 @@ import {
 	MESSAGE_TEXT_MAX,
 	PL_TOOLS,
 	THREAD_STATUSES,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
+import { z } from "zod";
 import {
 	type AskedCall,
 	defineHarnessTool,
@@ -16,10 +17,9 @@ import {
 	registered,
 	type ToolContext,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
-import type { ThreadCaller } from "../../thread-tools/caller.js";
-import { agentTitle } from "../../threads/thread-titles.js";
+} from "../../../integrations/harness/index.js";
+import { agentTitle } from "../../../threads/thread-titles.js";
+import type { ThreadCaller } from "../../../threads/tools/caller.js";
 import { ANYWHERE } from "./serves.js";
 
 const THREAD = z.string().trim().min(1).max(300);

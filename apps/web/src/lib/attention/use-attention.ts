@@ -5,7 +5,7 @@
  * The attention API's hooks (#1101 categories 3 and 4): the unread events, each
  * thread's read position, and the notification choices.
  */
-import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "@prismalens/contracts";
+import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { hintComing, useLiveRefreshInterval } from "@/lib/api/live-refresh";

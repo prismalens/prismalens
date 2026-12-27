@@ -17,7 +17,7 @@ import { main, USAGE } from "./cli.ts";
 import { git } from "./gen/git.ts";
 
 // A minimal kind module that generate() can read.
-const KIND_SRC = `import { defineKind } from "@prismalens/registry";
+const KIND_SRC = `import { defineKind } from "@prismalens/wire/registry";
 export const widget = defineKind({
 	name: "widget",
 	suffix: ".widgets.ts",

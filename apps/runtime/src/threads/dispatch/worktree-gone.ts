@@ -9,14 +9,14 @@ import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, parse, relative, resolve } from "node:path";
 import { lostWorktree } from "@prismalens/agent-host";
-import type { RunWorkspace, RunWorkspaceRepo } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
+import type { RunWorkspace, RunWorkspaceRepo } from "@prismalens/wire";
+import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 import {
 	defaultWorktreeRoot,
 	removalsReported,
 	worktreeRoots,
-} from "../../core/harness/run-worktree.js";
+} from "../../agents/harness/run-worktree.js";
+import * as clock from "../../host/clock.js";
 import { sameCheckout } from "./checkout-lease.js";
 
 const LOOK_MS = 3000;

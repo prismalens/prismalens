@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resetConfig } from "@prismalens/config";
+import { resetConfig } from "../host/config/index.js";
 import { expect, it, vi } from "vitest";
 
 it("a SQLite timeout of 0 still loads the client and runs a transaction", async () => {

@@ -7,7 +7,7 @@
  * type and code, the operator's message a raised block. Agent prose is the
  * only Markdown the app renders (study-v3 §3.4).
  */
-import type { LinkTarget } from "@prismalens/contracts";
+import type { LinkTarget } from "@prismalens/wire";
 import { FileDiff, ImageOff } from "lucide-react";
 import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
 import {

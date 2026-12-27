@@ -5,7 +5,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PrismaClient } from "../../prisma/generated/client.js";
+import { PrismaClient } from "../generated/client.js";
 import { SqliteWorkerAdapter } from "../sqlite-worker-adapter.js";
 import { resolveMigrationsDir } from "./migration-source.js";
 import { runMigrations } from "./runner.js";

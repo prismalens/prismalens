@@ -7,8 +7,8 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
-import { sourceRequestFn } from "../../integrations/source-request.js";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
+import { sourceRequestFn } from "../../integrations/api/source-request.js";
 import { fakeHost } from "../__fixtures__/fake-host.js";
 import {
 	type EtagCache,

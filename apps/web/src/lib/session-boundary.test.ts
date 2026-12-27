@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, SessionOpening } from "@prismalens/contracts";
+import type { CanonicalEvent, SessionOpening } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { itemEventKey } from "@/components/thread/WindowedTranscript";
 import { deriveTranscript } from "./thread-events";

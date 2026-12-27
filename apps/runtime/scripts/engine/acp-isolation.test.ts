@@ -30,7 +30,7 @@ import {
 	seedUser,
 } from "../../../../scripts/fakes/markers/seed.mjs";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
-import { probeHarness } from "../src/run/harness-doctor.js";
+import { probeHarness } from "../../src/agents/engine/run/harness-doctor.js";
 import { isolatedSession, probeProblem, type RowPaths, runIsolationRow } from "./acp-isolation.js";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");

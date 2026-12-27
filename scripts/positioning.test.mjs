@@ -46,13 +46,13 @@ test("keywordDrift is empty when the npm keywords match the source in order", ()
 
 test("keywordDrift names the keywords the package adds and lacks against the source", () => {
 	assert.deepEqual(keywordDrift(checkout(["coding-agents", "sre"])), [
-		'packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: extra "sre"; missing "local-first". Run node scripts/positioning.mjs sync',
+		'apps/runtime/package.json keywords drift from .github/positioning.json npmKeywords: extra "sre"; missing "local-first". Run node scripts/positioning.mjs sync',
 	]);
 });
 
 test("keywordDrift fails a reordered list, since sync writes the source's order", () => {
 	assert.deepEqual(keywordDrift(checkout(["local-first", "coding-agents"])), [
-		"packages/cli/package.json keywords drift from .github/positioning.json npmKeywords: order differs. Run node scripts/positioning.mjs sync",
+		"apps/runtime/package.json keywords drift from .github/positioning.json npmKeywords: order differs. Run node scripts/positioning.mjs sync",
 	]);
 });
 

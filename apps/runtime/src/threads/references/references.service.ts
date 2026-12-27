@@ -3,7 +3,6 @@
 
 import { isAbsolute, relative, sep } from "node:path";
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type AgentCommand,
 	AgentCommandsSchema,
@@ -26,11 +25,15 @@ import {
 	referenceNumber,
 	scopeThreadId,
 	TRIGGER_KINDS,
-} from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { threadIdOf } from "../thread-tree/tree-text.js";
-import { compactCommandOf, registryFacts } from "../wakes/session.js";
+} from "@prismalens/wire";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
+import {
+	compactCommandOf,
+	registryFacts,
+} from "../../automation/wakes/session.js";
+import * as clock from "../../host/clock.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { threadIdOf } from "../tree/tree-text.js";
 import { Citations, citationBlock } from "./citations.js";
 import { FILE_LIST_TIMED_OUT } from "./file-list.js";
 import { rank, refKey } from "./ranking.js";

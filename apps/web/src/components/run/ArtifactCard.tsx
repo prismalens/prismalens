@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Artifact } from "@prismalens/contracts";
-import { fitsArtifactHtml } from "@prismalens/contracts/schemas";
+import type { Artifact } from "@prismalens/wire";
+import { fitsArtifactHtml } from "@prismalens/wire/schemas";
 import { Download, Maximize2 } from "lucide-react";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Block } from "@/components/kit/Block";

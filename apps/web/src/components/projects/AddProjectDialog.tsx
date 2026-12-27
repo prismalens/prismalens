@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { codeHostNamed } from "@prismalens/config/code-hosts";
+import { codeHostNamed } from "@prismalens/wire/config/code-hosts";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, FolderOpen, History, Link2 } from "lucide-react";
 import {

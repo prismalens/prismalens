@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { Request } from "express";
-import * as clock from "../clock.js";
+import * as clock from "../../host/clock.js";
 import { liveChanges } from "./live-changes.js";
 
 const MEMO_MS = 1_000;

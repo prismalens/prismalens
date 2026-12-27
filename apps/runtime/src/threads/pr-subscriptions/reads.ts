@@ -7,10 +7,10 @@
  * a rate limit in GitHub's order (D2). Each request sends an explicit `page=` or is the
  * GraphQL POST, so the proof can tell them from the panel's reads.
  */
-import type { PrEventGroup, PrHost } from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
-import * as clock from "../../../core/clock.js";
-import { TRUNCATED_HEADER } from "../../integrations/source-request.js";
+import type { PrEventGroup, PrHost } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import { TRUNCATED_HEADER } from "../../integrations/api/source-request.js";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
 import { bitbucketComments } from "../code-hosts/bitbucket.js";
 import {
 	arr,

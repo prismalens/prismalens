@@ -38,7 +38,7 @@ import { fileURLToPath } from "node:url";
 import { straceVerdict } from "./lib/strace-verdict.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const API = join(REPO, "packages/api");
+const API = join(REPO, "apps/runtime");
 const DIST = join(API, "dist/src/modules/repositories/import");
 const BOOT_TIMEOUT_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -389,7 +389,7 @@ async function main(env) {
 	const { control } = parseArgs(process.argv.slice(2));
 	if (!existsSync(join(API, "dist/src/main.js")))
 		die(
-			"no built API at packages/api/dist: run `pnpm turbo run build --filter=@prismalens/api...` first",
+			"no built API at apps/runtime/dist: run `pnpm turbo run build --filter=prismalens...` first",
 		);
 	const base = env.IMPORT_SCAN_DIR ?? env.RUNNER_TEMP ?? homedir();
 	const root = join(resolve(base), `import-scan-${control ?? "gate"}`);

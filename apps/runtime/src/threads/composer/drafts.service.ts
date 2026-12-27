@@ -9,7 +9,6 @@ import {
 	type OnModuleDestroy,
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import { rmSync } from "@prismalens/config/held-files";
 import {
 	type ComposerDraft,
 	DRAFT_FILE_ORPHAN_AFTER_MS,
@@ -27,15 +26,16 @@ import {
 	type PutDraftInput,
 	type ServedAttachment,
 	scopeThreadId,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
+import { rmSync } from "../../host/config/held-files.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	attachmentsDir,
 	draftAttachmentRows,
 	servedDraftAttachment,
-} from "../thread-runs/attachments.service.js";
+} from "../runs/attachments.service.js";
 
 type Tx = Prisma.TransactionClient;
 type Row = {

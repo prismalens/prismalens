@@ -23,7 +23,7 @@ import type {
 	ThreadSettings,
 	ThreadStatusInfo,
 	WorkIn,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	AccessLevelSchema,
 	type AskKind,
@@ -42,44 +42,39 @@ import {
 	type ThreadJobData,
 	ThreadSettingsSchema,
 	WorkInSchema,
-} from "@prismalens/contracts";
-import { Prisma, type Thread } from "@prismalens/database";
-import { VIEW_ONLY } from "../../core/auth/owner.js";
-import * as clock from "../../core/clock.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { requireReadyHarness } from "../../core/harness/ready-harness.js";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { stepText } from "../../core/live/step-text.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import { HarnessService } from "../agents/harness/harness.service.js";
+import { requireReadyHarness } from "../agents/harness/ready-harness.js";
+import { limitResetOf, nextTryOf } from "../automation/wakes/session.js";
+import { VIEW_ONLY } from "../host/access/owner.js";
+import * as clock from "../host/clock.js";
+import { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
+import { shownFullName } from "../projects/repositories/serialize-repository.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import { hasWildcard, likePattern } from "../shared/utils/literal-like.js";
+import { Prisma, type Thread } from "../store/index.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
+import { stepText } from "../transport/live/step-text.js";
+import { consumeAfterSend, DraftsService } from "./composer/drafts.service.js";
 import {
 	busyReason,
 	CheckoutUnreadable,
 	checkoutRoot,
 	checkoutWorktrees,
 	sameCheckout,
-} from "../../infrastructure/dispatch/checkout-lease.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import {
-	canonical,
-	FOLDER_BUSY,
-	folderBusy,
-} from "../../infrastructure/dispatch/folder-lock.js";
-import { takeLeases } from "../../infrastructure/dispatch/thread-worktrees.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { hasWildcard, likePattern } from "../../shared/utils/literal-like.js";
-import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
-import { ReferencesService } from "../references/references.service.js";
-import { ProjectSettingsService } from "../repositories/project-settings.service.js";
-import { shownFullName } from "../repositories/serialize-repository.js";
-import { AttachmentsService } from "../thread-runs/attachments.service.js";
-import { workspaceCommits } from "../thread-runs/branch-commits.js";
-import { workspaceGitState } from "../thread-runs/git-state.js";
-import { workspaceBranches } from "../thread-runs/remote-heads.js";
-import { threadSubject } from "../thread-runs/run-scope.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
-import { threadLink } from "../thread-tree/tree-text.js";
-import { limitResetOf, nextTryOf } from "../wakes/session.js";
+} from "./dispatch/checkout-lease.js";
+import { DispatchService } from "./dispatch/dispatch.service.js";
+import { canonical, FOLDER_BUSY, folderBusy } from "./dispatch/folder-lock.js";
+import { takeLeases } from "./dispatch/thread-worktrees.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import { ReferencesService } from "./references/references.service.js";
+import { AttachmentsService } from "./runs/attachments.service.js";
+import { workspaceCommits } from "./runs/branch-commits.js";
+import { workspaceGitState } from "./runs/git-state.js";
+import { workspaceBranches } from "./runs/remote-heads.js";
+import { threadSubject } from "./runs/run-scope.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { startedVia } from "./started-via.js";
@@ -112,6 +107,7 @@ import {
 	ThreadStatusService,
 } from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
+import { threadLink } from "./tree/tree-text.js";
 
 const SETTINGS_KEY = "threads.list";
 const PROJECT_CHANGED =

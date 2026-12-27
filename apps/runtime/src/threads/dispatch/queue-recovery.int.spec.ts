@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import type { ThreadJobData, MessageOrigin } from "@prismalens/contracts";
+import type { ThreadJobData, MessageOrigin } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromPerson } from "./message-origin.js";
 
@@ -20,9 +20,9 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { ThreadRunsService } = await import("../../modules/thread-runs/thread-runs.service.js");
-const { attachmentsDir } = await import("../../modules/thread-runs/attachments.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
+const { ThreadRunsService } = await import("../runs/thread-runs.service.js");
+const { attachmentsDir } = await import("../runs/attachments.service.js");
 const { DispatchService } = await import("./dispatch.service.js");
 const { ThreadQueue, LIMIT_CUT } = await import("../queue/thread-queue.js");
 const { runQueue } = await import("../queue/run-queue.js");
@@ -32,10 +32,10 @@ let threadRuns: InstanceType<typeof ThreadRunsService>;
 let queue: InstanceType<typeof ThreadQueue>;
 
 beforeAll(async () => {
-	const { getConfig } = await import("@prismalens/config");
+	const { getConfig } = await import("../../host/config/index.js");
 	if (!getConfig().PRISMALENS_DB_URL.includes(env.root))
 		throw new Error(`refusing to run: the config was read first (${getConfig().PRISMALENS_DB_URL})`);
-	const { runMigrations } = await import("@prismalens/database/migrator");
+	const { runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ log: () => {} });
 	prisma = new PrismaService();
 	queue = new ThreadQueue(prisma);

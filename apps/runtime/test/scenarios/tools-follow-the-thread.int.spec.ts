@@ -12,12 +12,12 @@ import {
 	type Schedule,
 	type ScheduleDetail,
 	type ThreadSubjectKind,
-} from "@prismalens/contracts";
-import { isFailure, servedTo } from "@prismalens/integrations/harness";
+} from "@prismalens/wire";
+import { isFailure, servedTo } from "../../src/integrations/harness/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { threadSubject } from "../../src/modules/thread-runs/run-scope.js";
+import { threadSubject } from "../../src/threads/runs/run-scope.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 12_000 }); // slowest test 3800 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

@@ -11,18 +11,18 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Injectable, Logger, Optional } from "@nestjs/common";
-import type { IconSource } from "@prismalens/contracts";
-import type { Repository as PrismaRepository } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
-import { mirrorRoots } from "../../core/harness/mirror-location.js";
-import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
-import { ImagesService } from "../images/images.service.js";
+import type { IconSource } from "@prismalens/wire";
+import { mirrorRoots } from "../../agents/harness/mirror-location.js";
+import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
+import * as clock from "../../host/clock.js";
 import {
 	GitCredentialService,
 	pickOf,
-} from "../integrations/git-credential.service.js";
+} from "../../integrations/api/git-credential.service.js";
+import { API_GLOBAL_PREFIX } from "../../shared/constants/routes.js";
+import type { Repository as PrismaRepository } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { ImagesService } from "../../threads/images/images.service.js";
 import {
 	type FoundIcon,
 	folderReader,

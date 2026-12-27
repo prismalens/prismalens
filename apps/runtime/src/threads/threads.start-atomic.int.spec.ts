@@ -4,10 +4,10 @@
 /** A thread start commits its files and its job together, so a failed queue leaves the draft sendable. */
 import { randomUUID } from "node:crypto";
 import { Logger as NestLogger } from "@nestjs/common";
-import { type CanonicalEvent, type ComposerDraft, messageRefId } from "@prismalens/contracts";
-import { Logger } from "@prismalens/logger";
+import { type CanonicalEvent, type ComposerDraft, messageRefId } from "@prismalens/wire";
+import { Logger } from "../host/logger/index.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 15_000 }); // 3x the slowest, at least 5 s (#1154)
 
@@ -26,11 +26,11 @@ afterAll(async () => {
 }, 60_000);
 
 const dispatcher = async () => {
-	const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+	const { DispatchService } = await import("./dispatch/dispatch.service.js");
 	return pl.resolve<InstanceType<typeof DispatchService>>(DispatchService)!["dispatcher"];
 };
 
-const raw = async () => (await import("@prismalens/database")).prisma;
+const raw = async () => (await import("../store/index.js")).prisma;
 let repoId: string | undefined;
 /** One local git project for the suite: its folder can be registered once. */
 const projectId = async () => {
@@ -328,7 +328,7 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 	it("thread metadata resolution failure leaves no thread and the file sendable", async () => {
 		const prisma = await pl.prisma();
 		const seeded = await seedDraft();
-		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("./dispatch/dispatch.service.js");
 		vi.spyOn(DispatchService.prototype, "threadRunOf").mockRejectedValueOnce(new Error("metadata unavailable"));
 		const logs = takeLogs(
 			NestLogger,
@@ -351,7 +351,7 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 
 	it("a relay failure after commit still returns the durable id, and one tick runs the job once", async () => {
 		const seeded = await seedDraft();
-		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("./dispatch/dispatch.service.js");
 		const relay = vi.spyOn(DispatchService.prototype, "startAdmitted").mockImplementationOnce(() => {
 			throw new Error("relay down");
 		});
@@ -386,7 +386,7 @@ describe("Start: guards and context", () => {
 	it("a settings reset that lands after the job is queued rolls the whole start back", async () => {
 		const prisma = await pl.prisma();
 		const seeded = await seedDraft();
-		const { SettingsService } = await import("../../core/settings/settings.service.js");
+		const { SettingsService } = await import("../host/settings/settings.service.js");
 		const reset = vi.spyOn(SettingsService.prototype, "resetSince").mockReturnValue(true);
 		const reply = "ResetInProgressError: A reset is in progress. Wait for it to finish, then start the run again.";
 		const logs = takeLogs(NestLogger, "error", ({ context, text }) => context === "ExceptionsHandler" && text === reply);
@@ -446,7 +446,7 @@ describe("Start: guards and context", () => {
 		const prisma = await pl.prisma();
 		const source = await sourceThread();
 		const seeded = await seedDraft("Why is the pool 5?", source);
-		const { ReferencesService } = await import("../references/references.service.js");
+		const { ReferencesService } = await import("./references/references.service.js");
 		const cite = vi.spyOn(ReferencesService.prototype, "cite").mockRejectedValueOnce(new Error("cite failed"));
 		const started = await send(seeded.body);
 		expect(cite).toHaveBeenCalledTimes(1);
@@ -464,7 +464,7 @@ describe("Start: guards and context", () => {
 
 	it("a draft cleanup failure after commit still returns the durable id and a repeat makes no second job", async () => {
 		const seeded = await seedDraft();
-		const { DraftsService } = await import("../composer/drafts.service.js");
+		const { DraftsService } = await import("./composer/drafts.service.js");
 		const consume = vi.spyOn(DraftsService.prototype, "consume").mockRejectedValue(new Error("disk full"));
 		const started = await send(seeded.body);
 		expect(consume).toHaveBeenCalled();
@@ -503,7 +503,7 @@ describe("Start: a project whose saved choice changes during preflight", () => {
 	async function flipPreferenceDuringPreflight(repositoryId: string) {
 		const prisma = await pl.prisma();
 		await prisma.repository.update({ where: { id: repositoryId }, data: { workIn: "checkout" } });
-		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("./dispatch/dispatch.service.js");
 		const real = DispatchService.prototype.threadRunOf;
 		vi.spyOn(DispatchService.prototype, "threadRunOf").mockImplementationOnce(async function (
 			this: InstanceType<typeof DispatchService>,

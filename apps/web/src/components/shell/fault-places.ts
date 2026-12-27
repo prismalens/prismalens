@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineClosed } from "@prismalens/registry";
+import { defineClosed } from "@prismalens/wire/registry";
 
 /**
  * Where a crash is caught: the whole app, a page, a thread, or one pane of it. `restarted`

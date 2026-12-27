@@ -6,9 +6,9 @@ import {
 	NO_CHECKS,
 	PR_HOST_TERMS,
 	PR_REVIEW_THREADS_MAX,
-} from "@prismalens/contracts";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
-import type { GitCredential } from "../../../core/harness/git-credential.js";
+} from "@prismalens/wire";
+import type { GitCredential } from "../../agents/harness/git-credential.js";
+import type { AuthenticatedRequestFn } from "../../integrations/index.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,

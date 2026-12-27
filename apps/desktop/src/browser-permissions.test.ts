@@ -18,7 +18,7 @@ const state = vi.hoisted(() => ({
 	calls: [] as string[][],
 }));
 
-vi.mock("@prismalens/config", () => ({
+vi.mock("prismalens/host/config", () => ({
 	windowsUser: () => state.user,
 	windowsUserSid: () => state.user.sid,
 	icacls: (args: string[]) => {

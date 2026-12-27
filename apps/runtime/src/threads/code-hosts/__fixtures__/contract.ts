@@ -6,7 +6,7 @@ import type {
 	PrChecks,
 	PrHostTerms,
 	PrState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { FakeRoute } from "../../__fixtures__/fake-host.js";
 import type { CodeHostKind } from "../adapter.js";
 import { bitbucketContract } from "./bitbucket.contract.js";

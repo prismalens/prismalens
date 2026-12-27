@@ -7,8 +7,8 @@ import {
 	eventKey,
 	isWorkflowTerminal,
 	rowKey,
-} from "@prismalens/contracts";
-import * as clock from "../../../core/clock.js";
+} from "@prismalens/wire";
+import * as clock from "../../../host/clock.js";
 
 /** Live events held while the gap replays; past this the client reloads its window instead. */
 export const REPLAY_BUFFER_EVENTS = 1_000;

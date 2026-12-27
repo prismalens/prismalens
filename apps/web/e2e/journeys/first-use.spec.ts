@@ -10,7 +10,7 @@
  * @reset-data: the first step factory-resets the stack, so it runs alone after the rest (playwright.config.ts).
  */
 import { expect } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { defaultAgent, escapeRegExp } from "./default-agent";
 import {

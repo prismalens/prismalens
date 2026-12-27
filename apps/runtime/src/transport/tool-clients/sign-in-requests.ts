@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import type { ToolClientKind } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
+import type { ToolClientKind } from "@prismalens/wire";
+import * as clock from "../../host/clock.js";
 import type { SignInAddress } from "./sign-in-records.js";
 
 export const CODE_TRIES = 5;

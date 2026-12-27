@@ -20,7 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { parseServiceUnit } from "@prismalens/config";
+import { parseServiceUnit } from "../host/config/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	activeProbe,

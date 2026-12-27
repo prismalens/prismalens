@@ -3,15 +3,15 @@
 
 import { Controller, Logger, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
+import { terminalContract } from "@prismalens/wire";
+import type { Request } from "express";
 import {
 	claimOperatorLink,
 	PairingError,
 	prismaPairingStore,
-} from "@prismalens/auth";
-import { terminalContract } from "@prismalens/contracts";
-import type { Request } from "express";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
+} from "../../host/auth/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
 import { TerminalService } from "./terminal.service.js";
 import { issueTerminalKey } from "./terminal-key-issue.js";
 

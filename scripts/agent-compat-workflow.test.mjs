@@ -97,7 +97,7 @@ test("a dry run neither pushes the manifest nor files issues", () => {
 
 test("the catalogue PR copies the compat branch's manifest into the bundled fallback", () => {
 	const { models } = watch.jobs;
-	const bundled = "packages/@prismalens/config/src/agent-compat.json";
+	const bundled = "packages/wire/src/config/agent-compat.json";
 	assert.ok(
 		steps(models).some(
 			({ run = "" }) => /\bagent-compat\b/.test(run) && run.includes(bundled),

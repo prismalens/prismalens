@@ -3,7 +3,7 @@
 
 import { afterEach, expect, it, vi } from "vitest";
 
-vi.mock("@prismalens/config", () => ({
+vi.mock("./src/host/config/index.js", () => ({
 	getConfig: () => ({ PRISMALENS_DB_URL: "file:/home/data/prismalens.db" }),
 }));
 

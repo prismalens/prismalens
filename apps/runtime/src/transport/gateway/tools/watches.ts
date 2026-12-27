@@ -19,15 +19,15 @@ import {
 	PrSubscriptionFilterSchema,
 	type PrSubscriptionSpecInput,
 	type PullRequest,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { z } from "zod";
 import {
 	type AskedCall,
 	defineHarnessTool,
 	fail,
 	type HarnessTool,
 	registered,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
 /** The threads module's ThreadWatchesService, reached at call time: it depends on modules that depend on the gateway. */
@@ -97,7 +97,7 @@ export interface WatchesData {
 	undoTurn?(id: string, turn: number): Promise<SubscriptionAnswer>;
 	supportsPr?(
 		id: string,
-		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+		repos?: import("@prismalens/wire").RunWorkspace["repos"],
 	): Promise<boolean>;
 	/** What a pull request would push and where, read before anyone is asked. */
 	toOpen?(id: string, input: CreatePr): Promise<ToOpen | Refused>;

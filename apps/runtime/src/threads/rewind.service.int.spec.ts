@@ -14,16 +14,16 @@ import {
 	type RewindPreview,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { rewindFiles, snapshotTurn, storeOps, undoRewindFiles } from "../thread-runs/worktree-scopes.js";
-import { snapshotStores, storeGit } from "../thread-runs/worktree-snapshots.js";
-import { ToolAsksService } from "../thread-runs/tool-asks.service.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
+import { DispatchService } from "./dispatch/dispatch.service.js";
+import { rewindFiles, snapshotTurn, storeOps, undoRewindFiles } from "./runs/worktree-scopes.js";
+import { snapshotStores, storeGit } from "./runs/worktree-snapshots.js";
+import { ToolAsksService } from "./runs/tool-asks.service.js";
 import { RewindService } from "./rewind.service.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 /** Runs before each lstat the code under test makes, so a test can act at a check. */
 const fsHooks = vi.hoisted(() => ({ lstat: null as ((path: string) => void) | null }));
@@ -35,15 +35,15 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 	};
 	return { ...fs, lstat };
 });
-vi.mock("../thread-runs/worktree-scopes.js", async (importOriginal) => {
-	const m = await importOriginal<typeof import("../thread-runs/worktree-scopes.js")>();
+vi.mock("./runs/worktree-scopes.js", async (importOriginal) => {
+	const m = await importOriginal<typeof import("./runs/worktree-scopes.js")>();
 	return {
 		...m,
 		rewindFiles: vi.fn(m.rewindFiles),
 		undoRewindFiles: vi.fn(m.undoRewindFiles),
 	};
 });
-const actual = await vi.importActual<typeof import("../thread-runs/worktree-scopes.js")>(
+const actual = await vi.importActual<typeof import("./runs/worktree-scopes.js")>(
 	"../thread-runs/worktree-scopes.js",
 );
 

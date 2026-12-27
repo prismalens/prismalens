@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { sourceRequestFn } from "../integrations/source-request.js";
+import { sourceRequestFn } from "../integrations/api/source-request.js";
 import { fakeHost, hostFixture } from "./__fixtures__/fake-host.js";
 import { byNumber, search, workApiBase, workHostOf } from "./work-items.js";
 

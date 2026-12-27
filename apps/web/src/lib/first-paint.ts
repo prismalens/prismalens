@@ -7,7 +7,7 @@
  * client takes those responses by URL, and every other call waits until the page has painted
  * its first content: on a 400 ms link a dozen calls at once queue behind each other and the code.
  */
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 export interface FirstPaintPage {
 	name: string;

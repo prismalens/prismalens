@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { resolveSpec, type ThreadContext } from "@prismalens/contracts";
+import { resolveSpec, type ThreadContext } from "@prismalens/wire";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { RemoveProject } from "@/components/projects/RemoveProject";

@@ -425,8 +425,8 @@ test("apply writes the pin and the adapters manifest Biome-clean, a short array 
 		".gitignore",
 		// Biome refuses a config naming a plugin or stylesheet that is gone.
 		"tools/lint",
-		"packages/frontend/biome-plugins",
-		"packages/frontend/src/app.css",
+		"apps/web/biome-plugins",
+		"apps/web/src/app.css",
 	])
 		cpSync(join(ROOT, f), join(repo, f), { recursive: true });
 	// A junction on Windows, which needs no privilege; elsewhere a plain symlink.
@@ -441,7 +441,7 @@ test("apply writes the pin and the adapters manifest Biome-clean, a short array 
 	};
 	const deepPin = `${AGENTS_DIR}/deepagents/pin.json`;
 	const claudePin = `${AGENTS_DIR}/claude-code/pin.json`;
-	const manifest = "packages/@prismalens/agent-adapters/package.json";
+	const manifest = "packages/agent-adapters/package.json";
 	write(deepPin, {
 		cli: { package: "deepagents-code", version: "0.1.0", channel: "pypi" },
 		with: ["deepagents-acp"],

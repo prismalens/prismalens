@@ -9,17 +9,14 @@ import type { Page } from "@playwright/test";
  * `seed:long-thread` writes it into this stack's workspace, with its rail marks.
  */
 export function seedLongThread(items?: number): { id: string; root: string } {
-	const out = execSync(
-		"pnpm --silent --filter @prismalens/api seed:long-thread",
-		{
-			encoding: "utf8",
-			env: {
-				...process.env,
-				PRISMALENS_HOME: process.env.PRISMALENS_E2E_WORKSPACE_DIR,
-				...(items ? { SEED_ITEMS: String(items) } : {}),
-			},
+	const out = execSync("pnpm --silent --filter prismalens seed:long-thread", {
+		encoding: "utf8",
+		env: {
+			...process.env,
+			PRISMALENS_HOME: process.env.PRISMALENS_E2E_WORKSPACE_DIR,
+			...(items ? { SEED_ITEMS: String(items) } : {}),
 		},
-	);
+	});
 	const id = /thread ([0-9a-f-]{36})/.exec(out)?.[1];
 	// The seed names the started-threads root its "starter" now; older output said "tree root".
 	const root = /(?:starter|tree root) ([0-9a-f-]{36})/.exec(out)?.[1];

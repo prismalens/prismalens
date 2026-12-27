@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { setTimeout as nodeSleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import * as clock from "../src/core/clock.js";
+import * as clock from "../src/host/clock.js";
 
 const refusal = (what: string) =>
 	`A small test (*.spec.ts) must not use ${what}. Mock it, or rename the file *.int.spec.ts.`;

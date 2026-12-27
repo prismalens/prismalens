@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { lazySchema } from "@prismalens/wire/config/lazy-schema";
 import { z } from "zod";
-import { lazySchema } from "../lazy-schema.js";
 import { SecretEnvVars } from "../utils/secrets.js";
 
 /**

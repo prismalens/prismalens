@@ -56,7 +56,7 @@ it("records the plain version when an app packaged inside a checkout makes the h
 	const home = join(scratch, "made-by-packaged");
 	const packaged = join(
 		sourceCheckout() as string,
-		"packages/desktop/release/win-unpacked/resources/server/node_modules/@prismalens/config/dist/utils",
+		"apps/desktop/release/win-unpacked/resources/server/node_modules/@prismalens/config/dist/utils",
 	);
 	expect(openHome(home, packaged).createdBy).toBe("unknown");
 	expect(readHomeMarker(home)?.createdBy).toBe("unknown");

@@ -39,7 +39,9 @@ const PROJECT = "packed-layout";
 const log = (/** @type {string} */ message) =>
 	console.log(`[packed-layout] ${message}`);
 
-async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
+async function chat(
+	/** @type {import("./journeys/types.d.mjs").Target} */ app,
+) {
 	const { threadId: id } = await app.api("/threads", {
 		method: "POST",
 		body: {
@@ -51,7 +53,7 @@ async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
 	return id;
 }
 
-/** @param {import("./journeys/types.mjs").Target} app @param {string} id */
+/** @param {import("./journeys/types.d.mjs").Target} app @param {string} id */
 async function completed(app, id) {
 	const run = await waitForRun(app, id);
 	assert.equal(run.status, "completed", `run ${id}: ${run.error ?? ""}`);

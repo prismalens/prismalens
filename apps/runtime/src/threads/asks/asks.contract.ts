@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	AskAnswer,
-	AskClosedOutcome,
-	PendingAsk,
-} from "@prismalens/contracts";
+import type { AskAnswer, AskClosedOutcome, PendingAsk } from "@prismalens/wire";
 
 /** What `open` takes: the service fills `askId`, `threadId` and `openedAt`. */
 export type OpenAsk = Omit<PendingAsk, "askId" | "threadId" | "openedAt"> & {

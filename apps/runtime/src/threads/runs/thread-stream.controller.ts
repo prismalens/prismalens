@@ -14,9 +14,9 @@ import {
 	UseGuards,
 } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
-import { parseCursor, STREAM_BEAT_MS } from "@prismalens/contracts";
+import { parseCursor, STREAM_BEAT_MS } from "@prismalens/wire";
 import type { Request, Response } from "express";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 import { BoundedSseWriter } from "./sse-writer.js";
 import { StreamRelayService } from "./stream-relay.service.js";
 import { ThreadRunsService } from "./thread-runs.service.js";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { MissedPolicy, TickOutcome } from "@prismalens/contracts";
+import type { MissedPolicy, TickOutcome } from "@prismalens/wire";
 import { type DueOptions, dueSlots, type Recurrence } from "./recurrence.js";
 
 /** A stretch PrismaLens was not running checks: the machine slept, or PrismaLens was off. */

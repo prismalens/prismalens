@@ -2,12 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	ACCESS_LEVELS,
-	type AccessLevel,
-	HARNESS_REGISTRY,
-	type HarnessId,
-} from "@prismalens/config/harness";
-import {
 	ACCESS_LEVEL_LABEL,
 	type ChipAttrs,
 	type ComposerDoc,
@@ -26,8 +20,14 @@ import {
 	scopeThreadId,
 	shouldFoldPaste,
 	textDoc,
-} from "@prismalens/contracts";
-import type { SharedRevisionEvent } from "@prismalens/contracts/schemas";
+} from "@prismalens/wire";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
+import type { SharedRevisionEvent } from "@prismalens/wire/schemas";
 import { Link } from "@tanstack/react-router";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ReferenceHit, ReferenceSearchResult } from "@prismalens/contracts";
+import type { ReferenceHit, ReferenceSearchResult } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import {
 	type LocalCommand,

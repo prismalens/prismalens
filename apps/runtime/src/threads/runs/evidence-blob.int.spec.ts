@@ -9,9 +9,9 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EVIDENCE_BLOB_MAX_BYTES, type RunWorkspace } from "@prismalens/contracts";
+import { EVIDENCE_BLOB_MAX_BYTES, type RunWorkspace } from "@prismalens/wire";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
+import { mirrorPathFor } from "../../agents/harness/repo-source.service.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 
 vi.setConfig({ testTimeout: 10_000 }); // slowest test 3027 ms; 3x, rounded up to the second, at least 5 s (#1154)

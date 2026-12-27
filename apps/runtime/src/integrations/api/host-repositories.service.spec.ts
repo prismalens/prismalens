@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import { GitCredential } from "../../core/harness/git-credential.js";
+import { GitCredential } from "../../agents/harness/git-credential.js";
 import {
 	GitCredentialAmbiguousError,
 	type GitCredentialService,

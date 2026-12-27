@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { BranchPrefixSchema, UpdateProjectSettingsSchema } from "@prismalens/contracts";
+import { BranchPrefixSchema, UpdateProjectSettingsSchema } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 
 describe("branch prefix", () => {

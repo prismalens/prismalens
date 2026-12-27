@@ -11,6 +11,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { defineCommand } from "citty";
+import consola from "consola";
+import { findOnPath, notOnPath } from "../host/config/harness-selection.js";
 import {
 	type InstallChannel,
 	installedManagerPackage,
@@ -23,10 +26,7 @@ import {
 	readWindowsUnit,
 	type UpdateChannel,
 	type UpdateOwner,
-} from "@prismalens/config";
-import { findOnPath, notOnPath } from "@prismalens/config/harness-selection";
-import { defineCommand } from "citty";
-import consola from "consola";
+} from "../host/config/index.js";
 import { cliVersion } from "../version.js";
 import { assertKnownFlags } from "./flags.js";
 import { brewLeftVersion } from "./homebrew.js";
@@ -56,7 +56,7 @@ import {
 } from "./upgrade-trial.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
 
-type Config = typeof import("@prismalens/config");
+type Config = typeof import("../host/config/index.js");
 
 /**
  * The env an upgrade command runs in. On Windows it drops PSModulePath: a PowerShell 7 terminal's
@@ -484,8 +484,8 @@ export default defineCommand({
 	async run({ args, cmd }) {
 		assertKnownFlags(args, cmd);
 		const config = (await import(
-			"@prismalens/config"
-		)) as typeof import("@prismalens/config");
+			"../host/config/index.js"
+		)) as typeof import("../host/config/index.js");
 		const current = cliVersion();
 		const channel = config.installChannel();
 		const info = channel === "npm" ? launcherInfo(process.env) : null;

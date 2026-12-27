@@ -3,7 +3,7 @@
 
 /** The live topic `apps` when a sign-in request of the running feature ends by itself. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { liveChanges } from "../../core/live/live-changes.js";
+import { liveChanges } from "../live/live-changes.js";
 import { cleanUp, connectDatabase, fresh, prisma, type Running, start } from "./__fixtures__/outside-apps.js";
 
 vi.setConfig({ testTimeout: 15_000 });

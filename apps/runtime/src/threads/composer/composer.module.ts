@@ -11,7 +11,7 @@ import {
 	WorkItemsProvider,
 	type WorkItemsSource,
 } from "../references/work-items.provider.js";
-import { ThreadSearchService } from "../thread-runs/thread-window/thread-search.service.js";
+import { ThreadSearchService } from "../runs/thread-window/thread-search.service.js";
 import {
 	DraftsController,
 	ReferencesController,

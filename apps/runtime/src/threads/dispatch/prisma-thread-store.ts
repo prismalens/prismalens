@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { CanonicalEvent } from "@prismalens/wire";
+import { isBlockedMode } from "@prismalens/wire";
 /**
  * DB-backed {@link ThreadStore} adapter — folds the run's
  * thread lifecycle (status + timeline + result persistence) into the
@@ -22,10 +24,11 @@
  * `cancelled` outcome calls neither finish nor fail, so it invokes {@link flush}
  * directly to drain the same buffered tail before it resolves.
  */
-import type { AccessLevel } from "@prismalens/config/harness";
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { isBlockedMode } from "@prismalens/contracts";
-import { classifyFailure, type ThreadStore } from "@prismalens/engine";
+import type { AccessLevel } from "@prismalens/wire/config/harness";
+import {
+	classifyFailure,
+	type ThreadStore,
+} from "../../agents/engine/index.js";
 
 /** A provider stop's end reason from the error's words; the settle hook refines it from the record (#1101). */
 function stopReasonOf(error: string): { endReason?: "limited" | "blocked" } {
@@ -34,8 +37,8 @@ function stopReasonOf(error: string): { endReason?: "limited" | "blocked" } {
 	return { endReason: isBlockedMode(mode) ? "blocked" : "limited" };
 }
 
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
 import type { RunPorts } from "./run-ports.js";
 
 /** Flush when the buffer reaches this many events. */

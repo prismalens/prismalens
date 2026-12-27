@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind, fieldAt, guard, stringsIn } from "@prismalens/registry";
+import {
+	defineKind,
+	fieldAt,
+	guard,
+	stringsIn,
+} from "@prismalens/wire/registry";
 import type { LucideIcon } from "lucide-react";
 import type { PanelPlace } from "@/components/thread/panel/panel-places";
 import { definePanelTab } from "../defines";

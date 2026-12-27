@@ -17,14 +17,14 @@ import {
 	type ReferenceSnapshot,
 	rowKey,
 	type ThreadCitations,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	fenceUntrusted,
 	sanitizeUntrustedBlock,
 	sentWords,
-} from "@prismalens/engine";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { threadLink } from "../thread-tree/tree-text.js";
+} from "../../agents/engine/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { threadLink } from "../tree/tree-text.js";
 import type {
 	ReferenceCandidate,
 	ReferenceContext,

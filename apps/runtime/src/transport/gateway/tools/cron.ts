@@ -5,14 +5,14 @@ import {
 	type CronCreateInput,
 	CronCreateInputSchema,
 	type CronJob,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { z } from "zod";
 import {
 	defineHarnessTool,
 	fail,
 	type HarnessTool,
 	registered,
-} from "@prismalens/integrations/harness";
-import { z } from "zod";
+} from "../../../integrations/harness/index.js";
 import { ANYWHERE } from "./serves.js";
 
 /** The cron module's CronService, reached at call time like the watches. */

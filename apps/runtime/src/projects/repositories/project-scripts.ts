@@ -15,7 +15,7 @@ import {
 	PROJECT_SCRIPTS_MAX,
 	type ProjectScript,
 	runnableCommand,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** A manifest bigger than this is skipped rather than read. */
 const MAX_BYTES = 256 * 1024;

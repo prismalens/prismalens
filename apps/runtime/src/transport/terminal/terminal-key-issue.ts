@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncomingMessage } from "node:http";
-import { ACCESS_SCOPE, terminalKeyFor } from "@prismalens/auth";
-import { getOrCreateAuthSecret } from "@prismalens/config";
+import { ACCESS_SCOPE, terminalKeyFor } from "../../host/auth/index.js";
+import { getOrCreateAuthSecret } from "../../host/config/index.js";
 import { localRequestRefusal } from "./local-request.js";
 
 /** The Vite dev server's origin; production has no such branch. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+import type { AuthenticatedRequestFn } from "../index.js";
 
 /** A request or redirect would carry the credential off the origin it was saved for (#848). */
 export class OffOriginError extends Error {

@@ -8,7 +8,7 @@ import type {
 	ThreadActivity,
 	ThreadFeed,
 	ThreadWithRelations,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	type InfiniteData,
 	partialMatchKey,

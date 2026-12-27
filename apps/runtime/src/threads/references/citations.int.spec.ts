@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, Quote } from "@prismalens/contracts";
-import { CITATION_EXCERPT_CHARS, messageRefId } from "@prismalens/contracts";
-import { executeTool, resultValue } from "@prismalens/integrations/harness";
+import type { CanonicalEvent, Quote } from "@prismalens/wire";
+import { CITATION_EXCERPT_CHARS, messageRefId } from "@prismalens/wire";
+import { executeTool, resultValue } from "../../integrations/harness/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { citationTools } from "../gateway/tools/citations.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+import { citationTools } from "../../transport/gateway/tools/citations.js";
+import { ThreadRunsService } from "../runs/thread-runs.service.js";
 import { Citations } from "./citations.js";
 import { ReferencesService } from "./references.service.js";
 
@@ -538,7 +538,7 @@ ${"b".repeat(1999)}…
 		const src = await thread("Reset mid-cite", [ask(0, "First attempt")]);
 		const reader = await thread("Mid-cite reader", [ask(0, "Read it")]);
 		// Every citation row ever inserted, so a row written and later deleted still shows.
-		const { prisma: raw } = await import("@prismalens/database");
+		const { prisma: raw } = await import("../../store/index.js");
 		await raw.$executeRawUnsafe("CREATE TABLE IF NOT EXISTS cite_log (src TEXT)");
 		await raw.$executeRawUnsafe(
 			"CREATE TRIGGER IF NOT EXISTS cite_log_ins AFTER INSERT ON message_citations BEGIN INSERT INTO cite_log VALUES (NEW.sourceThreadId); END",

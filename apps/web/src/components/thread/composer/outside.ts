@@ -8,7 +8,7 @@ import {
 	docText,
 	isEmptyDoc,
 	textDoc,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { QuoteChip } from "./quote";
 
 /** What a page adds to a message box: text after what it holds, or the start of an aside. */

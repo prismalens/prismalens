@@ -3,8 +3,8 @@
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ORPCError } from "@orpc/nest";
-import type { FixThreadInput, PullRequest } from "@prismalens/contracts";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { FixThreadInput, PullRequest } from "@prismalens/wire";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import type { PullRequestsService } from "./pull-requests.service.js";
 import type { ThreadsService } from "./threads.service.js";

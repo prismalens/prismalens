@@ -4,7 +4,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { main } from "@prismalens/registry/cli";
+import { main } from "../../../../tools/registry/src/cli.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { definePreview, PreviewRegistry, type PreviewSpec } from "./preview.ts";
 

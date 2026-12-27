@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ACCESS_LEVEL_LABEL } from "@prismalens/wire";
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
 	type HarnessId,
-} from "@prismalens/config/harness";
-import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import { Settings2, Zap } from "lucide-react";
 import {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { AgentInstallJob } from "@prismalens/contracts";
+import type { AgentInstallJob } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { agentFacts } from "@/lib/agent-facts";

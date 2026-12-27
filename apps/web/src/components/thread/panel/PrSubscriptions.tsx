@@ -5,7 +5,7 @@ import {
 	PR_SUB_END_WORDS,
 	type PrSubscriptionView,
 	shortTime,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { Bot, Link2, RefreshCw, User } from "lucide-react";
 import { type ReactNode, useState } from "react";

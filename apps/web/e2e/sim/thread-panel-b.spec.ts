@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { THREAD_RECORDS_PATH } from "@prismalens/contracts/thread-paths";
+import { THREAD_RECORDS_PATH } from "@prismalens/wire/thread-paths";
 import { readSim } from "../bar/bar";
 import { openNewThread } from "../new-thread";
 

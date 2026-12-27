@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrFinishInput } from "@prismalens/contracts";
+import type { PrFinishInput } from "@prismalens/wire";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "./__fixtures__/fake-db.js";

@@ -36,8 +36,8 @@ vi.mock("node:fs", async (importOriginal) => {
 
 const archive = resolve("app", "resources", "prismalens.asar");
 const adapter = join(archive, "prismalens", "adapter.mjs");
-vi.mock("@prismalens/config/harness-selection", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@prismalens/config/harness-selection")>()),
+vi.mock("../../host/config/harness-selection.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../host/config/harness-selection.js")>()),
 	harnessLaunch: () => ({ shipped: true, command: process.execPath, args: [disk.adapter] }),
 }));
 

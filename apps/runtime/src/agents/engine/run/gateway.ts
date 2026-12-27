@@ -10,7 +10,7 @@ import type {
 	McpCapabilities,
 	McpServer,
 } from "@agentclientprotocol/sdk/unstable";
-import { type Artifact, PL_SERVER_NAME } from "@prismalens/contracts/schemas";
+import { type Artifact, PL_SERVER_NAME } from "@prismalens/wire/schemas";
 
 /** Where the run's gateway answers, the bearer valid for this run only, and what it offers. */
 export interface GatewayEntry {

@@ -2,16 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { HARNESS_IDS } from "@prismalens/config/harness";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
 import {
 	type Failure,
 	fail,
 	isFailure,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { threadIdOf } from "../thread-tree/tree-text.js";
-import { agentTitle } from "../threads/thread-titles.js";
+} from "../../integrations/harness/index.js";
+import { agentTitle } from "../thread-titles.js";
+import { threadIdOf } from "../tree/tree-text.js";
 import type {
 	Admitted,
 	NotAdmitted,

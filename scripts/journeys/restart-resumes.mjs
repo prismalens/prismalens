@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { threadPath } from "../lib/thread-paths.mjs";
 import { ended, eventsOf, eventually, scriptedSession } from "./lib.mjs";
 
-/** @import { Journey } from "./types.mjs" */
+/** @import { Journey } from "./types.d.mjs" */
 
 /** The tool calls an event stream names, so a replay of one shows as a repeated id. */
 const callIds = (/** @type {any[]} */ events) =>

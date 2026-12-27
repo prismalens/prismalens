@@ -3,9 +3,9 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { agentsContract } from "@prismalens/contracts";
-import { requireHostOwner } from "../auth/host.js";
-import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
+import { agentsContract } from "@prismalens/wire";
+import { requireHostOwner } from "../../host/access/host.js";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { InstanceInUseError } from "./agent-instance.service.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";

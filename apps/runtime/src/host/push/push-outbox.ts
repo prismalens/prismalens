@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, PushKind } from "@prismalens/contracts";
+import type { CanonicalEvent, PushKind } from "@prismalens/wire";
 
 /** A notification owed; written by the caller's transaction, sent by PushService (#859). */
 export interface OwedPush {

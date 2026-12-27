@@ -4,15 +4,15 @@
 /**
  * The diff fixture (#1101 category 16): a project thread in its own worktree, two agent turns,
  * a user edit between them and an untracked file, read back by scope and reverted. Also the
- * one-line fixture: `pnpm --filter @prismalens/api exec vitest run test/scenarios/diff-turns.int.spec.ts`.
+ * one-line fixture: `pnpm --filter prismalens exec vitest run test/scenarios/diff-turns.int.spec.ts`.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RevertChangesResult, WorktreeChanges } from "@prismalens/contracts";
+import type { RevertChangesResult, WorktreeChanges } from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4199 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

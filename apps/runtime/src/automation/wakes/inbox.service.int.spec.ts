@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { rmSync } from "node:fs";
-import { type CanonicalEvent, inboundLine } from "@prismalens/contracts";
+import { type CanonicalEvent, inboundLine } from "@prismalens/wire";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 533 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -16,7 +16,7 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { InboxService } = await import("./inbox.service.js");
 
 type Prisma = InstanceType<typeof PrismaService>;
@@ -85,7 +85,7 @@ describe("InboxService (#1101)", () => {
 
 	beforeAll(async () => {
 		const { resolveMigrationsDir, runMigrations } = await import(
-			"@prismalens/database/migrator"
+			"../../store/migrator/index.js"
 		);
 		await runMigrations({
 			migrationsDir: resolveMigrationsDir(),

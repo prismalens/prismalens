@@ -13,7 +13,7 @@ export const formDialog = define.behaviour({
 		export: "FormDialog",
 	},
 	standard: [
-		"packages/frontend/design/GUIDELINES.md",
+		"apps/web/design/GUIDELINES.md",
 		"https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/",
 	],
 	rows: [

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type ComposerDraft, textDoc } from "@prismalens/contracts";
+import { type ComposerDraft, textDoc } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type Journal,

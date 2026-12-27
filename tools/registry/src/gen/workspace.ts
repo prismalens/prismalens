@@ -3,7 +3,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
-import type { Manifest } from "../manifest.ts";
+import type { Manifest } from "../../../../packages/wire/src/registry/manifest.ts";
 import type { Forbid } from "./extract.ts";
 import { type Config, generate, loadConfig } from "./index.ts";
 

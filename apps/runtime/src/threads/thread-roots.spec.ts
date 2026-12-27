@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Which repositories a thread opens, and what its job keeps of that choice. */
-import { ThreadJobDataSchema } from "@prismalens/contracts";
+import { ThreadJobDataSchema } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { jobRepos, lastRootsOf, pickRoots, RootChoiceError, type RootsProject } from "./thread-roots.js";
 

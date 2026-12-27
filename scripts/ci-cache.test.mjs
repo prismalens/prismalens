@@ -433,7 +433,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	const test = win.steps.findIndex(
 		(st) =>
 			st.run ===
-			"pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!@prismalens/api",
+			"pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!prismalens",
 	);
 	assert.equal(install >= 0 && test > install, true);
 	const temp = { TEMP: "${{ runner.temp }}", TMP: "${{ runner.temp }}" };
@@ -443,7 +443,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		name: "Test the api, alone on the runner",
 		if: "${{ !cancelled() }}",
 		env: temp,
-		run: "pnpm turbo run test --log-order=stream --filter=@prismalens/api",
+		run: "pnpm turbo run test --log-order=stream --filter=prismalens",
 	});
 	assert.equal(
 		jobs["macos-tests"].steps.find((st) => st.name === "Test").env,
@@ -453,14 +453,14 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		jobs["macos-tests"].steps.some(
 			(st) =>
 				st.run ===
-				"pnpm turbo run test --continue --concurrency=2 --filter=!@prismalens/api",
+				"pnpm turbo run test --continue --concurrency=2 --filter=!prismalens",
 		),
 		true,
 	);
 	assert.deepEqual(jobs["macos-tests"].steps.at(-1), {
 		name: "Test the api, alone on the runner",
 		if: "${{ !cancelled() }}",
-		run: "pnpm turbo run test --filter=@prismalens/api",
+		run: "pnpm turbo run test --filter=prismalens",
 	});
 
 	// No separate launchd job: its command is a macOS-only step of the side checks' own matrix leg.

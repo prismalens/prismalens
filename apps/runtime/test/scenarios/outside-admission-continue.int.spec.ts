@@ -7,12 +7,12 @@ import "./support/scenario-app.js";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { receiptAt, writeReceipt } from "../../src/infrastructure/dispatch/harness-receipt.js";
-import { runDirFor } from "../../src/infrastructure/dispatch/thread-run.js";
-import { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
+import { receiptAt, writeReceipt } from "../../src/threads/dispatch/harness-receipt.js";
+import { runDirFor } from "../../src/threads/dispatch/thread-run.js";
+import { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
 import {
 	admission,
 	type Caller,
@@ -22,14 +22,14 @@ import {
 	sendAs,
 	startAs,
 	threadOf,
-} from "../../src/modules/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+} from "../../src/transport/tool-clients/__fixtures__/admission.js";
+import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
 import {
 	closeOwnerApp,
 	disconnect,
 	pl,
-} from "../../src/modules/tool-clients/__fixtures__/owner.js";
-import { LIMIT_RESET_NOTE } from "../../src/modules/wakes/session.js";
+} from "../../src/transport/tool-clients/__fixtures__/owner.js";
+import { LIMIT_RESET_NOTE } from "../../src/automation/wakes/session.js";
 import {
 	bootWithAgent,
 	completed,

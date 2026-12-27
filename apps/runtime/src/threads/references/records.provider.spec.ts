@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { REFERENCE_KINDS } from "@prismalens/contracts";
+import { REFERENCE_KINDS } from "@prismalens/wire";
 import { insideRoot, lastAnswer, RecordsProvider } from "./records.provider.js";
 
 const RUN = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";

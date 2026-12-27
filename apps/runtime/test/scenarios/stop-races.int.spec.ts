@@ -6,11 +6,11 @@
  * Each case holds the app at the one step the other side has to run in, on real SQLite.
  */
 import { randomUUID } from "node:crypto";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import type { ThreadFacts } from "../../src/modules/thread-tools/thread-facts.service.js";
-import type { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
+import type { ThreadFacts } from "../../src/threads/tools/thread-facts.service.js";
+import type { ThreadTreeService } from "../../src/threads/tree/thread-tree.service.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
@@ -28,9 +28,9 @@ beforeAll(async () => {
 	await pl.boot({ pauseDispatch: true });
 	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 	shared = await project("shared");
-	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
-	const { ThreadFacts } = await import("../../src/modules/thread-tools/thread-facts.service.js");
-	const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
+	const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
+	const { ThreadFacts } = await import("../../src/threads/tools/thread-facts.service.js");
+	const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
 	dispatch = pl.resolve<DispatchService>(DispatchService) as DispatchService;
 	facts = pl.resolve<ThreadFacts>(ThreadFacts) as ThreadFacts;
 	tree = pl.resolve<ThreadTreeService>(ThreadTreeService) as ThreadTreeService;

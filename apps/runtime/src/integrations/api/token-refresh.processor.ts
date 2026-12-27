@@ -19,13 +19,13 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
-import { getAllTemplates } from "@prismalens/integrations";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 // Constructor-injected — Nest's reflection-based DI needs the runtime class
 // reference from a value import to populate emitDecoratorMetadata. `import
 // type` here breaks boot with UnknownDependenciesException.
 // biome-ignore lint/style/useImportType: see comment above
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { getAllTemplates } from "../index.js";
 // biome-ignore lint/style/useImportType: same as PrismaService above
 import { IntegrationsService } from "./integrations.service.js";
 

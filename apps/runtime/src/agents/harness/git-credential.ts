@@ -8,8 +8,8 @@ import {
 	applyAuth,
 	codeHostFor,
 	schemeOf,
-} from "@prismalens/config/code-hosts";
-import type { GitCredentialDisplay } from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/config/code-hosts";
+import type { GitCredentialDisplay } from "@prismalens/wire/schemas";
 import type { GitSignIn } from "./git-env.js";
 
 export type { GitCredentialDisplay };

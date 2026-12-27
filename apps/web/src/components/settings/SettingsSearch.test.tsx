@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Preview } from "@prismalens/contracts";
+import type { Preview } from "@prismalens/wire";
 import {
 	createMemoryHistory,
 	createRootRoute,

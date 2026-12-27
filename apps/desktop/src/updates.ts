@@ -4,16 +4,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-	type AppOwner,
-	installOwnerEntry,
-	isNewer,
-	type UpdateChannel,
-} from "@prismalens/config";
-import {
 	type UpdateInfo,
 	verifyManifestSignatures,
 } from "builder-util-runtime";
 import electronUpdater from "electron-updater";
+import {
+	type AppOwner,
+	installOwnerEntry,
+	isNewer,
+	type UpdateChannel,
+} from "prismalens/host/config";
 import { parse } from "yaml";
 import { type DiskImage, diskImage } from "./dmg-update.js";
 import { rememberPendingUpdate, updaterCache } from "./pending-update.js";

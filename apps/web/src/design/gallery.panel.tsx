@@ -8,7 +8,7 @@ import {
 	type PrTone,
 	type ThreadContext,
 	type ThreadLinks,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { DetailsCard } from "@/components/kit/DetailsCard";
 import {
 	BOX_H,

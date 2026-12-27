@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/nest";
-import { ACCESS_SCOPE } from "@prismalens/auth";
-import { runWorkspacesContract } from "@prismalens/contracts";
+import { ACCESS_SCOPE } from "../../host/auth/index.js";
+import { runWorkspacesContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { RunWorkspacesController } from "./run-workspaces.controller.js";

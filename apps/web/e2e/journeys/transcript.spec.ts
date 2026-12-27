@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { test } from "../steps/fixtures";
 import { sidewaysFaults, visit, waitForRun } from "../steps/product";

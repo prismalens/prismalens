@@ -5,12 +5,12 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PutDraftInput, ServedAttachment } from "@prismalens/contracts";
+import type { PutDraftInput, ServedAttachment } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	draftAttachmentRows,
 	servedDraftAttachment,
-} from "../thread-runs/attachments.service.js";
+} from "../runs/attachments.service.js";
 import { DraftsController } from "./composer.controller.js";
 import { DraftsService } from "./drafts.service.js";
 

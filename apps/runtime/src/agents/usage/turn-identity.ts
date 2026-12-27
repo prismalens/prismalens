@@ -2,17 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type ModelIdentity,
+	ModelIdentitySchema,
+	type TurnUsage,
+} from "@prismalens/wire";
+import {
 	BUNDLED_MODEL_CATALOGUE,
 	HARNESS_REGISTRY,
 	type HarnessId,
 	modelIdentity,
 	modelMakerId,
-} from "@prismalens/config/harness";
-import {
-	type ModelIdentity,
-	ModelIdentitySchema,
-	type TurnUsage,
-} from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 
 /** What a thread's own events say before a turn: the session's agent and the selected model. */
 export interface TurnContext {

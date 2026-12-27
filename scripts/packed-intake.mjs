@@ -5,7 +5,7 @@
 /**
  * Packed intake e2e (#630): the core journeys (scripts/journeys) run on the INSTALLED
  * tarball. A manual case gets a report citing real files and a restart resumes a cut-off run.
- * The same journeys run in-process in vitest (packages/api/test/journeys).
+ * The same journeys run in-process in vitest (apps/runtime/test/journeys).
  *
  * Usage: packed-intake.mjs <dir-with-tarball>
  *   The dir must hold the single published tarball from `node scripts/pack-cli.mjs`,
@@ -40,7 +40,7 @@ const log = (/** @type {string} */ message) =>
 
 /** The event stream to PACKED_INTAKE_EVENTS_OUT (#533); throws so a completed attempt without its recording fails. */
 async function saveEvents(
-	/** @type {import("./journeys/types.mjs").Target} */ app,
+	/** @type {import("./journeys/types.d.mjs").Target} */ app,
 	/** @type {string} */ out,
 	/** @type {string} */ id,
 ) {

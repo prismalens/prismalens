@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Global, Module } from "@nestjs/common";
-import { PrismaService } from "../prisma/prisma.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { TelemetryService } from "./telemetry.service.js";
 
 /** Global so every module can report an event without importing this one. */

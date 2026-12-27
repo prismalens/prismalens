@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessSelection } from "@prismalens/config";
+import type {
+	CanonicalEvent,
+	LiveTurn,
+	RunEndReason,
+	TurnOutcome,
+	WorkflowStatus,
+} from "@prismalens/wire";
 /**
  * What one thread run needs from the API, as functions, so the run is
  * testable without NestJS. Wired in dispatch.service.ts.
@@ -10,33 +16,27 @@ import type {
 	AccessLevel,
 	HarnessId,
 	ModelSource,
-} from "@prismalens/config/harness";
-import type {
-	CanonicalEvent,
-	LiveTurn,
-	RunEndReason,
-	TurnOutcome,
-	WorkflowStatus,
-} from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 import type {
 	AgentCommand,
 	RunChoice,
 	RunCredential,
 	RunUsage,
 	TurnInputPart,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import type {
 	GatewayEntry,
 	QueuePort,
 	RunThreadOptions,
-} from "@prismalens/engine";
-import type { HarnessScope } from "@prismalens/integrations/harness";
-import type { AgentRuntime } from "../../core/harness/harness.service.js";
+} from "../../agents/engine/index.js";
+import type { AgentRuntime } from "../../agents/harness/harness.service.js";
 import type {
 	RepoSource,
 	Snapshot,
-} from "../../core/harness/repo-source.service.js";
-import type { InternalThreadResultDto } from "../../modules/thread-runs/dto/index.js";
+} from "../../agents/harness/repo-source.service.js";
+import type { HarnessSelection } from "../../host/config/index.js";
+import type { HarnessScope } from "../../integrations/harness/index.js";
+import type { InternalThreadResultDto } from "../runs/dto/index.js";
 
 export interface TurnInputWrite {
 	id: string;
@@ -306,7 +306,7 @@ export interface RunPorts {
 			harness?: string,
 			/** What the run is about; its tools follow (#1020). */
 			scope?: HarnessScope,
-			repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+			repos?: import("@prismalens/wire").RunWorkspace["repos"],
 			signal?: AbortSignal,
 		): Promise<GatewayEntry | null>;
 		revoke(runId: string): void;

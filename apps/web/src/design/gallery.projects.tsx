@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectSettings, ProjectValues } from "@prismalens/contracts";
+import type { ProjectSettings, ProjectValues } from "@prismalens/wire";
 import { ProjectGone } from "@/components/projects/ProjectGone";
 import { RepositoryList } from "@/components/projects/ProjectRepositories";
 import {

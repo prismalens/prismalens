@@ -3,8 +3,8 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { prSubscriptionsContract } from "@prismalens/contracts";
-import { requireOperate } from "../../core/auth/owner.js";
+import { prSubscriptionsContract } from "@prismalens/wire";
+import { requireOperate } from "../host/access/owner.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
 
 /** A thread's PR subscriptions (#1179): what the panel lists, starts, cancels and retries. */

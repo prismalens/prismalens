@@ -38,11 +38,11 @@ async function refused(call: Promise<unknown>): Promise<Refused> {
 }
 
 const lifecycle = async () => {
-	const { ThreadLifecycleService } = await import("../../src/modules/threads/thread-lifecycle.service.js");
+	const { ThreadLifecycleService } = await import("../../src/threads/thread-lifecycle.service.js");
 	return pl.resolve<InstanceType<typeof ThreadLifecycleService>>(ThreadLifecycleService)!;
 };
 const repositories = async () => {
-	const { RepositoriesService } = await import("../../src/modules/repositories/repositories.service.js");
+	const { RepositoriesService } = await import("../../src/projects/repositories/repositories.service.js");
 	return pl.resolve<InstanceType<typeof RepositoriesService>>(RepositoriesService)!;
 };
 
@@ -156,8 +156,8 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 		});
 
 		it("with stopRunning ends the real process a thread's run left running, and hides the project", async () => {
-			const { runDirFor } = await import("../../src/infrastructure/dispatch/thread-run.js");
-			const { writeReceipt, recordLeftovers, stampOf } = await import("../../src/infrastructure/dispatch/harness-receipt.js");
+			const { runDirFor } = await import("../../src/threads/dispatch/thread-run.js");
+			const { writeReceipt, recordLeftovers, stampOf } = await import("../../src/threads/dispatch/harness-receipt.js");
 			const p = await project(["running"]);
 			const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], {
 				detached: process.platform !== "win32", // leads its own group on POSIX, as a harness does
@@ -357,7 +357,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 
 	describe("schedules", () => {
 		it("a due schedule of a removed project never starts, while a due one of a kept project does", async () => {
-			const { SchedulesService } = await import("../../src/modules/schedules/schedules.service.js");
+			const { SchedulesService } = await import("../../src/automation/schedules/schedules.service.js");
 			const svc = pl.resolve<InstanceType<typeof SchedulesService>>(SchedulesService)!;
 			const gone = await project(["completed"]);
 			const kept = await project(["completed"]);

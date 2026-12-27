@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { LinkTarget } from "@prismalens/contracts";
+import type { LinkTarget } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import {
 	isLocalUrl,

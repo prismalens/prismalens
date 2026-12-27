@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { OutgoingMessage } from "@prismalens/engine";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { SIDE_QUESTION } from "../threads/side-question.js";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { SIDE_QUESTION } from "../side-question.js";
 
 /** The branch link events are stored under, apart from the run's own numbering. */
 export const TREE_BRANCH = "tree";

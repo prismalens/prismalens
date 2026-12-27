@@ -3,7 +3,7 @@
 
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 import {
 	Dispatcher,
 	type JobRunner,

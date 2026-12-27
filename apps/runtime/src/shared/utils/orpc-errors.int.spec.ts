@@ -12,7 +12,7 @@ import { NestFactory } from "@nestjs/core";
 import { Implement, ORPCModule } from "@orpc/nest";
 import { implement, ORPCError, onError, os } from "@orpc/server";
 import { experimental_RethrowHandlerPlugin as RethrowHandlerPlugin } from "@orpc/server/plugins";
-import { Logger } from "@prismalens/logger";
+import { Logger } from "../../host/logger/index.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { logOrpcError, orpcErrorLine } from "./orpc-errors.js";

@@ -10,7 +10,7 @@ import {
 	THREAD_SUBJECTS,
 	type ThreadSubjectKind,
 	type ToolAccess,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import { z } from "zod";
 
 /** At most 46 characters and never `__`, which agents use to join server and tool names. */

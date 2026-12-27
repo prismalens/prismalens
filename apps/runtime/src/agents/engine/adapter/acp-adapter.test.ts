@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { CanonicalEventSchema } from "@prismalens/contracts/schemas";
+import { CanonicalEventSchema } from "@prismalens/wire/schemas";
 import { describe, expect, it } from "vitest";
 import { askIdentity } from "../run/permission.js";
 import {

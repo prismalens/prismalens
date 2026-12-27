@@ -10,7 +10,7 @@ import {
 	LOADED_KINDS,
 	type LoadedItem,
 	type AgentLoadout as Loadout,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";

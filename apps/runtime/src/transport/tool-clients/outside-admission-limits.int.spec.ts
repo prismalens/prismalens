@@ -4,8 +4,8 @@
 /** How much a connected app may have running, at which level its threads start, and what it is told when one can't. */
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "../../../test/scenarios/support/scenario-app.js";
-import { HARNESS_IDS } from "@prismalens/config/harness";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setFakeCapability } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import {

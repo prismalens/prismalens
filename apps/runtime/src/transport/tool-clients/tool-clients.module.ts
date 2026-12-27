@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { Module, type NestModule } from "@nestjs/common";
-import { HarnessModule } from "../../core/harness/harness.module.js";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
-import { ThreadToolsModule } from "../thread-tools/thread-tools.module.js";
-import { ThreadsModule } from "../threads/threads.module.js";
+import { HarnessModule } from "../../agents/harness/harness.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { ThreadRunsModule } from "../../threads/runs/thread-runs.module.js";
+import { ThreadsModule } from "../../threads/threads.module.js";
+import { ThreadToolsModule } from "../../threads/tools/thread-tools.module.js";
 import { ConnectedAppsService } from "./connected-apps.service.js";
 import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";

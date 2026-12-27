@@ -10,7 +10,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DATABASE_FILE } from "@prismalens/config";
+import { DATABASE_FILE } from "../config/index.js";
 import {
 	type CreatedPairingLink,
 	createPairingLink,
@@ -39,7 +39,7 @@ export async function createPairingLinkInWorkspace(
 			`No database at ${dbPath}. Run \`pl up\` once, then pair.`,
 		);
 	}
-	const { prisma } = await import("@prismalens/database");
+	const { prisma } = await import("../../store/index.js");
 	try {
 		return await createPairingLink(prismaPairingStore(prisma), input);
 	} finally {
@@ -58,7 +58,7 @@ export async function createStartupLinkInWorkspace(
 	workspaceDir: string,
 ): Promise<CreatedPairingLink> {
 	process.env.PRISMALENS_HOME = workspaceDir;
-	const { prisma } = await import("@prismalens/database");
+	const { prisma } = await import("../../store/index.js");
 	return createPairingLink(prismaPairingStore(prisma), {
 		label: STARTUP_LINK_LABEL,
 		scopes: OPERATOR_SCOPES,

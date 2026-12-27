@@ -3,9 +3,9 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { type SetupStep, setupContract } from "@prismalens/contracts";
-import { HarnessService } from "../harness/harness.service.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+import { type SetupStep, setupContract } from "@prismalens/wire";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 
 /**
  * The on-ramp status behind the empty-state hints. Nothing here gates the

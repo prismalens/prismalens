@@ -6,13 +6,13 @@
  * account's comments, the panel's replies, the ledger #1131 appends, and the thread's own
  * pushes. Text alone never makes an item own.
  */
-import { ownTextHash } from "@prismalens/contracts";
+import { ownTextHash } from "@prismalens/wire";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
-} from "../../../core/harness/git-spawn.js";
-import { gitDirOf } from "../../thread-runs/remote-heads.js";
-import { baseEnv } from "../../thread-runs/worktree-changes.js";
+} from "../../agents/harness/git-spawn.js";
+import { gitDirOf } from "../runs/remote-heads.js";
+import { baseEnv } from "../runs/worktree-changes.js";
 import type { SnapItem } from "./derive.js";
 
 export interface LedgerRow {

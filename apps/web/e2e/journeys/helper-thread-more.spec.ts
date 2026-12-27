@@ -3,8 +3,8 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
-import { type CanonicalEvent, HARNESS_DATA_NOTE } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { type CanonicalEvent, HARNESS_DATA_NOTE } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { emptySchedules, hostSecret } from "./helper-fixture";
 import { hideQueryDevtools } from "./live-stream-fixtures";

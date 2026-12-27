@@ -17,9 +17,9 @@ import { existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { homePaths, isNightlyBuild } from "@prismalens/config";
 import { defineCommand } from "citty";
 import consola from "consola";
+import { homePaths, isNightlyBuild } from "../host/config/index.js";
 import { cliVersion } from "../version.js";
 import { HOME_FLAG } from "./home-flag.js";
 import { lockBase, probeInstance } from "./instance-check.js";
@@ -200,7 +200,7 @@ export default defineCommand({
 		// @prismalens/config derives every on-disk path from this directory —
 		// PRISMALENS_DB_URL is ignored, so the workspace dir is the ONLY knob.
 		const { getAppDataDir, ensureAppDataDir, resolvePort } = (await import(
-			"@prismalens/config"
+			"../host/config/index.js"
 		)) as {
 			getAppDataDir: () => string;
 			ensureAppDataDir: () => string;
@@ -232,7 +232,7 @@ export default defineCommand({
 		);
 		const url = displayUrl(bind);
 		const { readWorkspaceLock, setSecretNotice } = await import(
-			"@prismalens/config"
+			"../host/config/index.js"
 		);
 		// A held workspace is the API's to refuse, naming its holder.
 		if (
@@ -280,7 +280,7 @@ export default defineCommand({
 			// The API then logs its detail to the file only (#673).
 			process.env.PRISMALENS_BIND_WARNED = "1";
 		}
-		const { listHarnessStatus } = await import("@prismalens/config");
+		const { listHarnessStatus } = await import("../host/config/index.js");
 		const noAgent = noAgentLine(listHarnessStatus());
 		if (noAgent) consola.warn(noAgent);
 		if (process.env.PRISMALENS_LOG_CONSOLE === "verbose") {
@@ -320,7 +320,7 @@ export default defineCommand({
 				consola.success(`On your tailnet: ${tailnetUrl}`);
 				consola.info("Pair a device there with `pl pair --tailscale`.");
 			}
-			const { serviceOwnsWorkspace } = await import("@prismalens/config");
+			const { serviceOwnsWorkspace } = await import("../host/config/index.js");
 			const hint = serviceHint({
 				platform: process.platform,
 				env: process.env,
@@ -355,7 +355,7 @@ async function printStartupLink(
 	open: boolean,
 ): Promise<void> {
 	const { buildPairingUrl, createStartupLinkInWorkspace, onDevicePaired } =
-		await import("@prismalens/auth");
+		await import("../host/auth/index.js");
 	const link = await createStartupLinkInWorkspace(workspaceDir);
 	const startupUrl = buildPairingUrl(origin, link.token);
 	consola.info(`Open: ${startupUrl}`);

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import type { BrowserOwner } from "@prismalens/config/desktop-browser";
+import type { BrowserOwner } from "@prismalens/wire/config/desktop-browser";
 import type { Input, WebContents } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CdpRelay } from "./cdp-relay.js";

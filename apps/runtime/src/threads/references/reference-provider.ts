@@ -6,7 +6,7 @@ import type {
 	ReferenceKind,
 	ReferenceRef,
 	ReferenceSnapshot,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 /** Where a search runs: the thread, its subject, and the folder files are listed from. */
 export interface ReferenceContext {

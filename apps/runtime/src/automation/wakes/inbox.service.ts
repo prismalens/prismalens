@@ -25,16 +25,16 @@ import {
 	type RunFailure,
 	RunFailureSchema,
 	type WakeKind,
-} from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { batchOf } from "../../infrastructure/dispatch/message-origin.js";
-import { StreamRelayService } from "../thread-runs/stream-relay.service.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
-import type { AppWords } from "../thread-tree/app-reach.js";
-import { NOTICE } from "../thread-tree/stop-notices.js";
-import { TREE_BRANCH, treeMessageText } from "../thread-tree/tree-text.js";
+} from "@prismalens/wire";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { batchOf } from "../../threads/dispatch/message-origin.js";
+import { StreamRelayService } from "../../threads/runs/stream-relay.service.js";
+import { ThreadRunsService } from "../../threads/runs/thread-runs.service.js";
+import type { AppWords } from "../../threads/tree/app-reach.js";
+import { NOTICE } from "../../threads/tree/stop-notices.js";
+import { TREE_BRANCH, treeMessageText } from "../../threads/tree/tree-text.js";
 import { registryFacts } from "./session.js";
 import type { Wake } from "./wakes.service.js";
 

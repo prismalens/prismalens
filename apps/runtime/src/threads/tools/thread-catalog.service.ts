@@ -2,18 +2,21 @@
 // Copyright 2026 Sumit Patel
 
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import type { AccountStop } from "@prismalens/config/harness";
 import {
 	type AgentLimits,
 	type HarnessStatus,
 	usageWindowState,
-} from "@prismalens/contracts";
-import { sanitizeUntrustedLine } from "@prismalens/engine";
-import { fail, type ToolOutcome } from "@prismalens/integrations/harness";
-import { HarnessService } from "../../core/harness/harness.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { USAGE_READ, type UsageData } from "../gateway/tools/usage.js";
-import { shownFullName } from "../repositories/serialize-repository.js";
+} from "@prismalens/wire";
+import type { AccountStop } from "@prismalens/wire/config/harness";
+import { sanitizeUntrustedLine } from "../../agents/engine/index.js";
+import { HarnessService } from "../../agents/harness/harness.service.js";
+import { fail, type ToolOutcome } from "../../integrations/harness/index.js";
+import { shownFullName } from "../../projects/repositories/serialize-repository.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import {
+	USAGE_READ,
+	type UsageData,
+} from "../../transport/gateway/tools/usage.js";
 import type { ThreadCaller } from "./caller.js";
 import { levelsUpTo } from "./inside-callers.service.js";
 import { said } from "./said.js";

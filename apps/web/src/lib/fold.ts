@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { EVENT_FOLD, type FoldClass } from "@prismalens/contracts";
-import { defineClosed } from "@prismalens/registry";
+import { EVENT_FOLD, type FoldClass } from "@prismalens/wire";
+import { defineClosed } from "@prismalens/wire/registry";
 import { formatClock, formatDayClock } from "./format-time";
 import type { OperatorState, TranscriptItem } from "./thread-events";
 

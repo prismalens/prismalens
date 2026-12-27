@@ -6,8 +6,8 @@ import type {
 	RewindPreview,
 	RewindResult,
 	RewindUndoResult,
-} from "@prismalens/contracts";
-import { REWIND_BLOCK_WORDS } from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { REWIND_BLOCK_WORDS } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { threadRunKeys } from "@/lib/api/hooks/use-thread-runs-orpc";

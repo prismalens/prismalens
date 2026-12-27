@@ -6,7 +6,7 @@
  * Seam: readThreadContextSettings(prisma) and effectivePrSettings(settings, projectId).
  */
 import { describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import {
 	effectivePrSettings,
 	readThreadContextSettings,

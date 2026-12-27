@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE } from "../host/auth/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadsController } from "./threads.controller.js";
 import type { ThreadsService } from "./threads.service.js";

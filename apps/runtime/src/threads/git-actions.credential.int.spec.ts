@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 

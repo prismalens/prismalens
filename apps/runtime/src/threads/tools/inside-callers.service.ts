@@ -2,18 +2,21 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
-import { LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
-import type { OutsideAction } from "@prismalens/contracts/schemas";
-import type { Prisma } from "@prismalens/database";
-import type { ToolOutcome } from "@prismalens/integrations/harness";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+} from "@prismalens/wire/config/harness";
+import type { OutsideAction } from "@prismalens/wire/schemas";
+import type { ToolOutcome } from "../../integrations/harness/index.js";
+import type { Prisma } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	PendingActionsService,
 	requestIdConflict,
-} from "../thread-tree/pending-actions.service.js";
-import { TreeSettings } from "../thread-tree/tree-settings.service.js";
-import { NOT_AGENT_STARTED } from "../thread-tree/tree-text.js";
+} from "../tree/pending-actions.service.js";
+import { TreeSettings } from "../tree/tree-settings.service.js";
+import { NOT_AGENT_STARTED } from "../tree/tree-text.js";
 import type { OnceCall, Room, ThreadCaller } from "./caller.js";
 import { levelOf } from "./level.js";
 

@@ -6,7 +6,7 @@ import {
 	preferredModel,
 	providerSignedOutLine,
 	providerSignIn,
-} from "./providers/harness.js";
+} from "@prismalens/wire/config/providers/harness";
 
 const held = { providers: ["Google", "Ollama Cloud"] };
 

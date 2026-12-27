@@ -6,7 +6,7 @@
  * The agent reports only the total, so each category is PrismaLens's estimate and the
  * rest is the agent's own setup; nothing an agent did not report is shown as zero.
  */
-import { type CanonicalEvent, plToolName } from "@prismalens/contracts";
+import { type CanonicalEvent, plToolName } from "@prismalens/wire";
 
 /** About four characters a token, for text the record holds. */
 const CHARS_PER_TOKEN = 4;

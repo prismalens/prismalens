@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { homeRootCases } from "../../../../../scripts/install/home-roots.mjs";
+import { homeRootCases } from "../../../../../../scripts/install/home-roots.mjs";
 import { homePaths } from "../index.js";
 
 const HOME_ROOTS_JSON = resolve(

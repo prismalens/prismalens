@@ -13,9 +13,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import type {
+	Literal,
+	Manifest,
+} from "../../../../packages/wire/src/registry/manifest.ts";
 import { git } from "../gen/git.ts";
 import type { Config } from "../gen/index.ts";
-import type { Literal, Manifest } from "../manifest.ts";
 import {
 	brief,
 	type Condition,

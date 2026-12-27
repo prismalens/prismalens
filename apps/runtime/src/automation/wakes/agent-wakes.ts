@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as clock from "../../core/clock.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { endSubscriptions } from "../threads/pr-subscriptions/ends.js";
+import * as clock from "../../host/clock.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import { endSubscriptions } from "../../threads/pr-subscriptions/ends.js";
 
 /** The wakes an agent set for itself (#1024 spec B), and its cron fires; a user's stop ends them. */
 export const AGENT_WAKE_KINDS = ["agent", "pr_watch", "cron"] as const;

@@ -31,7 +31,7 @@ import { parse } from "yaml";
 import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
 import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
-import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
 
 requireDisposableWindowsRunner();
 
@@ -68,9 +68,7 @@ const server = createServer((request, response) => {
 
 function build(version, env) {
 	const alpha = !verifyReleaseSigning && version === versions[0];
-	const cwd = alpha
-		? resolve(desktop, "../../.alpha/packages/desktop")
-		: desktop;
+	const cwd = alpha ? resolve(desktop, "../../.alpha/apps/desktop") : desktop;
 	const manifestPath = join(cwd, "package.json");
 	const pkg = JSON.parse(alpha ? readFileSync(manifestPath, "utf8") : original);
 	const node = (...args) =>

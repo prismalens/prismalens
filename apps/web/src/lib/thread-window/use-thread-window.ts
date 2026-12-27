@@ -9,8 +9,8 @@
  * scrolls; a jump loads the page around its target; the stream resumes from a
  * commit cursor and reconnects without a reload; a cached window renders first.
  */
-import type { CanonicalEvent } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import type { CanonicalEvent } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { createStore, del, get, set } from "idb-keyval";
 import {
 	useCallback,

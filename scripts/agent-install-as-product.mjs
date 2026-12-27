@@ -6,16 +6,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { AgentChannels } from "../apps/runtime/dist/src/core/harness/agent-channels.js";
+import {
+	AgentInstallService,
+	qualifyAgent,
+} from "../apps/runtime/dist/src/core/harness/agent-install.service.js";
 import { validAgentVersion } from "../packages/@prismalens/config/dist/agent-compat.js";
 import {
 	homePaths,
 	managedComponents,
 } from "../packages/@prismalens/config/dist/index.js";
-import { AgentChannels } from "../packages/api/dist/src/core/harness/agent-channels.js";
-import {
-	AgentInstallService,
-	qualifyAgent,
-} from "../packages/api/dist/src/core/harness/agent-install.service.js";
 import { agentPins } from "./agent-pins.mjs";
 import { finished } from "./agent-report-rows.mjs";
 

@@ -3,9 +3,9 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { previewsContract } from "@prismalens/contracts";
-import { requireOwner } from "../auth/owner.js";
-import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
+import { previewsContract } from "@prismalens/wire";
+import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
+import { requireOwner } from "../access/owner.js";
 import { PreviewError, PreviewsService } from "./previews.service.js";
 
 @UseGuards(MutationThrottleGuard)

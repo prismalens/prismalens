@@ -11,7 +11,7 @@ import {
 	type PullRequest,
 	prHostTerms,
 	prLabel,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	ChevronRight,
 	GitMerge,

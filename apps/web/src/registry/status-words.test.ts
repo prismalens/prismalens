@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { TICK_OUTCOMES } from "@prismalens/contracts";
+import { TICK_OUTCOMES } from "@prismalens/wire";
 import { statusKinds, statusShort, statusWord } from "@/components/kit/Status";
 import { tickLine } from "@/components/schedules/tick-copy";
 import { PR_STATUS, PR_TONE_WORD } from "@/components/thread/panel/PullRequests";
-import type { AttentionEvent } from "@prismalens/contracts";
+import type { AttentionEvent } from "@prismalens/wire";
 import { eventWords } from "@/lib/attention/notify-rules";
 import { testLine } from "@/lib/turn-review";
 import { drift, leadingWord, STATUS_VOCABS, STATUS_WORDS, unlisted } from "./status-words";

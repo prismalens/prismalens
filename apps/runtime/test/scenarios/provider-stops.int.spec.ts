@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { PrismaJobStore } from "../../src/infrastructure/dispatch/job-store.js";
-import { liveChanges } from "../../src/core/live/live-changes.js";
+import { PrismaJobStore } from "../../src/threads/dispatch/job-store.js";
+import { liveChanges } from "../../src/transport/live/live-changes.js";
 import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
-import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
+import type { DispatchService } from "../../src/threads/dispatch/dispatch.service.js";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
-import { systemWritten } from "@prismalens/contracts";
-import { parseReset } from "@prismalens/engine";
+import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/wire/config/harness";
+import { systemWritten } from "@prismalens/wire";
+import { parseReset } from "../../src/agents/engine/index.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -23,8 +23,8 @@ import {
 	LIMIT_RESET_NOTE,
 	PROVIDER_BACK_NOTE,
 	UNBLOCKED_NOTE,
-} from "../../src/modules/wakes/session.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+} from "../../src/automation/wakes/session.js";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 21_000 }); // slowest test 6760 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -378,7 +378,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		});
 		expect(promptsWith(poison)).toHaveLength(1);
 
-		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const { DispatchService } = await import("../../src/threads/dispatch/dispatch.service.js");
 		const dispatch = pl.resolve<DispatchService>(DispatchService)!;
 		const admit = dispatch.withAdmission.bind(dispatch);
 		let release!: () => void;
@@ -1987,7 +1987,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		const nextAttemptTs = Date.parse(ses.limit!.nextAttemptAt as string);
 
 		const { DispatchService } = await import(
-			"../../src/infrastructure/dispatch/dispatch.service.js"
+			"../../src/threads/dispatch/dispatch.service.js"
 		);
 		// An unresolved service makes the spy throw, which fails the test.
 		const dispatch = pl.resolve<DispatchService>(DispatchService);

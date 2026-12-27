@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { RepositoriesService } from "../repositories/repositories.service.js";
-import type { SchedulesService } from "../schedules/schedules.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { RepositoriesService } from "../../projects/repositories/repositories.service.js";
+import type { SchedulesService } from "../../automation/schedules/schedules.service.js";
 import { AGENT_SHARE, ProposalsService } from "./proposals.service.js";
 import type { TreeIo } from "./tree-io.service.js";
 import type { TreeSettings } from "./tree-settings.service.js";

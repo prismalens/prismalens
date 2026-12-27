@@ -7,7 +7,7 @@ import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bundledAgentCompat } from "@prismalens/config/agent-compat";
+import { bundledAgentCompat } from "@prismalens/wire/config/agent-compat";
 import { create } from "tar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentChannels } from "./agent-channels.js";

@@ -3,14 +3,14 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
-import { appendLedger, ledgerProblems, parseLedger } from "../ledger.ts";
 import type {
 	Manifest,
 	ManifestCase,
 	ManifestClosed,
 	ManifestEntry,
 	ManifestUse,
-} from "../manifest.ts";
+} from "../../../../packages/wire/src/registry/manifest.ts";
+import { appendLedger, ledgerProblems, parseLedger } from "../ledger.ts";
 import {
 	EXPORT,
 	type Forbid,
@@ -384,7 +384,7 @@ export function emitTypes(cfg: Config, manifest: Manifest): string {
 		};
 		if (objects.length)
 			lines.push(
-				'import type { CtxOf, StatesOf } from "@prismalens/registry";\n',
+				'import type { CtxOf, StatesOf } from "@prismalens/wire/registry";\n',
 			);
 		lines.push(
 			"/** Object kind → the context its actions run with, from each defineObject. */",

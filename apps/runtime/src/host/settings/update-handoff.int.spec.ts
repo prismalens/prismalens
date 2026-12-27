@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "@prismalens/config";
-import { completePendingRestore } from "@prismalens/database/migrator";
+import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "../config/index.js";
+import { completePendingRestore } from "../../store/migrator/index.js";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

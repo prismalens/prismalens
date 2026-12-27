@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
+import { LIVE_WORKFLOW_STATUSES } from "@prismalens/wire";
+import type { Prisma } from "../store/index.js";
 import { LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 
 /**

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { posix } from "node:path";
-import { labelProblems } from "../label.ts";
+import { labelProblems } from "../../../../packages/wire/src/registry/label.ts";
 import { ledgerDiff } from "../ledger.ts";
 import { repoPaths, git as runGit } from "./git.ts";
 import { PACKAGES_FILE, packageGlobs } from "./guard.ts";

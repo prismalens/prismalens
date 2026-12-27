@@ -3,7 +3,7 @@
 
 import { EventEmitter, once } from "node:events";
 import { ORPCError } from "@orpc/nest";
-import type { HarnessId } from "@prismalens/config/harness";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 
 // Hold the agent across runtime resolution and process cleanup, including cancelled runs.
 const users = new Map<HarnessId, number>();

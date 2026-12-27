@@ -7,8 +7,8 @@
  * enum: adding a value fails the build here until it has a label.
  */
 
-import type { AccessLevel } from "@prismalens/config/harness";
 import type { z } from "zod";
+import type { AccessLevel } from "../config/harness.js";
 import type { WorkflowStatus } from "./common.js";
 import type { LiveTurn, RunState, TurnOutcome } from "./state-semantics.js";
 import type { RunFidelity } from "./thread-run.js";

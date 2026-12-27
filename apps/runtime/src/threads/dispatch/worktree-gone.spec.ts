@@ -13,12 +13,12 @@ vi.mock("node:os", async (orig) => {
 	return { ...os, homedir: () => home.dir || os.homedir() };
 });
 const reported = vi.hoisted(() => vi.fn<() => Promise<void>>());
-vi.mock("../../core/harness/run-worktree.js", async (orig) => ({
-	...(await orig<typeof import("../../core/harness/run-worktree.js")>()),
+vi.mock("../../agents/harness/run-worktree.js", async (orig) => ({
+	...(await orig<typeof import("../../agents/harness/run-worktree.js")>()),
 	removalsReported: reported,
 }));
 const { missingWorktrees, worktreeState } = await import("./worktree-gone.js");
-const { defaultWorktreeRoot } = await import("../../core/harness/run-worktree.js");
+const { defaultWorktreeRoot } = await import("../../agents/harness/run-worktree.js");
 
 const top = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-gone-")));
 home.dir = top;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { JobAttachment } from "@prismalens/contracts";
+import type { JobAttachment } from "@prismalens/wire";
 
 /**
  * The dispatch loop: one process runs every thread
@@ -23,9 +23,9 @@ import type {
 	AskAnswer,
 	CanonicalEvent,
 	JobMessageContext,
-} from "@prismalens/contracts";
-import type { AskResult, OutgoingMessage } from "@prismalens/engine";
-import * as clock from "../../core/clock.js";
+} from "@prismalens/wire";
+import type { AskResult, OutgoingMessage } from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
 import {
 	type EventBus,
 	type MessageState,

@@ -5,14 +5,13 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isContractProcedure } from "@orpc/contract";
-import { contract } from "@prismalens/contracts";
+import { contract } from "@prismalens/wire";
 import {
 	fieldAt,
 	guard,
 	type ManifestEntry,
 	stringsIn,
-} from "@prismalens/registry";
-import { g1, g2, g3, g5, g6 } from "@prismalens/registry/ui";
+} from "@prismalens/wire/registry";
 import ts from "typescript";
 import {
 	type Area,
@@ -21,6 +20,7 @@ import {
 	parentOf,
 	SPEC,
 } from "../../../../scripts/lib/area-ids.mjs";
+import { g1, g2, g3, g5, g6 } from "../../../../tools/registry/src/ui/index.ts";
 import {
 	type FactField,
 	fingerprint,
@@ -302,15 +302,13 @@ const areasIn = (entries: readonly ManifestEntry[]): Area[] =>
 /** Files under a frontend folder, repo-relative, tests left out. */
 const sources = (dir: string) =>
 	(readdirSync(join(appRoot, dir), { recursive: true }) as string[])
-		.map((f) => `packages/frontend/${dir}/${f.split("\\").join("/")}`)
+		.map((f) => `apps/web/${dir}/${f.split("\\").join("/")}`)
 		.filter((f) => /\.[jt]sx?$/.test(f) && !/\.test\.[jt]sx?$/.test(f));
 /** Every e2e test file the Linux runners run, with its `@area:` tags. */
 const areaSpecs = () =>
 	["e2e/journeys", "e2e/features"]
 		.flatMap((dir) =>
-			readdirSync(join(appRoot, dir)).map(
-				(f) => `packages/frontend/${dir}/${f}`,
-			),
+			readdirSync(join(appRoot, dir)).map((f) => `apps/web/${dir}/${f}`),
 		)
 		.filter((f) => SPEC.test(f))
 		.map((f) => ({
@@ -348,9 +346,7 @@ export const areaRoots = guard(
 			.filter((f) => ownersOf(f, areas).length === 0)
 			.map((f) => `route ${f} is in no area's roots`);
 		const surfaces = (c.manifest.entries.surface ?? [])
-			.filter(
-				(s) => ownersOf(`packages/frontend/${s.file}`, areas).length === 0,
-			)
+			.filter((s) => ownersOf(`apps/web/${s.file}`, areas).length === 0)
 			.map((s) => `surface "${s.id}" (${s.file}) is in no area's roots`);
 		return [...missing, ...routes, ...surfaces];
 	},

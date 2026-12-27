@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { forwardRef, Global, Module } from "@nestjs/common";
-import { HarnessModule } from "../../core/harness/harness.module.js";
-import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { ThreadRunsModule } from "../thread-runs/thread-runs.module.js";
+import { HarnessModule } from "../../agents/harness/harness.module.js";
+import { PrismaModule } from "../../store/prisma/prisma.module.js";
+import { ThreadRunsModule } from "../../threads/runs/thread-runs.module.js";
 import { InboxService } from "./inbox.service.js";
 import { SessionLifecycleService } from "./session-lifecycle.service.js";
 import { WakesService } from "./wakes.service.js";

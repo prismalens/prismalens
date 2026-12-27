@@ -3,7 +3,7 @@
 
 "use client";
 
-import { TELEMETRY_EVENTS } from "@prismalens/contracts";
+import { TELEMETRY_EVENTS } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { settingOf } from "@/components/kit/registry";

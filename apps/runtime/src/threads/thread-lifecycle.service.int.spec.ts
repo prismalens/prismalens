@@ -4,15 +4,15 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createPairingLink, READ_SCOPE, prismaPairingStore } from "@prismalens/auth";
+import { createPairingLink, READ_SCOPE, prismaPairingStore } from "../host/auth/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { TreeIo } from "../thread-tree/tree-io.service.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { TreeIo } from "./tree/tree-io.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
-import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
-import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
-import type { ThreadFeed } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/wire/thread-paths";
+import { ThreadQueue } from "./queue/thread-queue.js";
+import { fromPerson } from "./dispatch/message-origin.js";
+import type { ThreadFeed } from "@prismalens/wire";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4209 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

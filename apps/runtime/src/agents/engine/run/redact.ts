@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { GITHUB_TOKEN_VARS } from "@prismalens/agent-host";
-import { CanonicalEventSchema } from "@prismalens/contracts/schemas";
+import { CanonicalEventSchema } from "@prismalens/wire/schemas";
 
 /** Shorter values would redact ordinary words; real tokens and bearers are longer. */
 const MIN_SECRET = 12;

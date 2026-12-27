@@ -19,7 +19,7 @@ import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { ROOT, registryGen } from "./lib.mjs";
 
-const FRONTEND = join(ROOT, "packages/frontend");
+const FRONTEND = join(ROOT, "apps/web");
 const log = (/** @type {string} */ m) => console.log(`[bar-checks] ${m}`);
 const sleep = (/** @type {number} */ ms) =>
 	new Promise((r) => setTimeout(r, ms));
@@ -225,7 +225,7 @@ export function writeChecks(/** @type {string} */ out) {
 	const lines = [
 		"# Bar checks",
 		"",
-		`Every bar item of #1101 is marked in the registry (packages/frontend/src/registry/closed/bar-item.ts): ${n("checked")} checked by a script on the simulated app (every condition, the slow link and the CPU slowed 4×), ${n("static")} static (proved from the registry by ui:check:static), ${n("judged")} judged by you. A checked item with no script yet reads "no check", never pass; "not set up" means the sim could not hold its condition when it ran (the measured column says why), and counts as neither; "check error" means the script itself threw or timed out, so it proves nothing either way: test that item yourself; "not run" means the run stopped before it. Only a fail counts toward the cap. Take a pass or a fail as fact, spot-check 2 per category, and judge the rest.`,
+		`Every bar item of #1101 is marked in the registry (apps/web/src/registry/closed/bar-item.ts): ${n("checked")} checked by a script on the simulated app (every condition, the slow link and the CPU slowed 4×), ${n("static")} static (proved from the registry by ui:check:static), ${n("judged")} judged by you. A checked item with no script yet reads "no check", never pass; "not set up" means the sim could not hold its condition when it ran (the measured column says why), and counts as neither; "check error" means the script itself threw or timed out, so it proves nothing either way: test that item yourself; "not run" means the run stopped before it. Only a fail counts toward the cap. Take a pass or a fail as fact, spot-check 2 per category, and judge the rest.`,
 		"",
 		"## Per category",
 		"",

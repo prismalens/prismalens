@@ -9,9 +9,9 @@
  * with `sha` and `auto_merge` (not re-read from the vendors' pages in this lane).
  */
 
-import type { PrDetail, PrFinishInput } from "@prismalens/contracts";
+import type { PrDetail, PrFinishInput } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
-import { sourceRequestFn } from "../../integrations/source-request.js";
+import { sourceRequestFn } from "../../integrations/api/source-request.js";
 import { HostWriteError } from "./common.js";
 import { CODE_HOSTS } from "./registry.js";
 

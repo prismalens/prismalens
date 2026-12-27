@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProviderId } from "@prismalens/providers";
 import {
 	type CodeHostDef,
 	codeHostOf,
 	codeHosts,
-} from "@prismalens/providers/code-hosts";
+} from "../providers/code-hosts.js";
+import type { ProviderId } from "../providers/index.js";
 
 export {
 	apiBaseOf,
@@ -17,7 +17,7 @@ export {
 	fieldsOf,
 	memberOf,
 	schemeOf,
-} from "@prismalens/providers/code-hosts";
+} from "../providers/code-hosts.js";
 
 /** A code host's member id, from the generated registry ids: `github`, `gitlab`, … */
 export type CodeHostMember =

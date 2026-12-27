@@ -5,8 +5,8 @@ import type {
 	AskAnswer,
 	JobAttachment,
 	JobMessageContext,
-} from "@prismalens/contracts";
-import type { AskResult, OutgoingMessage } from "@prismalens/engine";
+} from "@prismalens/wire";
+import type { AskResult, OutgoingMessage } from "../../agents/engine/index.js";
 
 /**
  * EventBus — the dispatch-layer fan-out seam that replaced Redis pub/sub.
@@ -29,7 +29,7 @@ import type { AskResult, OutgoingMessage } from "@prismalens/engine";
  * in-process bus keeps that semantic identical to the Redis one it replaced.
  */
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/wire";
 
 export type EventBusHandler<T> = (message: T) => void;
 

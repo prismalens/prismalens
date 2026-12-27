@@ -3,7 +3,7 @@
 // Areas (#1419): @area:thread/panel/browser
 
 import { expect, type Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 

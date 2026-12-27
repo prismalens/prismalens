@@ -7,11 +7,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { getConfig, resetConfig } from "@prismalens/config";
+import { getConfig, resetConfig } from "../host/config/index.js";
 import Database from "better-sqlite3";
 import { expect, it, vi } from "vitest";
-import { PrismaClient } from "./prisma/generated/client.js";
-import { SqliteWorkerAdapter } from "./src/sqlite-worker-adapter.js";
+import { PrismaClient } from "./generated/client.js";
+import { SqliteWorkerAdapter } from "./sqlite-worker-adapter.js";
 
 it("runs the runtime connection in WAL mode at synchronous NORMAL and commits a write while another connection holds a read snapshot", async () => {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-read-snapshot-"));

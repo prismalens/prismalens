@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { FixPreview } from "@prismalens/contracts";
+import type { FixPreview } from "@prismalens/wire";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { invalidateTopics } from "@/lib/api/live-refresh";

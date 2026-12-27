@@ -7,9 +7,9 @@ import {
 	runnableCommand,
 	TERMINAL_SOCKET_PATH,
 	TerminalClientFrameSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { type WebSocket, WebSocketServer } from "ws";
-import * as clock from "../../core/clock.js";
+import * as clock from "../../host/clock.js";
 import type { PtyFactory } from "./pty.js";
 import type { GateDevice, TerminalGate } from "./terminal-gate.js";
 

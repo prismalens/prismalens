@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { main } from "@prismalens/registry/cli";
+import { main } from "../../../../tools/registry/src/cli.ts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ProviderRegistry } from "./registry.ts";
 
@@ -108,7 +108,7 @@ describe("pnpm registry new provider agent.<id>", () => {
 		const row = readFileSync(join(ROOT, "../agent-host/src/registry/agents/fixtureagent.ts"), "utf8");
 		expect(row).toContain('export const fixtureagent = {\n\tid: "fixtureagent",');
 		expect(made.out.join("\n")).toContain(
-			'Add "fixtureagent" to AGENT_IDS and fixtureagent to AGENT_ROWS in packages/@prismalens/agent-host/src/registry/agents.ts; its registry test holds that list to the folder.',
+			'Add "fixtureagent" to AGENT_IDS and fixtureagent to AGENT_ROWS in packages/agent-host/src/registry/agents.ts; its registry test holds that list to the folder.',
 		);
 		const gen = run("gen");
 		expect(gen.err).toEqual([]);

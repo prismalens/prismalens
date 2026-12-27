@@ -8,7 +8,7 @@
  */
 
 import { expect, type Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { CODEX_COMPANION } from "../journeys/fresh-workspace";
 import { Given, Then, When } from "./fixtures";
 import { visit } from "./product";

@@ -2,8 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, type OnModuleInit } from "@nestjs/common";
-import { fail, isFailure } from "@prismalens/integrations/harness";
-import { GatewayService, type LevelArgs } from "../gateway/gateway.service.js";
+import { fail, isFailure } from "../../integrations/harness/index.js";
+import {
+	GatewayService,
+	type LevelArgs,
+} from "../../transport/gateway/gateway.service.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeService } from "./thread-tree.service.js";

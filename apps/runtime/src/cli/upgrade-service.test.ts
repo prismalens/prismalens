@@ -33,8 +33,8 @@ vi.mock("./service.js", async (original) => ({
 	serviceFailed: async () => false,
 	lockReleased: async () => {},
 }));
-vi.mock("@prismalens/config", async (original) => ({
-	...(await original<typeof import("@prismalens/config")>()),
+vi.mock("../host/config/index.js", async (original) => ({
+	...(await original<typeof import("../host/config/index.js")>()),
 	installChannel: () => h.channel,
 	updateOwner: () => h.channel,
 	installerDataDir: () => h.installDir,
@@ -43,7 +43,7 @@ vi.mock("@prismalens/config", async (original) => ({
 	installedService: () => ({ unitPath: h.unitPath, workspace: h.workspace, port: 6473 }),
 }));
 
-import { readHomeMarker, type WindowsServiceUnit } from "@prismalens/config";
+import { readHomeMarker, type WindowsServiceUnit } from "../host/config/index.js";
 import { openTestHome } from "../../../../vitest.home.fixture.mjs";
 import upgrade, { foreignService } from "./upgrade.js";
 import { readOutcome, takeSnapshot } from "./upgrade-trial.js";
@@ -150,7 +150,7 @@ describe("pl upgrade rolling back a service trial", () => {
 });
 
 describe("foreignService", () => {
-	const config = async () => await import("@prismalens/config");
+	const config = async () => await import("../host/config/index.js");
 
 	beforeEach(() => {
 		h.channel = "installer";

@@ -6,7 +6,7 @@ import type {
 	PullRequest,
 	RunWorkspace,
 	ThreadContext,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { type ReactElement, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
 import { Loading } from "@/components/shared/State";

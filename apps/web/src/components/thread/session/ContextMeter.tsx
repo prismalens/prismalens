@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunUsage, ThreadSession } from "@prismalens/contracts";
+import type { RunUsage, ThreadSession } from "@prismalens/wire";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Block } from "@/components/kit/Block";

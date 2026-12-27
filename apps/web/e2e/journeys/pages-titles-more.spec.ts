@@ -12,7 +12,7 @@
  * 6. After a user rename, an agent title update cannot overwrite the user's title.
  */
 import { expect } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 

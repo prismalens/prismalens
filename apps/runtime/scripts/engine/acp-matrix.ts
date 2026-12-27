@@ -13,7 +13,7 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
-} from "@prismalens/config/harness";
+} from "@prismalens/wire/config/harness";
 import { agentPins } from "../../../../scripts/agent-pins.mjs";
 import { matrixRows } from "../../../../scripts/fakes/scripted-model.mjs";
 import { runIsolationRow } from "./acp-isolation.js";

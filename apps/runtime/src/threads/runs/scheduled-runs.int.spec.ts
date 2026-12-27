@@ -17,7 +17,7 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { ThreadRunsService } = await import("./thread-runs.service.js");
 
 let prisma: InstanceType<typeof PrismaService>;
@@ -40,7 +40,7 @@ const result = (over: Partial<InternalThreadResultDto> = {}) =>
 	({ status: "completed", summary: "The checkout pool is exhausted.", ...over }) as unknown as InternalThreadResultDto;
 
 beforeAll(async () => {
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();

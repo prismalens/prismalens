@@ -7,13 +7,17 @@ import { join } from "node:path";
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
+import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
+import compression from "compression";
+import type { NextFunction, Request, Response } from "express";
+import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
 	createPairingLink,
 	OPERATOR_SCOPES,
 	prismaPairingStore,
 	STARTUP_LINK_LABEL,
-} from "@prismalens/auth";
+} from "../host/auth/index.js";
 import {
 	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,
@@ -25,35 +29,31 @@ import {
 	serviceOwnsWorkspace,
 	updateOwner,
 	WorkspaceLockedError,
-} from "@prismalens/config";
-import { LIVE_CURSOR_HEADER } from "@prismalens/contracts";
-import { MigrationError, runMigrations } from "@prismalens/database/migrator";
-import { Logger } from "@prismalens/logger";
-import { LoggerService } from "@prismalens/logger/nestjs";
-import compression from "compression";
-import type { NextFunction, Request, Response } from "express";
-import { AppModule } from "./app.module.js";
-import { InstanceIdentity } from "./core/auth/instance-identity.js";
-import { liveChanges } from "./core/live/live-changes.js";
-import { PrismaService } from "./core/prisma/prisma.service.js";
-import { createCrossSiteMiddleware } from "./middlewares/cross-site.middleware.js";
-import { createHelmetMiddleware } from "./middlewares/helmet.middleware.js";
+} from "../host/config/index.js";
+import { Logger } from "../host/logger/index.js";
+import { LoggerService } from "../host/logger/integrations/nestjs/index.js";
+import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
+import {
+	API_GLOBAL_PREFIX,
+	API_GLOBAL_PREFIX_EXCLUDE,
+	API_ROUTE_OPTIONS,
+} from "../shared/constants/routes.js";
+import { isEaddrinuseError } from "../shared/utils/listen-error.js";
+import { resolveServiceVersion } from "../shared/utils/service-version.js";
+import { MigrationError, runMigrations } from "../store/migrator/index.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
+import { createCrossSiteMiddleware } from "../transport/middlewares/cross-site.middleware.js";
+import { createHelmetMiddleware } from "../transport/middlewares/helmet.middleware.js";
 import {
 	createHostAllowlistMiddleware,
 	isLoopbackBindAddress,
 	plainLanRefusal,
 	resolveAllowedHostnames,
-} from "./middlewares/host-allowlist.middleware.js";
-import { createSlowDiagnostics } from "./middlewares/slow-request.middleware.js";
-import { RunWorkspacesService } from "./modules/run-workspaces/run-workspaces.service.js";
-import { TerminalService } from "./modules/terminal/terminal.service.js";
-import {
-	API_GLOBAL_PREFIX,
-	API_GLOBAL_PREFIX_EXCLUDE,
-	API_ROUTE_OPTIONS,
-} from "./shared/constants/routes.js";
-import { isEaddrinuseError } from "./shared/utils/listen-error.js";
-import { resolveServiceVersion } from "./shared/utils/service-version.js";
+} from "../transport/middlewares/host-allowlist.middleware.js";
+import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
+import { TerminalService } from "../transport/terminal/terminal.service.js";
+import { AppModule } from "./app.module.js";
 
 // Set service info for all loggers
 Logger.setServiceInfo({

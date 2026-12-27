@@ -9,7 +9,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix, win32 } from "node:path";
-import { installedManagerPackage } from "@prismalens/config";
+import { installedManagerPackage } from "prismalens/host/config";
 
 export const APP_USER_MODEL_ID = "io.prismalens.desktop";
 /** The installers' marker too: an entry carrying it is ours to rewrite or remove. */

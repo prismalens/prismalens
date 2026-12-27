@@ -3,28 +3,28 @@
 
 import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import { HARNESS_IDS } from "@prismalens/config/harness";
 import {
 	type Proposal,
 	type ProposalChange,
 	ProposalChangeSchema,
 	type ThreadTreeSettings,
 	ThreadTreeSettingsSchema,
-} from "@prismalens/contracts";
-import type { Proposal as ProposalRow } from "@prismalens/database";
-import type { Failure } from "@prismalens/integrations/harness";
-import * as clock from "../../core/clock.js";
-import { isRemotePath } from "../../core/harness/remote-path.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
+import { isRemotePath } from "../../agents/harness/remote-path.js";
+import {
+	ScheduleError,
+	SchedulesService,
+} from "../../automation/schedules/schedules.service.js";
+import * as clock from "../../host/clock.js";
+import type { Failure } from "../../integrations/harness/index.js";
 import {
 	NoSuchFolder,
 	ProjectExists,
 	RepositoriesService,
-} from "../repositories/repositories.service.js";
-import {
-	ScheduleError,
-	SchedulesService,
-} from "../schedules/schedules.service.js";
+} from "../../projects/repositories/repositories.service.js";
+import type { Proposal as ProposalRow } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { projectFailure } from "./project-failures.js";
 import { TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";

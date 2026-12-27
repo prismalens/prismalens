@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
-import type { GitHostView } from "@prismalens/contracts";
+import type { GitHostView } from "@prismalens/wire";
+import { CODE_HOSTS, memberOf } from "@prismalens/wire/config/code-hosts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

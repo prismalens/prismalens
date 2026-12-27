@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CanonicalEvent, JobMessageContext } from "@prismalens/contracts/schemas";
+import type { CanonicalEvent, JobMessageContext } from "@prismalens/wire/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type QueuePort, runThread, type SteerLine } from "./run-thread.js";
 

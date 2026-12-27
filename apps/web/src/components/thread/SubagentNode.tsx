@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { SubagentState } from "@prismalens/contracts";
+import type { SubagentState } from "@prismalens/wire";
 import { Mark } from "@/components/kit/Mark";
 import { Surface } from "@/components/kit/Surface";
 import { Text } from "@/components/kit/Text";

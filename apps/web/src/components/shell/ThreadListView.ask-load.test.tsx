@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/wire";
 import {
 	createMemoryHistory,
 	createRootRoute,

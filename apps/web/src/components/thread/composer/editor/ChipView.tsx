@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type ChipAttrs, chipText } from "@prismalens/contracts";
+import { type ChipAttrs, chipText } from "@prismalens/wire";
 import { closeHistory } from "@tiptap/pm/history";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { UnfoldVertical, X } from "lucide-react";

@@ -5,7 +5,7 @@ import type {
 	HarnessStatus,
 	ThreadRoots,
 	ThreadSession,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { Link } from "@tanstack/react-router";
 import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";

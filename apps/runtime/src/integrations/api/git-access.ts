@@ -4,28 +4,28 @@
 import { execFile } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
-import { codeHostNamed } from "@prismalens/config/code-hosts";
-import type { GitAccess } from "@prismalens/contracts/schemas";
+import { codeHostNamed } from "@prismalens/wire/config/code-hosts";
+import type { GitAccess } from "@prismalens/wire/schemas";
 import { z } from "zod";
 import {
 	type GitCredential,
 	isSshUrl,
 	repoPath,
 	urlHost,
-} from "../../core/harness/git-credential.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+} from "../../agents/harness/git-credential.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
 import {
 	gitAccessDenied,
 	gitRepositoryMissing,
-} from "../../core/harness/git-failure.js";
+} from "../../agents/harness/git-failure.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	outsideRepository,
 	remoteGitEnv,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { findOnPath } from "../run-workspaces/editors.js";
+} from "../../agents/harness/git-spawn.js";
+import { findOnPath } from "../../projects/run-workspaces/editors.js";
 
 export interface CheckedAccess {
 	credential: GitCredential;

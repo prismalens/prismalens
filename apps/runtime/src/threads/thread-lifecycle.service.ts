@@ -18,32 +18,26 @@ import {
 	type SettleEnds,
 	type SettlePreview,
 	type WorktreeVerdict,
-} from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { gitEnv } from "../../core/harness/git-env.js";
+} from "@prismalens/wire";
+import { gitEnv } from "../agents/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	outsideRepository,
 	spawnGit,
-} from "../../core/harness/git-spawn.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import {
-	EVENT_BUS,
-	type EventBus,
-} from "../../infrastructure/dispatch/event-bus.js";
-import { endLeftovers } from "../../infrastructure/dispatch/harness-receipt.js";
-import {
-	releaseSettledWorkspace,
-	runDirFor,
-} from "../../infrastructure/dispatch/thread-run.js";
-import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+} from "../agents/harness/git-spawn.js";
+import * as clock from "../host/clock.js";
+import { Logger } from "../host/logger/index.js";
+import { safeParseJsonObject } from "../shared/utils/json-utils.js";
+import type { Prisma } from "../store/index.js";
+import { PrismaService } from "../store/prisma/prisma.service.js";
+import { DispatchService } from "./dispatch/dispatch.service.js";
+import { EVENT_BUS, type EventBus } from "./dispatch/event-bus.js";
+import { endLeftovers } from "./dispatch/harness-receipt.js";
+import { releaseSettledWorkspace, runDirFor } from "./dispatch/thread-run.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
+import { ThreadQueue } from "./queue/thread-queue.js";
+import { ThreadRunsService } from "./runs/thread-runs.service.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
 import { readSettleAfterDays, settleEndsOf } from "./thread-status.service.js";
 import { recordWatchEvent } from "./watch-events.js";

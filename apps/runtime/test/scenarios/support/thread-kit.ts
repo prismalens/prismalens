@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prismalens/database";
+import type { Prisma } from "../../../src/store/index.js";
 import type { ScenarioApp } from "./scenario-app.js";
 import { type ToolAnswer, toolClient } from "./tool-client.js";
 

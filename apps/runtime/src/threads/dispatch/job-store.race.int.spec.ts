@@ -19,7 +19,7 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
 const { PrismaJobStore } = await import("./job-store.js");
 type Delegate = ConstructorParameters<typeof PrismaJobStore>[0];
 
@@ -27,10 +27,10 @@ let prisma: InstanceType<typeof PrismaService>;
 let threadId: string;
 
 beforeAll(async () => {
-	const { getConfig } = await import("@prismalens/config");
+	const { getConfig } = await import("../../host/config/index.js");
 	if (!getConfig().PRISMALENS_DB_URL.includes(env.root))
 		throw new Error(`refusing to run: the config was read first (${getConfig().PRISMALENS_DB_URL})`);
-	const { runMigrations } = await import("@prismalens/database/migrator");
+	const { runMigrations } = await import("../../store/migrator/index.js");
 	await runMigrations({ log: () => {} });
 	prisma = new PrismaService();
 }, 60_000);

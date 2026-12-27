@@ -10,7 +10,10 @@
  */
 
 import { createServer } from "node:net";
-import type { InstalledService, WorkspaceLockState } from "@prismalens/config";
+import type {
+	InstalledService,
+	WorkspaceLockState,
+} from "prismalens/host/config";
 import { newerServerDialog, olderServerDialog } from "./connection.js";
 
 /** Where a backend answers. */

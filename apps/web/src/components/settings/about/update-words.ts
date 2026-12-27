@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { About, UpdateAutoInstall } from "@prismalens/contracts";
+import type { About, UpdateAutoInstall } from "@prismalens/wire";
 
 /** One Updates row with three values over `{autoInstall, checkForUpdates}` (#1024). */
 export type UpdatesValue = "notify" | "idle" | "never";

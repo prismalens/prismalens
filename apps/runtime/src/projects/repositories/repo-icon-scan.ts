@@ -9,8 +9,8 @@
 
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, join, posix, relative, sep } from "node:path";
-import { gitEnv } from "../../core/harness/git-env.js";
-import { spawnGit } from "../../core/harness/git-spawn.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
+import { spawnGit } from "../../agents/harness/git-spawn.js";
 
 export const ICON_MAX_BYTES = 256 * 1024;
 const INDEX_MAX_BYTES = 256 * 1024;

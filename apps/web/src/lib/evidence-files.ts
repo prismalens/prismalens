@@ -5,7 +5,7 @@ import {
 	type EvidenceUnavailable,
 	isSafeRepoPath,
 	type RunWorkspace,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import type { RunStep } from "@/components/run/run-steps";
 
 /** A file at the commit a run recorded, and the lines a citation points at. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { WorkItem } from "@prismalens/contracts";
+import type { WorkItem } from "@prismalens/wire";
 import { ReferencesService } from "./references.service.js";
 import { WorkItemsProvider, type WorkItemsSource } from "./work-items.provider.js";
 

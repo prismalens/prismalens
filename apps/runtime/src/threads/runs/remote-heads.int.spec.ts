@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { lsRemoteHead } from "./remote-heads.js";
-import { GitCredentialService } from "../integrations/git-credential.service.js";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { CredentialsService } from "../integrations/crypto/credentials.service.js";
-import type { IntegrationsService } from "../integrations/integrations.service.js";
+import { GitCredentialService } from "../../integrations/api/git-credential.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import type { IntegrationsService } from "../../integrations/api/integrations.service.js";
 
 vi.setConfig({ testTimeout: 15_000 });
 

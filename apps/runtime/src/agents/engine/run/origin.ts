@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { MessageOrigin, MessagePart } from "@prismalens/contracts";
+import type { MessageOrigin, MessagePart } from "@prismalens/wire";
 import { commandLine } from "./prompt.js";
 
 /** A message for the agent and who sent it. `origin` is required, so no caller can forget it (#1334 L12). */

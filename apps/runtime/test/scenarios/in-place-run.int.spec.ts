@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 28_000 }); // slowest test 9289 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -81,9 +81,9 @@ beforeAll(async () => {
 	});
 	projectId = project.id;
 	const { NO_FSMONITOR, setCheckoutGit } = await import(
-		"../../src/infrastructure/dispatch/checkout-lease.js"
+		"../../src/threads/dispatch/checkout-lease.js"
 	);
-	const { spawnGit } = await import("../../src/core/harness/git-spawn.js");
+	const { spawnGit } = await import("../../src/agents/harness/git-spawn.js");
 	setCheckoutGit((args, opts) => {
 		seen.push(args.slice(NO_FSMONITOR.length));
 		return spawnGit(args, opts);
@@ -92,7 +92,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	const { setCheckoutGit } = await import(
-		"../../src/infrastructure/dispatch/checkout-lease.js"
+		"../../src/threads/dispatch/checkout-lease.js"
 	);
 	setCheckoutGit(null);
 	await pl.dispose();

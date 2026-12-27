@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineClosed } from "@prismalens/registry";
+import { defineClosed } from "@prismalens/wire/registry";
 
 /**
  * How an item is proved (#1101 Scores, "Bar checks take the testing off the judges"):

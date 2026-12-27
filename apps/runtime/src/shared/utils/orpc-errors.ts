@@ -4,8 +4,8 @@
 import { HttpException } from "@nestjs/common";
 import type { AnyProcedure } from "@orpc/server";
 import { ORPCError, ValidationError } from "@orpc/server";
-import { Logger } from "@prismalens/logger";
 import { z } from "zod";
+import { Logger } from "../../host/logger/index.js";
 
 const orpcLogger = new Logger({ context: "oRPC" });
 

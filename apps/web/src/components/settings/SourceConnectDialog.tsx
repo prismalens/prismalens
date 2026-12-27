@@ -6,12 +6,12 @@ import {
 	codeHostFor,
 	fieldsOf,
 	memberOf,
-} from "@prismalens/config/code-hosts";
+} from "@prismalens/wire/config/code-hosts";
 import type {
 	ProbeReport,
 	SourceDraft,
 	TemplateField,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Check, ExternalLink } from "lucide-react";
 import { useEffect, useId, useState } from "react";

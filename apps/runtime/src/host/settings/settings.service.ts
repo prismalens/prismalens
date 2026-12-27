@@ -3,9 +3,9 @@
 
 import { Injectable, Optional } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { removeAllAttachmentFiles } from "../../modules/thread-runs/attachments.service.js";
-import { removeInstanceDirs } from "../harness/agent-instance.service.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+import { removeInstanceDirs } from "../../agents/harness/agent-instance.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { removeAllAttachmentFiles } from "../../threads/runs/attachments.service.js";
 import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
 
 /** Raised inside the reset transaction, so a run that starts mid-reset still stops it. */

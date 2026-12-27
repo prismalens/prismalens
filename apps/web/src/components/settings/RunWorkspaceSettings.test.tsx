@@ -6,7 +6,7 @@ import type {
 	RunWorkspaceSettings as Settings,
 	ThreadSettings,
 	WorkspaceRemoval,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

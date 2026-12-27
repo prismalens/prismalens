@@ -3,6 +3,9 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { defineCommand } from "citty";
+import consola from "consola";
+import { programOnPath } from "../host/config/harness-selection.js";
 import {
 	DEFAULT_PORT,
 	type DiagnosticCheck,
@@ -15,17 +18,14 @@ import {
 	readHomeMarker,
 	runDiagnostics,
 	type VersionRun,
-} from "@prismalens/config";
-import { programOnPath } from "@prismalens/config/harness-selection";
-import { defineCommand } from "citty";
-import consola from "consola";
+} from "../host/config/index.js";
 import { cliVersion } from "../version.js";
 import { reportOrphans } from "./clean.js";
 import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
 
-export { NODE_PATCH_FLOORS, nodeVersionProblem } from "@prismalens/config";
+export { NODE_PATCH_FLOORS, nodeVersionProblem } from "../host/config/index.js";
 
 interface Check {
 	name: string;
@@ -71,7 +71,7 @@ const plVersion: VersionRun = (path, platform) => {
 	return out.status === 0 ? out.stdout.trim() : null;
 };
 
-export { channelOfPath } from "@prismalens/config";
+export { channelOfPath } from "../host/config/index.js";
 
 export function checkInstalls(
 	path = process.env.PATH ?? "",
@@ -199,7 +199,7 @@ export default defineCommand({
 				consola.warn(`Could not inspect orphan worktrees: ${error}`);
 			}
 			try {
-				const { agentDoctor } = await import("@prismalens/api/agent-doctor");
+				const { agentDoctor } = await import("../bootstrap/agent-doctor.js");
 				for (const line of await agentDoctor()) consola.log(line);
 				consola.log("To add or check a coding agent, open Settings → Agents.");
 			} catch {

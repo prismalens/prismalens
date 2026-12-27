@@ -3,7 +3,7 @@
 
 "use client";
 
-import type { DeletionImpact } from "@prismalens/contracts";
+import type { DeletionImpact } from "@prismalens/wire";
 import { ChevronRight, FolderGit2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils";

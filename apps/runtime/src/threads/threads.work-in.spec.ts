@@ -14,7 +14,7 @@ const lease = vi.hoisted(() => ({
 		],
 	),
 }));
-vi.mock("../../infrastructure/dispatch/checkout-lease.js", async (real) => ({
+vi.mock("./dispatch/checkout-lease.js", async (real) => ({
 	...(await real<object>()),
 	...lease,
 }));
@@ -28,7 +28,7 @@ const disk = vi.hoisted(() => ({
 		throw Object.assign(new Error("no such file"), { code: "ENOENT" });
 	}),
 }));
-vi.mock("../../infrastructure/dispatch/folder-lock.js", async (real) => ({
+vi.mock("./dispatch/folder-lock.js", async (real) => ({
 	...(await real<object>()),
 	canonical: disk.canonical,
 }));
@@ -180,7 +180,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 
 	it("a checkout that cannot be read right now is retryable, not reported gone", async () => {
 		const { CheckoutUnreadable } = await import(
-			"../../infrastructure/dispatch/checkout-lease.js"
+			"./dispatch/checkout-lease.js"
 		);
 		lease.checkoutRoot.mockRejectedValueOnce(new CheckoutUnreadable("Try again in a moment."));
 		await expect(start({ workIn: "checkout" })).rejects.toMatchObject({

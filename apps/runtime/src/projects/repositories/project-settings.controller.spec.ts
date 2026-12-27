@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_SCOPE, OPERATE_SCOPE } from "@prismalens/auth";
+import { ACCESS_SCOPE, OPERATE_SCOPE } from "../../host/auth/index.js";
 import type { Request } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectSettingsController } from "./project-settings.controller.js";

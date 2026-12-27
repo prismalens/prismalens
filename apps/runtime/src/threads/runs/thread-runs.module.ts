@@ -3,13 +3,13 @@
 
 import { forwardRef, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
-import { HarnessModule } from "../../core/harness/harness.module.js";
-import { SettingsModule } from "../../core/settings/settings.module.js";
+import { HarnessModule } from "../../agents/harness/harness.module.js";
+import { SettingsModule } from "../../host/settings/settings.module.js";
+import { IntegrationsModule } from "../../integrations/api/integrations.module.js";
+import { TOOL_ASKS } from "../../transport/gateway/tools/asks.js";
 import { ASKS_PORT } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
 import { ComposerModule } from "../composer/composer.module.js";
-import { TOOL_ASKS } from "../gateway/tools/asks.js";
-import { IntegrationsModule } from "../integrations/integrations.module.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { StreamRelayService } from "./stream-relay.service.js";
 import { ThreadRunsController } from "./thread-runs.controller.js";

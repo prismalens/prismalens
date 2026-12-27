@@ -6,7 +6,7 @@ import {
 	THREAD_TREE_DEFAULTS,
 	type ThreadContextSettings,
 	type ThreadTreeSettings,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { CanonicalEvent } from "@prismalens/wire";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 
 type SubagentEvent = Extract<CanonicalEvent, { kind: "subagent" }>;
 

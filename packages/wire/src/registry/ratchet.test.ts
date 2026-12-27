@@ -114,7 +114,7 @@ describe("isTestFile", () => {
 		"src/a.spec.ts",
 		"test/scenarios/x.int.spec.ts",
 		"src/a.test.mjs",
-		"packages/frontend/e2e/steps/x.ts",
+		"apps/web/e2e/steps/x.ts",
 		"e2e/x.ts",
 	])("is true for %s", (file) => {
 		expect(isTestFile(file)).toBe(true);
@@ -139,7 +139,7 @@ describe("exempt", () => {
 		"test/x.int.spec.ts\tT3",
 		"src/a.test.ts\tT12",
 		"src/a.test.ts\tbiome-ignore",
-		"packages/frontend/e2e/x.ts\tas-never",
+		"apps/web/e2e/x.ts\tas-never",
 	])("is true for the test file's %s", (fact) => {
 		expect(exempt(fact)).toBe(true);
 	});

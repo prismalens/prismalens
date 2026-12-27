@@ -10,22 +10,12 @@ import {
 	QUESTION_ASK_TIMEOUT_MS,
 	questionTimeoutFrom,
 	SECRET_ENV_NAME,
-} from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { CHECKOUT_BUSY } from "../../infrastructure/dispatch/checkout-lease.js";
-import {
-	DispatchService,
-	FollowUpRefused,
-	QUESTION_TIMEOUT_SETTING,
-} from "../../infrastructure/dispatch/dispatch.service.js";
-import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
-import {
-	fromPerson,
-	fromSystem,
-} from "../../infrastructure/dispatch/message-origin.js";
+} from "@prismalens/wire";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	ASK_USER,
 	AskConflict,
@@ -33,7 +23,14 @@ import {
 	type ClosedAsk,
 } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
-import { CredentialsService } from "../integrations/crypto/credentials.service.js";
+import { CHECKOUT_BUSY } from "../dispatch/checkout-lease.js";
+import {
+	DispatchService,
+	FollowUpRefused,
+	QUESTION_TIMEOUT_SETTING,
+} from "../dispatch/dispatch.service.js";
+import { FOLDER_BUSY } from "../dispatch/folder-lock.js";
+import { fromPerson, fromSystem } from "../dispatch/message-origin.js";
 import { ThreadRunsService } from "./thread-runs.service.js";
 
 const logger = new Logger({ context: "ToolAsks" });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GuardCtx, Manifest, ManifestEntry } from "@prismalens/registry";
+import type { GuardCtx, Manifest, ManifestEntry } from "@prismalens/wire/registry";
 import { describe, expect, it } from "vitest";
 import { areaCases, areaParents, areaRoots } from "./guards";
 import manifestText from "./registry.manifest.json?raw";
@@ -40,7 +40,7 @@ describe("area guards", () => {
 
 	it("area-parent names a child whose parent is not registered", () => {
 		expect(
-			areaParents.check(ctx([area("billing/invoices", ["packages/frontend/src/lib"])])),
+			areaParents.check(ctx([area("billing/invoices", ["apps/web/src/lib"])])),
 		).toEqual(['area "billing/invoices" has no parent area "billing"']);
 	});
 
@@ -49,26 +49,26 @@ describe("area guards", () => {
 			ctx(
 				[
 					area("schedules", [
-						"packages/frontend/src/components/schedules/gone.tsx",
-						"packages/api/src/modules/schedules",
+						"apps/web/src/components/schedules/gone.tsx",
+						"apps/runtime/src/modules/schedules",
 					]),
 				],
 				[],
 			),
 		);
 		expect(problems).toEqual([
-			'area "schedules" root packages/frontend/src/components/schedules/gone.tsx does not exist',
-			"route packages/frontend/src/routes/_authenticated/schedules/$id.tsx is in no area's roots",
-			"route packages/frontend/src/routes/_authenticated/schedules/$id_.runs.$runId.tsx is in no area's roots",
-			"route packages/frontend/src/routes/_authenticated/schedules/index.tsx is in no area's roots",
+			'area "schedules" root apps/web/src/components/schedules/gone.tsx does not exist',
+			"route apps/web/src/routes/_authenticated/schedules/$id.tsx is in no area's roots",
+			"route apps/web/src/routes/_authenticated/schedules/$id_.runs.$runId.tsx is in no area's roots",
+			"route apps/web/src/routes/_authenticated/schedules/index.tsx is in no area's roots",
 			'surface "schedule.header" (src/components/schedules/schedule.surface.ts) is in no area\'s roots',
 			'surface "schedule.row" (src/components/schedules/schedule.surface.ts) is in no area\'s roots',
 		]);
 	});
 
 	it("area-cases names a test file tagged with no area, and an area no test file covers", () => {
-		expect(areaCases.check(ctx([area("billing", ["packages/frontend/src/lib"])], ["schedules"]))).toEqual([
-			"packages/frontend/e2e/journeys/schedules.spec.ts tags @area:schedules, which is no area",
+		expect(areaCases.check(ctx([area("billing", ["apps/web/src/lib"])], ["schedules"]))).toEqual([
+			"apps/web/e2e/journeys/schedules.spec.ts tags @area:schedules, which is no area",
 			'area "billing" has no test tagged with it or a descendant',
 		]);
 	});

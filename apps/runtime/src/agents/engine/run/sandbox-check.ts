@@ -14,14 +14,14 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { killProcessTree } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
 import {
 	type HarnessId,
 	runsInSandbox,
 	type SandboxCheck,
-} from "@prismalens/config/harness";
-import { resolveOnPath } from "@prismalens/config/harness-selection";
-import { rmSync } from "@prismalens/config/held-files";
+} from "@prismalens/wire/config/harness";
+import { resolveOnPath } from "../../../host/config/harness-selection.js";
+import { rmSync } from "../../../host/config/held-files.js";
+import { homeTree } from "../../../host/config/index.js";
 /**
  * Does this machine run the agent in its own OS sandbox, per mode (#673 w51)?
  * The agent's own mode decides what it asks and the run's level answers it

@@ -4,16 +4,16 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { homePaths } from "@prismalens/config";
+import { homePaths } from "../../host/config/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
 import { HarnessService } from "./harness.service.js";
 
 const mocks = vi.hoisted(() => ({ probeHarness: vi.fn() }));
-vi.mock("@prismalens/engine", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@prismalens/engine")>()),
+vi.mock("../engine/index.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../engine/index.js")>()),
 	probeHarness: mocks.probeHarness,
 }));
 

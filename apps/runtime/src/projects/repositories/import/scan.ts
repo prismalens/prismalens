@@ -17,14 +17,14 @@ import type {
 	HistoryRow,
 } from "@prismalens/agent-host/registry";
 import { historyRows } from "@prismalens/agent-host/registry";
-import { resolveWindowsPowerShell } from "@prismalens/config";
 import type {
 	ImportAgentLine,
 	ImportCandidate,
 	ProjectImportScan,
-} from "@prismalens/contracts";
-import * as clock from "../../../core/clock.js";
-import { WORKTREE_PREFIX } from "../../../core/harness/run-worktree.js";
+} from "@prismalens/wire";
+import { WORKTREE_PREFIX } from "../../../agents/harness/run-worktree.js";
+import * as clock from "../../../host/clock.js";
+import { resolveWindowsPowerShell } from "../../../host/config/index.js";
 import {
 	type LocalContext,
 	parseMountinfo,

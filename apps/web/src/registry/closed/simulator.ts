@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineClosed } from "@prismalens/registry";
+import { defineClosed } from "@prismalens/wire/registry";
 
 interface Simulator {
 	title: string;
@@ -116,7 +116,7 @@ export const simulators = defineClosed(
 		},
 		"pw.time-zone": {
 			title: "A browser in Asia/Kolkata with the en-IN locale",
-			path: "packages/frontend/e2e/conditions/helpers/time-zone.ts",
+			path: "apps/web/e2e/conditions/helpers/time-zone.ts",
 			run: "pnpm --filter @prismalens/frontend exec tsx e2e/conditions/helpers/time-zone.ts --url <url>",
 			status: "built",
 			stamps: ["zoneApplied", "timesShown", "hoverNamesUtc"],
@@ -124,7 +124,7 @@ export const simulators = defineClosed(
 		"pw.two-devices": {
 			title:
 				"The same running thread on a desk and a 390 px phone; the phone steers mid-turn",
-			path: "packages/frontend/e2e/conditions/helpers/two-devices.ts",
+			path: "apps/web/e2e/conditions/helpers/two-devices.ts",
 			run: "pnpm --filter @prismalens/frontend exec tsx e2e/conditions/helpers/two-devices.ts --url <url>",
 			status: "built",
 			stamps: ["deskShowedMs", "phoneShows", "stillRunning"],
@@ -188,24 +188,24 @@ export const simulators = defineClosed(
 		"seed.huge-output": {
 			title:
 				"Threads seeded with a huge log in a reply, a huge folded paste and a huge binary file",
-			path: "packages/api/scripts/seed-huge-output.ts",
-			run: "pnpm --filter @prismalens/api seed:huge-output <log|paste|binary|all>",
+			path: "apps/runtime/scripts/seed-huge-output.ts",
+			run: "pnpm --filter prismalens seed:huge-output <log|paste|binary|all>",
 			status: "built",
 			stamps: ["events", "eventBytes", "fileBytes"],
 		},
 		"seed.away": {
 			title:
 				"A night away: the operator left 9 hours ago, and threads finished, failed, hit a limit, got blocked and asked meanwhile",
-			path: "packages/api/scripts/seed-away.ts",
-			run: "pnpm --filter @prismalens/api seed:away --stamp",
+			path: "apps/runtime/scripts/seed-away.ts",
+			run: "pnpm --filter prismalens seed:away --stamp",
 			status: "built",
 			stamps: ["threads", "hours", "events"],
 		},
 		"seed.thread-list": {
 			title:
 				"40 flat threads in every status, 12 of them started by agents, with asks waiting in several",
-			path: "packages/api/scripts/seed-thread-list.ts",
-			run: "pnpm --filter @prismalens/api seed:thread-list --stamp",
+			path: "apps/runtime/scripts/seed-thread-list.ts",
+			run: "pnpm --filter prismalens seed:thread-list --stamp",
 			status: "built",
 			stamps: ["threads", "startedByAgents", "openAsks"],
 		},

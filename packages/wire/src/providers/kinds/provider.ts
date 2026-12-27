@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind } from "@prismalens/registry";
 import { z } from "zod";
+import { defineKind } from "../../registry/index.ts";
 import { defineProvider, FAMILIES, TERMS_RUNS } from "../descriptor.ts";
 import {
 	aliasesFree,
@@ -201,7 +201,7 @@ export const {{memberName}} = {
 					},
 				],
 				next: [
-					'Add "{{member}}" to AGENT_IDS and {{memberName}} to AGENT_ROWS in packages/@prismalens/agent-host/src/registry/agents.ts; its registry test holds that list to the folder.',
+					'Add "{{member}}" to AGENT_IDS and {{memberName}} to AGENT_ROWS in packages/agent-host/src/registry/agents.ts; its registry test holds that list to the folder.',
 				],
 			},
 		},

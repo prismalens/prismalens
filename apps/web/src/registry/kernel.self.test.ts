@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, readFileSync } from "node:fs";
-import type { Manifest } from "@prismalens/registry";
+import type { Manifest } from "@prismalens/wire/registry";
 import { describe, expect, it } from "vitest";
 import { define } from "./define";
 import { kinds } from "./kinds";
@@ -27,7 +27,7 @@ function gaps(name: string, suffix: string): string[] {
 	const l1 = biome.plugins.find((p) => p.path.endsWith(`/l1-${name}.grit`));
 	if (!l1 || !existsSync(new URL(`l1-${name}.grit`, plugins)))
 		out.push(`${name}: no L1 lint plugin in biome.json`);
-	else if (!l1.includes?.includes(`!packages/frontend/src/**/*${suffix}`))
+	else if (!l1.includes?.includes(`!apps/web/src/**/*${suffix}`))
 		out.push(`${name}: its L1 plugin does not exclude *${suffix}`);
 	return out;
 }

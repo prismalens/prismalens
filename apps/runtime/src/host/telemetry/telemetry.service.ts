@@ -34,21 +34,21 @@ import {
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 } from "@nestjs/common";
-import {
-	INSTALL_CHANNELS,
-	type InstallChannel,
-	installChannel,
-} from "@prismalens/config";
-import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
 	TELEMETRY_EVENTS,
 	TelemetrySettings,
 	UpdateTelemetrySettings,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { z } from "zod";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
 import * as clock from "../clock.js";
-import { PrismaService } from "../prisma/prisma.service.js";
+import {
+	INSTALL_CHANNELS,
+	type InstallChannel,
+	installChannel,
+} from "../config/index.js";
 
 const SETTING_KEY = "TELEMETRY";
 /** PostHog project key: a public, ingest-only key meant to ship in clients. */

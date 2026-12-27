@@ -2,16 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	type AccessLevel,
-	automaticRunNotice,
-	type HarnessId,
-} from "@prismalens/config/harness";
-import {
 	projectKindOf,
 	type Schedule,
 	type ScheduleInput,
 	type ThreadStartSubject,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import {
+	type AccessLevel,
+	automaticRunNotice,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {

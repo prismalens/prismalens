@@ -9,7 +9,7 @@ import { statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
-import type { Editor, EditorId } from "@prismalens/contracts";
+import type { Editor, EditorId } from "@prismalens/wire";
 
 interface EditorSpec {
 	id: EditorId;

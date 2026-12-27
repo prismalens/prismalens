@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AgentInstallJob } from "@prismalens/contracts";
+import type { AgentInstallJob } from "@prismalens/wire";
 
 /** `Codex 1.3.0`, `Codex adapter 2.1.0`, or `Codex 1.3.0 with adapter 2.1.0` for a pair. */
 export function copyName(

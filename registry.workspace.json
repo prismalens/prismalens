@@ -1,10 +1,10 @@
 {
 	"hosts": [
-		"packages/frontend/registry.config.json",
-		"packages/@prismalens/providers/registry.config.json"
+		"apps/web/registry.config.json",
+		"packages/wire/registry.config.json"
 	],
 	"ids": {
-		"host": "packages/@prismalens/providers/registry.config.json",
+		"host": "packages/wire/registry.config.json",
 		"kind": "provider"
 	},
 	"guard": {
@@ -23,8 +23,8 @@
 				"ids": "agent",
 				"generic": ["local", "cursor"],
 				"allow": [
-					"packages/@prismalens/providers/src/agent/",
-					"packages/@prismalens/agent-host/src/registry/"
+					"packages/wire/src/providers/agent/",
+					"packages/agent-host/src/registry/"
 				]
 			},
 			{
@@ -48,7 +48,7 @@
 	},
 	"boundaries": [
 		{
-			"from": "packages/frontend/src",
+			"from": "apps/web/src",
 			"deny": [
 				"@prismalens/providers/conformance",
 				"@prismalens/providers/kinds"
@@ -56,12 +56,12 @@
 			"why": "A screen lists providers from the API's providers.list and reads one member's facts from @prismalens/providers; adapters and the kit stay out of the bundle."
 		},
 		{
-			"from": "packages/@prismalens/agent-host/src",
+			"from": "packages/agent-host/src",
 			"deny": ["@prismalens/registry", "@prismalens/providers"],
 			"why": "agent-host is shared with other products and stays a leaf; the providers package references its launch rows by id."
 		},
 		{
-			"from": "packages/@prismalens/providers/src",
+			"from": "packages/wire/src/providers",
 			"deny": [
 				"@prismalens/api",
 				"@prismalens/config",

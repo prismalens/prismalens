@@ -5,16 +5,16 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { homePaths } from "@prismalens/config";
+import { homePaths } from "../config/index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../prisma/prisma.service.js";
+import type { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { ModuleRef } from "@nestjs/core";
 import { RUNS_IN_FLIGHT } from "../runs-in-flight.js";
 import { SettingsService } from "./settings.service.js";
 
 const removal = vi.hoisted(() => ({ failPath: "" }));
-vi.mock("@prismalens/config/held-files", async (importOriginal) => {
-	const fs = await importOriginal<typeof import("@prismalens/config/held-files")>();
+vi.mock("../config/held-files.js", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("../config/held-files.js")>();
 	return { ...fs, rmSync: (path: Parameters<typeof fs.rmSync>[0], options?: Parameters<typeof fs.rmSync>[1]) => {
 		if (path === removal.failPath) throw new Error("instance removal failed");
 		return fs.rmSync(path, options);

@@ -23,8 +23,8 @@ const env = await vi.hoisted(async () => {
 });
 
 const folderRead = vi.hoisted(() => ({ busy: false }));
-vi.mock("../../infrastructure/dispatch/folder-lock.js", async (orig) => {
-	const real = await orig<typeof import("../../infrastructure/dispatch/folder-lock.js")>();
+vi.mock("../../threads/dispatch/folder-lock.js", async (orig) => {
+	const real = await orig<typeof import("../../threads/dispatch/folder-lock.js")>();
 	return {
 		...real,
 		canonical: (...args: Parameters<typeof real.canonical>) => {
@@ -34,8 +34,8 @@ vi.mock("../../infrastructure/dispatch/folder-lock.js", async (orig) => {
 	};
 });
 
-const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { PrismaJobStore } = await import("../../infrastructure/dispatch/job-store.js");
+const { PrismaService } = await import("../../store/prisma/prisma.service.js");
+const { PrismaJobStore } = await import("../../threads/dispatch/job-store.js");
 const { SchedulesService } = await import("./schedules.service.js");
 
 type Prisma = InstanceType<typeof PrismaService>;
@@ -82,7 +82,7 @@ describe("SchedulesService (#979)", () => {
 	}
 
 	beforeAll(async () => {
-		const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+		const { resolveMigrationsDir, runMigrations } = await import("../../store/migrator/index.js");
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();

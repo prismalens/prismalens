@@ -68,7 +68,7 @@ const asksHelp = ["--help", "-h", "--version", "-v"].some((a) =>
 );
 if (argv.length > 0 && !asksHelp) {
 	const { homePaths, HomePathsError, setHomeCreator } = await import(
-		"@prismalens/config"
+		"../src/host/config/index.js"
 	);
 	setHomeCreator(cliVersion());
 	// Set-aside acts on the 0.5 workspace the inspection refuses; its own checks run in reset.

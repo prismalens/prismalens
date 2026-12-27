@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineClosed } from "@prismalens/registry";
+import { defineClosed } from "@prismalens/wire/registry";
 
 /**
  * Where on a screen a fact can show. `match` is the CSS an element's nearest region answers

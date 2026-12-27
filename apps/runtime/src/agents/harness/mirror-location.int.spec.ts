@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { objectDirFor } from "../../modules/thread-runs/evidence-blob.js";
+import { objectDirFor } from "../../threads/runs/evidence-blob.js";
 import {
 	mirrorRoot,
 	setMirrorLocations,
@@ -24,7 +24,7 @@ import {
 	sweepUnusedMirrors,
 } from "./mirror-location.js";
 import { mirrorPathFor, RepoSourceService } from "./repo-source.service.js";
-import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
+import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/wire";
 import { releaseWorktreesIn, setRunWorkspaceSource } from "./run-worktree.js";
 
 vi.setConfig({ testTimeout: 16_000 }); // slowest test 5307 ms; 3x, rounded up to the second, at least 5 s (#1154)

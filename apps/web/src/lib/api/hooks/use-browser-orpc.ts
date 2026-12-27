@@ -7,7 +7,7 @@ import type {
 	BrowserSettingsChange,
 	BrowserStreamEvent,
 	BrowserTab,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import {
 	type QueryClient,
 	useMutation,

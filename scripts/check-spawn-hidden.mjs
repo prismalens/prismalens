@@ -12,14 +12,14 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ts = createRequire(
-	join(ROOT, "packages/@prismalens/registry/package.json"),
-)("typescript");
+const ts = createRequire(join(ROOT, "tools/registry/package.json"))(
+	"typescript",
+);
 
 /** Product code and the sim; tests and fixtures start their own children and are left out. */
 const DIRS = [
-	"packages/api/src",
-	"packages/cli/src",
+	"apps/runtime/src",
+	"apps/runtime/src",
 	...readdirSync(join(ROOT, "packages/@prismalens")).map(
 		(p) => `packages/@prismalens/${p}/src`,
 	),

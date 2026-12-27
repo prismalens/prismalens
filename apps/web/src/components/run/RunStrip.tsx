@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunState } from "@prismalens/contracts";
+import type { RunState } from "@prismalens/wire";
 import { LogIn, TriangleAlert } from "lucide-react";
 import { Status, type StatusKind, statusWord } from "@/components/kit/Status";
 import { RunDot } from "@/components/run/RunDot";

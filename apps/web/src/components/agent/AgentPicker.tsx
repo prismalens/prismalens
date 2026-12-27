@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
-import type { HarnessSetting, HarnessStatus } from "@prismalens/contracts";
+import type { HarnessSetting, HarnessStatus } from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { Picker } from "@/components/kit/Picker";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import { AgentMark } from "./AgentMark";

@@ -20,26 +20,6 @@ import {
 	resolve,
 } from "node:path";
 import type { HookResult } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
-import {
-	DEFAULT_ACCESS_LEVEL,
-	GATEWAY_RUN_FILE,
-	HARNESS_IDS,
-	HARNESS_REGISTRY,
-	type HarnessId,
-	harnessTermsGate,
-	type ModelSource,
-	type RunStarter,
-	reopens,
-	resolveAccess,
-	resolveHarnessModel,
-} from "@prismalens/config/harness";
-import {
-	harnessLaunch,
-	type LaunchProbe,
-} from "@prismalens/config/harness-selection";
-import { renameSync, rmSync } from "@prismalens/config/held-files";
-import { THREAD_DEFAULTS } from "@prismalens/config/thread-run";
 import {
 	AccessLevelSchema,
 	AttachmentRefSchema,
@@ -59,9 +39,22 @@ import {
 	type TurnOutcome,
 	threadChatContext,
 	type WorkflowStatus,
-} from "@prismalens/contracts";
-import type { HostStop, RunUsage } from "@prismalens/contracts/schemas";
-import { heldSharedRevision } from "@prismalens/contracts/schemas";
+} from "@prismalens/wire";
+import {
+	DEFAULT_ACCESS_LEVEL,
+	GATEWAY_RUN_FILE,
+	HARNESS_IDS,
+	HARNESS_REGISTRY,
+	type HarnessId,
+	harnessTermsGate,
+	type ModelSource,
+	type RunStarter,
+	reopens,
+	resolveAccess,
+	resolveHarnessModel,
+} from "@prismalens/wire/config/harness";
+import type { HostStop, RunUsage } from "@prismalens/wire/schemas";
+import { heldSharedRevision } from "@prismalens/wire/schemas";
 import {
 	buildFreshSummary,
 	buildHandoff,
@@ -76,18 +69,14 @@ import {
 	type SteerPort,
 	type ThreadSink,
 	withSender,
-} from "@prismalens/engine";
-import type { HarnessScope } from "@prismalens/integrations/harness";
-import { enrichContext, Logger } from "@prismalens/logger";
-import { runWithWideEvent } from "@prismalens/logger/standalone";
-import * as clock from "../../core/clock.js";
+} from "../../agents/engine/index.js";
 import {
 	AgentProgramChangingError,
 	useAgentProgram,
-} from "../../core/harness/agent-use.js";
-import { gitEnv } from "../../core/harness/git-env.js";
-import type { AgentRuntime } from "../../core/harness/harness.service.js";
-import { displayNameFor } from "../../core/harness/repo-source.service.js";
+} from "../../agents/harness/agent-use.js";
+import { gitEnv } from "../../agents/harness/git-env.js";
+import type { AgentRuntime } from "../../agents/harness/harness.service.js";
+import { displayNameFor } from "../../agents/harness/repo-source.service.js";
 import {
 	bindRun,
 	mayHoldWork,
@@ -97,9 +86,22 @@ import {
 	type SweepOptions,
 	sweepRunWorktrees,
 	unbindRun,
-} from "../../core/harness/run-worktree.js";
-import { ASK_DOCK } from "../../modules/gateway/tools/asks.js";
-import { objectDirFor } from "../../modules/thread-runs/evidence-blob.js";
+} from "../../agents/harness/run-worktree.js";
+import { RUN_WARNING, recordRunWarning } from "../../bootstrap/run-warning.js";
+import * as clock from "../../host/clock.js";
+import {
+	harnessLaunch,
+	type LaunchProbe,
+} from "../../host/config/harness-selection.js";
+import { renameSync, rmSync } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
+import { THREAD_DEFAULTS } from "../../host/config/thread-run.js";
+import { enrichContext, Logger } from "../../host/logger/index.js";
+import { runWithWideEvent } from "../../host/logger/integrations/standalone/index.js";
+import type { HarnessScope } from "../../integrations/harness/index.js";
+import { ASK_DOCK } from "../../transport/gateway/tools/asks.js";
+import { outsideAddresses } from "../../transport/tool-clients/outside-ports.js";
+import { objectDirFor } from "../runs/evidence-blob.js";
 import {
 	type AgentSession,
 	agentSessionsOf,
@@ -107,18 +109,10 @@ import {
 	inheritedLevel,
 	rowKey,
 	sessionKey,
-} from "../../modules/thread-runs/follow-up-route.js";
-import { compareFor } from "../../modules/thread-runs/run-views.js";
-import {
-	activeTurns,
-	finishRevert,
-} from "../../modules/thread-runs/turn-revert.js";
-import {
-	snapshotTurn,
-	warmSnapshots,
-} from "../../modules/thread-runs/worktree-scopes.js";
-import { outsideAddresses } from "../../modules/tool-clients/outside-ports.js";
-import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
+} from "../runs/follow-up-route.js";
+import { compareFor } from "../runs/run-views.js";
+import { activeTurns, finishRevert } from "../runs/turn-revert.js";
+import { snapshotTurn, warmSnapshots } from "../runs/worktree-scopes.js";
 import {
 	CheckoutUnreadable,
 	checkoutRoot,

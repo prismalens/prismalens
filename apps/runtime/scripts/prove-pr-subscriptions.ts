@@ -8,7 +8,7 @@
  * the rest still run, and the exit code is non-zero when any failed. Writes
  * `<out>/report.json` and, with `--shots`, the panel and transcript in light and dark.
  *   PRISMALENS_HOME=<sim workspace> PRISMALENS_CONDITIONS_STATE=<sim>/conditions \
- *     pnpm --filter @prismalens/api exec tsx scripts/prove-pr-subscriptions.ts --url <sim url> --out <dir> [--only P3,P5] [--shots]
+ *     pnpm --filter prismalens exec tsx scripts/prove-pr-subscriptions.ts --url <sim url> --out <dir> [--only P3,P5] [--shots]
  * Start the sim with `PRISMALENS_CONDITIONS=fake-code-host,standby pnpm sim up`. Steps that
  * restart the sim (P3, P4, P16, P17) run `pnpm sim restart` from the repo root.
  */
@@ -23,9 +23,8 @@ import {
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultSpec, ownTextHash } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
-import { prisma } from "@prismalens/database";
+import { defaultSpec, ownTextHash } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import {
 	type Api,
 	connect,
@@ -33,6 +32,7 @@ import {
 	sleep,
 	stateDir,
 } from "../../../scripts/fakes/conditions/lib.mjs";
+import { prisma } from "../src/store/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, "../../..");
@@ -554,7 +554,7 @@ async function shot(
 	if (!SHOTS) return;
 	mkdirSync(SHOTS, { recursive: true });
 	if (!browser) {
-		const req = createRequire(join(ROOT, "packages/frontend/package.json"));
+		const req = createRequire(join(ROOT, "apps/web/package.json"));
 		const { chromium } = req("@playwright/test") as {
 			chromium: { launch(): Promise<Browser> };
 		};

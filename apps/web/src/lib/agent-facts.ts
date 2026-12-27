@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { HarnessStatus } from "@prismalens/wire";
 import {
 	HARNESS_REGISTRY,
 	type HarnessDescriptor,
 	type HarnessId,
-} from "@prismalens/config/harness";
-import type { HarnessStatus } from "@prismalens/contracts";
+} from "@prismalens/wire/config/harness";
 
 /**
  * What the agent registry says of an agent, by the id a status carries. Every

@@ -4,14 +4,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import pino, { type Logger as PinoLogger } from "pino";
+import { prettyFactory } from "pino-pretty";
 import {
 	ensureAppDataDir,
 	getAppDataDir,
 	getConfig,
 	inside,
-} from "@prismalens/config";
-import pino, { type Logger as PinoLogger } from "pino";
-import { prettyFactory } from "pino-pretty";
+} from "../../config/index.js";
 import type { LoggerOptions, LogLevel, ServiceInfo } from "../index.js";
 import { enrichContext, getRequestScope } from "./context.js";
 

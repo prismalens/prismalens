@@ -11,7 +11,7 @@ import {
 	askActionTitle,
 	type PrHost,
 	prHostTerms,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 export const counted = (n: number, one: string) =>
 	`${n} ${n === 1 ? one : `${one}s`}`;

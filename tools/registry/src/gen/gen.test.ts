@@ -29,7 +29,7 @@ import {
 	readObjects,
 } from "./extract.ts";
 
-const KIND = `import { defineKind } from "@prismalens/registry";
+const KIND = `import { defineKind } from "@prismalens/wire/registry";
 export const widget = defineKind({
 	name: "widget",
 	suffix: ".widgets.ts",

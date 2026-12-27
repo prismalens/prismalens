@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESTART_NOTE } from "./handoff.js";
 import { createSteerChannel, runThread } from "./run-thread.js";

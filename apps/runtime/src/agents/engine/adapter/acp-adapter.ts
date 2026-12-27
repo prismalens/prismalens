@@ -22,7 +22,7 @@ import type {
 	SessionOpening,
 	ToolCategory,
 	TurnUsage,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import {
 	AskPermissionOptionSchema,
 	type AskSource,
@@ -30,7 +30,7 @@ import {
 	SUBAGENT_TEXT_CAP,
 	type SubagentState,
 	THOUGHT_MAX_BYTES,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import type { GatewayCall } from "../run/gateway.js";
 import { askIdentity, type PermissionOption } from "../run/permission.js";
 import { scrub } from "../run/redact.js";

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessId } from "@prismalens/config/harness";
 import {
 	THREAD_TITLE_LENGTH,
 	type ThreadTitleSettings,
 	titleModelOf,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
+import type { HarnessId } from "@prismalens/wire/config/harness";
 import { ModelChip, useAgentChoice } from "@/components/agent/AgentPicker";
 import { settingOf } from "@/components/kit/registry";
 import { AdvancedFold } from "@/components/shared/AdvancedFold";

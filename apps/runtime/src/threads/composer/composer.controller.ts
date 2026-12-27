@@ -3,7 +3,7 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { draftsContract, referencesContract } from "@prismalens/contracts";
+import { draftsContract, referencesContract } from "@prismalens/wire";
 import { ReferencesService } from "../references/references.service.js";
 import { DraftsService } from "./drafts.service.js";
 

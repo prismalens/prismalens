@@ -7,7 +7,7 @@ import {
 	HomeRefusedError,
 	homePaths,
 	openHome,
-} from "@prismalens/config";
+} from "prismalens/host/config";
 
 /** `legacy` is set when the home holds a 0.5 workspace the person may move aside. */
 export type DesktopHome =

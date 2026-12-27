@@ -6,9 +6,9 @@
  * unlinking the PR, and must not depend on how the PR URL was cased.
  * Seam: FixThreadsService.start() writes the fix, FixThreadsService.preview() reads its coverage.
  */
-import type { PullRequest } from "@prismalens/contracts";
+import type { PullRequest } from "@prismalens/wire";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import type { PullRequestsService } from "./pull-requests.service.js";
 import type { ThreadsService } from "./threads.service.js";

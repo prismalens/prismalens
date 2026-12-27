@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/client";
-import type { SettledState } from "@prismalens/contracts";
+import type { SettledState } from "@prismalens/wire";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -3,22 +3,22 @@
 
 import { Controller, Logger, Optional } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { integrationsContract, sourcesContract } from "@prismalens/contracts";
+import { integrationsContract, sourcesContract } from "@prismalens/wire";
 import type {
 	AuthTemplateResponse,
 	Connection as ConnectionResponse,
 	ConnectionWithIntegration as ConnectionWithIntegrationResponse,
 	Integration as IntegrationResponse,
-} from "@prismalens/contracts/schemas";
-import type { Connection, Integration } from "@prismalens/database";
+} from "@prismalens/wire/schemas";
+import { requireOwner } from "../../host/access/owner.js";
+import * as clock from "../../host/clock.js";
+import type { Connection, Integration } from "../../store/index.js";
+import { ImagesService } from "../../threads/images/images.service.js";
 import {
 	type AuthTemplate,
 	getTemplate,
 	isLegacyTemplateId,
-} from "@prismalens/integrations";
-import { requireOwner } from "../../core/auth/owner.js";
-import * as clock from "../../core/clock.js";
-import { ImagesService } from "../images/images.service.js";
+} from "../index.js";
 import { GitCredentialService } from "./git-credential.service.js";
 import {
 	HostListingError,

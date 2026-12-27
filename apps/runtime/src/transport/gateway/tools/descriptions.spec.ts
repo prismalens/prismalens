@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { annotationsFor, inputSchemaOf, runView } from "@prismalens/integrations/harness";
+import { annotationsFor, inputSchemaOf, runView } from "../../../integrations/harness/index.js";
 import { describe, expect, it } from "vitest";
-import type { ThreadCaller } from "../../thread-tools/caller.js";
+import type { ThreadCaller } from "../../../threads/tools/caller.js";
 import { type GatewayToolData, gatewayTools, threadToolset } from "./index.js";
-import { HOUSE_RULES } from "@prismalens/contracts/schemas";
+import { HOUSE_RULES } from "@prismalens/wire/schemas";
 
 /** Tool data is only read when a tool runs; describing them needs none. */
 const NO_DATA = new Proxy({}, { get: () => ({}) }) as GatewayToolData;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectImportAvailability, Whoami } from "@prismalens/contracts";
+import type { ProjectImportAvailability, Whoami } from "@prismalens/wire";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { operatorQueryOptions } from "@/hooks/use-operator";

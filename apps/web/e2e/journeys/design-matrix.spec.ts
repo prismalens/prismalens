@@ -8,10 +8,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import {
-	THREAD_RECORDS_PATH,
-	threadPath,
-} from "@prismalens/contracts/thread-paths";
+import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/wire/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	drawOnly,

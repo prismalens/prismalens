@@ -6,7 +6,7 @@
  * adapter in `code-hosts/` (#1122). Every read is conditional on the ETag the
  * last one got. Image URLs are stored, never fetched here.
  */
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import type { CodeHostKind } from "./code-hosts/adapter.js";
 import type {
 	EtagCache,

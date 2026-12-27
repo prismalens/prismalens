@@ -6,7 +6,7 @@ import {
 	inboundLine,
 	isBlockedMode,
 	shortTime,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { failureWords } from "@/lib/failure-words";
 import { stopCause } from "@/lib/stop-causes";
 

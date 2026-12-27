@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunWorkspace } from "@prismalens/contracts";
+import type { RunWorkspace } from "@prismalens/wire";
 import { act } from "react";
 import { expect, it } from "vitest";
 import { renderWithApp } from "@/test/render";

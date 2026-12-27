@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "@prismalens/auth";
-import { ASK_REFUSAL, type CanonicalEvent, type PendingAsk } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "../../src/host/auth/index.js";
+import { ASK_REFUSAL, type CanonicalEvent, type PendingAsk } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -190,7 +190,7 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 	it("Given a pending question, When a run's bearer answers, Then it is refused and the question still waits", async () => {
 		const thread = await startThread("delta", "ask-user");
 		const askId = await ask(thread);
-		const { AskForbidden } = await import("../../src/modules/asks/asks.contract.js");
+		const { AskForbidden } = await import("../../src/threads/asks/asks.contract.js");
 		await expect(
 			(await pl.asks()).answer(thread, askId, { ...reply.answer, answers: { q1: { options: ["o1"] } } }, { host: true, via: "run" }),
 		).rejects.toThrow(new AskForbidden(ASK_REFUSAL.run));

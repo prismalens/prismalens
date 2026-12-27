@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ASK_REFUSAL, type PendingAsk } from "@prismalens/contracts";
+import { ASK_REFUSAL, type PendingAsk } from "@prismalens/wire";
 import { describe, expect, it, vi } from "vitest";
-import { CHECKOUT_BUSY } from "../../infrastructure/dispatch/checkout-lease.js";
-import { FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.js";
-import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
+import { CHECKOUT_BUSY } from "../dispatch/checkout-lease.js";
+import { FollowUpRefused } from "../dispatch/dispatch.service.js";
+import { FOLDER_BUSY } from "../dispatch/folder-lock.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
-import { askQuestions, askTools } from "../gateway/tools/asks.js";
+import { askQuestions, askTools } from "../../transport/gateway/tools/asks.js";
 import { answerText, secretNameRefusal, ToolAsksService } from "./tool-asks.service.js";
 
 const THREAD = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";

@@ -16,7 +16,6 @@ import {
 	versionOf,
 	writeLaunchFiles,
 } from "@prismalens/agent-host";
-import { compareVersions } from "@prismalens/config";
 import {
 	type AccessLevel,
 	DEFAULT_ACCESS_LEVEL,
@@ -31,12 +30,7 @@ import {
 	modeFidelity,
 	NO_MODE_KEY,
 	resolveAccess,
-} from "@prismalens/config/harness";
-import {
-	type HarnessLaunch,
-	harnessLaunch,
-	resolveOnPath,
-} from "@prismalens/config/harness-selection";
+} from "@prismalens/wire/config/harness";
 import {
 	type AgentCommand,
 	AgentCommandsSchema,
@@ -64,7 +58,13 @@ import {
 	type ThreadRunContext,
 	type TurnInputPart,
 	type TurnUsage,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
+import {
+	type HarnessLaunch,
+	harnessLaunch,
+	resolveOnPath,
+} from "../../../host/config/harness-selection.js";
+import { compareVersions } from "../../../host/config/index.js";
 import {
 	AcpAdapter,
 	flattenAcpContent,

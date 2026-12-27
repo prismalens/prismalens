@@ -4,24 +4,24 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
+import { z } from "zod";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { PreviewsService } from "../../host/previews/previews.service.js";
 import {
 	type HarnessTool,
 	harnessMcpServer,
 	runView,
 	type ToolContext,
-} from "@prismalens/integrations/harness";
-import { Logger } from "@prismalens/logger";
-import { z } from "zod";
-import * as clock from "../../core/clock.js";
-import { liveChanges } from "../../core/live/live-changes.js";
-import { PreviewsService } from "../../core/previews/previews.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { liveReceipts } from "../../infrastructure/dispatch/thread-run.js";
+} from "../../integrations/harness/index.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { DispatchService } from "../../threads/dispatch/dispatch.service.js";
+import { liveReceipts } from "../../threads/dispatch/thread-run.js";
+import type { ThreadCaller } from "../../threads/tools/caller.js";
+import { ThreadTools } from "../../threads/tools/thread-tools.service.js";
 import { jsonMcpHandler } from "../gateway/json-mcp-handler.js";
-import type { ThreadCaller } from "../thread-tools/caller.js";
-import { ThreadTools } from "../thread-tools/thread-tools.service.js";
+import { liveChanges } from "../live/live-changes.js";
 import { type CallerHost, isInsideAgent } from "./caller.js";
 import { callerHost } from "./caller-host.js";
 import {

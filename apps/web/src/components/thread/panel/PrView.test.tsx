@@ -7,7 +7,7 @@ import type {
 	PrCheckRun,
 	PrReviewThread,
 	ThreadLink,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";

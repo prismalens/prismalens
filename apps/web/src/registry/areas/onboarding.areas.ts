@@ -7,9 +7,9 @@ export const onboarding = define.area({
 	id: "onboarding",
 	label: "First run: welcome, pairing and setup",
 	roots: [
-		"packages/frontend/src/routes/welcome.tsx",
-		"packages/frontend/src/routes/pair.tsx",
-		"packages/frontend/src/components/welcome",
+		"apps/web/src/routes/welcome.tsx",
+		"apps/web/src/routes/pair.tsx",
+		"apps/web/src/components/welcome",
 	],
 	data: [
 		"operator.whoami",

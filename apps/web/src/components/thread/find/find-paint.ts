@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { compareKeys, findOccurrences } from "@prismalens/contracts";
+import { compareKeys, findOccurrences } from "@prismalens/wire";
 import type { FindView } from "./find-highlight";
 
 /** Paints the hits in the rows on screen; a failure clears them rather than break the page. */

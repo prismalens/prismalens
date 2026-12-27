@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { randomBytes } from "node:crypto";
-import type { ThreadStatus } from "@prismalens/contracts/schemas";
-import * as clock from "../../core/clock.js";
+import type { ThreadStatus } from "@prismalens/wire/schemas";
+import * as clock from "../../host/clock.js";
 
 /** How long a set or a wait's cursor is kept. */
 export const KEPT_MS = 60 * 60_000;

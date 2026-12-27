@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { TurnInputPart } from "@prismalens/contracts";
+import type { TurnInputPart } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { Problem } from "@/components/shared/State";
 import { orpc } from "@/lib/api/orpc-client";

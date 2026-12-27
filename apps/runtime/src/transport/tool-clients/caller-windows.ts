@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { AGENT_MARK } from "@prismalens/agent-host";
-import { describeWindowsProcesses } from "../../infrastructure/dispatch/windows-process-snapshot.js";
+import { describeWindowsProcesses } from "../../threads/dispatch/windows-process-snapshot.js";
 import type { CallerHost, MarkPresence } from "./caller.js";
 
 const ERROR_INSUFFICIENT_BUFFER = 122;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { entry } from "@prismalens/registry";
+import { entry } from "@prismalens/wire/registry";
 import type { AreaDef, AreaSpec } from "./kinds/area";
 import type { BehaviourDef, BehaviourSpec } from "./kinds/behaviour";
 import type { BlockDef, BlockSpec } from "./kinds/block";

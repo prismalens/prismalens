@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { NO_CHECKS, type PrCheckRun, type PrFile, type PrFiles, type PullRequest } from "@prismalens/contracts";
+import { NO_CHECKS, type PrCheckRun, type PrFile, type PrFiles, type PullRequest } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { finishAction } from "./pr-ask.js";
 

@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RunWorkspace } from "@prismalens/contracts";
+import type { RunWorkspace } from "@prismalens/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	changedPaths,
@@ -52,7 +52,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 	};
 });
 // The setup file already loaded the built module with the real fs, so this loads it again from source.
-vi.mock("@prismalens/config/held-files", () => import("../../../../@prismalens/agent-host/src/held-files.js"));
+vi.mock("../../host/config/held-files.js", () => import("../../../../../packages/agent-host/src/held-files.js"));
 const realPlatform = process.platform;
 
 vi.setConfig({ testTimeout: 14_000 }); // slowest test 4511 ms; 3x, rounded up to the second, at least 5 s (#1154)

@@ -16,9 +16,9 @@ import {
 	type ThreadPageInput,
 	type ThreadState,
 	withEditedText,
-} from "@prismalens/contracts";
-import { PrismaService } from "../../../core/prisma/prisma.service.js";
+} from "@prismalens/wire";
 import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
+import { PrismaService } from "../../../store/prisma/prisma.service.js";
 import { AsksService } from "../../asks/asks.service.js";
 import { cutForPage } from "./cut.js";
 import {

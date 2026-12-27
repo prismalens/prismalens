@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AskActionChanges } from "@prismalens/contracts";
-import { askChanges } from "../asks/ask-changes.js";
-import { numstat } from "../thread-runs/worktree-changes.js";
+import type { AskActionChanges } from "@prismalens/wire";
+import { askChanges } from "./asks/ask-changes.js";
 import { localGit } from "./git-local.js";
+import { numstat } from "./runs/worktree-changes.js";
 
 /**
  * What `commit` adds to `base`, from this checkout's copy of the remote's branch. A base it has

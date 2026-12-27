@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACP_MARKS } from "@prismalens/config/acp-marks";
+import { ACP_MARKS } from "@prismalens/wire/config/acp-marks";
 import {
 	ACP_REGISTRY,
 	type AcpRegistryEntry,
 	installLineFor,
-} from "@prismalens/config/acp-registry";
+} from "@prismalens/wire/config/acp-registry";
 import { CircleDashed, Search } from "lucide-react";
 import { useId, useState } from "react";
 import { acpOwners, RegistryMark } from "@/components/agent/AgentMark";

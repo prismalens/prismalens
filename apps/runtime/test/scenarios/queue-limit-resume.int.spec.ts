@@ -5,9 +5,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { LIMIT_RESET_NOTE } from "../../src/modules/wakes/session.js";
+import { LIMIT_RESET_NOTE } from "../../src/automation/wakes/session.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -41,7 +41,7 @@ async function startThread(sessionName: string) {
 }
 
 async function queueOf() {
-	const { ThreadQueue } = await import("../../src/infrastructure/queue/thread-queue.js");
+	const { ThreadQueue } = await import("../../src/threads/queue/thread-queue.js");
 	return pl.resolve<InstanceType<typeof ThreadQueue>>(ThreadQueue) as InstanceType<typeof ThreadQueue>;
 }
 
@@ -60,7 +60,7 @@ describe("a limit's resume", () => {
 	it("sends the note and only the cut message, with its files and quotes; a second pass sends nothing", async () => {
 		const id = await startThread("limit-mid-turn");
 		await pl.stopRecorded(id, 30_000);
-		const { attachmentsDir } = await import("../../src/modules/thread-runs/attachments.service.js");
+		const { attachmentsDir } = await import("../../src/threads/runs/attachments.service.js");
 		mkdirSync(attachmentsDir(), { recursive: true });
 		writeFileSync(join(attachmentsDir(), FILE.id), "note");
 		const queue = await queueOf();
@@ -165,7 +165,7 @@ describe("a limit's resume", () => {
 
 		// Nothing holds the thread now: what another thread sends next reaches the agent.
 		if (!draft) await fromThread("FROM-A-THREAD fake-session:success");
-		const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
+		const { ThreadTreeService } = await import("../../src/threads/tree/thread-tree.service.js");
 		await (pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService) as InstanceType<typeof ThreadTreeService>).drain();
 		await eventually(
 			async () => prompts().slice(before + (draft ? 1 : 0)).filter((p) => p.includes("FROM-A-THREAD")).length,

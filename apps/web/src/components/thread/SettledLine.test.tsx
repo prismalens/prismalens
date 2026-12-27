@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/client";
-import type { ThreadStatusInfo } from "@prismalens/contracts";
+import type { ThreadStatusInfo } from "@prismalens/wire";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SettleDialog } from "@/components/shell/SettleDialog";

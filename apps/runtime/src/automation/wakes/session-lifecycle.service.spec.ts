@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { WakeKind } from "@prismalens/contracts";
-import type { OutgoingMessage } from "@prismalens/engine";
+import type { WakeKind } from "@prismalens/wire";
+import type { OutgoingMessage } from "../../agents/engine/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { SessionLifecycleService } from "./session-lifecycle.service.js";
 import { WakesService } from "./wakes.service.js";

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import type { ImagesService } from "../images/images.service.js";
+import type { ImagesService } from "../../threads/images/images.service.js";
 import type { GitCredentialService } from "./git-credential.service.js";
 import type { HostRepositoriesService } from "./host-repositories.service.js";
 import { IntegrationsController } from "./integrations.controller.js";

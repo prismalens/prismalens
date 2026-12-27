@@ -5,7 +5,7 @@ import {
 	ASK_REFUSAL,
 	type AskRefusalReason,
 	type PendingAsk,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 
 export interface AskRefusal {
 	reason: AskRefusalReason;

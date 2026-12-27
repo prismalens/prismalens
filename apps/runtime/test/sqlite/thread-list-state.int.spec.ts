@@ -5,9 +5,9 @@ import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	type ThreadFeed,
 	ThreadFeedQuerySchema,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { setAgentTitle } from "../../src/modules/threads/thread-titles.js";
+import { setAgentTitle } from "../../src/threads/thread-titles.js";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1778 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -144,7 +144,7 @@ describe("Thread list state on SQLite (#1020)", () => {
 
 		// Imported once booted: it reads the config, which the scenario sets first.
 		const { ThreadsService } = await import(
-			"../../src/modules/threads/threads.service.js"
+			"../../src/threads/threads.service.js"
 		);
 		const threads = pl.resolve<InstanceType<typeof ThreadsService>>(ThreadsService)!;
 		const sectionAt = async (at: number) =>

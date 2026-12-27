@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ModelPrice } from "@prismalens/contracts";
+import type { ModelPrice } from "@prismalens/wire";
 import { useId, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { fact } from "@/components/kit/fact";

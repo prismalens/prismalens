@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // Zod-free, so the shell reads these without loading a schema (#1130).
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "../config/harness.js";
 import type {
 	FailureMode,
 	LimitWindow,

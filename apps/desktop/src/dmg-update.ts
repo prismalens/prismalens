@@ -5,9 +5,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import { rename, rm } from "@prismalens/config/held-files";
 import type { UpdateInfo } from "builder-util-runtime";
 import type { Session } from "electron";
+import { rename, rm } from "prismalens/host/config/held-files";
 
 export type DiskImage = {
 	name: string;

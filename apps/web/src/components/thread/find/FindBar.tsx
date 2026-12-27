@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	FIND_QUERY_MAX,
-	FIND_SCOPES,
-	type FindScope,
-} from "@prismalens/contracts";
+import { FIND_QUERY_MAX, FIND_SCOPES, type FindScope } from "@prismalens/wire";
 import {
 	CaseSensitive,
 	ChevronDown,

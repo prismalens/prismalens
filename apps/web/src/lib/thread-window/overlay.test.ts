@@ -5,7 +5,7 @@ import type {
 	CanonicalEvent,
 	PendingAsk,
 	ThreadState,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { overlayAsks, queueEvents } from "./overlay";
 

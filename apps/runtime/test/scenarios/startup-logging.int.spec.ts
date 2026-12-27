@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import { resetConfig } from "@prismalens/config";
-import { Logger } from "@prismalens/logger";
+import { resetConfig } from "../../src/host/config/index.js";
+import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 
@@ -45,12 +45,12 @@ async function bootAndReadLog(level: "info" | "debug") {
 	Logger.resetInstance();
 	resetConfig();
 
-	const { runMigrations } = await import("@prismalens/database/migrator");
+	const { runMigrations } = await import("../../src/store/migrator/index.js");
 	await runMigrations({ log: () => {} });
 	const { NestFactory } = await import("@nestjs/core");
-	const { LoggerService } = await import("@prismalens/logger/nestjs");
+	const { LoggerService } = await import("../../src/host/logger/integrations/nestjs/index.js");
 	const { API_ROUTE_OPTIONS } = await import("../../src/shared/constants/routes.js");
-	const { AppModule } = await import("../../src/app.module.js");
+	const { AppModule } = await import("../../src/bootstrap/app.module.js");
 
 	const app: INestApplication = await NestFactory.create(AppModule, {
 		...API_ROUTE_OPTIONS,

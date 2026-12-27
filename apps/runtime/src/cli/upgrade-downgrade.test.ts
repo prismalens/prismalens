@@ -38,8 +38,8 @@ vi.mock("node:child_process", async (original) => ({
 }));
 vi.mock("../version.js", () => ({ cliVersion: () => h.current }));
 // The machine's own service, workspace and install channel must not decide these cases.
-vi.mock("@prismalens/config", async (original) => ({
-	...(await original<typeof import("@prismalens/config")>()),
+vi.mock("../host/config/index.js", async (original) => ({
+	...(await original<typeof import("../host/config/index.js")>()),
 	installChannel: () => "npm",
 	updateOwner: () => "npm",
 	installedService: () => null,

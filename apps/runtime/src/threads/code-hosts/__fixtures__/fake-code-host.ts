@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash } from "node:crypto";
-import * as clock from "../../../../core/clock.js";
+import * as clock from "../../../host/clock.js";
 
 /**
  * A code host that keeps its pull requests' state and changes it on a timeline, served

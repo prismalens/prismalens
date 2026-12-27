@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/nest";
-import type { RunChoice } from "@prismalens/contracts";
+import type { RunChoice } from "@prismalens/wire";
 import type { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 

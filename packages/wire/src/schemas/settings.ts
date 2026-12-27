@@ -5,12 +5,12 @@
  * Settings schemas: harness detection, thread policy, danger zone, MCP.
  */
 
+import { z } from "zod";
 import {
 	ACCESS_LEVELS,
 	HARNESS_IDS,
 	SANDBOX_STATES,
-} from "@prismalens/config/harness";
-import { z } from "zod";
+} from "../config/harness.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { BLOCKED_MODES } from "./provider-failure-values.js";
 import { MODEL_LABELS } from "./settings-values.js";
@@ -850,7 +850,7 @@ export const DangerOperationResultSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type DangerOperationResult = z.infer<typeof DangerOperationResultSchema>;
 
-import { type MCPServerId, mcpServerIdSchema } from "@prismalens/config/mcp";
+import { type MCPServerId, mcpServerIdSchema } from "../config/mcp.js";
 import { lazySchema } from "../lazy-schema.js";
 
 /**

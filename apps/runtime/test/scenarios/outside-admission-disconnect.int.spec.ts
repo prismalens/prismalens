@@ -5,10 +5,10 @@
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "./support/scenario-app.js";
 import { randomUUID } from "node:crypto";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { isSettled } from "../../src/modules/threads/settled.js";
+import { isSettled } from "../../src/threads/settled.js";
 import {
 	admission,
 	type Caller,
@@ -18,13 +18,13 @@ import {
 	sendAs,
 	startAs,
 	threadOf,
-} from "../../src/modules/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+} from "../../src/transport/tool-clients/__fixtures__/admission.js";
+import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
 import {
 	closeOwnerApp,
 	disconnect,
 	pl,
-} from "../../src/modules/tool-clients/__fixtures__/owner.js";
+} from "../../src/transport/tool-clients/__fixtures__/owner.js";
 import {
 	bootWithAgent,
 	completed,

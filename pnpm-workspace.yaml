@@ -1,6 +1,6 @@
 packages:
+  - apps/*
   - packages/*
-  - packages/@prismalens/*
 
 catalog:
   '@nestjs/common': ^12.6.3

@@ -5,10 +5,10 @@
 // First, and bare so it stays first: it names the workspace before anything reads the config.
 import "./support/scenario-app.js";
 import { randomUUID } from "node:crypto";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { clearReceipt } from "../../src/infrastructure/dispatch/harness-receipt.js";
-import { runDirFor } from "../../src/infrastructure/dispatch/thread-run.js";
+import { clearReceipt } from "../../src/threads/dispatch/harness-receipt.js";
+import { runDirFor } from "../../src/threads/dispatch/thread-run.js";
 import {
 	caller,
 	everything,
@@ -16,13 +16,13 @@ import {
 	sendAs,
 	startAs,
 	threadOf,
-} from "../../src/modules/tool-clients/__fixtures__/admission.js";
-import { prisma } from "../../src/modules/tool-clients/__fixtures__/outside-apps.js";
+} from "../../src/transport/tool-clients/__fixtures__/admission.js";
+import { prisma } from "../../src/transport/tool-clients/__fixtures__/outside-apps.js";
 import {
 	closeOwnerApp,
 	disconnect,
 	pl,
-} from "../../src/modules/tool-clients/__fixtures__/owner.js";
+} from "../../src/transport/tool-clients/__fixtures__/owner.js";
 import {
 	bootWithAgent,
 	completed,

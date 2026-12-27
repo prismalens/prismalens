@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getConfig, resetConfig } from "@prismalens/config";
+import { getConfig, resetConfig } from "../host/config/index.js";
 import { expect, it, vi } from "vitest";
 
 // #1417: a draft save (read, then write) failed at once while another process held the write lock.

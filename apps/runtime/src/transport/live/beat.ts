@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import * as clock from "../clock.js";
+import * as clock from "../../host/clock.js";
 
 /**
  * `source`, with a beat first and after every `ms` it stays quiet, so a client can tell a

@@ -7,9 +7,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore, READ_SCOPE } from "@prismalens/auth";
-import type { PendingAsk } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { createPairingLink, DEVICE_SCOPES, prismaPairingStore, READ_SCOPE } from "../../src/host/auth/index.js";
+import type { PendingAsk } from "@prismalens/wire";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -59,7 +59,7 @@ async function send(cookie: string, [method, path, body]: Call, headers: Record<
 /** Every stored row but the paired devices' own, whose last-seen time each request moves. */
 async function stored(): Promise<Record<string, string>> {
 	// Imported here: the package reads the config, which boot() needs to find unread.
-	const { Prisma } = await import("@prismalens/database");
+	const { Prisma } = await import("../../src/store/index.js");
 	const db = await pl.prisma();
 	const tables = await db.$queryRaw<{ name: string }[]>`
 		SELECT name FROM sqlite_master
@@ -277,7 +277,7 @@ describe("a device paired to view and answer", () => {
 		const kept = async () => JSON.parse((await send(viewer, ["GET", "/settings/person"])).text);
 		// Pinned by name: a key added here is one that every paired device may change.
 		const values = { "pl.panelWidth": "480", "pl.transcriptView": "focus" };
-		const { PERSON_SETTING_KEYS } = await import("@prismalens/contracts");
+		const { PERSON_SETTING_KEYS } = await import("@prismalens/wire");
 		expect([...PERSON_SETTING_KEYS].sort()).toEqual(Object.keys(values));
 
 		const saved = await send(viewer, ["PUT", "/settings/person", { values }]);

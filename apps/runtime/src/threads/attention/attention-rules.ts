@@ -5,7 +5,7 @@
  * Which status moves are worth telling the operator about, and which of those may
  * notify (#1101 categories 3 and 4). Pure, so the rules have tests.
  */
-import type { AttentionKind, ThreadStatus } from "@prismalens/contracts";
+import type { AttentionKind, ThreadStatus } from "@prismalens/wire";
 
 const ASKING: ReadonlySet<ThreadStatus> = new Set(["approval", "question"]);
 /** A thread in one of these was still going: reaching Done from it is a finish. */

@@ -3,9 +3,9 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { SERVER_API_VERSION } from "@prismalens/config";
-import { instanceContract } from "@prismalens/contracts";
+import { instanceContract } from "@prismalens/wire";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import { SERVER_API_VERSION } from "../config/index.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { Public } from "./public.decorator.js";
 

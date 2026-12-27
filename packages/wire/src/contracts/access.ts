@@ -6,7 +6,7 @@
  * that is not a GET and declares nothing.
  */
 import { oc as base } from "@orpc/contract";
-import type { PreviewId } from "@prismalens/config/previews";
+import type { PreviewId } from "../config/previews.js";
 
 /**
  * view: any paired device. answer: any paired device, to answer what an agent asked.

@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	RewindPreview,
-	RewindRestorePreview,
-} from "@prismalens/contracts";
+import type { RewindPreview, RewindRestorePreview } from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";

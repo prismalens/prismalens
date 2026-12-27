@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrTone, StartedByVia } from "@prismalens/contracts";
+import type { PrTone, StartedByVia } from "@prismalens/wire";
 import { Flag, GitBranch } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { AgentMark as AgentGlyph } from "@/components/agent/AgentMark";

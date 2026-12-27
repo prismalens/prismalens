@@ -12,7 +12,7 @@ import {
 	type ElicitField,
 	type ElicitForm,
 	ElicitFormSchema,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 
 /** The `elicitation/create` params PrismaLens reads; url mode is not declared (#1024). */
 export interface ElicitationParams {

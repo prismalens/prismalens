@@ -6,7 +6,7 @@ import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";
 
 export async function reportOrphans(mode: "manual" | "inspect") {
-	const { cleanFromCli } = await import("@prismalens/api/clean");
+	const { cleanFromCli } = await import("../bootstrap/clean.js");
 	const { bytes, skipped, secretFiles } = await cleanFromCli(mode);
 	if (mode === "manual")
 		for (const path of secretFiles)

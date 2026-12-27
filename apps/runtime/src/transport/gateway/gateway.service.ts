@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import {
 	AccessLevelSchema,
 	type Artifact,
@@ -15,13 +15,16 @@ import {
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
-} from "@prismalens/contracts/schemas";
+} from "@prismalens/wire/schemas";
 import {
 	type GatewayCall,
 	type GatewayCallCount,
 	type GatewayEntry,
 	levelVerdict,
-} from "@prismalens/engine";
+} from "../../agents/engine/index.js";
+import * as clock from "../../host/clock.js";
+import { Logger } from "../../host/logger/index.js";
+import { PreviewsService } from "../../host/previews/previews.service.js";
 import {
 	type AskedCall,
 	autoAllowed,
@@ -36,16 +39,13 @@ import {
 	runView,
 	servedTo,
 	type ToolOutcome,
-} from "@prismalens/integrations/harness";
-import { Logger } from "@prismalens/logger";
-import * as clock from "../../core/clock.js";
-import { PreviewsService } from "../../core/previews/previews.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
+} from "../../integrations/harness/index.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { Citations } from "../references/citations.js";
-import { attachmentsDir } from "../thread-runs/attachments.service.js";
-import { workspaceBranches } from "../thread-runs/remote-heads.js";
-import { setAgentTitle } from "../threads/thread-titles.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Citations } from "../../threads/references/citations.js";
+import { attachmentsDir } from "../../threads/runs/attachments.service.js";
+import { workspaceBranches } from "../../threads/runs/remote-heads.js";
+import { setAgentTitle } from "../../threads/thread-titles.js";
 import { jsonMcpHandler } from "./json-mcp-handler.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
@@ -597,7 +597,10 @@ export class GatewayService {
 		},
 		watches: {
 			queueRevert: async (id, turn) =>
-				(await import("../thread-runs/turn-revert.js")).queueRevert(id, turn),
+				(await import("../../threads/runs/turn-revert.js")).queueRevert(
+					id,
+					turn,
+				),
 			toOpen: async (id, input) =>
 				(await this.watches()?.toOpen?.(id, input)) ?? NO_ACTIONS,
 			toFinish: async (id, prId) =>

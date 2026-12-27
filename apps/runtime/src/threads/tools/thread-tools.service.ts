@@ -2,10 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, type OnModuleInit } from "@nestjs/common";
-import type { HarnessTool } from "@prismalens/integrations/harness";
-import { GatewayService } from "../gateway/gateway.service.js";
-import { type ThreadAnswers, threadToolset } from "../gateway/tools/index.js";
-import { ThreadTreeService } from "../thread-tree/thread-tree.service.js";
+import type { HarnessTool } from "../../integrations/harness/index.js";
+import { GatewayService } from "../../transport/gateway/gateway.service.js";
+import {
+	type ThreadAnswers,
+	threadToolset,
+} from "../../transport/gateway/tools/index.js";
+import { ThreadTreeService } from "../tree/thread-tree.service.js";
 import type { ThreadCaller } from "./caller.js";
 import { InsideCallers } from "./inside-callers.service.js";
 import { Kept, type ThreadSet } from "./kept.js";

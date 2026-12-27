@@ -20,25 +20,30 @@ import {
 	type ProjectScript,
 	type RunBase,
 	WorkInSchema,
-} from "@prismalens/contracts";
-import type { Repository } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
+} from "@prismalens/wire";
 import {
 	type GitCredential,
 	repoLabel,
 	shownRepoName,
-} from "../../core/harness/git-credential.js";
-import { registeringMirror } from "../../core/harness/mirror-location.js";
+} from "../../agents/harness/git-credential.js";
+import { registeringMirror } from "../../agents/harness/mirror-location.js";
 import {
 	classifySource,
 	displayNameFor,
 	NoHeadError,
 	PlainFolderError,
 	RepoSourceService,
-} from "../../core/harness/repo-source.service.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
-import { checkoutWorktrees } from "../../infrastructure/dispatch/checkout-lease.js";
+} from "../../agents/harness/repo-source.service.js";
+import * as clock from "../../host/clock.js";
+import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
+import { supported } from "../../integrations/api/git-access.js";
+import {
+	GitCredentialService,
+	pickOf,
+} from "../../integrations/api/git-credential.service.js";
+import type { Repository } from "../../store/index.js";
+import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { checkoutWorktrees } from "../../threads/dispatch/checkout-lease.js";
 import {
 	CanonicalBusy,
 	canonical,
@@ -47,14 +52,9 @@ import {
 	holdConversion,
 	leaseNear,
 	liveIn,
-} from "../../infrastructure/dispatch/folder-lock.js";
-import { supported } from "../integrations/git-access.js";
-import {
-	GitCredentialService,
-	pickOf,
-} from "../integrations/git-credential.service.js";
-import { ThreadLifecycleService } from "../threads/thread-lifecycle.service.js";
-import { isGrouped } from "../threads/thread-roots.js";
+} from "../../threads/dispatch/folder-lock.js";
+import { ThreadLifecycleService } from "../../threads/thread-lifecycle.service.js";
+import { isGrouped } from "../../threads/thread-roots.js";
 import {
 	projectScripts,
 	type ScriptEdit,

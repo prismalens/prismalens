@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContextKind } from "@prismalens/contracts";
+import type { ThreadContextKind } from "@prismalens/wire";
 import { panelLink } from "./panel-places";
 
 /** The panes as the URL names them (#1024); none open shows the details card (sheet §3). */

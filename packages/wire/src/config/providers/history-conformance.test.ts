@@ -6,7 +6,7 @@
  * by `launch`, as HARNESS_REGISTRY joins them) has a `history` reader.
  */
 import { AGENT_ROWS } from "@prismalens/agent-host/registry";
-import { agents } from "@prismalens/providers/agents";
+import { agents } from "../../providers/agents.js";
 import { describe, expect, it } from "vitest";
 import { historyEnvKeys, historyRows } from "../harness";
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContextSettings } from "@prismalens/contracts";
+import type { ThreadContextSettings } from "@prismalens/wire";
 import { useCallback, useEffect, useState } from "react";
 import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";

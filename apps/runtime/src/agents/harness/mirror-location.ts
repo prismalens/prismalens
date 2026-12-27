@@ -11,8 +11,8 @@ import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Logger } from "@nestjs/common";
 import { isManagedMirror, mirrorHoldsWork } from "@prismalens/agent-host";
-import { homeTree } from "@prismalens/config";
-import { rmSync } from "@prismalens/config/held-files";
+import { rmSync } from "../../host/config/held-files.js";
+import { homeTree } from "../../host/config/index.js";
 import { gitEnv } from "./git-env.js";
 import { GIT_TIMEOUT_MS, spawnGit } from "./git-spawn.js";
 

@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import type { Provider } from "@nestjs/common";
-import { AsksService } from "../../src/modules/asks/asks.service.js";
-import { DraftsService } from "../../src/modules/composer/drafts.service.js";
-import { ReferencesService } from "../../src/modules/references/references.service.js";
+import { AsksService } from "../../src/threads/asks/asks.service.js";
+import { DraftsService } from "../../src/threads/composer/drafts.service.js";
+import { ReferencesService } from "../../src/threads/references/references.service.js";
 
 /**
  * The composer seams a controller spec does not exercise (#1024): no draft, no

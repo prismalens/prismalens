@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { openHome } from "@prismalens/config";
+import { openHome } from "../host/config/index.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { acquireWorkspaceLock, runDiagnostics, type UpdateOwner } from "@prismalens/config";
+import { acquireWorkspaceLock, runDiagnostics, type UpdateOwner } from "../host/config/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	checkGit,

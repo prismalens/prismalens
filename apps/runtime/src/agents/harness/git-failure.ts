@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunCredential } from "@prismalens/contracts/schemas";
-import * as clock from "../clock.js";
+import type { RunCredential } from "@prismalens/wire/schemas";
+import * as clock from "../../host/clock.js";
 
 export type GitFailureCode =
 	| "no-credential"

@@ -8,7 +8,7 @@ import {
 	type ComposerScope,
 	docText,
 	textDoc,
-} from "@prismalens/contracts";
+} from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
