@@ -259,7 +259,9 @@ describe("RunDock asks (#820, #673 w5-43)", () => {
 		expect(
 			fold?.querySelector('[data-testid="dock-ask-detail"]')?.textContent,
 		).toBe(long);
-		expect(fold?.contains(button("ask-approve"))).toBe(false);
+		const buttons = [button("ask-approve"), button("ask-deny")];
+		expect(buttons.map((b) => b?.tagName)).toEqual(["BUTTON", "BUTTON"]);
+		expect(buttons.map((b) => fold?.contains(b))).toEqual([false, false]);
 		const toggle = fold?.querySelector("button");
 		expect(toggle?.textContent).toBe("Show all");
 		await act(async () => toggle?.click());
