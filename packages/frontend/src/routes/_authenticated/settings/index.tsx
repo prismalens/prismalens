@@ -24,6 +24,7 @@ import {
 	useOpenPage,
 } from "@/components/settings/use-hidden-pages";
 import { useLeave } from "@/components/settings/use-leave";
+import { useWaits, WaitsMark } from "@/components/settings/use-waits";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Loading } from "@/components/shared/State";
@@ -46,6 +47,7 @@ const INTRO: Partial<Record<SettingsTab, string>> = {
 	browser: "The browser beside a thread, which you and its agent share.",
 	agent:
 		"The coding agent a run uses to read the code and the telemetry. It signs in on its own. Variables you add under an agent are stored encrypted and passed only to that agent.",
+	apps: "Apps that read and start your threads, such as Claude Code in a terminal. They connect over MCP.",
 	runs: "Where a run checks out the code, and what is left of it afterwards.",
 	pullRequests: "How threads follow pull requests and open new ones.",
 	gitHosts: "Which account PrismaLens uses to read code and pull requests.",
@@ -62,6 +64,7 @@ function SettingsPage() {
 		tab: asked,
 		agent,
 		add,
+		app,
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
@@ -106,7 +109,7 @@ function SettingsPage() {
 			{open === "waiting" ? (
 				<Loading rows={3} />
 			) : (
-				<Page agent={agent} add={add === true} />
+				<Page agent={agent} add={add === true} app={app} />
 			)}
 		</SettingsFrame>
 	);
@@ -116,6 +119,7 @@ function SettingsPage() {
 function SectionList({ query }: { query: string }) {
 	const leave = useLeave();
 	const hidden = useHiddenPages();
+	const waits = useWaits();
 	return (
 		<div
 			className="h-full overflow-y-auto bg-canvas px-4 pb-12"
@@ -151,7 +155,12 @@ function SectionList({ query }: { query: string }) {
 												{label}
 											</Link>
 										}
-										trailing={<ChevronRight className="size-4 text-text-3" />}
+										trailing={
+											<>
+												<WaitsMark count={waits(tab)} />
+												<ChevronRight className="size-4 text-text-3" />
+											</>
+										}
 									/>
 								))}
 							</Pool>

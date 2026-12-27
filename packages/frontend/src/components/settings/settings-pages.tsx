@@ -10,6 +10,8 @@ import type { SettingsTab } from "./settings-sections";
 export interface SettingsPageProps {
 	agent?: HarnessId;
 	add?: boolean;
+	/** Connected apps' open app. */
+	app?: string;
 }
 
 const page = (
@@ -70,6 +72,12 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 					) : (
 						<h.HarnessSettings add={add} />
 					),
+		),
+	),
+	apps: page(() =>
+		import("@/components/apps/ConnectedApps").then(
+			(m) =>
+				({ app }: SettingsPageProps) => <m.ConnectedApps app={app} />,
 		),
 	),
 	runs: page(() =>

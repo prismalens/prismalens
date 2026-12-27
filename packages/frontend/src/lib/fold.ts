@@ -102,14 +102,15 @@ export type MetaPlace = "shown" | "hover";
  * Who sent a message, and whether that is obvious. The obvious sender's name, and every
  * time, show on hover or focus in the gap beside the message; a tap shows them on the phone.
  */
-export type MetaSender = "you" | "thread" | "trigger";
+export type MetaSender = "you" | "thread" | "app" | "trigger";
 
 export const META_SENDER = defineClosed(
 	"metaSender",
-	["you", "thread", "trigger"] as const,
+	["you", "thread", "app", "trigger"] as const,
 	{
 		you: { place: "hover", why: "Your own message: the bubble says who." },
 		thread: { place: "shown", why: "Another thread or agent wrote it." },
+		app: { place: "shown", why: "An app you connected wrote it." },
 		trigger: { place: "shown", why: "A schedule or webhook sent it." },
 	} as Record<MetaSender, { place: MetaPlace; why: string }>,
 );

@@ -59,6 +59,7 @@ import {
 	OctagonAlert,
 	PauseCircle,
 	Pencil,
+	Plug,
 	Puzzle,
 	RefreshCw,
 	RotateCcw,
@@ -404,6 +405,7 @@ export const MARKS = {
 			schedule: CalendarClock,
 			pr: GitPullRequest,
 			wake: AlarmClock,
+			app: Plug,
 		},
 		label: "Sent by",
 		words: {
@@ -412,8 +414,10 @@ export const MARKS = {
 			schedule: "Your schedule",
 			pr: "Pull request update",
 			wake: "Wake-up",
+			app: "A connected app",
 		},
 		tones: {
+			app: "muted",
 			child: "muted",
 			thread: "muted",
 			schedule: "muted",

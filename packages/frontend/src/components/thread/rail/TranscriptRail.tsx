@@ -95,7 +95,7 @@ const PLAIN_MAX = 2_000;
 
 /**
  * The rail's dashes from the light index: one per turn (your message, or one
- * from another thread, which the index already names, with the agent's last words as its excerpt) and one per
+ * from another thread or an app, which the index already names, with the agent's last words as its excerpt) and one per
  * break between them; a run of the same break, like retries, is one dash.
  */
 export function railItems(

@@ -507,6 +507,8 @@ export function ThreadPage({ id }: { id: string }) {
 			!!context.data?.workspace?.repos.some((r) => r.branch),
 	);
 	const prLinks = pulls.prLinks;
+	const statuses = useThreadStatuses([id]);
+	const stoppedBy = statuses.data?.statuses[id]?.stoppedBy;
 	const viewing = useMemo(() => {
 		if (!search.path) return null;
 		const f = fileFromParam(search.path, workspace);
@@ -542,6 +544,7 @@ export function ThreadPage({ id }: { id: string }) {
 							startedAt: inv.startedAt,
 							completedAt: inv.completedAt,
 							lastTurnOutcome: inv.lastTurnOutcome,
+							stoppedBy,
 							accessLevel: inv.accessLevel,
 							endReason: inv.endReason,
 							cut: inv.cut ?? null,
@@ -554,6 +557,7 @@ export function ThreadPage({ id }: { id: string }) {
 			run.pending,
 			run.isActive,
 			run.stopRequested,
+			stoppedBy,
 			win?.context,
 			win?.hasAfter,
 			inv,
@@ -564,7 +568,9 @@ export function ThreadPage({ id }: { id: string }) {
 	// Up in an empty box recalls the thread's own messages too, on a restored thread (#1101 row 13).
 	const recallable = useMemo(
 		() =>
-			items.flatMap((i) => (i.kind === "operator" ? [i.text] : [])).reverse(),
+			items
+				.flatMap((i) => (i.kind === "operator" && !i.senders ? [i.text] : []))
+				.reverse(),
 		[items],
 	);
 	const subagents = useMemo(
@@ -740,7 +746,6 @@ export function ThreadPage({ id }: { id: string }) {
 				orpc.threads.settlePreview.queryOptions({ input: { id } }),
 			);
 	}, [idle, queryClient, id]);
-	const statuses = useThreadStatuses([id]);
 	const settle = useSettled(
 		id,
 		{
