@@ -117,7 +117,8 @@ function headed(
 }
 
 /** `text` with every line marked as quoted, so none of them reads as a heading. */
-export const quoted = (text: string) => `> ${text.replace(/\r\n?|\n/g, "\n> ")}`;
+export const quoted = (text: string) =>
+	`> ${text.replace(/\r\n?|\n/g, "\n> ")}`;
 
 /** Another sender's message as a note holds it: who sent it, as the live prompt says it, then its words, quoted. */
 export const sentWords = (origin: MessageOrigin, text: string) =>
