@@ -10,7 +10,11 @@
  */
 
 import { createServer } from "node:net";
-import type { InstalledService, WorkspaceLockState } from "@prismalens/config";
+import {
+	type InstalledService,
+	setOwnEnv,
+	type WorkspaceLockState,
+} from "@prismalens/config";
 import { newerServerDialog, olderServerDialog } from "./connection.js";
 
 /** Where a backend answers. */
@@ -315,11 +319,12 @@ export function backendSpawn(input: {
 	const env: NodeJS.ProcessEnv = {
 		...input.env,
 		...input.loginShellEnv,
-		ELECTRON_RUN_AS_NODE: "1",
 		PRISMALENS_RUN_MODE: "electron",
 		// A GUI-launched app inherits no shell rc; the harness must still resolve.
 		...(input.loginShellPath ? { PATH: input.loginShellPath } : {}),
 	};
+	// The backend needs it; the person's agents and terminals do not.
+	setOwnEnv("ELECTRON_RUN_AS_NODE", "1", env);
 	return { command: input.execPath, args, env };
 }
 

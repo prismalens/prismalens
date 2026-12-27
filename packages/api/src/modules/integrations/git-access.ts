@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
+import { personEnv } from "@prismalens/agent-host";
 import { codeHostNamed } from "@prismalens/config/code-hosts";
 import type { GitAccess } from "@prismalens/contracts/schemas";
 import { z } from "zod";
@@ -65,7 +66,7 @@ export async function runTwg(
 	signal?: AbortSignal,
 ): Promise<unknown> {
 	const doctor = args.length === 0;
-	const env = { ...process.env, NO_COLOR: "1" };
+	const env = { ...personEnv(), NO_COLOR: "1" };
 	for (const name of Object.keys(env))
 		if (name.toUpperCase() === "TWG_BBC_TOKEN")
 			Reflect.deleteProperty(env, name);
@@ -103,7 +104,7 @@ export async function runTwg(
 }
 export async function cliToken(path: string, cli: "gh" | "glab", host: string) {
 	const env = {
-		...process.env,
+		...personEnv(),
 		GH_PROMPT_DISABLED: "1",
 		GLAB_PROMPT_DISABLED: "1",
 		GIT_TERMINAL_PROMPT: "0",

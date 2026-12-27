@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { personEnv } from "@prismalens/agent-host";
 import { resolveWindowsPowerShell } from "@prismalens/config";
 import { PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 
@@ -99,13 +100,12 @@ export function shellEnv(
 	env: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
 	const out: Record<string, string> = {};
-	for (const [key, value] of Object.entries(env)) {
+	for (const [key, value] of Object.entries(personEnv(env))) {
 		if (value === undefined) continue;
 		if (PRISMALENS_OWN_SECRETS.prefixes.some((p) => key.startsWith(p)))
 			continue;
 		if ((PRISMALENS_OWN_SECRETS.names as readonly string[]).includes(key))
 			continue;
-		if (key === "ELECTRON_RUN_AS_NODE") continue;
 		out[key] = value;
 	}
 	out.TERM = "xterm-256color";
