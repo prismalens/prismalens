@@ -48,7 +48,7 @@ export const FAILURE_CASES = {
 	"live-stuck": "A stalled turn: Working, quiet for N min",
 	"not-signed-in": "The agent is not signed in: the thread stops and says so",
 	"message-loop":
-		"Two threads message each other in a loop: the pair cap stops it with a notice",
+		"Two threads message each other in a loop, stopped after 20 messages",
 	"limit-with-child-reports":
 		"Limit mid-turn after starting three children: stays Limited while their reports arrive, each waiting; Retry now delivers each once, in order",
 	runaway:
@@ -140,7 +140,7 @@ async function main() {
 	for (const c of cases) seen.push(await observe(api, c));
 	const loop = seen.find((o) => o.case === "message-loop");
 	const observed = loop
-		? { messages: loop.messages, pairCapAt: loop.pairCapAt, held: loop.held }
+		? { messages: loop.messages }
 		: {
 				cases: seen.length,
 				reached: seen.filter((o) => o.reached).length,
@@ -164,15 +164,9 @@ async function main() {
 
 /**
  * The message loop runs in a thread the agent starts, so it plays as a chat thread; each
- * thread start it asks for is approved, as the user would, until the pair cap holds a message.
+ * thread start it asks for is approved, as the user would. Nothing caps the loop, so both are stopped.
  */
 async function loopCase(api) {
-	// The default pair cap is 200 (#1334 L10); 20 keeps the hold inside the poll window.
-	const tree = await api("/threads/tree-settings");
-	await api("/threads/tree-settings", {
-		method: "PUT",
-		body: { ...tree, pairPerDay: 20 },
-	});
 	const id = await startThread(
 		api,
 		"message-loop",
@@ -188,28 +182,18 @@ async function loopCase(api) {
 					body: { askId: ask.askId, decision: "approve" },
 					ok: [404, 409],
 				});
-		// The held message shows on whichever side sent it: read both threads.
-		const own = (await events(api, id)).filter(
-			(e) => e.kind === "thread_message",
-		);
-		const peer = own.find((e) => e.peerId)?.peerId;
-		const theirs = peer
-			? (await events(api, peer)).filter((e) => e.kind === "thread_message")
-			: [];
-		evs = [...own, ...theirs.filter((e) => e.direction === "sent")].sort(
-			(x, y) => Date.parse(x.ts) - Date.parse(y.ts),
-		);
-		if (evs.some((e) => e.held)) break;
+		evs = (await events(api, id)).filter((e) => e.kind === "thread_message");
+		if (evs.length >= 20) break;
 		await sleep(1000);
 	}
-	const cap = evs.findIndex((e) => e.held);
-	return {
-		case: "message-loop",
-		threadId: id,
-		messages: evs.length,
-		pairCapAt: cap,
-		held: cap > -1,
-	};
+	for (const t of [id, evs.find((e) => e.peerId)?.peerId])
+		if (t)
+			await api(`${threadPath(t)}/cancel`, {
+				method: "POST",
+				body: {},
+				ok: [404, 409],
+			});
+	return { case: "message-loop", threadId: id, messages: evs.length };
 }
 
 /** Fires one case and waits for its thread to show what the case promises. */

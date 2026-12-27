@@ -51,7 +51,6 @@ src/components/settings/AddAgentDialog.tsx	L13	1
 src/components/settings/AgentDetail.tsx	L12	5
 src/components/settings/AgentDetail.tsx	L13	3
 src/components/settings/AgentInstances.tsx	L13	1
-src/components/settings/AgentThreadsSettings.tsx	L13	1
 src/components/settings/ConversationSettings.tsx	L13	1
 src/components/settings/DangerZoneSettings.tsx	L13	1
 src/components/settings/DeleteConnectionDialog.tsx	L13	1

@@ -141,7 +141,7 @@ export const simulators = defineClosed(
 			path: "scripts/fakes/sessions/message-loop.json",
 			run: "node scripts/fakes/failure-case.mjs message-loop --url <url> --stamp agent.message-loop",
 			status: "built",
-			stamps: ["messages", "pairCapAt"],
+			stamps: ["messages"],
 		},
 		"host.restart": {
 			title:

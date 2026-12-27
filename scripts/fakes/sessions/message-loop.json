@@ -1,5 +1,5 @@
 {
-	"description": "Two threads that message each other on every turn (#1101 cat 10, 23): the pair cap stops the loop with a notice on both.",
+	"description": "Two threads that message each other on every turn (#1101 cat 10, 23): nothing caps the loop, so the runner stops it.",
 	"agent": {
 		"name": "opencode",
 		"version": "1.18.30-fake"

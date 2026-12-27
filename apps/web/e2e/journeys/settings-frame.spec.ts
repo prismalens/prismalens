@@ -179,7 +179,6 @@ test.describe("#523 — the settings frame", () => {
 		await expect(
 			list.getByTestId("settings-section-permissions"),
 		).toBeVisible();
-		await expect(list.getByTestId("settings-section-organizer")).toBeVisible();
 		await expect(list.getByTestId("settings-section-runs")).toBeVisible();
 		await expect(list.getByTestId("settings-section-devices")).toBeVisible();
 		await expect(list.getByTestId("settings-section-telemetry")).toBeVisible();

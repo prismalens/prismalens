@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Approve the child start card when "Agents may start threads" is set to Ask.
+// Approve the child start card where the thread's permission level asks.
 import { arg, connect, startThread } from "./conditions/lib.mjs";
 
 async function main() {

@@ -55,14 +55,9 @@ export function ThreadsStoppedNode({ event }: TranscriptNodeProps) {
 /** What one proposal would change, in a line. */
 export function proposalLine(p: Proposal): string {
 	const c = p.change;
-	switch (c.kind) {
-		case "setting":
-			return `Set ${c.key} to ${c.value}`;
-		case "schedule":
-			return `Schedule "${c.name}" (${c.cron}, ${c.timezone})`;
-		case "project_add":
-			return `Add the project ${c.source}`;
-	}
+	if (c.kind === "schedule")
+		return `Schedule "${c.name}" (${c.cron}, ${c.timezone})`;
+	return c.kind === "project_add" ? `Add the project ${c.source}` : "";
 }
 
 /** The agent's proposal: nothing changes until the host applies it. */

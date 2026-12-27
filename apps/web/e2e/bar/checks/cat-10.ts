@@ -7,7 +7,6 @@ import { defineChecks, notSetUp, verdict } from "../bar";
 import {
 	apiGet,
 	apiPost,
-	apiPut,
 	eventsOf,
 	type Fixture,
 	idle,
@@ -201,7 +200,6 @@ export default defineChecks([
 			const count = await sent.count();
 			for (let i = 0; i < count; i++) {
 				const card = sent.nth(i);
-				if ((await card.getAttribute("data-held")) !== null) continue;
 				const outcome = await card
 					.getByTestId("tree-message-outcome")
 					.getAttribute("data-outcome");
@@ -214,53 +212,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`${count} sent messages; each not held by the cap told the sender its delivery (${Array.from(seen).join(", ")}); running, idle and settled receivers were not all staged`,
-			);
-		},
-	},
-	{
-		item: "10.5",
-		async run({ page, open, sim }) {
-			await open("/settings?tab=organizer");
-			await expect(page.getByTestId("organizer-settings")).toBeVisible({
-				timeout: 15_000,
-			});
-			const fails: string[] = [];
-			const start =
-				(await page.getByTestId("agent-threads-start").textContent())?.trim() ??
-				"";
-			if (!["Ask each time", "Allowed within limits", "Never"].includes(start))
-				fails.push(`the start setting reads "${start}"`);
-			const caps: string[] = [];
-			for (const field of [
-				"children",
-				"perTree",
-				"turnsPerDay",
-				"pairPerDay",
-			]) {
-				const v =
-					(
-						await page.getByTestId(`agent-threads-${field}`).textContent()
-					)?.trim() ?? "";
-				if (!/^\d+$/.test(v)) fails.push(`cap ${field} reads "${v}"`);
-				caps.push(`${field} ${v}`);
-			}
-
-			// A loop stops at the pair cap with a notice on the thread.
-			await open(sim.thread("agent.message-loop"));
-			await expect(page.getByTestId("thread-page")).toBeVisible();
-			const notice = page.getByTestId("message-held").first();
-			await expect(notice).toBeVisible({ timeout: 15_000 });
-			const noticeText = (await notice.textContent())?.trim() ?? "";
-			if (
-				!/^Message loop stopped\./.test(noticeText) ||
-				!/message cap/.test(noticeText)
-			)
-				fails.push(`the pair-cap notice reads "${noticeText}"`);
-
-			return verdict(
-				fails,
-				`Settings: agents may start threads "${start}", caps ${caps.join(", ")}; the loop stopped with "${noticeText.slice(0, 90)}"; a start refused or capped by them was not exercised`,
+				`${count} sent messages; each told the sender its delivery (${Array.from(seen).join(", ")}); running, idle and settled receivers were not all staged`,
 			);
 		},
 	},
@@ -268,19 +220,10 @@ export default defineChecks([
 		item: "10.6",
 		async run({ page, sim }) {
 			const fails: string[] = [];
-			const settings = await apiGet<Record<string, unknown>>(
-				page,
-				"/threads/tree-settings",
-			);
-			const setStart = (agentsStartThreads: "ask" | "allow" | "never") =>
-				apiPut(page, "/threads/tree-settings", {
-					...settings,
-					agentsStartThreads,
-				});
 			const markers = async (id: string) =>
 				(await eventsOf(page, id)).filter((e) => e.kind === "thread_rewound");
 			/** A thread on the target's project, so it can read it, whose fake agent calls pl_thread_rewind. */
-			const caller = async (target: Fixture) => {
+			const caller = async (target: Fixture, accessLevel: string) => {
 				const { threadId } = await apiPost<{ threadId: string }>(
 					page,
 					"/threads",
@@ -289,6 +232,7 @@ export default defineChecks([
 						text: `fake-session:rewind-caller Edit the last message of ${target.path}`,
 						// The fake sessions speak as Claude Code; the sim's default agent may be another.
 						harness: "claude-code",
+						accessLevel,
 					},
 				);
 				return threadId;
@@ -308,85 +252,75 @@ export default defineChecks([
 				return null;
 			};
 			const lines: string[] = [];
-			try {
-				for (const mode of ["never", "allow", "ask"] as const) {
-					const fx = await rewindFixture(page, sim, { messages: [MESSAGE_2] });
-					if (typeof fx === "string") return notSetUp(fx);
-					await setStart(mode);
-					const by = await caller(fx);
-					if (mode === "ask") {
-						const askId = await askOf(by);
-						if (!askId) {
-							fails.push("ask: no approval card opened");
-							continue;
-						}
-						if ((await markers(fx.id)).length)
-							fails.push("ask: the rewind ran before approval");
-						await apiPost(page, `${threadPath(by)}/asks/${askId}`, {
-							askId,
-							decision: "approve",
-						});
+			for (const level of ["full-access", "supervised"] as const) {
+				const fx = await rewindFixture(page, sim, { messages: [MESSAGE_2] });
+				if (typeof fx === "string") return notSetUp(fx);
+				const by = await caller(fx, level);
+				if (level === "supervised") {
+					const askId = await askOf(by);
+					if (!askId) {
+						fails.push("supervised: no approval card opened");
+						continue;
 					}
-					await idle(page, by);
-					await idle(page, fx.id);
-					const want = mode === "never" ? 0 : 1;
-					// An approved action runs on the next pending-actions pass, after the caller's turn ended.
-					let got = await markers(fx.id);
-					for (let i = 0; got.length < want && i < 40; i++) {
-						await page.waitForTimeout(500);
-						got = await markers(fx.id);
-					}
-					if (got.length !== want)
-						fails.push(`${mode}: ${got.length} rewinds, not ${want}`);
-					if (got[0] && (got[0].by as { kind?: string })?.kind !== "thread")
-						fails.push(`${mode}: the rewind is not recorded as the thread's`);
-					lines.push(`${mode} ${got.length}`);
-				}
-
-				// A running target is refused until stopped.
-				const busy = await rewindFixture(page, sim, { messages: [MESSAGE_2] });
-				if (typeof busy === "string") return notSetUp(busy);
-				await setStart("allow");
-				await sendMessage(
-					page,
-					busy.id,
-					"Check the retries again, take your time",
-				);
-				const by = await caller(busy);
-				await idle(page, by);
-				if ((await markers(busy.id)).length)
-					fails.push("running: a running thread was rewound");
-				await apiPost(page, `${threadPath(busy.id)}/cancel`, {}).catch(
-					() => undefined,
-				);
-				await idle(page, busy.id);
-
-				// An approval bound to a thread that changed since is refused as stale.
-				const stale = await rewindFixture(page, sim, { messages: [MESSAGE_2] });
-				if (typeof stale === "string") return notSetUp(stale);
-				await setStart("ask");
-				const asker = await caller(stale);
-				const askId = await askOf(asker);
-				if (!askId) fails.push("stale: no approval card opened");
-				else {
-					await sendMessage(page, stale.id, MESSAGE_3);
-					await idle(page, stale.id);
-					await apiPost(page, `${threadPath(asker)}/asks/${askId}`, {
+					if ((await markers(fx.id)).length)
+						fails.push("supervised: the rewind ran before approval");
+					await apiPost(page, `${threadPath(by)}/asks/${askId}`, {
 						askId,
 						decision: "approve",
 					});
-					await idle(page, asker);
-					if ((await markers(stale.id)).length)
-						fails.push("stale: the approval ran on a changed thread");
 				}
-			} finally {
-				await apiPut(page, "/threads/tree-settings", settings).catch(
-					() => undefined,
-				);
+				await idle(page, by);
+				await idle(page, fx.id);
+				// An approved action runs on the next pending-actions pass, after the caller's turn ended.
+				let got = await markers(fx.id);
+				for (let i = 0; got.length < 1 && i < 40; i++) {
+					await page.waitForTimeout(500);
+					got = await markers(fx.id);
+				}
+				if (got.length !== 1)
+					fails.push(`${level}: ${got.length} rewinds, not 1`);
+				if (got[0] && (got[0].by as { kind?: string })?.kind !== "thread")
+					fails.push(`${level}: the rewind is not recorded as the thread's`);
+				lines.push(`${level} ${got.length}`);
+			}
+
+			// A running target is refused until stopped.
+			const busy = await rewindFixture(page, sim, { messages: [MESSAGE_2] });
+			if (typeof busy === "string") return notSetUp(busy);
+			await sendMessage(
+				page,
+				busy.id,
+				"Check the retries again, take your time",
+			);
+			const by = await caller(busy, "full-access");
+			await idle(page, by);
+			if ((await markers(busy.id)).length)
+				fails.push("running: a running thread was rewound");
+			await apiPost(page, `${threadPath(busy.id)}/cancel`, {}).catch(
+				() => undefined,
+			);
+			await idle(page, busy.id);
+
+			// An approval bound to a thread that changed since is refused as stale.
+			const stale = await rewindFixture(page, sim, { messages: [MESSAGE_2] });
+			if (typeof stale === "string") return notSetUp(stale);
+			const asker = await caller(stale, "supervised");
+			const askId = await askOf(asker);
+			if (!askId) fails.push("stale: no approval card opened");
+			else {
+				await sendMessage(page, stale.id, MESSAGE_3);
+				await idle(page, stale.id);
+				await apiPost(page, `${threadPath(asker)}/asks/${askId}`, {
+					askId,
+					decision: "approve",
+				});
+				await idle(page, asker);
+				if ((await markers(stale.id)).length)
+					fails.push("stale: the approval ran on a changed thread");
 			}
 			return verdict(
 				fails,
-				`rewinds by setting: ${lines.join(", ")}; a running thread was refused and a changed one refused the approval as stale`,
+				`rewinds by level: ${lines.join(", ")}; a running thread was refused and a changed one refused the approval as stale`,
 			);
 		},
 	},

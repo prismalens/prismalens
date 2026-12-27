@@ -583,9 +583,7 @@ export const panelGallery: GallerySection[] = [
 					</p>
 					<StartedSection
 						links={LINKS}
-						isHost
 						harness="claude-code"
-						onRevoke={() => undefined}
 						onOpenSubagent={() => undefined}
 					/>
 				</div>
@@ -598,9 +596,7 @@ export const panelGallery: GallerySection[] = [
 							subagents: LINKS.subagents?.filter(
 								(s) => s.state === "completed",
 							),
-							allowance: null,
 						}}
-						isHost
 						harness="claude-code"
 					/>
 				</div>

@@ -477,7 +477,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await shoot("settings-search", "/settings?tab=general&q=model", (p) =>
 		expect(p.getByTestId("settings-result").first()).toBeVisible(),
 	);
-	for (const tab of ["models", "permissions", "organizer", "shortcuts"])
+	for (const tab of ["models", "permissions", "shortcuts"])
 		await shoot(`settings-${tab}`, `/settings?tab=${tab}`, (p) =>
 			expect(p.getByTestId("settings-title")).toBeVisible(),
 		);

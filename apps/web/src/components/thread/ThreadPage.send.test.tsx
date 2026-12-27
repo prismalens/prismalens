@@ -289,7 +289,6 @@ vi.mock("./aside", () => ({
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({ data: undefined }),
 	useLinksFollowSubagents: () => undefined,
-	useRevokeTreeAllowance: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
 	useThreadContext: () => ({ data: undefined, isLoading: false }),
