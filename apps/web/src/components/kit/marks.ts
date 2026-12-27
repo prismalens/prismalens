@@ -591,7 +591,7 @@ export const MARKS = {
 			other: "muted",
 		},
 	}),
-	/** What an agent may do without asking, by PrismaLens level; only Full access is tinted. */
+	/** What an agent may do without asking, by PrismaLens level; none is tinted. */
 	permission: defineMark({
 		id: "permission",
 		icon: Lock,
@@ -605,7 +605,7 @@ export const MARKS = {
 			supervised: "muted",
 			"auto-edits": "muted",
 			auto: "muted",
-			"full-access": "warn",
+			"full-access": "muted",
 		},
 	}),
 	/** Whether the chosen agent can take a run; it never blocks typing. */

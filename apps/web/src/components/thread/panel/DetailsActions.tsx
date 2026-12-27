@@ -8,8 +8,8 @@ import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
-import { orpc } from "@/lib/api/orpc-client";
 import { failedWith, resolved } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { cn } from "@/lib/utils";
 import type { DetailsCtx, EditorChoice } from "./details.actions";
@@ -34,6 +34,7 @@ export function useOpenWith(
 	ctx: DetailsCtx,
 	opener: NonNullable<DetailsCtx["opener"]>,
 ): DetailsCtx {
+	const { orpc } = useHost();
 	const editorsRead = useQuery({
 		...orpc.settings.editors.list.queryOptions({ input: {} }),
 		staleTime: 60_000,

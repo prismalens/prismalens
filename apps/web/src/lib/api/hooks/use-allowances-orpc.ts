@@ -2,14 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { client, orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** What Always allow holds, newest first; the change stream refreshes it. */
-export const useAllowances = () =>
-	useQuery(orpc.allowances.list.queryOptions({ input: {} }));
+export const useAllowances = () => {
+	const { orpc } = useHost();
+	return useQuery(orpc.allowances.list.queryOptions({ input: {} }));
+};
 
 /** Makes one count in every project, or only in its own place again. */
 export function useSetAllowanceEverywhere() {
+	const { client, orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: ["allowances", "setEverywhere"],
@@ -24,6 +27,7 @@ export function useSetAllowanceEverywhere() {
 }
 
 export function useRemoveAllowance() {
+	const { client, orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: ["allowances", "remove"],

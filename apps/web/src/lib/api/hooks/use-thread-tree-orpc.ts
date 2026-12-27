@@ -3,11 +3,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { useHost } from "@/lib/host/session";
 import { useLiveRefreshInterval } from "../live-refresh";
-import { orpc } from "../orpc-client";
 
 /** Who started a thread and the threads it started (`GET /threads/{id}/links`). */
 export function useThreadLinks(id: string | null, live = false) {
+	const { orpc } = useHost();
 	const down = useLiveRefreshInterval() !== false;
 	return useQuery({
 		...orpc.threadTree.links.queryOptions({ input: { id: id ?? "" } }),
@@ -19,6 +20,7 @@ export function useThreadLinks(id: string | null, live = false) {
 
 /** Ends "Allow for threads started from here" (host only). */
 export function useRevokeTreeAllowance() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threadTree.revokeAllowance.mutationOptions(),
@@ -29,6 +31,7 @@ export function useRevokeTreeAllowance() {
 
 /** Applies or dismisses an agent's proposal; the server applies it through the normal API. */
 export function useResolveProposal() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const apply = useMutation({
 		...orpc.threadTree.applyProposal.mutationOptions({
@@ -49,6 +52,7 @@ export function useResolveProposal() {
 
 /** Re-reads the links when a live `subagent` event changes what the window shows. */
 export function useLinksFollowSubagents(id: string, signature: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	useEffect(() => {
 		if (!signature) return;

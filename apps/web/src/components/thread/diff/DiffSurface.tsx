@@ -698,7 +698,7 @@ function RepoDiff({
 				!foldsBehindLoad(f)
 			)
 				void client.prefetchQuery(
-					filePatchOptions(runId, repo.repo, scoped, f.path),
+					filePatchOptions(client, runId, repo.repo, scoped, f.path),
 				);
 	}, [perFile, scoped, shown, shownSettled, visible, client, runId, repo.repo]);
 	// The tree marks a pick at once; the patch follows in its own render, so no one task does both.
@@ -733,7 +733,7 @@ function RepoDiff({
 			openDiff: () => pick(p),
 			viewFile: () =>
 				onSearch({ ...search, path: `${prefix}${p}`, view: "file" }),
-			openEditor: () => openInEditor(runId, at),
+			openEditor: () => openInEditor(client, runId, at),
 			copyPath: () => void copyPath(at),
 			attach: () =>
 				sendReference(threadId, {

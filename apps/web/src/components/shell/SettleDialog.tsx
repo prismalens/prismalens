@@ -11,7 +11,7 @@ import { useEffect, useRef } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { Button } from "@/components/ui/button";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import {
 	endsNothing,
 	holdCount,
@@ -92,6 +92,7 @@ export function SettleDialog({
 	/** At once, then with the server's own time and what Undo needs; undefined if it failed. */
 	onSettled?: (now: SettledNow | undefined) => void;
 }) {
+	const { orpc } = useHost();
 	const preview = useQuery({
 		...orpc.threads.settlePreview.queryOptions({ input: { id: thread.id } }),
 		// The open dialog holds what it showed; it is read once per Settle.

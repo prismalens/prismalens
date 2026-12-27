@@ -3,10 +3,11 @@
 
 import type { WorktreeChanges } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** The run's live changes, polled while it works; one query feeds the tab and the status box. */
 export function useWorktreeChanges(runId: string, live: boolean) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.getChanges.queryOptions({ input: { id: runId } }),
 		refetchInterval: live ? 5000 : false,
@@ -16,6 +17,7 @@ export function useWorktreeChanges(runId: string, live: boolean) {
 
 /** The status box's totals: files and counts only, never a patch (#1101 category 16 item 7). */
 export function useWorktreeTotals(runId: string, live: boolean) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.getChanges.queryOptions({
 			input: { id: runId, patch: "none" },

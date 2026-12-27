@@ -4,11 +4,12 @@
 import type { Preview } from "@prismalens/wire";
 import type { PreviewId } from "@prismalens/wire/config/previews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHost } from "@/lib/host/session";
 import { useLiveRefreshInterval } from "../live-refresh";
-import { client, orpc } from "../orpc-client";
 
 /** The previews this build lists, as the server decides them; the change stream refreshes it, or a timer while that is down. */
 export function usePreviews() {
+	const { orpc } = useHost();
 	const refetchInterval = useLiveRefreshInterval();
 	return useQuery({
 		...orpc.previews.list.queryOptions({ input: {} }),
@@ -32,6 +33,7 @@ export function usePreview(id: PreviewId): boolean {
  * switch, and an answer that comes late can be older than what another tab chose since.
  */
 export function useSetPreview() {
+	const { client, orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		meta: { ownError: "Its own toast names what failed" },

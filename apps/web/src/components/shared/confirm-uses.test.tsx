@@ -19,7 +19,6 @@ import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
-import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
@@ -227,15 +226,6 @@ const pointer = (el: Element | null | undefined, type: string) =>
 			}),
 		);
 	});
-/** A Radix select picks the way a pointer does: press the trigger, then the option. */
-const pickFullAccess = async () => {
-	await pointer(tid("permissions-agent-claude-code-select"), "pointerdown");
-	const option = Array.from(document.querySelectorAll("[role=option]")).find(
-		(o) => o.textContent === "Full access",
-	);
-	await pointer(option, "pointerdown");
-	await pointer(option, "pointerup");
-};
 const envRemove = () =>
 	document.querySelector<HTMLElement>(
 		'[data-testid="env-row-ANTHROPIC_BASE_URL"] [data-testid="env-remove"]',
@@ -572,21 +562,6 @@ const USES: Use[] = [
 		route: "integrations.deleteConnection",
 		sends: { id: "s-1" },
 		opener: () => tid("host-delete-token"),
-	},
-	{
-		name: "settings/PermissionsSettings",
-		file: "components/settings/PermissionsSettings.tsx",
-		mount: () => <PermissionsSettings />,
-		api: {
-			...agentApi(harness(), {
-				accessLevels: { "claude-code": "supervised" },
-			}),
-			"allowances.list": [],
-		},
-		route: UPDATE,
-		sends: { accessLevels: { "claude-code": "full-access" } },
-		opener: () => tid("permissions-agent-claude-code-select"),
-		open: pickFullAccess,
 	},
 	{
 		name: "settings/AgentDetail custom model",

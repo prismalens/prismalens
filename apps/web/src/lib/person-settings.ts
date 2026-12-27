@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 
 /**
@@ -99,6 +100,7 @@ function save(): Promise<void> {
 
 /** Loads the person's settings into the cache; mounted once by the signed-in layout. */
 export function usePersonSettingsLoader(): void {
+	const { orpc } = useHost();
 	const { data } = useQuery(
 		orpc.settings.person.get.queryOptions({ input: {} }),
 	);

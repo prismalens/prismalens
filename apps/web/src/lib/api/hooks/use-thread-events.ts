@@ -45,7 +45,7 @@ export function useThreadEventsHistory(
 	const enabled = (options?.enabled ?? true) && !!threadId && windowed === null;
 	const query = useQuery({
 		queryKey: eventsKey(threadId),
-		queryFn: () => fetchEventsAfter(threadId, undefined),
+		queryFn: () => fetchEventsAfter(queryClient, threadId, undefined),
 		enabled,
 		staleTime: Number.POSITIVE_INFINITY,
 	});
@@ -57,6 +57,7 @@ export function useThreadEventsHistory(
 		// Seq groups span branches, so the last seq is read again; appendEvents drops what is held.
 		const last = have[have.length - 1]?.seq;
 		const more = await fetchEventsAfter(
+			queryClient,
 			threadId,
 			last === undefined || last < 1 ? undefined : last - 1,
 		);

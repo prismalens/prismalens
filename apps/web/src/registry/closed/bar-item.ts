@@ -381,7 +381,7 @@ export const barItems = defineClosed(
 		"6.4": {
 			category: "6",
 			mark: "checked",
-			text: "One footer control holds the agent, model, effort, speed and permission, and shows the effort as a word and the permission as an icon. Its panel:\n   - keeps the same rows and places for every agent;\n   - dims what the model or agent lacks and says why;\n   - marks full access as a warning;\n   - says why a choice is locked.",
+			text: "One footer control holds the agent, model, effort, speed and permission, and shows the effort as a word and the permission as an icon. Its panel:\n   - keeps the same rows and places for every agent;\n   - dims what the model or agent lacks and says why;\n   - says why a choice is locked.",
 		},
 		"6.5": {
 			category: "6",
@@ -907,7 +907,7 @@ export const barItems = defineClosed(
 		"18.4": {
 			category: "18",
 			mark: "checked",
-			text: "A dangerous choice states its risk at the row and asks for a second confirmation.",
+			text: "An action that loses something for good, such as a delete, states what is lost and asks for a second confirmation. A permission level does neither: picking it sets it.",
 		},
 		"18.5": {
 			category: "18",

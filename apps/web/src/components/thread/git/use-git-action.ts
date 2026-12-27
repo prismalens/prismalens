@@ -4,11 +4,12 @@
 import type { GitCommand, GitResult } from "@prismalens/wire";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useContext } from "react";
-import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 
 export function useGitAction() {
+	const { orpc } = useHost();
 	const client = useContext(QueryClientContext);
 	return async (request: {
 		id: string;

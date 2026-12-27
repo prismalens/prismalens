@@ -427,7 +427,7 @@ export default defineChecks([
 				.click();
 			await expect(chips.model).toContainText("Fable");
 
-			// The permission picker: one sentence per level, a warn mark above the default.
+			// The permission picker: one sentence per level.
 			await chips.permission.click();
 			const menu = page.getByTestId("access-menu");
 			await expect(menu).toBeVisible();
@@ -445,10 +445,6 @@ export default defineChecks([
 				else
 					fails.push(`level ${i} explanation is not one sentence: "${text}"`);
 			}
-			const warns = await menu
-				.locator("svg[aria-label]:not([aria-label='Current'])")
-				.count();
-
 			await page.keyboard.press("Escape");
 
 			// A locked control says why when it is clicked.
@@ -463,14 +459,9 @@ export default defineChecks([
 				if (!lockedWhy) fails.push("a locked control gave no reason");
 			}
 
-			// The sim's agent offers no level above its default, so the warn mark can't be shown.
-			if (!fails.length && warns === 0)
-				return notSetUp(
-					`the rest holds (${sentences} of ${levels} levels in one sentence, locked reason "${lockedWhy}"), but the sim's agent offers no level above its default to carry a warn mark`,
-				);
 			return verdict(
 				fails,
-				`footer controls ${words.join(", ")}, each with an icon; ${sentences} of ${levels} permission levels explained in one sentence; ${warns} warn mark(s); locked control says "${lockedWhy}"`,
+				`footer controls ${words.join(", ")}, each with an icon; ${sentences} of ${levels} permission levels explained in one sentence; locked control says "${lockedWhy}"`,
 			);
 		},
 	},

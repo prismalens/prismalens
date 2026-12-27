@@ -13,7 +13,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import type { PullRequestView } from "./PullRequests";
 
 const labels = {
@@ -32,6 +32,7 @@ export function PrFinish({
 	id: string;
 	available?: boolean;
 }) {
+	const { orpc } = useHost();
 	const [offer] = available ? prFinishActions(pr) : [];
 	const methods = pr.mergeMethods ?? [];
 	const storageKey = "pr-method:" + new URL(pr.url).host + "/" + pr.repo;

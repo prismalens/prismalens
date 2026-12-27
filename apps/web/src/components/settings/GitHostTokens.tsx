@@ -18,8 +18,8 @@ import {
 } from "@/components/ui/select";
 import { useTestConnection } from "@/lib/api/hooks";
 import { useSetRepositoryCredential } from "@/lib/api/hooks/use-repositories-orpc";
-import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { cn } from "@/lib/utils";
 import type { ConnectionTestCtx } from "./connection-test.actions";
 import type { ReplacingToken } from "./SourceConnectDialog";
@@ -64,6 +64,7 @@ function TestAnswer({
 }
 
 function TestButton({ connectionId }: { connectionId: string }) {
+	const { orpc } = useHost();
 	const test = useTestConnection();
 	const ctx: ConnectionTestCtx = {
 		connectionId,
@@ -112,6 +113,7 @@ function PickTokenRow({
 	repo: GitHostView["unpinnedRepos"][number];
 	stored: GitHostView["stored"];
 }) {
+	const { orpc } = useHost();
 	const pin = useSetRepositoryCredential();
 	const queryClient = useQueryClient();
 	return (

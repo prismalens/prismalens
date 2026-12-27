@@ -9,8 +9,7 @@ import { forwardRef, useState, useSyncExternalStore } from "react";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { orpc } from "@/lib/api/orpc-client";
-import { perHost } from "@/lib/host/session";
+import { perHost, useHost } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 import { ownError } from "@/lib/save-errors";
 import { pullThread } from "@/lib/thread-pull";
@@ -74,6 +73,7 @@ const ReplyForm = forwardRef<
 	HTMLTextAreaElement,
 	ReplyProps & { slot: string }
 >(function ReplyForm({ threadId, prId, thread, onPosted, slot, account }, ref) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const { drafts, listeners, subscribe } = replies(queryClient);
 	const [empty] = useState<Draft>(() => ({ text: "", key: newKey() }));

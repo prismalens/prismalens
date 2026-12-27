@@ -31,7 +31,7 @@ export interface RouterContext {
 export function getRouter() {
 	// The device check every signed-in page waits on starts now, beside the first render, not after it
 	// (#1101 category 12); the layout's beforeLoad reuses the request in flight.
-	void queryClient.prefetchQuery(operatorQueryOptions());
+	void queryClient.prefetchQuery(operatorQueryOptions(queryClient));
 	const router = createRouter({
 		routeTree,
 		scrollRestoration: true,

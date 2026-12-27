@@ -5,7 +5,7 @@ import type { TerminalAvailability } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { subscribeTerminalKey, terminalKey } from "./key";
 
 const PHONE_ANSWER: TerminalAvailability = {
@@ -19,6 +19,7 @@ export function useTerminalCheck(): {
 	failed: boolean;
 	retry: () => void;
 } {
+	const { orpc } = useHost();
 	const phone = useMediaQuery(PHONE);
 	const key = useSyncExternalStore(subscribeTerminalKey, terminalKey);
 	const query = useQuery({

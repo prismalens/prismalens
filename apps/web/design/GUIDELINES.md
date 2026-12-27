@@ -64,6 +64,7 @@ Threads add [THREADS.md](THREADS.md).
 | A quick look or pick | Popover or menu |
 
 - The title asks with verb and thing; the body says what is lost and stays. The button repeats the verb, "Cancel" to its left.
+- A permission level carries no warning, colour or confirm: picking it sets it.
 - Red, focus on Cancel: only for permanent loss or lower safety.
 - Escape and an outside click cancel, except while working. A failure shows inside; the same button retries.
 - Focus returns to the opener or the next control. Mod+Enter submits; typed text asks first.

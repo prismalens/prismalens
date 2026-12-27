@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** How often an open panel asks for its PRs; the server reads the host at most once a minute. */
 export const PANEL_PR_POLL_MS = 60_000;
@@ -15,6 +15,7 @@ export function usePanelPullRequests(
 	threadId: string | null,
 	enabled: boolean,
 ) {
+	const { orpc } = useHost();
 	const query = useQuery({
 		...orpc.threads.pullRequests.queryOptions({
 			input: { id: threadId ?? "" },
@@ -31,6 +32,7 @@ export function usePanelPullRequests(
 
 /** Whether a pull request's checks and reviews wake the thread. The switch shows the press at once. */
 export function useWatchPullRequest(threadId: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const change = useMutation({
 		mutationFn: ({ prId, on }: { prId: string; on: boolean }) =>

@@ -5,10 +5,11 @@
 
 /** A stored git host token, as the connection the API keeps it in. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** What stops using a connection once it is deleted. */
 export function useConnectionDeletionImpact(id: string | null) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.integrations.getConnectionDeletionImpact.queryOptions({
 			input: { id: id ?? "" },
@@ -18,6 +19,7 @@ export function useConnectionDeletionImpact(id: string | null) {
 }
 
 export function useDeleteConnection() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.integrations.deleteConnection.mutationOptions({
@@ -44,6 +46,7 @@ export function useDeleteConnection() {
 
 /** The test writes the connection's status and last error, which Git hosts shows. */
 export function useTestConnection() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.integrations.testConnection.mutationOptions({

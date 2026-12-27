@@ -22,8 +22,8 @@ import {
 } from "@/components/thread/diff/use-scoped-changes";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Button } from "@/components/ui/button";
-import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { senderName } from "@/lib/sender";
 import {
 	loadThreadSchemas,
@@ -99,6 +99,7 @@ function FoldedTurns({
 	threadId: string;
 	rewindId: string;
 }) {
+	const { orpc } = useHost();
 	const q = useQuery(
 		orpc.threads.rewindFolded.queryOptions({
 			input: { id: threadId, rewindId },

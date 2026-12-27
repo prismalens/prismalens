@@ -3,6 +3,7 @@
 
 import type { ComposerScope } from "@prismalens/wire";
 import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { hostOf, useHost } from "@/lib/host/session";
 import { orpc } from "../orpc-client";
 
 /** The scope's saved draft, read once per mount: the box owns it after that. */
@@ -10,6 +11,7 @@ export function useServerDraft(
 	scope: ComposerScope | null,
 	client?: QueryClient,
 ) {
+	const { orpc } = useHost();
 	return useQuery(
 		{
 			...orpc.drafts.get.queryOptions({
@@ -29,7 +31,7 @@ export function useServerDraft(
 /** What the server holds for the scope right now, past the mount-time read. */
 export function fetchServerDraft(client: QueryClient, scope: ComposerScope) {
 	return client.fetchQuery({
-		...orpc.drafts.get.queryOptions({ input: { scope } }),
+		...hostOf(client).orpc.drafts.get.queryOptions({ input: { scope } }),
 		staleTime: 0,
 		// Kept, it would answer a box opened later with a draft that has moved on.
 		gcTime: 0,
@@ -37,6 +39,7 @@ export function fetchServerDraft(client: QueryClient, scope: ComposerScope) {
 }
 
 export function useSaveDraft(client?: QueryClient) {
+	const { orpc } = useHost();
 	return useMutation(
 		orpc.drafts.put.mutationOptions({
 			meta: { ownError: "The line under the box, once" },
@@ -46,6 +49,7 @@ export function useSaveDraft(client?: QueryClient) {
 }
 
 export function useDeleteDraft() {
+	const { orpc } = useHost();
 	return useMutation(orpc.drafts.delete.mutationOptions());
 }
 
@@ -54,6 +58,7 @@ export function useDraftAttachments(
 	scope: ComposerScope | null,
 	ids: string[],
 ) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.drafts.attachments.queryOptions({
 			input: { scope: (scope ?? "new:home") as ComposerScope },

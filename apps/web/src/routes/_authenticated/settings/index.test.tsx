@@ -25,7 +25,8 @@ vi.mock("@tanstack/react-router", async (real) => ({
 		</a>
 	),
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@/lib/api/orpc-client", () => ({

@@ -10,7 +10,6 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 
 import { useThreadListModel } from "@/components/shell/ThreadList";
-import { client } from "@/lib/api/orpc-client";
 import {
 	setAttentionToasts,
 	useAttentionToastOwner,
@@ -22,6 +21,7 @@ import {
 	useTabFocused,
 	useUnreadAttention,
 } from "@/lib/attention/use-attention";
+import { useHost } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 import { ownError } from "@/lib/save-errors";
 
@@ -52,6 +52,7 @@ function permission(): NotificationPermission | "unsupported" {
 }
 
 function usePresence(threadId: string | null) {
+	const { client } = useHost();
 	const visible = useTabFocused();
 	useEffect(() => {
 		if (!visible) {
@@ -101,6 +102,7 @@ function useBadge(n: number) {
 }
 
 export function AttentionRuntime() {
+	const { client } = useHost();
 	const viewing = useRouterState({
 		select: (s) => threadOnScreen(s.location.pathname),
 	});

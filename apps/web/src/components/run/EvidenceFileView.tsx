@@ -24,13 +24,13 @@ import {
 	fileExcerptBlock,
 	fileLines,
 } from "@/components/thread/diff/file.blocks";
-import { orpc } from "@/lib/api/orpc-client";
 import {
 	type FileAt,
 	linesWord,
 	sizeWord,
 	unavailableSentence,
 } from "@/lib/evidence-files";
+import { useHost } from "@/lib/host/session";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { cn } from "@/lib/utils";
 
@@ -105,6 +105,7 @@ export function EvidenceFileView({
 	codeHost: string | null;
 	backRef?: React.Ref<HTMLButtonElement>;
 }) {
+	const { orpc } = useHost();
 	const query = useQuery({
 		...orpc.threadRuns.getBlob.queryOptions({
 			input: { id: runId, sha: file.sha, path: file.path },

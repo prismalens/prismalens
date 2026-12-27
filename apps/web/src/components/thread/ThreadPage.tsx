@@ -101,7 +101,7 @@ import {
 	useThreadStatuses,
 	useVisitThread,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+
 import { useRead } from "@/lib/api/read";
 import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
@@ -397,6 +397,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const afterFirst = useAfterFirstContent();
 	const transcriptWaits = !afterFirst && firstContentOf() === "diff";
 	const host = useHost();
+	const { orpc } = host;
 	const [landing] = useState(() => threadLanding(host, id));
 	// A link goes to its item; without one, a thread left mid-way reopens at that place.
 	const [linked] = useState(itemFromHash);
@@ -1340,7 +1341,7 @@ export function ThreadPage({ id }: { id: string }) {
 		switch (tab.type) {
 			case "kind":
 				if (!context.data) return <Loading />;
-				return subject && context.data.kind === "project" ? (
+				return context.data.kind === "project" ? (
 					<PanelStack>
 						<KindTab context={context.data} />
 					</PanelStack>
@@ -1500,7 +1501,9 @@ export function ThreadPage({ id }: { id: string }) {
 		if (!gitWorkspace || !queryClient) return;
 		onFirstContent(() => {
 			later(() =>
-				queryClient.prefetchQuery(scopedChangesOptions(id, "all", undefined)),
+				queryClient.prefetchQuery(
+					scopedChangesOptions(host, id, "all", undefined),
+				),
 			).done.catch(() => {});
 			void DiffParts.preload().catch(() => {});
 		});

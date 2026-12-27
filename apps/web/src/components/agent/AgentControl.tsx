@@ -58,9 +58,6 @@ const LEVEL_WORD: Record<AccessLevel, string> = {
 	auto: "Auto",
 	"full-access": "Full",
 };
-/** Only full access carries its mark's colour. */
-const levelClass = (l: AccessLevel) =>
-	l === "full-access" ? markLook("permission", l).className : undefined;
 
 /**
  * The message box's one control: the agent and model, the effort as a word, a bolt while Fast is
@@ -304,10 +301,7 @@ export function AgentControl({
 					fact: "access",
 					className: "min-w-7 max-sm:min-w-11",
 					body: (
-						<permission.icon
-							aria-hidden
-							className={cn("size-3.5 stroke-[1.75]", levelClass(held))}
-						/>
+						<permission.icon aria-hidden className="size-3.5 stroke-[1.75]" />
 					),
 				})}
 		</fieldset>
@@ -442,7 +436,6 @@ export function AgentControl({
 									name: LEVEL_WORD[l],
 									fullName: ACCESS_LEVEL_LABEL[l],
 									icon: markLook("permission", l).icon,
-									onClass: levelClass(l),
 									unavailable: !has,
 									hint: has
 										? `${ACCESS_LEVEL_LABEL[l]}: ${levelLine(harness, l)}`

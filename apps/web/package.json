@@ -16,7 +16,7 @@
 		"tokens:roles": "node scripts/role-tokens.ts",
 		"tokens:contrast": "node scripts/role-tokens.ts --contrast",
 		"lint": "biome check src e2e --config-path ../../biome.json && pnpm lint:look",
-		"lint:look": "bash scripts/lint-look.sh && pnpm lint:shared",
+		"lint:look": "bash scripts/lint-look.sh && node scripts/host-calls.ts && pnpm lint:shared",
 		"lint:shared": "node scripts/shared-ui.ts",
 		"brand:optics": "node scripts/brand-optics.mjs",
 		"ui:shots": "bash scripts/ui-shots.sh design-shots/matrix",

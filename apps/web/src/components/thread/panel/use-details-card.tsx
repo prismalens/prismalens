@@ -9,8 +9,8 @@ import type {
 } from "@prismalens/wire";
 import { useState } from "react";
 import { Loading } from "@/components/shared/State";
-import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { openOnHost } from "@/lib/open-on-host";
 import { ownError } from "@/lib/save-errors";
@@ -51,6 +51,7 @@ export function useDetailsCard(o: {
 	/** Reads the diff and the change request's checks again. */
 	reread?: () => void;
 }) {
+	const { orpc } = useHost();
 	const { context, workspace } = o;
 	const [dialog, setDialog] = useState<{
 		action: DialogAction;

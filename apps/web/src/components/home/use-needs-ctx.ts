@@ -10,10 +10,10 @@ import { agentFacts } from "@/lib/agent-facts";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { useResumeThread } from "@/lib/api/hooks/use-thread-runs-orpc";
-import { orpc } from "@/lib/api/orpc-client";
 import { signInCommand } from "@/lib/failure-words";
 import { failedWith, resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import type { ListNode } from "@/lib/thread-list";
@@ -21,6 +21,7 @@ import { threadLogin } from "@/lib/thread-login";
 
 /** The context a card's registered fix actions run with. */
 export function useNeedsCtx(node: ListNode): NeedsCtx {
+	const { orpc } = useHost();
 	const navigate = useNavigate();
 	const retry = useRetryNow(node.id);
 	const resume = useResumeThread();
