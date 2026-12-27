@@ -7,14 +7,12 @@ import { createHash } from "node:crypto";
 import {
 	appendFileSync,
 	existsSync,
-	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -23,6 +21,7 @@ import {
 	controller,
 	until,
 } from "../../../scripts/lib/desktop-control.mjs";
+import { ownRunRoot } from "../../../scripts/lib/run-root.mjs";
 import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
 import { launchBaseline, processMemory } from "./launch-baseline.mjs";
 
@@ -326,7 +325,7 @@ function restored(actual, saved) {
 }
 
 export async function smokeLifecycle(executable, workspace) {
-	const dir = mkdtempSync(join(tmpdir(), "pl-lifecycle-"));
+	const dir = ownRunRoot().root;
 	const control = controller(dir);
 	const lock = join(workspace, "run", "prismalens.lock");
 	const profile = join(workspace, "desktop");
