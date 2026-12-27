@@ -18,20 +18,27 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deriveSteps } from "@/components/run/run-steps";
 import { useThreadEventsHistory } from "@/lib/api/hooks/use-thread-events";
+import { useThreadLine } from "@/lib/api/hooks/use-thread-line";
 import {
 	threadRunKeys,
 	useCancelThread,
 	useSendThreadMessage,
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useThreadStream } from "@/lib/api/hooks/use-thread-stream";
+import { useRead } from "@/lib/api/read";
 import type { MessageFields } from "@/lib/composer-send";
 import { useHost } from "@/lib/host/session";
+import { randomId } from "@/lib/random-id";
 import { deriveAsks } from "@/lib/run-asks";
 import {
 	type AttachmentView,
+	givenMessage,
+	handedMessages,
 	latestAgentText,
+	lineMessages,
 	type PendingMessage,
 	queuedMessages,
+	unsureMessages,
 } from "@/lib/thread-events";
 import { overlayAsks, queueEvents } from "@/lib/thread-window/overlay";
 import { useThreadWindow } from "@/lib/thread-window/use-thread-window";
@@ -283,7 +290,11 @@ export function useThreadRun(
 			cancelMutate(
 				{ id },
 				{
-					onSuccess: () => opts?.onSuccess?.(),
+					onSuccess: () => {
+						// The answer carries the stop; kept here too, it would mark the next turn as stopping.
+						setStopRequestedFor(null);
+						opts?.onSuccess?.();
+					},
 					onError: (error) => {
 						setStopRequestedFor(null);
 						opts?.onError?.(error);
@@ -294,9 +305,12 @@ export function useThreadRun(
 		[cancelMutate, id],
 	);
 
+	const unanswered = useRef<{ content: string; messageId: string } | null>(
+		null,
+	);
 	const { mutateAsync: messageSend } = message;
 	/**
-	 * Settles once the API answered: true when it took the message, false on a 409 without a reason (the text
+	 * Settles once the API answered: what became of the message, or false on a 409 without a reason (the text
 	 * waits as undeliverable); any other failure rejects so the box keeps what was typed and says why.
 	 */
 	const sendMessage = useCallback(
@@ -310,8 +324,10 @@ export function useThreadRun(
 				to?: RunChoice;
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
 				fields?: MessageFields;
+				/** Retry on a failed turn: it goes before the waiting messages. */
+				retry?: boolean;
 			},
-		): Promise<boolean> => {
+		): Promise<false | "queued" | "sent"> => {
 			const places = opts?.fields?.attachmentsAt;
 			const attachments = (opts?.attachments ?? []).map((a, i) =>
 				places?.[i] === undefined ? a : { ...a, at: places[i] },
@@ -322,22 +338,42 @@ export function useThreadRun(
 				mode,
 				at: new Date().toISOString(),
 				attachments,
+				...(opts?.fields?.quotes?.length ? { quotes: opts.fields.quotes } : {}),
+				...(opts?.fields?.references?.length
+					? { references: opts.fields.references }
+					: {}),
+				...(isActive ? {} : { startsTurn: true }),
 			};
 			setUndeliverable(null);
 			setPending((p) => ({ runId: p.runId, items: [...p.items, local] }));
+			// The same words pressed again after a lost answer go under the same id, so they are one message.
+			const { draftRev: _rev, ...said } = opts?.fields ?? {};
+			const content = JSON.stringify([
+				id,
+				text,
+				said,
+				opts?.to,
+				attachments.map((a) => [a.name, a.size]),
+			]);
+			if (unanswered.current?.content !== content)
+				unanswered.current = { content, messageId: randomId() };
 			let result: Awaited<ReturnType<typeof messageSend>>;
 			try {
 				result = await messageSend({
 					id,
 					text,
 					mode,
+					messageId: unanswered.current.messageId,
 					branchId: opts?.branchId,
+					...(opts?.kind ? { kind: opts.kind } : {}),
+					...(opts?.retry ? { retry: true } : {}),
 					...opts?.to,
 					...opts?.fields,
 					...(attachments.length
 						? { attachments: attachments.map((a) => a.id) }
 						: {}),
 				});
+				unanswered.current = null;
 			} catch (error) {
 				if (isConflict(error) && !hasReason(error)) {
 					setPending((p) => ({
@@ -360,31 +396,76 @@ export function useThreadRun(
 				setPending((p) => ({
 					runId: p.runId,
 					items: p.items.map((m) =>
-						m.id === local.id ? { ...m, messageId } : m,
+						m.id === local.id
+							? { ...m, messageId, startsTurn: result.state === "resumed" }
+							: m,
 					),
 				}));
 			// A follow-up reopened the run: refetch so it reads live and the stream connects.
-			if (result.state !== "resumed") return true;
+			if (result.state !== "resumed")
+				return result.state === "queued" ? "queued" : "sent";
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
 			setFollowUpFrom({ runId: id, seq: lastSeq });
 			queryClient.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 			catchUp().catch(() => {});
-			return true;
+			return "sent";
 		},
-		[messageSend, id, queryClient, lastSeq, catchUp],
+		[messageSend, id, isActive, queryClient, lastSeq, catchUp],
 	);
 
+	const lineQuery = useThreadLine(threadId);
+	const lineRead = useRead("messages", lineQuery);
+	const line = lineRead.status === "ready" ? lineRead.data : null;
+	// Once the stored line has a just-sent message, the line alone says where it is.
+	useEffect(() => {
+		const held = new Set(
+			[...(line?.messages ?? []), ...(line?.handed ?? [])].map(
+				(m) => m.messageId,
+			),
+		);
+		if (!held.size) return;
+		setPending((p) =>
+			p.items.some((m) => m.messageId && held.has(m.messageId))
+				? {
+						runId: p.runId,
+						items: p.items.filter(
+							(m) => !m.messageId || !held.has(m.messageId),
+						),
+					}
+				: p,
+		);
+	}, [line, pending.items]);
+	const unsure = useMemo(() => unsureMessages(line), [line]);
+	const handed = useMemo(() => handedMessages(line), [line]);
+	const resends = useMemo(
+		() => line?.resends && givenMessage(line.resends),
+		[line],
+	);
 	const pendingItems = pending.runId === id ? pending.items : [];
 	const winState = win.state;
 	const winDelta = win.delta;
+	const listed = useRef(new Set<string>());
 	const queued = useMemo(() => {
-		if (!isActive) return [];
-		if (!windowed) return queuedMessages(events, pendingItems);
+		// The stored line outlives the run; what only the run held ends with it.
+		const stored = lineMessages(line);
+		for (const m of stored) if (m.messageId) listed.current.add(m.messageId);
+		if (!isActive) return stored;
+		const held = new Set(stored.map((m) => m.messageId));
 		// The server's open queue, then what this page saw since it opened.
-		const base = queueEvents(id, winState?.queue ?? []);
-		return queuedMessages([...base, ...events, ...winDelta], pendingItems);
-	}, [isActive, windowed, id, winState, winDelta, events, pendingItems]);
+		const seen = windowed
+			? [...queueEvents(id, winState?.queue ?? []), ...events, ...winDelta]
+			: events;
+		return [
+			...stored,
+			// One the line listed before and lists no more is gone, also while its event is still to come.
+			...queuedMessages(seen, pendingItems).filter(
+				(m) =>
+					!m.messageId ||
+					!(held.has(m.messageId) || listed.current.has(m.messageId)),
+			),
+		];
+	}, [line, isActive, windowed, id, winState, winDelta, events, pendingItems]);
 	// A close the window read on a catch-up counts as much as one the stream delivered.
 	const winEvents = win.events;
 	const openAsks = useMemo(
@@ -448,6 +529,22 @@ export function useThreadRun(
 		pending: pendingItems,
 		/** Messages waiting for the agent's next pause, across reloads (#820). */
 		queued,
+		/** Set while the stored line is held until a person resumes it. */
+		linePaused: line?.paused ?? null,
+		/** When the stored line was last read, on this page's clock. */
+		lineAt: lineQuery.dataUpdatedAt,
+		/** What Retry sends on a failed run, when it isn't "Try that again.". */
+		retrySends: line?.retrySends,
+		/** The message that Retry sends again. */
+		resends,
+		/** Messages already sent again. */
+		sentAgain: line?.sentAgain,
+		/** What the agent may not have read, until a person sends it again or dismisses it. */
+		unsure,
+		handed,
+		/** The turn takes a message while it works. */
+		takesNow: !!line?.takesNow,
+		takesPictures: !!line?.takesPictures,
 		waiting: queued.length,
 		steps,
 		asks,

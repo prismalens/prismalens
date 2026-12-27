@@ -12,25 +12,31 @@ import type {
 	Quote,
 	ReferenceRef,
 	RunCredential,
+	SaidMessage,
 	SessionOpening,
 	StreamToolResult,
+	ThreadLine,
 } from "@prismalens/wire";
 import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
 	authorOf,
-	deliveryEnvelope,
 	type FileVerb,
 	fileVerb,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
 	interruptedAt,
 	isOwnStop,
+	originOf,
+	outcomeOf,
 	plToolName,
+	rowKey,
+	splitReportDraft,
 	stopReasonOf,
 	systemWritten,
 	timesTurn,
 	withEditedText,
+	withoutReadWholeLine,
 } from "@prismalens/wire";
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { defineClosed } from "@prismalens/wire/registry";
@@ -52,7 +58,7 @@ import { isQuietCall, plToolOf } from "./pl-tools";
 import { NOT_RESUMED, type RestartVia } from "./restart";
 import { isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
-import { senderName } from "./sender";
+import { appSenders, type MessageSender, senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
 import {
@@ -456,6 +462,9 @@ export interface AttachmentView {
 	size: number;
 	/** Its offset into the message text, where its chip sat (#1101). */
 	at?: number;
+	/** A picture's own size, as it is shown upright. */
+	width?: number;
+	height?: number;
 }
 
 /** A message the API accepted that has not come back as an event yet. */
@@ -467,7 +476,11 @@ export interface PendingMessage {
 	mode: "queue" | "now";
 	at: string;
 	undelivered?: boolean;
+	/** The thread was idle: it starts a turn, so it never waits in the line. */
+	startsTurn?: boolean;
 	attachments?: AttachmentView[];
+	quotes?: Quote[];
+	references?: ReferenceRef[];
 }
 
 export interface TranscriptRun {
@@ -475,6 +488,7 @@ export interface TranscriptRun {
 	live: boolean;
 	/** How the last follow-up ended; read when its own events were dropped (#804 OBJ-028). */
 	lastTurnOutcome?: string | null;
+	/** Who stopped its last turn, from its status: a stop in the queue leaves no event. */
 	stopRequested?: boolean;
 	error?: string | null;
 	startedAt?: string | null;
@@ -545,7 +559,13 @@ export type TranscriptItem =
 	/** One node where a sub-agent started; its own steps live in its view (#1025). */
 	| { kind: "subagent"; key: string; at: string; agent: SubagentView }
 	/** A page the agent published, drawn where it was published (#871). */
-	| { kind: "artifact"; key: string; artifact: Artifact }
+	| {
+			kind: "artifact";
+			key: string;
+			/** The publishing event's `branch:seq`, the page's stable address. */
+			at: string;
+			artifact: Artifact;
+	  }
 	| {
 			kind: "divider";
 			key: string;
@@ -596,6 +616,16 @@ export type TranscriptItem =
 			inputs?: TurnInputRef[];
 			/** A wake, schedule, PR or thread delivered it: drawn as that source, never "You". */
 			inbound?: InboundRow;
+			/** Set when a connected app wrote any of it: never labelled "You" or edited as yours. */
+			senders?: MessageSender[];
+			/** Who else sent it before the others while it waited: "you" or a name. */
+			nowBy?: string;
+			/** The queued message it was, when its agent went on after taking it and can't say it read it. */
+			unproven?: string;
+			/** The agent got it while it worked, and went on. */
+			steered?: true;
+			/** The id it was sent under. */
+			messageId?: string;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
 			seq?: number;
 			/** When its turn's last work came, once the turn is over: the server times a folded turn so too. */
@@ -620,6 +650,12 @@ export type TranscriptItem =
 			kind: "node";
 			key: string;
 			event: CanonicalEvent;
+			/** On a received message: who else sent it before the others, "you" or a name. */
+			nowBy?: string;
+			/** On a received message its agent got while it worked: `wentOn` when it can't say it read it. */
+			steered?: "read" | "wentOn";
+			/** What you did to a thread's message while it waited. */
+			changed?: "edited" | "removed";
 			inputs?: TurnInputRef[];
 	  }
 	/** An incoming message, its states and provider retries folded into one row (#1101 cat 17 item 9). */
@@ -649,6 +685,88 @@ const DELEGATE_TOOL = /^(task|agent|delegate)/i;
 /** How another thread's message reaches this one's agent (`treeMessageText`); older rows used the tree form. */
 const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
+
+/** How sure it is that a message given while the agent worked was read. */
+const steeredBy = (e: { wentOn?: true }) =>
+	e.wentOn ? ("wentOn" as const) : ("read" as const);
+
+/** Who sent a waiting message before the others, when that was not its own sender. */
+function cutInBy(
+	e: Extract<CanonicalEvent, { kind: "operator_message" }>,
+): string | undefined {
+	const by = e.nowBy;
+	if (!by) return undefined;
+	const own = originOf(e);
+	if (by.id ? by.id === own.id : by.kind === own.kind) return undefined;
+	return by.kind === "person" ? "you" : senderName({ text: "", origin: by });
+}
+
+/** What stands at the conversation's end: each waiting, handed or unread message's id, and the opening one's `seq`. */
+export interface ShownBelow {
+	ids: ReadonlySet<string>;
+	opening?: number;
+}
+
+/**
+ * One message, one place (#1334): at the conversation's end while it is listed there; else its
+ * arrival row until the agent has it, and its card or bubble from then on.
+ */
+export function onceEach(
+	items: TranscriptItem[],
+	events: ReadonlyArray<CanonicalEvent>,
+	below: ShownBelow = { ids: new Set() },
+): TranscriptItem[] {
+	const read = new Set<string>();
+	const readText = new Set<string>();
+	const cards = new Set<string>();
+	for (const e of events) {
+		if (e.kind === "thread_message" && e.messageId) cards.add(e.messageId);
+		if (e.kind !== "operator_message") continue;
+		if (e.messageId) read.add(e.messageId);
+		else {
+			// A reopen's message carries no id; its text names it.
+			const text = threadDelivery(e)?.text;
+			if (text) readText.add(text);
+		}
+	}
+	const arrived = new Map(
+		items.flatMap((i) =>
+			i.kind === "inbound" ? [[i.row.messageId, i.row.state] as const] : [],
+		),
+	);
+	const text = (i: TranscriptItem) =>
+		i.kind === "node" && i.event.kind === "thread_message" ? i.event.text : "";
+	const done = new Set(
+		items.flatMap((i) => {
+			const id = idOf(i);
+			if (!id) return [];
+			return read.has(id) ||
+				readText.has(text(i)) ||
+				(arrived.get(id) === "delivered" && cards.has(id))
+				? [id]
+				: [];
+		}),
+	);
+	return items.filter((i) => {
+		if (i.kind === "operator" && i.seq !== undefined && i.seq === below.opening)
+			return false;
+		const id = idOf(i);
+		if (!id) return true;
+		if (below.ids.has(id)) return false;
+		if (!arrived.has(id)) return true;
+		return i.kind === "inbound" ? !done.has(id) : done.has(id);
+	});
+}
+
+/** The message a row draws; a row for the agent's own message to another thread draws none. */
+function idOf(i: TranscriptItem): string | undefined {
+	if (i.kind === "inbound") return i.row.messageId;
+	if (i.kind === "operator")
+		return i.messageId ?? /^(?:queued|pending)-(.+)$/.exec(i.key)?.[1];
+	if (i.kind === "node" && i.event.kind === "thread_message")
+		return i.event.direction === "received" ? i.event.messageId : undefined;
+	return undefined;
+}
 
 /**
  * A message another thread sent, by its recorded origin; null for any other message. One from
@@ -1062,6 +1180,8 @@ export function deriveTranscript(
 		messageId?: string;
 		text?: string;
 		row?: Extract<TranscriptItem, { kind: "input" }>;
+		nowBy?: string;
+		steered?: "read" | "wentOn";
 	} | null = null;
 	// The run's first end (stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
@@ -1085,6 +1205,7 @@ export function deriveTranscript(
 			e.kind === "thread_message" && e.messageId ? [e.messageId] : [],
 		),
 	);
+	const editedMessages = new Set<string>();
 	// A reopen's operator message carries no message id; the received card's text names it.
 	const carriedText = new Set(
 		events.flatMap((e) =>
@@ -1106,8 +1227,6 @@ export function deriveTranscript(
 			if (call) refused.add(call);
 		}
 	}
-	/** Incoming messages an operator message delivered: that message's card draws them. */
-	const byOperator = new Set<string>();
 	const subagents = new Map(
 		deriveSubagents(events, { ended: run ? !run.live : false }).map((s) => [
 			s.sessionId,
@@ -1343,11 +1462,12 @@ export function deriveTranscript(
 					!sawAgent && operators.length === 0 && !prior?.operators;
 				const fromThread =
 					isFirst && event.origin ? null : threadDelivery(event);
+				const nowBy = cutInBy(event);
 				if (
 					(event.messageId && carried.has(event.messageId)) ||
 					(fromThread && carriedText.has(fromThread.text))
 				) {
-					turnOwner =
+					const card =
 						items.findLast(
 							(i): i is Extract<TranscriptItem, { kind: "node" }> =>
 								i.kind === "node" &&
@@ -1357,15 +1477,26 @@ export function deriveTranscript(
 									? i.event.messageId === event.messageId
 									: i.event.text === fromThread?.text),
 						) ?? null;
-					if (!turnOwner)
-						awaiting = { messageId: event.messageId, text: fromThread?.text };
+					// Drawn where the agent read it, as any other message.
+					if (card && card !== items.at(-1)) {
+						closeGroup();
+						cutItem(items.indexOf(card));
+						items.push(card);
+					}
+					turnOwner = card;
+					if (card && nowBy) card.nowBy = nowBy;
+					if (card && event.midTurn) card.steered = steeredBy(event);
+					if (!card)
+						awaiting = {
+							messageId: event.messageId,
+							text: fromThread?.text,
+							nowBy,
+							...(event.midTurn ? { steered: steeredBy(event) } : {}),
+						};
 					break;
 				}
-				const env =
-					authorOf(event) === "system"
-						? deliveryEnvelope(event.text, event.origin?.about)
-						: null;
-				if (env?.from === "outcome") {
+				const env = outcomeOf(event);
+				if (env) {
 					closeGroup();
 					items.push({
 						kind: "outcome",
@@ -1380,7 +1511,13 @@ export function deriveTranscript(
 				}
 				if (fromThread) {
 					closeGroup();
-					items.push({ kind: "node", key, event: fromThread });
+					items.push({
+						kind: "node",
+						key,
+						event: fromThread,
+						...(nowBy ? { nowBy } : {}),
+						...(event.midTurn ? { steered: steeredBy(event) } : {}),
+					});
 					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
 				}
@@ -1480,7 +1617,6 @@ export function deriveTranscript(
 					? inboundAt.get(event.messageId)
 					: undefined;
 				const host = inboundIdx === undefined ? undefined : items[inboundIdx];
-				if (host?.kind === "inbound") byOperator.add(host.row.messageId);
 				const item: Extract<TranscriptItem, { kind: "operator" }> = {
 					kind: "operator",
 					key,
@@ -1491,6 +1627,13 @@ export function deriveTranscript(
 					attachments: event.attachments ?? [],
 					...(event.quotes?.length ? { quotes: event.quotes } : {}),
 					...(event.references?.length ? { references: event.references } : {}),
+					...withSenders(event),
+					...(nowBy ? { nowBy } : {}),
+					...(event.midTurn ? { steered: true as const } : {}),
+					...(event.messageId ? { messageId: event.messageId } : {}),
+					...(event.wentOn && event.messageId
+						? { unproven: event.messageId }
+						: {}),
 					restart: via?.restart,
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
@@ -1514,8 +1657,12 @@ export function deriveTranscript(
 									? "sent_now"
 									: "delivered",
 				};
+				if (event.hidden) {
+					turnOwner = item;
+					break;
+				}
 				// Send now takes the messages queued just before it in the same turn, so they went now too (#673 walk 4).
-				if (item.state === "sent_now")
+				if (item.state === "sent_now" && !event.midTurn)
 					for (let i = items.length - 1; i >= 0; i--) {
 						const prev = items[i];
 						if (prev?.kind !== "operator" || prev.state !== "delivered") break;
@@ -1594,7 +1741,12 @@ export function deriveTranscript(
 				break;
 			case "artifact_published":
 				closeGroup();
-				items.push({ kind: "artifact", key, artifact: event.artifact });
+				items.push({
+					kind: "artifact",
+					key,
+					at: rowKey(event.branchId, event.seq),
+					artifact: event.artifact,
+				});
 				break;
 			case "harness_tools":
 				// A server of the user's own by our reserved name is said once per run (#1101).
@@ -1823,6 +1975,31 @@ export function deriveTranscript(
 							};
 						break;
 					}
+					// A change belongs on the message's own card; without one on this page it is a line.
+					if (event.kind === "thread_message_changed") {
+						const at = items.findLastIndex(
+							(i) =>
+								i.kind === "node" &&
+								i.event.kind === "thread_message" &&
+								i.event.messageId === event.messageId,
+						);
+						const card = items[at];
+						if (card?.kind === "node" && card.event.kind === "thread_message") {
+							const next: typeof card = { ...card };
+							if (event.change === "restored") {
+								delete next.changed;
+								if (editedMessages.has(event.messageId))
+									next.changed = "edited";
+							} else next.changed = event.change;
+							if (event.change === "edited")
+								editedMessages.add(event.messageId);
+							if (event.text !== undefined)
+								next.event = { ...card.event, text: event.text };
+							items[at] = next;
+							if (turnOwner === card) turnOwner = next;
+							break;
+						}
+					}
 					// The next try replaces the last one: a retry is a counter, not a new line.
 					if (
 						event.kind === "provider_retry" &&
@@ -1849,18 +2026,22 @@ export function deriveTranscript(
 					};
 					const held = awaiting?.row;
 					if (
-						held &&
+						awaiting &&
 						event.kind === "thread_message" &&
 						event.direction === "received" &&
-						(awaiting?.messageId && event.messageId
+						(awaiting.messageId && event.messageId
 							? event.messageId === awaiting.messageId
-							: event.text === awaiting?.text)
+							: event.text === awaiting.text)
 					) {
-						node.inputs = held.inputs;
-						const at = items.indexOf(held);
-						if (at >= 0) cutItem(at);
-						if (turnOwner === held) turnOwner = node;
-						awaiting = null;
+						if (awaiting.nowBy) node.nowBy = awaiting.nowBy;
+						if (awaiting.steered) node.steered = awaiting.steered;
+						if (held) {
+							node.inputs = held.inputs;
+							const at = items.indexOf(held);
+							if (at >= 0) cutItem(at);
+							if (turnOwner === held) turnOwner = node;
+							awaiting = null;
+						}
 					}
 					items.push(node);
 				}
@@ -1879,20 +2060,9 @@ export function deriveTranscript(
 		if (next) it.input = next.key;
 	}
 
-	// A delivered message's card says it all; its inbound row stays only while it waits (#1101 cat 10).
-	for (let i = items.length - 1; i >= 0; i--) {
-		const it = items[i];
-		if (
-			it?.kind === "inbound" &&
-			(byOperator.has(it.row.messageId) ||
-				(it.row.state === "delivered" && carried.has(it.row.messageId)))
-		)
-			cutItem(i);
-	}
-
 	if (!atTail) {
 		if (run && !run.live) endOpenCalls();
-		return items;
+		return onceEach(items, events);
 	}
 	for (const q of Array.from(queued.values())) {
 		const fromThread = threadDelivery(q);
@@ -1900,7 +2070,7 @@ export function deriveTranscript(
 			items.push({
 				kind: "node",
 				key: `queued-${q.messageId}`,
-				event: fromThread,
+				event: { ...fromThread, messageId: q.messageId },
 			});
 			continue;
 		}
@@ -1911,11 +2081,15 @@ export function deriveTranscript(
 			at: q.ts,
 			mode: "queue",
 			attachments: q.attachments ?? [],
+			...withSenders(q),
 			// The run ended without reading it, and no record says so: it never arrived.
 			state: run && !run.live && !limited ? "not_delivered" : "queued",
 			...(limited && { waitingOn: "limit" as const }),
 		});
 	}
+	const kept = new Set(onceEach(items, events));
+	for (let i = items.length - 1; i >= 0; i--)
+		if (!kept.has(items[i] as TranscriptItem)) cutItem(i);
 	for (const p of unmatchedPending(events, pending)) {
 		items.push({
 			kind: "operator",
@@ -2142,7 +2316,10 @@ export function runStepText(
 	}
 	if (last.kind === "operator_message" && last.delivered) {
 		return {
-			text: systemWritten(last) ? "thinking" : "reading your message",
+			text:
+				last.hidden || systemWritten(last)
+					? "thinking"
+					: "reading your message",
 			stale: false,
 		};
 	}
@@ -2195,19 +2372,145 @@ export function unmatchedPending(
 	});
 }
 
-/** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
-export function queuedMessages(
-	events: ReadonlyArray<CanonicalEvent>,
-	pending: ReadonlyArray<PendingMessage>,
-): {
+const withSenders = (m: SaidMessage) => {
+	const senders = appSenders(m);
+	return senders ? { senders } : {};
+};
+
+/** A message that waits for the agent, as the box lists it. */
+export interface WaitingMessage {
 	key: string;
 	/** The server's id; absent until the API answers a just-sent message. */
 	messageId?: string;
 	/** Who sent it, when that isn't you. */
 	from?: string;
+	/** The sender's own path, and its id when it is a connected app. */
+	link?: string;
+	app?: string;
+	/** What kind of sender, for its icon; absent for one only the run holds. */
+	kind?: MessageOrigin["kind"];
+	/** Nobody wrote it as a message, such as a schedule: it goes or is removed, never edited. */
+	noEdit?: boolean;
+	/** An app wrote it and only the run holds it: Edit stays, off, and says why. */
+	notYours?: boolean;
+	/** When it was saved, and when a person last changed it; absent for one only the run holds. */
+	at?: string;
+	editedAt?: string;
+	/** The edit open on it, here or on another device: the line passes it by. */
+	editId?: string;
 	text: string;
 	attachments: AttachmentView[];
-}[] {
+	quotes?: Quote[];
+	references?: ReferenceRef[];
+	/** The stored line's own word for why it hasn't gone yet; absent for one only the run holds. */
+	why?: string;
+	/** The line is held and this one goes all the same, as a person's Send now does. */
+	passesHold?: true;
+	/** It can be sent before the others. */
+	canSendNow?: boolean;
+	/** What Send now does while the turn takes messages; absent, it stops the turn. */
+	now?: "joins" | "waits" | "stops";
+	/** Who put it before the others: "you", or a name. */
+	nowBy?: string;
+}
+
+/** Who sent it and the way to them; nothing for the person's own. */
+const fromOf = (o: MessageOrigin) =>
+	o.kind === "person"
+		? {}
+		: {
+				from: nameOf(o),
+				...(o.link
+					? { link: o.link }
+					: (o.kind === "thread" || o.kind === "child") && o.id
+						? { link: `/threads/${o.id}` }
+						: {}),
+				...(o.kind === "app" && o.id ? { app: o.id } : {}),
+			};
+
+const nameOf = (o: MessageOrigin) =>
+	o.kind === "person" ? "you" : senderName({ text: "", origin: o });
+
+/** What the agent may not have read, oldest first: a person sends each again or dismisses it. */
+export const unsureMessages = (line: ThreadLine | null) =>
+	(line?.unsure ?? []).map(givenMessage);
+export interface UnsureRow
+	extends Pick<
+		WaitingMessage,
+		| "from"
+		| "link"
+		| "app"
+		| "kind"
+		| "text"
+		| "attachments"
+		| "quotes"
+		| "references"
+	> {
+	messageId: string;
+	why: string;
+	/** Its agent kept it for the next turn. */
+	kept?: true;
+	handedAt: string;
+	/** This page sent it, and the server hasn't said the agent has it. */
+	sending?: true;
+}
+
+/** A message the agent was given, as its row shows it. */
+export const givenMessage = (
+	m: NonNullable<ThreadLine["handed"]>[number],
+): UnsureRow => ({
+	messageId: m.messageId,
+	...fromOf(m.origin),
+	kind: m.origin.kind,
+	text: m.label ?? withoutReadWholeLine(m.text),
+	attachments: m.attachments,
+	quotes: m.quotes,
+	references: m.references,
+	why: m.why.text,
+	...(m.why.code === "kept" ? { kept: true as const } : {}),
+	handedAt: m.handedAt,
+});
+
+/** What the agent was given while it works and hasn't said it read. */
+export const handedMessages = (line: ThreadLine | null): UnsureRow[] =>
+	(line?.handed ?? []).map(givenMessage);
+
+/** The stored line as the box lists it, in the order it goes (#1334). */
+export function lineMessages(line: ThreadLine | null): WaitingMessage[] {
+	return (line?.messages ?? []).map((m) => ({
+		key: m.messageId,
+		messageId: m.messageId,
+		...fromOf(m.origin),
+		kind: m.origin.kind,
+		...(m.can.includes("edit") ? {} : { noEdit: true }),
+		at: m.at,
+		...(m.editedAt ? { editedAt: m.editedAt } : {}),
+		...(m.editId ? { editId: m.editId } : {}),
+		text: m.label ?? withoutReadWholeLine(m.text),
+		attachments: m.attachments,
+		quotes: m.quotes,
+		references: m.references,
+		why: m.why.text,
+		...(line?.paused && m.why.code !== "paused"
+			? { passesHold: true as const }
+			: {}),
+		canSendNow: m.can.includes("send_now"),
+		...(m.now ? { now: m.now } : {}),
+		...(m.nowBy ? { nowBy: nameOf(m.nowBy) } : {}),
+	}));
+}
+
+/** The one Ctrl+Enter sends from an empty box: the first that isn't being edited. */
+export const firstToGo = (
+	queued: readonly WaitingMessage[],
+): WaitingMessage | undefined =>
+	queued.find((m) => m.canSendNow && m.messageId && !m.editId);
+
+/** Messages waiting for the agent's next pause, recorded by the run or just sent (#820). */
+export function queuedMessages(
+	events: ReadonlyArray<CanonicalEvent>,
+	pending: ReadonlyArray<PendingMessage>,
+): WaitingMessage[] {
 	const open = new Map<
 		string,
 		Extract<CanonicalEvent, { kind: "message_queued" }>
@@ -2228,16 +2531,19 @@ export function queuedMessages(
 			key: q.messageId,
 			messageId: q.messageId,
 			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
-			text: q.text,
+			...(authorOf(q) === "app" ? { notYours: true } : {}),
+			text: withoutReadWholeLine(q.text),
 			attachments: q.attachments ?? [],
 		})),
 		...unmatchedPending(events, pending)
-			.filter((m) => m.mode === "queue" && !m.undelivered)
+			.filter((m) => m.mode === "queue" && !m.undelivered && !m.startsTurn)
 			.map((m) => ({
 				key: m.id,
 				...(m.messageId ? { messageId: m.messageId } : {}),
 				text: m.text,
 				attachments: m.attachments ?? [],
+				...(m.quotes ? { quotes: m.quotes } : {}),
+				...(m.references ? { references: m.references } : {}),
 			})),
 	];
 }

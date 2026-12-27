@@ -8,6 +8,7 @@ import {
 	callWork,
 	type FoldedTurn,
 	type SessionOpening,
+	type StoppedBy,
 } from "@prismalens/wire";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
@@ -465,6 +466,12 @@ const end = (
 	at: "2026-11-05T14:02:00Z",
 	...p,
 });
+
+const STOPPERS: StoppedBy[] = [
+	{ by: "app", id: "app-claude", name: "Claude Code" },
+	{ by: "thread", id: fixtureId("t-1"), title: "Fix the flaky test" },
+	{ by: "thread", id: fixtureId("t-2"), title: null, gone: true },
+];
 
 /** One raw error per failure `failureWords` names, then none and one it does not know; the stage reads its error from `title`. */
 const FAILURES: { id: string; key: string; title: string | null }[] = [
@@ -1384,6 +1391,15 @@ export const transcriptGallery: GallerySection[] = [
 						title: `Started thread ${i + 1}`,
 						link: `/threads/00000000-0000-4000-8000-00000000000${i}`,
 						reason,
+						...(reason === "user_stop"
+							? {
+									stoppedBy: {
+										by: "app" as const,
+										id: "app-claude",
+										name: "Claude Code",
+									},
+								}
+							: {}),
 					})),
 				}}
 			/>
@@ -1504,6 +1520,20 @@ export const transcriptGallery: GallerySection[] = [
 						}),
 					])}
 					{shot(
+						{
+							id: "run-end-stopped-by",
+							title: "Stopped by an app, a thread, and a thread since deleted",
+						},
+						STOPPERS.map((by, i) =>
+							end(`stopped-by-${i}`, {
+								tone: "stale",
+								text: `${stoppedWords(by)} at 14:02`,
+								stoppedBy: by,
+								at: null,
+							}),
+						),
+					)}
+					{shot(
 						{ id: "run-end-provider-stop", title: "A provider stop's end" },
 						[
 							end("provider-stop", {
@@ -1574,6 +1604,33 @@ export const transcriptGallery: GallerySection[] = [
 						briefBy: "Pool size review",
 						briefFrom: "22222222-2222-4222-8222-222222222222",
 					},
+				)}
+				{shot(
+					{
+						id: "message-from-app",
+						title:
+							"A connected app's messages, and a batch it shares with yours",
+					},
+					[
+						op("app-1", {
+							state: "started",
+							text: "List the open pull requests that touch checkout.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-2", {
+							state: "not_delivered",
+							text: "Then rank them by risk.",
+							senders: [{ at: 0, name: "Claude Code", app: "app-claude" }],
+						}),
+						op("app-3", {
+							text: "Skip the drafts.\n\nAdd who owns each one.",
+							senders: [
+								{ at: 0, name: "You", you: true },
+								{ at: 18, name: "Claude Code", app: "app-claude" },
+							],
+						}),
+					],
+					{ chat: true, h: "h-[260px]" },
 				)}
 				{shot(
 					{ id: "message-long", title: "Twelve lines: clamped with Show more" },

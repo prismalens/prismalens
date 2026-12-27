@@ -142,7 +142,7 @@ const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ threadId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-/** The URL's search, the side panel's tab actions, and the layout updates the page made. */
+/** The URL's search, the thread's context and the panel's tabs as the page holds them. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
 	tabs: [] as string[],
@@ -177,6 +177,9 @@ const invState = vi.hoisted(() => ({
 	events: [] as CanonicalEvent[],
 	pending: [],
 	queued: [],
+	handed: [],
+	unsure: [],
+	lineAt: 0,
 	steps: [],
 	asks: [],
 	ended: false,
@@ -218,9 +221,16 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
-vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
-	useAllowances: () => ({ data: undefined }),
+const preview = vi.hoisted(() => ({ on: false }));
+const said = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
+	usePreview: () => preview.on,
 }));
+vi.mock("@/lib/feedback", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/feedback")>()),
+	confirmed: said,
+}));
+
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
@@ -236,6 +246,42 @@ vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 		data: harness
 			? { route: "handoff", carried: "2 messages", preflight: null }
 			: undefined,
+	}),
+	useEditQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useOpenMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useKeepMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useCancelMessageEdit: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useWithdrawQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useRestoreQueuedMessage: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useSendMessageAgain: () => ({ mutate: vi.fn(), isPending: false }),
+	useSendQueuedNow: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
 	}),
 }));
 
@@ -266,10 +312,22 @@ vi.mock("@/components/attention/FollowButton", () => ({
 vi.mock("@/components/attention/thread-follow", () => ({
 	useThreadFollow: () => ({ follow: null, choose: vi.fn() }),
 }));
+vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useScheduledItems: () => ({
+		items: [],
+		stopped: 0,
+		resume: { mutate: vi.fn(), isPending: false, error: null },
+	}),
+}));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadBatch: () => ({
+		count: { mutateAsync: vi.fn(async () => ({ threads: 0 })) },
+		apply: { mutateAsync: vi.fn() },
+		undo: { mutateAsync: vi.fn() },
+	}),
 	useVisitThread: vi.fn(),
 	useFeedRow: () => undefined,
 	useThreadAskState: () => ({ asks: new Map() }),
@@ -326,12 +384,14 @@ vi.mock("@/components/thread/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
 		items?: { kind: string; text?: string }[];
+		tail?: ReactNode;
 	}) => {
 		rewindState.edit = props.edit ?? null;
 		return (
 			<div data-testid="transcript">
 				{props.items?.map((i) => i.kind === "divider" && i.text)}
 				<SendTurnProbe />
+				{props.tail}
 			</div>
 		);
 	},
@@ -410,6 +470,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
 	localStorage.clear();
+	preview.on = false;
+	said.mockClear();
 	capturedProps = {};
 	invState.events = [];
 	rewindState.edit = null;
@@ -1077,5 +1139,46 @@ describe("a settled thread says so on the message box", () => {
 		answer();
 		await act(async () => root.render(<ThreadPage id="inv-1" />));
 		expect(line()).toBeNull();
+	});
+});
+
+describe("a send that turned out otherwise", () => {
+	const env: SendEnvelope = {
+		text: "check the pool",
+		attachments: [],
+		quotes: [],
+		references: [],
+	};
+
+	it.each<[string, boolean, "queued" | "sent", string[]]>([
+		[
+			"a queued one the button offered to send",
+			false,
+			"queued",
+			["Added to queue"],
+		],
+		["a sent one the button offered to queue", true, "sent", ["Sent"]],
+		["a sent one the button offered to send", false, "sent", []],
+		["a queued one the button offered to queue", true, "queued", []],
+	])("says what became of %s", async (_name, working, taken, words) => {
+		preview.on = true;
+		Object.assign(invState, {
+			isActive: working,
+			ended: !working,
+			resumable: !working,
+			thread: {
+				...invState.thread,
+				status: working ? "running" : "completed",
+			},
+		});
+		sendMessage.mockReset().mockResolvedValue(taken);
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+		await vi.waitFor(() => expect(capturedProps.onSend).toBeDefined());
+
+		await act(async () => {
+			await capturedProps.onSend?.(env, false);
+		});
+
+		expect(said.mock.calls.map((c) => c[0].what)).toEqual(words);
 	});
 });

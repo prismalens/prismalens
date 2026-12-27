@@ -16,12 +16,16 @@ export function useScheduledItems(threadId: string | null) {
 		enabled: !!threadId,
 	});
 	const resume = useMutation({
-		mutationFn: () => orpc.threads.resumeScheduled.call({ id }),
+		mutationFn: (hold?: { since: string }) =>
+			orpc.threads.resumeScheduled.call({ id, ...hold }),
 		meta: { ownError: "The paused schedules dock shows it" },
 		onSettled: () =>
 			Promise.all([
 				queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
 				queryClient.invalidateQueries({ queryKey: orpc.prSubscriptions.key() }),
+				queryClient.invalidateQueries({
+					queryKey: orpc.threadRuns.line.key(),
+				}),
 			]),
 	});
 	const items = data?.items ?? [];

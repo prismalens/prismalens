@@ -3,7 +3,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	ACCESS_LEVEL_LINE,
 	docParts,
 	type HarnessStatus,
 	type Quote,
@@ -25,7 +24,6 @@ import { ratingNotice } from "@/lib/agent-rating";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { waitForUi } from "@/test/wait-for-ui";
 import { Composer, type ComposerProps } from "./Composer";
-import { QUEUE_HINT, STEER_HINT } from "./composer/chips";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import {
 	getEditor,
@@ -55,8 +53,26 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		level: { level: "supervised", from: "prismalens" },
 	}),
 }));
+// What a hint with a key says beside its label is kept where a case can read it.
 vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({ children }: { children: ReactNode }) => children,
+	Hint: ({
+		children,
+		meta,
+		keys,
+	}: {
+		children: ReactNode;
+		meta?: string;
+		keys?: string[];
+	}) => (
+		<>
+			{children}
+			{meta && keys?.[0] === "Enter" && (
+				<i hidden data-testid="send-hint">
+					{meta}
+				</i>
+			)}
+		</>
+	),
 }));
 
 const mockReferenceSearch = vi.fn(
@@ -218,21 +234,15 @@ describe("the one composer (#1020)", () => {
 		).toBeTruthy();
 	});
 
-	it("shows Enter and Ctrl+Enter as queue and steer keycaps by Send only while the agent works and the box has words (#1101)", async () => {
-		await render({ state: "live", onStop: vi.fn() });
-		expect(q("composer-send-keys")).toBeNull();
+	it("says what the keys do on Send, with no line in the box (#1101)", async () => {
+		const note = "Enter adds to the queue";
+		const line = { face: "queue" as const, note };
+		await render({ state: "live", onStop: vi.fn(), line });
 		await type("check the pool");
-		expect(q("composer-key-queue")?.getAttribute("aria-label")).toBe(
-			QUEUE_HINT,
-		);
-		expect(q("composer-key-queue")?.textContent).toBe("↵");
-		expect(q("composer-key-steer")?.getAttribute("aria-label")).toBe(
-			STEER_HINT,
-		);
-		expect(q("composer-key-steer")?.textContent).toBe("Ctrl↵");
-		expect(q("composer-send-keys")?.querySelector("button")).toBeNull();
-		await render({ state: "ready" });
-		expect(q("composer-send-keys")).toBeNull();
+		expect(q("send-hint")?.textContent).toBe(note);
+		expect(q("composer-note")).toBeNull();
+		await render({ state: "ready", line: { face: "send" } });
+		expect(q("send-hint")).toBeNull();
 	});
 
 	it("renders nothing under the box unless it is blocked", async () => {
