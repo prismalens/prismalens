@@ -473,17 +473,19 @@ for (const agentId of HARNESS_IDS) {
 						`permissions-agent-${agentId}-select`,
 					);
 					await expect(setting).toHaveText("Ask always");
-					await expect(
-						page
-							.getByTestId("permissions-settings")
-							.getByText(COMMAND, { exact: true }),
-					).toHaveCount(0);
+					const named = page
+						.getByTestId("permissions-settings")
+						.getByText(COMMAND, { exact: true });
 					if (always) {
 						const kept = page.getByTestId("permissions-always-row");
 						await expect(kept).toHaveCount(1);
+						await expect(kept.getByText(COMMAND, { exact: true })).toHaveCount(
+							1,
+						);
 						await kept.getByTestId("permissions-always-remove").click();
 						await expect(kept).toHaveCount(0);
 					}
+					await expect(named).toHaveCount(0);
 					// Settings takes the whole window; the list is back on Home.
 					await page.getByRole("button", { name: "Back" }).click();
 					await rowOf(page, id).click();

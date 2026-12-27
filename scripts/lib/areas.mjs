@@ -234,7 +234,7 @@ export async function dependencyGraph(root) {
 					!generated(d.module)
 				)
 					unresolved.push(`${m.source} imports ${d.module}`);
-				if (!d.resolved.startsWith("packages/")) continue;
+				if (!/^(apps|packages)\//.test(d.resolved)) continue;
 				if (!importers.has(d.resolved)) importers.set(d.resolved, new Set());
 				importers.get(d.resolved)?.add(m.source);
 			}

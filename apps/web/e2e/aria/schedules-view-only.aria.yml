@@ -1,8 +1,5 @@
 - 'heading "Schedules on a paired device: view only" [level=2]'
-- paragraph:
-  - text: You can view schedules here. To create or change one, use PrismaLens on
-  - strong: dana-laptop
-  - text: ", the computer that runs them."
+- paragraph: This device can view schedules, not change them.
 - list "Schedules":
   - listitem:
     - link "Nightly dependency check":

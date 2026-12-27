@@ -264,6 +264,48 @@ describe("Menu and ContextMenu", () => {
 		}
 	});
 
+	it("ContextMenu: letting go of the right button where it opened picks nothing; a release further on picks its row", async () => {
+		const chosen = vi.fn();
+		await act(async () => {
+			root.render(
+				<ContextMenu
+					entries={[{ id: "open", label: "Open", onSelect: chosen }]}
+					label="Pressed actions"
+				>
+					<button type="button">Row</button>
+				</ContextMenu>,
+			);
+		});
+		await act(async () => {
+			container.querySelector("button")?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					button: 2,
+					clientX: 100,
+					clientY: 40,
+				}),
+			);
+		});
+		const release = (clientX: number, clientY: number) =>
+			act(async () => {
+				document.querySelector('[data-testid="menu-open"]')?.dispatchEvent(
+					new PointerEvent("pointerup", {
+						bubbles: true,
+						cancelable: true,
+						button: 2,
+						clientX,
+						clientY,
+					}),
+				);
+			});
+		await release(101, 41);
+		expect(chosen).toHaveBeenCalledTimes(0);
+		expect(document.querySelector('[role="menu"]')).not.toBeNull();
+		await release(130, 60);
+		expect(chosen).toHaveBeenCalledTimes(1);
+	});
+
 	it("Menu and ContextMenu given the same entries render the same menu-<id> test ids in the same order", async () => {
 		const entries: MenuEntry[] = [
 			{ id: "cut", label: "Cut", onSelect: () => {} },
