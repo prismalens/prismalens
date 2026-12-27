@@ -239,3 +239,39 @@ describe("PullRequestsService.list: a host that keeps failing", () => {
 		expect(pr).toMatchObject({ headSha: saved.headSha, fetchedAt: "2026-03-01T10:31:30.000Z" });
 	});
 });
+
+describe("PullRequestsService.files: a read is kept for 60 s", () => {
+	const FILES = `${GH}/pulls/14927/files?per_page=100&page=1`;
+	const found = {
+		body: [
+			{
+				filename: "a.ts",
+				status: "modified",
+				additions: 1,
+				deletions: 0,
+				contents_url: `https://api.github.com${GH}/contents/a.ts?ref=${SHA}`,
+			},
+		],
+	};
+
+	it("a failed read is asked again; a good one is answered without the host until 60 s", async () => {
+		const at = Date.parse("2026-03-01T10:00:00.000Z");
+		vi.useFakeTimers({ toFake: ["Date"], now: at });
+		const { svc, setRoutes, calls } = setup(routes());
+		await svc.linkFromUser(RUN, PR_URL);
+		const [pr] = (await svc.list(RUN, { force: true })).pullRequests;
+		const asked = () => calls.filter((url) => url.includes("/pulls/14927/files")).length;
+		setRoutes(routes({ [FILES]: { status: 500 } }));
+		await expect(svc.files(RUN, pr?.id as string)).rejects.toThrow("The git host did not answer.");
+		setRoutes(routes({ [FILES]: found }));
+		const first = await svc.files(RUN, pr?.id as string);
+		expect(first.files.map((f) => f.path)).toEqual(["a.ts"]);
+		expect(asked()).toBe(2);
+		vi.setSystemTime(at + 59_999);
+		expect(await svc.files(RUN, pr?.id as string)).toEqual(first);
+		expect(asked()).toBe(2);
+		vi.setSystemTime(at + 60_000);
+		expect(await svc.files(RUN, pr?.id as string)).toEqual(first);
+		expect(asked()).toBe(3);
+	});
+});

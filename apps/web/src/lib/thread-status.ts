@@ -92,6 +92,7 @@ export function waitingLine(
 	w: WaitingOn,
 	at: (iso: string) => string = formatClock,
 ): string {
+	if (w.kind === "command") return `Waiting for ${w.command}`;
 	switch (w.kind) {
 		case "pr": {
 			const pr = w.number === null ? "a PR" : `PR #${w.number}`;
@@ -108,8 +109,6 @@ export function waitingLine(
 				: cronWords(w.schedule);
 		case "wake":
 			return `Wakes ${at(w.at)}`;
-		case "command":
-			return `Waiting for ${w.command}`;
 	}
 }
 
