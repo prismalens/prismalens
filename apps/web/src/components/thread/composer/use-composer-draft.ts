@@ -75,7 +75,7 @@ const conflictCurrent = (e: unknown): ComposerDraft | null => {
 /** Why the server refused a draft for good: a 4xx a later save would meet again. */
 const refusalOf = (e: unknown): string | null => {
 	const status = (e as { status?: number } | null)?.status ?? 0;
-	const again = status === 408 || status === 409 || status === 429;
+	const again = status === 408 || status === 409;
 	return status >= 400 && status < 500 && !again ? getErrorMessage(e) : null;
 };
 

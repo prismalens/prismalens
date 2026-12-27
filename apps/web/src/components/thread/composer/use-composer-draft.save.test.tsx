@@ -350,7 +350,6 @@ describe("saving a draft (#1024)", () => {
 	it.each([
 		["an unreachable server", new Error("Unable to connect to API server")],
 		["a server fault", { status: 500, message: "Broken" }],
-		["a server asking to slow down", { status: 429, message: "Slow down" }],
 	])("after %s says nothing and saves the next edit", async (_name, error) => {
 		await show("");
 		await show("a");
