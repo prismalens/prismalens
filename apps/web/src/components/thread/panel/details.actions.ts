@@ -30,7 +30,7 @@ import {
 	openFolderRow,
 	openInRow,
 	openTerminalRow,
-} from "@/components/shared/folder-opener";
+} from "@/components/kit/folder-opener";
 import type { BoxBlockId } from "../box/box-blocks";
 import type { GitAction } from "./git-action";
 

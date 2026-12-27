@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, runAction } from "@/components/kit/registry";
-import type { FolderOpener } from "@/components/shared/folder-opener";
+import type { FolderOpener } from "@/components/kit/folder-opener";
 import type { DetailsCtx } from "./details.actions";
 import "./details.actions";
 import "../box/details.surface";

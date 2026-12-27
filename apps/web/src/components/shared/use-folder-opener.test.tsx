@@ -5,9 +5,9 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppChoice, FolderOpener } from "@/components/kit/folder-opener";
 import { sendFeedbackTo } from "@/lib/feedback";
 import { type RenderedApp, renderWithApp } from "@/test/render";
-import type { AppChoice, FolderOpener } from "./folder-opener";
 import { OpenFolder } from "./OpenFolder";
 import { type OpensFolder, useFolderOpener } from "./use-folder-opener";
 

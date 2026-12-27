@@ -8,7 +8,7 @@ import type {
 	ThreadContext,
 } from "@prismalens/wire";
 import { useState } from "react";
-import type { AppChoice } from "@/components/shared/folder-opener";
+import type { AppChoice } from "@/components/kit/folder-opener";
 import { Loading } from "@/components/shared/State";
 import { useFolderOpener } from "@/components/shared/use-folder-opener";
 import { notice } from "@/lib/feedback";

@@ -23,7 +23,7 @@ import {
 	openFolderRow,
 	openInRow,
 	openTerminalRow,
-} from "@/components/shared/folder-opener";
+} from "@/components/kit/folder-opener";
 import { copyText } from "@/lib/clipboard";
 
 /** A project in the list. */

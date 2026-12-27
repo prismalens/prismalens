@@ -3,10 +3,10 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import type { AppChoice, FolderOpener } from "@/components/kit/folder-opener";
 import { failedWith, resolved } from "@/lib/feedback";
 import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
-import type { AppChoice, FolderOpener } from "./folder-opener";
 
 /** The computer's own file manager, by its name there. */
 const FILES_WORD = {

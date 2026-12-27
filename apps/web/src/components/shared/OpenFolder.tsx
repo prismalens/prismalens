@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ChevronDown, Folder, SquareTerminal } from "lucide-react";
+import { ChevronDown, Folder } from "lucide-react";
 import { AppMark } from "@/components/icons/app-marks";
+import {
+	type FolderOpener,
+	openFolderRow,
+	openInEntries,
+} from "@/components/kit/folder-opener";
 import { Menu } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { cn } from "@/lib/utils";
-import {
-	appEntries,
-	type FolderOpener,
-	openFolderRow,
-	openTerminalRow,
-} from "./folder-opener";
 
 const SPLIT =
 	"flex h-6 shrink-0 items-center justify-center rounded-control text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=open]:bg-surface-3 touch:h-9";
@@ -35,7 +34,7 @@ export function OpenFolder({
 	/** A button with the word Open, for a page's head. */
 	wide?: boolean;
 }) {
-	const { current, read, terminal } = folder;
+	const { current, read } = folder;
 	const app = folder.apps.find((a) => a.id === current);
 	const label = app ? `Open in ${app.label}` : openFolderRow.label;
 	// Until the apps and the default are read, the button says so rather than naming one.
@@ -79,20 +78,7 @@ export function OpenFolder({
 			<Menu
 				label="Open in"
 				align="end"
-				entries={[
-					...appEntries(folder),
-					...(terminal
-						? [
-								{ id: "sep-terminal", separator: true } as const,
-								{
-									id: "openTerminal",
-									label: openTerminalRow.label,
-									icon: SquareTerminal,
-									onSelect: terminal,
-								},
-							]
-						: []),
-				]}
+				entries={openInEntries(folder)}
 				trigger={
 					<Press
 						aria-label={of ? `Open ${of} in` : "Open in"}

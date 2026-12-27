@@ -11,8 +11,8 @@ import {
 	type ThreadLinks,
 } from "@prismalens/wire";
 import { useState } from "react";
+import type { FolderOpener } from "@/components/kit/folder-opener";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import type { FolderOpener } from "@/components/shared/folder-opener";
 import { OpenFolder } from "@/components/shared/OpenFolder";
 import { Loading, Problem } from "@/components/shared/State";
 import type { AppCtx } from "@/components/shell/app.actions";

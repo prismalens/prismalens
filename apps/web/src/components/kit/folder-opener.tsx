@@ -10,7 +10,7 @@ import {
 	SquareTerminal,
 } from "lucide-react";
 import { AppMark } from "@/components/icons/app-marks";
-import type { MenuEntry } from "@/components/kit/menu-entries";
+import type { MenuEntry } from "./menu-entries";
 
 /** Where a folder opens: an app on this computer, or its file manager. */
 export type AppChoice = FolderAppId | "system";
@@ -77,5 +77,23 @@ export function appEntries(folder: FolderOpener): MenuEntry[] {
 						onSelect: () => {},
 					},
 				]),
+	];
+}
+
+/** The "Open in" menu: every app, then PrismaLens's own terminal where there is one. */
+export function openInEntries(folder: FolderOpener): MenuEntry[] {
+	return [
+		...appEntries(folder),
+		...(folder.terminal
+			? [
+					{ id: "sep-terminal", separator: true } as const,
+					{
+						id: "openTerminal",
+						label: openTerminalRow.label,
+						icon: openTerminalRow.icon,
+						onSelect: folder.terminal,
+					},
+				]
+			: []),
 	];
 }

@@ -4,7 +4,7 @@
 
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { FolderOpener } from "@/components/shared/folder-opener";
+import type { FolderOpener } from "@/components/kit/folder-opener";
 import { sendFeedbackTo } from "@/lib/feedback";
 import { terminalStore } from "@/lib/terminal/store";
 import { type ApiRequest, renderWithApp } from "@/test/render";

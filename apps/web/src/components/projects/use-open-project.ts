@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { FolderOpener } from "@/components/shared/folder-opener";
+import type { FolderOpener } from "@/components/kit/folder-opener";
 import { useFolderOpener } from "@/components/shared/use-folder-opener";
 import { useOperator } from "@/hooks/use-operator";
 import { useOpenProjectFolder } from "@/lib/api/hooks/use-project-settings-orpc";

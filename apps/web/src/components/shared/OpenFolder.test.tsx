@@ -5,8 +5,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FolderOpener } from "@/components/kit/folder-opener";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { FolderOpener } from "./folder-opener";
 import { OpenFolder } from "./OpenFolder";
 
 (
