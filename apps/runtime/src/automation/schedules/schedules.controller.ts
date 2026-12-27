@@ -95,6 +95,12 @@ export class SchedulesController {
 					return mapped(() => this.schedules.remove(input.id, device));
 				},
 			),
+			restore: implement(schedulesContract.restore).handler(
+				async ({ input, context }) => {
+					const device = writer(context.request);
+					return mapped(() => this.schedules.restore(input.undo, device));
+				},
+			),
 		};
 	}
 }

@@ -22,6 +22,7 @@ import {
 } from "@prismalens/wire";
 import { stopThreadScripts } from "../agents/harness/thread-scripts.js";
 import * as clock from "../host/clock.js";
+import { UNDO_MS } from "../shared/utils/removed.js";
 import { Prisma, type ThreadGroup } from "../store/index.js";
 import { PrismaService, writeMany } from "../store/prisma/prisma.service.js";
 import { OUTSTANDING } from "./outstanding.js";
@@ -40,8 +41,7 @@ import {
 } from "./thread-status.service.js";
 import { LISTED, ThreadsService } from "./threads.service.js";
 
-/** How long an action can be undone, and how many are kept; both are gone after a restart. */
-const UNDO_MS = 10 * 60_000;
+/** How many actions Undo keeps; they are gone after a restart. */
 const UNDO_KEPT = 100;
 
 type Tx = Prisma.TransactionClient;

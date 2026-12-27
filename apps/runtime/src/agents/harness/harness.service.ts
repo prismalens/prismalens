@@ -94,6 +94,7 @@ import {
 } from "../../host/config/index.js";
 import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import { redactAddress } from "../../integrations/api/source-query.js";
+import { Removed } from "../../shared/utils/removed.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	CheckNotIsolatedError,
@@ -732,6 +733,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	private readonly removed = new Set<string>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private persisting: Promise<void> = Promise.resolve();
+	private readonly removedLocalAgents = new Removed<LocalAgent>();
 	private settingsWrites: Promise<void> = Promise.resolve();
 	private readonly sourceChoices = new Map<HarnessId, symbol>();
 
@@ -1723,10 +1725,29 @@ export class HarnessService implements OnApplicationBootstrap {
 	updateSettings(
 		patch: HarnessSettingsPatch,
 		opts: SettingsWriteOptions = { host: true },
-	): Promise<HarnessSettings> {
-		const write = this.settingsWrites.then(() =>
-			this.writeSettings(patch, opts),
+	): Promise<HarnessSettings & { undo?: string }> {
+		return this.queuedWrite(() => this.writeSettings(patch, opts));
+	}
+
+	/** The removed local agent as it was; its program is not checked, so one now missing comes back too. */
+	restoreLocalAgent(undo: string): Promise<HarnessSettings> {
+		return this.removedLocalAgents.restore(undo, (localAgent) =>
+			this.queuedWrite(async () => {
+				if ((await this.getSettings()).localAgent)
+					throw new HarnessSettingsError(
+						"A local agent was set up since. Remove it first.",
+						"CONFLICT",
+					);
+				return this.writeSettings(
+					{ localAgent },
+					{ host: true, keptProgram: true },
+				);
+			}),
 		);
+	}
+
+	private queuedWrite<T>(work: () => Promise<T>): Promise<T> {
+		const write = this.settingsWrites.then(work);
 		this.settingsWrites = write.then(
 			() => undefined,
 			() => undefined,
@@ -1736,8 +1757,8 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	private async writeSettings(
 		patch: HarnessSettingsPatch,
-		opts: SettingsWriteOptions,
-	): Promise<HarnessSettings> {
+		opts: SettingsWriteOptions & { keptProgram?: boolean },
+	): Promise<HarnessSettings & { undo?: string }> {
 		const touched = RUNTIME_FIELDS.filter((f) => patch[f] !== undefined);
 		if (touched.length && !opts.host)
 			throw new HarnessSettingsError(RUNTIME_HOST_ONLY, "FORBIDDEN");
@@ -1765,7 +1786,9 @@ export class HarnessService implements OnApplicationBootstrap {
 				: patch.localAgent === null
 					? undefined
 					: {
-							command: programPath(patch.localAgent.command),
+							command: opts.keptProgram
+								? patch.localAgent.command
+								: programPath(patch.localAgent.command),
 							args: patch.localAgent.args,
 						};
 		const envValue = patch.env ? await this.envValue(patch.env) : undefined;
@@ -1894,6 +1917,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 		if (!saved) return current;
 		if (opts.selection) opts.selection.committed = true;
+		const undo =
+			patch.localAgent === null && current.localAgent
+				? this.removedLocalAgents.keep(current.localAgent)
+				: undefined;
 		for (const id of Object.keys(patch.agentSource ?? {}) as HarnessId[])
 			this.sourceChoices.set(id, Symbol());
 		const launchChanges = [
@@ -1953,7 +1980,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		for (const id of turnedOn)
 			if (!changed.has(id) && checksInBackground(id))
 				void this.checkOnce(id, { requireIsolation: true });
-		return settings;
+		return undo ? { ...settings, undo } : settings;
 	}
 
 	/** Validates every name and value, then returns the stored JSON with the ciphertext; a refusal saves nothing. */

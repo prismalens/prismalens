@@ -230,11 +230,22 @@ export class RepositoriesController {
 			removeScript: implement(repositoriesContract.removeScript).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request, SCRIPTS_OWNER);
+					return this.repositoriesService.removeScript(
+						input.id,
+						input.scriptId,
+					);
+				},
+			),
+
+			// POST /repositories/:id/scripts/restore - Put a removed script back
+			restoreScript: implement(repositoriesContract.restoreScript).handler(
+				async ({ input, context }) => {
+					requireOwner(context.request, SCRIPTS_OWNER);
 					return {
-						scripts: await this.repositoriesService.editScripts(input.id, {
-							op: "remove",
-							scriptId: input.scriptId,
-						}),
+						scripts: await this.repositoriesService.restoreScript(
+							input.id,
+							input.undo,
+						),
 					};
 				},
 			),

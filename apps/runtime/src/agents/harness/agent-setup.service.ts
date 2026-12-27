@@ -35,6 +35,7 @@ import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import { CredentialsService } from "../../integrations/api/crypto/credentials.service.js";
 import type { Prisma } from "../../store/index.js";
+import { Removed } from "../../shared/utils/removed.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	allOnDisk,
@@ -72,7 +73,7 @@ type SetRow = z.infer<typeof SetRowSchema>;
 
 export class AgentSetupError extends Error {
 	constructor(
-		readonly code: "BAD_REQUEST" | "NOT_FOUND",
+		readonly code: "BAD_REQUEST" | "NOT_FOUND" | "CONFLICT",
 		message: string,
 	) {
 		super(message);
@@ -127,6 +128,9 @@ export class AgentSetupService {
 	private get db(): Db {
 		return this.prisma as unknown as Db;
 	}
+
+	/** Each removed server as ciphertext, so its values are never held in the clear. */
+	private readonly removed = new Removed<{ sealed: string; at: number }>();
 
 	private writes: Promise<unknown> = Promise.resolve();
 	/** One read-modify-write of the set's rows at a time, so no change undoes another. */
@@ -383,11 +387,39 @@ export class AgentSetupService {
 		return this.sharedSet();
 	}
 
-	async removeSharedServer(name: string): Promise<SharedSet> {
-		await this.serial(async () => {
+	async removeSharedServer(
+		name: string,
+	): Promise<SharedSet & { undo: string | null }> {
+		const undo = await this.serial(async () => {
 			const servers = await this.writableServers();
+			const at = servers.findIndex((s) => s.name === name);
 			await this.saveServers(servers.filter((s) => s.name !== name));
+			const server = servers[at];
+			return server
+				? this.removed.keep({
+						sealed: this.credentials.encryptToBase64(server),
+						at,
+					})
+				: null;
 		});
+		return { ...(await this.sharedSet()), undo };
+	}
+
+	/** The server as it was removed, values and recipients included, in its old place. */
+	async restoreSharedServer(undo: string): Promise<SharedSet> {
+		await this.removed.restore(undo, ({ sealed, at }) =>
+			this.serial(async () => {
+				const servers = await this.writableServers();
+				const server =
+					this.credentials.decryptFromBase64<SharedMcpServerStored>(sealed);
+				if (servers.some((s) => s.name === server.name))
+					throw new AgentSetupError(
+						"CONFLICT",
+						`A server named "${server.name}" was added since. Remove it first.`,
+					);
+				await this.saveServers(servers.toSpliced(at, 0, server));
+			}),
+		);
 		return this.sharedSet();
 	}
 
