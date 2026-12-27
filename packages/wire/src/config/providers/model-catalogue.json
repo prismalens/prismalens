@@ -1020,7 +1020,8 @@
 					"id": "claude-haiku-5-5",
 					"name": "Claude Haiku 5.5",
 					"status": "current",
-					"maker": "anthropic"
+					"maker": "anthropic",
+					"naming": true
 				},
 				{
 					"id": "claude-opus-4-5",
@@ -1186,7 +1187,8 @@
 					"id": "gpt-6-luna",
 					"name": "GPT-6 Luna",
 					"status": "current",
-					"maker": "openai"
+					"maker": "openai",
+					"naming": true
 				},
 				{
 					"id": "gpt-6-luna-healthcare",

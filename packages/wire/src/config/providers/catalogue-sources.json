@@ -4,6 +4,6 @@
 		"prefixed": true,
 		"freeIsTraining": true
 	},
-	"claude-code": { "providers": ["anthropic"] },
-	"codex": { "providers": ["openai"] }
+	"claude-code": { "providers": ["anthropic"], "naming": "claude-haiku-5-5" },
+	"codex": { "providers": ["openai"], "naming": "gpt-6-luna" }
 }
