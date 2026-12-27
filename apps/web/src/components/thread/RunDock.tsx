@@ -5,12 +5,13 @@ import { ACCESS_LEVEL_LABEL } from "@prismalens/wire";
 import type { AccessLevel } from "@prismalens/wire/config/harness";
 import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CommandText } from "@/components/kit/CommandText";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
+import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskFold } from "@/components/shared/AskFold";
 import { Hint } from "@/components/shared/Hint";
-import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
 import { useAskKeys } from "@/hooks/use-ask-keys";
 import {
@@ -32,6 +33,8 @@ const QUEUED_BTN =
 
 /** After the next ask takes the slot, a click or key this soon was meant for the last one (#820). */
 const SWAP_GUARD_MS = 600;
+
+const KEYS = { approve: "Alt+Y", decline: "Alt+N" };
 
 /**
  * What waits on you, docked on the box (#820, #673 w5-43): the agent's ask
@@ -364,48 +367,38 @@ export function AskCard({
 						className="m-0 rounded-control bg-surface-2 px-2.5 py-1.5 font-mono text-mono whitespace-pre-wrap text-text-1 [overflow-wrap:anywhere]"
 						data-testid={inline ? "inline-ask-detail" : "dock-ask-detail"}
 					>
-						{shortPath(body, cwd)}
+						<CommandText
+							text={shortPath(body, cwd)}
+							lang={mcp ? "json" : undefined}
+						/>
 					</pre>
 				</AskFold>
 			)}
-			{!inline && (
+			{!inline && accessLevel && accessLevel !== "supervised" && (
 				<p className="text-meta text-text-3" data-testid="dock-ask-why">
-					{accessLevel
-						? `Asked because this thread runs in ${ACCESS_LEVEL_LABEL[accessLevel]}.`
-						: "Asked because the agent's own mode asks first."}
+					{`Asked because this thread runs in ${ACCESS_LEVEL_LABEL[accessLevel]}.`}
 				</p>
 			)}
 			<div className="flex flex-wrap items-center gap-2">
-				<Button
-					variant="primary"
-					disabled={!runId || !armed || answer.isPending || answer.isSuccess}
-					onClick={() => send("approve")}
-					aria-keyshortcuts="Alt+Y"
-					data-testid={id("ask-approve")}
-				>
-					Approve
-					{!inline && <Kbd>Alt Y</Kbd>}
-				</Button>
-				{always && ask.identity && (
-					<Button
-						variant="secondary"
-						disabled={!runId || !armed || answer.isPending || answer.isSuccess}
-						onClick={() => send("approve", true)}
-						data-testid={id("ask-always")}
-					>
-						Always allow
-					</Button>
-				)}
-				<Button
-					variant="secondary"
-					disabled={!runId || !armed || answer.isPending || answer.isSuccess}
-					onClick={() => send("deny")}
-					aria-keyshortcuts="Alt+N"
-					data-testid={id("ask-deny")}
-				>
-					Deny
-					{!inline && <Kbd>Alt N</Kbd>}
-				</Button>
+				<AskAnswers
+					busy={done}
+					keys={inline ? undefined : KEYS}
+					decline={{
+						label: "Decline",
+						run: () => send("deny"),
+						testId: id("ask-deny"),
+					}}
+					always={
+						always && ask.identity
+							? {
+									covers: "This exact action in this schedule",
+									run: () => send("approve", true),
+									testId: id("ask-always"),
+								}
+							: undefined
+					}
+					approve={{ run: () => send("approve"), testId: id("ask-approve") }}
+				/>
 				{answer.isError && (
 					<span className="text-meta text-danger" data-testid="dock-ask-error">
 						{isConflict(answer.error)

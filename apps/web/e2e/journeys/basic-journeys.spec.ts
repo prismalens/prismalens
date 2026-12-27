@@ -42,6 +42,7 @@ import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
 import { advanceBasicJourneyClock } from "./basic-journey-clock";
 import { escapeRegExp } from "./default-agent";
 import { git } from "./fresh-workspace";
+import { openFromList } from "./panel-tabs";
 
 const {
 	ready: START_REPLY,
@@ -282,14 +283,12 @@ async function openAndAssertPr(
 	expect(pr).toMatchObject({ number: NUMBER, url: canonicalUrl });
 	await page.reload();
 	await page.getByTestId("panel-toggle").click();
-	await page.getByTestId("panel-plus").click();
-	await page.getByTestId("menu-panePulls").click();
+	await openFromList(page, "pull-requests");
 	await page.getByTestId("pr-row").getByRole("button").click();
 	await expect(page.getByTestId("pr-view-title")).toHaveText(HOSTED_TITLE);
 	await expect(
 		page.getByRole("link", { name: "Open on the host" }),
 	).toHaveAttribute("href", canonicalUrl);
-	await page.getByTestId("pr-view-back").click();
 }
 
 function staleRemoteError(kind: "merge request" | "pull request") {
@@ -344,7 +343,7 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 }
 
 async function openFile(page: Page) {
-	await page.getByTestId("panel-tab-files").click();
+	await openFromList(page, "files");
 	await page.getByTestId("files-mode-all").click();
 	await page
 		.getByRole("tree", { name: /All files at/ })
@@ -513,16 +512,10 @@ for (const agentId of HARNESS_IDS) {
 					});
 				}
 
-				await test.step("With the panel open, the header's Details keeps the local folder action", async () => {
-					await page.getByTestId("panel-toggle").click();
-					const panel = page.getByTestId("thread-panel");
-					await expect(panel).toBeVisible();
-					await page.getByTestId("phone-facts").click();
-					await expect(page.getByTestId("details-open-with")).toBeVisible();
-					await page.keyboard.press("Escape");
-					await panel
-						.getByRole("button", { name: "Close the panel", exact: true })
-						.click();
+				await test.step("The details box offers the local folder action", async () => {
+					await expect(
+						page.getByTestId("details-dock").getByTestId("details-open-with"),
+					).toBeVisible();
 				});
 
 				await test.step("Open the folder through the docked details action", async () => {
@@ -539,10 +532,12 @@ for (const agentId of HARNESS_IDS) {
 						openAndAssertPr(page, id, `${remote}/${path}`, testInfo));
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
-						await page.goto(`/threads/${id}?panel=pull-requests`);
-						await expect(page.getByTestId("panel-body")).toHaveText(
-							"No pull requests",
-						);
+						await page.getByTestId("panel-toggle").click();
+						await openFromList(page, "pull-requests");
+						await expect(
+							page.locator('[data-tab="pull-requests"]'),
+						).toContainText("No pull requests");
+						await expect(page.getByTestId("pr-row")).toHaveCount(0);
 					});
 				}
 				await test.step("Open the checkout's committed file from the right panel", () =>

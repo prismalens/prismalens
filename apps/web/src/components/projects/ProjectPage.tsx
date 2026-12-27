@@ -26,8 +26,8 @@ import {
 	useRepository,
 	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
-import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { setListProject, showProjectThreads } from "@/lib/list-project";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { CredentialPicker } from "./CredentialPicker";
@@ -246,6 +246,7 @@ export function GitAccessLine({
 
 /** Start git here (#1020): host only; the project becomes a Repo after the first commit. */
 function StartGit({ id }: { id: string }) {
+	const { orpc } = useHost();
 	const { managesPairing: host } = useOperator();
 	const queryClient = useQueryClient();
 	const start = useMutation({

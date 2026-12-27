@@ -42,7 +42,7 @@ import { ago, useNow } from "@/hooks/use-now";
 import { useThreadContextSettings } from "@/lib/api/hooks/use-app-settings-orpc";
 import { useRerunCheck } from "@/lib/api/hooks/use-fix-thread";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+
 import { compose } from "@/lib/compose";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { perHost, useHost } from "@/lib/host/session";
@@ -180,6 +180,7 @@ function PrContent({
 	onBack?: () => void;
 	initialTab?: PrViewTab;
 } & PrRowActions) {
+	const { orpc } = useHost();
 	const terms = prHostTerms(pr.host);
 	const runs = sortedRuns(pr.checkRuns ?? []);
 	const labelOf = runLabels(runs);
@@ -1126,6 +1127,7 @@ function CheckLogTail({
 	kit: FixKit;
 	blocked: string | false;
 }) {
+	const { orpc } = useHost();
 	const covered = kit.covering(checkIdent(run));
 	const rerunState = kit.reruns[checkIdent(run)];
 	const kept = pr.checkLogs?.find(
@@ -1288,6 +1290,7 @@ function ReviewLine({
 	thread: PrReviewThread;
 	kit: FixKit;
 } & PrRowActions) {
+	const { orpc } = useHost();
 	const [open, setOpen] = useState(false);
 	// The posted reply shows at once; the stored thread takes over once it has caught up.
 	const [posted, setPosted] = useState<PrReviewThread | null>(null);

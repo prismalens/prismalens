@@ -79,10 +79,11 @@ function setup(initial: Record<string, FakeRoute>) {
 	const hook: { during?: () => void } = {};
 	const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
 		calls.push(String(input));
-		hook.during?.();
+		await hook.during?.();
 		return fakeHost(current).impl(input, init);
 	}) as typeof fetch;
 	const appended: CanonicalEvent[] = [];
+	const dispatch = { onRunSettled: () => {} };
 	Object.assign(db.threadEvent, { findFirst: async () => null });
 	const svc = new PullRequestsService(
 		db as never,
@@ -102,6 +103,9 @@ function setup(initial: Record<string, FakeRoute>) {
 			}),
 		} as never,
 		fetchImpl,
+		undefined,
+		undefined,
+		dispatch as never,
 	);
 	/** Another refresh's write: a new row, so one already loaded stays as it was. */
 	const save = (data: object) => {

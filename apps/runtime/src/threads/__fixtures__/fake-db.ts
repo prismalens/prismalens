@@ -104,13 +104,15 @@ export function fakeDb(seed: {
 				where,
 			}: {
 				where: {
-					threadId_url: { threadId: string; url: string };
+					id?: string;
+					threadId_url?: { threadId: string; url: string };
 				};
 			}) =>
-				prs.find(
-					(p) =>
-						p.threadId === where.threadId_url.threadId &&
-						p.url === where.threadId_url.url,
+				prs.find((p) =>
+					where.threadId_url
+						? p.threadId === where.threadId_url.threadId &&
+							p.url === where.threadId_url.url
+						: p.id === where.id,
 				) ?? null,
 			findFirst: async ({ where }: { where: Row }) =>
 				prs.find((p) => matches(p as unknown as Row, where)) ?? null,

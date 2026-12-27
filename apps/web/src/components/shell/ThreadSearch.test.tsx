@@ -26,7 +26,8 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/hooks/use-layout-prefs", () => ({
 	useLayoutPrefs: () => ({ bottomPanel: false, setBottomPanel: vi.fn() }),
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQuery: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/api/orpc-client", () => {

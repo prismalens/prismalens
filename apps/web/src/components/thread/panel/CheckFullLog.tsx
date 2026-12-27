@@ -9,7 +9,7 @@ import { Block } from "@/components/kit/Block";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { checkExcerptBlock } from "./pr.blocks";
 
 /** Lines per block; a block off screen skips layout, so a 10,000-line log never freezes the page. */
@@ -33,6 +33,7 @@ export function CheckFullLog({
 	kept?: readonly string[];
 	onClose: () => void;
 }) {
+	const { orpc } = useHost();
 	const query = useQuery({
 		...orpc.threads.prCheckLogFull.queryOptions({
 			input: { id: threadId, prId, runId: run.id ?? "" },

@@ -28,7 +28,8 @@ vi.mock("@/lib/api/orpc-client", () => ({
 		},
 	},
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQuery: () => ({
 		data: {
 			choice: h.choice,

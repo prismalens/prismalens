@@ -54,7 +54,7 @@ async function open(ui: ReactNode, api: ApiMap) {
 		mutationCache: saveErrors(),
 		defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
 	});
-	queryClient.setQueryData(operatorQueryOptions().queryKey, {
+	queryClient.setQueryData(operatorQueryOptions(queryClient).queryKey, {
 		via: "device",
 		scopes: ["admin:access"],
 	});

@@ -3577,7 +3577,7 @@ function factsStep(verifiedAt) {
 		"packages/agent-adapters/package.json",
 		JSON.stringify({ devDependencies: {} }),
 	);
-	// Only the stub `pnpm --filter "prismalens..." build` puts the registry in dist.
+	// Only the stub `pnpm turbo run build --filter=prismalens...` puts the registry in dist.
 	put(
 		"fixture/harness.js",
 		`export const HARNESS_REGISTRY = { opencode: { id: "opencode", channel: { npm: "opencode-ai" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
@@ -3590,7 +3590,7 @@ export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) =>
 		join(bin, "pnpm"),
 		[
 			"#!/usr/bin/env bash",
-			'[ "$*" = "--filter prismalens... build" ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
+			'[ "$*" = "turbo run build --filter=prismalens..." ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
 			"mkdir -p packages/wire/dist/config/providers",
 			"cp fixture/harness.js packages/wire/dist/config/providers/harness.js",
 			"",

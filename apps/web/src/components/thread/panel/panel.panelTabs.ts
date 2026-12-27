@@ -9,6 +9,7 @@ import {
 	GitPullRequest,
 	Globe,
 	Layers,
+	SquareChevronRight,
 	SquareTerminal,
 } from "lucide-react";
 import { define } from "@/registry/define";
@@ -101,7 +102,7 @@ export const subagentsTab = define.panelTab({
 	icon: Bot,
 	...PANEL_PLACES["sub-agents"],
 	offer: { action: "app.paneSubagents" },
-	states: { default: "details-started", phone: "details-started" },
+	states: { default: "thread-links", phone: "thread-links" },
 	stored: [{ column: "panel", value: "sub-agents" }],
 });
 
@@ -113,6 +114,16 @@ export const subagentTab = define.panelTab({
 	temporary: true,
 	states: { default: "subagent-pane-running", phone: "subagent-pane-running" },
 	stored: [{ column: "panel", value: "sub-agent" }],
+});
+
+export const commandTab = define.panelTab({
+	id: "command",
+	label: "Command",
+	icon: SquareChevronRight,
+	...PANEL_PLACES.command,
+	temporary: true,
+	states: { default: "ask-command-whole", phone: "ask-command-whole" },
+	stored: [{ column: "panel", value: "command" }],
 });
 
 /** The thread's project or schedule. The box and the palette open it; `+` does not list it. */

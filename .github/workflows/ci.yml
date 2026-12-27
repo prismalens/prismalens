@@ -766,7 +766,7 @@ jobs:
       # Script tests also read the built compatibility schema.
       - name: Agent facts name their pins
         run: |
-          pnpm --filter "prismalens..." build
+          pnpm turbo run build --filter=prismalens...
           node scripts/agent-facts.mjs check
 
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.

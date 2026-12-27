@@ -25,7 +25,7 @@ async function landAt(
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
-	queryClient.setQueryData(operatorQueryOptions().queryKey, whoami);
+	queryClient.setQueryData(operatorQueryOptions(queryClient).queryKey, whoami);
 	if (importAvailable) queryClient.setQueryData(AVAIL_KEY, importAvailable);
 	const router = createRouter({
 		routeTree,
@@ -52,7 +52,7 @@ async function routerAt(url: string, importAvailable: ProjectImportAvailability)
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
-	queryClient.setQueryData(operatorQueryOptions().queryKey, PAIRED_DEVICE);
+	queryClient.setQueryData(operatorQueryOptions(queryClient).queryKey, PAIRED_DEVICE);
 	queryClient.setQueryData(AVAIL_KEY, importAvailable);
 	const router = createRouter({
 		routeTree,

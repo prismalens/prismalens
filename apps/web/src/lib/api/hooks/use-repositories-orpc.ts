@@ -15,10 +15,12 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
+import { type AnyHost, hostSession, useHost } from "@/lib/host/session";
 import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 export function useGitAccess(id: string) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.sources.gitAccess.queryOptions({ input: { id } }),
 		refetchOnWindowFocus: "always",
@@ -44,6 +46,7 @@ export function useRepositories(params?: {
 	offset?: number;
 	enabled?: boolean;
 }) {
+	const { orpc } = useHost();
 	const { enabled = true, ...input } = params ?? {};
 	return useQuery({
 		...orpc.repositories.list.queryOptions({
@@ -57,8 +60,8 @@ export function useRepositories(params?: {
 const REPO_PAGE = 100;
 
 /** The pages `useAllRepositories` reads; a route loader prefetches the same key. */
-export const allRepositoriesOptions = () =>
-	orpc.repositories.list.infiniteOptions({
+export const allRepositoriesOptions = (host: AnyHost) =>
+	hostSession(host).orpc.repositories.list.infiniteOptions({
 		input: (offset: number) => ({ limit: REPO_PAGE, offset }),
 		initialPageParam: 0,
 		getNextPageParam: (last, pages) => {
@@ -70,7 +73,7 @@ export const allRepositoriesOptions = () =>
 /** Every project, page after page, so a list never stops at the API's cap. */
 export function useAllRepositories(params?: { enabled?: boolean }) {
 	const q = useInfiniteQuery({
-		...allRepositoriesOptions(),
+		...allRepositoriesOptions(useHost()),
 		enabled: params?.enabled ?? true,
 	});
 	const {
@@ -123,6 +126,7 @@ export type RepositoriesFailure = {
  * Fetch a single repository by ID
  */
 export function useRepository(id: string) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.repositories.get.queryOptions({
 			input: { id },
@@ -133,6 +137,7 @@ export function useRepository(id: string) {
 
 /** What a new thread on this project starts from, read again when the box gains focus (#1239). */
 export function useRunBase(id: string | undefined) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.repositories.runBase.queryOptions({ input: { id: id ?? "" } }),
 		enabled: !!id,
@@ -151,6 +156,7 @@ export function runBaseLabel(base: RunBase | undefined): string | null {
  * Pin a saved git host token to a repository, or set Auto with null (#673)
  */
 export function useSetRepositoryCredential(ownError?: OwnError) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 
 	return useMutation({
@@ -171,6 +177,7 @@ export function useSetRepositoryCredential(ownError?: OwnError) {
  * Add a project: a folder path or git URL, validated on save
  */
 export function useAddRepositorySource() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 
 	return useMutation({
@@ -185,6 +192,7 @@ export function useAddRepositorySource() {
 
 /** What removing a project would hide and stop, read while its confirm is open. */
 export function useProjectRemoval(id: string, enabled: boolean) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.repositories.removal.queryOptions({ input: { id } }),
 		enabled: enabled && !!id,
@@ -194,6 +202,7 @@ export function useProjectRemoval(id: string, enabled: boolean) {
 
 /** Hides a project with its threads and schedules; every list reads again. */
 export function useDeleteRepository() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 
 	return useMutation({

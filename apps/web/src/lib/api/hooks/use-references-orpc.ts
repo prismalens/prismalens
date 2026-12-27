@@ -5,7 +5,6 @@ import type { ReferenceSearchInput } from "@prismalens/wire";
 import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useHost } from "@/lib/host/session";
-import { orpc } from "../orpc-client";
 
 /** The query client of the host the composer writes to. */
 export const useComposerClient = (): QueryClient => useHost().queryClient;
@@ -27,6 +26,7 @@ export function useReferenceSearch(
 	input: Partial<ReferenceSearchInput> | null,
 	client?: QueryClient,
 ) {
+	const { orpc } = useHost();
 	const settled = useDebounced(input, SEARCH_DEBOUNCE_MS);
 	return useQuery(
 		{
@@ -48,6 +48,7 @@ export function useReferenceSearch(
 
 /** A picked hit ranks higher next time. */
 export function useReferenceUse(client?: QueryClient) {
+	const { orpc } = useHost();
 	return useMutation(
 		orpc.references.use.mutationOptions({
 			meta: {
@@ -60,6 +61,7 @@ export function useReferenceUse(client?: QueryClient) {
 
 /** Pasted links a connected source recognises, as hits (#1024). */
 export function useResolveLinks(client?: QueryClient) {
+	const { orpc } = useHost();
 	return useMutation(
 		orpc.references.resolve.mutationOptions({
 			meta: { ownError: "The pasted link stays a link" },
@@ -70,6 +72,7 @@ export function useResolveLinks(client?: QueryClient) {
 
 /** The one status of each thread the menu lists (#1101 category 6), on the box's own client. */
 export function useHitStatuses(ids: readonly string[], client?: QueryClient) {
+	const { orpc } = useHost();
 	const sorted = Array.from(new Set(ids)).sort();
 	return useQuery(
 		{

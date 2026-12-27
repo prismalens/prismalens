@@ -26,6 +26,10 @@ export const appSurface = define.surface({
 			"app.paneSubagents",
 			"app.paneKind",
 			"app.paneAll",
+			"app.closeTab",
+			"app.reopenTab",
+			"app.nextTab",
+			"app.previousTab",
 			"app.panelExpand",
 			"app.add-agent",
 		],
@@ -39,7 +43,7 @@ export const appSurface = define.surface({
 		issue: 1101,
 	},
 	tests: [
-		"src/components/thread/panel/no-details-tab.test.tsx",
+		"src/components/thread/panel/no-details-tab.test.ts",
 		"src/lib/shortcuts-actions.test.ts",
 	],
 });

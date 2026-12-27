@@ -24,8 +24,8 @@ import {
 	useSendThreadMessage,
 } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useThreadStream } from "@/lib/api/hooks/use-thread-stream";
-import { orpc } from "@/lib/api/orpc-client";
 import type { MessageFields } from "@/lib/composer-send";
+import { useHost } from "@/lib/host/session";
 import { deriveAsks } from "@/lib/run-asks";
 import {
 	type AttachmentView,
@@ -116,6 +116,7 @@ export function useThreadRun(
 		windowed?: { at?: string; position?: string };
 	},
 ) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const enabled = !!threadId;
 	const id = threadId ?? "";

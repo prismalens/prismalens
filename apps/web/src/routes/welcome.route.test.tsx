@@ -96,7 +96,10 @@ afterEach(async () => {
 
 describe("desktop route events on /welcome (#1520)", () => {
 	it("opens Settings > Appearance when main sends the route after first run was skipped there", async () => {
-		queryClient.setQueryData(operatorQueryOptions().queryKey, PAIRED);
+		queryClient.setQueryData(
+			operatorQueryOptions(queryClient).queryKey,
+			PAIRED,
+		);
 		// What the renderer read before the skip: first run owed.
 		queryClient.setQueryData(
 			orpc.projectImport.importAvailable.queryKey({ input: {} }),

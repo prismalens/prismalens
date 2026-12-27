@@ -6,10 +6,11 @@ import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { agentFacts } from "@/lib/agent-facts";
-import { orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 import { harnessKeys, useHarnessSettings } from "./use-settings-orpc";
 
 export function useManagedJobs() {
+	const { orpc } = useHost();
 	const host = useHarnessSettings().data?.canEditRuntime;
 	const client = useQueryClient();
 	const status = useQuery({
@@ -36,6 +37,7 @@ export function useManagedJobs() {
 
 /** Keeps Cancel and polling available if the first status request fails (#1557). */
 function useSeedJob() {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	return (
 		operation: Pick<
@@ -60,6 +62,7 @@ export function useManagedInstall(
 	enabled: boolean,
 	reinstall = false,
 ) {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	const api = orpc.agents.managed;
 	const seed = useSeedJob();
@@ -119,6 +122,7 @@ export function useManagedInstall(
 
 /** What each installed copy can update or roll back to. Host only. */
 export function useAgentUpdates() {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	const host = useHarnessSettings().data?.canEditRuntime;
 	const api = orpc.agents.updates;
@@ -138,6 +142,7 @@ export function useAgentUpdates() {
 }
 
 export function useAgentProgram(agent: HarnessId) {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	const api = orpc.agents.managed;
 	const program = useQuery({

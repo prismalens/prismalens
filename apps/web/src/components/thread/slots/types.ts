@@ -13,12 +13,12 @@ export interface SlotContext {
 	/** The run on screen; null before it starts. */
 	threadId: string | null;
 	live: boolean;
+	/** The details box is on screen with the Context row, so the meter below the message box is not. */
+	contextInBox?: boolean;
 	/** Open asks from the durable ask record, whether or not the run is live. */
 	asks: PendingAsk[];
 	/** Calls the run's mode approved or blocked without asking, newest first (#1101). */
 	decided?: AutoDecision[];
-	/** The agent's last words in the transcript, so a dock never repeats them (#1101). */
-	agentSaid?: string;
 	/** The composer's draft, for a dock that sends it later (#1101). */
 	draft?: string;
 	/** Sends a message to this thread with another model or agent (#1101). */

@@ -3,7 +3,8 @@
 
 import type { CanonicalEvent } from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
-import { client, orpc } from "./orpc-client";
+import { type AnyHost, hostSession } from "@/lib/host/session";
+import { orpc } from "./orpc-client";
 
 const EVENTS_PAGE_LIMIT = 200;
 
@@ -12,9 +13,11 @@ export const eventsKey = (id: string) =>
 
 /** Every stored event after `cursor`, page by page (the endpoint caps a page at 200). */
 export async function fetchEventsAfter(
+	host: AnyHost,
 	threadId: string,
 	cursor: number | undefined,
 ): Promise<CanonicalEvent[]> {
+	const { client } = hostSession(host);
 	const events: CanonicalEvent[] = [];
 	for (;;) {
 		const page = await client.threadRuns.getEvents({
@@ -36,7 +39,7 @@ export function prefetchEventsHistory(
 ): Promise<void> {
 	return queryClient.prefetchQuery({
 		queryKey: eventsKey(threadId),
-		queryFn: () => fetchEventsAfter(threadId, undefined),
+		queryFn: () => fetchEventsAfter(queryClient, threadId, undefined),
 		staleTime: Number.POSITIVE_INFINITY,
 	});
 }

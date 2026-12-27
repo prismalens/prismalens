@@ -706,7 +706,7 @@ describe("homePaths on a home an installed app made", () => {
 		const home = madeBy(join(scratch, "released-in-release"), "0.6.2");
 		const packaged = join(
 			REPO_ROOT,
-			"apps/desktop/release/win-unpacked/resources/server/node_modules/@prismalens/config/dist/utils",
+			"apps/desktop/release/win-unpacked/resources/prismalens.asar/prismalens/dist/src/host/config/utils",
 		);
 		expect(resolveFrom(home, REPO_ROOT, {}, packaged)).toBe(home);
 	});

@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { useQuery } from "@tanstack/react-query";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** This copy's version and update state; the sidebar reads it without loading Settings' code. */
 export function useAbout(enabled = true) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.settings.about.get.queryOptions(),
 		enabled,
