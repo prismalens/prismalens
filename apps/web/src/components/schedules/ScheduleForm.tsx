@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type CronJob,
-	type RecurrenceInput,
-	type Schedule,
-	type ThreadStartSubject,
+import type {
+	CronJob,
+	RecurrenceInput,
+	Schedule,
+	ThreadStartSubject,
 } from "@prismalens/wire";
 import {
 	type AccessLevel,
