@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger as NestLogger } from "@nestjs/common";
 import { Logger } from "../../src/host/logger/index.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
@@ -59,13 +58,10 @@ describe("What a refused or failed route logs", () => {
 		const { GitCredentialService } = await import("../../src/integrations/api/git-credential.service.js");
 		const git = pl.resolve<InstanceType<typeof GitCredentialService>>(GitCredentialService)!;
 		vi.spyOn(git, "projectAccess").mockRejectedValue(new Error("disk full"));
-		// Nest's exception filter logs the rethrown error too; kept off the console the warnings gate reads.
-		const nest = vi.spyOn(NestLogger.prototype, "error").mockImplementation(() => {});
 		const logged = errors();
 		const res = await pl.fetchRaw(`/sources/git-access/${missing}`);
 		expect(res.status).toBe(500);
-		expect(logged).toEqual(["oRPC Error: GET /sources/git-access/{id}: disk full"]);
-		expect(nest).toHaveBeenCalledTimes(1);
+		expect(logged).toEqual(["oRPC Error: GET /sources/git-access/{id}: disk full", "disk full"]);
 	});
 });
 

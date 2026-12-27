@@ -2,12 +2,12 @@
 	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
 	"allow": [
 		{
-			"match": "^nest: \\[ExceptionsHandler\\] Error: job enqueue failed$",
+			"match": "^pino: \\[ExceptionsHandler\\] job enqueue failed$",
 			"why": "provider-stops.int.spec makes a skip's job enqueue throw on purpose, to show its set-aside marker rolls back with the admission",
 			"ref": "#1334"
 		},
 		{
-			"match": "^nest: \\[ExceptionsHandler\\] Error: the commit failed$",
+			"match": "^pino: \\[ExceptionsHandler\\] the commit failed$",
 			"why": "thread-groups.live.int.spec and thread-groups.settle.int.spec fail a transaction before its commit on purpose, to show nothing is sent or kept",
 			"ref": "#1334"
 		},

@@ -1754,7 +1754,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		120_000,
 	);
 
-	it("api-rate-limit (retry-after 90 s): limited, attempts 2 of 5, restarts with same nextAttemptAt, resumes and completes", async () => {
+	it("api-rate-limit (retry-after 90 s): limited on attempt 2, restarts with same nextAttemptAt, resumes and completes", async () => {
 		const id = await startThread("api-rate-limit");
 		const stopped = await waitForStop(id);
 		expect(stopped).toMatchObject({ status: "failed", endReason: "limited" });
@@ -1763,8 +1763,8 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		expect(ses.limit).toMatchObject({
 			mode: "rate_limited",
 			attempts: 2,
-			maxAttempts: 5,
 		});
+		expect(ses.limit).not.toHaveProperty("maxAttempts");
 
 		const all = await events(id);
 		assertPartialTranscript(all, "toolu_rate");

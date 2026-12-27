@@ -109,12 +109,9 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		).toBe(false);
 	});
 
-	it("Given a secret request, Then its ask expires like a question, so it never waits for good", async () => {
+	it("Given a secret request, Then its ask waits for the person with no deadline", async () => {
 		const open = vi.fn(async () => ASK);
-		const prisma = {
-			secretRequested: { create: vi.fn(async () => ({})) },
-			setting: { findUnique: vi.fn(async () => ({ value: "5" })) },
-		};
+		const prisma = { secretRequested: { create: vi.fn(async () => ({})) } };
 		const svc = new ToolAsksService(
 			prisma as never,
 			{ open } as never,
@@ -122,11 +119,20 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 			{ findById: vi.fn(async () => ({ id: THREAD })) } as never,
 			{} as never,
 		);
-		const before = Date.now();
-		await svc.secret(THREAD, { name: "X_TOKEN", reason: "r" });
-		const expiresAt = Date.parse((open.mock.calls[0] as unknown as [string, { expiresAt?: string }])[1].expiresAt ?? "");
-		expect(expiresAt - before).toBeGreaterThanOrEqual(5 * 60_000 - 1_000);
-		expect(expiresAt - before).toBeLessThanOrEqual(5 * 60_000 + 1_000);
+		const asked = (await svc.secret(THREAD, { name: "X_TOKEN", reason: "r" })) as { requestId: string };
+		expect(open.mock.calls).toEqual([
+			[
+				THREAD,
+				{
+					askId: asked.requestId,
+					kind: "secret",
+					requiresHost: true,
+					source: { kind: "tool", tool: "pl_secret_request", requestId: asked.requestId },
+					title: "X_TOKEN",
+					detail: "r",
+				},
+			],
+		]);
 	});
 
 	/** The service over fakes: a thread in `status`, asks that close when told, and a dispatch that records. */

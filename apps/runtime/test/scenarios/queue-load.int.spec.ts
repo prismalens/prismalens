@@ -9,7 +9,7 @@ import type { ThreadFeed, ThreadLine } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { HarnessService } from "../../src/agents/harness/harness.service.js";
+import type { HarnessService } from "../../src/agents/harness/harness.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 600_000 });
@@ -22,7 +22,8 @@ beforeAll(async () => {
 	await pl.boot();
 	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 	// A person's own number: the hundred threads wait in line behind it.
-	await pl.resolve<HarnessService>(HarnessService)!.updateSettings({ concurrency: { total: 10 } });
+	const harness = await import("../../src/agents/harness/harness.service.js");
+	await pl.resolve<HarnessService>(harness.HarnessService)!.updateSettings({ concurrency: { total: 10 } });
 }, 120_000);
 
 afterAll(async () => {
