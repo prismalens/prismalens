@@ -6,6 +6,7 @@
 import { execSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deviceHeaders } from "../../lib/device-headers.mjs";
 import { threadPath } from "../../lib/thread-paths.mjs";
 import { loadSession } from "../fake-acp-agent.mjs";
 
@@ -46,11 +47,8 @@ export async function pairClient(url, env = process.env) {
 		headers: { "content-type": "application/json", origin: url },
 		body: JSON.stringify({ token, name: "condition simulator" }),
 	});
-	const cookie = redeemed.headers
-		.getSetCookie()
-		.find((c) => c.startsWith("prismalens.device."))
-		?.split(";")[0];
-	if (!redeemed.ok || !cookie)
+	const device = await deviceHeaders(redeemed);
+	if (!device)
 		throw new Error(
 			`Pairing failed: ${redeemed.status} ${await redeemed.text()}`,
 		);
@@ -66,7 +64,7 @@ export async function pairClient(url, env = process.env) {
 			headers: {
 				"content-type": "application/json",
 				origin: url,
-				cookie,
+				...device,
 				"sec-fetch-site": "same-origin",
 			},
 			body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -78,12 +76,12 @@ export async function pairClient(url, env = process.env) {
 			);
 		return text ? JSON.parse(text) : undefined;
 	};
-	return { api, cookie };
+	return { api, device };
 }
 
 /** A paired client on a server ready to run the fake agents. @param {string} url */
 export async function connect(url) {
-	const { api, cookie } = await pairClient(url);
+	const { api, device } = await pairClient(url);
 	// The fake agents answer as Claude Code; a server with no agent chosen takes it.
 	await api("/settings/harness/check", {
 		method: "POST",
@@ -95,7 +93,7 @@ export async function connect(url) {
 			method: "PATCH",
 			body: { harness: "claude-code" },
 		});
-	return { api, cookie };
+	return { api, device };
 }
 
 /** Socket errors where the server never read the request: a closed keep-alive or a refused port. */

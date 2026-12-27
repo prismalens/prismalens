@@ -26,6 +26,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { archiveRoot } from "../install/package-manifests.mjs";
+import { deviceHeaders } from "./device-headers.mjs";
 import {
 	archiveFile,
 	buildArchive,
@@ -222,7 +223,7 @@ async function answering() {
 }
 
 /** The operator's own session: an operator link from `pl pair`, redeemed as a browser does. */
-async function operatorCookie() {
+async function operatorDevice() {
 	// Awaited, so fetch sees the server close its idle connection meanwhile.
 	const paired = await promisify(execFile)(
 		bin,
@@ -238,11 +239,9 @@ async function operatorCookie() {
 		headers: { "content-type": "application/json", origin: URL_BASE },
 		body: JSON.stringify({ token, name: "rollback proof" }),
 	});
-	const cookie = res.headers
-		.getSetCookie()
-		.find((c) => c.startsWith("prismalens.device."));
-	check(cookie, `pairing answered ${res.status}`);
-	return cookie.split(";")[0];
+	const device = await deviceHeaders(res);
+	check(device, `pairing answered ${res.status}`);
+	return device;
 }
 
 function database(read) {
@@ -288,10 +287,14 @@ async function update(next) {
 		join(home, "cache/update/check.json"),
 		JSON.stringify({ checkedAt: Date.now(), latest: next }),
 	);
-	const cookie = await operatorCookie();
+	const device = await operatorDevice();
 	const res = await fetch(`${URL_BASE}/api/settings/update/install`, {
 		method: "POST",
-		headers: { "content-type": "application/json", origin: URL_BASE, cookie },
+		headers: {
+			"content-type": "application/json",
+			origin: URL_BASE,
+			...device,
+		},
 		body: JSON.stringify({ version: next }),
 	});
 	check(

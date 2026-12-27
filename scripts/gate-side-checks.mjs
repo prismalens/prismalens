@@ -74,6 +74,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
 import { spawnSync as crossSpawnSync } from "cross-spawn";
 import { installFakeAgent } from "./fakes/fake-acp-agent.mjs";
+import { deviceHeaders } from "./lib/device-headers.mjs";
 import {
 	baseEnv,
 	checksFor,
@@ -502,7 +503,7 @@ function runPl(args, env, cli = ctx.cli, timeoutMs) {
 /** A global install of the packed tree on a hosted Windows runner can pass 2 minutes (#927). */
 const NPM_INSTALL_MS = 600_000;
 
-/** `pl pair --operator`, then POST /api/pairing/redeem: the cookie a browser would get. */
+/** `pl pair --operator`, then POST /api/pairing/redeem: the headers a browser signs in with. */
 async function pairOperator(sb, base, address) {
 	const args = ["pair", "--operator", "--home", sb.workspace];
 	if (address) args.push("--address", address);
@@ -515,14 +516,12 @@ async function pairOperator(sb, base, address) {
 		body: JSON.stringify({ token, name: "gate side checks" }),
 		signal: AbortSignal.timeout(10_000),
 	});
-	const cookie = (res.headers.getSetCookie?.() ?? [])
-		.find((c) => c.startsWith("prismalens.device."))
-		?.split(";")[0];
-	assert(res.status === 200 && cookie, `redeem returned ${res.status}`);
-	return cookie;
+	const device = await deviceHeaders(res);
+	assert(device, `redeem returned ${res.status}`);
+	return device;
 }
 
-function api(base, cookie) {
+function api(base, device) {
 	return async (path, init = {}) => {
 		const res = await fetch(base + path, {
 			...init,
@@ -530,7 +529,7 @@ function api(base, cookie) {
 			headers: {
 				"content-type": "application/json",
 				origin: base,
-				cookie,
+				...device,
 				...(init.headers ?? {}),
 			},
 		});

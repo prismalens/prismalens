@@ -31,6 +31,7 @@ import { checkStaged } from "../admission-row.mjs";
 import { installFakeAgent } from "../fakes/fake-acp-agent.mjs";
 import { fetchRelease } from "../install/legacy-home-from-release.mjs";
 import { alive, controller, until } from "../lib/desktop-control.mjs";
+import { deviceHeaders } from "../lib/device-headers.mjs";
 
 export const CHECKS = [
 	"connect",
@@ -229,17 +230,15 @@ async function main(a) {
 			headers: { "content-type": "application/json", origin },
 			body: JSON.stringify({ token: proofToken, name: "connect proof" }),
 		});
-		const cookie = (redeemed.headers.getSetCookie?.() ?? [])
-			.find((c) => c.startsWith("prismalens.device."))
-			?.split(";")[0];
-		if (!cookie)
+		const device = await deviceHeaders(redeemed);
+		if (!device)
 			throw new Error(
 				`redeem answered ${redeemed.status} with no device cookie`,
 			);
 		const api = async (path, init = {}) => {
 			const res = await fetch(`${origin}/api${path}`, {
 				method: init.method ?? "GET",
-				headers: { "content-type": "application/json", origin, cookie },
+				headers: { "content-type": "application/json", origin, ...device },
 				body: init.body === undefined ? undefined : JSON.stringify(init.body),
 			});
 			const text = await res.text();

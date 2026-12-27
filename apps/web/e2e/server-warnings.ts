@@ -27,6 +27,7 @@ import {
 	summarize,
 	unexpected,
 } from "../../../scripts/lib/warning-lines.mjs";
+import { keyInState } from "./device-key";
 import type { Stack } from "./stacks";
 
 // Playwright loads a reporter as an ES module, where __dirname does not exist.
@@ -83,6 +84,7 @@ async function acknowledged(stack: LogStack): Promise<void> {
 		headers: {
 			"content-type": "application/json",
 			origin: stack.apiOrigin,
+			[DEVICE_KEY_HEADER]: keyInState(stack.pairedState),
 			cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; "),
 		},
 		body: JSON.stringify({ mark }),

@@ -41,7 +41,7 @@ const FORK_CONTEXT = /"context"\s*:\s*"(?:LiveThreadRun|ThreadProcessor)"/;
  * @param {object} args
  * @param {(path: string, init?: object) => Promise<Response>} args.json
  *   Same-origin JSON fetch, already carrying the Origin header Better Auth wants.
- * @param {string} args.cookie Session cookie header value from sign-in.
+ * @param {Record<string, string> | null} args.device The headers a paired device signs in with.
  * @param {() => Promise<{ runnable: boolean, failure?: string, reason?: string }>} args.resolveExpected
  *   Returns the locally computed `resolveHarnessSelection({ provider: null,
  *   apiKey: "", model: null, harness: "auto" })` verdict, reached by the caller
@@ -61,7 +61,7 @@ const FORK_CONTEXT = /"context"\s*:\s*"(?:LiveThreadRun|ThreadProcessor)"/;
  */
 export async function assertRefusalGate({
 	json,
-	cookie,
+	device,
 	resolveExpected,
 	readLog,
 	getLogOffset,
@@ -71,14 +71,14 @@ export async function assertRefusalGate({
 	sample = () => {},
 }) {
 	await sample();
-	if (!cookie) {
+	if (!device) {
 		bad("refusal", "no session — cannot trigger a thread");
 		return { partBLogOffset: 0 };
 	}
 
 	const refused = await json("/api/threads", {
 		method: "POST",
-		headers: { cookie },
+		headers: device,
 		body: JSON.stringify({ text: prompt, subject: { kind: "none" } }),
 	});
 	const refusedBody = await refused.text();

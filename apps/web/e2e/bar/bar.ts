@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { keyInState, sendKey } from "../device-key";
 import { type SlowLinkHandle, slowLink } from "../journeys/slow-link";
 import { firstPaint } from "../steps/product";
 
@@ -106,6 +107,8 @@ export async function makeCtx(
 	sim: Sim,
 	opts: { fast: boolean; storageState: string; shots: string; item: string },
 ): Promise<Ctx> {
+	const key = keyInState(opts.storageState);
+	sendKey(page.request, key);
 	const slow = opts.fast ? null : await slowLink(page);
 	let n = 0;
 	// A failure shot shows the device the check last opened, while it is still open.
@@ -127,6 +130,7 @@ export async function makeCtx(
 				storageState: opts.storageState,
 				viewport: { width: d.width ?? 390, height: d.height ?? 844 },
 			});
+			sendKey(ctx.request, key);
 			devices.push(ctx);
 			const p = await ctx.newPage();
 			if (!opts.fast) await slowLink(p);

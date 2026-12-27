@@ -5,8 +5,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { THREAD_RECORDS_PATH } from "@prismalens/wire/thread-paths";
 import { readSim } from "../bar/bar";
+import { keyInState } from "../device-key";
 import { openNewThread } from "../new-thread";
 
 /**
@@ -32,7 +34,11 @@ async function api<T = Json>(
 ): Promise<T> {
 	const res = await page.request.fetch(`${sim.url}/api${path}`, {
 		method: init.method ?? "GET",
-		headers: { origin: sim.url, "sec-fetch-site": "same-origin" },
+		headers: {
+			origin: sim.url,
+			"sec-fetch-site": "same-origin",
+			[DEVICE_KEY_HEADER]: keyInState(STORAGE),
+		},
 		...(init.data === undefined ? {} : { data: init.data }),
 	});
 	expect(res.status(), `${init.method ?? "GET"} ${path}`).toBeLessThan(300);

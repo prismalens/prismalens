@@ -12,9 +12,11 @@ import {
 	request,
 	test,
 } from "@playwright/test";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { simClientEnv } from "../../../../scripts/sim/lib.mjs";
 import { readSim } from "../bar/bar";
+import { keyInState } from "../device-key";
 
 /**
  * PR A's proof for #1176 (spec §8.2): fix threads, re-run, PR files, the Session rows and
@@ -233,7 +235,11 @@ test.describe
 			api = await request.newContext({
 				baseURL: sim.url,
 				storageState: STORAGE,
-				extraHTTPHeaders: { origin: sim.url, "sec-fetch-site": "same-origin" },
+				extraHTTPHeaders: {
+					origin: sim.url,
+					"sec-fetch-site": "same-origin",
+					[DEVICE_KEY_HEADER]: keyInState(STORAGE),
+				},
 			});
 			fakeHost("mode", "ok");
 			const out =

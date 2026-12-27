@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { expect, devices as profiles, test } from "@playwright/test";
+import { keyInState, keyOfPage, sendKey } from "../device-key";
 import { setFirstRunDone } from "../steps/product";
 
 test.describe.configure({ mode: "serial" });
@@ -65,6 +66,7 @@ test("first run: a fresh artifact serves the SPA from the same origin as its API
 	// Pairing ends in a client-side navigation, which fires no load event.
 	await expect(page).toHaveURL(/\/welcome/, { timeout: 30_000 });
 	await expect(page.getByTestId("welcome")).toBeVisible();
+	sendKey(page.request, await keyOfPage(page));
 	await setFirstRunDone(page, true, new URL(page.url()).origin);
 	await page.context().storageState({ path: PAIRED_STATE });
 });
@@ -100,6 +102,7 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 	expect(token, `no pairing link in:\n${out}`).toBeTruthy();
 
 	const host = await browser.newContext({ storageState: PAIRED_STATE });
+	sendKey(host.request, keyInState(PAIRED_STATE));
 	const pairedIds = async () => {
 		const list = await host.request.get("/api/pairing/devices");
 		expect(list.status()).toBe(200);

@@ -711,8 +711,11 @@ const redeem = await json("/api/pairing/redeem", {
 const setCookie = redeem.headers.getSetCookie?.() ?? [];
 const deviceCookie = setCookie.find((c) => c.startsWith("prismalens.device."));
 const cookie = deviceCookie ? deviceCookie.split(";")[0] : "";
+let device = null;
 if (redeem.status === 200 && cookie) {
 	ok("POST /api/pairing/redeem 200 with device cookie");
+	const { deviceKey } = await redeem.json();
+	device = { cookie, "x-prismalens-device-key": deviceKey };
 } else {
 	bad(
 		"POST /api/pairing/redeem",
@@ -797,7 +800,7 @@ if (
 console.log("==> pl up refuses unrunnable thread on a clean machine (#520)");
 await assertRefusalGate({
 	json,
-	cookie,
+	device,
 	// The environment-specific half, which stays here: this job's checkout is
 	// sparse, so the harness gate is imported straight from the INSTALLED
 	// package's own node_modules rather than the repo's, which is not present

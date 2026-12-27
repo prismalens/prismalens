@@ -345,8 +345,11 @@ const json = (path, init) =>
 		c.startsWith("prismalens.device."),
 	);
 	const cookie = deviceCookie ? deviceCookie.split(";")[0] : "";
+	let device = null;
 	if (redeem.status === 200 && cookie) {
 		ok("POST /api/pairing/redeem 200 with device cookie");
+		const { deviceKey } = await redeem.json();
+		device = { cookie, "x-prismalens-device-key": deviceKey };
 	} else {
 		bad(
 			"POST /api/pairing/redeem",
@@ -416,8 +419,12 @@ const json = (path, init) =>
 		(hostRedeem.headers.getSetCookie?.() ?? [])
 			.find((c) => c.startsWith("prismalens.device."))
 			?.split(";")[0] ?? "";
+	const host = {
+		cookie: hostCookie,
+		"x-prismalens-device-key": hostCookie ? (await hostRedeem.json()).deviceKey : "",
+	};
 	const hostDevices = hostCookie
-		? await fetch(base + "/api/pairing/devices", { headers: { cookie: hostCookie } })
+		? await fetch(base + "/api/pairing/devices", { headers: host })
 		: null;
 	if (hostDevices?.status === 200) {
 		ok("pl up's startup link pairs a session that manages devices");
@@ -434,7 +441,7 @@ const json = (path, init) =>
 		["POST", "/api/no-such-route", {}],
 	];
 	for (const [method, path, body] of unknown) {
-		const res = await json(path, { method, headers: { cookie: hostCookie }, body: JSON.stringify(body) });
+		const res = await json(path, { method, headers: host, body: JSON.stringify(body) });
 		const expected = { statusCode: 404, message: "Cannot " + method + " " + path, error: "Not Found" };
 		if (res.status === 404 && res.headers.get("content-type")?.split(";")[0] === "application/json"
 			&& isDeepStrictEqual(await res.json(), expected)) {
@@ -469,7 +476,7 @@ const json = (path, init) =>
 	// that resolves through the installed package, and a log that is a file.
 	await assertRefusalGate({
 		json,
-		cookie,
+		device,
 		resolveExpected: () =>
 			resolveHarnessSelection({ envHarness: process.env.PRISMALENS_HARNESS }),
 		readLog: () => {
