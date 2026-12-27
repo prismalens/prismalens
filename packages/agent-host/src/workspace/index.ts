@@ -44,6 +44,7 @@ import {
 	unblockedBranch,
 } from "./git.js";
 import {
+	commandFor,
 	type HookResult,
 	type HookStep,
 	type OsCommands,
@@ -485,10 +486,20 @@ function record(
 	};
 }
 
-/**
- * Removes `dir` for `reason` unless a guard keeps it. Teardown runs first, capped,
- * then the guards and, when `keepIfChanged`, the change check are run again.
- */
+/** How a removal's teardown is run by a caller that must not wait for it. */
+export interface TeardownControl {
+	/** Ends the scripts' process trees; the folder then stays for a later sweep. */
+	signal?: AbortSignal;
+	/** Set, the call answers `superseded` once a teardown script starts, and `done` tells how it ended. */
+	onLate?: (dir: string, done: Promise<RemovalRecord>) => void;
+}
+
+/** Removals under way in this process, so no folder is torn down twice at once. */
+const removals = new Map<
+	string,
+	{ done: Promise<RemovalRecord>; script: Promise<void> }
+>();
+
 async function removeGuarded(
 	dir: string,
 	id: string,
@@ -497,6 +508,56 @@ async function removeGuarded(
 	policy: WorkspacePolicy,
 	judge: Judge,
 	teardownCapMs: number | undefined,
+	{ signal, onLate }: TeardownControl,
+): Promise<RemovalRecord> {
+	let run = removals.get(dir);
+	const own = !run;
+	if (!run) {
+		let started = () => {};
+		const script = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		const done = remove(
+			dir,
+			id,
+			reason,
+			keepIfChanged,
+			policy,
+			judge,
+			teardownCapMs,
+			signal,
+			() => started(),
+		)
+			.then(keptIfNotRemoved)
+			.finally(() => removals.delete(dir));
+		run = { done, script };
+		removals.set(dir, run);
+	}
+	if (!onLate) return run.done;
+	const { done, script } = run;
+	return Promise.race([
+		done,
+		script.then(() => {
+			if (own) onLate(dir, done);
+			return record(dir, id, readSidecar(dir), false, "superseded");
+		}),
+	]);
+}
+
+/**
+ * Removes `dir` for `reason` unless a guard keeps it. Teardown runs first,
+ * then the guards and, when `keepIfChanged`, the change check are run again.
+ */
+async function remove(
+	dir: string,
+	id: string,
+	reason: RemovalReason,
+	keepIfChanged: boolean,
+	policy: WorkspacePolicy,
+	judge: Judge,
+	teardownCapMs: number | undefined,
+	signal: AbortSignal | undefined,
+	onScript: () => void,
 ): Promise<RemovalRecord> {
 	const side = readSidecar(dir);
 	if (!existsSync(dir)) {
@@ -512,14 +573,20 @@ async function removeGuarded(
 		(await hasLocalWork(dir, judge.env, reason).catch(() => true))
 	)
 		return record(dir, id, side, false, "changed");
-	const teardown = await runHooks(
-		[policy.teardown ?? {}, ...(policy.scripts?.removed ?? [])],
-		{
-			cwd: dir,
-			env: judge.env,
-			...(teardownCapMs ? { capMs: teardownCapMs } : {}),
-		},
-	);
+	const steps = [policy.teardown ?? {}, ...(policy.scripts?.removed ?? [])];
+	const scripted = steps.some((step) => commandFor(step));
+	if (scripted) {
+		signal?.throwIfAborted();
+		onScript();
+	}
+	const teardown = await runHooks(steps, {
+		cwd: dir,
+		env: judge.env,
+		...(teardownCapMs ? { capMs: teardownCapMs } : {}),
+		...(signal ? { signal } : {}),
+	});
+	// A script cut off by the signal did not finish its work: the folder stays.
+	if (scripted) signal?.throwIfAborted();
 	const after = guard(dir, id, side, judge);
 	if (after) return record(dir, id, side, false, after, teardown);
 	if (
@@ -895,7 +962,7 @@ export async function lostWorktree(
 	return tip ? { branch, head: tip.slice(0, tip.indexOf(" ")) } : null;
 }
 
-export interface ReleaseInput extends WorkspaceOwner {
+export interface ReleaseInput extends WorkspaceOwner, TeardownControl {
 	id: string;
 	policy: WorkspacePolicy;
 	env?: Readonly<Record<string, string | undefined>>;
@@ -928,6 +995,7 @@ async function evictOverCap(
 	policy: WorkspacePolicy,
 	judge: Judge,
 	teardownCapMs: number | undefined,
+	control: TeardownControl,
 	policyFor: (id: string) => WorkspacePolicy = () => policy,
 ): Promise<RemovalRecord[]> {
 	if (!project) return [];
@@ -947,6 +1015,7 @@ async function evictOverCap(
 				policyFor(e.id),
 				judge,
 				teardownCapMs,
+				control,
 			),
 		);
 	return out;
@@ -1025,21 +1094,27 @@ export async function releaseWorkspace(
 		return [record(dir, input.id, side, false, "locked-by-other")];
 	const rule = atRunEnd(input.policy.retention);
 	const first = rule.remove
-		? await keptIfNotRemoved(
-				await removeGuarded(
-					dir,
-					input.id,
-					rule.remove,
-					rule.keepIfChanged,
-					input.policy,
-					judge,
-					cap,
-				),
+		? await removeGuarded(
+				dir,
+				input.id,
+				rule.remove,
+				rule.keepIfChanged,
+				input.policy,
+				judge,
+				cap,
+				input,
 			)
 		: await keep(dir, input.id, rule.kept);
 	return [
 		first,
-		...(await evictOverCap(input, side?.project, input.policy, judge, cap)),
+		...(await evictOverCap(
+			input,
+			side?.project,
+			input.policy,
+			judge,
+			cap,
+			input,
+		)),
 	];
 }
 
@@ -1180,7 +1255,7 @@ function ownedEntries(owner: WorkspaceOwner): { id: string; dir: string }[] {
 		}));
 }
 
-export interface SweepInput extends WorkspaceOwner {
+export interface SweepInput extends WorkspaceOwner, TeardownControl {
 	/** One policy, or the policy for a workspace's project (a per-project override) and its own id. */
 	policy:
 		| WorkspacePolicy
@@ -1230,6 +1305,7 @@ export async function sweepWorkspaces(
 				policyOf(project),
 				judge,
 				cap,
+				input,
 				(id) => policyOf(project, id),
 			)),
 		);
@@ -1251,8 +1327,15 @@ export async function sweepWorkspaces(
 					unlock(dir, side, input.lockPrefix);
 				return keep(dir, id, rule.kept);
 			}
-			return keptIfNotRemoved(
-				await removeGuarded(dir, id, rule.remove, true, policy, judge, cap),
+			return removeGuarded(
+				dir,
+				id,
+				rule.remove,
+				true,
+				policy,
+				judge,
+				cap,
+				input,
 			);
 		}
 		const age = now - Date.parse(side.keptAt);
@@ -1268,7 +1351,7 @@ export async function sweepWorkspaces(
 					: r.kind === "always-remove"
 						? "always-remove"
 						: "unchanged";
-		return removeGuarded(dir, id, reason, true, policy, judge, cap);
+		return removeGuarded(dir, id, reason, true, policy, judge, cap, input);
 	}
 }
 
