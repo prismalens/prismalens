@@ -1,0 +1,43 @@
+name: Device key (scratch)
+on:
+  push:
+    branches: [scratch/device-key]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-device-key
+  cancel-in-progress: true
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [types, runtime, scenarios, clients, e2e-1, e2e-2, e2e-3, e2e-4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=prismalens...
+      - if: matrix.part == 'types'
+        run: pnpm turbo run typecheck --continue
+      - if: matrix.part == 'runtime'
+        working-directory: apps/runtime
+        run: pnpm vitest run src/host src/store/migrator src/transport src/threads/thread-groups src/threads/thread-lifecycle
+      - if: matrix.part == 'scenarios'
+        working-directory: apps/runtime
+        run: pnpm vitest run test/scenarios
+      - if: matrix.part == 'clients'
+        run: pnpm --filter @prismalens/frontend --filter @prismalens/desktop --no-bail test
+      - if: startsWith(matrix.part, 'e2e')
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          pnpm build
+          pnpm --filter @prismalens/frontend exec playwright install --with-deps chromium
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard="${PART#e2e-}/4"
