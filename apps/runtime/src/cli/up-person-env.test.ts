@@ -39,7 +39,6 @@ vi.mock("./up-console.js", async (importOriginal) => ({
 	watchPairings: () => {},
 }));
 vi.mock("./update-notice.js", () => ({ updateNotice: () => ({ line: null }) }));
-vi.mock("./upgrade-trial.js", () => ({ completePendingRestore: () => false }));
 vi.mock("./version.js", () => ({ cliVersion: () => "0.5.11" }));
 
 afterEach(() => {
