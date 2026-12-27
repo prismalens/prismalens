@@ -103,8 +103,6 @@ const logger = new Logger({ context: "ThreadTree" });
 const TICK_MS = 2_000;
 /** Queued messages one delivery pass reads. */
 const MESSAGE_BATCH = 100;
-/** An idle starter is woken for stop notices at most this often; a burst becomes one notice. */
-const WAKE_GAP_MS = 60_000;
 /** Refused reopens of an idle receiver before its message waits for the receiver's next run. */
 const REOPEN_TRIES = 30;
 /** Turns that may end without reading one message before it waits for the receiver's next run. */
@@ -315,8 +313,6 @@ export class ThreadTreeService
 	sweepWaits: () => Promise<void> = async () => {};
 	/** Started threads that ended after this were not yet looked at; the first tick reads the last hour. */
 	private stoppedTo = new Date(clock.now() - 60 * 60_000);
-	/** When each starter was last woken for a stop notice. */
-	private readonly woken = new Map<string, number>();
 	/** The state of each started thread its starter last read, by starter (#1101 cat 10). */
 	private readonly seen = new Map<string, Map<string, string>>();
 	/** The newest message change each sender's agent was told of, by its event's seq. */
@@ -1428,7 +1424,7 @@ export class ThreadTreeService
 
 	/**
 	 * One notice per starter for every stop queued for it: at a running starter's next pause;
-	 * an idle one is woken only for a crash, error, provider failure or interruption, once a minute.
+	 * an idle one is woken only for a crash, error, provider failure or interruption.
 	 */
 	private async deliverNotices(open: string[], running: Set<string>) {
 		const notices = await this.prisma.threadMessage.findMany({
@@ -1445,8 +1441,7 @@ export class ThreadTreeService
 				!live &&
 				list.some((n) => noticeWakes(n.requestId)) &&
 				// Nothing but the person wakes what they stopped; the notice waits.
-				!(await this.dispatch.stoppedByPerson?.(starter)) &&
-				clock.now() - (this.woken.get(starter) ?? 0) >= WAKE_GAP_MS;
+				!(await this.dispatch.stoppedByPerson?.(starter));
 			if (!live && !wake) continue;
 			const status = await this.statusLine(starter);
 			const text = [noticeText(list.map((n) => n.text)), status]
@@ -1457,7 +1452,6 @@ export class ThreadTreeService
 					reopen: wake,
 					messageId: list[0]?.id as string,
 				});
-				if (wake) this.woken.set(starter, clock.now());
 				if (got.state !== "delivered") continue;
 				await this.prisma.threadMessage.updateMany({
 					where: { id: { in: list.map((n) => n.id) }, state: "queued" },

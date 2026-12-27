@@ -140,14 +140,14 @@ export const BrowserWatchInputSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const BrowserOpenInputSchema = /* @__PURE__ */ lazySchema(() =>
 	BrowserThreadSchema.extend({
-		url: z.string().trim().min(1).max(4_000),
+		url: z.string().trim().min(1),
 	}),
 );
 export const BrowserNavigateInputSchema = /* @__PURE__ */ lazySchema(() =>
 	BrowserTabRefSchema.extend({
 		to: z.union([
 			z.enum(["back", "forward", "reload"]),
-			z.string().trim().min(1).max(4_000),
+			z.string().trim().min(1),
 		]),
 	}),
 );

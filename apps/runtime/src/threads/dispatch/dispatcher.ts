@@ -10,7 +10,7 @@ import type { JobAttachment } from "@prismalens/wire";
  * whole process going down with it. `tick()` runs on `start()`, after every
  * enqueue, and after every settle, instead of on an interval.
  *
- * **Fairness is a global concurrency cap and nothing more.** No fairness key, no
+ * **Fairness is the person's own concurrency cap, when they set one, and nothing more.** No fairness key, no
  * weighted round-robin, no per-key policy in the claim query. `priority` orders
  * the claim and does not partition it.
  *
@@ -111,8 +111,8 @@ export interface DispatchLimits {
 }
 
 export interface DispatcherOptions {
-	/** The total cap when `limits` is absent. */
-	concurrency: number;
+	/** The total cap when `limits` is absent; unset is no cap. */
+	concurrency?: number;
 	/** Read once per pass, so a changed setting applies to the next claim. */
 	limits?: () => Promise<DispatchLimits>;
 	/** Owner token for this loop's claims. Defaults to a per-process uuid. */
@@ -321,7 +321,7 @@ export class Dispatcher {
 	private async readLimits(): Promise<DispatchLimits> {
 		return (
 			(await this.options.limits?.()) ?? {
-				total: this.options.concurrency,
+				total: this.options.concurrency ?? Number.POSITIVE_INFINITY,
 				perAgent: {},
 				agentOf: () => null,
 			}

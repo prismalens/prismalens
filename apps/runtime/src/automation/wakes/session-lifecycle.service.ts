@@ -18,7 +18,6 @@ import {
 	isBlockedMode,
 	isRetryMode,
 	isWorkflowTerminal,
-	PROVIDER_RETRY_ATTEMPTS,
 	PrInboundEventsSchema,
 	type RunFailure,
 	RunFailureSchema,
@@ -63,7 +62,6 @@ import {
 	lastTurnRan,
 	limitResumeText,
 	limitWakeAt,
-	NO_TIME_ATTEMPTS,
 	NO_TIME_RETRY_MS,
 	registryFacts,
 	resumeNoteFor,
@@ -73,8 +71,6 @@ import {
 import { dropWake, isBuilt, turnEnded } from "./stop-pause.js";
 import { type Wake, WakesService } from "./wakes.service.js";
 
-/** A wake whose resume keeps being refused (a busy folder, a held checkout) gives up after this long. */
-const REFUSED_FOR_MS = 24 * 60 * 60_000;
 /** Due wakes are read this many at a time. */
 const DUE_PAGE = 50;
 /** A no-time limit that comes back within this long of its wake's resume counts as the next attempt. */
@@ -309,10 +305,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		const tried =
 			(linked && prev ? prev.attempts - 1 : 0) + (failure.attempt ?? 1);
 		const next = tried + 1;
-		const gaveUp = next > PROVIDER_RETRY_ATTEMPTS;
-		const at = gaveUp
-			? null
-			: new Date(now.getTime() + retryDelayMs(failure, next));
+		const at = new Date(now.getTime() + retryDelayMs(failure, next));
 		await this.prisma.thread.updateMany({
 			where: { id: row.id },
 			data: {
@@ -323,13 +316,9 @@ export class SessionLifecycleService implements OnModuleInit {
 		await this.wakes.schedule(
 			row.id,
 			"limit",
-			at ?? now,
+			at,
 			failure.mode === "overloaded" ? "provider busy" : "rate limit",
-			{
-				mode: failure.mode,
-				maxAttempts: PROVIDER_RETRY_ATTEMPTS,
-				...(gaveUp ? { gaveUp: true } : {}),
-			},
+			{ mode: failure.mode },
 			next,
 		);
 		const events: Array<Record<string, unknown>> = [
@@ -340,17 +329,13 @@ export class SessionLifecycleService implements OnModuleInit {
 				mode: failure.mode,
 			},
 		];
-		if (gaveUp || (await this.autoResumeOn(row)))
+		if (await this.autoResumeOn(row))
 			events.push({
 				kind: "resume_scheduled",
-				at: at?.toISOString() ?? null,
+				at: at.toISOString(),
 				wakeKind: "limit",
 				attempt: next,
-				maxAttempts: PROVIDER_RETRY_ATTEMPTS,
 				mode: failure.mode,
-				...(gaveUp
-					? { gaveUp: true }
-					: { nextTry: { n: next, of: PROVIDER_RETRY_ATTEMPTS } }),
 			});
 		await this.say(row.id, events);
 	}
@@ -464,7 +449,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			},
 		});
 		const facts = this.facts(row.harness);
-		const at = limitWakeAt(resetsAt, attempts, now);
+		const at = limitWakeAt(resetsAt, now);
 		const events: Array<Record<string, unknown>> = [
 			{
 				...this.stopWords(row, failure ?? { mode: "usage_limit" }, text),
@@ -474,57 +459,26 @@ export class SessionLifecycleService implements OnModuleInit {
 				...(failure?.window ? { window: failure.window } : {}),
 			},
 		];
-		if (!at) {
-			await this.wakes.schedule(
-				row.id,
-				"limit",
-				now,
-				"usage limit",
-				{
-					noTime: true,
-					resetsAt: null,
-					gaveUp: true,
-					mode: "usage_limit",
-					...(failure?.window ? { window: failure.window } : {}),
-				},
-				attempts,
-			);
+		await this.wakes.schedule(
+			row.id,
+			"limit",
+			at,
+			"usage limit",
+			{
+				noTime: !resetsAt,
+				resetsAt: resetsAt?.toISOString() ?? null,
+				mode: "usage_limit",
+				...(failure?.window ? { window: failure.window } : {}),
+			},
+			attempts,
+		);
+		if (await this.autoResumeOn(row))
 			events.push({
 				kind: "resume_scheduled",
-				at: null,
+				at: at.toISOString(),
 				wakeKind: "limit",
 				attempt: attempts,
-				gaveUp: true,
 			});
-		} else {
-			await this.wakes.schedule(
-				row.id,
-				"limit",
-				at,
-				"usage limit",
-				{
-					noTime: !resetsAt,
-					resetsAt: resetsAt?.toISOString() ?? null,
-					mode: "usage_limit",
-					...(failure?.window ? { window: failure.window } : {}),
-				},
-				attempts,
-			);
-			if (await this.autoResumeOn(row))
-				events.push({
-					kind: "resume_scheduled",
-					at: at.toISOString(),
-					wakeKind: "limit",
-					attempt: attempts,
-					// No reset is known: the wake is a try, said as one (#1101 cat 17 item 4).
-					...(resetsAt
-						? {}
-						: {
-								maxAttempts: NO_TIME_ATTEMPTS + 1,
-								nextTry: { n: attempts + 1, of: NO_TIME_ATTEMPTS + 1 },
-							}),
-				});
-		}
 		await this.say(row.id, events);
 	}
 
@@ -1006,10 +960,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				return;
 			}
 			// A held lease or a busy folder clears; a checkout that is gone never does.
-			if (
-				e instanceof CheckoutGone ||
-				now.getTime() - wake.at.getTime() >= REFUSED_FOR_MS
-			) {
+			if (e instanceof CheckoutGone) {
 				await this.wakes.finish(
 					wake.id,
 					"skipped",
@@ -1145,7 +1096,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			facts: this.facts(row.harness),
 			resumeAfterLimit: settings.resumeAfterLimit !== false,
 			limitWake: await this.wakes.latest(row.id, "limit"),
-			maxAttempts: NO_TIME_ATTEMPTS,
 			compaction: compactionOf(compacted?.event),
 		});
 	}

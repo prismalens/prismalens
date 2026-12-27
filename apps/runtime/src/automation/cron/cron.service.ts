@@ -9,15 +9,13 @@ import {
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
-	CRON_FIRES_KEPT,
-	CRON_LIMIT_DEFAULTS,
-	CRON_USER_QUIET_DAYS,
+	CRON_DEFAULTS,
 	type CronCreateInput,
 	type CronFire,
 	type CronFireOutcome,
 	type CronFirePage,
 	type CronJob,
-	type CronLimits,
+	type CronSettings,
 	isWorkflowTerminal,
 	type MessagePart,
 	type ScheduledItem,
@@ -33,10 +31,6 @@ import type {
 	CronJob as CronJobRow,
 } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
-import {
-	lastPersonMessageAt,
-	personSilent,
-} from "../../threads/person-clock.js";
 import { LIVE_SUB_STATES } from "../../threads/pr-subscriptions/ends.js";
 import { isSettled } from "../../threads/settled.js";
 import {
@@ -49,11 +43,11 @@ import { OPEN_FIRES } from "../wakes/stop-pause.js";
 import { type Wake, WakesService } from "../wakes/wakes.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
+/** The last millisecond of the year 9999, the latest the database stores. */
+const LAST_TIME = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
 /** Jobs come due on the same 30 s beat as wakes. */
 const CRON_EVERY_MS = 30_000;
-/** Fires checked when validating the gap between them. */
-const GAP_SAMPLE = 60;
-/** Due times counted in one range: 30 days of a job every 5 minutes, and some. */
+/** Due times counted in one missed range, so a long gap is not walked without end. */
 const RANGE_BOUND = 10_000;
 
 type Tx = Pick<
@@ -63,7 +57,7 @@ type Tx = Pick<
 
 export type CronRefusal = {
 	error: string;
-	code: "limit_reached" | "invalid_input" | "disabled";
+	code: "invalid_input";
 	next: string;
 };
 
@@ -78,24 +72,9 @@ const recurrenceOf = (schedule: string): Recurrence => ({
 	timezone: hostTimeZone(),
 });
 
-/** Why a schedule cannot be a cron job, or null: five fields, fires at least `minGapMinutes` apart. */
-export function cronScheduleError(
-	schedule: string,
-	now: Date,
-	minGapMinutes: number = CRON_LIMIT_DEFAULTS.minGapMinutes,
-): string | null {
-	const r = recurrenceOf(schedule);
-	const base = recurrenceError(r);
-	if (base && !/minutes apart/.test(base)) return base;
-	const slots = nextSlots(r, now, GAP_SAMPLE);
-	if (!slots.length) return "This cron expression never runs.";
-	for (let i = 1; i < slots.length; i++)
-		if (
-			(slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() <
-			minGapMinutes * 60_000
-		)
-			return `Times must be at least ${minGapMinutes} minutes apart.`;
-	return null;
+/** Why a schedule cannot be a cron job, or null: five fields that name a time. */
+export function cronScheduleError(schedule: string): string | null {
+	return recurrenceError(recurrenceOf(schedule));
 }
 
 function nextFire(schedule: string, after: Date): Date | null {
@@ -107,6 +86,10 @@ type Ends = Pick<CronJobRow, "createdBy" | "recurring" | "expiresAt">;
 /** When a job switches itself off: only an agent's recurring one does. */
 const endsAt = (job: Ends): Date | null =>
 	job.createdBy === "agent" && job.recurring ? job.expiresAt : null;
+
+/** `days` after `now`, or the last date there is. */
+const endAfter = (now: Date, days: number) =>
+	new Date(Math.min(now.getTime() + days * DAY_MS, LAST_TIME));
 
 /** A job's due times from `first` to `now`, none past its end, and the next one after them. */
 function dueRange(
@@ -178,9 +161,7 @@ export const fireText = (job: Pick<CronJobRow, "name" | "prompt">) =>
 	`Scheduled: ${job.name}\n${job.prompt}`;
 
 const refusal = (r: CronRefusal) =>
-	new ORPCError(r.code === "invalid_input" ? "BAD_REQUEST" : "CONFLICT", {
-		message: r.error,
-	});
+	new ORPCError("BAD_REQUEST", { message: r.error });
 
 export interface CronWakeJob {
 	id: string;
@@ -242,64 +223,48 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		now: Date = clock.date(),
 		createdBy: "agent" | "user" = "agent",
 	): Promise<{ id: string; name: string; next: string } | CronRefusal> {
-		const spoke = await lastPersonMessageAt(this.prisma, threadId);
-		if (!spoke)
+		const thread = await this.prisma.thread.findUnique({
+			where: { id: threadId },
+			select: { id: true },
+		});
+		if (!thread)
 			return {
 				error: "This thread is gone.",
 				code: "invalid_input",
 				next: "Finish without a cron job.",
 			};
-		if (createdBy === "agent" && personSilent(spoke, now))
+		const why = cronScheduleError(input.schedule);
+		if (why)
 			return {
-				error: `The user has not written in this thread for ${CRON_USER_QUIET_DAYS} days.`,
-				code: "disabled",
-				next: "Ask the user to keep this running.",
+				error: why,
+				code: "invalid_input",
+				next: "Pass five cron fields in the host's time zone.",
 			};
-		const limits = await this.limits();
-		// Worked out before the transaction, which holds the database's only write lock.
-		const why = cronScheduleError(input.schedule, now, limits.minGapMinutes);
-		const next = why ? null : nextFire(input.schedule, now);
-		// Counted and written in one transaction, so two creates at the limit admit only one.
-		return this.prisma.$transaction(async (tx) => {
-			const count = await tx.cronJob.count({
-				where: { threadId: threadId },
-			});
-			if (count >= limits.jobs)
-				return {
-					error: `This thread already has ${limits.jobs} ${limits.jobs === 1 ? "schedule" : "schedules"}, its limit.`,
-					code: "limit_reached",
-					next: "Delete one with `pl_cron_delete`.",
-				};
-			if (why)
-				return {
-					error: why,
-					code: "invalid_input",
-					next: `Pass five cron fields in the host's time zone, at least ${limits.minGapMinutes} minutes apart.`,
-				};
-			if (!next)
-				return {
-					error: "This cron expression never runs.",
-					code: "invalid_input",
-					next: "Pass a schedule that runs.",
-				};
-			const row = await tx.cronJob.create({
-				data: {
-					threadId: threadId,
-					name: input.name ?? input.prompt.slice(0, 40),
-					schedule: input.schedule.trim(),
-					prompt: input.prompt,
-					recurring: input.recurring,
-					skipIfBusy: input.skipIfBusy ?? false,
-					createdBy,
-					nextAt: next,
-					expiresAt:
-						input.recurring && createdBy === "agent"
-							? new Date(now.getTime() + limits.expiresDays * DAY_MS)
-							: null,
-				},
-			});
-			return { id: row.id, name: row.name, next: next.toISOString() };
+		const next = nextFire(input.schedule, now);
+		if (!next)
+			return {
+				error: "This cron expression never runs.",
+				code: "invalid_input",
+				next: "Pass a schedule that runs.",
+			};
+		const { expiresDays } = await this.settings();
+		const row = await this.prisma.cronJob.create({
+			data: {
+				threadId: threadId,
+				name: input.name ?? input.prompt.slice(0, 40),
+				schedule: input.schedule.trim(),
+				prompt: input.prompt,
+				recurring: input.recurring,
+				skipIfBusy: input.skipIfBusy ?? false,
+				createdBy,
+				nextAt: next,
+				expiresAt:
+					input.recurring && createdBy === "agent"
+						? endAfter(now, expiresDays)
+						: null,
+			},
 		});
+		return { id: row.id, name: row.name, next: next.toISOString() };
 	}
 
 	async list(threadId: string): Promise<CronJob[]> {
@@ -334,9 +299,8 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		const { id: threadId, jobId, paused, schedule, ...rest } = input;
 		await this.job(threadId, jobId);
 		const now = clock.date();
-		const limits = await this.limits();
-		const why =
-			schedule && cronScheduleError(schedule, now, limits.minGapMinutes);
+		const { expiresDays } = await this.settings();
+		const why = schedule && cronScheduleError(schedule);
 		if (why) throw new ORPCError("BAD_REQUEST", { message: why });
 		await this.prisma.$transaction(async (tx) => {
 			let job = await tx.cronJob.findFirst({
@@ -378,11 +342,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 									stoppedAt: null,
 									// Switched on again after its end, it gets a whole new term.
 									...(ended(job, now)
-										? {
-												expiresAt: new Date(
-													now.getTime() + limits.expiresDays * DAY_MS,
-												),
-											}
+										? { expiresAt: endAfter(now, expiresDays) }
 										: {}),
 								}),
 					...(schedule && schedule !== job.schedule
@@ -587,7 +547,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		});
 	}
 
-	/** Writes one fire record and drops the job's oldest past the limit. */
+	/** Writes one fire record. */
 	private async record(
 		tx: Tx,
 		job: CronJobRow,
@@ -611,23 +571,11 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		};
 		const key = { jobId: job.id, dueAt: fire.dueAt };
 		// An edited schedule can bring a recorded time round again: the newer fire is the one that counts.
-		const row = await tx.cronFire.upsert({
+		return tx.cronFire.upsert({
 			where: { jobId_dueAt: key },
 			create: { ...key, ...data },
 			update: data,
 		});
-		const [oldest] = await tx.cronFire.findMany({
-			where: { jobId: job.id },
-			orderBy: { dueAt: "desc" },
-			skip: CRON_FIRES_KEPT,
-			take: 1,
-			select: { dueAt: true },
-		});
-		if (oldest)
-			await tx.cronFire.deleteMany({
-				where: { jobId: job.id, dueAt: { lte: oldest.dueAt } },
-			});
-		return row;
 	}
 
 	/** The jobs whose fires the thread's cron wake already handed over. */
@@ -916,8 +864,8 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		});
 	}
 
-	/** The cron limits from Settings (`threads.list` `cron`), each absent one at its default. */
-	async limits(): Promise<CronLimits> {
+	/** The cron settings (`threads.list` `cron`), each absent one at its default. */
+	async settings(): Promise<CronSettings> {
 		const row = await this.prisma.setting.findUnique({
 			where: { key: "threads.list" },
 		});
@@ -926,6 +874,6 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			stored = row ? JSON.parse(row.value) : null;
 		} catch {}
 		const cron = ThreadSettingsSchema.safeParse(stored).data?.cron;
-		return { ...CRON_LIMIT_DEFAULTS, ...cron };
+		return { ...CRON_DEFAULTS, ...cron };
 	}
 }

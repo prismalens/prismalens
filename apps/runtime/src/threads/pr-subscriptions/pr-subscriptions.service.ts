@@ -78,7 +78,7 @@ import {
 	LIVE_SUB_STATES,
 	OPEN_DELIVERY_STATES,
 } from "./ends.js";
-import { isQuiet, passes, wants } from "./filter.js";
+import { passes, wants } from "./filter.js";
 import {
 	type BundleItem,
 	type BundlePr,
@@ -91,12 +91,8 @@ import { asRateLimited, pruneCache, readTick } from "./reads.js";
 
 /** A host that does not answer is read again after 4, 8, 16… minutes, at most an hour apart. */
 const BACKOFF_MAX_MS = 60 * 60_000;
-/** A subscription lapses after this long with no thread activity (D7). */
-const IDLE_MS = 7 * 24 * 60 * 60_000;
 const LOOP_GUARD_HEADS = 3;
 const PAYLOAD_MAX = 8000;
-const DAY_MS = 24 * 60 * 60_000;
-const TOOL_LIST_ENDED_MS = DAY_MS;
 const RESEND_BACKOFF_MS = PR_SUB.resendMinutes.map((m) => m * 60_000);
 
 export const PR_SUB_PROMISE =
@@ -158,12 +154,7 @@ type DeliveryRow = Prisma.PrDeliveryGetPayload<{
 export type ToolAnswer =
 	| { value: unknown }
 	| {
-			error:
-				| "invalid_input"
-				| "disabled"
-				| "limit_reached"
-				| "run_ended"
-				| "not_found";
+			error: "invalid_input" | "disabled" | "run_ended" | "not_found";
 			message: string;
 			next: string;
 	  };
@@ -210,7 +201,7 @@ const parseJson = (raw: string | null): unknown => {
  * Agents and people subscribe a thread to a PR's events (#1179): one shared read per URL
  * every two minutes, derived once, fanned out in event order to each thread's own
  * deliveries, bundled into one `pr_status` wake, and recorded delivered only on the
- * engine's receipt. Resends keep their ids; parked deliveries wait for a person.
+ * engine's receipt. Resends keep their ids; a failed one is tried again, never dropped.
  */
 @Injectable()
 export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
@@ -271,7 +262,6 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					);
 				await this.legacySweep(now);
 			}
-			await this.idleSweep(now);
 			for (const id of await this.busyThreads())
 				await this.deliver(id, now).catch((e: unknown) =>
 					this.logger.warn(`PR events for ${id} wait: ${String(e)}`),
@@ -439,7 +429,6 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const derived = derive(cursor, snap, now);
 		pruneCache(cache, touched);
 		const pushes = await this.ownPushes(before, derived.events, read.headRef);
-		const ledgerAccounts = new Set(ledger.map((l) => l.account.toLowerCase()));
 		const reviewers = new Set<string>([
 			...(read.detail.reviewers ?? []).map((r) => r.login.toLowerCase()),
 			...snap.items
@@ -483,10 +472,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					byThread.set(s.threadId, [...(byThread.get(s.threadId) ?? []), s]);
 			// Events outer, in order: `PrDelivery.id` order is event order (D5).
 			for (const e of derived.events) {
-				const payload: EventPayload = {
-					...e.payload,
-					quiet: isQuiet(e.payload, ledgerAccounts),
-				};
+				const payload: EventPayload = { ...e.payload };
 				for (const [thread, list] of byThread) {
 					const matching: LiveSub[] = [];
 					for (const s of list) {
@@ -831,27 +817,6 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					data: { deliveryId: d.id, subscriptionId: s.id },
 				});
 			});
-		}
-	}
-
-	/** A thread quiet 7 days lets its subscriptions go (D7). */
-	private async idleSweep(now: Date): Promise<void> {
-		const subs = await this.prisma.prSubscription.findMany({
-			where: { state: { in: [...LIVE_SUB_STATES] }, legacyUntil: null },
-			include: {
-				thread: { select: { lastActivityAt: true, updatedAt: true } },
-			},
-		});
-		for (const s of subs) {
-			const active = s.thread.lastActivityAt ?? s.thread.updatedAt;
-			if (
-				Math.max(active.getTime(), s.since.getTime()) + IDLE_MS >
-				now.getTime()
-			)
-				continue;
-			await this.prisma.$transaction((tx) =>
-				endSubscriptions(tx, { id: s.id }, "expired", now),
-			);
 		}
 	}
 
@@ -1249,7 +1214,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * Bundled deliveries whose wake is gone without a receipt go out again under the same
-	 * ids, after 2, 10, then 30 minutes; a fourth time they park (D21).
+	 * ids, after 2 and 10 minutes, then every 30 (D21).
 	 */
 	async reconcile(threadId: string, now: Date = this.now()): Promise<void> {
 		const bundled = await this.deliveryRows({
@@ -1262,7 +1227,6 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const byWake = new Map<string, DeliveryRow[]>();
 		for (const d of bundled)
 			byWake.set(d.wakeId ?? "", [...(byWake.get(d.wakeId ?? "") ?? []), d]);
-		const parkedBy = new Map<string, number>();
 		for (const [wakeId, rows] of byWake) {
 			const wake = wakeId
 				? await this.prisma.threadWake.findUnique({
@@ -1294,35 +1258,21 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					});
 					continue;
 				}
-				const wait = RESEND_BACKOFF_MS[d.resends];
-				if (wait !== undefined)
-					await this.prisma.prDelivery.updateMany({
-						where: still,
-						data: {
-							state: "queued",
-							prevWakeId: d.wakeId,
-							wakeId: null,
-							resends: d.resends + 1,
-							retryAt: new Date(now.getTime() + wait),
-						},
-					});
-				else {
-					const parked = await this.prisma.prDelivery.updateMany({
-						where: still,
-						data: { state: "parked", parkedAt: now, prevWakeId: d.wakeId },
-					});
-					if (parked.count)
-						for (const m of d.members)
-							parkedBy.set(
-								m.subscriptionId,
-								(parkedBy.get(m.subscriptionId) ?? 0) + 1,
-							);
-				}
+				const wait =
+					RESEND_BACKOFF_MS[
+						Math.min(d.resends, RESEND_BACKOFF_MS.length - 1)
+					] ?? 0;
+				await this.prisma.prDelivery.updateMany({
+					where: still,
+					data: {
+						state: "queued",
+						prevWakeId: d.wakeId,
+						wakeId: null,
+						resends: d.resends + 1,
+						retryAt: new Date(now.getTime() + wait),
+					},
+				});
 			}
-		}
-		for (const [id, n] of parkedBy) {
-			const s = await this.prisma.prSubscription.findUnique({ where: { id } });
-			if (s) await this.recordSub(s, "changed", "system", { parked: n });
 		}
 	}
 
@@ -1376,27 +1326,16 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 					...(bySub.get(m.subscriptionId) ?? []),
 					d,
 				]);
-		for (const [id, list] of bySub) {
+		for (const id of bySub.keys()) {
 			const s = await this.prisma.prSubscription.findUnique({ where: { id } });
 			if (!s) continue;
-			const quiet = list.every(
-				(d) => (parseJson(d.payload) as EventPayload | null)?.quiet === true,
-			);
-			const streak = quiet ? s.quietDeliveries + 1 : 0;
 			await this.prisma.prSubscription.update({
 				where: { id },
-				data: { lastDeliveredAt: now, quietDeliveries: streak },
+				data: { lastDeliveredAt: now },
 			});
-			if (!live(s.state)) continue;
-			const end: PrSubEndReason | null =
-				streak >= PR_SUB.quietCap
-					? "comment_cap"
-					: specOf(s).once
-						? "once"
-						: null;
-			if (end)
+			if (live(s.state) && specOf(s).once)
 				await this.prisma.$transaction((tx) =>
-					endSubscriptions(tx, { id }, end, now),
+					endSubscriptions(tx, { id }, "once", now),
 				);
 		}
 	}
@@ -1586,14 +1525,6 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			where: {
 				threadId: threadId,
 				...(prId ? { prId } : {}),
-				OR: [
-					{ state: { in: [...LIVE_SUB_STATES] } },
-					{
-						endedAt: {
-							gte: new Date(this.now().getTime() - PR_SUB.listEndedMs),
-						},
-					},
-				],
 			},
 			orderBy: { createdAt: "desc" },
 		});
@@ -2023,32 +1954,6 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		const existing = mine.find(
 			(s) => s.prId === pr.id && s.createdBy === "agent" && live(s.state),
 		);
-		const locked = mine.find(
-			(s) =>
-				s.prId === pr.id &&
-				s.createdBy === "agent" &&
-				(s.endReason === "loop_guard" || s.endReason === "cancelled_by_user") &&
-				s.endedAt &&
-				this.now().getTime() - s.endedAt.getTime() < PR_SUB.lockoutMs,
-		);
-		if (!existing && locked)
-			return {
-				error: "limit_reached",
-				message:
-					locked.endReason === "loop_guard"
-						? "A check kept failing on 3 pushes, so this subscription ended; it can start again in 24 hours."
-						: "The user cancelled your subscription to this PR in the last 24 hours.",
-				next: "Carry on without it; the user can resume it from the PR panel.",
-			};
-		if (
-			!existing &&
-			mine.filter((s) => live(s.state)).length >= PR_SUB.perThread
-		)
-			return {
-				error: "limit_reached",
-				message: `This thread already has ${PR_SUB.perThread} active PR subscriptions.`,
-				next: "End one with pl_pr_unsubscribe first, or carry on without this one.",
-			};
 		let sub: PrSubscription;
 		let startsAt: "now" | "first successful read" = "now";
 		if (existing) {
@@ -2192,20 +2097,10 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 		};
 	}
 
-	/** `pl_pr_subscriptions`: active, and ended in the last day. No host text. */
+	/** `pl_pr_subscriptions`: active and ended. No host text. */
 	async forTool(threadId: string): Promise<ToolAnswer> {
 		const subs = await this.prisma.prSubscription.findMany({
-			where: {
-				threadId: threadId,
-				OR: [
-					{ state: { in: [...LIVE_SUB_STATES] } },
-					{
-						endedAt: {
-							gte: new Date(this.now().getTime() - TOOL_LIST_ENDED_MS),
-						},
-					},
-				],
-			},
+			where: { threadId: threadId },
 			orderBy: { createdAt: "desc" },
 		});
 		const views = await this.views(threadId, subs);

@@ -354,7 +354,7 @@ export const threadRunsContract = {
 			summary: "List the messages waiting in a thread, and what holds them",
 			tags: ["threadRuns"],
 		})
-		.input(IdParamSchema)
+		.input(IdParamSchema.extend({ after: z.string().uuid().optional() }))
 		.output(ThreadLineSchema),
 
 	/**

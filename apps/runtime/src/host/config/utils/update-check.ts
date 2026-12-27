@@ -29,9 +29,8 @@ const RELEASES_DOWNLOAD_URL =
 	"https://github.com/prismalens/prismalens/releases/download";
 export const RELEASES_URL = "https://github.com/prismalens/prismalens/releases";
 // Each listed release carries its notes and assets (about 40 KB); ten cover more than a week of nightlies.
-// Other prereleases can crowd a nightly off a page, so the lookup pages on, up to a limit.
+// Other prereleases can crowd a nightly off a page, so the lookup pages on to the list's end.
 const RELEASES_LIST_SIZE = 10;
-const RELEASES_MAX_PAGES = 5;
 const RELEASES_API_URL = `https://api.github.com/repos/prismalens/prismalens/releases?per_page=${RELEASES_LIST_SIZE}`;
 const BACKGROUND_TIMEOUT_MS = 3_000;
 // A requested check and the release list both need room for a slow connection.
@@ -210,7 +209,7 @@ async function lookupNightlyVersion(
 ): Promise<LatestLookup> {
 	const timeout = timeoutFor(mode);
 	let read = 0;
-	for (let page = 1; page <= RELEASES_MAX_PAGES; page++) {
+	for (let page = 1; ; page++) {
 		let releases: {
 			tag_name?: unknown;
 			draft?: unknown;
@@ -255,7 +254,6 @@ async function lookupNightlyVersion(
 		if (releases.length < RELEASES_LIST_SIZE)
 			return notFound(read, nightlyOnly);
 	}
-	return notFound(read, nightlyOnly);
 }
 
 const notFound = (read: number, nightlyOnly: boolean): LatestLookup => ({

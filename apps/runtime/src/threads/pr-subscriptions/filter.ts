@@ -71,21 +71,3 @@ export function passes(
 	if (e.kind === "push") return !f.pushes.forcedOnly || p.forced !== false;
 	return true;
 }
-
-const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
-
-/**
- * A ping-pong item (D8): bot-authored, or agent-posted by a trusted account or one our
- * ledger posts as. An outsider's marker counts as a person's item.
- */
-export function isQuiet(
-	p: EventPayload,
-	ledgerAccounts: ReadonlySet<string>,
-): boolean {
-	if (p.bot) return true;
-	if (!p.agentPosted) return false;
-	return (
-		(!!p.association && TRUSTED.has(p.association)) ||
-		(!!p.author && ledgerAccounts.has(p.author.toLowerCase()))
-	);
-}

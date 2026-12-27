@@ -29,7 +29,7 @@ export const ToolClientLimitsSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The highest level it may start or steer a thread at. */
 		level: AccessLevelSchema,
 		/** Project ids. Null: every project, and threads with none. Empty: no project. */
-		projects: z.array(z.string()).max(500).nullable(),
+		projects: z.array(z.string()).nullable(),
 	}),
 );
 export type ToolClientLimits = z.infer<typeof ToolClientLimitsSchema>;

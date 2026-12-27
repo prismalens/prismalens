@@ -6,8 +6,7 @@ import { ORPCError } from "@orpc/server";
 import { agentsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
+import { Contract } from "../../transport/http/route.js";
 import { InstanceInUseError } from "./agent-instance.service.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
@@ -21,7 +20,6 @@ export class ManagedAgentsController {
 		private readonly agents: ManagedAgentsService,
 		private readonly harness: HarnessService,
 	) {}
-	@Throttled(writes)
 	@Contract()
 	removeInstance() {
 		return implement(instances.remove).handler(async ({ input, context }) => {
@@ -53,7 +51,6 @@ export class ManagedAgentsController {
 			return this.agents.updates();
 		});
 	}
-	@Throttled(writes)
 	@Contract()
 	update() {
 		return implement(updates.apply).handler(({ input, context }) => {
@@ -61,7 +58,6 @@ export class ManagedAgentsController {
 			return this.agents.update(input);
 		});
 	}
-	@Throttled(writes)
 	@Contract()
 	rollback() {
 		return implement(managed.rollback).handler(({ input, context }) => {
@@ -74,7 +70,6 @@ export class ManagedAgentsController {
 			);
 		});
 	}
-	@Throttled(writes)
 	@Contract()
 	repair() {
 		return implement(managed.repair).handler(({ input, context }) => {
@@ -82,7 +77,6 @@ export class ManagedAgentsController {
 			return this.agents.maintain(input.agent, "repair", input.target);
 		});
 	}
-	@Throttled(writes)
 	@Contract()
 	remove() {
 		return implement(managed.remove).handler(({ input, context }) => {
@@ -98,7 +92,6 @@ export class ManagedAgentsController {
 			return { offer, jobs: this.agents.status() };
 		});
 	}
-	@Throttled(writes)
 	@Contract()
 	install() {
 		return implement(managed.install).handler(({ input, context }) => {
@@ -106,7 +99,6 @@ export class ManagedAgentsController {
 			return this.agents.start(input.agent, input.version);
 		});
 	}
-	@Throttled(writes)
 	@Contract()
 	cancel() {
 		return implement(managed.cancel).handler(({ input, context }) => {

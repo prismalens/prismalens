@@ -127,23 +127,27 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		expect(sent).toEqual(["BooksSlowTwice fake-session:limit-codex", `${NOTE}\n\nBooksSlowTwice fake-session:limit-codex`]);
 	}, 120_000);
 
-	it("Gemini: a terminal quota retries in 30 minutes; the resumed turn retries inside the turn and gives up after five tries", async () => {
+	it("Gemini: a terminal quota retries in 30 minutes; the resumed turn retries inside the turn and is scheduled again after five tries", async () => {
 		const limited = await runOf("limit-gemini");
 		expect(limited).toMatchObject({ status: "failed", endReason: "limited" });
 		const first = await session(limited.id);
 		expect(first.limit).toMatchObject({ resetsAt: null, attempts: 1 });
 		const at = Date.parse(first.limit?.nextAttemptAt as string);
 		await (await pl.sessions()).process(new Date(at + 60_000));
-		// The row is already failed from the first stop; only the gave-up limit marks the resumed turn's end.
+		// The row is already failed from the first stop; only a new schedule marks the resumed turn's end.
 		await eventually(
-			async () => (await session(limited.id)).limit?.gaveUp,
-			(gaveUp) => gaveUp === true,
-			"the resumed turn to give up after retries",
+			async () => {
+				const all = await events(limited.id);
+				return all.slice(all.findIndex((e) => e.kind === "resumed")).some((e) => e.kind === "resume_scheduled");
+			},
+			(scheduled) => scheduled === true,
+			"the resumed turn to be scheduled again",
 			30_000,
 		);
 		const failed = await pl.thread(limited.id);
 		expect(failed).toMatchObject({ status: "failed", endReason: "limited" });
-		expect((await session(limited.id)).limit).toMatchObject({ mode: "rate_limited", gaveUp: true });
+		expect((await session(limited.id)).limit).toMatchObject({ mode: "rate_limited" });
+		expect((await session(limited.id)).limit?.gaveUp).toBeUndefined();
 		const after = await events(limited.id);
 		expect(after.filter((e) => e.kind === "resumed")).toHaveLength(1);
 		const resumedIdx = after.findIndex((e) => e.kind === "resumed");
@@ -151,7 +155,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		expect(retries.map((e) => e.attempt)).toEqual([2, 3, 4, 5]);
 		const scheduledAfterResume = after.slice(resumedIdx).filter((e) => e.kind === "resume_scheduled");
 		expect(scheduledAfterResume).toHaveLength(1);
-		expect(scheduledAfterResume[0]).toMatchObject({ gaveUp: true });
+		expect(scheduledAfterResume[0]).not.toHaveProperty("gaveUp");
 	}, 120_000);
 
 	it("no time it can read: the resume still comes, and turning it off keeps it waiting", async () => {

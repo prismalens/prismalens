@@ -10,7 +10,6 @@ import { lazySchema } from "../lazy-schema.js";
 import { SUBAGENT_STATES } from "./thread-run-values.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 import {
-	FIX_BATCH_MAX,
 	STARTED_BY_VIAS,
 	THREAD_MESSAGE_OUTCOMES,
 } from "./thread-tree-values.js";
@@ -34,9 +33,6 @@ export const ThreadMessageModeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["queue", "steer"]),
 );
 export type ThreadMessageMode = z.infer<typeof ThreadMessageModeSchema>;
-
-/** The longest message text, and the longest result excerpt a parent receives. */
-export const THREAD_MESSAGE_CHARS = 2_000;
 
 /** A linked thread's state, as its status mark rings it. */
 export const ThreadNodeStateSchema = /* @__PURE__ */ lazySchema(() =>
@@ -64,8 +60,7 @@ export const FixRefSchema = /* @__PURE__ */ lazySchema(() =>
 					ident: z.string().max(512),
 				}),
 			)
-			.min(1)
-			.max(FIX_BATCH_MAX),
+			.min(1),
 	}),
 );
 export type FixRef = z.infer<typeof FixRefSchema>;
