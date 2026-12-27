@@ -10,7 +10,7 @@ import { interruptedAt, interruptedLabel } from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { actionById } from "@/components/kit/registry";
 import { Status } from "@/components/kit/Status";
 import { Strip, StripAction } from "@/components/kit/Strip";
@@ -28,6 +28,15 @@ import { formatClock } from "@/lib/format-time";
 import { stopCause } from "@/lib/stop-causes";
 import type { ThreadLogin } from "@/lib/thread-login";
 import { SignInButton } from "./SignInButton";
+
+/** A dock action's refusal, on the strip's own line. */
+function DockError({ children }: { children: ReactNode }) {
+	return (
+		<span className="text-danger" role="alert">
+			{children}
+		</span>
+	);
+}
 
 /**
  * A run PrismaLens's own stop cut off (#981, #1101 category 23), as the stop strip:
@@ -74,9 +83,7 @@ export function InterruptedDock({
 				}
 				detail={
 					error ? (
-						<span className="text-danger" role="alert">
-							{error}
-						</span>
+						<DockError>{error}</DockError>
 					) : (
 						// The one restart notice on the page carries its why (#1101 cat 23).
 						<span
@@ -158,13 +165,7 @@ export function PausedJobsDock({
 				head={line}
 				label={line}
 				title="Stop paused these. A message doesn't bring them back; Resume does."
-				detail={
-					error ? (
-						<span className="text-danger" role="alert">
-							{error}
-						</span>
-					) : null
-				}
+				detail={error ? <DockError>{error}</DockError> : null}
 				actions={
 					<StripAction
 						disabled={pending}
@@ -208,13 +209,7 @@ export function DiskDock({
 				head={cause.head}
 				label={cause.name}
 				title={cause.next}
-				detail={
-					error && (
-						<span className="text-danger" role="alert">
-							{error}
-						</span>
-					)
-				}
+				detail={error && <DockError>{error}</DockError>}
 				actions={
 					<>
 						<StripAction onClick={onFreeSpace} testId="disk-dock-free-space">
@@ -507,9 +502,7 @@ export function GoneDock({
 				}
 				detail={
 					error ? (
-						<span className="text-danger" role="alert">
-							{error}
-						</span>
+						<DockError>{error}</DockError>
 					) : !roots ? (
 						"Checking…"
 					) : away ? (
@@ -607,9 +600,7 @@ export function RepoFailedDock({
 				title={failed?.path ?? cause.next}
 				detail={
 					error ? (
-						<span className="text-danger" role="alert">
-							{error}
-						</span>
+						<DockError>{error}</DockError>
 					) : (
 						(failed?.failure && (
 							<span className={CAUSE}>{failed.failure}</span>

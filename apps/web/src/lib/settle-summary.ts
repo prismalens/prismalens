@@ -9,6 +9,8 @@ export interface SettlePreview {
 	/** Agents running in the thread, its run block or its descendants. */
 	running: number;
 	watches: number;
+	/** Commands running outside a turn. */
+	commands: number;
 	worktrees: { name: string; removed: boolean; reason?: string | null }[];
 }
 
@@ -51,6 +53,6 @@ export function settleBlocked(
 	p: SettlePreview,
 	canStop: boolean,
 ): string | null {
-	const ends = p.running + p.watches + p.worktrees.length;
+	const ends = p.running + p.watches + p.commands + p.worktrees.length;
 	return !canStop && ends > 0 ? "Settle on a device that can stop runs" : null;
 }

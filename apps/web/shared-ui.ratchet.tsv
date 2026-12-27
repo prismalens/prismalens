@@ -148,7 +148,7 @@ src/components/thread/panel/ReviewReply.tsx	raw-alert	1
 src/components/thread/rewind-edit.tsx	raw-input	1
 src/components/thread/session/ContextMeter.tsx	raw-button	2
 src/components/thread/session/SessionNodes.tsx	raw-pre	1
-src/components/thread/session/StopDocks.tsx	raw-alert	4
+src/components/thread/session/StopDocks.tsx	raw-alert	1
 src/components/thread/session/StopDocks.tsx	raw-button	1
 src/components/thread/session/TurnInput.tsx	raw-button	2
 src/components/thread/session/TurnInputBody.tsx	raw-pre	2
