@@ -3,7 +3,6 @@
 
 import { Injectable, Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import type {
 	IssueLink,
 	IssueLinkProblem,
@@ -16,6 +15,7 @@ import {
 } from "@prismalens/wire";
 import * as clock from "../host/clock.js";
 import { TooManyRedirects } from "../integrations/api/source-request.js";
+import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import type { IssueLink as IssueLinkRow } from "../store/index.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";

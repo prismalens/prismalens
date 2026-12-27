@@ -896,10 +896,7 @@ export class ThreadRunsController {
 			sendMessageAgain: implement(threadRunsContract.sendMessageAgain).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					const messageId = await this.dispatchService.sendAgain(
 						input.id,
 						input.messageId,
@@ -914,10 +911,7 @@ export class ThreadRunsController {
 			dismissMessage: implement(threadRunsContract.dismissMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
-					await this.queuedOwner(
-						input.id,
-						context?.request as Request | undefined,
-					);
+					await this.mustExist(input.id);
 					if (!(await this.dispatchService.dismiss(input.id, input.messageId)))
 						throw errors.ALREADY_SETTLED();
 					return { state: "dismissed" as const };
