@@ -10,7 +10,6 @@ import { lazySchema } from "../lazy-schema.js";
 import { SUBAGENT_STATES } from "./thread-run-values.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 import {
-	FIX_BATCH_MAX,
 	STARTED_BY_VIAS,
 	THREAD_MESSAGE_OUTCOMES,
 } from "./thread-tree-values.js";
@@ -62,7 +61,7 @@ export const FixRefSchema = /* @__PURE__ */ lazySchema(() =>
 				}),
 			)
 			.min(1)
-			.max(FIX_BATCH_MAX),
+			,
 	}),
 );
 export type FixRef = z.infer<typeof FixRefSchema>;

@@ -48,8 +48,6 @@ import {
 	type HookStep,
 	type OsCommands,
 	runHooks,
-	SETUP_SILENCE_MS,
-	TEARDOWN_CAP_MS,
 } from "./hooks.js";
 import { leftBehind } from "./left-behind.js";
 
@@ -67,8 +65,6 @@ export {
 	type HookStep,
 	type OsCommands,
 	runHook,
-	SETUP_SILENCE_MS,
-	TEARDOWN_CAP_MS,
 } from "./hooks.js";
 
 export type Retention =
@@ -500,7 +496,7 @@ async function removeGuarded(
 	keepIfChanged: boolean,
 	policy: WorkspacePolicy,
 	judge: Judge,
-	teardownCapMs: number,
+	teardownCapMs: number | undefined,
 ): Promise<RemovalRecord> {
 	const side = readSidecar(dir);
 	if (!existsSync(dir)) {
@@ -518,7 +514,11 @@ async function removeGuarded(
 		return record(dir, id, side, false, "changed");
 	const teardown = await runHooks(
 		[policy.teardown ?? {}, ...(policy.scripts?.removed ?? [])],
-		{ cwd: dir, env: judge.env, capMs: teardownCapMs },
+		{
+			cwd: dir,
+			env: judge.env,
+			...(teardownCapMs ? { capMs: teardownCapMs } : {}),
+		},
 	);
 	const after = guard(dir, id, side, judge);
 	if (after) return record(dir, id, side, false, after, teardown);
@@ -764,7 +764,7 @@ export async function createWorkspace(
 			{
 				cwd: dir,
 				env,
-				silenceMs: input.setupSilenceMs ?? SETUP_SILENCE_MS,
+				...(input.setupSilenceMs ? { silenceMs: input.setupSilenceMs } : {}),
 				...(input.onOutput ? { onOutput: input.onOutput } : {}),
 				...sig,
 			},
@@ -927,7 +927,7 @@ async function evictOverCap(
 	project: string | undefined,
 	policy: WorkspacePolicy,
 	judge: Judge,
-	teardownCapMs: number,
+	teardownCapMs: number | undefined,
 	policyFor: (id: string) => WorkspacePolicy = () => policy,
 ): Promise<RemovalRecord[]> {
 	if (!project) return [];
@@ -1010,7 +1010,7 @@ export async function releaseWorkspace(
 	const dir = workspaceDir(input, input.id);
 	const env = gitEnv(input.env ?? personEnv());
 	const judge: Judge = { owner: input, env };
-	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
+	const cap = input.teardownCapMs;
 	const side = readSidecar(dir);
 	if (!existsSync(dir)) {
 		rmSync(sidecarPath(dir), { force: true });
@@ -1204,7 +1204,7 @@ export async function sweepWorkspaces(
 ): Promise<RemovalRecord[]> {
 	const env = gitEnv(input.env ?? personEnv());
 	const judge: Judge = { owner: input, env, isLive: input.isLive };
-	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
+	const cap = input.teardownCapMs;
 	const now = (input.now ?? new Date()).getTime();
 	const policyOf = (project: string | undefined, id?: string) =>
 		typeof input.policy === "function"

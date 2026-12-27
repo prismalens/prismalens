@@ -11,9 +11,7 @@ import { UnlinkPullRequestSchema } from "./pull-request.js";
 import { AccessLevelSchema } from "./settings.js";
 import { StartThreadResponseSchema } from "./thread.js";
 import { ThreadLinkSchema } from "./thread-tree.js";
-import { FIX_BATCH_MAX } from "./thread-tree-values.js";
 
-export { FIX_BATCH_MAX };
 
 export const FixItemSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
@@ -31,7 +29,7 @@ export const FIX_EVIDENCE_MAX = 60_000;
 
 export const FixThreadInputSchema = /* @__PURE__ */ lazySchema(() =>
 	UnlinkPullRequestSchema.extend({
-		items: z.array(FixItemSchema).min(1).max(FIX_BATCH_MAX),
+		items: z.array(FixItemSchema).min(1),
 	}),
 );
 export type FixThreadInput = z.infer<typeof FixThreadInputSchema>;
@@ -85,7 +83,7 @@ export const FixPreviewSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		title: z.string().max(80),
 		/** What Start will fix: the requested items no admitted fix thread covers yet. */
-		items: z.array(FixPreviewItemSchema).max(FIX_BATCH_MAX),
+		items: z.array(FixPreviewItemSchema),
 		/** Requested items an admitted fix thread on this head already covers, newest link. */
 		covered: z
 			.array(
@@ -95,9 +93,9 @@ export const FixPreviewSchema = /* @__PURE__ */ lazySchema(() =>
 					link: ThreadLinkSchema,
 				}),
 			)
-			.max(FIX_BATCH_MAX),
+			,
 		/** Fix threads on this head that failed: they cover nothing, so Start opens another. */
-		failed: z.array(ThreadLinkSchema).max(FIX_BATCH_MAX).default([]),
+		failed: z.array(ThreadLinkSchema).default([]),
 		text: z.string().nullable(),
 		evidence: z.string().max(FIX_EVIDENCE_MAX).nullable(),
 		/** sha256 hex over canonical JSON of {text, evidence, title, items, place}. */

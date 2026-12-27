@@ -36,7 +36,7 @@ import {
 	SettleEndsSchema,
 	ThreadStatusInfoSchema,
 } from "./thread-status.js";
-import { STARTED_BY_VIAS, THREAD_ROOTS_MAX } from "./thread-tree-values.js";
+import { STARTED_BY_VIAS } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
 
 export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
@@ -107,7 +107,7 @@ export type ThreadRoots = z.infer<typeof ThreadRootsSchema>;
 export const StartAgainSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		without: z.array(z.string().uuid()).max(THREAD_ROOTS_MAX).optional(),
+		without: z.array(z.string().uuid()).optional(),
 	}),
 );
 
@@ -137,8 +137,6 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			roots: z
 				.array(ThreadRootChoiceSchema)
 				.min(1)
-				// Past THREAD_ROOTS_MAX they are named as not opened, so every one may be sent.
-				.max(500)
 				.refine((r) => new Set(r.map((x) => x.memberId)).size === r.length, {
 					message: "Each repository can be picked once.",
 				})
