@@ -13,20 +13,11 @@ const WINDOWS = [
 
 const client = (ip: string | undefined) => ip ?? "";
 
-/**
- * Writes only: reads are what the UI does on every navigation. Keyed by method and path, so a run
- * of harness probes cannot lock the owner out of resetting the data.
- */
+/** Each request to a route anyone may call counts, by method and path. */
 export const writes: ThrottleRule = (req) =>
 	req.method === "GET" || req.method === "HEAD"
 		? null
 		: `${req.method} ${req.path} ${client(req.ip)}`;
-
-/** The owner's own keys, paste and scroll on a tab: a typist sends one per key (#1411). */
-const TAB_INPUT = /\/browser\/[^/]+\/input$/;
-
-export const browserWrites: ThrottleRule = (req, window) =>
-	TAB_INPUT.test(req.path) ? null : writes(req, window);
 
 /** A thread's stream counts its minute per thread, so many open threads don't share one. */
 export const threadStreams: ThrottleRule = (req, window) =>
