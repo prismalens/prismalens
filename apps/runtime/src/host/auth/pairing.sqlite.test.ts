@@ -88,28 +88,6 @@ describe("device pairing on real migrated SQLite", () => {
 		expect(unknownRevoke).toBeNull();
 	});
 
-	it("a paired device holds its key from the start; one without gets its first time only", async () => {
-		const store = prismaPairingStore(prisma);
-		const link = await createPairingLink(store, { label: "Tablet" });
-		const { device } = await redeemPairingLink(store, {
-			token: link.token,
-			name: "Tablet",
-		});
-		const keyedAt = async () =>
-			(await store.listDevices()).find((d) => d.id === device.id)?.keyedAt;
-		expect(await keyedAt()).toEqual(device.keyedAt);
-		expect(device.keyedAt).not.toBeNull();
-
-		await prisma.deviceSession.update({
-			where: { id: device.id },
-			data: { keyedAt: null },
-		});
-		await store.settleKey(device.id, new Date(1000));
-		await store.settleKey(device.id, new Date(2000));
-		expect(await keyedAt()).toEqual(new Date(1000));
-		await store.revokeDevice(device.id, new Date());
-	});
-
 	it("five concurrent redemptions of one link: exactly one fulfilled, four rejected with reason used, and prisma.deviceSession.count() is 1", async () => {
 		const store = prismaPairingStore(prisma);
 		await prisma.deviceSession.deleteMany();

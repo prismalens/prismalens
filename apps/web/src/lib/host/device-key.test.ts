@@ -18,12 +18,10 @@ let host = nextHost();
 
 /** What the page sent: the path, the method, the key and the body. */
 let sent: [string, string, string | null, string][];
-let answers: Record<string, () => Response>;
 
 beforeEach(() => {
 	host = nextHost();
 	sent = [];
-	answers = {};
 	const store = new Map<string, string>();
 	vi.stubGlobal("localStorage", {
 		getItem: (k: string) => store.get(k) ?? null,
@@ -37,8 +35,6 @@ beforeEach(() => {
 		const path = new URL(req.url).pathname;
 		const key = req.headers.get(DEVICE_KEY_HEADER);
 		sent.push([path, req.method, key, await req.text()]);
-		if (path.endsWith("/pairing/key"))
-			return answers.key?.() ?? new Response(null, { status: 403 });
 		return key ? new Response("done") : refused();
 	});
 });
@@ -48,6 +44,22 @@ const save = () =>
 	hostFetch(host, `${host.base}/drafts/a`, { method: "PUT", body: "words" });
 
 describe("hostFetch", () => {
+	it("keeps a request's own headers and body beside the key", async () => {
+		storeDeviceKey(host, "k2");
+		const url = `http://localhost${host.base}/threads`;
+		const headers = { "content-type": "text/x-own" };
+		const own = new Request(url, { method: "POST", body: "hello", headers });
+		const started = vi.fn(async (_to: Request, _init: RequestInit) => new Response("done"));
+		vi.stubGlobal("fetch", started);
+		await hostFetch(host, own);
+		const [to, init] = started.mock.calls[0] as [Request, RequestInit];
+		expect(to).toBe(own);
+		expect([...(init.headers as Headers)]).toEqual([
+			["content-type", "text/x-own"],
+			[DEVICE_KEY_HEADER, "k2"],
+		]);
+	});
+
 	it("sends the stored key with the first request", async () => {
 		storeDeviceKey(host, "k1");
 		expect(await (await save()).text()).toBe("done");
@@ -61,40 +73,13 @@ describe("hostFetch", () => {
 		expect(started).toHaveBeenCalledTimes(1);
 	});
 
-	it("asks for a missing key once for two requests, keeps it, and sends each again with its body", async () => {
-		answers.key = () => Response.json({ deviceKey: "k2" });
-		const url = `http://localhost${host.base}/threads`;
-		const [a, b] = await Promise.all([
-			save(),
-			hostFetch(host, new Request(url, { method: "POST", body: "hello" })),
-		]);
-		expect([await a.text(), await b.text()]).toEqual(["done", "done"]);
-		expect(sent.filter(([path]) => path.endsWith("/pairing/key"))).toHaveLength(
-			1,
-		);
-		expect(sent.slice(-2)).toEqual([
-			[`${host.base}/drafts/a`, "PUT", "k2", "words"],
-			[`${host.base}/threads`, "POST", "k2", "hello"],
-		]);
-		expect(deviceKey(host)).toBe("k2");
-	});
-
-	it("answers with the refusal when the host gives no key", async () => {
+	it("sends a request once and answers with the refusal when it holds no key", async () => {
 		const res = await save();
 		expect([res.status, await res.json()]).toEqual([
 			403,
 			{ data: { reason: "device-key" } },
 		]);
-		expect(deviceKey(host)).toBeUndefined();
-	});
-
-	it("asks for no key when the refusal is about something else", async () => {
-		vi.stubGlobal("fetch", async (path: string) => {
-			sent.push([path, "", null, ""]);
-			return Response.json({ code: "FORBIDDEN" }, { status: 403 });
-		});
-		expect((await save()).status).toBe(403);
-		expect(sent).toHaveLength(1);
+		expect(sent).toEqual([[`${host.base}/drafts/a`, "PUT", null, "words"]]);
 	});
 });
 

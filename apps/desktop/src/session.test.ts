@@ -4,7 +4,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	actingHeaders,
-	askDeviceKey,
 	deviceTokenFrom,
 	fetchInstanceId,
 		claimTerminalKey,
@@ -172,32 +171,6 @@ describe("the terminal key (#931)", () => {
 });
 
 describe("the key a window sends with every change", () => {
-	it("asks the server once with its device token, for a window paired by an older version", async () => {
-		const fetchImpl = vi.fn(async () => response(200, { deviceKey: "dk" }));
-		await expect(
-			askDeviceKey({ baseUrl, token: "old", fetchImpl }),
-		).resolves.toBe("dk");
-		expect(fetchImpl.mock.calls).toEqual([
-			[
-				`${baseUrl}/api/pairing/key`,
-				{
-					method: "POST",
-					headers: { origin: baseUrl, authorization: "Bearer old" },
-				},
-			],
-		]);
-	});
-
-	it.each([
-		["refuses", async () => response(403)],
-		["is older and has no such route", async () => response(404)],
-		["cannot be reached", () => Promise.reject(new TypeError("fetch failed"))],
-	])("has none when the server %s", async (_why, answer) => {
-		await expect(
-			askDeviceKey({ baseUrl, token: "old", fetchImpl: vi.fn(answer) }),
-		).resolves.toBeNull();
-	});
-
 	it("goes beside the token, and is left out while the window has none", () => {
 		expect(actingHeaders("t", "dk")).toEqual({
 			authorization: "Bearer t",

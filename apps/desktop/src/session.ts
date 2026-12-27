@@ -162,31 +162,6 @@ export function actingHeaders(
 	};
 }
 
-/** A window paired by an older version asks for its device key; null once the server gives it no more. */
-export async function askDeviceKey(deps: {
-	baseUrl: string;
-	token: string;
-	fetchImpl?: typeof fetch;
-}): Promise<string | null> {
-	try {
-		const res = await (deps.fetchImpl ?? fetch)(
-			`${deps.baseUrl}/api/pairing/key`,
-			{
-				method: "POST",
-				headers: {
-					origin: deps.baseUrl,
-					authorization: `Bearer ${deps.token}`,
-				},
-			},
-		);
-		if (!res.ok) return null;
-		const body = (await res.json()) as { deviceKey?: unknown };
-		return typeof body.deviceKey === "string" ? body.deviceKey : null;
-	} catch {
-		return null;
-	}
-}
-
 export interface ClaimedKeys {
 	key: string;
 	deviceKey: string;

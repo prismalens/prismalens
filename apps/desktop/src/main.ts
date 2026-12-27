@@ -155,7 +155,6 @@ import {
 } from "./quit-guard.js";
 import {
 	actingHeaders,
-	askDeviceKey,
 	claimTerminalKeyInBackground,
 	fetchInstanceId,
 	hasOperatorScope,
@@ -1082,14 +1081,11 @@ async function pairWindow(dir: string): Promise<void> {
 		fresh: freshKey,
 		stored: terminalKeys.read()[instanceId],
 	});
-	deviceKey =
-		storedKeyFor({
-			...same,
-			fresh: freshDeviceKey,
-			stored: deviceKeys.read()[instanceId],
-		}) ??
-		(await askDeviceKey({ baseUrl, token })) ??
-		undefined;
+	deviceKey = storedKeyFor({
+		...same,
+		fresh: freshDeviceKey,
+		stored: deviceKeys.read()[instanceId],
+	});
 	if (terminalKey) terminalKeys.write(instanceId, terminalKey);
 	if (deviceKey) deviceKeys.write(instanceId, deviceKey);
 	if (terminalKey && deviceKey) return;

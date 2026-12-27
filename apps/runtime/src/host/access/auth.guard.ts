@@ -69,7 +69,7 @@ export class AuthGuard implements CanActivate {
 				);
 			if (
 				route.needsKey &&
-				!(await this.operator.holdsKey(request, resolution.operator.device))
+				!this.operator.holdsKey(request, resolution.operator.device)
 			)
 				throw new ForbiddenException(
 					new ORPCError("FORBIDDEN", {

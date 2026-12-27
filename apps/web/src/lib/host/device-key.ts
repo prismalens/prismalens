@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { DEVICE_KEY_HEADER, DEVICE_KEY_REASON } from "@prismalens/wire";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { desktopBridge } from "@/lib/desktop";
 import { DEVICE_KEY_ITEM } from "./device-key-item";
 
@@ -39,56 +39,19 @@ export function storeDeviceKey(host: KeyedHost, key: string): void {
 	}
 }
 
-const asking = new Map<string, Promise<string | undefined>>();
-
-/** A device paired by an older version gets its key here, once; undefined when the host gives none. */
-function askDeviceKey(host: KeyedHost): Promise<string | undefined> {
-	const url = `${host.base}/pairing/key`;
-	const ask = async () => {
-		const res = await fetch(url, { method: "POST", credentials: "include" });
-		if (!res.ok) return undefined;
-		const { deviceKey: key } = (await res.json()) as { deviceKey: string };
-		storeDeviceKey(host, key);
-		return key;
-	};
-	const running =
-		asking.get(url) ??
-		ask()
-			.catch(() => undefined)
-			.finally(() => asking.delete(url));
-	asking.set(url, running);
-	return running;
-}
-
-async function wantsKey(res: Response): Promise<boolean> {
-	if (res.status !== 403) return false;
-	const body = (await res
-		.clone()
-		.json()
-		.catch(() => null)) as { data?: { reason?: unknown } } | null;
-	return body?.data?.reason === DEVICE_KEY_REASON;
-}
-
 /**
  * Every request this page sends its host by hand or through the API client, with this device's
- * key. The first `fetch` starts before anything is awaited, so a page that is leaving can call it.
+ * key. The `fetch` starts before this returns, so a page that is leaving can call it.
  */
-export async function hostFetch(
+export function hostFetch(
 	host: KeyedHost,
 	input: RequestInfo | URL,
 	init?: RequestInit,
 ): Promise<Response> {
-	const send = (to: RequestInfo | URL, key: string | undefined) => {
-		const headers = new Headers(
-			init?.headers ?? (to instanceof Request ? to.headers : undefined),
-		);
-		if (key) headers.set(DEVICE_KEY_HEADER, key);
-		return fetch(to, { ...init, headers, credentials: "include" });
-	};
+	const headers = new Headers(
+		init?.headers ?? (input instanceof Request ? input.headers : undefined),
+	);
 	const key = deviceKey(host);
-	const again = !key && input instanceof Request ? input.clone() : input;
-	const res = await send(input, key);
-	if (key || !(await wantsKey(res))) return res;
-	const given = await askDeviceKey(host);
-	return given ? send(again, given) : res;
+	if (key) headers.set(DEVICE_KEY_HEADER, key);
+	return fetch(input, { ...init, headers, credentials: "include" });
 }

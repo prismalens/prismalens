@@ -6,9 +6,9 @@ import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	createPairingLink,
-	hashToken,
 	OPERATOR_SCOPES,
 	prismaPairingStore,
+	READ_SCOPE,
 } from "../../src/host/auth/index.js";
 import { type DeviceHeaders, redeem } from "./support/device.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -41,17 +41,6 @@ async function pairBrowser(): Promise<DeviceHeaders> {
 		scopes: OPERATOR_SCOPES,
 	});
 	return redeem(pl.url, link.token, "browser");
-}
-
-/** The device as a version without keys left it: paired, and never told a key. */
-async function pairedBeforeKeys(): Promise<{ cookie: string; id: string }> {
-	const { cookie } = await pairBrowser();
-	const token = decodeURIComponent(cookie.slice(cookie.indexOf("=") + 1));
-	const { id } = await (await pl.prisma()).deviceSession.update({
-		where: { tokenHash: hashToken(token) },
-		data: { keyedAt: null },
-	});
-	return { cookie, id };
 }
 
 const call = (
@@ -211,28 +200,45 @@ describe("A device's key goes with every action", () => {
 		expect(await threadIds()).toEqual(before);
 	});
 
-	it("Given a device paired with its key, When its cookie asks for the key, Then it is refused", async () => {
-		expect(
-			await refusal(await call("POST", "/pairing/key", { cookie })),
-		).toEqual(KEY_ASKED);
+	const fresh = async (scopes: readonly string[]) =>
+		createPairingLink(prismaPairingStore(await pl.prisma()), {
+			label: "again",
+			scopes,
+		});
+	const used = async (id: string) =>
+		(
+			await (await pl.prisma()).pairingLink.findUniqueOrThrow({
+				where: { id },
+			})
+		).usedAt !== null;
+
+	it("Given the host's browser without its key, When it spends a fresh operator link, Then it gets its own key back", async () => {
+		const link = await fresh(OPERATOR_SCOPES);
+		const res = await call(
+			"POST",
+			"/terminal/key",
+			{ cookie },
+			{ token: link.token },
+		);
+		expect(res.status).toBe(200);
+		const { deviceKey } = (await res.json()) as { deviceKey: string };
+		expect(deviceKey).toBe(device[DEVICE_KEY_HEADER]);
+		expect(await used(link.id)).toBe(true);
 	});
 
-	it("Given a device paired before keys, When it asks, Then it gets its key until the first use, and that key goes on working", async () => {
-		const { cookie: old } = await pairedBeforeKeys();
-		const ask = () => call("POST", "/pairing/key", { cookie: old });
-		const first = (await (await ask()).json()) as { deviceKey: string };
-		expect(await (await ask()).json()).toEqual(first);
-
-		const act = async () =>
-			(
-				await call(
-					"GET",
-					"/pairing/devices",
-					{ cookie: old, [DEVICE_KEY_HEADER]: first.deviceKey },
-				)
-			).status;
-		expect(await act()).toBe(200);
-		expect(await refusal(await ask())).toEqual(KEY_ASKED);
-		expect(await act()).toBe(200);
+	it("Given the host's browser without its key, When it opens a phone's link, Then it is refused and the link stays unused", async () => {
+		const link = await fresh([READ_SCOPE]);
+		const res = await call(
+			"POST",
+			"/terminal/key",
+			{ cookie },
+			{ token: link.token },
+		);
+		expect(await refusal(res)).toEqual({
+			status: 400,
+			code: "BAD_REQUEST",
+			reason: "invalid",
+		});
+		expect(await used(link.id)).toBe(false);
 	});
 });

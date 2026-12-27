@@ -11,11 +11,7 @@
 
 import { Controller, Logger, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import {
-	DEVICE_KEY_REASON,
-	type PushHealth,
-	pairingContract,
-} from "@prismalens/wire";
+import { type PushHealth, pairingContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
@@ -34,7 +30,6 @@ import {
 import * as clock from "../clock.js";
 import { getOrCreateAuthSecret } from "../config/index.js";
 import { pushHealth } from "../push/push.service.js";
-import { KEY_MISSING } from "./auth.guard.js";
 import { deviceCookieHeader } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
@@ -46,19 +41,6 @@ export class PairingController {
 
 	private get store() {
 		return prismaPairingStore(this.prisma);
-	}
-
-	@Implement(pairingContract.claimKey)
-	claimKey() {
-		return implement(pairingContract.claimKey).handler(async ({ context }) => {
-			const device = (context.request as Request).operator?.device;
-			if (!device || device.keyedAt)
-				throw new ORPCError("FORBIDDEN", {
-					message: KEY_MISSING,
-					data: { reason: DEVICE_KEY_REASON },
-				});
-			return { deviceKey: deviceKeyFor(device.id, getOrCreateAuthSecret()) };
-		});
 	}
 
 	@Implement(pairingContract.manage)

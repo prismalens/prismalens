@@ -1,2 +1,3 @@
--- AlterTable
-ALTER TABLE "device_session" ADD COLUMN "keyedAt" DATETIME;
+-- A device paired before keys has none, so it pairs again. Subscriptions point at devices and go first.
+DELETE FROM "push_subscription";
+DELETE FROM "device_session";

@@ -20,6 +20,7 @@ import type {
 	TestCase,
 	TestResult,
 } from "@playwright/test/reporter";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import {
 	type AllowEntry,
 	findWarnings,

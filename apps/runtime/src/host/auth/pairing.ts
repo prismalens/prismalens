@@ -75,8 +75,6 @@ export interface DeviceRecord {
 	createdAt: Date;
 	lastSeenAt: Date | null;
 	revokedAt: Date | null;
-	/** When its key was settled: given at pairing, or first used. Null may still ask for it. */
-	keyedAt: Date | null;
 }
 
 export interface PairingStore {
@@ -103,8 +101,6 @@ export interface PairingStore {
 	claimLink(linkId: string): Promise<boolean>;
 	findDeviceByHash(tokenHash: string): Promise<DeviceRecord | null>;
 	touchDevice(id: string, at: Date): Promise<void>;
-	/** The device holds its key from now on; a no-op once set. */
-	settleKey(id: string, at: Date): Promise<void>;
 	listDevices(): Promise<DeviceRecord[]>;
 	/** Null when there is no such device or it is revoked. */
 	renameDevice(id: string, name: string): Promise<DeviceRecord | null>;
@@ -235,16 +231,12 @@ async function redeemLinkToken(
 	return { token: deviceToken, device, linkId: link.id };
 }
 
-/**
- * An already-paired host browser trades a fresh operator link for its
- * terminal key (#931) without pairing a second device. Only a link that
- * grants `admin:access` counts; it is used up like a redeemed one.
- */
-export async function claimOperatorLink(
+/** The unused operator link behind a token. Only one that grants `admin:access` counts. */
+export async function findOperatorLink(
 	store: PairingStore,
 	token: string,
 	now: Date = new Date(),
-): Promise<void> {
+): Promise<{ id: string }> {
 	const link = await store.findLinkByHash(hashToken(token));
 	if (!link || !parseScopes(link.scopes).includes(ACCESS_SCOPE)) {
 		throw new PairingError(
@@ -264,6 +256,19 @@ export async function claimOperatorLink(
 			"This link has expired. Run `pl pair --operator` for another.",
 		);
 	}
+	return link;
+}
+
+/**
+ * An already-paired host browser trades a fresh operator link for its
+ * keys (#931) without pairing a second device. The link is used up like a redeemed one.
+ */
+export async function claimOperatorLink(
+	store: PairingStore,
+	token: string,
+	now: Date = new Date(),
+): Promise<void> {
+	const link = await findOperatorLink(store, token, now);
 	if (!(await store.claimLink(link.id))) {
 		throw new PairingError(
 			"used",
@@ -321,7 +326,6 @@ export function prismaPairingStore(prisma: unknown): PairingStore {
 		createdAt: row.createdAt,
 		lastSeenAt: row.lastSeenAt,
 		revokedAt: row.revokedAt,
-		keyedAt: row.keyedAt,
 	});
 	return {
 		createLink: (data) => db.pairingLink.create({ data }),
@@ -347,7 +351,6 @@ export function prismaPairingStore(prisma: unknown): PairingStore {
 							scopes: JSON.stringify(input.scopes),
 							userAgent: input.userAgent,
 							pairingLinkId: input.linkId,
-							keyedAt: new Date(),
 						},
 					}),
 				);
@@ -367,12 +370,6 @@ export function prismaPairingStore(prisma: unknown): PairingStore {
 			await db.deviceSession.update({
 				where: { id },
 				data: { lastSeenAt: at },
-			});
-		},
-		settleKey: async (id, at) => {
-			await db.deviceSession.updateMany({
-				where: { id, keyedAt: null },
-				data: { keyedAt: at },
 			});
 		},
 		listDevices: async () =>
@@ -424,7 +421,6 @@ interface DeviceRow {
 	createdAt: Date;
 	lastSeenAt: Date | null;
 	revokedAt: Date | null;
-	keyedAt: Date | null;
 }
 
 /** The slice of the Prisma client this module touches. */
@@ -462,10 +458,6 @@ interface PrismaPairingClient {
 			where: { id: string; revokedAt: null };
 			data: { revokedAt: Date } | { name: string };
 		}): Promise<{ count: number }>;
-		updateMany(args: {
-			where: { id: string; keyedAt: null };
-			data: { keyedAt: Date };
-		}): Promise<{ count: number }>;
 	};
 	$transaction<T>(
 		fn: (tx: {
@@ -483,7 +475,6 @@ interface PrismaPairingClient {
 						scopes: string;
 						userAgent: string | null;
 						pairingLinkId: string;
-						keyedAt: Date;
 					};
 				}): Promise<DeviceRow>;
 			};

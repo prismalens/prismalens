@@ -4,7 +4,6 @@
 import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { hashToken } from "../../src/host/auth/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -78,8 +77,8 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-/** Sends as a device paired before keys existed, `key` being the one it asked for. */
-const as = (device: keyof typeof DEVICES, method: string, path: string, body?: unknown, key?: string) => {
+/** Reads as a device paired before the update. */
+const as = (device: keyof typeof DEVICES, method: string, path: string) => {
 	const name = pl["device"]?.cookie.split("=")[0];
 	return fetch(`${pl.url}/api${path}`, {
 		method,
@@ -87,9 +86,7 @@ const as = (device: keyof typeof DEVICES, method: string, path: string, body?: u
 			"content-type": "application/json",
 			origin: pl.url,
 			cookie: `${name}=${DEVICES[device].token}`,
-			...(key === undefined ? {} : { [DEVICE_KEY_HEADER]: key }),
 		},
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
 	});
 };
 
@@ -114,14 +111,8 @@ describe("A home from before threads were renamed, opened by this version", () =
 		expect(prompts(marker)).toBe(1);
 	});
 
-	it.each([
-		["view", 200, 403, 403],
-		["runs", 200, 200, 403],
-		["host", 200, 200, 200],
-	] as const)("the %s device asks for its key once, then reads threads (%i), starts one (%i) and lists devices (%i), as before", async (device, read, start, list) => {
-		expect((await as(device, "GET", `/threads/${waiting}`)).status).toBe(read);
-		const { deviceKey } = (await (await as(device, "POST", "/pairing/key")).json()) as { deviceKey: string };
-		expect((await as(device, "POST", "/threads", { subject: { kind: "none" }, text: "hi", accessLevel: "auto" }, deviceKey)).status).toBe(start);
-		expect((await as(device, "GET", "/pairing/devices", undefined, deviceKey)).status).toBe(list);
+	it.each(["view", "runs", "host"] as const)("the %s device paired before the update has to pair again", async (device) => {
+		const res = await as(device, "GET", `/threads/${waiting}`);
+		expect(res.status).toBe(401);
 	});
 });

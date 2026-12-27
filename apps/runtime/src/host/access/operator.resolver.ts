@@ -20,7 +20,6 @@ import {
 	deviceKeyMatches,
 	prismaPairingStore,
 } from "../auth/index.js";
-import * as clock from "../clock.js";
 import { getOrCreateAuthSecret } from "../config/index.js";
 import {
 	type DeviceCredential,
@@ -54,17 +53,13 @@ export class OperatorResolver {
 		return operator;
 	}
 
-	/** Whether the request carries its device's key; the first time it does settles the key. */
-	async holdsKey(request: Request, device: DeviceRecord): Promise<boolean> {
+	/** Whether the request carries its device's key. */
+	holdsKey(request: Request, device: DeviceRecord): boolean {
 		const sent = request.headers[DEVICE_KEY_HEADER];
-		if (
-			typeof sent !== "string" ||
-			!deviceKeyMatches(sent, device.id, getOrCreateAuthSecret())
-		)
-			return false;
-		if (!device.keyedAt)
-			await prismaPairingStore(this.prisma).settleKey(device.id, clock.date());
-		return true;
+		return (
+			typeof sent === "string" &&
+			deviceKeyMatches(sent, device.id, getOrCreateAuthSecret())
+		);
 	}
 
 	async resolveWithReason(request: Request): Promise<OperatorResolution> {

@@ -40,6 +40,7 @@ function PairPage() {
 	const [token, setToken] = useState<string | null>(null);
 	const operator = useOperator();
 	const attempted = useRef<string | null>(null);
+	const [stopped, setStopped] = useState<Error | null>(null);
 
 	useEffect(() => {
 		const readFragment = () => {
@@ -79,21 +80,26 @@ function PairPage() {
 			// holds this machine's session leaves it unused rather than pairing twice.
 			if (operator.managesPairing) {
 				// One that lacks either key spends the link on both (#931).
+				let refused: unknown = null;
 				if (!terminalKey() || !deviceKey(host))
-					await ownError(
-						"Quiet: a device still without its key pairs with this link",
+					refused = await ownError(
+						"The pairing page says why",
 						client.terminal.claimKey({ token }),
 					).then(
 						(keys) => {
 							storeTerminalKey(keys.key);
 							storeDeviceKey(host, keys.deviceKey);
+							return null;
 						},
-						() => {},
+						(error: unknown) => error,
 					);
 				if (deviceKey(host)) {
 					navigate({ to: "/" });
 					return;
 				}
+				const why = claimStops(refused);
+				setStopped(why);
+				if (why) return;
 			}
 			const name =
 				typeof navigator === "undefined"
@@ -112,18 +118,36 @@ function PairPage() {
 	]);
 
 	return (
-		<PairView token={token} operatorReason={operator.reason} redeem={redeem} />
+		<PairView
+			token={token}
+			operatorReason={operator.reason}
+			redeem={stopped ? { isError: true, error: stopped } : redeem}
+		/>
 	);
 }
 
 type LinkProblem = "used" | "expired" | "invalid";
 
+const reasonOf = (error: unknown): unknown =>
+	(error as { data?: { reason?: unknown } } | null)?.data?.reason;
+
 function linkProblem(error: unknown): LinkProblem | null {
-	const reason = (error as { data?: { reason?: unknown } } | null)?.data
-		?.reason;
+	const reason = reasonOf(error);
 	return reason === "used" || reason === "expired" || reason === "invalid"
 		? reason
 		: null;
+}
+
+/**
+ * Why a browser that manages pairing stops instead of pairing anew, after its claim was refused:
+ * a device's link would take its access away. Null for an operator's link, opened away from the host.
+ */
+export function claimStops(refused: unknown): Error | null {
+	const reason = reasonOf(refused);
+	if (reason === "not-host") return null;
+	const error = refused instanceof Error ? refused : new Error(String(refused));
+	// Not an operator's link, which may still be a good one for the device it was made for.
+	return reason === "invalid" ? new Error(error.message) : error;
 }
 
 const PROBLEM_TITLE: Record<LinkProblem, string> = {

@@ -42,7 +42,6 @@ interface StoredDevice {
 	createdAt: Date;
 	lastSeenAt: Date | null;
 	revokedAt: Date | null;
-	keyedAt: Date | null;
 }
 
 function createInMemoryPairingStore() {
@@ -109,7 +108,6 @@ function createInMemoryPairingStore() {
 				createdAt: new Date(),
 				lastSeenAt: null,
 				revokedAt: null,
-				keyedAt: new Date(),
 			};
 			devices.set(device.id, device);
 			return {
@@ -120,7 +118,6 @@ function createInMemoryPairingStore() {
 				createdAt: device.createdAt,
 				lastSeenAt: device.lastSeenAt,
 				revokedAt: device.revokedAt,
-				keyedAt: device.keyedAt,
 			};
 		},
 		findDeviceByHash: async (tokenHash: string) => {
@@ -134,7 +131,6 @@ function createInMemoryPairingStore() {
 						createdAt: device.createdAt,
 						lastSeenAt: device.lastSeenAt,
 						revokedAt: device.revokedAt,
-						keyedAt: device.keyedAt,
 					};
 				}
 			}
@@ -145,10 +141,6 @@ function createInMemoryPairingStore() {
 			if (device) {
 				device.lastSeenAt = at;
 			}
-		},
-		settleKey: async (id: string, at: Date) => {
-			const device = devices.get(id);
-			if (device) device.keyedAt ??= at;
 		},
 		listDevices: async () => {
 			return Array.from(devices.values())
@@ -161,7 +153,6 @@ function createInMemoryPairingStore() {
 					createdAt: d.createdAt,
 					lastSeenAt: d.lastSeenAt,
 					revokedAt: d.revokedAt,
-					keyedAt: d.keyedAt,
 				}));
 		},
 		renameDevice: async (id: string, name: string) => {
@@ -182,7 +173,6 @@ function createInMemoryPairingStore() {
 				createdAt: device.createdAt,
 				lastSeenAt: device.lastSeenAt,
 				revokedAt: device.revokedAt,
-				keyedAt: device.keyedAt,
 			};
 		},
 	};
@@ -454,7 +444,6 @@ describe("renameDevice", () => {
 			createdAt: new Date(),
 			lastSeenAt: null,
 			revokedAt: null,
-			keyedAt: null,
 		};
 		const updateMany = vi.fn(async (args: { data: { name: string } }) => {
 			row.name = args.data.name;

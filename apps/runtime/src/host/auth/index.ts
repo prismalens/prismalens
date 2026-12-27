@@ -16,6 +16,7 @@ export {
 	type DeviceRecord,
 	type DeviceScope,
 	deviceNameFor,
+	findOperatorLink,
 	generateToken,
 	hashToken,
 	OPERATE_SCOPE,
