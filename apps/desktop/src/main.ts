@@ -85,6 +85,7 @@ import {
 import { runBrowserSmoke } from "./browser-smoke.js";
 import {
 	backgroundColor,
+	DEVICE_KEY_CHANNEL,
 	frameOptions,
 	isTheme,
 	TERMINAL_KEY_CHANGED_CHANNEL,
@@ -153,6 +154,8 @@ import {
 	settledDecision,
 } from "./quit-guard.js";
 import {
+	actingHeaders,
+	askDeviceKey,
 	claimTerminalKeyInBackground,
 	fetchInstanceId,
 	hasOperatorScope,
@@ -160,7 +163,7 @@ import {
 	OlderServerError,
 	operatorToken,
 	storedCandidates,
-	terminalKeyFor,
+	storedKeyFor,
 } from "./session.js";
 import {
 	type SmokeCommand,
@@ -231,11 +234,17 @@ let baseUrl = "";
 /** The window's device token, also the Bearer the notification poll sends. */
 let deviceToken = "";
 let terminalKey: string | undefined;
+let deviceKey: string | undefined;
+/** The terminal's second credential (#931), and the key every change carries. */
+const terminalKeys = keyFile("terminal-keys.json");
+const deviceKeys = keyFile("device-keys.json");
 const refusedClaims = new Map<string, number>();
 let ready = false;
 let quitting = false;
 /** One answer per quit from the owned backend: may a staged update install as the app quits. */
-const quitGuard = createQuitGuard(() => askBackend(baseUrl, deviceToken));
+const quitGuard = createQuitGuard(() =>
+	askBackend(baseUrl, actingHeaders(deviceToken, deviceKey)),
+);
 
 /** A staged update installs on quit only when no turn runs and it is for the current channel. */
 function installOnQuit(decision: QuitDecision): void {
@@ -867,7 +876,8 @@ async function connectWithLink(text: string): Promise<void> {
 			cookieName,
 			candidates: [],
 			pairOperator: async () => link.link,
-			onTerminalKey: (key) => writeTerminalKey(check.instanceId, key),
+			onTerminalKey: (key) => terminalKeys.write(check.instanceId, key),
+			onDeviceKey: (key) => deviceKeys.write(check.instanceId, key),
 		});
 	} catch (error) {
 		await showDialog(
@@ -1035,6 +1045,7 @@ async function pairWindow(dir: string): Promise<void> {
 						}),
 					);
 	let freshKey: string | undefined;
+	let freshDeviceKey: string | undefined;
 	deviceToken = await operatorToken({
 		baseUrl,
 		cookieName,
@@ -1046,6 +1057,9 @@ async function pairWindow(dir: string): Promise<void> {
 		pairOperator,
 		onTerminalKey: (key) => {
 			freshKey = key;
+		},
+		onDeviceKey: (key) => {
+			freshDeviceKey = key;
 		},
 	});
 	if (deviceToken !== stored?.value) {
@@ -1061,17 +1075,24 @@ async function pairWindow(dir: string): Promise<void> {
 		});
 	}
 	writeIdentity(baseUrl, instanceId);
-	terminalKey = terminalKeyFor({
-		fresh: freshKey,
-		stored: readTerminalKeys()[instanceId],
-		token: deviceToken,
-		storedToken: stored?.value,
-	});
-	if (terminalKey) {
-		writeTerminalKey(instanceId, terminalKey);
-		return;
-	}
 	const token = deviceToken;
+	const same = { token, storedToken: stored?.value };
+	terminalKey = storedKeyFor({
+		...same,
+		fresh: freshKey,
+		stored: terminalKeys.read()[instanceId],
+	});
+	deviceKey =
+		storedKeyFor({
+			...same,
+			fresh: freshDeviceKey,
+			stored: deviceKeys.read()[instanceId],
+		}) ??
+		(await askDeviceKey({ baseUrl, token })) ??
+		undefined;
+	if (terminalKey) terminalKeys.write(instanceId, terminalKey);
+	if (deviceKey) deviceKeys.write(instanceId, deviceKey);
+	if (terminalKey && deviceKey) return;
 	void claimTerminalKeyInBackground({
 		instanceId,
 		baseUrl,
@@ -1082,38 +1103,34 @@ async function pairWindow(dir: string): Promise<void> {
 			: pairOperator,
 		refusedAt: refusedClaims,
 		isCurrent: () => token === deviceToken,
-		onKey: (key) => {
-			terminalKey = key;
-			writeTerminalKey(instanceId, key);
+		onKeys: (keys) => {
+			terminalKey = keys.key;
+			deviceKey = keys.deviceKey;
+			terminalKeys.write(instanceId, keys.key);
+			deviceKeys.write(instanceId, keys.deviceKey);
 			if (window && !window.isDestroyed())
 				window.webContents.send(TERMINAL_KEY_CHANGED_CHANNEL);
 		},
 	});
 }
 
-/** The terminal's second credential (#931), per instance, beside the identities. */
-function terminalKeysPath(): string {
-	return join(app.getPath("userData"), "terminal-keys.json");
-}
-
-function readTerminalKeys(): Record<string, string> {
-	try {
-		return JSON.parse(readFileSync(terminalKeysPath(), "utf8")) as Record<
-			string,
-			string
-		>;
-	} catch {
-		return {};
-	}
-}
-
-function writeTerminalKey(instanceId: string, key: string): void {
-	mkdirSync(app.getPath("userData"), { recursive: true });
-	writeFileSync(
-		terminalKeysPath(),
-		JSON.stringify({ ...readTerminalKeys(), [instanceId]: key }),
-		{ mode: 0o600 },
-	);
+/** One kind of key per instance, in a file of its own beside the identities. */
+function keyFile(name: string) {
+	const path = () => join(app.getPath("userData"), name);
+	const read = (): Record<string, string> => {
+		try {
+			return JSON.parse(readFileSync(path(), "utf8")) as Record<string, string>;
+		} catch {
+			return {};
+		}
+	};
+	const write = (instanceId: string, key: string): void => {
+		mkdirSync(app.getPath("userData"), { recursive: true });
+		writeFileSync(path(), JSON.stringify({ ...read(), [instanceId]: key }), {
+			mode: 0o600,
+		});
+	};
+	return { read, write };
 }
 
 /** No silent quits: say why the backend stopped and offer the way on. */
@@ -1289,6 +1306,7 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 					version,
 					baseUrl,
 					token: deviceToken,
+					deviceKey,
 					pid: child.pid,
 					appPid: process.pid,
 				}),
@@ -2182,12 +2200,16 @@ if ("refused" in desktopHome) {
 	prepareBrowserSession();
 	app.on("second-instance", () => openWindow());
 	// Only the app's own page gets the key: never a frame from another origin (#931).
-	ipcMain.on(TERMINAL_KEY_CHANNEL, (event) => {
-		const own =
-			event.sender === window?.webContents &&
-			event.senderFrame?.origin === new URL(baseUrl).origin;
-		event.returnValue = own ? (terminalKey ?? null) : null;
-	});
+	for (const [channel, key] of [
+		[TERMINAL_KEY_CHANNEL, () => terminalKey],
+		[DEVICE_KEY_CHANNEL, () => deviceKey],
+	] as const)
+		ipcMain.on(channel, (event) => {
+			const own =
+				event.sender === window?.webContents &&
+				event.senderFrame?.origin === new URL(baseUrl).origin;
+			event.returnValue = own ? (key() ?? null) : null;
+		});
 	ipcMain.handle("prismalens:keep-awake", (event, enabled: unknown) => {
 		if (
 			!window ||

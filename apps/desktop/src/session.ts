@@ -10,6 +10,7 @@
  * backend the launcher spawned and one it attached to.
  */
 
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import { SERVER_API_VERSION } from "prismalens/host/config";
 
 const ACCESS_SCOPE = "admin:access";
@@ -98,7 +99,7 @@ export function storedCandidates(input: {
 }
 
 /** A stored key matches only the device it was issued for, so a replacement device gets none. */
-export function terminalKeyFor(input: {
+export function storedKeyFor(input: {
 	fresh: string | undefined;
 	stored: string | undefined;
 	token: string;
@@ -119,6 +120,8 @@ export interface SessionDeps {
 	fetchImpl?: typeof fetch;
 	/** The terminal key a fresh local redeem answers with (#931). */
 	onTerminalKey?: (key: string) => void;
+	/** The key this device sends with every request that changes something. */
+	onDeviceKey?: (key: string) => void;
 }
 
 /** A device token that holds the operator's scopes: a stored one, or a fresh one. */
@@ -140,10 +143,53 @@ export async function operatorToken(deps: SessionDeps): Promise<string> {
 	}
 	const body = (await res.json().catch(() => ({}))) as {
 		terminalKey?: unknown;
+		deviceKey?: unknown;
 	};
+	if (typeof body.deviceKey === "string") deps.onDeviceKey?.(body.deviceKey);
 	if (typeof body.terminalKey === "string")
 		deps.onTerminalKey?.(body.terminalKey);
 	return token;
+}
+
+/** The headers of a main-process request that changes something. */
+export function actingHeaders(
+	token: string,
+	key: string | undefined,
+): Record<string, string> {
+	return {
+		authorization: `Bearer ${token}`,
+		...(key ? { [DEVICE_KEY_HEADER]: key } : {}),
+	};
+}
+
+/** A window paired by an older version asks for its device key; null once the server gives it no more. */
+export async function askDeviceKey(deps: {
+	baseUrl: string;
+	token: string;
+	fetchImpl?: typeof fetch;
+}): Promise<string | null> {
+	try {
+		const res = await (deps.fetchImpl ?? fetch)(
+			`${deps.baseUrl}/api/pairing/key`,
+			{
+				method: "POST",
+				headers: {
+					origin: deps.baseUrl,
+					authorization: `Bearer ${deps.token}`,
+				},
+			},
+		);
+		if (!res.ok) return null;
+		const body = (await res.json()) as { deviceKey?: unknown };
+		return typeof body.deviceKey === "string" ? body.deviceKey : null;
+	} catch {
+		return null;
+	}
+}
+
+export interface ClaimedKeys {
+	key: string;
+	deviceKey: string;
 }
 
 /**
@@ -156,7 +202,7 @@ export async function claimTerminalKey(deps: {
 	token: string;
 	pairOperator: () => Promise<string>;
 	fetchImpl?: typeof fetch;
-}): Promise<string | null> {
+}): Promise<ClaimedKeys | null> {
 	const fetchImpl = deps.fetchImpl ?? fetch;
 	try {
 		const link = parsePairingToken(await deps.pairOperator());
@@ -171,8 +217,10 @@ export async function claimTerminalKey(deps: {
 			body: JSON.stringify({ token: link }),
 		});
 		if (!res.ok) return null;
-		const body = (await res.json()) as { key?: unknown };
-		return typeof body.key === "string" ? body.key : null;
+		const { key, deviceKey } = (await res.json()) as Record<string, unknown>;
+		return typeof key === "string" && typeof deviceKey === "string"
+			? { key, deviceKey }
+			: null;
 	} catch {
 		return null;
 	}
@@ -192,7 +240,7 @@ export async function claimTerminalKeyInBackground(deps: {
 	pairOperator: () => Promise<string>;
 	refusedAt: Map<string, number>;
 	isCurrent: () => boolean;
-	onKey: (key: string) => void;
+	onKeys: (keys: ClaimedKeys) => void;
 	now?: () => number;
 	fetchImpl?: typeof fetch;
 }): Promise<void> {
@@ -200,12 +248,12 @@ export async function claimTerminalKeyInBackground(deps: {
 	const refused = deps.refusedAt.get(deps.instanceId);
 	if (refused !== undefined && now - refused < CLAIM_REFUSAL_COOLDOWN_MS)
 		return;
-	const key = await claimTerminalKey(deps);
-	if (key === null) {
+	const keys = await claimTerminalKey(deps);
+	if (keys === null) {
 		deps.refusedAt.set(deps.instanceId, now);
 		return;
 	}
-	if (deps.isCurrent()) deps.onKey(key);
+	if (deps.isCurrent()) deps.onKeys(keys);
 }
 
 /** Whether `token` holds the operator's scopes on `deps.baseUrl`. */
