@@ -112,7 +112,10 @@ export function railItems(
 	let turn: RailItem | null = null;
 	for (const [key, author, mark, text, at, detail] of entries) {
 		const brk = mark ? BREAK_OF[mark] : undefined;
-		if (!mark && (author === "you" || author === "thread")) {
+		if (
+			!mark &&
+			(author === "you" || author === "thread" || author === "app")
+		) {
 			turn = { id: key, kind: "turn", title: plainText(text) };
 			items.push(turn);
 		} else if (!mark && author === "agent") {

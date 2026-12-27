@@ -184,6 +184,12 @@ export const codex = defineAgent({
 				`Codex runs in ${modeNamed(c, "agent-full-access", "Full access")}, outside its sandbox.`,
 		},
 		// Real-model runs were on codex 0.163.0: scripts/acp-admission.ts 3 of 3, gpt-6-luna (#846), and #848 live runs. Must equal @prismalens/agent-adapters' pin.
+		outsideApp: {
+			add: "codex mcp add {name} --url {url}",
+			signIn: "codex mcp login {name}",
+			// A login after its add would ask the person twice.
+			addSignsIn: true,
+		},
 		loginHint: "`codex login`, or `OPENAI_API_KEY` in env",
 		signInArgs: ["login"],
 		signOutArgs: ["logout"],

@@ -144,6 +144,8 @@ export interface AgentFacts {
 			boolean
 		>
 	>;
+	/** How a person connects this agent to PrismaLens as an outside app; `{name}` and `{url}` are filled in. */
+	outsideApp?: { add: string; signIn: string; addSignsIn?: boolean };
 	/** One line the picker and the readiness check show: how to sign this agent in. */
 	loginHint: string;
 	/** Arguments to its own CLI that sign it in, staged in the terminal (#1171); absent, none. */

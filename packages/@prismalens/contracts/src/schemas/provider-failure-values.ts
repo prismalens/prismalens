@@ -93,6 +93,7 @@ const CAUSE_WORDS = {
 	settled: "the thread was settled",
 	refused: "the thread could not be reopened",
 	removed: "the message was removed",
+	above_limit: "the thread runs at a higher level than the sender may use",
 } as const;
 
 /**

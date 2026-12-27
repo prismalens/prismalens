@@ -72,6 +72,7 @@ import {
 	type CustomModel,
 	type DispatchConcurrency,
 	DispatchConcurrencySchema,
+	effectiveAccess,
 	type FavouriteModel,
 	type HarnessesResponse,
 	type HarnessProbeOutcome,
@@ -1044,6 +1045,16 @@ export class HarnessService implements OnApplicationBootstrap {
 	 * One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws,
 	 * and so does one on a version its isolation does not hold for. Its check runs through probeInputs.
 	 */
+	/** The level a new thread on `id` starts at when its starter names none. */
+	async newThreadLevel(id: HarnessId): Promise<AccessLevel> {
+		const [settings, runtime] = await Promise.all([
+			this.getSettings(),
+			this.runtimeFor(id),
+		]);
+		const local = this.localDefaultOf(id, runtime.env);
+		return effectiveAccess(settings, id, local.permission).level;
+	}
+
 	async runtimeFor(
 		id: HarnessId,
 		instance?: string | null,

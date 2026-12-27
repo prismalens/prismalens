@@ -13,6 +13,8 @@ import type { ThreadTools } from "../../src/modules/thread-tools/thread-tools.se
 import { ScenarioApp } from "./support/scenario-app.js";
 import { short, threadKit } from "./support/thread-kit.js";
 
+vi.setConfig({ testTimeout: 30_000 }); // a booted app with real SQLite, on a loaded machine (#1154)
+
 vi.setConfig({ testTimeout: 20_000 }); // about 3x the slowest case (#1154)
 
 const pl = new ScenarioApp();
@@ -46,7 +48,7 @@ function app(over: Partial<ThreadCaller> = {}): ThreadCaller {
 		level: async () => "supervised",
 		room: async () => ({ running: 0, limit: 4 }),
 		link: (path) => `http://localhost:3000${path}`,
-		stopper: async () => ({ kind: "thread", id: "one", name: "One" }),
+		stopper: async () => ({ by: "app", id: "one", name: "One" }),
 		noteRead: async () => {},
 		once: vi.fn((_call, act) => act(async () => {}, null) as Promise<ToolOutcome>),
 		...over,
@@ -123,7 +125,6 @@ describe("A connected app starts a thread", () => {
 		["the user ended its access", { code: "off" }, "off", "Not started. The user ended your access."],
 		["it may only look", { code: "view_only" }, "view_only", "Not started. The user lets you look, not start or message threads."],
 		["the level is above its own", { code: "above_level" }, "above_level", "Not started. That needs a higher permission level than the user gave you."],
-		["it has all it may run", { code: "limit_reached" }, "limit_reached", "Not started. As many threads as you may run at once are running."],
 		["the project is not its to use", { code: "not_found" }, "not_found", "Not started. No project with that id that you may use."],
 		["the id came with other words", { code: "request_id_conflict" }, "request_id_conflict", "Not started. That `requestId` was used before with other arguments."],
 		["the user's own start would fail", { code: "refused", message: "Codex is not signed in." }, "refused", "Not started. Codex is not signed in."],

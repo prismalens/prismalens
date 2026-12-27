@@ -118,6 +118,7 @@ import {
 	snapshotTurn,
 	warmSnapshots,
 } from "../../modules/thread-runs/worktree-scopes.js";
+import { outsideAddresses } from "../../modules/tool-clients/outside-ports.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
@@ -130,12 +131,15 @@ import { checkoutStatus, readGit } from "./checkout-status.js";
 import { isCanonical } from "./folder-lock.js";
 import {
 	clearReceipt,
+	type Receipt,
+	readReceipt,
 	recordLeftovers,
 	stampOf,
 	startReceipt,
 	watchReceipt,
 } from "./harness-receipt.js";
 import {
+	appOf,
 	fromSystem,
 	jobMessage,
 	openingOrigin,
@@ -377,9 +381,12 @@ async function runJobInternal(
 			selection.harness,
 			runtime,
 			secrets,
-			data.thread?.byAgent && data.startedBy !== "person"
-				? "schedule"
-				: startedByOf(data),
+			// A sign-in only a person may drive refuses an app's message too.
+			appOf(data)
+				? "app"
+				: data.thread?.byAgent && data.startedBy !== "person"
+					? "schedule"
+					: startedByOf(data),
 		);
 		// Off the run's path: a slow or failing title never delays it (#1101).
 		const firstText = data.chat?.text;
@@ -983,12 +990,14 @@ async function runFollowUp(
 			harness,
 			runtime,
 			secrets,
-			// A wake is refused even on a person's thread: the vendor's terms ask for a person (#1549).
-			resume.wakeId
-				? "schedule"
-				: resume.restart || said.origin.kind !== "person"
-					? startedByOf(data)
-					: "person",
+			// A wake or an app is refused even on a person's thread: the terms ask for a person (#1549).
+			appOf(data)
+				? "app"
+				: resume.wakeId
+					? "schedule"
+					: resume.restart || said.origin.kind !== "person"
+						? startedByOf(data)
+						: "person",
 		);
 		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);
@@ -1567,6 +1576,7 @@ export function followUpEnd(
 		completedAt: Date | null;
 		error: string | null;
 		lastTurnOutcome: TurnOutcome;
+		stoppedBy?: string | null;
 	};
 } {
 	const kept = {
@@ -1574,6 +1584,7 @@ export function followUpEnd(
 		completedAt: restore.completedAt ? new Date(restore.completedAt) : null,
 		error: restore.error,
 		lastTurnOutcome: outcome,
+		stoppedBy: restore.stoppedBy,
 	};
 	if (!ran) return { row: kept };
 	const said = sentence ?? "The agent stopped without saying why.";
@@ -1694,8 +1705,10 @@ export function startedByOf(data: ThreadJobData): RunStarter {
 }
 
 function runOptionsOf(runtime: AgentRuntime) {
+	const outside = outsideAddresses();
 	return {
 		env: runtime.env,
+		...(outside.length > 0 ? { outsideAddresses: outside } : {}),
 		policy: runtime.policy ?? prismalensLaunchPolicy(),
 		...(runtime.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
 		...(runtime.launch ? { launch: runtime.launch } : {}),
@@ -3142,6 +3155,11 @@ function failureResult(data: ThreadJobData, error: string): ThreadResult {
 
 /** Each run dir's tree watch, stopped when its receipt is dropped. */
 const receiptWatches = new Map<string, () => void>();
+
+/** What was recorded of every agent this app has running, for telling their processes from others. */
+export function liveReceipts(): Receipt[] {
+	return [...receiptWatches.keys()].flatMap((dir) => readReceipt(dir) ?? []);
+}
 
 function keepReceipt(runDir: string, pid: number | undefined): void {
 	if (!pid) return;
