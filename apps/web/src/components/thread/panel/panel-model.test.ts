@@ -22,7 +22,6 @@ describe("panelTabs (#1024)", () => {
 		[
 			"schedule",
 			[
-				{ id: "kind", label: "Runs" },
 				{ id: "changes", label: "Changes" },
 			],
 		],
@@ -167,11 +166,11 @@ describe("panelSearchOf links by tab type", () => {
 
 describe("addresses and layouts that name the old Details tab", () => {
 	it.each([
-		[{ panel: "thread" }, {}],
-		[{ panel: "details" }, {}],
-		[{ panel: "thread", section: "plan" }, {}],
-		[{ panel: "thread", section: "steps" }, {}],
-		[{ panel: "thread", section: "machine" }, {}],
+		[{ panel: "thread" }, { box: "workspace" }],
+		[{ panel: "details" }, { box: "workspace" }],
+		[{ panel: "thread", section: "plan" }, { box: "workspace" }],
+		[{ panel: "thread", section: "steps" }, { box: "workspace" }],
+		[{ panel: "thread", section: "machine" }, { box: "machine" }],
 		[{ panel: "thread", split: "changes" }, { panel: "changes" }],
 		[{ panel: "changes", split: "thread" }, { panel: "changes" }],
 		[

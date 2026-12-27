@@ -5,7 +5,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCompactSession } from "@/lib/api/hooks/use-session-orpc";
 import { useThreadEventsHistory } from "@/lib/api/hooks/use-thread-events";
 import { useThread } from "@/lib/api/hooks/use-thread-runs-orpc";

@@ -17,6 +17,7 @@ import { Transcript } from "@/components/thread/Transcript";
 import { appGallery } from "@/design/gallery.app";
 import { attentionGallery } from "@/design/gallery.attention";
 import { blocksGallery } from "@/design/gallery.blocks";
+import { boxGallery } from "@/design/gallery.box";
 import { composerGallery } from "@/design/gallery.composer";
 import { importGallery } from "@/design/gallery.import";
 import { kitGallery } from "@/design/gallery.kit";
@@ -49,6 +50,7 @@ const LANES = {
 	blocks: blocksGallery,
 	composer: composerGallery,
 	panel: panelGallery,
+	box: boxGallery,
 	over: overSections,
 	app: appGallery,
 	transcript: transcriptGallery,

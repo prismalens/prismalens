@@ -21,16 +21,8 @@ import {
 	useNavigate,
 	useSearch,
 } from "@tanstack/react-router";
+import { ChevronLeft, FolderGit2, Layers, TriangleAlert } from "lucide-react";
 import {
-	ChevronLeft,
-	FileDiff,
-	FolderGit2,
-	Info,
-	Layers,
-	TriangleAlert,
-} from "lucide-react";
-import {
-	type ReactElement,
 	type ReactNode,
 	startTransition,
 	useCallback,
@@ -1337,6 +1329,20 @@ export function ThreadPage({ id }: { id: string }) {
 				replace: true,
 			}),
 	});
+	// A schedule once had a panel tab, `panel=kind`; the box's row holds it.
+	const oldRuns = search.panel === "kind" && context.data?.kind === "schedule";
+	useEffect(() => {
+		if (!oldRuns) return;
+		void navigate({
+			to: ".",
+			search: (s: Record<string, unknown>) => ({
+				...s,
+				panel: undefined,
+				box: "scheduled" as const,
+			}),
+			replace: true,
+		});
+	}, [oldRuns, navigate]);
 	const boxProps: DetailsBoxProps = {
 		threadId: id,
 		live: run.isActive,
@@ -1456,7 +1462,7 @@ export function ThreadPage({ id }: { id: string }) {
 	}
 	// One renderer per pane, so a tiled pane shows the same body as its tab (#1101 category 21).
 	const paneBody = (at: PanelId | null) =>
-		at === "kind" && context.data ? (
+		at === "kind" && context.data?.kind === "project" ? (
 			<PanelStack>
 				<KindTab context={context.data} />
 			</PanelStack>

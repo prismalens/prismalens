@@ -19,13 +19,11 @@ import {
 	type DetailsBoxProps,
 } from "@/components/thread/box/DetailsBox";
 import { DetailsButton } from "@/components/thread/box/DetailsButton";
-import { threadDetails } from "@/components/thread/box/details.surface";
-import { SubagentsTabList } from "@/components/thread/panel/SubagentsTabList";
+import type { threadDetails } from "@/components/thread/box/details.surface";
 import { useDetailsCard } from "@/components/thread/panel/use-details-card";
 import { orpc } from "@/lib/api/orpc-client";
 import { saveErrors } from "@/lib/save-errors";
 import { createTerminalStore, scriptKey } from "@/lib/terminal/store";
-import { partStates } from "@/registry/parts";
 import type { GallerySection } from "./gallery";
 
 const noop = () => undefined;
@@ -388,10 +386,7 @@ const CASES = {
 } satisfies Record<CaseOf<typeof threadDetails>, BoxState>;
 const FULL: BoxState = CASES["details-full"];
 
-/** The cases in the order the parts name them, each once. */
-export const boxCases: BoxState[] = [
-	...new Set(partStates(threadDetails).map(([, , id]) => id)),
-].map((id) => CASES[id as keyof typeof CASES]);
+export const boxCases: BoxState[] = Object.values(CASES);
 
 /** What the widths and counts can do to the rows; no state of its own. */
 const LONG: BoxState[] = [
@@ -538,10 +533,11 @@ export function BoxStage({
 		q.setQueryData(orpc.settings.threadContext.get.queryKey({ input: {} }), {
 			prStatus: true,
 			editor: "vscode",
-		} as never);
+			rerunChecks: false,
+		});
 		q.setQueryData(orpc.sources.hostImages.queryKey({ input: {} }), {
 			enabled: true,
-		} as never);
+		});
 		return q;
 	});
 	return (
@@ -682,22 +678,6 @@ export const boxGallery: GallerySection[] = [
 					<BoxStage state={FULL} button />
 				</Stage>
 			</div>
-		),
-	},
-	{
-		id: "details-subagents",
-		title: "The Sub-agents tab's list",
-		render: () => (
-			<Stage
-				id="details-subagent-list"
-				caption="Failed first, then running, finished folded"
-			>
-				<SubagentsTabList
-					subagents={SUBAGENTS}
-					harness="claude-code"
-					onOpenSubagent={noop}
-				/>
-			</Stage>
 		),
 	},
 ];

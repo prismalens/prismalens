@@ -83,7 +83,7 @@ async function opened(id: string, at = 0) {
 	});
 	const rows = [
 		...document.querySelectorAll(
-			'[data-testid="details-card"] > div[data-testid]',
+			'[data-testid="fact-card"] > div[data-testid]',
 		),
 	].filter((r) => r.getAttribute("data-testid") !== "details-actions");
 	const actions = q("details-actions");
@@ -397,7 +397,7 @@ describe("AskActionCard", () => {
 		);
 		await opened("ask-action-changes");
 		const names = () =>
-			all("details-card")
+			all("fact-card")
 				.flatMap((c) => [...c.querySelectorAll("[data-testid^=details-file]")])
 				.map((r) => r.children[1]?.textContent);
 		const eight = files.slice(0, 8).map((f) => f.path.slice(4));

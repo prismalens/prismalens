@@ -9,12 +9,6 @@ import {
 	type ThreadContext,
 	type ThreadLinks,
 } from "@prismalens/wire";
-import { DetailsCard } from "@/components/kit/DetailsCard";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
 import { keyText } from "@/components/kit/menu-entries";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { Loading, Problem } from "@/components/shared/State";
@@ -22,10 +16,7 @@ import type {
 	DiffFileCtx,
 	DiffLineCtx,
 } from "@/components/thread/diff/diff.actions";
-import {
-	DetailsActions,
-	DetailsFolder,
-} from "@/components/thread/panel/DetailsActions";
+import { DetailsFolder } from "@/components/thread/panel/DetailsActions";
 import type {
 	DetailsCtx,
 	EditorChoice,
@@ -201,37 +192,16 @@ const base = {
 	pullRequests: [],
 };
 
-const KINDS: ThreadContext[] = [
-	{
-		...base,
-		kind: "schedule",
-		schedule: {
-			id: "s1",
-			name: "Morning check",
-			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
-			nextRunAt: "2026-11-06T09:00:00Z",
-			lastRuns: [
-				{ id: "r1", status: "completed", at: "2026-11-05T09:00:00Z" },
-				{ id: "r2", status: "failed", at: "2026-11-04T09:00:00Z" },
-			],
-		},
-	},
-	{
-		...base,
-		kind: "project",
-		project: { id: "p1", name: "acme/shop" },
-		scripts: [{ runner: "pnpm", name: "test", command: "pnpm run test" }],
-	},
-];
-
 const box = "flex flex-col gap-2 rounded-pool bg-surface-1 p-2";
 
-const PROJECT = KINDS.find((k) => k.kind === "project") as Extract<
-	ThreadContext,
-	{ kind: "project" }
->;
+const PROJECT: Extract<ThreadContext, { kind: "project" }> = {
+	...base,
+	kind: "project",
+	project: { id: "p1", name: "acme/shop" },
+	scripts: [{ runner: "pnpm", name: "test", command: "pnpm run test" }],
+};
 /** The owner's Scripts: stored first with their menus, then what the folder declares; then none. */
-const SCRIPT_KINDS: ThreadContext[] = [
+const SCRIPT_KINDS: (typeof PROJECT)[] = [
 	{
 		...PROJECT,
 		machine: { ...PROJECT.machine, isOwner: true },
@@ -251,10 +221,7 @@ const EDITOR_WORD: Record<EditorChoice, string> = {
 	sublime: "Sublime Text",
 	system: "Files",
 };
-const openWithCtx = (
-	owner: boolean,
-	newBranch?: DetailsCtx["newBranch"],
-): DetailsCtx => ({
+const openWithCtx = (owner: boolean): DetailsCtx => ({
 	branch: null,
 	host: "github",
 	ask: noopFile,
@@ -263,7 +230,6 @@ const openWithCtx = (
 	openTerminal: noopFile,
 	editor: { current: "vscode", label: (e) => EDITOR_WORD[e] },
 	openIn: noopFile,
-	...(newBranch ? { newBranch } : {}),
 	facts: {
 		is: {
 			folder: true,
@@ -271,25 +237,9 @@ const openWithCtx = (
 			notOwner: !owner,
 			"has.vscode": true,
 			"has.zed": true,
-			...(newBranch ? { branchAndPush: true } : {}),
 		},
 	},
 });
-const detachedRows = (pushable: boolean) => {
-	const ctx = openWithCtx(true, {
-		name: "prismalens/acme-shop-1f2e",
-		pushable,
-	});
-	return detailsRows({
-		kind: "thread",
-		machine: "build-box · Linux",
-		place: { name: "acme/shop", path: "/work/pl-1f2e/repo" },
-		detached: "9f3c2ab",
-		changes: { added: 12, removed: 3 },
-		folder: <DetailsFolder ctx={ctx} />,
-		actions: <DetailsActions ctx={ctx} primary="branchAndPush" />,
-	});
-};
 
 /** UI 2's states in the gallery (#1024). Only UI 2 edits this file. */
 const noopFile = () => {};
@@ -620,29 +570,13 @@ export const panelGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "kinds",
-		title: "The panel's kind tab, per kind",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				{KINDS.map((c) => (
-					<div key={c.kind} className={box}>
-						<KindTab context={c} />
-					</div>
-				))}
-			</div>
-		),
-	},
-	{
 		id: "kind-scripts",
 		title:
-			"Project scripts: stored ones the owner changes, then detected; then none",
+			"The Project tab's scripts: stored ones the owner changes, then detected; then none",
 		render: () => (
 			<div className="grid gap-4 md:grid-cols-2">
 				{SCRIPT_KINDS.map((c) => (
-					<div
-						key={c.kind + String(c.kind === "project" && c.scripts.length)}
-						className={box}
-					>
+					<div key={c.scripts.length} className={box}>
 						<KindTab context={c} />
 					</div>
 				))}
@@ -666,25 +600,6 @@ export const panelGallery: GallerySection[] = [
 							<SurfaceMore id="thread.details" ctx={openWithCtx(owner)} />
 						</div>
 					</Surface>
-				))}
-			</div>
-		),
-	},
-	{
-		id: "details-detached",
-		title:
-			"A detached worktree: its tip, and a branch to make (pushable, then not)",
-		render: () => (
-			<div className="grid gap-4 md:grid-cols-2">
-				{[true, false].map((pushable) => (
-					// Wide enough that "Open with" never folds: at 280 px Linux fonts fold it and Windows' don't.
-					<div key={String(pushable)} className="w-full max-w-[360px]">
-						<DetailsCard
-							rows={detachedRows(pushable)}
-							layout={DETAILS_LAYOUT.thread}
-							height={BOX_H}
-						/>
-					</div>
 				))}
 			</div>
 		),

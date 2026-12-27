@@ -201,8 +201,7 @@ function RepoLines(
 	const pickOn = (when: boolean) => when && pick();
 	return (
 		<Surface id="thread.details" ctx={card.ctx}>
-			<div
-				role="group"
+			<fieldset
 				aria-label={name}
 				className="flex min-w-0 flex-col rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
 				onContextMenuCapture={pick}
@@ -218,7 +217,7 @@ function RepoLines(
 					act={<span className="min-w-22 shrink-0 pr-1">{changes}</span>}
 				/>
 				{line}
-			</div>
+			</fieldset>
 		</Surface>
 	);
 }
