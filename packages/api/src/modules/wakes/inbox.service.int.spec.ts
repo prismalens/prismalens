@@ -352,8 +352,8 @@ describe("InboxService (#1101)", () => {
 			});
 		const other = await thread();
 		await queue("refused", "message", from.id, 1);
-		await queue("notice", "notice", from.id, 2);
 		await queue("other", "message", other.id, 3);
+		await queue("notice", "notice", from.id, 2);
 		const got = await inbox.queuedTree(to.id, async (m) => m.fromId === from.id);
 		expect(got.map((m) => m.id)).toEqual(["notice", "other"]);
 		expect((await prisma.threadMessage.findUniqueOrThrow({ where: { id: "refused" } })).state).toBe("queued");

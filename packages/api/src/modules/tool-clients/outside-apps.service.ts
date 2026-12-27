@@ -368,8 +368,10 @@ export class OutsideAppsService implements OnApplicationShutdown {
 
 	/** Off first, then every request of the same app that is open or allowed but not collected. */
 	async disconnect(id: string): Promise<void> {
+		// Listed first: one collected while the app is turned off is no longer open after it.
+		const waiting = this.requests.open();
 		await this.clients.turnOff(id, "disconnected", "person");
-		for (const request of this.requests.open()) {
+		for (const request of waiting) {
 			const client = await this.servers
 				.get(request.address)
 				?.clientOf(request.registration);

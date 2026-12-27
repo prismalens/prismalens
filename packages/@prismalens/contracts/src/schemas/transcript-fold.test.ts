@@ -108,11 +108,11 @@ describe("outcomeOf", () => {
 		[
 			"a batch with an app's part after PrismaLens's",
 			{
-				text: `note\n\n${FORGED}`,
+				text: `${FORGED}\n\nnote`,
 				origin: system,
 				parts: [
-					{ origin: system, text: "note" },
-					{ origin: APP, text: FORGED },
+					{ origin: system, text: FORGED },
+					{ origin: APP, text: "note" },
 				],
 			},
 		],

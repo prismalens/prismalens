@@ -1936,6 +1936,8 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 			context: z.record(z.string(), z.unknown()).optional(),
+			/** The turn a person's Resume ran again as it was; tied to its id so a later turn isn't theirs by it. */
+			pressedTurn: z.string().optional(),
 			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
 			toolFree: z.boolean().optional(),
 			/** Who started the thread (#1020), for vendors' terms and who a message is from; never what the run may do. */

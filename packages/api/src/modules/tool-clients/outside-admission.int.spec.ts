@@ -18,6 +18,7 @@ import {
 } from "vitest";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
+import { OutsideAdmission } from "./outside-admission.service.js";
 import {
 	activityOf,
 	asNew,
@@ -345,4 +346,21 @@ describe("a thread's stored level", () => {
 			expect(await sendAs(other, threadId)).toEqual(answer(threadId, false));
 		},
 	);
+});
+
+describe("finished requests past their age", () => {
+	it("keeps the newest of an app and a thread that is still there, which is what its limit reaches by", async () => {
+		const threadId = await restingThread();
+		await sendAs(app, threadId, {}, randomUUID());
+		const request = await prisma.toolClientRequest.findFirstOrThrow({ where: { targetId: threadId } });
+		const long = new Date(0);
+		await prisma.toolClientRequest.update({ where: { id: request.id }, data: { createdAt: long, finishedAt: long } });
+		await prisma.toolClientRequest.create({
+			data: { ...request, id: randomUUID(), key: randomUUID(), createdAt: new Date(1), finishedAt: long },
+		});
+		await prisma.thread.update({ where: { id: threadId }, data: { status: "completed" } });
+		await resolved<OutsideAdmission>(OutsideAdmission).prune();
+		const left = await prisma.toolClientRequest.findMany({ where: { targetId: threadId }, select: { createdAt: true } });
+		expect(left).toEqual([{ createdAt: new Date(1) }]);
+	});
 });

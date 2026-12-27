@@ -1382,11 +1382,16 @@ export class ThreadTreeService
 		if (fresh?.state !== "queued") return;
 		// The receiver may have been raised since it was sent. Held for good: a try each pass would wait forever.
 		if (await raisesApp(this.prisma, m, m.toId)) {
+			// Held only once its end is stored: a held message gets no later pass.
+			if (
+				this.inbox &&
+				!(await this.inbox.failed(m.toId, m.id, { cause: "above_limit" }))
+			)
+				return;
 			await this.prisma.threadMessage.updateMany({
 				where: { id: m.id, state: "queued" },
 				data: { state: "held" },
 			});
-			await this.inbox?.failed(m.toId, m.id, { cause: "above_limit" });
 			return;
 		}
 		const got = await this.io.deliver(m.toId, said, {

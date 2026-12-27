@@ -77,6 +77,8 @@ describe("outside apps in the whole app", () => {
 
 		expect((await turnOn()).status).toBe(200);
 		expect(await accepts(ports.local)).toBe(true);
+		const live = await send(ports.local, "/.well-known/oauth-protected-resource");
+		expect([live.status, live.json?.resource]).toEqual([200, `http://localhost:${ports.local}/mcp`]);
 		await pl.stop();
 		expect(await accepts(ports.local)).toBe(false);
 		await pl.boot({ pauseDispatch: true });

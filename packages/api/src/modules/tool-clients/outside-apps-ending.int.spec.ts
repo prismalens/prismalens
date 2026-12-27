@@ -260,6 +260,18 @@ describe("a database put back from a backup", () => {
 		for (const row of saved.records) await database.toolClientRecord.create({ data: row });
 	};
 
+	it("notes the sign-in a new one replaces, so a restored database can't bring it back", async () => {
+		freeze();
+		const s = await side();
+		const a = await signIn(s);
+		const saved = await snapshot();
+		await signIn(s, { clientId: a.clientId });
+		const file = JSON.parse(readFileSync(endedFile(), "utf8"));
+		expect(file.ended).toEqual({
+			[saved.client.signInId as string]: { at: Date.now(), reason: "disconnected" },
+		});
+	});
+
 	it("does not bring a disconnected app back", async () => {
 		freeze();
 		const s = await side();

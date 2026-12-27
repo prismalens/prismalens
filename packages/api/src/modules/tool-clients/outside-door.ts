@@ -362,6 +362,8 @@ function webRequest(
 	cut: AbortController,
 ): Request {
 	res.once("close", () => cut.abort());
+	// It may have closed while the token was looked up.
+	if (res.destroyed) cut.abort();
 	const headers = new Headers();
 	for (const [name, value] of Object.entries(req.headers))
 		if (typeof value === "string" && name !== "authorization")

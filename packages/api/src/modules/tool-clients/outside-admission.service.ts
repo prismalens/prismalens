@@ -283,7 +283,7 @@ export class OutsideAdmission {
 		for (const { threadId: id, payload } of jobs) {
 			const data = jobOf(payload);
 			const clientId = data && appOf(data);
-			if (!clientId || pressedByPerson(data.resume)) continue;
+			if (!clientId || pressedByPerson(data)) continue;
 			// One that fails stays queued, and the dispatcher asks again before it runs; the others still end.
 			try {
 				const refused = await this.prisma.$transaction((tx) =>
@@ -296,6 +296,7 @@ export class OutsideAdmission {
 					id,
 					refused,
 					own ? (tx) => putBack(tx, clientId, id) : undefined,
+					payload,
 				);
 			} catch (e) {
 				logger.error("Could not cancel a queued turn", e);
@@ -310,8 +311,22 @@ export class OutsideAdmission {
 			where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 			select: { id: true },
 		});
+		// What says an app's limit stands behind a thread, for as long as the thread is there.
+		const reach = await this.prisma.toolClientRequest.findMany({
+			where: { tool: { in: ["start", "send"] }, targetId: { not: null } },
+			orderBy: { createdAt: "desc" },
+			distinct: ["toolClientId", "targetId"],
+			select: { id: true, targetId: true },
+		});
+		const threads = await this.prisma.thread.findMany({
+			where: { id: { in: reach.flatMap((r) => r.targetId ?? []) } },
+			select: { id: true },
+		});
+		const there = new Set(threads.map((t) => t.id));
+		const kept = reach.filter((r) => r.targetId && there.has(r.targetId));
 		await this.prisma.toolClientRequest.deleteMany({
 			where: {
+				id: { notIn: kept.map((r) => r.id) },
 				AND: [
 					{
 						OR: [

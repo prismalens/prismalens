@@ -159,9 +159,13 @@ export function hold(
 	port: number,
 	host: "127.0.0.1" | "::1" = "127.0.0.1",
 ): Promise<TcpServer | null> {
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		const server = createTcpServer((socket) => socket.destroy());
-		server.once("error", () => resolve(null));
+		server.once("error", (error: NodeJS.ErrnoException) => {
+			// Anything else would fail on every port, and `freePair` would search for ever.
+			if (error.code === "EADDRINUSE" || error.code === "EACCES") resolve(null);
+			else reject(error);
+		});
 		server.listen({ port, host, exclusive: true }, () => {
 			held.push(server);
 			resolve(server);
@@ -184,19 +188,13 @@ async function isFree(port: number): Promise<boolean> {
 	return found.length === HOSTS.length;
 }
 
-async function anyPort(): Promise<number> {
-	const server = createTcpServer();
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	const { port } = server.address() as { port: number };
-	await release(server);
-	return port;
-}
+/** Below the ports systems hand out themselves, so no other test's connection takes one meanwhile. */
+const somePort = () => 20_000 + Math.floor(Math.random() * 12_000);
 
 export async function freePair(): Promise<{ local: number; https: number }> {
 	for (;;) {
-		const local = await anyPort();
-		const https = await anyPort();
+		const local = somePort();
+		const https = somePort();
 		if (local !== https && (await isFree(local)) && (await isFree(https)))
 			return { local, https };
 	}

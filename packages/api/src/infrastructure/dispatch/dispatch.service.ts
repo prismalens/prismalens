@@ -1378,8 +1378,9 @@ export class DispatchService
 
 	/** A turn left queued because taking it back failed never reaches an agent; it is taken back again. */
 	private async appMayStart(job: ClaimedJob): Promise<boolean> {
-		const app = jobApp(job.payload);
-		if (!app || pressedByPerson(jobResume(job.payload))) return true;
+		const data = ThreadJobDataSchema.safeParse(safeJson(job.payload));
+		const app = data.success ? appOf(data.data) : null;
+		if (!data.success || !app || pressedByPerson(data.data)) return true;
 		const id = job.threadId;
 		const refused = await this.prisma
 			.$transaction((tx) => this.appRefusal(tx, app, id))
@@ -4612,6 +4613,7 @@ export class DispatchService
 			...again,
 			turn: { id: randomUUID(), retries: 0, from: turnId },
 		};
+		data.pressedTurn = data.turn.id;
 		if (!(await this.rearm(id, data, clock.date(), { cut: turnId })))
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
@@ -4807,8 +4809,17 @@ export class DispatchService
 		id: string,
 		reason: string,
 		put?: (tx: Prisma.TransactionClient) => Promise<void>,
+		/** The payload the caller decided on: another turn queued since then stays. */
+		checked?: string,
 	): Promise<boolean> {
 		const taken = await this.prisma.$transaction(async (tx) => {
+			if (checked !== undefined) {
+				const job = await tx.job.findUnique({
+					where: { threadId: id },
+					select: { payload: true },
+				});
+				if (job?.payload !== checked) return false;
+			}
 			const store = new PrismaJobStore(tx.job as unknown as JobDelegate);
 			if (!(await store.cancelIfPending(id))) return false;
 			const { payload } = await tx.job.findUniqueOrThrow({

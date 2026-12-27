@@ -248,7 +248,8 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		.flatMap(eachPart);
 	// PrismaLens's own notes (a restart, a limit's resume, a wake, a skip) are not the user's words (#981).
 	const messages = said.filter((m) => authorOf(m) === "you");
-	const restarts = said.filter((m) => m.via?.restart);
+	// An app's message sent again after a restart is still the app's, so it stays fenced.
+	const restarts = said.filter((m) => m.via?.restart && authorOf(m) !== "app");
 	const fromApps = said.filter((m) => authorOf(m) === "app");
 	const notes = said.filter(
 		(m) =>

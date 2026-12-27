@@ -66,8 +66,14 @@ export function appOf(data: ThreadJobData): string | null {
 }
 
 /** The person pressed Resume or Retry now: the turn is theirs, whoever's message it goes on with. */
-export const pressedByPerson = (resume: Resume | undefined): boolean =>
-	resume?.restart?.by === "operator" || resume?.cause === "retry";
+export const pressedByPerson = ({
+	resume,
+	turn,
+	pressedTurn,
+}: ThreadJobData): boolean =>
+	resume?.restart?.by === "operator" ||
+	resume?.cause === "retry" ||
+	(!!turn && pressedTurn === turn.id);
 
 /** Messages as one, a blank line between them, each with its own sender; `mixed` is who a batch of several kinds is from. */
 export function batchOf(

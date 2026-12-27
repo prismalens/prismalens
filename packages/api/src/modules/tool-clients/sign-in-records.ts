@@ -208,10 +208,12 @@ export class SignInRecords {
 				data: { usedAt: date() },
 			});
 			if (count === 0) return { ok: false, signInId };
-			if (kind === "AuthorizationCode")
-				return (await this.collect(tx, signInId))
-					? { ok: true, signInId }
+			if (kind === "AuthorizationCode") {
+				const collected = await this.collect(tx, signInId);
+				return collected
+					? { ok: true, signInId, replaced: collected.replaced }
 					: { ok: false, signInId: null };
+			}
 			const client = await live(tx, signInId);
 			if (!client) return { ok: false, signInId: null };
 			await tx.toolClient.update({
@@ -221,6 +223,8 @@ export class SignInRecords {
 			return { ok: true, signInId };
 		});
 		if (got.ok) {
+			if (got.replaced)
+				await this.clients.noteEnded(got.replaced, "disconnected");
 			if (kind === "AuthorizationCode" && got.signInId)
 				this.collected(got.signInId);
 			return;
@@ -242,14 +246,23 @@ export class SignInRecords {
 	}
 
 	/** The app is connected from here on, with what the person allowed. */
-	private async collect(tx: Tx, signInId: string): Promise<boolean> {
+	private async collect(
+		tx: Tx,
+		signInId: string,
+	): Promise<{ replaced: string | null } | null> {
 		const allowed = await this.allowed(tx, signInId);
-		if (!allowed) return false;
+		if (!allowed) return null;
 		const registration = this.key("Client", allowed.clientId);
 		const app = await tx.toolClientRecord.findUnique({
 			where: { address_kind_hash: registration },
 		});
-		if (!app) return false;
+		if (!app) return null;
+		const earlier = app.toolClientId
+			? await tx.toolClient.findUnique({
+					where: { id: app.toolClientId },
+					select: { signInId: true },
+				})
+			: null;
 		const client = await this.clients.connectIn(tx, {
 			id: app.toolClientId,
 			claimedName: allowed.claimedName,
@@ -278,7 +291,7 @@ export class SignInRecords {
 		await tx.toolClientRecord.delete({
 			where: { address_kind_hash: this.key(ALLOWED, signInId) },
 		});
-		return true;
+		return { replaced: earlier?.signInId ?? null };
 	}
 
 	/** The connected app a registration belongs to, if it ever was one. */
@@ -292,8 +305,26 @@ export class SignInRecords {
 
 	/** The oldest registration nobody allowed goes, so a flood can't shut out the next real app. */
 	private async makeRoom(tx: Tx): Promise<void> {
+		// Allowed and not yet collected: its app is about to come back for it.
+		const approved = await tx.toolClientRecord.findMany({
+			where: {
+				address: this.address,
+				kind: ALLOWED,
+				expiresAt: { gt: date() },
+			},
+			select: { payload: true },
+		});
 		const unused = await tx.toolClientRecord.findMany({
-			where: { address: this.address, kind: "Client", toolClientId: null },
+			where: {
+				address: this.address,
+				kind: "Client",
+				toolClientId: null,
+				hash: {
+					notIn: approved.map((r) =>
+						hashOf(AllowedSchema.parse(JSON.parse(r.payload)).clientId),
+					),
+				},
+			},
 			orderBy: { createdAt: "desc" },
 			skip: UNUSED_REGISTRATIONS_MAX - 1,
 			select: { hash: true },

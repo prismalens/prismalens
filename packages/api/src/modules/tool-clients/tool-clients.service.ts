@@ -180,13 +180,18 @@ export class ToolClientsService {
 		reason: OffReason,
 		by: "app" | "person" | "prismalens",
 	): Promise<boolean> {
+		await this.noteEnded(signInId, reason);
+		return this.end(signInId, reason, by);
+	}
+
+	/** Keeps a sign-in ended in a database put back from a backup. */
+	async noteEnded(signInId: string, reason: OffReason): Promise<void> {
 		try {
 			await this.ended.add(signInId, reason);
 		} catch (error) {
 			// Turning it off now matters more than keeping it off in a restored database.
 			logger.error("Could not note an ended sign-in in its file", error);
 		}
-		return this.end(signInId, reason, by);
 	}
 
 	private async end(
@@ -242,15 +247,16 @@ export class ToolClientsService {
 			select: { signInId: true },
 		});
 		const ids = live.flatMap(({ signInId }) => signInId ?? []);
+		// Written before they end, so a stop part way through still ends them at the next start.
+		const at = date().getTime();
+		await this.ended.write(
+			Object.fromEntries(ids.map((id) => [id, { at, reason: "reset" }])),
+		);
 		for (const id of ids) await this.end(id, "reset", "prismalens");
 		if (!readable || ids.length > 0)
 			await this.prisma.toolClientRecord.deleteMany({
 				where: { signInId: { not: null } },
 			});
-		const at = date().getTime();
-		await this.ended.write(
-			Object.fromEntries(ids.map((id) => [id, { at, reason: "reset" }])),
-		);
 	}
 
 	/** The app was heard from. A minute's accuracy is enough for a 30-day limit. */

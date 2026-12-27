@@ -120,8 +120,7 @@ describe("registering", () => {
 		expect(first).toEqual(Array(20).fill(201));
 		const over = await registerRaw(s, body);
 		expect(over.status).toBe(429);
-		expect(Number(over.headers["retry-after"])).toBeGreaterThan(0);
-		expect(Number(over.headers["retry-after"])).toBeLessThanOrEqual(60);
+		expect(over.headers["retry-after"]).toBe("60");
 		advance(MINUTE + 1000);
 		expect((await registerRaw(s, body)).status).toBe(201);
 	});
@@ -139,6 +138,20 @@ describe("registering", () => {
 		const next = await openSignIn(s, new Browser(), ids[1] as string);
 		expect([oldest.uid === null, next.uid === null]).toEqual([true, false]);
 		expect(oldest.location).toBeUndefined();
+	});
+
+	it("never drops the oldest registration while its approval waits to be collected", async () => {
+		freeze();
+		const s = await side();
+		const oldest = await register(s);
+		for (let i = 1; i < 100; i++) {
+			advance(i % 19 === 0 ? MINUTE + 1000 : 1000);
+			await register(s);
+		}
+		await allow(s, { clientId: oldest });
+		advance(MINUTE + 1000);
+		await register(s);
+		expect((await openSignIn(s, new Browser(), oldest)).uid).toEqual(expect.any(String));
 	});
 
 	it("keeps a registration nobody allowed for one hour", async () => {

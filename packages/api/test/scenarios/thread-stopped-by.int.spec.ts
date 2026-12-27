@@ -217,7 +217,7 @@ describe("a later turn is not the app's", () => {
 		).toBe(true);
 		expect((await row(id)).stoppedBy).toBeNull();
 		await personStops(id);
-		expect((await info(id))?.stoppedBy).toBeUndefined();
+		expect(await info(id)).toEqual({ status: "stopped" });
 	});
 });
 

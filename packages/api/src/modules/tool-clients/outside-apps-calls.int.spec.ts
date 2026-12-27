@@ -208,7 +208,7 @@ describe("a program inside an agent PrismaLens runs", () => {
 		const inside = await fromChild(true, ...request);
 		const outside = await fromChild(false, ...request);
 		expect(inside.status).toBe(403);
-		expect(inside.text).toContain("inside_agent");
+		expect(JSON.parse(inside.text).error).toBe("inside_agent");
 		expect(outside.status).toBe(200);
 	});
 
@@ -222,7 +222,7 @@ describe("a program inside an agent PrismaLens runs", () => {
 		);
 		const inside = await fromChild(true, ...request);
 		expect(inside.status).toBe(403);
-		expect(inside.text).toContain("inside_agent");
+		expect(JSON.parse(inside.text).error).toBe("inside_agent");
 		expect((await fromChild(false, ...request)).status).toBe(201);
 	});
 
@@ -241,7 +241,7 @@ describe("a program inside an agent PrismaLens runs", () => {
 			...post(s, "/token", { "content-type": "application/x-www-form-urlencoded" }, form),
 		);
 		expect(inside.status).toBe(403);
-		expect(inside.text).toContain("inside_agent");
+		expect(JSON.parse(inside.text).error).toBe("inside_agent");
 		expect(await prisma.toolClient.count()).toBe(0);
 		const unmarked = await allow(s);
 		expect((await exchange(s, unmarked)).status).toBe(200);

@@ -61,8 +61,12 @@ export class ThreadCatalog {
 				);
 			const lines = [
 				...agentLines(agent, limitOf(agent.id), agent.models.entries.length),
-				...((await caller.limited?.()) ? [] : [await this.used(agent.id)]),
 			];
+			if (!(await caller.limited?.())) {
+				const used = await this.used(agent.id);
+				// The app may have been limited to some projects while this was read.
+				if (!(await caller.limited?.())) lines.push(used);
+			}
 			return (await caller.check("read", null)) ?? said(lines.join("\n"));
 		}
 		const [projects, level, room] = await Promise.all([
