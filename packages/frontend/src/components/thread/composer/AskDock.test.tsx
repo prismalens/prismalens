@@ -22,7 +22,7 @@ vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: mockOnHost }),
 }));
 
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: mockAnswerMutate, isPending: false }),
 	useAnswerSecret: () => ({ mutate: mockSecretMutate, isPending: false }),
 }));

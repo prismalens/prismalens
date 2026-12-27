@@ -30,7 +30,7 @@ import {
 } from "@/hooks/use-list-hold";
 import { useNow } from "@/hooks/use-now";
 import { useRowKeys } from "@/hooks/use-row-keys";
-import { useSettleUndo } from "@/hooks/use-settle-undo";
+import { byPromise, useSettleUndo } from "@/hooks/use-settle-undo";
 import {
 	type ThreadFeedInput,
 	useFeedRow,
@@ -116,7 +116,7 @@ export function useThreadListModel(
 function useStops(): ReadonlyMap<string, number> {
 	const requests = useMutationState({
 		filters: {
-			mutationKey: orpc.investigations.cancel.mutationKey(),
+			mutationKey: orpc.threadRuns.cancel.mutationKey(),
 			predicate: (m) => m.state.status !== "error",
 		},
 		select: (m) => ({
@@ -164,8 +164,12 @@ export function ThreadList() {
 		select: (l) => (l.search as { by?: string }).by,
 	});
 	const project = useListProject();
-	const settle = useSettleThread();
-	const { undo, settle: onSettle, restore } = useSettleUndo(settle.mutate);
+	const settle = useSettleThread("useSettleUndo says it by toast");
+	const {
+		undo,
+		settle: onSettle,
+		restore,
+	} = useSettleUndo(byPromise(settle.mutateAsync));
 	const said = useAnnouncer(units, useCurrentThread());
 	const listRef = useRef<HTMLDivElement>(null);
 	useRowKeys(listRef, 'a[data-testid="thread-row"]');

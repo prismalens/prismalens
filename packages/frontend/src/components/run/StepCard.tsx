@@ -18,8 +18,8 @@ import {
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
+import { commandGist, shortPath } from "@/lib/command-text";
 import { refusalReason, refusalSentence } from "@/lib/refusal-sentence";
-import { commandGist, shortPath } from "@/lib/report-view";
 import { type AskRecord, askEnd, refusedVerb } from "@/lib/run-asks";
 import { NODE_ICON } from "@/lib/spine";
 import { changeText } from "@/lib/turn-summary";
@@ -283,14 +283,6 @@ export function StepCard({
 						data-testid="step-args"
 					>
 						{step.pl.args}
-					</p>
-				)}
-				{step.dataNote && (
-					<p
-						className="pl-[22px] text-meta text-text-3"
-						data-testid="step-data-note"
-					>
-						{HARNESS_DATA_NOTE}
 					</p>
 				)}
 				{open && (

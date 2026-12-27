@@ -37,11 +37,11 @@ async function unread(): Promise<AttentionEvents> {
 
 beforeAll(async () => {
 	await pl.boot();
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: ASK },
 	});
-	threadId = started.investigationId;
+	threadId = started.threadId;
 	await finished(threadId);
 }, 60_000);
 
@@ -129,7 +129,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 	}, 30_000);
 
 	it("the unread count counts threads with an unread event, as the list draws one row per thread (#1193)", async () => {
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: ASK },
 		});

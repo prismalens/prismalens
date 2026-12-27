@@ -1,4 +1,4 @@
-- 'heading "Details: started by, then sub-agents and started threads" [level=2]'
+- 'heading "Sub-agents tab: started by, then sub-agents and started threads" [level=2]'
 - paragraph: Started · 3 running
 - link /Started by Checkout \d+[hmsp]+ after deploy Checkout \d+[hmsp]+ after deploy Working/:
   - /url: /threads/t0

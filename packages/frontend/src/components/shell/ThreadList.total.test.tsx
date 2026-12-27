@@ -18,7 +18,6 @@ const at = "2026-11-12T15:15:00.000Z";
 const running = {
 	id: "00000000-0000-4000-8000-000000000001",
 	status: "running",
-	kind: "chat",
 	title: "Bisect the deploy",
 	subject: "none",
 	section: "working",

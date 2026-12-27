@@ -263,14 +263,15 @@ afterEach(async () => {
 	}
 });
 
-describe("Permissions no longer holds the GitHub token row (PRVIEW 1)", () => {
-	it("renders no unattended GitHub token row", async () => {
+describe("one treatment for every thread, whoever starts it", () => {
+	it.each([
+		["Permissions", () => <PermissionsSettings />],
+		["Agent", () => <HarnessSettings />],
+	])("%s offers no setting for scheduled threads only", async (_page, view) => {
 		await act(async () => {
-			root.render(<PermissionsSettings />);
+			root.render(view());
 		});
-		expect(
-			container.querySelector('[data-testid="harness-unattended-github-row"]'),
-		).toBeNull();
+		expect(container.innerHTML).not.toMatch(/unattended/i);
 	});
 });
 
@@ -382,91 +383,6 @@ describe("HarnessSettings resume after a restart (#981)", () => {
 				).join("\n"),
 			).toContain("Only the computer running PrismaLens can change this.");
 			expect(document.body.textContent).not.toContain("carry on if it was off");
-		} finally {
-			delete mockSettings.canEditRuntime;
-		}
-	});
-});
-
-describe("HarnessSettings unattended turn limit (#1334)", () => {
-	const row = () =>
-		container.querySelector(
-			'[data-testid="harness-unattended-turn-limit-row"]',
-		);
-	const select = () =>
-		container.querySelector<HTMLButtonElement>(
-			'[data-testid="harness-unattended-turn-limit"]',
-		);
-	const aboutOf = () =>
-		Array.from(
-			row()?.querySelectorAll('[data-testid="setting-about"]') ?? [],
-			(e) => e.getAttribute("aria-description"),
-		).join("\n");
-
-	it("reads 15 minutes when nothing is saved, and says threads a person starts have no limit", async () => {
-		await act(async () => {
-			root.render(<HarnessSettings />);
-		});
-		expect(row()?.textContent).toContain("Unattended turn limit");
-		expect(select()?.textContent).toBe("15 minutes");
-		expect(select()?.disabled).toBe(false);
-		expect(aboutOf()).toContain(
-			"How long a scheduled turn may run. Threads you start have no limit.",
-		);
-	});
-
-	it("shows the saved limit, in hours from 60 minutes up", async () => {
-		mockSettings.unattendedTurnMinutes = 30;
-		try {
-			await act(async () => {
-				root.render(<HarnessSettings />);
-			});
-			expect(select()?.textContent).toBe("30 minutes");
-			mockSettings.unattendedTurnMinutes = 60;
-			await act(async () => {
-				root.render(<HarnessSettings />);
-			});
-			expect(select()?.textContent).toBe("1 hour");
-			mockSettings.unattendedTurnMinutes = 240;
-			await act(async () => {
-				root.render(<HarnessSettings />);
-			});
-			expect(select()?.textContent).toBe("4 hours");
-		} finally {
-			delete mockSettings.unattendedTurnMinutes;
-		}
-	});
-
-	it("offers Reset only when it is not 15 (what it sends is in HarnessSettings.turnLimit.test.tsx)", async () => {
-		await act(async () => {
-			root.render(<HarnessSettings />);
-		});
-		expect(row()?.textContent).not.toContain("Reset");
-		mockSettings.unattendedTurnMinutes = 120;
-		try {
-			await act(async () => {
-				root.render(<HarnessSettings />);
-			});
-			expect(
-				Array.from(row()?.querySelectorAll("button") ?? []).some(
-					(b) => b.textContent === "Reset",
-				),
-			).toBe(true);
-		} finally {
-			delete mockSettings.unattendedTurnMinutes;
-		}
-	});
-
-	it("is read-only on a paired device, and says who can change it", async () => {
-		mockSettings.canEditRuntime = false;
-		try {
-			await act(async () => {
-				root.render(<HarnessSettings />);
-			});
-			expect(select()?.disabled).toBe(true);
-			expect(
-				row()?.querySelector('[data-testid="host-only"]')?.textContent,
-			).toBe("Only the computer running PrismaLens can change this.");
 		} finally {
 			delete mockSettings.canEditRuntime;
 		}

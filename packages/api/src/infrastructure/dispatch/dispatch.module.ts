@@ -7,8 +7,8 @@ import { PrismaModule } from "../../core/prisma/prisma.module.js";
 import { RUNS_IN_FLIGHT } from "../../core/runs-in-flight.js";
 import { GatewayModule } from "../../modules/gateway/gateway.module.js";
 import { IntegrationsModule } from "../../modules/integrations/integrations.module.js";
-import { InvestigationsModule } from "../../modules/investigations/investigations.module.js";
 import { RunWorkspacesModule } from "../../modules/run-workspaces/run-workspaces.module.js";
+import { ThreadRunsModule } from "../../modules/thread-runs/thread-runs.module.js";
 import { ThreadQueue } from "../queue/thread-queue.js";
 import { DispatchService } from "./dispatch.service.js";
 import { EventBusModule } from "./event-bus.module.js";
@@ -17,7 +17,7 @@ import { EventBusModule } from "./event-bus.module.js";
 @Module({
 	imports: [
 		EventBusModule,
-		forwardRef(() => InvestigationsModule),
+		forwardRef(() => ThreadRunsModule),
 		IntegrationsModule,
 		GatewayModule,
 		HarnessModule,

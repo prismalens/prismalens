@@ -17,13 +17,10 @@ const id = (n: number) =>
 
 const threadRow = (over: Record<string, unknown> = {}) => ({
 	id: RUN_ID,
-	incidentId: null,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	subject: "none",
 	status: "completed",
-	kind: "chat",
 	title: "Why does checkout cache miss",
 	accessLevel: null,
 	harness: null,
@@ -32,8 +29,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 	startedAt: null,
 	completedAt: new Date().toISOString(),
 	summary: null,
-	rootCause: null,
-	rootCauseCategory: null,
 	error: null,
 	awaitingApprovalAt: null,
 	origin: "local",
@@ -249,7 +244,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				}),
 				threadRow({
 					id: threadId,
-					title: "Checkout latency investigation",
+					title: "Checkout latency thread",
 					section: hasNewActivity ? "working" : "settled",
 					status: hasNewActivity ? "running" : "completed",
 					completedAt: hasNewActivity ? null : ago(60 * MIN),
@@ -273,7 +268,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(rows).toHaveCount(2);
 		await expect(rows.nth(0)).toHaveAttribute("data-id", threadId);
 		await expect(rows.nth(0)).toHaveAttribute("data-state", "working");
-		await expect(rows.nth(0)).toContainText("Checkout latency investigation");
+		await expect(rows.nth(0)).toContainText("Checkout latency thread");
 	});
 
 	test("3. The palette narrows by typing and holds no filters; the sidebar's search keeps the rows that hold every word, in place, and clearing it restores them", async ({
@@ -290,8 +285,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			}),
 			threadRow({
 				id: id(302),
-				title: "Beta investigation on repo two",
-				kind: "report",
+				title: "Beta thread on repo two",
 				lastActivityAt: ago(60 * MIN),
 			}),
 			threadRow({
@@ -325,12 +319,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		const titles = page.getByTestId("thread-list").getByTestId("thread-row");
 		await expect(titles).toHaveText([
 			"Alpha chat on repo one",
-			"Beta investigation on repo two",
+			"Beta thread on repo two",
 			"Gamma scheduled check",
 		]);
 		const search = page.getByTestId("list-search");
 		await search.fill("repo TWO");
-		await expect(titles).toHaveText(["Beta investigation on repo two"]);
+		await expect(titles).toHaveText(["Beta thread on repo two"]);
 		// A state is a word the row holds, so it narrows the list too.
 		await search.fill("working");
 		await expect(titles).toHaveText(["Alpha chat on repo one"]);
@@ -349,16 +343,13 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(HOME_URL);
 	});
 
-	// #1101's list is flat (sheet §1): a case's threads are rows of their own, not one block.
-	test("4. A case's threads list as rows of their own, by last activity, each titled by itself and opening its own thread", async ({
+	// #1101's list is flat (sheet §1): a unit's threads are rows of their own, not one block.
+	test("4. A unit's threads list as rows of their own, by last activity, each titled by itself and opening its own thread", async ({
 		page,
 	}) => {
-		const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
 		const t1 = threadRow({
 			id: id(401),
-			incidentId: INCIDENT_ID,
 			title: "Root cause analysis",
-			triggerType: "auto_critical",
 			status: "running",
 			completedAt: null,
 			section: "working",
@@ -366,20 +357,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		});
 		const t2 = threadRow({
 			id: id(402),
-			incidentId: INCIDENT_ID,
 			title: "Mitigation run",
 			lastActivityAt: ago(5 * MIN),
 		});
 		await serveFeed(page, () => [
 			{
 				section: "active",
-				incident: {
-					id: INCIDENT_ID,
-					number: 99,
-					title: "Gateway 502 spike",
-					severity: "critical",
-					status: "investigating",
-				},
 				threads: [t1, t2],
 			},
 			...single([
@@ -396,7 +379,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
 		const at = (n: number) => "/threads/" + id(n);
-		// By last activity: the case's first run, the plain thread, then the case's other run.
+		// By last activity: the unit's first thread, the plain thread, then the unit's other one.
 		await expect(rows).toHaveCount(3);
 		await expect(rows.nth(0)).toHaveAttribute("data-id", id(401));
 		await expect(rows.nth(0)).toHaveAttribute("href", at(401));
@@ -406,7 +389,6 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(rows.nth(2)).toHaveAttribute("href", at(402));
 		await expect(rows.nth(2)).toHaveText("Mitigation run");
 		await expect(page.getByTestId("thread-unit")).toHaveCount(0);
-		await expect(page.getByTestId("thread-incident-chip")).toHaveCount(0);
 		await rows.nth(0).click();
 		await expect(page).toHaveURL(at(401));
 	});
@@ -434,8 +416,6 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(sidebar.getByTestId("nav-projects")).toHaveCount(0);
 		// At full width the list is in the sidebar, so its rail door stays hidden.
 		await expect(sidebar.getByTestId("nav-threads")).toBeHidden();
-		await expect(sidebar.getByTestId("nav-incidents")).toBeHidden();
-		await expect(sidebar.getByTestId("nav-alerts")).toHaveCount(0);
 		// Settings sits at the foot, below the list.
 		const settingsBox = await sidebar.getByTestId("nav-settings").boundingBox();
 		const listBox = await sidebar.getByTestId("thread-list").boundingBox();

@@ -13,6 +13,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { orpc } from "@/lib/api/orpc-client";
+import { sendFeedbackTo } from "@/lib/feedback";
 import {
 	afterFirstPaint,
 	firstContentPending,
@@ -81,11 +82,6 @@ vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),
 }));
 vi.mock("@/hooks/use-page-title", () => ({ usePageTitle: () => undefined }));
-vi.mock("@/hooks/use-toast", () => ({
-	useToast: () => ({
-		toast: (t: { title: string }) => log.push(["toast", t.title]),
-	}),
-}));
 vi.mock("@/lib/api/hooks", () => ({
 	useHarnesses: () => ({
 		data: {
@@ -254,6 +250,13 @@ async function renderWelcome() {
 	const at = log.findIndex((e) => e[0] === "first-content");
 	if (at >= 0) log.splice(at, 1);
 }
+
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		log.push(["toast", String(t.title)]);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
 
 describe("listedNames", () => {
 	it("joins none, one, two and three names as prose", () => {

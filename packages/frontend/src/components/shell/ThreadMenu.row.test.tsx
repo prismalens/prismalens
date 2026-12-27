@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, surfaceEntries } from "@/components/kit/registry";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { openRow, useKeptRow } from "@/lib/open-row";
 import { waitForUi } from "@/test/wait-for-ui";
 import { RowPin } from "./RowPin";
@@ -42,17 +43,16 @@ interface Said {
 	action?: ReactElement<{ onClick: () => void }>;
 }
 const said = vi.hoisted(() => [] as Said[]);
-vi.mock("@/hooks/use-toast", () => ({
-	toast: (t: Omit<Said, "gone">) => {
-		const one = { ...t, gone: false };
-		said.push(one);
-		return {
-			dismiss: () => {
-				one.gone = true;
-			},
-		};
-	},
-}));
+const say = vi.hoisted(() => (t: Omit<Said, "gone">) => {
+	const one = { ...t, gone: false };
+	said.push(one);
+	return {
+		dismiss: () => {
+			one.gone = true;
+		},
+	};
+});
+vi.mock("@/hooks/use-toast", () => ({ toast: say }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", async (real) => ({
 	...(await real<object>()),
 	threadMenuMutations: {
@@ -90,7 +90,6 @@ const thread = (over: Partial<MenuThread> = {}): MenuThread => ({
 	id: "t-1",
 	title: "Thread",
 	status: "completed",
-	scheduleId: null,
 	repositoryId: null,
 	settledAt: null,
 	pinnedAt: null,
@@ -184,6 +183,7 @@ beforeEach(() => {
 	unsettled.length = 0;
 	archives.calls.length = 0;
 	said.length = 0;
+	sendFeedbackTo(say as Parameters<typeof sendFeedbackTo>[0]);
 });
 afterEach(async () => {
 	await act(async () => root.unmount());
@@ -199,16 +199,13 @@ const forks = async (t: MenuThread) => {
 	);
 };
 
-describe("a row's menu forks only a thread with no schedule", () => {
-	it("offers Fork here and Side question on a plain thread, and turns both off with why on a schedule's thread", async () => {
-		expect(await forks(thread())).toEqual([
+describe("a row's menu offers its forks", () => {
+	it("offers Fork here and Side question", async () => {
+		const on = [
 			["fork", false, null],
 			["aside", false, null],
-		]);
-		expect(await forks(thread({ scheduleId: "s1" }))).toEqual([
-			["fork", true, "Not on scheduled threads"],
-			["aside", true, "Not on scheduled threads"],
-		]);
+		];
+		expect(await forks(thread())).toEqual(on);
 	});
 });
 
@@ -287,7 +284,7 @@ describe("a row's whole menu", () => {
 			expect(
 				Array.from(
 					document.querySelectorAll("[role=menuitem]"),
-					(i) => i.querySelector("span:not([data-testid])")?.textContent,
+					(i) => i.querySelector('[data-slot="name"]')?.textContent,
 				),
 			).toEqual(ALL);
 		},

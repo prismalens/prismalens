@@ -20,7 +20,9 @@ export function useConnectionDeletionImpact(id: string | null) {
 export function useDeleteConnection() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.integrations.deleteConnection.mutationOptions(),
+		...orpc.integrations.deleteConnection.mutationOptions({
+			meta: { ownError: "The Delete dialog shows it" },
+		}),
 		onSuccess: (_, { id }) => {
 			// The re-read asks each host's CLI and takes seconds; the token leaves the list now.
 			queryClient.setQueryData(
@@ -44,7 +46,9 @@ export function useDeleteConnection() {
 export function useTestConnection() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.integrations.testConnection.mutationOptions(),
+		...orpc.integrations.testConnection.mutationOptions({
+			meta: { ownError: "The line under the token" },
+		}),
 		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
 		},

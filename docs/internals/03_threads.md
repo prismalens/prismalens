@@ -5,10 +5,10 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 ## Where it lives
 
 - **Runs and dispatch**: `packages/api/src/infrastructure/dispatch/`. The dispatcher, admission and follow-ups, the in-process event bus and restart recovery.
-- **Threads**: `packages/api/src/modules/threads/` for lifecycle, status and settling; `packages/api/src/modules/investigations/` for the message, handoff and cancel routes and `follow-up-route.ts`.
+- **Threads**: `packages/api/src/modules/threads/` for lifecycle, status and settling; `packages/api/src/modules/thread-runs/` for the message, handoff and cancel routes and `follow-up-route.ts`.
 - **Waiting and noticing**: `packages/api/src/modules/wakes/`, `attention/` and `thread-tree/`.
 - **The engine**: `packages/@prismalens/engine/`. Runs one turn over ACP and classifies how it ended.
-- **Events**: `CanonicalEventSchema` in `packages/@prismalens/contracts/src/schemas/investigation.ts`.
+- **Events**: `CanonicalEventSchema` in `packages/@prismalens/contracts/src/schemas/thread-run.ts`.
 
 ## How it works
 
@@ -26,6 +26,8 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. A user's stop or settle ends the agent's wakes.
 
+**Messages wait in one line.** A message sent to a working or paused thread is stored in that thread's line, whoever sent it, and goes in the order stored; Send now takes one ahead of the rest. A Stop or a failed run holds the line until a person presses Continue; what they send now goes past it. A prompt that went out is never sent again by itself, except the one a usage limit cut.
+
 **Every message says who sent it.** Only the sending code sets its typed origin. A header line tells the agent when the sender isn't the user; a lone or scheduled slash command runs bare; a batched one goes as headed text.
 
 **Restarts.** A turn cut off by a backend restart resumes on its own only when it was recently active, its old agent process is gone and it isn't a crash loop.
@@ -40,4 +42,4 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 ## Names
 
-A thread is stored as the `Investigation` model, and much code still says "investigation".
+A thread is stored as the `Thread` model.

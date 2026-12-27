@@ -8,7 +8,7 @@ import { orpc } from "@/lib/api/orpc-client";
 /** The run's live changes, polled while it works; one query feeds the tab and the status box. */
 export function useWorktreeChanges(runId: string, live: boolean) {
 	return useQuery({
-		...orpc.investigations.getChanges.queryOptions({ input: { id: runId } }),
+		...orpc.threadRuns.getChanges.queryOptions({ input: { id: runId } }),
 		refetchInterval: live ? 5000 : false,
 		retry: false,
 	});
@@ -17,7 +17,7 @@ export function useWorktreeChanges(runId: string, live: boolean) {
 /** The status box's totals: files and counts only, never a patch (#1101 category 16 item 7). */
 export function useWorktreeTotals(runId: string, live: boolean) {
 	return useQuery({
-		...orpc.investigations.getChanges.queryOptions({
+		...orpc.threadRuns.getChanges.queryOptions({
 			input: { id: runId, patch: "none" },
 		}),
 		refetchInterval: live ? 5000 : false,

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 118_000 }); // slowest test 39055 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -21,10 +21,10 @@ type Session = {
 };
 type Event = { kind: string; [k: string]: unknown };
 
-const finished = (i: Investigation) => !["pending", "running"].includes(i.status);
+const finished = (i: Thread) => !["pending", "running"].includes(i.status);
 const NOTE = "The usage limit has reset; continue where you left off.";
 
-async function runOf(session: string, name = "BooksSlow"): Promise<Investigation> {
+async function runOf(session: string, name = "BooksSlow"): Promise<Thread> {
 	const id = await pl.startChat(`${name} fake-session:${session}`, "auto");
 	return pl.stopRecorded(id);
 }
@@ -58,7 +58,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		await (await pl.sessions()).process(new Date(reset.getTime() + 3 * 60_000));
 
 		await eventually(
-			() => pl.investigation(limited.id),
+			() => pl.thread(limited.id),
 			(i) => i.status === "completed",
 			"the resumed run to finish",
 			30_000,
@@ -118,11 +118,11 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		const crash = vi.spyOn(wakes, "finish").mockRejectedValue(new Error("crashed after admission"));
 		const unsettled = vi.spyOn(sessions, "onSettled").mockResolvedValue();
 		await sessions.process(new Date(reset.getTime() + 3 * 60_000)).catch(() => {});
-		await eventually(() => pl.investigation(limited.id), (i) => i.status === "completed", "the resumed run", 30_000);
+		await eventually(() => pl.thread(limited.id), (i) => i.status === "completed", "the resumed run", 30_000);
 		crash.mockRestore();
 		unsettled.mockRestore();
 		await sessions.process(new Date(reset.getTime() + 60 * 60_000));
-		expect((await pl.investigation(limited.id)).status).toBe("completed");
+		expect((await pl.thread(limited.id)).status).toBe("completed");
 		const sent = (await events(limited.id)).filter((e) => e.kind === "operator_message").map((e) => e.text);
 		expect(sent).toEqual(["BooksSlowTwice fake-session:limit-codex", `${NOTE}\n\nBooksSlowTwice fake-session:limit-codex`]);
 	}, 120_000);
@@ -141,7 +141,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 			"the resumed turn to give up after retries",
 			30_000,
 		);
-		const failed = await pl.investigation(limited.id);
+		const failed = await pl.thread(limited.id);
 		expect(failed).toMatchObject({ status: "failed", endReason: "limited" });
 		expect((await session(limited.id)).limit).toMatchObject({ mode: "rate_limited", gaveUp: true });
 		const after = await events(limited.id);
@@ -162,7 +162,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		const at = Date.parse(first.limit?.nextAttemptAt as string);
 		const sessions = await pl.sessions();
 		await sessions.process(new Date(at + 60_000));
-		expect((await pl.investigation(limited.id)).status).toBe("failed");
+		expect((await pl.thread(limited.id)).status).toBe("failed");
 		expect((await session(limited.id)).limit).toMatchObject({ autoResume: false });
 		expect((await session(limited.id)).limit?.nextAttemptAt).toBeUndefined();
 
@@ -172,7 +172,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		});
 		await sessions.process(new Date(at + 60_000));
 		await eventually(
-			() => pl.investigation(limited.id),
+			() => pl.thread(limited.id),
 			(i) => i.status === "completed",
 			"the resumed run",
 			30_000,

@@ -13,7 +13,7 @@ import { Sidebar } from "./Sidebar";
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = {
-	pathname: "/incidents",
+	pathname: "/threads",
 	hydrated: true,
 	sidebarHidden: false,
 	toggleSidebar: vi.fn(),
@@ -109,7 +109,7 @@ beforeEach(() => {
 	media.full = true;
 	openSearch.mockClear();
 	needs.list = [];
-	state.pathname = "/incidents";
+	state.pathname = "/threads";
 	state.hydrated = true;
 	state.sidebarHidden = false;
 	state.toggleSidebar = vi.fn();

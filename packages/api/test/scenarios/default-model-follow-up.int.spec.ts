@@ -13,7 +13,7 @@ import {
 	installFakeAgent,
 	loadSession,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 60_000 }); // two short fake turns and a reopen; 6x a 10 s run (#1154)
 
@@ -52,11 +52,11 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Investigation & { model?: string | null; liveTurn?: string | null };
+type ThreadRow = Thread & { model?: string | null; liveTurn?: string | null };
 type Opened = Extract<CanonicalEvent, { kind: "session_opened" }>;
 
-const thread = (id: string) => pl.api<Thread>(threadPath(id));
-const settled = (t: Thread) =>
+const thread = (id: string) => pl.api<ThreadRow>(threadPath(id));
+const settled = (t: ThreadRow) =>
 	!["pending", "running"].includes(t.status) && !t.liveTurn;
 const eventsOf = async (id: string) =>
 	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
@@ -79,7 +79,7 @@ const modelsSent = (sessionId: string) =>
 
 /** A finished thread whose agent ran the named model. */
 async function namedThread(): Promise<{ id: string; sessionId: string }> {
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },

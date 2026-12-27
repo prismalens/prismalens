@@ -9,10 +9,7 @@ export const subagentNode = defineSurface({
 	menus: { context: ["subagent.open", "subagent.copyTitle"] },
 	states: { default: "subagent-node", phone: "subagent-node" },
 	marks: ["status"],
-	data: [
-		"investigations.subagentEvents",
-		"src/lib/subagents.ts#deriveSubagents",
-	],
+	data: ["threadRuns.subagentEvents", "src/lib/subagents.ts#deriveSubagents"],
 	words: { marks: ["run"] },
 	why: {
 		line: "Each sub-agent shows its title, state and last step as one row that opens its own view.",
@@ -29,7 +26,7 @@ export const subagentPane = defineSurface({
 	states: { default: "subagent-pane-ended", phone: "subagent-pane-ended" },
 	marks: ["status"],
 	data: [
-		"investigations.subagentEvents",
+		"threadRuns.subagentEvents",
 		"threads.continueSubagent",
 		"src/lib/api/hooks/use-subagent-events.ts#useSubagentEvents",
 		"src/lib/api/hooks/use-threads-orpc.ts#useContinueSubagent",

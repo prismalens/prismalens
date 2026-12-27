@@ -87,7 +87,7 @@ async function endedThread(
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	const { investigationId: id } = await started.json();
+	const { threadId: id } = await started.json();
 	await expect
 		.poll(
 			async () =>

@@ -58,7 +58,7 @@
  *                    all three into `200 text/html`.
  *   SPA deep route   a client-side path with no controller returns the shell,
  *                    i.e. the fallback is still doing its job.
- *   investigation    `pl up` refuses an investigation server-side on a machine
+ *   thread    `pl up` refuses a thread server-side on a machine
  *                    with no harness on PATH (#520), and forks nothing when it
  *                    does. Completing a run needs a real harness binary, which
  *                    the `harness-admission` CI job covers against OpenCode.
@@ -309,7 +309,7 @@ const logStream = createWriteStream(logPath);
 const child = spawn(process.execPath, [binJs, "up"], {
 	env,
 	stdio: ["ignore", "pipe", "pipe"],
-	// A new process group on POSIX so the forked investigation child can be
+	// A new process group on POSIX so the forked thread child can be
 	// reached by one signal. Windows has no equivalent; `taskkill /T` walks the
 	// parent/child table instead (see stopApp).
 	detached: !WIN,
@@ -423,11 +423,11 @@ const isAlive = (pid) => {
 
 /**
  * Every pid ever seen under `pl up`. POLLED rather than read once at teardown:
- * the investigation child reaches its terminal verdict in a couple of seconds,
+ * the thread child reaches its terminal verdict in a couple of seconds,
  * so a single snapshot taken afterwards would find an empty set and leave the
  * orphan check unable to fail.
  *
- * Polling is confined to the fork phase, and starts only once the investigation
+ * Polling is confined to the fork phase, and starts only once the thread
  * has been requested. On Windows each PowerShell CIM query costs seconds, and a
  * sampler running through the HTTP section would be measuring the assertions'
  * own latency. Nothing forks before the fork phase, so sampling earlier would
@@ -788,15 +788,13 @@ if (
 // ---------------------------------------------------------------------------
 // The refusal (Part A), the fork (Part B), and then a clean shutdown
 // ---------------------------------------------------------------------------
-// `pl up` refuses unrunnable investigations server-side (412, #520). Making a
+// `pl up` refuses unrunnable threads server-side (412, #520). Making a
 // run actually START needs a harness binary on PATH, and the refusal gate above
 // asserts the opposite (a runnable machine fails its clean-machine
 // precondition), so the two cannot share one `pl up`. The run path is covered
 // against real OpenCode by the `harness-admission` job instead.
 
-console.log(
-	"==> pl up refuses unrunnable investigation on a clean machine (#520)",
-);
+console.log("==> pl up refuses unrunnable thread on a clean machine (#520)");
 await assertRefusalGate({
 	json,
 	cookie,

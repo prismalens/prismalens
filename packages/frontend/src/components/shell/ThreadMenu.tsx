@@ -65,7 +65,6 @@ export type MenuThread = Pick<
 	| "id"
 	| "title"
 	| "status"
-	| "scheduleId"
 	| "repositoryId"
 	| "settledAt"
 	| "pinnedAt"
@@ -74,17 +73,6 @@ export type MenuThread = Pick<
 	Partial<
 		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt">
 	>;
-
-/** Why an item cannot run now, or null when it can. */
-export function disabledWhy(
-	t: MenuThread,
-	item: "fork" | "archive",
-): string | null {
-	if (item === "fork") return null;
-	return isWorkflowLive(t.status) && !t.archivedAt
-		? "Stop the run first"
-		: null;
-}
 
 /** What Settle ends, before it runs (#1101 category 2): "Ends 2 watches, 1 schedule and 3 worktrees". */
 export function settlePreviewLine(p: SettlePreview): string {
@@ -107,7 +95,7 @@ export async function allEvents(id: string): Promise<CanonicalEvent[]> {
 	const out: CanonicalEvent[] = [];
 	let cursor: number | undefined;
 	for (let n = 0; n < 50; n++) {
-		const page = await client.investigations.getEvents({
+		const page = await client.threadRuns.getEvents({
 			id,
 			limit: 200,
 			...(cursor !== undefined ? { cursor } : {}),
@@ -236,7 +224,6 @@ export function useThreadCtx(
 					.finally(() => archivedNow.set(thread.id, false)),
 			);
 	};
-	const standalone = !thread.scheduleId;
 	const ctx: ThreadCtx = {
 		id: thread.id,
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
@@ -290,16 +277,15 @@ export function useThreadCtx(
 				void navigate({
 					to: "/threads/$id",
 					params: { id: thread.id },
-					search: { panel: "thread" },
+					search: { panel: "new" },
 				}),
 		),
 		copyTranscript: done(() => {
 			// The pending copy keeps the click's permission while the transcript loads.
-			void copyPending(
-				allEvents(thread.id).then(transcriptText),
-				undefined,
-				"transcript.txt",
-			).then((ok) => ok && toast({ title: "Transcript copied" }));
+			void copyPending(allEvents(thread.id).then(transcriptText), undefined, {
+				file: "transcript.txt",
+				source: `transcript:${thread.id}`,
+			}).then((ok) => ok && toast({ title: "Transcript copied" }));
 		}),
 		copyLink: done(() => {
 			void copyText(threadUrl(thread)).then(
@@ -338,10 +324,8 @@ export function useThreadCtx(
 				settleLater:
 					!!onSettle && row && !rowSettleable(thread) && !rowSettled(thread),
 				settled: rowSettled(thread),
-				standalone,
 				naming,
 				inProject: !!thread.repositoryId,
-				project: standalone && !!thread.repositoryId,
 				canSchedule: operator.managesPairing,
 				scheduleLoading: operator.isPending,
 			},
@@ -487,7 +471,7 @@ function RenameDialog({
 	thread: MenuThread;
 	onClose: () => void;
 }) {
-	const rename = useRenameThread();
+	const rename = useRenameThread("The Rename dialog shows it");
 	const [value, setValue] = useState(thread.title ?? "");
 	return (
 		<FormDialog

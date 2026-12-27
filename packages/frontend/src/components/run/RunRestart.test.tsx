@@ -7,11 +7,15 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Transcript } from "@/components/investigation/Transcript";
+import { Transcript } from "@/components/thread/Transcript";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { formatClock, formatDayClock } from "@/lib/format-time";
-import { deriveTranscript } from "@/lib/investigation-events";
 import { resumeFailed } from "@/lib/restart";
+import { deriveTranscript } from "@/lib/thread-events";
+
+const toast = vi.fn();
+
 import { RunStrip } from "./RunStrip";
 
 /** The header's run reads its hints through the app's tooltip provider. */
@@ -57,7 +61,7 @@ function restartMessage(
 		path: [],
 		seq: 2,
 		label: null,
-		text: "PrismaLens stopped and started again. Continue the investigation.",
+		text: "PrismaLens stopped and started again. Continue the thread.",
 		delivered: true,
 		mode: "queue",
 		ts: resumedAt,
@@ -96,6 +100,13 @@ async function renderTranscript(
 const operatorMessage = () =>
 	container.querySelector('[data-testid="transcript-operator"]');
 
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
+
 describe("a message PrismaLens wrote after a restart (#981)", () => {
 	// The restart is one quiet line; the note sent to the agent folds behind it (cp6 follow-up, #1101 cat 23).
 	const restartLine = () =>
@@ -113,7 +124,7 @@ describe("a message PrismaLens wrote after a restart (#981)", () => {
 		);
 		expect(restartLine()?.getAttribute("aria-expanded")).toBe("false");
 		// Folded means not built: the note's words are not in the page until opened.
-		expect(container.textContent).not.toContain("Continue the investigation");
+		expect(container.textContent).not.toContain("Continue the thread");
 		expect(container.querySelector('[role="separator"]')).toBeNull();
 		expect(operatorMessage()).toBeNull();
 		expect(restartRow()?.textContent).not.toContain("You");
@@ -153,7 +164,6 @@ const interrupted = {
 	endReason: "interrupted",
 	error: NOT_RESUMED,
 	completedAt: MONDAY,
-	continuable: true,
 	id: RUN_ID,
 };
 
@@ -349,16 +359,20 @@ describe("the Resume button on the run strip (#981)", () => {
 		).toBeNull();
 	});
 
-	it("shows a refused Resume's message through the error toast", () => {
-		const toast = vi.fn();
-		resumeFailed(toast)(
+	it("says a refused Resume failed, why, and where to look, until dismissed", () => {
+		resumeFailed(
 			new Error("The run was not interrupted by a restart, or is live"),
+			{ id: "run-1" },
 		);
-		expect(toast).toHaveBeenCalledWith({
-			title: "Run not resumed",
-			description: "The run was not interrupted by a restart, or is live",
-			variant: "destructive",
-		});
+		expect(toast).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				title: "Run not resumed",
+				description:
+					"The run was not interrupted by a restart, or is live Its thread shows whether it is still running.",
+				variant: "destructive",
+				duration: Number.POSITIVE_INFINITY,
+			}),
+		);
 	});
 });
 

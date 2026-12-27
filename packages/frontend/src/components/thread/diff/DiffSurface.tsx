@@ -30,9 +30,8 @@ import type {
 } from "@/components/kit/Picker";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
-import { useToast } from "@/hooks/use-toast";
-import { orpc } from "@/lib/api/orpc-client";
-import { copyText } from "@/lib/clipboard";
+import { copyPath } from "@/lib/clipboard";
+import { notice } from "@/lib/feedback";
 import {
 	FILE_GROUP_IDS,
 	type FileGroup,
@@ -41,6 +40,7 @@ import {
 } from "@/lib/file-groups";
 import { markFirstContent } from "@/lib/first-paint";
 import { lazyPart, useAfterFirstPaint } from "@/lib/lazy";
+import { openInEditor } from "@/lib/open-on-host";
 import { splitPatch } from "@/lib/run-panel";
 import { noiseLine, reviewTurn } from "@/lib/turn-review";
 import { cn } from "@/lib/utils";
@@ -59,6 +59,7 @@ import { PatchStandIn } from "./PatchStandIn";
 import type { PatchHunk } from "./patch-lines";
 import {
 	filePatchOptions,
+	revertKey,
 	revertOrSay,
 	revertToast,
 	useFilePatch,
@@ -281,25 +282,34 @@ export function DiffSurface({
 		(r) => r.state === "ok" && (r.scoped?.interrupted.length || r.scoped?.redo),
 	);
 	const revert = useRevert(runId);
-	const { toast } = useToast();
 	const recoveryScope = recovery?.state === "ok" ? recovery.scoped : undefined;
 	const interrupted = recoveryScope?.interrupted[0];
 	const revertId = interrupted ?? recoveryScope?.redo;
 	const restore = async () => {
 		if (!recoveryScope || !recovery || !revertId) return;
-		const result = await revertOrSay(
-			revert,
-			toast,
-			"Not restored",
-		)({
+		const input = {
 			repo: recovery.repo,
 			scope: recoveryScope.scope,
 			turn: recoveryScope.turn ?? undefined,
 			from: recoveryScope.from,
-			target: { kind: "undo", revertId },
+			target: { kind: "undo" as const, revertId },
 			expect: {},
-		});
-		if (result) toast(revertToast(result, "Files restored", "Not restored"));
+		};
+		const result = await revertOrSay(
+			runId,
+			revert,
+			notice,
+			"Not restored",
+		)(input);
+		if (result)
+			notice(
+				revertToast(
+					result,
+					"Files restored",
+					"Not restored",
+					revertKey(runId, input),
+				),
+			);
 	};
 	const fromPath = search.path?.split(":")[0];
 	const wanted = repos.findIndex((r) => r.repo === fromPath);
@@ -578,33 +588,6 @@ export function PrFiles(props: {
 
 export type OkRepo = Extract<WorktreeRepoChanges, { state: "ok" }>;
 
-type Toast = ReturnType<typeof useToast>["toast"];
-
-/** Opens a workspace path in the host's editor; off the host it says to copy the path. */
-export function openInEditor(
-	toast: Toast,
-	runId: string,
-	path: string,
-	at?: number,
-) {
-	void orpc.runWorkspaces.openInEditor
-		.call({ id: runId, path, ...(at ? { line: at } : {}) })
-		.then((r) =>
-			r.opened
-				? null
-				: toast({
-						title: "No editor opened",
-						description: "Set one under Settings, General.",
-					}),
-		)
-		.catch(() =>
-			toast({
-				title: "Opens only on the host",
-				description: "Copy the path to open it where you work.",
-			}),
-		);
-}
-
 export function diffLineAt(
 	e: SyntheticEvent,
 ): { side: "additions" | "deletions"; n: number } | null {
@@ -652,7 +635,6 @@ function RepoDiff({
 	autoFile?: { current: AutoFile | null };
 }) {
 	const scoped = repo.scoped;
-	const { toast } = useToast();
 	const client = useQueryClient();
 	const patches = useMemo(
 		() => (repo.patch ? splitPatch(repo.patch) : []),
@@ -745,17 +727,19 @@ function RepoDiff({
 			openDiff: () => pick(p),
 			viewFile: () =>
 				onSearch({ ...search, path: `${prefix}${p}`, view: "file" }),
-			openEditor: () => openInEditor(toast, runId, at),
-			copyPath: () =>
-				void copyText(at).then((ok) => ok && toast({ title: "Path copied" })),
+			openEditor: () => openInEditor(runId, at),
+			copyPath: () => void copyPath(at),
 			attach: () =>
 				sendReference(threadId, {
 					kind: "file",
 					id: at,
 					label: p.split("/").pop() ?? p,
 				})
-					? toast({ title: "Attached to your message" })
-					: toast({ title: "Open the composer to attach" }),
+					? notice({ title: "Attached to your message" })
+					: notice({
+							title: "Open the composer to attach",
+							variant: "neutral",
+						}),
 			revert: () => undefined,
 			facts: { is: { tree: true } },
 		};

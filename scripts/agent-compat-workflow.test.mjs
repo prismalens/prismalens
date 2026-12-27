@@ -164,7 +164,7 @@ export class AgentChannels {
 	async newest(component) {
 		if (component === "codex") {
 			if (process.env.FAULT === "network") throw new TypeError("fetch failed");
-			return { version: "0.180.0" };
+			return { version: "0.9990.0" };
 		}
 		return component === "opencode" ? { version: "1.2.3" } : null;
 	}
@@ -264,7 +264,7 @@ test("a managed initialize fact mismatch fails only the affected component", (t)
 	const result = probeAll(t, "facts");
 	assert.deepEqual(
 		result.rows.filter(([id]) => id === "codex"),
-		[["codex", "0.180.0", "fail", "images: registry true, agent false"]],
+		[["codex", "0.9990.0", "fail", "images: registry true, agent false"]],
 	);
 	assert.deepEqual(
 		result.rows.filter(([id]) => id === "opencode"),
@@ -273,7 +273,7 @@ test("a managed initialize fact mismatch fails only the affected component", (t)
 	assert.equal(result.status, 1);
 	assert.equal(
 		result.failing,
-		`codex\tmanaged install 0.180.0\timages: registry true, agent false\n${finished("managed install")}`,
+		`codex\tmanaged install 0.9990.0\timages: registry true, agent false\n${finished("managed install")}`,
 	);
 });
 
@@ -281,23 +281,23 @@ for (const [fault, name, reported] of [
 	[
 		"eperm",
 		"an EPERM during qualification",
-		"0.180.0\tqualification: EPERM: install failed",
+		"0.9990.0\tqualification: EPERM: install failed",
 	],
 	[
 		"ebusy",
 		"an EBUSY during qualification",
-		"0.180.0\tqualification: EBUSY: install failed",
+		"0.9990.0\tqualification: EBUSY: install failed",
 	],
 	[
 		"qualification-timeout",
 		"a qualification timeout",
-		"0.180.0\tqualification: initialize timed out",
+		"0.9990.0\tqualification: initialize timed out",
 	],
-	["version-timeout", "a version check with no answer", "0.180.0\tversion"],
+	["version-timeout", "a version check with no answer", "0.9990.0\tversion"],
 	[
 		"download",
 		"a failed download",
-		"0.180.0\tunavailable: ECONNRESET: install failed",
+		"0.9990.0\tunavailable: ECONNRESET: install failed",
 	],
 	["network", "a network error reading the channel", "newest\tfetch failed"],
 ]) {
@@ -311,7 +311,7 @@ for (const [fault, name, reported] of [
 		);
 		assert.deepEqual(
 			result.rows.filter(([component]) => component === "codex"),
-			fault === "network" ? [] : [["codex", "0.180.0", "unrated", ""]],
+			fault === "network" ? [] : [["codex", "0.9990.0", "unrated", ""]],
 		);
 		assert.equal(
 			result.failing,
@@ -429,7 +429,7 @@ function recordVerdict(t, env, logs) {
 			RUNNER_TEMP: dir,
 			AGENT: "codex",
 			OS: "windows-latest",
-			CLI: "0.180.0",
+			CLI: "0.9990.0",
 			ADAPTER: "1.9.0",
 			...env,
 		},
@@ -447,7 +447,7 @@ const codexTier = agentPins().find((pin) => pin.agent === "codex").tier;
 const verdicts = (tier, ok, note) =>
 	Object.fromEntries(
 		[
-			["codex", "0.180.0"],
+			["codex", "0.9990.0"],
 			[managedComponents.codex.adapter, "1.9.0"],
 		].map(([component, version]) => [
 			`leg-${component}.json`,

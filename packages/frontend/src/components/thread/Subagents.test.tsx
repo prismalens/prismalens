@@ -5,9 +5,8 @@
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RunSubagentPanel } from "@/components/run/RunSubagentPanel";
-import type { TranscriptItem } from "@/lib/investigation-events";
 import type { SubagentView } from "@/lib/subagents";
+import type { TranscriptItem } from "@/lib/thread-events";
 import {
 	type ApiMap,
 	type ApiRequest,
@@ -25,9 +24,9 @@ const state = vi.hoisted(() => ({
 }));
 
 const api: ApiMap = {
-	"investigations.getChanges": { repos: [] },
-	"investigations.subagentEvents": { events: [], capped: false },
-	"investigations.cancelSubagent": ({ params }: ApiRequest) => {
+	"threadRuns.getChanges": { repos: [] },
+	"threadRuns.subagentEvents": { events: [], capped: false },
+	"threadRuns.cancelSubagent": ({ params }: ApiRequest) => {
 		state.cancelled.push(params);
 		if (state.refuse)
 			throw new Error("The agent does not let this sub-agent stop");
@@ -41,7 +40,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 	useNavigate: () => vi.fn(),
 }));
 // The pane's steps render through the thread's own transcript; here, its prose is enough.
-vi.mock("@/components/investigation/Transcript", () => ({
+vi.mock("@/components/thread/Transcript", () => ({
 	Transcript: ({ items }: { items: TranscriptItem[] }) => (
 		<ol data-testid="pane-transcript">
 			{items.map((i) =>
@@ -50,7 +49,7 @@ vi.mock("@/components/investigation/Transcript", () => ({
 		</ol>
 	),
 }));
-vi.mock("@/components/thread/panel/ThreadFilesAndSteps", () => ({
+vi.mock("@/components/thread/panel/FilesPane", () => ({
 	FilesPane: () => null,
 }));
 vi.mock("@/components/run/BrowserTab", () => ({ BrowserTab: () => null }));
@@ -262,8 +261,8 @@ describe("a sub-agent's read-only view (#1025)", () => {
 	it("opens in the thread panel's sub-agent surface", async () => {
 		await render(
 			<ThreadSidePanel
-				tabs={[{ id: "thread", label: "Thread" }]}
-				tab="thread"
+				tabs={[{ id: "sub-agents", label: "Sub-agents" }]}
+				tab="sub-agents"
 				onTab={vi.fn()}
 				onClose={vi.fn()}
 				content={null}
@@ -280,26 +279,7 @@ describe("a sub-agent's read-only view (#1025)", () => {
 	});
 });
 
-describe("a sub-agent on the incident run page (#1025)", () => {
-	it("opens in the details panel with a way back to the details", async () => {
-		const onBack = vi.fn();
-		await render(
-			<RunSubagentPanel
-				runId={RUN_ID}
-				agent={view()}
-				events={[words(["s1"], "Sub-agent words.", 1)]}
-				live
-				onBack={onBack}
-			/>,
-		);
-		expect(q("subagent-pane")).not.toBeNull();
-		expect(q("subagent-continue")).not.toBeNull();
-		await act(async () =>
-			(q("run-subagent-back") as HTMLButtonElement).click(),
-		);
-		expect(onBack).toHaveBeenCalled();
-	});
-
+describe("a run's sub-agents (#1025)", () => {
 	it("lists the run's sub-agents above its summary, running and Earlier", async () => {
 		const onOpen = vi.fn();
 		await render(

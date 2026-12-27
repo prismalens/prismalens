@@ -29,9 +29,9 @@ type Call = null | "failed" | "denied" | "timed_out" | "denied, answered";
 async function insert(id: string, list: CanonicalEvent[]) {
 	const prisma = await pl.prisma();
 	for (const e of list)
-		await prisma.investigationEvent.create({
+		await prisma.threadEvent.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				seq: e.seq,
 				branchId: e.branchId,
 				event: JSON.stringify(e),
@@ -50,8 +50,8 @@ describe("A refused command in a folded turn of the thread window", () => {
 	it("is not counted as run or failed, whether denied or timed out", async () => {
 		const prisma = await pl.prisma();
 		const id = (
-			await prisma.investigation.create({
-				data: { kind: "chat", status: "completed", title: "Refused thread" },
+			await prisma.thread.create({
+				data: { status: "completed", title: "Refused thread" },
 			})
 		).id;
 		const list: CanonicalEvent[] = [];

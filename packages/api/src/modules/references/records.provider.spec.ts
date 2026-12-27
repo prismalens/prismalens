@@ -8,7 +8,6 @@ import { REFERENCE_KINDS } from "@prismalens/contracts";
 import { insideRoot, lastAnswer, RecordsProvider } from "./records.provider.js";
 
 const RUN = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
-const INC = "8c8b1c0e-0d55-4f27-9f0a-3e7d1d1b6b11";
 const REPO = "2e3f4051-6b7c-4d8e-9fa0-1b2c3d4e5f60";
 const SCH = "3f405162-7c8d-4e9f-a0b1-2c3d4e5f6071";
 const ATT = "40516273-8d9e-4fa0-b1c2-3d4e5f607182";
@@ -17,15 +16,14 @@ const base = { runId: RUN, branchId: "run", path: [], label: null, ts: "2026-11-
 function prisma() {
 	const ev = (e: Record<string, unknown>) => ({ event: JSON.stringify({ ...base, ...e }) });
 	return {
-		investigation: {
-			findMany: vi.fn(async () => [{ id: RUN, title: "Checkout slow", status: "running", kind: "chat", updatedAt: new Date(base.ts) }]),
+		thread: {
+			findMany: vi.fn(async () => [{ id: RUN, title: "Checkout slow", status: "running", updatedAt: new Date(base.ts) }]),
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === RUN
 					? {
 							id: RUN,
 							title: "Checkout slow",
 							status: "running",
-							incidentId: INC,
 							repositoryId: REPO,
 							scheduleId: SCH,
 							summary: null,
@@ -43,14 +41,14 @@ function prisma() {
 		},
 		attachment: {
 			findMany: vi.fn(async () => [{ id: ATT, name: "app.log", mimeType: "text/plain" }]),
-			findUnique: vi.fn(async () => ({ id: ATT, name: "app.log", mimeType: "text/plain", size: 20, investigationId: RUN })),
+			findUnique: vi.fn(async () => ({ id: ATT, name: "app.log", mimeType: "text/plain", size: 20, threadId: RUN })),
 		},
 		pullRequest: {
 			findMany: vi.fn(async ({ where }: { where?: { number?: number } }) => [
-				{ repositoryId: null, repo: "acme/shop", number: 331, title: "Roll back the pool change", state: "open", url: "https://example.test/acme/shop/pull/331", investigationId: RUN },
+				{ repositoryId: null, repo: "acme/shop", number: 331, title: "Roll back the pool change", state: "open", url: "https://example.test/acme/shop/pull/331", threadId: RUN },
 			].filter((pr) => where?.number === undefined || pr.number === where.number)),
 		},
-		investigationEvent: {
+		threadEvent: {
 			findMany: vi.fn(async () => [
 				ev({
 					kind: "artifact_published",
@@ -92,7 +90,7 @@ describe("RecordsProvider (#1024)", () => {
 
 	it("finds a thread older than the newest 50 by its acronym", async () => {
 		const OLD = "6f738495-afb0-4bc2-93e4-5f6071829304";
-		const row = (id: string, title: string) => ({ id, title, status: "completed", kind: "chat", updatedAt: new Date(base.ts) });
+		const row = (id: string, title: string) => ({ id, title, status: "completed", updatedAt: new Date(base.ts) });
 		const unrelated = Array.from({ length: 1000 }, (_, i) => row(`t-${i}`, `Other thread ${i}`));
 		const p0 = prisma();
 		const findMany = vi.fn(
@@ -103,7 +101,7 @@ describe("RecordsProvider (#1024)", () => {
 				return unrelated.slice(0, 50);
 			},
 		);
-		const p = new RecordsProvider({ ...p0, investigation: { ...p0.investigation, findMany } } as never);
+		const p = new RecordsProvider({ ...p0, thread: { ...p0.thread, findMany } } as never);
 
 		const hits = await p.search("pdw", { threadId: RUN, root: null, kinds: ["thread"], limit: 50 });
 

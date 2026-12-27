@@ -2,12 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import type {
-	InvestigationWithRelations,
 	LiveBeat,
 	LiveChange,
 	LiveReset,
 	ThreadActivity,
 	ThreadFeed,
+	ThreadWithRelations,
 } from "@prismalens/contracts";
 import {
 	type InfiniteData,
@@ -61,7 +61,7 @@ let keys: { feed: unknown[]; get: unknown[] } | null = null;
 const patchKeys = () =>
 	(keys ??= {
 		feed: orpc.threads.feed.key(),
-		get: orpc.investigations.get.key(),
+		get: orpc.threadRuns.get.key(),
 	});
 
 const newer = (a: string, b: string | null | undefined) =>
@@ -100,7 +100,7 @@ function patch(qc: QueryClient, q: Query): void {
 		const pages = data.pages.map((p) => patchFeed(p, map));
 		if (pages.some((p, i) => p !== data.pages[i])) next = { ...data, pages };
 	} else if (partialMatchKey(q.queryKey, k.get)) {
-		const inv = q.state.data as InvestigationWithRelations;
+		const inv = q.state.data as ThreadWithRelations;
 		const a = map.get(inv.id);
 		if (a && inv.session && newer(a.at, inv.session.lastActivityAt))
 			next = { ...inv, session: { ...inv.session, lastActivityAt: a.at } };
@@ -179,9 +179,9 @@ export function applyChange(
 	if (m.detail?.length)
 		refresh(qc, [
 			...m.detail.map((id) => ({
-				queryKey: orpc.investigations.get.key({ input: { id } }),
+				queryKey: orpc.threadRuns.get.key({ input: { id } }),
 			})),
-			{ queryKey: orpc.investigations.list.key() },
+			{ queryKey: orpc.threadRuns.list.key() },
 		]);
 	if (m.activity?.length) applyActivity(qc, m.activity);
 }

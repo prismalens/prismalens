@@ -26,8 +26,8 @@ import {
 	type RelayMessage,
 	runEventsTopic,
 } from "../../infrastructure/dispatch/event-bus.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
 import { owePush, pushOwedBy } from "../push/push-outbox.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import {
 	ASK_USER,
 	type AskAnswerer,
@@ -98,7 +98,7 @@ export class AsksService implements AsksPort {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
 	) {
 		dispatch.onBoot(() => this.closeLeftByRestart());
@@ -114,7 +114,7 @@ export class AsksService implements AsksPort {
 		});
 		const threads = new Set(
 			(
-				await this.prisma.investigation.findMany({
+				await this.prisma.thread.findMany({
 					where: { id: { in: [...new Set(rows.map((r) => r.threadId))] } },
 					select: { id: true },
 				})
@@ -150,7 +150,7 @@ export class AsksService implements AsksPort {
 				input.requiresHost ||
 				(input.source.kind === "tool" && !fromDevice(input)),
 		});
-		const thread = await this.prisma.investigation.findUnique({
+		const thread = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { id: true },
 		});
@@ -235,7 +235,7 @@ export class AsksService implements AsksPort {
 		threadId: string,
 		known?: readonly CanonicalEvent[],
 	): Promise<PendingAsk[]> {
-		const events = known ?? (await this.investigations.allEvents(threadId));
+		const events = known ?? (await this.threadRuns.allEvents(threadId));
 		// The table is the authority for a tool's ask; the log only shows it.
 		const stored = pendingAsks(threadId, events).filter(
 			(a) => a.source.kind !== "tool",
@@ -254,14 +254,14 @@ export class AsksService implements AsksPort {
 				closed: closedOf(fresh),
 			};
 		}
-		const ev = await this.prisma.investigationEvent.findFirst({
+		const ev = await this.prisma.threadEvent.findFirst({
 			where: { foldedBy: null, event: { contains: askId } },
-			select: { investigationId: true },
+			select: { threadId: true },
 		});
 		if (!ev) return null;
 		const found = projectAsks(
-			ev.investigationId,
-			await this.investigations.allEvents(ev.investigationId),
+			ev.threadId,
+			await this.threadRuns.allEvents(ev.threadId),
 		).find((a) => a.ask.askId === askId);
 		if (!found) return null;
 		return {
@@ -428,8 +428,8 @@ export class AsksService implements AsksPort {
 			try {
 				const event = await this.prisma.$transaction(async (tx) => {
 					if (!(await change(tx))) return null;
-					const { _max } = await tx.investigationEvent.aggregate({
-						where: { investigationId: threadId },
+					const { _max } = await tx.threadEvent.aggregate({
+						where: { threadId: threadId },
 						_max: { seq: true },
 					});
 					const event = {
@@ -441,9 +441,9 @@ export class AsksService implements AsksPort {
 						label: null,
 						ts: clock.date().toISOString(),
 					} as CanonicalEvent;
-					await tx.investigationEvent.create({
+					await tx.threadEvent.create({
 						data: {
-							investigationId: threadId,
+							threadId: threadId,
 							seq: event.seq,
 							branchId: TOOL_ASK_BRANCH,
 							event: JSON.stringify(event),

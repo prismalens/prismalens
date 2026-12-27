@@ -59,7 +59,7 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 		expect((await cancel(runId, "sub-metrics")).status).toBe(409);
 
 		await eventually(
-			async () => (await (await pl.prisma()).subagentSession.findMany({ where: { investigationId: runId } })),
+			async () => (await (await pl.prisma()).subagentSession.findMany({ where: { threadId: runId } })),
 			(rows) => rows.some((r) => r.sessionId === "sub-deploys" && r.state === "running"),
 			"the sub-agent's row",
 			30_000,
@@ -69,7 +69,7 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 		expect(await stopped.json()).toEqual({ state: "cancelling" });
 
 		await eventually(
-			async () => (await (await pl.prisma()).subagentSession.findMany({ where: { investigationId: runId } })),
+			async () => (await (await pl.prisma()).subagentSession.findMany({ where: { threadId: runId } })),
 			(rows) => rows.some((r) => r.sessionId === "sub-metrics"),
 			"the second sub-agent's row",
 			30_000,
@@ -91,7 +91,7 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 		);
 		expect(ends).toEqual({ "sub-deploys": "cancelled", "sub-metrics": "completed" });
 		const rows = await (await pl.prisma()).subagentSession.findMany({
-			where: { investigationId: runId },
+			where: { threadId: runId },
 			orderBy: { startedAt: "asc" },
 		});
 		expect(rows.map((r) => [r.sessionId, r.state, r.canCancel, !!r.endedAt])).toEqual([

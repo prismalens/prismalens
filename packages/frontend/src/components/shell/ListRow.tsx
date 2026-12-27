@@ -21,8 +21,8 @@ import { fact } from "@/components/kit/fact";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { relTime } from "@/components/kit/rel-time";
 import { statusWord } from "@/components/kit/Status";
-import { GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
+import { MARK_SIZE } from "@/components/shared/mark-size";
 import { Problem } from "@/components/shared/State";
 import {
 	type RowAskEntry,
@@ -263,8 +263,10 @@ function ListRowView({
 		if (askOpen) setAskOpen(false);
 	};
 	const hover = (e: PointerEvent) => {
-		if (e.pointerType !== "mouse" || on || !box.current) return;
-		if (entry || holds) pop.enter();
+		if (e.pointerType !== "mouse" || !box.current) return;
+		// The open thread's page says the rest, so its row opens a card only for a cut title.
+		if (on && !isCut(box.current)) return;
+		if (!on && (entry || holds)) pop.enter();
 		else rest.enter(box.current);
 	};
 	const openCard = () => (entry ? setAskOpen(true) : setPeek(true));
@@ -390,7 +392,16 @@ function ListRowView({
 								e.currentTarget.blur();
 						}}
 						onKeyDown={onKey}
-						onFocus={preloadCards}
+						onFocus={(e) => {
+							preloadCards();
+							if (
+								box.current &&
+								e.currentTarget.matches(":focus-visible") &&
+								isCut(box.current)
+							)
+								rest.enter(box.current);
+						}}
+						onBlur={rest.leave}
 						onContextMenu={close}
 						aria-current={on ? "page" : undefined}
 						aria-keyshortcuts={
@@ -441,9 +452,10 @@ function ListRowView({
 						{t.projectName ? (
 							<RowProjectMark t={t} named />
 						) : (
-							<span className={GLYPH_COL}>
-								<MessageSquare aria-hidden className="size-3.5" />
-							</span>
+							<MessageSquare
+								aria-hidden
+								className={cn(MARK_SIZE.row, "shrink-0")}
+							/>
 						)}
 						<span className="min-w-0 truncate">
 							{t.projectName?.split("/").pop() ?? "No project"}

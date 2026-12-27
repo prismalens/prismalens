@@ -8,11 +8,11 @@ import type {
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import { railItems } from "@/components/thread/rail/TranscriptRail";
-import { threadDelivery } from "@/lib/investigation-events";
+import { threadDelivery } from "@/lib/thread-events";
 import {
 	buildProjection,
 	lightEntry,
-} from "../../../../api/src/modules/investigations/thread-window/projection";
+} from "../../../../api/src/modules/thread-runs/thread-window/projection";
 import { ThreadWindowStore } from "./window-store";
 
 const ts = "2026-11-12T00:00:00Z";
@@ -82,7 +82,7 @@ function live() {
 			folded: [],
 			target: null,
 		},
-		state: { openAsks: [], queue: [], hypotheses: [] },
+		state: { openAsks: [], queue: [] },
 		landing: null,
 	} as OpenThread);
 	for (const e of events) store.applyLive(1, e);

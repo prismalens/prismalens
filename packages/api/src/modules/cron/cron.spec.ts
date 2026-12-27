@@ -6,7 +6,7 @@ import { CronService } from "./cron.service.js";
 
 interface MemCronJob {
 	id: string;
-	investigationId: string;
+	threadId: string;
 	name: string;
 	schedule: string;
 	prompt: string;
@@ -21,7 +21,7 @@ interface MemCronJob {
 
 interface MemWake {
 	id: string;
-	investigationId: string;
+	threadId: string;
 	kind: string;
 	at: Date;
 	reason: string;
@@ -35,7 +35,7 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 	const jobs = new Map<string, MemCronJob>();
 	const wakes: MemWake[] = [];
 	const threads = new Map<string, { id: string; createdAt: Date; settledAt: Date | null; lastActivityAt: Date | null; updatedAt: Date; lastPersonMessageAt: Date | null }>();
-	const events: Array<{ investigationId: string; seq: number; event: string }> = [];
+	const events: Array<{ threadId: string; seq: number; event: string }> = [];
 	const settings = { value: null as string | null };
 
 	const THREAD = "thread-1";
@@ -49,7 +49,7 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 	});
 
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
 				const t = threads.get(where.id);
 				return t
@@ -64,14 +64,14 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				return { count: 1 };
 			}),
 		},
-		investigationEvent: {
-			findMany: vi.fn(async ({ where }: { where: { investigationId: string } }) =>
-				events.filter((e) => e.investigationId === where.investigationId),
+		threadEvent: {
+			findMany: vi.fn(async ({ where }: { where: { threadId: string } }) =>
+				events.filter((e) => e.threadId === where.threadId),
 			),
 		},
 		threadWake: {
-			findMany: vi.fn(async ({ where }: { where: { investigationId: string } }) =>
-				wakes.filter((w) => w.investigationId === where.investigationId).map((w) => ({ id: w.id })),
+			findMany: vi.fn(async ({ where }: { where: { threadId: string } }) =>
+				wakes.filter((w) => w.threadId === where.threadId).map((w) => ({ id: w.id })),
 			),
 			updateMany: vi.fn(async ({ where, data }: { where: { id?: string; state?: string }; data: { state?: "pending" | "done" | "cancelled"; doneAt?: Date } }) => {
 				let count = 0;
@@ -86,8 +86,8 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 			}),
 		},
 		cronJob: {
-			count: vi.fn(async ({ where }: { where: { investigationId: string } }) =>
-				[...jobs.values()].filter((j) => j.investigationId === where.investigationId).length,
+			count: vi.fn(async ({ where }: { where: { threadId: string } }) =>
+				[...jobs.values()].filter((j) => j.threadId === where.threadId).length,
 			),
 			create: vi.fn(async ({ data }: { data: Omit<MemCronJob, "id" | "pendingSince" | "lastFiredAt" | "skipped" | "createdAt"> }) => {
 				const row: MemCronJob = {
@@ -105,7 +105,7 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				let list = [...jobs.values()];
 				const where = args?.where;
 				if (where) {
-					if (where.investigationId) list = list.filter((j) => j.investigationId === where.investigationId);
+					if (where.threadId) list = list.filter((j) => j.threadId === where.threadId);
 					if (where.nextAt && typeof where.nextAt === "object" && "lte" in where.nextAt) {
 						const lte = where.nextAt.lte as Date;
 						list = list.filter((j) => j.nextAt !== null && j.nextAt <= lte);
@@ -134,10 +134,10 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				});
 				return list.map((j) => ({
 					...j,
-					investigation: {
-						settledAt: threads.get(j.investigationId)?.settledAt ?? null,
-						lastActivityAt: threads.get(j.investigationId)?.lastActivityAt ?? null,
-						updatedAt: threads.get(j.investigationId)?.updatedAt ?? now,
+					thread: {
+						settledAt: threads.get(j.threadId)?.settledAt ?? null,
+						lastActivityAt: threads.get(j.threadId)?.lastActivityAt ?? null,
+						updatedAt: threads.get(j.threadId)?.updatedAt ?? now,
 					},
 				}));
 			}),
@@ -162,11 +162,11 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				}
 				return { count: 1 };
 			}),
-			deleteMany: vi.fn(async ({ where }: { where: { id?: string; investigationId?: string; nextAt?: null; pendingSince?: null } }) => {
+			deleteMany: vi.fn(async ({ where }: { where: { id?: string; threadId?: string; nextAt?: null; pendingSince?: null } }) => {
 				let count = 0;
 				for (const [id, j] of [...jobs.entries()]) {
 					if (where.id && j.id !== where.id) continue;
-					if (where.investigationId && j.investigationId !== where.investigationId) continue;
+					if (where.threadId && j.threadId !== where.threadId) continue;
 					if ("nextAt" in where && where.nextAt === null && j.nextAt !== null) continue;
 					if ("pendingSince" in where && where.pendingSince === null && j.pendingSince !== null) continue;
 					jobs.delete(id);
@@ -184,18 +184,18 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 	let wakeSeq = 1;
 	const wakesService = {
 		latest: vi.fn(async (threadId: string, kind: string) => {
-			const w = [...wakes].reverse().find((x) => x.investigationId === threadId && x.kind === kind);
+			const w = [...wakes].reverse().find((x) => x.threadId === threadId && x.kind === kind);
 			return w ? { ...w, payload: { ...w.payload } } : null;
 		}),
 		schedule: vi.fn(async (threadId: string, kind: string, at: Date, reason: string, payload: Record<string, unknown>) => {
 			for (const w of wakes) {
-				if (w.investigationId === threadId && w.kind === kind && w.state === "pending") {
+				if (w.threadId === threadId && w.kind === kind && w.state === "pending") {
 					w.state = "cancelled";
 				}
 			}
 			const row: MemWake = {
 				id: `wake-${wakeSeq++}`,
-				investigationId: threadId,
+				threadId: threadId,
 				kind,
 				at,
 				reason,
@@ -240,7 +240,7 @@ describe("CronService (#1024 surface F)", () => {
 		for (let i = 1; i <= 49; i++)
 			await h.prisma.cronJob.create({
 				data: {
-					investigationId: h.THREAD,
+					threadId: h.THREAD,
 					name: `Task ${i}`,
 					schedule: "0 4 * * *",
 					prompt: `Task ${i}`,
@@ -308,7 +308,7 @@ describe("CronService (#1024 surface F)", () => {
 		const thread = h.threads.get(h.THREAD)!;
 		thread.createdAt = new Date(t0.getTime() - 10 * 24 * 60 * 60_000);
 		h.events.push({
-			investigationId: h.THREAD,
+			threadId: h.THREAD,
 			seq: 1,
 			event: JSON.stringify({
 				kind: "operator_message",
@@ -505,7 +505,7 @@ describe("A cron job whose prompt is a slash command takes a wake of its own", (
 	async function pending(h: ReturnType<typeof harness>, prompt: string, since: Date, created: Date = since) {
 		const row = await h.prisma.cronJob.create({
 			data: {
-				investigationId: h.THREAD,
+				threadId: h.THREAD,
 				name: `name of ${prompt}`,
 				schedule: "0 4 * * *",
 				prompt,

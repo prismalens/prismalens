@@ -43,7 +43,7 @@ async function events(runId: string): Promise<CanonicalEvent[]> {
 
 const statusIs = (runId: string, status: string) =>
 	eventually(
-		async () => (await pl.investigation(runId)).status,
+		async () => (await pl.thread(runId)).status,
 		(s) => s === status,
 		`the run to be ${status}`,
 		60_000,
@@ -190,7 +190,7 @@ describe("A secret delivered as a file (#1365)", () => {
 		const value = `synthetic-secret-${randomUUID()}`;
 		const res = await pl.fetchAs("POST", `${threadPath(runId)}/secrets/${askId}`, { value });
 		expect(res.status).toBe(200);
-		expect((await pl.investigation(runId)).status).toBe("running");
+		expect((await pl.thread(runId)).status).toBe("running");
 
 		releaseRun("lyra", pl.fakeState);
 		const { path, sha256 } = await consumed(runId);
@@ -222,9 +222,9 @@ describe("A secret delivered as a file (#1365)", () => {
 			method: "POST", body: { source },
 		});
 		expect(project.plain).toBe(true);
-		const start = async (text: string) => (await pl.api<{ investigationId: string }>("/threads", {
+		const start = async (text: string) => (await pl.api<{ threadId: string }>("/threads", {
 			method: "POST", body: { subject: { kind: "project", repositoryId: project.id }, text },
-		})).investigationId;
+		})).threadId;
 		const target = await start("fake-session:secret-file-ack Read books");
 		const askId = await secretAskId(target);
 		await statusIs(target, "completed");
@@ -233,7 +233,7 @@ describe("A secret delivered as a file (#1365)", () => {
 		const value = `synthetic-secret-${randomUUID()}`;
 		const response = await pl.fetchAs("POST", `${threadPath(target)}/secrets/${askId}`, { value });
 		expect(response.status).toBe(200);
-		expect((await pl.investigation(holder)).status).toBe("running");
+		expect((await pl.thread(holder)).status).toBe("running");
 		expect(await said(target)).not.toContain("Consumed path=");
 		releaseRun("hold-folder", pl.fakeState);
 		await statusIs(holder, "completed");
@@ -251,7 +251,7 @@ describe("A secret delivered as a file (#1365)", () => {
 		const { value, path } = await deliver(runId, askId);
 		expect(existsSync(path)).toBe(true);
 		await pl.api(`${threadPath(runId)}/cancel`, { method: "POST", body: {} });
-		expect(await failure(runId)).toEqual(["investigation cancelled"]);
+		expect(await failure(runId)).toEqual(["thread cancelled"]);
 		await gone(path);
 		await noLeak(runId, value);
 	});

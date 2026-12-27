@@ -25,7 +25,7 @@ async function captureStart(
 				status: 200,
 				contentType: "application/json",
 				body: JSON.stringify({
-					investigationId: threadId,
+					threadId: threadId,
 					jobId: "job-1",
 					queued: true,
 				}),
@@ -43,13 +43,10 @@ async function serveThread(
 ): Promise<void> {
 	const row = {
 		id: threadId,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",
 		status: "completed",
-		kind: "chat",
 		title: "Helper thread",
 		accessLevel: null,
 		harness: null,
@@ -58,14 +55,11 @@ async function serveThread(
 		startedAt: new Date().toISOString(),
 		completedAt: new Date().toISOString(),
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: null,
 		workspace: null,
 		resumable: true,
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 		...overrides,
@@ -85,7 +79,7 @@ async function serveThread(
 			route.fulfill({
 				status: 200,
 				contentType: "application/json",
-				body: JSON.stringify({ investigation: row, job: null }),
+				body: JSON.stringify({ thread: row, job: null }),
 			}),
 	);
 	await page.route(
@@ -311,7 +305,7 @@ test.describe("helper threads more journeys (#1020)", () => {
 		expect(await page.content()).not.toContain(token);
 	});
 
-	test("4. the 'PrismaLens data' note shows at most once per run in the transcript", async ({
+	test("4. the line written for the agent before a PrismaLens tool's result never shows in the transcript", async ({
 		page,
 	}) => {
 		const ts = new Date().toISOString();
@@ -408,9 +402,9 @@ test.describe("helper threads more journeys (#1020)", () => {
 			timeout: 20_000,
 		});
 
-		// The "PrismaLens data" note shows at most once per run in the transcript
-		const notes = page.getByTestId("step-data-note");
-		await expect(notes).toHaveCount(1);
-		await expect(notes.first()).toContainText("PrismaLens data.");
+		// The line before each result is written for the agent; the person never reads it.
+		await expect(page.getByTestId("transcript")).not.toContainText(
+			"PrismaLens data.",
+		);
 	});
 });

@@ -30,7 +30,7 @@ import {
 	queueRevert,
 	revertCompleted,
 	undoFacts,
-} from "../investigations/turn-revert.js";
+} from "../thread-runs/turn-revert.js";
 import { WakesService } from "../wakes/wakes.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
@@ -135,7 +135,7 @@ export class ThreadWatchesService implements WatchesData {
 				next: "Ask again once it ends.",
 			};
 		try {
-			const row = await this.prisma.investigation.findUnique({
+			const row = await this.prisma.thread.findUnique({
 				where: { id },
 				select: { status: true, workspace: true },
 			});

@@ -22,7 +22,7 @@ afterAll(async () => {
 });
 
 const thread = async () =>
-	(await prisma.investigation.create({ data: { kind: "chat", status: "running", title: "A thread", harness: "claude-code" } })).id;
+	(await prisma.thread.create({ data: { status: "running", title: "A thread", harness: "claude-code" } })).id;
 type AddInput = Parameters<ThreadQueue["add"]>[1];
 const put = async (threadId: string, text: string, over: Partial<AddInput> = {}) =>
 	(await prisma.$transaction((tx) => queue.add(tx, { threadId, text, sender: { kind: "person" }, ...over }))).item;
@@ -58,7 +58,7 @@ describe("runQueue", () => {
 		const id = await thread();
 		const sender = { kind: "thread", id, name: "A thread", link: `/threads/${id}` } as const;
 		await put(t, "use the new token", { sender });
-		await prisma.investigation.update({ where: { id }, data: { title: "Renamed since" } });
+		await prisma.thread.update({ where: { id }, data: { title: "Renamed since" } });
 
 		expect((await portFor(t).claim())?.origin).toEqual(sender);
 	});
@@ -80,6 +80,46 @@ describe("runQueue", () => {
 
 		expect((await row(item.id)).state).toBe("waiting");
 		expect(await texts(t)).toEqual(["first", "second"]);
+	});
+
+	it("says which turn runs, and none once it ended", async () => {
+		const turns: (number | null)[] = [];
+		const { item, port } = await running({ onTurn: (id) => turns.push(id) });
+
+		await port.ended([item.id], { sent: true, outcome: "done" });
+
+		expect(turns).toEqual([7, null]);
+	});
+
+	it("says a turn runs only once its message is recorded as that turn's", async () => {
+		const t = await thread();
+		const item = await put(t, "first");
+		const order: string[] = [];
+		const port = portFor(t, { onTurn: (id) => order.push(`turn ${id}`) });
+		await port.claim();
+		const atTurn = queue.atTurn.bind(queue);
+		const spy = vi.spyOn(queue, "atTurn").mockImplementationOnce(async (...args) => {
+			await atTurn(...args);
+			order.push("recorded");
+		});
+
+		await port.started([item.id], 7);
+		spy.mockRestore();
+
+		expect(order).toEqual(["recorded", "turn 7"]);
+	});
+
+	it("adds the notes to a later message of the run, and says they were told once its turn starts", async () => {
+		const told: string[] = [];
+		const notes = async () => [{ text: "It was edited.", told: () => told.push("yes") }];
+		const { item, port } = await running({ notes });
+		await port.ended([item.id], { sent: true, outcome: "done" });
+
+		const later = await port.claim();
+
+		expect([later?.text, later?.context?.addendum, told]).toEqual(["second", "It was edited.", []]);
+		await port.started([later?.id as string], 9);
+		expect(told).toEqual(["yes"]);
 	});
 
 	it.each(["done", "stopped", "failed"] as const)("closes the attempt with %s", async (outcome) => {

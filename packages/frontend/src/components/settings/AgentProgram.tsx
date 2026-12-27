@@ -9,6 +9,7 @@ import { ActionButton } from "@/components/kit/ActionButton";
 import { Read } from "@/components/kit/Read";
 import { dispatchAction } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
+import { MutationError } from "@/components/shared/MutationError";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
 import { ratingNotice } from "@/lib/agent-rating";
@@ -145,7 +146,9 @@ function ProgramActions({
 		facts: {},
 		program: { agent: id, save },
 	});
-	const update = useUpdateHarnessSettings();
+	const update = useUpdateHarnessSettings(
+		"The line under the installed copies",
+	);
 	const [confirm, setConfirm] = useState<{
 		target: Target;
 		title: string;
@@ -327,6 +330,7 @@ function ProgramActions({
 					>
 						Cancel
 					</Button>
+					<MutationError error={install.cancelError} />
 				</div>
 			) : (
 				!copies.cli.active && (

@@ -30,7 +30,7 @@ test("an expired login offers Sign in and Resume continues the same thread once"
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	const { investigationId: id } = await started.json();
+	const { threadId: id } = await started.json();
 	const path = `/api/threads/${id}`;
 	const detail = async () => {
 		const row = await (await page.request.get(path)).json();

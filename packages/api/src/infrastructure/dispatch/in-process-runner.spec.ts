@@ -9,7 +9,7 @@ import type { ClaimedJob } from "./job-store.js";
 import type { RunPorts } from "./run-ports.js";
 import { fromPerson } from "./message-origin.js";
 
-vi.mock("./investigation-run.js", () => ({
+vi.mock("./thread-run.js", () => ({
 	default: vi.fn(),
 }));
 
@@ -17,7 +17,7 @@ function job(payload: unknown): ClaimedJob {
 	return {
 		id: "job-1",
 		kind: "thread-run",
-		investigationId: "inv-1",
+		threadId: "inv-1",
 		payload: JSON.stringify(payload),
 		priority: 3,
 		attempts: 1,
@@ -41,19 +41,18 @@ describe("createInProcessRunner", () => {
 	});
 
 	it("resolves a succeeded outcome and closes the stream exactly once", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
-		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+		const runThreadJob = (await import("./thread-run.js")).default;
+		vi.mocked(runThreadJob).mockImplementation(async (_job, _data, io) => {
 			await io.streamDone();
 			return {
 				success: true,
-				investigationId: "inv-1",
-				findings: {},
+				threadId: "inv-1",
 			};
 		});
 
 		const runner = createInProcessRunner(ports);
 		const s = sink();
-		const running = runner(job({ investigationId: "inv-1"}), s);
+		const running = runner(job({ threadId: "inv-1"}), s);
 		const outcome = await running.done;
 
 		expect(outcome).toEqual({ outcome: "succeeded" });
@@ -61,12 +60,12 @@ describe("createInProcessRunner", () => {
 	});
 
 	it("resolves a failed outcome (with error) when the run rejects, and still closes the stream", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
-		vi.mocked(runInvestigationJob).mockRejectedValue(new Error("boom"));
+		const runThreadJob = (await import("./thread-run.js")).default;
+		vi.mocked(runThreadJob).mockRejectedValue(new Error("boom"));
 
 		const runner = createInProcessRunner(ports);
 		const s = sink();
-		const running = runner(job({ investigationId: "inv-1"}), s);
+		const running = runner(job({ threadId: "inv-1"}), s);
 		const outcome = await running.done;
 
 		expect(outcome).toEqual({ outcome: "failed", error: "boom" });
@@ -74,29 +73,28 @@ describe("createInProcessRunner", () => {
 	});
 
 	it("resolves a cancelled outcome when the run returns errorType 'cancelled'", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
-		vi.mocked(runInvestigationJob).mockResolvedValue({
+		const runThreadJob = (await import("./thread-run.js")).default;
+		vi.mocked(runThreadJob).mockResolvedValue({
 			success: false,
-			investigationId: "inv-1",
-			findings: {},
-			error: "Investigation cancelled",
+			threadId: "inv-1",
+			error: "Thread cancelled",
 			errorType: "cancelled",
 		});
 
 		const runner = createInProcessRunner(ports);
-		const running = runner(job({ investigationId: "inv-1"}), sink());
+		const running = runner(job({ threadId: "inv-1"}), sink());
 		const outcome = await running.done;
 
 		expect(outcome).toEqual({
 			outcome: "cancelled",
-			error: "Investigation cancelled",
+			error: "Thread cancelled",
 		});
 	});
 
 	it("records a message queued on a run that fails before its agent listens as not delivered, and refuses a later one", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const runThreadJob = (await import("./thread-run.js")).default;
 		let failRun = (_: Error) => {};
-		vi.mocked(runInvestigationJob).mockImplementation(
+		vi.mocked(runThreadJob).mockImplementation(
 			() =>
 				new Promise((_, reject) => {
 					failRun = reject;
@@ -104,20 +102,20 @@ describe("createInProcessRunner", () => {
 		);
 		const appendEvents = vi.fn(async () => {});
 		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
-		const running = runner(job({ investigationId: "inv-1"}), sink());
-		expect(running.message?.(fromPerson("The pool is full."), "queue", [], undefined, "m-1")).toBe("queued");
+		const running = runner(job({ threadId: "inv-1"}), sink());
+		expect(running.message?.(fromPerson("The pool is full."), "queue", [], "m-1")).toBe("queued");
 		failRun(new Error("no workspace"));
 		expect(await running.done).toEqual({ outcome: "failed", error: "no workspace" });
 		expect(appendEvents.mock.calls).toEqual([
 			["inv-1", [expect.objectContaining({ kind: "operator_message", seq: 5, text: "The pool is full.", delivered: false, messageId: "m-1" })]],
 		]);
-		expect(running.message?.(fromPerson("Late."), "queue", [], undefined, "m-2")).toBeNull();
+		expect(running.message?.(fromPerson("Late."), "queue", [], "m-2")).toBeNull();
 	});
 
 	it("records another thread's unread message with its sender and its batch's senders", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const runThreadJob = (await import("./thread-run.js")).default;
 		let failRun = (_: Error) => {};
-		vi.mocked(runInvestigationJob).mockImplementation(
+		vi.mocked(runThreadJob).mockImplementation(
 			() =>
 				new Promise((_, reject) => {
 					failRun = reject;
@@ -125,13 +123,13 @@ describe("createInProcessRunner", () => {
 		);
 		const appendEvents = vi.fn(async () => {});
 		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
-		const running = runner(job({ investigationId: "inv-1"}), sink());
+		const running = runner(job({ threadId: "inv-1"}), sink());
 		const origin = { kind: "child", id: "t2", name: "Check the db", link: "/threads/t2" } as const;
 		const parts = [
 			{ origin, text: "done" },
 			{ origin: { kind: "system" }, text: "note" },
 		] as const;
-		expect(running.message?.({ text: "done\n\nnote", origin, parts: [...parts] }, "queue", [], undefined, "m-1")).toBe("queued");
+		expect(running.message?.({ text: "done\n\nnote", origin, parts: [...parts] }, "queue", [], "m-1")).toBe("queued");
 		failRun(new Error("no workspace"));
 		await running.done;
 		expect(appendEvents.mock.calls).toEqual([
@@ -140,15 +138,15 @@ describe("createInProcessRunner", () => {
 	});
 
 	it("cancel() and kill() both abort the run's signal", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const runThreadJob = (await import("./thread-run.js")).default;
 		let sawSignal: AbortSignal | undefined;
-		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+		vi.mocked(runThreadJob).mockImplementation(async (_job, _data, io) => {
 			sawSignal = io.signal;
 			return new Promise(() => {}); // never resolves in this test
 		});
 
 		const runner = createInProcessRunner(ports);
-		const running = runner(job({ investigationId: "inv-1"}), sink());
+		const running = runner(job({ threadId: "inv-1"}), sink());
 		await vi.waitFor(() => expect(sawSignal).toBeDefined());
 
 		expect(sawSignal?.aborted).toBe(false);
@@ -157,9 +155,9 @@ describe("createInProcessRunner", () => {
 	});
 
 	it("answer() reaches the channel, markAwaitingApproval is called with a Date then null, and unknown id returns null", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const runThreadJob = (await import("./thread-run.js")).default;
 		let decisionPromise: Promise<unknown>;
-		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+		vi.mocked(runThreadJob).mockImplementation(async (_job, _data, io) => {
 			decisionPromise = Promise.resolve(
 				io.permission!(
 					{ options: [{ optionId: "opt-1", kind: "allow_once" }] },
@@ -169,8 +167,7 @@ describe("createInProcessRunner", () => {
 			await decisionPromise;
 			return {
 				success: true,
-				investigationId: "inv-1",
-				findings: {},
+				threadId: "inv-1",
 			};
 		});
 
@@ -179,7 +176,7 @@ describe("createInProcessRunner", () => {
 			markAwaitingApproval,
 		} as unknown as RunPorts);
 		const running = runner(
-			job({ investigationId: "inv-1"}),
+			job({ threadId: "inv-1"}),
 			sink(),
 		);
 
@@ -212,10 +209,10 @@ describe("createInProcessRunner", () => {
 	});
 
 	it("a refusal's reason goes to the agent as the next message, once, and a bare refusal sends none", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const runThreadJob = (await import("./thread-run.js")).default;
 		let steer: SteerPort | undefined;
 		const decisions: Promise<unknown>[] = [];
-		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+		vi.mocked(runThreadJob).mockImplementation(async (_job, _data, io) => {
 			steer = io.steer;
 			for (const askId of ["ask-1", "ask-2"])
 				decisions.push(
@@ -227,11 +224,11 @@ describe("createInProcessRunner", () => {
 					),
 				);
 			await Promise.all(decisions);
-			return { success: true, investigationId: "inv-1", findings: {} };
+			return { success: true, threadId: "inv-1" };
 		});
 		const markAwaitingApproval = vi.fn(async () => {});
 		const runner = createInProcessRunner({ markAwaitingApproval } as unknown as RunPorts);
-		const running = runner(job({ investigationId: "inv-1"}), sink());
+		const running = runner(job({ threadId: "inv-1"}), sink());
 		await vi.waitFor(() => expect(decisions).toHaveLength(2));
 
 		const deny = { kind: "permission", decision: "deny" } as const;
@@ -244,10 +241,10 @@ describe("createInProcessRunner", () => {
 	});
 
 	it("when the job ends the waiting ask resolves stopped", async () => {
-		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		const runThreadJob = (await import("./thread-run.js")).default;
 		let decisionPromise: Promise<unknown>;
 		let resolveRun!: () => void;
-		vi.mocked(runInvestigationJob).mockImplementation(async (_job, _data, io) => {
+		vi.mocked(runThreadJob).mockImplementation(async (_job, _data, io) => {
 			decisionPromise = Promise.resolve(
 				io.permission!(
 					{ options: [{ optionId: "opt-1", kind: "allow_once" }] },
@@ -259,8 +256,7 @@ describe("createInProcessRunner", () => {
 			});
 			return {
 				success: true,
-				investigationId: "inv-1",
-				findings: {},
+				threadId: "inv-1",
 			};
 		});
 
@@ -269,7 +265,7 @@ describe("createInProcessRunner", () => {
 			markAwaitingApproval,
 		} as unknown as RunPorts);
 		const running = runner(
-			job({ investigationId: "inv-1"}),
+			job({ threadId: "inv-1"}),
 			sink(),
 		);
 

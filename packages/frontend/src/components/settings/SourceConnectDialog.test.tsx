@@ -7,6 +7,7 @@ import type { ProbeReport } from "@prismalens/contracts/schemas";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { SourceConnectDialog } from "./SourceConnectDialog";
 
 const { testMutate, connectMutate, toast } = vi.hoisted(() => ({
@@ -33,8 +34,6 @@ vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
 		data: undefined,
 	}),
 }));
-
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 const domStubs: Record<string, () => unknown> = {
 	hasPointerCapture: () => false,
@@ -102,6 +101,13 @@ const render = async (
 	act(async () => {
 		root.render(<SourceConnectDialog open onOpenChange={vi.fn()} {...props} />);
 	});
+
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
 
 describe("SourceConnectDialog kinds", () => {
 	it.each(CODE_HOSTS.map((c) => memberOf(c)))(

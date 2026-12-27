@@ -5,6 +5,7 @@ import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import { siBitbucket, siGitlab, siPrometheus, siRender } from "simple-icons";
 import { brandOf } from "@/assets/brands";
 import { Logo } from "@/components/agent/AgentMark";
+import { MARK_SIZE, type MarkSize } from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,16 +30,10 @@ export function brandMarkId(id: string): string | undefined {
 }
 
 /** The integration's mark, or null when it has none so the caller keeps its own icon. */
-export function BrandMark({
-	id,
-	className,
-}: {
-	id: string;
-	className?: string;
-}) {
+export function BrandMark({ id, size }: { id: string; size: MarkSize }) {
 	const key = brandMarkId(id);
 	const brand = brandOf(key);
-	if (brand) return <Logo integration brand={brand} className={className} />;
+	if (brand) return <Logo integration brand={brand} size={size} />;
 	const mark = key && MARKS[key];
 	if (!mark) return null;
 	return (
@@ -46,10 +41,10 @@ export function BrandMark({
 			aria-hidden
 			viewBox="0 0 24 24"
 			className={cn(
-				"size-4 shrink-0",
+				"shrink-0",
+				MARK_SIZE[size],
 				!mark.color && "text-text-1",
 				key === "bitbucket" && "dark:rounded-[3px] dark:bg-white dark:p-px",
-				className,
 			)}
 			fill={mark.color ?? "currentColor"}
 			data-brand-mark={key}

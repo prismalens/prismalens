@@ -20,13 +20,9 @@ import {
 } from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
 import { knownAccessLevel } from "@/lib/access-levels";
-import {
-	useAnswerAsk,
-	useInvestigation,
-} from "@/lib/api/hooks/use-investigations-orpc";
+import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
-import { startedByPrismaLens } from "@/lib/ask-refusal";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
@@ -70,7 +66,7 @@ const QuotePopover = lazyPart(() =>
 /** UI 1's page slots (#1024): the ask dock and the selection's quote popover. Only UI 1 edits this file. */
 export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const { threadId } = ctx;
-	const inv = useInvestigation(threadId ?? "").data;
+	const inv = useThread(threadId ?? "").data;
 	const { harnesses } = useAgentChoice();
 	const navigate = useNavigate();
 	const focusAsk = useRouterState({
@@ -190,7 +186,6 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								agent={agent}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
 								said={ctx.agentSaid}
-								hostOnlyRun={!!inv && startedByPrismaLens(inv)}
 								ended={!ctx.live}
 								accessLevel={knownAccessLevel(inv?.accessLevel)}
 							/>

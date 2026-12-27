@@ -6,7 +6,7 @@
  * title and description, the gateway the access level, and the UI every label and kind.
  */
 import type { PreviewId } from "@prismalens/config/previews";
-import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
+import { ARTIFACT_HTML_CHARS, plToolName } from "./thread-run-values.js";
 import {
 	humanizeTool,
 	PL_TOOL_FACES,
@@ -195,7 +195,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Message a thread",
 		describe: withRules(
-			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` delivers now and cancels the receiver's current step. Past the daily cap between two threads (200 by default; the user can change it), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
+			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` stops what the receiver does now and goes first; use it only when that work is wrong or no longer needed. The result says when it waits in line instead. Past the daily cap between two threads (200 by default; the user can change it), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
 			"status updates, or threads you cannot read.",
 		),
 	}),
@@ -224,7 +224,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "Threads on this project",
 		describe: withRules(
-			"Earlier investigations and chats (threads) on this run's project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
+			"Earlier threads and chats (threads) on this run's project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
 			"this run itself.",
 		),
 	}),

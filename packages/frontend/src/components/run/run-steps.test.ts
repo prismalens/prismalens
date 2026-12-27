@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
 	deriveSteps,
 	evidenceStep,
-	filterSteps,
 	type RunStep,
 	stepFromHash,
 	stepOfCall,
@@ -236,7 +235,7 @@ describe("deriveSteps nodes (#1020)", () => {
 		expect(out[1]?.title).toBe("Checked the run");
 	});
 
-	it("marks only the first PrismaLens step to show the data note, and never puts the note in an outcome", () => {
+	it("keeps the line written for the agent out of every step: its outcome and its output", () => {
 		const ts = "2026-11-03T10:00:00Z";
 		const b = (seq: number) => ({ runId: "00000000-0000-4000-8000-000000000001", branchId: "m", path: [], seq, ts, label: null });
 		const recorded = (seq: number, name: string, body: string) => ({
@@ -254,14 +253,26 @@ describe("deriveSteps nodes (#1020)", () => {
 				{ toolCallId: "b", name: "mcp__prismalens-1__thread_title", args: {} },
 				{ toolCallId: "c", name: "mcp__prismalens-1__artifact_publish", args: {} },
 			] },
+			{
+				kind: "tool_result" as const,
+				...b(3),
+				result: {
+					name: "mcp__prismalens-1__artifact_publish",
+					toolCallId: "c",
+					source: "mcp__prismalens-1__artifact_publish",
+					ok: true,
+					preview: `${HARNESS_DATA_NOTE}\nNo page to publish`,
+				},
+			},
 			recorded(1, "pl_thread_title", '{"title":"Send alerts here"}'),
 			recorded(2, "pl_artifact_publish", "No page to publish"),
 		]);
-		expect(out.map((s) => [s.dataNote ?? false, s.outcome])).toEqual([
-			[false, null],
-			[true, null],
-			[false, "No page to publish"],
+		expect(out.map((s) => [s.outcome, s.output])).toEqual([
+			[null, null],
+			[null, null],
+			["No page to publish", "No page to publish"],
 		]);
+		expect(JSON.stringify(out)).not.toContain(HARNESS_DATA_NOTE);
 	});
 
 	it("With stepsBefore: 40, the first step's n is 41.", () => {
@@ -301,17 +312,5 @@ describe("a step's verb and subject never repeat the verb (#1101 cat 9)", () => 
 		["Bash", { command: "pnpm test" }, { ok: false }, "Failed pnpm test"],
 	])("%s %j reads %s", (name, args, extra, want) => {
 		expect(one(name, args, extra)).toBe(want);
-	});
-});
-
-describe("filterSteps", () => {
-	const s = (n: number, kind: "command" | "file", ok: boolean | null) =>
-		({ n, kind, ok }) as RunStep;
-	const all = [s(1, "command", true), s(2, "file", true), s(3, "command", false), s(4, "file", null)];
-	it("filters by commands, files and failures", () => {
-		expect(filterSteps(all, "command").map((x) => x.n)).toEqual([1, 3]);
-		expect(filterSteps(all, "file").map((x) => x.n)).toEqual([2, 4]);
-		expect(filterSteps(all, "failed").map((x) => x.n)).toEqual([3]);
-		expect(filterSteps(all, "all").map((x) => x.n)).toEqual([1, 2, 3, 4]);
 	});
 });

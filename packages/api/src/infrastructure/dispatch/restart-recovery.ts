@@ -69,14 +69,13 @@ export interface RestartFacts {
 	resumedAt: Date;
 	/** Renders times; the host's own clock, with its offset named once. */
 	timeZone?: string;
-	turn: "report" | "answer";
 	/** The operator's question an interrupted answer was for. */
 	question?: string;
 	deniedAsks: string[];
 	workspace: WorkspaceState[];
 }
 
-/** A report turn's recovery text, when it carries no message of its own. */
+/** A cut turn's recovery text, when it carries no message of its own. */
 export const CONTINUE_TEXT = "PrismaLens restarted.";
 
 /** The message PrismaLens sends the resumed session; recorded as PrismaLens's, not the operator's. */
@@ -101,11 +100,11 @@ export function composeRestartMessage(f: RestartFacts): string {
 	parts.push(
 		f.cause === "provider"
 			? "Carry on from your last step."
-			: f.turn === "answer" && question
+			: question
 				? `You were answering: "${question}". Answer it.`
 				: question
 					? `You were acting on: "${question}". Carry on with it.`
-					: "Continue the investigation from your last step.",
+					: "Continue the thread from your last step.",
 	);
 	return parts.join(" ");
 }

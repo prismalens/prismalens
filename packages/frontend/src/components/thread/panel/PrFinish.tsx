@@ -48,6 +48,7 @@ export function PrFinish({
 	const action = pending?.action ?? offer;
 	const client = useQueryClient();
 	const write = useMutation({
+		meta: { ownError: "The confirm dialog shows it" },
 		mutationFn: (input: PrFinishInput) => orpc.threads.prFinish.call(input),
 		onSuccess: async (result, input) => {
 			if (result.state !== "confirmed") return;

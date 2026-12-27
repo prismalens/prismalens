@@ -8,7 +8,7 @@ import { markLook } from "@/components/kit/marks";
 import { lazyPart } from "@/lib/lazy";
 
 /**
- * The badge's code loads after first content; its stand-in is the xs mark's own box,
+ * The badge's code loads after first content; its stand-in is the row mark's own box,
  * so the row does not move when the letter or logo arrives.
  */
 export const ProjectMarkPart = lazyPart(
@@ -19,7 +19,7 @@ export const ProjectMarkPart = lazyPart(
 	() => (
 		<span
 			aria-hidden
-			className="size-4 shrink-0 rounded-[4px] bg-surface-3"
+			className="size-3.5 shrink-0 rounded-[4px] bg-surface-3"
 			data-testid="project-mark-pending"
 		/>
 	),
@@ -57,7 +57,7 @@ export function RowProjectMark({
 				name={t.projectName}
 				iconUrl={iconUrl}
 				images={!!iconUrl}
-				size="xs"
+				size="row"
 			/>
 			{!named && (
 				<span className="sr-only" data-testid="row-project-name">
@@ -93,12 +93,18 @@ export function useRest(ms: number) {
 	);
 	const enter = (el: HTMLElement) => {
 		stop();
-		timer.current = setTimeout(() => setAt(el), ms);
+		timer.current = setTimeout(() => {
+			timer.current = null;
+			setAt(el);
+		}, ms);
 		// A list scroll cancels or closes the card; the pointer's next move over `el` starts a new
 		// rest, since a pointer that stays inside it sends no second enter.
 		const onScroll = (e: Event) => {
 			if (!(e.target instanceof Node && e.target.contains(el))) return;
+			// Focus arriving by key scrolls its row into view: wait again rather than give up.
+			const waiting = timer.current !== null;
 			leave();
+			if (waiting && el.contains(document.activeElement)) return enter(el);
 			const again = () => enter(el);
 			el.addEventListener("pointermove", again, { once: true });
 			unlisten.current = () => el.removeEventListener("pointermove", again);

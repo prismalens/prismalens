@@ -20,8 +20,8 @@ import { SectionTitle } from "@/components/shared/SettingRow";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { useToast } from "@/hooks/use-toast";
 import {
+	scheduleKey,
 	useDeleteSchedule,
 	useRunScheduleNow,
 	useSchedule,
@@ -31,28 +31,48 @@ import {
 	useThreadAskState,
 	useThreadStatuses,
 } from "@/lib/api/hooks/use-threads-orpc";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { runStatusInfo } from "@/lib/thread-status";
 
 export const Route = createFileRoute("/_authenticated/schedules/$id")({
-	component: ScheduleHistoryPage,
+	component: SchedulePage,
 });
 
-/** A schedule and every slot it decided, each linking to its run (#979). */
-function ScheduleHistoryPage() {
+/** Each schedule gets its own page, so a late refusal still names the one it was pressed on. */
+function SchedulePage() {
 	const { id } = Route.useParams();
+	return <ScheduleHistoryPage key={id} id={id} />;
+}
+
+/** A schedule and every slot it decided, each linking to its run (#979). */
+function ScheduleHistoryPage({ id }: { id: string }) {
 	const { data, isLoading, error, refetch } = useSchedule(id);
 	const navigate = useNavigate();
-	const { toast } = useToast();
-	const runNow = useRunScheduleNow();
-	const toggle = useSetScheduleEnabled();
+	const runNow = useRunScheduleNow((e) =>
+		notice({
+			key: scheduleKey(id, "run"),
+			title: `Run not started: ${data?.schedule.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
+	const toggle = useSetScheduleEnabled((e) =>
+		notice({
+			key: scheduleKey(id, "enabled"),
+			title: `Schedule not updated: ${data?.schedule.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
 	const remove = useDeleteSchedule();
 	const [editing, setEditing] = useState(false);
 	const [duplicating, setDuplicating] = useState(false);
 	const [deleting, setDeleting] = useState(false);
 	const older = useOlderTicks(id, (e) =>
-		toast({
-			title: "Could not load older runs",
+		notice({
+			key: scheduleKey(id, "older"),
+			title: `Could not load older runs: ${data?.schedule.name}`,
 			description: getErrorMessage(e),
 			variant: "destructive",
 		}),
@@ -87,18 +107,7 @@ function ScheduleHistoryPage() {
 		href: `${window.location.origin}/schedules/${s.id}`,
 		open: () => {},
 		runNow: () => start(),
-		setEnabled: (enabled: boolean) =>
-			toggle.mutate(
-				{ id: s.id, enabled },
-				{
-					onError: (e) =>
-						toast({
-							title: "Schedule not updated",
-							description: getErrorMessage(e),
-							variant: "destructive",
-						}),
-				},
-			),
+		setEnabled: (enabled: boolean) => toggle.mutate({ id: s.id, enabled }),
 		edit: () => setEditing(true),
 		duplicate: () => setDuplicating(true),
 		remove: () => setDeleting(true),
@@ -112,18 +121,7 @@ function ScheduleHistoryPage() {
 		},
 	};
 	const latest = ticks[0];
-	const start = () =>
-		runNow.mutate(
-			{ id: s.id },
-			{
-				onError: (e) =>
-					toast({
-						title: "Not started",
-						description: getErrorMessage(e),
-						variant: "destructive",
-					}),
-			},
-		);
+	const start = () => runNow.mutate({ id: s.id });
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">

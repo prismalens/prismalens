@@ -4,9 +4,7 @@
 import type { PendingAsk } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import { Mark } from "@/components/kit/Mark";
-import { statusWord } from "@/components/kit/Status";
 import { ConnectionWordView } from "@/components/shell/ConnectionWord";
-import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import { connectionWord } from "@/lib/connection-word";
 import type { GallerySection } from "./gallery";
@@ -128,15 +126,6 @@ export const phoneGallery: GallerySection[] = [
 				</Card>
 				<Card>
 					<AskDock asks={[APPROVAL]} threadId={THREAD} agent="Codex" onHost />
-				</Card>
-				<Card>
-					<AskDock
-						asks={[APPROVAL]}
-						threadId={THREAD}
-						agent="Codex"
-						onHost={false}
-						hostOnlyRun
-					/>
 				</Card>
 				<Card>
 					<AskDock

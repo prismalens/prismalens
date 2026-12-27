@@ -240,7 +240,7 @@ export class ProposalsService implements OnApplicationBootstrap {
 				return `Added project ${repo.id}.`;
 			}
 			case "schedule": {
-				const thread = await this.prisma.investigation.findUniqueOrThrow({
+				const thread = await this.prisma.thread.findUniqueOrThrow({
 					where: { id: threadId },
 					select: {
 						harness: true,
@@ -259,7 +259,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 						{
 							name: change.name,
 							repositoryId: thread.repositoryId,
-							runbook: null,
 							brief: change.brief,
 							recurrence: {
 								type: "cron",
@@ -272,7 +271,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 							// An agent proposed it: Fast costs more, so only a person turns it on.
 							fast: null,
 							accessLevel: null,
-							whenAsks: "decide",
 							missedPolicy: "run_once",
 							catchUpMinutes: 60,
 						},

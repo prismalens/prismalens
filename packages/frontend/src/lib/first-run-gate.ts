@@ -3,6 +3,7 @@
 
 import { client } from "@/lib/api/orpc-client";
 import { leftFirstRun } from "@/lib/first-run";
+import { ownError } from "@/lib/save-errors";
 
 /**
  * First run is owed by the server: show it, unless this device already left it and only the
@@ -10,6 +11,9 @@ import { leftFirstRun } from "@/lib/first-run";
  */
 export async function showFirstRun(): Promise<boolean> {
 	if (!(await leftFirstRun())) return true;
-	void client.projectImport.dismissImport({ dismissed: true }).catch(() => {});
+	void ownError(
+		"Quiet: the next start saves it again",
+		client.projectImport.dismissImport({ dismissed: true }),
+	).catch(() => {});
 	return false;
 }

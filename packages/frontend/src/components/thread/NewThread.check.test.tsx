@@ -31,7 +31,7 @@ const startThread = vi.fn(
 		text?: string;
 		attemptId?: string;
 	}) => ({
-		investigationId: "t1",
+		threadId: "t1",
 	}),
 );
 const navigate = vi.fn();
@@ -91,7 +91,6 @@ const uploadedReply = () =>
 			type: "text/plain",
 			size: 5,
 			kind: "file",
-			incidentId: null,
 			sha256: "x",
 			createdAt: "2026-01-01T00:00:00.000Z",
 		}),
@@ -222,7 +221,7 @@ const cancel = async () => {
 };
 /** A start that stays open until released; resolves or rejects on demand. */
 const held = () => {
-	let ok!: (v: { investigationId: string }) => void;
+	let ok!: (v: { threadId: string }) => void;
 	let no!: (e: Error) => void;
 	startThread.mockImplementation(
 		() =>
@@ -232,7 +231,7 @@ const held = () => {
 			}),
 	);
 	return {
-		ok: (v = { investigationId: "t1" }) => ok(v),
+		ok: (v = { threadId: "t1" }) => ok(v),
 		no: (e: Error) => no(e),
 	};
 };
@@ -280,7 +279,7 @@ describe("NewThread first-send agent check", () => {
 	});
 
 	it("shows no feedback when the start answers before 400ms, and navigates", async () => {
-		startThread.mockResolvedValue({ investigationId: "t1" });
+		startThread.mockResolvedValue({ threadId: "t1" });
 		await mount();
 		await send("go");
 		await wait(399);
@@ -343,7 +342,7 @@ describe("NewThread first-send agent check", () => {
 		await cancel();
 		h.no(Object.assign(new Error("aborted"), { name: "AbortError" }));
 		await wait(10);
-		startThread.mockResolvedValue({ investigationId: "t2" });
+		startThread.mockResolvedValue({ threadId: "t2" });
 		await pressKey(box(), "Enter");
 		await wait(10);
 		const attemptId = startThread.mock.calls[0]?.[0].attemptId;
@@ -381,7 +380,7 @@ describe("NewThread first-send agent check", () => {
 				signal?.addEventListener("abort", () => rej(signal?.reason)),
 			);
 		});
-		startThread.mockResolvedValue({ investigationId: "t1" });
+		startThread.mockResolvedValue({ threadId: "t1" });
 		await send("with file");
 		expect(fetchStub).toHaveBeenCalledTimes(2);
 		const btn = cancelBtn();

@@ -168,7 +168,7 @@ beforeAll(async () => {
 	project = (await pl.projectWithRepo("shop")).id;
 	thread = await pl.startChat("fake-session:ask-user route access");
 	await eventually(
-		async () => (await pl.investigation(thread)).status,
+		async () => (await pl.thread(thread)).status,
 		(s) => s === "completed",
 		"the turn ends",
 		60_000,
@@ -177,7 +177,7 @@ beforeAll(async () => {
 	await (await pl.prisma()).pullRequest.create({
 		data: {
 			id: prId,
-			investigationId: thread,
+			threadId: thread,
 			url: "https://github.com/acme/shop/pull/1",
 			host: "github",
 			repo: "acme/shop",
@@ -295,8 +295,8 @@ describe("a device paired to view and answer", () => {
 		};
 		const [ask] = await eventually(asks, (all) => all.length > 0, "the agent's question");
 		const db = await pl.prisma();
-		const seen = async () => (await db.investigation.findUniqueOrThrow({ where: { id: thread } })).lastVisitedAt;
-		await db.investigation.update({ where: { id: thread }, data: { lastVisitedAt: null } });
+		const seen = async () => (await db.thread.findUniqueOrThrow({ where: { id: thread } })).lastVisitedAt;
+		await db.thread.update({ where: { id: thread }, data: { lastVisitedAt: null } });
 		expect(await seen()).toBeNull();
 		const visited = await send(viewer, ["POST", `${threadPath(thread)}/visit`, {}]);
 		const lastVisitedAt = (await seen())?.toISOString();
@@ -334,13 +334,13 @@ describe("a device paired to operate", () => {
 		for (const call of calls) got.push(`${call[0]} ${call[1]} ${(await send(operator, call)).status}`);
 
 		expect(got).toEqual(calls.map(([method, path]) => `${method} ${path} 200`));
-		const row = await db.investigation.findUniqueOrThrow({ where: { id: thread } });
+		const row = await db.thread.findUniqueOrThrow({ where: { id: thread } });
 		expect([row.title, row.pinnedAt !== null]).toEqual(["Renamed on the phone", true]);
 		expect(await db.pullRequest.count({ where: { id: prId } })).toBe(0);
 		expect(uploaded.status).toBe(200);
 		const { id } = JSON.parse(uploaded.text) as { id: string };
 		expect((await send(operator, ["GET", `${threadPath(thread)}/attachments/${id}`])).text).toBe("note");
-		expect((await db.threadAttention.findUniqueOrThrow({ where: { investigationId: thread } })).follow).toBe("mute");
+		expect((await db.threadAttention.findUniqueOrThrow({ where: { threadId: thread } })).follow).toBe("mute");
 		expect(await read("/attention/prefs")).toEqual(PREFS);
 		expect(await read(`/drafts/${SCOPE}`)).toMatchObject({ doc, text: "from the phone" });
 		expect(await read("/sources/host-images")).toEqual({ enabled: false });

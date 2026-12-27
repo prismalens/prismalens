@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { harnessWords } from "./command-text";
 import { failureSource, failureWords } from "./failure-words";
-import { harnessWords } from "./report-view";
 import type { StopSource } from "./stop-causes";
 
 const MAX = 200;
@@ -22,7 +22,7 @@ const cut = (line: string, max = MAX) =>
 	line.length > max ? `${line.slice(0, max - 1)}…` : line;
 
 /**
- * One sentence for a failed run, the same in the conversation, the report and
+ * One sentence for a failed run, the same in the conversation and
  * the overview (look ruling L47): the agent's own words, verbatim to their
  * first line, and what to do when there is something to say. A failure
  * PrismaLens itself named reads as a plain sentence, its raw text as `detail`.

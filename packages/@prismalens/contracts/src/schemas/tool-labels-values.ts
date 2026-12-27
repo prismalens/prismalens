@@ -3,16 +3,13 @@
 
 // Zod-free, and without the tools' long descriptions: the shell reads only what a tool
 // shows as (its kind, labels and tally), so first paint stays small (#1130).
-import { plToolName } from "./investigation-values.js";
+import { plToolName } from "./thread-run-values.js";
 
 export const TOOL_KINDS = [
 	"lookup",
 	"search",
 	"file",
-	"evidence",
-	"hypothesis",
 	"publish",
-	"report",
 	"thread",
 	"ask",
 	"watch",

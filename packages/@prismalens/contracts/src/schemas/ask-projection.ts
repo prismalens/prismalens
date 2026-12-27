@@ -6,7 +6,7 @@
  * (`permission_ask` / `permission_answer`), in one shape (#1024).
  */
 import type { AskAnswer, AskClosedOutcome, PendingAsk } from "./asks.js";
-import type { CanonicalEvent } from "./investigation.js";
+import type { CanonicalEvent } from "./thread-run.js";
 import { withEditedText } from "./transcript-fold.js";
 
 export interface ProjectedAsk {

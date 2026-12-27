@@ -25,9 +25,9 @@ const PROMPT =
 
 const titleOfStarted = async (text: string) => {
 	const res = await pl.fetchAs("POST", "/threads", { subject: { kind: "none" }, text });
-	const body = (await res.json()) as { investigationId: string };
+	const body = (await res.json()) as { threadId: string };
 	expect(res.status).toBe(200);
-	const row = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: body.investigationId } });
+	const row = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: body.threadId } });
 	return row.title;
 };
 

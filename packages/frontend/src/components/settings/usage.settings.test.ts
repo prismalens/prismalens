@@ -176,7 +176,7 @@ describe("usage.prices (#1180)", () => {
 			if (!q("price-save-failed")) throw new Error("no failure shown");
 		});
 		expect(q("price-save-failed")?.textContent).toBe(
-			"Your price did not save.",
+			"Your price did not save: database is locked",
 		);
 		expect(q("price-model")).not.toBeNull();
 		await act(async () => saveButton().click());

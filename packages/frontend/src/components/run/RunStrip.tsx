@@ -54,7 +54,7 @@ export function RunStrip({
 	/** An interrupted run PrismaLens did not resume (#981). */
 	onResume?: () => void;
 	resuming?: boolean;
-	/** A failed or stopped investigation: a new run, as the board's Retry run. */
+	/** A failed or stopped thread: a new run, as the board's Retry run. */
 	onRetry?: () => void;
 	retrying?: boolean;
 	/** A signed-out agent's own sign-in command, run in the terminal or on the host (#1101 cat 23). */

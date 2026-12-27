@@ -11,7 +11,6 @@ import { ReferencesService } from "./references.service.js";
 
 const RUN = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const OTHER = "0b3c2f1e-1111-4222-8333-444455556666";
-const INC = "8c8b1c0e-0d55-4f27-9f0a-3e7d1d1b6b11";
 
 function prisma(over: Record<string, unknown> = {}) {
 	const threads: Record<string, Record<string, unknown>> = {
@@ -19,7 +18,6 @@ function prisma(over: Record<string, unknown> = {}) {
 			id: RUN,
 			title: "Checkout slow",
 			status: "running",
-			incidentId: INC,
 			repositoryId: null,
 			scheduleId: null,
 			workspace: null,
@@ -31,13 +29,12 @@ function prisma(over: Record<string, unknown> = {}) {
 			id: OTHER,
 			title: "Unrelated",
 			status: "completed",
-			incidentId: null,
 			repositoryId: null,
 			summary: "x".repeat(10_000),
 		},
 	};
 	return {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => threads[where.id] ?? null),
 			findMany: vi.fn(async () => []),
 		},
@@ -45,7 +42,7 @@ function prisma(over: Record<string, unknown> = {}) {
 		schedule: { findMany: vi.fn(async () => []) },
 		attachment: { findMany: vi.fn(async () => []) },
 		pullRequest: { findMany: vi.fn(async () => []) },
-		investigationEvent: { findMany: vi.fn(async () => []) },
+		threadEvent: { findMany: vi.fn(async () => []) },
 		referenceUse: { findMany: vi.fn(async () => []), upsert: vi.fn(async () => ({})) },
 		setting: { findUnique: vi.fn(async () => null) },
 		...over,
@@ -82,11 +79,11 @@ describe("ReferencesService (#1024)", () => {
 	it("a quote reaches the agent as a blockquote with its source line", async () => {
 		const svc = new ReferencesService(prisma() as never);
 		const ctx = await svc.compose(
-			{ quotes: [{ source: { threadId: RUN, seq: 7, kind: "report" }, text: "pool exhausted" }] },
+			{ quotes: [{ source: { threadId: RUN, seq: 7, kind: "transcript" }, text: "pool exhausted" }] },
 			{ threadId: RUN },
 		);
 		expect(ctx?.addendum).toBe(
-			'> pool exhausted\n> — from the report of thread "Checkout slow", event 7',
+			'> pool exhausted\n> — from the conversation of thread "Checkout slow", event 7',
 		);
 		expect(await svc.compose({}, { threadId: RUN })).toBeUndefined();
 	});
@@ -166,17 +163,16 @@ describe("ReferencesService (#1024)", () => {
 		writeFileSync(join(root, "pool.test.ts"), "");
 		try {
 			const db = prisma();
-			(db.investigation.findUnique as ReturnType<typeof vi.fn>).mockImplementation(
+			(db.thread.findUnique as ReturnType<typeof vi.fn>).mockImplementation(
 				async () => ({
 					id: RUN,
-					incidentId: null,
 					repositoryId: null,
 					workspace: JSON.stringify({ layout: "folder", cwd: root, repos: [] }),
 					harness: "codex",
 					agentCommands: null,
 				}),
 			);
-			db.investigationEvent.findMany.mockResolvedValue([
+			db.threadEvent.findMany.mockResolvedValue([
 				{
 					event: JSON.stringify({
 						kind: "agent_step",
@@ -218,10 +214,9 @@ describe("ReferencesService (#1024)", () => {
 
 	it("reports unavailable with FILE_LIST_TIMED_OUT when file lister times out (#1066)", async () => {
 		const db = prisma({
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async () => ({
 					id: RUN,
-					incidentId: null,
 					repositoryId: null,
 					workspace: JSON.stringify({
 						layout: "folder",

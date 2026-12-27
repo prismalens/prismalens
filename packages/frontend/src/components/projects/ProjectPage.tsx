@@ -98,7 +98,9 @@ function LoadedProject({ project: p }: { project: Repository }) {
 						className="md:-mb-6"
 						title={p.fullName}
 						titleTestId="project-name"
-						mark={<ProjectMark name={p.fullName} iconUrl={p.iconUrl} />}
+						mark={
+							<ProjectMark name={p.fullName} iconUrl={p.iconUrl} size="title" />
+						}
 						back={
 							<Link to="/settings" search={{ tab: "projects" }}>
 								<BackMark />
@@ -247,7 +249,9 @@ function StartGit({ id }: { id: string }) {
 	const { managesPairing: host } = useOperator();
 	const queryClient = useQueryClient();
 	const start = useMutation({
-		...orpc.repositories.startGit.mutationOptions(),
+		...orpc.repositories.startGit.mutationOptions({
+			meta: { ownError: "The line beside its button" },
+		}),
 		onSuccess: () => {
 			void queryClient.invalidateQueries({
 				queryKey: repositoryKeys.detail(id),

@@ -7,7 +7,7 @@ import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Switch } from "@/components/ui/switch";
-import { useToast } from "@/hooks/use-toast";
+import { failedWith, resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 
 /** Why a switch and what runs don't agree, and the way out. */
@@ -30,7 +30,6 @@ export function PreviewsView({
 	locked?: string;
 	busy?: boolean;
 }) {
-	const { toast } = useToast();
 	const [asking, setAsking] = useState<Preview | null>(null);
 	return (
 		<SettingGroup
@@ -80,11 +79,13 @@ export function PreviewsView({
 							onCheckedChange={(on) => {
 								if (!on && p.turnedOff.stopsWork) setAsking(p);
 								else
-									onChange(p.id, on).catch((e) =>
-										toast({
-											title: `Could not turn ${p.label} ${on ? "on" : "off"}`,
-											description: getErrorMessage(e),
-										}),
+									onChange(p.id, on).then(
+										() => resolved(`preview:${p.id}`),
+										(e) =>
+											failedWith(e, {
+												key: `preview:${p.id}`,
+												what: `Could not turn ${p.label} ${on ? "on" : "off"}`,
+											}),
 									);
 							}}
 							data-testid={`preview-switch-${p.id}`}
@@ -99,7 +100,9 @@ export function PreviewsView({
 				description={asking?.turnedOff.says ?? ""}
 				confirmLabel="Turn off"
 				onConfirm={async () => {
-					if (asking) await onChange(asking.id, false);
+					if (!asking) return;
+					await onChange(asking.id, false);
+					resolved(`preview:${asking.id}`);
 				}}
 				// Nothing is lost for good: it can be turned on again.
 				tone="plain"

@@ -26,8 +26,7 @@ function makeEvent(over: Partial<AttentionEvent> = {}): AttentionEvent {
 		silenced: false,
 		thread: {
 			id: "thread-1",
-			title: "Investigation 1",
-			kind: "chat",
+			title: "Thread 1",
 			startedBy: null,
 			answer: null,
 			status: "working",
@@ -62,10 +61,8 @@ function makeTab(over: Partial<TabFacts> = {}): TabFacts {
 }
 
 describe("notify-rules (#1101 category 4)", () => {
-	it("names untitled report and chat threads", () => {
-		const base = { title: null, startedBy: null };
-		expect(threadName({ ...base, kind: "report" })).toBe("Report");
-		expect(threadName({ ...base, kind: "chat" })).toBe("Chat");
+	it("names an untitled thread", () => {
+		expect(threadName({ title: null, startedBy: null })).toBe("Chat");
 	});
 
 	describe("decide", () => {
@@ -412,7 +409,6 @@ describe("notify-rules (#1101 category 4)", () => {
 				thread: {
 					id: "thread-1",
 					title: "Fail test",
-					kind: "chat",
 					startedBy: null,
 					answer: "fallback answer",
 					status: "failed",
@@ -464,7 +460,6 @@ describe("notify-rules (#1101 category 4)", () => {
 				thread: {
 					id: "thread-SECRET",
 					title: "SECRET-TITLE acme-prod",
-					kind: "chat",
 					startedBy: { id: "parent-SECRET", title: "SECRET-PARENT" },
 					answer: "SECRET-ANSWER /home/u/repo/.env",
 					status: "working",
@@ -526,7 +521,6 @@ describe("notify-rules (#1101 category 4)", () => {
 				thread: {
 					...makeEvent().thread,
 					title: null,
-					kind: "chat",
 					answer: "SECRET-ANSWER Completed successfully",
 					status: "done",
 				},

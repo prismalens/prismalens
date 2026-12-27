@@ -12,7 +12,6 @@ import {
 	prHostTerms,
 	type Schedule,
 } from "@prismalens/contracts";
-import { PrStatusNode } from "@/components/investigation/transcript/PrStatusNode";
 import { ListGrid } from "@/components/kit/ListCard";
 import { ScheduleRow } from "@/components/schedules/SchedulesSection";
 import { Problem } from "@/components/shared/State";
@@ -36,6 +35,7 @@ import {
 } from "@/components/thread/panel/PullRequests";
 import { checkFixMessage } from "@/components/thread/panel/pr-fix";
 import { ThreadPrChip } from "@/components/thread/ThreadPrChip";
+import { PrStatusNode } from "@/components/thread/transcript/PrStatusNode";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 
@@ -169,14 +169,12 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s1",
 	name: "Watch checkout",
 	repositoryId: null,
-	runbook: null,
 	brief: "Check checkout's errors and deploys.",
 	recurrence: { type: "interval", everyMinutes: 120, anchorAt: at(-600) },
 	harness: "claude-code",
 	model: null,
 	effort: null,
 	accessLevel: null,
-	whenAsks: "decide",
 	missedPolicy: "run_once",
 	catchUpMinutes: 360,
 	subject: "project",
@@ -437,7 +435,16 @@ const RERUN_FAILURES = [
 ] as const;
 const RERUN_STATES: [string, RerunState][] = [
 	["sending", { key: "k", pending: true, result: null, failed: false }],
-	["not-sent", { key: "k", pending: false, result: null, failed: true }],
+	[
+		"not-sent",
+		{
+			key: "k",
+			pending: false,
+			result: null,
+			failed: true,
+			why: "The host did not answer.",
+		},
+	],
 	[
 		"started",
 		{
@@ -583,7 +590,10 @@ const fixGallery: GallerySection[] = [
 		render: () => (
 			<div className={DIALOG_BOX}>
 				<Problem text="Preview didn't load" onRetry={noop} />
-				<Problem text="Thread didn't start" onRetry={noop} />
+				<Problem
+					text="Thread didn't start: The agent is not signed in."
+					onRetry={noop}
+				/>
 			</div>
 		),
 	},

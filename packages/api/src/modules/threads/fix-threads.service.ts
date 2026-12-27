@@ -154,7 +154,7 @@ export class FixThreadsService {
 					message: "It changed; review again",
 				});
 			for (const id of stale)
-				await this.prisma.investigation.updateMany({
+				await this.prisma.thread.updateMany({
 					where: { id, triggerReason: { startsWith: "action:fix:" } },
 					data: { triggerReason: `${RELEASED}${id}` },
 				});
@@ -211,7 +211,7 @@ export class FixThreadsService {
 	): Promise<Computed> {
 		if (!(await readThreadContextSettings(this.prisma)).prStatus)
 			return refusal("status-off", "Pull request status is off in Settings.");
-		const source = await this.prisma.investigation.findUnique({
+		const source = await this.prisma.thread.findUnique({
 			where: { id: input.id },
 			select: {
 				repositoryId: true,
@@ -529,7 +529,7 @@ export class FixThreadsService {
 			select: { id: true },
 		});
 		const prIds = new Set(rows.map((r) => r.id));
-		const children = await this.prisma.investigation.findMany({
+		const children = await this.prisma.thread.findMany({
 			where: {
 				triggerReason: { startsWith: "action:fix:" },
 			},
@@ -557,7 +557,7 @@ export class FixThreadsService {
 			)
 				continue;
 			const admitted = !!(await this.prisma.job.findUnique({
-				where: { investigationId: c.id },
+				where: { threadId: c.id },
 				select: { id: true },
 			}));
 			if (!admitted) {

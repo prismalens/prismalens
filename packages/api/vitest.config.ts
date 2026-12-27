@@ -120,7 +120,7 @@ export default defineConfig({
 				// #1101 categories 17-18: the Usage view and keyboard remaps
 				"src/modules/usage/**": NEW_CODE_THRESHOLD,
 				// #1101 categories 12-14: the thread window, find and the resumable stream
-				"src/modules/investigations/thread-window/**": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/thread-window/**": NEW_CODE_THRESHOLD,
 				// #1024 surface F: PR status, cron and the thread lifecycle
 				"src/modules/threads/pr-feed.service.ts": NEW_CODE_THRESHOLD,
 				"src/modules/threads/settled.ts": NEW_CODE_THRESHOLD,
@@ -141,8 +141,7 @@ export default defineConfig({
 					NEW_CODE_THRESHOLD,
 				"src/modules/integrations/host-repositories.service.ts":
 					NEW_CODE_THRESHOLD,
-				"src/modules/investigations/stream-relay.service.ts":
-					NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/stream-relay.service.ts": NEW_CODE_THRESHOLD,
 				"src/core/harness/harness.service.ts": NEW_CODE_THRESHOLD,
 				"src/core/harness/repo-source.service.ts": NEW_CODE_THRESHOLD,
 				"src/core/harness/git-*.ts": NEW_CODE_THRESHOLD,
@@ -163,13 +162,13 @@ export default defineConfig({
 				"src/modules/repositories/project-scripts.ts": NEW_CODE_THRESHOLD,
 				"src/infrastructure/dispatch/checkout-lease.ts": NEW_CODE_THRESHOLD,
 				"src/infrastructure/dispatch/checkout-status.ts": NEW_CODE_THRESHOLD,
-				"src/modules/investigations/run-scope.ts": NEW_CODE_THRESHOLD,
-				"src/modules/investigations/attachments.service.ts": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/run-scope.ts": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/attachments.service.ts": NEW_CODE_THRESHOLD,
 				"src/core/harness/ready-harness.ts": NEW_CODE_THRESHOLD,
-				"src/modules/investigations/worktree-changes.ts": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/worktree-changes.ts": NEW_CODE_THRESHOLD,
 				// #1101 category 16: turn snapshots, diff scopes and revert
-				"src/modules/investigations/worktree-snapshots.ts": NEW_CODE_THRESHOLD,
-				"src/modules/investigations/worktree-scopes.ts": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/worktree-snapshots.ts": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/worktree-scopes.ts": NEW_CODE_THRESHOLD,
 				"src/modules/threads/thread-titles.ts": NEW_CODE_THRESHOLD,
 				"src/core/harness/thread-namer.service.ts": NEW_CODE_THRESHOLD,
 				"src/shared/utils/literal-like.ts": NEW_CODE_THRESHOLD,
@@ -183,8 +182,8 @@ export default defineConfig({
 				"src/modules/thread-tree/*.ts": NEW_CODE_THRESHOLD,
 				"src/modules/gateway/tools/thread-tree.ts": NEW_CODE_THRESHOLD,
 				"src/modules/gateway/tools/propose.ts": NEW_CODE_THRESHOLD,
-				"src/modules/investigations/tool-asks.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/investigations/subagent-sessions.ts": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/tool-asks.service.ts": NEW_CODE_THRESHOLD,
+				"src/modules/thread-runs/subagent-sessions.ts": NEW_CODE_THRESHOLD,
 				"src/modules/gateway/tools/asks.ts": NEW_CODE_THRESHOLD,
 				"src/modules/references/work-items.provider.ts": NEW_CODE_THRESHOLD,
 				"src/modules/gateway/tools/watches.ts": NEW_CODE_THRESHOLD,

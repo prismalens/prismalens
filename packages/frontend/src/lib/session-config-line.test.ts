@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, it } from "vitest";
-import { sessionConfigLine } from "./investigation-events";
+import { sessionConfigLine } from "./thread-events";
 
 it.each([
 	["fast", { accepted: true }, "Fast is on"],

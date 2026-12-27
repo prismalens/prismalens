@@ -15,9 +15,7 @@ import { automaticRunNotice, type HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	type AllowedAsk,
-	AUTO_START_ACCESS_LEVEL,
 	type BuiltInJob,
-	type InvestigationJobData,
 	LIVE_WORKFLOW_STATUSES,
 	type Schedule as ScheduleDto,
 	type ScheduledRun,
@@ -170,8 +168,10 @@ export class SchedulesService
 		void this.kick();
 	}
 
-	onModuleDestroy(): void {
+	/** The database closes after this, so an evaluation in flight ends first. */
+	async onModuleDestroy(): Promise<void> {
 		if (this.timer) clock.clearInterval(this.timer);
+		await this.chain;
 	}
 
 	/** Queue one evaluation; resolves when it ran. */
@@ -284,7 +284,7 @@ export class SchedulesService
 			const reason = d.reason;
 			let frozen: Awaited<ReturnType<SchedulesService["freeze"]>> | null = null;
 			if (STARTING.has(outcome)) {
-				const live = await tx.investigation.findFirst({
+				const live = await tx.thread.findFirst({
 					where: {
 						scheduleId: s.id,
 						status: { in: [...LIVE_WORKFLOW_STATUSES] },
@@ -343,8 +343,8 @@ export class SchedulesService
 					revision: s.revision,
 				},
 			});
-			if (!frozen) return { tickId: tick.id, investigationId: null };
-			const investigationId = await this.createRun(
+			if (!frozen) return { tickId: tick.id, threadId: null };
+			const threadId = await this.createRun(
 				tx,
 				s,
 				frozen.run,
@@ -352,17 +352,15 @@ export class SchedulesService
 				d.startBy,
 				{ slot: d.slot, now },
 			);
-			if (frozen.roots)
-				await saveThreadRoots(tx, investigationId, frozen.roots);
+			if (frozen.roots) await saveThreadRoots(tx, threadId, frozen.roots);
 			await tx.scheduleTick.update({
 				where: { id: tick.id },
-				data: { investigationId },
+				data: { threadId },
 			});
-			return { tickId: tick.id, investigationId };
+			return { tickId: tick.id, threadId };
 		});
 		if (!admitted) return null;
-		if (admitted.investigationId)
-			this.dispatch.startAdmitted(admitted.investigationId);
+		if (admitted.threadId) this.dispatch.startAdmitted(admitted.threadId);
 		return this.tickDto(admitted.tickId);
 	}
 
@@ -374,11 +372,10 @@ export class SchedulesService
 		startBy: Date | null,
 		at: { slot: Date; now: Date },
 	): Promise<string> {
-		const accessLevel =
-			AccessLevelSchema.safeParse(s.accessLevel).data ??
-			AUTO_START_ACCESS_LEVEL;
+		// None chosen: the run takes what a thread the person starts would, from Settings.
+		const accessLevel = AccessLevelSchema.safeParse(s.accessLevel).data;
 		// The saved text is the first message of a chat that owes an answer (#1020).
-		const run = await tx.investigation.create({
+		const run = await tx.thread.create({
 			data: {
 				repositoryId: s.repositoryId,
 				scheduleId: s.id,
@@ -393,7 +390,6 @@ export class SchedulesService
 					fast: s.fast,
 				}),
 				status: "pending",
-				kind: "chat",
 				title: scheduledRunTitle(
 					s.name,
 					at.slot,
@@ -421,13 +417,9 @@ export class SchedulesService
 				link: `/schedules/${s.id}`,
 			},
 			scheduled,
-			kind: "chat",
 			chat: { text: s.brief },
-			// Wait for me: an ask waits in its thread and notifies, lapsing after ASK_TIMEOUT_MS (#1020).
-			unattended: s.whenAsks !== "wait",
-			...(s.whenAsks === "wait" ? { waitForAsks: true } : {}),
 			startedBy: "schedule",
-			accessLevel,
+			...(accessLevel ? { accessLevel } : {}),
 			harness: s.harness as HarnessId,
 			...(s.agentInstance ? { agentInstance: s.agentInstance } : {}),
 			...(s.model ? { model: s.model } : {}),
@@ -435,7 +427,7 @@ export class SchedulesService
 			...(s.fast !== null ? { fast: s.fast } : {}),
 		};
 		await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
-			investigationId: run.id,
+			threadId: run.id,
 			payload: JSON.stringify(data),
 			priority: SCHEDULED_PRIORITY,
 			kind: SCHEDULED_KIND,
@@ -450,10 +442,7 @@ export class SchedulesService
 	 */
 	private async freeze(
 		db: Tx | PrismaService,
-		s: Pick<
-			Row,
-			"id" | "repositoryId" | "runbook" | "revision" | "alwaysAllow"
-		>,
+		s: Pick<Row, "id" | "repositoryId" | "revision" | "alwaysAllow">,
 		saving = false,
 	): Promise<{
 		hash: string;
@@ -465,7 +454,6 @@ export class SchedulesService
 		const common = {
 			scheduleId: s.id,
 			revision: s.revision,
-			runbook: s.runbook,
 			...(remembered.length ? { alwaysAllow: remembered } : {}),
 		};
 		if (s.repositoryId) {
@@ -611,8 +599,8 @@ export class SchedulesService
 			await this.prisma.$transaction(async (tx) => {
 				const store = new PrismaJobStore(tx.job as unknown as JobDelegate);
 				if (!(await store.expireScheduledJob(job.id, now))) return;
-				await tx.investigation.updateMany({
-					where: { id: job.investigationId, status: "pending" },
+				await tx.thread.updateMany({
+					where: { id: job.threadId, status: "pending" },
 					data: {
 						status: "cancelled",
 						completedAt: now,
@@ -621,7 +609,7 @@ export class SchedulesService
 					},
 				});
 				await tx.scheduleTick.updateMany({
-					where: { investigationId: job.investigationId },
+					where: { threadId: job.threadId },
 					data: { outcome: "expired_host_busy" },
 				});
 			});
@@ -638,20 +626,20 @@ export class SchedulesService
 				where: {
 					scheduleId: s.id,
 					revision: s.revision,
-					investigationId: { not: null },
+					threadId: { not: null },
 				},
 				orderBy: { scheduledFor: "desc" },
 				take: FAILURES_BEFORE_PAUSE + 1,
-				select: { investigationId: true },
+				select: { threadId: true },
 			});
-			const runs = await this.prisma.investigation.findMany({
-				where: { id: { in: ticks.map((t) => t.investigationId as string) } },
+			const runs = await this.prisma.thread.findMany({
+				where: { id: { in: ticks.map((t) => t.threadId as string) } },
 				select: { id: true, status: true },
 			});
 			const status = new Map(runs.map((r) => [r.id, r.status]));
 			let trailing = 0;
 			for (const t of ticks) {
-				const st = status.get(t.investigationId as string);
+				const st = status.get(t.threadId as string);
 				// A run still going says nothing yet; it neither breaks nor extends the streak (adversary OBJ-015).
 				if (st === "pending" || st === "running") continue;
 				if (st !== "failed") break;
@@ -1025,7 +1013,6 @@ export class SchedulesService
 			{
 				id,
 				repositoryId: input.repositoryId,
-				runbook: input.runbook,
 				revision,
 				alwaysAllow,
 			},
@@ -1081,7 +1068,6 @@ export class SchedulesService
 		return {
 			name: input.name,
 			repositoryId: input.repositoryId,
-			runbook: input.runbook,
 			brief: input.brief,
 			recurrence: JSON.stringify(input.recurrence),
 			harness: input.harness,
@@ -1090,7 +1076,6 @@ export class SchedulesService
 			effort: input.effort,
 			fast: input.fast ?? null,
 			accessLevel: input.accessLevel,
-			whenAsks: input.whenAsks,
 			missedPolicy: input.missedPolicy,
 			catchUpMinutes: input.catchUpMinutes,
 		};
@@ -1100,7 +1085,6 @@ export class SchedulesService
 		return {
 			name: row.name,
 			repositoryId: row.repositoryId,
-			runbook: row.runbook,
 			brief: row.brief,
 			recurrence: JSON.parse(row.recurrence),
 			harness: row.harness as ScheduleInput["harness"],
@@ -1109,7 +1093,6 @@ export class SchedulesService
 			effort: row.effort,
 			fast: row.fast,
 			accessLevel: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,
-			whenAsks: row.whenAsks === "wait" ? "wait" : "decide",
 			missedPolicy: row.missedPolicy as ScheduleInput["missedPolicy"],
 			catchUpMinutes: row.catchUpMinutes,
 		};
@@ -1129,7 +1112,7 @@ export class SchedulesService
 				orderBy: [{ decidedAt: "desc" }, { id: "desc" }],
 				select: { id: true },
 			}),
-			this.prisma.investigation.findFirst({
+			this.prisma.thread.findFirst({
 				where: {
 					scheduleId: row.id,
 					status: { in: [...LIVE_WORKFLOW_STATUSES] },
@@ -1137,14 +1120,14 @@ export class SchedulesService
 				select: { id: true },
 			}),
 			this.prisma.scheduleTick.findMany({
-				where: { scheduleId: row.id, investigationId: { not: null } },
+				where: { scheduleId: row.id, threadId: { not: null } },
 				orderBy: { decidedAt: "desc" },
 				take: UNREAD_WINDOW,
-				select: { investigationId: true },
+				select: { threadId: true },
 			}),
 		]);
 		const facts = await this.runFacts(
-			recent.flatMap((t) => (t.investigationId ? [t.investigationId] : [])),
+			recent.flatMap((t) => (t.threadId ? [t.threadId] : [])),
 		);
 		return {
 			...this.inputOf(row),
@@ -1178,7 +1161,7 @@ export class SchedulesService
 		>();
 		if (!ids.length) return out;
 		const [rows, wakes] = await Promise.all([
-			this.prisma.investigation.findMany({
+			this.prisma.thread.findMany({
 				where: { id: { in: ids } },
 				select: {
 					id: true,
@@ -1195,14 +1178,14 @@ export class SchedulesService
 			}),
 			this.prisma.threadWake.findMany({
 				where: {
-					investigationId: { in: ids },
+					threadId: { in: ids },
 					kind: "limit",
 					state: "pending",
 				},
-				select: { investigationId: true },
+				select: { threadId: true },
 			}),
 		]);
-		const limited = new Set(wakes.map((w) => w.investigationId));
+		const limited = new Set(wakes.map((w) => w.threadId));
 		for (const r of rows) {
 			let lastActivityAt = r.createdAt;
 			for (const d of [r.startedAt, r.completedAt, r.awaitingApprovalAt])
@@ -1220,9 +1203,9 @@ export class SchedulesService
 	private async tickDto(id: string): Promise<ScheduleTickDto | null> {
 		const t = await this.prisma.scheduleTick.findUnique({ where: { id } });
 		if (!t) return null;
-		const run = t.investigationId
-			? await this.prisma.investigation.findUnique({
-					where: { id: t.investigationId },
+		const run = t.threadId
+			? await this.prisma.thread.findUnique({
+					where: { id: t.threadId },
 					select: {
 						id: true,
 						status: true,

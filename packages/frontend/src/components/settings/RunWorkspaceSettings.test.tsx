@@ -338,7 +338,6 @@ describe("RunWorkspaceSettings", () => {
 			{
 				runId: "run-1",
 				dir: "/worktrees/pl-run-1",
-				serviceId: "svc-1",
 				removed: true,
 				reason: "removed-by-user",
 				at: "2026-10-27T10:00:00.000Z",

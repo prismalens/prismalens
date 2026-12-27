@@ -6,6 +6,7 @@ import type { About } from "@prismalens/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { waitForUi } from "@/test/wait-for-ui";
 import { AboutSettings, resetCommand } from "./AboutSettings";
 
@@ -86,7 +87,6 @@ const baseAbout = {
 
 const owner = { current: true };
 const toast = vi.fn();
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 const mutation: { error: Error | null } = { error: null };
 
@@ -191,6 +191,13 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
+
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
 
 describe("AboutSettings (case 1)", () => {
 	it("renders Danger zone inside About", async () => {
@@ -642,7 +649,9 @@ describe("About workspace", () => {
 				) as HTMLButtonElement
 			).click(),
 		);
-		expect(toast).toHaveBeenCalledWith({ title: "The folder did not open" });
+		expect(toast.mock.calls.map(([t]) => [t.title, t.variant])).toEqual([
+			["The folder did not open", "destructive"],
+		]);
 	});
 });
 
@@ -900,6 +909,18 @@ describe("AboutSettings desktop update", () => {
 		await shows("Downloading PrismaLens 0.6.0");
 		expect(update.mock.calls).toEqual([["status"], ["check"]]);
 		expect(container.textContent).not.toContain(reason);
+	});
+
+	it("says why the desktop app refused the check", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		update.mockImplementation(async (action) => {
+			if (action === "status") return { phase: "idle", channel: "stable" };
+			throw new Error("The updater is locked by another copy.");
+		});
+		await render();
+		await press("Download update");
+		await shows("The updater is locked by another copy.");
+		expect(container.textContent).not.toContain("Check your connection");
 	});
 
 	it("shows a cached check failure only until the bridge finds a release", async () => {

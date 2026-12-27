@@ -35,7 +35,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 	let prisma: Prisma;
 	let wakes: InstanceType<typeof WakesService>;
 	let settings: Record<string, unknown>;
-	const resumed: Array<{ id: string; text: string; kind: string; session: unknown }> = [];
+	const resumed: Array<{ id: string; text: string; session: unknown }> = [];
 	const sent: Array<{ id: string; text: string; messageId?: string }> = [];
 	let refuse: Error | null = null;
 	let sendState: "queued" | "sent" | null = "queued";
@@ -47,8 +47,14 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		},
 		cutByLimit: vi.fn(async () => null),
 		cameFromQueue: vi.fn(async () => false),
-		resumeInvestigation: vi.fn(
-			async (id: string, { text }: OutgoingMessage, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
+		wakeLine: vi.fn(async () => false),
+		wakeLines: vi.fn(async () => {}),
+		inLine: vi.fn(async () => false),
+		removedFromLine: vi.fn(async () => false),
+		waitInLine: vi.fn(async () => false),
+		providerStopped: async () => false,
+		resumeThread: vi.fn(
+			async (id: string, { text }: OutgoingMessage, _mode: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
 				if (refuse) throw refuse;
 				const { wakeId, wakeDoneAt } = (session ?? {}) as { wakeId?: string; wakeDoneAt?: Date };
 				if (wakeId) {
@@ -58,27 +64,27 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 					});
 					if (!count) return false;
 				}
-				resumed.push({ id, text, kind, session });
+				resumed.push({ id, text, session });
 				return true;
 			},
 		),
-		sendMessage: vi.fn((id: string, { text }: OutgoingMessage, _mode?: string, _a?: unknown, _k?: unknown, messageId?: string) => {
+		sendMessage: vi.fn((id: string, { text }: OutgoingMessage, _mode?: string, _a?: unknown, messageId?: string) => {
 			sent.push({ id, text, ...(messageId ? { messageId } : {}) });
 			return sendState;
 		}),
 	};
-	const investigations = {
+	const threadRuns = {
 		allEvents: async (id: string) =>
-			(await prisma.investigationEvent.findMany({ where: { investigationId: id }, orderBy: { seq: "asc" } })).map(
+			(await prisma.threadEvent.findMany({ where: { threadId: id }, orderBy: { seq: "asc" } })).map(
 				(r) => JSON.parse(r.event) as CanonicalEvent,
 			),
 		lastEventSeq: async (id: string) =>
-			(await prisma.investigationEvent.aggregate({ where: { investigationId: id }, _max: { seq: true } }))._max.seq ??
+			(await prisma.threadEvent.aggregate({ where: { threadId: id }, _max: { seq: true } }))._max.seq ??
 			-1,
 		appendEvents: async (id: string, events: CanonicalEvent[]) => {
 			for (const e of events)
-				await prisma.investigationEvent.create({
-					data: { investigationId: id, seq: e.seq, branchId: "run", event: JSON.stringify(e) },
+				await prisma.threadEvent.create({
+					data: { threadId: id, seq: e.seq, branchId: "run", event: JSON.stringify(e) },
 				});
 			return { inserted: events.length, duplicates: 0 };
 		},
@@ -87,17 +93,16 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 	const harness = { getSettings: async () => settings, noteAccount };
 
 	function lifecycle(now = new Date(2026, 10, 7, 13, 12)) {
-		const s = new SessionLifecycleService(prisma, wakes, dispatch as never, harness as never, investigations as never);
+		const s = new SessionLifecycleService(prisma, wakes, dispatch as never, harness as never, threadRuns as never);
 		s.now = () => now;
 		s.onModuleInit();
 		return s;
 	}
 
 	async function thread(over: Record<string, unknown> = {}) {
-		return prisma.investigation.create({
+		return prisma.thread.create({
 			data: {
 				status: "failed",
-				kind: "report",
 				harness: "codex",
 				workspace: "{}",
 				error: RESET_TEXT,
@@ -108,15 +113,15 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 	}
 
 	async function say(id: string, events: Array<Record<string, unknown>>) {
-		const seq = (await investigations.lastEventSeq(id)) + 1;
-		await investigations.appendEvents(
+		const seq = (await threadRuns.lastEventSeq(id)) + 1;
+		await threadRuns.appendEvents(
 			id,
 			events.map((e, i) => ({ runId: id, branchId: "run", path: [], seq: seq + i, ts: new Date().toISOString(), ...e })) as unknown as CanonicalEvent[],
 		);
 	}
 
 	async function kinds(id: string) {
-		return (await investigations.allEvents(id)).map((e) => e.kind);
+		return (await threadRuns.allEvents(id)).map((e) => e.kind);
 	}
 
 	beforeAll(async () => {
@@ -134,14 +139,14 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 
 	beforeEach(async () => {
 		await prisma.threadWake.deleteMany();
-		await prisma.investigationEvent.deleteMany();
-		await prisma.investigation.deleteMany();
+		await prisma.threadEvent.deleteMany();
+		await prisma.thread.deleteMany();
 		settings = { harness: "auto" };
 		resumed.length = 0;
 		sent.length = 0;
 		refuse = null;
 		sendState = "queued";
-		dispatch.resumeInvestigation.mockClear();
+		dispatch.resumeThread.mockClear();
 	});
 
 	describe("WakesService", () => {
@@ -160,7 +165,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await wakes.schedule(t.id, "limit", new Date(1), "first limit");
 			await wakes.schedule(t.id, "agent", new Date(1), "agent's");
 			await wakes.schedule(t.id, "limit", new Date(2), "second limit");
-			const rows = await prisma.threadWake.findMany({ where: { investigationId: t.id }, orderBy: { createdAt: "asc" } });
+			const rows = await prisma.threadWake.findMany({ where: { threadId: t.id }, orderBy: { createdAt: "asc" } });
 			expect(rows.map((r) => [r.reason, r.state])).toEqual([
 				["first limit", "cancelled"],
 				["agent's", "pending"],
@@ -192,7 +197,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 
 		it("reads a payload it cannot parse as empty", async () => {
 			const t = await thread();
-			await prisma.threadWake.create({ data: { investigationId: t.id, kind: "agent", at: new Date(1), reason: "x", payload: "{" } });
+			await prisma.threadWake.create({ data: { threadId: t.id, kind: "agent", at: new Date(1), reason: "x", payload: "{" } });
 			expect((await wakes.due(new Date()))[0]?.payload).toEqual({});
 		});
 	});
@@ -205,9 +210,9 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const wake = await wakes.latest(t.id, "limit");
 			expect(wake).toMatchObject({ state: "pending", attempts: 1 });
 			expect(wake?.at).toEqual(new Date(RESET.getTime() + 2 * 60_000));
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(row).toMatchObject({ endReason: "limited", limitResetsAt: RESET });
-			const events = await investigations.allEvents(t.id);
+			const events = await threadRuns.allEvents(t.id);
 			// The line every surface shows is plain; the agent's words stay as raw (#1101).
 			expect(events[0]).toMatchObject({
 				kind: "usage_limit",
@@ -223,7 +228,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		it("a limit recorded just after the thread was read still shows its reset", async () => {
 			const t = await thread();
 			const s = lifecycle();
-			const before = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const before = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
 			expect(before.limitResetsAt).toBeNull();
 			expect((await s.sessionOf(before)).limit).toMatchObject({
@@ -236,7 +241,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const t = await thread();
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			const latest = wakes.latest.bind(wakes);
 			const spy = vi.spyOn(wakes, "latest").mockImplementationOnce(async (...args) => {
 				const wake = await latest(...args);
@@ -246,7 +251,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const shown = await s.sessionOf(row);
 			spy.mockRestore();
 			expect(shown.limit).toMatchObject({ resetsAt: RESET.toISOString() });
-			const after = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const after = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(after.limitResetsAt).toBeNull();
 			expect((await s.sessionOf(after)).limit).toBeUndefined();
 		});
@@ -255,13 +260,13 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const t = await thread();
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: "You've hit your session limit. Upgrade for more usage." });
-			const events = await investigations.allEvents(t.id);
+			const events = await threadRuns.allEvents(t.id);
 			expect(events.find((e) => e.kind === "resume_scheduled")).toMatchObject({
 				attempt: 1,
 				maxAttempts: 7,
 				nextTry: { n: 2, of: 7 },
 			});
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect((await s.sessionOf(row)).limit).toMatchObject({ resetsAt: null, nextTry: { n: 2, of: 7 } });
 		});
 
@@ -269,9 +274,9 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const t = await thread();
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect((await s.sessionOf(row)).limit?.nextTry).toBeUndefined();
-			const events = await investigations.allEvents(t.id);
+			const events = await threadRuns.allEvents(t.id);
 			expect(events.find((e) => e.kind === "resume_scheduled")).not.toHaveProperty("nextTry");
 		});
 
@@ -280,7 +285,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: "the agent crashed" });
 			expect(await wakes.latest(t.id, "limit")).toBeNull();
-			expect((await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } })).endReason).toBeNull();
+			expect((await prisma.thread.findUniqueOrThrow({ where: { id: t.id } })).endReason).toBeNull();
 		});
 
 		it("a short retry schedules a rate limit wake at now plus retry-after", async () => {
@@ -315,8 +320,8 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await s.onSettled(t.id, { outcome: "failed", error: text });
 			const last = await wakes.latest(t.id, "limit");
 			expect(last).toMatchObject({ state: "skipped", attempts: 7, payload: { gaveUp: true } });
-			expect((await investigations.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resume_scheduled", at: null, gaveUp: true });
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			expect((await threadRuns.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resume_scheduled", at: null, gaveUp: true });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect((await s.sessionOf(row)).limit).toMatchObject({ gaveUp: true });
 			expect((await s.sessionOf(row)).limit?.nextAttemptAt).toBeUndefined();
 		});
@@ -339,7 +344,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const wake = await wakes.latest(t.id, "limit");
 			expect(wake).toMatchObject({ state: "pending", attempts: 1 });
 			expect(wake?.at).toEqual(new Date(futureReset.getTime() + 2 * 60_000));
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(row.limitResetsAt).toEqual(futureReset);
 		});
 
@@ -351,8 +356,8 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await say(t.id, [
 				{ kind: "agent_quota", status: "rejected", resetsAt: futureReset.toISOString(), usedPercent: 100 },
 			]);
-			await prisma.investigationEvent.updateMany({
-				where: { investigationId: t.id },
+			await prisma.threadEvent.updateMany({
+				where: { threadId: t.id },
 				data: { foldedBy: "6f1c2a4e-1b7d-4c3e-9a2f-0d5e8b7c6a10" },
 			});
 			const s = lifecycle(now);
@@ -360,7 +365,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const wake = await wakes.latest(t.id, "limit");
 			expect(wake).toMatchObject({ state: "pending", attempts: 1 });
 			expect(wake?.at).toEqual(new Date(futureReset.getTime() + 2 * 60_000));
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(row.limitResetsAt).toEqual(futureReset);
 		});
 
@@ -372,8 +377,8 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await say(t.id, [
 				{ kind: "agent_quota", status: "rejected", resetsAt: pastReset.toISOString(), usedPercent: 100 },
 			]);
-			await prisma.investigationEvent.updateMany({
-				where: { investigationId: t.id },
+			await prisma.threadEvent.updateMany({
+				where: { threadId: t.id },
 				data: { foldedBy: "6f1c2a4e-1b7d-4c3e-9a2f-0d5e8b7c6a10" },
 			});
 			const s = lifecycle(now);
@@ -381,7 +386,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const wake = await wakes.latest(t.id, "limit");
 			expect(wake).toMatchObject({ state: "pending", attempts: 1 });
 			expect(wake?.at).toEqual(new Date(now.getTime() + 30 * 60_000));
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(row.limitResetsAt).toBeNull();
 		});
 
@@ -403,7 +408,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const wake = await wakes.latest(t.id, "limit");
 			expect(wake).toMatchObject({ state: "pending", attempts: 1 });
 			expect(wake?.at).toEqual(new Date(now.getTime() + 30 * 60_000));
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(row.limitResetsAt).toBeNull();
 		});
 
@@ -420,16 +425,15 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				{
 					id: t.id,
 					text: `${LIMIT_RESET_NOTE}\n\nWhy is checkout slow?`,
-					kind: "chat",
 					session: { wakeId: expect.any(String), wakeDoneAt: expect.any(Date), cause: "limit" },
 				},
 			]);
 			expect((await wakes.latest(t.id, "limit"))?.state).toBe("done");
-			expect((await investigations.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resumed", reason: "limit_reset" });
+			expect((await threadRuns.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resumed", reason: "limit_reset" });
 		});
 
 		it("a queued message the limit kept from the agent is what resumes", async () => {
-			const t = await thread({ kind: "chat" });
+			const t = await thread({});
 			await say(t.id, [
 				{ kind: "operator_message", text: "First.", mode: "queue", delivered: true },
 				{ kind: "message_queued", messageId: "6a1b7f0e-2a42-4c8e-9d36-0f7c1b2e3d4a", text: "Then this." },
@@ -437,7 +441,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
 			await s.process(new Date(RESET.getTime() + 3 * 60_000));
-			expect(resumed[0]).toMatchObject({ text: `${LIMIT_RESET_NOTE}\n\nThen this.`, kind: "chat" });
+			expect(resumed[0]).toMatchObject({ text: `${LIMIT_RESET_NOTE}\n\nThen this.` });
 		});
 
 		it("sends the draft at the reset only after the user's own click, which can be cleared before the wake", async () => {
@@ -446,7 +450,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
 			await s.setAutoResume(t.id, true, "And check the cache.");
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect((await s.sessionOf(row)).limit?.message).toBe("And check the cache.");
 			await s.setAutoResume(t.id, true, null);
 			expect((await s.sessionOf(row)).limit?.message).toBeUndefined();
@@ -496,7 +500,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const t = await thread();
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
-			await prisma.investigation.update({ where: { id: t.id }, data: { status: "running" } });
+			await prisma.thread.update({ where: { id: t.id }, data: { status: "running" } });
 			await s.process(new Date(RESET.getTime() + 3 * 60_000));
 			expect(resumed).toEqual([]);
 			expect(await wakes.latest(t.id, "limit")).toMatchObject({ state: "skipped", payload: { skipped: "running" } });
@@ -506,10 +510,10 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const t = await thread();
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: RESET_TEXT });
-			await prisma.investigation.update({ where: { id: t.id }, data: { error: null } });
+			await prisma.thread.update({ where: { id: t.id }, data: { error: null } });
 			await s.onSettled(t.id, { outcome: "succeeded" });
 			expect((await wakes.latest(t.id, "limit"))?.state).toBe("cancelled");
-			expect((await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } })).limitResetsAt).toBeNull();
+			expect((await prisma.thread.findUniqueOrThrow({ where: { id: t.id } })).limitResetsAt).toBeNull();
 		});
 
 		it("a checkout that is gone drops the wake at once instead of retrying", async () => {
@@ -543,7 +547,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const s = lifecycle();
 			await s.onSettled(t.id, { outcome: "failed", error: "Invalid API key" });
 
-			const row = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const row = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(row.endReason).toBe("blocked");
 
 			const wake = await wakes.latest(t.id, "limit");
@@ -555,7 +559,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			const dueWakes = await wakes.due(new Date());
 			expect(dueWakes).toEqual([]);
 
-			const events = await investigations.allEvents(t.id);
+			const events = await threadRuns.allEvents(t.id);
 			expect(events.at(-1)).toMatchObject({
 				kind: "provider_blocked",
 				mode: "key_rejected",
@@ -568,7 +572,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect(session.limit?.nextAttemptAt).toBeUndefined();
 
 			await s.onSettled(t.id, { outcome: "succeeded" });
-			const rowCleared = await prisma.investigation.findUniqueOrThrow({ where: { id: t.id } });
+			const rowCleared = await prisma.thread.findUniqueOrThrow({ where: { id: t.id } });
 			expect(rowCleared.endReason).toBeNull();
 			const sessionCleared = await s.sessionOf(rowCleared);
 			expect(sessionCleared.limit).toBeUndefined();
@@ -587,7 +591,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				attempts: 6,
 				payload: { gaveUp: true, maxAttempts: 5, mode: "rate_limited" },
 			});
-			const events = await investigations.allEvents(t.id);
+			const events = await threadRuns.allEvents(t.id);
 			expect(events.at(-1)).toMatchObject({
 				kind: "resume_scheduled",
 				gaveUp: true,
@@ -620,7 +624,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await s.onSettled(t.id, { outcome: "failed", error });
 			expect(write).toHaveBeenCalledOnce();
 			expect(await kinds(t.id)).not.toContain("resumed");
-			expect(dispatch.resumeInvestigation).not.toHaveBeenCalled();
+			expect(dispatch.resumeThread).not.toHaveBeenCalled();
 			expect(await wakes.latest(t.id, "limit")).toMatchObject({ state: "skipped", doneAt: s.now(), payload: { mode } });
 			expect(await s.retryNow(t.id)).toBe(true);
 			expect(await s.retryNow(t.id)).toBe(false);
@@ -638,15 +642,15 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			});
 			await s.process(s.now());
 			expect(await kinds(t.id)).not.toContain("resumed");
-			expect(dispatch.resumeInvestigation).not.toHaveBeenCalled();
+			expect(dispatch.resumeThread).not.toHaveBeenCalled();
 			expect(held).toHaveBeenCalledOnce();
 		});
 
 		it("tells the agents' default of an account stop and of the success that ends it, by agent and model", async () => {
 			const t = await thread({ harness: "claude-code", model: "haiku", error: "Credit balance is too low" });
 			const opened = { kind: "session_opened", seq: 0, ts: "2026-11-07T07:00:00.000Z" };
-			await prisma.investigationEvent.create({
-				data: { investigationId: t.id, seq: 0, branchId: "run", event: JSON.stringify(opened) },
+			await prisma.threadEvent.create({
+				data: { threadId: t.id, seq: 0, branchId: "run", event: JSON.stringify(opened) },
 			});
 			const s = lifecycle();
 			noteAccount.mockClear();
@@ -679,9 +683,9 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await s.onSettled(t.id, { outcome: "failed", error: "Credit balance is too low" });
 			expect(await s.retryNow(t.id)).toBe(true);
 			expect(resumed).toEqual([
-				{ id: t.id, text: "Add a price formatter.", kind: expect.any(String), session: expect.objectContaining({ cause: "retry" }) },
+				{ id: t.id, text: "Add a price formatter.", session: expect.objectContaining({ cause: "retry" }) },
 			]);
-			expect((await investigations.allEvents(t.id)).filter((e) => e.kind === "resumed")).toEqual([
+			expect((await threadRuns.allEvents(t.id)).filter((e) => e.kind === "resumed")).toEqual([
 				expect.objectContaining({ kind: "resumed", reason: "retry" }),
 			]);
 		});
@@ -711,10 +715,10 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			await say(t.id, [{ kind: "message_queued", messageId: id, text: "Check the deploy again." }]);
 			await s.process(new Date());
 			expect((await wakes.latest(t.id, "agent"))?.state).toBe("pending");
-			await prisma.investigation.update({ where: { id: t.id }, data: { status: "failed" } });
+			await prisma.thread.update({ where: { id: t.id }, data: { status: "failed" } });
 			await s.process(new Date());
 			expect(resumed).toEqual([
-				{ id: t.id, text: "Check the deploy again.", kind: "chat", session: expect.objectContaining({ wakeId: id }) },
+				{ id: t.id, text: "Check the deploy again.", session: expect.objectContaining({ wakeId: id }) },
 			]);
 		});
 
@@ -761,7 +765,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		});
 
 		it("keeps every submitted message whole, however long", async () => {
-			const t = await thread({ kind: "chat" });
+			const t = await thread({});
 			const a = `first ${"a".repeat(3990)}`;
 			const b = `second ${"b".repeat(3990)}`;
 			await say(t.id, [
@@ -828,10 +832,10 @@ ${"c".repeat(4000)}`);
 			const s = lifecycle();
 			const id = await wakes.schedule(t.id, "agent", new Date(1), "Check the deploy again.");
 			await s.process(new Date());
-			await prisma.investigation.update({ where: { id: t.id }, data: { status: "completed" } });
+			await prisma.thread.update({ where: { id: t.id }, data: { status: "completed" } });
 			await say(t.id, [{ kind: "operator_message", text: "Check the deploy again.", mode: "queue", delivered: false, messageId: id }]);
 			await s.process(new Date());
-			expect(resumed[0]).toMatchObject({ text: "Check the deploy again.", kind: "chat" });
+			expect(resumed[0]).toMatchObject({ text: "Check the deploy again." });
 			expect((await wakes.latest(t.id, "agent"))?.state).toBe("done");
 		});
 
@@ -840,8 +844,8 @@ ${"c".repeat(4000)}`);
 			const s = lifecycle();
 			await wakes.schedule(t.id, "pr_watch", new Date(1), "The PR's checks finished.");
 			await s.process(new Date());
-			expect(resumed[0]).toMatchObject({ text: "The PR's checks finished.", kind: "chat" });
-			expect((await investigations.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resumed", reason: "wake" });
+			expect(resumed[0]).toMatchObject({ text: "The PR's checks finished." });
+			expect((await threadRuns.allEvents(t.id)).at(-1)).toMatchObject({ kind: "resumed", reason: "wake" });
 		});
 	});
 
@@ -913,7 +917,7 @@ ${"c".repeat(4000)}`);
 			await s.process(new Date(last.getTime() + 56 * 60_000));
 			expect(resumed).toHaveLength(3);
 			const capped = await prisma.threadWake.findMany({ where: { kind: "idle_compact", state: "skipped" } });
-			expect(capped.map((w) => [ids.includes(w.investigationId), JSON.parse(w.payload ?? "{}").skipped])).toEqual([[true, "rate cap"]]);
+			expect(capped.map((w) => [ids.includes(w.threadId), JSON.parse(w.payload ?? "{}").skipped])).toEqual([[true, "rate cap"]]);
 		});
 
 		it("is skipped when the thread was used since, or settled", async () => {
@@ -923,10 +927,10 @@ ${"c".repeat(4000)}`);
 			s.facts = qualifying;
 			const used = await thread({ status: "completed", lastActivityAt: last, usage: JSON.stringify({ used: 80_000, size: 200_000 }) });
 			await s.onSettled(used.id, { outcome: "succeeded" });
-			await prisma.investigation.update({ where: { id: used.id }, data: { lastActivityAt: new Date(last.getTime() + 10 * 60_000) } });
+			await prisma.thread.update({ where: { id: used.id }, data: { lastActivityAt: new Date(last.getTime() + 10 * 60_000) } });
 			const settled = await thread({ status: "completed", lastActivityAt: last, usage: JSON.stringify({ used: 80_000, size: 200_000 }) });
 			await s.onSettled(settled.id, { outcome: "succeeded" });
-			await prisma.investigation.update({ where: { id: settled.id }, data: { settledAt: last } });
+			await prisma.thread.update({ where: { id: settled.id }, data: { settledAt: last } });
 			await s.process(new Date(last.getTime() + 56 * 60_000));
 			expect(resumed).toEqual([]);
 			expect((await wakes.latest(used.id, "idle_compact"))?.payload.skipped).toBe("new activity");

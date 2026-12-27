@@ -23,10 +23,11 @@ import {
 } from "vitest";
 import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import { formatDate } from "@/lib/format-time";
-import type { AttachmentView } from "@/lib/investigation-events";
 import { terminalStore } from "@/lib/terminal/store";
+import type { AttachmentView } from "@/lib/thread-events";
+import { feedbackScreen } from "@/test/feedback-screen";
 import type { ComposerReply } from "./Composer";
-import { SendTurn } from "./send-turn";
+import { agentRequest, SendTurn } from "./send-turn";
 import { ThreadPage } from "./ThreadPage";
 
 /** What a child of the page reads from the SendTurn context. */
@@ -134,7 +135,7 @@ vi.mock("./slots", () => ({
 
 const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
-	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
+	vi.fn().mockResolvedValue({ threadId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
@@ -148,11 +149,10 @@ const panelState = vi.hoisted(() => ({
 	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
 }));
 const invState = vi.hoisted(() => ({
-	investigation: {
+	thread: {
 		id: "inv-1",
-		title: "Thread Investigation",
+		title: "Checkout thread",
 		status: "running" as const,
-		kind: "chat",
 		harness: "mock-harness",
 		model: "base-model",
 		effort: null,
@@ -181,13 +181,12 @@ const invState = vi.hoisted(() => ({
 	asks: [],
 	ended: false,
 	resumable: false,
-	continuable: false,
 	resumeBlockedReason: null as string | null,
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", () => ({
-	useInvestigationRun: () => ({
+vi.mock("@/components/thread/useThreadRun", () => ({
+	useThreadRun: () => ({
 		...invState,
 		sendMessage,
 	}),
@@ -219,14 +218,14 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
 		mutate: vi.fn(),
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
-	useResumeInvestigation: () => ({
+	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
 	}),
@@ -320,7 +319,7 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("@/components/investigation/Transcript", () => ({
+vi.mock("@/components/thread/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
 		items?: { kind: string; text?: string }[];
@@ -345,11 +344,11 @@ vi.mock("./RewindDialog", () => ({
 }));
 
 // The parent line reads the thread tree; it sits outside the transcript since #1101.
-vi.mock("@/components/investigation/transcript/ChildCards", () => ({
+vi.mock("@/components/thread/transcript/ChildCards", () => ({
 	ParentBar: () => null,
 }));
 
-vi.mock("@/components/investigation/RunDock", () => ({
+vi.mock("@/components/thread/RunDock", () => ({
 	RunDock: () => <div data-testid="run-dock" />,
 }));
 
@@ -463,11 +462,11 @@ afterEach(async () => {
 });
 
 it("gives the terminal the thread's folder once its workspace exists, and none before", async () => {
-	const { workspace } = invState.investigation;
-	invState.investigation.workspace = null;
+	const { workspace } = invState.thread;
+	invState.thread.workspace = null;
 	await act(async () => root.render(<ThreadPage id="inv-1" />));
 	expect(terminalStore.get().place).toEqual({ thread: "inv-1", soon: true });
-	invState.investigation.workspace = workspace;
+	invState.thread.workspace = workspace;
 	await act(async () => root.render(<ThreadPage key="again" id="inv-1" />));
 	expect(terminalStore.get().place).toEqual({
 		thread: "inv-1",
@@ -475,12 +474,12 @@ it("gives the terminal the thread's folder once its workspace exists, and none b
 	});
 });
 
-it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {
-	panelState.search = { panel: "thread" };
+it("with the panel open, the header's Details shows a non-host viewer the workspace name and no folder opener", async () => {
+	panelState.search = { panel: "sub-agents" };
 	panelState.context = {
 		kind: "none",
 		threadId: "inv-1",
-		title: "Thread Investigation",
+		title: "Checkout thread",
 		helperPlace: null,
 		machine: { hostName: "workstation", os: "linux", isHost: false },
 		agent: { harness: null, model: null, effort: null },
@@ -495,17 +494,19 @@ it("shows the workspace name in Details for a non-host viewer without a folder o
 		pullRequests: [],
 	};
 	await act(async () => root.render(<ThreadPage id="inv-1" />));
-	const workspace = () =>
-		container.querySelector(
-			'[data-testid="thread-panel"] [data-testid="panel-section-workspace"]',
-		);
+	const button = container.querySelector<HTMLButtonElement>(
+		'[data-testid="phone-facts"]',
+	);
+	expect(button?.getAttribute("aria-label")).toBe("Details");
+	await act(async () => button?.click());
+	const card = () =>
+		document.querySelector('[role="dialog"] [data-testid="details-card"]');
 	await vi.waitFor(() =>
 		expect(
-			workspace()?.querySelector('[data-testid="details-place-name"]')
-				?.textContent,
+			card()?.querySelector('[data-testid="details-place-name"]')?.textContent,
 		).toBe("release-notes"),
 	);
-	expect(workspace()?.querySelectorAll("button")).toHaveLength(0);
+	expect(card()?.querySelectorAll("button")).toHaveLength(0);
 });
 
 describe("ThreadPage send handling (#1024)", () => {
@@ -552,7 +553,6 @@ describe("ThreadPage send handling (#1024)", () => {
 		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(sendMessage).toHaveBeenCalledWith(text, "now", {
 			attachments: [view],
-			kind: "chat",
 			fields: {
 				quotes: [quote],
 				references: [reference],
@@ -582,6 +582,36 @@ describe("ThreadPage send handling (#1024)", () => {
 		expect(sendMessage).not.toHaveBeenCalled();
 	});
 
+	it("clears a button's unsent message once the box sends the same words, not when the thread refuses them", async () => {
+		const screen = feedbackScreen();
+		await act(async () => {
+			root.render(<ThreadPage id="inv-1" />);
+		});
+		const said = "Message not sent: Offline.";
+		sendMessage.mockRejectedValueOnce(new Error("Offline."));
+		await act(async () => {
+			await agentRequest(sendTurnProbe.send)("Commit this");
+		});
+		expect(screen.standing()).toBe(said);
+		const box = () =>
+			act(async () => {
+				await capturedProps.onSend?.(
+					{ text: "Commit this", attachments: [], quotes: [], references: [] },
+					false,
+				);
+			});
+		sendMessage.mockResolvedValueOnce(false);
+		await box();
+		expect(screen.standing()).toBe(said);
+		await box();
+		expect(screen.standing()).toBeNull();
+		expect(sendMessage.mock.calls.map(([words]) => words)).toEqual([
+			"Commit this",
+			"Commit this",
+			"Commit this",
+		]);
+	});
+
 	it("sends a generated chat instruction straight through, past a free-text question interceptor", async () => {
 		const answered = vi.fn();
 		const interceptor = vi.fn(async (env: SendEnvelope) => {
@@ -603,7 +633,6 @@ describe("ThreadPage send handling (#1024)", () => {
 		expect(sendMessage).toHaveBeenCalledTimes(1);
 		expect(sendMessage).toHaveBeenCalledWith(instruction, "queue", {
 			attachments: [],
-			kind: "chat",
 			fields: {},
 		});
 		expect(interceptor).not.toHaveBeenCalled();
@@ -647,7 +676,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { model: "other-model", effort: "high" },
 			});
 			await act(async () => {
@@ -655,7 +683,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: {},
 			});
 		});
@@ -689,7 +716,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { harness: "codex", model: "gpt-x" },
 			});
 		});
@@ -719,7 +745,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { model: "other-model", effort: "high" },
 			});
 
@@ -737,7 +762,6 @@ describe("ThreadPage send handling (#1024)", () => {
 			});
 			expect(sendMessage).toHaveBeenLastCalledWith(text, "queue", {
 				attachments: [],
-				kind: "chat",
 				fields: { harness: "codex", model: "gpt-x" },
 			});
 		});
@@ -804,7 +828,7 @@ describe("ThreadPage send handling (#1024)", () => {
 
 describe("ThreadPage pane tabs (#1199)", () => {
 	it("closing the split's tab drops split from the URL and keeps the tab closed", async () => {
-		panelState.search = { panel: "thread", split: "files" };
+		panelState.search = { panel: "sub-agents", split: "files" };
 		await act(async () => {
 			root.render(<ThreadPage id="inv-1" />);
 		});
@@ -814,8 +838,8 @@ describe("ThreadPage pane tabs (#1199)", () => {
 		const nav = navigate.mock.calls.at(-1)?.[0] as {
 			search: (s: Record<string, unknown>) => Record<string, unknown>;
 		};
-		expect(nav.search({ panel: "thread", split: "files" })).toMatchObject({
-			panel: "thread",
+		expect(nav.search({ panel: "sub-agents", split: "files" })).toMatchObject({
+			panel: "sub-agents",
 			split: undefined,
 		});
 		const layout = { closed: [] as string[], split: "files" as string | null };
@@ -827,59 +851,58 @@ describe("ThreadPage pane tabs (#1199)", () => {
 	});
 
 	describe("Files tab on folder and unmapped workspaces", () => {
-		const defaultWorkspace = invState.investigation.workspace;
+		const defaultWorkspace = invState.thread.workspace;
 		afterEach(() => {
-			invState.investigation.workspace = defaultWorkspace;
+			invState.thread.workspace = defaultWorkspace;
 		});
 
 		it.each(["folder" as const, "unmapped" as const])(
 			"keeps Files absent on %s without ?panel=files or ?split=files, and adds and opens it when asked",
 			async (layout) => {
-				invState.investigation.workspace = {
+				invState.thread.workspace = {
 					layout,
 					cwd: "/app/folder",
 					repos: [],
 				};
 
-				panelState.search = { panel: "thread" };
+				panelState.search = { panel: "sub-agents" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
-				expect(panelState.tab).toBe("thread");
+				expect(panelState.tabs).toEqual([
+					{ id: "sub-agents", label: "Sub-agents" },
+				]);
+				expect(panelState.tab).toBe("sub-agents");
 				expect(panelState.split).toBeUndefined();
 
 				panelState.search = { panel: "files" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
-				expect(panelState.tabs).toEqual([
-					{ id: "thread", label: "Details" },
-					{ id: "files", label: "Files" },
-				]);
+				expect(panelState.tabs).toEqual([{ id: "files", label: "Files" }]);
 				expect(panelState.tab).toBe("files");
 
-				panelState.search = { panel: "thread", split: "files" };
+				panelState.search = { panel: "sub-agents", split: "files" };
 				await act(async () => {
 					root.render(<ThreadPage id="inv-1" />);
 				});
 				expect(panelState.tabs).toEqual([
-					{ id: "thread", label: "Details" },
+					{ id: "sub-agents", label: "Sub-agents" },
 					{ id: "files", label: "Files" },
 				]);
-				expect(panelState.tab).toBe("thread");
+				expect(panelState.tab).toBe("sub-agents");
 				expect(panelState.split?.label).toBe("Files");
 			},
 		);
 
 		it("does not show Files when workspace is absent even with ?panel=files", async () => {
-			invState.investigation.workspace = null;
+			invState.thread.workspace = null;
 			panelState.search = { panel: "files" };
 			await act(async () => {
 				root.render(<ThreadPage id="inv-1" />);
 			});
-			expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
-			expect(panelState.tab).toBe("thread");
+			expect(panelState.tabs).toEqual([{ id: "new", label: "New tab" }]);
+			expect(panelState.tab).toBe("new");
 		});
 	});
 });
@@ -922,7 +945,7 @@ describe("ThreadPage keeps an edit a rewind did not send (#1193)", () => {
 });
 
 describe("a thread you stopped reads Stopped in its header", () => {
-	const initial = invState.investigation.status;
+	const initial = invState.thread.status;
 	const width = window.innerWidth;
 	const viewport = (w: number) =>
 		(
@@ -931,14 +954,14 @@ describe("a thread you stopped reads Stopped in its header", () => {
 			}
 		).happyDOM.setViewport({ width: w });
 	afterEach(() => {
-		invState.investigation.status = initial;
+		invState.thread.status = initial;
 		invState.isActive = true;
 		threadStatuses.data = undefined;
 		viewport(width);
 	});
 
 	it("says Settled once you settle it", async () => {
-		(invState.investigation as { status: string }).status = "cancelled";
+		(invState.thread as { status: string }).status = "cancelled";
 		invState.isActive = false;
 		threadStatuses.data = {
 			statuses: {
@@ -958,7 +981,7 @@ describe("a thread you stopped reads Stopped in its header", () => {
 		["phone", 390],
 	])("says Stopped, not Done, at %s width", async (_name, w) => {
 		viewport(w);
-		(invState.investigation as { status: string }).status = "cancelled";
+		(invState.thread as { status: string }).status = "cancelled";
 		await act(async () => root.render(<ThreadPage id="inv-1" />));
 
 		const status = container.querySelector(
@@ -970,7 +993,7 @@ describe("a thread you stopped reads Stopped in its header", () => {
 
 describe("a settled thread says so on the message box", () => {
 	const DAY = formatDate("2026-12-16T10:00:00.000Z");
-	const initial = { ...invState.investigation };
+	const initial = { ...invState.thread };
 	const settled: SettledInfo = {
 		by: "merge",
 		pr: 418,
@@ -1001,13 +1024,13 @@ describe("a settled thread says so on the message box", () => {
 	};
 	const draw = () => act(async () => root.render(<ThreadPage id="inv-1" />));
 	beforeEach(() => {
-		(invState.investigation as { status: string }).status = "completed";
+		(invState.thread as { status: string }).status = "completed";
 		invState.isActive = false;
 		settleCall.mockReset().mockResolvedValue({});
 		answer(settled);
 	});
 	afterEach(() => {
-		Object.assign(invState.investigation, initial);
+		Object.assign(invState.thread, initial);
 		invState.isActive = true;
 		threadStatuses.data = undefined;
 		threadStatuses.dataUpdatedAt = 0;

@@ -277,7 +277,9 @@ describe("FixDialogs (#1176)", () => {
 			'[data-testid="state-problem"]',
 		);
 		expect(problem).not.toBeNull();
-		expect(problem?.textContent).toContain("Thread didn't start");
+		expect(problem?.textContent).toContain(
+			"Thread didn't start: Failed to start",
+		);
 		const retryBtn = problem?.querySelector("button");
 		expect(retryBtn?.textContent).toBe("Retry");
 	});

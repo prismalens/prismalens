@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { FileText, MessageSquare, SquarePen } from "lucide-react";
+import { MessageSquare, SquarePen } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Problem } from "@/components/shared/State";
 import {
@@ -18,15 +18,14 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
+import { notice } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { holdForThread, openThreadAt, type QuoteChip } from "./quote";
 
 export interface PickableThread {
 	id: string;
 	title: string;
-	kind: string;
 }
 
 /** The picker's list: New thread, then threads; the gallery draws it from fixtures. */
@@ -89,7 +88,6 @@ export function QuotePicker({
 				{threads.length > 0 && (
 					<CommandGroup heading="Threads">
 						{threads.map((t) => {
-							const Icon = t.kind === "report" ? FileText : MessageSquare;
 							return (
 								<CommandItem
 									key={t.id}
@@ -98,7 +96,7 @@ export function QuotePicker({
 									data-testid="quote-in-thread"
 									data-thread={t.id}
 								>
-									<Icon aria-hidden />
+									<MessageSquare aria-hidden />
 									<span className="truncate">{t.title}</span>
 								</CommandItem>
 							);
@@ -139,13 +137,12 @@ export function QuoteIn({
 		.map((t) => ({
 			id: t.id,
 			title: t.title?.trim() || "Thread",
-			kind: t.kind,
 		}));
 	const pick = (t: PickableThread) => {
 		if (!chip) return;
 		holdForThread(t.id, chip);
 		onClose();
-		toast({
+		notice({
 			title: `Quoted in ${t.title}`,
 			action: (
 				<ToastAction

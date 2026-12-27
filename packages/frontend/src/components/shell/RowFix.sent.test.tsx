@@ -5,6 +5,7 @@
 import type { ThreadRow } from "@prismalens/contracts";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import type { ListNode } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
@@ -12,10 +13,6 @@ import { RowFix } from "./RowFix";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 const toast = vi.fn();
-vi.mock("@/hooks/use-toast", () => ({
-	toast: (t: unknown) => toast(t),
-	useToast: () => ({ toast }),
-}));
 
 const node = (over: Partial<ThreadRow>, status: "failed" | "blocked") =>
 	({
@@ -28,14 +25,17 @@ const fix = () =>
 	document.querySelector<HTMLButtonElement>('[data-testid="row-fix"]');
 const press = () => act(async () => fix()?.click());
 
-beforeEach(() => toast.mockReset());
+beforeEach(() => {
+	toast.mockReset().mockReturnValue({ dismiss: () => {} });
+	sendFeedbackTo(toast);
+});
 
 describe("a fix that messages the thread's agent", () => {
 	it("reads Sent once pressed, sends once, and keeps focus on itself", async () => {
 		const sent: unknown[] = [];
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
-				"investigations.message": (r) => {
+				"threadRuns.message": (r) => {
 					sent.push(r.body);
 					return { state: "queued" };
 				},
@@ -63,7 +63,7 @@ describe("a fix that messages the thread's agent", () => {
 			/>,
 			{
 				api: {
-					"investigations.message": (r) => {
+					"threadRuns.message": (r) => {
 						sent.push(r.body as { text?: string });
 						return { state: "queued" };
 					},
@@ -82,7 +82,7 @@ describe("a fix that messages the thread's agent", () => {
 	it("reads Retry again when the message was not sent", async () => {
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
-				"investigations.message": () => {
+				"threadRuns.message": () => {
 					throw new Error("offline");
 				},
 			},

@@ -10,7 +10,7 @@ import { useAppSlots } from "./slots.app";
 const idle = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const openNewThread = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => vi.fn());
-const investigation = vi.hoisted(() => ({
+const thread = vi.hoisted(() => ({
 	data: {
 		id: "inv-1",
 		harness: "claude-code",
@@ -53,9 +53,9 @@ vi.mock("@/components/agent/agent-choice", () => ({
 	}),
 	agentCurrentModel: () => null,
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
-	useInvestigation: () => investigation,
-	useResumeInvestigation: () => idle,
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
+	useThread: () => thread,
+	useResumeThread: () => idle,
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
@@ -189,8 +189,8 @@ describe("Switch agent on an account stop", () => {
 
 describe("Switch model on a usage limit", () => {
 	it("says the switch did not happen, with the server's reason, when the send is refused", async () => {
-		const before = investigation.data;
-		investigation.data = {
+		const before = thread.data;
+		thread.data = {
 			...before,
 			session: {
 				limit: { ...before.session.limit, mode: "usage_limit" },
@@ -230,7 +230,7 @@ describe("Switch model on a usage limit", () => {
 				variant: "destructive",
 			});
 		} finally {
-			investigation.data = before;
+			thread.data = before;
 		}
 	});
 });

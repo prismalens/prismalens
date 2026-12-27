@@ -118,7 +118,7 @@ export class Replay {
 		const [wake, cron] = await Promise.all([
 			prisma.threadWake.findFirst({
 				where: {
-					investigationId: { in: threads },
+					threadId: { in: threads },
 					state: "pending",
 					at: { gt: new Date(this.now) },
 				},
@@ -127,7 +127,7 @@ export class Replay {
 			}),
 			prisma.cronJob.findFirst({
 				where: {
-					investigationId: { in: threads },
+					threadId: { in: threads },
 					nextAt: { gt: new Date(this.now) },
 				},
 				orderBy: { nextAt: "asc" },
@@ -151,7 +151,7 @@ export class Replay {
 		const prisma = await this.pl.prisma();
 		const live = await prisma.job.count({
 			where: {
-				investigationId: { in: threads },
+				threadId: { in: threads },
 				status: { in: ["pending", "running"] },
 			},
 		});
@@ -164,7 +164,7 @@ export class Replay {
 		const deadline = performance.now() + timeoutMs;
 		while (performance.now() < deadline) {
 			const [running, jobs] = await Promise.all([
-				prisma.investigation.count({
+				prisma.thread.count({
 					where: {
 						id: { in: threads },
 						status: { in: ["pending", "queued", "running"] },
@@ -172,7 +172,7 @@ export class Replay {
 				}),
 				prisma.job.count({
 					where: {
-						investigationId: { in: threads },
+						threadId: { in: threads },
 						status: { in: ["pending", "running"] },
 					},
 				}),

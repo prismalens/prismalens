@@ -42,11 +42,11 @@ const base = (seq: number, threadId: string, branchId = "main") => ({
 });
 
 async function clear(): Promise<void> {
-	const threads = await prisma.investigation.findMany({
+	const threads = await prisma.thread.findMany({
 		where: { triggerReason: MARK },
 		select: { id: true },
 	});
-	await prisma.investigation.deleteMany({
+	await prisma.thread.deleteMany({
 		where: { id: { in: threads.map((t) => t.id) } },
 	});
 	await prisma.schedule.deleteMany({
@@ -177,16 +177,13 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 		method: "POST",
 		body: { name: "check", command: "git status --short" },
 	});
-	const { investigationId: id } = await api<{ investigationId: string }>(
-		"/threads",
-		{
-			method: "POST",
-			body: {
-				subject: { kind: "project", repositoryId: project.id },
-				text: "Fix the slow orders query: the list endpoint got slow after the last migration.",
-			},
+	const { threadId: id } = await api<{ threadId: string }>("/threads", {
+		method: "POST",
+		body: {
+			subject: { kind: "project", repositoryId: project.id },
+			text: "Fix the slow orders query: the list endpoint got slow after the last migration.",
 		},
-	);
+	});
 	for (let i = 0; i < 120; i++) {
 		const run = await api<{ status: string; workspace?: { cwd?: string } }>(
 			`${threadPath(id)}`,
@@ -212,7 +209,7 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 							'findMany({ where: { customerId }, orderBy: { createdAt: "desc" } })',
 						),
 			);
-			await prisma.investigation.update({
+			await prisma.thread.update({
 				where: { id },
 				data: { triggerReason: MARK, title: "Fix the slow orders query" },
 			});
@@ -298,7 +295,7 @@ async function attachPr(id: string, spec: PrSpec): Promise<void> {
 	const sha = spec.headSha ?? SHA;
 	const pr = await prisma.pullRequest.create({
 		data: {
-			investigationId: id,
+			threadId: id,
 			host: "github",
 			repo: "acme/shop",
 			url: PR_URL,
@@ -391,10 +388,10 @@ async function attachPr(id: string, spec: PrSpec): Promise<void> {
 		},
 	});
 	await prisma.prFeed.create({
-		data: { prId: pr.id, investigationId: id, auto: false, state: "watching" },
+		data: { prId: pr.id, threadId: id, auto: false, state: "watching" },
 	});
-	const last = await prisma.investigationEvent.aggregate({
-		where: { investigationId: id, branchId: "__links__" },
+	const last = await prisma.threadEvent.aggregate({
+		where: { threadId: id, branchId: "__links__" },
 		_max: { seq: true },
 	});
 	const at = (last._max.seq ?? 0) + 1;
@@ -436,9 +433,9 @@ async function attachPr(id: string, spec: PrSpec): Promise<void> {
 			checks: { state: "failing", total: 144, failed: 4, pending: 1 },
 		},
 	];
-	await prisma.investigationEvent.createMany({
+	await prisma.threadEvent.createMany({
 		data: events.map((e) => ({
-			investigationId: id,
+			threadId: id,
 			seq: e.seq,
 			branchId: e.branchId,
 			event: JSON.stringify(e),
@@ -451,7 +448,7 @@ async function attachPr(id: string, spec: PrSpec): Promise<void> {
  * then 300 later events so none of it is in the transcript's first page (#1176 A1, A23).
  */
 async function sessionLanes(id: string): Promise<void> {
-	await prisma.investigation.update({
+	await prisma.thread.update({
 		where: { id },
 		data: {
 			// Seen now, so the thread opens at its end and the lanes above sit outside the window.
@@ -463,8 +460,8 @@ async function sessionLanes(id: string): Promise<void> {
 			}),
 		},
 	});
-	const last = await prisma.investigationEvent.findFirst({
-		where: { investigationId: id, NOT: { branchId: "__links__" } },
+	const last = await prisma.threadEvent.findFirst({
+		where: { threadId: id, NOT: { branchId: "__links__" } },
 		orderBy: { seq: "desc" },
 		select: { seq: true, branchId: true },
 	});
@@ -538,9 +535,9 @@ async function sessionLanes(id: string): Promise<void> {
 			ev({ kind: "agent_step", text: `Reading line ${i + 1}`, toolCalls: [] }),
 		),
 	];
-	await prisma.investigationEvent.createMany({
+	await prisma.threadEvent.createMany({
 		data: events.map((e) => ({
-			investigationId: id,
+			threadId: id,
 			seq: e.seq,
 			branchId: e.branchId,
 			event: JSON.stringify(e),
@@ -556,7 +553,7 @@ async function sessionLanes(id: string): Promise<void> {
 	for (const [sessionId, title, state, endedAt] of rows)
 		await prisma.subagentSession.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				sessionId,
 				title,
 				task: title,
@@ -569,23 +566,20 @@ async function sessionLanes(id: string): Promise<void> {
 
 /** A standalone chat with a PR for the fix-thread preview. */
 async function standalonePrThread(api: Api): Promise<string> {
-	const { investigationId: id } = await api<{ investigationId: string }>(
-		"/threads",
-		{
-			method: "POST",
-			body: {
-				subject: { kind: "none" },
-				text: "Why are checkouts failing: the orders list got slow after the last migration.",
-				harness: "claude-code",
-			},
+	const { threadId: id } = await api<{ threadId: string }>("/threads", {
+		method: "POST",
+		body: {
+			subject: { kind: "none" },
+			text: "Why are checkouts failing: the orders list got slow after the last migration.",
+			harness: "claude-code",
 		},
-	);
+	});
 	for (let i = 0; i < 120; i++) {
 		const run = await api<{ status: string }>(`${threadPath(id)}`);
 		if (!["pending", "running", "queued"].includes(run.status)) break;
 		await sleep(500);
 	}
-	await prisma.investigation.update({
+	await prisma.thread.update({
 		where: { id },
 		data: {
 			triggerReason: MARK,
@@ -621,7 +615,6 @@ async function schedule(
 	const s = await prisma.schedule.create({
 		data: {
 			name,
-			kind: "service_check",
 			brief: `${name} ${BRIEF_END}`,
 			recurrence: JSON.stringify(recurrence),
 			harness: "claude-code",
@@ -631,9 +624,8 @@ async function schedule(
 	});
 	for (const r of runs) {
 		const at = minutes(-r.hoursAgo * 60);
-		const run = await prisma.investigation.create({
+		const run = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				title: scheduledRunTitle(name, at, new Date(), recurrence.timezone),
 				status: r.status,
 				summary: r.summary ?? null,
@@ -672,9 +664,9 @@ async function schedule(
 					]
 				: []),
 		];
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: said.map((e) => ({
-				investigationId: run.id,
+				threadId: run.id,
 				seq: e.seq,
 				branchId: e.branchId,
 				event: JSON.stringify(e),
@@ -683,7 +675,7 @@ async function schedule(
 		if (r.limited)
 			await prisma.threadWake.create({
 				data: {
-					investigationId: run.id,
+					threadId: run.id,
 					kind: "limit",
 					at: minutes(152),
 					reason: "usage limit",
@@ -695,7 +687,7 @@ async function schedule(
 				scheduledFor: at,
 				decidedAt: at,
 				outcome: "started",
-				investigationId: run.id,
+				threadId: run.id,
 				revision: 1,
 			},
 		});

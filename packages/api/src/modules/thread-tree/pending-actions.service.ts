@@ -75,7 +75,7 @@ export const STOPPED_CALLER = {
 			lastTurnOutcome: "stopped",
 		},
 	],
-} satisfies Prisma.InvestigationWhereInput;
+} satisfies Prisma.ThreadWhereInput;
 /** Refused reopens of an ended caller before its outcome waits for the caller's next run. */
 const REOPEN_TRIES = 30;
 /** Outcomes one pass reads for running callers. */
@@ -542,7 +542,7 @@ export class PendingActionsService {
 	}
 
 	private async stopped(callerId: string): Promise<boolean> {
-		return !!(await this.prisma.investigation.count({
+		return !!(await this.prisma.thread.count({
 			where: { id: callerId, ...STOPPED_CALLER },
 		}));
 	}
@@ -592,7 +592,7 @@ export class PendingActionsService {
 			select: { callerId: true },
 		});
 		if (!waiting.length) return;
-		const running = await this.prisma.investigation.findMany({
+		const running = await this.prisma.thread.findMany({
 			where: {
 				id: { in: waiting.map((w) => w.callerId) },
 				status: { in: [...LIVE_WORKFLOW_STATUSES] },

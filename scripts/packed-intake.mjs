@@ -14,13 +14,13 @@
  *   of that tarball from a local release mirror (#717).
  *
  * Env: PACKED_INTAKE_PORT (default 3102). PACKED_INTAKE_REPO: a git checkout to
- * investigate; "fixture" or unset is the small built-in repo (#876).
+ * work on; "fixture" or unset is the small built-in repo (#876).
  * PRISMALENS_HARNESS_MODEL (optional, the model id set on the harness).
  * PACKED_INTAKE_AGENT: "live" (default) is the live target, the harness on PATH;
  * "fake" is the packed target, the scripted ACP agent (scripts/fakes/sessions) on PATH
  * as `opencode`, which needs the built-in fixture repo (#884).
  * PACKED_INTAKE_JOURNEYS: comma-separated journey names; default all of them.
- * PACKED_INTAKE_EVENTS_OUT=<file> writes the case-to-report run's paged event stream
+ * PACKED_INTAKE_EVENTS_OUT=<file> writes the scheduled run's paged event stream
  * there once it ends, completed or not; the nightly tier uploads it (#533).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -47,7 +47,7 @@ async function saveEvents(
 	try {
 		const events = await eventsOf(app, id);
 		mkdirSync(dirname(resolve(out)), { recursive: true });
-		const body = JSON.stringify({ investigationId: id, events }, null, 2);
+		const body = JSON.stringify({ threadId: id, events }, null, 2);
 		writeFileSync(resolve(out), `${body}\n`);
 		log(`saved ${events.length} events to ${out}`);
 	} catch (error) {
@@ -94,7 +94,7 @@ export async function main({
 	} catch (error) {
 		failure = error;
 	}
-	const recorded = ran.get("case-to-report")?.[0];
+	const recorded = ran.get("scheduled-run")?.[0];
 	const exportError =
 		config.eventsOut && recorded
 			? await saveEvents(app, config.eventsOut, recorded).then(

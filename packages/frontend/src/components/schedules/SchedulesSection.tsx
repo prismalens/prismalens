@@ -16,12 +16,13 @@ import { aboutText, tickLine } from "@/components/schedules/tick-copy";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { HelperThread } from "@/components/thread/HelperThread";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import {
+	scheduleKey,
 	useRunScheduleNow,
 	useSchedules,
 	useSetScheduleEnabled,
 } from "@/lib/api/hooks/use-schedules-orpc";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cadenceText } from "./schedule-form";
 
@@ -102,24 +103,26 @@ export function ScheduleRow({
 	schedule: Schedule;
 	canEdit: boolean;
 }) {
-	const toggle = useSetScheduleEnabled();
-	const runNow = useRunScheduleNow();
+	const toggle = useSetScheduleEnabled((e) =>
+		notice({
+			key: scheduleKey(s.id, "enabled"),
+			title: `Schedule not updated: ${s.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
+	const runNow = useRunScheduleNow((e) =>
+		notice({
+			key: scheduleKey(s.id, "run"),
+			title: `Run not started: ${s.name}`,
+			description: getErrorMessage(e),
+			variant: "destructive",
+		}),
+	);
 	const navigate = useNavigate();
-	const { toast } = useToast();
 	const last = s.lastTick ? tickLine(s.lastTick, clock) : null;
 	const unread = s.unreadRuns ?? 0;
-	const setEnabled = (enabled: boolean) =>
-		toggle.mutate(
-			{ id: s.id, enabled },
-			{
-				onError: (error) =>
-					toast({
-						title: "Schedule not updated",
-						description: getErrorMessage(error),
-						variant: "destructive",
-					}),
-			},
-		);
+	const setEnabled = (enabled: boolean) => toggle.mutate({ id: s.id, enabled });
 	// Cadence first, so a card says how often before when next (#1101 bar 22.1).
 	const cadence = cadenceText(s.recurrence) ?? s.description;
 	const when = s.enabled
@@ -157,13 +160,7 @@ export function ScheduleRow({
 					runNow.mutate(
 						{ id: s.id },
 						{
-							onSuccess: () => toast({ title: "Run started" }),
-							onError: (error) =>
-								toast({
-									title: "Run not started",
-									description: getErrorMessage(error),
-									variant: "destructive",
-								}),
+							onSuccess: () => notice({ title: "Run started" }),
 						},
 					),
 				setEnabled,

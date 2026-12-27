@@ -32,7 +32,6 @@ function ev(
 		thread: {
 			id: threadId,
 			title: threadId,
-			kind: "chat",
 			startedBy: null,
 			answer: null,
 			error: null,

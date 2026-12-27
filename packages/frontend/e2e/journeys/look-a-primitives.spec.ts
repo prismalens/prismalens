@@ -84,6 +84,53 @@ test.describe("Hint: the only tooltip", () => {
 	});
 });
 
+for (const [name, viewport] of [
+	["phone", { width: 390, height: 844 }],
+	["tablet", { width: 1024, height: 768 }],
+] as const)
+	test.describe(`a failure's notice on a touch ${name}`, () => {
+		test.use({ viewport, hasTouch: true, isMobile: true });
+
+		test("its button and Close each take the taps at their own edge", async ({
+			page,
+		}) => {
+			await page.addInitScript(() => {
+				Object.defineProperty(navigator, "clipboard", { value: undefined });
+				document.execCommand = () => false;
+			});
+			await page.goto("/settings?tab=about");
+			const save = page.getByTestId("copy-save-file");
+			const close = page.locator('[data-float="toast"] [toast-close]');
+			const fail = async () => {
+				await page.getByTestId("about-copy-diagnostics").tap();
+				await expect(save).toBeVisible();
+				return {
+					save: await save.boundingBox(),
+					close: await close.boundingBox(),
+				};
+			};
+			const edge = await fail();
+			if (!edge.save || !edge.close) throw new Error("the notice is not drawn");
+			const downloads: string[] = [];
+			page.on("download", (d) => downloads.push(d.suggestedFilename()));
+
+			// Close draws 36 px in a 48 px tap area: 5 px left of it is still Close's.
+			await page.touchscreen.tap(
+				edge.close.x - 5,
+				edge.close.y + edge.close.height / 2,
+			);
+			await expect(save).toBeHidden();
+			expect(downloads).toEqual([]);
+
+			await fail();
+			await page.touchscreen.tap(
+				edge.save.x + edge.save.width - 1,
+				edge.save.y + edge.save.height / 2,
+			);
+			await expect.poll(() => downloads).toEqual(["diagnostics.txt"]);
+		});
+	});
+
 test.describe("Select: keyboard", () => {
 	const DAYS = ["1 day", "3 days", "7 days", "14 days", "30 days"];
 	/** How long a quiet thread waits before it settles: five choices, 7 days unless changed. */

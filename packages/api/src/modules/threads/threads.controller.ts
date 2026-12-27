@@ -15,8 +15,8 @@ import { ThreadNamerService } from "../../core/harness/thread-namer.service.js";
 import { sharedRead } from "../../core/live/shared-read.js";
 import { FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.js";
 import { CronService } from "../cron/cron.service.js";
-import { AttachmentsService } from "../investigations/attachments.service.js";
-import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
+import { AttachmentsService } from "../thread-runs/attachments.service.js";
+import { ThreadSearchService } from "../thread-runs/thread-window/thread-search.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { LinksService } from "./links.service.js";
@@ -135,7 +135,7 @@ export class ThreadsController {
 						.start(input, undefined, signal)
 						.then((started) =>
 							// The thread has started: a failed group read leaves the group out, it doesn't fail the send.
-							this.threads.groupIdOf(started.investigationId).then(
+							this.threads.groupIdOf(started.threadId).then(
 								(groupId) => ({ ...started, groupId }),
 								() => started,
 							),
@@ -390,6 +390,12 @@ export class ThreadsController {
 				},
 			),
 
+			resumeScheduled: implement(threadsContract.resumeScheduled).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.lifecycle.continueThread(input.id, input.since);
+				},
+			),
 			// POST /threads/:id/title - The user names it; the agent never renames it after
 			rename: implement(threadsContract.rename).handler(({ input }) =>
 				this.threads.rename(input.id, input.title),

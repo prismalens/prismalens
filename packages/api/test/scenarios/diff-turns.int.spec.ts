@@ -58,14 +58,14 @@ beforeAll(async () => {
 		method: "POST",
 		body: { source },
 	});
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: project.id },
 			text: "fake-session:diff-turns fix the timeout",
 		},
 	});
-	threadId = started.investigationId;
+	threadId = started.threadId;
 	await idle(threadId, "the first turn to end");
 	const run = await pl.api<{ workspace: { cwd: string } }>(`${threadPath(threadId)}`);
 	worktree = run.workspace.cwd;

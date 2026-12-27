@@ -1044,7 +1044,7 @@ export function SharedSetSettings() {
 	const set = useSharedSet();
 	const harnesses = useHarnesses().data?.harnesses ?? [];
 	const canEdit = useHarnessSettings().data?.canEditRuntime !== false;
-	const update = useUpdateSharedSet();
+	const update = useUpdateSharedSet("The line under the instructions");
 	const remove = useRemoveSharedServer();
 	const membership = useSetSharedMembership();
 	const sources = useSharedSources(

@@ -8,6 +8,8 @@ import type {
 } from "@prismalens/contracts";
 import { act, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { renderWithApp } from "@/test/render";
 import { TurnUndo } from "./TurnUndo";
 
@@ -18,9 +20,6 @@ type Shown = {
 	action?: ReactElement<{ altText: string }>;
 };
 const shown = vi.hoisted(() => [] as Shown[]);
-vi.mock("@/hooks/use-toast", () => ({
-	useToast: () => ({ toast: (t: Shown) => shown.push(t) }),
-}));
 
 const SHA = "a".repeat(40);
 const changes: WorktreeChanges = {
@@ -59,8 +58,8 @@ const changes: WorktreeChanges = {
 const undoTurn = async (answer: RevertChangesResult) => {
 	const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
 		api: {
-			"investigations.getChanges": changes,
-			"investigations.revertChanges": answer,
+			"threadRuns.getChanges": changes,
+			"threadRuns.revertChanges": answer,
 		},
 	});
 	await vi.waitFor(() =>
@@ -81,6 +80,13 @@ beforeEach(() => {
 	shown.length = 0;
 });
 
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		shown.push(t as Shown);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
+
 describe("TurnUndo's answer (#1193)", () => {
 	it("an undo that wrote nothing says the turn was not undone, names each kept path with its reason, and offers no Redo", async () => {
 		const t = await undoTurn({
@@ -95,6 +101,7 @@ describe("TurnUndo's answer (#1193)", () => {
 			description:
 				"Left as you saved them: f.txt (its git attributes run a filter).",
 			variant: "destructive",
+			duration: Number.POSITIVE_INFINITY,
 		});
 	});
 
@@ -128,11 +135,57 @@ describe("TurnUndo's answer (#1193)", () => {
 	});
 });
 
+it.each([
+	{ after: "no answer", first: null, said: "Turn not undone: Offline." },
+	{
+		after: "a refusal",
+		first: { state: "refused", reason: "unavailable", paths: [] },
+		said: "Turn not undone: The worktree is not available.",
+	},
+])(
+	"an undo that failed with $after leaves no failure behind once a retry writes the files",
+	async ({ first, said }) => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const screen = feedbackScreen();
+		let calls = 0;
+		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
+			api: {
+				"threadRuns.getChanges": changes,
+				"threadRuns.revertChanges": () => {
+					calls += 1;
+					if (calls > 1)
+						return { state: "done", revertId: "r1", paths: ["a.txt"] };
+					if (!first) throw new Error("Offline.");
+					return first;
+				},
+			},
+		});
+		const press = () =>
+			act(async () =>
+				app.container
+					.querySelector<HTMLButtonElement>('[data-testid="turn-undo"]')
+					?.click(),
+			);
+		await vi.waitFor(() =>
+			expect(
+				app.container.querySelector('[data-testid="turn-undo"]'),
+			).not.toBeNull(),
+		);
+		await press();
+		await vi.waitFor(() => expect(screen.shown()).toBe(said));
+		await press();
+		await vi.waitFor(() =>
+			expect(screen.shown()).toBe("Undid the turn's 1 file"),
+		);
+		expect(screen.standing()).toBeNull();
+	},
+);
+
 describe("TurnUndo with no end snapshot", () => {
 	it("says the end of the turn was not saved and offers no undo", async () => {
 		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
 			api: {
-				"investigations.getChanges": {
+				"threadRuns.getChanges": {
 					repos: [
 						{ state: "unavailable", repo: "repo", reason: "no-snapshot" },
 					],
@@ -153,7 +206,7 @@ describe("TurnUndo with no end snapshot", () => {
 			<TurnUndo runId="run-1" turnId={4} repo="alpha" />,
 			{
 				api: {
-					"investigations.getChanges": {
+					"threadRuns.getChanges": {
 						repos: [
 							{ ...ok, repo: "alpha" },
 							{ state: "unavailable", repo: "beta", reason: "no-snapshot" },
@@ -182,9 +235,8 @@ describe("TurnUndo on a turn that was undone", () => {
 		const sent: unknown[] = [];
 		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
 			api: {
-				"investigations.getChanges": () =>
-					sent.length ? changes : undone("77"),
-				"investigations.revertChanges": ({ body }: { body: unknown }) => {
+				"threadRuns.getChanges": () => (sent.length ? changes : undone("77")),
+				"threadRuns.revertChanges": ({ body }: { body: unknown }) => {
 					sent.push(body);
 					return {
 						state: "done",
@@ -223,7 +275,7 @@ describe("TurnUndo on a turn that was undone", () => {
 			<TurnUndo runId="run-1" turnId={4} repo="beta" />,
 			{
 				api: {
-					"investigations.getChanges": {
+					"threadRuns.getChanges": {
 						repos: [
 							{ ...first, repo: "alpha" },
 							{ ...other, repo: "beta" },

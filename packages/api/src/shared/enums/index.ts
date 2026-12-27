@@ -9,15 +9,9 @@
  *
  * @module shared/enums
  */
-import {
-	RootCauseCategorySchema,
-	WorkflowStatusSchema,
-} from "@prismalens/contracts/schemas";
+import { WorkflowStatusSchema } from "@prismalens/contracts/schemas";
 
 export const WorkflowStatus = WorkflowStatusSchema.enum;
-export const RootCauseCategory = RootCauseCategorySchema.enum;
 
 export type WorkflowStatus =
 	(typeof WorkflowStatus)[keyof typeof WorkflowStatus];
-export type RootCauseCategory =
-	(typeof RootCauseCategory)[keyof typeof RootCauseCategory];

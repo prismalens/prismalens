@@ -2,14 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The box's states (#673): a draft run, a live run, a stopped run that can
- * continue to its report, an ended run whose session reopens, or an ended
- * run whose agent kept no session.
+ * The box's states (#673): a draft run, a live run, an ended run whose session
+ * reopens, or an ended run whose agent kept no session.
  */
-export type ComposerMode = "draft" | "live" | "continue" | "resume" | "ended";
+export type ComposerMode = "draft" | "live" | "resume" | "ended";
 
 export type ComposerKeyAction =
-	"investigate" | "queue" | "now" | "stop" | "blur" | null;
+	"start" | "queue" | "now" | "stop" | "blur" | null;
 
 export interface ComposerKey {
 	key: string;
@@ -22,7 +21,7 @@ export interface ComposerKey {
 
 /** Modes whose text goes to the run's own session. */
 export function talksToSession(mode: ComposerMode): boolean {
-	return mode === "live" || mode === "continue" || mode === "resume";
+	return mode === "live" || mode === "resume";
 }
 
 /**
@@ -38,7 +37,7 @@ export function composerKeyAction(
 	if (e.isComposing) return null;
 	if (e.key === "Escape") return turnInFlight ? "stop" : "blur";
 	if (e.key !== "Enter" || e.shiftKey || e.altKey) return null;
-	if (!talksToSession(mode)) return "investigate";
+	if (!talksToSession(mode)) return "start";
 	return e.ctrlKey || e.metaKey ? "now" : "queue";
 }
 
@@ -102,10 +101,9 @@ export function plainBoxSend(
 
 /** The box's mode from the selected run; null is the draft. */
 export function composerMode(
-	run: { live: boolean; continuable?: boolean; resumable?: boolean } | null,
+	run: { live: boolean; resumable?: boolean } | null,
 ): ComposerMode {
 	if (!run) return "draft";
 	if (run.live) return "live";
-	if (run.continuable) return "continue";
 	return run.resumable ? "resume" : "ended";
 }

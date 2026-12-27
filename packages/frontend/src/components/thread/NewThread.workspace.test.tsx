@@ -111,7 +111,7 @@ beforeEach(() => {
 	h.send = null;
 	h.settings = undefined;
 	h.startThread.mockReset();
-	h.startThread.mockResolvedValue({ investigationId: "t1" });
+	h.startThread.mockResolvedValue({ threadId: "t1" });
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);

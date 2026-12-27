@@ -7,7 +7,7 @@ import { executeTool, resultValue } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { citationTools } from "../gateway/tools/citations.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { Citations } from "./citations.js";
 import { ReferencesService } from "./references.service.js";
 
@@ -53,13 +53,13 @@ let citations: Citations;
 
 async function thread(title: string, events: CanonicalEvent[], foldedSeqs: number[] = []) {
 	const prisma = await pl.prisma();
-	const t = await prisma.investigation.create({
-		data: { kind: "chat", status: "completed", title, lastTurnOutcome: "answered" },
+	const t = await prisma.thread.create({
+		data: { status: "completed", title, lastTurnOutcome: "answered" },
 	});
 	for (const e of events)
-		await prisma.investigationEvent.create({
+		await prisma.threadEvent.create({
 			data: {
-				investigationId: t.id,
+				threadId: t.id,
 				seq: e.seq,
 				branchId: e.branchId,
 				event: JSON.stringify(e),
@@ -163,7 +163,7 @@ describe("a message cited from another thread (#1195)", () => {
 	it("reads as null once its thread is deleted", async () => {
 		const gone = await thread("Short-lived", [ask(0, "Hello there")]);
 		expect((await citations.message(gone, "main:0"))?.text).toBe("Hello there");
-		await (await pl.prisma()).investigation.delete({ where: { id: gone } });
+		await (await pl.prisma()).thread.delete({ where: { id: gone } });
 		expect(await citations.message(gone, "main:0")).toBeNull();
 	});
 });
@@ -219,7 +219,7 @@ describe("compose sends a cited message to the agent (#1195)", () => {
 		["names a message that is gone", "main:99"],
 	])("a quote that %s goes whole, with no cut and no pointer to pl_citation_read", async (_what, key) => {
 		const quote: Quote = {
-			source: { threadId: source, ...(key ? { key } : {}), kind: "report" },
+			source: { threadId: source, ...(key ? { key } : {}), kind: "transcript" },
 			text: LONG,
 		};
 		const out = await svc.compose({ quotes: [quote] }, { threadId: citing });
@@ -376,9 +376,9 @@ describe("pl_citation_read (#1195)", () => {
 	it("keeps the cited message in a turn longer than the rows it reads", async () => {
 		const prisma = await pl.prisma();
 		const long = await thread("Long turn", [ask(0, "Go")]);
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: Array.from({ length: 450 }, (_, i) => ({
-				investigationId: long,
+				threadId: long,
 				seq: i + 1,
 				branchId: "main",
 				event: JSON.stringify(answer(i + 1, `step ${i + 1}`)),
@@ -396,9 +396,9 @@ describe("pl_citation_read (#1195)", () => {
 	it("reads a 300-row turn whole when the cited message opens it", async () => {
 		const prisma = await pl.prisma();
 		const short = await thread("Opening cite", [ask(0, "Go")]);
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: Array.from({ length: 299 }, (_, i) => ({
-				investigationId: short,
+				threadId: short,
 				seq: i + 1,
 				branchId: "main",
 				event: JSON.stringify(answer(i + 1, `step ${i + 1}`)),
@@ -418,9 +418,9 @@ describe("pl_citation_read (#1195)", () => {
 	it("names how many rows of a long turn it leaves out, where it leaves them", async () => {
 		const prisma = await pl.prisma();
 		const long = await thread("Gap turn", [ask(0, "Go")]);
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: Array.from({ length: 450 }, (_, i) => ({
-				investigationId: long,
+				threadId: long,
 				seq: i + 1,
 				branchId: "main",
 				event: JSON.stringify(answer(i + 1, `step ${i + 1}`)),
@@ -491,7 +491,7 @@ ${"b".repeat(1999)}…
 		const read = tool();
 		const before = await read(citing, { threadId: doomed, key: "main:0" });
 		expect(before.body).toMatchObject({ threadId: doomed, key: "main:0", turn: 1 });
-		await (await pl.prisma()).investigation.delete({ where: { id: doomed } });
+		await (await pl.prisma()).thread.delete({ where: { id: doomed } });
 		const after = await read(citing, { threadId: doomed, key: "main:0" });
 		expect(after.isError).toBe(true);
 		expect(after.body.error).toBe("not_found");
@@ -507,13 +507,13 @@ ${"b".repeat(1999)}…
 		const read = tool();
 		const before = await read(reader, { threadId: reran, key: "main:0" });
 		expect(before.body).toMatchObject({ threadId: reran, key: "main:0", turn: 1 });
-		const investigations = pl.resolve<InvestigationsService>(InvestigationsService);
-		if (!investigations) throw new Error("InvestigationsService is not provided");
-		expect(await investigations.clearEvents(reran)).toBe(1);
+		const threadRuns = pl.resolve<ThreadRunsService>(ThreadRunsService);
+		if (!threadRuns) throw new Error("ThreadRunsService is not provided");
+		expect(await threadRuns.clearEvents(reran)).toBe(1);
 		const prisma = await pl.prisma();
-		await prisma.investigationEvent.create({
+		await prisma.threadEvent.create({
 			data: {
-				investigationId: reran,
+				threadId: reran,
 				seq: 0,
 				branchId: "main",
 				event: JSON.stringify(ask(0, "Second attempt")),
@@ -526,11 +526,11 @@ ${"b".repeat(1999)}…
 	});
 
 	const rerun = async (id: string, text: string) => {
-		const investigations = pl.resolve<InvestigationsService>(InvestigationsService);
-		if (!investigations) throw new Error("InvestigationsService is not provided");
-		await investigations.clearEvents(id);
-		await (await pl.prisma()).investigationEvent.create({
-			data: { investigationId: id, seq: 0, branchId: "main", event: JSON.stringify(ask(0, text)) },
+		const threadRuns = pl.resolve<ThreadRunsService>(ThreadRunsService);
+		if (!threadRuns) throw new Error("ThreadRunsService is not provided");
+		await threadRuns.clearEvents(id);
+		await (await pl.prisma()).threadEvent.create({
+			data: { threadId: id, seq: 0, branchId: "main", event: JSON.stringify(ask(0, text)) },
 		});
 	};
 
@@ -570,13 +570,13 @@ ${"b".repeat(1999)}…
 		const read = citations.message.bind(citations);
 		const spy = vi.spyOn(citations, "message").mockImplementationOnce(async (t, k) => {
 			const stale = await read(t, k);
-			const investigations = pl.resolve<InvestigationsService>(InvestigationsService);
-			if (!investigations) throw new Error("InvestigationsService is not provided");
-			await investigations.clearEvents(src);
+			const threadRuns = pl.resolve<ThreadRunsService>(ThreadRunsService);
+			if (!threadRuns) throw new Error("ThreadRunsService is not provided");
+			await threadRuns.clearEvents(src);
 			// The rerun puts main:2 in turn 2, and the user cites it again before the stale write lands.
-			await (await pl.prisma()).investigationEvent.createMany({
+			await (await pl.prisma()).threadEvent.createMany({
 				data: [ask(0, "First"), answer(1, "one"), ask(2, "Second")].map((e) => ({
-					investigationId: src,
+					threadId: src,
 					seq: e.seq,
 					branchId: "main",
 					event: JSON.stringify(e),
@@ -593,9 +593,9 @@ ${"b".repeat(1999)}…
 	it("reads a 300-row turn whole when the cited message sits past its opening half", async () => {
 		const prisma = await pl.prisma();
 		const mid = await thread("Mid cite", [ask(0, "Go")]);
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: Array.from({ length: 299 }, (_, i) => ({
-				investigationId: mid,
+				threadId: mid,
 				seq: i + 1,
 				branchId: "main",
 				event: JSON.stringify(answer(i + 1, `step ${i + 1}`)),

@@ -132,10 +132,10 @@ import { readLoginShellEnv } from "./login-shell-path.js";
 import { appMenuTemplate } from "./menu.js";
 import {
 	createNotifier,
-	type InvestigationSummary,
 	oneAtATime,
 	reveal,
 	runningCount,
+	type ThreadRunSummary,
 } from "./notifications.js";
 import { createUpdateSession, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
@@ -1698,7 +1698,7 @@ async function captureSmoke(win: BrowserWindow, path: string): Promise<void> {
 			tray.once("balloon-show", () =>
 				writeFileSync(marker("shown"), "balloon-show"),
 			);
-			showNotification({ title: "PrismaLens", body: "Report ready" }, "/");
+			showNotification({ title: "PrismaLens", body: "Thread finished" }, "/");
 			const timeout = Date.now() + 12_000;
 			while (!existsSync(marker("shown")) && Date.now() < timeout)
 				await delay(100);
@@ -1984,7 +1984,7 @@ function startPolling(): void {
 			}
 			smokeControl?.emit({ kind: "tick", status: res.status });
 			if (!res.ok) return;
-			const body = (await res.json()) as { data: InvestigationSummary[] };
+			const body = (await res.json()) as { data: ThreadRunSummary[] };
 			const current = body.data;
 			// A missed poll says nothing about the visible notification or the session.
 			await deliver().catch(() => {});

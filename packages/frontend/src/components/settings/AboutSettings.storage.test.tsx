@@ -10,7 +10,7 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { operatorQueryOptions } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
 import { renderWithApp } from "@/test/render";
@@ -21,7 +21,10 @@ import { SettingsFrame } from "./SettingsFrame";
 const GB = { bytes: 1_200_000_000, skipped: [] };
 
 /** About inside its real frame, on a real query client and router, for the paired owner. */
-async function renderAbout(orphans: () => unknown) {
+async function renderAbout(
+	orphans: () => unknown,
+	clean: () => unknown = () => ({ bytes: 65, skipped: [] }),
+) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
@@ -53,7 +56,7 @@ async function renderAbout(orphans: () => unknown) {
 				update: { available: false, latest: null },
 			},
 			"runWorkspaces.orphans": orphans,
-			"runWorkspaces.clean": { bytes: 65, skipped: [] },
+			"runWorkspaces.clean": clean,
 		},
 	});
 	return app;
@@ -83,6 +86,23 @@ const clickClear = (app: App) =>
 	});
 
 describe("About storage in the Settings frame", () => {
+	it("says why the caches were not cleared", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		const app = await renderAbout(
+			() => GB,
+			() => {
+				throw new Error("EACCES: permission denied");
+			},
+		);
+		await until(() => expect(preview(app)).toBe("Can be freed: 1.2 GB"));
+		await clickClear(app);
+		await until(() =>
+			expect(status(app)).toBe(
+				"Could not clear caches: EACCES: permission denied",
+			),
+		);
+	});
+
 	it("shows the size read after the clean in place of the size read before it", async () => {
 		let reads = 0;
 		const app = await renderAbout(() =>

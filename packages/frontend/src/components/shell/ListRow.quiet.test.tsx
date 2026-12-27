@@ -32,7 +32,6 @@ async function draw(info: ListNode["info"], leaving = false) {
 		id: "t1",
 		title: "Check replica lag",
 		status: "running",
-		kind: "chat",
 		createdAt: ago(40),
 		startedAt: ago(34),
 		lastActivityAt: ago(12),
@@ -195,5 +194,18 @@ describe("the card a resting pointer opened", () => {
 		} finally {
 			field.remove();
 		}
+	});
+});
+
+describe("a thread with no project", () => {
+	it("leads its second line with a 14 px icon, the box a project mark has there", async () => {
+		await draw({ status: "working" } as ListNode["info"]);
+		const place = document.querySelector('[data-testid="row-place"]');
+		expect(place?.textContent).toBe("No project");
+		const lead = place?.firstElementChild;
+		expect(lead?.tagName.toLowerCase()).toBe("svg");
+		expect(lead?.getAttribute("class")?.split(" ")).toEqual(
+			expect.arrayContaining(["size-3.5", "shrink-0"]),
+		);
 	});
 });

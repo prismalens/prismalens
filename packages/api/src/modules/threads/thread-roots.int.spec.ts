@@ -91,9 +91,9 @@ const send = async (repositoryId: string, over: Record<string, unknown> = {}) =>
 const start = async (repositoryId: string, over: Record<string, unknown> = {}) => {
 	const sent = await send(repositoryId, over);
 	expect(sent.status).toBe(200);
-	return sent.body.investigationId as string;
+	return sent.body.threadId as string;
 };
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const ended = (id: string) =>
 	eventually(
 		() => row(id),
@@ -104,16 +104,16 @@ const ended = (id: string) =>
 const dirs = async (id: string) =>
 	(JSON.parse((await row(id)).workspace ?? "null") as { repos: { dir: string }[] }).repos.map((r) => r.dir);
 const agentEvents = async (id: string) =>
-	(await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: id } }))
+	(await (await pl.prisma()).threadEvent.findMany({ where: { threadId: id } }))
 		.map((e) => (JSON.parse(e.event) as { kind: string }).kind)
 		.filter((k) => k.startsWith("agent"));
 /** The follow-ups the fake agent answered, by the message each answer quotes. */
 const answers = async (id: string) =>
-	(await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: id } })).filter(({ event }) =>
+	(await (await pl.prisma()).threadEvent.findMany({ where: { threadId: id } })).filter(({ event }) =>
 		event.includes("On your question (*And the other one?*)"),
 	).length;
 const jobData = async (id: string) =>
-	JSON.parse((await (await pl.prisma()).job.findFirstOrThrow({ where: { investigationId: id } })).payload) as {
+	JSON.parse((await (await pl.prisma()).job.findFirstOrThrow({ where: { threadId: id } })).payload) as {
 		chat: { text: string };
 		resume?: { context?: { addendum?: string } };
 		thread: { repos: { root: { memberId: string; name: string } }[]; skipped?: unknown[] };
@@ -127,7 +127,7 @@ describe("a grouped project's threads", () => {
 		await start(p.id, { workIn: "checkout", roots: [{ memberId: p.b.id }] });
 		const prisma = await pl.prisma();
 		const counts = async () => ({
-			threads: await prisma.investigation.count(),
+			threads: await prisma.thread.count(),
 			jobs: await prisma.job.count(),
 			leases: await prisma.checkoutLease.count(),
 			roots: await prisma.threadRoot.count(),
@@ -148,7 +148,7 @@ describe("a grouped project's threads", () => {
 		expect(refused.body.message).toContain(p.b.path);
 		expect(await counts()).toEqual(before);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: file.id } })).toMatchObject({
-			investigationId: null,
+			threadId: null,
 			draftKey,
 		});
 	});
@@ -178,7 +178,7 @@ describe("a grouped project's threads", () => {
 			const refs = git(t.p.b.path, "for-each-ref");
 			const res = await pl.fetchAs("POST", `/threads/${t.id}/fork`, { mode: "fork", text: "Carry on" });
 			expect(res.status).toBe(200);
-			const fork = ((await res.json()) as { investigationId: string }).investigationId;
+			const fork = ((await res.json()) as { threadId: string }).threadId;
 			const done = await ended(fork);
 			expect({ status: done.status, error: done.error }).toEqual({ status: "completed", error: null });
 			const [, b] = (await dirs(fork)) as [string, string];
@@ -253,7 +253,7 @@ describe("a grouped project's threads", () => {
 		const one = await start(p.id);
 		const two = await start(p.id);
 		await startChild(one);
-		const child = (await (await pl.prisma()).investigation.findFirstOrThrow({ where: { parentId: one } })).id;
+		const child = (await (await pl.prisma()).thread.findFirstOrThrow({ where: { parentId: one } })).id;
 		(await loop()).start();
 
 		const all: string[] = [];
@@ -285,14 +285,14 @@ async function failedStart(name: string) {
 	return { p, id };
 }
 const jobStatus = async (id: string) =>
-	(await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: id } })).status;
+	(await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } })).status;
 /** A failed start in the moment before its job ends. */
 async function finishingStart(name: string) {
 	const { id } = await failedStart(name);
 	await (await loop()).stop();
 	const jobs = (await pl.prisma()).job;
-	await jobs.update({ where: { investigationId: id }, data: { status: "running" } });
-	return { id, finish: () => jobs.update({ where: { investigationId: id }, data: { status: "failed" } }) };
+	await jobs.update({ where: { threadId: id }, data: { status: "running" } });
+	return { id, finish: () => jobs.update({ where: { threadId: id }, data: { status: "failed" } }) };
 }
 const startAgain = async (id: string, without?: string[]) => {
 	const res = await pl.fetchAs("POST", `/threads/${id}/start-again`, without ? { without } : {});
@@ -306,7 +306,7 @@ describe("starting a thread again", () => {
 		const both = await Promise.all([startAgain(id), startAgain(id)]);
 		expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
 		expect(both.find((r) => r.status === 409)?.body.message).toBe("This thread is not waiting to start again.");
-		const jobs = await (await pl.prisma()).job.findMany({ where: { investigationId: id } });
+		const jobs = await (await pl.prisma()).job.findMany({ where: { threadId: id } });
 		expect(jobs.map((j) => j.status)).toEqual(["pending"]);
 	});
 
@@ -360,7 +360,7 @@ describe("starting a thread again", () => {
 	it("startAgain without a repository that did not stop the last start is refused, and nothing starts.", async () => {
 		const { p, id } = await failedStart("stale");
 		await (await loop()).stop();
-		const jobs = async () => (await pl.prisma()).job.findMany({ where: { investigationId: id } });
+		const jobs = async () => (await pl.prisma()).job.findMany({ where: { threadId: id } });
 		const before = await jobs();
 		expect(before).toHaveLength(1);
 		const refused = await startAgain(id, [p.a.id]);
@@ -404,7 +404,7 @@ async function workedThread(name: string, set: { location?: string } = {}) {
 /** Stops the loop once the thread's job has ended, which is after the thread does: cut in between, it never ends. */
 async function stopLoopAfter(id: string) {
 	await eventually(
-		async () => (await pl.prisma()).job.findFirstOrThrow({ where: { investigationId: id } }),
+		async () => (await pl.prisma()).job.findFirstOrThrow({ where: { threadId: id } }),
 		(job) => job.status !== "running",
 		`the job of thread ${id} to end`,
 		20_000,
@@ -423,7 +423,7 @@ async function unplug(id: string, drive: string) {
 	const saved = await row(id);
 	const moved = (json: string | null) =>
 		JSON.stringify(JSON.parse(json as string), (_k, v) => (typeof v === "string" ? away(v) : v));
-	await (await pl.prisma()).investigation.update({
+	await (await pl.prisma()).thread.update({
 		where: { id },
 		data: { workspace: moved(saved.workspace), keptWorktrees: moved(saved.keptWorktrees) },
 	});
@@ -584,7 +584,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 
 		// What PrismaLens's own clean-up leaves: no folder, no registration, not on the kept list.
 		git(t.p.b.path, "worktree", "remove", "--force", "--force", t.b);
-		await (await pl.prisma()).investigation.update({
+		await (await pl.prisma()).thread.update({
 			where: { id: t.id },
 			data: { keptWorktrees: JSON.stringify([t.a]) },
 		});
@@ -598,12 +598,12 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		rmSync(t.b, { recursive: true, force: true });
 		await followUp(t.id);
 		await stopLoopAfter(t.id);
-		const jobs = async () => (await pl.prisma()).job.findMany({ where: { investigationId: t.id } });
+		const jobs = async () => (await pl.prisma()).job.findMany({ where: { threadId: t.id } });
 		const before = await jobs();
 		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
-		const real = DispatchService.prototype.resumeInvestigation;
+		const real = DispatchService.prototype.resumeThread;
 		let stopped = 0;
-		vi.spyOn(DispatchService.prototype, "resumeInvestigation").mockImplementation(async function (
+		vi.spyOn(DispatchService.prototype, "resumeThread").mockImplementation(async function (
 			this: InstanceType<typeof DispatchService>,
 			...args: Parameters<typeof real>
 		) {
@@ -700,7 +700,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 /** The parent's own pl_thread_start call through the MCP gateway. */
 async function startChild(threadId: string) {
 	const gateway = await pl.gateway();
-	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, undefined, {
+	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, {
 		subject: "none",
 	});
 	const res = await gateway.serve(

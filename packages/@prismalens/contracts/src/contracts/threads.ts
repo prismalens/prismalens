@@ -15,7 +15,6 @@ import {
 	GetAttachmentSchema,
 	GitCommandSchema,
 	GitResultSchema,
-	InvestigationRefusalSchema,
 	LinkPullRequestSchema,
 	OpenedThreadSchema,
 	PrCheckFullLogSchema,
@@ -67,6 +66,7 @@ import {
 	ThreadListQuerySchema,
 	ThreadListSchema,
 	ThreadPullRequestsSchema,
+	ThreadRefusalSchema,
 	ThreadRootsSchema,
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
@@ -107,7 +107,7 @@ export const threadsContract = {
 		.output(StartThreadResponseSchema)
 		.errors({
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The thread cannot be started",
 			},
 		}),
@@ -171,21 +171,21 @@ export const threadsContract = {
 		.output(SearchMessagesSchema),
 
 	/**
-	 * A project's or service's threads, newest first
+	 * A project's threads, newest first
 	 * GET /threads
 	 */
 	list: oc
 		.route({
 			method: "GET",
 			path: "/threads",
-			summary: "List threads on a project or service",
+			summary: "List threads on a project",
 			tags: ["threads"],
 		})
 		.input(ThreadListQuerySchema)
 		.output(ThreadListSchema),
 
 	/**
-	 * Every thread in sections, an incident's threads paged as one unit
+	 * Every thread in sections
 	 * GET /threads/feed
 	 */
 	feed: oc
@@ -275,7 +275,7 @@ export const threadsContract = {
 		.output(ForkThreadResponseSchema)
 		.errors({
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The child thread cannot be started",
 			},
 		}),
@@ -328,7 +328,7 @@ export const threadsContract = {
 		.output(z.object({ lastVisitedAt: z.string() })),
 
 	/**
-	 * Settle a thread, or undo it; an incident's thread settles its block
+	 * Settle a thread, or undo it
 	 * POST /threads/:id/settle
 	 */
 	settle: oc
@@ -728,7 +728,7 @@ export const threadsContract = {
 		.errors({
 			CONFLICT: { message: "It changed; review again" },
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The thread cannot be started",
 			},
 		}),
@@ -793,6 +793,26 @@ export const threadsContract = {
 		.meta({ access: "operate" })
 		.input(DeleteCronJobSchema)
 		.output(z.object({ removed: z.boolean() })),
+
+	/**
+	 * Continue: lets the messages that a hold keeps waiting go on; 0 when nothing was held
+	 * POST /threads/{id}/scheduled/resume
+	 */
+	resumeScheduled: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/scheduled/resume",
+			summary: "Let a held thread's waiting messages go on",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(
+			ThreadIdSchema.extend({
+				/** The hold on screen, by its `since`: nothing is released when another took its place. */
+				since: z.string().datetime().optional(),
+			}),
+		)
+		.output(z.object({ resumed: z.number().int().nonnegative() })),
 
 	/**
 	 * Read every linked PR from its host now, and look the branch up again

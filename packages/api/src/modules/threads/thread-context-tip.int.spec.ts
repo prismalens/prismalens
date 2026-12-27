@@ -151,12 +151,11 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 	it("integrates tip, detached, pushable, and suggestedBranch into ThreadContext workspace", async () => {
 		const headCommit = git(mainRepo, ["rev-parse", "HEAD"]);
 		const prisma = {
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async () => ({
 					id: RUN_A,
 					title: "Payment timeout",
 					status: "running",
-					kind: "chat",
 					harness: "claude-code",
 					model: "opus",
 					effort: "high",
@@ -187,7 +186,7 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 				findMany: vi.fn(async () => []),
 			},
 			schedule: { findUnique: vi.fn(async () => null) },
-			investigationEvent: {
+			threadEvent: {
 				findFirst: vi.fn(async () => null),
 				findMany: vi.fn(async () => []),
 			},

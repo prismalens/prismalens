@@ -4,17 +4,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 
+/** One thread's compaction, from the meter, the divider or the box. */
+export const compactKey = (id: string) => `compact:${id}`;
+
 /** Compact a finished thread's session with its agent's own command (#1024). */
 export function useCompactSession(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["threadRuns.compact", id],
+		meta: { saves: compactKey(id) },
 		mutationFn: (instructions?: string) =>
-			orpc.investigations.compact.call({
+			orpc.threadRuns.compact.call({
 				id,
 				...(instructions?.trim() ? { instructions: instructions.trim() } : {}),
 			}),
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 	});
 }
 
@@ -22,9 +27,10 @@ export function useCompactSession(id: string) {
 export function useRetryNow(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: () => orpc.investigations.retryNow.call({ id }),
+		mutationKey: ["threadRuns.retryNow", id],
+		mutationFn: () => orpc.threadRuns.retryNow.call({ id }),
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 	});
 }
 
@@ -32,9 +38,10 @@ export function useRetryNow(id: string) {
 export function useSetAutoResume(id: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["threadRuns.setAutoResume", id],
 		mutationFn: (input: { on: boolean; message?: string | null }) =>
-			orpc.investigations.setAutoResume.call({ id, ...input }),
+			orpc.threadRuns.setAutoResume.call({ id, ...input }),
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 	});
 }

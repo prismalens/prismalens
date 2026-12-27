@@ -17,9 +17,9 @@ export const contextBreakdownBlock = define.block<ContextBreakdownData>({
 	marks: ["usage"],
 	states: { default: "block-context", phone: "block-context" },
 	data: [
-		"investigations.getEvents",
+		"threadRuns.getEvents",
 		"src/lib/context-breakdown.ts#contextBreakdown",
-		"src/lib/api/hooks/use-investigation-events.ts#useInvestigationEventsHistory",
+		"src/lib/api/hooks/use-thread-events.ts#useThreadEventsHistory",
 	],
 	words: {},
 	why: {

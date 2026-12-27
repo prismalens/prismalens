@@ -6,15 +6,6 @@ import {
 	type AskRefusalReason,
 	type PendingAsk,
 } from "@prismalens/contracts";
-import { startedByUser } from "@/components/run/trigger-types";
-
-/** A run PrismaLens started (a schedule or a webhook): the API takes its answers from the host only. */
-export function startedByPrismaLens(run: {
-	scheduleId?: string | null;
-	triggerType?: string | null;
-}): boolean {
-	return !!run.scheduleId || !startedByUser(run.triggerType);
-}
 
 export interface AskRefusal {
 	reason: AskRefusalReason;
@@ -24,20 +15,13 @@ export interface AskRefusal {
 
 /**
  * Why this device may not answer an ask, and who can; null when it may. Mirrors the
- * API's refusals: a secret, a tool's ask and a run PrismaLens started take the host only.
+ * API's refusals: a secret and a tool's ask take the host only.
  */
 export function askRefusal(
 	ask: Pick<PendingAsk, "kind" | "requiresHost">,
 	onHost: boolean,
-	hostOnlyRun = false,
 ): AskRefusal | null {
-	if (onHost || !(ask.requiresHost || hostOnlyRun || ask.kind === "secret"))
-		return null;
-	const reason: AskRefusalReason =
-		ask.kind === "secret"
-			? "secret"
-			: ask.requiresHost
-				? "toolAsk"
-				: "startedByPrismaLens";
+	if (onHost || !(ask.requiresHost || ask.kind === "secret")) return null;
+	const reason: AskRefusalReason = ask.kind === "secret" ? "secret" : "toolAsk";
 	return { reason, text: ASK_REFUSAL[reason] };
 }

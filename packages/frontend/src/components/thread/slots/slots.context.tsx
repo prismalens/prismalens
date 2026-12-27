@@ -3,9 +3,9 @@
 
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useInvestigationEventsHistory } from "@/lib/api/hooks/use-investigation-events";
-import { useInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
 import { useCompactSession } from "@/lib/api/hooks/use-session-orpc";
+import { useThreadEventsHistory } from "@/lib/api/hooks/use-thread-events";
+import { useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import type { ContextBreakdown } from "@/lib/context-breakdown";
 import { useContextMeterSignal } from "@/lib/context-meter";
 import { formatClock } from "@/lib/format-time";
@@ -38,8 +38,8 @@ function ThreadContextMeter({
 	threadId: string;
 	live: boolean;
 }) {
-	const inv = useInvestigation(threadId).data;
-	const events = useInvestigationEventsHistory(threadId).data;
+	const inv = useThread(threadId).data;
+	const events = useThreadEventsHistory(threadId).data;
 	const compact = useCompactSession(threadId);
 	const [open, setOpen] = useState(false);
 	const signal = useContextMeterSignal();

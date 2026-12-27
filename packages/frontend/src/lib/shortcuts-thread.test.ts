@@ -46,7 +46,7 @@ describe("thread action keys in the one registry (#1101 bar 20.1)", () => {
 		const rows = surfaceEntries(
 			"thread.header",
 			"more",
-			ctx({ standalone: true, settleable: true, project: true }),
+			ctx({ settleable: true, inProject: true }),
 		).flatMap((e) =>
 			"separator" in e || !e.keys ? [] : [`${e.label} ${e.keys}`],
 		);
@@ -69,7 +69,7 @@ describe("thread action keys in the one registry (#1101 bar 20.1)", () => {
 	});
 
 	it("runs F, B, Alt+Shift+P and Alt+Shift+A on the open thread", () => {
-		const c = ctx({ standalone: true });
+		const c = ctx({});
 		onPage(c);
 		const pressed = [
 			key("f"),
@@ -84,15 +84,9 @@ describe("thread action keys in the one registry (#1101 bar 20.1)", () => {
 		expect(c.toggleArchive).toHaveBeenCalledTimes(1);
 	});
 
-	it("does not fork a run thread: Fork here is disabled there", () => {
-		const c = ctx({ standalone: false });
-		onPage(c);
-		expect(runActionKey(key("f"))).toBe(false);
-		expect(c.fork).not.toHaveBeenCalled();
-	});
 
 	it("ignores keys typed into a field", () => {
-		const c = ctx({ standalone: true });
+		const c = ctx({});
 		onPage(c);
 		const input = document.createElement("textarea");
 		document.body.appendChild(input);

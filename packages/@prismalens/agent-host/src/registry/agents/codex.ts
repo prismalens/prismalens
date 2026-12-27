@@ -89,33 +89,35 @@ export const codex = {
 		terminalOutputDelta: {
 			value: true,
 			via: "source",
-			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
+			verifiedAt: { cli: "0.180.0", adapter: "2.17.0" },
 			where:
-				"dist/index.js:37303,37351 AIR metadata disables implicit terminal_output_delta",
+				"dist/index.js ClientCapabilities.terminalOutputKey: an AIR client gets no output chunks unless it asks",
 		},
 		sessionFailure: {
 			value: true,
 			via: "source",
-			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
+			verifiedAt: { cli: "0.180.0", adapter: "2.17.0" },
 			where:
-				"dist/index.js:33070 clientSupportsAirCapability, :40171 getTerminalSessionFailureMeta, :52924 AIR_SESSION_FAILURE_KEY",
+				"dist/index.js getTerminalSessionFailureMeta on the prompt result; finishPromptTurn rejects a quota stop with -32003",
 		},
+		// The adapter's cancel ends sub-agents only for its "standard" protocol, which an AIR client
+		// does not get; they end because a stopped run closes the agent's process.
 		subagentsOnStop: {
 			value: {
 				stop: false,
 				finish: false,
-				note: "Codex decides: a stop interrupts its main conversation and every sub-agent turn running under it.",
+				note: "A stop ends Codex's main conversation and every sub-agent working under it.",
 			},
 			via: "source",
-			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
+			verifiedAt: { cli: "0.180.0", adapter: "2.17.0" },
 			where:
-				"src/CodexAcpServer.ts cancel(), interruptSessionTurn, interruptStandardChildren",
+				"dist/index.js subagentProtocol, interruptStandardChildren; src/index.ts stdin close ends the app-server",
 		},
 		// A turn-level fork, but no tail PrismaLens can check: a load auto-starts a goal turn (#1193).
 		rewindVia: {
 			value: "replay",
 			via: "source",
-			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
+			verifiedAt: { cli: "0.180.0", adapter: "2.17.0" },
 			where: "dist/index.js resolveForkTurnId, readAirForkPoint",
 		},
 	},

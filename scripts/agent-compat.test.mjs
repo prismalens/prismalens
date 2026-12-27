@@ -15,7 +15,7 @@ import {
 } from "../packages/@prismalens/config/dist/agent-compat.js";
 
 const CLI = fileURLToPath(new URL("./agent-compat.mjs", import.meta.url));
-const VERSION = "0.180.0";
+const VERSION = "0.9990.0";
 const EMPTY = { schema: 1, components: {} };
 
 const failRow = ["probe", `codex\t${VERSION}\tfail\tfirst failure\n`];
@@ -128,7 +128,7 @@ const human = entry({
 	note: "checked by hand",
 	by: "sumit",
 });
-const pulled = { version: "0.179.0", reason: "bad release", by: "sumit" };
+const pulled = { version: "0.9989.0", reason: "bad release", by: "sumit" };
 
 test("a person's entry is unchanged and still decides the rating after a failure", (t) => {
 	const out = applied(t, manifest([human], [pulled]), [
@@ -288,7 +288,7 @@ for (const [name, file] of Object.entries(unrated)) {
 }
 
 for (const [component, version] of [
-	["codex", "0.180.00"],
+	["codex", "0.9990.00"],
 	["codex", "0.0180.0"],
 	["codex", CURSOR],
 	["opencode", "1.02.3"],

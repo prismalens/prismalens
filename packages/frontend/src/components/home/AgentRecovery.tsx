@@ -166,7 +166,9 @@ export function AgentRecoveryView({
 			data-state={ready ? "ready" : agent.installed ? "signIn" : "missing"}
 		>
 			<div className="flex items-start gap-2">
-				<AgentMark id={agent.id} className="mt-0.5 size-4 shrink-0" />
+				<span className="mt-0.5 flex">
+					<AgentMark id={agent.id} size="page" />
+				</span>
 				<p className="min-w-0 flex-1 text-text-1" role="status">
 					{ready
 						? `${agent.label} is ready. Ask it anything above.`

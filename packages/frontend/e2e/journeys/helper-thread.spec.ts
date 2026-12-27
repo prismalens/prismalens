@@ -21,7 +21,7 @@ async function captureStart(
 				status: 200,
 				contentType: "application/json",
 				body: JSON.stringify({
-					investigationId: THREAD_ID,
+					threadId: THREAD_ID,
 					jobId: "job-1",
 					queued: true,
 				}),

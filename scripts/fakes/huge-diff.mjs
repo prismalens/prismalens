@@ -168,7 +168,7 @@ async function main() {
 	}
 
 	const key = `huge-diff-${Date.now()}`;
-	const { investigationId: id } = await api("/threads", {
+	const { threadId: id } = await api("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: project.id },

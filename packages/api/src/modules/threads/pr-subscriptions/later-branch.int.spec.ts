@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { type CanonicalEvent, DEFAULT_THREAD_CONTEXT_SETTINGS, PR_SUB } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../../test/scenarios/support/scenario-app.js";
-import { InvestigationsService } from "../../investigations/investigations.service.js";
+import { ThreadRunsService } from "../../thread-runs/thread-runs.service.js";
 import { WakesService } from "../../wakes/wakes.service.js";
 import { PullRequestsService } from "../pull-requests.service.js";
 import { writeThreadContextSettings } from "../thread-context-settings.js";
@@ -54,7 +54,7 @@ beforeEach(async () => {
 	await prisma.prSubscription.deleteMany({});
 	await prisma.pullRequest.deleteMany({});
 	await prisma.prPoll.deleteMany({});
-	await prisma.investigation.deleteMany({});
+	await prisma.thread.deleteMany({});
 	await writeThreadContextSettings(prisma, DEFAULT_THREAD_CONTEXT_SETTINGS);
 	(await service(PullRequestsService)).forgetRemotes();
 	start = Date.now();
@@ -98,9 +98,8 @@ async function follower(opts: ThreadOpts = {}) {
 	const { dir, head } = checkout(opts.live ?? "feat/later");
 	if (opts.goneFrom) rmSync(dir, { recursive: true, force: true });
 	const settledAt = new Date(start - HOUR);
-	const thread = await prisma.investigation.create({
+	const thread = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title: "later branch",
 			lastTurnOutcome: "answered",
@@ -128,7 +127,7 @@ async function follower(opts: ThreadOpts = {}) {
 	});
 	const pr = await prisma.pullRequest.create({
 		data: {
-			investigationId: thread.id,
+			threadId: thread.id,
 			host: opts.url ? "gitlab" : "github",
 			repo: "acme/subs",
 			number: 7,
@@ -212,10 +211,10 @@ const tick = async (n: number) => (await service(PrSubscriptionsService)).tick(p
 const subscriptions = async () =>
 	(await pl.prisma()).prSubscription.findMany({
 		orderBy: { createdAt: "asc" },
-		select: { investigationId: true, prId: true, createdBy: true, state: true, endReason: true },
+		select: { threadId: true, prId: true, createdBy: true, state: true, endReason: true },
 	});
 const followed = (t: { threadId: string; prId: string }, over: Record<string, unknown> = {}) => ({
-	investigationId: t.threadId,
+	threadId: t.threadId,
 	prId: t.prId,
 	createdBy: "auto",
 	state: "active",
@@ -333,7 +332,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		await host({}, NEW);
 		await tick(1);
 		expect(await deliveries()).toEqual([{ kind: "check", check: "lint" }]);
-		expect((await wakes()).map((w) => w.investigationId)).toEqual([t.threadId]);
+		expect((await wakes()).map((w) => w.threadId)).toEqual([t.threadId]);
 	});
 
 	it.each([
@@ -356,7 +355,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		await host({}, NEW);
 		await tick(2);
 		expect(await deliveries()).toEqual([{ kind: "check", check: "lint" }]);
-		expect((await wakes()).map((w) => w.investigationId)).toEqual([t.threadId]);
+		expect((await wakes()).map((w) => w.threadId)).toEqual([t.threadId]);
 	});
 
 	it("adds no automatic subscription when the person stops watching while the events are read", async () => {
@@ -460,7 +459,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		count = 1_101;
 		await tick(2);
 		expect(await deliveries()).toEqual([{ kind: "comment", check: null }]);
-		expect((await wakes()).map((w) => w.investigationId)).toEqual([t.threadId]);
+		expect((await wakes()).map((w) => w.threadId)).toEqual([t.threadId]);
 	});
 
 	it("charges the wake of a followed PR at 1 autonomous unit", async () => {
@@ -475,7 +474,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 	it("ends the followed subscription with comment_cap after 5 wakes of only bot comments", async () => {
 		const t = await follower();
 		const prisma = await pl.prisma();
-		const investigations = await service(InvestigationsService);
+		const threadRuns = await service(ThreadRunsService);
 		await host();
 		await tick(0);
 		expect(await subscriptions()).toEqual([followed(t)]);
@@ -484,7 +483,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 			await host({}, { items: [comment(i, true)] });
 			await tick(i);
 			const wake = await prisma.threadWake.findFirstOrThrow({ where: { kind: "pr_status", state: "pending" } });
-			await investigations.appendEvents(t.threadId, [
+			await threadRuns.appendEvents(t.threadId, [
 				{
 					kind: "message_received",
 					runId: t.threadId,
@@ -527,7 +526,7 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		await tick(0);
 		expect(await subscriptions()).toEqual([followed(t)]);
 		const prisma = await pl.prisma();
-		await prisma.investigation.update({ where: { id: t.threadId }, data: { status: "failed", endReason: "limited" } });
+		await prisma.thread.update({ where: { id: t.threadId }, data: { status: "failed", endReason: "limited" } });
 		await (await service(WakesService)).schedule(t.threadId, "limit", new Date(start + 24 * HOUR), "rate limit", {
 			mode: "usage_limit",
 		});
@@ -535,6 +534,6 @@ describe("following a PR on a branch made after the thread started (ScenarioApp 
 		await tick(1);
 		await (await pl.sessions()).process(pass(2));
 		expect((await wakes()).map((w) => w.state)).toEqual(["pending"]);
-		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: t.threadId } })).status).toBe("failed");
+		expect((await prisma.thread.findUniqueOrThrow({ where: { id: t.threadId } })).status).toBe("failed");
 	});
 });

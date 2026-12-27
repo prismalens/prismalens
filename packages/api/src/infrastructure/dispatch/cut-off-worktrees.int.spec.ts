@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
-	type InvestigationJobData,
+	type ThreadJobData,
 	type RunWorkspace,
 	type RunWorkspaceSettings,
 } from "@prismalens/contracts";
@@ -31,13 +31,13 @@ import {
 	setRunWorkspaceSource,
 	unbindRun,
 } from "../../core/harness/run-worktree.js";
-import runInvestigationJob, {
+import runThreadJob, {
 	logWorkspaceSetup,
 	rebuildWorkspace,
 	releaseSettledWorkspace,
 	runDirFor,
 	sweepRunWorkspaces,
-} from "./investigation-run.js";
+} from "./thread-run.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
 
@@ -453,18 +453,18 @@ describe("a folder PrismaLens cannot take up", () => {
 
 describe("the app closed during a turn", () => {
 	/** A whole turn of the thread, as the job runner starts it. */
-	async function turn(ws: RunWorkspace, resume: Partial<NonNullable<InvestigationJobData["resume"]>>, signal: AbortSignal) {
+	async function turn(ws: RunWorkspace, resume: Partial<NonNullable<ThreadJobData["resume"]>>, signal: AbortSignal) {
 		const row = { id: ID, status: "pending", harness: "opencode", model: "opencode/m", acpSessionId: "ses_1", workspace: JSON.stringify(ws) };
-		return runInvestigationJob(
-			{ id: `job-${ID}`, investigationId: ID, attempts: 1 },
+		return runThreadJob(
+			{ id: `job-${ID}`, threadId: ID, attempts: 1 },
 			{
 				threadId: ID,
 				resume: { text: "go on", mode: "queue", restore: { status: "completed", completedAt: null, error: null }, ...resume },
-			} as InvestigationJobData,
+			} as ThreadJobData,
 			{ emit: vi.fn(), streamDone: vi.fn(), signal } as never,
 			{
 				...ports(),
-				findInvestigation: async () => row,
+				findThread: async () => row,
 				updateStatus: async () => true,
 				followUpStatus: async () => {},
 				initLiveTurn: async () => {},
@@ -500,7 +500,7 @@ describe("the app closed during a turn", () => {
 		it("keeps the files its agent made for the next turn, a settle and the boot sweep", async () => {
 			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 				writeFileSync(join(cwd, "plan.md"), "mine");
-				return { runId: ID, report: null, error: null, failureKind: "none" };
+				return { runId: ID, error: null, failureKind: "none" };
 			});
 			await runTurn();
 			const plan = () => readFileSync(join(scratch(), "plan.md"), "utf8");
@@ -509,7 +509,7 @@ describe("the app closed during a turn", () => {
 			let next: string | undefined;
 			agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 				next = readFileSync(join(cwd, "plan.md"), "utf8");
-				return { runId: ID, report: null, error: null, failureKind: "none" };
+				return { runId: ID, error: null, failureKind: "none" };
 			});
 			await runTurn();
 			expect(next).toBe("mine");
@@ -525,7 +525,7 @@ describe("the app closed during a turn", () => {
 		});
 
 		it("leaves no folder behind when its agent made no file", async () => {
-			agent.turn.mockResolvedValueOnce({ runId: ID, report: null, error: null, failureKind: "none" });
+			agent.turn.mockResolvedValueOnce({ runId: ID, error: null, failureKind: "none" });
 			await runTurn();
 			expect(existsSync(scratch())).toBe(false);
 		});
@@ -540,7 +540,7 @@ describe("the app closed during a turn", () => {
 		const ws = recorded([repo("app")]);
 		agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 			work(cwd, "one");
-			return { runId: ID, report: null, ...outcome };
+			return { runId: ID, ...outcome };
 		});
 		await turn(ws, {}, new AbortController().signal);
 		expect(existsSync(join(ws.cwd, "new-one.txt"))).toBe(stays);
@@ -587,7 +587,7 @@ describe("the app closed during a turn", () => {
 		await startTurn(ws);
 		work(ws.cwd, "one");
 		await endTurn(ws);
-		const done = { runId: ID, report: null, error: null, failureKind: "none" };
+		const done = { runId: ID, error: null, failureKind: "none" };
 		const app = new AbortController();
 		agent.turn.mockImplementationOnce(async ({ cwd }: { cwd: string }) => {
 			writeFileSync(join(cwd, "new-two.txt"), "new in two\n");

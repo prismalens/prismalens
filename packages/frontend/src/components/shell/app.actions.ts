@@ -2,9 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	Bot,
 	CircleHelp,
 	FileCode2,
 	FolderTree,
+	GitPullRequest,
 	Globe,
 	Layers,
 	LayoutGrid,
@@ -150,16 +152,7 @@ export const appExpandAll = define.action({
 	run: () => runAppCommand("expandAll"),
 });
 
-/** The thread panel's panes by number, in the New tab page's order (#1101 category 21). */
-export const appPaneDetails = define.action({
-	id: "app.paneDetails",
-	label: "Open Details",
-	icon: PanelRight,
-	keys: { combo: "Alt+1", label: "Open the Details pane", group: "Thread" },
-	when: (f) => !!f.is?.paneDetails,
-	run: () => runAppCommand("paneDetails"),
-});
-
+/** The thread panel's tabs; the ones used most open by number. */
 export const appPaneChanges = define.action({
 	id: "app.paneChanges",
 	label: "Open Changes",
@@ -191,19 +184,32 @@ export const appPaneKind = define.action({
 	id: "app.paneKind",
 	label: "Open the thread's project or schedule",
 	icon: Layers,
-	keys: {
-		combo: "Alt+5",
-		label: "Open the project or schedule pane",
-		group: "Thread",
-	},
 	when: (f) => !!f.is?.paneKind,
 	run: () => runAppCommand("paneKind"),
 });
 
-/** The New tab page: every pane, why one cannot open here, and tiling. */
+export const appPanePulls = define.action({
+	id: "app.panePulls",
+	label: "Open Pull requests",
+	icon: GitPullRequest,
+	keys: { combo: "Alt+1", label: "Open Pull requests", group: "Thread" },
+	when: (f) => !!f.is?.panePulls,
+	run: () => runAppCommand("panePulls"),
+});
+
+export const appPaneSubagents = define.action({
+	id: "app.paneSubagents",
+	label: "Open Sub-agents",
+	icon: Bot,
+	keys: { combo: "Alt+5", label: "Open Sub-agents", group: "Thread" },
+	when: (f) => !!f.is?.paneSubagents,
+	run: () => runAppCommand("paneSubagents"),
+});
+
+/** The list behind `+`: every tab type, and why one cannot open here. */
 export const appPaneAll = define.action({
 	id: "app.paneAll",
-	label: "All panes",
+	label: "Open a tab",
 	icon: LayoutGrid,
 	when: (f) => !!f.is?.paneAll,
 	run: () => runAppCommand("paneAll"),

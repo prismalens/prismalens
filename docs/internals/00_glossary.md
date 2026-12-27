@@ -34,6 +34,10 @@ The words PrismaLens uses for its own concepts, in the code, the UI and reviews.
 
 **Code host**: where a project's pull requests live: GitHub, GitLab or Bitbucket.
 
+**Link**: ties a thread to a pull request. The thread shows its last known state. A link gives the agent no new permission.
+
+**Watch**: a switch on a link. While it is on, the changes it covers also send the thread a message, so the agent can act on them.
+
 **`pl_*` tool**: an action the backend offers to agents, the same operation a button in the UI calls.
 
 **Registry**: where each thing a user can see, run, set or bind is declared once. A **kind** is a category; an **entry** is one declared thing.

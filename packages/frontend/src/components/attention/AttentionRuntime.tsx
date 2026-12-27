@@ -23,6 +23,7 @@ import {
 	useUnreadAttention,
 } from "@/lib/attention/use-attention";
 import { randomId } from "@/lib/random-id";
+import { ownError } from "@/lib/save-errors";
 
 /** Renewed well inside the server's 60 s lease. */
 const RENEW_MS = 25_000;
@@ -54,22 +55,27 @@ function usePresence(threadId: string | null) {
 	const visible = useTabFocused();
 	useEffect(() => {
 		if (!visible) {
-			void client.attention
-				.presence({ threadId: null, visible: false })
-				.catch(() => {});
+			void ownError(
+				"Quiet: presence is renewed on its own",
+				client.attention.presence({ threadId: null, visible: false }),
+			).catch(() => {});
 			return;
 		}
 		const hold = () =>
-			client.attention.presence({ threadId, visible: true }).catch(() => {});
+			ownError(
+				"Quiet: presence is renewed on its own",
+				client.attention.presence({ threadId, visible: true }),
+			).catch(() => {});
 		void hold();
 		const t = setInterval(hold, RENEW_MS);
 		return () => clearInterval(t);
 	}, [visible, threadId]);
 	useEffect(() => {
 		const drop = () =>
-			void client.attention
-				.presence({ threadId: null, visible: false })
-				.catch(() => {});
+			void ownError(
+				"Quiet: presence is renewed on its own",
+				client.attention.presence({ threadId: null, visible: false }),
+			).catch(() => {});
 		window.addEventListener("pagehide", drop);
 		return () => window.removeEventListener("pagehide", drop);
 	}, []);
@@ -125,7 +131,10 @@ export function AttentionRuntime() {
 		(threadId: string, eventId: string) => {
 			const trigger = document.activeElement;
 			if (threadId)
-				void client.attention.markRead({ ids: [eventId] }).catch(() => {});
+				void ownError(
+					"Quiet: opening the thread marks it read too",
+					client.attention.markRead({ ids: [eventId] }),
+				).catch(() => {});
 			const arriving = threadId
 				? navigate({ to: "/threads/$id", params: { id: threadId } })
 				: navigate({ to: "/" });
@@ -150,14 +159,17 @@ export function AttentionRuntime() {
 				active,
 				body,
 				target: current,
-			} = await client.attention.delivery({
-				id,
-				focused,
-				viewing,
-				shell: false,
-				native: permission() === "granted",
-				reset: reset.current,
-			});
+			} = await ownError(
+				"Quiet: the next poll delivers it",
+				client.attention.delivery({
+					id,
+					focused,
+					viewing,
+					shell: false,
+					native: permission() === "granted",
+					reset: reset.current,
+				}),
+			);
 			if (sender.current !== id) return;
 			reset.current = false;
 			if (notice?.channel === "native" && notice.interrupt && !body) {
@@ -247,19 +259,22 @@ export function AttentionRuntime() {
 			reset.current = true;
 			native.current?.notification.close();
 			native.current = null;
-			void fetch("/api/attention/delivery", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				credentials: "include",
-				keepalive: true,
-				body: JSON.stringify({
-					id,
-					focused: false,
-					viewing: null,
-					shell: false,
-					leave: true,
+			void ownError(
+				"Quiet: the page is leaving",
+				fetch("/api/attention/delivery", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					credentials: "include",
+					keepalive: true,
+					body: JSON.stringify({
+						id,
+						focused: false,
+						viewing: null,
+						shell: false,
+						leave: true,
+					}),
 				}),
-			}).catch(() => {});
+			).catch(() => {});
 		};
 		const restore = (event: PageTransitionEvent) => {
 			if (event.persisted) {

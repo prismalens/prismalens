@@ -30,7 +30,7 @@ ToastViewport.displayName = ToastPrimitives.Viewport.displayName;
  * says how it went; the words never turn red.
  */
 const toastVariants = cva(
-	"group pointer-events-auto relative ml-auto flex min-h-9 w-fit max-w-full items-center gap-2.5 rounded-surface py-2 pr-8 pl-3 floating text-text-1 data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-(--radix-toast-swipe-end-x) data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) before:h-3 before:w-[3px] before:shrink-0 before:rounded-full",
+	"group pointer-events-auto relative ml-auto flex min-h-9 w-fit max-w-full items-center gap-2.5 rounded-surface py-2 pr-8 pl-3 touch:pr-14 floating text-text-1 data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-(--radix-toast-swipe-end-x) data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) before:h-3 before:w-[3px] before:shrink-0 before:rounded-full",
 	{
 		variants: {
 			variant: {
@@ -91,6 +91,8 @@ const ToastClose = React.forwardRef<
 		ref={ref}
 		className={cn(
 			"absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-control text-text-3 opacity-0 transition-opacity duration-(--dur-fast) hover:text-text-1 focus:opacity-100 group-hover:opacity-100",
+			// A failure stays until dismissed, and a phone has no hover to show this.
+			"group-[.destructive]:opacity-100",
 			className,
 		)}
 		toast-close=""

@@ -196,8 +196,15 @@ export function planEntry(
 			`"${id}" is not an id: write lower-case words joined by /, e.g. thread/panel.`,
 		);
 	if (
+		k.scaffold.ids === "plain" &&
+		!/^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)*$/.test(id)
+	)
+		throw new Error(
+			`"${id}" is not an id: write lower-case words joined by -, e.g. pull-request.`,
+		);
+	if (
 		kind !== BEHAVIOUR &&
-		k.scaffold.ids !== "path" &&
+		!k.scaffold.ids &&
 		!/^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)+$/.test(id)
 	)
 		throw new Error(
@@ -260,7 +267,10 @@ export function planEntry(
 			created: true,
 			text: `${HEADER}import { describe, it } from "vitest";\n\ndescribe("${posix.basename(file)}", () => {\n\tit.todo("${id}: assert what it does at its public seam");\n});\n`,
 		});
-	const next = [`Fill in ${file}.`];
+	const next = [
+		`Fill in ${file}.`,
+		...(k.scaffold.next ?? []).map((n) => fill(n, names)),
+	];
 	if (k.guards.includes("galleryStates") && opts.gallery) {
 		const g = read(opts.gallery);
 		if (g?.includes("];")) {

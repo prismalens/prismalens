@@ -41,7 +41,7 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 			expect(drop(doc)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Inspect latency " }, file] }] });
 		});
 		it("removes a typed command after a quote and leading whitespace", () => {
-			const quote = { type: "chip" as const, attrs: { chip: "quote" as const, quote: { source: { threadId: UUID, kind: "report" as const }, text: "quoted" }, cut: false } };
+			const quote = { type: "chip" as const, attrs: { chip: "quote" as const, quote: { source: { threadId: UUID, kind: "transcript" as const }, text: "quoted" }, cut: false } };
 			const doc: ComposerDoc = { type: "doc", content: [{ type: "paragraph", content: [quote, { type: "text", text: " /report Inspect latency" }] }] };
 			expect(drop(doc)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [quote, { type: "text", text: "Inspect latency" }] }] });
 		});
@@ -128,18 +128,18 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 		it("chipText for command", () => {
 			const cmd: ChipAttrs = {
 				chip: "command",
-				name: "investigate",
+				name: "compact",
 				source: "app",
 				group: "Run",
 			};
-			expect(chipText(cmd)).toBe("/investigate");
+			expect(chipText(cmd)).toBe("/compact");
 		});
 
 		it("chipText for quote", () => {
 			const quote: ChipAttrs = {
 				chip: "quote",
 				quote: {
-					source: { threadId: UUID, kind: "report" },
+					source: { threadId: UUID, kind: "transcript" },
 					text: "pool exhausted\nsecond line is cut",
 				},
 				cut: false,
@@ -172,7 +172,7 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 	describe("legacyDoc", () => {
 		it("puts quote and ref chips first then a space then the text, one paragraph per line", () => {
 			const quote: Quote = {
-				source: { threadId: UUID, kind: "report" },
+				source: { threadId: UUID, kind: "transcript" },
 				text: "error message",
 			};
 			const ref: ReferenceRef = {

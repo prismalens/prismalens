@@ -29,12 +29,13 @@ describe("launchEngine failures (#1238)", () => {
 			throw new Error(
 				`no browser engine on this machine: ${available.failures.map((f) => `${f.name}: ${f.message}`).join("; ")}`,
 			);
-		const slow = await launch(1);
+		// Too short for any browser to start; 1 ms can pass before Playwright arms its timer, which then warns.
+		const slow = await launch(50);
 		expect(slow.name).toBeNull();
 		expect(slow.failures.find((f) => f.name === available.name)).toMatchObject({
 			name: available.name,
 			timedOut: true,
-			message: expect.stringContaining("Timeout 1ms exceeded"),
+			message: expect.stringContaining("Timeout 50ms exceeded"),
 		});
 	});
 

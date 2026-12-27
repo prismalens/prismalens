@@ -33,7 +33,7 @@ async function captureStart(page: Page): Promise<Record<string, unknown>[]> {
 				status: 200,
 				contentType: "application/json",
 				body: JSON.stringify({
-					investigationId: THREAD_ID,
+					threadId: THREAD_ID,
 					jobId: "job-list-1",
 					queued: true,
 				}),
@@ -45,13 +45,10 @@ async function captureStart(page: Page): Promise<Record<string, unknown>[]> {
 
 const threadRow = (over: Record<string, unknown> = {}) => ({
 	id: RUN_ID,
-	incidentId: null,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	subject: "none",
 	status: "completed",
-	kind: "chat",
 	title: "Why does checkout cache miss",
 	accessLevel: null,
 	harness: null,
@@ -60,8 +57,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 	startedAt: null,
 	completedAt: new Date().toISOString(),
 	summary: null,
-	rootCause: null,
-	rootCauseCategory: null,
 	error: null,
 	awaitingApprovalAt: null,
 	origin: "local",
@@ -223,29 +218,6 @@ test.describe("#1020 — thread list and Home", () => {
 			timeout: 15_000,
 		});
 		await expect(page.getByTestId("composer-input")).toBeVisible();
-	});
-
-	// Report, Investigate and Note belong to no new thread, on any subject.
-	test("b2. Home's slash commands never offer Report, Investigate or Note, with or without a project", async ({
-		page,
-	}) => {
-		const projectId = await addProject(page);
-		await page.goto("/new?none=true");
-		const input = page.getByTestId("composer-input");
-		await expect(input).toBeVisible({ timeout: 15_000 });
-		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
-		await input.fill("");
-
-		await page.getByTestId("composer-subject").click();
-		await page.getByTestId(`subject-project-${projectId}`).click();
-		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
-		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
 
 	test("c. a thread settles from its row, and Undo pressed before Settle answers brings it back", async ({
@@ -588,7 +560,7 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(sent).toHaveLength(1);
 	});
 
-	test("i2. a row shows OpenCode's mark whole, at its owner's smallest size of 16 by 20", async ({
+	test("i2. a row shows OpenCode's mark whole, in the 14 by 14 box every row mark has", async ({
 		page,
 	}) => {
 		await serveFeed(page, () => [threadRow({ harness: "opencode" })]);
@@ -612,7 +584,7 @@ test.describe("#1020 — thread list and Home", () => {
 			}
 			return { width: right - left, height: bottom - top };
 		});
-		expect(shown).toEqual({ width: 16, height: 20 });
+		expect(shown).toEqual({ width: 14, height: 14 });
 	});
 
 	test("i3. in a narrow window with a mouse, a press on a row's status mark shows why, and its pin takes only its own press", async ({
@@ -663,6 +635,83 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(card).toHaveCount(0);
 		await pin.click();
 		await expect.poll(() => pins).toEqual([{ on: true }]);
+	});
+
+	test("i5. a cut title shows whole on hover and on keyboard focus, also on the open thread, and a title that fits does not", async ({
+		page,
+	}) => {
+		const long =
+			"Checkout answers 500 for carts with more than fifty lines after the nightly cache flush";
+		const other = "f7777777-7777-4777-8777-777777777777";
+		await serveFeed(page, () => [
+			threadRow({ title: long, unseen: false }),
+			threadRow({ id: other, title: "Short one", unseen: false }),
+		]);
+		await page.goto("/new");
+		const rows = page.getByTestId("thread-row");
+		await expect(rows).toHaveCount(2);
+		const cut = rows.filter({ hasText: long });
+		const fits = rows.filter({ hasText: "Short one" });
+		const card = page.getByTestId("row-rest-card");
+
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.mouse.move(900, 700);
+		await expect(card).toHaveCount(0);
+
+		// A key first, so the focus counts as the keyboard's.
+		await page.getByTestId("nav-new").focus();
+		await page.keyboard.press("Tab");
+		await fits.focus();
+		// Past the card's own wait.
+		await page.waitForTimeout(900);
+		await expect(card).toHaveCount(0);
+		await cut.focus();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(card).toHaveCount(0);
+
+		await page.goto(`/threads/${RUN_ID}`);
+		await expect(cut).toHaveAttribute("aria-current", "page");
+		await cut.hover();
+		await expect(card.getByText(long, { exact: true })).toBeVisible();
+	});
+
+	test("i6. a cut title shows whole on the row whose focus by arrow key scrolls the list", async ({
+		page,
+	}) => {
+		const title = (i: number) =>
+			`${i} Checkout answers 500 for carts with more than fifty lines after the nightly cache flush`;
+		await serveFeed(page, () =>
+			Array.from({ length: 24 }, (_, i) =>
+				threadRow({
+					id: `f7777777-7777-4777-8777-7777777777${String(i).padStart(2, "0")}`,
+					title: title(i),
+					lastActivityAt: new Date(Date.now() - i * 60_000).toISOString(),
+					unseen: false,
+				}),
+			),
+		);
+		await page.setViewportSize({ width: 1280, height: 500 });
+		await page.goto("/new");
+		const first = page.getByTestId("thread-row").first();
+		await first.focus();
+		const scrolled = () =>
+			page.evaluate(() => {
+				let el: Element | null = document.activeElement;
+				while (el && el.scrollTop === 0) el = el.parentElement;
+				return el !== null;
+			});
+		let at = 0;
+		while (at < 23 && !(await scrolled())) {
+			await page.keyboard.press("ArrowDown");
+			at += 1;
+			await page.waitForTimeout(60);
+		}
+		expect(await scrolled()).toBe(true);
+		await expect(
+			page.getByTestId("row-rest-card").getByText(title(at), { exact: true }),
+		).toBeVisible();
 	});
 
 	test("j. J and K move through the rows and Enter opens the focused one", async ({

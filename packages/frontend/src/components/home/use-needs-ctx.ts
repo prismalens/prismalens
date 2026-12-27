@@ -6,13 +6,13 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { NeedsCtx } from "@/components/home/needs.actions";
 import { causeOf, stopOf } from "@/components/home/needs-cause";
-import { toast } from "@/hooks/use-toast";
 import { agentFacts } from "@/lib/agent-facts";
-import { useResumeInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { useResumeThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { signInCommand } from "@/lib/failure-words";
+import { failedWith, resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
@@ -23,21 +23,18 @@ import { threadLogin } from "@/lib/thread-login";
 export function useNeedsCtx(node: ListNode): NeedsCtx {
 	const navigate = useNavigate();
 	const retry = useRetryNow(node.id);
-	const resume = useResumeInvestigation();
+	const resume = useResumeThread();
 	const tell = useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (text: string) =>
-			orpc.investigations.message.call({
+			orpc.threadRuns.message.call({
 				id: node.id,
 				text,
 				mode: "queue",
-				kind: "chat",
 			}),
+		onSuccess: () => resolved(`message:${node.id}`),
 		onError: (e) =>
-			toast({
-				title: "Message not sent",
-				description: getErrorMessage(e),
-				variant: "destructive",
-			}),
+			failedWith(e, { key: `message:${node.id}`, what: "Message not sent" }),
 	});
 	const t = node.thread;
 	const cause = causeOf(node);

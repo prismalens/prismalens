@@ -67,9 +67,15 @@ export function KeptWorkspaceRows({
 	const [confirm, setConfirm] = useState<{ runId: string; dir: string } | null>(
 		null,
 	);
-	const open = useMutation(orpc.runWorkspaces.open.mutationOptions());
+	const open = useMutation(
+		orpc.runWorkspaces.open.mutationOptions({
+			meta: { ownError: "The line under the list" },
+		}),
+	);
 	const remove = useMutation({
-		...orpc.runWorkspaces.remove.mutationOptions(),
+		...orpc.runWorkspaces.remove.mutationOptions({
+			meta: { ownError: "The Remove dialog shows it" },
+		}),
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: refresh });
 			void queryClient.invalidateQueries({
