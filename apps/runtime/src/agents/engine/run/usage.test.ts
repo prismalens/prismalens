@@ -61,7 +61,7 @@ describe("turnUsageOf", () => {
 		});
 	});
 
-	it("takes the model from _meta.quota.model_usage only when exactly one model is named", () => {
+	it("names the one model _meta.quota.model_usage names, and `mixed` when it names several", () => {
 		expect(
 			turnUsageOf({
 				usage: { inputTokens: 100 },
@@ -102,6 +102,7 @@ describe("turnUsageOf", () => {
 				},
 			}),
 		).toEqual({
+			model: "mixed",
 			inputTokens: 100,
 		});
 

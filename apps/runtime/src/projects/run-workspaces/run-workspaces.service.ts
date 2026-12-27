@@ -2,23 +2,22 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
+	Inject,
 	Injectable,
 	Logger,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	Optional,
 } from "@nestjs/common";
 import { personEnv } from "@prismalens/agent-host";
 import { windowsProgram } from "@prismalens/agent-host/path-lookup";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type DiskWorkspace,
-	type EditorId,
+	type FolderAppId,
 	type KeptWorkspace,
-	type MemberOverride,
-	MemberOverrideSchema,
-	type ProjectOverride,
-	ProjectOverrideSchema,
 	type RunWorkspaceGlobal,
 	type RunWorkspaceOverride,
 	RunWorkspaceOverrideSchema,
@@ -41,6 +40,7 @@ import {
 	defaultWorktreeRoot,
 	isRunBound,
 	keptWorkspaces,
+	type RecordedRemoval,
 	readKept,
 	removeKeptWorkspace,
 	runIdOf,
@@ -51,8 +51,12 @@ import * as clock from "../../host/clock.js";
 import { ensureAppDataDir, getAppDataDir } from "../../host/config/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { sameCheckout } from "../../threads/dispatch/checkout-lease.js";
+import { EVENT_BUS, type EventBus } from "../../threads/dispatch/event-bus.js";
+import { scriptRunBody } from "../../threads/dispatch/script-runs.js";
 import { recordBranches } from "../../threads/dispatch/thread-worktrees.js";
 import { readThreadContextSettings } from "../../threads/thread-context-settings.js";
+import { recordWatchEvent } from "../../threads/watch-events.js";
+import { momentScripts } from "../repositories/project-scripts.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
 import {
@@ -61,6 +65,10 @@ import {
 	existingInsideRoot,
 	launch,
 } from "./editors.js";
+import {
+	readMemberOverride,
+	readProjectOverride,
+} from "./project-overrides.js";
 
 const GLOBAL_KEY = "runWorkspace.global";
 // Read only: a service's saved override still governs the workspaces it kept (#1673).
@@ -76,16 +84,20 @@ const HOUR_MS = 60 * 60_000;
 const PROJECT_OWN = {
 	id: true,
 	url: true,
+	subPath: true,
+	metadata: true,
 	overrides: true,
 	settingsRevision: true,
-	members: { select: { path: true, overrides: true } },
+	members: { select: { id: true, path: true, overrides: true } },
 } as const;
 interface ProjectOwn {
 	id: string;
 	url: string;
+	subPath: string | null;
+	metadata: string | null;
 	overrides: string | null;
 	settingsRevision: number;
-	members: { path: string; overrides: string | null }[];
+	members: { id: string; path: string; overrides: string | null }[];
 }
 
 export class RunWorkspaceNotFoundError extends Error {}
@@ -115,11 +127,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private sweeping: Promise<void> | null = null;
 	private retaining: Promise<number> | null = null;
 	private readonly quitting = new AbortController();
-	private pending: WorkspaceRemoval[] = [];
+	private pending: RecordedRemoval[] = [];
 	private writing: Promise<void> = Promise.resolve();
 	private writeError: string | null = null;
 
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		@Optional() @Inject(EVENT_BUS) private readonly bus?: EventBus,
+	) {}
 
 	onModuleInit(): Promise<void> {
 		setRunWorkspaceSource({
@@ -245,6 +260,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			where: {
 				OR: [
 					{ overrides: { not: null } },
+					{ metadata: { contains: '"moments"' } },
 					{ members: { some: { overrides: { not: null } } } },
 				],
 			},
@@ -284,7 +300,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		const self = row.members.find((m) => m.path === row.url);
 		this.projects.set(row.id, {
 			revision: row.settingsRevision,
-			own: { ...project, ...readMemberOverride(self?.overrides ?? null) },
+			own: {
+				...project,
+				...readMemberOverride(self?.overrides ?? null),
+				scripts: momentScripts(row, self),
+			},
 		});
 	}
 
@@ -432,7 +452,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/** Newest first, the last {@link REMOVALS_KEPT}; writes are queued so none is lost. */
-	private record(removals: WorkspaceRemoval[]): void {
+	private record(removals: RecordedRemoval[]): void {
 		this.pending.push(...removals);
 		this.writing = this.writing
 			.then(async () => {
@@ -465,10 +485,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					.array(WorkspaceRemovalSchema)
 					.safeParse(parseJson(row?.value ?? "[]"));
 				const value = JSON.stringify(
-					[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
-						0,
-						REMOVALS_KEPT,
-					),
+					[
+						...batch.toReversed().map(({ ran: _ran, ...r }) => r),
+						...(before.success ? before.data : []),
+					].slice(0, REMOVALS_KEPT),
 				);
 				await this.prisma.setting.upsert({
 					where: { key: REMOVALS_KEY },
@@ -476,6 +496,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					update: { value },
 				});
 				this.pending.splice(0, batch.length);
+				for (const r of batch) await this.tellThread(r);
 			})
 			.catch((e) => {
 				this.writeError = (e as Error).message;
@@ -483,6 +504,32 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					`Could not record workspace removals: ${this.writeError}`,
 				);
 			});
+	}
+
+	/** What ran before a worktree was removed, in its thread, dated at the thread's last event so it doesn't read as activity. */
+	private async tellThread(r: RecordedRemoval): Promise<void> {
+		if (!r.runId || !r.ran?.length || !this.bus) return;
+		try {
+			const last = await this.prisma.threadEvent.findFirst({
+				where: { threadId: r.runId },
+				orderBy: { seq: "desc" },
+				select: { createdAt: true },
+			});
+			if (!last) return;
+			const batch = randomUUID();
+			for (const [i, result] of r.ran.entries())
+				await recordWatchEvent(
+					this.prisma,
+					this.bus,
+					r.runId,
+					await scriptRunBody(r.runId, "worktree-removed", batch, i, result),
+					last.createdAt,
+				);
+		} catch (e) {
+			this.logger.warn(
+				`Could not record what ran before ${r.dir} was removed: ${(e as Error).message}`,
+			);
+		}
 	}
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */
@@ -609,8 +656,8 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		id: string;
 		path?: string;
 		line?: number;
-		editor?: EditorId | "system";
-	}): Promise<{ opened: boolean; editor: EditorId | "system" }> {
+		editor?: FolderAppId | "system";
+	}): Promise<{ opened: boolean; editor: FolderAppId | "system" }> {
 		const run = await this.prisma.thread.findUnique({
 			where: { id: input.id },
 			select: { workspace: true },
@@ -623,16 +670,24 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		const target = await existingInsideRoot(ws.cwd, input.path);
 		if (!target)
 			throw new RunWorkspaceNotFoundError("No such file in the workspace");
+		return this.openAt(target, input);
+	}
+
+	/** Opens a path in an editor, the file manager, or the saved default; the caller vouches for it. */
+	async openAt(
+		target: string,
+		input: { line?: number; editor?: FolderAppId | "system" },
+	): Promise<{ opened: boolean; editor: FolderAppId | "system" }> {
 		const editor =
 			input.editor ?? (await readThreadContextSettings(this.prisma)).editor;
-		const found = detectEditors().find((e) => e.id === editor);
+		const found = (await detectEditors()).find((e) => e.id === editor);
 		if (editor !== "system" && !found)
 			throw new RunWorkspaceNotFoundError(`${editor} is not installed`);
 		const [cmd, args] = editorCommand(editor, target, input.line, {
 			platform: process.platform,
 			...(found ? { command: found.command } : {}),
 		});
-		const opened = await launch(cmd, args);
+		const opened = await launch(cmd, args, found?.kind === "terminal");
 		if (!opened) this.logger.warn(`Could not start ${cmd} for ${target}`);
 		return { opened, editor };
 	}
@@ -695,14 +750,6 @@ function keptReason(s: RunWorkspaceSettings): string {
 		s.retention.kind === "keep-until-resolved"
 		? s.retention.kind
 		: "changed";
-}
-
-export function readProjectOverride(json: string | null): ProjectOverride {
-	return ProjectOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
-}
-
-export function readMemberOverride(json: string | null): MemberOverride {
-	return MemberOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
 }
 
 function parseJson(text: string): unknown {

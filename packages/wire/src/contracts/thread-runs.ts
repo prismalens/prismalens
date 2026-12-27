@@ -15,6 +15,8 @@ import {
 	CancelSubagentResultSchema,
 	CancelSubagentSchema,
 	CanonicalEventSchema,
+	ChangesBasesQuerySchema,
+	ChangesBasesSchema,
 	CompactThreadSchema,
 	EditQueuedMessageSchema,
 	EventFullInputSchema,
@@ -45,6 +47,7 @@ import {
 	SendThreadMessageResultSchema,
 	SendThreadMessageSchema,
 	SetAutoResumeSchema,
+	SetChangesBaseSchema,
 	SUBAGENT_EVENTS_MAX,
 	SubagentEventsInputSchema,
 	ThreadEventsPageSchema,
@@ -72,6 +75,10 @@ import { oc } from "./access.js";
 const ALREADY_DELIVERED = {
 	status: 409,
 	message: "The agent already read the message, or it was never queued",
+} as const;
+const ALREADY_SETTLED = {
+	status: 409,
+	message: "This message was already sent again or dismissed",
 } as const;
 const EDIT_MOVED = {
 	status: 409,
@@ -351,20 +358,56 @@ export const threadRunsContract = {
 		.output(ThreadLineSchema),
 
 	/**
-	 * Send a waiting message before the others; the turn that runs is stopped (#1334)
+	 * Send a waiting message before the others; a turn that takes no message is stopped, unless `keepWork` (#1334)
 	 * POST /threads/:id/messages/:messageId/now
 	 */
 	sendMessageNow: oc
 		.route({
 			method: "POST",
 			path: "/threads/{id}/messages/{messageId}/now",
-			summary: "Stop the running turn and send this waiting message next",
+			summary: "Send this waiting message now, before the others",
+			tags: ["threadRuns"],
+		})
+		.meta({ access: "operate" })
+		.input(
+			IdParamSchema.merge(WithdrawQueuedMessageSchema).extend({
+				keepWork: z.boolean().optional(),
+			}),
+		)
+		.output(z.object({ state: z.literal("next") }))
+		.errors({ ALREADY_DELIVERED }),
+
+	/**
+	 * Send a message again that its agent may not have read, or can't say it read; it goes first (#1334)
+	 * POST /threads/:id/messages/:messageId/again
+	 */
+	sendMessageAgain: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/again",
+			summary: "Send a message again that the agent may not have read",
 			tags: ["threadRuns"],
 		})
 		.meta({ access: "operate" })
 		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
-		.output(z.object({ state: z.literal("next") }))
-		.errors({ ALREADY_DELIVERED }),
+		.output(z.object({ messageId: z.string() }))
+		.errors({ ALREADY_SETTLED }),
+
+	/**
+	 * Take a message the agent may not have read off the list; nothing is sent (#1334)
+	 * POST /threads/:id/messages/:messageId/dismiss
+	 */
+	dismissMessage: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/messages/{messageId}/dismiss",
+			summary: "Dismiss a message the agent may not have read",
+			tags: ["threadRuns"],
+		})
+		.meta({ access: "operate" })
+		.input(IdParamSchema.merge(WithdrawQueuedMessageSchema))
+		.output(z.object({ state: z.literal("dismissed") }))
+		.errors({ ALREADY_SETTLED }),
 
 	/**
 	 * What a finished run's follow-up would carry to the chosen agent, and whether it can take it
@@ -529,18 +572,47 @@ export const threadRunsContract = {
 		.output(RunDiffSchema),
 
 	/**
-	 * The run's live workspace against the commit it started at (#1020)
+	 * The run's live workspace against the last commit it shares with its base branch (#1020)
 	 * GET /threads/:id/changes
 	 */
 	getChanges: oc
 		.route({
 			method: "GET",
 			path: "/threads/{id}/changes",
-			summary: "Diff a run's live workspace against the commit it started at",
+			summary: "Diff a run's live workspace against its base branch",
 			tags: ["threadRuns"],
 		})
 		.input(WorktreeChangesQuerySchema)
 		.output(WorktreeChangesSchema),
+
+	/**
+	 * The branches the changes can be measured from
+	 * GET /threads/:id/changes/bases?repo=&query=
+	 */
+	getChangesBases: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/changes/bases",
+			summary: "List the branches a thread's changes can be measured from",
+			tags: ["threadRuns"],
+		})
+		.input(ChangesBasesQuerySchema)
+		.output(ChangesBasesSchema),
+
+	/**
+	 * Measure the thread's changes from another branch, kept with the thread
+	 * PUT /threads/:id/changes/base
+	 */
+	setChangesBase: oc
+		.route({
+			method: "PUT",
+			path: "/threads/{id}/changes/base",
+			summary: "Choose the branch a thread's changes are measured from",
+			tags: ["threadRuns"],
+		})
+		.meta({ access: "operate" })
+		.input(SetChangesBaseSchema)
+		.output(z.object({ branch: z.string().nullable() })),
 
 	/**
 	 * One file's text at a commit the Changes tab showed (#1101 category 16)

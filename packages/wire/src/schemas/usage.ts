@@ -97,6 +97,8 @@ export const UsageSummarySchema = /* @__PURE__ */ lazySchema(() =>
 		agents: z.array(z.string()),
 		/** Agents whose runs in range reported no turn usage at all. */
 		silentAgents: z.array(z.string()),
+		/** When the built-in prices behind an estimate were read; absent when none was used. */
+		pricesFrom: z.string().datetime().optional(),
 	}),
 );
 export type UsageSummary = z.infer<typeof UsageSummarySchema>;

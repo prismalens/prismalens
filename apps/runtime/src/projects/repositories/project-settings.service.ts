@@ -13,9 +13,12 @@ import {
 } from "@nestjs/common";
 import { repairWorktrees } from "@prismalens/agent-host";
 import {
+	type OpenProjectFolder,
 	type ProjectSettings,
+	type ProjectSign,
 	type ProjectValues,
 	resolveProjectValues,
+	type SignChoice,
 	ThreadSettingsSchema,
 	type UpdateProjectMemberInput,
 	type UpdateProjectSettingsInput,
@@ -35,10 +38,10 @@ import {
 	canonical,
 } from "../../threads/dispatch/folder-lock.js";
 import {
-	RunWorkspacesService,
 	readMemberOverride,
 	readProjectOverride,
-} from "../run-workspaces/run-workspaces.service.js";
+} from "../run-workspaces/project-overrides.js";
+import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import {
 	below,
 	destinationFor,
@@ -47,6 +50,15 @@ import {
 	scanFolder,
 	strayWorktrees,
 } from "./project-folders.js";
+import { forgetPlace, placeOf } from "./project-place.js";
+import {
+	chosen,
+	pictureOf,
+	readSign,
+	signView,
+	withSign,
+} from "./project-sign.js";
+import { RepositoryIconService } from "./repository-icon.service.js";
 
 type View = Omit<ProjectSettings, "canEdit">;
 type Tx = Prisma.TransactionClient;
@@ -57,6 +69,14 @@ const STALE =
 
 const asJson = (values: object) =>
 	Object.keys(values).length ? JSON.stringify(values) : null;
+
+/** The new values, with the sign that shares their place. */
+const keepSign = (was: string | null, values: object) => {
+	const sign = readSign(was);
+	return Object.keys(sign).length
+		? withSign(asJson(values), sign)
+		: asJson(values);
+};
 
 /** `current` with the reset keys dropped and the set ones written; what is absent inherits. */
 function edited<T extends object>(
@@ -84,6 +104,7 @@ export class ProjectSettingsService {
 		private readonly prisma: PrismaService,
 		private readonly workspaces: RunWorkspacesService,
 		private readonly repoSource: RepoSourceService,
+		private readonly icons: RepositoryIconService,
 	) {}
 
 	async get(id: string): Promise<View> {
@@ -100,7 +121,7 @@ export class ProjectSettingsService {
 			await tx.repository.update({
 				where: { id: input.id },
 				data: {
-					overrides: asJson(own),
+					overrides: keepSign(project.overrides, own),
 					...(workIn
 						? { workIn }
 						: reset.includes("workIn")
@@ -385,6 +406,7 @@ export class ProjectSettingsService {
 				);
 			},
 		);
+		forgetPlace(url);
 		this.logger.log(`Located project ${id}`);
 	}
 
@@ -418,16 +440,50 @@ export class ProjectSettingsService {
 		return { name };
 	}
 
-	async openFolder(id: string): Promise<{ opened: boolean }> {
+	async setSign(id: string, choice: SignChoice): Promise<ProjectSign> {
+		if (choice.kind === "picture" && !pictureOf(choice.picture))
+			throw new BadRequestException(
+				"That picture could not be read. Use a PNG, JPEG or WebP.",
+			);
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const project = await this.project(id);
+			const overrides = withSign(
+				project.overrides,
+				chosen(readSign(project.overrides), choice),
+			);
+			const { count } = await this.prisma.repository.updateMany({
+				where: { id, overrides: project.overrides },
+				data: { overrides },
+			});
+			if (count)
+				return signView(
+					{ ...project, overrides },
+					this.icons.view(project).iconUrl,
+				).sign;
+		}
+		throw new ConflictException(
+			"This project changed while saving. Try again.",
+		);
+	}
+
+	async openFolder({
+		id,
+		memberId,
+		editor,
+	}: OpenProjectFolder): Promise<{ opened: boolean }> {
 		const project = await this.project(id);
+		const member = project.members.find((m) => m.id === memberId);
+		if (memberId && !member)
+			throw new NotFoundException("Repository not found");
 		if (project.sourceKind !== "folder")
 			throw new BadRequestException("A git URL has no folder to open.");
-		const folder = project.subPath
-			? join(project.url, project.subPath)
-			: project.url;
+		const folder =
+			member?.path ??
+			(project.subPath ? join(project.url, project.subPath) : project.url);
 		if (!(await isFolder(folder)))
 			throw new NotFoundException(`${folder} is not there.`);
-		return this.workspaces.reveal(folder);
+		const { opened } = await this.workspaces.openAt(folder, { editor });
+		return { opened };
 	}
 
 	private async project(id: string): Promise<Project> {
@@ -477,6 +533,13 @@ export class ProjectSettingsService {
 			branchPrefix: settings.branchPrefix,
 			workIn: await this.appWorkIn(),
 		};
+		const places = new Map(
+			await Promise.all(
+				project.members.map(
+					async (m) => [m.id, await placeOf(m.path)] as const,
+				),
+			),
+		);
 		const workIn = WorkInSchema.safeParse(project.workIn).data;
 		const override = {
 			...readProjectOverride(project.overrides),
@@ -491,16 +554,19 @@ export class ProjectSettingsService {
 			defaultLocation,
 			missing: !!project.missingAt,
 			partial,
-			members: project.members.map((m) => ({
-				id: m.id,
-				path: m.path,
-				relative: below(project.url, m.path),
-				added: m.added,
-				ignored: m.ignored,
-				missing: !!m.missingAt,
-				destination: m.destination,
-				override: readMemberOverride(m.overrides),
-			})),
+			members: [...project.members]
+				.sort((a, b) => a.position - b.position)
+				.map((m) => ({
+					id: m.id,
+					path: m.path,
+					relative: below(project.url, m.path),
+					added: m.added,
+					ignored: m.ignored,
+					missing: !!m.missingAt,
+					destination: m.destination,
+					override: readMemberOverride(m.overrides),
+					place: places.get(m.id),
+				})),
 		};
 	}
 

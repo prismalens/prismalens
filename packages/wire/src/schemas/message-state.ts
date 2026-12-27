@@ -118,6 +118,7 @@ export const MessageReceiptSchema = /* @__PURE__ */ lazySchema(() =>
 				state: r.state,
 				how: r.how,
 				wentOn: !!r.at.wentOn,
+				kept: r.why?.code === "kept",
 			});
 			if (r.can.some((a) => !allowed.includes(a)))
 				wrong(["can"], `not possible while ${r.state}`);

@@ -6,6 +6,7 @@ import {
 	AttachmentSchema,
 	AutoSettleResponseSchema,
 	ContinueSubagentSchema,
+	CountThreadBatchSchema,
 	CreateCronJobSchema,
 	CronFirePageSchema,
 	CronFireSchema,
@@ -19,6 +20,8 @@ import {
 	GetAttachmentSchema,
 	GitCommandSchema,
 	GitResultSchema,
+	IssueLinkSchema,
+	LinkIssueSchema,
 	LinkPullRequestSchema,
 	ListCronFiresSchema,
 	OpenedThreadSchema,
@@ -28,6 +31,7 @@ import {
 	PrFilesSchema,
 	PrFinishInputSchema,
 	PrFinishResultSchema,
+	ProjectActivitiesSchema,
 	PrRerunInputSchema,
 	PrRerunResultSchema,
 	PrReviewReplyInputSchema,
@@ -63,6 +67,9 @@ import {
 	StartThreadSchema,
 	StopThreadCommandSchema,
 	ThreadAsksSchema,
+	ThreadBatchCountSchema,
+	ThreadBatchIdSchema,
+	ThreadBatchResultSchema,
 	ThreadCommandsSchema,
 	ThreadContextSchema,
 	ThreadCronSchema,
@@ -71,6 +78,7 @@ import {
 	ThreadFlagResponseSchema,
 	ThreadFlagSchema,
 	ThreadIdSchema,
+	ThreadIssuesSchema,
 	ThreadListQuerySchema,
 	ThreadListSchema,
 	ThreadPullRequestsSchema,
@@ -80,6 +88,9 @@ import {
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
+	UndoableBatchesSchema,
+	UndoThreadBatchResultSchema,
+	UnlinkIssueSchema,
 	UnlinkPullRequestSchema,
 	UpdateCronJobSchema,
 	UploadDraftAttachmentSchema,
@@ -169,6 +180,53 @@ export const threadsContract = {
 		.input(ThreadIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
+	/** Fix and count the threads one action would touch (#1334 L16) */
+	countBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/count",
+			summary:
+				"Count the threads a stop, settle, archive or delete would touch",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(CountThreadBatchSchema)
+		.output(ThreadBatchCountSchema),
+
+	/** Apply a counted batch: each thread gets its own outcome */
+	applyBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/{batchId}/apply",
+			summary: "Stop, settle, archive or delete the threads a count fixed",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(ThreadBatchIdSchema)
+		.output(ThreadBatchResultSchema),
+
+	/** Put back what a settle, archive or delete did, until its deadline */
+	undoBatch: oc
+		.route({
+			method: "POST",
+			path: "/threads/batch/{batchId}/undo",
+			summary: "Undo a settle, archive or delete within its window",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(ThreadBatchIdSchema)
+		.output(UndoThreadBatchResultSchema),
+
+	/** Agents' batches a person can still undo */
+	undoableBatches: oc
+		.route({
+			method: "GET",
+			path: "/threads/batch/undoable",
+			summary: "List the bulk changes agents made that can still be undone",
+			tags: ["threads"],
+		})
+		.output(UndoableBatchesSchema),
+
 	/** Message text across threads, newest activity first; `next` walks on past them (#1101 cat 13). */
 	searchMessages: oc
 		.route({
@@ -207,6 +265,19 @@ export const threadsContract = {
 		})
 		.input(ThreadFeedQuerySchema)
 		.output(ThreadFeedSchema),
+
+	/**
+	 * What each project's threads are doing, for the project list
+	 * GET /threads/projects
+	 */
+	byProject: oc
+		.route({
+			method: "GET",
+			path: "/threads/projects",
+			summary: "What each project's threads are doing",
+			tags: ["threads"],
+		})
+		.output(ProjectActivitiesSchema),
 
 	/**
 	 * Every open ask across threads, for answering from the list (#1101 category 8)
@@ -955,6 +1026,64 @@ export const threadsContract = {
 		.meta({ access: "operate" })
 		.input(ThreadIdSchema)
 		.output(ThreadPullRequestsSchema),
+
+	/**
+	 * GET /threads/:id/issues
+	 */
+	issues: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/issues",
+			summary: "List the issues linked to a thread with their state",
+			tags: ["threads"],
+		})
+		.meta({ access: "view" })
+		.input(ThreadIdSchema)
+		.output(ThreadIssuesSchema),
+
+	/**
+	 * Link an issue URL the user pasted
+	 * POST /threads/:id/issues
+	 */
+	linkIssue: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/issues",
+			summary: "Link a GitHub or GitLab issue to a thread",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(LinkIssueSchema)
+		.output(IssueLinkSchema),
+
+	/**
+	 * DELETE /threads/:id/issues/:issueId
+	 */
+	unlinkIssue: oc
+		.route({
+			method: "DELETE",
+			path: "/threads/{id}/issues/{issueId}",
+			summary: "Unlink an issue from a thread",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(UnlinkIssueSchema)
+		.output(z.object({ removed: z.boolean() })),
+
+	/**
+	 * Read every linked issue from its host now
+	 * POST /threads/:id/issues/refresh
+	 */
+	refreshIssues: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/issues/refresh",
+			summary: "Refresh a thread's issues from the git host",
+			tags: ["threads"],
+		})
+		.meta({ access: "operate" })
+		.input(ThreadIdSchema)
+		.output(ThreadIssuesSchema),
 
 	/**
 	 * Which of the names the agent wrote exist, and what each opens

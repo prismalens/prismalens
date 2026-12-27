@@ -542,7 +542,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				where: {
 					threadId: threadId,
 					state: "pending",
-					kind: { in: ["agent", "pr_watch"] },
+					kind: { in: ["agent", "pr_watch", "command"] },
 				},
 			}),
 			this.prisma.prSubscription.findMany({

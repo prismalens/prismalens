@@ -144,7 +144,7 @@ async function heldTurn(accessLevel = "full-access", scripts = true) {
 	const key = `command-${randomUUID()}`;
 	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `fake-session:report-held ${key}`, accessLevel },
+		body: { subject: { kind: "none" }, text: `fake-session:held-first-turn ${key}`, accessLevel },
 	});
 	await eventually(
 		async () => (await db()).threadEvent.findMany({ where: { threadId: id } }),
@@ -252,6 +252,140 @@ describe("A command outlives the turn and PrismaLens", () => {
 	});
 });
 
+/** One pass over the due wakes, as the beat does every 30 seconds. */
+async function beat() {
+	const { SessionLifecycleService } = await import("../../src/automation/wakes/session-lifecycle.service.js");
+	await pl.resolve<InstanceType<typeof SessionLifecycleService>>(SessionLifecycleService)!.process(new Date());
+}
+const wakesOf = async (threadId: string) =>
+	(await (await db()).threadWake.findMany({ where: { threadId, kind: "command" } })).map((w) => ({ id: w.id, state: w.state, held: w.stoppedAt !== null }));
+/** The messages a wake sent the thread's agent, as recorded. */
+const woken = async (threadId: string) =>
+	(await (await db()).threadEvent.findMany({ where: { threadId }, orderBy: { seq: "asc" } }))
+		.map((e) => JSON.parse(e.event) as { kind: string; text?: string; origin?: { kind: string; id?: string } })
+		.filter((e) => e.kind === "operator_message" && e.origin?.kind === "wake")
+		.map((e) => ({ id: e.origin?.id, text: e.text }));
+const idle = (threadId: string) =>
+	eventually(
+		async () => (await db()).thread.findUniqueOrThrow({ where: { id: threadId } }),
+		(r) => r.status === "completed" && r.liveTurn === null,
+		"the turn to end",
+		WAIT_MS,
+	);
+const endMessage = (id: string, name = "go") =>
+	`The command you started (pl_command_start) ended with exit code 5: node wait.mjs ${name}\nYou started it for: a long check\nRead its output with pl_command_read, id ${id}.`;
+
+describe("A command's end takes its thread up again", () => {
+	const stateIn = async (threadId: string) => {
+		const { ThreadStatusService } = await import("../../src/threads/thread-status.service.js");
+		return (await pl.resolve<InstanceType<typeof ThreadStatusService>>(ThreadStatusService)!.byIds([threadId])).statuses[threadId];
+	};
+
+	it("Given the turn is over, Then the thread waits for the command, and its end is told once, also after a restart", async () => {
+		const turn = await heldTurn();
+		const cmd = await waiting(turn.id, turn.folder);
+		turn.release();
+		await idle(turn.id);
+		const row = (await rows(turn.id))[0]!;
+		expect(await stateIn(turn.id)).toMatchObject({
+			status: "waiting",
+			waitingOn: { kind: "command", command: "node wait.mjs go", since: row.startedAt.toISOString() },
+		});
+		await beat();
+		expect(await woken(turn.id)).toEqual([]);
+
+		cmd.release();
+		await eventually(() => stateOf(cmd.id), (s) => s === "exited", "the row to read exited", WAIT_MS);
+		await beat();
+		await eventually(() => woken(turn.id), (w) => w.length > 0, "the agent to be told", WAIT_MS);
+		await idle(turn.id);
+		await restart();
+		await beat();
+		await idle(turn.id);
+
+		expect(await woken(turn.id)).toEqual([{ id: cmd.id, text: endMessage(cmd.id) }]);
+		expect(await wakesOf(turn.id)).toEqual([{ id: cmd.id, state: "done", held: false }]);
+	});
+
+	it("Given a command that ends while PrismaLens is off, Then the next start tells the agent once", async () => {
+		const turn = await heldTurn();
+		const cmd = await waiting(turn.id, turn.folder);
+		turn.release();
+		await idle(turn.id);
+		const dir = await commandDir(turn.id, cmd.id);
+		await pl.stop();
+		cmd.release();
+		await eventually(async () => existsSync(join(dir, "result.json")), Boolean, "result.json", WAIT_MS);
+		await pl.boot();
+		await eventually(() => stateOf(cmd.id), (s) => s === "exited", "the row to read exited", WAIT_MS);
+		await beat();
+		await eventually(() => woken(turn.id), (w) => w.length > 0, "the agent to be told", WAIT_MS);
+		await idle(turn.id);
+		await beat();
+
+		expect(await woken(turn.id)).toEqual([{ id: cmd.id, text: endMessage(cmd.id) }]);
+	});
+
+	it("Given two commands that end together, Then each is told once", async () => {
+		const turn = await heldTurn();
+		const a = await waiting(turn.id, turn.folder, "a");
+		const b = await waiting(turn.id, turn.folder, "b");
+		turn.release();
+		await idle(turn.id);
+		a.release();
+		b.release();
+		await eventually(async () => [await stateOf(a.id), await stateOf(b.id)], (s) => s.every((x) => x === "exited"), "both rows to read exited", WAIT_MS);
+		await beat();
+		await eventually(() => woken(turn.id), (w) => w.length > 0, "the first to be told", WAIT_MS);
+		await idle(turn.id);
+		await beat();
+		await eventually(() => woken(turn.id), (w) => w.length > 1, "the second to be told", WAIT_MS);
+		await idle(turn.id);
+		await beat();
+
+		const told = (await woken(turn.id)).sort((x, y) => (x.text! < y.text! ? -1 : 1));
+		expect(told).toEqual([
+			{ id: a.id, text: endMessage(a.id, "a") },
+			{ id: b.id, text: endMessage(b.id, "b") },
+		]);
+	});
+
+	it("Given the agent reads the end in the same turn, Then nothing takes the thread up again", async () => {
+		const turn = await heldTurn();
+		const cmd = await waiting(turn.id, turn.folder);
+		cmd.release();
+		await eventually(() => stateOf(cmd.id), (s) => s === "exited", "the row to read exited", WAIT_MS);
+		await beat();
+		expect(await wakesOf(turn.id)).toEqual([{ id: cmd.id, state: "pending", held: false }]);
+		expect(await read(turn.id, cmd.id)).toMatchObject({ state: "exited", exitCode: 5 });
+		turn.release();
+		await idle(turn.id);
+		await beat();
+
+		expect(await wakesOf(turn.id)).toEqual([{ id: cmd.id, state: "skipped", held: false }]);
+		expect(await woken(turn.id)).toEqual([]);
+	});
+
+	it("Given a command that ended before the person pressed Stop, Then its wake is held until Resume", async () => {
+		const turn = await heldTurn();
+		const cmd = await waiting(turn.id, turn.folder);
+		cmd.release();
+		await eventually(() => stateOf(cmd.id), (s) => s === "exited", "the row to read exited", WAIT_MS);
+		await pl.api(`${threadPath(turn.id)}/cancel`, { method: "POST" });
+		await eventually(() => row(turn.id), (r) => r?.liveTurn === null && r.status !== "running", "the turn to stop", WAIT_MS);
+		await beat();
+		expect(await wakesOf(turn.id)).toEqual([{ id: cmd.id, state: "pending", held: true }]);
+		expect(await woken(turn.id)).toEqual([]);
+
+		const { CronService } = await import("../../src/automation/cron/cron.service.js");
+		expect(await pl.resolve<InstanceType<typeof CronService>>(CronService)!.resumeStopped(turn.id)).toEqual({ resumed: 1 });
+		await beat();
+		await eventually(() => woken(turn.id), (w) => w.length > 0, "the agent to be told", WAIT_MS);
+		await idle(turn.id);
+		expect(await woken(turn.id)).toEqual([{ id: cmd.id, text: endMessage(cmd.id) }]);
+	});
+});
+
 describe("A command is ended", () => {
 	it("Given a settled thread, Then the preview counted the command, its processes are gone and the row says stopped", async () => {
 		const t = await owner();
@@ -263,12 +397,13 @@ describe("A command is ended", () => {
 		await eventually(() => stateOf(cmd.id), (s) => s === "stopped", "the row to read stopped", WAIT_MS);
 	});
 
-	it("Given the person presses Stop on the thread, Then its processes are gone and the row says stopped", async () => {
+	it("Given the person presses Stop on the thread, Then its processes are gone, the row says stopped and no wake is left", async () => {
 		const turn = await heldTurn();
 		const cmd = await waiting(turn.id, turn.folder);
 		await pl.api(`${threadPath(turn.id)}/cancel`, { method: "POST" });
 		await gone(cmd.pids);
 		await eventually(() => stateOf(cmd.id), (s) => s === "stopped", "the row to read stopped", WAIT_MS);
+		expect(await wakesOf(turn.id)).toEqual([]);
 	});
 
 	it("Given pl_command_stop, Then it answers stopped true and ends the processes, and a second call answers stopped false", async () => {
@@ -365,7 +500,7 @@ describe("A command passes the approval gate", () => {
 
 	it("Given a thread with no project whose empty folder went with its turn, When the card is approved, Then the command runs in that folder and exits 0", async () => {
 		const turn = await heldTurn("supervised", false);
-		await startCall(turn.id, "node -p process.cwd()");
+		await startCall(turn.id, 'node -p "process.cwd()"');
 		const [card] = await cards(turn.id);
 		turn.release();
 		await eventually(async () => existsSync(turn.folder), (there) => !there, "the folder to go", WAIT_MS);

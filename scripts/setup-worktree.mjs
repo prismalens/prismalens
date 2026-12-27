@@ -4,10 +4,13 @@
 
 // Readies a checkout in one command: install, Prisma client, registry, and the build a built sim
 // serves, from turbo's cache, which worktrees of one clone share (#1133). Safe to run again.
-//   pnpm setup:worktree [--rebuild]
+//   pnpm setup:worktree [--rebuild] [--host <checkout>]
+// `--host` names the checkout a running dev host was started from: when its API matches, nothing
+// more is built and the web dev server pairs with that host.
 import { execSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { buildForSim, ROOT } from "./build-cache.mjs";
+import { parseArgs } from "node:util";
+import { buildForSim, hostDecision, ROOT } from "./build-cache.mjs";
 
 /**
  * Runs the steps in order, printing one timed line each; stops at the first failure with its
@@ -44,6 +47,27 @@ export function runSteps(
 	return 0;
 }
 
+/**
+ * The last step: nothing for a matching `host`, else the full build.
+ * @param {{ host?: string, force: boolean, log: (m: string) => void }} o
+ */
+export function buildStep(
+	{ host, force, log },
+	{ decide = hostDecision, build = buildForSim } = {},
+) {
+	if (host !== undefined && !force) {
+		const { match, line } = decide(host);
+		log(line);
+		if (match) {
+			log(
+				"start the UI with the host's PRISMALENS_HOME and PRISMALENS_PORT set: pnpm dev:frontend",
+			);
+			return;
+		}
+	}
+	build({ force, quiet: true, log });
+}
+
 /** Runs a shell line from the root, holding its output back unless it fails. */
 const sh = (/** @type {string} */ line) => () =>
 	execSync(line, {
@@ -59,6 +83,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	const pnpm = process.env.npm_execpath
 		? `"${process.execPath}" "${process.env.npm_execpath}"`
 		: "pnpm";
+	const { values } = parseArgs({
+		options: { host: { type: "string" }, rebuild: { type: "boolean" } },
+	});
 	process.exitCode = runSteps([
 		["install", sh(`${pnpm} install --frozen-lockfile --prefer-offline`)],
 		["prisma client", sh(`${pnpm} db:generate`)],
@@ -66,9 +93,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 		[
 			"build",
 			() =>
-				buildForSim({
-					force: process.argv.includes("--rebuild"),
-					quiet: true,
+				buildStep({
+					host: values.host,
+					force: values.rebuild === true,
 					log: (m) => console.log(`[setup]   ${m}`),
 				}),
 		],

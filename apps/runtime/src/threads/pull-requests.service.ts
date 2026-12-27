@@ -48,6 +48,7 @@ import {
 	prTone,
 	RunWorkspaceSchema,
 } from "@prismalens/wire";
+import { LRUCache } from "lru-cache";
 import { GitFailure } from "../agents/harness/git-failure.js";
 import * as clock from "../host/clock.js";
 import { originOf } from "../integrations/api/git-access.js";
@@ -194,7 +195,7 @@ export function inRepoOf(
 	);
 }
 
-interface Remote extends KnownRemote {
+export interface Remote extends KnownRemote {
 	ref: GitRepoRef;
 	/** The repository inside the project, when the project's own folder is not it. */
 	member?: { id: string; path: string };
@@ -333,10 +334,10 @@ export class PullRequestsService implements OnModuleInit {
 	 */
 	private readonly failedAt = new Map<string, number>();
 	/** Files per `prId:headSha`, never stored (#1176 D14). */
-	private readonly filesCache = new Map<
-		string,
-		{ at: number; files: PrFiles }
-	>();
+	private readonly filesCache = new LRUCache<string, PrFiles>({
+		ttlAutopurge: true,
+		...clock.expiresAfter(PR_CACHE_MS),
+	});
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -987,6 +988,12 @@ export class PullRequestsService implements OnModuleInit {
 				...(this.fetchImpl ? { fetchImpl: this.fetchImpl } : {}),
 			},
 		);
+	}
+
+	/** Whether a request to this remote carries a sign-in. */
+	async signedIn(remote: Remote): Promise<boolean> {
+		const credential = await this.credentialFor(remote);
+		return !!credential?.authorization(`https://${remote.host}/`, "bearer");
 	}
 
 	private async credentialFor(remote: Remote) {
@@ -1704,8 +1711,8 @@ export class PullRequestsService implements OnModuleInit {
 				`This ${prHostTerms(pr?.shape).changeRequest}'s files can't be read here.`,
 			);
 		const key = `${prId}:${headSha ?? ""}`;
-		const hit = this.filesCache.get(key);
-		if (hit && clock.now() - hit.at < PR_CACHE_MS) return hit.files;
+		const hit = this.filesCache.peek(key);
+		if (hit) return hit;
 		let files: PrFiles;
 		try {
 			const read = await host.readFiles(
@@ -1722,11 +1729,9 @@ export class PullRequestsService implements OnModuleInit {
 				message: "The git host did not answer.",
 			});
 		}
-		for (const [k, v] of this.filesCache)
-			if (clock.now() - v.at >= PR_CACHE_MS) this.filesCache.delete(k);
 		// Files of another commit than the stored one are shown once and never kept under its name.
 		if (!files.headSha || files.headSha === headSha)
-			this.filesCache.set(key, { at: clock.now(), files });
+			this.filesCache.set(key, files);
 		return files;
 	}
 

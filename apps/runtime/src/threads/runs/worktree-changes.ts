@@ -22,6 +22,7 @@ import {
 	type WorktreeFile,
 	type WorktreeRepoChanges,
 } from "@prismalens/wire";
+import { LRUCache } from "lru-cache";
 import { copyIndex } from "../../agents/harness/copy-index.js";
 import { gitEnv } from "../../agents/harness/git-env.js";
 import {
@@ -37,7 +38,7 @@ import * as clock from "../../host/clock.js";
 import { rm, rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
 import { inBatches } from "../../host/in-batches.js";
-import { threadBase } from "./thread-base.js";
+import { changesBase } from "./changes-base.js";
 import {
 	type FilterGit,
 	filteredBy,
@@ -286,7 +287,6 @@ async function scratchRepo(objects: string, config: string): Promise<string> {
 interface Scratch {
 	gitDir: Promise<string>;
 	turn: Promise<unknown>;
-	used: number;
 	memo: Memo;
 }
 
@@ -302,7 +302,11 @@ interface Memo {
 }
 type RepoRead = Extract<WorktreeRepoChanges, { state: "ok" }>;
 const SCRATCH_MAX = 16;
-const scratches = new Map<string, Scratch>();
+// The least recently used goes first; leaving the cache for any reason removes its dir.
+const scratches = new LRUCache<string, Scratch>({
+	max: SCRATCH_MAX,
+	dispose: (s) => void removeScratch(s),
+});
 // Kept dirs outlive a read; they go with the process.
 const made = new Set<string>();
 process.once("exit", () => {
@@ -314,10 +318,7 @@ process.once("exit", () => {
 		}
 });
 
-async function dropScratch(key: string): Promise<void> {
-	const s = scratches.get(key);
-	if (!s) return;
-	scratches.delete(key);
+async function removeScratch(s: Scratch): Promise<void> {
 	await s.turn.catch(() => {});
 	const dir = await s.gitDir.catch(() => null);
 	if (!dir) return;
@@ -339,22 +340,14 @@ async function withScratch<T>(
 	if (!s) {
 		// The same workspace at another head is a superseded commit: its index goes.
 		for (const k of Array.from(scratches.keys()))
-			if (k.startsWith(`${root}\0`)) void dropScratch(k);
-		if (scratches.size >= SCRATCH_MAX) {
-			const oldest = Array.from(scratches.entries()).sort(
-				(a, b) => a[1].used - b[1].used,
-			)[0];
-			if (oldest) void dropScratch(oldest[0]);
-		}
+			if (k.startsWith(`${root}\0`)) scratches.delete(k);
 		s = {
 			gitDir: scratchRepo(objects, config),
 			turn: Promise.resolve(),
-			used: clock.now(),
 			memo: {},
 		};
 		scratches.set(key, s);
 	}
-	s.used = clock.now();
 	const mine = s;
 	const run = mine.turn.then(async () => {
 		const dir = await mine.gitDir;
@@ -370,7 +363,7 @@ async function withScratch<T>(
 		return await run;
 	} catch (e) {
 		// A failed read leaves no index to trust: the next read starts over.
-		if (scratches.get(key) === mine) void dropScratch(key);
+		if (scratches.peek(key) === mine) scratches.delete(key);
 		throw e;
 	}
 }
@@ -590,7 +583,7 @@ async function repoChanges(
 		(r) => r.stdout.trim(),
 		() => repo.head,
 	);
-	const base = await threadBase(root, repo, head, baseEnv());
+	const { commit: base } = await changesBase(root, repo, head, baseEnv());
 	try {
 		return await withScratch(
 			root,
@@ -623,7 +616,7 @@ class CommitGone extends Error {}
 /** One repo's changes through its kept scratch GIT_DIR; `fresh` reads the head into its index first. */
 async function readRepo(
 	repo: Repo,
-	/** Where the changes are measured from: `threadBase`. */
+	/** Where the changes are measured from: `changesBase`. */
 	base: string,
 	root: string,
 	roots: readonly string[],
@@ -876,6 +869,17 @@ async function fingerprintOf(
 	return parts.join("\n");
 }
 
+/** The folders a workspace's repositories may sit in: a borrowed checkout's own (#1024), else ours. */
+export function changesRoots(
+	workspace: RunWorkspace | null,
+	roots?: readonly string[],
+): readonly string[] {
+	const borrowed = workspace ? borrowedPaths(workspace) : [];
+	return borrowed.length
+		? borrowed.map((path) => dirname(path))
+		: (roots ?? worktreeRoots());
+}
+
 /** Each recorded repo of the run, in the order the workspace lists them. */
 export async function readWorktreeChanges(
 	workspace: RunWorkspace | null,
@@ -886,11 +890,7 @@ export async function readWorktreeChanges(
 	} = {},
 ): Promise<WorktreeChanges> {
 	const repos: WorktreeRepoChanges[] = [];
-	// A borrowed checkout (#1024) is read where the user keeps it, against the HEAD it had at start.
-	const borrowed = workspace ? borrowedPaths(workspace) : [];
-	const roots = borrowed.length
-		? borrowed.map((path) => dirname(path))
-		: (opts.roots ?? worktreeRoots());
+	const roots = changesRoots(workspace, opts.roots);
 	const deadlineMs = opts.deadlineMs ?? READ_TIMEOUT_MS;
 	for (const repo of workspace?.repos ?? [])
 		repos.push(

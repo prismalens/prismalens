@@ -7,7 +7,14 @@ import type {
 	HistoryRoots,
 	HistoryRow,
 } from "../history.js";
-import { envOf, parseJson, str, underRoot } from "./common.js";
+import {
+	envOf,
+	parseJson,
+	readable,
+	resultOf,
+	str,
+	underRoot,
+} from "./common.js";
 
 const NEWEST = 2000;
 const FIRST_LINE = 1024 * 1024;
@@ -32,13 +39,16 @@ export const read: HistoryReader = (deps) =>
 			list(deps, deps.join(r, top), files, 0);
 		files.sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
 		const rows: HistoryRow[] = [];
+		const skipped: string[] = [];
+		const statOf = (path: string) =>
+			readable(skipped, () => deps.fs.stat(path));
 		let oldest = Number.POSITIVE_INFINITY;
 		const readOne = (path: string, mtimeMs: number) => {
-			const cwd = cwdOf(deps, path);
+			const cwd = readable(skipped, () => cwdOf(deps, path));
 			if (cwd) rows.push({ path: cwd, lastUsed: mtimeMs, sessions: 1 });
 		};
 		for (const f of files.slice(0, NEWEST)) {
-			const stat = deps.fs.stat(f.path);
+			const stat = statOf(f.path);
 			if (!stat?.isFile) continue;
 			oldest = Math.min(oldest, stat.mtimeMs);
 			readOne(f.path, stat.mtimeMs);
@@ -46,12 +56,12 @@ export const read: HistoryReader = (deps) =>
 		let resumed = 0;
 		for (const f of files.slice(NEWEST)) {
 			if (resumed >= RESUMED) break;
-			const stat = deps.fs.stat(f.path);
+			const stat = statOf(f.path);
 			if (!stat?.isFile || stat.mtimeMs <= oldest) continue;
 			resumed++;
 			readOne(f.path, stat.mtimeMs);
 		}
-		return rows;
+		return resultOf(rows, skipped);
 	});
 
 /** Rollout files by name only: no stat, so ranking a big history stays cheap. */

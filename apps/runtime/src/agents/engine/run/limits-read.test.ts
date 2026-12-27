@@ -395,14 +395,14 @@ describe("readLimits for an agent with no read before a run", () => {
 });
 
 describe("the Claude Agent SDK pin (#1180)", () => {
-	it("is the same exact version in engine and agent-adapters", () => {
+	it("is the same exact version in the runtime and agent-adapters", () => {
 		const pin = (pkg: string) =>
 			(
 				JSON.parse(readFileSync(join(here, pkg), "utf8")) as {
 					dependencies: Record<string, string>;
 				}
 			).dependencies["@anthropic-ai/claude-agent-sdk"];
-		expect(pin("../../package.json")).toBe("0.3.328");
-		expect(pin("../../../agent-adapters/package.json")).toBe("0.3.328");
+		expect(pin("../../../../package.json")).toBe("0.3.328");
+		expect(pin("../../../../../../packages/agent-adapters/package.json")).toBe("0.3.328");
 	});
 });

@@ -657,7 +657,7 @@ describe("an idle continued thread", () => {
 				WAIT,
 			);
 			expect([cut.error, cut.cutCause]).toEqual([
-				"Not resumed: Claude Code exited while opening its session 4 times, so PrismaLens stopped trying.",
+				"Not resumed: Claude Code exited 4 times in a row.",
 				"agent_exit",
 			]);
 		} finally {

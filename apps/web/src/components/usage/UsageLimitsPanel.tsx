@@ -277,14 +277,17 @@ function WindowMeter({
 export function AgentGap({
 	agent,
 	silent,
+	priced,
 	text,
 }: {
 	agent: string;
 	silent?: boolean;
+	/** Its turns carry a cost estimate. */
+	priced?: boolean;
 	/** The page's own words for what is missing, in place of the agent's general gap. */
 	text?: string;
 }) {
-	const gap = text ?? (silent ? "Nothing reported" : agentGap(agent));
+	const gap = text ?? (silent ? "Nothing reported" : agentGap(agent, priced));
 	if (!gap) return null;
 	const look = markLook("usage", "unreported");
 	const Icon = look.icon;

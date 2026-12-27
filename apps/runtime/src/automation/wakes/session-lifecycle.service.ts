@@ -600,6 +600,8 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		// The thread's line holds it, or its agent has it now.
 		if (await this.dispatch.inLine(wake.id)) return;
+		// Sent only once the turn is over: until then its agent may read the end by itself.
+		if (wake.kind === "command" && running) return;
 		wake = await this.arrived(wake, row);
 		if (wake.kind === "pr_status" || wake.kind === "cron")
 			return this.fireAutonomous(wake, row, now, running, seen);

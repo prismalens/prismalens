@@ -4,8 +4,9 @@
 import { Controller, Get, Param, ParseUUIDPipe, Res } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import { repositoriesContract } from "@prismalens/wire";
-import type { Repository } from "@prismalens/wire/schemas";
+import type { ProjectScriptInput, Repository } from "@prismalens/wire/schemas";
 import type { Request, Response } from "express";
+import { settingsFor } from "../../agents/harness/run-worktree.js";
 import { isHostOwner, requireHostOwner } from "../../host/access/host.js";
 import { requireOperate, requireOwner } from "../../host/access/owner.js";
 import { Access } from "../../host/access/route-access.js";
@@ -18,10 +19,26 @@ import {
 	pickNativeFolder,
 	systemDialogDeps,
 } from "./native-folder-dialog.js";
+import { placeOf } from "./project-place.js";
 import { projectScripts } from "./project-scripts.js";
+import { pictureOf, readSign } from "./project-sign.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
+
+const scriptOf = ({
+	name,
+	command,
+	windows,
+	folder,
+	moments,
+}: ProjectScriptInput): ProjectScriptInput => ({
+	name,
+	command,
+	...(windows ? { windows } : {}),
+	...(folder?.memberId || folder?.path ? { folder } : {}),
+	...(moments?.length ? { moments } : {}),
+});
 
 const SCRIPTS_OWNER = "Only the owner adds project scripts.";
 /** A paired device may set up a project's code; one paired to view only may not. */
@@ -61,6 +78,22 @@ export class RepositoriesController {
 		sendImage(res, found.bytes, found.type, 3600);
 	}
 
+	/** `GET /repositories/{id}/picture`: the picture a person chose for its sign. */
+	@Access("view")
+	@Get("repositories/:id/picture")
+	async picture(
+		@Param("id", ParseUUIDPipe) id: string,
+		@Res() res: Response,
+	): Promise<void> {
+		const repo = await this.repositoriesService.findById(id);
+		const found = repo && pictureOf(readSign(repo.overrides).picture);
+		if (!found) {
+			res.status(404).end();
+			return;
+		}
+		sendImage(res, found.bytes, found.type, 31_536_000);
+	}
+
 	@Implement(repositoriesContract)
 	repositories() {
 		return {
@@ -77,7 +110,10 @@ export class RepositoriesController {
 			browseFolders: implement(repositoriesContract.browseFolders).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request);
-					return browseFolders(input.path);
+					const got = await browseFolders(input.path);
+					return got.ok
+						? { ...got, place: await placeOf(got.root ?? got.path) }
+						: got;
 				},
 			),
 
@@ -178,7 +214,7 @@ export class RepositoriesController {
 						throw new ORPCError("NOT_FOUND", {
 							message: "Repository not found",
 						});
-					return { scripts: await projectScripts(repo) };
+					return { scripts: await projectScripts(repo, settingsFor(null)) };
 				},
 			),
 
@@ -189,8 +225,7 @@ export class RepositoriesController {
 					return {
 						scripts: await this.repositoriesService.editScripts(input.id, {
 							op: "add",
-							name: input.name,
-							command: input.command,
+							...scriptOf(input),
 						}),
 					};
 				},
@@ -204,8 +239,8 @@ export class RepositoriesController {
 						scripts: await this.repositoriesService.editScripts(input.id, {
 							op: "update",
 							scriptId: input.scriptId,
-							name: input.name,
-							command: input.command,
+							...scriptOf(input),
+							...(input.to === undefined ? {} : { to: input.to }),
 						}),
 					};
 				},

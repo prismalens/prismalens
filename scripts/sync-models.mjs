@@ -5,7 +5,8 @@
 /**
  * Rebuilds the bundled model catalogue from the models.dev snapshot, nightly in
  * `agent-release-watch.yml` and in the pin-bump PR: each harness's models (from the providers its registry entry names), each
- * model's maker (`model-makers.json`, with every provider's name). The app never fetches models.dev (#1101).
+ * model's maker (`model-makers.json`, with every provider's name).
+ * The running app refreshes the prices only.
  *
  *   sync-models.mjs [--from api.json] [--date YYYY-MM-DD]
  */
@@ -14,11 +15,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { makerLetters } from "../packages/wire/src/config/providers/model-makers.ts";
+import {
+	listPriceOf,
+	MODELS_DEV_URL,
+} from "../packages/wire/src/config/providers/models-dev.ts";
 import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DIR = join(ROOT, "apps/runtime/src/host/config/providers");
-export const SOURCE = "https://models.dev/api.json";
+const DIR = join(ROOT, "packages/wire/src/config/providers");
+export const SOURCE = MODELS_DEV_URL;
 /** Older models drop out of the fallback list; an agent's own list still shows them. */
 const WINDOW_DAYS = 548;
 
@@ -44,19 +49,25 @@ export function build(api, sources, date) {
 				if (Date.parse(m.release_date ?? date) < cutoff) continue;
 				const free = m.cost?.input === 0 && m.cost?.output === 0;
 				// Each fact is its own field: a deprecated free model is both legacy and training.
+				const price = listPriceOf(m.cost);
 				const id = src.prefixed ? `${provider}/${m.id}` : m.id;
 				models.push({
 					id,
 					name: m.name,
 					status: m.status === "deprecated" ? "legacy" : "current",
-					...(src.freeIsTraining && free ? { training: true } : {}),
+					...(src.freeIsTraining && free && !src.notTraining?.includes(id)
+						? { training: true }
+						: {}),
 					maker: maker(m.canonical_model_id?.split("/")[0] ?? provider),
-					...(id === src.naming ? { naming: true } : {}),
+					...(price ? { price } : {}),
 				});
 			}
 		}
 		models.sort((a, b) => a.id.localeCompare(b.id));
-		harnesses[harness] = { models };
+		harnesses[harness] = {
+			...(src.naming ? { naming: src.naming } : {}),
+			models,
+		};
 	}
 	const providers = Object.fromEntries(
 		Object.keys(api)

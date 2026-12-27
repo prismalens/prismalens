@@ -47,6 +47,7 @@ vi.mock("@/lib/api/orpc-client", () => {
 	return {
 		orpc: {
 			schedules: { list: route("schedules.list") },
+			sources: { hostImages: route("sources.hostImages") },
 			threads: { searchMessages: route("threads.searchMessages") },
 		},
 	};

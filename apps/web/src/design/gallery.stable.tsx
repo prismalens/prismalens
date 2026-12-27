@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	CronJob,
-	GitAccess,
-	ProjectImportScan,
-	Schedule,
-} from "@prismalens/wire";
+import type { CronJob, ProjectImportScan, Schedule } from "@prismalens/wire";
 import { ImportList } from "@/components/projects/ImportProjects";
-import { GitAccessLine } from "@/components/projects/ProjectPage";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import { SchedulesList } from "@/components/schedules/SchedulesSection";
 import { SentDays } from "@/components/schedules/SentHistory";
@@ -328,60 +322,6 @@ export const stableGallery: GallerySection[] = [
 			<div className="grid gap-6">
 				<SentDays messages={SENT} opened={false} />
 				<SentDays messages={SENT} opened />
-			</div>
-		),
-	},
-	{
-		id: "project-git-access",
-		title: "Project page: Git access, each state",
-		render: () => (
-			<div className="grid gap-3">
-				<GitAccessLine
-					pending
-					failed={false}
-					fetching={false}
-					access={undefined}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed
-					fetching={false}
-					access={undefined}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={access({})}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={access({
-						state: "signed-out",
-						account: undefined,
-						fix: "Run gh auth login",
-					})}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={access({ state: "public", account: undefined })}
-					onRefresh={noop}
-				/>
-				<GitAccessLine
-					pending={false}
-					failed={false}
-					fetching={false}
-					access={{ state: "local" }}
-					onRefresh={noop}
-				/>
 			</div>
 		),
 	},

@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { SCRIPT_RUN_STATUSES } from "./script-run-values.js";
 
 export const RetentionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
@@ -28,8 +29,10 @@ export const OsCommandsSchema = /* @__PURE__ */ lazySchema(() =>
 		windows: Command.optional(),
 	}),
 );
+export type OsCommands = z.infer<typeof OsCommandsSchema>;
 
-const CopyInPathSchema = /* @__PURE__ */ lazySchema(() =>
+/** Inside the repository, so nothing it names can be outside its worktree. */
+export const InsidePathSchema = /* @__PURE__ */ lazySchema(() =>
 	z
 		.string()
 		.trim()
@@ -84,7 +87,7 @@ export const RunWorkspaceSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		retention: RetentionSchema,
 		setup: OsCommandsSchema,
 		teardown: OsCommandsSchema,
-		copyIn: z.array(CopyInPathSchema).max(50),
+		copyIn: z.array(InsidePathSchema).max(50),
 		submodules: z.enum(["skip", "top-level", "recursive"]),
 		branch: z.enum(["detached", "named"]),
 		/** What a branch PrismaLens names starts with; empty is `pl`. */
@@ -105,9 +108,38 @@ export const DEFAULT_RUN_WORKSPACE_SETTINGS: RunWorkspaceSettings = {
 	branchPrefix: "",
 };
 
+/** Where a project's script runs. */
+export const ScriptFolderSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** One repository of the project; absent is the project's own folder. */
+		memberId: z.string().uuid().optional(),
+		/** Below it, with `/`. */
+		path: InsidePathSchema.optional(),
+	}),
+);
+export type ScriptFolder = z.infer<typeof ScriptFolderSchema>;
+
+const MomentScriptSchema = /* @__PURE__ */ lazySchema(() =>
+	OsCommandsSchema.extend({
+		name: z.string(),
+		/** Below the worktree; absent is the worktree itself. */
+		in: InsidePathSchema.optional(),
+	}),
+);
+/** The project's scripts for one checkout, in the order they run, after its setup or teardown command. */
+export const MomentScriptsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		"worktree-made": z.array(MomentScriptSchema),
+		"worktree-removed": z.array(MomentScriptSchema),
+	}),
+);
+export type MomentScripts = z.infer<typeof MomentScriptsSchema>;
+
 /** A service's own fields; an absent one reads "From global settings". */
 export const RunWorkspaceOverrideSchema = /* @__PURE__ */ lazySchema(() =>
-	RunWorkspaceSettingsSchema.partial(),
+	RunWorkspaceSettingsSchema.partial().extend({
+		scripts: MomentScriptsSchema.optional(),
+	}),
 );
 export type RunWorkspaceOverride = z.infer<typeof RunWorkspaceOverrideSchema>;
 
@@ -142,7 +174,9 @@ export const UpdateRunWorkspaceCopiesSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const HookResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		status: z.enum(["ok", "failed", "silent", "capped", "aborted"]),
+		/** The script it was; absent for the saved setup or teardown command. */
+		name: z.string().optional(),
+		status: z.enum(SCRIPT_RUN_STATUSES),
 		exitCode: z.number().nullable(),
 		output: z.string(),
 	}),
@@ -155,6 +189,7 @@ export const WorkspaceRemovalSchema = /* @__PURE__ */ lazySchema(() =>
 		removed: z.boolean(),
 		reason: z.string(),
 		at: z.string(),
+		/** The first command that did not end well, or the last one. */
 		teardown: HookResultSchema.nullable(),
 		/** The branch a removed folder was on; null is none, absent is not known. */
 		branch: z.string().nullable().optional(),
@@ -230,10 +265,13 @@ export function resolveRunWorkspaceSettings(
 	global: RunWorkspaceSettings,
 	override: RunWorkspaceOverride = {},
 ): {
-	effective: RunWorkspaceSettings;
+	effective: RunWorkspaceSettings & { scripts?: MomentScripts };
 	inherited: (keyof RunWorkspaceSettings)[];
 } {
-	const effective = { ...global };
+	const effective = {
+		...global,
+		...(override.scripts ? { scripts: override.scripts } : {}),
+	};
 	const inherited: (keyof RunWorkspaceSettings)[] = [];
 	for (const key of RUN_WORKSPACE_FIELDS) {
 		const own = override[key];

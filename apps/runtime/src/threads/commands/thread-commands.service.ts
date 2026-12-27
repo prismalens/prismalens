@@ -16,6 +16,7 @@ import {
 	holdWorkspace,
 	releaseWorkspaceHold,
 } from "../../agents/harness/run-worktree.js";
+import { WakesService } from "../../automation/wakes/wakes.service.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
@@ -40,6 +41,8 @@ const LISTED = 20;
 const WHILE_OFF =
 	"It ended while PrismaLens was off; its exit code is unknown.";
 const NO_CODE = "It ended without leaving an exit code.";
+/** Characters of a command its wake names. */
+const NAMED = 200;
 
 interface Watched {
 	threadId: string;
@@ -59,12 +62,15 @@ export class ThreadCommandsService
 	private readonly watched = new Map<string, Watched>();
 	/** Commands being ended now: the watch leaves them alone. */
 	private readonly ending = new Map<string, Promise<boolean>>();
+	/** Commands ended with their thread's turn: one that could not be killed still wakes nobody. */
+	private readonly quiet = new Set<string>();
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private looking: Promise<void> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly harness: HarnessService,
+		private readonly wakes: WakesService,
 	) {}
 
 	/** What ran on through a restart is watched again; what ended meanwhile is read from its file. */
@@ -131,6 +137,8 @@ export class ThreadCommandsService
 			);
 		} catch (e) {
 			this.logger.warn(`Could not start a command of ${threadId}`, e);
+			// The call that started it answers with this, so there is nothing to wake for.
+			this.quiet.add(row.id);
 			await this.close(row.id, threadId, {
 				state: "failed",
 				error: (e as Error).message.slice(0, 500),
@@ -141,6 +149,7 @@ export class ThreadCommandsService
 		return view(row);
 	}
 
+	/** What the thread's agent reads; an end it reads here needs no wake. */
 	async read(threadId: string, id?: string): Promise<CommandView[]> {
 		await this.look();
 		const rows = await this.prisma.threadCommand.findMany({
@@ -148,6 +157,9 @@ export class ThreadCommandsService
 			orderBy: { startedAt: "desc" },
 			take: LISTED,
 		});
+		await this.wakes.commandsRead(
+			rows.filter((r) => r.state !== "running").map((r) => r.id),
+		);
 		return rows.map((r) => view(r, !!id));
 	}
 
@@ -199,6 +211,7 @@ export class ThreadCommandsService
 				...(id ? { id } : {}),
 			},
 		});
+		if (!id) for (const r of rows) this.quiet.add(r.id);
 		const stopped = await Promise.all(rows.map((r) => this.stopOne(r)));
 		return stopped.filter(Boolean).length;
 	}
@@ -300,9 +313,15 @@ export class ThreadCommandsService
 		threadId: string,
 		data: Pick<ThreadCommand, "state"> & Partial<ThreadCommand>,
 	): Promise<void> {
-		await this.prisma.threadCommand.updateMany({
-			where: { id, state: "running" },
-			data: { endedAt: clock.date(), ...data },
+		// Together, so a crash between them never leaves an end nobody hears of.
+		await this.prisma.$transaction(async (tx) => {
+			const { count } = await tx.threadCommand.updateMany({
+				where: { id, state: "running" },
+				data: { endedAt: clock.date(), ...data },
+			});
+			if (!count || data.state === "stopped" || this.quiet.has(id)) return;
+			const row = await tx.threadCommand.findUniqueOrThrow({ where: { id } });
+			await this.wakes.commandEnded({ id, threadId }, endedText(row), tx);
 		});
 		await this.forget(id, threadId, commandDir(threadId, id));
 	}
@@ -313,6 +332,7 @@ export class ThreadCommandsService
 		dir: string,
 	): Promise<void> {
 		this.watched.delete(id);
+		this.quiet.delete(id);
 		releaseWorkspaceHold(threadId, id);
 		if (!this.watched.size) {
 			clock.clearInterval(this.timer);
@@ -344,6 +364,21 @@ export class ThreadCommandsService
 			),
 		);
 	}
+}
+
+/** What the agent hears when its command ended. */
+function endedText(r: ThreadCommand): string {
+	const name =
+		r.command.length > NAMED ? `${r.command.slice(0, NAMED)}…` : r.command;
+	const how =
+		r.state === "failed"
+			? `could not run: ${r.error}`
+			: r.state === "unknown"
+				? "ended, and its exit code is unknown"
+				: r.signal
+					? `ended on ${r.signal}`
+					: `ended with exit code ${r.exitCode}`;
+	return `The command you started (pl_command_start) ${how}: ${name}\nYou started it for: ${r.reason}\nRead its output with pl_command_read, id ${r.id}.`;
 }
 
 function view(r: ThreadCommand, whole = false): CommandView {

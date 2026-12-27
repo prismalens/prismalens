@@ -12,6 +12,7 @@ import { ThreadTreeService } from "../tree/thread-tree.service.js";
 import type { ThreadCaller } from "./caller.js";
 import { InsideCallers } from "./inside-callers.service.js";
 import { Kept, type ThreadSet } from "./kept.js";
+import { ThreadBatching } from "./thread-batching.service.js";
 import { ThreadCatalog } from "./thread-catalog.service.js";
 import { ThreadListing } from "./thread-listing.service.js";
 import { ThreadReading } from "./thread-reading.service.js";
@@ -35,6 +36,7 @@ export class ThreadTools implements OnModuleInit {
 		reading: ThreadReading,
 		starting: ThreadStarting,
 		stopping: ThreadStopping,
+		batching: ThreadBatching,
 	) {
 		this.answers = {
 			run: (runId) => callers.of(runId),
@@ -50,6 +52,8 @@ export class ThreadTools implements OnModuleInit {
 			stopUnasked: (caller, input) =>
 				stopping.unasked(caller, this.sets, input),
 			stopCard: (caller, input) => stopping.card(caller, this.sets, input),
+			batch: (caller, input, ctx) => batching.run(caller, input, ctx),
+			batchCard: (caller, input) => batching.card(caller, input),
 		};
 	}
 

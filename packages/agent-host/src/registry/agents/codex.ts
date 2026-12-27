@@ -102,6 +102,14 @@ export const codex = {
 		},
 		// The adapter's cancel ends sub-agents only for its "standard" protocol, which an AIR client
 		// does not get; they end because a stopped run closes the agent's process.
+		// A message cuts off the words it writes, never a tool; a stopped turn drops one no request held.
+		midTurn: {
+			value: { since: "0.172.0", keeps: ["*"], tells: "went-on" },
+			via: "source",
+			verifiedAt: { cli: "0.180.0", adapter: "2.17.0" },
+			where:
+				"dist/index.js tryInjectSteeringRequest; emitLiveSteerUserMessage tells ACP v2 clients only",
+		},
 		subagentsOnStop: {
 			value: {
 				stop: false,
