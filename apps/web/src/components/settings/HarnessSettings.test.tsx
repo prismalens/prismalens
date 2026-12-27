@@ -580,23 +580,44 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		).toBeNull();
 	});
 
-	it("never cuts off the Full access risk, on the level's own row or on an agent's", async () => {
+	it("saves Full access the moment it is picked, with no warning on any row", async () => {
+		mockChoice = {
+			...mockChoice,
+			axes: { accessLevels: { "claude-code": "supervised" } },
+		};
 		await act(async () => {
 			root.render(<PermissionsSettings />);
 		});
-		const risks = [
-			"permissions-level-full-access",
-			"permissions-agent-claude-code",
-			"permissions-agent-opencode",
-		].map((id) => {
-			const risk = container.querySelector(`[data-testid="${id}"] .text-warn`);
-			return [risk?.textContent, !!risk?.closest(".line-clamp-2")];
-		});
-		const whole = [
-			"Risk: nothing asks first; the agent can delete files, push and run any command as you.",
-			false,
-		];
-		expect(risks).toEqual([whole, whole, whole]);
+		const point = (el: Element | null | undefined, type: string) => {
+			if (!el) throw new Error("nothing to press");
+			return act(async () => {
+				el.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						button: 0,
+						ctrlKey: false,
+						pointerType: "mouse",
+					}),
+				);
+			});
+		};
+		await point(
+			container.querySelector(
+				'[data-testid="permissions-agent-claude-code-select"]',
+			),
+			"pointerdown",
+		);
+		const option = Array.from(document.querySelectorAll("[role=option]")).find(
+			(o) => o.textContent === "Full access",
+		);
+		await point(option, "pointerdown");
+		await point(option, "pointerup");
+
+		expect(mutateSpy.mock.calls).toEqual([
+			[{ accessLevels: { "claude-code": "full-access" } }],
+		]);
+		expect(document.querySelector("[role=alertdialog]")).toBeNull();
+		expect(container.querySelector(".text-warn")).toBeNull();
 	});
 
 	it("reads Auto, set here, and offers Reset when a level is saved", async () => {

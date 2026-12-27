@@ -473,7 +473,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await shoot("settings", "/settings", (p) =>
 		expect(p.getByTestId("settings-frame")).toBeVisible(),
 	);
-	// Settings and Usage (#1101 cats 17 and 18): search, the new pages, a remap and a dangerous confirm.
+	// Settings and Usage (#1101 cats 17 and 18): search, the new pages, a remap and Full access picked.
 	await shoot("settings-search", "/settings?tab=general&q=model", (p) =>
 		expect(p.getByTestId("settings-result").first()).toBeVisible(),
 	);
@@ -499,11 +499,14 @@ it("design coverage matrix", async ({ page, agents }) => {
 	// The matrix's fake agents can run, so each lists a level select.
 	await page.locator('[data-testid$="-select"]').first().click();
 	await page.getByRole("option", { name: "Full access" }).click();
-	await expect(
-		page.getByTestId("permissions-full-access-confirm"),
-	).toBeVisible();
-	await shotHere(`settings-dangerous-confirm-${DESK.w}-dark`);
-	await page.getByTestId("permissions-full-access-confirm-cancel").click();
+	const reset = page.locator(
+		'[data-testid^="permissions-agent-"][data-testid$="-reset"]',
+	);
+	await expect(reset).toHaveCount(1);
+	await expect(page.getByRole("alertdialog")).toHaveCount(0);
+	await shotHere(`settings-full-access-${DESK.w}-dark`);
+	await reset.click();
+	await expect(reset).toHaveCount(0);
 
 	// Interaction states at the desk width, in each theme.
 	for (const t of THEMES) {
