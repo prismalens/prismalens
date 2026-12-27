@@ -108,7 +108,7 @@ afterAll(async () => {
 beforeEach(async () => {
 	installed = ["claude-code", "codex"];
 	await prisma.setting.deleteMany({ where: { key: { in: [SHARED_SERVERS_KEY, SHARED_SET_KEY] } } });
-	await prisma.investigationEvent.deleteMany({});
+	await prisma.threadEvent.deleteMany({});
 });
 
 const docsDef = {
@@ -423,12 +423,12 @@ describe("What loads merges only a matching session's report (#1180 §3.1)", () 
 			{ kind: "mcp", name: "docs", scope: "global", path: null, disk: true, reported: null, state: "loads" },
 		],
 	) {
-		const inv = await prisma.investigation.create({
+		const inv = await prisma.thread.create({
 			data: { harness: "claude-code", repositoryId },
 		});
-		await prisma.investigationEvent.create({
+		await prisma.threadEvent.create({
 			data: {
-				investigationId: inv.id,
+				threadId: inv.id,
 				seq: n++,
 				branchId: "main",
 				createdAt,

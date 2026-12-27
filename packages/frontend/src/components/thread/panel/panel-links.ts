@@ -43,7 +43,7 @@ export function placeOf(
 			return {
 				to: "panel",
 				search: {
-					panel: "thread",
+					panel: "pull-requests",
 					section: `pull-requests:${target.pullRequest.id}`,
 				},
 			};

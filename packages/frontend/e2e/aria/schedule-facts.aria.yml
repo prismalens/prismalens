@@ -6,7 +6,7 @@
 - definition: /Next Thu 5 Nov, \d+:\d+/
 - term: Agent
 - definition: Claude Code, claude-haiku-5-5
-- definition: Auto access
+- definition: Your default access
 - term: If missed
 - definition: Run once when back
 - definition: Within 1 hour
@@ -17,6 +17,6 @@
 - definition: Paused
 - term: Agent
 - definition: Claude Code
-- definition: Auto access
+- definition: Your default access
 - term: If missed
 - definition: Skip it

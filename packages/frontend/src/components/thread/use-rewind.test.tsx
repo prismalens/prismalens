@@ -19,12 +19,12 @@ async function changesAfter(call: "undo" | "restore") {
 		() => ({
 			calls: useRewindCalls(ID),
 			changes: useQuery(
-				orpc.investigations.getChanges.queryOptions({ input: { id: ID } }),
+				orpc.threadRuns.getChanges.queryOptions({ input: { id: ID } }),
 			),
 		}),
 		{
 			api: {
-				"investigations.getChanges": () => changes,
+				"threadRuns.getChanges": () => changes,
 				"threads.rewindUndo": { state: "done", restored: [], kept: [] },
 				"threads.rewindRestore": { state: "done", restored: [], kept: [] },
 			},

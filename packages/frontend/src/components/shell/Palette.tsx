@@ -228,7 +228,7 @@ export function Palette({
 								: {
 										to: "/threads/$id",
 										params: { id: t.id },
-										search: { panel: "thread", section: "pull-requests" },
+										search: { panel: "pull-requests" },
 									},
 						),
 					testId: "thread-search-pr",

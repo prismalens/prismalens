@@ -8,7 +8,7 @@
 	"turns": [
 		[
 			{
-				"say": "Reading the alert.\n"
+				"say": "Reading the message.\n"
 			},
 			{
 				"update": {

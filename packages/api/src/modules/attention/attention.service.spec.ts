@@ -9,11 +9,11 @@ import { AttentionService } from "./attention.service.js";
 describe("AttentionService.markThreadRead (#1181)", () => {
 	let service: AttentionService;
 	let prismaMock: {
-		investigation: {
+		thread: {
 			findUnique: ReturnType<typeof vi.fn>;
 			updateMany: ReturnType<typeof vi.fn>;
 		};
-		investigationEvent: { findFirst: ReturnType<typeof vi.fn> };
+		threadEvent: { findFirst: ReturnType<typeof vi.fn> };
 		threadRead: {
 			findUnique: ReturnType<typeof vi.fn>;
 			upsert: ReturnType<typeof vi.fn>;
@@ -24,7 +24,7 @@ describe("AttentionService.markThreadRead (#1181)", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		prismaMock = {
-			investigation: {
+			thread: {
 				findUnique: vi.fn().mockResolvedValue({
 					eventGeneration: 1,
 					eventOrdinal: 10,
@@ -32,7 +32,7 @@ describe("AttentionService.markThreadRead (#1181)", () => {
 				}),
 				updateMany: vi.fn().mockResolvedValue({ count: 1 }),
 			},
-			investigationEvent: {
+			threadEvent: {
 				findFirst: vi.fn().mockResolvedValue({ ordinal: 5 }),
 			},
 			threadRead: {
@@ -84,7 +84,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 	) => ({
 		id,
 		title: `Thread ${id}`,
-		kind: "chat",
 		status: "completed",
 		parentId: null,
 		rootId: id,
@@ -92,7 +91,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		depth: 0,
 		triggerType: "manual",
 		scheduleId: null,
-		incidentId: null,
 		createdAt: new Date("2026-11-12T09:00:00Z"),
 		updatedAt: now,
 		lastActivityAt: now,
@@ -102,7 +100,6 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		autoResume: true,
 		eventOrdinal,
 		eventGeneration,
-		rootCause: null,
 		summary: null,
 		error: null,
 		endReason: null,
@@ -122,7 +119,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		const createMany = vi.fn().mockResolvedValue({ count: rows.length });
 		const prismaMock = {
 			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
-			investigation: { findMany: vi.fn().mockResolvedValue(rows) },
+			thread: { findMany: vi.fn().mockResolvedValue(rows) },
 			threadAttention: { upsert: vi.fn().mockResolvedValue({}) },
 			attentionEvent: {
 				updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -131,10 +128,10 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 			},
 			threadRead: {
 				findMany: vi.fn().mockResolvedValue([
-					{ investigationId: "inv-read-eq", generation: 2, ordinal: 10 },
-					{ investigationId: "inv-read-ahead", generation: 2, ordinal: 12 },
-					{ investigationId: "inv-behind", generation: 2, ordinal: 9 },
-					{ investigationId: "inv-diff-gen", generation: 1, ordinal: 15 },
+					{ threadId: "inv-read-eq", generation: 2, ordinal: 10 },
+					{ threadId: "inv-read-ahead", generation: 2, ordinal: 12 },
+					{ threadId: "inv-behind", generation: 2, ordinal: 9 },
+					{ threadId: "inv-diff-gen", generation: 1, ordinal: 15 },
 				]),
 			},
 			$transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
@@ -158,19 +155,19 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		expect(createMany).toHaveBeenCalledTimes(1);
 
 		const created = createMany.mock.calls[0]?.[0]?.data as Array<{
-			investigationId: string;
+			threadId: string;
 			readAt?: Date | null;
 		}>;
-		const eqEvent = created.find((e) => e.investigationId === "inv-read-eq");
+		const eqEvent = created.find((e) => e.threadId === "inv-read-eq");
 		const aheadEvent = created.find(
-			(e) => e.investigationId === "inv-read-ahead",
+			(e) => e.threadId === "inv-read-ahead",
 		);
 		const behindEvent = created.find(
-			(e) => e.investigationId === "inv-behind",
+			(e) => e.threadId === "inv-behind",
 		);
-		const noneEvent = created.find((e) => e.investigationId === "inv-none");
+		const noneEvent = created.find((e) => e.threadId === "inv-none");
 		const diffGenEvent = created.find(
-			(e) => e.investigationId === "inv-diff-gen",
+			(e) => e.threadId === "inv-diff-gen",
 		);
 
 		expect(eqEvent?.readAt).toEqual(now);
@@ -188,7 +185,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		];
 		const store: Array<{
 			id: string;
-			investigationId: string;
+			threadId: string;
 			ordinal: number;
 			generation: number;
 			readAt: Date | null;
@@ -196,7 +193,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 
 		const prismaMock = {
 			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
-			investigation: { findMany: vi.fn().mockResolvedValue(rows) },
+			thread: { findMany: vi.fn().mockResolvedValue(rows) },
 			threadAttention: { upsert: vi.fn().mockResolvedValue({}) },
 			attentionEvent: {
 				updateMany: vi.fn(
@@ -228,7 +225,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 				createMany: vi.fn(
 					(args: {
 						data: Array<{
-							investigationId: string;
+							threadId: string;
 							ordinal: number;
 							generation: number;
 							readAt?: Date | null;
@@ -242,7 +239,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 					async (args?: {
 						where?: {
 							readAt?: Date | null;
-							investigationId?: { in?: string[] };
+							threadId?: { in?: string[] };
 						};
 					}) => {
 						const where = args?.where;
@@ -256,16 +253,16 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 									return false;
 								}
 								if (
-									where?.investigationId?.in &&
-									!where.investigationId.in.includes(row.investigationId)
+									where?.threadId?.in &&
+									!where.threadId.in.includes(row.threadId)
 								) {
 									return false;
 								}
 								return true;
 							})
-							.map(({ id, investigationId, ordinal, generation }) => ({
+							.map(({ id, threadId, ordinal, generation }) => ({
 								id,
-								investigationId,
+								threadId,
 								ordinal,
 								generation,
 							}));
@@ -277,9 +274,9 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 					.fn()
 					.mockResolvedValueOnce([])
 					.mockResolvedValueOnce([
-						{ investigationId: "inv-covered", generation: 2, ordinal: 10 },
-						{ investigationId: "inv-behind", generation: 2, ordinal: 9 },
-						{ investigationId: "inv-diff-gen", generation: 2, ordinal: 99 },
+						{ threadId: "inv-covered", generation: 2, ordinal: 10 },
+						{ threadId: "inv-behind", generation: 2, ordinal: 9 },
+						{ threadId: "inv-diff-gen", generation: 2, ordinal: 99 },
 					]),
 			},
 			$transaction: vi.fn(
@@ -287,7 +284,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 					ops: Array<
 						Promise<unknown> & {
 							createData?: Array<{
-								investigationId: string;
+								threadId: string;
 								ordinal: number;
 								generation: number;
 								readAt?: Date | null;
@@ -301,7 +298,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 						for (const item of op.createData) {
 							store.push({
 								id: `ae-${store.length + 1}`,
-								investigationId: item.investigationId,
+								threadId: item.threadId,
 								ordinal: item.ordinal,
 								generation: item.generation,
 								readAt: item.readAt ?? null,
@@ -332,21 +329,21 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		expect(store).toEqual([
 			{
 				id: "ae-1",
-				investigationId: "inv-covered",
+				threadId: "inv-covered",
 				ordinal: 10,
 				generation: 2,
 				readAt: now,
 			},
 			{
 				id: "ae-2",
-				investigationId: "inv-behind",
+				threadId: "inv-behind",
 				ordinal: 12,
 				generation: 2,
 				readAt: null,
 			},
 			{
 				id: "ae-3",
-				investigationId: "inv-diff-gen",
+				threadId: "inv-diff-gen",
 				ordinal: 5,
 				generation: 3,
 				readAt: null,
@@ -363,7 +360,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		const updateMany = vi.fn().mockResolvedValue({ count: 1 });
 		const prisma = {
 			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
-			investigation: { findMany: vi.fn().mockResolvedValue([row]) },
+			thread: { findMany: vi.fn().mockResolvedValue([row]) },
 			threadRead: { findMany: vi.fn().mockResolvedValue([]) },
 			attentionEvent: { updateMany, findMany: vi.fn().mockResolvedValue([]) },
 		};
@@ -387,7 +384,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 
 		const prismaMock = {
 			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
-			investigation: { findMany: vi.fn().mockResolvedValue(rows) },
+			thread: { findMany: vi.fn().mockResolvedValue(rows) },
 			threadAttention: { upsert: vi.fn().mockResolvedValue({}) },
 			attentionEvent: {
 				updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -395,7 +392,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 				findMany: vi.fn().mockResolvedValue([
 					{
 						id: "ae-unchanged",
-						investigationId: "inv-unchanged",
+						threadId: "inv-unchanged",
 						ordinal: 10,
 						generation: 2,
 					},
@@ -405,7 +402,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 				findMany: vi
 					.fn()
 					.mockResolvedValue([
-						{ investigationId: "inv-unchanged", generation: 2, ordinal: 10 },
+						{ threadId: "inv-unchanged", generation: 2, ordinal: 10 },
 					]),
 			},
 			$transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
@@ -448,19 +445,19 @@ describe("AttentionService.onApplicationBootstrap", () => {
 				findMany: vi.fn().mockResolvedValue([
 					{
 						id: "ae-covered",
-						investigationId: "inv-covered",
+						threadId: "inv-covered",
 						ordinal: 10,
 						generation: 2,
 					},
 					{
 						id: "ae-behind",
-						investigationId: "inv-behind",
+						threadId: "inv-behind",
 						ordinal: 12,
 						generation: 2,
 					},
 					{
 						id: "ae-diff-gen",
-						investigationId: "inv-diff-gen",
+						threadId: "inv-diff-gen",
 						ordinal: 5,
 						generation: 3,
 					},
@@ -469,9 +466,9 @@ describe("AttentionService.onApplicationBootstrap", () => {
 			},
 			threadRead: {
 				findMany: vi.fn().mockResolvedValue([
-					{ investigationId: "inv-covered", generation: 2, ordinal: 10 },
-					{ investigationId: "inv-behind", generation: 2, ordinal: 9 },
-					{ investigationId: "inv-diff-gen", generation: 2, ordinal: 99 },
+					{ threadId: "inv-covered", generation: 2, ordinal: 10 },
+					{ threadId: "inv-behind", generation: 2, ordinal: 9 },
+					{ threadId: "inv-diff-gen", generation: 2, ordinal: 99 },
 				]),
 			},
 		};
@@ -494,7 +491,7 @@ describe("AttentionService.onApplicationBootstrap", () => {
 				},
 				select: {
 					id: true,
-					investigationId: true,
+					threadId: true,
 					ordinal: true,
 					generation: true,
 				},
@@ -513,9 +510,9 @@ describe("AttentionService.onApplicationBootstrap", () => {
 
 it("a full delivery baseline hides earlier ids at the cutoff but keeps genuine same-time arrivals", async () => {
 	const row = (id: string) => ({
-		id, createdAt:new Date("2026-11-12T10:00:00Z"), investigationId:"inv", kind:"failed",
+		id, createdAt:new Date("2026-11-12T10:00:00Z"), threadId:"inv", kind:"failed",
 		detail:null, resetsAt:null, notify:true, silenced:false,
-		investigation:{ attention:null, agentInstance:null, harness:null },
+		thread:{ attention:null, agentInstance:null, harness:null },
 	});
 	const full = Array.from({length:200}, (_,i) => row(String(999-i)));
 	const tail = row("700");
@@ -534,17 +531,17 @@ it("a full delivery baseline hides earlier ids at the cutoff but keeps genuine s
 });
 
 describe("AttentionService.delivery with a concurrently deleted thread (#1541)", () => {
-	it("a reset poll skips the row whose investigation is gone and keeps the valid one", async () => {
-		const row = (id: string, investigation: unknown) => ({
+	it("a reset poll skips the row whose thread is gone and keeps the valid one", async () => {
+		const row = (id: string, thread: unknown) => ({
 			id,
 			createdAt: new Date("2026-11-12T10:00:00Z"),
-			investigationId: `inv-${id}`,
+			threadId: `inv-${id}`,
 			kind: "finished",
 			detail: null,
 			resetsAt: null,
 			notify: true,
 			silenced: false,
-			investigation,
+			thread,
 		});
 		const prismaMock = {
 			setting: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -584,14 +581,14 @@ describe("AttentionService.delivery for a stopped thread", () => {
 		const row = {
 			id: "ae-stopped",
 			createdAt: new Date("2026-11-12T10:00:00Z"),
-			investigationId: "inv-stopped",
+			threadId: "inv-stopped",
 			kind: "finished",
 			detail: null,
 			resetsAt: null,
 			notify: true,
 			silenced: false,
 			status: "stopped",
-			investigation: {
+			thread: {
 				attention: null,
 				agentInstance: null,
 				harness: null,

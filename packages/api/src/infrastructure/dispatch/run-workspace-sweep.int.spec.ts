@@ -19,7 +19,7 @@ import {
 	setRunWorkspaceSource,
 	unbindRun,
 } from "../../core/harness/run-worktree.js";
-import { releaseSettledWorkspace, settleRun, sweepRunWorkspaces } from "./investigation-run.js";
+import { releaseSettledWorkspace, settleRun, sweepRunWorkspaces } from "./thread-run.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1827 ms; 3x, rounded up to the second, at least 5 s (#1154)
 

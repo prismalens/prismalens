@@ -11,7 +11,7 @@ import {
 	type SendInterceptor,
 	uploadEach,
 } from "./composer-send";
-import type { AttachmentView } from "./investigation-events";
+import type { AttachmentView } from "./thread-events";
 
 describe("interceptSend", () => {
 	it("forwards envelope and now when there are no interceptors, resolving sent", async () => {

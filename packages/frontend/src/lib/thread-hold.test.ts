@@ -13,7 +13,6 @@ const row = (id: string, status: string, at: string, over = {}): ThreadUnit => (
 			id,
 			title: `T ${id}`,
 			status: "completed",
-			kind: "chat",
 			origin: "local",
 			schemaVersion: 1,
 			createdAt: "2026-11-12T10:00:00.000Z",

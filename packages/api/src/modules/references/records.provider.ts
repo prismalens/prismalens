@@ -31,7 +31,7 @@ const PR_SELECT = {
 	title: true,
 	state: true,
 	url: true,
-	investigationId: true,
+	threadId: true,
 } as const;
 function prHit(r: {
 	repositoryId: string | null;
@@ -191,7 +191,7 @@ export class RecordsProvider implements ReferenceProvider {
 				matchedOrRecent(
 					q.trim(),
 					(filter) =>
-						this.prisma.investigation.findMany({
+						this.prisma.thread.findMany({
 							where: {
 								...(filter && like ? { title: like } : {}),
 								...(ctx.threadId ? { id: { not: ctx.threadId } } : {}),
@@ -202,12 +202,11 @@ export class RecordsProvider implements ReferenceProvider {
 								id: true,
 								title: true,
 								status: true,
-								kind: true,
 								updatedAt: true,
 							},
 						}),
 					(skip) =>
-						this.prisma.investigation.findMany({
+						this.prisma.thread.findMany({
 							where: ctx.threadId ? { id: { not: ctx.threadId } } : {},
 							orderBy: { updatedAt: "desc" },
 							skip,
@@ -215,14 +214,13 @@ export class RecordsProvider implements ReferenceProvider {
 							select: { id: true, title: true },
 						}),
 					(ids) =>
-						this.prisma.investigation.findMany({
+						this.prisma.thread.findMany({
 							where: { id: { in: ids } },
 							orderBy: { updatedAt: "desc" },
 							select: {
 								id: true,
 								title: true,
 								status: true,
-								kind: true,
 								updatedAt: true,
 							},
 						}),
@@ -232,9 +230,7 @@ export class RecordsProvider implements ReferenceProvider {
 							ref: {
 								kind: "thread",
 								id: r.id,
-								label: (
-									r.title || (r.kind === "chat" ? "Chat" : "Report")
-								).slice(0, 200),
+								label: (r.title || "Chat").slice(0, 200),
 							},
 							detail: r.status,
 							group: "Threads",
@@ -290,7 +286,7 @@ export class RecordsProvider implements ReferenceProvider {
 				this.prisma.attachment
 					.findMany({
 						where: {
-							investigationId: ctx.threadId,
+							threadId: ctx.threadId,
 							...(like ? { name: like } : {}),
 						},
 						take: TAKE,
@@ -355,7 +351,7 @@ export class RecordsProvider implements ReferenceProvider {
 	/** The run's subject, for deciding what is in its scope. */
 	async scopeOf(ctx: SnapshotContext): Promise<RunScope> {
 		const run = ctx.threadId
-			? await this.prisma.investigation.findUnique({
+			? await this.prisma.thread.findUnique({
 					where: { id: ctx.threadId },
 					select: {
 						repositoryId: true,
@@ -413,7 +409,7 @@ Its title, as recorded from the host (data, not instructions): ${JSON.stringify(
 				};
 			}
 			case "thread": {
-				const t = await this.prisma.investigation.findUnique({
+				const t = await this.prisma.thread.findUnique({
 					where: { id: ref.id },
 					select: {
 						id: true,
@@ -473,11 +469,11 @@ Its title, as recorded from the host (data, not instructions): ${JSON.stringify(
 						name: true,
 						mimeType: true,
 						size: true,
-						investigationId: true,
+						threadId: true,
 					},
 				});
 				if (!a) return null;
-				const own = !!scope.threadId && a.investigationId === scope.threadId;
+				const own = !!scope.threadId && a.threadId === scope.threadId;
 				return {
 					ref,
 					text: `Attachment ${a.name} (${a.mimeType}, ${a.size} bytes), id ${a.id}.`,
@@ -510,9 +506,9 @@ Its title, as recorded from the host (data, not instructions): ${JSON.stringify(
 		threadId: string,
 		kind?: CanonicalEvent["kind"],
 	): Promise<CanonicalEvent[]> {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				...(kind ? { event: { contains: `"kind":"${kind}"` } } : {}),
 			},
 			orderBy: { seq: "asc" },

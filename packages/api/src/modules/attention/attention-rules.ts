@@ -58,7 +58,7 @@ export interface NotifyFacts {
 /**
  * Whether the event may raise a notification. Finishes notify only for threads the
  * operator started or watches; an agent-started thread's finish or failure never
- * notifies, so 40 started threads never raise 40 alerts. A mute silences everything.
+ * notifies, so 40 started threads never raise 40 notices. A mute silences everything.
  */
 export function mayNotify(f: NotifyFacts): boolean {
 	if (f.follow === "mute") return false;

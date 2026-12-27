@@ -8,6 +8,7 @@ import {
 	type ThreadTreeSettings,
 } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
 // The routes replace the whole record, so writes run one at a time, each from what the last saved.
@@ -32,10 +33,12 @@ export function useThreadContextSettings() {
 }
 
 /** The route replaces both fields, so a change to one keeps the other as read. */
-export function useUpdateThreadContextSettings() {
+export function useUpdateThreadContextSettings(ownError?: OwnError) {
 	const queryClient = useQueryClient();
 	const key = orpc.settings.threadContext.get.queryKey({ input: {} });
 	return useMutation({
+		mutationKey: ["settings.threadContext.update"],
+		meta: { ownError },
 		mutationFn: (patch: Partial<ThreadContextSettings>) =>
 			inOrder(async () => {
 				const saved = await orpc.settings.threadContext.update.call({
@@ -59,6 +62,7 @@ export function useUpdateTreeSettings() {
 	const queryClient = useQueryClient();
 	const key = orpc.threadTree.getSettings.queryKey({ input: {} });
 	return useMutation({
+		mutationKey: ["threadTree.updateSettings"],
 		mutationFn: (patch: Partial<ThreadTreeSettings>) =>
 			inOrder(async () => {
 				const saved = await orpc.threadTree.updateSettings.call({
@@ -76,7 +80,9 @@ export function useUpdateTreeSettings() {
 export function useSetHostImages() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		...orpc.sources.setHostImages.mutationOptions(),
+		...orpc.sources.setHostImages.mutationOptions({
+			meta: { ownError: "The line under the switch" },
+		}),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
 			queryClient.invalidateQueries({ queryKey: orpc.repositories.key() });

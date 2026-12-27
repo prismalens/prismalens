@@ -8,9 +8,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CanonicalEvent, JobMessageContext } from "@prismalens/contracts/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type QueuePort, runInvestigation, type SteerLine } from "./investigate.js";
+import { type QueuePort, runThread, type SteerLine } from "./run-thread.js";
 
-type Options = Parameters<typeof runInvestigation>[0];
+type Options = Parameters<typeof runThread>[0];
 type End = Parameters<QueuePort["ended"]>[1];
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-acp-harness.mjs");
@@ -43,6 +43,8 @@ function harness(lines: SteerLine[]) {
 	const log: unknown[] = [];
 	const ends: { ids: string[]; end: End }[] = [];
 	const starts: number[] = [];
+	/** Ends of turns that carried none of the queue's messages, by the prompts the agent had then. */
+	const emptyEnds: number[] = [];
 	const port: QueuePort = {
 		claim: async () => {
 			const next = lines.shift() ?? null;
@@ -56,20 +58,24 @@ function harness(lines: SteerLine[]) {
 			log.push(["started", ids, prompts().length]);
 		},
 		ended: async (ids, end) => {
+			if (!ids.length) {
+				emptyEnds.push(prompts().length);
+				return;
+			}
 			ends.push({ ids, end });
 			log.push(["ended", ids, prompts().length]);
 		},
 		onInterrupt: () => () => {},
 	};
-	return { methods, received, prompts, log, ends, starts, port };
+	return { methods, received, prompts, log, ends, emptyEnds, starts, port };
 }
 type Harness = ReturnType<typeof harness>;
 
 async function run(q: Harness, extra: Partial<Options> = {}, env: Record<string, string> = {}, mode = "resume") {
 	const events: CanonicalEvent[] = [];
-	for await (const event of runInvestigation({
+	for await (const event of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
-		context: { mode: "project-chat", thread: { subject: "none" } },
+		context: { thread: { subject: "none" } },
 		harness: "opencode",
 		descriptor: {
 			binary: process.execPath,
@@ -82,7 +88,6 @@ async function run(q: Harness, extra: Partial<Options> = {}, env: Record<string,
 		env: { ...process.env, FAKE_MODES: "build=Build", FAKE_ACP_MODE: mode, FAKE_RECORD_METHODS: q.methods, ...env },
 		initTimeoutMs: 10_000,
 		promptTimeoutMs: 10_000,
-		kind: "chat",
 		brief: "hello",
 		queue: q.port,
 		...extra,
@@ -124,6 +129,15 @@ describe("one message a turn", () => {
 			{ sent: true, outcome: "done" },
 		]);
 		expect(events.at(-1)?.kind).toBe("branch_done");
+	}, 30_000);
+
+	it("tells the queue that an opening turn ended which carried none of its messages", async () => {
+		const q = harness([line(A, "alpha")]);
+
+		await run(q);
+
+		expect(q.emptyEnds).toEqual([1]);
+		expect(q.log[0]).toEqual(["claim", A, 1]);
 	}, 30_000);
 
 	it("sends a slash command as its own prompt, alone", async () => {
@@ -312,7 +326,7 @@ describe("how a turn ends", () => {
 
 		expect(q.ends).toEqual([{ ids: [A], end: { sent: true, outcome: "stopped" } }]);
 		expect(q.log.filter((c) => (c as unknown[])[0] === "claim")).toEqual([["claim", A, 0]]);
-		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "thread cancelled" });
 	}, 30_000);
 
 	it("stops only the running turn on an interrupt naming it, and claims the next", async () => {
@@ -329,7 +343,7 @@ describe("how a turn ends", () => {
 			await started(ids, turnId);
 			if (ids[0] !== A) return;
 			poking = (async () => {
-				await vi.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 });
+				await vi.waitUntil(() => q.prompts().length === 1, { timeout: 15_000, interval: 50 });
 				answers.anotherTurn = interrupt(turnId + 1000);
 				await wait(300);
 				answers.endedByAnother = q.ends.length > 0;
@@ -371,7 +385,7 @@ describe("a turn after a stopped one", () => {
 			await started(ids, turnId);
 			if (ids[0] !== A) return;
 			stopped = vi
-				.waitFor(() => expect(q.prompts()).toHaveLength(1), { timeout: 15_000, interval: 50 })
+				.waitUntil(() => q.prompts().length === 1, { timeout: 15_000, interval: 50 })
 				.then(() => interrupt(turnId));
 		};
 

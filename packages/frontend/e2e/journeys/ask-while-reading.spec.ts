@@ -22,8 +22,8 @@ test("an approval that arrives while you are scrolled up shows its card at once,
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await res.json()) as {
+		threadId: string;
 	};
 	await visit(page, threadPath(id));
 	const last = page.getByText("Survey line 60 holds.", { exact: true });
@@ -66,8 +66,8 @@ test("an approval answered on another page stays answered here once you have gon
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await res.json()) as {
+		threadId: string;
 	};
 	await visit(page, threadPath(id));
 	const last = page.getByText("Survey line 60 holds.", { exact: true });

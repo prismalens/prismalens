@@ -326,7 +326,6 @@ function toRemoval(r: RemovalRecord, reason?: string): WorkspaceRemoval {
 	return {
 		runId: runIdOf(r.dir),
 		dir: r.dir,
-		serviceId: r.project ?? null,
 		removed: r.removed,
 		reason: reason ?? r.reason,
 		at: r.at,

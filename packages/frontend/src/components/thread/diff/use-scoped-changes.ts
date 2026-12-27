@@ -38,7 +38,7 @@ export function scopedChangesOptions(
 	scope: DiffScope,
 	turn: number | undefined,
 ) {
-	return orpc.investigations.getChanges.queryOptions({
+	return orpc.threadRuns.getChanges.queryOptions({
 		input: {
 			id: runId,
 			scope,
@@ -56,7 +56,7 @@ export function filePatchOptions(
 	path: string,
 ) {
 	return {
-		...orpc.investigations.getChangesPatch.queryOptions({
+		...orpc.threadRuns.getChangesPatch.queryOptions({
 			input: { id: runId, repo, from: ends.from, to: ends.to, path },
 		}),
 		staleTime: Number.POSITIVE_INFINITY,
@@ -192,11 +192,12 @@ export function revertToast(
 export function useRevert(runId: string) {
 	const client = useQueryClient();
 	return useMutation({
+		meta: { ownError: "revertOrSay shows its own toast" },
 		mutationFn: (input: Omit<RevertChangesInput, "id">) =>
-			orpc.investigations.revertChanges.call({ id: runId, ...input }),
+			orpc.threadRuns.revertChanges.call({ id: runId, ...input }),
 		onSettled: () =>
 			client.invalidateQueries({
-				queryKey: orpc.investigations.getChanges.key(),
+				queryKey: orpc.threadRuns.getChanges.key(),
 			}),
 	});
 }
@@ -266,7 +267,7 @@ export function useTranscriptTurnChanges(
 	const turns = ok?.state === "ok" ? (ok.scoped?.turns ?? []) : [];
 	const turnId = snapshotTurnFor(turns, seq.start, seq.next);
 	const turn = useQuery({
-		...orpc.investigations.getChanges.queryOptions({
+		...orpc.threadRuns.getChanges.queryOptions({
 			input: {
 				id: runId,
 				scope: "turn",

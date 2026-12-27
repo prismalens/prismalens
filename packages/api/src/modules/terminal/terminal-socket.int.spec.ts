@@ -16,11 +16,11 @@ vi.setConfig({ testTimeout: 5_000 }); // slowest test 150 ms; 3x, rounded up to 
 const SECRET = "s".repeat(64);
 const HOST_DEVICE: GateDevice = {
 	id: "host",
-	scopes: ["investigate:read", "investigate:operate", "admin:access"],
+	scopes: ["threads:read", "threads:operate", "admin:access"],
 };
 const PHONE: GateDevice = {
 	id: "phone",
-	scopes: ["investigate:read", "investigate:operate"],
+	scopes: ["threads:read", "threads:operate"],
 };
 
 class FakePty implements Pty {

@@ -37,7 +37,6 @@ const unit = (
 			id,
 			title: id,
 			status: "completed",
-			kind: "chat",
 			origin: "local",
 			schemaVersion: 1,
 			createdAt: at,

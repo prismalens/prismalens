@@ -8,7 +8,7 @@
  * Both scripts boot the packed `pl up` artifact and assert the same product
  * behaviour: on a machine with no runnable harness, POST
  * /api/threads is refused server-side with a 412 whose payload
- * matches the locally computed harness verdict, and no investigation child is
+ * matches the locally computed harness verdict, and no thread child is
  * forked. That sequence was written out twice and drifted twice inside a single
  * PR (#531), so it lives here now and has one home.
  *
@@ -31,12 +31,11 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * `InvestigationRun` is error-path-only; `InvestigationProcessor` is the
+ * `LiveThreadRun` is error-path-only; `ThreadProcessor` is the
  * unconditional child-start context. Matching either is what makes "no child
  * forked" mean it, rather than meaning "the child did not happen to fail".
  */
-const FORK_CONTEXT =
-	/"context"\s*:\s*"(?:InvestigationRun|InvestigationProcessor)"/;
+const FORK_CONTEXT = /"context"\s*:\s*"(?:LiveThreadRun|ThreadProcessor)"/;
 
 /**
  * @param {object} args
@@ -73,7 +72,7 @@ export async function assertRefusalGate({
 }) {
 	await sample();
 	if (!cookie) {
-		bad("refusal", "no session — cannot trigger an investigation");
+		bad("refusal", "no session — cannot trigger a thread");
 		return { partBLogOffset: 0 };
 	}
 
@@ -93,7 +92,7 @@ export async function assertRefusalGate({
 	const expected = await resolveExpected();
 
 	if (expected.runnable) {
-		// Not a product failure: this machine can run an investigation, so the
+		// Not a product failure: this machine can run a thread, so the
 		// refusal under test was never reachable. Say that, rather than reporting
 		// the invented regressions it looks like from here.
 		bad(
@@ -107,7 +106,7 @@ export async function assertRefusalGate({
 		refusedJson?.data?.reason === expected.reason
 	) {
 		ok(
-			"unrunnable investigation refused",
+			"unrunnable thread refused",
 			`status 412, failure=${refusedJson.data.failure}`,
 		);
 
@@ -117,12 +116,9 @@ export async function assertRefusalGate({
 		await sleep(2000);
 		await sample();
 		if (FORK_CONTEXT.test(readLog())) {
-			bad(
-				"refusal fork gate",
-				"investigation child forked despite 412 refusal",
-			);
+			bad("refusal fork gate", "thread child forked despite 412 refusal");
 		} else {
-			ok("no child forked on unrunnable investigation");
+			ok("no child forked on unrunnable thread");
 		}
 	} else {
 		bad(

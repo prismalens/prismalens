@@ -37,7 +37,12 @@ export function fetchServerDraft(client: QueryClient, scope: ComposerScope) {
 }
 
 export function useSaveDraft(client?: QueryClient) {
-	return useMutation(orpc.drafts.put.mutationOptions(), client);
+	return useMutation(
+		orpc.drafts.put.mutationOptions({
+			meta: { ownError: "The line under the box, once" },
+		}),
+		client,
+	);
 }
 
 export function useDeleteDraft() {

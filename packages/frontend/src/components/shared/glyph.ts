@@ -4,7 +4,7 @@
 /** The status glyph: 14px at the stroke `Status` and `Mark` use. */
 export const GLYPH = "size-3.5 shrink-0 stroke-[1.75]";
 
-/** That glyph's column, the same 16px as the xs project badge. */
+/** That glyph's column, 16px wide. */
 export const GLYPH_COL = "grid size-4 shrink-0 place-items-center";
 
 /** A keycap: control radius, 16px, glyphs centred. Colour is the caller's. */

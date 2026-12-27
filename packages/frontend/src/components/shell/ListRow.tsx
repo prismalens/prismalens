@@ -21,8 +21,8 @@ import { fact } from "@/components/kit/fact";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { relTime } from "@/components/kit/rel-time";
 import { statusWord } from "@/components/kit/Status";
-import { GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
+import { MARK_SIZE } from "@/components/shared/mark-size";
 import { Problem } from "@/components/shared/State";
 import {
 	type RowAskEntry,
@@ -452,9 +452,10 @@ function ListRowView({
 						{t.projectName ? (
 							<RowProjectMark t={t} named />
 						) : (
-							<span className={GLYPH_COL}>
-								<MessageSquare aria-hidden className="size-3.5" />
-							</span>
+							<MessageSquare
+								aria-hidden
+								className={cn(MARK_SIZE.row, "shrink-0")}
+							/>
 						)}
 						<span className="min-w-0 truncate">
 							{t.projectName?.split("/").pop() ?? "No project"}

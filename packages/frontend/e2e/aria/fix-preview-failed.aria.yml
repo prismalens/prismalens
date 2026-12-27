@@ -3,5 +3,5 @@
   - text: Preview didn't load
   - button "Retry"
 - alert:
-  - text: Thread didn't start
+  - text: "Thread didn't start: The agent is not signed in."
   - button "Retry"

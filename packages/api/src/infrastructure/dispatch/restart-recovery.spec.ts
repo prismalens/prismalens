@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type {
-	InvestigationJobData,
+	ThreadJobData,
 	RestartRecovery,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
@@ -77,7 +77,6 @@ const facts = (over: Partial<RestartFacts> = {}): RestartFacts => ({
 	stoppedAt: new Date("2026-10-28T08:52:00Z"),
 	resumedAt: NOW,
 	timeZone: "UTC",
-	turn: "report",
 	deniedAsks: [],
 	workspace: [{ repo: null, state: "as-was", head: "4f1c2ab9d0" }],
 	...over,
@@ -86,7 +85,7 @@ const facts = (over: Partial<RestartFacts> = {}): RestartFacts => ({
 describe("composeRestartMessage (#981)", () => {
 	it("names the gap, the uncertain last command, the workspace and the next step", () => {
 		expect(composeRestartMessage(facts())).toBe(
-			"PrismaLens stopped at 28 Oct, 08:52 and started again at 28 Oct, 09:14 (times UTC), 22 minutes later. Your last command may or may not have completed: check before relying on its effect. Your workspace is at commit 4f1c2ab, as it was. Continue the investigation from your last step.",
+			"PrismaLens stopped at 28 Oct, 08:52 and started again at 28 Oct, 09:14 (times UTC), 22 minutes later. Your last command may or may not have completed: check before relying on its effect. Your workspace is at commit 4f1c2ab, as it was. Continue the thread from your last step.",
 		);
 	});
 
@@ -109,7 +108,7 @@ describe("composeRestartMessage (#981)", () => {
 
 	it("an interrupted answer is told the question, and a denied ask may be asked again", () => {
 		const text = composeRestartMessage(
-			facts({ turn: "answer", question: "why did p99 jump?", deniedAsks: ["run kubectl rollout restart"] }),
+			facts({ question: "why did p99 jump?", deniedAsks: ["run kubectl rollout restart"] }),
 		);
 		expect(text).toContain(
 			"Your request to run kubectl rollout restart was closed unanswered because PrismaLens stopped; ask again if you still need it.",
@@ -118,7 +117,7 @@ describe("composeRestartMessage (#981)", () => {
 	});
 });
 
-describe("composeRestartMessage after a provider refusal or a restart on a report turn (#1334 L3-03)", () => {
+describe("composeRestartMessage after a provider refusal or a restart (#1334 L3-03)", () => {
 	it("a provider note says a tool had run, asks to confirm a state-changing command, never quotes the message, and ends Carry on from your last step.", () => {
 		const text = composeRestartMessage(
 			facts({ cause: "provider", question: "PL-SECRET refused words" }),
@@ -133,9 +132,9 @@ describe("composeRestartMessage after a provider refusal or a restart on a repor
 		expect(text).not.toContain("The message it refused was");
 	});
 
-	it("a provider note on an answer turn also never quotes the question and ends Carry on from your last step.", () => {
+	it("a provider note also never quotes the question and ends Carry on from your last step.", () => {
 		const text = composeRestartMessage(
-			facts({ cause: "provider", turn: "answer", question: "why did p99 jump?" }),
+			facts({ cause: "provider", question: "why did p99 jump?" }),
 		);
 		expect(text).not.toContain("why did p99 jump?");
 		expect(text).not.toContain("The message it refused was");
@@ -143,12 +142,12 @@ describe("composeRestartMessage after a provider refusal or a restart on a repor
 	});
 
 	it.each([undefined, "agent_exit"] as const)(
-		"a report turn with a question (cause %s) ends You were acting on the question and Carry on with it.",
+		"a turn with a question (cause %s) ends You were answering the question and Answer it.",
 		(cause) => {
 			const text = composeRestartMessage(
 				facts({ ...(cause ? { cause } : {}), question: "PL-B resent words" }),
 			);
-			expect(text.endsWith('You were acting on: "PL-B resent words". Carry on with it.')).toBe(true);
+			expect(text.endsWith('You were answering: "PL-B resent words". Answer it.')).toBe(true);
 			expect(text).not.toContain("The message it refused was");
 		},
 	);
@@ -161,14 +160,14 @@ describe("composeRestartMessage after a provider refusal or a restart on a repor
 
 	it("a restart or agent exit keeps its own wording", () => {
 		expect(composeRestartMessage(facts({ cause: "agent_exit" }))).toBe(
-			"Your agent process exited at 28 Oct, 08:52 (times UTC) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it. Your workspace is at commit 4f1c2ab, as it was. Continue the investigation from your last step.",
+			"Your agent process exited at 28 Oct, 08:52 (times UTC) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it. Your workspace is at commit 4f1c2ab, as it was. Continue the thread from your last step.",
 		);
 	});
 });
 
 describe("observeWorkspace (#981 OBJ-011)", () => {
 	it("tells a kept, changed, moved and rebuilt workspace apart from what git shows", async () => {
-		const { observeWorkspace } = await import("./investigation-run.js");
+		const { observeWorkspace } = await import("./thread-run.js");
 		const H = "4f1c2ab9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f";
 		const git = (dir: string, args: string[]) =>
 			args[0] === "rev-parse"
@@ -199,7 +198,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 
 
 	it("keeps wakeId, messageId and delivers on an answer turn", () => {
-		const original: InvestigationJobData = {
+		const original: ThreadJobData = {
 			threadId: "inv-1",
 			resume: {
 				text: "what is happening?",
@@ -225,7 +224,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 			path: "/data/attachments/worker.log",
 		};
 		const context = { addendum: "Use the attached log.", quotes: [] };
-		const original: InvestigationJobData = {
+		const original: ThreadJobData = {
 			threadId: "inv-1",
 			resume: {
 				text: "why does the worker crash?",
@@ -252,7 +251,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 			path: "/data/attachments/worker.log",
 		};
 		const context = { addendum: "Use the attached log.", quotes: [] };
-		const original: InvestigationJobData = {
+		const original: ThreadJobData = {
 			threadId: "inv-1",
 			chat: { text: "why does the worker crash?", attachments: [attachment], context },
 		};
@@ -265,7 +264,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 	});
 
 	it("does not set wake fields when absent in original", () => {
-		const noWake: InvestigationJobData = {
+		const noWake: ThreadJobData = {
 			threadId: "inv-1",
 			resume: {
 				text: "what is happening?",
@@ -280,9 +279,9 @@ describe("recoveryPayload (#1179 D6)", () => {
 	});
 
 	const rewound = (
-		rewind: NonNullable<InvestigationJobData["resume"]>["rewind"],
+		rewind: NonNullable<ThreadJobData["resume"]>["rewind"],
 		handoff: boolean,
-	): InvestigationJobData => ({
+	): ThreadJobData => ({
 		threadId: "inv-1",
 		resume: {
 			text: "EDITED question",

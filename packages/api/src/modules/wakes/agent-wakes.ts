@@ -28,20 +28,20 @@ export async function endAgentWakes(
 	if (!threadIds.length) return;
 	await endSubscriptions(
 		prisma,
-		{ investigationId: { in: [...threadIds] } },
+		{ threadId: { in: [...threadIds] } },
 		"run_stopped",
 	);
 	// Watches go first: if that fails nothing was cancelled, and a wake that outlives a
 	// stopped or settled thread is ended when it fires (session-lifecycle).
 	await prisma.prWatch.deleteMany({
-		where: { investigationId: { in: [...threadIds] } },
+		where: { threadId: { in: [...threadIds] } },
 	});
 	await prisma.cronJob.deleteMany({
-		where: { investigationId: { in: [...threadIds] } },
+		where: { threadId: { in: [...threadIds] } },
 	});
 	await prisma.threadWake.updateMany({
 		where: {
-			investigationId: { in: [...threadIds] },
+			threadId: { in: [...threadIds] },
 			kind: { in: [...AGENT_WAKE_KINDS] },
 			state: "pending",
 		},

@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { buildOpenApiSpec } from "./build-spec.js";
 
-// The thread API includes 37 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
+// The thread API includes 43 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
 const routes = [
 	["get", "/thread-records"],
 	["get", "/threads/{id}"],
@@ -21,6 +21,12 @@ const routes = [
 	["post", "/threads/{id}/messages"],
 	["patch", "/threads/{id}/messages/{messageId}"],
 	["delete", "/threads/{id}/messages/{messageId}"],
+	["get", "/threads/{id}/line"],
+	["post", "/threads/{id}/messages/{messageId}/edit"],
+	["put", "/threads/{id}/messages/{messageId}/edit"],
+	["delete", "/threads/{id}/messages/{messageId}/edit"],
+	["post", "/threads/{id}/messages/{messageId}/restore"],
+	["post", "/threads/{id}/messages/{messageId}/now"],
 	["get", "/threads/{id}/handoff"],
 	["post", "/threads/{id}/asks/{askId}"],
 	["post", "/threads/{id}/subagents/{sessionId}/cancel"],
@@ -58,14 +64,14 @@ describe("OpenAPI thread route wire", () => {
 		spec = await buildOpenApiSpec([{ url: "/api", description: "test" }]);
 	});
 
-	it("documents exactly the signed contract methods and paths, keeps /restart and documents no /investigations or /incidents route", () => {
+	it("documents exactly the signed contract methods and paths, keeps /restart and documents no /thread-runs route", () => {
 		const paths = spec.paths ?? {};
 		const methods = ["get", "post", "patch", "delete", "put", "head", "options", "trace"] as const;
 		const moved = Object.entries(paths).flatMap(([path, operations]) => {
-			if (path !== "/thread-records" && !/^\/(?:threads\/\{|investigations(?:\/|$))/.test(path)) return [];
+			if (path !== "/thread-records" && !/^\/(?:threads\/\{|threads(?:\/|$))/.test(path)) return [];
 			return methods.flatMap((method) => {
 				const tags = operations?.[method]?.tags ?? [];
-				return tags.includes("investigations") || tags.includes("run-workspaces")
+				return tags.includes("threadRuns") || tags.includes("run-workspaces")
 					? [[method, path]]
 					: [];
 			});
@@ -73,9 +79,8 @@ describe("OpenAPI thread route wire", () => {
 		expect(moved.map((pair) => pair.join(" ")).sort()).toEqual(
 			routes.map((pair) => pair.join(" ")).sort(),
 		);
-		expect(Object.keys(paths).filter((path) => /^\/investigations(?:\/|$)/.test(path))).toEqual([]);
+		expect(Object.keys(paths).filter((path) => /^\/thread-runs(?:\/|$)/.test(path))).toEqual([]);
 		expect(Object.keys(paths["/restart"] ?? {})).toContain("get");
-		expect(Object.keys(paths).filter((path) => /^\/incidents(?:\/|$)/.test(path))).toEqual([]);
 	});
 
 	it("keeps the request and response schemas at their signed paths", () => {

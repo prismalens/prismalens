@@ -35,8 +35,8 @@ const { TreeGateway } = await import("./tree-gateway.service.js");
 const { TreeIo } = await import("./tree-io.service.js");
 const { TreeSettings } = await import("./tree-settings.service.js");
 const { ProposalsService } = await import("./proposals.service.js");
-const { InvestigationsController } = await import("../investigations/investigations.controller.js");
-const { InvestigationsService } = await import("../investigations/investigations.service.js");
+const { ThreadRunsController } = await import("../thread-runs/thread-runs.controller.js");
+const { ThreadRunsService } = await import("../thread-runs/thread-runs.service.js");
 const { tryExclusive } = await import("../threads/thread-gate.js");
 
 const SERVER = "prismalens-abcdefgh23";
@@ -94,7 +94,7 @@ const watches = {
 	}),
 };
 // Where the undo went before it was gated, so this spec also describes that code.
-vi.mock("../investigations/turn-revert.js", () => ({
+vi.mock("../thread-runs/turn-revert.js", () => ({
 	queueRevert: async (_id: string, turn?: number) => {
 		ran.push(["undo", turn]);
 		return { value: { turn, message: "queued, runs when this turn ends" } };
@@ -185,6 +185,7 @@ function start() {
 		addPromptNote: () => {},
 		requestCancel: async () => holders,
 		cancelOrphanedRun: async () => {},
+		holdLine: async () => {},
 		restoreFollowUp: async () => false,
 		sendMessage: (_id: string, { text, origin }: { text: string; origin: { about?: string } }) => {
 			heard.push(text);
@@ -192,7 +193,7 @@ function start() {
 			return "queued";
 		},
 	};
-	const investigations = {
+	const threadRuns = {
 		lastEventSeq: async () => 0,
 		appendEvents: async () => ({ inserted: 1, duplicates: 0 }),
 		allEvents: async () => [],
@@ -200,25 +201,25 @@ function start() {
 	};
 	const bus = { publish: async () => {} };
 	settings = new TreeSettings(prisma);
-	asks = new AsksService(prisma, dispatch as never, investigations as never, bus as never);
-	const io = new TreeIo(prisma, dispatch as never, investigations as never, { isActive: () => false, emit: () => {} } as never);
+	asks = new AsksService(prisma, dispatch as never, threadRuns as never, bus as never);
+	const io = new TreeIo(prisma, dispatch as never, threadRuns as never, { isActive: () => false, emit: () => {} } as never);
 	actions = new PendingActionsService(prisma, settings, io, asks);
-	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, investigations as never, settings, actions, io);
+	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, threadRuns as never, settings, actions, io);
 	const http = {
 		httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) },
 	};
 	gateway = new GatewayService(prisma, http as never, modules as never);
 	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
 	new TreeGateway(gateway, tree, actions, proposals, settings).onModuleInit();
-	const controller = new InvestigationsController(new InvestigationsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
+	const controller = new ThreadRunsController(new ThreadRunsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
 	stop = async (id) => {
-		const { cancel } = controller.investigations() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;
-		await cancel?.["~orpc"].handler({ input: { id }, context: { request: { operator: { device: { id: "dev", scopes: ["investigate:operate"] } } } } });
+		const { cancel } = controller.threadRuns() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;
+		await cancel?.["~orpc"].handler({ input: { id }, context: { request: { operator: { device: { id: "dev", scopes: ["threads:operate"] } } } } });
 	};
 }
 
 async function thread(accessLevel: string | null) {
-	return (await prisma.investigation.create({ data: { status: "running", kind: "chat", title: "Fix the pool", accessLevel } })).id;
+	return (await prisma.thread.create({ data: { status: "running", title: "Fix the pool", accessLevel } })).id;
 }
 
 const REPOS = [{ name: "shop", dir: "C:/work/shop" }] as never;
@@ -226,9 +227,9 @@ const REPOS = [{ name: "shop", dir: "C:/work/shop" }] as never;
 /** A run of `agent` on the thread, calling PrismaLens's tools as that agent does. */
 async function run(
 	id: string,
-	{ agent, prompted, attended = true, waitForAsks, level = "supervised" }: { agent: string; prompted: boolean; attended?: boolean; waitForAsks?: boolean; level?: AccessLevel },
+	{ agent, prompted, level = "supervised" }: { agent: string; prompted: boolean; level?: AccessLevel },
 ) {
-	const lease = await gateway.lease(id, SERVER, agent, undefined, { subject: "project", attended, waitForAsks, agent, dock: false }, null, REPOS);
+	const lease = await gateway.lease(id, SERVER, agent, { subject: "project", agent, dock: false }, REPOS);
 	if (!lease) throw new Error("no lease");
 	/** The agent's own approval cards, each answered Allow. */
 	const own: string[] = [];
@@ -240,7 +241,7 @@ async function run(
 				return { allow: true, optionId: "allow", outcome: "approved" };
 			},
 		},
-		{ unattended: !attended, gateway: { ...lease, connected: () => true } },
+		{ gateway: { ...lease, connected: () => true } },
 	);
 	const rpc = async (tool: string, args: unknown) => {
 		const res = await gateway.serve(
@@ -306,9 +307,9 @@ afterAll(async () => {
 	rmSync(env.root, { recursive: true, force: true });
 });
 beforeEach(async () => {
-	for (const m of ["pendingAction", "toolAsk", "treeAllowance", "investigationEvent", "setting"] as const)
+	for (const m of ["pendingAction", "toolAsk", "treeAllowance", "threadEvent", "setting"] as const)
 		await (prisma[m] as unknown as { deleteMany: () => Promise<unknown> }).deleteMany();
-	await prisma.investigation.deleteMany();
+	await prisma.thread.deleteMany();
 	ran.length = 0;
 	heard.length = 0;
 	about.length = 0;
@@ -378,40 +379,6 @@ describe.each(AGENTS)("$agent, through its own prompt: $prompted", ({ agent, pro
 		});
 	});
 
-	it.each(ASKING)("unwatched at %s: opening a pull request is refused at once, with no card", async (level) => {
-		const id = await thread(level);
-		const { own, call } = await run(id, { agent, prompted, level, attended: false });
-
-		const out = await call("pl_pr_create", OPEN);
-
-		expect(out).toEqual({
-			isError: true,
-			body: {
-				error: "disabled",
-				message: "Create a pull request needs the user's approval at this thread's permission level, and nobody is watching this run.",
-				next: "Leave it undone and say so in your answer.",
-			},
-		});
-		expect(ran).toEqual([]);
-		expect([...own, ...(await cards(id))]).toEqual([]);
-	});
-
-	it("unwatched at Full access: opening a pull request runs, as the level says", async () => {
-		const id = await thread("full-access");
-		const { call } = await run(id, { agent, prompted, level: "full-access", attended: false });
-		await call("pl_pr_create", OPEN);
-		expect(ran).toEqual([["open", OPEN]]);
-	});
-
-	it.each([
-		["pl_pr_finish", MERGE],
-		["pl_turn_revert", { turn: 3 }],
-	])("unwatched at Full access: %s is not one of the run's tools", async (tool, args) => {
-		const id = await thread("full-access");
-		const { call } = await run(id, { agent, prompted, level: "full-access", attended: false });
-		expect(await call(tool, args)).toEqual({ protocolError: expect.stringContaining(`Unknown tool: ${tool}`) });
-		expect(ran).toEqual([]);
-	});
 });
 
 describe("what decides is the thread's stored level", () => {
@@ -421,14 +388,6 @@ describe("what decides is the thread's stored level", () => {
 		const id = await thread(stored);
 		const { call } = await run(id, direct);
 		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ body: { status: "pending_approval" } });
-		expect(ran).toEqual([]);
-	});
-
-	it.each(ACTIONS)("a scheduled run set to wait for the person asks to $does at Full access too", async (action) => {
-		const id = await thread("full-access");
-		const { call } = await run(id, { ...direct, level: "full-access", waitForAsks: true });
-		expect(await call(action.tool, action.args)).toMatchObject({ body: { status: "pending_approval" } });
-		expect((await cards(id)).map((c) => c.permission?.why)).toEqual(["wait_for_me"]);
 		expect(ran).toEqual([]);
 	});
 
@@ -455,7 +414,7 @@ describe("what decides is the thread's stored level", () => {
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
 		expect(ran).toEqual([]);
-		await prisma.investigation.update({ where: { id }, data: { accessLevel: "full-access" } });
+		await prisma.thread.update({ where: { id }, data: { accessLevel: "full-access" } });
 		await call("pl_turn_revert", { turn: 3 });
 		expect(ran).toEqual([["undo", 3]]);
 	});
@@ -463,7 +422,7 @@ describe("what decides is the thread's stored level", () => {
 	it("a thread that is gone runs nothing", async () => {
 		const id = await thread("full-access");
 		const { call } = await run(id, direct);
-		await prisma.investigation.delete({ where: { id } });
+		await prisma.thread.delete({ where: { id } });
 		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ isError: true, body: { error: "run_ended" } });
 		expect(ran).toEqual([]);
 	});
@@ -471,7 +430,7 @@ describe("what decides is the thread's stored level", () => {
 	it("a level that can't be read runs nothing and opens no card", async () => {
 		const id = await thread("full-access");
 		const { call } = await run(id, direct);
-		const read = vi.spyOn(prisma.investigation, "findUnique").mockRejectedValueOnce(new Error("disk I/O error"));
+		const read = vi.spyOn(prisma.thread, "findUnique").mockRejectedValueOnce(new Error("disk I/O error"));
 		const out = await call("pl_pr_finish", MERGE);
 		read.mockRestore();
 		expect(out).toMatchObject({ isError: true, body: { error: "internal" } });
@@ -579,7 +538,7 @@ describe("the card", () => {
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
 		await stop(id);
-		await prisma.investigation.update({ where: { id }, data: state });
+		await prisma.thread.update({ where: { id }, data: state });
 		await answer(id, "approve");
 		expect(ran).toEqual([]);
 		expect(heard).toEqual([]);
@@ -590,7 +549,7 @@ describe("the card", () => {
 		const id = await thread("supervised");
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
-		await prisma.investigation.update({ where: { id }, data: { status: "completed", lastTurnOutcome: "answered" } });
+		await prisma.thread.update({ where: { id }, data: { status: "completed", lastTurnOutcome: "answered" } });
 		await answer(id, "approve");
 		expect(ran).toEqual([["finish", MERGE]]);
 	});

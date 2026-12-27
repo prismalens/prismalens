@@ -79,7 +79,7 @@ function harness(
 ) {
 	const repos = opts.repos ?? [repo(opts.url ?? GITHUB)];
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async () =>
 				opts.noWorkspace
 					? null
@@ -163,7 +163,7 @@ describe("GitActionsService.execute: a user action during a turn", () => {
 		});
 		expect(h.prisma.job.count).toHaveBeenCalledWith({
 			where: {
-				investigationId: ID,
+				threadId: ID,
 				status: { in: ["pending", "running"] },
 			},
 		});
@@ -378,7 +378,7 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 			const h = harness();
 			h.credentials.checkAccess.mockResolvedValue(access);
 			const db = fakeDb({
-				investigations: [{ id: ID, repositoryId: null, workspace: null }],
+				threadRuns: [{ id: ID, repositoryId: null, workspace: null }],
 				settings: [{ key: "threads.context", value: JSON.stringify({ prStatus: false }) }],
 				repositories: [],
 			});
@@ -388,7 +388,7 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 			// The first link is cut off while its event is written.
 			const appendEvents = vi.fn(async () => ({ inserted: 1, duplicates: 0 }));
 			appendEvents.mockRejectedValueOnce(new GitActionError("interrupted"));
-			(db as any).investigationEvent = { findFirst: async () => null };
+			(db as any).threadEvent = { findFirst: async () => null };
 			const real = new PullRequestsService(
 				db as never,
 				{} as never,

@@ -168,7 +168,6 @@ function RenameFromMenu() {
 		id: THREAD,
 		title: "Old name",
 		status: "idle",
-		incidentId: null,
 		scheduleId: null,
 		repositoryId: null,
 		settledAt: null,

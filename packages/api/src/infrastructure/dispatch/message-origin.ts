@@ -2,17 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	type InvestigationJobData,
 	type MessageOrigin,
 	type MessagePart,
 	partsOf,
+	type ThreadJobData,
 } from "@prismalens/contracts";
 import type { OutgoingMessage } from "@prismalens/engine";
 import { CONTINUE_TEXT } from "./restart-recovery.js";
 
 /** A job for a new thread: its opening message names its sender, so a forgotten one does not compile. */
-export type OpeningJob = InvestigationJobData & { origin: MessageOrigin };
-type Resume = NonNullable<InvestigationJobData["resume"]>;
+export type OpeningJob = ThreadJobData & { origin: MessageOrigin };
+type Resume = NonNullable<ThreadJobData["resume"]>;
 
 export const fromPerson = (text: string): OutgoingMessage => ({
 	text,
@@ -44,13 +44,13 @@ export function jobMessage(resume: Resume): OutgoingMessage {
 }
 
 /** Who sent a job's opening message, for a job queued before it said so too. */
-export function openingOrigin(data: InvestigationJobData): MessageOrigin {
+export function openingOrigin(data: ThreadJobData): MessageOrigin {
 	if (data.origin) return data.origin;
 	if (data.thread?.byAgent && data.startedBy !== "person")
 		return { kind: "thread" };
 	if (data.startedBy === "schedule" || data.scheduled)
 		return { kind: "schedule" };
-	return data.unattended ? { kind: "system" } : { kind: "person" };
+	return { kind: "person" };
 }
 
 /** Messages as one, a blank line between them, each with its own sender; `mixed` is who a batch of several kinds is from. */
@@ -69,6 +69,44 @@ export function batchOf(
 			: { text, origin: { kind }, parts: [...parts] };
 	}
 	return { text, origin: { kind: mixed }, parts: [...parts] };
+}
+
+const LABEL_CHARS = 120;
+const firstLine = (text: string): string => {
+	const line =
+		text
+			.replace(/^\[PrismaLens\] /, "")
+			.trim()
+			.split("\n")[0] ?? "";
+	return line.length > LABEL_CHARS
+		? `${line.slice(0, LABEL_CHARS - 1)}…`
+		: line;
+};
+
+/** What a waiting row says for a message that no person, thread or app wrote; theirs show their own words. */
+export function labelOf({
+	text,
+	origin,
+	parts = [],
+}: OutgoingMessage): string | undefined {
+	switch (origin.kind) {
+		case "schedule":
+			return "scheduled message";
+		case "pr":
+			return "new activity";
+		case "wake":
+			return firstLine(text) || undefined;
+		case "system":
+			if (origin.about) return `your answer about ${origin.about}`;
+			if (
+				parts.length > 1 &&
+				parts.every((p) => ["thread", "child"].includes(p.origin.kind))
+			)
+				return `results from ${parts.length} threads`;
+			return firstLine(text) || undefined;
+		default:
+			return undefined;
+	}
 }
 
 /** The fields a job's `resume`, a queued line or an event keeps of who sent a message. */

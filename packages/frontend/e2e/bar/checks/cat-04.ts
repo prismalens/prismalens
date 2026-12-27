@@ -11,7 +11,6 @@ function makeThread(partial: Partial<AttentionThread> = {}): AttentionThread {
 	return {
 		id: "th-1",
 		title: "Test",
-		kind: "chat",
 		startedBy: null,
 		answer: null,
 		status: null,
@@ -774,11 +773,11 @@ export default defineChecks([
 		item: "4.7",
 		async run({ page, open }) {
 			// A turn of its own that stays running (the fake agent's live-stuck session).
-			const investigationId = await startChat(
+			const threadId = await startChat(
 				page,
 				"Keep going fake-session:live-stuck",
 			);
-			await open(`/threads/${investigationId}`, "thread-page");
+			await open(`/threads/${threadId}`, "thread-page");
 			const followBtn = page.getByTestId("thread-follow");
 			await expect(followBtn).toBeVisible();
 			await followBtn.click();

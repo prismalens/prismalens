@@ -10,10 +10,10 @@ import {
 	deliverLive,
 	eventFactory,
 	hideQueryDevtools,
-	INVESTIGATION_ID,
 	installStreamDouble,
 	RUN_ID,
 	serveChat,
+	THREAD_ID,
 } from "./live-stream-fixtures";
 
 test.describe("#752 — a follow-up on a finished chat", () => {
@@ -35,7 +35,7 @@ test.describe("#752 — a follow-up on a finished chat", () => {
 		);
 		let sent: Record<string, unknown> | null = null;
 		await page.route(
-			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/messages`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/messages`,
 			async (route) => {
 				sent = route.request().postDataJSON() as Record<string, unknown>;
 				status = "running";
@@ -47,7 +47,7 @@ test.describe("#752 — a follow-up on a finished chat", () => {
 			},
 		);
 
-		await page.goto(`/threads/${INVESTIGATION_ID}`);
+		await page.goto(`/threads/${THREAD_ID}`);
 		const original = page.getByText("Mapping the connection pool", {
 			exact: true,
 		});
@@ -62,7 +62,6 @@ test.describe("#752 — a follow-up on a finished chat", () => {
 			.poll(() => sent)
 			.toMatchObject({
 				text: "Why did the pool saturate at 14:02?",
-				kind: "chat",
 			});
 		await expect(input).toBeEmpty();
 		// The refetch reads `running`, so the stream double opens.
@@ -82,8 +81,8 @@ test.describe("#752 — a follow-up on a finished chat", () => {
 			delivered: true,
 			resumed: [{ name: "checkout-api", head: "1a2b3c4d5e6f" }],
 		};
-		await deliverLive(page, INVESTIGATION_ID, resumed);
-		await deliverLive(page, INVESTIGATION_ID, {
+		await deliverLive(page, THREAD_ID, resumed);
+		await deliverLive(page, THREAD_ID, {
 			kind: "agent_step",
 			...base,
 			seq: 11,

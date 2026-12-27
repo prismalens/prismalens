@@ -133,14 +133,14 @@ export class Citations {
 		const at = parseEventKey(key);
 		if (!at) return null;
 		const [thread, row] = await Promise.all([
-			this.prisma.investigation.findUnique({
+			this.prisma.thread.findUnique({
 				where: { id: threadId },
 				select: { title: true },
 			}),
-			this.prisma.investigationEvent.findUnique({
+			this.prisma.threadEvent.findUnique({
 				where: {
-					investigationId_branchId_seq: {
-						investigationId: threadId,
+					threadId_branchId_seq: {
+						threadId: threadId,
 						branchId: at.branchId,
 						seq: at.seq,
 					},
@@ -171,14 +171,14 @@ export class Citations {
 		ordinal: number,
 	): Promise<{ turn: number; from: number; until: number | null }> {
 		const [ops, firstAgent] = await Promise.all([
-			this.prisma.investigationEvent.findMany({
-				where: { investigationId: threadId, event: { contains: OP } },
+			this.prisma.threadEvent.findMany({
+				where: { threadId: threadId, event: { contains: OP } },
 				orderBy: { ordinal: "asc" },
 				select: { ordinal: true, event: true },
 			}),
-			this.prisma.investigationEvent.findFirst({
+			this.prisma.threadEvent.findFirst({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					event: { contains: '"kind":"agent_step"' },
 				},
 				orderBy: { ordinal: "asc" },
@@ -244,9 +244,9 @@ export class Citations {
 	/** The thread's reset count: a reset bumps it with the delete of its citations. */
 	private async generation(
 		threadId: string,
-		db: Pick<PrismaService, "investigation"> = this.prisma,
+		db: Pick<PrismaService, "thread"> = this.prisma,
 	): Promise<number | null> {
-		const t = await db.investigation.findUnique({
+		const t = await db.thread.findUnique({
 			where: { id: threadId },
 			select: { eventGeneration: true },
 		});
@@ -306,7 +306,7 @@ export class Citations {
 		const at = parseEventKey(key);
 		if (!row || !at) return null;
 		const [thread, cited] = await Promise.all([
-			this.prisma.investigation.findUnique({
+			this.prisma.thread.findUnique({
 				where: { id: threadId },
 				select: {
 					id: true,
@@ -324,10 +324,10 @@ export class Citations {
 					},
 				},
 			}),
-			this.prisma.investigationEvent.findUnique({
+			this.prisma.threadEvent.findUnique({
 				where: {
-					investigationId_branchId_seq: {
-						investigationId: threadId,
+					threadId_branchId_seq: {
+						threadId: threadId,
 						branchId: at.branchId,
 						seq: at.seq,
 					},
@@ -340,9 +340,9 @@ export class Citations {
 		// A turn of up to TURN_ROWS reads whole; a longer one reads its opening half, then half from
 		// the cited row (or straight on, when the opening holds it), and counts what it skips in place.
 		const from = (gte: number, take: number) =>
-			this.prisma.investigationEvent.findMany({
+			this.prisma.threadEvent.findMany({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					ordinal: {
 						gte,
 						...(span.until !== null ? { lt: span.until } : {}),
@@ -361,9 +361,9 @@ export class Citations {
 			: await from(Math.max(headEnd + 1, cited.ordinal), TURN_ROWS / 2);
 		const tailEnd = tail.at(-1)?.ordinal ?? headEnd;
 		const between = (gt: number, lt: number | null) =>
-			this.prisma.investigationEvent.count({
+			this.prisma.threadEvent.count({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					ordinal: { gt, ...(lt !== null ? { lt } : {}) },
 				},
 			});

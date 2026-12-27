@@ -74,8 +74,8 @@ export interface Scaffold {
 			Partial<Pick<Scaffold, "imports" | "entry" | "files" | "next">>
 		>
 	>;
-	/** `path` for ids like `thread/panel/pr`: one or more words joined by /, the first naming the object's file. */
-	readonly ids?: "path";
+	/** `path` for ids like `thread/panel/pr`: one or more words joined by /, the first naming the object's file; `plain` for one word, or words joined by - or a dot. */
+	readonly ids?: "path" | "plain";
 	/** Import lines the entry needs. */
 	readonly imports: readonly string[];
 	readonly entry: string;

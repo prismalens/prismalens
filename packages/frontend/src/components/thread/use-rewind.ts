@@ -10,7 +10,7 @@ import type {
 import { REWIND_BLOCK_WORDS } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { investigationKeys } from "@/lib/api/hooks/use-investigations-orpc";
+import { threadRunKeys } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 
 /** What the rewind dialog is showing: an edit to confirm, an undo, or an interrupted operation's restore. */
@@ -46,22 +46,28 @@ export function useRestorePreview(id: string, op: string | null) {
 export function useRewindCalls(id: string) {
 	const client = useQueryClient();
 	const settled = () => {
-		void client.invalidateQueries({ queryKey: investigationKeys.detail(id) });
+		void client.invalidateQueries({ queryKey: threadRunKeys.detail(id) });
 		void client.invalidateQueries({
-			queryKey: orpc.investigations.getChanges.key(),
+			queryKey: orpc.threadRuns.getChanges.key(),
 		});
 	};
 	return {
 		rewind: useMutation({
-			...orpc.threads.rewind.mutationOptions(),
+			...orpc.threads.rewind.mutationOptions({
+				meta: { ownError: "The rewind dialog or its Undo toast" },
+			}),
 			onSettled: settled,
 		}),
 		undo: useMutation({
-			...orpc.threads.rewindUndo.mutationOptions(),
+			...orpc.threads.rewindUndo.mutationOptions({
+				meta: { ownError: "The rewind dialog or its Undo toast" },
+			}),
 			onSettled: settled,
 		}),
 		restore: useMutation({
-			...orpc.threads.rewindRestore.mutationOptions(),
+			...orpc.threads.rewindRestore.mutationOptions({
+				meta: { ownError: "The restore dialog shows it" },
+			}),
 			onSettled: settled,
 		}),
 	};

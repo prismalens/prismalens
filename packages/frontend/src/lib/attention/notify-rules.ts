@@ -120,13 +120,13 @@ function stopEventWords(
 
 /** A thread's name on a card or notification; never "Untitled thread" (#1101). */
 export function threadName(
-	t: Pick<AttentionThread, "title" | "startedBy" | "kind">,
+	t: Pick<AttentionThread, "title" | "startedBy">,
 ): string {
 	const title = t.title?.trim();
 	if (title) return title;
 	if (t.startedBy?.title?.trim())
 		return `${MARKS.startedBy.words.agent} ${t.startedBy.title.trim()}`;
-	return t.kind === "chat" ? "Chat" : "Report";
+	return "Chat";
 }
 
 export function notificationText(

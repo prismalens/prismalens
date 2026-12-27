@@ -23,7 +23,7 @@ const LINE = /(?::(\d+)(?:[-:](\d+))?|#L(\d+)(?:-L?(\d+))?)$/;
 const slashes = (s: string) => s.replace(/\\/g, "/").replace(/\/+$/, "");
 
 /**
- * A path the agent read or the report cites, as (repo, commit, path from the
+ * A path the agent read or cites, as (repo, commit, path from the
  * repo's top): an absolute path in the run's copy, `repo/…` (how a page shows
  * the copy), or a path from the run's cwd. Null when it is outside every repo.
  */

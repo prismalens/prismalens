@@ -5,7 +5,7 @@ import type {
 	CanonicalEvent,
 	MessageOrigin,
 	MessagePart,
-} from "./investigation.js";
+} from "./thread-run.js";
 import { plToolFace } from "./tool-labels-values.js";
 
 export interface AskTime {
@@ -52,7 +52,7 @@ export function workedSeconds(
 
 /**
  * What folds depends on what the content is for (#1101 category 12 item 6):
- * `read` never folds (answers, asks, notices, stops, reports); `own` is your message,
+ * `read` never folds (answers, asks, notices, stops); `own` is your message,
  * folded past about 6 lines; `thread` is a message from another thread, its sender and
  * 3 lines; `work` folds in levels: turn, then steps, then item, then output.
  */
@@ -85,6 +85,7 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		// The starter's link to the thread it started stays read: bar 10.2 (#1101).
 		thread_started: "read",
 		thread_message: "thread",
+		thread_message_changed: "read",
 		threads_stopped: "read",
 		action_proposed: "read",
 		action_resolved: "read",
@@ -129,6 +130,7 @@ const BETWEEN_TURNS: ReadonlySet<CanonicalEvent["kind"]> = new Set([
 	"message_queued",
 	"message_edited",
 	"message_withdrawn",
+	"thread_message_changed",
 	"resume_scheduled",
 	"resumed",
 	"auto_paused",

@@ -1,9 +1,7 @@
-- 'heading "Settings rows: changed with Reset, host-only, a stated risk" [level=2]'
+- 'heading "Settings rows: changed with Reset, host-only" [level=2]'
 - heading "Agent-started threads" [level=3]
 - text: Messages per pair
 - button "Reset"
 - button "4"
 - text: A day Only the computer running PrismaLens can change this.
 - button /\d+/ [disabled]
-- text: "Keep the GitHub token Only threads you start. Risk: a run nobody watches can push and comment as you."
-- switch "Keep the GitHub token"

@@ -51,13 +51,10 @@ async function serve(page: Page, frame: string) {
 	const now = new Date().toISOString();
 	const row = {
 		id: ID,
-		incidentId: null,
-		serviceId: null,
 		scheduleId: null,
 		repositoryId: null,
 		subject: "none",
 		status: "running",
-		kind: "chat",
 		title: "Why did checkout slow down?",
 		accessLevel: "supervised",
 		harness: null,
@@ -66,14 +63,11 @@ async function serve(page: Page, frame: string) {
 		startedAt: now,
 		completedAt: null,
 		summary: null,
-		rootCause: null,
-		rootCauseCategory: null,
 		error: null,
 		liveTurn: null,
 		workspace: null,
 		resumable: true,
 		resumeBlockedReason: null,
-		continuable: false,
 		createdAt: now,
 		updatedAt: now,
 	};
@@ -106,7 +100,7 @@ async function serve(page: Page, frame: string) {
 	);
 	await page.route(
 		(u) => u.pathname === `/api${threadPath(ID)}/status`,
-		(r) => r.fulfill(json({ investigation: row, job: null })),
+		(r) => r.fulfill(json({ thread: row, job: null })),
 	);
 	await page.route(
 		(u) => u.pathname === `/api${threadPath(ID)}/events`,
@@ -164,7 +158,7 @@ async function openBrowser(page: Page) {
 	await serve(page, await frameOf(page));
 	await page.setViewportSize({ width: 1600, height: 900 });
 	await page.goto(`/threads/${ID}?panel=new`);
-	await page.getByTestId("new-tab-open-browser").click();
+	await page.getByTestId("panel-open-paneBrowser").click();
 	await page.getByTestId("browser-take-control").click();
 	await expect(page.getByTestId("browser-control-strip")).toHaveAttribute(
 		"data-owner",

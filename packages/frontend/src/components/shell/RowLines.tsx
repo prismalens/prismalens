@@ -8,7 +8,7 @@ import { markLook } from "@/components/kit/marks";
 import { lazyPart } from "@/lib/lazy";
 
 /**
- * The badge's code loads after first content; its stand-in is the xs mark's own box,
+ * The badge's code loads after first content; its stand-in is the row mark's own box,
  * so the row does not move when the letter or logo arrives.
  */
 export const ProjectMarkPart = lazyPart(
@@ -19,7 +19,7 @@ export const ProjectMarkPart = lazyPart(
 	() => (
 		<span
 			aria-hidden
-			className="size-4 shrink-0 rounded-[4px] bg-surface-3"
+			className="size-3.5 shrink-0 rounded-[4px] bg-surface-3"
 			data-testid="project-mark-pending"
 		/>
 	),
@@ -57,7 +57,7 @@ export function RowProjectMark({
 				name={t.projectName}
 				iconUrl={iconUrl}
 				images={!!iconUrl}
-				size="xs"
+				size="row"
 			/>
 			{!named && (
 				<span className="sr-only" data-testid="row-project-name">

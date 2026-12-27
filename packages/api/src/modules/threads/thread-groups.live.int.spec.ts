@@ -41,9 +41,8 @@ async function seed(groupId: string, rows: Array<[title: string, minute: number,
 	const prisma = await pl.prisma();
 	const ids: Ids = {};
 	for (const [title, minute, place, over] of rows) {
-		const made = await prisma.investigation.create({
+		const made = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				lastTurnOutcome: "answered",
@@ -87,7 +86,7 @@ async function settleSetup(): Promise<void> {
 	w.stop();
 }
 
-const changesOf = (w: ReturnType<typeof watchWindow>) => w.frames.filter((c) => c.topics.includes("investigations"));
+const changesOf = (w: ReturnType<typeof watchWindow>) => w.frames.filter((c) => c.topics.includes("threadRuns"));
 
 /** Runs the next transaction's callback and then fails it, as a database error before commit does. */
 async function rollNextTransactionBack() {
@@ -106,7 +105,7 @@ async function rollNextTransactionBack() {
 }
 
 describe("What a second open window hears", () => {
-	it("A move sends the other window one change for the investigations list after it commits", async () => {
+	it("A move sends the other window one change for the threads list after it commits", async () => {
 		const g = await group("move heard");
 		const t = await seed(g, [["A", 40, 1], ["B", 30, 2], ["C", 20, 3]]);
 		await settleSetup();

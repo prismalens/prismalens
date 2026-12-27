@@ -9,12 +9,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-	type CanonicalEvent,
 	PL_TOOLS,
 } from "@prismalens/contracts/schemas";
 import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "@prismalens/integrations/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import runInvestigationJob from "../../infrastructure/dispatch/investigation-run.js";
+import runThreadJob from "../../infrastructure/dispatch/thread-run.js";
 import type { RunPorts } from "../../infrastructure/dispatch/run-ports.js";
 import { GatewayService } from "./gateway.service.js";
 
@@ -27,7 +26,7 @@ const NAME = "prismalens-abcdefgh23";
 const EMPTY = {
 	connection: { findMany: async () => [] },
 	setting: { findUnique: async () => null },
-	investigation: { findUnique: async () => null },
+	thread: { findUnique: async () => null },
 };
 
 function gateway(
@@ -46,11 +45,11 @@ function gateway(
 
 /** A thread with no start or message links unless a test gives it some (2cc93e1ad). */
 function withNoLinks(prisma: Record<string, unknown>): Record<string, unknown> {
-	const investigation = (prisma.investigation ?? {}) as Record<string, unknown>;
+	const thread = (prisma.thread ?? {}) as Record<string, unknown>;
 	return {
 		threadMessage: { count: async () => 0 },
 		...prisma,
-		investigation: { count: async () => 0, ...investigation },
+		thread: { count: async () => 0, ...thread },
 	};
 }
 
@@ -206,8 +205,8 @@ describe("gateway bearer (#848)", () => {
 			},
 		) as unknown as RunPorts;
 		await expect(
-			runInvestigationJob(
-				{ id: "j1", investigationId: RUN_A, attempts: 1 },
+			runThreadJob(
+				{ id: "j1", threadId: RUN_A, attempts: 1 },
 				{ threadId: RUN_A } as never,
 				{
 					emit: () => {},
@@ -275,12 +274,12 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		const entry = await gateway().lease(RUN_A, NAME);
 		expect([...(entry?.tools ?? [])].sort()).toEqual(ALL_TOOLS);
 		expect(entry?.promptLine).toContain("use the tools your own setup gives you");
-		expect(entry?.promptLine).not.toMatch(/prometheus|loki|alertmanager|sources_list/);
+		expect(entry?.promptLine).not.toMatch(/prometheus|loki|sources_list/);
 	});
 
 	it("a no-subject thread's lease includes linked PR actions (#1020)", async () => {
 		const g = gateway();
-		const none = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "none" });
+		const none = await g.lease(RUN_A, NAME, undefined, { subject: "none" });
 		expect([...(none?.tools ?? [])].sort()).toEqual([
 			"pl_artifact_publish",
 			"pl_attachment_read",
@@ -306,23 +305,20 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	it("Given no ask dock to answer them, Then neither ask tool is offered to any run (#1024 spec B)", async () => {
 		const g = gateway();
 		for (const agent of ["opencode", "claude-code", undefined]) {
-			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, ...(agent ? { agent } : {}) });
+			const lease = await g.lease(RUN_A, NAME, agent, { subject: "project", ...(agent ? { agent } : {}) });
 			expect(lease?.tools).not.toContain("pl_ask_user");
 			expect(lease?.tools).not.toContain("pl_secret_request");
 		}
 	});
 
-	it("Given a run nobody can answer, Then neither ask tool is offered; Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
+	it("Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
 		const g = gateway();
-		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "project", attended: false, dock: true });
-		expect(alone?.tools).not.toContain("pl_ask_user");
-		expect(alone?.tools).not.toContain("pl_secret_request");
 		for (const agent of ["claude-code", "codex"]) {
-			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, agent, dock: true });
+			const own = await g.lease(RUN_A, NAME, agent, { subject: "project", agent, dock: true });
 			expect(own?.tools).not.toContain("pl_ask_user");
 			expect(own?.tools).toContain("pl_secret_request");
 		}
-		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "project", attended: true, agent: "opencode", dock: true });
+		const open = await g.lease(RUN_A, NAME, "opencode", { subject: "project", agent: "opencode", dock: true });
 		expect(open?.tools).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 		// Asking is never a card of its own, and never found by search.
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
@@ -331,7 +327,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	it("a project thread reads its own records (#1020)", async () => {
 		const g = gateway();
 		const records = ["pl_thread_list", "pl_thread_read", "pl_attachments_list"];
-		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project" });
+		const project = await g.lease(RUN_B, NAME, undefined, { subject: "project" });
 		expect(project?.tools).toEqual(expect.arrayContaining(records));
 	});
 
@@ -378,13 +374,9 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	});
 
 	it.each([
-		"pl_incident_get",
-		"pl_timeline_read",
-		"pl_incidents_similar",
-		"pl_investigations_search",
+		"pl_threads_search",
 		"prometheus_query",
 		"loki_query_range",
-		"alertmanager_alerts",
 		"sources_list",
 		"vendor__tool",
 	])("rejects %s as an unknown tool", async (name) => {
@@ -424,7 +416,7 @@ describe("gateway views, search and the call record (#848)", () => {
 	it("onCall carries what replay needs: id, input, the text the agent got, timing and schema", async () => {
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => ({ id: RUN_A }) },
+			thread: { findUnique: async () => ({ id: RUN_A }) },
 			attachment: { findMany: async () => [] },
 		});
 		const a = await leased(g, RUN_A);
@@ -466,7 +458,7 @@ describe("gateway views, search and the call record (#848)", () => {
 		const findMany = vi.fn(async () => []);
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => ({ repositoryId: "r1" }), findMany },
+			thread: { findUnique: async () => ({ repositoryId: "r1" }), findMany },
 		});
 		g.toolSearch = () => true;
 		const a = await leased(g, RUN_A, "any");
@@ -551,8 +543,6 @@ describe("pl_artifact_publish (#871)", () => {
 
 describe("read tools for the coding agent (#848)", () => {
 	const NOW = new Date("2026-10-25T09:00:00Z");
-	/** A schedule's turn limit at its default (#1334). */
-	const UNATTENDED_LIMIT_MS = 15 * 60_000;
 	const FINISHED = "33333333-3333-4333-8333-333333333333";
 	const LIVE = "44444444-4444-4444-8444-444444444444";
 	const ON_SERVICE = "55555555-5555-4555-8555-555555555555";
@@ -560,7 +550,6 @@ describe("read tools for the coding agent (#848)", () => {
 	const SUMMARY = "checkout ran out of connections";
 	const thread = (id: string, over: Record<string, unknown> = {}) => ({
 		id,
-		kind: "report",
 		status: "completed",
 		startedAt: new Date("2026-10-20T10:00:00Z"),
 		completedAt: new Date("2026-10-20T10:09:00Z"),
@@ -615,7 +604,7 @@ describe("read tools for the coding agent (#848)", () => {
 	};
 	type AttachmentRow = {
 		id: string;
-		investigationId: string;
+		threadId: string;
 		name: string;
 		mimeType: string;
 		size: number;
@@ -624,7 +613,7 @@ describe("read tools for the coding agent (#848)", () => {
 	const attachmentRows: AttachmentRow[] = [
 		{
 			id: "att-2",
-			investigationId: RUN_A,
+			threadId: RUN_A,
 			name: "graph.png",
 			mimeType: "image/png",
 			size: 4_000,
@@ -632,7 +621,7 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-1",
-			investigationId: RUN_A,
+			threadId: RUN_A,
 			name: "app.log",
 			mimeType: "text/plain",
 			size: 20,
@@ -640,7 +629,7 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-big",
-			investigationId: RUN_A,
+			threadId: RUN_A,
 			name: "big.log",
 			mimeType: "text/plain",
 			size: 32_004,
@@ -648,7 +637,7 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-other",
-			investigationId: FINISHED,
+			threadId: FINISHED,
 			name: "other.log",
 			mimeType: "text/plain",
 			size: 14,
@@ -662,10 +651,10 @@ describe("read tools for the coding agent (#848)", () => {
 			$queryRaw: vi.fn(async () => []),
 			attachment: {
 				findMany: vi.fn(async ({ where, orderBy }: {
-					where: { investigationId: string };
+					where: { threadId: string };
 					orderBy?: { createdAt: "asc" | "desc" };
 				}) => {
-					const rows = attachmentRows.filter((a) => a.investigationId === where.investigationId);
+					const rows = attachmentRows.filter((a) => a.threadId === where.threadId);
 					if (!orderBy?.createdAt) return rows;
 					const direction = orderBy.createdAt === "desc" ? -1 : 1;
 					return rows.sort((a, b) => direction * (a.createdAt.getTime() - b.createdAt.getTime()));
@@ -674,14 +663,14 @@ describe("read tools for the coding agent (#848)", () => {
 					async ({
 						where,
 					}: {
-						where: { id: string; investigationId: string };
+						where: { id: string; threadId: string };
 					}) =>
 						attachmentRows.find(
-							(a) => a.id === where.id && a.investigationId === where.investigationId,
+							(a) => a.id === where.id && a.threadId === where.threadId,
 						) ?? null,
 				),
 			},
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 					where.id === RUN_A
 						? "run" in over
@@ -692,7 +681,7 @@ describe("read tools for the coding agent (#848)", () => {
 				findMany: vi.fn(async () => [rows[FINISHED], rows[LIVE]]),
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
-			investigationEvent: {
+			threadEvent: {
 				findMany: vi.fn(async () => [
 					{ event: JSON.stringify({ kind: "tool_result", text: "ignored" }) },
 					...Array.from({ length: 30 }, (_, i) => ({
@@ -702,12 +691,6 @@ describe("read tools for the coding agent (#848)", () => {
 							toolCalls: [],
 						}),
 					})),
-				]),
-			},
-			alert: {
-				findMany: vi.fn(async () => [
-					{ serviceId: "svc-1" },
-					{ serviceId: "svc-2" },
 				]),
 			},
 			setting: { findUnique: async () => null },
@@ -727,11 +710,9 @@ describe("read tools for the coding agent (#848)", () => {
 		m: ReturnType<typeof mocks>,
 		name: string,
 		args: Record<string, unknown> = {},
-		turnStartedAt?: Date,
-		turnLimitMs?: number | null,
 	): Promise<Result> {
 		const g = gateway(m);
-		const a = await g.lease(RUN_A, NAME, undefined, turnStartedAt, undefined, turnLimitMs);
+		const a = await g.lease(RUN_A, NAME);
 		const res = await g.serve(
 			RUN_A,
 			rpc(RUN_A, "tools/call", { name, arguments: args }, a?.token),
@@ -768,7 +749,6 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: FINISHED,
 					link: `/threads/${FINISHED}`,
-					kind: "chat",
 					status: "completed",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: "2026-10-20T10:09:00.000Z",
@@ -779,7 +759,6 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: LIVE,
 					link: `/threads/${LIVE}`,
-					kind: "chat",
 					status: "running",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: null,
@@ -787,7 +766,7 @@ describe("read tools for the coding agent (#848)", () => {
 					model: "opus",
 				},
 			]);
-			expect(m.investigation.findMany).toHaveBeenCalledWith(
+			expect(m.thread.findMany).toHaveBeenCalledWith(
 				expect.objectContaining({
 					where: { id: { not: RUN_A }, repositoryId: "repo-1" },
 					orderBy: { createdAt: "desc" },
@@ -814,20 +793,18 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				id: FINISHED,
-				kind: "chat",
 				status: "completed",
 				steps: [],
 				answer: null,
 			});
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
+			expect(m.threadEvent.findMany).not.toHaveBeenCalled();
 		});
 
 		it("gives a running thread's status only: another run's unfinished reasoning is never read", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_read", { threadId: LIVE });
 			expect(out.value).toMatchObject({ id: LIVE, status: "running", steps: [] });
-			expect(out.value).not.toHaveProperty("hypotheses");
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
+			expect(m.threadEvent.findMany).not.toHaveBeenCalled();
 		});
 
 		it("refuses a thread on another project", async () => {
@@ -841,12 +818,12 @@ describe("read tools for the coding agent (#848)", () => {
 			const out = await use(m, "pl_thread_read", { threadId: UNRELATED });
 			expect(out.isError).toBe(true);
 			expect(out.value).toEqual(failure("not_found"));
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
+			expect(m.threadEvent.findMany).not.toHaveBeenCalled();
 		});
 
 		it("a thread with no project, a scheduled check's (#984), is not_found", async () => {
 			const m = mocks();
-			m.investigation.findUnique.mockImplementation(
+			m.thread.findUnique.mockImplementation(
 				async ({ where }: { where: { id: string } }) =>
 					where.id === RUN_A
 						? runRow()
@@ -854,7 +831,7 @@ describe("read tools for the coding agent (#848)", () => {
 			);
 			const out = await use(m, "pl_thread_read", { threadId: "scheduled" });
 			expect(out.value).toEqual(failure("not_found"));
-			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
+			expect(m.threadEvent.findMany).not.toHaveBeenCalled();
 		});
 
 		it("an id nobody has is not_found", async () => {
@@ -875,7 +852,7 @@ describe("read tools for the coding agent (#848)", () => {
 				title: "Checkout\n pool   too small",
 			});
 			expect(out.value).toEqual({ done: true });
-			expect(m.investigation.updateMany).toHaveBeenCalledWith({
+			expect(m.thread.updateMany).toHaveBeenCalledWith({
 				where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
 				data: { title: "Checkout pool too small", titleSetBy: "agent" },
 			});
@@ -883,10 +860,10 @@ describe("read tools for the coding agent (#848)", () => {
 
 		it("leaves the user's name when they renamed it, with the same answer to the agent", async () => {
 			const m = mocks({ run: { title: "My name for it" } });
-			m.investigation.updateMany.mockResolvedValue({ count: 0 });
+			m.thread.updateMany.mockResolvedValue({ count: 0 });
 			const out = await use(m, "pl_thread_title", { title: "Checkout pool too small" });
 			expect(out.value).toEqual({ done: true });
-			expect(m.investigation.updateMany.mock.calls).toEqual([
+			expect(m.thread.updateMany.mock.calls).toEqual([
 				[
 					{
 						where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
@@ -917,8 +894,8 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_run_status", () => {
-		it("reports usage, time left, access level and the workspace repos at their commits", async () => {
-			const out = await use(mocks(), "pl_run_status", {}, undefined, UNATTENDED_LIMIT_MS);
+		it("reports usage, access level and the workspace repos at their commits", async () => {
+			const out = await use(mocks(), "pl_run_status");
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				status: "running",
@@ -927,7 +904,6 @@ describe("read tools for the coding agent (#848)", () => {
 					size: 200_000,
 					cost: { amount: 0.42, currency: "USD" },
 				},
-				secondsLeft: 840,
 				accessLevel: "supervised",
 				repos: [
 					{
@@ -986,36 +962,6 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(repos).toEqual(facts(null));
 		});
 
-		it("counts a follow-up's wall clock from its own start, not the run's", async () => {
-			const long = runRow({ startedAt: new Date(NOW.getTime() - 3_600_000) });
-			const first = await use(mocks({ run: long }), "pl_run_status", {}, undefined, UNATTENDED_LIMIT_MS);
-			expect(first.value.secondsLeft).toBe(0);
-			const followUp = await use(
-				mocks({ run: long }),
-				"pl_run_status",
-				{},
-				new Date(NOW.getTime() - 60_000),
-				UNATTENDED_LIMIT_MS,
-			);
-			expect(followUp.value.secondsLeft).toBe(840);
-		});
-
-		it("counts time left against the limit the turn was leased with (#1334)", async () => {
-			const out = await use(mocks(), "pl_run_status", {}, undefined, 30 * 60_000);
-			expect(out.value.secondsLeft).toBe(1_740);
-		});
-
-		it("says null for a person's thread, which has no turn limit, however long it has run (#1334)", async () => {
-			const long = runRow({ startedAt: new Date(NOW.getTime() - 3_600_000) });
-			expect((await use(mocks({ run: long }), "pl_run_status", {}, undefined, null)).value.secondsLeft).toBeNull();
-			// A lease that names no limit has none: nothing falls back to 15 minutes.
-			expect((await use(mocks({ run: long }), "pl_run_status")).value.secondsLeft).toBeNull();
-			expect(
-				(await use(mocks(), "pl_run_status", {}, new Date(NOW.getTime() - 60_000), null)).value
-					.secondsLeft,
-			).toBeNull();
-		});
-
 		it("says null for what the run never recorded, never zero", async () => {
 			const out = await use(
 				mocks({
@@ -1031,7 +977,6 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(out.value).toEqual({
 				status: "running",
 				usage: null,
-				secondsLeft: null,
 				accessLevel: null,
 				repos: [],
 			});
@@ -1083,7 +1028,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a run with no project lists its own files, whatever its subject (#1024)", async () => {
-			const m = mocks({ run: { serviceId: null, repositoryId: null } });
+			const m = mocks({ run: { repositoryId: null } });
 			const out = await use(m, "pl_attachments_list");
 			expect(out.isError).toBe(false);
 			expect(out.value.attachments).toMatchObject([{ id: "att-1" }, { id: "att-2" }, { id: "att-big" }]);
@@ -1158,7 +1103,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a thread with no subject reads its own file, and no other run's (#1024)", async () => {
-			const none = { serviceId: null, repositoryId: null };
+			const none = { repositoryId: null };
 			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-1" });
 			expect(own.isError).toBe(false);
 			expect(own.value.text).toBe("ERROR pool exhausted\n");
@@ -1223,7 +1168,7 @@ describe("read tools for the coding agent (#848)", () => {
 				const m = mocks();
 				m.attachment.findFirst.mockResolvedValueOnce({
 					id: "att-1",
-					investigationId: RUN_A,
+					threadId: RUN_A,
 					name: "f",
 					mimeType,
 					size: 20,

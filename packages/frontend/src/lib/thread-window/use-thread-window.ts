@@ -182,7 +182,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 				const result =
 					early && (liveNow.current || early.index.total > 0)
 						? early
-						: await client.investigations.openWindow({
+						: await client.threadRuns.openWindow({
 								id,
 								fold: true,
 								...landing,
@@ -235,7 +235,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 			return;
 		store.setEdge("before", "loading");
 		try {
-			const page = await client.investigations.windowPage(
+			const page = await client.threadRuns.windowPage(
 				{
 					id,
 					gen: store.gen,
@@ -255,7 +255,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 		if (!store.hasAfter || !store.hi || store.edges.after === "loading") return;
 		store.setEdge("after", "loading");
 		try {
-			const page = await client.investigations.windowPage(
+			const page = await client.threadRuns.windowPage(
 				{
 					id,
 					gen: store.gen,
@@ -276,7 +276,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 		async (key: string): Promise<boolean> => {
 			if (store.items.has(key)) return true;
 			try {
-				const page = await client.investigations.windowPage(
+				const page = await client.threadRuns.windowPage(
 					{
 						id,
 						gen: store.gen,
@@ -304,7 +304,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 
 	const unfold = useCallback(
 		async (turnKey: string) => {
-			const page = await client.investigations.windowPage({
+			const page = await client.threadRuns.windowPage({
 				id,
 				gen: store.gen,
 				turn: turnKey,
@@ -316,7 +316,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 
 	const full = useCallback(
 		async (key: string) => {
-			const r = await client.investigations.eventFull({
+			const r = await client.threadRuns.eventFull({
 				id,
 				gen: store.gen,
 				key,
@@ -330,7 +330,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 	useEffect(() => {
 		if (!store.indexStale) return;
 		const t = setTimeout(() => {
-			client.investigations
+			client.threadRuns
 				.windowIndex({ id })
 				.then((index) => store.applyIndex(index))
 				.catch(() => {});

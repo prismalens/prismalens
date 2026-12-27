@@ -66,11 +66,11 @@ const at = (second: number) => new Date(Date.UTC(2026, 2, 1, 12, 0, second));
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const threads = (db: PrismaClient, rows: { id: string; status?: string; endReason?: string }[]) =>
-	db.investigation.createMany({ data: rows.map((r) => ({ kind: "chat", status: "completed", title: "T", ...r })) });
+	db.thread.createMany({ data: rows.map((r) => ({ status: "completed", title: "T", ...r })) });
 
 const wake = (db: PrismaClient, n: number, thread: string, kind: string, second: number, reason: string, payload: unknown = {}) =>
 	db.threadWake.createMany({
-		data: [{ id: id(n), investigationId: thread, kind, at: at(second), createdAt: at(second), reason, payload: typeof payload === "string" ? payload : JSON.stringify(payload) }],
+		data: [{ id: id(n), threadId: thread, kind, at: at(second), createdAt: at(second), reason, payload: typeof payload === "string" ? payload : JSON.stringify(payload) }],
 	});
 
 const message = (db: PrismaClient, n: number, to: string, second: number, text: string, type = "message") =>
@@ -91,7 +91,7 @@ async function mixed(db: PrismaClient) {
 
 const rows = async (db: PrismaClient) => ({
 	// Only this migration's columns: the client also knows columns that later ones add.
-	threads: await db.investigation.findMany({ orderBy: { id: "asc" }, select: { id: true, pausedAt: true, pausedBy: true, pausedCause: true } }),
+	threads: await db.thread.findMany({ orderBy: { id: "asc" }, select: { id: true, pausedAt: true, pausedBy: true, pausedCause: true } }),
 	wakes: await db.threadWake.findMany({ orderBy: { id: "asc" } }),
 	messages: await db.threadMessage.findMany({ orderBy: { id: "asc" }, select: { id: true, state: true, text: true } }),
 	items: await db.queueItem.findMany({ select: { id: true } }),
@@ -99,7 +99,7 @@ const rows = async (db: PrismaClient) => ({
 
 /** What was stored before the migration, in the columns both schemas have. */
 const kept = async (db: PrismaClient) => ({
-	threads: await db.investigation.findMany({ orderBy: { id: "asc" }, select: { id: true, kind: true, status: true, title: true } }),
+	threads: await db.thread.findMany({ orderBy: { id: "asc" }, select: { id: true, status: true, title: true } }),
 	wakes: await db.threadWake.findMany({ orderBy: { id: "asc" } }),
 	messages: await db.threadMessage.findMany({
 		orderBy: { id: "asc" },

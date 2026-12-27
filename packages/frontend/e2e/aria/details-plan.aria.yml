@@ -1,4 +1,4 @@
-- paragraph: Two done, one under way, two to go
+- 'heading "The agent''s plan: two done, one under way, two to go" [level=2]'
 - list:
   - listitem: Read the pool settings in db.ts
   - listitem: Compare p99 before and after d37d888

@@ -15,7 +15,6 @@ import { Keys } from "@/components/settings/ShortcutsSettings";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import type { GallerySection } from "./gallery";
 import { agentsGallery } from "./gallery.agents";
 import { projectsGallery } from "./gallery.projects";
@@ -165,7 +164,7 @@ export const settingsGallery: GallerySection[] = [
 	},
 	{
 		id: "settings-rows",
-		title: "Settings rows: changed with Reset, host-only, a stated risk",
+		title: "Settings rows: changed with Reset, host-only",
 		render: () => (
 			<div className="max-w-[42rem]">
 				<SettingGroup title="Agent-started threads">
@@ -190,19 +189,6 @@ export const settingsGallery: GallerySection[] = [
 							<Button variant="secondary" size="sm" disabled>
 								500
 							</Button>
-						</SettingRow>
-						<SettingRow
-							label="Keep the GitHub token"
-							description={
-								<>
-									Only threads you start.{" "}
-									<span className="text-warn">
-										Risk: a run nobody watches can push and comment as you.
-									</span>
-								</>
-							}
-						>
-							<Switch checked={false} aria-label="Keep the GitHub token" />
 						</SettingRow>
 					</Pool>
 				</SettingGroup>

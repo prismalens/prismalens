@@ -36,7 +36,7 @@ const DANGEROUS: AccessLevel = "full-access";
 const FULL_ACCESS_RISK =
 	"Risk: nothing asks first; the agent can delete files, push and run any command as you.";
 
-/** Settings → Permissions (#1101 cat 18): the ladder, each agent's default and unattended GitHub access. */
+/** Settings → Permissions (#1101 cat 18): the ladder and each agent's default. */
 export function PermissionsSettings() {
 	const { harnesses } = useAgentChoice();
 	const listed = harnesses.filter((h) => h.runnable);
@@ -91,6 +91,7 @@ export function PermissionsSettings() {
 function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const { axes } = useAgentChoice();
 	const update = useUpdateHarnessSettings();
+	const give = useUpdateHarnessSettings("The confirm dialog shows it");
 	const [asking, setAsking] = useState(false);
 	const id = harness.id as HarnessId;
 	const set = axes.accessLevels[id];
@@ -102,8 +103,8 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	return (
 		<SettingRow
 			label={
-				<span className="flex items-center gap-2">
-					<AgentMark id={harness.id} className="size-4" />
+				<span className="flex items-center gap-2 pb-1">
+					<AgentMark id={harness.id} size="title" />
 					{harness.label}
 				</span>
 			}
@@ -150,7 +151,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 				description="Every ask is approved without you. The agent can delete files, push and run any command your user can."
 				confirmLabel="Give full access"
 				onConfirm={() =>
-					update.mutateAsync({ accessLevels: { [id]: DANGEROUS } })
+					give.mutateAsync({ accessLevels: { [id]: DANGEROUS } })
 				}
 				testId="permissions-full-access-confirm"
 			/>

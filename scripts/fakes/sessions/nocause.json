@@ -3,7 +3,7 @@
 	"turns": [
 		[
 			{
-				"say": "The service maps no code, so I can only read what the alert carries.\n"
+				"say": "There is no code here, so I can only read what the message carries.\n"
 			},
 			{
 				"tool": {
@@ -24,38 +24,7 @@
 				}
 			},
 			{
-				"report": {
-					"summary": "The live code was not in its copy.",
-					"rootCause": null,
-					"rootCauseCategory": null,
-					"hypotheses": [
-						{
-							"statement": "The alert's p99 rose right after the 14:02 deploy",
-							"status": "supported",
-							"evidence": [
-								{
-									"observation": "The alert started at 14:03, one minute after the deploy.",
-									"source": "ls",
-									"direction": "supports",
-									"status": "verified",
-									"toolCallId": "call_ls"
-								}
-							]
-						}
-					],
-					"ruledOut": [],
-					"coverage": {
-						"queried": ["ls"],
-						"notQueried": ["the service's code"]
-					},
-					"nextSteps": [
-						{
-							"title": "Read the live `get_books` and compare it with the 14:02 deploy diff",
-							"detail": "Look for books.all() plus sorted() where order_by plus paginate was.",
-							"priority": "high"
-						}
-					]
-				}
+				"say": "The live code was not in its copy.\n"
 			}
 		]
 	]

@@ -40,7 +40,7 @@ export const restartResumes = {
 		"Given a run working, When PrismaLens stops and starts, Then the run resumes in the same session with one message from PrismaLens and nothing from before the stop is replayed",
 	timeoutMs: 20 * 60_000,
 	async run(target, ctx) {
-		const { investigationId: id } = await target.api("/threads", {
+		const { threadId: id } = await target.api("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "none" },
@@ -48,7 +48,7 @@ export const restartResumes = {
 				text: `Run pwd, then in a separate command list the working directory and summarize what you found.${scriptedSession(target, "live-resume")}`,
 			},
 		});
-		ctx.investigations.push(id);
+		ctx.threadRuns.push(id);
 
 		// Cut the run where it has done work, so the restart interrupts a turn with a tool call in it.
 		const before = await eventually(
@@ -73,9 +73,7 @@ export const restartResumes = {
 		assert.deepEqual(baseline.slice(0, before.length), before);
 		const listed = await target.api("/restart");
 		assert.ok(
-			listed.resumed
-				.map((/** @type {any} */ r) => r.investigationId)
-				.includes(id),
+			listed.resumed.map((/** @type {any} */ r) => r.threadId).includes(id),
 			`GET /restart does not list run ${id} as resumed`,
 		);
 

@@ -42,7 +42,7 @@ function AlertDialog({
 	);
 }
 
-/** Opens the alert; before its code loads, a press asks for it and opens once it lands. */
+/** Opens the dialog; before its code loads, a press asks for it and opens once it lands. */
 const AlertDialogTrigger = React.forwardRef<
 	HTMLButtonElement,
 	React.ComponentPropsWithoutRef<Impl["AlertDialogTrigger"]>

@@ -64,10 +64,7 @@ export const toolOutputBlock = define.block<ToolTextData>({
 	source: () => ({ kind: "thread", item: "tool_output" }),
 	marks: [],
 	states: { default: "block-tool-output", phone: "block-tool-output" },
-	data: [
-		"investigations.eventFull",
-		"src/components/run/run-steps.ts#deriveSteps",
-	],
+	data: ["threadRuns.eventFull", "src/components/run/run-steps.ts#deriveSteps"],
 	words: { conditions: ["huge.log"] },
 	why: {
 		line: "What a tool call gave back shows under its line, wraps, copies and stays collapsed when it is huge.",

@@ -41,7 +41,7 @@ export interface SectionFacts {
 	holdsWork?: boolean;
 }
 
-/** An answer, a report or a failure landed after the operator last opened the thread. */
+/** An answer or a failure landed after the operator last opened the thread. */
 export function isUnseen(t: SectionFacts): boolean {
 	if (isWorkflowLive(t.status)) return false;
 	if (t.status !== "completed" && t.status !== "failed") return false;

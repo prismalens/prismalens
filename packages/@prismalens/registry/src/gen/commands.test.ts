@@ -199,6 +199,36 @@ describe("new <kind> <id>", () => {
 		);
 	});
 
+	it("takes one word, or words joined by -, for a kind whose ids are plain", () => {
+		const plain: Manifest = {
+			...manifest,
+			kinds: {
+				tab: kind({
+					suffix: ".tabs.ts",
+					scaffold: {
+						dir: "src/tabs",
+						ids: "plain",
+						test: false,
+						imports: [],
+						entry: 'export const {{name}} = define.tab({ id: "{{id}}" });',
+						next: ["Say which pane draws it."],
+					},
+				}),
+			},
+			entries: { tab: [] },
+		};
+		const one = planEntry(plain, "tab", "preview", () => null);
+		expect(one.edits.map((e) => e.file)).toEqual(["src/tabs/preview.tabs.ts"]);
+		expect(one.edits[0]?.text).toContain('define.tab({ id: "preview" })');
+		expect(one.next).toContain("Say which pane draws it.");
+		expect(planEntry(plain, "tab", "pull-request", () => null).edits[0]?.text).toContain(
+			'define.tab({ id: "pull-request" })',
+		);
+		expect(() => planEntry(plain, "tab", "Preview", () => null)).toThrow(
+			'"Preview" is not an id: write lower-case words joined by -, e.g. pull-request.',
+		);
+	});
+
 	it("writes a per-entry file from the object's variant, with its extra files and next steps", () => {
 		const perEntry: Manifest = {
 			...manifest,

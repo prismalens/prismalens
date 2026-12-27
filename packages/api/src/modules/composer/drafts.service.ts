@@ -35,7 +35,7 @@ import {
 	attachmentsDir,
 	draftAttachmentRows,
 	servedDraftAttachment,
-} from "../investigations/attachments.service.js";
+} from "../thread-runs/attachments.service.js";
 
 type Tx = Prisma.TransactionClient;
 type Row = {
@@ -170,7 +170,7 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 	/** Deletes unclaimed draft files matching `where`, rows and bytes. */
 	private async dropFiles(where: Prisma.AttachmentWhereInput): Promise<number> {
 		const files = await this.prisma.attachment.findMany({
-			where: { ...where, investigationId: null },
+			where: { ...where, threadId: null },
 			select: { id: true },
 		});
 		if (!files.length) return 0;
@@ -222,7 +222,7 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 	private async heldFiles(draft: ComposerDraft, ids: string[]) {
 		const threadId = scopeThreadId(draft.scope);
 		const run = threadId
-			? await this.prisma.investigation.findUnique({
+			? await this.prisma.thread.findUnique({
 					where: { id: threadId },
 					select: { id: true },
 				})
@@ -231,7 +231,7 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 			this.prisma,
 			{
 				draftKey: draft.draftKey,
-				investigationId: run?.id ?? null,
+				threadId: run?.id ?? null,
 			},
 			ids,
 		);
@@ -282,7 +282,7 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 		const old = await this.prisma.attachment.findMany({
 			where: {
 				draftKey: { not: null },
-				investigationId: null,
+				threadId: null,
 				createdAt: { lt: before },
 			},
 			select: { id: true, draftKey: true },
@@ -307,7 +307,7 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 			.map((r) => toDraft(r).draftKey)
 			.filter((k): k is string => !!k);
 		const files = await this.prisma.attachment.findMany({
-			where: { draftKey: { in: keys }, investigationId: null },
+			where: { draftKey: { in: keys }, threadId: null },
 			select: { id: true },
 		});
 		await this.prisma.$transaction([

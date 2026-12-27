@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { InvestigationJobData, MessagePart } from "@prismalens/contracts";
+import type { ThreadJobData, MessagePart } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import { batchOf, jobMessage, openingOrigin } from "./message-origin.js";
 import { CONTINUE_TEXT } from "./restart-recovery.js";
 
-type Resume = NonNullable<InvestigationJobData["resume"]>;
+type Resume = NonNullable<ThreadJobData["resume"]>;
 const resume = (more: Partial<Resume>) => ({ text: "hi", ...more }) as Resume;
-const data = (more: Partial<InvestigationJobData>) =>
-	more as InvestigationJobData;
+const data = (more: Partial<ThreadJobData>) =>
+	more as ThreadJobData;
 
 describe("jobMessage", () => {
 	it("takes the recorded sender, whatever the text says", () => {
@@ -43,14 +43,13 @@ describe("jobMessage", () => {
 });
 
 describe("openingOrigin", () => {
-	const thread = { byAgent: true } as InvestigationJobData["thread"];
+	const thread = { byAgent: true } as ThreadJobData["thread"];
 
-	it.each<[string, Partial<InvestigationJobData>, string]>([
+	it.each<[string, Partial<ThreadJobData>, string]>([
 		["the recorded sender first", { origin: { kind: "pr" }, startedBy: "schedule" }, "pr"],
 		["a thread an agent started", { thread, startedBy: "schedule" }, "thread"],
 		["a person's own run on an agent's thread", { thread, startedBy: "person" }, "person"],
 		["a schedule's run", { startedBy: "schedule" }, "schedule"],
-		["an unattended run", { unattended: true }, "system"],
 		["a run a person started", { startedBy: "person" }, "person"],
 	])("names %s", (_, more, kind) => {
 		expect(openingOrigin(data(more))).toEqual({ kind });

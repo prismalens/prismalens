@@ -74,7 +74,7 @@ function fakePrisma(running: () => number) {
 					settings.set(where.key, create.value);
 				},
 			},
-			investigation: { count: async () => running() },
+			thread: { count: async () => running() },
 		} as unknown as PrismaService,
 	};
 }

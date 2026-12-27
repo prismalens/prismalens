@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-export type InvestigationStatus =
+export type ThreadRunStatus =
 	"pending" | "running" | "completed" | "failed" | "cancelled";
 
-export interface InvestigationSummary {
+export interface ThreadRunSummary {
 	id: string;
 	summary: string | null;
-	status: InvestigationStatus;
+	status: ThreadRunStatus;
 	/** Set while the agent waits on an Approve or Deny (#673 w21). */
 	awaitingApprovalAt?: string | null;
 }
 
-/** How many investigations are queued or running, for the tray. */
-export function runningCount(current: readonly InvestigationSummary[]): number {
+/** How many threads are queued or running, for the tray. */
+export function runningCount(current: readonly ThreadRunSummary[]): number {
 	return current.filter((i) => i.status === "pending" || i.status === "running")
 		.length;
 }

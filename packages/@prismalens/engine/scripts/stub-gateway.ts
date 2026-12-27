@@ -101,7 +101,6 @@ export async function startStubGateway(
 				threads: [
 					{
 						id: STUB_THREAD,
-						kind: "chat",
 						status: "completed",
 						startedAt: "2026-01-01T00:00:00.000Z",
 						finishedAt: "2026-01-01T00:05:00.000Z",
@@ -115,7 +114,6 @@ export async function startStubGateway(
 				threadId === STUB_THREAD
 					? {
 							id: STUB_THREAD,
-							kind: "chat",
 							status: "completed",
 							answer: {
 								branchId: "main",
@@ -163,7 +161,6 @@ export async function startStubGateway(
 		}),
 		attachments: {
 			list: async () => ({
-				incident: 1,
 				attachments: [
 					{
 						id: STUB_ATTACHMENT,
@@ -284,7 +281,6 @@ export async function startStubGateway(
 	// As the api leases an attended run of this agent; the dock is assumed, so the rows reach the ask tools' direct path (#1024 spec B).
 	const view = runView(
 		servedTo(tools, {
-			attended: true,
 			dock: true,
 			...(opts.harness ? { agent: opts.harness } : {}),
 		}),

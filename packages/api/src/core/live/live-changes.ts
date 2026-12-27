@@ -15,8 +15,8 @@ import { eventShape, NON_AGENT_BRANCHES } from "./step-text.js";
 
 /** Which list a write to each Prisma model changes; models not listed change none. */
 const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
-	Investigation: "investigations",
-	InvestigationEvent: "threads",
+	Thread: "threadRuns",
+	ThreadEvent: "threads",
 	QueueItem: "threads",
 	PullRequest: "threads",
 	ThreadGroup: "threads",
@@ -33,11 +33,11 @@ const SLOW_TOPICS: ReadonlySet<LiveTopic> = new Set(["threads"]);
 /** Topics whose hint can name the threads it is about. */
 const SCOPED_TOPICS: ReadonlySet<LiveTopic> = new Set([
 	"threads",
-	"investigations",
+	"threadRuns",
 ]);
 
 /**
- * Investigation columns that move no list: activity is read from event rows, and usage only on
+ * Thread columns that move no list: activity is read from event rows, and usage only on
  * the thread's own page, so it rides that thread's edges as `detail` (#1181).
  */
 const QUIET_FIELDS: ReadonlySet<string> = new Set(["lastActivityAt", "usage"]);
@@ -165,9 +165,8 @@ export class LiveChanges {
 			this.topicVersion++;
 			return;
 		}
-		if (model === "InvestigationEvent") this.noteEvent(operation, args, result);
-		else if (model === "Investigation")
-			this.noteInvestigation(operation, args, result);
+		if (model === "ThreadEvent") this.noteEvent(operation, args, result);
+		else if (model === "Thread") this.noteThread(operation, args, result);
 		else this.noteTopic(topic);
 	}
 
@@ -256,11 +255,11 @@ export class LiveChanges {
 
 	/** An event row: an agent's output is activity on its thread; anything else re-reads the lists. */
 	private noteEvent(operation: string, args: unknown, result: unknown): void {
-		const id = str(field(result, "investigationId"));
+		const id = str(field(result, "threadId"));
 		const raw = str(field(result, "event"));
 		const at = iso(field(result, "createdAt"));
 		if (operation !== "create" || !id || raw === undefined || !at) {
-			const where = str(field(field(args, "where"), "investigationId"));
+			const where = str(field(field(args, "where"), "threadId"));
 			this.noteTopic("threads", where);
 			return;
 		}
@@ -290,11 +289,7 @@ export class LiveChanges {
 	}
 
 	/** A thread's own row: activity and usage stay off the lists; a visit moves only the feed. */
-	private noteInvestigation(
-		operation: string,
-		args: unknown,
-		result: unknown,
-	): void {
+	private noteThread(operation: string, args: unknown, result: unknown): void {
 		const id =
 			operation === "create"
 				? str(field(result, "id"))
@@ -320,7 +315,7 @@ export class LiveChanges {
 			// `get` shows usage: a shared read must not hide it until the next edge.
 			this.topicVersion++;
 			this.touch(id, true);
-		} else this.noteTopic("investigations", id);
+		} else this.noteTopic("threadRuns", id);
 	}
 
 	/** Activity or usage on a thread: at most one scoped list hint per edge window. */

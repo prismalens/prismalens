@@ -97,7 +97,7 @@ export function AcpRegistrySearch({
 									<RegistryMark
 										id={e.id}
 										mark={ACP_MARKS[e.id]?.letters}
-										className="mt-0.5"
+										size="title"
 									/>
 									<span className="min-w-0 flex-1">
 										<span className="block font-semibold">{e.name}</span>

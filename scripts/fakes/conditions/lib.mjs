@@ -131,7 +131,7 @@ async function sent(url, init) {
  * @param {Record<string, unknown>} [subject]
  */
 export async function startThread(api, session, title, subject) {
-	const { investigationId: id } = await api("/threads", {
+	const { threadId: id } = await api("/threads", {
 		method: "POST",
 		body: {
 			subject: subject ?? { kind: "none" },

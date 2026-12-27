@@ -7,6 +7,7 @@ import {
 	Injectable,
 	type OnModuleDestroy,
 	type OnModuleInit,
+	Optional,
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import {
@@ -37,9 +38,10 @@ import { endLeftovers } from "../../infrastructure/dispatch/harness-receipt.js";
 import {
 	releaseSettledWorkspace,
 	runDirFor,
-} from "../../infrastructure/dispatch/investigation-run.js";
+} from "../../infrastructure/dispatch/thread-run.js";
+import { ThreadQueue } from "../../infrastructure/queue/thread-queue.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { ThreadRunsService } from "../thread-runs/thread-runs.service.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
@@ -74,8 +76,9 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly dispatch: DispatchService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		@Optional() private readonly queue?: ThreadQueue,
 	) {}
 
 	onModuleInit(): void {
@@ -114,7 +117,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/** The settle's block: the thread alone, or nothing when it is gone. */
 	async block(id: string): Promise<string[]> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { id: true },
 		});
@@ -127,19 +130,19 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		const all = await this.block(id);
 		const [wakes, subscriptions, crons, running, rows] = await Promise.all([
 			this.prisma.threadWake.count({
-				where: { investigationId: { in: all }, state: "pending" },
+				where: { threadId: { in: all }, state: "pending" },
 			}),
 			this.prisma.prSubscription.count({
 				where: {
-					investigationId: { in: all },
+					threadId: { in: all },
 					state: { in: [...LIVE_SUB_STATES] },
 				},
 			}),
-			this.prisma.cronJob.count({ where: { investigationId: { in: all } } }),
-			this.prisma.investigation.count({
+			this.prisma.cronJob.count({ where: { threadId: { in: all } } }),
+			this.prisma.thread.count({
 				where: { id: { in: all }, status: { in: LIVE } },
 			}),
-			this.prisma.investigation.findMany({
+			this.prisma.thread.findMany({
 				where: { id: { in: all } },
 				select: { id: true, workspace: true },
 			}),
@@ -157,9 +160,21 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/** Live runs among these threads, for Settle's last look before it commits. */
 	liveCount(ids: readonly string[]): Promise<number> {
-		return this.prisma.investigation.count({
+		return this.prisma.thread.count({
 			where: { id: { in: [...ids] }, status: { in: LIVE } },
 		});
+	}
+
+	/** Continue, pressed on the hold set at `since` when the screen showed one. */
+	async continueThread(
+		id: string,
+		since?: string,
+	): Promise<{ resumed: number }> {
+		const lifted = await this.dispatch.continueLine(
+			id,
+			since ? new Date(since) : undefined,
+		);
+		return { resumed: lifted ? 1 : 0 };
 	}
 
 	/** How long Settle waits for a stopped run to reach a terminal state. */
@@ -167,7 +182,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/** Settle's stop: the run's process ends, and its last writes land, before this returns; its jobs wait for the teardown. */
 	async stopRunning(ids: readonly string[]): Promise<number> {
-		const live = await this.prisma.investigation.findMany({
+		const live = await this.prisma.thread.findMany({
 			where: { id: { in: [...ids] }, status: { in: LIVE } },
 			select: { id: true, status: true },
 		});
@@ -178,15 +193,13 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				row.status === "pending" &&
 				(await this.dispatch.cancelPendingJob(row.id))
 			) {
-				if (!(await this.investigations.cancelPending(row.id)))
-					asked.push(row.id);
+				if (!(await this.threadRuns.cancelPending(row.id))) asked.push(row.id);
 				continue;
 			}
-			await this.investigations.markStopRequested(row.id);
+			await this.threadRuns.markStopRequested(row.id);
 			if ((await this.dispatch.requestCancel(row.id)) === 0) {
 				await this.dispatch.cancelOrphanedRun(row.id);
-				if (!(await this.investigations.cancelPending(row.id)))
-					asked.push(row.id);
+				if (!(await this.threadRuns.cancelPending(row.id))) asked.push(row.id);
 			} else asked.push(row.id);
 		}
 		await this.untilEnded(asked);
@@ -209,7 +222,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		const deadline = clock.now() + this.stopWaitMs;
 		let waiting = ids;
 		while (waiting.length) {
-			const live = await this.prisma.investigation.findMany({
+			const live = await this.prisma.thread.findMany({
 				where: { id: { in: waiting }, status: { in: LIVE } },
 				select: { id: true },
 			});
@@ -243,7 +256,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	 */
 	private async end(
 		ids: readonly string[],
-		only: { idle: Prisma.InvestigationWhereInput } | "due",
+		only: { idle: Prisma.ThreadWhereInput } | "due",
 		now: Date = clock.date(),
 	): Promise<Ended | null> {
 		let list = [...ids];
@@ -251,12 +264,12 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		const ended = await this.prisma.$transaction(async (tx) => {
 			if (
 				only !== "due" &&
-				(await tx.investigation.count({
+				(await tx.thread.count({
 					where: { AND: [only.idle, { id: { in: list } }] },
 				})) !== list.length
 			)
 				return null;
-			const rows = await tx.investigation.findMany({
+			const rows = await tx.thread.findMany({
 				where: { id: { in: list } },
 				select: {
 					id: true,
@@ -274,20 +287,21 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				if (!list.length) return NOTHING_ENDED;
 			}
 			const crons = await tx.cronJob.findMany({
-				where: { investigationId: { in: list } },
+				where: { threadId: { in: list } },
 				select: { name: true },
 			});
 			const wakes = await tx.threadWake.updateMany({
-				where: { investigationId: { in: list }, state: "pending" },
+				where: { threadId: { in: list }, state: "pending" },
 				data: { state: "cancelled", doneAt: now },
 			});
 			const subs = await endSubscriptions(
 				tx,
-				{ investigationId: { in: list } },
+				{ threadId: { in: list } },
 				"settled",
 				now,
 			);
-			await tx.cronJob.deleteMany({ where: { investigationId: { in: list } } });
+			await tx.cronJob.deleteMany({ where: { threadId: { in: list } } });
+			await this.queue?.takeBackJobs(tx, list);
 			await tx.proposal.updateMany({
 				where: { threadId: { in: list }, state: "open" },
 				data: { state: "dismissed", decidedAt: now },
@@ -310,13 +324,13 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				for (const r of rows.filter(
 					(r) => list.includes(r.id) && !settleEndsOf(r)?.doneAt,
 				))
-					await tx.investigation.update({
+					await tx.thread.update({
 						where: { id: r.id },
 						data: { settleEnds: null, updatedAt: r.updatedAt },
 					});
 			if (line)
 				for (const r of rows.filter((r) => list.includes(r.id)))
-					await tx.investigation.update({
+					await tx.thread.update({
 						where: { id: r.id },
 						// Keeps `updatedAt`, which the settled test falls back on.
 						data: {
@@ -341,7 +355,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		const line = endedLine(ended);
 		if (line)
 			for (const id of list) {
-				const row = await this.prisma.investigation.findUnique({
+				const row = await this.prisma.thread.findUnique({
 					where: { id },
 					select: { settledAt: true },
 				});
@@ -358,7 +372,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 					row?.settledAt && row.settledAt < now ? row.settledAt : now,
 				).catch(() => undefined);
 			}
-		const done = await this.prisma.investigation.findMany({
+		const done = await this.prisma.thread.findMany({
 			where: { id: { in: list }, status: { notIn: LIVE } },
 			select: { id: true, status: true },
 		});
@@ -381,7 +395,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/** Whether the settle whose deadline passed still stands, with no run started since. */
 	private async stillDue(id: string, now: Date): Promise<boolean> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id },
 			select: {
 				status: true,
@@ -404,7 +418,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	 * so a pass cut short by an error or a restart is due again.
 	 */
 	async teardownDue(now: Date = clock.date()): Promise<void> {
-		const due = await this.prisma.investigation.findMany({
+		const due = await this.prisma.thread.findMany({
 			where: { teardownAt: { lte: now } },
 			select: {
 				id: true,
@@ -427,13 +441,13 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	/** Clears only the deadline the pass served; a later settle keeps its own. */
 	private async clearTeardown(id: string, served: Date | null): Promise<void> {
 		await this.prisma.$transaction(async (tx) => {
-			const row = await tx.investigation.findUnique({
+			const row = await tx.thread.findUnique({
 				where: { id },
 				select: { teardownAt: true, updatedAt: true },
 			});
 			if (!row?.teardownAt || row.teardownAt.getTime() !== served?.getTime())
 				return;
-			await tx.investigation.update({
+			await tx.thread.update({
 				where: { id },
 				data: { teardownAt: null, updatedAt: row.updatedAt },
 			});
@@ -448,7 +462,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		const days = await readSettleAfterDays(this.prisma);
 		const quiet = new Date(now.getTime() - days * DAY_MS);
 		// Up to and with the cutoff, as the list reads it (`isQuiet`).
-		const idle: Prisma.InvestigationWhereInput = {
+		const idle: Prisma.ThreadWhereInput = {
 			teardownAt: null,
 			OR: [
 				{ lastActivityAt: { lte: quiet } },
@@ -459,7 +473,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			autoSettle: "default",
 			NOT: { OR: OUTSTANDING },
 		};
-		const candidates = await this.prisma.investigation.findMany({
+		const candidates = await this.prisma.thread.findMany({
 			where: idle,
 			select: { id: true },
 			take: 50,

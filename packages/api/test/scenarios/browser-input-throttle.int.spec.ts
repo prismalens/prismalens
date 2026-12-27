@@ -24,15 +24,15 @@ afterAll(async () => {
 }, 120_000);
 
 it("accepts 61 consecutive browser input requests from the paired owner", async () => {
- const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+ const { threadId } = await pl.api<{ threadId: string }>("/threads", {
   method: "POST", body: { subject: { kind: "none" }, text: "Check browser input" },
  });
- const tab = await pl.api<{ id: string }>(`/threads/${investigationId}/browser`, {
+ const tab = await pl.api<{ id: string }>(`/threads/${threadId}/browser`, {
   method: "POST", body: { url: base },
  });
  const statuses: number[] = [];
  for (let i = 0; i < 61; i++) {
-  const response = await pl.fetchAs("POST", `/threads/${investigationId}/browser/${tab.id}/input`, {
+  const response = await pl.fetchAs("POST", `/threads/${threadId}/browser/${tab.id}/input`, {
    input: { kind: "wheel", x: 10, y: 10, dx: 0, dy: 1 },
   });
   statuses.push(response.status);

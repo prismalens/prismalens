@@ -16,6 +16,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { failedWith, resolved } from "@/lib/feedback";
+import { ownError } from "@/lib/save-errors";
 import { useLiveRefreshInterval } from "../live-refresh";
 import { client, orpc } from "../orpc-client";
 
@@ -144,15 +145,18 @@ export function useBrowserActions(threadId: string) {
 	const itsMove = ({ tab, to }: { tab: string; to: string }) =>
 		`${tab}:${["back", "forward", "reload"].includes(to) ? to : "address"}`;
 	const open = useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (url: string) => client.browser.open({ id: threadId, url }),
 		...says("Could not open the page"),
 	});
 	const navigate = useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (v: { tab: string; to: string }) =>
 			client.browser.navigate({ id: threadId, ...v }),
 		...says("Could not open the page", itsMove),
 	});
 	const control = useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (v: { tab: string; to: BrowserOwner }) => {
 			// Input still waiting when the user hands back would take the tab straight back.
 			if (v.to === "agent")
@@ -162,6 +166,7 @@ export function useBrowserActions(threadId: string) {
 		...says("Could not change who has control", itsTab),
 	});
 	const close = useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (tab: string) => client.browser.close({ id: threadId, tab }),
 		...says("Could not close the tab", (tab: string) => tab),
 	});
@@ -173,9 +178,14 @@ export function useBrowserActions(threadId: string) {
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			// A page that never answers must not hold every later key behind it.
 			await Promise.race([
-				client.browser
-					.input({ id: threadId, tab: next.tab, input: next.input })
-					.catch(() => {}),
+				ownError(
+					"Quiet: a missed key shows on the page itself",
+					client.browser.input({
+						id: threadId,
+						tab: next.tab,
+						input: next.input,
+					}),
+				).catch(() => {}),
 				new Promise<void>((done) => {
 					timer = setTimeout(done, BROWSER_INPUT_GIVE_UP_MS);
 				}),
@@ -192,7 +202,10 @@ export function useBrowserActions(threadId: string) {
 		void pump();
 	};
 	const resize = (tab: string, size: { width: number; height: number }) =>
-		void client.browser.resize({ id: threadId, tab, ...size }).catch(() => {});
+		void ownError(
+			"Quiet: the next resize sends it again",
+			client.browser.resize({ id: threadId, tab, ...size }),
+		).catch(() => {});
 	return { open, navigate, control, close, input, resize };
 }
 
@@ -219,6 +232,7 @@ const settingKey = (change: BrowserSettingsChange) =>
 export function useUpdateBrowserSettings() {
 	const queryClient = useQueryClient();
 	return useMutation({
+		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: (change: BrowserSettingsChange) =>
 			client.browser.setSettings(change),
 		onSuccess: (saved, change) => {
@@ -245,7 +259,7 @@ export function useClearBrowser() {
 	return useMutation({
 		mutationFn: () => client.browser.clear({}),
 		// Clearing has its own toast; the page's "Saved" is for settings.
-		meta: { notASave: true },
+		meta: { notASave: true, ownError: "The Clear dialog shows it" },
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: orpc.browser.status.key() }),
 	});

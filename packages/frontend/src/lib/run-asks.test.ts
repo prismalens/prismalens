@@ -7,7 +7,7 @@ import type {
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import type { RunStep } from "@/components/run/run-steps";
-import { mcpTool } from "./report-view";
+import { mcpTool } from "./command-text";
 import { askEnd, askTitle, deriveAsks, openAsksOf, type AskRecord } from "./run-asks";
 
 let seq = 0;

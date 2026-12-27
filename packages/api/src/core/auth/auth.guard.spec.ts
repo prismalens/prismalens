@@ -69,7 +69,7 @@ describe("AuthGuard", () => {
 		expect(mockOperator.resolve).not.toHaveBeenCalled();
 	});
 
-	it('resolver returns {via:"device", device} with investigate:read -> true, request.operator set', async () => {
+	it('resolver returns {via:"device", device} with threads:read -> true, request.operator set', async () => {
 		mockReflector.getAllAndOverride.mockReturnValue(false);
 		const device = {
 			id: "device-1",

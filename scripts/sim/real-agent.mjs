@@ -185,7 +185,7 @@ export async function main(argv) {
 			body: { source: repo },
 		});
 		const started = Date.now();
-		const { investigationId: id } = await api("/threads", {
+		const { threadId: id } = await api("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "project", repositoryId: project.id },

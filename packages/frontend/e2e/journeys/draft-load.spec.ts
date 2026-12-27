@@ -34,7 +34,7 @@ test("text typed while the draft load is delayed is kept after the load and sent
 			await route.fulfill({
 				contentType: "application/json",
 				json: {
-					investigationId: "00000000-0000-4000-8000-000000000002",
+					threadId: "00000000-0000-4000-8000-000000000002",
 					jobId: null,
 					queued: false,
 				},

@@ -19,7 +19,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { liveChanges } from "../../core/live/live-changes.js";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { clearReceipt, recordLeftovers, stampOf, writeReceipt } from "../../infrastructure/dispatch/harness-receipt.js";
-import { runDirFor } from "../../infrastructure/dispatch/investigation-run.js";
+import { runDirFor } from "../../infrastructure/dispatch/thread-run.js";
 import { AttentionService } from "../attention/attention.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -52,9 +52,8 @@ async function seed(groupId: string | null, rows: Array<[title: string, minute: 
 	const prisma = await pl.prisma();
 	const ids: Ids = {};
 	for (const [title, minute, place, over] of rows) {
-		const made = await prisma.investigation.create({
+		const made = await prisma.thread.create({
 			data: {
-				kind: "chat",
 				status: "completed",
 				title,
 				lastTurnOutcome: "answered",
@@ -75,7 +74,7 @@ async function seed(groupId: string | null, rows: Array<[title: string, minute: 
 
 async function row(id: string) {
 	const prisma = await pl.prisma();
-	return prisma.investigation.findUniqueOrThrow({ where: { id } });
+	return prisma.thread.findUniqueOrThrow({ where: { id } });
 }
 
 async function order(list: string): Promise<string[]> {
@@ -152,7 +151,7 @@ describe("A group settle and a later settle or reply", () => {
 		const t = await seed(g, [["Merged", 40, undefined, { repositoryId: repo.id }], ["Plain", 30]]);
 		const link = await prisma.pullRequest.create({
 			data: {
-				investigationId: t.Merged,
+				threadId: t.Merged,
 				repositoryId: repo.id,
 				host: "github",
 				repo: "cli/cli",
@@ -170,12 +169,12 @@ describe("A group settle and a later settle or reply", () => {
 				authorization: (url: string, scheme: string) => (url.startsWith("https://github.com/") && scheme === "bearer" ? "Bearer tok-123" : undefined),
 			})),
 		};
-		const investigations = {
+		const threadRuns = {
 			onEventsAppended: vi.fn(),
 			lastEventSeq: vi.fn(async () => 41),
 			appendEvents: vi.fn(async () => ({ inserted: 1, duplicates: 0 })),
 		};
-		const prs = new PullRequestsService(prisma as never, credentials as never, investigations as never, mergeHost);
+		const prs = new PullRequestsService(prisma as never, credentials as never, threadRuns as never, mergeHost);
 
 		const settled = await settleGroup(g);
 		expect(sorted(settled.ids)).toEqual(sorted(Object.values(t)));
@@ -332,7 +331,7 @@ describe("Processes a finished run left behind", () => {
 		const { dir, home } = runFolder(t.A!);
 		await settleGroup(g);
 		await prisma.cronJob.create({
-			data: { investigationId: t.A!, name: "nightly", schedule: "0 0 1 1 *", prompt: "p", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") },
+			data: { threadId: t.A!, name: "nightly", schedule: "0 0 1 1 *", prompt: "p", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") },
 		});
 		// The teardown waits for a record still being written, here until `release`.
 		let release = () => {};
@@ -353,7 +352,7 @@ describe("Processes a finished run left behind", () => {
 
 		const pass = teardown();
 		// Its jobs end just before its processes, so the pass is at or before the wait here.
-		await eventually(() => prisma.cronJob.count({ where: { investigationId: t.A! } }), (n) => n === 0, "the teardown to end the thread's job", 10_000);
+		await eventually(() => prisma.cronJob.count({ where: { threadId: t.A! } }), (n) => n === 0, "the teardown to end the thread's job", 10_000);
 		await settleOne(t.A!, false);
 		release();
 		await Promise.all([pass, recorded]);
@@ -393,7 +392,7 @@ describe("What a group settle tells another window", () => {
 		await eventually(async () => w.frames, (f) => f.some((c) => c.topics.includes("threads")), "the thread list's change window to close", 15_000);
 	}
 
-	it("A group settle names the same topics as a single settle: investigations, and no schedules topic of its own", async () => {
+	it("A group settle names the same topics as a single settle: threads, and no schedules topic of its own", async () => {
 		const g = await group("Heard");
 		await seed(g, [["A", 40], ["B", 30]]);
 		const [single] = Object.values(await seed(null, [["Single", 20]]));
@@ -416,7 +415,7 @@ describe("What a group settle tells another window", () => {
 		const single1 = await topicsAfter(() => settleOne(single!, true));
 		const group1 = await topicsAfter(() => settleGroup(g));
 
-		expect(single1).toEqual([["investigations"]]);
+		expect(single1).toEqual([["threadRuns"]]);
 		expect(group1).toEqual(single1);
 	});
 });

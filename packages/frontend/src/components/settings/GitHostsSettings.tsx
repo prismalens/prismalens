@@ -64,7 +64,7 @@ export function GitHostsSettings() {
 								data-host={host}
 							>
 								<div className="flex flex-wrap items-center gap-3">
-									<KindIcon kind={hostKind(host)} />
+									<KindIcon kind={hostKind(host)} size="title" />
 									<div className="min-w-0 flex-1 basis-44">
 										<h3 className="text-body text-text-1">{host}</h3>
 										{access && (

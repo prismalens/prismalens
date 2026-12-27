@@ -13,10 +13,10 @@ import { HOST_STOPS, THREAD_STATUSES } from "./thread-status-values.js";
 export { HOST_STOPS, THREAD_STATUSES };
 
 import { DateStringSchema } from "./common.js";
-import type { InterruptCause, TurnCut } from "./investigation.js";
-import { INTERRUPT_CAUSES } from "./investigation-values.js";
 import { FailureModeSchema } from "./provider-failure.js";
 import { isWorkflowLive } from "./state-semantics.js";
+import type { InterruptCause, TurnCut } from "./thread-run.js";
+import { INTERRUPT_CAUSES } from "./thread-run-values.js";
 import { isNeedsYou } from "./thread-status-values.js";
 
 export const ThreadStatusSchema = /* @__PURE__ */ lazySchema(() =>

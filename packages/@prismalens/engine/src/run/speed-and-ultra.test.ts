@@ -10,7 +10,7 @@ import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AcpOfferedOption } from "../runner/acp-client.js";
 import { modelFactsOf } from "./harness-doctor.js";
-import { runInvestigation } from "./investigate.js";
+import { runThread } from "./run-thread.js";
 
 const FAKE = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -34,14 +34,14 @@ type Harness = "claude-code" | "codex";
 /** One run; `sent` is the config options and prompts in wire order, the mode switch left out. */
 async function run(
 	harness: Harness,
-	extra: Partial<Parameters<typeof runInvestigation>[0]>,
+	extra: Partial<Parameters<typeof runThread>[0]>,
 	fake: Record<string, string>,
 ) {
 	const runDir = tmp("run");
 	const events: CanonicalEvent[] = [];
-	for await (const event of runInvestigation({
+	for await (const event of runThread({
 		runId: "11111111-1111-4111-8111-111111111111",
-		context: { mode: "project-chat", thread: { subject: "none" } },
+		context: { thread: { subject: "none" } },
 		harness,
 		descriptor: {
 			...HARNESS_REGISTRY[harness],
@@ -103,7 +103,7 @@ async function run(
 
 /** `fast` and `effort: "ultra"` as options the interface under test adds. */
 const asked = (choice: { fast?: boolean; effort?: string }) =>
-	choice as Partial<Parameters<typeof runInvestigation>[0]>;
+	choice as Partial<Parameters<typeof runThread>[0]>;
 
 const on = (configId: string, value: boolean) => ({ configId, type: "boolean", value });
 const pick = (configId: string, value: string) => ({ configId, value });

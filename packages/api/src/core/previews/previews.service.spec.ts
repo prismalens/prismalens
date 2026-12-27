@@ -191,8 +191,12 @@ describe("what a preview keeps running", () => {
 		await service.set("alpha", true);
 		db.failing = true;
 		const after = await service.set("alpha", false);
-		// The answer lists both, and neither can be read.
-		expect(said()).toEqual([UNREADABLE, "Preview beta is off: its switch can't be read"]);
+		// The answer lists every preview, and none can be read.
+		expect(said().sort()).toEqual([
+			UNREADABLE,
+			"Preview beta is off: its switch can't be read",
+			"Preview message-queue is off: its switch can't be read",
+		]);
 		expect(log).toEqual(["door start", "door stop"]);
 		expect(db.rows).toEqual({ "preview.alpha": "false" });
 		expect(after.find((p) => p.id === "alpha")).toMatchObject({ on: false, problem: "unreadable" });

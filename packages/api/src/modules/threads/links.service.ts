@@ -21,7 +21,7 @@ import {
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { ImagesService } from "../images/images.service.js";
-import { readWorktreeChanges } from "../investigations/worktree-changes.js";
+import { readWorktreeChanges } from "../thread-runs/worktree-changes.js";
 import { imageFor, pullRequestView } from "./pull-requests.service.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,7 +93,7 @@ export class LinksService {
 		id: string,
 		candidates: LinkCandidate[],
 	): Promise<(LinkTarget | null)[]> {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { id: true, workspace: true },
 		});
@@ -239,7 +239,7 @@ export class LinksService {
 			return null;
 		}
 		const pr = await this.prisma.pullRequest.findFirst({
-			where: { investigationId: id, url: href.replace(/\/$/, "") },
+			where: { threadId: id, url: href.replace(/\/$/, "") },
 		});
 		return pr
 			? {
@@ -252,7 +252,7 @@ export class LinksService {
 	private async thread(text: string): Promise<LinkTarget | null> {
 		const id = text.trim().replace(/^thread\s+/i, "");
 		if (!UUID.test(id)) return null;
-		const t = await this.prisma.investigation.findUnique({
+		const t = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { id: true, title: true, status: true },
 		});
@@ -271,10 +271,10 @@ export class LinksService {
 	private async artifacts(
 		id: string,
 	): Promise<{ id: string; title: string }[]> {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: id,
+				threadId: id,
 				event: { contains: '"artifact_published"' },
 			},
 			orderBy: { seq: "desc" },

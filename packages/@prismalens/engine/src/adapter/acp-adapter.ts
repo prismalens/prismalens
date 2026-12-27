@@ -10,7 +10,6 @@ import type {
 	AttachmentRef,
 	CanonicalEvent,
 	CompactionMethod,
-	FollowUpKind,
 	LimitWindow,
 	OperatorMessageMode,
 	PendingAsk,
@@ -111,7 +110,7 @@ export const RULE_DENIED =
 	"Denied by a permission rule in your Claude Code settings.";
 
 export interface AdapterContext {
-	/** The investigation run id (== Investigation.id; 1 run = 1 investigation row). */
+	/** The thread run id (== Thread.id; 1 run = 1 thread row). */
 	runId: string;
 	/** Slice 0: a single constant branch. Fan-out (Slice 1) = one adapter per branch. */
 	branchId: string;
@@ -520,7 +519,7 @@ export class AcpAdapter {
 		delivered: boolean,
 		resumed?: { name: string; head: string }[],
 		attachments?: AttachmentRef[],
-		followUp?: FollowUpKind,
+		followUp?: "chat",
 		messageId?: string,
 		via?: Extract<CanonicalEvent, { kind: "operator_message" }>["via"],
 		context?: MessageContextRefs,
@@ -577,6 +576,7 @@ export class AcpAdapter {
 			...this.base(),
 			messageId,
 			text,
+			// Who chose Send now, and an edited one's wait, are known once it goes: its operator_message says both.
 			...senderFields({ origin: sender?.origin, parts: sender?.parts }),
 			...(attachments?.length ? { attachments } : {}),
 			...contextRefs(context),

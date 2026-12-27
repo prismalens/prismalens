@@ -69,7 +69,6 @@ export const threadHeader = defineSurface({
 		more: [
 			"thread.find",
 			"thread.pr",
-			"thread.details",
 			"thread.changes",
 			"thread.files",
 			"thread.browser",

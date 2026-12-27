@@ -20,14 +20,11 @@ const THREAD_ID = "e1020000-0000-4000-8000-000000000001";
 
 const threadRow = (over: Record<string, unknown> = {}) => ({
 	id: THREAD_ID,
-	incidentId: null,
-	serviceId: null,
 	scheduleId: null,
 	repositoryId: null,
 	subject: "none",
 	status: "completed",
-	kind: "chat",
-	title: "Initial investigation thread",
+	title: "Initial thread",
 	accessLevel: null,
 	harness: null,
 	model: null,
@@ -35,8 +32,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 	startedAt: null,
 	completedAt: new Date().toISOString(),
 	summary: null,
-	rootCause: null,
-	rootCauseCategory: null,
 	error: null,
 	awaitingApprovalAt: null,
 	origin: "local",
@@ -106,13 +101,10 @@ test.describe("#1020 — pages, titles, schedules", () => {
 					contentType: "application/json",
 					body: JSON.stringify({
 						id: THREAD_ID,
-						incidentId: null,
-						serviceId: null,
 						scheduleId: null,
 						repositoryId: null,
 						subject: "none",
 						status: "completed",
-						kind: "chat",
 						title,
 						accessLevel: "supervised",
 						harness: null,
@@ -121,13 +113,10 @@ test.describe("#1020 — pages, titles, schedules", () => {
 						startedAt: new Date().toISOString(),
 						completedAt: new Date().toISOString(),
 						summary: null,
-						rootCause: null,
-						rootCauseCategory: null,
 						error: null,
 						workspace: null,
 						resumable: false,
 						resumeBlockedReason: null,
-						continuable: false,
 						createdAt: new Date().toISOString(),
 						updatedAt: new Date().toISOString(),
 					}),
@@ -142,7 +131,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						investigation: {
+						thread: {
 							id: THREAD_ID,
 							status: "completed",
 							title,
@@ -258,8 +247,6 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		const created = await page.request.post("/api/schedules", {
 			data: {
 				name: scheduleName,
-				serviceId: null,
-				runbook: null,
 				brief: "Check the metrics and report anomalies",
 				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
 				harness: "opencode",

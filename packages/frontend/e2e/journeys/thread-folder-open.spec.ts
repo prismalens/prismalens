@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
-test("the right panel's Details tab opens the thread's local folder in the system file manager", async ({
+test("the header's Details opens the thread's local folder in the system file manager", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -27,15 +27,13 @@ test("the right panel's Details tab opens the thread's local folder in the syste
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	const { investigationId } = (await started.json()) as {
-		investigationId: string;
+	const { threadId } = (await started.json()) as {
+		threadId: string;
 	};
 	await expect
 		.poll(
 			async () => {
-				const r = await page.request.get(
-					`/api/threads/${investigationId}/context`,
-				);
+				const r = await page.request.get(`/api/threads/${threadId}/context`);
 				const data = (await r.json()) as {
 					machine?: { isHost: boolean };
 					workspace?: { cwd: string; layout: string };
@@ -56,14 +54,15 @@ test("the right panel's Details tab opens the thread's local folder in the syste
 			cwd: normalize(folder),
 		});
 
-	const endpoint = `/api/run-workspaces/${investigationId}/open-in-editor`;
+	const endpoint = `/api/run-workspaces/${threadId}/open-in-editor`;
 	await page.route(
 		(url) => url.pathname === endpoint,
 		(route) => route.fulfill({ json: { opened: true, editor: "system" } }),
 	);
-	await visit(page, `/threads/${investigationId}`);
+	await visit(page, `/threads/${threadId}`);
 	await page.getByTestId("panel-toggle").click();
-	const place = page.getByTestId("panel-right").getByTestId("details-place");
+	await page.getByTestId("phone-facts").click();
+	const place = page.getByRole("dialog").getByTestId("details-place");
 	await expect(place.getByTestId("details-place-name")).toHaveText(
 		project.fullName,
 	);

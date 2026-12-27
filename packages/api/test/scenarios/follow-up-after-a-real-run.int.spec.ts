@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
@@ -16,13 +16,13 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-const finished = (i: Investigation) => !["pending", "running"].includes(i.status);
+const finished = (i: Thread) => !["pending", "running"].includes(i.status);
 
 describe("Walk f22: a follow-up after a real finished run", () => {
 	it("When the operator sends a follow-up on a finished chat, Then it is accepted and answered in the same conversation", async () => {
 		const id = await pl.startChat("fake-session:success Inspect the checkout");
 		const run = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			finished,
 			"the initial chat to finish",
 			30_000,
@@ -36,7 +36,7 @@ describe("Walk f22: a follow-up after a real finished run", () => {
 		expect(sent.state).toBe("resumed");
 
 		await eventually(
-			() => pl.investigation(run.id),
+			() => pl.thread(run.id),
 			(i) => i.status === "completed",
 			"the follow-up turn to finish",
 			30_000,

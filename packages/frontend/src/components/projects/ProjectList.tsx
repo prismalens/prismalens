@@ -110,7 +110,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 									<ProjectMark
 										name={r.fullName}
 										iconUrl={r.iconUrl}
-										size="sm"
+										size="title"
 									/>
 									<span className="grid min-w-0 flex-1">
 										<span className="truncate">{r.fullName}</span>

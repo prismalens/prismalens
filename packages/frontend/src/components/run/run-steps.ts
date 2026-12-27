@@ -12,8 +12,8 @@ import {
 	plToolName,
 	type StreamToolResult,
 } from "@prismalens/contracts";
+import { commandText, mcpTool, shortPath } from "@/lib/command-text";
 import { plArgsLine, plLabel } from "@/lib/pl-tools";
-import { commandText, mcpTool, shortPath } from "@/lib/report-view";
 import {
 	matchGateway,
 	type NodeKind,
@@ -460,13 +460,4 @@ export function evidenceStep(
 		if (score > (best?.score ?? 0)) best = { n: s.n, score };
 	}
 	return best?.n;
-}
-
-/** The Steps tab's filters (#811). */
-export type StepFilter = "all" | "command" | "file" | "failed";
-
-export function filterSteps(steps: RunStep[], filter: StepFilter): RunStep[] {
-	if (filter === "all") return steps;
-	if (filter === "failed") return steps.filter((s) => s.ok === false);
-	return steps.filter((s) => s.kind === filter);
 }

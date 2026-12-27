@@ -5,7 +5,7 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	eventually,
-	type Investigation,
+	type Thread,
 	ScenarioApp,
 } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -22,7 +22,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-interface InvestigationWithApproval extends Investigation {
+interface ThreadWithApproval extends Thread {
 	awaitingApprovalAt?: string | null;
 	accessLevel?: string | null;
 }
@@ -34,7 +34,7 @@ describe("Walk: a queued message survives a restart as \"not delivered\" (#820)"
 		const runId = await pl.startChat("BooksListSlow fake-session:ask");
 
 		await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(runId)}`),
+			() => pl.api<ThreadWithApproval>(`${threadPath(runId)}`),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,

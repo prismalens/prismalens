@@ -236,10 +236,9 @@ async function main(): Promise<void> {
 		const id = seedId(SEED, kind);
 		await clearSeed(prisma, [id]);
 		const built = build(kind, now - 3600_000);
-		await prisma.investigation.create({
+		await prisma.thread.create({
 			data: {
 				id,
-				kind: "chat",
 				status: "completed",
 				lastTurnOutcome: "answered",
 				title: built.title,
@@ -250,9 +249,9 @@ async function main(): Promise<void> {
 			},
 		});
 		for (const e of built.events)
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: id,
+					threadId: id,
 					seq: e.seq,
 					branchId: "main",
 					event: JSON.stringify(e),
@@ -267,7 +266,7 @@ async function main(): Promise<void> {
 			await prisma.attachment.create({
 				data: {
 					id: f.id,
-					investigationId: id,
+					threadId: id,
 					name: f.name,
 					mimeType: f.mimeType,
 					size: f.bytes.length,
