@@ -136,7 +136,7 @@ test("B1: the folder split lists the installed editors, the OS word and Terminal
 				.map((t) => t.trim())
 				.slice(0, editors.length + 2),
 		)
-		.toEqual([...editors.map((e) => e.label), os, "Terminal"]);
+		.toEqual([...editors.map((e) => e.label), os, "Open terminal here"]);
 	const def = editors.some((e) => e.id === saved.editor)
 		? saved.editor
 		: "system";
