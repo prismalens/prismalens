@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
-import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
+import { ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import {
 	AccessLevelSchema,
@@ -69,6 +69,7 @@ import {
 	type UsageData,
 	type WatchesData,
 } from "./tools/index.js";
+import { HttpServerHost } from "../http/server-host.js";
 
 /** The route, under the global `api` prefix: one path per run. */
 export const GATEWAY_ROUTE = "mcp/runs/:runId";
@@ -215,7 +216,7 @@ export class GatewayService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() private readonly http?: HttpAdapterHost,
+		@Optional() private readonly http?: HttpServerHost,
 		@Optional() private readonly moduleRef?: ModuleRef,
 		@Optional() private readonly previews?: PreviewsService,
 	) {
@@ -480,12 +481,7 @@ export class GatewayService {
 	): Promise<string | null> {
 		const now = this.baseUrl();
 		if (now) return now;
-		const server = this.http?.httpAdapter?.getHttpServer?.() as
-			| {
-					once?: (e: string, f: () => void) => void;
-					off?: (e: string, f: () => void) => void;
-			  }
-			| undefined;
+		const server = this.http?.server;
 		if (!server?.once) return null;
 		await new Promise<void>((resolve) => {
 			const done = () => {
@@ -501,7 +497,7 @@ export class GatewayService {
 	}
 
 	private baseUrl(): string | null {
-		const server = this.http?.httpAdapter?.getHttpServer?.();
+		const server = this.http?.server;
 		const address = server?.address?.() as AddressInfo | string | null;
 		if (!address || typeof address === "string") return null;
 		const protocol = "setSecureContext" in server ? "https" : "http";

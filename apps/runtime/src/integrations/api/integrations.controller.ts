@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Logger, Optional } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable, Logger, Optional } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { integrationsContract, sourcesContract } from "@prismalens/wire";
 import type {
 	AuthTemplateResponse,
@@ -28,11 +28,13 @@ import type { ConnectionWithIntegration } from "./integrations.service.js";
 import { IntegrationsService } from "./integrations.service.js";
 import { shownError } from "./source-query.js";
 import { SourcesService } from "./sources.service.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract } from "../../transport/http/route.js";
 
 /** Git host credentials are instance-wide: only the owner sets them. */
 const CREDENTIALS_OWNER_ONLY =
 	"Only the owner can change git host credentials.";
-@Controller()
+@Injectable()
 export class IntegrationsController {
 	private readonly logger = new Logger(IntegrationsController.name);
 
@@ -52,14 +54,14 @@ export class IntegrationsController {
 		return this.sources;
 	}
 
-	@Implement(sourcesContract.test)
+	@Contract()
 	sourcesTest() {
 		return implement(sourcesContract.test).handler(({ input }) =>
 			this.sourcesOrThrow().test(input),
 		);
 	}
 
-	@Implement(sourcesContract.connect)
+	@Contract()
 	sourcesConnect() {
 		return implement(sourcesContract.connect).handler(
 			async ({ input, context }) => {
@@ -71,14 +73,14 @@ export class IntegrationsController {
 		);
 	}
 
-	@Implement(sourcesContract.gitAccess)
+	@Contract()
 	projectAccess() {
 		return implement(sourcesContract.gitAccess).handler(({ input }) =>
 			this.gitCredentials.projectAccess(input.id),
 		);
 	}
 
-	@Implement(sourcesContract.gitHosts)
+	@Contract()
 	sourcesGitHosts() {
 		return implement(sourcesContract.gitHosts).handler(() =>
 			this.gitCredentials.hosts(process.env, true),
@@ -86,7 +88,7 @@ export class IntegrationsController {
 	}
 
 	/** Add project → From a git host (#1024 E). */
-	@Implement(sourcesContract.hostRepositories)
+	@Contract()
 	sourcesHostRepositories() {
 		return implement(sourcesContract.hostRepositories).handler(
 			async ({ input }) => {
@@ -119,7 +121,7 @@ export class IntegrationsController {
 		);
 	}
 
-	@Implement(sourcesContract.hostImages)
+	@Contract()
 	sourcesHostImages() {
 		return implement(sourcesContract.hostImages).handler(async () => ({
 			enabled: this.images?.enabled ?? true,
@@ -127,7 +129,7 @@ export class IntegrationsController {
 	}
 
 	/** Git hosts → "Images from the git host" (#1024 E). */
-	@Implement(sourcesContract.setHostImages)
+	@Contract()
 	sourcesSetHostImages() {
 		return implement(sourcesContract.setHostImages).handler(
 			async ({ input }) => {
@@ -140,7 +142,7 @@ export class IntegrationsController {
 		);
 	}
 
-	@Implement(integrationsContract)
+	@Contract()
 	integrations() {
 		return {
 			// =========================================================================

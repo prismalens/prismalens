@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Optional } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable, Optional } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { threadsContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { ThreadNamerService } from "../agents/harness/thread-namer.service.js";
@@ -29,6 +29,8 @@ import { ThreadMenuService } from "./thread-menu.service.js";
 import { ThreadRootsService } from "./thread-roots.service.js";
 import { ThreadStatusService } from "./thread-status.service.js";
 import { ThreadsService } from "./threads.service.js";
+import { implement } from "../shared/utils/implement.js";
+import { Contract } from "../transport/http/route.js";
 
 /** The device may start, continue and stop runs: the host's session, or a device paired to. */
 function canOperate(request: unknown): boolean {
@@ -37,7 +39,7 @@ function canOperate(request: unknown): boolean {
 	);
 }
 
-@Controller()
+@Injectable()
 export class ThreadsController {
 	constructor(
 		private readonly threads: ThreadsService,
@@ -82,7 +84,7 @@ export class ThreadsController {
 		return { resumed: line.resumed + jobs.resumed };
 	}
 
-	@Implement(threadsContract)
+	@Contract()
 	routes() {
 		const refusedAs = (e: unknown) => {
 			if (e instanceof FollowUpRefused)

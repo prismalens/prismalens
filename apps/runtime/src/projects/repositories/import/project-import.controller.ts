@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { projectImportContract } from "@prismalens/wire";
 import { isHostOwner, requireHostOwner } from "../../../host/access/host.js";
 import { ProjectImportService } from "./project-import.service.js";
 import { ScanBusy } from "./scan.js";
+import { implement } from "../../../shared/utils/implement.js";
+import { Contract } from "../../../transport/http/route.js";
 
 /**
  * First-run import from the agents' history (#1239). Scan, commit and the card's setting
  * answer only the host's own session: a paired device, even with `--operator`, gets HOST_ONLY.
  */
-@Controller()
+@Injectable()
 export class ProjectImportController {
 	constructor(private readonly projectImport: ProjectImportService) {}
 
-	@Implement(projectImportContract)
+	@Contract()
 	projectImportRoutes() {
 		return {
 			// POST /projects/import/available - Whether this client may import from its agents' history

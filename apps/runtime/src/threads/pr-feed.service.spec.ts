@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { PrWatch, PullRequest } from "@prismalens/wire";
 import { PrFeedService } from "./pr-feed.service.js";
 

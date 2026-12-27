@@ -1,26 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, UseGuards } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { agentsContract } from "@prismalens/wire";
 import { requireHostOwner } from "../../host/access/host.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { InstanceInUseError } from "./agent-instance.service.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 
 const { instances, managed, updates } = agentsContract;
 
-@Controller()
+@Injectable()
 export class ManagedAgentsController {
 	constructor(
 		private readonly agents: ManagedAgentsService,
 		private readonly harness: HarnessService,
 	) {}
-	@UseGuards(MutationThrottleGuard)
-	@Implement(instances.remove)
+	@Throttled(writes)
+	@Contract()
 	removeInstance() {
 		return implement(instances.remove).handler(async ({ input, context }) => {
 			requireHostOwner(context.request);
@@ -37,30 +39,30 @@ export class ManagedAgentsController {
 		});
 	}
 	// POST carries the browser Origin required by the host check even for a same-origin read.
-	@Implement(managed.program)
+	@Contract()
 	program() {
 		return implement(managed.program).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.program(input.agent);
 		});
 	}
-	@Implement(updates.list)
+	@Contract()
 	updates() {
 		return implement(updates.list).handler(({ context }) => {
 			requireHostOwner(context.request);
 			return this.agents.updates();
 		});
 	}
-	@UseGuards(MutationThrottleGuard)
-	@Implement(updates.apply)
+	@Throttled(writes)
+	@Contract()
 	update() {
 		return implement(updates.apply).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.update(input);
 		});
 	}
-	@UseGuards(MutationThrottleGuard)
-	@Implement(managed.rollback)
+	@Throttled(writes)
+	@Contract()
 	rollback() {
 		return implement(managed.rollback).handler(({ input, context }) => {
 			requireHostOwner(context.request);
@@ -72,23 +74,23 @@ export class ManagedAgentsController {
 			);
 		});
 	}
-	@UseGuards(MutationThrottleGuard)
-	@Implement(managed.repair)
+	@Throttled(writes)
+	@Contract()
 	repair() {
 		return implement(managed.repair).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.maintain(input.agent, "repair", input.target);
 		});
 	}
-	@UseGuards(MutationThrottleGuard)
-	@Implement(managed.remove)
+	@Throttled(writes)
+	@Contract()
 	remove() {
 		return implement(managed.remove).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.maintain(input.agent, "remove", input.target);
 		});
 	}
-	@Implement(managed.status)
+	@Contract()
 	status() {
 		return implement(managed.status).handler(async ({ input, context }) => {
 			requireHostOwner(context.request);
@@ -96,16 +98,16 @@ export class ManagedAgentsController {
 			return { offer, jobs: this.agents.status() };
 		});
 	}
-	@UseGuards(MutationThrottleGuard)
-	@Implement(managed.install)
+	@Throttled(writes)
+	@Contract()
 	install() {
 		return implement(managed.install).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.start(input.agent, input.version);
 		});
 	}
-	@UseGuards(MutationThrottleGuard)
-	@Implement(managed.cancel)
+	@Throttled(writes)
+	@Contract()
 	cancel() {
 		return implement(managed.cancel).handler(({ input, context }) => {
 			requireHostOwner(context.request);

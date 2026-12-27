@@ -3,7 +3,6 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
-import { HttpAdapterHost } from "@nestjs/core";
 import { z } from "zod";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
@@ -47,6 +46,7 @@ import {
 	type ToolClientLimits,
 	ToolClientsService,
 } from "./tool-clients.service.js";
+import { HttpServerHost } from "../http/server-host.js";
 
 const logger = new Logger({ context: "OutsideApps" });
 
@@ -92,7 +92,7 @@ export class OutsideAppsService implements OnApplicationShutdown {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly clients: ToolClientsService,
-		private readonly http: HttpAdapterHost,
+		private readonly http: HttpServerHost,
 		private readonly admission: OutsideAdmission,
 		private readonly callers: OutsideCallers,
 		private readonly threads: ThreadTools,
@@ -193,13 +193,8 @@ export class OutsideAppsService implements OnApplicationShutdown {
 		return this.servers.get(address) ?? null;
 	}
 
-	/** Not a route: a route's own 404 would tell a build with outside apps off from an unknown path. */
-	servePage(): void {
-		this.http.httpAdapter.use(this.page);
-	}
-
 	/** Where an outside app sends the person's browser, and where it comes back with the answer. */
-	private readonly page = (
+	readonly page = (
 		req: IncomingMessage,
 		res: ServerResponse,
 		next: () => void,
@@ -291,8 +286,8 @@ export class OutsideAppsService implements OnApplicationShutdown {
 
 	/** The app's own address, once it listens. */
 	private appOrigin(): string | null {
-		const server = this.http.httpAdapter?.getHttpServer?.();
-		const address = server?.address?.();
+		const { server } = this.http;
+		const address = server.address();
 		if (!address || typeof address === "string") return null;
 		const protocol = "setSecureContext" in server ? "https" : "http";
 		return `${protocol}://localhost:${address.port}`;

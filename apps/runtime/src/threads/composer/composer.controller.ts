@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
 import { draftsContract, referencesContract } from "@prismalens/wire";
 import { ReferencesService } from "../references/references.service.js";
 import { DraftsService } from "./drafts.service.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract } from "../../transport/http/route.js";
 
-@Controller()
+@Injectable()
 export class DraftsController {
 	constructor(private readonly drafts: DraftsService) {}
 
-	@Implement(draftsContract)
+	@Contract()
 	routes() {
 		return {
 			// GET /drafts/:scope
@@ -40,11 +41,11 @@ export class DraftsController {
 	}
 }
 
-@Controller()
+@Injectable()
 export class ReferencesController {
 	constructor(private readonly references: ReferencesService) {}
 
-	@Implement(referencesContract)
+	@Contract()
 	routes() {
 		return {
 			// GET /references/search - `/`, `@`, `#` and Ctrl K (#1024)

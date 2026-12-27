@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Get, Param, Res } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import type { Response } from "express";
 import { ImagesService } from "./images.service.js";
+import { Plain } from "../../transport/http/route.js";
 
 /** `GET /images/{key}`: a raw route, so `<img>` can load it (#1024 E). */
-@Controller("images")
+@Injectable()
 export class ImagesController {
 	constructor(private readonly images: ImagesService) {}
 
-	@Get(":key")
-	async get(@Param("key") key: string, @Res() res: Response): Promise<void> {
+	@Plain("GET", "/images/:key", (req, res) => [req.params.key, res])
+	async get(key: string, res: Response): Promise<void> {
 		const image = key.length <= 4096 ? await this.images.serve(key) : null;
 		if (!image) {
 			res.status(404).end();

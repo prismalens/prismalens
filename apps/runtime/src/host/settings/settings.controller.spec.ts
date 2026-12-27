@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { call } from "@orpc/server";
 import { ACCESS_SCOPE } from "../auth/index.js";
 import { getAppDataDir } from "../config/index.js";

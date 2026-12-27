@@ -4,12 +4,12 @@
 import "./home-creator.js";
 import * as fs from "node:fs";
 import { join } from "node:path";
-import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
-import type { NextFunction, Request, Response } from "express";
+import cors from "cors";
+import type { Express, NextFunction, Request, Response } from "express";
 import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
@@ -33,15 +33,13 @@ import {
 import { Logger } from "../host/logger/index.js";
 import { LoggerService } from "../host/logger/integrations/nestjs/index.js";
 import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
-import {
-	API_GLOBAL_PREFIX,
-	API_GLOBAL_PREFIX_EXCLUDE,
-	API_ROUTE_OPTIONS,
-} from "../shared/constants/routes.js";
+import { API_GLOBAL_PREFIX } from "../shared/constants/routes.js";
 import { isEaddrinuseError } from "../shared/utils/listen-error.js";
 import { resolveServiceVersion } from "../shared/utils/service-version.js";
 import { MigrationError, runMigrations } from "../store/migrator/index.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
+import { serveHttp } from "../transport/http/app.js";
+import { HttpServerHost } from "../transport/http/server-host.js";
 import { liveChanges } from "../transport/live/live-changes.js";
 import { createCrossSiteMiddleware } from "../transport/middlewares/cross-site.middleware.js";
 import { createHelmetMiddleware } from "../transport/middlewares/helmet.middleware.js";
@@ -161,42 +159,29 @@ async function bootstrap() {
 	}
 
 	const migrationMs = performance.now() - migrationStart;
-	// Create an initial context to read config before creating the full app (optional pattern)
-	// or just use process.env here if we want to bootstrap create method options.
-	// However, pure Nest approach is passing httpsOptions to factory.
-	// Let's read env vars directly for bootstrap config to keep it simple and robust
-	// as ConfigService isn't available until App is created.
-
 	const protocol = getConfig().PRISMALENS_PROTOCOL || "http";
-	let httpsOptions: { key: Buffer; cert: Buffer } | undefined;
+	const https = protocol === "https";
 
-	if (protocol === "https") {
+	if (https) {
 		const keyPath = getConfig().PRISMALENS_SSL_KEY;
 		const certPath = getConfig().PRISMALENS_SSL_CERT;
 
-		if (keyPath && certPath) {
-			if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
-				httpsOptions = {
-					key: fs.readFileSync(keyPath),
-					cert: fs.readFileSync(certPath),
-				};
-			} else {
-				await exitWithError(
-					logger,
-					`SSL Key or Cert file not found. Key: ${keyPath}, Cert: ${certPath}`,
-				);
-			}
-		} else {
+		if (!keyPath || !certPath) {
 			await exitWithError(
 				logger,
 				"PRISMALENS_PROTOCOL is https but PRISMALENS_SSL_KEY or PRISMALENS_SSL_CERT is missing.",
+			);
+		} else if (!fs.existsSync(keyPath) || !fs.existsSync(certPath)) {
+			await exitWithError(
+				logger,
+				`SSL Key or Cert file not found. Key: ${keyPath}, Cert: ${certPath}`,
 			);
 		}
 	}
 
 	const refusal = plainLanRefusal(
 		host,
-		Boolean(httpsOptions),
+		https,
 		process.env.PRISMALENS_LAN === "1",
 	);
 	if (refusal) {
@@ -204,16 +189,12 @@ async function bootstrap() {
 	}
 
 	const nestStart = performance.now();
-	const app = await NestFactory.create(AppModule, {
-		httpsOptions,
-		bodyParser: false, // Required for oRPC to handle body parsing
+	// Nest builds the services; `serveHttp` answers requests.
+	const app = await NestFactory.createApplicationContext(AppModule, {
 		// Set at creation so a provider that fails to construct reaches the log file;
 		// abortOnError off lets that record flush before the exit.
 		logger: new LoggerService(),
 		abortOnError: false,
-		// A browser holding an event stream open would otherwise keep close() waiting forever (walk f20).
-		forceCloseConnections: true,
-		...API_ROUTE_OPTIONS,
 	}).catch((error: unknown) =>
 		exitWithError(logger, `Startup failed: ${errorMessage(error)}`),
 	);
@@ -235,24 +216,6 @@ async function bootstrap() {
 		);
 	}
 
-	// Security response headers. Registered first so every response carries
-	// them — including the allowlist's own 403s, which would otherwise leak
-	// `X-Powered-By` and ship without a CSP.
-	app.use(createHelmetMiddleware({ https: Boolean(httpsOptions) }));
-
-	// The UI and JSON compressed: on a phone link the bundle's bytes are the first wait (#1101 cat 12).
-	// A live event stream is never buffered for compression.
-	app.use(
-		compression({
-			filter: (req, res) =>
-				!String(req.headers.accept ?? "").includes("text/event-stream") &&
-				!String(res.getHeader("Content-Type") ?? "").includes(
-					"text/event-stream",
-				) &&
-				compression.filter(req, res),
-		}),
-	);
-
 	// Host/Origin allowlist — DNS-rebinding defence. Runs before any guard,
 	// pipe, route or static asset sees the request; helmet ahead of it only
 	// sets response headers. See the middleware for the rules.
@@ -272,72 +235,80 @@ async function bootstrap() {
 		);
 	}
 
-	app.use(
-		createHostAllowlistMiddleware({
-			allowedHostnames,
-			disabled: hostCheckDisabled,
-		}),
-	);
-
 	const instance = app.get(InstanceIdentity);
-	app.use(
-		createCrossSiteMiddleware({
-			cookieName: () => instance.deviceCookie,
-		}),
-	);
+	const before = (app: Express) => {
+		// Security response headers. Registered first so every response carries
+		// them — including the allowlist's own 403s, which would otherwise leak
+		// `X-Powered-By` and ship without a CSP.
+		app.use(createHelmetMiddleware({ https }));
 
-	app.use(
-		`/${API_GLOBAL_PREFIX}`,
-		createSlowDiagnostics(new Logger({ context: "SlowRequest" })),
-	);
+		// The UI and JSON compressed: on a phone link the bundle's bytes are the first wait (#1101 cat 12).
+		// A live event stream is never buffered for compression.
+		app.use(
+			compression({
+				filter: (req, res) =>
+					!String(req.headers.accept ?? "").includes("text/event-stream") &&
+					!String(res.getHeader("Content-Type") ?? "").includes(
+						"text/event-stream",
+					) &&
+					compression.filter(req, res),
+			}),
+		);
 
-	// Where the change stream stood as each API read began: a tab's first connect replays from it (#1181).
-	app.use((req: Request, res: Response, next: NextFunction) => {
-		if (req.path.startsWith(`/${API_GLOBAL_PREFIX}/`))
-			res.setHeader(LIVE_CURSOR_HEADER, liveChanges.cursor());
-		next();
-	});
+		app.use(
+			createHostAllowlistMiddleware({
+				allowedHostnames,
+				disabled: hostCheckDisabled,
+			}),
+		);
 
-	// Cross-origin access to the API is OFF unless an operator asks for it.
-	// The app serves the SPA and the API from one origin, so the
-	// browser never makes a cross-origin call to these routes — in dev the Vite
-	// server proxies `/api` rather than fetching it cross-origin.
-	// Whatever is granted here is also on the Host/Origin allowlist above, or
-	// the grant would be 403'd before CORS ever ran.
-	if (corsOrigins) {
-		const allowedOrigins = corsOrigins
-			.split(",")
-			.map((s) => s.trim())
-			.filter(Boolean);
+		app.use(
+			createCrossSiteMiddleware({
+				cookieName: () => instance.deviceCookie,
+			}),
+		);
 
-		app.enableCors({
-			origin: allowedOrigins,
-			credentials: true, // Allow cookies for dashboard authentication
-			methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-			allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+		app.use(
+			`/${API_GLOBAL_PREFIX}`,
+			createSlowDiagnostics(new Logger({ context: "SlowRequest" })),
+		);
+
+		// Where the change stream stood as each API read began: a tab's first connect replays from it (#1181).
+		app.use((req: Request, res: Response, next: NextFunction) => {
+			if (req.path.startsWith(`/${API_GLOBAL_PREFIX}/`))
+				res.setHeader(LIVE_CURSOR_HEADER, liveChanges.cursor());
+			next();
 		});
 
-		logger.debug(`CORS enabled for origins: ${allowedOrigins.join(", ")}`);
-	} else {
-		logger.debug(
-			"CORS disabled (single-origin serving). Set PRISMALENS_CORS_ORIGIN to " +
-				"allow a specific external origin.",
-		);
-	}
+		// Cross-origin access to the API is OFF unless an operator asks for it.
+		// The app serves the SPA and the API from one origin, so the
+		// browser never makes a cross-origin call to these routes — in dev the Vite
+		// server proxies `/api` rather than fetching it cross-origin.
+		// Whatever is granted here is also on the Host/Origin allowlist above, or
+		// the grant would be 403'd before CORS ever ran.
+		if (corsOrigins) {
+			const allowedOrigins = corsOrigins
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
 
-	// Global validation pipe
-	app.useGlobalPipes(
-		new ValidationPipe({
-			whitelist: true,
-			transform: true,
-			forbidNonWhitelisted: true,
-		}),
-	);
+			app.use(
+				cors({
+					origin: allowedOrigins,
+					credentials: true, // Allow cookies for dashboard authentication
+					methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+					allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+				}),
+			);
 
-	// API prefix
-	app.setGlobalPrefix(API_GLOBAL_PREFIX, {
-		exclude: API_GLOBAL_PREFIX_EXCLUDE,
-	});
+			logger.debug(`CORS enabled for origins: ${allowedOrigins.join(", ")}`);
+		} else {
+			logger.debug(
+				"CORS disabled (single-origin serving). Set PRISMALENS_CORS_ORIGIN to " +
+					"allow a specific external origin.",
+			);
+		}
+	};
 
 	// A non-loopback bind puts the app on the network. That is a supported
 	// opt-in, but it must never be silent: Ollama's default-open bind is how
@@ -348,7 +319,7 @@ async function bootstrap() {
 		const log = process.env.PRISMALENS_BIND_WARNED === "1" ? "info" : "warn";
 		logger[log](
 			`Binding to ${host} — PrismaLens is reachable from the network, not just this machine. ` +
-				(httpsOptions
+				(https
 					? "It serves HTTPS directly. "
 					: "It serves plain HTTP with no TLS, so traffic and the session cookie cross the network in clear, " +
 						"and the cookie has no Secure attribute unless PRISMALENS_PUBLIC_URL is https behind a TLS proxy. ") +
@@ -386,9 +357,18 @@ async function bootstrap() {
 	armForcedExitOnSecondSignal(stopSignals);
 	shutdownHooksArmed = true;
 
+	await serveHttp(app, before);
+	const { server } = app.get(HttpServerHost);
+
 	// Catch EADDRINUSE to print a clear error and exit 1 without stack trace (#237).
 	try {
-		await app.listen(port, host);
+		await new Promise<void>((done, fail) => {
+			server.once("error", fail);
+			server.listen(port, host, () => {
+				server.off("error", fail);
+				done();
+			});
+		});
 	} catch (error: unknown) {
 		if (isEaddrinuseError(error)) {
 			await exitWithError(
@@ -414,9 +394,9 @@ async function bootstrap() {
 	}
 
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
-	app.get(TerminalService).attach(app.getHttpServer());
+	app.get(TerminalService).attach(server);
 
-	const protocolDisplay = httpsOptions ? "https" : "http";
+	const protocolDisplay = https ? "https" : "http";
 	const urlHost = host.includes(":") ? `[${host}]` : host;
 	const readyMessage = `PrismaLens API running on ${protocolDisplay}://${urlHost}:${port} (v${resolveServiceVersion()}, data: ${ensureAppDataDir()}, logs: ${getConfig().PRISMALENS_LOG_FILE_LOCATION})`;
 	logger.info(readyMessage);

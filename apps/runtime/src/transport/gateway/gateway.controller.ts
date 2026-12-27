@@ -2,28 +2,29 @@
 // Copyright 2026 Sumit Patel
 
 import { Readable } from "node:stream";
-import { All, Controller, Param, Req, Res } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import type {
 	Request as ExpressRequest,
 	Response as ExpressResponse,
 } from "express";
 import { Public } from "../../host/access/public.decorator.js";
 import { GATEWAY_ROUTE, GatewayService } from "./gateway.service.js";
+import { Plain } from "../http/route.js";
 
 /**
  * The gateway's HTTP face. Public to the session guard on purpose: a device or
  * session token never opens it, only the run's own bearer, checked in `serve`.
  */
 @Public()
-@Controller()
+@Injectable()
 export class GatewayController {
 	constructor(private readonly gateway: GatewayService) {}
 
-	@All(GATEWAY_ROUTE)
+	@Plain("ALL", `/${GATEWAY_ROUTE}`, (req, res) => [req.params.runId, req, res])
 	async handle(
-		@Param("runId") runId: string,
-		@Req() req: ExpressRequest,
-		@Res() res: ExpressResponse,
+		runId: string,
+		req: ExpressRequest,
+		res: ExpressResponse,
 	): Promise<void> {
 		const headers = new Headers();
 		for (const [name, value] of Object.entries(req.headers))

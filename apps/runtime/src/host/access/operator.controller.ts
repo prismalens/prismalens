@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
 import { operatorContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { deviceCookieHeader } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { OperatorResolver } from "./operator.resolver.js";
 import { Public } from "./public.decorator.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract } from "../../transport/http/route.js";
 
 /**
  * Public because its whole job is to answer "am I the operator?" before the
@@ -16,14 +17,14 @@ import { Public } from "./public.decorator.js";
  * instance.
  */
 @Public()
-@Controller()
+@Injectable()
 export class OperatorController {
 	constructor(
 		private readonly operator: OperatorResolver,
 		private readonly instance: InstanceIdentity,
 	) {}
 
-	@Implement(operatorContract)
+	@Contract()
 	operatorRoutes() {
 		return {
 			whoami: implement(operatorContract.whoami).handler(

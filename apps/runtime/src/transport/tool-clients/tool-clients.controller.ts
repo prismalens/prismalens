@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Injectable } from "@nestjs/common";
+import { ORPCError } from "@orpc/server";
 import { toolClientsContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { readCookie } from "../../host/access/device-cookie.js";
@@ -14,6 +14,8 @@ import { OutsideAdmission } from "./outside-admission.service.js";
 import { OutsideAppsService } from "./outside-apps.service.js";
 import { viewCookie } from "./sign-in-server.js";
 import { ToolClientsService } from "./tool-clients.service.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract } from "../http/route.js";
 
 const GONE = "This app is no longer in the list";
 const ENDED = "This request ended. Start again from the app";
@@ -24,7 +26,7 @@ const noRequest = () => new ORPCError("NOT_FOUND", { message: ENDED });
 const { manage } = toolClientsContract;
 
 /** The owner's: each route declares it in the contract, and the guard holds it to that. */
-@Controller()
+@Injectable()
 export class ToolClientsController {
 	constructor(
 		private readonly shown: ConnectedAppsService,
@@ -33,7 +35,7 @@ export class ToolClientsController {
 		private readonly admission: OutsideAdmission,
 	) {}
 
-	@Implement(manage)
+	@Contract()
 	manage() {
 		return {
 			list: implement(manage.list).handler(() => this.shown.list()),
@@ -117,14 +119,14 @@ export class ToolClientsController {
  * can't reach the owner's routes above.
  */
 @Public()
-@Controller()
+@Injectable()
 export class ToolClientsSignInController {
 	constructor(
 		private readonly shown: ConnectedAppsService,
 		private readonly operator: OperatorResolver,
 	) {}
 
-	@Implement(toolClientsContract.signIn)
+	@Contract()
 	signIn() {
 		return implement(toolClientsContract.signIn).handler(
 			async ({ input, context }) => {
