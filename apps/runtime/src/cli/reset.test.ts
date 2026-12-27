@@ -192,7 +192,7 @@ const SCRATCH_ENV = [
 ] as const;
 
 const HOLDER = `
-import { acquireBrowserLock } from "../host/config/index.js";
+import { acquireBrowserLock } from "./src/host/config/index.ts";
 function acquireAndDrop() {
 	return acquireBrowserLock(process.argv[1]) !== null;
 }
@@ -232,7 +232,7 @@ describe("reset and the browser lock", () => {
 	};
 
 	const startHolder = async (home: string, env: Record<string, string>): Promise<ChildProcess> => {
-		const child = spawn(process.execPath, ["--expose-gc", "--input-type=module", "-e", HOLDER, home], {
+		const child = spawn(process.execPath, ["--import", "tsx", "--expose-gc", "--input-type=module", "-e", HOLDER, home], {
 			cwd: cliDir,
 			env: { ...process.env, ...env },
 			stdio: ["ignore", "pipe", "pipe"],

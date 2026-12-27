@@ -11,10 +11,12 @@ const built = (path) =>
 	import(new URL(`../../../dist/src/${path}`, import.meta.url).href);
 
 const { OutsideAdmission } = await built(
-	"modules/tool-clients/outside-admission.service.js",
+	"transport/tool-clients/outside-admission.service.js",
 );
-const { PrismaService } = await built("core/prisma/prisma.service.js");
-const { AdmissionService } = await built("core/lifecycle/admission.service.js");
+const { PrismaService } = await built("store/prisma/prisma.service.js");
+const { AdmissionService } = await built(
+	"bootstrap/lifecycle/admission.service.js",
+);
 
 let app;
 const create = NestFactory.create.bind(NestFactory);

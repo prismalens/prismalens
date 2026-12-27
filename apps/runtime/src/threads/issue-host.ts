@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 /** One issue's address and state on GitHub or GitLab, through the pull request reads' own request function. */
 import type { IssueLink, IssueLinkReason } from "@prismalens/wire";
 import { IssueLinkReasonSchema } from "@prismalens/wire";
+import type { AuthenticatedRequestFn } from "../integrations/index.js";
 import { cachedGet, obj, str } from "./code-hosts/common.js";
 import type { EtagCache } from "./pr-hosts.js";
 import { parseWorkItemUrl } from "./references/work-items.provider.js";
