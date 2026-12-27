@@ -119,3 +119,38 @@ test.describe("#979 - schedules", () => {
 		await page.request.delete(`/api/schedules/${made?.id}`);
 	});
 });
+
+test("WEBSHOT schedule removal", async ({ page }) => {
+	const stage = process.env.SHOT_STAGE ?? "after";
+	for (const width of [390, 1280]) {
+		await page.setViewportSize({ width, height: 844 });
+		const created = await page.request.post("/api/schedules", {
+			data: {
+				name: "Nightly check",
+				brief: "Check the checkout",
+				recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
+				harness: "opencode",
+				model: null,
+				effort: null,
+				missedPolicy: "run_once",
+				catchUpMinutes: 60,
+			},
+		});
+		expect(created.ok(), await created.text()).toBe(true);
+		const { id } = (await created.json()) as { id: string };
+		await page.goto(`/schedules/${id}`);
+		await page.getByRole("button", { name: "Schedule actions" }).click();
+		await page.getByRole("menuitem", { name: "Delete schedule" }).click();
+		if (stage === "before")
+			await expect(page.getByRole("alertdialog")).toBeVisible();
+		else
+			await expect(
+				page.getByText("Removed Nightly check", { exact: true }).first(),
+			).toBeVisible();
+		await page.screenshot({
+			path: `design-shots/undo-schedule-${stage}-${width}-dark.png`,
+			animations: "disabled",
+		});
+		if (stage === "before") await page.request.delete(`/api/schedules/${id}`);
+	}
+});
