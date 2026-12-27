@@ -27,8 +27,6 @@ export interface ListInput {
 	limit: number;
 }
 
-/** Threads one listing looks at, newest activity first. */
-export const LOOKED_AT = 1_000;
 /** How long one listing reads messages for its words. */
 export const SEARCH_MS = 1_500;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -61,22 +59,16 @@ export class ThreadListing {
 				);
 			return this.page(caller, set, kept.ids, Number(from), input.limit, []);
 		}
-		const all = await this.facts.rows(
+		const rows = await this.facts.rows(
 			caller,
 			await this.scope(caller, input),
-			LOOKED_AT + 1,
 		);
-		const rows = all.slice(0, LOOKED_AT);
 		const facts = await this.facts.of(rows);
 		const wanted = facts.filter(
 			(f) => !input.status || input.status.includes(f.info.status),
 		);
 		const open = wanted.filter((f) => input.settled || !f.settled);
 		const notes: string[] = [];
-		if (all.length > LOOKED_AT)
-			notes.push(
-				`Only the ${LOOKED_AT} threads with the newest activity were looked at.`,
-			);
 		const found = input.query
 			? await this.matching(
 					open.map((f) => f.row),

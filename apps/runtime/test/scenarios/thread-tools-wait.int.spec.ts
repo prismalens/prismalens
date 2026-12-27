@@ -319,6 +319,18 @@ describe("A thread waits", () => {
 		expect(toWaiter(me)[0]).toContain(`${short(other)} "Old" · done since `);
 	});
 
+	it("Given more than 1,000 threads, Then a listing looks at all of them", async () => {
+		const me = await running("Waiter");
+		await (await pl.prisma()).thread.createMany({
+			data: Array.from({ length: 1_001 }, (_, i) => ({ status: "completed", title: `Bulk ${i}`, repositoryId: shared })),
+		});
+
+		const out = await call(me, "pl_thread_list", {});
+
+		expect(out.text).not.toContain("were looked at");
+		await (await pl.prisma()).thread.deleteMany({ where: { title: { startsWith: "Bulk " } } });
+	}, 30_000);
+
 	it("Given 51 open threads it started, Then it waits for every one", async () => {
 		const me = await running("Waiter");
 		const started: string[] = [];
