@@ -1764,6 +1764,35 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(service["dispatcher"]["held"]).toBe(true);
 	});
 
+	it("a check of held recoveries that throws is logged once a try and tried again, until one lets dispatch go", async () => {
+		const { service } = recovering();
+		vi.spyOn(service as unknown as { checkRecoveries(): Promise<boolean> }, "checkRecoveries")
+			.mockResolvedValueOnce(false)
+			.mockRejectedValueOnce(new Error("disk I/O error"))
+			.mockRejectedValueOnce(new Error("database is locked"))
+			.mockResolvedValueOnce(true);
+		const timers = vi.spyOn(globalThis, "setTimeout");
+		const fire = async (nth: number) => {
+			const waits = () => timers.mock.calls.filter(([, ms]) => ms === 10_000);
+			await vi.waitFor(() => expect(waits()).toHaveLength(nth));
+			(waits()[nth - 1]?.[0] as () => void)();
+		};
+		await service.onModuleInit();
+		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
+
+		await fire(1);
+		await fire(2);
+		await fire(3);
+
+		await vi.waitFor(() => expect(service["dispatcher"]["held"]).toBe(false));
+		expect(warn.mock.calls).toEqual([
+			["A step left from the start failed, trying again in 10 s: disk I/O error"],
+			["A step left from the start failed, trying again in 10 s: database is locked"],
+		]);
+		timers.mockRestore();
+		await service.beforeApplicationShutdown();
+	});
+
 	it("a refusal that could be neither written nor parked is tried again before dispatch is let go (OBJ-013)", async () => {
 		const row = await thread({ status: "pending", liveTurn: "answer", endReason: "interrupted" });
 		await job(row.id, { resume: recoveryOf(1) }, "pending");
