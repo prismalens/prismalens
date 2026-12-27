@@ -3,9 +3,7 @@
 
 import type { GitCommand, GitResult } from "@prismalens/wire";
 import {
-	compareKeys,
 	FIRST_MESSAGE_LOST,
-	HOST_STOPS,
 	retryAttachments,
 	undeliveredFirstMessage,
 } from "@prismalens/wire";
@@ -43,7 +41,6 @@ import {
 	statusShort,
 	statusWord,
 } from "@/components/kit/Status";
-import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { FaultBoundary } from "@/components/shell/Fault";
@@ -58,19 +55,8 @@ import type {
 	ThreadPageControls,
 } from "@/components/shell/thread.actions";
 import { docksHere } from "@/components/thread/composer/decided";
-import type { EvidenceFiles } from "@/components/thread/panel/FilesPane";
-import { Transcript } from "@/components/thread/Transcript";
-import {
-	RewindRowsProvider,
-	rewindRowsOf,
-} from "@/components/thread/transcript/nodes.rewind";
-import { hasTranscriptNode } from "@/components/thread/transcript/registry";
 import { unseenLabel } from "@/components/thread/unseen.surface";
-import { isConflict, useThreadRun } from "@/components/thread/useThreadRun";
-import {
-	itemEventKey,
-	type TranscriptWindow,
-} from "@/components/thread/WindowedTranscript";
+import { isConflict } from "@/components/thread/useThreadRun";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
@@ -79,9 +65,7 @@ import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
-import { useAllowances } from "@/lib/api/hooks/use-allowances-orpc";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
-import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { usePreview } from "@/lib/api/hooks/use-previews-orpc";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useScheduledItems } from "@/lib/api/hooks/use-scheduled-orpc";
@@ -106,12 +90,11 @@ import {
 	useVisitThread,
 } from "@/lib/api/hooks/use-threads-orpc";
 
-import { useRead } from "@/lib/api/read";
 import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
-import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
+import { useOpeningRead } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
 import {
 	envelopeOf,
@@ -120,7 +103,7 @@ import {
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
-import { type FileAt, stepFile } from "@/lib/evidence-files";
+import type { FileAt } from "@/lib/evidence-files";
 import { confirmed, failed, resolved } from "@/lib/feedback";
 import {
 	firstContentOf,
@@ -128,30 +111,22 @@ import {
 	markFirstContent,
 	onFirstContent,
 } from "@/lib/first-paint";
-import { formatClock, formatDayClock } from "@/lib/format-time";
+import { formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { temporaryTabs } from "@/lib/glances";
 import { useHost } from "@/lib/host/session";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
-import { type LineMoment, sendWords, waitsWords } from "@/lib/line-words";
-import {
-	keepThreadView,
-	type ReadingPlace,
-	threadView,
-} from "@/lib/reading-place";
+import { type LineMoment, sendWords } from "@/lib/line-words";
 import { RETRY_WORDS } from "@/lib/retry-words";
-import { openAsksOf, withAlways } from "@/lib/run-asks";
-import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
+import { openAsksOf } from "@/lib/run-asks";
+import { fileFromParam, fileParam } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
-import { isStopped } from "@/lib/stopped-items";
-import { deriveSubagents } from "@/lib/subagents";
 import { terminalStore } from "@/lib/terminal/store";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
-import { deriveTranscript, firstToGo, onceEach } from "@/lib/thread-events";
+import { putDraftText } from "@/lib/thread-drafts";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
-import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
@@ -162,19 +137,21 @@ import type { DetailsBoxProps } from "./box/DetailsBox";
 import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerLine, ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
-import { decidedForYou } from "./composer/decided";
 import type { OutsideAdd, OutsideItem } from "./composer/outside";
-import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import type { SendFace } from "./composer/send-face";
 import { scopedChangesOptions } from "./diff/use-scoped-changes";
 import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
+import { LiveTranscript, type TranscriptJumps } from "./LiveTranscript";
+import type { QueuePage } from "./live-queue";
+import { failedTurnOf, LiveThreadProvider, usePageRun } from "./live-thread";
 import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
 import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
+import { LiveCommand, LiveFiles, LiveSubagent } from "./panel/live-panes";
 import { useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
@@ -196,19 +173,11 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, ThreadPrChip } from "./ThreadPrChip";
-import {
-	itemFromHash,
-	threadLanding,
-	useKeptPlace,
-	wasOpenedBySend,
-} from "./thread-landing";
-import { useLineCrossing } from "./use-line-crossing";
+import { wasOpenedBySend } from "./thread-landing";
 import { useMessageEdit } from "./use-message-edit";
 import { useRewind } from "./use-rewind";
 import { useSentSwitch } from "./use-sent-switch";
 import { useSettled } from "./use-settled";
-import { useTranscriptJumps } from "./use-transcript-jumps";
-import { type HeldLine, WaitingList } from "./WaitingList";
 
 const GitOutcome = lazyPart(
 	() => import("./git/GitOutcome").then((m) => m.GitOutcome),
@@ -283,9 +252,6 @@ const FindHost = lazyPart(
 const SettleDialog = lazyPart(() =>
 	import("@/components/shell/SettleDialog").then((m) => m.SettleDialog),
 );
-const TranscriptRail = lazyPart(() =>
-	import("./rail/TranscriptRail").then((m) => m.TranscriptRail),
-);
 const ThreadMenu = lazyPart(
 	() => import("@/components/shell/ThreadMenu").then((m) => m.ThreadMenu),
 	(p) => <span className={p.triggerClassName} aria-hidden />,
@@ -310,21 +276,6 @@ const SubagentsTab = lazyPart(
 );
 const KindTab = lazyPart(
 	() => import("./panel/KindTab").then((m) => m.KindTab),
-	<Loading />,
-	{ now: true },
-);
-const CommandPane = lazyPart(
-	() => import("./panel/CommandPane").then((m) => m.CommandPane),
-	<Loading />,
-	{ now: true },
-);
-const FilesPane = lazyPart(
-	() => import("@/components/thread/panel/FilesPane").then((m) => m.FilesPane),
-	<Loading />,
-	{ now: true },
-);
-const SubagentPane = lazyPart(
-	() => import("./SubagentPane").then((m) => m.SubagentPane),
 	<Loading />,
 	{ now: true },
 );
@@ -377,22 +328,12 @@ function backOf(inv: { repositoryId?: string | null }) {
  * the status box and the right panel, both closed until you open them, and the
  * shared composer. Its title is the user's first line, shown as plain text.
  */
-/** `#item-<seq>` or `#item-<branch>:<seq>`: the item a link opens the thread at (#1101 cat 12). */
 /** A link that opens this thread at one tab: it names the thing, not the view. */
 function tabLink(tab: TabRef): string {
 	const url = new URL(window.location.pathname, window.location.origin);
 	url.searchParams.set("panel", tab.type);
 	if (tab.key) url.searchParams.set("key", tab.key);
 	return url.toString();
-}
-
-/** Index entries before the loaded window: the phone's "N earlier" (#1101 category 5). */
-function earlierCount(
-	entries: readonly (readonly [string, ...unknown[]])[] | undefined,
-	lo: string | null,
-): number {
-	if (!entries || !lo) return 0;
-	return entries.filter((e) => compareKeys(e[0], lo) < 0).length;
 }
 
 const NO_FIND: FindView = {
@@ -404,25 +345,24 @@ const NO_FIND: FindView = {
 };
 
 export function ThreadPage({ id }: { id: string }) {
+	return (
+		<LiveThreadProvider id={id}>
+			<ThreadView id={id} />
+		</LiveThreadProvider>
+	);
+}
+
+function ThreadView({ id }: { id: string }) {
 	// A diff landing draws its tree first; the transcript column keeps its loading rows until
 	// then (#1101 category 12).
 	const afterFirst = useAfterFirstContent();
 	const transcriptWaits = !afterFirst && firstContentOf() === "diff";
 	const host = useHost();
 	const { orpc } = host;
-	const [landing] = useState(() => threadLanding(host, id));
-	// A link goes to its item; without one, a thread left mid-way reopens at that place.
-	const [linked] = useState(itemFromHash);
-	const [saved] = useState(() => (linked ? null : threadView(host, id).place));
-	// With no link, the thread opens at its first unseen event (#1101 category 3).
-	const run = useThreadRun(id, {
-		windowed: landing,
-	});
+	const run = usePageRun();
+	const jumps = useRef<TranscriptJumps | null>(null);
 	const openingRead = useOpeningRead(id);
 	const rewind = useRewind();
-	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
-	const win = run.window;
-	const leftAt = useKeptPlace(saved, win);
 	const { harnesses, instances, effective } = useAgentChoice();
 	const resume = useResumeThread("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
@@ -440,16 +380,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const panelOpen = panel.open;
 	const openPanel = panel.show;
 	const closePanel = panel.close;
-	const [openSteps, setOpenSteps] = useState(() => threadView(host, id).steps);
-	useEffect(
-		() => keepThreadView(host, id, { steps: openSteps }),
-		[host, id, openSteps],
-	);
-	const keepPlace = useCallback(
-		(place: ReadingPlace | null) => keepThreadView(host, id, { place }),
-		[id],
-	);
-	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
 	const [keptWhy, setKeptWhy] = useState<string | null>(null);
 	// What the page adds to the box, held until the box has taken it.
@@ -463,14 +393,18 @@ export function ThreadPage({ id }: { id: string }) {
 		(last: number) => setOutside((all) => all.filter((x) => x.id > last)),
 		[],
 	);
-	const onDraft = useCallback((t: string) => {
-		setDraft(t);
-		if (!t.trim()) setKeptWhy(null);
-	}, []);
+	const onDraft = useCallback(
+		(t: string) => {
+			putDraftText(host, id, t);
+			if (!t.trim()) setKeptWhy(null);
+		},
+		[host, id],
+	);
+	useEffect(() => () => putDraftText(host, id, ""), [host, id]);
 	const [focusSignal, setFocusSignal] = useState(0);
 	const [fromSend] = useState(() => wasOpenedBySend(id));
 	// A write from the panel (a review reply) lands while no run streams: read it once.
-	const pullWindow = win?.pull;
+	const pullWindow = run.pull;
 	useEffect(
 		() => onPullThread((tid) => tid === id && pullWindow?.()),
 		[id, pullWindow],
@@ -521,70 +455,7 @@ export function ThreadPage({ id }: { id: string }) {
 	);
 	const prLinks = pulls.prLinks;
 
-	const items = useMemo(
-		() =>
-			deriveTranscript(run.events, {
-				pending: run.pending,
-				...(win
-					? {
-							prior: {
-								agent: win.context.agentBefore,
-								ended: win.context.endsBefore > 0,
-								operators: win.context.operatorsBefore,
-							},
-							atTail: !win.hasAfter,
-						}
-					: {}),
-				nodes: hasTranscriptNode,
-				modelName: (m) => modelName(harness, m) ?? m,
-				agentName: (h) => harnesses.find((x) => x.id === h)?.label ?? h,
-				run: inv
-					? {
-							id: inv.id,
-							status: inv.status,
-							live: run.isActive,
-							stopRequested: run.stopRequested,
-							error: inv.error,
-							startedAt: inv.startedAt,
-							completedAt: inv.completedAt,
-							lastTurnOutcome: inv.lastTurnOutcome,
-							accessLevel: inv.accessLevel,
-							endReason: inv.endReason,
-							cut: inv.cut ?? null,
-							resetsAt: inv.session?.limit?.resetsAt ?? null,
-						}
-					: undefined,
-			}),
-		[
-			run.events,
-			run.pending,
-			run.isActive,
-			run.stopRequested,
-			win?.context,
-			win?.hasAfter,
-			inv,
-			harness,
-			harnesses,
-		],
-	);
-	// Up in an empty box recalls the thread's own messages too, on a restored thread (#1101 row 13).
-	const recallable = useMemo(
-		() =>
-			items
-				.flatMap((i) => (i.kind === "operator" && !i.senders ? [i.text] : []))
-				.reverse(),
-		[items],
-	);
-	const lastMessageAt =
-		items
-			.flatMap((i) =>
-				i.kind === "operator" && !i.system && !i.restart ? [i.at] : [],
-			)
-			.at(-1) ?? null;
-	const subagents = useMemo(
-		() => deriveSubagents(run.events, { ended: !run.isActive }),
-		[run.events, run.isActive],
-	);
+	const { recallable, lastMessageAt, subagents, starting } = run;
 
 	const focusAfterPanel = useRef(false);
 	useEffect(() => {
@@ -616,70 +487,6 @@ export function ThreadPage({ id }: { id: string }) {
 			openPanel({ panel: "sub-agents", section: `sub-agent:${sessionId}` }),
 		[openPanel],
 	);
-	const toggleStep = useCallback(
-		(n: number) =>
-			setOpenSteps((o) => {
-				const next = new Set(o);
-				if (!next.delete(n)) next.add(n);
-				return next;
-			}),
-		[],
-	);
-	const fileOfStep = useCallback(
-		(s: RunStep) => stepFile(s, workspace),
-		[workspace],
-	);
-	const jumps = useTranscriptJumps(
-		win,
-		run.steps,
-		leftAt ? undefined : (linked ?? win?.landing ?? undefined),
-		setOpenSteps,
-		!!linked,
-	);
-	const allowed = useRead("Always allowed", useAllowances());
-	const answeredAsks = useMemo(
-		() =>
-			withAlways(
-				run.asks,
-				allowed.status === "ready" ? allowed.data : undefined,
-			),
-		[run.asks, allowed],
-	);
-	const steps = useMemo(
-		() => ({
-			all: run.steps,
-			open: openSteps,
-			onToggle: toggleStep,
-			highlight: jumps.highlight,
-			flagged: new Set<number>(),
-			asks: answeredAsks,
-			fileOf: fileOfStep,
-			onOpenFile: (s: RunStep) => {
-				const f = fileOfStep(s);
-				if (f) openFile(f);
-			},
-		}),
-		[
-			run.steps,
-			answeredAsks,
-			jumps.highlight,
-			openSteps,
-			toggleStep,
-			fileOfStep,
-			openFile,
-		],
-	);
-	const files: EvidenceFiles = useMemo(
-		() => ({
-			runId: id,
-			workspace,
-			touched: touchedFiles(run.steps, workspace, []),
-			onOpen: openFile,
-			stepFile: fileOfStep,
-		}),
-		[id, workspace, run.steps, fileOfStep, openFile],
-	);
-
 	const { sendMessage } = run;
 	const sendWith = useCallback(
 		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
@@ -695,12 +502,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const [settledAsks, setSettledAsks] = useState<ReadonlySet<string>>(
 		new Set(),
 	);
-	const { openAsks: listedAsks, answeredHere } = useOpenThreadAsks(
-		id,
-		run.events,
-		run.openAsks,
-		run.window?.delta,
-	);
+	const { listedAsks, answeredHere } = run;
 	const openAsks = useMemo(
 		() => listedAsks.filter((a) => !settledAsks.has(a.askId)),
 		[listedAsks, settledAsks],
@@ -769,7 +571,6 @@ export function ThreadPage({ id }: { id: string }) {
 					}),
 			},
 		);
-	const { goTo } = jumps;
 	const wasSheet = useRef(false);
 	useEffect(() => {
 		const closed = wasSheet.current && !panelOpen;
@@ -785,26 +586,8 @@ export function ThreadPage({ id }: { id: string }) {
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [panelOpen, phone]);
-	const starting = items.some((i) => i.kind === "line" && i.key === "starting");
 	const roots = useThreadRoots(id, !!inv?.repositoryId, starting);
 	const openingNow = starting ? openingLine(roots.data?.roots ?? []) : null;
-	const itemsRef = useRef(items);
-	itemsRef.current = items;
-	useEffect(() => {
-		setItemJumper(goTo, (line) => {
-			const hit = itemsRef.current.find(
-				(i) =>
-					"text" in i && typeof i.text === "string" && i.text.includes(line),
-			);
-			return hit ? itemEventKey(hit.key) : null;
-		});
-		return () => setItemJumper(null);
-	}, [goTo]);
-	useReadAdvance(
-		id,
-		jumps.range.last,
-		openingRead.isFetched && win?.source === "server",
-	);
 	const unseen = openingRead.data;
 	const divider = useMemo(
 		() =>
@@ -820,11 +603,6 @@ export function ThreadPage({ id }: { id: string }) {
 		[unseen],
 	);
 	const transcriptBox = useRef<HTMLDivElement>(null);
-	// Slots on this page read the window, never the whole record (#1101 cat 12).
-	const windowEvents = useMemo(
-		() => (win ? { threadId: id, events: run.events } : null),
-		[win, id, run.events],
-	);
 	const [findOpen, setFindOpen] = useState(false);
 	const [findFocus, setFindFocus] = useState(0);
 	const [find, setFind] = useState<FindView>(NO_FIND);
@@ -853,65 +631,6 @@ export function ThreadPage({ id }: { id: string }) {
 		};
 		return listenKeys(onKey);
 	}, [findOpen]);
-	// The painter loads the first time find opens, off the first paint; it then also clears
-	// the hits when find closes (#1130).
-	const findPainted = useRef(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: repaint when rows on screen or the window change.
-	useEffect(() => {
-		if (!find.open && !findPainted.current) return;
-		findPainted.current = true;
-		const root = transcriptBox.current;
-		void import("./find/find-highlight").then((m) =>
-			m.paintHighlights(root, find),
-		);
-	}, [
-		find.open,
-		find.query,
-		find.caseSensitive,
-		find.hits,
-		find.current,
-		jumps.range,
-		win?.version,
-		openSteps,
-	]);
-	const transcriptWindow: TranscriptWindow | undefined = useMemo(
-		() =>
-			win
-				? {
-						hasBefore: win.hasBefore,
-						trimmed: win.trimmed,
-						hasAfter: win.hasAfter,
-						edges: win.edges,
-						onBefore: () => void win.loadBefore(),
-						onAfter: () => void win.loadAfter(),
-						folded: win.folded,
-						onUnfold: win.unfold,
-						target: jumps.target,
-						onRange: jumps.setRange,
-						messages: win.index?.entries.length ?? 0,
-						earlier: earlierCount(win.index?.entries, win.store.lo),
-						onToTail: () => void win.toTail(),
-						onFollow: win.follow,
-						connection: win.connection,
-						unsaved: win.unsaved,
-						lost: win.lost,
-						fullFor: jumps.fullFor,
-						divider,
-						left: leftAt,
-						onPlace: keepPlace,
-					}
-				: undefined,
-		[
-			win,
-			jumps.target,
-			jumps.setRange,
-			jumps.fullFor,
-			divider,
-			leftAt,
-			keepPlace,
-		],
-	);
-	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
 	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
 	const [areaW, setAreaW] = useState(0);
 	const areaRef = useCallback((el: HTMLDivElement | null) => {
@@ -919,73 +638,11 @@ export function ThreadPage({ id }: { id: string }) {
 		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
 	}, []);
 	const boxShown = !phone && (areaW === 0 || dockFor(areaW) === "docked");
-	const oneMessage = recallable.length <= 1 && !win?.hasBefore;
+	const oneMessage = recallable.length <= 1 && !run.hasBefore;
 	const firstTurn = oneMessage && (run.isActive || !inv?.startedAt);
 	const { shows: boxShows } = useBoxPrefs();
 	const agent = inv?.harness ?? context.data?.agent.harness ?? null;
-	const handed = useMemo(
-		() =>
-			new Set(
-				run.events.flatMap((e) =>
-					e.kind === "operator_message" && e.messageId ? [e.messageId] : [],
-				),
-			),
-		[run.events],
-	);
-	const given = useMemo(
-		() => [
-			// An older read of the line can still list one the conversation has.
-			...run.handed.filter((m) => !handed.has(m.messageId)),
-			// What Send now put in the running turn, until the server lists it.
-			...run.pending
-				.filter(
-					(p) =>
-						p.mode === "now" &&
-						!p.startsTurn &&
-						!p.undelivered &&
-						!handed.has(p.messageId ?? "") &&
-						!run.handed.some((m) => m.messageId === p.messageId) &&
-						!run.queued.some((m) => m.messageId === p.messageId),
-				)
-				.map((p) => ({
-					messageId: p.messageId ?? p.id,
-					text: p.text,
-					attachments: p.attachments ?? [],
-					quotes: p.quotes,
-					references: p.references,
-					kind: "person" as const,
-					why: "Not with the agent yet",
-					sending: true as const,
-					handedAt: p.at,
-				})),
-		],
-		[run.handed, run.pending, run.queued, handed],
-	);
-	const [removedHere, setRemovedHere] = useState<readonly string[]>([]);
-	const settledIds = useMemo(
-		() =>
-			new Set([
-				...handed,
-				...removedHere,
-				...run.events.flatMap((e) =>
-					e.kind === "message_withdrawn" && e.messageId ? [e.messageId] : [],
-				),
-			]),
-		[handed, removedHere, run.events],
-	);
-	const line = useLineCrossing({
-		queued: run.queued,
-		lineAt: run.lineAt,
-		done: settledIds,
-		given: useMemo(
-			() => new Set([...given, ...run.unsure].map((m) => m.messageId)),
-			[given, run.unsure],
-		),
-	});
-	const waited = useRef(new Set<string>()).current;
-	for (const m of [...line.rows, ...given])
-		if (m.messageId) waited.add(m.messageId);
-	const lineHeld = !!run.linePaused && run.queued.some((m) => !m.passesHold);
+	const lineHeld = run.line.held;
 	const scheduled = useScheduledItems(id);
 	const jobsHeld = scheduled.items.filter(isStopped).length;
 	const slots = usePageSlots({
@@ -998,8 +655,7 @@ export function ThreadPage({ id }: { id: string }) {
 		threadId: inv?.id ?? null,
 		live: run.isActive,
 		asks: openAsks,
-		decided,
-		draft,
+		decided: run.decided,
 		send: sendWith,
 	});
 	// A finished run's next message may take another model or effort; the run's own until picked (#1024).
@@ -1182,7 +838,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const retry = useCallback(() => {
 		setRetrying(true);
 		setResumeError(null);
-		const unsent = undeliveredFirstMessage(run.events);
+		const unsent = undeliveredFirstMessage(run.eventsNow());
 		const env: SendEnvelope = {
 			text: unsent?.text ?? RETRY_NOTE,
 			...retryAttachments(unsent?.attachments),
@@ -1194,7 +850,7 @@ export function ThreadPage({ id }: { id: string }) {
 		)
 			.catch((error) => setResumeError(getErrorMessage(error)))
 			.finally(() => setRetrying(false));
-	}, [forward, interceptors, run.events]);
+	}, [forward, interceptors, run.eventsNow]);
 	const threadPath = `/threads/${id}`;
 	const showBrowser = useCallback(() => {
 		openPanel({ panel: "browser" }, { from: "link" });
@@ -1458,12 +1114,11 @@ export function ThreadPage({ id }: { id: string }) {
 		}
 		if (tab.type === "command")
 			return tab.key ? (
-				<CommandPane
+				<LiveCommand
 					key={tab.key}
 					threadId={id}
 					askId={tab.key}
 					asks={openAsks}
-					events={run.events}
 					inProject={!!inv.repositoryId}
 					onClose={closePanel}
 				/>
@@ -1501,7 +1156,12 @@ export function ThreadPage({ id }: { id: string }) {
 				);
 			case "files":
 				return workspace ? (
-					<FilesPane files={files} back={fileBack} />
+					<LiveFiles
+						runId={id}
+						workspace={workspace}
+						onOpen={openFile}
+						back={fileBack}
+					/>
 				) : (
 					<PaneUnavailable
 						title="No files here"
@@ -1575,16 +1235,16 @@ export function ThreadPage({ id }: { id: string }) {
 						<Loading />
 					);
 				return (
-					<SubagentPane
+					<LiveSubagent
 						key={agent.sessionId}
 						runId={inv.id}
 						agent={agent}
-						events={run.events}
 						live={run.isActive}
 						cwd={workspace?.cwd}
 						links={links}
 						onOpenSubagent={openSubagent}
-						fullFor={jumps.fullFor}
+						queue={queue}
+						{...(operates ? { again: resendMessage } : {})}
 					/>
 				);
 			}
@@ -2004,86 +1664,37 @@ export function ThreadPage({ id }: { id: string }) {
 					return onSend(env, now);
 				},
 			);
-	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
-	const forkFrom = (key: string) => {
-		const item = items.find((i) => i.key === key);
-		if (item?.kind !== "prose") return;
-		const chip = quoteOf(item.text, { threadId: inv.id, kind: "transcript" });
-		openNewThread({
-			quotes: chip ? [chip] : [],
-			references: [],
-			forkOf: { id: inv.id },
-		});
-	};
 	const agentLabel = harness?.label ?? "The agent";
 	// The composer's ask dock answers the asks that carry the agent's options; this one the rest.
 	const inComposer = new Set(openAsks.filter(docksHere).map((a) => a.askId));
 	const runAsks = asks.filter((a) => !inComposer.has(a.askId));
-	// A failed turn says so once, in its dock: the transcript drops its own end line.
-	// A cut turn has the interrupted dock and Resume instead (#1334 L3).
-	const failedTurn =
-		!run.isActive &&
-		inv.status === "failed" &&
-		!!inv.error &&
-		!inv.endReason &&
-		!inv.cut;
 	const blocked =
 		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
 			? (run.resumeBlockedReason ?? "Can't continue")
 			: null;
-	const unsent = undeliveredFirstMessage(run.events);
-	const retrySends = unsent ? "unread" : (run.retrySends ?? "again");
+	const failedTurn = failedTurnOf(inv, run.isActive);
+	const unsent = undeliveredFirstMessage(run.restingEvents);
+	const retrySends = unsent ? "unread" : (run.line.retrySends ?? "again");
 	const canRetry =
 		failedTurn && !blocked && !inv.error?.startsWith(FIRST_MESSAGE_LOST);
 	// One next step on a failure: its own button lets the messages it held go on too. A Stop's hold keeps Continue.
 	const retryGoesOn =
-		canRetry && run.linePaused?.cause === "failed_run" && !jobsHeld;
-	const resends =
-		canRetry && retrySends === "unread"
-			? unsent
-				? {
-						messageId: "first",
-						text: unsent.text,
-						attachments: unsent.attachments ?? [],
-						why: "The agent never got this",
-						handedAt: unsent.ts,
-					}
-				: run.resends
-			: undefined;
-	const held: HeldLine | null =
-		lineHeld && run.linePaused && !retryGoesOn
-			? {
-					paused: run.linePaused,
-					jobs: jobsHeld,
-					pending: scheduled.resume.isPending,
-					error: scheduled.resume.error
-						? getErrorMessage(scheduled.resume.error)
-						: null,
-					onFocusLost: () => setFocusSignal((n) => n + 1),
-					...(operates
-						? {
-								onContinue: () =>
-									run.linePaused &&
-									scheduled.resume.mutate({ since: run.linePaused.since }),
-							}
-						: {}),
-				}
-			: null;
+		canRetry && run.line.paused?.cause === "failed_run" && !jobsHeld;
 	const atLimit = queueOn && !run.isActive && !!inv.session?.limit;
 	// Enter adds wherever something runs, waits or holds; the server has the last word.
 	const moment: LineMoment | null = run.isActive
-		? queueOn && (run.awaiting || openAsks.length > 0)
+		? queueOn && (run.line.awaiting || openAsks.length > 0)
 			? "asking"
 			: "working"
 		: lineHeld
 			? "held"
 			: atLimit
 				? "limit"
-				: run.queued.length
+				: run.line.waiting
 					? "free"
 					: null;
 	// A turn that takes messages goes on: what the box holds decides, and the line's rows say it for themselves.
-	const joins = moment === "working" && queueOn && run.takesNow;
+	const joins = moment === "working" && queueOn && run.line.takesNow;
 	const effects = joins
 		? {
 				joins: sendWords("working", agentLabel, "joins"),
@@ -2095,28 +1706,26 @@ export function ThreadPage({ id }: { id: string }) {
 	const words = declinable
 		? null
 		: moment && (effects?.joins ?? sendWords(moment, agentLabel));
-	const nextUp = operates ? firstToGo(run.queued) : undefined;
+	const nextUp = operates ? run.line.next : undefined;
 	faceNow.current = words ? "queue" : "send";
 	const boxLine: ComposerLine = {
 		face: faceNow.current,
 		...words,
 		...(words && effects
 			? {
-					...(run.takesPictures ? {} : { withPictures: effects.stops }),
+					...(run.line.takesPictures ? {} : { withPictures: effects.stops }),
 					asCommand: effects.waits,
 				}
 			: {}),
-		...(nextUp?.messageId
+		...(nextUp
 			? {
 					onEmptyNow: () => {
-						if (sendWaiting.isPending || !nextUp.messageId) return;
+						if (sendWaiting.isPending) return;
 						sendWaiting.mutate(
 							{
 								id: inv.id,
 								messageId: nextUp.messageId,
-								...(nextUp.now && nextUp.now !== "stops"
-									? { keepWork: true }
-									: {}),
+								...(nextUp.keepsWork ? { keepWork: true } : {}),
 							},
 							{
 								onError: (e) =>
@@ -2169,169 +1778,41 @@ export function ThreadPage({ id }: { id: string }) {
 			autoFocus
 		/>
 	);
-	const tail =
-		line.rows.length || given.length || run.unsure.length || resends ? (
-			<WaitingList
-				queued={line.rows}
-				crossing={line.crossing}
-				given={given}
-				unsure={run.unsure}
-				resends={resends}
-				held={held}
-				viewOnly={!operates}
-				runId={inv.id}
-				editing={editing}
-				editor={edit}
-				onRemoved={(id) => setRemovedHere((r) => [...r, id])}
-				onSave={() => void saveEdit.current?.()}
-				nowLabel={words?.nowLabel}
-				{...(effects
-					? {
-							nowLabels: {
-								joins: effects.joins.nowLabel,
-								waits: effects.waits.nowLabel,
-								stops: effects.stops.nowLabel,
-							},
-						}
-					: {})}
-			/>
-		) : null;
-	const ids = new Set(
-		[...given, ...run.unsure, ...(resends ? [resends] : [])].map(
-			(m) => m.messageId,
-		),
-	);
-	for (const m of line.rows) ids.add(m.messageId ?? m.key);
-	// One just sent is drawn under this page's own id for it until the server's comes.
-	for (const p of run.pending)
-		if (p.messageId && ids.has(p.messageId)) ids.add(p.id);
-	const above = onceEach(items, run.events, {
-		ids,
-		...(resends && unsent ? { opening: unsent.seq } : {}),
-	});
-	// The turn's failed end line, even with events (a PR's status) after it; a chat's
-	// error end reads "stale", as a message's own end does (thread-events).
-	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
-	const diskEnd =
-		!run.isActive &&
-		(HOST_STOPS as readonly string[]).includes(inv.endReason ?? "");
-	const failedEndAt =
-		failedTurn || diskEnd
-			? above.findLastIndex(
-					(i) =>
-						i.kind === "end" && (i.tone === "failed" || i.tone === "stale"),
-				)
-			: -1;
-	const endItem = failedEndAt >= 0 ? above[failedEndAt] : undefined;
-	const stoppedAt = (endItem?.kind === "end" && endItem.at) || inv.completedAt;
-	// While the limit dock shows, it says the stop; the transcript's same line waits until it goes.
-	const limitDocked = !run.isActive && !!inv?.session?.limit;
-	const base: typeof items =
-		failedEndAt < 0
-			? above.filter((i) => !(limitDocked && i.key === "provider-stop"))
-			: diskEnd && endItem?.kind === "end"
-				? above.map((it, i) =>
-						i === failedEndAt
-							? {
-									kind: "divider",
-									key: "disk-stop",
-									text: stoppedAt
-										? `Stopped at ${formatClock(stoppedAt)}, before the agent started`
-										: "Stopped before the agent started",
-								}
-							: it,
-					)
-				: above.filter((_, i) => i !== failedEndAt);
-	// The live line is always last; only it takes the status's quiet time.
-	const quiet = statuses.data?.statuses[inv.id];
-	const lastItem = base.at(-1);
-	// A start the status already calls quiet reads Quiet, as the header does.
-	const quietStart =
-		lastItem?.kind === "line" &&
-		lastItem.key === "starting" &&
-		!openingNow &&
-		quiet?.status === "working" &&
-		quiet.quietSince
-			? quiet.quietSince
-			: null;
-	const kept: typeof items = quietStart
-		? [
-				...base.slice(0, -1),
-				{
-					kind: "thinking",
-					key: "thinking",
-					since: quietStart,
-					quiet: quietStart,
-				},
-			]
-		: lastItem?.kind === "thinking" && quiet
-			? [
-					...base.slice(0, -1),
-					{
-						...lastItem,
-						quiet:
-							quiet.status === "working" ? (quiet.quietSince ?? null) : null,
+	const queue: QueuePage = {
+		editing,
+		editor: edit,
+		onSave: () => void saveEdit.current?.(),
+		operates,
+		jobsHeld,
+		resume: scheduled.resume,
+		canRetry,
+		retryGoesOn,
+		onFocusLost: () => setFocusSignal((n) => n + 1),
+		nowLabel: words?.nowLabel,
+		...(effects
+			? {
+					nowLabels: {
+						joins: effects.joins.nowLabel,
+						waits: effects.waits.nowLabel,
+						stops: effects.stops.nowLabel,
 					},
-				]
-			: base;
-	const left = notOpenedLine(roots.data?.roots ?? []);
-	const first = kept.findIndex((i) => i.kind === "operator");
-	const named: typeof items = [
-		...kept.slice(0, first + 1),
-		...(left
-			? [{ kind: "divider" as const, key: "not-opened", text: left }]
-			: []),
-		...kept
-			.slice(first + 1)
-			.map((i) =>
-				openingNow && i.kind === "line" && i.key === "starting"
-					? { ...i, text: openingNow }
-					: i,
-			),
-	];
-	// Another thread's words open one an agent started or one holding copied work: never "You" (#1101 cat 10).
-	const starter = startLinks.data?.startedBy;
-	const openedOn = run.events.find((e) => e.kind === "operator_message");
-	const source =
-		openedOn?.kind === "operator_message" && openedOn.origin?.kind === "thread"
-			? openedOn.origin
-			: undefined;
-	const [briefBy, briefFrom] =
-		starter?.via === "agent"
-			? [starter.title ?? "Its starter", starter.id]
-			: source
-				? [source.name ?? "Its source thread", source.id]
-				: [];
-	// Once this settle ended something, the line on the box says so; the transcript keeps the earlier ones.
-	const lastEnded = named.at(-1);
-	const endedAt = run.events.findLast((e) => e.kind === "jobs_ended")?.ts;
-	const shownItems: typeof items =
-		settle.settled?.ends?.doneAt &&
-		endedAt &&
-		Date.parse(endedAt) >= Date.parse(settle.settled.at) &&
-		lastEnded?.key.startsWith("jobs-ended-")
-			? named.slice(0, -1)
-			: named;
+				}
+			: {}),
+	};
+	// A Stop's hold that Retry does not carry on: Continue sends what waits.
+	const held = lineHeld && !retryGoesOn;
 	// The strip keeps the status and Retry; a cause the agent's last words already say stays in the transcript (#1101 one fact, one place).
 	const fullCause = failedCause(agentLabel, inv.error, harness?.loginHint);
-	const lastSaid = base.findLast(
-		(i) => i.kind === "prose" || i.kind === "line",
-	);
 	const plain = (t: string) =>
 		t
 			.toLowerCase()
 			.replace(/[^a-z0-9]+/g, " ")
 			.trim();
 	const cause =
-		fullCause &&
-		lastSaid &&
-		(lastSaid.kind === "prose" || lastSaid.kind === "line") &&
-		plain(lastSaid.text).includes(plain(fullCause))
+		fullCause && run.lastSaid && plain(run.lastSaid).includes(plain(fullCause))
 			? null
 			: fullCause;
-	const lastError = failedTurn
-		? run.events.findLast((event) => event.kind === "error")
-		: undefined;
+	const { lastError } = run;
 	const refusal =
 		lastError?.kind === "error" && lastError.message === inv.error
 			? lastError.acpRefusal
@@ -2353,8 +1834,7 @@ export function ThreadPage({ id }: { id: string }) {
 		cause,
 	};
 	const retryWords = RETRY_WORDS[retrySends];
-	const goesOn =
-		lineHeld && !retryGoesOn ? 0 : run.queued.filter((m) => !m.editId).length;
+	const goesOn = held ? 0 : run.line.retryCount;
 	// A scheduled run with no workspace to go back to runs its schedule again.
 	const failedDock =
 		failedTurn &&
@@ -2398,8 +1878,8 @@ export function ThreadPage({ id }: { id: string }) {
 					threadId={id}
 					focus={findFocus}
 					seed={findParam ?? null}
-					viewportStart={() => jumps.range.first}
-					onGo={jumps.goTo}
+					viewportStart={() => jumps.current?.first() ?? null}
+					onGo={(key) => void jumps.current?.goTo(key)}
 					onView={setFind}
 					nav={findNav}
 					onClose={() => {
@@ -2426,66 +1906,27 @@ export function ThreadPage({ id }: { id: string }) {
 				ref={transcriptBox}
 			>
 				<FaultBoundary place="transcript">
-					{win?.index && settled && (
-						<TranscriptRail
-							entries={win.index.entries}
-							range={jumps.range}
-							hits={find.open ? find.hits.map((h) => h[0]) : []}
-							activeHit={find.open ? (find.current?.key ?? null) : null}
-							onJump={(key) => void jumps.goTo(key)}
-							working={run.isActive}
-						/>
-					)}
-					{run.eventsLoading || transcriptWaits ? (
-						<div className="mx-auto w-full max-w-(--lane-w) pt-5 pr-4 pl-(--lane-pl)">
-							<Loading rows={5} />
-						</div>
-					) : win && run.eventsError ? (
-						// The open itself failed: say so with Retry, never an empty "Nothing yet".
-						<Problem
-							text="Couldn't open this thread"
-							onRetry={() => void win.reopen()}
-						/>
-					) : shownItems.length || tail ? (
-						<RewindRowsProvider
-							value={{ threadId: inv.id, ...rewindRows, open: rewind.open }}
-						>
-							<Transcript
-								items={shownItems}
-								cwd={workspace?.cwd}
-								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
-								briefBy={briefBy}
-								briefFrom={briefFrom}
-								steps={steps}
-								runId={inv.id}
-								foldTurns={{ live: run.isActive }}
-								onOpenSubagent={openSubagent}
-								links={links}
-								window={transcriptWindow}
-								tail={tail}
-								waited={waited}
-								{...(line.rows.length
-									? { waits: waitsWords(line.rows.length, !!held) }
-									: {})}
-								onFork={forkFrom}
-								status={statusInfo?.status}
-								edit={{
-									block: run.isActive
-										? "running"
-										: run.queued.length
-											? "queued"
-											: null,
-									send: (seq, text) => rewind.open({ mode: "edit", seq, text }),
-									sentAgain: run.sentAgain,
-									...(operates ? { again: resendMessage } : {}),
-								}}
-							/>
-						</RewindRowsProvider>
-					) : failedTurn ? null : (
-						<p className="px-5 pt-6 text-body text-text-3">
-							{run.isActive ? "Starting the agent" : "Nothing yet"}
-						</p>
-					)}
+					<LiveTranscript
+						ref={jumps}
+						threadId={inv.id}
+						box={transcriptBox}
+						ready={settled}
+						waits={transcriptWaits}
+						find={find}
+						divider={divider}
+						readKnown={openingRead.isFetched}
+						agent={agentLabel}
+						status={statusInfo?.status}
+						statusRead={statuses.data?.statuses[inv.id]}
+						opening={openingNow}
+						notOpened={notOpenedLine(roots.data?.roots ?? [])}
+						startedBy={startLinks.data?.startedBy}
+						settled={settle.settled}
+						links={links}
+						rewind={rewind.open}
+						onOpenFile={openFile}
+						onOpenSubagent={openSubagent}
+					/>
 				</FaultBoundary>
 				<FaultBoundary place="panel">
 					<OverLine
@@ -2494,7 +1935,7 @@ export function ThreadPage({ id }: { id: string }) {
 						agent={inv.harness}
 						plan={context.data?.plan}
 						pulls={pulls.data?.pullRequests as PullRequestView[] | undefined}
-						toolConnections={win?.state?.toolConnections}
+						toolConnections={run.toolConnections}
 						onOpenPr={(prId) =>
 							openPanel({
 								panel: "pull-requests",
@@ -2621,7 +2062,7 @@ export function ThreadPage({ id }: { id: string }) {
 						locked={run.isActive}
 						nextSession={nextLine?.line ?? null}
 						nextSessionDetail={nextLine?.detail ?? null}
-						sharedEvents={run.events}
+						sharedEvents={run.restingEvents}
 						dock={dock}
 						strip={
 							settle.settled ? (
@@ -2684,84 +2125,79 @@ export function ThreadPage({ id }: { id: string }) {
 	);
 
 	return (
-		<ThreadWindowEvents.Provider value={windowEvents}>
-			<SendTurn.Provider value={sendTurn}>
-				{card.gitForm}
-				{operation?.id === id && (
-					<GitOutcome
-						result={operation.result}
-						close={() =>
-							setOperation((current) =>
-								current === operation ? undefined : current,
-							)
-						}
-						retry={() => void execute(operation.command, operation.repository)}
-						abort={
-							"head" in operation.command && operation.command.head
-								? {
-										id,
-										repository: operation.repository,
-										head: operation.command.head,
-										expectedHead: operation.command.expectedHead,
-									}
-								: undefined
-						}
-					/>
-				)}
-				<BlockThread.Provider value={id}>
-					<div
-						className="flex h-full min-h-0 flex-col"
-						data-testid="thread-page"
-					>
-						{header}
-						<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
-							{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
-							<DetailsDock
-								docked={boxShown}
-								card={
-									<DetailsBox
-										{...boxProps}
-										className="outlined max-h-full rounded-dialog"
-									/>
+		<SendTurn.Provider value={sendTurn}>
+			{card.gitForm}
+			{operation?.id === id && (
+				<GitOutcome
+					result={operation.result}
+					close={() =>
+						setOperation((current) =>
+							current === operation ? undefined : current,
+						)
+					}
+					retry={() => void execute(operation.command, operation.repository)}
+					abort={
+						"head" in operation.command && operation.command.head
+							? {
+									id,
+									repository: operation.repository,
+									head: operation.command.head,
+									expectedHead: operation.command.expectedHead,
 								}
-								className="pr-3"
-							>
-								{/* Under 54rem the centred lane leaves the turn marks no room, so it keeps them a gutter. */}
-								<div className="@container/pane h-full min-h-0">
-									<div className="flex h-full min-h-0 flex-col sm:@min-[30rem]/pane:@max-[54rem]/pane:[--lane-pl:2.5rem]">
-										{main}
-									</div>
-								</div>
-							</DetailsDock>
-						</div>
-						<RightPanel
-							open={
-								panelOpen && !(phone && (card.gitForm || operation?.id === id))
-							}
-							label="Thread panel"
-							onClose={closePanel}
-						>
-							<FaultBoundary place="panel">
-								<ThreadPanel
-									panel={panel}
-									facts={{
-										prs: threadPrs,
-										subagents: knownSubagents,
-										subject,
-									}}
-									tools={panes.tools}
-									onOpenTool={panes.open}
-									body={bodyOf}
-									phone={phone}
-									linkOf={tabLink}
-									onLeave={backToBox}
+							: undefined
+					}
+				/>
+			)}
+			<BlockThread.Provider value={id}>
+				<div className="flex h-full min-h-0 flex-col" data-testid="thread-page">
+					{header}
+					<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
+						{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
+						<DetailsDock
+							docked={boxShown}
+							card={
+								<DetailsBox
+									{...boxProps}
+									className="outlined max-h-full rounded-dialog"
 								/>
-							</FaultBoundary>
-						</RightPanel>
+							}
+							className="pr-3"
+						>
+							{/* Under 54rem the centred lane leaves the turn marks no room, so it keeps them a gutter. */}
+							<div className="@container/pane h-full min-h-0">
+								<div className="flex h-full min-h-0 flex-col sm:@min-[30rem]/pane:@max-[54rem]/pane:[--lane-pl:2.5rem]">
+									{main}
+								</div>
+							</div>
+						</DetailsDock>
 					</div>
-				</BlockThread.Provider>
-			</SendTurn.Provider>
-		</ThreadWindowEvents.Provider>
+					<RightPanel
+						open={
+							panelOpen && !(phone && (card.gitForm || operation?.id === id))
+						}
+						label="Thread panel"
+						onClose={closePanel}
+					>
+						<FaultBoundary place="panel">
+							<ThreadPanel
+								panel={panel}
+								facts={{
+									prs: threadPrs,
+									subagents: knownSubagents,
+									subject,
+								}}
+								tools={panes.tools}
+								onOpenTool={panes.open}
+								body={bodyOf}
+								phone={phone}
+								linkOf={tabLink}
+								onLeave={backToBox}
+							/>
+						</FaultBoundary>
+					</RightPanel>
+				</div>
+			</BlockThread.Provider>
+		</SendTurn.Provider>
 	);
 }
 
