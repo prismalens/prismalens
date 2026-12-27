@@ -130,6 +130,7 @@ export function RowAsk({
 					why={whyAsked(ask, accessLevel)}
 					input={exactInput(ask)}
 					busy={state.busy}
+					wide={26}
 					keys={{ approve: "Y", decline: "N" }}
 					onApprove={state.approve}
 					onDecline={() => state.decline()}
@@ -138,21 +139,22 @@ export function RowAsk({
 			) : titleIsCommand(ask) ? null : (
 				<AskFold
 					text={ask.title}
+					wide={38}
 					// The question starts where its answers start.
 					className={state.question && "pl-5.5"}
 				>
 					<p
 						data-testid="row-ask-title"
-						className="text-body font-medium text-pretty text-text-1 [overflow-wrap:anywhere] md:max-h-24 md:overflow-y-auto"
+						className="text-body font-medium text-pretty text-text-1 [overflow-wrap:anywhere]"
 					>
 						{ask.title}
 					</p>
 				</AskFold>
 			)}
 			{!action && subject && (
-				<AskFold text={subject}>
+				<AskFold text={subject} wide={34}>
 					<code
-						className="block whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1 md:max-h-24 md:overflow-y-auto"
+						className="block whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control bg-surface-3 px-2 py-1 font-mono text-meta text-text-1"
 						data-testid="row-ask-subject"
 						{...fact("cause")}
 					>

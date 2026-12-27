@@ -157,7 +157,7 @@ export class PendingActionsService {
 				SETTING_NEXT,
 			);
 		return this.openCard(call, executor, this.asks, {
-			input: JSON.stringify(call.args).slice(0, 4000),
+			input: JSON.stringify(call.args),
 			options: [
 				ALLOW_ONCE,
 				{
@@ -212,7 +212,7 @@ export class PendingActionsService {
 				this.asks,
 				{
 					why: call.why,
-					input: JSON.stringify(call.args.input).slice(0, 4000),
+					input: JSON.stringify(call.args.input),
 					options: [ALLOW_ONCE, DENY],
 				},
 			);
