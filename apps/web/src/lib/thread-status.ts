@@ -108,6 +108,8 @@ export function waitingLine(
 				: cronWords(w.schedule);
 		case "wake":
 			return `Wakes ${at(w.at)}`;
+		case "command":
+			return `Waiting for ${w.command}`;
 	}
 }
 
@@ -192,6 +194,7 @@ export function rowReason(
 				};
 			if (w.kind === "cron")
 				return { mark: "repeat", token: w.nextAt ? at(w.nextAt) : null, words };
+			if (w.kind === "command") return { words };
 			return { mark: "wake", token: at(w.at), words };
 		}
 		case "working":

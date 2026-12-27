@@ -231,7 +231,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 				status: "failed",
 				cutCause: "agent_exit",
 				cutTurnId: cut.cutTurnId,
-				error: "Not resumed: OpenCode exited while opening its session 4 times, so PrismaLens stopped trying.",
+				error: "Not resumed: OpenCode exited 4 times in a row.",
 			});
 			expect(promptsWith(marker)).toEqual([]);
 			expect(promptsWith(EXIT_WARNING).filter((t) => t.includes(marker))).toEqual([]);
@@ -256,7 +256,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 			endReason: "interrupted",
 			cutCause: "agent_exit",
 			error:
-				"Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+				"Not resumed: OpenCode exited 3 times in a row.",
 		});
 		expect(cut.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
 		const { statuses } = await pl.api<{ statuses: Record<string, unknown> }>("/threads/statuses", {
@@ -285,7 +285,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		);
 		await new Promise((r) => setTimeout(r, 1_500));
 		expect(again.error).toBe(
-			"Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+			"Not resumed: OpenCode exited 3 times in a row.",
 		);
 		expect(promptsWith("Keep starting").filter((t) => t.includes(EXIT_WARNING))).toHaveLength(4);
 		// The Resume the operator is offered now is the continuation's own turn, cut by its exit.
@@ -1289,7 +1289,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		await send(initial.id, { text: poison });
 		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
 		expect(cut.error).toBe(
-			`Not resumed: ${HARNESS_REGISTRY[initial.harness as HarnessId].label}'s model provider refused to go on ("Provider refused request (400): bad message"). Resume carries on from the last step, or carry on without it.`,
+			'Not resumed: The provider said "Provider refused request (400): bad message".',
 		);
 
 		expect((await resume(initial.id, cut.cutTurnId)).status).toBe(200);
@@ -1507,8 +1507,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	// ----- r9: the rerun of a first message that the provider refuses again is cut again -----
 
 	/** The row's error for a refusal before any tool ran: the message goes again, or it is skipped. */
-	const refusedNoTool = (harness: string | null) =>
-		`Not resumed: ${HARNESS_REGISTRY[harness as HarnessId].label}'s model provider refused the message ("Provider refused request (400): bad message"). Resume sends it again, or carry on without it.`;
+	const refusedNoTool = 'Not resumed: The provider said "Provider refused request (400): bad message".';
 
 	/** Resume of a first-message cut, the rerun refused again: what the row says once it settles. */
 	async function secondRefusal(id: string, cut: { cutTurnId: string | null }, firstPrompts: () => string[]) {
@@ -1606,7 +1605,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(again.cutCause).toBe("provider");
 		expect(again.cutTurnId).toEqual(expect.any(String));
 		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
-		expect(again.error).toBe(refusedNoTool(again.harness));
+		expect(again.error).toBe(refusedNoTool);
 		expect((await resume(id, again.cutTurnId)).status).toBe(200);
 		await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first message to go a third time", 40_000);
 	}, 120_000);
@@ -1621,7 +1620,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(again.cutCause).toBe("provider");
 		expect(again.cutTurnId).toEqual(expect.any(String));
 		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
-		expect(again.error).toBe(refusedNoTool(again.harness));
+		expect(again.error).toBe(refusedNoTool);
 		expect((await resume(id, again.cutTurnId)).status).toBe(200);
 		await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first prompt to go a third time", 40_000);
 	}, 150_000);

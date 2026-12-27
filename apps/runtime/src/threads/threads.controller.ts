@@ -15,12 +15,14 @@ import { CronMessagesService } from "./cron-messages.service.js";
 import { FollowUpRefused } from "./dispatch/dispatch.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
+import { IssueLinksService } from "./issue-links.service.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { RewindService } from "./rewind.service.js";
 import { AttachmentsService } from "./runs/attachments.service.js";
 import { ThreadSearchService } from "./runs/thread-window/thread-search.service.js";
+import { ThreadBatchService } from "./thread-batch.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
@@ -56,6 +58,8 @@ export class ThreadsController {
 		@Optional() private readonly roots?: ThreadRootsService,
 		@Optional() private readonly cronSent?: CronMessagesService,
 		@Optional() private readonly commands?: ThreadCommandsService,
+		@Optional() private readonly batches?: ThreadBatchService,
+		@Optional() private readonly issueLinks?: IssueLinksService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -294,6 +298,29 @@ export class ThreadsController {
 					...(input.onlyIf !== undefined ? { onlyIf: input.onlyIf } : {}),
 					operate: canOperate(context.request),
 				}),
+			),
+
+			// POST /threads/batch/* - One action on many threads, counted first (#1334 L16)
+			countBatch: implement(threadsContract.countBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).count(input);
+				},
+			),
+			applyBatch: implement(threadsContract.applyBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).apply(input.batchId);
+				},
+			),
+			undoableBatches: implement(threadsContract.undoableBatches).handler(() =>
+				this.need(this.batches).undoable(),
+			),
+			undoBatch: implement(threadsContract.undoBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).undo(input.batchId);
+				},
 			),
 
 			// POST /threads/:id/subagents/:sessionId/continue (#1334 L8)
@@ -575,6 +602,37 @@ export class ThreadsController {
 					input.id,
 					await this.pullRequests.list(input.id, { force: true }),
 				),
+			),
+
+			// GET /threads/:id/issues
+			issues: implement(threadsContract.issues).handler(({ input, context }) =>
+				sharedRead(
+					"issues",
+					input.id,
+					() => this.need(this.issueLinks).list(input.id),
+					context.request,
+				),
+			),
+
+			// POST /threads/:id/issues
+			linkIssue: implement(threadsContract.linkIssue).handler(({ input }) =>
+				this.need(this.issueLinks).link(input.id, input.url),
+			),
+
+			// DELETE /threads/:id/issues/:issueId
+			unlinkIssue: implement(threadsContract.unlinkIssue).handler(
+				async ({ input }) => ({
+					removed: await this.need(this.issueLinks).unlink(
+						input.id,
+						input.issueId,
+					),
+				}),
+			),
+
+			// POST /threads/:id/issues/refresh
+			refreshIssues: implement(threadsContract.refreshIssues).handler(
+				({ input }) =>
+					this.need(this.issueLinks).list(input.id, { force: true }),
 			),
 
 			// POST /threads/:id/links/resolve

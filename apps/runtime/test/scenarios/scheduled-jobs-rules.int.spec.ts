@@ -266,7 +266,6 @@ describe("settling a thread with schedules", () => {
 		expect((await status(id))?.settled?.ends).toEqual({
 			wakes: 1,
 			watches: 0,
-			commands: 0,
 			doneAt: new Date(s.deadline + 1).toISOString(),
 		});
 		expect((await kit.row(id)).endedNote).toBe(

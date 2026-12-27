@@ -82,6 +82,7 @@ export function wakeMessage(
 			kind,
 			id: wake.id,
 			...(prs.length === 1 && prs[0] ? { name: prs[0].pr.slice(0, 200) } : {}),
+			...(wake.kind === "command" ? { name: "a command you started" } : {}),
 		},
 	};
 }

@@ -5,8 +5,8 @@
  * The model catalogue (#639): which model ids prismalens knows per harness, as
  * data, with no fetch: a bundled file ships with every
  * release, an operator's copy may replace it, `updatedAt` inside the file
- * decides which one wins, and an invalid file keeps the last good one. There
- * is no network fetch: a self-hosted install never calls our repo at runtime.
+ * decides which one wins, and an invalid file keeps the last good one. Only its
+ * prices are refreshed at runtime (the runtime's `usage/price-refresh.service.ts`).
  *
  * The catalogue annotates, it never rejects: a model id it does not know is
  * passed through as typed, and a harness's own list (ACP `configOptions`,
@@ -28,8 +28,15 @@ const ModelEntrySchema = /* @__PURE__ */ lazySchema(() =>
 		training: z.boolean().optional(),
 		/** Its maker's models.dev id (`modelMaker`). */
 		maker: z.string().min(1).optional(),
-		/** The one model that writes this agent's thread names (`catalogue-sources.json`). */
-		naming: z.boolean().optional(),
+		/** USD per million tokens on the catalogue's date, behind the Usage estimate. */
+		price: z
+			.object({
+				input: z.number().nonnegative(),
+				output: z.number().nonnegative(),
+				cacheRead: z.number().nonnegative().optional(),
+				cacheWrite: z.number().nonnegative().optional(),
+			})
+			.optional(),
 	}),
 );
 export type ModelEntry = z.infer<typeof ModelEntrySchema>;
@@ -41,7 +48,11 @@ const ModelCatalogueSchema = /* @__PURE__ */ lazySchema(() =>
 		source: z.string().optional(),
 		harnesses: z.record(
 			z.string(),
-			z.object({ models: z.array(ModelEntrySchema) }),
+			z.object({
+				/** The models that may write this agent's thread names, best first. */
+				naming: z.array(z.string().min(1)).optional(),
+				models: z.array(ModelEntrySchema),
+			}),
 		),
 	}),
 );
@@ -99,21 +110,22 @@ export function catalogueModels(
 }
 
 /**
- * The entry of an agent's own list that is its naming model: the marked id, else an alias
- * that is one word of it, as `haiku` is of `claude-haiku-5-5`.
+ * The entry of an agent's own list that is its naming model: the first of the catalogue's
+ * that it offers, by id, else by an alias that is one word of it, as `haiku` is of
+ * `claude-haiku-5-5`. None offered is none: a model nobody picked may train on the text.
  */
 export function namingModelId(
 	catalogue: ModelCatalogue,
 	harnessId: string,
 	offered: readonly string[],
 ): string | undefined {
-	const marked = catalogueModels(catalogue, harnessId).find(
-		(m) => m.naming,
-	)?.id;
-	if (!marked) return undefined;
-	if (offered.includes(marked)) return marked;
-	const words = marked.split("-");
-	return offered.find((id) => words.includes(id));
+	for (const picked of catalogue.harnesses[harnessId]?.naming ?? []) {
+		if (offered.includes(picked)) return picked;
+		const words = picked.split("-");
+		const alias = offered.find((id) => words.includes(id));
+		if (alias) return alias;
+	}
+	return undefined;
 }
 
 /** What the catalogue says about `modelId`; `known: false` is a note, never a refusal. */

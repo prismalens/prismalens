@@ -72,6 +72,16 @@ describe("waitingLine (#1101 category 2)", () => {
 	});
 
 	// b03f1e07d: a wake reads "Wakes <time>", so a relative time reads "Wakes in 2h".
+	it("command kind", () => {
+		expect(
+			waitingLine({
+				kind: "command",
+				command: "pnpm build",
+				since: "2026-11-12T15:40:00.000Z",
+			}),
+		).toBe("Waiting for pnpm build");
+	});
+
 	it("wake kind", () => {
 		const wWake: WaitingOn = {
 			kind: "wake",

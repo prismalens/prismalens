@@ -124,7 +124,6 @@ describe("Why a thread is settled", () => {
 		expect(after?.ends).toEqual({
 			wakes: 1,
 			watches: 0,
-			commands: 0,
 			doneAt: due.toISOString(),
 		});
 		expect(after).not.toHaveProperty("undoUntil");
