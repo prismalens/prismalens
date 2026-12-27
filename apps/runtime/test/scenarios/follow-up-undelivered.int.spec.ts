@@ -163,7 +163,7 @@ async function freePort(): Promise<number> {
  */
 async function killableApp(): Promise<() => Promise<void>> {
 	const port = await freePort();
-	const child = spawn(process.execPath, [resolve("dist/src/main.js")], {
+	const child = spawn(process.execPath, [resolve("dist/src/bootstrap/main.js")], {
 		env: { ...process.env, PRISMALENS_PORT: String(port) },
 		stdio: "ignore",
 		detached: process.platform !== "win32",

@@ -572,7 +572,7 @@ describe("an idle continued thread", () => {
 	it("still carries the task, step, result and folder after its source thread is deleted", async () => {
 		const { id, folder, source } = await made();
 		const threadRuns = await service<ThreadRunsService>(
-			"../../src/modules/thread-runs/thread-runs.service.js",
+			"../../src/threads/runs/thread-runs.service.js",
 			"ThreadRunsService",
 		);
 
@@ -587,7 +587,7 @@ describe("an idle continued thread", () => {
 		const text = `PL-PEER-${randomUUID()}`;
 
 		expect((await call("pl_thread_send", { to: id, text, requestId: randomUUID() })).isError).toBe(false);
-		const tree = await service<ThreadTreeService>("../../src/modules/thread-tree/thread-tree.service.js", "ThreadTreeService");
+		const tree = await service<ThreadTreeService>("../../src/threads/tree/thread-tree.service.js", "ThreadTreeService");
 		await tree.tick();
 
 		expectRecord(await promptFor(id, text), folder);
@@ -606,8 +606,8 @@ describe("an idle continued thread", () => {
 		const job = await (await db()).cronJob.create({
 			data: { threadId: id, name: "nightly check", schedule: "0 0 1 1 *", prompt: text, recurring: true, nextAt: now },
 		});
-		const cron = await service<CronService>("../../src/modules/cron/cron.service.js", "CronService");
-		const lifecycle = await service<SessionLifecycleService>("../../src/modules/wakes/session-lifecycle.service.js", "SessionLifecycleService");
+		const cron = await service<CronService>("../../src/automation/cron/cron.service.js", "CronService");
+		const lifecycle = await service<SessionLifecycleService>("../../src/automation/wakes/session-lifecycle.service.js", "SessionLifecycleService");
 		const pass = async () => {
 			await cron.tick(now);
 			await lifecycle.process(now);

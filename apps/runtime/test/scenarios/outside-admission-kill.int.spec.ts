@@ -36,7 +36,7 @@ const app = { clientId: "", signInId: randomUUID() };
 
 beforeAll(async () => {
 	// The api package's `test` script builds dist first, so this forks the current build.
-	if (!existsSync(new URL("../../dist/src/main.js", import.meta.url)))
+	if (!existsSync(new URL("../../dist/src/bootstrap/main.js", import.meta.url)))
 		throw new Error("the api is not built: run tsc -p tsconfig.build.json");
 	await connectDatabase();
 	await storePorts(await freePair());
