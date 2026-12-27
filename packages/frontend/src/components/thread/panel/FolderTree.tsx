@@ -141,18 +141,20 @@ function useTreeHost(
 					return;
 				}
 		};
-		const onOver = (e: MouseEvent) => {
+		// Not `mouseover`: one between two rows of the shadow root never leaves it.
+		const onMove = (e: MouseEvent) => {
 			for (const n of e.composedPath())
 				if (n instanceof HTMLElement && n.dataset.itemPath) {
-					n.title = n.dataset.itemPath.replace(/\/$/, "");
+					const path = n.dataset.itemPath.replace(/\/$/, "");
+					if (n.title !== path) n.title = path;
 					return;
 				}
 		};
 		el?.addEventListener("click", onClick);
-		el?.addEventListener("mouseover", onOver);
+		el?.addEventListener("mousemove", onMove);
 		return () => {
 			el?.removeEventListener("click", onClick);
-			el?.removeEventListener("mouseover", onOver);
+			el?.removeEventListener("mousemove", onMove);
 		};
 	}, [host]);
 }
