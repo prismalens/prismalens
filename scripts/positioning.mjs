@@ -4,7 +4,7 @@
 
 // One positioning source, .github/positioning.json: the published package's npm keywords, the repo
 // description and the repo topics (they drifted apart once, see #1352). Edit the source, then:
-//   node scripts/positioning.mjs sync          writes packages/cli/package.json keywords
+//   node scripts/positioning.mjs sync          writes apps/runtime/package.json keywords
 //   node scripts/positioning.mjs sync --repo   also sets the live description and topics (needs repo admin)
 //   node scripts/positioning.mjs check         fails on drift in the checkout (docs-check runs it)
 //   node scripts/positioning.mjs check --repo  also fails on drift in the live repo (health.yml runs it)
@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const SOURCE = ".github/positioning.json";
-const MANIFEST = "packages/cli/package.json";
+const MANIFEST = "apps/runtime/package.json";
 
 /** @typedef {{ description: string, npmKeywords: string[], topics: string[] }} Positioning */
 

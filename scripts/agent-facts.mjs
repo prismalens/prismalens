@@ -53,7 +53,7 @@ const PROSE = /\.(md|mdx|txt)$/i;
 const channelPackage = (channel) => channel.npm ?? channel.uv[0];
 /** Where a row's facts are declared, by the folder-name convention pin.json follows. */
 export const factsFile = (id) =>
-	`packages/@prismalens/agent-host/src/registry/agents/${id}.ts`;
+	`packages/agent-host/src/registry/agents/${id}.ts`;
 
 /** The versions a row's facts must name: its CLI pin, and its adapter's pin when it has one. */
 export function pinnedAt(row, pins, adapters) {
@@ -238,9 +238,7 @@ async function main() {
 	});
 	const [command] = positionals;
 	const pins = readPins();
-	const adapters = json(
-		"packages/@prismalens/agent-adapters/package.json",
-	).devDependencies;
+	const adapters = json("packages/agent-adapters/package.json").devDependencies;
 	const { HARNESS_REGISTRY, staleFacts } = await loadRegistry(
 		values.built ?? ROOT,
 	);

@@ -13,11 +13,11 @@ import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { slowLink } from "../../packages/frontend/e2e/journeys/slow-link.ts";
+import { slowLink } from "../../apps/web/e2e/journeys/slow-link.ts";
 import { stampDir, writeStamp } from "./conditions/stamp.mjs";
 
 const require = createRequire(
-	new URL("../../packages/frontend/package.json", import.meta.url),
+	new URL("../../apps/web/package.json", import.meta.url),
 );
 const { chromium } = require("@playwright/test");
 

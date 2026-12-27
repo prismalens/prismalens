@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import semver from "semver";
-import * as registry from "../packages/@prismalens/providers/src/install-owners.install-owner.ts";
+import * as registry from "../packages/wire/src/providers/install-owners.install-owner.ts";
 import { parseSums } from "./admission-row.mjs";
 import { classify, payload } from "./release-artifacts.mjs";
 

@@ -46,7 +46,7 @@ import {
 	openGateway,
 } from "./real-demo/openrouter.mjs";
 
-/** @import { Target } from "./journeys/types.mjs" */
+/** @import { Target } from "./journeys/types.d.mjs" */
 /** @import { Host } from "./real-demo/hosts.mjs" */
 /** @import { Gateway } from "./real-demo/openrouter.mjs" */
 

@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const AGENTS_DIR = "packages/@prismalens/providers/src/agent";
+export const AGENTS_DIR = "packages/wire/src/providers/agent";
 /** Days a release soaks before its pin moves, unless its pin.json says otherwise. */
 export const DEFAULT_RELEASE_AGE_DAYS = 3;
 

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import {
 	NATIVE_COPIES,
 	SDK,
-} from "../../packages/@prismalens/agent-adapters/scripts/pack.mjs";
+} from "../../packages/agent-adapters/scripts/pack.mjs";
 
 const PROBE = join(
 	dirname(fileURLToPath(import.meta.url)),

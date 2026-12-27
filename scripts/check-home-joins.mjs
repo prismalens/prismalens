@@ -51,7 +51,7 @@ function main() {
 		console.error(`${b}: joins a path onto the home; use homeTree`);
 	if (bad.length) {
 		console.error(
-			`\n${bad.length} raw home join(s). Add the path to homeTree in packages/@prismalens/config/src/utils/home-tree.ts, which opens the home first.`,
+			`\n${bad.length} raw home join(s). Add the path to homeTree in apps/runtime/src/host/config/utils/home-tree.ts, which opens the home first.`,
 		);
 		process.exitCode = 1;
 	} else console.log("home-joins: every path in the home comes from homeTree");

@@ -14,7 +14,7 @@ import {
 } from "./strace-verdict.mjs";
 
 const OPEN_HOME =
-	'1016  openat(AT_FDCWD</root/pl-scan/packages/api>, "/tmp/pl-doctor-1/home", O_RDONLY|O_CLOEXEC) = 30</tmp/pl-doctor-1/home>';
+	'1016  openat(AT_FDCWD</root/pl-scan/apps/runtime>, "/tmp/pl-doctor-1/home", O_RDONLY|O_CLOEXEC) = 30</tmp/pl-doctor-1/home>';
 const OPEN_RELATIVE =
 	'1016  openat(29</tmp/pl-doctor-1>, "home", O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_DIRECTORY) = 30</tmp/pl-doctor-1/home>';
 const API_WRITE =
@@ -28,7 +28,7 @@ const GIT_EXEC =
 const input = (phase) => ({
 	phase,
 	apiPort: 3100,
-	cwd: "/root/pl-scan/packages/api",
+	cwd: "/root/pl-scan/apps/runtime",
 	roots: ["/root/pl-scan", "/tmp/pl-doctor-1"],
 	childRoots: ["/w"],
 	mustOpen: "/tmp/pl-doctor-1/home",

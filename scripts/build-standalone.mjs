@@ -20,7 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveWindowsPowerShell } from "../packages/@prismalens/config/src/utils/windows-powershell.ts";
+import { resolveWindowsPowerShell } from "../apps/runtime/src/host/config/utils/windows-powershell.ts";
 import { archiveRoot } from "./install/package-manifests.mjs";
 import { installApp } from "./lib/app-lock.mjs";
 import {
@@ -485,11 +485,9 @@ async function main() {
 			throw new Error(`npm left packages empty: ${hollow.join(", ")}`);
 		}
 		const appModules = join(appDir, "node_modules");
-		addLicences(
-			appModules,
-			join(REPO_ROOT, "packages", "desktop", "licences"),
-			{ skipAbsent: oldRelease },
-		);
+		addLicences(appModules, join(REPO_ROOT, "apps", "desktop", "licences"), {
+			skipAbsent: oldRelease,
+		});
 		const pruned = prune(appModules);
 		if (!oldRelease) {
 			const omitted = pruneStandaloneRxjs(appModules);

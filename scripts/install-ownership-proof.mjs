@@ -74,7 +74,7 @@ const release = resolve(releaseArg);
 const launcher = resolve(launcherArg);
 const zip = resolve(zipArg);
 const { version } = JSON.parse(
-	readFileSync("packages/cli/package.json", "utf8"),
+	readFileSync("apps/runtime/package.json", "utf8"),
 );
 const scratch = mkdtempSync(
 	join(process.env.RUNNER_TEMP ?? tmpdir(), "pl-owners-"),

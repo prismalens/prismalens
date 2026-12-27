@@ -26,36 +26,36 @@ reviews:
     - "!.changeset/**"
     - "!pnpm-lock.yaml"
     # Playwright specs and their committed screenshots: the suite is the review.
-    - "!packages/frontend/e2e/**"
+    - "!apps/web/e2e/**"
     # The sim's fakes and its proof scripts: the proofs are the review. Without this a
     # 100-file PR with a proof harness is refused outright ("109 files exceed the limit").
     - "!scripts/fakes/**"
-    - "!packages/api/scripts/prove-*.ts"
-    - "!packages/api/scripts/fixture-*.ts"
+    - "!apps/runtime/scripts/prove-*.ts"
+    - "!apps/runtime/scripts/fixture-*.ts"
     # Stand-ins for tests, like the fakes above. Other `__fixtures__` folders also hold tests and expected results.
-    - "!packages/@prismalens/engine/src/run/__fixtures__/**"
+    - "!apps/runtime/src/agents/engine/run/__fixtures__/**"
     # Sample screens; a release build refuses to open them.
-    - "!packages/frontend/src/design/gallery*.tsx"
+    - "!apps/web/src/design/gallery*.tsx"
   path_instructions:
     - path: "**"
       instructions: >-
         Judge the code and the tests as written. Never wait for, look up or ask for CI, check runs or a local run: the repository blocks a merge until CI passes. For a test you asked for, read the test itself: it asserts the claim, and its fixture would fail on the old code. When the code fixes a finding, close its thread at once. Ask for a new test only when a finding is a behaviour defect a test can show at a public seam; a finding about style, copy, naming or visuals needs none (AGENTS.md, test rule).
     - path: "packages/*/src/**"
       instructions: >-
-        docs.prismalens.io documents a short contract, not every feature; the list is `docs/POLICY.md` in prismalens/prismalens.io. Flag a documentation gap only when this PR changes an item on that list (install or upgrade commands, the basic use of `pl up`, `pl doctor` or `pl upgrade`, starting a first thread, the supported agents and how each signs in, or what leaves the machine, what the agent can reach and where data lives), and name the page. Do not flag new or changed settings, screens, flags, environment variables, events or internal behaviour as documentation gaps: `--help`, the UI and the release notes describe them. One exception: `packages/cli/README.md` lists every top-level `pl` command, so a new or removed command updates it.
-    - path: "packages/@prismalens/*/src/**"
+        docs.prismalens.io documents a short contract, not every feature; the list is `docs/POLICY.md` in prismalens/prismalens.io. Flag a documentation gap only when this PR changes an item on that list (install or upgrade commands, the basic use of `pl up`, `pl doctor` or `pl upgrade`, starting a first thread, the supported agents and how each signs in, or what leaves the machine, what the agent can reach and where data lives), and name the page. Do not flag new or changed settings, screens, flags, environment variables, events or internal behaviour as documentation gaps: `--help`, the UI and the release notes describe them. One exception: `apps/runtime/README.md` lists every top-level `pl` command, so a new or removed command updates it.
+    - path: "packages/*/src/**"
       instructions: >-
-        docs.prismalens.io documents a short contract, not every feature; the list is `docs/POLICY.md` in prismalens/prismalens.io. Flag a documentation gap only when this PR changes an item on that list (install or upgrade commands, the basic use of `pl up`, `pl doctor` or `pl upgrade`, starting a first thread, the supported agents and how each signs in, or what leaves the machine, what the agent can reach and where data lives), and name the page. Do not flag new or changed settings, screens, flags, environment variables, events or internal behaviour as documentation gaps: `--help`, the UI and the release notes describe them. One exception: `packages/cli/README.md` lists every top-level `pl` command, so a new or removed command updates it.
-    - path: "packages/cli/src/**"
+        docs.prismalens.io documents a short contract, not every feature; the list is `docs/POLICY.md` in prismalens/prismalens.io. Flag a documentation gap only when this PR changes an item on that list (install or upgrade commands, the basic use of `pl up`, `pl doctor` or `pl upgrade`, starting a first thread, the supported agents and how each signs in, or what leaves the machine, what the agent can reach and where data lives), and name the page. Do not flag new or changed settings, screens, flags, environment variables, events or internal behaviour as documentation gaps: `--help`, the UI and the release notes describe them. One exception: `apps/runtime/README.md` lists every top-level `pl` command, so a new or removed command updates it.
+    - path: "apps/runtime/src/**"
       instructions: >-
         This is the published `prismalens` CLI package, so its public surface is user-facing.
-    - path: "packages/@prismalens/engine/src/**"
+    - path: "apps/runtime/src/agents/engine/**"
       instructions: >-
         This is the published `@prismalens/engine` package. Repo invariants: the engine is agent/harness-agnostic (no harness-specific logic outside the harness registry); the engine takes a host-assembled ThreadRunContext (it never fetches its own inputs); ordered-evidence epistemics — no numeric confidence scores anywhere in contracts or UI copy; the engine is a library — no protocol/transport/concurrency assumptions in engine core.
-    - path: "packages/@prismalens/contracts/src/**"
+    - path: "packages/wire/src/**"
       instructions: >-
         This is the published `@prismalens/contracts` package. Repo invariant: ordered-evidence epistemics — no numeric confidence scores anywhere in contracts.
-    - path: "packages/frontend/src/**"
+    - path: "apps/web/src/**"
       instructions: >-
         Repo invariant: ordered-evidence epistemics — no numeric confidence scores anywhere in UI copy.
     # Tests are reviewed for what makes them catch a break, not for style (docs/contributing/testing.md).

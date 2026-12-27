@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { makeIntakeFixtureRepo } from "../lib/intake-fixture.mjs";
 import { threadPath } from "../lib/thread-paths.mjs";
 
-/** @import { Target } from "./types.mjs" */
+/** @import { Target } from "./types.d.mjs" */
 
 /** One oRPC handler serves a whole contract, so polls share its 10/s throttle bucket. */
 const POLL_MS = 500;

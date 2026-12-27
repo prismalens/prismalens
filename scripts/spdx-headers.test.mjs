@@ -23,10 +23,10 @@ export function missingHeader(files, read) {
 }
 
 test("a source file without the header is named", () => {
-	const files = { "packages/api/src/a.ts": "export const a = 1;\n" };
+	const files = { "apps/runtime/src/a.ts": "export const a = 1;\n" };
 	assert.deepEqual(
 		missingHeader(Object.keys(files), (f) => files[f]),
-		["packages/api/src/a.ts"],
+		["apps/runtime/src/a.ts"],
 	);
 });
 

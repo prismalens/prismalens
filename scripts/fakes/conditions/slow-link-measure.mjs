@@ -17,7 +17,7 @@ import { join } from "node:path";
 import {
 	SLOW_LINK,
 	slowLink,
-} from "../../../packages/frontend/e2e/journeys/slow-link.ts";
+} from "../../../apps/web/e2e/journeys/slow-link.ts";
 import { threadPath } from "../../lib/thread-paths.mjs";
 import {
 	census,
@@ -31,7 +31,7 @@ import { arg, connect, retry, startThread, stateDir } from "./lib.mjs";
 import { stampDir, writeStamp } from "./stamp.mjs";
 
 const require = createRequire(
-	new URL("../../../packages/frontend/package.json", import.meta.url),
+	new URL("../../../apps/web/package.json", import.meta.url),
 );
 const { chromium } = require("@playwright/test");
 
@@ -230,7 +230,7 @@ async function runaway(base, title = "Census load") {
 /**
  * The idle window, then `runs` live windows while a runaway works, each with the list's lag.
  * `load` given: the views already watch that running thread (thread.live), so no idle window.
- * @param {{ page: import("@playwright/test").Page, cpu: import("../../../packages/frontend/e2e/journeys/slow-link.ts").SlowLinkHandle }[]} views
+ * @param {{ page: import("@playwright/test").Page, cpu: import("../../../apps/web/e2e/journeys/slow-link.ts").SlowLinkHandle }[]} views
  */
 async function liveCensus(base, views, given) {
 	const ms = censusS * 1000;

@@ -56,7 +56,7 @@ A gate fails the PR or the release when an artifact misses its standard (#906):
 | npm `@prismalens/agent-adapters` | one esbuild file per adapter, licence texts of everything inlined | `bundle.test.mjs`, `check-artifact.mjs`, publint |
 | Standalone archives (5) | the npm global tree relocated and pruned; Node is the binary and its LICENSE | `check-artifact.mjs` on every target, a PowerShell 5.1 install and a Scoop install with long paths off on Windows |
 | `install.ps1`, `install.sh` | `.ps1` is ASCII only and `.sh` UTF-8, both without a BOM, because `iex` reads the body as text | `scripts/install/encoding.test.mjs` |
-| Desktop zips | asar, unsigned (#697) | `packages/desktop/scripts/check-release-paths.mjs` |
+| Desktop zips | asar, unsigned (#697) | `apps/desktop/scripts/check-release-paths.mjs` |
 | Every release asset | one `SHA256SUMS` and one build-provenance attestation | the `sums` job in `release.yml` |
 | SBOM | CycloneDX from `npm sbom` over the linux-x64 app tree | `build-standalone-cli.yml` |
 
@@ -89,7 +89,7 @@ To inspect the adapters tarball, run `pnpm --filter @prismalens/agent-adapters p
 
 ## Agent pin bumps
 
-Each agent's pin is its `pin.json` under `packages/@prismalens/providers/src/agent/<id>/`. Every night `agent-release-watch.yml` calls `agent-bump.yml` once per agent:
+Each agent's pin is its `pin.json` under `packages/wire/src/providers/agent/<id>/`. Every night `agent-release-watch.yml` calls `agent-bump.yml` once per agent:
 
 1. `scripts/agent-bump.mjs pick` takes the newest stable release past its soak (`minimumReleaseAgeDays`, default 3) for the CLI and its adapter.
 2. The candidate job writes the pin, its lock, the adapter's SDK and lockfile entry, and keeps them as one hashed patch.

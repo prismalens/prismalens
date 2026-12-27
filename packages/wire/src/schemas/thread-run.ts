@@ -1,0 +1,2102 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { z } from "zod";
+import { HARNESS_IDS, HARNESS_SELECTION_FAILURES } from "../config/harness.js";
+import { lazySchema } from "../lazy-schema.js";
+import { AgentInstanceIdSchema } from "./agent-instance.js";
+import { AgentLoadoutReportSchema } from "./agent-setup.js";
+import {
+	ASK_CLOSED_OUTCOMES,
+	ASK_WHYS,
+	AskAnswerSchema,
+	AskPermissionOptionSchema,
+	AskSourceSchema,
+	PERMISSION_ASK_OUTCOMES,
+	PendingAskSchema,
+} from "./asks.js";
+import {
+	DateStringSchema,
+	QueryBooleanSchema,
+	ToolCategorySchema,
+	WorkflowStatusSchema,
+} from "./common.js";
+import {
+	JobMessageContextSchema,
+	MessageContextShape,
+	QuoteSchema,
+	ReferenceRefSchema,
+} from "./composer.js";
+import { PrInboundEventsSchema } from "./pr-subscription.js";
+import {
+	PR_DELIVERY_MODES,
+	PR_SUB_END_REASONS,
+} from "./pr-subscription-values.js";
+import {
+	FailureModeSchema,
+	LimitWindowSchema,
+	NextTrySchema,
+	RunFailureSchema,
+} from "./provider-failure.js";
+import {
+	PrChecksSchema,
+	PrHostSchema,
+	PrStatusMarkSchema,
+	PrToneSchema,
+} from "./pull-request.js";
+import { AgentCommandsSchema } from "./references.js";
+import {
+	RunCredentialSchema,
+	WorkInSchema,
+	WorktreeBaseSchema,
+} from "./repository.js";
+import { RevertChangesResultSchema, RunComparisonSchema } from "./run-views.js";
+import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
+import {
+	LIVE_TURNS,
+	RUN_END_REASONS,
+	TURN_OUTCOMES,
+} from "./state-semantics.js";
+import {
+	ARTIFACT_HTML_CHARS,
+	INTERRUPT_CAUSES,
+	KEEP_WHYS,
+	MAX_ATTACHMENTS_PER_MESSAGE,
+	MESSAGE_TEXT_MAX,
+	REOPEN_REFUSALS,
+	REWIND_PATHS_MAX,
+	SUBAGENT_STATES,
+} from "./thread-run-values.js";
+/**
+ * Thread, Agent Execution, and Tool Execution schemas
+ */
+import { StoppedBySchema, ThreadStopShape } from "./thread-stops.js";
+import {
+	ProposalSchema,
+	ProposalStateSchema,
+	ThreadMessageChangedShape,
+	ThreadMessageEventShape,
+	ThreadStartedShape,
+} from "./thread-tree.js";
+import { RootRequestIdSchema } from "./turn-stop.js";
+
+// Keep the tool and stored page on the same code-point cap (#871).
+export const ArtifactHtmlSchema = /* @__PURE__ */ lazySchema(() =>
+	z.string().min(1).max(ARTIFACT_HTML_CHARS),
+);
+
+/** A self-contained HTML page the agent published during a run (#871); drawn sandboxed, never fetched. */
+export const ArtifactSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string(),
+		title: z.string().min(1).max(120),
+		html: ArtifactHtmlSchema,
+		at: z.string(),
+	}),
+);
+export type Artifact = z.infer<typeof ArtifactSchema>;
+
+/**
+ * The harness's last ACP `usage_update`: context in use, the window, and the
+ * cumulative cost when it sends one. A run whose harness sends none has no
+ * usage at all, which is not zero.
+ */
+export const RunUsageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		used: z.number().int().nonnegative(),
+		size: z.number().int().nonnegative(),
+		cost: z
+			.object({ amount: z.number().nonnegative(), currency: z.string().min(1) })
+			.optional(),
+		at: z.string(),
+	}),
+);
+export type RunUsage = z.infer<typeof RunUsageSchema>;
+
+/**
+ * One turn's consumption, kept apart from {@link RunUsageSchema}'s context
+ * occupancy (#1101): token counts and cost exactly as the agent reported them.
+ */
+export const TurnUsageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		model: z.string().max(200).optional(),
+		inputTokens: z.number().int().nonnegative().optional(),
+		outputTokens: z.number().int().nonnegative().optional(),
+		cacheReadTokens: z.number().int().nonnegative().optional(),
+		cacheWriteTokens: z.number().int().nonnegative().optional(),
+		thoughtTokens: z.number().int().nonnegative().optional(),
+		totalTokens: z.number().int().nonnegative().optional(),
+		cost: z
+			.object({ amount: z.number().nonnegative(), currency: z.string().min(1) })
+			.optional(),
+	}),
+);
+export type TurnUsage = z.infer<typeof TurnUsageSchema>;
+
+/**
+ * Run-metadata: the enforcement the harness actually applied. Deterministic — computed from (harness, mode), never LLM-authored.
+ */
+export const RunFidelitySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		harness: z.string(),
+		/** The agent's own mode id it reported (#673 w21); records from #778 carry the old access level. */
+		mode: z.string(),
+		fidelity: z.enum(["enforced", "cooperative", "advisory"]),
+		mechanism: z.string(),
+		/** The level the run asked for, and the one the reported mode is (#673 w21 ruling 2026-10-10). */
+		access: AccessLevelSchema.optional(),
+		ranAccess: AccessLevelSchema.optional(),
+		/** The model id the run asked the harness for; absent when the harness chose its own. */
+		model: z.string().optional(),
+		/** Where that id came from (#337 run e, G11). Additive; older records have none. */
+		modelSource: z
+			.enum(["operator", "product-default", "harness-default", "env"])
+			.optional(),
+		/** ACP `initialize` `agentInfo.version`; absent when the harness did not report one. */
+		harnessVersion: z.string().optional(),
+		/** The isolated instance the turn ran under (#1398); absent is the harness's external login. */
+		agentInstance: z.string().optional(),
+		/** The model `session/new` reported as selected; absent when the harness reported none (#639). */
+		servedModel: z.string().optional(),
+		/** The effort the harness accepted over `session/set_config_option` (R4.2); absent when none was set. */
+		effort: z.string().optional(),
+		/** What Settings → Agent set for the run (#907): names only, never env values; absent when nothing was set. */
+		runtime: z
+			.object({
+				binaryPath: z.string().nullable(),
+				configDir: z.string().nullable(),
+				envNames: z.array(z.string()),
+				args: z.array(z.string()),
+			})
+			.optional(),
+	}),
+);
+export type RunFidelity = z.infer<typeof RunFidelitySchema>;
+export type RunRuntimeNote = NonNullable<RunFidelity["runtime"]>;
+
+// =============================================================================
+// THREAD SCHEMAS
+// =============================================================================
+
+/** One repository a run's workspace holds (#747). */
+export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Folder name of a multi-repo run, or "repo" for the single layout. */
+		name: z.string(),
+		/** Absolute path of its worktree or clone. */
+		dir: z.string(),
+		sourceKind: z.enum(["folder", "url"]),
+		url: z.string(),
+		subPath: z.string().nullable(),
+		connectionId: z.string().nullable(),
+		/** Full commit sha the run saw. */
+		head: z.string(),
+		branch: z.string().nullable(),
+		/** The branch its folder was on at the last turn's end or removal; null is none. */
+		lastBranch: z.string().nullable().optional(),
+		/** Where a deleted worktree was made again; `head` stays the commit its changes are read from. */
+		recovered: z
+			.object({ head: z.string(), branch: z.string().nullable() })
+			.optional(),
+		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
+		from: z.string().optional(),
+		/** Where its worktree started; absent for a URL, a run from before or a pinned follow-up. */
+		base: WorktreeBaseSchema.optional(),
+		/** Which credential cloned it (#673); absent on a run from before. */
+		credential: RunCredentialSchema.optional(),
+		/** The project's repository it is, in a thread that opened several. */
+		memberId: z.string().optional(),
+		/** Its checkout as it stood before the first turn, when an `in_place` thread borrowed several. */
+		borrowed: BorrowedCheckoutSchema.optional(),
+	}),
+);
+export type RunWorkspaceRepo = z.infer<typeof RunWorkspaceRepoSchema>;
+
+/** The checkout's state before the first turn: counts of changes only, never their contents (#1024). */
+export const BorrowedCheckoutSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** The working tree's top level, as the disk names it. */
+		path: z.string(),
+		head: z.string(),
+		branch: z.string().nullable().optional(),
+		dirty: z.object({
+			staged: z.number().int().min(0),
+			unstaged: z.number().int().min(0).nullable(),
+			untracked: z.number().int().min(0),
+		}),
+	}),
+);
+export type BorrowedCheckout = z.infer<typeof BorrowedCheckoutSchema>;
+
+/** A repository a thread did not open, and why (#848). */
+export const CheckoutSkippedSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ repo: z.string(), reason: z.string() }),
+);
+export type CheckoutSkipped = z.infer<typeof CheckoutSkippedSchema>;
+
+/** Where a run's harness worked, recorded so a follow-up can rebuild it (#747). */
+export const RunWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/**
+		 * `folder`: a plain folder's thread runs in the folder itself, with no snapshot (#1020).
+		 * `in_place`: a git project's thread runs in the user's own checkout, which it never resets (#1024).
+		 */
+		layout: z.enum(["unmapped", "single", "multi", "folder", "in_place"]),
+		cwd: z.string(),
+		repos: z.array(RunWorkspaceRepoSchema),
+		/** The run's MCP server name, reused by its follow-ups; absent on a run from before (#848). */
+		toolsServer: z.string().optional(),
+		/** Commit pairs the panel may diff, recorded at run start; absent on a run from before (#973). */
+		compare: z.array(RunComparisonSchema).optional(),
+		/** The user's checkout an `in_place` run borrowed, as it stood before the first turn (#1024). */
+		borrowed: BorrowedCheckoutSchema.optional(),
+		/** Repositories this thread did not open, each with its reason. */
+		skipped: z.array(CheckoutSkippedSchema).optional(),
+	}),
+);
+export type RunWorkspace = z.infer<typeof RunWorkspaceSchema>;
+
+export const LiveTurnSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(LIVE_TURNS),
+);
+/** What a thread is about; separate from its identity and its admission lock (#1020). */
+export const THREAD_SUBJECTS = ["project", "schedule", "none"] as const;
+export const ThreadSubjectKindSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(THREAD_SUBJECTS),
+);
+export type ThreadSubjectKind = z.infer<typeof ThreadSubjectKindSchema>;
+/** The empty page a no-subject helper thread was started from (#1020). */
+export const HELPER_PLACES = ["schedules"] as const;
+export const HelperPlaceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(HELPER_PLACES),
+);
+export type HelperPlace = z.infer<typeof HelperPlaceSchema>;
+export const RunEndReasonSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(RUN_END_REASONS),
+);
+
+/** Whether the agent's prompt cache likely holds the session: known only where the registry has evidence (#1024). */
+export const SESSION_CACHE_STATES = ["warm", "cold", "unknown"] as const;
+export type SessionCacheState = (typeof SESSION_CACHE_STATES)[number];
+export const COMPACTION_METHODS = [
+	"agent_command",
+	"summary",
+	"agent_auto",
+] as const;
+export type CompactionMethod = (typeof COMPACTION_METHODS)[number];
+/** How a run's session opened (#1166): new, reopened (resume or load), or a fresh one seeded. */
+export const SESSION_OPENINGS = [
+	"new",
+	"resume",
+	"load",
+	"handoff",
+	"summary",
+	"load_broken",
+	"return",
+	"fork",
+] as const;
+export type SessionOpeningHow = (typeof SESSION_OPENINGS)[number];
+export { INTERRUPT_CAUSES, REOPEN_REFUSALS };
+export type InterruptCause = (typeof INTERRUPT_CAUSES)[number];
+export type ReopenRefusalKind = (typeof REOPEN_REFUSALS)[number];
+/** The turn an interruption cut, until Resume continues it (#1334 L3). */
+export const TurnCutSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		turnId: z.string().min(1).max(80),
+		cause: z.enum(INTERRUPT_CAUSES),
+		/** A sign_in cut of a follow-up to another login: the login to sign in; absent is the thread's own. */
+		login: z
+			.object({ harness: z.string(), agentInstance: z.string().nullable() })
+			.optional(),
+	}),
+);
+export type TurnCut = z.infer<typeof TurnCutSchema>;
+/** Why a session opened (#1166). */
+export const SESSION_CAUSES = [
+	"first",
+	"follow_up",
+	"restart",
+	"limit",
+	"retry",
+	"wake",
+	"compact",
+	"idle_compact",
+	"rewind",
+	"skip",
+] as const;
+export type SessionCause = (typeof SESSION_CAUSES)[number];
+/** The causes a job carries; the rest the run reads from the job's own shape. */
+export const RESUME_CAUSES = [
+	"limit",
+	"retry",
+	"wake",
+	"compact",
+	"idle_compact",
+	"rewind",
+	"skip",
+] as const;
+export type ResumeCause = (typeof RESUME_CAUSES)[number];
+/** Why PrismaLens wrote a message: a resume, or the agent going on after a refused action or its background sub-agents. */
+export const MESSAGE_CAUSES = [
+	...RESUME_CAUSES,
+	"action_refused",
+	"subagents_done",
+] as const;
+export type MessageCause = (typeof MESSAGE_CAUSES)[number];
+export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		how: z.enum(SESSION_OPENINGS),
+		cause: z.enum(SESSION_CAUSES),
+		harness: z.string(),
+		/** The model in effect once the session's config was applied. */
+		model: z.string().nullable(),
+		/** `resume` and `load`: the model before an accepted switch. */
+		modelFrom: z.string().nullable().optional(),
+		/** `load`: history updates the reload replayed and dropped, and how it found their end. */
+		replayed: z.number().int().nonnegative().optional(),
+		replay: z.enum(["marker", "dedupe"]).optional(),
+		/** `handoff` and `load_broken`: the agent before, and what the new session got. */
+		from: z.string().nullable().optional(),
+		carried: z.string().optional(),
+		/** `return`: the last event its own session had seen; it got only what came after (#1168). */
+		since: z.number().int().optional(),
+		/** `return`: it got a full handoff, as its session no longer held its last prompt, or never got its seed. */
+		full: z.enum(["stale", "unsent"]).optional(),
+		/** `handoff`: a return whose own session could not be reopened, and why. */
+		returnFailed: z.string().optional(),
+		/** `handoff`: the agent no longer had the stored session, in its words (#1334 L3-04). */
+		lost: z.string().optional(),
+		/** `fresh` or `handoff` after a rewind: the agent's own fork was abandoned, and why (#1193). */
+		forkFailed: z.string().optional(),
+		/** The PrismaLens set this session was given: its instructions revision and `pl-*` servers (#1180 §3.3). */
+		sharedSet: z
+			.object({ revision: z.string(), servers: z.array(z.string()) })
+			.optional(),
+	}),
+);
+export type SessionOpening = z.infer<typeof SessionOpeningSchema>;
+export const TURN_INPUT_PART_KINDS = [
+	"system",
+	"text",
+	"image",
+	"link",
+] as const;
+/** One part of what PrismaLens sent the agent in one prompt, redacted (#1166). */
+export const TurnInputPartSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("type", [
+		z.object({ type: z.literal("system"), text: z.string() }),
+		z.object({ type: z.literal("text"), text: z.string() }),
+		z.object({
+			type: z.literal("image"),
+			mimeType: z.string(),
+			bytes: z.number().int().nonnegative(),
+		}),
+		z.object({ type: z.literal("link"), name: z.string(), uri: z.string() }),
+	]),
+);
+export type TurnInputPart = z.infer<typeof TurnInputPartSchema>;
+export const TurnInputSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		seq: z.number().int(),
+		attempt: z.number().int().min(1),
+		chars: z.number().int().nonnegative(),
+		parts: z.array(TurnInputPartSchema),
+	}),
+);
+export type TurnInput = z.infer<typeof TurnInputSchema>;
+export const TurnInputQuerySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ id: z.string().uuid(), inputId: z.string().uuid() }),
+);
+/** What `pr_watch` waits for (#1024 spec B): checks finished, a review decision, or the merge. */
+export const PR_WATCH_UNTIL = ["checks_done", "review", "merged"] as const;
+export type PrWatchUntil = (typeof PR_WATCH_UNTIL)[number];
+/** A watch refreshes its PR this often, and gives up after this long. */
+export const PR_WATCH_EVERY_MS = 2 * 60_000;
+export const PR_WATCH_FOR_MS = 12 * 60 * 60_000;
+
+/** The wake kinds one table holds (#1024): a limit's resume, idle compaction, and surface B's. */
+export const WAKE_KINDS = [
+	"limit",
+	"idle_compact",
+	"agent",
+	"pr_watch",
+	"pr_status",
+	"cron",
+] as const;
+export type WakeKind = (typeof WAKE_KINDS)[number];
+
+/** Where a message the thread did not write itself came from (#1101 category 17 item 9). */
+export const INBOUND_SOURCES = [
+	"child",
+	"thread",
+	"schedule",
+	"pr",
+	"wake",
+] as const;
+export type InboundSource = (typeof INBOUND_SOURCES)[number];
+/** Who can send a thread a message: a person, an inbound source, an app a person connected, or PrismaLens itself (#1334 L12). */
+export const MESSAGE_ORIGINS = [
+	"person",
+	...INBOUND_SOURCES,
+	"app",
+	"system",
+] as const;
+export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
+/** Who sent a message. The code that sends it sets this; it is never read from the text. */
+export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		kind: z.enum(MESSAGE_ORIGINS),
+		/** The sending thread, cron job, schedule, wake, approval or connected app. */
+		id: z.string().min(1).max(200).optional(),
+		name: z.string().max(200).optional(),
+		/** The sender's path in the app. */
+		link: z.string().max(500).optional(),
+		/** An approval's action, as it reads after "You approved": `merging #128`. */
+		about: z.string().max(300).optional(),
+	}),
+);
+export type MessageOrigin = z.infer<typeof MessageOriginSchema>;
+/** One message of a batch: the batch's `text` is its parts' texts, a blank line between them. */
+export const MessagePartSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ origin: MessageOriginSchema, text: z.string() }),
+);
+export type MessagePart = z.infer<typeof MessagePartSchema>;
+/** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
+export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
+export type InboundState = (typeof INBOUND_STATES)[number];
+/** Why a message waits or failed when no provider stop says it: the thread runs, ended, was stopped or settled, would not reopen, runs above the sender's level, or the message was removed. */
+export const INBOUND_CAUSES = [
+	"busy",
+	"ended",
+	"stopped",
+	"settled",
+	"refused",
+	"removed",
+	"above_limit",
+] as const;
+export type InboundCause = (typeof INBOUND_CAUSES)[number];
+
+/** A thread's session as a resume needs it (#1024): idle time, cache state, context, limit. */
+export const ThreadSessionSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		lastActivityAt: DateStringSchema,
+		cache: z.enum(SESSION_CACHE_STATES),
+		/** The context the next turn carries, from the agent's last `usage_update`. */
+		contextTokens: z.number().int().nonnegative().optional(),
+		/** How the session was last compacted; `none` when it never was. */
+		compaction: z.enum(["agent_command", "summary", "none"]),
+		/** The agent's command that compacts it, without its slash; absent when it has none. */
+		compactCommand: z.string().optional(),
+		/** Set while the thread's last turn ended on its agent's usage limit. */
+		limit: z
+			.object({
+				resetsAt: DateStringSchema.nullable().optional(),
+				since: DateStringSchema,
+				autoResume: z.boolean(),
+				/** When PrismaLens resumes it; absent when it will not. */
+				nextAttemptAt: DateStringSchema.optional(),
+				attempts: z.number().int().nonnegative(),
+				/** A draft the user chose to send at the reset. */
+				message: z.string().optional(),
+				/** No time was given and every retry was spent. */
+				gaveUp: z.boolean().optional(),
+				/** Retries PrismaLens makes when the agent gave no reset time. */
+				maxAttempts: z.number().int().positive().optional(),
+				/** Which provider stop (#1101); absent: a usage limit. A blocked mode never has a timer. */
+				mode: FailureModeSchema.optional(),
+				/** Which usage window ran out, when the agent named it. */
+				window: LimitWindowSchema.optional(),
+				/** Set when no reset is known: the next attempt is a try, not a reset. */
+				nextTry: NextTrySchema.optional(),
+				/** The agent's name, for the dock's words. */
+				agent: z.string().optional(),
+			})
+			.optional(),
+	}),
+);
+export type ThreadSession = z.infer<typeof ThreadSessionSchema>;
+
+export const ThreadRecordSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		scheduleId: z.string().nullable().optional(),
+		/** A project thread's repository (#1020); null otherwise. */
+		repositoryId: z.string().nullable().optional(),
+		/** What the thread is about, derived from the ids above (#1020). */
+		subject: ThreadSubjectKindSchema.optional(),
+		status: WorkflowStatusSchema,
+		/** The agent's own mode id PrismaLens set; null when it set none. */
+		agentMode: z.string().nullable().optional(),
+		/** The permission level the run asked for (#673 w21); null on a run from before. */
+		accessLevel: AccessLevelSchema.nullable().optional(),
+		/** The first message's opening words until an agent or a person names it. */
+		title: z.string().nullable().optional(),
+		startedAt: DateStringSchema.nullable(),
+		completedAt: DateStringSchema.nullable(),
+		summary: z.string().nullable(),
+		error: z.string().nullable(),
+		/** The harness and model the run started with (#743). */
+		harness: z.string().nullable().optional(),
+		/** The isolated instance the thread is bound to; null is the harness's external login (#1398). */
+		agentInstance: z.string().nullable().optional(),
+		model: z.string().nullable().optional(),
+		/** The effort the run asked for (#673 w52); null asked for the agent's own. */
+		effort: z.string().nullable().optional(),
+		/** Whether it asked for the agent's Fast mode; null left it to the agent. */
+		fast: z.boolean().nullable().optional(),
+		/** The harness's last `usage_update`; null when it has sent none (shown "not reported", never zero). */
+		usage: RunUsageSchema.nullable().optional(),
+		/** Set when the operator asked the run to stop, so Stopping survives a reload. */
+		stopRequestedAt: DateStringSchema.nullable().optional(),
+		/** The prompt group a Stop names; null when nothing runs. */
+		rootRequestId: RootRequestIdSchema.nullable().optional(),
+		/** Who started the thread: `manual` or `scheduled`. */
+		triggerType: z.string().nullable().optional(),
+		/** What the live turn owes (#673 w59); null when nothing runs, or a legacy claim. */
+		liveTurn: LiveTurnSchema.nullable().optional(),
+		/** How the last follow-up ended; null until one has (#673 w59). */
+		lastTurnOutcome: z.enum(TURN_OUTCOMES).nullable().optional(),
+		/** A failed run a restart cut off, or one its agent's usage limit ended; null otherwise. */
+		endReason: RunEndReasonSchema.nullable().optional(),
+		/** The turn an interruption cut and why; Resume continues it once (#1334 L3). */
+		cut: TurnCutSchema.nullable().optional(),
+		/** Idle time, cache state and limit, for a resume (#1024). */
+		session: ThreadSessionSchema.optional(),
+		/** The harness's own session id, kept only when it can be loaded again (#747). */
+		acpSessionId: z.string().nullable().optional(),
+		/** Each agent's own session in this thread and the last event it saw (#1168). */
+		sessions: z
+			.array(
+				z.object({
+					harness: z.string(),
+					/** Null is the harness's external login (#1398). */
+					agentInstance: z.string().nullable().optional(),
+					seenSeq: z.number().int().nullable(),
+					current: z.boolean(),
+					returnable: z.boolean(),
+				}),
+			)
+			.optional(),
+		workspace: RunWorkspaceSchema.nullable().optional(),
+		/** A finished run whose session a follow-up message can continue. */
+		resumable: z.boolean().optional(),
+		/** Why a finished run cannot be continued; null when it can. */
+		resumeBlockedReason: z.string().nullable().optional(),
+		/** That mode's name as the agent's last readiness check listed it; the id when it listed none. */
+		agentModeName: z.string().nullable().optional(),
+		/** Set while the agent waits on the operator's Approve or Deny (#673 w21). */
+		awaitingApprovalAt: DateStringSchema.nullable().optional(),
+		/** The agent's last `available_commands_update`, validated (#1024). */
+		agentCommands: AgentCommandsSchema.nullable().optional(),
+		origin: z.string().optional().default("local"),
+		schemaVersion: z.number().int().optional().default(1),
+		createdAt: DateStringSchema,
+		updatedAt: DateStringSchema,
+	}),
+);
+
+// =============================================================================
+// THREAD STATUS (includes job queue info)
+// =============================================================================
+
+export const ThreadRunStatusSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		thread: ThreadRecordSchema,
+		job: z
+			.object({
+				id: z.string(),
+				state: z.string(),
+				progress: z.number().min(0).max(100).nullable(),
+				attemptsMade: z.number().int(),
+				failedReason: z.string().nullable(),
+			})
+			.nullable(),
+	}),
+);
+
+// =============================================================================
+// THREAD QUERY SCHEMAS
+// =============================================================================
+
+export const ThreadRunQuerySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		status: WorkflowStatusSchema.optional(),
+		limit: z.coerce.number().int().min(1).max(100).default(50),
+		offset: z.coerce.number().int().min(0).default(0),
+	}),
+);
+
+// =============================================================================
+// TYPE EXPORTS
+// =============================================================================
+
+export type Thread = z.infer<typeof ThreadRecordSchema>;
+/** A run as the API answers it; the API's own type of this name adds its rows. */
+export type ThreadWithRelations = z.infer<typeof ThreadRecordSchema>;
+export type ThreadRunStatus = z.infer<typeof ThreadRunStatusSchema>;
+export type ThreadRunQuery = z.infer<typeof ThreadRunQuerySchema>;
+
+// =============================================================================
+// WORKER INPUT SCHEMAS
+// =============================================================================
+
+export const UpdateThreadStatusSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		status: WorkflowStatusSchema,
+		error: z.string().optional(),
+		harnessThreadId: z.string().uuid().optional(),
+		/** Not a uuid: OpenCode session ids are `ses_…` (#747). */
+		acpSessionId: z.string().min(1).max(200).optional(),
+		/** JSON {@link RunWorkspace}. */
+		workspace: z.string().optional(),
+	}),
+);
+
+/** Normalised tool-call provenance — one harness tool call (OpenSRE evidence model). */
+export const StreamToolResultSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Tool name — same key as the originating agent_step `toolCalls[].name`. */
+		name: z.string().min(1),
+		toolCategory: ToolCategorySchema.nullable().optional(),
+		/** Links this result to its call. Derive from ToolMessage.tool_call_id. */
+		toolCallId: z.string(),
+		/** The command/args that produced it (human-readable provenance). */
+		source: z.string().min(1),
+		/**
+		 * Derive from ToolMessage.status === "error" (NOT from "on_tool_end fired" —
+		 * LangGraph ToolNode has handleToolErrors=true and emits a failed tool as a
+		 * normal end event with status "error"; MCP tools may return error-as-content).
+		 */
+		ok: z.boolean(),
+		/** Failure message when !ok, for the drill-down. */
+		error: z.string().nullable().optional(),
+		/** Truncated/sanitised result. */
+		preview: z.string(),
+		/** The recorder kept only the start of the result; `preview` ends in "…". */
+		cut: z.literal(true).optional(),
+	}),
+);
+
+const StreamBaseShape = {
+	runId: z.string().uuid(),
+	/**
+	 * Slice 0: a single constant branch. Fan-out (Slice 1) varies it. The UI's
+	 * ordering + idempotent-upsert key is (branchId, seq) — NOT seq alone, since each
+	 * branch is a separate harness run with its own counter.
+	 */
+	branchId: z.string().min(1),
+	/**
+	 * Structural nesting depth within a branch, from the harness checkpoint ns
+	 * (LangGraph node names + task uuids; the `tools:` wrapper collapsed). These are
+	 * NOT subagent names — see `label` for the human name. [] = branch top.
+	 */
+	path: z.array(z.string()),
+	/** Per-branch monotonic sequence (adapter-assigned in arrival order). */
+	seq: z.number().int(),
+	/**
+	 * Human-readable node/subagent label when resolvable (from the spawning `task`
+	 * tool-call's subagent_type via run_id parentage); null at the branch top.
+	 */
+	label: z.string().nullable().optional(),
+	/** Wall-clock emit time (adapter-stamped) for step/tool durations in the drill-down. */
+	ts: z.string().datetime(),
+};
+
+/** How an operator message reaches a live run: at its next pause, or now. */
+export const OperatorMessageModeSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(["queue", "now"]),
+);
+export type OperatorMessageMode = z.infer<typeof OperatorMessageModeSchema>;
+export const AttachmentIdsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.array(z.string().uuid()).max(MAX_ATTACHMENTS_PER_MESSAGE),
+);
+/** Each attachment's offset into the message text, where its chip sat (#1101); by index. */
+export const AttachmentPlacesSchema = /* @__PURE__ */ lazySchema(() =>
+	z.array(z.number().int().min(0).max(4000)).max(MAX_ATTACHMENTS_PER_MESSAGE),
+);
+
+/**
+ * The box's chips for one run (#673 w52): each absent field falls back to Settings,
+ * and `null` asks for the agent's own default. The 1M window rides in `model` as `[1m]`.
+ */
+export const RunChoiceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		acceptRating: z.boolean().optional(),
+		harness: z.enum(HARNESS_IDS).optional(),
+		/** An isolated instance of `harness` (#1398); absent is its external login. */
+		agentInstance: AgentInstanceIdSchema.optional(),
+		model: z.string().min(1).max(256).nullable().optional(),
+		effort: z.string().min(1).max(64).nullable().optional(),
+		/** The agent's Fast mode on or off; absent leaves it to the agent, or keeps the thread's. */
+		fast: z.boolean().optional(),
+		/** The agent's own mode when no permission level maps to it; the level still sets PrismaLens's asks. */
+		agentMode: AgentModeIdSchema.optional(),
+		/**
+		 * The permission level (#673 w21); absent, Settings, else the agent's own default. A follow-up
+		 * that names one keeps it as the thread's; one that doesn't keeps the run's.
+		 */
+		accessLevel: AccessLevelSchema.optional(),
+	}),
+);
+export type RunChoice = z.infer<typeof RunChoiceSchema>;
+
+/** A file the operator attached, as the conversation shows it under its message. */
+export const AttachmentRefSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		name: z.string(),
+		mimeType: z.string(),
+		size: z.number().int().min(0),
+		/** Its offset into the message text; the agent and the transcript place it there (#1101). */
+		at: z.number().int().min(0).optional(),
+	}),
+);
+export type AttachmentRef = z.infer<typeof AttachmentRefSchema>;
+
+/** The files a send claimed, each given the offset its id was sent with. */
+export function placeAttachments<T extends { id: string }>(
+	files: T[],
+	ids: readonly string[] | undefined,
+	at: readonly number[] | undefined,
+): (T & { at?: number })[] {
+	if (!ids || !at?.length) return files;
+	return files.map((f) => {
+		const place = at[ids.indexOf(f.id)];
+		return place === undefined ? f : { ...f, at: place };
+	});
+}
+
+/** Body of `POST /threads/{id}/messages`. */
+export const SendThreadMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Empty only with files; the route refuses a send with neither (`hasMessage`). */
+		text: z.string().trim().max(MESSAGE_TEXT_MAX),
+		/** Only the constant `run` branch exists until fan-out lands (#280). */
+		branchId: z.string().min(1).optional(),
+		mode: OperatorMessageModeSchema.default("queue"),
+		/** Uploaded with `POST /threads/{id}/attachments` first. */
+		attachments: AttachmentIdsSchema.optional(),
+		attachmentsAt: AttachmentPlacesSchema.optional(),
+		/** A finished run's follow-up may go to another agent or model; absent fields keep the run's. */
+		...RunChoiceSchema.shape,
+		...MessageContextShape,
+		/** The cold-session prompt's choice: compact with the agent's own command first (#1024). */
+		compact: z.boolean().optional(),
+		/** The cold-session prompt's choice: a fresh session seeded with a summary of the record (#1024). */
+		fresh: z.boolean().optional(),
+		/** Must match where the thread works; a thread never moves between checkout and worktree (#1024). */
+		workIn: WorkInSchema.optional(),
+		/** The sender's own id for this message: sent again with the same one, it is never a second message. */
+		messageId: z.string().uuid().optional(),
+		/** Retry on a failed turn: goes before the waiting messages, and ends the hold that failure put on them. */
+		retry: z.boolean().optional(),
+	}),
+);
+export type SendThreadMessageInput = z.infer<typeof SendThreadMessageSchema>;
+
+/** Body of `POST /threads/{id}/compact` (#1024). */
+export const CompactThreadSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		instructions: z.string().trim().max(2000).optional(),
+	}),
+);
+export type CompactThreadInput = z.infer<typeof CompactThreadSchema>;
+
+/**
+ * Body of `POST /threads/{id}/resume`: the cut turn this click continues (#1334 L3).
+ * `skip` sets a provider-refused turn aside and carries on without it (L3-03).
+ */
+export const ResumeCutSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		turnId: z.string().min(1).max(80),
+		skip: z.boolean().default(false),
+	}),
+);
+export type ResumeCutInput = z.infer<typeof ResumeCutSchema>;
+
+/** Body of `PUT /threads/{id}/auto-resume` (#1024): `message` only by the user's own action. */
+export const SetAutoResumeSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		on: z.boolean(),
+		message: z.string().trim().min(1).max(4000).nullable().optional(),
+	}),
+);
+export type SetAutoResumeInput = z.infer<typeof SetAutoResumeSchema>;
+
+/** How a finished run's follow-up reaches an agent: its own session, or a handoff to a fresh one. */
+export const FollowUpRouteSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(["load", "handoff", "return"]),
+);
+export type FollowUpRoute = z.infer<typeof FollowUpRouteSchema>;
+
+/** Query of `GET /threads/{id}/handoff`: the composer's chips for the follow-up. */
+export const HandoffPreviewQuerySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		harness: z.enum(HARNESS_IDS).optional(),
+		agentInstance: AgentInstanceIdSchema.optional(),
+		model: z.string().min(1).max(256).optional(),
+		effort: z.string().min(1).max(64).optional(),
+		/** The send asks for the agent's own default model or effort (a chip's `null`). */
+		defaultModel: QueryBooleanSchema.optional(),
+		defaultEffort: QueryBooleanSchema.optional(),
+	}),
+);
+
+/** What a follow-up would carry, shown before it is sent. */
+export const HandoffPreviewSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		route: FollowUpRouteSchema,
+		harness: z.enum(HARNESS_IDS),
+		agentInstance: z.string().nullable().optional(),
+		/** e.g. "3 messages, 9 cited calls". */
+		carried: z.string(),
+		/** e.g. "31 tool calls (in the transcript file)"; null when nothing is left out. */
+		omitted: z.string().nullable(),
+		accessLevel: AccessLevelSchema.nullable(),
+		/** Set when the recipient cannot take it: what is wrong, and the fix. */
+		preflight: z.object({ problem: z.string(), fix: z.string() }).nullable(),
+		/** Set after a restart: the last command may or may not have completed. */
+		note: z.string().nullable(),
+		/** A handoff to an agent that has its own session here (#1168): it starts work on reopen, or the default can't apply. */
+		noReturn: z.enum(["autonomous", "default"]).nullable().optional(),
+	}),
+);
+export type HandoffPreview = z.infer<typeof HandoffPreviewSchema>;
+
+/** Body of `PATCH /threads/{id}/messages/{messageId}`: a queued message's new text (#1024). */
+export const EditQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+		/** Empty only with files, as on a send. */
+		text: z.string().trim().max(MESSAGE_TEXT_MAX),
+		/** The open edit this saves; without one only the text changes, and an open edit refuses it. */
+		editId: z.string().uuid().optional(),
+		attachments: AttachmentIdsSchema.optional(),
+		attachmentsAt: AttachmentPlacesSchema.optional(),
+		quotes: MessageContextShape.quotes,
+		references: MessageContextShape.references,
+		/** Saves it and sends it now. */
+		now: z.boolean().optional(),
+	}),
+);
+
+/** `POST /threads/{id}/messages/{messageId}/edit`: opens a waiting message in the message box. */
+export const OpenEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+		/** The edit this one takes over, as the line showed it; null when none was open. */
+		replaces: z.string().uuid().nullable(),
+	}),
+);
+
+/** What an open edit holds so far: the message as it waits, or the unfinished words. */
+export const MessageEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		editId: z.string(),
+		text: z.string(),
+		attachments: z.array(AttachmentRefSchema),
+		quotes: z.array(QuoteSchema),
+		references: z.array(ReferenceRefSchema),
+	}),
+);
+export type MessageEdit = z.infer<typeof MessageEditSchema>;
+
+/** `PUT /threads/{id}/messages/{messageId}/edit`: keeps the unfinished words. */
+export const KeepEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+		editId: z.string().uuid(),
+		text: z.string().max(MESSAGE_TEXT_MAX),
+		attachments: AttachmentIdsSchema.optional(),
+		attachmentsAt: AttachmentPlacesSchema.optional(),
+		quotes: MessageContextShape.quotes,
+		references: MessageContextShape.references,
+	}),
+);
+
+/** `DELETE /threads/{id}/messages/{messageId}/edit`: the message goes on waiting as it was. */
+export const CancelEditSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ messageId: z.string().uuid(), editId: z.string().uuid() }),
+);
+
+/** `DELETE /threads/{id}/messages/{messageId}` (#1024). */
+export const WithdrawQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		messageId: z.string().uuid(),
+	}),
+);
+
+export const QueuedMessageChangeResultSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		state: z.enum(["edited", "withdrawn"]),
+		/** How long a withdrawn message can be put back where it was; absent when it can't. */
+		undoMs: z.number().int().positive().optional(),
+	}),
+);
+
+export const SendThreadMessageResultSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** `queued`: it waits in line. `resumed`: the run had finished and a follow-up reopened its session (#747). */
+		state: z.enum(["queued", "sent", "resumed"]),
+		/** The id its events carry (#820): a queued message's, or the one the sender named. */
+		messageId: z.string().uuid().optional(),
+	}),
+);
+export type SendThreadMessageResult = z.infer<
+	typeof SendThreadMessageResultSchema
+>;
+
+export {
+	type AnswerAskInput,
+	type AnswerAskResult,
+	AnswerAskResultSchema,
+	AnswerAskSchema,
+	PERMISSION_ASK_OUTCOMES,
+	type PermissionAskOutcome,
+} from "./asks.js";
+
+export const SUBAGENT_PHASES = ["started", "state", "step"] as const;
+export type SubagentState = (typeof SUBAGENT_STATES)[number];
+/** A sub-agent's own words are kept up to this many characters (#1025). */
+export const SUBAGENT_TEXT_CAP = 200 * 1024;
+
+/** An unanswered ask is denied after this long, so a run still reaches its end (#673 w21). */
+export const ASK_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** One entry of the agent's latest ACP `plan` update (#1024). */
+export const PlanEntrySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		content: z.string().max(2000),
+		status: z.enum(["pending", "in_progress", "completed"]),
+		priority: z.enum(["high", "medium", "low"]).optional(),
+	}),
+);
+export type PlanEntry = z.infer<typeof PlanEntrySchema>;
+/** Entries kept from one plan update; an agent's own list is rarely longer. */
+export const PLAN_MAX_ENTRIES = 100;
+export const AgentPlanSchema = /* @__PURE__ */ lazySchema(() =>
+	z.array(PlanEntrySchema).max(PLAN_MAX_ENTRIES),
+);
+/** UTF-8 bytes of thinking kept per turn; the rest is dropped and `truncated` says so (#1024). */
+export const THOUGHT_MAX_BYTES = 16 * 1024;
+
+/** One path of one repo (#1193): every rewind path list names the repo. */
+export const RewindPathSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ repo: z.string().max(200), path: z.string().max(4096) }),
+);
+export type RewindPath = z.infer<typeof RewindPathSchema>;
+export const RewindKeptSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		repo: z.string().max(200),
+		path: z.string().max(4096),
+		why: z.enum(KEEP_WHYS),
+	}),
+);
+export type RewindKept = z.infer<typeof RewindKeptSchema>;
+/** The thread's session columns a rewind cleared, or an undo replaced (#1193). */
+export const PriorSessionsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		acpSessionId: z.string().nullable(),
+		agentSessions: z.string().nullable(),
+	}),
+);
+export type PriorSessions = z.infer<typeof PriorSessionsSchema>;
+/** Who rewound: the user, or a thread through `pl_thread_rewind`. */
+export const RewindBySchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("kind", [
+		z.object({ kind: z.literal("you") }),
+		z.object({ kind: z.literal("thread"), id: z.string().uuid() }),
+	]),
+);
+export type RewindBy = z.infer<typeof RewindBySchema>;
+
+export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("kind", [
+		z.object({
+			kind: z.literal("agent_step"),
+			...StreamBaseShape,
+			text: z.string(),
+			/** The ACP `messageId` of the step's last message chunk: where a rewind may fork (#1193). */
+			acpMessageId: z.string().max(200).optional(),
+			toolCalls: z.array(
+				z.object({
+					/** Stable id from AIMessage tool_calls[].id; pairs with a tool_result. */
+					toolCallId: z.string(),
+					name: z.string().min(1),
+					/** Post-unwrap args (the deepagents {input:"<json>"} wrapper removed). */
+					args: z.record(z.string(), z.unknown()),
+				}),
+			),
+		}),
+		z.object({
+			kind: z.literal("tool_result"),
+			...StreamBaseShape,
+			result: StreamToolResultSchema,
+		}),
+		z.object({
+			kind: z.literal("branch_done"),
+			...StreamBaseShape,
+			/**
+			 * Supervisor classification (not a harness field). The adapter maps a thrown
+			 * GraphRecursionError to "budget"; genuine failures emit an `error` event.
+			 */
+			reason: z.enum(["submitted", "budget", "no_progress"]),
+			usage: z
+				.object({
+					input_tokens: z.number().int().min(0).optional(),
+					output_tokens: z.number().int().min(0).optional(),
+				})
+				.nullable()
+				.optional(),
+			total_cost_usd: z.number().min(0).optional(),
+			modelUsage: z.record(z.string(), z.unknown()).nullable().optional(),
+			num_turns: z.number().int().min(0).optional(),
+			duration_ms: z.number().int().min(0).optional(),
+		}),
+		z.object({
+			kind: z.literal("error"),
+			...StreamBaseShape,
+			message: z.string(),
+			acpRefusal: z
+				.object({
+					adapterPath: z.string().optional(),
+					version: z.string().optional(),
+				})
+				.optional(),
+			/** The provider stop this error was classified as (#1101); absent for any other failure. */
+			failure: RunFailureSchema.optional(),
+			/** The agent refused to reopen the stored session, so no prompt went out (#1334 L3-04). */
+			reopen: z
+				.object({
+					kind: z.enum(REOPEN_REFUSALS),
+					said: z.string(),
+				})
+				.optional(),
+			/** The agent answered the prompt with an error no provider rule names (#1334 L3-03). */
+			refused: z.literal(true).optional(),
+			/** The end of a turn an app or another thread stopped; absent when it was the user. */
+			stoppedBy: StoppedBySchema.optional(),
+		}),
+		z.object({
+			/**
+			 * Text the operator sent to the running session (#743). `queue` waits for
+			 * the agent's next pause, `now` cancels its current step. `delivered:false`
+			 * means the run ended before the message reached the agent.
+			 */
+			kind: z.literal("operator_message"),
+			...StreamBaseShape,
+			text: z.string(),
+			mode: OperatorMessageModeSchema,
+			delivered: z.boolean(),
+			/** Who sent it; absent before #1334 L12, when only the text's envelope said so (`originOf`). */
+			origin: MessageOriginSchema.optional(),
+			/** Set on a batch: each message it holds, with its own sender. */
+			parts: z.array(MessagePartSchema).optional(),
+			/** Who chose Send now for it while it waited: its sender, or the person. */
+			nowBy: MessageOriginSchema.optional(),
+			/** Set when a person changed it while it waited: when it was written and last changed. */
+			waited: z
+				.object({ since: z.string(), edited: z.string().optional() })
+				.optional(),
+			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
+			resumed: z
+				.array(z.object({ name: z.string(), head: z.string() }))
+				.optional(),
+			/** Set on a follow-up's first message. */
+			followUp: z.literal("chat").optional(),
+			/** Files that went with the message (R4.3). */
+			attachments: z.array(AttachmentRefSchema).optional(),
+			quotes: z.array(QuoteSchema).optional(),
+			references: z.array(ReferenceRefSchema).optional(),
+			/** The `message_queued` this delivers or gives up on; absent before #820. */
+			messageId: z.string().uuid().optional(),
+			/** Other queued messages this one carries, as a resume after a limit does (#1024). */
+			delivers: z.array(z.string().uuid()).optional(),
+			/** A follow-up's first message: the agent, model and level that took it, and what a handoff carried. */
+			via: z
+				.object({
+					harness: z.string(),
+					model: z.string().nullable(),
+					accessLevel: AccessLevelSchema.nullable(),
+					handoff: z
+						.object({
+							/** The agent the run was in before; null when it named none. */
+							from: z.string().nullable().optional(),
+							carried: z.string(),
+							omitted: z.string().nullable(),
+						})
+						.optional(),
+					/** The session this message opened (#1166); its divider is drawn from here. */
+					session: SessionOpeningSchema.optional(),
+					/** PrismaLens wrote this message (a limit's reset, a wake, a refused action): never the user's (#1193). */
+					cause: z.enum(MESSAGE_CAUSES).optional(),
+					/** PrismaLens wrote this message, not the operator: a restart cut the run off (#981). */
+					restart: z
+						.object({
+							stoppedAt: z.string(),
+							resumedAt: z.string(),
+							by: z.enum(["auto", "operator"]),
+							/** What cut the turn: absent for a restart, from before #1334 L3. */
+							cause: z
+								.enum(["restart", "agent_exit", "provider", "sign_in"])
+								.optional(),
+						})
+						.optional(),
+				})
+				.optional(),
+		}),
+		z.object({
+			/**
+			 * A message waits for the agent's next pause (#820): recorded when it is
+			 * queued, so a reload or a restart still shows it until its `operator_message`.
+			 */
+			kind: z.literal("message_queued"),
+			...StreamBaseShape,
+			messageId: z.string().uuid(),
+			text: z.string(),
+			origin: MessageOriginSchema.optional(),
+			parts: z.array(MessagePartSchema).optional(),
+			/** Earlier queued messages this one carries and replaces, as a resume line does (#1024). */
+			delivers: z.array(z.string().uuid()).optional(),
+			attachments: z.array(AttachmentRefSchema).optional(),
+			quotes: z.array(QuoteSchema).optional(),
+			references: z.array(ReferenceRefSchema).optional(),
+		}),
+		z.object({
+			/** A queued message's text changed before the agent claimed it (#1024). */
+			kind: z.literal("message_edited"),
+			...StreamBaseShape,
+			messageId: z.string().uuid(),
+			text: z.string(),
+		}),
+		z.object({
+			/** A queued message was taken back before the agent claimed it (#1024). */
+			kind: z.literal("message_withdrawn"),
+			...StreamBaseShape,
+			messageId: z.string().uuid(),
+		}),
+		z.object({
+			/** Any ask the run waits on: permission, question, input or secret (#1024). */
+			kind: z.literal("ask_opened"),
+			...StreamBaseShape,
+			ask: PendingAskSchema,
+		}),
+		z.object({
+			kind: z.literal("ask_closed"),
+			...StreamBaseShape,
+			askId: z.string().uuid(),
+			outcome: z.enum(ASK_CLOSED_OUTCOMES),
+			/** Never set on a `secret` ask: its value is not recorded. */
+			answer: AskAnswerSchema.optional(),
+		}),
+		z.object({
+			/**
+			 * The run's session is open and configured (#1166). `carrier: "message"` means the
+			 * run's first `operator_message` carries the same opening and draws its divider.
+			 */
+			kind: z.literal("session_opened"),
+			...StreamBaseShape,
+			...SessionOpeningSchema.shape,
+			carrier: z.enum(["event", "message"]),
+		}),
+		z.object({
+			/** What one session reported loading, once per session (#1180 §3.1). */
+			kind: z.literal("agent_loadout"),
+			...StreamBaseShape,
+			...AgentLoadoutReportSchema.shape,
+		}),
+		z.object({
+			/** One prompt PrismaLens sent (#1166); its body is stored apart, by `inputId`. */
+			kind: z.literal("turn_input"),
+			...StreamBaseShape,
+			inputId: z.string().uuid(),
+			attempt: z.number().int().min(1),
+			chars: z.number().int().nonnegative(),
+			partKinds: z.array(z.enum(TURN_INPUT_PART_KINDS)),
+			/** false: the body could not be stored. */
+			recorded: z.boolean().optional(),
+		}),
+		z.object({
+			/** The harness answered `session/set_config_option` before the first prompt (R4.2). */
+			kind: z.literal("session_config"),
+			...StreamBaseShape,
+			option: z.enum(["model", "effort", "speed"]),
+			value: z.string(),
+			accepted: z.boolean(),
+			/** The session had no such option, so nothing was sent; absent when the agent was asked. */
+			offered: z.literal(false).optional(),
+		}),
+		z.object({
+			/** The agent called one of PrismaLens's own tools, recorded as it happened (#848). */
+			kind: z.literal("harness_tool_call"),
+			...StreamBaseShape,
+			server: z.string(),
+			name: z.string(),
+			at: z.string(),
+			turn: z.enum(["first", "follow-up"]),
+			/** What the call carried, for replay; absent on events from before #848's framework. */
+			callId: z.string().optional(),
+			input: z.unknown().optional(),
+			/** The input was over the cap and dropped whole, never cut (#453). */
+			inputDropped: z.literal(true).optional(),
+			/** The text the agent received, scrubbed and capped. */
+			output: z.string().optional(),
+			isError: z.boolean().optional(),
+			ms: z.number().int().min(0).optional(),
+			schemaHash: z.string().optional(),
+			/** Reached through `pl_tools_call` (stored as `tools_call`), so replay calls it the same way. */
+			via: z.literal("tools_call").optional(),
+		}),
+		z.object({
+			/** Once at the turn's end: whether the agent connected to PrismaLens's tools, and what it called (#848). */
+			kind: z.literal("harness_tools"),
+			...StreamBaseShape,
+			server: z.string(),
+			turn: z.enum(["first", "follow-up"]),
+			connected: z.boolean(),
+			/** The agent's own config that also defines a `prismalens` MCP server (#1101): reported, never shadowed silently. */
+			reservedBy: z.string().optional(),
+			calls: z.array(
+				z.object({
+					name: z.string(),
+					firstCalledAt: z.string(),
+					count: z.number().int().min(1),
+				}),
+			),
+		}),
+		z.object({
+			/** This thread started another thread (#1101 cat 10). */
+			kind: z.literal("thread_started"),
+			...StreamBaseShape,
+			...ThreadStartedShape,
+		}),
+		z.object({
+			/** A message between threads, on the sender's and the receiver's side. */
+			kind: z.literal("thread_message"),
+			...StreamBaseShape,
+			...ThreadMessageEventShape,
+		}),
+		z.object({
+			/** The user edited, removed or put back a thread's message while it waited. */
+			kind: z.literal("thread_message_changed"),
+			...StreamBaseShape,
+			...ThreadMessageChangedShape,
+		}),
+		z.object({
+			/** PrismaLens's own notice that threads this one started stopped without finishing; never their results. */
+			kind: z.literal("threads_stopped"),
+			...StreamBaseShape,
+			stops: z
+				.array(
+					z.object({
+						...ThreadStopShape,
+						/** With `user_stop` only. */
+						stoppedBy: StoppedBySchema.optional(),
+					}),
+				)
+				.min(1),
+		}),
+		z.object({
+			/** The agent proposed a change; nothing changes until the user applies it. */
+			kind: z.literal("action_proposed"),
+			...StreamBaseShape,
+			proposal: ProposalSchema,
+		}),
+		z.object({
+			kind: z.literal("action_resolved"),
+			...StreamBaseShape,
+			proposalId: z.string(),
+			state: ProposalStateSchema,
+		}),
+		z.object({
+			/** The agent published a self-contained HTML page through PrismaLens's tool (#871). */
+			kind: z.literal("artifact_published"),
+			...StreamBaseShape,
+			artifact: ArtifactSchema,
+		}),
+		z.object({
+			/** The agent asked before a tool call; the run waits on the operator (#673 w21). */
+			kind: z.literal("permission_ask"),
+			...StreamBaseShape,
+			askId: z.string().uuid(),
+			title: z.string(),
+			/** The command, or the path, the call names; null when it names neither. */
+			detail: z.string().nullable(),
+			toolKind: z.string().nullable(),
+			/** Absent: the ask waits until it is answered or the turn ends (#1334). */
+			expiresAt: z.string().datetime().optional(),
+			/** The run's wall clock ends before ASK_TIMEOUT_MS would: the ask lapses sooner (#673 w21). */
+			clamped: z.boolean().optional(),
+			/** The tool call the ask is about, when the agent named one (#820). */
+			toolCallId: z.string().optional(),
+			/** The call's input as JSON when it names no command or path, e.g. an MCP tool (#820). */
+			input: z.string().optional(),
+			/** The MCP server the tool comes from, when the agent says (#820). */
+			server: z.string().optional(),
+			/** A hash of what the call would do, for Always allow; absent when nothing stable names it (#1020). */
+			identity: z.string().optional(),
+			/** The answers the agent offered (ACP), so the dock offers Always only when it can (#1101 cat 8). */
+			options: z.array(AskPermissionOptionSchema).max(8).optional(),
+			/** Why the run asked instead of answering by its level (#1193). */
+			why: z.enum(ASK_WHYS).optional(),
+			/** Who asked: absent is the main agent; a sub-agent's ask names its session (#1025). */
+			source: AskSourceSchema.optional(),
+		}),
+		z.object({
+			/**
+			 * A sub-agent the agent started in its own session (#1025): `started` once, then
+			 * its `state` and each `step`. Its own steps carry `path: [sessionId]`.
+			 */
+			kind: z.literal("subagent"),
+			...StreamBaseShape,
+			sessionId: z.string().min(1).max(200),
+			phase: z.enum(SUBAGENT_PHASES),
+			title: z.string().max(200).optional(),
+			task: z.string().max(4000).optional(),
+			state: z.enum(SUBAGENT_STATES).optional(),
+			/** One line on what it does now: the tool it called. */
+			step: z.string().max(300).optional(),
+			/** The agent lets the client stop this sub-agent (ACP `capabilities.cancel`). */
+			canCancel: z.boolean().optional(),
+			/** The sub-agent's text reached the 200 KB cap; later text is not kept. */
+			textCapped: z.literal(true).optional(),
+		}),
+		z.object({
+			kind: z.literal("permission_answer"),
+			...StreamBaseShape,
+			askId: z.string().uuid(),
+			outcome: z.enum(PERMISSION_ASK_OUTCOMES),
+			/** On an ask the level answered, which never showed a card: what it was. */
+			title: z.string().optional(),
+			toolKind: z.string().nullable().optional(),
+		}),
+		z.object({
+			/** The session was compacted: by its agent's command, a fresh summary, or the agent itself (#1024). */
+			kind: z.literal("compaction"),
+			...StreamBaseShape,
+			phase: z.enum(["started", "completed", "failed"]),
+			method: z.enum(COMPACTION_METHODS),
+			/** Context tokens before and after, when the agent reported them. */
+			before: z.number().int().nonnegative().optional(),
+			after: z.number().int().nonnegative().optional(),
+			instructions: z.string().optional(),
+			/** `summary` only: the summary the fresh session was seeded with (#1166). */
+			summary: z.string().optional(),
+			/** The instructions revision the compacted session's system prompt now holds (#1180 §3.3). */
+			sharedRevision: z.string().optional(),
+		}),
+		z.object({
+			/** The agent's account ran out of usage (#1024). */
+			kind: z.literal("usage_limit"),
+			...StreamBaseShape,
+			agent: z.string(),
+			text: z.string(),
+			resetsAt: z.string().datetime().nullable().optional(),
+			/** A usage limit, a rate limit or a busy provider (#1101); absent on older records: a usage limit. */
+			mode: FailureModeSchema.optional(),
+			window: LimitWindowSchema.optional(),
+			/** The agent's own words when `text` holds the plain line (#1101). */
+			raw: z.string().max(500).optional(),
+		}),
+		z.object({
+			/** The provider account stopped the agent (#1101): out of credit, a rejected key or a spend cap. */
+			kind: z.literal("provider_blocked"),
+			...StreamBaseShape,
+			agent: z.string(),
+			mode: z.enum(["out_of_credit", "key_rejected", "spend_cap"]),
+			text: z.string(),
+			raw: z.string().max(500).optional(),
+		}),
+		z.object({
+			/** A short provider wait the turn sat out itself, then sent again (#1101). */
+			kind: z.literal("provider_retry"),
+			...StreamBaseShape,
+			mode: z.enum(["rate_limited", "overloaded"]),
+			/** The try this wait leads to, the first counted. */
+			attempt: z.number().int().min(2),
+			maxAttempts: z.number().int().min(2),
+			/** waiting (absent on older records): `at` is the next try; succeeded: try `attempt` went through at `at`. */
+			phase: z.enum(["waiting", "succeeded"]).optional(),
+			at: z.string().datetime(),
+			/** The message whose provider call this is, when it has an id: the row the retry belongs to. */
+			messageId: z.string().optional(),
+		}),
+		z.object({
+			/**
+			 * A message from a child, another thread or a schedule (#1101 category 17 item 9):
+			 * one event per state, all with its `messageId` and `arrivedAt`, folded into one row.
+			 */
+			kind: z.literal("message_inbound"),
+			...StreamBaseShape,
+			messageId: z.string().min(1).max(200),
+			source: z.enum(INBOUND_SOURCES),
+			state: z.enum(INBOUND_STATES),
+			arrivedAt: z.string().datetime(),
+			from: z
+				.object({
+					id: z.string().optional(),
+					name: z.string().max(200),
+					link: z.string().max(500).optional(),
+				})
+				.optional(),
+			/** The message, cut to 500 characters. */
+			text: z.string().max(500),
+			/** The provider stop it waits out or failed on, named by `failureLine`. */
+			failure: RunFailureSchema.pick({ mode: true, window: true }).optional(),
+			cause: z.enum(INBOUND_CAUSES).optional(),
+			/** Delivered only inside a later fire that replaced it: that fire's `messageId` and arrival. */
+			mergedInto: z.string().min(1).max(200).optional(),
+			mergedAt: z.string().datetime().optional(),
+			/** The row's plain line, from `inboundLine`. */
+			line: z.string().max(300),
+			/** A PR bundle's items by id, kind and author; never host text (#1179). */
+			prEvents: PrInboundEventsSchema.optional(),
+		}),
+		z.object({
+			/** The agent's turn on these messages ended; their delivery is real (#1179). */
+			kind: z.literal("message_received"),
+			...StreamBaseShape,
+			/** Empty only on a receipt that records `sharedRevision` alone. */
+			messageIds: z.array(z.string().uuid()).max(50),
+			/** The set's instructions revision this turn delivered (#1180 §3.3). */
+			sharedRevision: z.string().optional(),
+		}),
+		z.object({
+			/** A PR subscription began, changed or ended (#1179). */
+			kind: z.literal("pr_subscription"),
+			...StreamBaseShape,
+			subscriptionId: z.string().max(200),
+			prId: z.string().max(200),
+			pr: z.string().max(300),
+			url: z.string().url().max(2000),
+			host: PrHostSchema.optional(),
+			phase: z.enum(["started", "changed", "ended"]),
+			by: z.enum(["agent", "user", "auto", "system"]),
+			summary: z.string().max(300),
+			delivery: z.enum(PR_DELIVERY_MODES),
+			reason: z.enum(PR_SUB_END_REASONS).optional(),
+			withdrawn: z.number().int().min(0).optional(),
+			alreadySent: z.number().int().min(0).optional(),
+			/** Deliveries held after failed sends (D21). */
+			parked: z.number().int().min(0).optional(),
+		}),
+		z.object({
+			/** The run's turn was cut while in flight (#981, #1101); `turnId` is absent on older rows (#1334 L3). */
+			kind: z.literal("run_interrupted"),
+			...StreamBaseShape,
+			reason: z.enum(INTERRUPT_CAUSES),
+			turnId: z.string().min(1).max(80).optional(),
+			/** A provider cut: where a skip's set-aside range starts, carried across a chain of Resumes. */
+			fromSeq: z.number().int().nonnegative().optional(),
+		}),
+		z.object({
+			/**
+			 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
+			 * stay in the transcript and out of every handoff and summary seed.
+			 */
+			kind: z.literal("turn_set_aside"),
+			...StreamBaseShape,
+			fromSeq: z.number().int().nonnegative(),
+			throughSeq: z.number().int().nonnegative(),
+			turnId: z.string().min(1).max(80),
+		}),
+		z.object({
+			/**
+			 * A usage window as the agent reported it (#1101): how much is used and when it
+			 * resets. Claude Code alone reports these over ACP today; others report none.
+			 */
+			kind: z.literal("agent_quota"),
+			...StreamBaseShape,
+			window: LimitWindowSchema.optional(),
+			/** The agent's own name for the window, such as `five_hour` or `seven_day_opus`. */
+			type: z.string().max(100).optional(),
+			usedPercent: z.number().min(0).max(100).optional(),
+			resetsAt: z.string().datetime().optional(),
+			/** The agent's word for the window's state: `allowed`, `allowed_warning`, `rejected`. */
+			status: z.string().max(100).optional(),
+			/** The account the run's last `_auth/status_update` named: its email, else its label (#1180). */
+			account: z.string().max(320).optional(),
+		}),
+		z.object({
+			/** Unknown updates on a supported protocol stay visible without stopping the run. */
+			kind: z.literal("agent_drift"),
+			...StreamBaseShape,
+			/** The update kind the host does not know. */
+			update: z.string().max(100),
+			/** Any words the unknown update carried. */
+			text: z.string().max(4000).optional(),
+		}),
+		z.object({
+			/** What one turn consumed, as the agent reported it (#1101); a field it did not report is absent, never zero. */
+			kind: z.literal("turn_usage"),
+			...StreamBaseShape,
+			usage: TurnUsageSchema,
+		}),
+		z.object({
+			/** The agent asked to be woken (`wakeup_schedule`, #1024 spec B): when, and the reason it will hear. */
+			kind: z.literal("wake_scheduled"),
+			...StreamBaseShape,
+			wakeKind: z.enum(["agent"]),
+			at: z.string().datetime(),
+			reason: z.string().max(500),
+			/** It replaced the thread's earlier agent wake. */
+			replaced: z.literal(true).optional(),
+		}),
+		z.object({
+			/** The agent watches a pull request until a condition holds (`pr_watch`, #1024 spec B). */
+			kind: z.literal("pr_watch"),
+			...StreamBaseShape,
+			prId: z.string().min(1).max(200),
+			/** `owner/repo#12`, as the thread's PR list names it. */
+			pr: z.string().max(300),
+			until: z.enum(PR_WATCH_UNTIL),
+			/** started; met (the thread is woken); stopped by `pr_unwatch`; expired after 12 hours. */
+			phase: z.enum(["started", "met", "stopped", "expired"]),
+			/** What the PR showed when it ended, one line. */
+			state: z.string().max(300).optional(),
+		}),
+		z.object({
+			/** PrismaLens will wake the thread: `at` null with `gaveUp` when it stopped retrying (#1024). */
+			kind: z.literal("resume_scheduled"),
+			...StreamBaseShape,
+			at: z.string().datetime().nullable(),
+			wakeKind: z.enum(WAKE_KINDS),
+			attempt: z.number().int().min(1).optional(),
+			gaveUp: z.literal(true).optional(),
+			/** The provider stop it waits out (#1101); absent on older records: a usage limit. */
+			mode: FailureModeSchema.optional(),
+			maxAttempts: z.number().int().min(1).optional(),
+			/** Set when no reset is known: `at` is a next try, never a reset (#1101). */
+			nextTry: NextTrySchema.optional(),
+		}),
+		z.object({
+			/** A wake took the thread up again (#1024). */
+			kind: z.literal("resumed"),
+			...StreamBaseShape,
+			reason: z.enum(["limit_reset", "retry", "idle_compact", "wake"]),
+		}),
+		z.object({
+			/** The agent's plan replaced whole, as ACP sends it (#1024). */
+			kind: z.literal("plan"),
+			...StreamBaseShape,
+			entries: AgentPlanSchema,
+		}),
+		z.object({
+			/** The agent's thinking since its last step, bounded per turn (#1024). */
+			kind: z.literal("thought"),
+			...StreamBaseShape,
+			text: z.string().max(THOUGHT_MAX_BYTES),
+			truncated: z.literal(true).optional(),
+		}),
+		z.object({
+			/**
+			 * What changed on a watched PR, one line per change (#1024 surface F).
+			 * `delivered` went to the agent; `noted` rode no turn; `ended` closed the watch.
+			 */
+			kind: z.literal("pr_status"),
+			...StreamBaseShape,
+			prId: z.string().min(1).max(200),
+			/** `owner/repo#12`, as the thread's PR list names it. */
+			pr: z.string().max(300),
+			lines: z.array(z.string().max(600)).max(50),
+			phase: z.enum(["delivered", "noted", "ended"]),
+			/** The PR's tone after the change, so the line wears the panel's mark (#1101). */
+			tone: PrToneSchema.optional() /** The host kind, so the line names it in that host's terms (#1122); older records carry none. */,
+			host: PrHostSchema.optional(),
+			/** The PR's checks after the change, for the line's fraction; older records carry none. */
+			checks: PrChecksSchema.optional(),
+			/** `lines` as marks, index for index; older records and summary lines carry none. */
+			marks: z.array(PrStatusMarkSchema.nullable()).max(50).optional(),
+			/** A comment the line is about, e.g. the reply a person posted from the panel. */
+			link: z.string().url().max(2000).optional(),
+		}),
+		z.object({
+			/** Settling ended the thread's wakes, watches, cron jobs or children (#1024 surface F). */
+			kind: z.literal("jobs_ended"),
+			...StreamBaseShape,
+			text: z.string().max(500),
+		}),
+		z.object({
+			/** Automatic updates stopped until a person acts (#1024 surface F). */
+			kind: z.literal("auto_paused"),
+			...StreamBaseShape,
+			reason: z.enum(["ceiling", "loop_guard"]),
+			prId: z.string().max(200).optional(),
+			text: z.string().max(500),
+		}),
+		z.object({
+			/** PrismaLens linked a pull request to the thread (#1024). */
+			kind: z.literal("pull_request_linked"),
+			...StreamBaseShape,
+			prId: z.string(),
+			url: z.string(),
+			source: z.enum(["agent", "branch", "user"]),
+		}),
+		z.object({
+			/** The user or a thread edited a sent message: later turns fold, files go back (#1193). */
+			kind: z.literal("thread_rewound"),
+			...StreamBaseShape,
+			rewindId: z.string().uuid(),
+			fromSeq: z.number().int(),
+			/** The turns it folded, for the fold row. */
+			turns: z.number().int().nonnegative().optional(),
+			messageOrdinal: z.number().int(),
+			throughOrdinal: z.number().int(),
+			/** repo -> the operation id under `refs/pl/op/` in that repo's store. */
+			journals: z.record(z.string(), z.string().uuid()),
+			reverted: z.array(RewindPathSchema).max(REWIND_PATHS_MAX),
+			kept: z.array(RewindKeptSchema).max(REWIND_PATHS_MAX),
+			priorSessions: PriorSessionsSchema,
+			session: z.enum(["fork", "replay", "new"]),
+			by: RewindBySchema,
+		}),
+		z.object({
+			kind: z.literal("turn_reverted"),
+			...StreamBaseShape,
+			turn: z.number().int().nonnegative(),
+			repo: z.string(),
+			from: z.string(),
+			result: RevertChangesResultSchema,
+		}),
+		z.object({
+			/** A rewind was undone: its turns, files and sessions came back (#1193). */
+			kind: z.literal("rewind_undone"),
+			...StreamBaseShape,
+			rewindId: z.string().uuid(),
+			journals: z.record(z.string(), z.string().uuid()),
+			restored: z.array(RewindPathSchema).max(REWIND_PATHS_MAX),
+			kept: z.array(RewindKeptSchema).max(REWIND_PATHS_MAX),
+			replacedSessions: PriorSessionsSchema,
+		}),
+		z.object({
+			/** A rewind, undo or restore stopped part-way at a restart; only files may have changed (#1193). */
+			kind: z.literal("rewind_interrupted"),
+			...StreamBaseShape,
+			op: z.string().uuid(),
+			repo: z.string(),
+			opKind: z.enum(["rewind", "undo", "restore"]),
+			rewindId: z.string().uuid().nullable(),
+			backup: z.string(),
+			receipt: z.string().nullable(),
+			written: z.array(RewindPathSchema).max(REWIND_PATHS_MAX),
+		}),
+		z.object({
+			/** The user restored an interrupted operation's backup (#1193). */
+			kind: z.literal("rewind_restored"),
+			...StreamBaseShape,
+			op: z.string().uuid(),
+			of: z.string().uuid(),
+			journals: z.record(z.string(), z.string().uuid()),
+			restored: z.array(RewindPathSchema).max(REWIND_PATHS_MAX),
+			kept: z.array(RewindKeptSchema).max(REWIND_PATHS_MAX),
+		}),
+	]),
+);
+
+// ---- TYPE EXPORTS (ordered-evidence + canonical stream) ----
+export type StreamToolResult = z.infer<typeof StreamToolResultSchema>;
+export type CanonicalEvent = z.infer<typeof CanonicalEventSchema>;
+
+/** The internal bulk-append body — a batch of raw events, each validated per-item. */
+export const AppendThreadEventsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		events: z.array(z.unknown()),
+	}),
+);
+export type AppendThreadEventsInput = z.infer<typeof AppendThreadEventsSchema>;
+
+/** The internal bulk-append result — how many rows were accepted vs dropped. */
+export const AppendThreadEventsResultSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		accepted: z.number().int(),
+		dropped: z.number().int(),
+	}),
+);
+export type AppendThreadEventsResult = z.infer<
+	typeof AppendThreadEventsResultSchema
+>;
+
+/**
+ * Query for the public replay/history endpoint — paginate by a `seq` cursor
+ * (exclusive: rows with `seq > cursor`). Combined with the `:id` path param.
+ */
+export const GetThreadEventsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		/** Exclusive `seq` cursor; omit for the first page. */
+		cursor: z.coerce.number().int().min(0).optional(),
+		limit: z.coerce.number().int().min(1).max(200).default(100),
+	}),
+);
+export type GetThreadEventsInput = z.infer<typeof GetThreadEventsSchema>;
+
+/**
+ * A page of durable canonical events (parsed back through the schema on the way
+ * OUT). `nextCursor` is the `seq` to pass as the next query's `cursor`, or null at
+ * the end of the record.
+ */
+export const ThreadEventsPageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		events: z.array(CanonicalEventSchema),
+		nextCursor: z.number().int().nullable(),
+	}),
+);
+export type ThreadEventsPage = z.infer<typeof ThreadEventsPageSchema>;
+
+export const ThreadRunContextSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		thread: z.object({
+			subject: z.enum(["project", "none"]),
+			/** The project's name; absent on a no-subject thread. */
+			name: z.string().optional(),
+			/** A no-subject helper's page; the prompt describes it in fixed words, no page data. */
+			place: HelperPlaceSchema.optional(),
+		}),
+		/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
+		repos: z.array(z.string()).optional(),
+		/** Several repos, each at its absolute `path` (#747, #918). */
+		workspace: z
+			.object({
+				repos: z.array(
+					z.object({
+						path: z.string(),
+						subPath: z.string().nullable(),
+						head: z.string(),
+					}),
+				),
+				/** Repositories this run did not open, each with its reason. */
+				skipped: z.array(CheckoutSkippedSchema).optional(),
+			})
+			.optional(),
+	}),
+);
+export type ThreadRunContext = z.infer<typeof ThreadRunContextSchema>;
+
+/** What a project or no-subject thread is about, for its first prompt (#1020). */
+export function threadChatContext(thread: {
+	subject: "project" | "none";
+	name?: string;
+	place?: HelperPlace;
+}): ThreadRunContext {
+	return { thread };
+}
+
+// =============================================================================
+// THREAD QUEUE JOB DATA SCHEMAS
+// =============================================================================
+
+/** An attachment as a job carries it: a path the run reads, never the bytes (R4.3). */
+export const JobAttachmentSchema = /* @__PURE__ */ lazySchema(() =>
+	AttachmentRefSchema.extend({
+		path: z.string(),
+	}),
+);
+export type JobAttachment = z.infer<typeof JobAttachmentSchema>;
+
+/** The schedule values a scheduled run was admitted with; it never reads them live (#979, adversary OBJ-003). */
+export const ScheduledRunSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		scheduleId: z.string(),
+		revision: z.number().int(),
+		/** What the schedule is about (#1020). */
+		subject: z.enum(["project", "none"]).optional(),
+		/** The project a project schedule runs on, and its name. */
+		repositoryId: z.string().nullable().optional(),
+		projectName: z.string().nullable().optional(),
+		/** Asks answered "Always allow" before this run was admitted; matched exactly (#1020). */
+		alwaysAllow: z
+			.array(z.object({ kind: z.string().nullable(), identity: z.string() }))
+			.optional(),
+		repos: z.array(
+			z.object({
+				sourceKind: z.enum(["folder", "url"]),
+				url: z.string(),
+				defaultBranch: z.string().nullable(),
+				subPath: z.string().nullable(),
+				connectionId: z.string().nullable(),
+				/** A folder with no git; only a thread a person starts may run in it (#1020). */
+				plain: z.boolean().optional(),
+				/** A child thread's commit or ref; absent takes the default branch's tip (#1024). */
+				at: z
+					.string()
+					.regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/)
+					.optional(),
+				/** Set when the project opens several repositories: which one this is and where its worktree goes. */
+				root: z
+					.object({
+						memberId: z.string(),
+						name: z.string(),
+						destination: z.string(),
+						/** The person's own checkout, in a thread that works in it. */
+						checkout: z.string().optional(),
+					})
+					.optional(),
+			}),
+		),
+		/** Repositories of the project this run leaves out, each with its reason. */
+		skipped: z.array(CheckoutSkippedSchema).optional(),
+	}),
+);
+export type ScheduledRun = z.infer<typeof ScheduledRunSchema>;
+
+/** A project or no-subject thread's subject and code, frozen when it started (#1020). */
+export const ThreadRunSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		subject: z.enum(["project", "none"]),
+		repositoryId: z.string().nullable(),
+		/** The project's name; null on a no-subject thread. */
+		name: z.string().nullable(),
+		repos: ScheduledRunSchema.shape.repos,
+		skipped: ScheduledRunSchema.shape.skipped,
+		/** Set on a no-subject helper started from an empty page. */
+		place: HelperPlaceSchema.nullable().optional(),
+		/** Set when a person chose to work in their own checkout: its top level, as the disk names it (#1024). */
+		checkout: z.string().optional(),
+		/** Set on a thread an agent started; it never borrows a checkout, whatever it carries (#1024). */
+		byAgent: z.boolean().optional(),
+		/** Set while a thread opened from another's work has not started: the first message's agent reads it. */
+		carry: z.string().optional(),
+	}),
+);
+export type ThreadRun = z.infer<typeof ThreadRunSchema>;
+/** A run PrismaLens's restart cut off, taken up again (#981). Carried across boots, never recomputed. */
+export const RestartRecoverySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Consecutive recoveries of this run; a finished turn starts the count again. */
+		attempt: z.number().int().min(1),
+		/** When PrismaLens was last alive before the stop. */
+		stoppedAt: z.string(),
+		/** The run's own last activity before the stop, boot-written events excluded. */
+		lastActivityAt: z.string(),
+		/** `operator`: Resume was pressed on a run PrismaLens did not resume itself. */
+		by: z.enum(["auto", "operator"]),
+		/** What cut the turn; absent is a restart (#1334 L3). */
+		cause: z.enum(["restart", "agent_exit", "provider", "sign_in"]).optional(),
+		/** A provider cut after a tool ran: a note carries on, never the message again (#1334 OBJ-013). */
+		toolRan: z.boolean().optional(),
+	}),
+);
+export type RestartRecovery = z.infer<typeof RestartRecoverySchema>;
+
+const RestartRunRefSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		threadId: z.string(),
+		title: z.string(),
+	}),
+);
+
+/** What the last start did with the runs a stop cut off, for the once-per-device notice (#981). */
+export const RestartSummarySchema = /* @__PURE__ */ lazySchema(() =>
+	z
+		.object({
+			at: z.string(),
+			/** When PrismaLens was last alive before this start; null on a first start. */
+			stoppedAt: z.string().nullable(),
+			resumed: z.array(RestartRunRefSchema),
+			skipped: z.array(RestartRunRefSchema.extend({ reason: z.string() })),
+		})
+		.nullable(),
+);
+export type RestartSummary = z.infer<typeof RestartSummarySchema>;
+
+/** Where a new session forks an agent's own: its source session, the message and adapter (#1193). */
+const ForkSourceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		from: z.string().min(1),
+		messageId: z.string().min(1).max(200),
+		adapter: z.string().min(1),
+		tail: z.object({
+			prompts: z.number().int().nonnegative(),
+			text: z.string(),
+		}),
+	}),
+);
+/** A job an older version queued can carry its message as `brief`; it runs as `chat`. */
+export function briefAsChat(raw: unknown): unknown {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+	const { brief, briefContext, ...rest } = raw as Record<string, unknown>;
+	if (rest.chat !== undefined || (brief === undefined && !rest.attachments))
+		return rest;
+	const { attachments, ...job } = rest;
+	return {
+		...job,
+		chat: {
+			text: typeof brief === "string" ? brief : "",
+			...(attachments ? { attachments } : {}),
+			...(briefContext ? { context: briefContext } : {}),
+		},
+	};
+}
+
+export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
+	z.preprocess(
+		briefAsChat,
+		z.object({
+			/** Set on a scheduled run: its schedule's frozen subject and values (#979). */
+			scheduled: ScheduledRunSchema.optional(),
+			/** Set on a project or no-subject thread (#1020). */
+			thread: ThreadRunSchema.optional(),
+			threadId: z.string(),
+			/** This turn's id; `retries` counts in-place retries before its prompt; `from` names the cut turn a Resume continues (#1334 L3). */
+			turn: z
+				.object({
+					id: z.string().min(1).max(80),
+					retries: z.number().int().min(0),
+					from: z.string().min(1).max(80).optional(),
+				})
+				.optional(),
+			priority: z.enum(["low", "normal", "high", "critical"]).optional(),
+			context: z.record(z.string(), z.unknown()).optional(),
+			/** The turn a person's Resume ran again as it was; tied to its id so a later turn isn't theirs by it. */
+			pressedTurn: z.string().optional(),
+			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
+			toolFree: z.boolean().optional(),
+			/** Who started the thread (#1020), for vendors' terms and who a message is from; never what the run may do. */
+			startedBy: z.enum(["person", "schedule"]).optional(),
+			...RunChoiceSchema.shape,
+			/** Files that go with the brief, as the host stored them (R4.3). */
+			attachments: z.array(JobAttachmentSchema).optional(),
+			/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
+			origin: MessageOriginSchema.optional(),
+			/** The run's first message is the thread's next queued one, picked right before the agent is called (#1334). */
+			fromQueue: z.boolean().optional(),
+			/** With `fromQueue`: the queued message this run was started for. */
+			opensWith: z.string().uuid().optional(),
+			/** With `fromQueue`: the queued message a refused turn had, handed over again before the next one. */
+			again: z.string().uuid().optional(),
+			/** The connected app whose turn this one continues by itself, when its words are not the app's. */
+			app: z.string().optional(),
+			chat: z
+				.object({
+					text: z.string().max(MESSAGE_TEXT_MAX),
+					attachments: z.array(JobAttachmentSchema).optional(),
+					context: JobMessageContextSchema.optional(),
+				})
+				.optional(),
+			/** A follow-up on a finished run: reopen its session and send this (#747). */
+			resume: z
+				.object({
+					// Server-written: a resume re-sends whole messages, each held to its own cap when it was
+					// admitted, so a batch of them has no cap of its own (#1024, #1334 L3-03).
+					text: z.string(),
+					/** Who sent it; absent on a job queued before #1334 L12. */
+					origin: MessageOriginSchema.optional(),
+					parts: z.array(MessagePartSchema).optional(),
+					/** A refused prompt going again whole: `text` already holds its sender's line. */
+					asSent: z.boolean().optional(),
+					/** The line's queue id: it is recorded as queued before a compaction that may fail (#1024). */
+					messageId: z.string().uuid().optional(),
+					/** Queued messages this line carries, so a later resume never sends them again (#1024). */
+					delivers: z.array(z.string().uuid()).optional(),
+					/** Why PrismaLens itself resumed the session, when it did (#1166). */
+					cause: z.enum(RESUME_CAUSES).optional(),
+					/** The wake this follow-up consumes; its admission ends the wake in the same transaction (#1024). */
+					wakeId: z.string().uuid().optional(),
+					mode: OperatorMessageModeSchema,
+					attachments: z.array(JobAttachmentSchema).optional(),
+					context: JobMessageContextSchema.optional(),
+					/** The composer's chips for this follow-up; absent fields keep the run's. */
+					to: RunChoiceSchema.optional(),
+					/** A fresh session of `to.harness`, seeded with the handoff, instead of loading the run's own. */
+					handoff: z.boolean().optional(),
+					/** With `handoff`: the seed is a summary of the record, not the whole handoff (#1024). */
+					fresh: z.boolean().optional(),
+					/** Compact with the agent's own command first; `only` sends `text` nowhere (#1024). */
+					compact: z
+						.object({
+							command: z.string().min(1).max(64),
+							instructions: z.string().max(2000).optional(),
+							only: z.boolean().optional(),
+						})
+						.optional(),
+					/** A rewind's edited message (#1193): never the thread's saved session; `fork` names its source. */
+					rewind: z
+						.object({
+							rewindId: z.string().uuid(),
+							fork: ForkSourceSchema.nullable(),
+							/** Why the session replays, for the divider; null with a fork. */
+							why: z.string().max(200).nullable().optional(),
+						})
+						.optional(),
+					/**
+					 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
+					 * stay out of any seed, and a fork names its source, as a rewind's does.
+					 */
+					setAside: z
+						.object({
+							fromSeq: z.number().int().nonnegative(),
+							throughSeq: z.number().int().nonnegative(),
+							fork: ForkSourceSchema.nullable(),
+						})
+						.optional(),
+					/** Deleted worktrees the person chose to make again, and where each starts. */
+					recreate: z
+						.array(
+							z.object({
+								dir: z.string(),
+								branch: z.string().nullable(),
+								head: z.string(),
+							}),
+						)
+						.optional(),
+					/** A restart cut the run off: the agent is told its last command may not have completed. */
+					afterRestart: z.boolean().optional(),
+					/** PrismaLens composes the message when the job is claimed, from what it finds then (#981). */
+					restart: RestartRecoverySchema.optional(),
+					/** What the row said before the follow-up; a follow-up never changes it. */
+					restore: z.object({
+						status: WorkflowStatusSchema,
+						completedAt: z.string().nullable(),
+						error: z.string().nullable(),
+						/** The row's stored `stoppedBy`, as it was. */
+						stoppedBy: z.string().nullable().optional(),
+					}),
+				})
+				.optional(),
+		}),
+	),
+);
+
+export type ThreadJobData = z.infer<typeof ThreadJobDataSchema>;
+
+/** Stored event rows, parsed; a corrupt or unknown row is skipped, never thrown (#1024). */
+export function parseEventRows(
+	rows: readonly { event: string }[],
+): CanonicalEvent[] {
+	return rows.flatMap((row) => {
+		let raw: unknown;
+		try {
+			raw = JSON.parse(row.event);
+		} catch {
+			return [];
+		}
+		const parsed = CanonicalEventSchema.safeParse(raw);
+		return parsed.success ? [parsed.data] : [];
+	});
+}
+
+/**
+ * Derived from the config package's list rather than restated, so a code the
+ * selection logic can emit can never be missing here. The previous hand-written
+ * enum had drifted to the point of sharing exactly one member with it: it still
+ * advertised four codes from the retired LLM-provider model and omitted both
+ * codes a bare machine actually returns.
+ */
+export const HarnessSelectionFailureSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(HARNESS_SELECTION_FAILURES),
+);
+
+export const ThreadRefusalSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		failure: HarnessSelectionFailureSchema,
+		reason: z.string(),
+		harness: z.enum(HARNESS_IDS).optional(),
+	}),
+);
+
+export type HarnessSelectionFailure = z.infer<
+	typeof HarnessSelectionFailureSchema
+>;
+export type ThreadRefusal = z.infer<typeof ThreadRefusalSchema>;

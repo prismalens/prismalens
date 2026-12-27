@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const TSV = join(root, "packages/frontend/registry.ratchet.tsv");
+export const TSV = join(root, "apps/web/registry.ratchet.tsv");
 
 export function sh(cmd, args, opts = {}) {
 	const viaShell = process.platform === "win32" && cmd === "pnpm";

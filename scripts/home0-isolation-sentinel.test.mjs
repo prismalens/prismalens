@@ -62,8 +62,8 @@ test("vitest.home.global.mts and vitest.home.setup.mts exist at repo root (§5)"
 
 test("the package scan finds the api, desktop and config packages", () => {
 	for (const pkg of [
-		"packages/api",
-		"packages/desktop",
+		"apps/runtime",
+		"apps/desktop",
 		"packages/@prismalens/config",
 	])
 		assert.ok(PACKAGES.includes(pkg), `${pkg} not in ${PACKAGES.join(", ")}`);

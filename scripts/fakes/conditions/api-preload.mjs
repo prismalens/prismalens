@@ -175,7 +175,7 @@ async function githubActions(
 		if ((url.searchParams.get("page") ?? "1") !== "1") return json([]);
 		return json([
 			{
-				filename: "packages/api/src/orders/query.ts",
+				filename: "apps/runtime/src/orders/query.ts",
 				status: "modified",
 				additions: 1,
 				deletions: 1,
@@ -184,7 +184,7 @@ async function githubActions(
 			},
 			{
 				filename:
-					"packages/api/prisma/migrations/0042_orders_index/migration.sql",
+					"apps/runtime/prisma/migrations/0042_orders_index/migration.sql",
 				status: "added",
 				additions: 4200,
 				deletions: 0,

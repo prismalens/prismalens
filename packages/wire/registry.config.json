@@ -1,0 +1,26 @@
+{
+	"collect": "module",
+	"barrelBy": "family",
+	"src": "src/providers",
+	"kinds": "src/providers/kinds",
+	"out": "src/providers",
+	"workspace": "../../registry.workspace.json",
+	"ledger": {
+		"file": "stored-ids.tsv",
+		"kind": "provider",
+		"field": "stored",
+		"retired": [
+			"agent.kiro",
+			"agent.qwen",
+			"agent.goose",
+			"agent.gemini",
+			"agent.deepagents"
+		]
+	},
+	"label": "registry-approved",
+	"protected": [
+		"packages/wire/src/providers/kinds/",
+		"packages/wire/registry.config.json",
+		"packages/wire/stored-ids.tsv"
+	]
+}

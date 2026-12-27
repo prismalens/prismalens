@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { Target } from "../../../../scripts/journeys/types.d.mjs";
+import { ScenarioApp } from "../scenarios/support/scenario-app.js";
+
+/** PrismaLens in this process on an empty workspace: real SQLite and HTTP, the scripted agent on PATH. */
+export async function inProcessTarget(): Promise<Target> {
+	const pl = new ScenarioApp();
+	await pl.boot();
+	let workDir: string;
+	try {
+		workDir = join(pl.workspace, "journeys");
+		mkdirSync(workDir);
+	} catch (error) {
+		await pl.dispose();
+		throw error;
+	}
+	return {
+		name: "in-process",
+		agent: "scripted",
+		get baseUrl() {
+			return pl.url;
+		},
+		workDir,
+		workspace: join(pl.workspace, "data"),
+		runTimeoutMs: 60_000,
+		api: (path, init) => pl.api(path, init),
+		// A stop that ran long enough not to read as a boot loop (#981).
+		async restart() {
+			await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+			await pl.stop();
+			await pl.boot();
+		},
+		cleanup: () => pl.dispose(),
+	};
+}

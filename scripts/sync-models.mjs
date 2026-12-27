@@ -13,11 +13,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { makerLetters } from "../packages/@prismalens/config/src/providers/model-makers.ts";
+import { makerLetters } from "../packages/wire/src/config/providers/model-makers.ts";
 import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DIR = join(ROOT, "packages/@prismalens/config/src/providers");
+const DIR = join(ROOT, "apps/runtime/src/host/config/providers");
 export const SOURCE = "https://models.dev/api.json";
 /** Older models drop out of the fallback list; an agent's own list still shows them. */
 const WINDOW_DAYS = 548;

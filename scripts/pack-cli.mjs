@@ -8,7 +8,7 @@
  * ---------------------------------------------------------------------------
  * WHY THIS SCRIPT EXISTS — copy, don't bundle (issue #237, spike #327)
  * ---------------------------------------------------------------------------
- * The obvious approach — point tsup at `packages/api` with
+ * The obvious approach — point tsup at `apps/runtime` with
  * `noExternal: [/^@prismalens\//]` — is BANNED and must never be reintroduced.
  * tsup/esbuild decides externality from the ENTRY package's own manifest, not
  * from a recursive per-import predicate. So inlining the first-party closure
@@ -35,7 +35,7 @@
  * Therefore the transitive third-party closure of every copied package must
  * appear in the published manifest's own `dependencies`. That is a hoist —
  * exactly the unenforced manual sync that already broke once (#193, see the
- * comment in `packages/cli/tsup.config.ts`). A hand-written list drifts; a
+ * comment in `apps/runtime/tsup.config.ts`). A hand-written list drifts; a
  * checker that compares against a hand-written list drifts in what it checks.
  * So the union is COMPUTED here, every pack, and two invariants FAIL the pack:
  *
@@ -87,7 +87,7 @@
  * ---------------------------------------------------------------------------
  *   node scripts/pack-cli.mjs [--skip-build] [--out <dir>]
  *
- * The repo's manifest at `packages/cli/package.json` is NEVER mutated: the
+ * The repo's manifest at `apps/runtime/package.json` is NEVER mutated: the
  * rewritten manifest is materialised in a throwaway staging directory
  * (`packages/cli/.pack-staging`) that `npm pack` runs against. This tarball is
  * never published: the standalone archives and the desktop app are built from it,
@@ -110,11 +110,11 @@ import {
 import { builtinModules, createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NODE_FLOOR } from "../apps/runtime/src/host/config/node-floor.mjs";
 import {
 	NATIVE_COPIES,
 	stageAdapters,
-} from "../packages/@prismalens/agent-adapters/scripts/pack.mjs";
-import { NODE_FLOOR } from "../packages/@prismalens/config/src/node-floor.mjs";
+} from "../packages/agent-adapters/scripts/pack.mjs";
 import {
 	APP_LOCK,
 	lockFor,
@@ -125,7 +125,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
-const CLI_DIR = join(ROOT, "packages", "cli");
+const CLI_DIR = join(ROOT, "apps", "runtime");
 const STAGING = join(CLI_DIR, ".pack-staging");
 
 const NOTICES = "THIRD_PARTY_NOTICES.txt";
@@ -248,7 +248,7 @@ function readJson(path) {
 /**
  * On Windows `npm` and `pnpm` are `.cmd` shims, which Node will not spawn
  * without a shell (CVE-2024-27980); run them through cmd.exe, as
- * packages/desktop/scripts/pack-desktop.mjs does.
+ * apps/desktop/scripts/pack-desktop.mjs does.
  */
 function run(cmd, args, cwd = ROOT) {
 	const viaCmd =
@@ -879,7 +879,7 @@ export function packCli() {
 		if (existsSync(from)) cpSync(from, join(STAGING, extra));
 	}
 	// Licences of the third-party code the SPA bundles, written by its Vite build.
-	const notices = join(ROOT, "packages", "frontend", "dist", "client", NOTICES);
+	const notices = join(ROOT, "apps", "web", "dist", "client", NOTICES);
 	if (!existsSync(notices)) fail(`${relative(ROOT, notices)} is missing`);
 	cpSync(notices, join(STAGING, NOTICES));
 
@@ -957,10 +957,10 @@ export function packCli() {
 			}
 			// The SPA is served single-origin by the API process. Plain filesystem
 			// copy — no bundler is involved in a directory of static assets.
-			const spa = join(ROOT, "packages", "frontend", "dist", "client");
+			const spa = join(ROOT, "apps", "web", "dist", "client");
 			if (!existsSync(join(spa, "index.html"))) {
 				fail(
-					`packages/frontend/dist/client/index.html is missing. TanStack Start ` +
+					`apps/web/dist/client/index.html is missing. TanStack Start ` +
 						`only emits an index.html when the Vite config sets ` +
 						`\`spa: { enabled: true }\`; without it you get SSR output and no ` +
 						`SPA entry.`,

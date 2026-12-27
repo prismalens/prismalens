@@ -208,7 +208,7 @@ export function workflowNeeds(file, base, head, parse) {
 }
 
 /** The package every release artifact is built from. */
-const CLI = { name: "prismalens", path: "packages/cli" };
+const CLI = { name: "prismalens", path: "apps/runtime" };
 
 /**
  * What a path outside every package needs, first match wins; a path none names needs every tier.

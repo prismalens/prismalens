@@ -29,7 +29,7 @@ import {
 } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { cpuLoad } from "../../packages/@prismalens/registry/src/ui/stamp.ts";
+import { cpuLoad } from "../../tools/registry/src/ui/stamp.ts";
 import { buildForSim } from "../build-cache.mjs";
 import { freePort, pairClient } from "../fakes/conditions/lib.mjs";
 import { installFakeAgent } from "../fakes/fake-acp-agent.mjs";
@@ -72,9 +72,9 @@ const registry = (/** @type {string[]} */ args) =>
 		execFileSync(
 			process.execPath,
 			[
-				"packages/@prismalens/registry/src/cli.ts",
+				"tools/registry/src/cli.ts",
 				"--config",
-				"packages/frontend/registry.config.json",
+				"apps/web/registry.config.json",
 				...args,
 			],
 			{ windowsHide: true, cwd: ROOT, encoding: "utf8" },
@@ -360,7 +360,7 @@ async function bootPacked(env, pids, foreground) {
  * sources are unchanged (build-cache.mjs); --rebuild forces it, PRISMALENS_SIM_PREBUILT=1 skips it.
  */
 async function bootBuilt(env, pids, foreground) {
-	const dist = join(ROOT, "packages/frontend/dist/client");
+	const dist = join(ROOT, "apps/web/dist/client");
 	if (env.PRISMALENS_SIM_PREBUILT !== "1")
 		buildForSim({ force: flag("--rebuild"), quiet: foreground, log });
 	if (!existsSync(join(dist, "index.html")))
@@ -389,13 +389,13 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 	const workspace = full.PRISMALENS_HOME;
 	mkdirSync(workspace, { recursive: true });
 	const lines = [
-		["api", process.execPath, ["dist/src/main.js"], join(ROOT, "packages/api")],
+		["api", process.execPath, ["dist/src/main.js"], join(ROOT, "apps/runtime")],
 		// Vite straight from node: through pnpm and a PATH shim, a tree kill missed it.
 		[
 			"ui",
 			process.execPath,
 			["node_modules/vite/bin/vite.js", "dev", "--strictPort"],
-			join(ROOT, "packages/frontend"),
+			join(ROOT, "apps/web"),
 		],
 	].filter(([name]) => !apiOnly || name === "api");
 	if (foreground) {

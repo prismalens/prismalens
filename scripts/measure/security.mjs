@@ -20,10 +20,10 @@ import { record, root, sh } from "./lib.mjs";
 
 const STAMPS = join(root, "scripts/measure/stamps");
 const SURFACES = [
-	"packages/api/src",
+	"apps/runtime/src",
 	"packages/@prismalens/auth",
-	"packages/@prismalens/engine/src",
-	"packages/@prismalens/agent-host/src",
+	"apps/runtime/src/agents/engine",
+	"packages/agent-host/src",
 ];
 
 // Each case runs the named tests and needs at least one to match and all to pass.
@@ -64,7 +64,7 @@ function runCase(c) {
 	const out = join(tmpdir(), `pl-attack-${c.id}.json`);
 	const dir = join(
 		root,
-		c.pkg === "@prismalens/api" ? "packages/api" : `packages/${c.pkg}`,
+		c.pkg === "@prismalens/api" ? "apps/runtime" : `packages/${c.pkg}`,
 	);
 	rmSync(out, { force: true });
 	try {

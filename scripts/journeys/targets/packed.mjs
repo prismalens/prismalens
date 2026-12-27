@@ -31,7 +31,7 @@ export { cmdLine, launcherCommand } from "../../lib/launcher-mirror.mjs";
 
 import { installWithRetry } from "../../lib/npm-install-retry.mjs";
 
-/** @import { Target } from "../types.mjs" */
+/** @import { Target } from "../types.d.mjs" */
 
 const FETCH_TIMEOUT_MS = 10_000;
 const BOOT_TIMEOUT_MS = 120_000;

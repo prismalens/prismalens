@@ -11,7 +11,7 @@ import {
 	scriptedSession,
 } from "./lib.mjs";
 
-/** @import { Journey, JourneyContext, Target } from "./types.mjs" */
+/** @import { Journey, JourneyContext, Target } from "./types.d.mjs" */
 
 /** @param {Target} target @param {string} name */
 export async function startScheduledRun(target, name) {
