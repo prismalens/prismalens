@@ -12,6 +12,16 @@ export const now = (): number => Date.now();
 /** The current instant as a new `Date`. */
 export const date = (): Date => new Date();
 
+/**
+ * `lru-cache` options for an entry that is gone once `ms` have passed on `at`. The library
+ * expires only past its ttl, and reads a start of 0 as no ttl, hence the two offsets.
+ */
+export const expiresAfter = (ms: number, at: () => number = now) => ({
+	ttl: ms - 1,
+	ttlResolution: 0,
+	perf: { now: () => at() + 1 },
+});
+
 import { clock } from "../agents/engine/index.js";
 
 export const {
