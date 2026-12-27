@@ -6,8 +6,7 @@ import { definePreview } from "../preview.ts";
 export const messageQueue = definePreview({
 	id: "message-queue",
 	label: "Message queue",
-	sentence:
-		"Messages sent while an agent works wait in one line, in order. Stop holds them until you press Continue.",
+	sentence: "Messages sent while an agent works wait in order.",
 	turnedOff: {
 		says: "Messages that already wait are still sent. A stopped thread stays stopped until you press Continue.",
 	},

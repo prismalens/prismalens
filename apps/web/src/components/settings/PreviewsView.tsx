@@ -3,12 +3,12 @@
 
 import type { Preview } from "@prismalens/wire";
 import { useState } from "react";
+import { Help } from "@/components/kit/Help";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Switch } from "@/components/ui/switch";
 import { failedWith, resolved } from "@/lib/feedback";
-import { getErrorMessage } from "@/lib/get-error-message";
 
 /** Why a switch and what runs don't agree, and the way out. */
 const PROBLEM: Record<NonNullable<Preview["problem"]>, string> = {
@@ -32,21 +32,23 @@ export function PreviewsView({
 }) {
 	const [asking, setAsking] = useState<Preview | null>(null);
 	return (
-		<SettingGroup
-			title="Try features before they're finished. You can turn each one off again."
-			testId="previews-settings"
-		>
+		<SettingGroup title="Unfinished features" testId="previews-settings">
 			<Pool>
 				{previews.map((p) => (
 					<SettingRow
 						key={p.id}
-						label={<label htmlFor={`preview-${p.id}`}>{p.label}</label>}
+						label={
+							<span className="inline-flex min-w-0 items-center gap-1">
+								<label htmlFor={`preview-${p.id}`}>{p.label}</label>
+								<Help
+									about={`turning off ${p.label}`}
+									text={`When you turn it off: ${p.turnedOff.says}`}
+								/>
+							</span>
+						}
 						description={
 							<>
 								<span className="block">{p.sentence}</span>
-								<span className="mt-1 block text-text-3">
-									When you turn it off: {p.turnedOff.says}
-								</span>
 								{p.problem && (
 									<span
 										className="mt-1 block text-warn"

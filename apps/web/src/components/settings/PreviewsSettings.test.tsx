@@ -38,15 +38,15 @@ async function show(list: Preview[], api: ApiMap = {}) {
 }
 
 describe("Settings, Previews", () => {
-	it("says what each one gives, what turning it off does and where to report, and shows it off", async () => {
+	it("says what each one gives and where to report, keeps what turning it off does behind its ?, and shows it off", async () => {
 		await show([preview("groups", { issue: "https://example.test/12" })]);
-		expect(by("previews-settings")?.textContent).toContain(
-			"Try features before they're finished. You can turn each one off again.",
-		);
 		const row = by("preview-row-groups");
 		expect(row?.textContent).toBe(
-			"GroupsWhat groups gives you.When you turn it off: Your data stays.Tell us what's wrong",
+			"GroupsWhat groups gives you.Tell us what's wrong",
 		);
+		expect(
+			row?.querySelector('[aria-label="About turning off groups"]'),
+		).not.toBeNull();
 		expect(row?.querySelector("a")?.href).toBe("https://example.test/12");
 		expect(isOn("groups")).toBe("false");
 	});

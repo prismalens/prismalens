@@ -336,7 +336,7 @@ function PushOptIn({
 					? "Push stopped for this device. Turn it on again."
 					: health?.state === "failing"
 						? `The last push failed${health.lastError ? `: ${health.lastError}` : ""}.`
-						: "A push carries ids only; this device fetches the words from PrismaLens.";
+						: "A push never holds a thread's text.";
 	return (
 		<SettingGroup title={setting.label} testId={setting.anchor}>
 			<Pool>

@@ -7,6 +7,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
+import { Help } from "@/components/kit/Help";
 import { settingOf } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
 import { CopyButton } from "@/components/shared/CopyButton";
@@ -377,16 +378,7 @@ export function AboutSettings() {
 	const { update } = about;
 	return (
 		<>
-			<SettingGroup
-				title="This install"
-				testId="about-install"
-				description={
-					<>
-						A database backup is made before each migration; restore it in place
-						of <Mono>data/prismalens.db</Mono> to go back a version.
-					</>
-				}
-			>
+			<SettingGroup title="This install" testId="about-install">
 				<Pool>
 					<SettingRow
 						label="Version"
@@ -447,12 +439,21 @@ export function AboutSettings() {
 						/>
 					)}
 					<SettingRow
-						label="Last database backup"
+						label={
+							<span className="inline-flex min-w-0 items-center gap-1">
+								Last database backup
+								<Help
+									about="Last database backup"
+									text="Made before each migration. To go back a version, restore it in place of data/prismalens.db."
+								/>
+							</span>
+						}
+						testId="about-backup"
 						description={
 							about.latestBackup ? (
 								<Mono>{about.latestBackup}</Mono>
 							) : (
-								"None yet"
+								<>None yet</>
 							)
 						}
 					>
