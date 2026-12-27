@@ -85,4 +85,62 @@ describe("ThreadPrChip (#1101)", () => {
 		expect(onOpen).toHaveBeenCalledTimes(1);
 		expect(onOpen).toHaveBeenCalledWith("pr-412");
 	});
+	it("opens the PR once it is known when its stand-in was tapped while the thread loaded (#1193 bar 15.1)", async () => {
+		const openList = vi.fn();
+		const openPr = vi.fn();
+		const standIn = {
+			id: "",
+			number: 412,
+			tone: "failing" as const,
+			checks: { state: "failing" as const, total: 10, failed: 2, pending: 1 },
+		};
+		await act(async () => {
+			root.render(<ThreadPrChip pr={standIn} more={0} onOpen={openList} />);
+		});
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="thread-pr-chip"]')
+				?.click();
+		});
+
+		await act(async () => {
+			root.render(
+				<ThreadPrChip
+					pr={{ ...standIn, id: "pr-412" }}
+					more={0}
+					onOpen={openPr}
+				/>,
+			);
+		});
+
+		expect([openList.mock.calls, openPr.mock.calls]).toEqual([
+			[[""]],
+			[["pr-412"]],
+		]);
+	});
+
+	it("opens nothing when its stand-in gives way to the PR untapped", async () => {
+		const openPr = vi.fn();
+		const standIn = {
+			id: "",
+			number: 412,
+			tone: "failing" as const,
+			checks: { state: "failing" as const, total: 10, failed: 2, pending: 1 },
+		};
+		await act(async () => {
+			root.render(<ThreadPrChip pr={standIn} more={0} onOpen={vi.fn()} />);
+		});
+
+		await act(async () => {
+			root.render(
+				<ThreadPrChip
+					pr={{ ...standIn, id: "pr-412" }}
+					more={0}
+					onOpen={openPr}
+				/>,
+			);
+		});
+
+		expect(openPr).not.toHaveBeenCalled();
+	});
 });
