@@ -216,7 +216,7 @@ async function compare(repo, a, b) {
 async function loadRegistry(checkout) {
 	return import(
 		pathToFileURL(
-			join(checkout, "packages/@prismalens/config/dist/providers/harness.js"),
+			join(checkout, "packages/wire/dist/config/providers/harness.js"),
 		).href
 	);
 }

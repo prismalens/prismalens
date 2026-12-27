@@ -170,7 +170,7 @@ jobs:
           echo "${digest#sha256:}  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode"
       - name: Run every permission level
-        run: pnpm --filter prismalens exec tsx scripts/opencode-levels.ts "$RUNNER_TEMP/opencode/opencode"
+        run: pnpm --filter prismalens exec tsx scripts/engine/opencode-levels.ts "$RUNNER_TEMP/opencode/opencode"
 
   # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
   # Started by hand, before a release: nearly every night changes something, and each PR costs a full CI run.

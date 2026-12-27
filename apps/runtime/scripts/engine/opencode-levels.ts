@@ -5,7 +5,7 @@
  * Proves on a real OpenCode 2.x that each permission level holds: a repository that allows every tool
  * is asked about as if it said nothing, in the thread and in a sub-agent. The model is scripted, the
  * home a scratch one. A settings watcher that can't be turned off fails every level's start check.
- *   tsx scripts/opencode-levels.ts <opencode binary> [scenario,...]
+ *   tsx scripts/engine/opencode-levels.ts <opencode binary> [scenario,...]
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";

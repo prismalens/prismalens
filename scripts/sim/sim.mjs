@@ -114,7 +114,7 @@ async function useFakeAdapters(
 ) {
 	// Built output, so imported only once a sim needs it.
 	const { HARNESS_REGISTRY } = await import(
-		"../../packages/@prismalens/config/dist/harness.js"
+		"../../packages/wire/dist/config/harness.js"
 	);
 	const ownAdapter = Object.fromEntries(
 		Object.values(HARNESS_REGISTRY)

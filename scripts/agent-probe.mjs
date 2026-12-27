@@ -59,7 +59,7 @@ async function loadBuilt(checkout, withAdapters) {
 	const load = (rel) => import(pathToFileURL(join(checkout, rel)).href);
 	const host = await load("packages/agent-host/dist/index.js");
 	const { HARNESS_REGISTRY } = await load(
-		"packages/@prismalens/config/dist/providers/harness.js",
+		"packages/wire/dist/config/providers/harness.js",
 	);
 	const adapters = withAdapters
 		? await load("packages/agent-adapters/dist/index.js")

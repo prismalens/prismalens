@@ -34,7 +34,7 @@ import {
 	isOlder,
 	readWorkspaceLock,
 	resolveWindowsPowerShell,
-} from "../packages/@prismalens/config/dist/index.js";
+} from "../apps/runtime/dist/src/host/config/index.js";
 import { windowsSpawnPlan } from "../packages/cli/dist/src/cli/windows-spawn.js";
 import { checkUpgrade } from "./install/check-upgrade.mjs";
 import {
