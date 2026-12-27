@@ -123,6 +123,7 @@ model DeviceSession {
   createdAt     DateTime  @default(now())
   lastSeenAt    DateTime?
   revokedAt     DateTime?
+  keyedAt       DateTime? // its key was given at pairing or first used; empty may ask for it once
   pairingLinkId String    @unique
 
   pairingLink PairingLink @relation(fields: [pairingLinkId], references: [id])

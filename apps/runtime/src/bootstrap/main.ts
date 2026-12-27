@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
-import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
+import { DEVICE_KEY_HEADER, LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import type { NextFunction, Request, Response } from "express";
 import { InstanceIdentity } from "../host/access/instance-identity.js";
@@ -314,7 +314,12 @@ async function bootstrap() {
 			origin: allowedOrigins,
 			credentials: true, // Allow cookies for dashboard authentication
 			methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-			allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+			allowedHeaders: [
+				"Content-Type",
+				"Authorization",
+				"X-Requested-With",
+				DEVICE_KEY_HEADER,
+			],
 		});
 
 		logger.debug(`CORS enabled for origins: ${allowedOrigins.join(", ")}`);

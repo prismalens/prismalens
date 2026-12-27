@@ -20,7 +20,14 @@ export interface RouteMeta {
 	refusal?: string;
 	/** The preview it belongs to: while that is off the route answers as if it did not exist. */
 	preview?: PreviewId;
+	/** It gives a device its key back, so it can't ask for one; what it takes instead is its handler's check. */
+	givesKey?: true;
 }
+
+/** What a paired device sends beside its token on every route above `view`. */
+export const DEVICE_KEY_HEADER = "x-prismalens-device-key";
+/** `data.reason` of the 403 a device without its key gets. */
+export const DEVICE_KEY_REASON = "device-key";
 
 export const oc = base.$meta<RouteMeta>({});
 

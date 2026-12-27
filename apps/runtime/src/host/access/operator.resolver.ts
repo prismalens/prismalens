@@ -11,13 +11,17 @@
  */
 
 import { Injectable } from "@nestjs/common";
+import { DEVICE_KEY_HEADER } from "@prismalens/wire";
 import type { Request } from "express";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import {
 	authenticateDeviceToken,
 	type DeviceRecord,
+	deviceKeyMatches,
 	prismaPairingStore,
 } from "../auth/index.js";
+import * as clock from "../clock.js";
+import { getOrCreateAuthSecret } from "../config/index.js";
 import {
 	type DeviceCredential,
 	readDeviceCredential,
@@ -48,6 +52,19 @@ export class OperatorResolver {
 	async resolve(request: Request): Promise<Operator | null> {
 		const { operator } = await this.resolveWithReason(request);
 		return operator;
+	}
+
+	/** Whether the request carries its device's key; the first time it does settles the key. */
+	async holdsKey(request: Request, device: DeviceRecord): Promise<boolean> {
+		const sent = request.headers[DEVICE_KEY_HEADER];
+		if (
+			typeof sent !== "string" ||
+			!deviceKeyMatches(sent, device.id, getOrCreateAuthSecret())
+		)
+			return false;
+		if (!device.keyedAt)
+			await prismaPairingStore(this.prisma).settleKey(device.id, clock.date());
+		return true;
 	}
 
 	async resolveWithReason(request: Request): Promise<OperatorResolution> {

@@ -68,6 +68,8 @@ export interface HandlerRoute {
 	refusal: string;
 	/** The preview it belongs to; the guard refuses it while that is off. */
 	preview?: PreviewId;
+	/** The caller has to send its device key (contracts/access.ts). */
+	needsKey: boolean;
 }
 
 const under = (prefix: unknown, path: unknown) =>
@@ -100,6 +102,7 @@ export function routeOf(controller: object, handler: object): HandlerRoute {
 		access,
 		refusal: meta?.refusal ?? (access ? LEVELS[access].refusal : NO_LEVEL),
 		...(preview ? { preview } : {}),
+		needsKey: access !== null && access !== "view" && !meta?.givesKey,
 	};
 }
 

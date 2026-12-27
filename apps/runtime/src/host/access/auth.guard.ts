@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
+import { DEVICE_KEY_REASON } from "@prismalens/wire";
 import type { Request } from "express";
 import { PreviewsService } from "../previews/previews.service.js";
 import { OperatorResolver } from "./operator.resolver.js";
@@ -21,6 +22,10 @@ import { refusalOf, routeOf } from "./route-access.js";
 
 /** What a route of a preview that is off answers, to anyone. */
 export const PREVIEW_OFF = "This isn't available.";
+
+/** What a device without its key is told. */
+export const KEY_MISSING =
+	"This device needs its key to do that. Reload the page, or pair this device again.";
 
 /** Signs the caller in, then holds each route to the level it declares (route-access.ts). */
 @Injectable()
@@ -61,6 +66,16 @@ export class AuthGuard implements CanActivate {
 			if (refusal !== null)
 				throw new ForbiddenException(
 					new ORPCError("FORBIDDEN", { message: refusal }).toJSON(),
+				);
+			if (
+				route.needsKey &&
+				!(await this.operator.holdsKey(request, resolution.operator.device))
+			)
+				throw new ForbiddenException(
+					new ORPCError("FORBIDDEN", {
+						message: KEY_MISSING,
+						data: { reason: DEVICE_KEY_REASON },
+					}).toJSON(),
 				);
 			request.operator = resolution.operator;
 			return true;

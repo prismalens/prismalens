@@ -7,9 +7,12 @@ import { terminalContract } from "@prismalens/wire";
 import type { Request } from "express";
 import {
 	claimOperatorLink,
+	deviceKeyFor,
 	PairingError,
 	prismaPairingStore,
 } from "../../host/auth/index.js";
+import * as clock from "../../host/clock.js";
+import { getOrCreateAuthSecret } from "../../host/config/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
 import { TerminalService } from "./terminal.service.js";
@@ -92,7 +95,14 @@ export class TerminalController {
 					const key = issueTerminalKey(request, device);
 					if (!key)
 						throw new ORPCError("FORBIDDEN", { data: { reason: "not-host" } });
-					return { key };
+					await prismaPairingStore(this.prisma).settleKey(
+						device.id,
+						clock.date(),
+					);
+					return {
+						key,
+						deviceKey: deviceKeyFor(device.id, getOrCreateAuthSecret()),
+					};
 				},
 			),
 		};

@@ -11,15 +11,21 @@
 
 import { Controller, Logger, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
-import { type PushHealth, pairingContract } from "@prismalens/wire";
+import {
+	DEVICE_KEY_REASON,
+	type PushHealth,
+	pairingContract,
+} from "@prismalens/wire";
 import type { Request } from "express";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
 import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import {
+	authenticateDevice,
 	buildPairingUrl,
 	createPairingLink,
 	type DeviceRecord,
+	deviceKeyFor,
 	OPERATE_SCOPE,
 	PairingError,
 	prismaPairingStore,
@@ -27,8 +33,10 @@ import {
 	redeemPairingLink,
 } from "../auth/index.js";
 import * as clock from "../clock.js";
+import { getOrCreateAuthSecret } from "../config/index.js";
 import { pushHealth } from "../push/push.service.js";
-import { deviceCookieHeader } from "./device-cookie.js";
+import { KEY_MISSING } from "./auth.guard.js";
+import { deviceCookieHeader, readCookie } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
 import { Public } from "./public.decorator.js";
@@ -39,6 +47,19 @@ export class PairingController {
 
 	private get store() {
 		return prismaPairingStore(this.prisma);
+	}
+
+	@Implement(pairingContract.claimKey)
+	claimKey() {
+		return implement(pairingContract.claimKey).handler(async ({ context }) => {
+			const device = (context.request as Request).operator?.device;
+			if (!device || device.keyedAt)
+				throw new ORPCError("FORBIDDEN", {
+					message: KEY_MISSING,
+					data: { reason: DEVICE_KEY_REASON },
+				});
+			return { deviceKey: deviceKeyFor(device.id, getOrCreateAuthSecret()) };
+		});
 	}
 
 	@Implement(pairingContract.manage)
@@ -146,6 +167,22 @@ export class PairingRedeemController {
 		private readonly instance: InstanceIdentity,
 	) {}
 
+	/** A browser that pairs again leaves its old device: nobody holds it, and its push goes on under the new one. */
+	private async replaces(request: Request, id: string): Promise<void> {
+		const store = prismaPairingStore(this.prisma);
+		const token = readCookie(
+			request.headers.cookie,
+			this.instance.deviceCookie,
+		);
+		const old = token ? await authenticateDevice(store, token) : null;
+		if (!old || old.id === id) return;
+		await this.prisma.pushSubscription.updateMany({
+			where: { deviceId: old.id },
+			data: { deviceId: id },
+		});
+		await store.revokeDevice(old.id, clock.date());
+	}
+
 	@Implement(pairingContract.redeem)
 	redeem() {
 		return implement(pairingContract.redeem).handler(
@@ -161,6 +198,7 @@ export class PairingRedeemController {
 						},
 					);
 					const own = this.instance.deviceCookie;
+					await this.replaces(request, redeemed.device.id);
 					const secure = this.instance.secureFor(request);
 					// Other prismalens.device.* cookies may belong to a live instance on another port (#763).
 					request.res?.append(
@@ -170,6 +208,10 @@ export class PairingRedeemController {
 					const terminalKey = issueTerminalKey(request, redeemed.device);
 					return {
 						device: { id: redeemed.device.id, name: redeemed.device.name },
+						deviceKey: deviceKeyFor(
+							redeemed.device.id,
+							getOrCreateAuthSecret(),
+						),
 						...(terminalKey ? { terminalKey } : {}),
 					};
 				} catch (error) {
