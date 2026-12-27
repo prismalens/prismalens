@@ -108,7 +108,8 @@ export function waitingLine(
 				: cronWords(w.schedule);
 		case "wake":
 			return `Wakes ${at(w.at)}`;
-		case "command":
+		// The last kind, a command.
+		default:
 			return `Waiting for ${w.command}`;
 	}
 }
