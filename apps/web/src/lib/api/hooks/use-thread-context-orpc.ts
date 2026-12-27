@@ -3,11 +3,12 @@
 
 import type { LinkCandidate } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
+import { useHost } from "@/lib/host/session";
 import { useLiveRefreshInterval } from "../live-refresh";
-import { client, orpc } from "../orpc-client";
 
 /** What the right panel shows for one thread (`GET /threads/{id}/context`). */
 export function useThreadContext(id: string | null, live = false) {
+	const { orpc } = useHost();
 	const down = useLiveRefreshInterval() !== false;
 	return useQuery({
 		...orpc.threads.context.queryOptions({ input: { id: id ?? "" } }),
@@ -24,6 +25,7 @@ export function useResolvedLinks(
 	candidates: LinkCandidate[],
 	enabled: boolean,
 ) {
+	const { client } = useHost();
 	return useQuery({
 		queryKey: ["thread-links", threadId, messageKey],
 		queryFn: () =>

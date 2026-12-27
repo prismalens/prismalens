@@ -59,9 +59,9 @@ import {
 	useThreadAskState,
 	useThreadFeed,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
 import { appFacts } from "@/lib/app-commands";
 import { notice } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { goCaps, PLACES } from "@/lib/places";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { rowContext, rowLine, threadLink } from "@/lib/thread-rows";
@@ -124,6 +124,7 @@ export function Palette({
 	/** Keys typed after Ctrl K before the palette loaded (SearchHost). */
 	takeTyped?: () => string;
 }) {
+	const { orpc } = useHost();
 	const navigate = useNavigate();
 	const { theme, setTheme } = useTheme();
 	const phone = useMediaQuery(PHONE);

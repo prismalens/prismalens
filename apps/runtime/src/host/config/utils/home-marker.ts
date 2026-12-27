@@ -77,12 +77,17 @@ export function sourceCheckout(from?: string): string | null {
 	return found;
 }
 
-/** Whether an app built into this checkout runs, not its source: only a packaged one loads this from node_modules. */
+/** Whether an app built into this checkout runs: the checkout's own code loads only from the runtime's src or dist. */
 export function packagedIn(
 	checkout: string,
 	from = path.dirname(fileURLToPath(import.meta.url)),
 ): boolean {
-	return path.relative(checkout, from).split(path.sep).includes("node_modules");
+	const [apps, app, tree] = path.relative(checkout, from).split(path.sep);
+	return !(
+		apps === "apps" &&
+		app === "runtime" &&
+		(tree === "src" || tree === "dist")
+	);
 }
 
 const SOURCE_MARK = "+source";

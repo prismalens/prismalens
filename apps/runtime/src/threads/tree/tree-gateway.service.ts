@@ -7,6 +7,7 @@ import {
 	GatewayService,
 	type LevelArgs,
 } from "../../transport/gateway/gateway.service.js";
+import { withDoing } from "../asks/ask-action.js";
 import { commandsData } from "../commands/command-tools.js";
 import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { PendingActionsService } from "./pending-actions.service.js";
@@ -47,7 +48,7 @@ export class TreeGateway implements OnModuleInit {
 					takesGate: tool.takesGate,
 					run: (caller, args) =>
 						this.gateway.runAllowed(tool, caller, args as LevelArgs),
-					describe: (args) => (args as LevelArgs).asked,
+					describe: (args) => withDoing((args as LevelArgs).asked),
 					done: (_args, value) => tool.done?.(value) ?? "done.",
 				});
 		this.gateway.bindTree({

@@ -14,16 +14,17 @@ import {
 	type QueryClient,
 	useQuery,
 } from "@tanstack/react-query";
-import { ConnectionError, orpc } from "@/lib/api/orpc-client";
+import { ConnectionError } from "@/lib/api/orpc-client";
+import { type AnyHost, hostSession, useHost } from "@/lib/host/session";
 
-export const operatorQueryOptions = () => ({
-	...orpc.operator.whoami.queryOptions({ input: {} }),
+export const operatorQueryOptions = (host: AnyHost) => ({
+	...hostSession(host).orpc.operator.whoami.queryOptions({ input: {} }),
 	staleTime: 60_000,
 	retry: 1,
 });
 
 export function useOperator() {
-	const query = useQuery(operatorQueryOptions());
+	const query = useQuery(operatorQueryOptions(useHost()));
 	return {
 		...query,
 		via: query.data?.via ?? null,
@@ -44,21 +45,21 @@ export async function readOperator(queryClient: QueryClient): Promise<Whoami> {
 	// A paired device navigates at once; a stale answer is re-read behind it, so a click
 	// that only opens a panel never waits on the link (#1101 category 15 item 1).
 	const paired = queryClient.getQueryData<Whoami>(
-		operatorQueryOptions().queryKey,
+		operatorQueryOptions(queryClient).queryKey,
 	);
 	if (paired?.via) {
-		void queryClient.prefetchQuery(operatorQueryOptions());
+		void queryClient.prefetchQuery(operatorQueryOptions(queryClient));
 		return paired;
 	}
 	try {
-		return await queryClient.fetchQuery(operatorQueryOptions());
+		return await queryClient.fetchQuery(operatorQueryOptions(queryClient));
 	} catch (error) {
 		// A navigation during a dropped link keeps the device it already knows (#1101 category 12).
 		const known = queryClient.getQueryData<Whoami>(
-			operatorQueryOptions().queryKey,
+			operatorQueryOptions(queryClient).queryKey,
 		);
 		if (error instanceof ConnectionError && known) return known;
 		if (!(error instanceof CancelledError)) throw error;
-		return queryClient.fetchQuery(operatorQueryOptions());
+		return queryClient.fetchQuery(operatorQueryOptions(queryClient));
 	}
 }

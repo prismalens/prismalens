@@ -14,7 +14,8 @@ vi.mock("../orpc-client", () => ({
 	client: { browser: { input: send, control } },
 	orpc: { browser: { status: { key: () => [] } } },
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 	useMutation: (options: {
 		mutationFn: (value: never) => Promise<unknown>;

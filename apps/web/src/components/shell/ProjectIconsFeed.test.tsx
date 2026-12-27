@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { allRepositoriesOptions } from "@/lib/api/hooks/use-repositories-orpc";
@@ -10,7 +10,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import { renderWithApp } from "@/test/render";
 import { ProjectIconsFeed } from "./ProjectIconsFeed";
 
-const repositoriesQueryKey = allRepositoriesOptions().queryKey;
+const repositoriesQueryKey = allRepositoriesOptions(new QueryClient()).queryKey;
 const hostImagesQueryKey = orpc.sources.hostImages.queryOptions({
 	input: {},
 }).queryKey;

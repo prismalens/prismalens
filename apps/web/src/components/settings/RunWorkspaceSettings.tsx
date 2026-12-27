@@ -38,8 +38,8 @@ import {
 	useThreadSettings,
 	useUpdateThreadSettings,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
 import { sizeWord } from "@/lib/evidence-files";
+import { useHost } from "@/lib/host/session";
 
 /** The default the composer's workspace chip starts on; a project remembers its own last pick. */
 function WorkInGroup() {
@@ -96,6 +96,7 @@ function WorkInGroup() {
 
 /** Settings → Runs → Workspace (#925): the global settings, and what was removed and why. */
 export function RunWorkspaceSettings() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const query = useQuery(orpc.runWorkspaces.get.queryOptions());
 	const removals = useQuery(orpc.runWorkspaces.removals.queryOptions());
@@ -221,6 +222,7 @@ export function RunWorkspaceSettings() {
  * size, largest first, each with Remove. A full disk's Blocked thread opens this.
  */
 function DiskGroup() {
+	const { orpc } = useHost();
 	const options = orpc.runWorkspaces.disk.queryOptions();
 	const query = useQuery(options);
 	const data = query.data;
@@ -281,6 +283,7 @@ function CopiesGroup({
 	copies: RunWorkspaceGlobal["copies"];
 	canEdit: boolean;
 }) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const [draft, setDraft] = useState(copies.location ?? "");
 	useEffect(() => setDraft(copies.location ?? ""), [copies.location]);

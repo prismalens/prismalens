@@ -13,6 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { type AnyHost, hostSession, useHost } from "@/lib/host/session";
 
 /**
  * The thread's diff for one scope (#1101 category 16), polled while a turn runs: files and
@@ -25,7 +26,7 @@ export function useScopedChanges(
 	live: boolean,
 ) {
 	return useQuery({
-		...scopedChangesOptions(runId, scope, turn),
+		...scopedChangesOptions(useHost(), runId, scope, turn),
 		refetchInterval: live ? 5000 : false,
 		retry: false,
 		enabled: runId !== "",
@@ -34,11 +35,12 @@ export function useScopedChanges(
 
 /** The query `useScopedChanges` reads, for the route to start as a diff landing matches. */
 export function scopedChangesOptions(
+	host: AnyHost,
 	runId: string,
 	scope: DiffScope,
 	turn: number | undefined,
 ) {
-	return orpc.threadRuns.getChanges.queryOptions({
+	return hostSession(host).orpc.threadRuns.getChanges.queryOptions({
 		input: {
 			id: runId,
 			scope,
@@ -50,13 +52,14 @@ export function scopedChangesOptions(
 
 /** One file's patch between two snapshot commits: it never changes, so it is fetched once. */
 export function filePatchOptions(
+	host: AnyHost,
 	runId: string,
 	repo: string,
 	ends: { from: string; to: string },
 	path: string,
 ) {
 	return {
-		...orpc.threadRuns.getChangesPatch.queryOptions({
+		...hostSession(host).orpc.threadRuns.getChangesPatch.queryOptions({
 			input: { id: runId, repo, from: ends.from, to: ends.to, path },
 		}),
 		staleTime: Number.POSITIVE_INFINITY,
@@ -73,7 +76,13 @@ export function useFilePatch(
 	enabled: boolean,
 ) {
 	return useQuery({
-		...filePatchOptions(runId, repo, ends ?? { from: "", to: "" }, path),
+		...filePatchOptions(
+			useHost(),
+			runId,
+			repo,
+			ends ?? { from: "", to: "" },
+			path,
+		),
 		enabled: enabled && !!ends,
 	});
 }
@@ -190,6 +199,7 @@ export function revertToast(
 
 /** Revert and Undo; refetches every scope after. */
 export function useRevert(runId: string) {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	return useMutation({
 		meta: { ownError: "revertOrSay shows its own toast" },
@@ -262,6 +272,7 @@ export function useTranscriptTurnChanges(
 	runId: string,
 	seq: { start: number; next: number | null },
 ) {
+	const { orpc } = useHost();
 	const all = useScopedChanges(runId, "all", undefined, false);
 	const ok = all.data?.repos.find((r) => r.state === "ok" && r.scoped);
 	const turns = ok?.state === "ok" ? (ok.scoped?.turns ?? []) : [];

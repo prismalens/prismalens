@@ -7,7 +7,8 @@ import { scopedChangesOptions } from "@/components/thread/diff/use-scoped-change
 import { panelSearchOf } from "@/components/thread/panel/panel-model";
 import { ThreadPage } from "@/components/thread/ThreadPage";
 import { threadLanding } from "@/components/thread/thread-landing";
-import { client, orpc } from "@/lib/api/orpc-client";
+import { orpc } from "@/lib/api/orpc-client";
+import { hostOf } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { prefetchWindow } from "@/lib/thread-window/prefetch";
 
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 		if (!preload)
 			void ownError(
 				"Quiet: the open thread marks itself seen",
-				client.threads.visit({ id: params.id }),
+				hostOf(context.queryClient).client.threads.visit({ id: params.id }),
 			).then(
 				() =>
 					context.queryClient.invalidateQueries({
@@ -42,7 +43,9 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 				() => {},
 			);
 		void context.queryClient.prefetchQuery(
-			orpc.threadRuns.get.queryOptions({ input: { id: params.id } }),
+			hostOf(context.queryClient).orpc.threadRuns.get.queryOptions({
+				input: { id: params.id },
+			}),
 		);
 		prefetchWindow(
 			context.queryClient,
@@ -51,7 +54,12 @@ export const Route = createFileRoute("/_authenticated/threads/$id")({
 		);
 		if (deps.changes)
 			void context.queryClient.prefetchQuery(
-				scopedChangesOptions(params.id, deps.scope ?? "all", deps.turn),
+				scopedChangesOptions(
+					context.queryClient,
+					params.id,
+					deps.scope ?? "all",
+					deps.turn,
+				),
 			);
 	},
 	component: function ThreadRoute() {

@@ -16,9 +16,10 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { failedWith, resolved } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { useLiveRefreshInterval } from "../live-refresh";
-import { client, orpc } from "../orpc-client";
+import { orpc } from "../orpc-client";
 
 /**
  * The engine and this thread's tabs in the host browser (#1061), polled while the pane shows.
@@ -28,6 +29,7 @@ export function useBrowserStatus(
 	threadId: string,
 	{ live = false }: { live?: boolean } = {},
 ) {
+	const { orpc } = useHost();
 	const liveInterval = useLiveRefreshInterval();
 	return useQuery({
 		...orpc.browser.status.queryOptions({ input: { id: threadId } }),
@@ -48,6 +50,7 @@ export function useBrowserStream(
 	tabId: string | null,
 	frames = true,
 ): BrowserView {
+	const { client, orpc } = useHost();
 	const queryClient = useQueryClient();
 	const [view, setView] = useState<BrowserView>({
 		frame: null,
@@ -123,6 +126,7 @@ function merge(a: BrowserInput, b: BrowserInput): BrowserInput | null {
 }
 
 export function useBrowserActions(threadId: string) {
+	const { client, orpc } = useHost();
 	const queryClient = useQueryClient();
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: orpc.browser.status.key() });
@@ -211,6 +215,7 @@ export function useBrowserActions(threadId: string) {
 
 /** Settings, Browser: who may use it and where links open (#1061). */
 export function useBrowserSettings(enabled = true) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.browser.getSettings.queryOptions({ input: {} }),
 		enabled,
@@ -230,6 +235,7 @@ const settingKey = (change: BrowserSettingsChange) =>
 	`browser:setting:${Object.keys(change).sort().join()}`;
 
 export function useUpdateBrowserSettings() {
+	const { client, orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		meta: { ownError: "Its own toast names what failed" },
@@ -255,6 +261,7 @@ export function useUpdateBrowserSettings() {
 
 /** Signs every site out of the app's browsers; the answer names the ones it cleared. */
 export function useClearBrowser() {
+	const { client, orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: () => client.browser.clear({}),

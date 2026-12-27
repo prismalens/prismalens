@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { Hint } from "@/components/shared/Hint";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { settleEndsLine } from "@/lib/settle-holds";
 
 /** The row's one-click Settle; its hint previews what Settle ends, read on first hover (#1101 cat 2). */
@@ -19,6 +19,7 @@ export function RowSettle({
 	id: string;
 	onSettle: () => void;
 }) {
+	const { orpc } = useHost();
 	const [asked, setAsked] = useState(false);
 	const preview = useQuery({
 		...orpc.threads.settlePreview.queryOptions({ input: { id } }),

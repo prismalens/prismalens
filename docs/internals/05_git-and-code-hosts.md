@@ -4,14 +4,14 @@ Git actions and pull request work run in the backend. Commit, push, opening a pu
 
 ## Where it lives
 
-All under `packages/api/src/modules/`:
+All under `apps/runtime/src/`:
 
 - **Actions**: `threads/git-actions.service.ts` is the one entry point; `git-local.ts` does local git, and `git-host-write.ts` does pushes and host writes.
 - **Code hosts**: `threads/code-hosts/`, with the `CodeHostAdapter` interface in `adapter.ts`, the list in `registry.ts`, and one file per host.
 - **Pull requests**: `threads/pull-requests.service.ts` for linking, reading, checks and replies; `threads/pr-subscriptions/` for watching events.
-- **Credentials**: `integrations/git-credential.service.ts` and `git-access.ts`, with `core/harness/git-credential.ts` and `git-env.ts`.
+- **Credentials**: `integrations/api/git-credential.service.ts` and `git-access.ts`, with `agents/harness/git-credential.ts` and `git-env.ts`.
 
-Host facts such as the CLI, API base and auth scheme live in `packages/@prismalens/config/src/code-hosts.ts`, fed by the code-host providers.
+Host facts such as the CLI, API base and auth scheme live in `packages/wire/src/config/code-hosts.ts`, fed by the code-host providers.
 
 ## How it works
 

@@ -14,6 +14,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { useHost } from "@/lib/host/session";
 import type { OwnError } from "@/lib/save-errors";
 import { orpc } from "../orpc-client";
 
@@ -30,6 +31,7 @@ export const harnessKeys = {
 };
 
 export function useHarnesses(enabled = true) {
+	const { orpc } = useHost();
 	return useQuery({
 		enabled,
 		...orpc.settings.harnesses.getHarnesses.queryOptions({
@@ -56,6 +58,7 @@ export function useHarnesses(enabled = true) {
  * carries that verdict, never this hook.
  */
 export function useHarnessSettings() {
+	const { orpc } = useHost();
 	return useQuery(
 		orpc.settings.harnesses.getSettings.queryOptions({
 			input: {},
@@ -69,6 +72,7 @@ export function useHarnessSettings() {
  * harness changes whether a thread would start right now.
  */
 export function useUpdateHarnessSettings(ownError?: OwnError) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 
 	return useMutation({
@@ -97,6 +101,7 @@ export function useUpdateHarnessSettings(ownError?: OwnError) {
  * operator asks for it, never on page load.
  */
 export function useCheckHarness(id?: string, ownError?: OwnError) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const pending = useIsMutating({
 		mutationKey: orpc.settings.harnesses.checkHarness.mutationKey(),
@@ -120,6 +125,7 @@ export function useCheckHarness(id?: string, ownError?: OwnError) {
 
 /** A new isolated instance of an agent, with its own home and sign-in (#1398). */
 export function useCreateAgentInstance() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.settings.harnesses.createInstance.mutationOptions({
@@ -132,6 +138,7 @@ export function useCreateAgentInstance() {
 
 /** Remove an added login (`POST /agents/instances/remove`): its row, sign-in and history. */
 export function useRemoveAgentInstance() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.agents.instances.remove.mutationOptions({
@@ -144,6 +151,7 @@ export function useRemoveAgentInstance() {
 
 /** Check all (`POST /settings/harness/check-all`, #1180): every installed agent whose check runs isolated, in turn. */
 export function useCheckAllHarnesses() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 
 	return useMutation({
@@ -196,6 +204,7 @@ export function useThreadReadiness(): ThreadReadiness {
  * Reset all data (threads and their runs)
  */
 export function useResetData() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 
 	return useMutation({
@@ -213,6 +222,7 @@ export function useResetData() {
  * Factory reset - delete everything
  */
 export function useFactoryReset() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.settings.danger.factoryReset.mutationOptions({

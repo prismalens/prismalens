@@ -358,7 +358,7 @@ jobs:
         if: matrix.shard == 1
         run: |
           pnpm --filter @prismalens/agent-host exec vitest run --reporter=verbose src/path-lookup.test.ts src/process.test.ts src/workspace/git.test.ts
-          pnpm --filter prismalens exec vitest run --reporter=verbose src/run/provider-list.test.ts
+          pnpm --filter prismalens exec vitest run --reporter=verbose src/agents/engine/run/provider-list.test.ts
           pnpm --filter prismalens exec vitest run --reporter=verbose src/cli/program-starts.test.ts
           pnpm --filter prismalens exec vitest run --reporter=verbose src/agents/harness/agent-updates.starts.int.spec.ts src/agents/harness/git-missing.int.spec.ts src/threads/dispatch/this-machine.int.spec.ts src/threads/references/file-list.int.spec.ts
 

@@ -4,6 +4,7 @@
 import type {
 	AgentLoadoutReport,
 	Artifact,
+	AskAllowance,
 	AskAnswer,
 	AskClosedOutcome,
 	AskWhy,
@@ -34,6 +35,7 @@ import {
 import type { GatewayCall } from "../run/gateway.js";
 import { askIdentity, type PermissionOption } from "../run/permission.js";
 import { scrub } from "../run/redact.js";
+import { saidOfCall } from "../run/said.js";
 
 /**
  * The structural subset of an ACP `session/update` payload's `update` object the
@@ -707,6 +709,8 @@ export class AcpAdapter {
 		sessionId?: string,
 		options: readonly PermissionOption[] = [],
 		why?: AskWhy,
+		/** What Always would cover. */
+		allow?: AskAllowance,
 	): CanonicalEvent {
 		const meta = toolCall?.toolCallId
 			? this.toolMeta.get(toolCall.toolCallId)
@@ -720,6 +724,14 @@ export class AcpAdapter {
 		// An MCP tool's arguments are what it does, whatever command or path one names (#820).
 		const shown = detail && !title.startsWith("mcp__") ? null : askInput(input);
 		const server = mcpServerOf(toolCall?._meta);
+		// Only beside a command or path: in an MCP call these fields are its arguments.
+		const says =
+			detail && !title.startsWith("mcp__") && !server
+				? saidOfCall(
+						{ ...toolCall, rawInput: toArgs(input) },
+						this.ctx.outputSecrets,
+					)
+				: null;
 		// From the request alone, as the run's policy sees it, so a remembered ask matches it (#1020).
 		const identity = askIdentity(toolCall);
 		// What the agent offered, clipped to the record's bounds; an unknown kind is dropped.
@@ -746,6 +758,8 @@ export class AcpAdapter {
 			...(identity ? { identity } : {}),
 			...(offered.length ? { options: offered } : {}),
 			...(why ? { why } : {}),
+			...(says ? { says } : {}),
+			...(allow ? { allow } : {}),
 			...(sessionId ? { source: this.askSource(sessionId) } : {}),
 		};
 	}
@@ -814,6 +828,8 @@ export class AcpAdapter {
 		askId: string,
 		outcome: PermissionAskOutcome,
 		asked?: { title?: string; toolCallId?: string; kind?: string },
+		/** The standing allowance that answered. */
+		allowanceId?: string,
 	): CanonicalEvent {
 		const meta = asked?.toolCallId
 			? this.toolMeta.get(asked.toolCallId)
@@ -823,6 +839,7 @@ export class AcpAdapter {
 			...this.base(),
 			askId,
 			outcome,
+			...(allowanceId ? { allowanceId } : {}),
 			...(asked
 				? {
 						title: asked.title?.trim() || meta?.name || "A tool call",

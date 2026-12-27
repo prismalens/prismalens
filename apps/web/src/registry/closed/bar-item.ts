@@ -381,7 +381,7 @@ export const barItems = defineClosed(
 		"6.4": {
 			category: "6",
 			mark: "checked",
-			text: "One footer control holds the agent, model, effort, speed and permission, and shows the effort as a word and the permission as an icon. Its panel:\n   - keeps the same rows and places for every agent;\n   - dims what the model or agent lacks and says why;\n   - marks full access as a warning;\n   - says why a choice is locked.",
+			text: "One footer control holds the agent, model, effort, speed and permission, and shows the effort as a word and the permission as an icon. Its panel:\n   - keeps the same rows and places for every agent;\n   - dims what the model or agent lacks and says why;\n   - says why a choice is locked.",
 		},
 		"6.5": {
 			category: "6",
@@ -907,7 +907,7 @@ export const barItems = defineClosed(
 		"18.4": {
 			category: "18",
 			mark: "checked",
-			text: "A dangerous choice states its risk at the row and asks for a second confirmation.",
+			text: "An action that loses something for good, such as a delete, states what is lost and asks for a second confirmation. A permission level does neither: picking it sets it.",
 		},
 		"18.5": {
 			category: "18",
@@ -997,7 +997,7 @@ export const barItems = defineClosed(
 		"21.6": {
 			category: "21",
 			mark: "checked",
-			text: "On wide screens the thread's top-right box is always present at a fixed place and size; only its contents change. It gives way to the open panel.",
+			text: "On wide screens the details box stands beside the conversation, at one place and width on every thread, its sections in the person's order. An open panel keeps it while the conversation has 560 px; else a header button opens it.",
 		},
 		"21.7": {
 			category: "21",

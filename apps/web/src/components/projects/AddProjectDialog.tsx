@@ -31,8 +31,8 @@ import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
 import { useGitHosts } from "@/lib/api/hooks/use-app-settings-orpc";
 import { useImportAvailability } from "@/lib/api/hooks/use-project-import";
-import { orpc } from "@/lib/api/orpc-client";
 import { useFolderPicker } from "@/lib/folder-picker";
+import { useHost } from "@/lib/host/session";
 import {
 	BROWSE_ERROR,
 	isGitUrl,
@@ -87,6 +87,7 @@ export function AddProjectDialog({
 	/** A folder already picked elsewhere, so a rejected pick need not be found again. */
 	initialPath?: string;
 }) {
+	const { orpc } = useHost();
 	const [typed, setTyped] = useState(initialPath);
 	const [hidden, setHidden] = useState(false);
 	useEffect(() => {

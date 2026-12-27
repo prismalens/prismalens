@@ -18,7 +18,8 @@ vi.mock("@tanstack/react-router", () => ({
 	useLocation: (o: { select: (l: { pathname: string }) => unknown }) =>
 		o.select({ pathname: state.pathname }),
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useIsFetching: ({ predicate }: { predicate: (q: unknown) => boolean }) =>
 		state.pending.filter((queryKey) =>
 			predicate({ queryKey, state: { status: "pending" } }),

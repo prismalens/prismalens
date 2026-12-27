@@ -18,12 +18,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
-import { orpc } from "@/lib/api/orpc-client";
 import { guessDeviceName, namesBrowser } from "@/lib/device-name";
 import { formatClock, formatDate } from "@/lib/format-time";
+import { useHost } from "@/lib/host/session";
 import { pushSupport, turnPushOff, turnPushOn } from "@/lib/push";
 
 export function useDevices(enabled = true) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.pairing.manage.listDevices.queryOptions({ input: {} }),
 		enabled,
@@ -55,6 +56,7 @@ export function deviceLine(d: PairedDevice, now: Date = new Date()): string {
 }
 
 export function DevicesTab() {
+	const { orpc } = useHost();
 	const { managesPairing } = useOperator();
 	const queryClient = useQueryClient();
 	const devices = useDevices(managesPairing);
@@ -159,6 +161,7 @@ function DeviceRow({
 	onRevoke: () => void;
 	onRenamed: () => Promise<unknown>;
 }) {
+	const { orpc } = useHost();
 	const [editing, setEditing] = useState(false);
 	const [name, setName] = useState(device.name);
 	const rename = useMutation({
@@ -364,6 +367,7 @@ function PushOptIn({
 const LOOPBACK = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/i;
 
 function PairAnother() {
+	const { orpc } = useHost();
 	const here = typeof window === "undefined" ? "" : window.location.origin;
 	const [origin, setOrigin] = useState(here);
 	const [canStartRuns, setCanStartRuns] = useState(false);

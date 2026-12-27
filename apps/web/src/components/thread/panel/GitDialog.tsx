@@ -16,9 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import type { DialogAction } from "./details.actions";
 
 interface Props {
@@ -31,6 +31,7 @@ interface Props {
 }
 type Preview = NonNullable<GitResult["preview"]>;
 export function GitDialog(props: Props) {
+	const { orpc } = useHost();
 	const { id, repository, action, onClose, onDone } = props;
 	const client = useQueryClient();
 	const [reason, setReason] = useState("");

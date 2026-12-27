@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { orpc } from "@/lib/api/orpc-client";
 import { failed, failedWith, resolved } from "@/lib/feedback";
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 
 /** Says why the host opened nothing; opening the same thing later clears it. */
@@ -26,11 +26,16 @@ export async function openOnHost(
 }
 
 /** Opens a workspace path in the host's editor; off the host it says to copy the path. */
-export function openInEditor(runId: string, path: string, at?: number) {
+export function openInEditor(
+	host: AnyHost,
+	runId: string,
+	path: string,
+	at?: number,
+) {
 	void openOnHost(
 		ownError(
 			"openOnHost says what failed",
-			orpc.runWorkspaces.openInEditor.call({
+			hostSession(host).orpc.runWorkspaces.openInEditor.call({
 				id: runId,
 				path,
 				...(at ? { line: at } : {}),

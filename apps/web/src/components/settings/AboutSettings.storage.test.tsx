@@ -28,7 +28,7 @@ async function renderAbout(
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
-	queryClient.setQueryData(operatorQueryOptions().queryKey, {
+	queryClient.setQueryData(operatorQueryOptions(queryClient).queryKey, {
 		via: "device",
 		scopes: ["admin:access"],
 	});

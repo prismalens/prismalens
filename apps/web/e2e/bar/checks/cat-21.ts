@@ -71,21 +71,19 @@ export default defineChecks([
 		async run({ page, open, sim, browser }) {
 			const fails: string[] = [];
 
-			// 1. Panes tile: open with panel=files and split=changes
+			// 1. Panes tile: Changes splits to the right of Files
 			await open(`${sim.thread("huge.diff", 0)}?panel=files&split=changes`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 
-			const splitHandle = page.getByTestId("panel-split-handle");
-			await expect(splitHandle).toBeVisible();
-			const splitSection = page.getByTestId("panel-split");
-			await expect(splitSection).toBeVisible();
-
-			const splitTitle = (
-				await splitSection.locator("h3").textContent()
-			)?.trim();
-			if (!splitTitle?.includes("Changes")) {
-				fails.push(`split pane does not show Changes (saw: ${splitTitle})`);
-			}
+			await page.getByTestId("panel-tab-changes").click({ button: "right" });
+			await page.getByTestId("menu-splitRight").click();
+			const bodies = page.getByTestId("panel-body").filter({ visible: true });
+			await expect(bodies).toHaveCount(2);
+			const tiled = await bodies.evaluateAll((els) =>
+				els.map((e) => e.getAttribute("data-tab") ?? ""),
+			);
+			if (!tiled.includes("changes"))
+				fails.push(`no tab beside Files shows Changes (saw: ${tiled})`);
 
 			// 2. On a paired device that is not the host, the browser pane says why
 			const paired = await browser.newContext({
@@ -116,7 +114,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`panes tile with split handle (${splitTitle}); a paired device's browser pane reads "Only the host can watch", and its help says "${helpText}"`,
+				`panes tile (${tiled.join(" and ")}); a paired device's browser pane reads "Only the host can watch", and its help says "${helpText}"`,
 			);
 		},
 	},
@@ -312,21 +310,40 @@ export default defineChecks([
 				}
 			}
 
-			// 2. Gives way to the open panel
-			await open(`${sim.thread("huge.diff", 0)}?panel=changes`);
+			// Its project first, then whichever of the rest have something, in one order.
+			const sections = page
+				.getByTestId("details-card")
+				.first()
+				.locator("[data-block]");
+			await expect(sections.first()).toBeVisible({ timeout: 40_000 });
+			const blocks = await sections.evaluateAll((all) =>
+				all.map((b) => b.getAttribute("data-block")),
+			);
+			const order = ["project", "context", "schedules", "scripts", "subagents"];
+			if (
+				blocks[0] !== "project" ||
+				blocks.join() !== order.filter((b) => blocks.includes(b)).join()
+			)
+				fails.push(`the box's sections are ${blocks.join(", ") || "missing"}`);
+
+			// 2. Beside an open panel only while the conversation keeps its room
+			await open(`${sim.thread("huge.diff", 0)}?panel=new`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			await expect(page.getByTestId("thread-panel")).toBeVisible();
 
 			const dockOpen = page.getByTestId("details-dock");
 			if (await dockOpen.isVisible()) {
-				fails.push(
-					"details-dock is still visible when right panel is open (should give way)",
-				);
-			}
+				const room = await dockOpen.locator("> div").first().boundingBox();
+				if (!room || room.width < 560)
+					fails.push(
+						`the box leaves the conversation ${Math.round(room?.width ?? 0)} px beside an open panel`,
+					);
+			} else if (!(await page.getByTestId("details-button").isVisible()))
+				fails.push("with a panel open, neither the box nor its button shows");
 
 			return verdict(
 				fails,
-				`top-right details box docked at the same place and size (${Math.round(box1?.width ?? 0)}x${Math.round(box1?.height ?? 0)} at ${Math.round(box1?.x ?? 0)},${Math.round(box1?.y ?? 0)}) across two threads, giving way when right panel opens`,
+				`top-right details box docked at the same place and size (${Math.round(box1?.width ?? 0)}x${Math.round(box1?.height ?? 0)} at ${Math.round(box1?.x ?? 0)},${Math.round(box1?.y ?? 0)}) across two threads, and in reach with a panel open`,
 			);
 		},
 	},
@@ -334,10 +351,15 @@ export default defineChecks([
 		item: "21.7",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			await open(`${sim.thread("huge.diff", 0)}?panel=changes`);
+			await open(`${sim.thread("huge.diff", 0)}?panel=browser`);
+			await expect(page.getByTestId("panel-tab-browser")).toBeVisible({
+				timeout: 30_000,
+			});
+			await page.keyboard.press("Alt+2");
+			await page.keyboard.press("Alt+3");
 			const tabNames = () =>
 				page
-					.locator("[data-testid^='panel-tab-']")
+					.locator("[data-dock-tab]")
 					.evaluateAll((els) =>
 						els.map((e) => (e.getAttribute("data-testid") ?? "").slice(10)),
 					);
@@ -356,7 +378,7 @@ export default defineChecks([
 				fails.push(`Move left: ${start} -> ${moved}`);
 
 			// Close from the keyboard's right-click: the tab goes, and its key brings it back.
-			await files.focus();
+			await page.getByRole("tab").filter({ has: files }).focus();
 			await page.keyboard.press("Shift+F10");
 			await menuRows(page);
 			await page.getByTestId("menu-closeTab").click();
@@ -371,20 +393,21 @@ export default defineChecks([
 			await expect(page.getByTestId("panel-tab-changes")).toHaveCount(0);
 			const left = await tabNames();
 
-			// The panel's pane menu reopens the rest, each by its key.
-			await page.getByTestId("thread-panel").getByTestId("panel-plus").click();
-			const paneRows = await menuRows(page);
-			const keyed = await page
-				.getByRole("menu")
-				.last()
-				.locator("[data-testid$='-keys']")
-				.count();
-			if (keyed < 3) fails.push(`pane menu shows keys on ${keyed} rows`);
+			// `+` opens the rest, each by its key.
+			await page.getByTestId("panel-plus").click();
+			const options = page
+				.getByRole("menu", { name: "Open a tab" })
+				.getByRole("menuitem");
+			await expect(options.first()).toBeVisible();
+			const listed = await options.evaluateAll((els) =>
+				els.map((e) => (e.getAttribute("data-testid") ?? "").slice(5)),
+			);
+			const keyed = await options.filter({ has: page.locator("kbd") }).count();
+			if (keyed < 3) fails.push(`the + list shows keys on ${keyed} rows`);
 			await page.keyboard.press("Escape");
-			await page.keyboard.press("Alt+2");
 			return verdict(
 				fails,
-				`tab menu lists ${rows.join(", ")}; Move left ${start} -> ${moved}; Close hid Files and Alt+3 brought it back; Close others left ${left.join(", ") || "Files alone"}; pane menu lists ${paneRows.join(", ")} with ${keyed} keys`,
+				`tab menu lists ${rows.join(", ")}; Move left ${start} -> ${moved}; Close hid Files and Alt+3 brought it back; Close others left ${left.join(", ") || "Files alone"}; + lists ${listed.join(", ")} with ${keyed} keys`,
 			);
 		},
 	},

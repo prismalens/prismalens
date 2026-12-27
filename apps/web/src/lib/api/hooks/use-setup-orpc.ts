@@ -9,6 +9,7 @@
  * Type-safe hooks for initial setup operations using oRPC with TanStack Query.
  */
 import { useQuery } from "@tanstack/react-query";
+import { useHost } from "@/lib/host/session";
 import { orpc } from "../orpc-client";
 
 /**
@@ -28,6 +29,7 @@ export const setupKeys = {
  * call from an unauthenticated surface.
  */
 export function useSetupStatus() {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.setup.getStatus.queryOptions({ input: {} }),
 		// The status changes as a side effect of actions on OTHER screens

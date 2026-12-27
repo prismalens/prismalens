@@ -252,7 +252,7 @@ export interface ContextRepo {
 
 /**
  * Serve `GET /threads/:id/context`, what the details box beside the transcript reads: a
- * project thread when `project` is given, else one with no subject.
+ * thread about `project` or `schedule` when one is given, else one with no subject.
  */
 export async function serveThreadContext(
 	page: Page,
@@ -263,6 +263,7 @@ export async function serveThreadContext(
 		repos: ContextRepo[];
 		session?: ThreadContext["session"];
 		project?: { id: string; name: string };
+		schedule?: Extract<ThreadContext, { kind: "schedule" }>["schedule"];
 	},
 ): Promise<void> {
 	await page.route(
@@ -291,7 +292,9 @@ export async function serveThreadContext(
 				body: JSON.stringify(
 					c.project
 						? { kind: "project", ...base, project: c.project, scripts: [] }
-						: { kind: "none", ...base, helperPlace: null },
+						: c.schedule
+							? { kind: "schedule", ...base, schedule: c.schedule }
+							: { kind: "none", ...base, helperPlace: null },
 				),
 			});
 		},

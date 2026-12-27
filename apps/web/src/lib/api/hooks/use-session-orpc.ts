@@ -2,13 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** One thread's compaction, from the meter, the divider or the box. */
 export const compactKey = (id: string) => `compact:${id}`;
 
 /** Compact a finished thread's session with its agent's own command (#1024). */
 export function useCompactSession(id: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: ["threadRuns.compact", id],
@@ -25,6 +26,7 @@ export function useCompactSession(id: string) {
 
 /** Retry now, or Try again on a Blocked stop the user fixed (#1101). */
 export function useRetryNow(id: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: ["threadRuns.retryNow", id],
@@ -36,6 +38,7 @@ export function useRetryNow(id: string) {
 
 /** Resume after a usage limit, or not; `message` is the draft sent when it resets; `null` removes a queued one. */
 export function useSetAutoResume(id: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: ["threadRuns.setAutoResume", id],

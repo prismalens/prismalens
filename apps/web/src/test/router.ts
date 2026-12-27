@@ -17,7 +17,7 @@ export async function routerAt(url: string) {
 		defaultOptions: { queries: { retry: false } },
 	});
 	const paired: Whoami = { via: "device", scopes: [] };
-	queryClient.setQueryData(operatorQueryOptions().queryKey, paired);
+	queryClient.setQueryData(operatorQueryOptions(queryClient).queryKey, paired);
 	const pastFirstRun: ProjectImportAvailability = {
 		available: true,
 		dismissed: true,

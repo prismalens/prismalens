@@ -3,7 +3,7 @@
 
 import type { FixItem } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** What a fix thread would send and where it would run (`POST …/fix-preview`); read when the dialog opens. */
 export function useFixPreview(
@@ -12,6 +12,7 @@ export function useFixPreview(
 	items: FixItem[],
 	enabled = true,
 ) {
+	const { orpc } = useHost();
 	const input = { id: threadId ?? "", prId: prId ?? "", items };
 	return useQuery({
 		...orpc.threads.fixPreview.queryOptions({ input }),
@@ -25,6 +26,7 @@ export function useFixPreview(
 
 /** Start the previewed fix thread; a changed preview answers CONFLICT. */
 export function useStartFixThread() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.fixStart.mutationOptions({
@@ -37,6 +39,7 @@ export function useStartFixThread() {
 
 /** Re-run one check on the host; a retry sends the same confirm key. */
 export function useRerunCheck() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.prCheckRerun.mutationOptions({
@@ -55,6 +58,7 @@ export function usePrFiles(
 	prId: string | undefined,
 	enabled = true,
 ) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threads.prFiles.queryOptions({
 			input: { id: threadId ?? "", prId: prId ?? "" },
@@ -67,6 +71,7 @@ export function usePrFiles(
 
 /** What a fork or side question of this thread carries over. */
 export function useForkPreview(threadId: string | undefined, enabled = true) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threads.forkPreview.queryOptions({
 			input: { id: threadId ?? "" },

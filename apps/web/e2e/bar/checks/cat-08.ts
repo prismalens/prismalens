@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { defineChecks, permissionWord, verdict } from "../bar";
+import { defineChecks, verdict } from "../bar";
 import {
 	cancelThreads,
 	createChatThread,
@@ -494,29 +494,27 @@ export default defineChecks([
 		run: tracked(async ({ page, open }, made) => {
 			const id = await askingThread(page, "ask", "test-8-6", made);
 			await open(`/threads/${id}`);
-			const dockWhy = page.getByTestId("ask-dock-why");
-			await expect(dockWhy).toBeVisible();
-			const whyText = (await dockWhy.textContent())?.trim() ?? "";
+			await expect(page.getByTestId("ask-dock-allow")).toBeVisible();
+			const covers = await page
+				.getByTestId("ask-dock-always")
+				.getAttribute("aria-description");
 
 			await open("/new");
 			const card = await openAskCard(page, getThreadRowWrap(page, id));
-			const rowWhy = card.getByTestId("row-ask-why");
-			await expect(rowWhy).toBeVisible();
-			const rowWhyText = (await rowWhy.textContent())?.trim() ?? "";
+			await expect(card.getByTestId("row-ask-approve")).toBeVisible();
+			const rowCovers = await card
+				.getByTestId("row-ask-always")
+				.getAttribute("aria-description");
 
 			const fails: string[] = [];
-			if (!/^Asked because this thread runs in .+\. Always .+\.$/.test(whyText))
+			if (!covers || rowCovers !== covers)
 				fails.push(
-					`dock line "${whyText}" is not "Asked because <mode>. Always <what>."`,
-				);
-			if (!/Always (allow lets|allows)/.test(rowWhyText))
-				fails.push(
-					`row card line "${rowWhyText}" does not say what Always keeps`,
+					`Always allow covers "${covers}" on the dock and "${rowCovers}" on the row`,
 				);
 
 			return verdict(
 				fails,
-				`dock says "${whyText}"; the row card says "${rowWhyText}"`,
+				`dock and row both say Always allow covers "${covers}"`,
 			);
 		}),
 	},
@@ -544,25 +542,9 @@ export default defineChecks([
 			}
 			await page.keyboard.press("Escape");
 
-			// The card shows the mode the thread runs in: the same word as the thread's own chip.
-			const id = await askingThread(page, "ask", "test-8-7", made);
-			await open(`/threads/${id}`);
-			await expect(page.getByTestId("ask-dock")).toBeVisible();
-			const chipWord = await permissionWord(page);
-			await open("/new");
-			const card = await openAskCard(page, getThreadRowWrap(page, id));
-			const cardMode = card.getByTestId("row-ask-mode");
-			await expect(cardMode).toBeVisible();
-			const modeText =
-				(await cardMode.textContent())?.replace(/^\s*·\s*/, "").trim() ?? "";
-			if (!chipWord || !modeText || chipWord !== modeText)
-				fails.push(
-					`card mode "${modeText}" is not the thread's mode "${chipWord}"`,
-				);
-
 			return verdict(
 				fails,
-				`${sentences} of ${levels} mode levels explained in one sentence; the card shows "${modeText}", the thread's own mode`,
+				`${sentences} of ${levels} mode levels explained in one sentence`,
 			);
 		}),
 	},

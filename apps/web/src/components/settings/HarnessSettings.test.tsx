@@ -2,8 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/wire";
-import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
+import {
+	ACCESS_LEVEL_LABEL,
+	ACCESS_LEVEL_LINE,
+	type HarnessStatus,
+} from "@prismalens/wire";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -94,6 +102,11 @@ const managed = vi.hoisted(() => ({
 	failed: false,
 	refetch: vi.fn(),
 }));
+vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
+	useAllowances: () => ({ data: [] }),
+	useRemoveAllowance: () => ({ mutate: vi.fn(), isPending: false }),
+	useSetAllowanceEverywhere: () => ({ mutate: vi.fn() }),
+}));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
 	useManagedJobs: () => managed.jobs,
 	useAgentUpdates: () =>
@@ -144,7 +157,8 @@ vi.mock("@/lib/api/hooks", () => ({
 }));
 
 // Permissions reads what each agent enforced; these tests have no runs.
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQuery: () => ({ data: { rows: [] } }),
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
@@ -574,23 +588,58 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		).toBeNull();
 	});
 
-	it("never cuts off the Full access risk, on the level's own row or on an agent's", async () => {
+	it("says on each level's row what that level does", async () => {
 		await act(async () => {
 			root.render(<PermissionsSettings />);
 		});
-		const risks = [
-			"permissions-level-full-access",
-			"permissions-agent-claude-code",
-			"permissions-agent-opencode",
-		].map((id) => {
-			const risk = container.querySelector(`[data-testid="${id}"] .text-warn`);
-			return [risk?.textContent, !!risk?.closest(".line-clamp-2")];
+		const line = (level: AccessLevel) =>
+			container.querySelector(`[data-testid="permissions-level-${level}"]`)
+				?.textContent;
+		expect(ACCESS_LEVELS.map(line)).toEqual(
+			ACCESS_LEVELS.map(
+				(level) => `${ACCESS_LEVEL_LABEL[level]}${ACCESS_LEVEL_LINE[level]}`,
+			),
+		);
+	});
+
+	it("saves Full access the moment it is picked, with no warning on any row", async () => {
+		mockChoice = {
+			...mockChoice,
+			axes: { accessLevels: { "claude-code": "supervised" } },
+		};
+		await act(async () => {
+			root.render(<PermissionsSettings />);
 		});
-		const whole = [
-			"Risk: nothing asks first; the agent can delete files, push and run any command as you.",
-			false,
-		];
-		expect(risks).toEqual([whole, whole, whole]);
+		const point = (el: Element | null | undefined, type: string) => {
+			if (!el) throw new Error("nothing to press");
+			return act(async () => {
+				el.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						button: 0,
+						ctrlKey: false,
+						pointerType: "mouse",
+					}),
+				);
+			});
+		};
+		await point(
+			container.querySelector(
+				'[data-testid="permissions-agent-claude-code-select"]',
+			),
+			"pointerdown",
+		);
+		const option = Array.from(document.querySelectorAll("[role=option]")).find(
+			(o) => o.textContent === "Full access",
+		);
+		await point(option, "pointerdown");
+		await point(option, "pointerup");
+
+		expect(mutateSpy.mock.calls).toEqual([
+			[{ accessLevels: { "claude-code": "full-access" } }],
+		]);
+		expect(document.querySelector("[role=alertdialog]")).toBeNull();
+		expect(container.querySelector(".text-warn")).toBeNull();
 	});
 
 	it("reads Auto, set here, and offers Reset when a level is saved", async () => {

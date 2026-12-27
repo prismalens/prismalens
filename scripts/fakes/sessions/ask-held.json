@@ -1,0 +1,35 @@
+{
+	"description": "Waits for a release, then asks to run the cart tests, of an agent that offers no standing yes (packages/api/test/scenarios/ask-always.int.spec.ts, e2e/journeys/thread-ask-standing.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"waitForRelease": true
+			},
+			{
+				"tool": {
+					"id": "cart-{{call}}",
+					"title": "`pnpm test cart`",
+					"kind": "execute",
+					"rawInput": {
+						"command": "pnpm test cart",
+						"description": "Run the cart tests"
+					},
+					"ask": true,
+					"permissionReceipt": true,
+					"permissionOptions": [
+						{ "optionId": "once", "name": "Allow once", "kind": "allow_once" },
+						{ "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+					],
+					"output": "4 passed"
+				}
+			},
+			{
+				"say": "The cart tests ran."
+			}
+		]
+	]
+}

@@ -28,7 +28,7 @@ import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Loading } from "@/components/shared/State";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 
 export const Route = createFileRoute("/_authenticated/settings/")({
 	component: SettingsPage,
@@ -58,6 +58,7 @@ const INTRO: Partial<Record<SettingsTab, string>> = {
 const LABEL = new Map(SETTINGS_SECTIONS.map((s) => [s.tab, s.label]));
 
 function SettingsPage() {
+	const { orpc } = useHost();
 	const {
 		tab: asked,
 		agent,

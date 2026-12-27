@@ -22,7 +22,8 @@ vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: state.managesPairing }),
 }));
 
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQueryClient: () => ({
 		invalidateQueries: vi.fn(),
 	}),
