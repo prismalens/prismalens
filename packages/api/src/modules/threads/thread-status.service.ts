@@ -716,7 +716,7 @@ export async function sectionThreads<T extends SectionRow>(
 }
 
 /** Of these quiet threads, the ones that still owe work, in one query (#1334 L2). */
-async function holdingWork(
+export async function holdingWork(
 	prisma: Pick<PrismaService, "thread">,
 	rows: { id: string }[],
 ): Promise<Set<string>> {
