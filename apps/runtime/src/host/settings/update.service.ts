@@ -723,7 +723,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		return true;
 	}
 
-	/** About's "Install automatically when idle": the same install, once quiet for 15 minutes. */
+	/** About's "Install automatically when idle": the same install, on the first tick with no run live. */
 	async autoInstallTick(): Promise<boolean> {
 		const now = this.now();
 		if (this.agents && now >= this.nextAgentSweep) {
