@@ -11,10 +11,11 @@
  * the strings written to the response.
  */
 
-import { ThrottlerStorageService } from "@nestjs/throttler";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import express, { type ErrorRequestHandler, type Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Request, Response } from "express";
-import { createThrottle, threadStreams } from "../../transport/http/throttle.js";
+import { threadStreams, throttle } from "../../transport/http/throttle.js";
 import {
 	InProcessEventBus,
 	type RelayMessage,
@@ -26,22 +27,23 @@ import { StreamRelayService } from "./stream-relay.service.js";
 const ID = "11111111-1111-4111-8111-111111111111";
 
 it("limits reconnects to one thread without exhausting another thread's stream quota", async () => {
-	const storage = new ThrottlerStorageService();
+	const app = express();
+	app.get("/threads/:id/stream", ...throttle(threadStreams, [{ name: "medium", ttl: 60_000, limit: 1 }]), (_req, res) => {
+		res.end();
+	});
+	const refused: ErrorRequestHandler = (error, _req, res, _next) => {
+		res.status(error.status).end();
+	};
+	app.use(refused);
+	const server = app.listen(0, "127.0.0.1");
 	try {
-		const limit = createThrottle(storage, [{ name: "medium", ttl: 60_000, limit: 1 }])(threadStreams);
-		const connect = async (id: string) => {
-			await limit(
-				{ ip: "127.0.0.1", params: { id } } as unknown as Request,
-				{ setHeader: vi.fn() } as unknown as Response,
-				() => {},
-			);
-			return true;
-		};
-		await expect(connect(ID)).resolves.toBe(true);
-		await expect(connect(ID)).rejects.toMatchObject({ status: 429 });
-		await expect(connect("22222222-2222-4222-8222-222222222222")).resolves.toBe(true);
+		await once(server, "listening");
+		const { port } = server.address() as AddressInfo;
+		const connect = async (id: string) => (await fetch(`http://127.0.0.1:${port}/threads/${id}/stream`)).status;
+		expect([await connect(ID), await connect(ID), await connect("22222222-2222-4222-8222-222222222222")]).toEqual([200, 429, 200]);
 	} finally {
-		storage.onApplicationShutdown();
+		server.closeAllConnections();
+		server.close();
 	}
 });
 

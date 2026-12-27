@@ -19,7 +19,7 @@ import { serveProcedure, toExpressPath } from "./procedure.js";
 import { sourceOf, type ThrottleRule, throttleOf } from "./route.js";
 import { HttpServerHost } from "./server-host.js";
 import { serveWebPage } from "./static.js";
-import { createThrottle } from "./throttle.js";
+import { throttle } from "./throttle.js";
 
 export interface HttpRoute extends HandlerRoute {
 	/** `Class.method`, with the procedure's key in a router. */
@@ -129,7 +129,6 @@ export async function serveHttp(
 	// Not a route: a route's own 404 would tell a build with outside apps off from an unknown path.
 	app.use(context.get(OutsideAppsService, { strict: false }).page);
 	const guard = context.get(AuthGuard, { strict: false });
-	const throttle = createThrottle();
 	for (const route of await httpRoutes(context)) {
 		const admit: RequestHandler = async (req, _res, next) => {
 			await guard.admit(route, req);
@@ -140,7 +139,7 @@ export async function serveHttp(
 			: `/${API_GLOBAL_PREFIX}${route.path === "/" ? "" : route.path}`;
 		const chain = [
 			admit,
-			...(route.throttle ? [throttle(route.throttle)] : []),
+			...(route.throttle ? throttle(route.throttle) : []),
 			route.serve,
 		];
 		const method = route.method.toLowerCase() as

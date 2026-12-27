@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Module } from "@nestjs/common";
-import { EventEmitterModule } from "@nestjs/event-emitter";
 import { UsageModule } from "../agents/usage/usage.module.js";
 import { SchedulesModule } from "../automation/schedules/schedules.module.js";
 import { WakesModule } from "../automation/wakes/wakes.module.js";
@@ -47,9 +46,6 @@ import { RuntimeLifecycleModule } from "./lifecycle/runtime-lifecycle.module.js"
 				environment: process.env.NODE_ENV ?? "development",
 			},
 		}),
-
-		// Event Emitter
-		EventEmitterModule.forRoot(),
 
 		// Core
 		PrismaModule,
