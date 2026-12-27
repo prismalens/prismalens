@@ -274,6 +274,27 @@ test("A live frame released before the reader leaves the tail still shows as new
 	});
 });
 
+// The design matrix releases the frame straight after its scroll, so the two can land either way
+// round (#1238): the fixture holds the frame until the page reads the reader as away.
+test("A live frame released before the reader leaves the tail still shows as N new", async ({
+	page,
+}) => {
+	test.setTimeout(180_000);
+	const { id } = seedLongThread();
+	const live = await liveStreamOnce(page, id, "Released before the scroll.");
+	await visit(page, `/threads/${id}`, "thread-page");
+	await expect(turnRow(page, "Turn 242:").first()).toBeVisible({
+		timeout: 60_000,
+	});
+	live.release();
+	await page
+		.getByTestId("transcript-scroller")
+		.evaluate((el) => el.scrollBy(0, -1500));
+	await expect(page.getByTestId("transcript-new")).toHaveText("1 new", {
+		timeout: 30_000,
+	});
+});
+
 test("A live thread's dropped stream shows a reconnect line, and new messages below the reader show as N new", async ({
 	page,
 }) => {
