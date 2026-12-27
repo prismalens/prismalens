@@ -57,7 +57,7 @@ export function ProjectName({
 				data-testid="details-place"
 				data-part="project"
 				data-is={project ? "project" : "none"}
-				className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+				className="flex min-w-[600px] flex-1 items-center gap-2 rounded-control text-body text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent"
 				{...fact("folder")}
 			>
 				<span className={cn(GLYPH_COL, "text-text-3")} aria-hidden>

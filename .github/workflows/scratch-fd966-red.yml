@@ -1,0 +1,33 @@
+name: Helper check (scratch)
+on:
+  push:
+    branches: ["scratch/fd966-red"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-fd966-red
+  cancel-in-progress: true
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: |
+          pnpm exec playwright install chromium
+          pnpm exec playwright install-deps chromium
+          pnpm exec playwright install msedge
+        working-directory: apps/web
+      - run: node scripts/pack-cli.mjs --out "$RUNNER_TEMP/tarballs"
+      - env:
+          PRISMALENS_CONDITIONS: fake-code-host
+        run: PRISMALENS_TARBALL="$(ls "$RUNNER_TEMP"/tarballs/prismalens-[0-9]*.tgz | head -1)" pnpm sim up --profile bare
+      - run: pnpm exec playwright test -c playwright.sim.config.ts thread-panel-a thread-panel-b
+        working-directory: apps/web
