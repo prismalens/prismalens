@@ -7,7 +7,8 @@
  * (a terminal copy) or lets the service manager do it, and watches `/api/instance`.
  * If the new version never reports itself, it stops it, takes the workspace lock
  * and puts the previous runtime, and the database backup the new version's
- * migration took, back, then starts the previous version again.
+ * migration took, back, then starts the previous version again. Once the new version
+ * has committed to the home, nothing is put back.
  */
 
 import { type ChildProcess, spawnSync } from "node:child_process";
@@ -23,6 +24,7 @@ import { pathToFileURL } from "node:url";
 import { killProcessTree } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
 import { Agent, fetch } from "undici";
+import { updateCommitted } from "../../cli/upgrade-trial.js";
 import {
 	completePendingRestore,
 	stageRestore,
@@ -253,7 +255,10 @@ async function claimWorkspace(
 	for (;;) {
 		if (!release)
 			try {
-				release = acquireWorkspaceLock(cfg.workspaceDir, { port: 0 });
+				release = acquireWorkspaceLock(cfg.workspaceDir, {
+					port: 0,
+					starting: true,
+				});
 				heldBy = `${cfg.to} didn't stop`;
 			} catch (error) {
 				heldBy = errorText(error);
@@ -380,8 +385,10 @@ export async function runHandoff(
 		writeResult(cfg.workspaceDir, failed);
 		return failed;
 	};
-	child?.kill("SIGTERM");
 	const leftInPlace = `the database and ${cfg.to} were left in place`;
+	// One that exited is started once more below: nothing else starts a terminal copy.
+	if (hasCommitted(cfg) && !child?.exited()) return settle(leftInPlace);
+	child?.kill("SIGTERM");
 	const stopFailed = await manage(cfg, deps, "stop");
 	if (stopFailed) return settle(stopFailed, leftInPlace);
 	const claim = await claimWorkspace(cfg, deps, child);
@@ -404,6 +411,10 @@ export async function runHandoff(
 	}
 }
 
+/** Past its commit people and agents write to the new version's database, so no backup goes over it. */
+const hasCommitted = (cfg: HandoffConfig) =>
+	updateCommitted(cfg.workspaceDir, String(cfg.startedAt));
+
 /** The script's entry point. A handoff that was called off has no config left, so it fails here. */
 export async function startHandoff(
 	cfgPath: string,
@@ -422,6 +433,11 @@ async function rollBack(
 	cfg: HandoffConfig,
 	settle: (...notes: string[]) => void,
 ): Promise<{ start: string; notes: (string | null)[] }> {
+	if (hasCommitted(cfg))
+		return {
+			start: cfg.to,
+			notes: [`the database and ${cfg.to} were left in place`],
+		};
 	const databaseFile = join(cfg.workspaceDir, DATABASE_FILE);
 	let backup: string | null;
 	try {

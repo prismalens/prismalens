@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { commitUpdate } from "../../cli/upgrade-trial.js";
 import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "../config/index.js";
 import { completePendingRestore } from "../../store/migrator/index.js";
 import { tmpdir } from "node:os";
@@ -172,6 +173,29 @@ describe("runHandoff", () => {
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.5.1", "bin"));
 		expect(readFileSync(join(root, "data", "receipt"), "utf8")).toContain("version=0.5.1");
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+	});
+
+	it.each([
+		["runs but doesn't answer", false, ["0.6.0"], "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s"],
+		["exited", true, ["0.6.0", "0.6.0"], "0.6.0 exited before it was ready; see "],
+	])("keeps a new version that committed and then %s, with its database", async (_how, exits, versions, why) => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		writeFileSync(join(cfg.workspaceDir, "state", "update", "handoff.json"), JSON.stringify(cfg));
+		writeFileSync(join(cfg.workspaceDir, "state", "update", "result.json"), "{}\n");
+		const { d, launched } = deps(() => null, exits);
+		const result = await runHandoff(cfg, {
+			...d,
+			launch: (dir, c) => {
+				commitUpdate(cfg.workspaceDir, "0.6.0");
+				return d.launch(dir, c);
+			},
+		});
+		expect(result.result).toBe("failed");
+		expect(result.reason?.startsWith(why)).toBe(true);
+		expect(result.reason?.endsWith("; the database and 0.6.0 were left in place")).toBe(true);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+		expect(launched).toEqual(versions.map((v) => join(cfg.runtimeRoot, v)));
 	});
 
 	it("a throwing launch of the new version fails the handoff without polling health, then restarts the previous version", async () => {
