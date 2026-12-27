@@ -139,7 +139,6 @@
 		"playwright-bdd": "^9.2.1",
 		"pngjs": "^7.0.0",
 		"postcss": "8.5.35",
-		"prismalens": "workspace:*",
 		"subset-font": "^2.10.0",
 		"typescript": "catalog:",
 		"vite": "^8.4.5",
