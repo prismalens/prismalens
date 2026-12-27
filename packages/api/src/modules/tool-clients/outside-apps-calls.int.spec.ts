@@ -118,19 +118,6 @@ describe("a call", () => {
 		expect((await mcp(s, access, {}, body(900 * 1024))).status).toBe(200);
 	});
 
-	it("is taken 600 times a minute for one sign-in, then answered 429 until the minute is over", async () => {
-		freeze();
-		const s = await side();
-		const one = await signIn(s);
-		const two = await signIn(s);
-		const seen = await inBatches(600, 20, async () => (await mcp(s, one.access)).status);
-		expect(seen.filter((status) => status === 200).length).toBe(600);
-		expect((await mcp(s, one.access)).status).toBe(429);
-		expect((await mcp(s, two.access)).status).toBe(200);
-		advance(61_000);
-		expect((await mcp(s, one.access)).status).toBe(200);
-	});
-
 	it("looks up 300 made-up tokens a minute, then answers 429 to unknown ones while a real app's call still works", async () => {
 		freeze();
 		const s = await side();

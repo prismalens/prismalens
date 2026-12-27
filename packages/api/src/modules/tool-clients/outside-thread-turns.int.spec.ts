@@ -187,16 +187,6 @@ describe("a turn still queued beside one an agent has taken", () => {
 			await disconnected(app, true);
 		}
 	});
-
-	it("still takes one of the app's four places", async () => {
-		const app = await newApp({}, "Places");
-		await takenTurn(app, "places-1");
-		await dispatching(false);
-		const errors: (string | null)[] = [];
-		for (let i = 0; i < 4; i++) errors.push((await startQueued(app)).error);
-		expect(errors).toEqual([null, null, null, "limit_reached"]);
-		await disconnected(app, true);
-	});
 });
 
 describe("a stop by an app's new sign-in", () => {

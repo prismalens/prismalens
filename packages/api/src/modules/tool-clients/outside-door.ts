@@ -16,7 +16,6 @@ import { PATHS, SCOPE, type SignInServer } from "./sign-in-server.js";
 const logger = new Logger({ context: "ToolClientDoor" });
 
 const REGISTRATIONS_PER_MINUTE = 20;
-const CALLS_PER_MINUTE = 600;
 /** Calls one sign-in may have open at once: a wait holds one for up to 50 seconds. */
 export const OPEN_CALLS_MAX = 20;
 const FORM_BYTES = 16 * 1024;
@@ -57,7 +56,6 @@ interface Answer {
 /** What outside apps can ask of one address, and the checks before each answer. */
 export class OutsideDoor {
 	private readonly registrations = new MinuteLimit(REGISTRATIONS_PER_MINUTE);
-	private readonly calls = new Map<string, MinuteLimit>();
 	/** A connection keeps the program that opened it, so one look is enough. */
 	private readonly insides = new WeakMap<Socket, Promise<boolean>>();
 	/** Calls being answered, to end them with their sign-in. */
@@ -141,8 +139,6 @@ export class OutsideDoor {
 		const token = bearerOf(req.headers.authorization);
 		const holder = token ? await this.o.signIn.holder(token) : null;
 		if (!holder) return this.askToSignIn(res, Boolean(token));
-		if (!this.callsOf(holder.signInId).take())
-			return deny(res, 429, "slow_down");
 		const app = await this.o.app(holder.signInId);
 		if (!app) return this.askToSignIn(res, true);
 		if (await this.isInside(req))
@@ -214,16 +210,6 @@ export class OutsideDoor {
 			`Bearer ${hadToken ? 'error="invalid_token", ' : ""}resource_metadata="${origin}${PATHS.resource}", scope="${SCOPE}"`,
 		);
 		deny(res, 401, hadToken ? "invalid_token" : "sign_in_needed");
-	}
-
-	private callsOf(signInId: string): MinuteLimit {
-		let limit = this.calls.get(signInId);
-		if (!limit) {
-			// Only sign-ins with a live token get here, so this holds as many as there were apps.
-			limit = new MinuteLimit(CALLS_PER_MINUTE);
-			this.calls.set(signInId, limit);
-		}
-		return limit;
 	}
 
 	private isInside({ socket }: IncomingMessage): Promise<boolean> {

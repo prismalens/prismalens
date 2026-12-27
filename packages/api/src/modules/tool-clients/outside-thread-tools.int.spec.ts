@@ -296,7 +296,7 @@ describe("an app that may only look", () => {
 
 	it("reads in the catalog that it may start none, where a working app reads how many", async () => {
 		const closed = "The user turned off starting threads for agents.";
-		const open = "Threads running: 0 of 4, so 4 more may start now.";
+		const open = "Threads running: 0.";
 		const said = async (scope: "view" | "work") => {
 			const { text } = await call(await newApp({ scope }), "pl_catalog");
 			return [text.includes(closed), text.includes(open)];

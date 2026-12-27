@@ -70,12 +70,6 @@ function refusal(no: NotAdmitted, thread?: string): Failure {
 				`${thread ?? "The thread"} is settled: the user is done with it.`,
 				"If the user wants more from it, send this again with `reopen: true`. Otherwise start a new thread.",
 			);
-		case "limit_reached":
-			return fail(
-				"limit_reached",
-				"As many threads as you may run at once are running.",
-				"Wait for one to end with pl_thread_wait, then call again.",
-			);
 		case "above_level":
 			return fail(
 				"above_level",

@@ -17,7 +17,8 @@ export interface ThreadTarget {
 /** How many more threads the caller may have running. */
 export interface Room {
 	running: number;
-	limit: number;
+	/** Absent: the caller has no cap of its own. */
+	limit?: number;
 	/** It may start none at all. */
 	off?: true;
 }
@@ -66,7 +67,6 @@ export type NotAdmitted =
 				| "not_found"
 				| "view_only"
 				| "above_level"
-				| "limit_reached"
 				| "busy"
 				| "settled"
 				| "request_id_conflict";

@@ -28,7 +28,6 @@ import {
 	closeOwnerApp,
 	pl,
 } from "./__fixtures__/owner.js";
-import { RUNNING_MAX } from "./outside-admission.service.js";
 
 vi.setConfig({ testTimeout: 40_000 });
 
@@ -67,31 +66,15 @@ const stop = async (threadId: string) => {
 const running = async (app: Caller) =>
 	(await admission().running(app.clientId)).sort();
 
-describe("four turns at once", () => {
-	it("are the most an app may have: a fifth start and a fifth send are limit_reached, and another app still starts", async () => {
+describe("the turns an app has running", () => {
+	it("have no cap of the app's own: a fifth start and a send after it are taken", async () => {
 		const resting = await restingThread();
-		const ids = await startMany(app, 4);
-		expect(RUNNING_MAX).toBe(4);
-		expect(await running(app)).toEqual([...ids].sort());
-		const before = await everything();
-		expect(await startAs(app)).toEqual({ code: "limit_reached" });
-		expect(await sendAs(app, resting)).toEqual({ code: "limit_reached" });
-		expect(await everything()).toEqual(before);
-		const theirs = threadOf(await startAs(other));
-		expect(await running(other)).toEqual([theirs]);
+		const ids = await startMany(app, 5);
+		expect(await sendAs(app, resting)).toMatchObject({ state: "started" });
+		expect(await running(app)).toEqual([...ids, resting].sort());
 	});
 
-	it("give up a place when one ends", async () => {
-		const [first, ...rest] = await startMany(app, 4);
-		expect(await startAs(app)).toEqual({ code: "limit_reached" });
-		await stop(first as string);
-		expect(await running(app)).toEqual([...rest].sort());
-		const next = threadOf(await startAs(app));
-		expect(await running(app)).toEqual([...rest, next].sort());
-		expect(await startAs(app)).toEqual({ code: "limit_reached" });
-	});
-
-	it("leave out a turn the person set off in the app's own thread", async () => {
+	it("leaves out a turn the person set off in the app's own thread", async () => {
 		const mine = await restingThread();
 		await prisma.thread.update({
 			where: { id: mine },
@@ -108,19 +91,6 @@ describe("four turns at once", () => {
 		expect(await running(app)).toEqual([]);
 		const ids = await startMany(app, 4);
 		expect(await running(app)).toEqual([...ids].sort());
-		expect(await startAs(app)).toEqual({ code: "limit_reached" });
-	});
-
-	it("are kept when two starts arrive at once with three running: one is admitted", async () => {
-		const ids = await startMany(app, 3);
-		const answers = await Promise.all([
-			startAs(app, { text: "One" }),
-			startAs(app, { text: "Two" }),
-		]);
-		const admitted = answers.flatMap((a) => ("state" in a ? [a.threadId] : []));
-		const refused = answers.filter((a) => !("state" in a));
-		expect(refused).toEqual([{ code: "limit_reached" }]);
-		expect(await running(app)).toEqual([...ids, ...admitted].sort());
 	});
 });
 

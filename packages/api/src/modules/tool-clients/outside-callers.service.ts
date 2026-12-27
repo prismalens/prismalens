@@ -15,7 +15,6 @@ import { projectsOf, type Refusal } from "./grant.js";
 import {
 	OutsideAdmission,
 	type Request,
-	RUNNING_MAX,
 	requestOf,
 } from "./outside-admission.service.js";
 import type { AppCall } from "./outside-door.js";
@@ -107,7 +106,6 @@ export class OutsideCallers {
 				const off = (await this.grant(app))?.scope !== "work";
 				return {
 					running,
-					limit: RUNNING_MAX,
 					...(off ? { off: true as const } : {}),
 				};
 			},

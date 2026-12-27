@@ -125,7 +125,6 @@ describe("A connected app starts a thread", () => {
 		["the user ended its access", { code: "off" }, "off", "Not started. The user ended your access."],
 		["it may only look", { code: "view_only" }, "view_only", "Not started. The user lets you look, not start or message threads."],
 		["the level is above its own", { code: "above_level" }, "above_level", "Not started. That needs a higher permission level than the user gave you."],
-		["it has all it may run", { code: "limit_reached" }, "limit_reached", "Not started. As many threads as you may run at once are running."],
 		["the project is not its to use", { code: "not_found" }, "not_found", "Not started. No project with that id that you may use."],
 		["the id came with other words", { code: "request_id_conflict" }, "request_id_conflict", "Not started. That `requestId` was used before with other arguments."],
 		["the user's own start would fail", { code: "refused", message: "Codex is not signed in." }, "refused", "Not started. Codex is not signed in."],

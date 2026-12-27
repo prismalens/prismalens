@@ -85,7 +85,9 @@ export class ThreadCatalog {
 			`Permission levels you may give a thread: ${levelsUpTo(level).join(", ")}.`,
 			room.off
 				? "The user turned off starting threads for agents."
-				: `Threads running: ${room.running} of ${room.limit}, so ${Math.max(0, room.limit - room.running)} more may start now.`,
+				: room.limit === undefined
+					? `Threads running: ${room.running}.`
+					: `Threads running: ${room.running} of ${room.limit}, so ${Math.max(0, room.limit - room.running)} more may start now.`,
 		];
 		return (await caller.check("read", null)) ?? said(lines.join("\n"));
 	}

@@ -51,8 +51,6 @@ import { record, type Tx } from "./tool-clients.service.js";
 
 const logger = new Logger({ context: "OutsideAdmission" });
 
-/** Turns one app may have running at once. */
-export const RUNNING_MAX = 4;
 const REQUEST_DAYS = 30;
 const STOP_MS = 10_000;
 const STOP_LOOK_MS = 200;
@@ -207,16 +205,14 @@ export class OutsideAdmission {
 		});
 	}
 
-	/** Threads whose turn this app set off, queued ones too: what its limit counts. */
+	/** Threads whose turn this app set off, queued ones too. */
 	async running(clientId: string): Promise<string[]> {
-		return this.prisma.$transaction((tx) => runningOf(tx, clientId, null));
+		return this.prisma.$transaction((tx) => runningOf(tx, clientId));
 	}
 
 	/** Those an agent has taken: what a Disconnect leaves running. */
 	async taken(clientId: string): Promise<string[]> {
-		return this.prisma.$transaction((tx) =>
-			runningOf(tx, clientId, null, true),
-		);
+		return this.prisma.$transaction((tx) => runningOf(tx, clientId, true));
 	}
 
 	/** Stops the turns this app set off that run now, at the person's word; waits 10 s for them to end. */
@@ -523,8 +519,6 @@ async function admitIn(
 	const before = await earlier(tx, request);
 	if (before) throw new Stopped(before);
 	await decide(tx, app, tool, target);
-	if ((await runningOf(tx, app.clientId, threadId)).length >= RUNNING_MAX)
-		throw new Stopped({ code: "limit_reached" });
 	const now = date();
 	await tx.toolClientRequest.create({
 		data: {
@@ -631,7 +625,6 @@ async function putBack(
 async function runningOf(
 	tx: Tx,
 	clientId: string,
-	except: string | null,
 	taken = false,
 ): Promise<string[]> {
 	const live = await tx.thread.findMany({
@@ -646,7 +639,7 @@ async function runningOf(
 		select: { threadId: true, payload: true },
 	});
 	return jobs.flatMap(({ threadId: id, payload }) => {
-		const data = id === except ? null : jobOf(payload);
+		const data = jobOf(payload);
 		return data && appOf(data) === clientId ? [id] : [];
 	});
 }
