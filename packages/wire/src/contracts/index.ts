@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-export type { RouteAccess, RouteMeta } from "./access.js";
+export {
+	DEVICE_KEY_HEADER,
+	DEVICE_KEY_REASON,
+	type RouteAccess,
+	type RouteMeta,
+} from "./access.js";
 export * from "./agents.js";
 export {
 	type Allowance,
