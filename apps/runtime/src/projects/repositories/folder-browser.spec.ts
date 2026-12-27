@@ -78,6 +78,19 @@ describe("the host's folder listing (#1020)", () => {
 		expect(fine.ok).toBe(true);
 	});
 
+	// Only Windows is sure to find a folder by another letter case or an 8.3 short name.
+	it.skipIf(process.platform !== "win32")(
+		"lists a folder typed in another spelling under the disk's own name",
+		async () => {
+			mkdirSync(join(root, "Shop", "api"), { recursive: true });
+			const got = await browseFolders(join(root, "sHOP"));
+			expect(got.ok && [got.path, got.entries.map((e) => e.path)]).toEqual([
+				join(root, "Shop"),
+				[join(root, "Shop", "api")],
+			]);
+		},
+	);
+
 	it("marks git folders and says when the folder itself is in a repo", async () => {
 		mkdirSync(join(root, "shop", ".git"), { recursive: true });
 		mkdirSync(join(root, "shop", "api"));
