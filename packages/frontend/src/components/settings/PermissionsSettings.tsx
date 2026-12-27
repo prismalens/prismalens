@@ -32,7 +32,7 @@ import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 
 /** The one level whose risk the row states and a second confirm guards. */
-const DANGEROUS = "full-access" satisfies AccessLevel;
+const DANGEROUS: AccessLevel = "full-access";
 const FULL_ACCESS_RISK =
 	"Risk: nothing asks first; the agent can delete files, push and run any command as you.";
 
@@ -94,16 +94,9 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const update = useUpdateHarnessSettings();
 	const give = useUpdateHarnessSettings("The confirm dialog shows it");
 	const [asking, setAsking] = useState(false);
-	/** What the confirm saves: Full access itself, or null for a Reset that comes back to it. */
-	const [toSave, setToSave] = useState<typeof DANGEROUS | null>(DANGEROUS);
-	const ask = (next: typeof DANGEROUS | null) => {
-		setToSave(next);
-		setAsking(true);
-	};
 	const id = harness.id as HarnessId;
 	const set = axes.accessLevels[id];
 	const value = set ?? defaultAccessOf(harness, axes).level.level;
-	const inherited = defaultAccessOf(harness, { accessLevels: {} }).level.level;
 	const note = agentNote(harness);
 	const held = inForceLine(harness, value);
 	const asks = asksLine(harness, value);
@@ -137,11 +130,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 			wholeDescription
 			testId={`permissions-agent-${harness.id}`}
 			changed={!!set}
-			onReset={() =>
-				inherited === DANGEROUS && value !== DANGEROUS
-					? ask(null)
-					: update.mutate({ accessLevels: { [id]: null } })
-			}
+			onReset={() => update.mutate({ accessLevels: { [id]: null } })}
 		>
 			<AxisSelect
 				value={value}
@@ -153,7 +142,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 				testId={`permissions-agent-${harness.id}`}
 				onChange={(v) =>
 					v === DANGEROUS
-						? ask(DANGEROUS)
+						? setAsking(true)
 						: update.mutate({ accessLevels: { [id]: v } })
 				}
 			/>
@@ -163,7 +152,9 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 				title={`Give ${harness.label} full access?`}
 				description="Every ask is approved without you. The agent can delete files, push and run any command your user can."
 				confirmLabel="Give full access"
-				onConfirm={() => give.mutateAsync({ accessLevels: { [id]: toSave } })}
+				onConfirm={() =>
+					give.mutateAsync({ accessLevels: { [id]: DANGEROUS } })
+				}
 				testId="permissions-full-access-confirm"
 			/>
 		</SettingRow>

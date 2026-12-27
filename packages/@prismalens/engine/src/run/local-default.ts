@@ -181,13 +181,10 @@ function codex(
 	const pick = (k: string): unknown => at(profile, k) ?? config[k];
 	const sandbox = pick("sandbox_mode");
 	const approval = pick("approval_policy");
-	if (sandbox === undefined) return NONE;
-	if (
-		typeof sandbox !== "string" ||
-		!sandbox ||
-		(approval !== undefined && typeof approval !== "string")
-	)
+	if (approval !== undefined && typeof approval !== "string")
 		return unread(shown(path, home));
+	if (sandbox === undefined) return NONE;
+	if (typeof sandbox !== "string" || !sandbox) return unread(shown(path, home));
 	const asks = approval === undefined || approval === "on-request";
 	const permission: Permission = {
 		level: asks ? (CODEX_LEVEL[sandbox] ?? null) : null,

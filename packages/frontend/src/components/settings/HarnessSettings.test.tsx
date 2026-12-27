@@ -241,7 +241,6 @@ beforeEach(() => {
 	mutateSpy.mockClear();
 	mutateAsyncSpy.mockClear();
 	mutateAsyncSpy.mockResolvedValue(undefined);
-	mockHarnesses[0].localDefault = { permission: null };
 	mockChoice = {
 		harnesses: mockHarnesses,
 		effective: mockHarnesses[0],
@@ -594,14 +593,7 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		expect(risks).toEqual([whole, whole, whole]);
 	});
 
-	it("reads Auto, set here, and resets at once to the level the agent's own file names", async () => {
-		mockHarnesses[0].localDefault = {
-			permission: {
-				level: "auto-edits",
-				file: "~/.claude/settings.json",
-				value: "acceptEdits",
-			},
-		};
+	it("reads Auto, set here, and offers Reset when a level is saved", async () => {
 		mockChoice = {
 			...mockChoice,
 			axes: {
@@ -628,43 +620,10 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 	});
 });
 
-describe("Permissions → Default per agent, Reset", () => {
-	const at = <T extends Element = HTMLElement>(id: string) =>
-		document.querySelector<T>(`[data-testid="${id}"]`);
-	const resetFrom = async (set: AccessLevel) => {
-		mockChoice = {
-			...mockChoice,
-			axes: { accessLevels: { "claude-code": set } },
-		};
-		await act(async () => {
-			root.render(<PermissionsSettings />);
-		});
-		await act(async () => {
-			at("permissions-agent-claude-code-reset")?.click();
-		});
-	};
-	const cleared = { accessLevels: { "claude-code": null } };
-
-	it("asks before a Reset that gives the agent Full access, and saves only once confirmed", async () => {
-		await resetFrom("supervised");
-		expect(at("permissions-full-access-confirm")?.textContent).toContain(
-			"Give Claude Code full access?",
-		);
-		expect([mutateSpy.mock.calls, mutateAsyncSpy.mock.calls]).toEqual([[], []]);
-		await act(async () => {
-			at("permissions-full-access-confirm-ok")?.click();
-		});
-		expect([mutateSpy.mock.calls, mutateAsyncSpy.mock.calls]).toEqual([
-			[],
-			[[cleared]],
-		]);
-	});
-
-	it("resets at once from Full access, which gives nothing more", async () => {
-		await resetFrom("full-access");
-		expect(at("permissions-full-access-confirm")).toBeNull();
-		expect(mutateSpy.mock.calls).toEqual([[cleared]]);
-	});
+describe("Permissions → Default per agent, the level in force", () => {
+	const rowText = (id: string) =>
+		container.querySelector(`[data-testid="permissions-agent-${id}"]`)
+			?.textContent;
 
 	it("shows one level on the row while Settings is not read", async () => {
 		mockChoice = {
@@ -675,18 +634,16 @@ describe("Permissions → Default per agent, Reset", () => {
 			root.render(<PermissionsSettings />);
 		});
 		expect([
-			at("permissions-agent-claude-code")?.textContent?.includes(
-				"Ask always, until PrismaLens can read your settings.",
-			),
-			at("permissions-agent-claude-code-select")?.textContent,
+			container
+				.querySelector('[data-testid="permissions-agent-claude-code"]')
+				?.textContent?.includes(
+					"Ask always, until PrismaLens can read your settings.",
+				),
+			container.querySelector(
+				'[data-testid="permissions-agent-claude-code-select"]',
+			)?.textContent,
 		]).toEqual([true, "Ask always"]);
 	});
-});
-
-describe("Permissions → Default per agent, the level in force", () => {
-	const rowText = (id: string) =>
-		container.querySelector(`[data-testid="permissions-agent-${id}"]`)
-			?.textContent;
 
 	it("names the narrower level a stored level runs as when the agent's check lacks its mode", async () => {
 		const claude = mockHarnesses[0];

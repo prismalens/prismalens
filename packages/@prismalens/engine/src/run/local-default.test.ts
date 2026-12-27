@@ -256,6 +256,7 @@ approval_policy = "on-request"
 		it.each([
 			"sandbox_mode = 0",
 			'sandbox_mode = ""',
+			"approval_policy = false",
 			'sandbox_mode = ["read-only"]',
 			'sandbox_mode = "danger-full-access"\napproval_policy = false',
 			'profile = "mine"\nsandbox_mode = "danger-full-access"\n[profiles.mine]\nsandbox_mode = 0',
