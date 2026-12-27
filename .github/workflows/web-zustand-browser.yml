@@ -1,0 +1,40 @@
+name: Zustand browser (scratch)
+on:
+  push:
+    branches: ["scratch/web-zustand-browser"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-zustand-browser
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - if: matrix.shard == 1
+        run: pnpm --filter @prismalens/frontend entry:budget
+      - if: always()
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - if: always()
+        run: pnpm exec playwright test transcript thread-watch details-box panel-shell composer-keys composer-focus long-thread find-focus draft-load helper-thread follow-up quiet-thread run-page-perf thread-recovery ask-while-reading thread-ask-standing text-guard --project=chromium --workers=2 --reporter=list --shard=${{ matrix.shard }}/2
+        working-directory: apps/web
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-${{ matrix.shard }}
+          path: apps/web/test-results
+          if-no-files-found: ignore
