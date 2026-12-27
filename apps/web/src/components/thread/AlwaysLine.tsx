@@ -6,6 +6,7 @@ import { CircleCheck, FolderClosed, Globe, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Surface } from "@/components/kit/Surface";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import {
@@ -49,11 +50,21 @@ export function AlwaysLine({ allowed }: { allowed: Allowance }) {
 								"min-w-0 rounded-control text-left font-mono text-text-2 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent touch:min-h-0!",
 								whole
 									? "basis-full whitespace-pre-wrap [overflow-wrap:anywhere]"
-									: "flex-1 basis-24 truncate",
+									: "flex-1 basis-24",
 							)}
 							data-testid="always-line-command"
 						>
-							{allowed.label}
+							{whole ? (
+								allowed.label
+							) : (
+								<Text
+									overflow="truncate"
+									told
+									className="block pointer-coarse:whitespace-nowrap"
+								>
+									{allowed.label}
+								</Text>
+							)}
 						</Press>
 					</span>
 				) : (

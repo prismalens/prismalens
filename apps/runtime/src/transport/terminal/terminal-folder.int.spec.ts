@@ -5,8 +5,10 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TerminalService } from "./terminal.service.js";
+
+vi.setConfig({ testTimeout: 5_000 });
 
 const M1 = "00000000-0000-4000-8000-000000000001";
 let root = "";
