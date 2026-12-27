@@ -355,11 +355,12 @@ jobs:
           node scripts/warnings-gate.mjs unit --log apps/runtime/unit-output.log
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.part != 'packages' && needs.changes.outputs.draft != 'true'
+        if: matrix.part != 'packages' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.api != 'false'
         with:
           name: api-blob-${{ matrix.part }}
           path: apps/runtime/.vitest/blob/
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
       # Anything a test left outside its harness home fails here; a seeded escape in each root must too.
@@ -413,7 +414,12 @@ jobs:
 
       - name: Merge the shards and check the floors
         working-directory: apps/runtime
-        run: pnpm exec vitest run --merge-reports --coverage
+        # Vitest merges whatever it finds, so a part that never arrived has to fail here.
+        run: |
+          for part in api-1 api-2 api-replay; do
+            [ -s ".vitest/blob/$part.json" ] || { echo "::error::no test report from $part" >&2; exit 1; }
+          done
+          pnpm exec vitest run --merge-reports --coverage
 
       - name: Changed-line coverage
         if: github.event_name == 'pull_request'
