@@ -4,7 +4,7 @@
     - note: orders
     - button "Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/

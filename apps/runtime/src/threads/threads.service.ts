@@ -5,11 +5,14 @@ import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { Injectable, Logger, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type {
 	AutoPause,
 	JobAttachment,
 	MessageOrigin,
+	ProjectActivities,
+	ProjectActivity,
+	PrTone,
 	RetrySends,
 	RunChoice,
 	SettledBy,
@@ -36,6 +39,7 @@ import {
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
 	type PendingAsk,
+	PROJECT_PULLS_MAX,
 	pendingAsks,
 	placeAttachments,
 	RunWorkspaceSchema,
@@ -69,7 +73,10 @@ import {
 import { DispatchService } from "./dispatch/dispatch.service.js";
 import { canonical, FOLDER_BUSY, folderBusy } from "./dispatch/folder-lock.js";
 import { takeLeases } from "./dispatch/thread-worktrees.js";
-import { PullRequestsService } from "./pull-requests.service.js";
+import {
+	PullRequestsService,
+	pullRequestView,
+} from "./pull-requests.service.js";
 import { ReferencesService } from "./references/references.service.js";
 import { AttachmentsService } from "./runs/attachments.service.js";
 import { workspaceCommits } from "./runs/branch-commits.js";
@@ -132,6 +139,16 @@ const isPlainList = (q: SectionQuery) =>
 		q.groupId
 	);
 
+/** Which pull request of a project shows first: the one that needs most. */
+const PULL_ORDER: readonly PrTone[] = [
+	"failing",
+	"attention",
+	"ready",
+	"open",
+	"draft",
+	"unknown",
+];
+
 /** The stored group a `groupId` filter names. */
 const groupOf = (id: string) => (id === "none" ? null : id);
 
@@ -149,8 +166,6 @@ export interface TreePlacement {
 	title: string;
 	/** The pending action that started it: a retried start finds this thread again. */
 	actionId: string;
-	/** Runs in the start's transaction before this thread is placed, so a cap never counts it; a throw leaves no thread. */
-	admit?: (tx: Prisma.TransactionClient) => Promise<void>;
 	/** Who wrote the opening message: the thread that started this one, or the person who forked it. */
 	origin: MessageOrigin;
 	/** The commit or ref each repo is checked out at; absent takes the default branch. */
@@ -446,7 +461,6 @@ export class ThreadsService {
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
-				await tree?.admit?.(tx);
 				await app?.admit(tx, id);
 				if (repositoryId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
@@ -961,6 +975,68 @@ export class ThreadsService {
 			},
 		};
 	}
+
+	/** What each project's threads are doing; its counts are the sidebar's own. */
+	async byProject(now = clock.date()): Promise<ProjectActivities> {
+		const inProject = { AND: [LISTED], repositoryId: { not: null } };
+		const [last, listed, pulls] = await Promise.all([
+			this.prisma.thread.groupBy({
+				by: ["repositoryId"],
+				where: inProject,
+				_max: { createdAt: true, startedAt: true, completedAt: true },
+			}),
+			this.sectioned({}, now, FEED_CAP),
+			this.prisma.pullRequest.findMany({
+				where: {
+					state: { in: ["open", "draft"] },
+					thread: { ...inProject, archivedAt: null },
+				},
+				include: { thread: { select: { repositoryId: true } } },
+				orderBy: { createdAt: "desc" },
+			}),
+		]);
+		const out = new Map<string, ProjectActivity>();
+		for (const { repositoryId, _max } of last) {
+			if (!repositoryId) continue;
+			const times = [_max.createdAt, _max.startedAt, _max.completedAt];
+			out.set(repositoryId, {
+				repositoryId,
+				lastUsedAt: new Date(
+					Math.max(...times.map((t) => t?.getTime() ?? 0)),
+				).toISOString(),
+				waits: 0,
+				works: 0,
+				pulls: [],
+				pullCount: 0,
+			});
+		}
+		for (const t of listed) {
+			const of = out.get(t.row.repositoryId ?? "");
+			if (!of) continue;
+			if (t.section === "needs") of.waits++;
+			if (t.section === "working") of.works++;
+			const at = t.lastActivityAt.toISOString();
+			if (at > of.lastUsedAt) of.lastUsedAt = at;
+		}
+		// Two threads may hold one pull request.
+		const seen = new Set<string>();
+		for (const row of pulls) {
+			const id = row.thread.repositoryId ?? "";
+			const of = out.get(id);
+			if (!of || seen.has(`${id} ${row.url}`)) continue;
+			seen.add(`${id} ${row.url}`);
+			of.pullCount++;
+			const { url, number, title, tone } = pullRequestView(row);
+			of.pulls.push({ url, number, title, tone });
+		}
+		const rank = (p: { tone: PrTone }) => PULL_ORDER.indexOf(p.tone);
+		for (const of of out.values())
+			of.pulls = of.pulls
+				.sort((a, b) => rank(a) - rank(b))
+				.slice(0, PROJECT_PULLS_MAX);
+		return { projects: [...out.values()] };
+	}
+
 	/** How many messages wait in each thread's line, in one query; a thread with none is left out. */
 	private async waitingCounts(ids: string[]): Promise<Map<string, number>> {
 		const rows = await this.prisma.queueItem.groupBy({

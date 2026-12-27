@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { ScheduleMessage, ScheduleMessagePage } from "@prismalens/wire";
 import type { CronWakeJob } from "../automation/cron/cron.service.js";
 import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";

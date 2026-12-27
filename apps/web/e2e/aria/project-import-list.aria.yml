@@ -8,37 +8,42 @@
   - list "Projects found":
     - listitem:
       - checkbox "checkout-api ~/code/checkout-api" [checked]
-      - text: checkout-api ~/code/checkout-api github.com/acme/checkout-api
+      - text: checkout-api acme/checkout-api ~/code/checkout-api
       - img "OpenCode"
       - img "Claude Code"
       - time: now
+      - text: 6 conversations
     - listitem:
       - checkbox "web-dashboard ~/code/web-dashboard" [checked]
-      - text: web-dashboard ~/code/web-dashboard github.com/acme/web-dashboard
+      - text: web-dashboard acme/web-dashboard ~/code/web-dashboard
       - img "Claude Code"
-      - time: 2d ago
+      - time: 2d
+      - text: 3 conversations
     - listitem:
       - checkbox "billing-service ~/code/billing-service" [checked]
-      - text: billing-service ~/code/billing-service github.com/acme/billing-service
+      - text: billing-service acme/billing-service ~/code/billing-service
       - img "OpenCode"
       - img "Codex"
       - img "Antigravity"
-      - time: 9d ago
+      - time: 9d
+      - text: 9 conversations
     - listitem:
       - checkbox "notes ~/code/notes" [checked]
       - text: notes ~/code/notes
       - img "Codex"
-      - time: 21d ago
+      - time: 21d
+      - text: 3 conversations
     - listitem:
       - checkbox "legacy-importer ~/code/legacy-importer"
-      - text: legacy-importer ~/code/legacy-importer github.com/acme/legacy-importer
+      - text: legacy-importer acme/legacy-importer ~/code/legacy-importer
       - img "OpenCode"
-      - time: 64d ago
+      - time: 64d
+      - text: 3 conversations
     - listitem:
       - checkbox "scratch ~/code/scratch"
       - text: scratch ~/code/scratch
       - img "Antigravity"
-      - text: unknown
+      - text: 3 conversations
   - paragraph:
     - button "Clear selection"
   - button "Already added (1)"

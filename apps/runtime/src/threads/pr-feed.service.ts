@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { PrWatch, PullRequest } from "@prismalens/wire";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";

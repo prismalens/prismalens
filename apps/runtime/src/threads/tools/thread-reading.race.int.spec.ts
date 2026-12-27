@@ -125,7 +125,7 @@ function reopening<T extends object>(client: T, seen: string[]): T {
 }
 
 const callers = (db: unknown) =>
-	new InsideCallers(db as never, {} as never, {} as never);
+	new InsideCallers(db as never, {} as never);
 
 /** What the caller's `pl_thread_read` of the target answers. */
 async function read(db: unknown): Promise<string> {

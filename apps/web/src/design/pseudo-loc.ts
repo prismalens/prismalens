@@ -31,8 +31,8 @@ export function pseudo(text: string): string {
 	return `⟦${body}${pad}⟧`;
 }
 
-/** A project mark's letter is one letter in every language. */
-const SKIP = "script, style, [data-mark=monogram]";
+/** A project mark's letter or emoji is one character in every language. */
+const SKIP = "script, style, [data-mark=monogram], [data-mark=emoji]";
 
 /**
  * Draws every text node under `root` as `pseudo`, including nodes added later such as a

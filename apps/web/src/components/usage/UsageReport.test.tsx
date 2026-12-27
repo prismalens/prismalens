@@ -84,3 +84,66 @@ describe("UsageReport's model card (#1180)", () => {
 		await app.unmount();
 	});
 });
+
+describe("UsageReport's cost with estimates (#1180)", () => {
+	const priced = (
+		amount: number | null,
+		estimate: number | null,
+		unpricedTurns: number,
+		estimatedTurns: number,
+	): UsageBucket => ({
+		...bucket(null),
+		cost: {
+			amount,
+			currency: "USD",
+			unpricedTurns,
+			estimate,
+			estimatedTurns,
+		},
+	});
+
+	it("counts the estimate in the headline and rows, and only costless turns read unpriced", async () => {
+		const app = await renderWithApp(
+			<TooltipProvider>
+				<UsageReport
+					summary={{
+						...summary([]),
+						totals: priced(3, 2, 3, 2),
+						models: [
+							{
+								...priced(3, null, 0, 0),
+								model: "reported",
+								agent: "claude-code",
+								days: [],
+							},
+							{
+								...priced(null, 2, 3, 2),
+								model: "estimated",
+								agent: "codex",
+								days: [],
+							},
+						],
+					}}
+					measure="cost"
+				/>
+			</TooltipProvider>,
+		);
+		const text = (id: string) =>
+			document.body.querySelector(`[data-testid="${id}"]`)?.textContent;
+		expect(text("usage-headline")).toBe("≈ $5.00");
+		expect(text("usage-api-estimate")).toBe("≈ $2.00 API estimate");
+		expect(text("usage-unpriced")).toBe("1 turn unpriced");
+		const cells = [
+			...document.body.querySelectorAll('[data-testid="usage-model-row"]'),
+		].map((b) =>
+			[...(b.closest("tr")?.querySelectorAll("td") ?? [])]
+				.slice(-2)
+				.map((td) => td.textContent),
+		);
+		expect(cells).toEqual([
+			["60%", "$3.00"],
+			["40%", "≈ $2.00"],
+		]);
+		await app.unmount();
+	});
+});

@@ -34,7 +34,6 @@ const { PendingActionsService } = await import("./pending-actions.service.js");
 const { ThreadTreeService } = await import("./thread-tree.service.js");
 const { TreeGateway } = await import("./tree-gateway.service.js");
 const { TreeIo } = await import("./tree-io.service.js");
-const { TreeSettings } = await import("./tree-settings.service.js");
 const { ProposalsService } = await import("./proposals.service.js");
 const { ThreadRunsController } = await import("../runs/thread-runs.controller.js");
 const { ThreadRunsService } = await import("../runs/thread-runs.service.js");
@@ -160,7 +159,6 @@ let prisma: InstanceType<typeof PrismaService>;
 let gateway: InstanceType<typeof GatewayService>;
 let actions: InstanceType<typeof PendingActionsService>;
 let asks: InstanceType<typeof AsksService>;
-let settings: InstanceType<typeof TreeSettings>;
 let tree: InstanceType<typeof ThreadTreeService>;
 let boot: () => Promise<void>;
 /** Runs that hear a Stop: 1 while the turn is held here, 0 when nothing holds it. */
@@ -198,17 +196,16 @@ function start() {
 		onEventsAppended: () => {},
 	};
 	const bus = { publish: async () => {} };
-	settings = new TreeSettings(prisma);
 	asks = new AsksService(prisma, dispatch as never, threadRuns as never, bus as never);
 	const io = new TreeIo(prisma, dispatch as never, threadRuns as never, { isActive: () => false, emit: () => {} } as never);
-	actions = new PendingActionsService(prisma, settings, io, asks);
-	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, threadRuns as never, settings, actions, io);
+	actions = new PendingActionsService(prisma, io, asks);
+	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, threadRuns as never, actions, io);
 	const http = {
-		httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) },
+		server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) },
 	};
 	gateway = new GatewayService(prisma, http as never, modules as never);
-	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
-	new TreeGateway(gateway, tree, actions, proposals, settings, {} as never).onModuleInit();
+	const proposals = new ProposalsService(prisma, io, {} as never, {} as never);
+	new TreeGateway(gateway, tree, actions, proposals, {} as never).onModuleInit();
 	const controller = new ThreadRunsController(new ThreadRunsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
 	stop = async (id) => {
 		const { cancel } = controller.threadRuns() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;
@@ -305,7 +302,7 @@ afterAll(async () => {
 	rmSync(env.root, { recursive: true, force: true });
 });
 beforeEach(async () => {
-	for (const m of ["pendingAction", "toolAsk", "treeAllowance", "threadEvent", "setting"] as const)
+	for (const m of ["pendingAction", "toolAsk", "threadEvent", "setting"] as const)
 		await (prisma[m] as unknown as { deleteMany: () => Promise<unknown> }).deleteMany();
 	await prisma.thread.deleteMany();
 	ran.length = 0;
@@ -402,22 +399,12 @@ describe("what decides is the thread's stored level", () => {
 		expect(ran).toEqual([]);
 	});
 
-	it("neither agents being allowed to start threads nor an allowance on them lets it through", async () => {
-		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		const id = await thread("supervised");
-		await prisma.treeAllowance.create({ data: { rootId: id, grantedBy: "host" } });
-		const { call } = await run(id, direct);
-		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ body: { status: "pending_approval" } });
-		expect(ran).toEqual([]);
-	});
-
 	it("an answer meant for started threads allows this call only", async () => {
 		const id = await thread("supervised");
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
 		await answer(id, "approve", HOST, { scope: "tree" });
 		expect(ran).toEqual([["finish", MERGE]]);
-		expect(await prisma.treeAllowance.count()).toBe(0);
 	});
 
 	it("a level the person changes while the agent works counts from the next call", async () => {
@@ -672,7 +659,7 @@ describe("without PrismaLens's approvals", () => {
 	it.each(ASKING)("nothing that needs one runs at %s", async (level) => {
 		const bare = new GatewayService(
 			prisma,
-			{ httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) } } as never,
+			{ server: { address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) } } as never,
 			modules as never,
 		);
 		gateway = bare;

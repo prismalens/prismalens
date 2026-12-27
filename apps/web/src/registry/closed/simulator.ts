@@ -25,7 +25,6 @@ export const simulators = defineClosed(
 		"clock.standby",
 		"fake.budget-cap",
 		"fake.failure-case",
-		"fake.message-loop",
 		"fake.protocol-drift",
 		"fake.runaway",
 		"fake.settle-cleanup",
@@ -135,13 +134,6 @@ export const simulators = defineClosed(
 			run: "node scripts/fakes/failure-case.mjs <case> --url <url>",
 			status: "built",
 			stamps: ["cases", "reached"],
-		},
-		"fake.message-loop": {
-			title: "Two scripted threads that message each other in a loop",
-			path: "scripts/fakes/sessions/message-loop.json",
-			run: "node scripts/fakes/failure-case.mjs message-loop --url <url> --stamp agent.message-loop",
-			status: "built",
-			stamps: ["messages", "pairCapAt"],
 		},
 		"host.restart": {
 			title:

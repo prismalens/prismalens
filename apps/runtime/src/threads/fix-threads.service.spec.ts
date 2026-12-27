@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { FixThreadInput, PullRequest } from "@prismalens/wire";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";

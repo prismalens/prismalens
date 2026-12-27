@@ -25,12 +25,11 @@ src/components/kit/Surface.tsx	raw-button	1
 src/components/kit/TileRail.tsx	raw-button	2
 src/components/kit/ToolLine.tsx	raw-button	2
 src/components/kit/ToolLine.tsx	raw-pre	1
-src/components/projects/AddProjectDialog.tsx	raw-alert	3
-src/components/projects/AddProjectDialog.tsx	raw-button	6
+src/components/projects/AddProjectDialog.tsx	raw-alert	2
+src/components/projects/AddProjectDialog.tsx	raw-button	3
 src/components/projects/HostRepoPicker.tsx	raw-button	1
 src/components/projects/ImportProjects.tsx	raw-alert	2
 src/components/projects/ImportProjects.tsx	raw-button	1
-src/components/projects/ProjectPage.tsx	raw-alert	1
 src/components/run/ArtifactCard.tsx	raw-button	2
 src/components/run/EvidenceFileView.tsx	raw-button	2
 src/components/run/StepCard.tsx	raw-button	2
@@ -127,7 +126,6 @@ src/components/thread/git/GitOutcome.tsx	raw-pre	1
 src/components/thread/git/GitStateChip.tsx	raw-button	1
 src/components/thread/panel/CheckFullLog.tsx	raw-button	1
 src/components/thread/panel/CheckFullLog.tsx	raw-pre	1
-src/components/thread/panel/DetailsActions.tsx	raw-button	2
 src/components/thread/panel/DetailsStarted.tsx	raw-button	2
 src/components/thread/panel/FilesPane.tsx	raw-button	1
 src/components/thread/panel/FixDialogs.tsx	raw-pre	2

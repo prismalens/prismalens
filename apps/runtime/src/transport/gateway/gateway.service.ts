@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
-import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
+import { ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
 import {
 	AccessLevelSchema,
@@ -46,6 +46,7 @@ import { Citations } from "../../threads/references/citations.js";
 import { attachmentsDir } from "../../threads/runs/attachments.service.js";
 import { workspaceBranches } from "../../threads/runs/remote-heads.js";
 import { setAgentTitle } from "../../threads/thread-titles.js";
+import { HttpServerHost } from "../http/server-host.js";
 import { jsonMcpHandler } from "./json-mcp-handler.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
@@ -123,8 +124,8 @@ export interface AskUserCall {
 	args: LevelArgs;
 	why: AskWhy;
 }
-export interface LevelArgs {
-	input: Record<string, unknown>;
+export interface LevelArgs<Input = Record<string, unknown>> {
+	input: Input;
 	asked: AskedCall;
 }
 
@@ -135,18 +136,9 @@ export interface TreePort {
 	commands: CommandsData;
 	/** Opens the approval card for a call the thread's level asks about, and answers at once. */
 	askUser(call: AskUserCall): Promise<ToolOutcome>;
-	/** "Agents may start threads" is Never: the act tools leave the run's view. */
-	actsOff(): Promise<boolean>;
 	/** One line on the threads this run started whose state it has not read, or null. */
 	statusLine(runId: string): Promise<string | null>;
 }
-
-/** The tools that start, message and edit other threads: off with "Agents may start threads: Never". */
-const TREE_TOOLS = new Set([
-	"pl_thread_start",
-	"pl_thread_send",
-	"pl_thread_rewind",
-]);
 
 const NO_TREE = () =>
 	fail(
@@ -215,7 +207,7 @@ export class GatewayService {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Optional() private readonly http?: HttpAdapterHost,
+		@Optional() private readonly http?: HttpServerHost,
 		@Optional() private readonly moduleRef?: ModuleRef,
 		@Optional() private readonly previews?: PreviewsService,
 	) {
@@ -315,13 +307,11 @@ export class GatewayService {
 		const browser = await this.data.browser.enabled();
 		const supportsPr = await this.watches()?.supportsPr?.(runId, repos);
 		const leased = await this.withoutOffPreviews(
-			servedTo(this.tools, { ...scope, tree: tree.member }).filter(
+			servedTo(this.tools, { ...scope, tree }).filter(
 				(t) =>
 					(supportsPr || t.name !== "pl_pr_create") &&
 					(!!repos?.length || t.name !== "pl_turn_revert") &&
-					(browser || !BROWSER_TOOLS.has(t.name)) &&
-					// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
-					!(tree.actsOff && TREE_TOOLS.has(t.name)),
+					(browser || !BROWSER_TOOLS.has(t.name)),
 			),
 		);
 		const search = this.toolSearch(harness);
@@ -404,23 +394,20 @@ export class GatewayService {
 		return tools.filter((t) => !off.has(plTool(t.name)?.preview ?? ""));
 	}
 
-	/** Whether the run is linked to another thread, and whether its act tools are off (they then cost no tokens). */
-	private async treeView(
-		runId: string,
-	): Promise<{ member: boolean; actsOff: boolean }> {
-		const actsOff = this.treePort ? await this.treePort.actsOff() : true;
+	/** Whether the run is linked to another thread. */
+	private async treeView(runId: string): Promise<boolean> {
 		const row = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: { parentId: true },
 		});
-		if (!row || row.parentId) return { member: !!row, actsOff };
+		if (!row || row.parentId) return !!row;
 		const [started, messages] = await Promise.all([
 			this.prisma.thread.count({ where: { parentId: runId } }),
 			this.prisma.threadMessage.count({
 				where: { OR: [{ fromId: runId }, { toId: runId }] },
 			}),
 		]);
-		return { member: started + messages > 0, actsOff };
+		return started + messages > 0;
 	}
 
 	revoke(runId: string): void {
@@ -480,12 +467,7 @@ export class GatewayService {
 	): Promise<string | null> {
 		const now = this.baseUrl();
 		if (now) return now;
-		const server = this.http?.httpAdapter?.getHttpServer?.() as
-			| {
-					once?: (e: string, f: () => void) => void;
-					off?: (e: string, f: () => void) => void;
-			  }
-			| undefined;
+		const server = this.http?.server;
 		if (!server?.once) return null;
 		await new Promise<void>((resolve) => {
 			const done = () => {
@@ -501,9 +483,9 @@ export class GatewayService {
 	}
 
 	private baseUrl(): string | null {
-		const server = this.http?.httpAdapter?.getHttpServer?.();
+		const server = this.http?.server;
 		const address = server?.address?.() as AddressInfo | string | null;
-		if (!address || typeof address === "string") return null;
+		if (!server || !address || typeof address === "string") return null;
 		const protocol = "setSecureContext" in server ? "https" : "http";
 		const wildcard = ["0.0.0.0", "::"].includes(address.address);
 		const host = wildcard
@@ -673,6 +655,12 @@ export class GatewayService {
 				this.treePort ? this.treePort.tree.start(runId, input) : NO_TREE(),
 			send: async (runId, input) =>
 				this.treePort ? this.treePort.tree.send(runId, input) : NO_TREE(),
+			toStarter: async (runId, to) =>
+				!!(await this.treePort?.tree.toStarter(runId, to)),
+			askStart: async (runId, input) =>
+				this.treePort ? this.treePort.tree.askStart(runId, input) : NO_TREE(),
+			askRewind: async (runId, input) =>
+				this.treePort ? this.treePort.tree.askRewind(runId, input) : NO_TREE(),
 			rewind: async (runId, input) =>
 				this.treePort ? this.treePort.tree.rewind(runId, input) : NO_TREE(),
 		},

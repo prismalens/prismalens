@@ -15,7 +15,6 @@ import {
 	PendingActionsService,
 	requestIdConflict,
 } from "../tree/pending-actions.service.js";
-import { TreeSettings } from "../tree/tree-settings.service.js";
 import { NOT_AGENT_STARTED } from "../tree/tree-text.js";
 import type { OnceCall, Room, ThreadCaller } from "./caller.js";
 import { levelOf } from "./level.js";
@@ -44,7 +43,6 @@ export class InsideCallers {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly actions: PendingActionsService,
-		private readonly settings: TreeSettings,
 	) {}
 
 	/** The threads a run may read, message and stop: its project's, and those linked to it by a start or a message. */
@@ -120,22 +118,13 @@ export class InsideCallers {
 		return row && { ...row, level: levelOf(row.accessLevel) };
 	}
 
-	/** Of the two caps, the one with less room. */
+	/** The threads it started that still run. */
 	private async room(runId: string): Promise<Room> {
-		const s = await this.settings.get();
-		if (s.agentsStartThreads === "never")
-			return { running: 0, limit: 0, off: true };
-		const [mine, all] = await Promise.all([
-			this.prisma.thread.count({
+		return {
+			running: await this.prisma.thread.count({
 				where: { parentId: runId, ...AGENT_STARTED_ROLE, status: LIVE },
 			}),
-			this.prisma.thread.count({
-				where: { parentId: { not: null }, ...AGENT_STARTED_ROLE, status: LIVE },
-			}),
-		]);
-		return s.children - mine <= s.perTree - all
-			? { running: mine, limit: s.children }
-			: { running: all, limit: s.perTree };
+		};
 	}
 
 	private async once(

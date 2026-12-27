@@ -2,13 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	type Proposal,
 	type ProposalChange,
 	ProposalChangeSchema,
-	type ThreadTreeSettings,
-	ThreadTreeSettingsSchema,
 } from "@prismalens/wire";
 import { HARNESS_IDS } from "@prismalens/wire/config/harness";
 import { isRemotePath } from "../../agents/harness/remote-path.js";
@@ -27,7 +25,6 @@ import type { Proposal as ProposalRow } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { projectFailure } from "./project-failures.js";
 import { TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
 
 /** What a card left `applying` by a stop says: its change may or may not have happened. */
 const UNCONFIRMED =
@@ -66,7 +63,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly io: TreeIo,
-		private readonly settings: TreeSettings,
 		private readonly repositories: RepositoriesService,
 		private readonly schedules: SchedulesService,
 	) {}
@@ -87,18 +83,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 		change: ProposalChange,
 		why: string,
 	): Promise<Proposal | { error: string; invalid?: true; failure?: Failure }> {
-		if (change.kind === "setting") {
-			const next = {
-				...(await this.settings.get()),
-				[change.key]: change.value,
-			};
-			const checked = ThreadTreeSettingsSchema.safeParse(next);
-			if (!checked.success)
-				return {
-					error: `${change.key} cannot be ${JSON.stringify(change.value)}: ${checked.error.issues[0]?.message ?? "out of range"}.`,
-					invalid: true,
-				};
-		}
 		// The user never chose an agent's share: opening it would hand their Windows sign-in to its host.
 		if (change.kind === "project_add" && isRemotePath(change.source))
 			return { error: AGENT_SHARE, invalid: true };
@@ -270,15 +254,10 @@ export class ProposalsService implements OnApplicationBootstrap {
 		deviceId: string | null,
 	): Promise<string> {
 		switch (change.kind) {
-			case "setting": {
-				const current = await this.settings.get();
-				const next = {
-					...current,
-					[change.key]: change.value,
-				} as ThreadTreeSettings;
-				await this.settings.set(next);
-				return `${change.key} is now ${change.value}.`;
-			}
+			case "setting":
+				throw new ORPCError("BAD_REQUEST", {
+					message: "This proposal can no longer be applied.",
+				});
 			case "project_add": {
 				if (isRemotePath(change.source))
 					throw new ORPCError("BAD_REQUEST", { message: AGENT_SHARE });
