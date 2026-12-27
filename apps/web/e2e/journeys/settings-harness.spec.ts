@@ -1472,11 +1472,11 @@ test("WEBSHOT undo toast", async ({ page }) => {
 		} as never);
 		await page.goto("/settings?tab=agent&agent=opencode");
 		await page.getByTestId("custom-model-remove").click();
-		await expect(
-			page.getByText(
-				stage === "before" ? "Remove this custom model?" : "Removed vendor/fixture-gateway",
-			),
-		).toBeVisible();
+		const words =
+			stage === "before"
+				? "Remove this custom model?"
+				: "Removed vendor/fixture-gateway";
+		await expect(page.getByText(words, { exact: true }).first()).toBeVisible();
 		await page.screenshot({
 			path: `design-shots/undo-toast-${stage}-${width}-dark.png`,
 			animations: "disabled",
