@@ -81,6 +81,7 @@ import { RepositoriesModule } from "./modules/repositories/repositories.module.j
 import { SchedulesModule } from "./modules/schedules/schedules.module.js";
 import { TerminalModule } from "./modules/terminal/terminal.module.js";
 import { ThreadRunsModule } from "./modules/thread-runs/thread-runs.module.js";
+import { ThreadToolsModule } from "./modules/thread-tools/thread-tools.module.js";
 import { ThreadTreeModule } from "./modules/thread-tree/thread-tree.module.js";
 import { ThreadsModule } from "./modules/threads/threads.module.js";
 import { UsageModule } from "./modules/usage/usage.module.js";
@@ -170,6 +171,7 @@ import { resolveServiceVersion } from "./shared/utils/service-version.js";
 		ThreadRunsModule, // AI thread (replaces AnalysisModule)
 		TerminalModule, // host-only shells (#931)
 		ThreadsModule, // project, service and no-subject threads (#1020)
+		ThreadToolsModule, // finding, reading, awaiting and stopping threads
 		ThreadTreeModule, // threads that start threads (#1024)
 		BrowserModule, // the host browser an agent drives beside a thread (#1061)
 		UsageModule, // the Usage view and keyboard remaps (#1101)

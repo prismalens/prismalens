@@ -313,7 +313,7 @@ describe("agentReadiness for a version no override can start", () => {
 		const rating = {
 			rating: "broken",
 			fixed: true,
-			note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+			note: "it can't hold your permission level yet. Update it to 2.6.7 or newer with `opencode upgrade`, or use PrismaLens's copy in Settings → Agents → OpenCode",
 			component: "opencode",
 			version: "2.6.6",
 		};

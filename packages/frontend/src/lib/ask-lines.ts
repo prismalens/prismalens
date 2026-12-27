@@ -12,13 +12,16 @@ import { relTime } from "@/components/kit/rel-time";
 /** The exact command, path or input an approval is for; null when the ask names none. */
 export function askSubject(ask: PendingAsk): string | null {
 	const p = ask.permission;
-	return p?.command?.trim() || ask.detail?.trim() || p?.input?.trim() || null;
+	const input = p?.input?.trim();
+	// An agent's ask carries its input only when the command or path is not all of it.
+	if (input && ask.source.kind !== "tool") return input;
+	return p?.command?.trim() || ask.detail?.trim() || input || null;
 }
 
 /** What the agent sent, word for word: behind a card that draws the action as facts. */
 export function exactInput(ask: PendingAsk): string | null {
 	const p = ask.permission;
-	return p?.command?.trim() || p?.input?.trim() || null;
+	return p?.input?.trim() || p?.command?.trim() || null;
 }
 
 /** An agent often titles an ask with its command in backticks: the command then stands alone. */

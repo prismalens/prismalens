@@ -418,7 +418,7 @@ describe("AskDock (#1024)", () => {
 		},
 	);
 
-	it("folds a long command and a long title on a phone, whole behind Show all, with the buttons outside both", async () => {
+	it("folds a long command and a long title, whole behind Show all, with the buttons outside both", async () => {
 		const long = Array.from({ length: 30 }, (_, i) => `echo step ${i}`).join(
 			"\n",
 		);
@@ -444,7 +444,22 @@ describe("AskDock (#1024)", () => {
 		await act(async () => toggle?.click());
 		expect(body.getAttribute("data-open")).toBe("true");
 		expect(title.getAttribute("data-open")).toBe("false");
-		expect(toggle?.textContent).toBe("Show less");
+		expect(toggle?.textContent).toBe("Hide");
+		await act(async () => toggle?.click());
+		expect(body.getAttribute("data-open")).toBe("false");
+	});
+
+	it("draws a command of 75,000 characters to its last line, and says no character count", async () => {
+		const long = `${"echo part\n".repeat(7_500)}echo last`;
+		const ask = command("ask-1", "2026-11-11T10:00:00.000Z");
+		await dock({
+			...ask,
+			permission: { ...ask.permission, command: long } as never,
+		});
+		expect(q("ask-dock-subject").textContent).toBe(long);
+		expect(q("ask-dock").textContent?.replace(long, "")).not.toMatch(
+			/character/,
+		);
 	});
 
 	it("draws a short command whole, with no fold", async () => {
@@ -942,4 +957,35 @@ describe("echoes, the dock's repeat check (#1101 density)", () => {
 		expect(echoes(undefined, "Which region first?")).toBe(false);
 		expect(echoes("Which region first?", "  ")).toBe(false);
 	});
+});
+
+describe("Always allow in the dock card", () => {
+	const once = [
+		{ optionId: "a", name: "Allow", kind: "allow_once" },
+		{ optionId: "r", name: "Reject", kind: "reject_once" },
+	];
+	const standing = { optionId: "s", name: "Always", kind: "allow_always" };
+
+	it.each([
+		["no allow_always", false, once],
+		["an allow_always", true, [...once, standing]],
+	])(
+		"with %s among the options, shows the button: %s",
+		async (_case, shown, options) => {
+			const ask = baseAsk({
+				kind: "permission",
+				permission: { toolKind: "execute", command: "npm test", options },
+			} as Partial<PendingAsk>);
+			await act(async () => {
+				root.render(
+					<TooltipProvider>
+						<AskDock asks={[ask]} threadId={THREAD} agent="OpenCode" />
+					</TooltipProvider>,
+				);
+			});
+			expect(container.textContent).toContain("npm test");
+			expect(q("ask-dock-always") !== null).toBe(shown);
+			expect(container.textContent?.includes("Always allow")).toBe(shown);
+		},
+	);
 });

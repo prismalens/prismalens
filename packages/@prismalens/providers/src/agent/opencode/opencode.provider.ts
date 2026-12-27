@@ -75,11 +75,10 @@ export const opencode = defineAgent({
 		managed: {
 			channel: { kind: "npm", package: "opencode-ai", distTag: "latest" },
 			entry: "bin/opencode{exe}",
-			// 2.x's `acp` takes no --hostname or --port, the server that holds the level (session-rules.ts),
-			// and without them it runs commands and edits unasked.
+			// 2.6.7 is the first 2.x proven to ask for each level (`policyFile`); each start checks it again.
 			unsupported: {
-				range: ">=2.0.0-0",
-				note: "it can't hold your permission level yet. Use OpenCode 1.19, or PrismaLens's copy in Settings → Agents → OpenCode",
+				range: ">=2.0.0-0 <2.6.7",
+				note: "it can't hold your permission level yet. Update it to 2.6.7 or newer with `opencode upgrade`, or use PrismaLens's copy in Settings → Agents → OpenCode",
 			},
 		},
 		// Retention depends on the provider and model behind it, so nothing is known (#1024).

@@ -27,6 +27,7 @@ import { fetchMirror } from "./git-credentialed.js";
 import { gitEnv } from "./git-env.js";
 import { diagnoseGitFailure, GitFailure } from "./git-failure.js";
 import {
+	GIT_PROBE_TIMEOUT_MS,
 	GIT_TIMEOUT_MS,
 	GitMissingError,
 	GitSpawnError,
@@ -202,6 +203,24 @@ export class RepoSourceService {
 		if (src.kind === "folder") return this.checkFolder(src.source);
 		const mirror = await this.ensureMirror(src);
 		return this.headOf(mirror, src.defaultBranch, true);
+	}
+
+	/** Whether git can read a URL now, copying nothing. */
+	async reach(src: RepoSource): Promise<void> {
+		const input = (src.credential ?? MACHINE_CREDENTIAL).envInput(src.source);
+		let refs: string;
+		try {
+			({ stdout: refs } = await spawnGit(
+				["ls-remote", "--", src.source, "HEAD"],
+				{
+					...outsideRepository(await remoteGitEnv(input)),
+					timeoutMs: GIT_PROBE_TIMEOUT_MS,
+				},
+			));
+		} catch (err) {
+			throw remoteFailure(err, src);
+		}
+		if (!refs.trim()) throw new Error("That repository has no commits yet.");
 	}
 
 	/** A folder may sit inside a repo; git clones only a top level, so the rest becomes the sub-path. */

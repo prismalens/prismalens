@@ -255,6 +255,13 @@
 	--neutral: oklch(0.47 0.004 235);
 	--sev-critical: var(--danger);
 	--sev-high: oklch(0.52 0.17 50);
+	--brand-claude-code: oklch(0.6 0.13 42);
+	--brand-codex: oklch(0.33 0.015 250);
+	--brand-antigravity: oklch(0.52 0.18 285);
+	--brand-opencode: oklch(0.55 0.12 245);
+	--brand-cursor: oklch(0.42 0.01 250);
+	--brand-grok: oklch(0.45 0.01 250);
+	--brand-copilot: oklch(0.5 0.15 300);
 	--sev-medium: var(--warn);
 	--sev-low: oklch(0.5 0.13 250);
 	--sev-info: var(--text-3);
@@ -316,6 +323,13 @@
 	--neutral: oklch(0.74 0.004 235);
 	--sev-critical: var(--danger);
 	--sev-high: oklch(0.75 0.16 50);
+	--brand-claude-code: oklch(0.72 0.12 45);
+	--brand-codex: oklch(0.9 0.008 250);
+	--brand-antigravity: oklch(0.7 0.14 285);
+	--brand-opencode: oklch(0.74 0.11 240);
+	--brand-cursor: oklch(0.8 0.01 250);
+	--brand-grok: oklch(0.78 0.01 250);
+	--brand-copilot: oklch(0.72 0.13 300);
 	--sev-medium: var(--warn);
 	--sev-low: oklch(0.72 0.12 250);
 	--sev-info: var(--text-3);

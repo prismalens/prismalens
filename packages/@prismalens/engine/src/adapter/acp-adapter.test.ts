@@ -119,11 +119,9 @@ describe("helpers", () => {
 		expect(askDetail(null)).toBeNull();
 	});
 
-	it("askDetail truncates at 2000 chars", () => {
-		const long = "x".repeat(2500);
-		const result = askDetail({ command: long });
-		expect(result).toHaveLength(2000);
-		expect(result).toBe("x".repeat(2000));
+	it("askDetail returns a 40,000-character command whole", () => {
+		const long = "x".repeat(40_000);
+		expect(askDetail({ command: long })).toBe(long);
 	});
 });
 
@@ -474,6 +472,26 @@ describe("AcpAdapter.normalize", () => {
 			expiresAt: "2026-06-29T00:05:00.000Z",
 		});
 		expect(CanonicalEventSchema.safeParse(event).success).toBe(true);
+	});
+});
+
+describe("a request's text on its ask", () => {
+	const askId = "55555555-5555-4555-8555-555555555555";
+	const ask = (adapter: AcpAdapter, call: object) => {
+		const event = adapter.permissionAsk(askId, call, null);
+		expect(CanonicalEventSchema.safeParse(event).success).toBe(true);
+		return event;
+	};
+	const command = `echo ${"a".repeat(75_000)} && rm -rf build`;
+
+	it("carries a command of 75,000 characters whole, in its title too", () => {
+		const event = ask(new AcpAdapter(ctx), { title: `\`${command}\``, kind: "execute", rawInput: { command } });
+		expect(event).toMatchObject({ title: `\`${command}\``, detail: command });
+	});
+
+	it("carries an MCP tool's input of 75,000 characters whole", () => {
+		const event = ask(new AcpAdapter(ctx), { title: "mcp__files__write", rawInput: { path: "a.txt", content: command } });
+		expect(event).toMatchObject({ input: JSON.stringify({ path: "a.txt", content: command }, null, 2) });
 	});
 });
 
