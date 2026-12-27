@@ -2,16 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	AskAction,
-	CanonicalEvent,
-	PendingAsk,
-} from "@prismalens/contracts";
+import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AskDock, DecidedList, decidedForYou, echoes } from "./AskDock";
+import { AskDock, DecidedList, decidedForYou } from "./AskDock";
 import { decisionCopy } from "./decided.actions";
 
 const mockAnswerMutate = vi.fn();
@@ -76,65 +72,7 @@ const command = (askId: string, openedAt: string) =>
 		},
 	});
 
-const MERGE: AskAction = {
-	kind: "merge",
-	host: "github",
-	repository: "acme/shop",
-	number: 7,
-	url: "https://github.com/acme/shop/pull/7",
-	title: "Round cart totals per line",
-	base: "main",
-	method: "squash",
-};
-
 describe("AskDock (#1024)", () => {
-	it("marks what a command ask can reach beside the command: run, tinted warn", async () => {
-		const ask = baseAsk({
-			askId: "ask-reach",
-			kind: "permission",
-			permission: {
-				toolKind: "execute",
-				command: "rm -rf build",
-				options: [{ optionId: "a", name: "Allow", kind: "allow_once" }],
-			},
-		});
-		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
-			);
-		});
-		const mark = q("ask-dock-reach");
-		expect(mark.getAttribute("data-state")).toBe("run");
-		expect(mark.getAttribute("aria-label")).toBe("Reach: Runs a command");
-		expect(mark.querySelector("svg")?.getAttribute("class")).toContain(
-			"text-warn",
-		);
-	});
-
-	it("shows no reach mark on a question", async () => {
-		const ask = baseAsk({
-			questions: [
-				{
-					id: "q1",
-					prompt: "Which?",
-					multiSelect: false,
-					allowOther: false,
-					options: [{ id: "a", label: "A" }],
-				},
-			],
-		});
-		await act(async () => {
-			root.render(
-				<TooltipProvider>
-					<AskDock asks={[ask]} threadId={THREAD} agent="Claude Code" />
-				</TooltipProvider>,
-			);
-		});
-		expect(q("ask-dock-reach")).toBeNull();
-	});
-
 	// adaaf52a6 moves the ask reason into a hint, so AskDock renders inside TooltipProvider.
 	it("question single-choice click answers with the chosen option", async () => {
 		const ask = baseAsk({
@@ -243,7 +181,7 @@ describe("AskDock (#1024)", () => {
 		});
 
 		const allowBtn = q("ask-dock-allow");
-		expect(allowBtn.textContent).toBe("Approve Alt Y");
+		expect(allowBtn.textContent).toBe("Approve");
 		await act(async () => {
 			allowBtn.click();
 		});
@@ -281,7 +219,7 @@ describe("AskDock (#1024)", () => {
 		});
 
 		const denyBtn = q("ask-dock-deny");
-		expect(denyBtn.textContent).toBe("Keep planning Alt N");
+		expect(denyBtn.textContent).toBe("Keep planning");
 		await act(async () => {
 			denyBtn.click();
 		});
@@ -381,7 +319,7 @@ describe("AskDock (#1024)", () => {
 		await dock(command("ask-1", "2026-11-11T10:00:00.000Z"));
 		expect(
 			[...q("ask-dock").querySelectorAll("button")].map((b) => b.textContent),
-		).toEqual(["", "Approve Alt Y", "Decline Alt N"]);
+		).toEqual(["", "Decline", "Approve"]);
 		expect(q("ask-dock").querySelectorAll("input,textarea")).toHaveLength(0);
 	});
 
@@ -542,44 +480,6 @@ describe("AskDock (#1024)", () => {
 		);
 	});
 
-	it("draws an ask that names its action as that action's card, and its buttons answer it", async () => {
-		await dock({
-			...command("ask-merge", "2026-11-11T10:00:00.000Z"),
-			source: { kind: "tool", tool: "pl_pr_merge", requestId: "ask-merge" },
-			permission: {
-				toolKind: "other",
-				options: [],
-				identity: "merge-7",
-				action: MERGE,
-			},
-		});
-		expect(q("ask-action-title").textContent).toBe(
-			"Round cart totals per line",
-		);
-		expect(q("ask-dock-title")).toBeNull();
-		expect(q("ask-dock-subject")).toBeNull();
-		expect(q("ask-dock-why")).toBeNull();
-		expect(q("ask-dock-allow").textContent).toBe("Squash and merge");
-		await act(async () => q("ask-dock-allow").click());
-		await act(async () => q("ask-dock-deny").click());
-		await press("KeyY");
-		await press("KeyN");
-		const answer = (decision: "approve" | "deny") => ({
-			id: THREAD,
-			askId: "ask-merge",
-			answer:
-				decision === "approve"
-					? { kind: "permission", decision, scope: "once" }
-					: { kind: "permission", decision },
-		});
-		expect(mockAnswerMutate.mock.calls.map((c) => c[0])).toEqual([
-			answer("approve"),
-			answer("deny"),
-			answer("approve"),
-			answer("deny"),
-		]);
-	});
-
 	it("an agent ask with only a standing allow offers no Allow once, and Alt+Y sends nothing (#1180)", async () => {
 		await dock(onlyAlways({ kind: "agent" }));
 		expect(q("ask-dock-allow")).toBeNull();
@@ -599,7 +499,7 @@ describe("AskDock (#1024)", () => {
 		await dock(
 			onlyAlways({ kind: "tool", tool: "pl_run", requestId: "ask-always" }),
 		);
-		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
+		expect(q("ask-dock-allow").textContent).toBe("Approve");
 		await press("KeyY");
 		expect(mockAnswerMutate.mock.calls.map((c) => c[0])).toEqual([
 			{
@@ -724,8 +624,8 @@ describe("AskDock (#1024)", () => {
 		});
 
 		expect(container.querySelector('[data-testid="ask-dock-host"]')).toBeNull();
-		expect(q("ask-dock-allow").textContent).toBe("Approve Alt Y");
-		expect(q("ask-dock-deny").textContent).toBe("Decline Alt N");
+		expect(q("ask-dock-allow").textContent).toBe("Approve");
+		expect(q("ask-dock-deny").textContent).toBe("Decline");
 	});
 
 	// 90f8ff442 tightens ask dock pager to compact "1/3" format and adds hint tooltips.
@@ -933,28 +833,5 @@ describe("decision.copy (#1101)", () => {
 		decisionCopy.run({ title: "pnpm test --filter api", facts: {} });
 		expect(spy).toHaveBeenCalledWith("pnpm test --filter api");
 		spy.mockRestore();
-	});
-});
-
-// 21afc7098 stopped the dock repeating a question the agent's last words asked.
-describe("echoes, the dock's repeat check (#1101 density)", () => {
-	it("is true when the agent's words end with the question, whatever the case and spacing", () => {
-		expect(
-			echoes(
-				"Two commits touch the pool.\n\nWhich should I test   first?",
-				"which should I test first?",
-			),
-		).toBe(true);
-	});
-
-	it("is false when the agent asked something else", () => {
-		expect(echoes("Which region first?", "Which should I test first?")).toBe(
-			false,
-		);
-	});
-
-	it("is false with no agent words or an empty question", () => {
-		expect(echoes(undefined, "Which region first?")).toBe(false);
-		expect(echoes("Which region first?", "  ")).toBe(false);
 	});
 });

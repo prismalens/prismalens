@@ -73,6 +73,11 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 	);
 }
 
+/** The side of the syntax themes in use; light where nothing chose, as the page itself is. */
+export function useMode(): "dark" | "light" {
+	return use(ThemeContext)?.theme === "dark" ? "dark" : "light";
+}
+
 export function useTheme() {
 	const val = use(ThemeContext);
 	if (!val) {

@@ -16,6 +16,7 @@ import {
 	PendingAskSchema,
 	questionTimeoutFrom,
 	toAskAnswer,
+	AskPermissionSchema,
 } from "./asks.js";
 import { type CanonicalEvent, CanonicalEventSchema } from "./thread-run.js";
 
@@ -288,5 +289,13 @@ describe("an ask with a long title", () => {
 			ask: { ...question, title },
 		});
 		expect(event).toMatchObject({ kind: "ask_opened", ask: { title } });
+	});
+});
+
+describe("an approval carries nothing worked out from its command", () => {
+	it("has the agent's reason and no action facts", () => {
+		const keys = Object.keys(AskPermissionSchema.shape);
+		expect(keys).toContain("says");
+		expect(keys).not.toContain("action");
 	});
 });

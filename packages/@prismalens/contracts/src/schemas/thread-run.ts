@@ -1316,6 +1316,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			options: z.array(AskPermissionOptionSchema).max(8).optional(),
 			/** Why the run asked instead of answering by its level (#1193). */
 			why: z.enum(ASK_WHYS).optional(),
+			/** The agent's own reason for the call, when it gave one. */
+			says: z.string().max(500).optional(),
 			/** Who asked: absent is the main agent; a sub-agent's ask names its session (#1025). */
 			source: AskSourceSchema.optional(),
 		}),

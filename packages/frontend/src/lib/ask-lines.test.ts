@@ -6,9 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
 	alwaysLine,
 	askSubject,
-	exactInput,
+	askHeading,
 	waitedFor,
-	whyAsked,
 } from "./ask-lines.js";
 
 const makeAsk = (over: Partial<PendingAsk> = {}): PendingAsk => ({
@@ -71,59 +70,23 @@ describe("ask-lines (#1101 category 8)", () => {
 		).toBe("Check the pool");
 	});
 
-	it("exactInput gives an MCP tool's whole input, not only the command in it", () => {
-		const input = '{"command": "ls", "cwd": "/srv"}';
-		expect(exactInput(makeAsk({ permission: { command: "ls", input, options: [], toolKind: null } }))).toBe(input);
-		expect(exactInput(makeAsk({ permission: { command: "ls", options: [], toolKind: null } }))).toBe("ls");
-	});
-
-	it("whyAsked", () => {
-		// Tool ask
-		const toolAsk = makeAsk({ source: { kind: "tool", tool: "test-tool", requestId: "r1" } });
-		expect(whyAsked(toolAsk, null)).toBe("PrismaLens tools always ask the host first.");
-
-		// A tool that follows the thread's level
-		const levelAsk = (why: "level" | "not_an_edit" | "auto_passed_on") =>
+	it("askHeading is the agent's reason, else a title that says more than the command", () => {
+		const run = (title: string, says?: string) =>
 			makeAsk({
-				source: { kind: "tool", tool: "pl_pr_finish", requestId: "r1" },
-				permission: { why, options: [], toolKind: "act" },
+				title,
+				permission: {
+					command: "git status",
+					options: [],
+					toolKind: "execute",
+					...(says ? { says } : {}),
+				},
 			});
-		expect(whyAsked(levelAsk("level"), "supervised")).toBe("Asked because this thread runs in Ask always.");
-		// No stored level asks as Ask always does.
-		expect(whyAsked(levelAsk("level"), null)).toBe("Asked because this thread runs in Ask always.");
-		expect(whyAsked(levelAsk("not_an_edit"), "auto-edits")).toBe("Asked because Auto-accept edits runs only file edits by itself.");
-		expect(whyAsked(levelAsk("auto_passed_on"), "auto")).toBe("Asked because Auto's review left this action to you.");
-
-		// Question ask
-		const questionAsk = makeAsk({ kind: "question" });
-		expect(whyAsked(questionAsk, null)).toBe("The agent asked you directly; no mode skips a question.");
-
-		// Plan variant permission
-		const planAsk = makeAsk({
-			kind: "permission",
-			permission: {
-				variant: "plan",
-				options: [],
-				toolKind: null,
-			},
-		});
-		expect(whyAsked(planAsk, null)).toBe("The agent finished planning and waits for your go.");
-
-		// AccessLevel provided
-		const askWithLevel = makeAsk();
-		expect(whyAsked(askWithLevel, "supervised")).toBe("Asked because this thread runs in Ask always.");
-
-		// No AccessLevel
-		expect(whyAsked(askWithLevel, null)).toBe("Asked because the agent's own mode asks first.");
-	});
-
-	it("whyAsked says Auto's review left the action to the person, at Auto and when the level is unknown", () => {
-		const passedOn = makeAsk({
-			kind: "permission",
-			permission: { toolKind: "execute", options: [], why: "auto_passed_on" },
-		});
-		expect(whyAsked(passedOn, "auto")).toBe("Asked because Auto's review left this action to you.");
-		expect(whyAsked(passedOn, null)).toBe("Asked because Auto's review left this action to you.");
+		expect(askHeading(run("Bash", "Check the tree"))).toBe("Check the tree");
+		expect(askHeading(run("`git status`"))).toBe(null);
+		expect(askHeading(run("Bash"))).toBe(null);
+		expect(askHeading(run("Read the working tree"))).toBe(
+			"Read the working tree",
+		);
 	});
 
 	// 3d891b694: an agent's ask offers Always only when the agent offered allow_always;
