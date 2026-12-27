@@ -179,7 +179,7 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 
 		const line =
 			"Invalid `row.update()` invocation in /app/rows.ts:4:2 4 row.update( write refused";
-		/ The new home announces its generated keys first.
+		// The new home announces its generated keys first.
 		expect(shown.slice(shown.indexOf("ERROR: "))).toBe(`ERROR: ${line} {"context":"RowTest"}\n`);
 		const file = await waitForFileContent(
 			join(testDir, "logs", "prismalens.1.log"),

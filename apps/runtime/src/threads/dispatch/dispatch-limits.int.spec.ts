@@ -368,6 +368,42 @@ describe("runs at once (#1334 L10)", () => {
 		}
 	}, 25_000);
 
+	it("a raised total starts the thread that waited behind it, while the first still runs", async () => {
+		const held = join(pl.workspace, "held-raise.json");
+		const turn = [{ waitForRelease: true }, ...loadSession("success").turns![0]!];
+		writeFileSync(held, JSON.stringify({ ...loadSession("codex"), turns: [turn] }));
+		installFakeAgent(join(pl.workspace, "harness-bin"), {
+			binaries: ["codex-acp", "codex"],
+			session: held,
+			stateDir: pl.fakeState,
+		});
+		await store({ harness: "codex", concurrency: { total: 1 } });
+		const prisma = await pl.prisma();
+		const app = pl.resolve<DispatchService>(DispatchService)!["dispatcher"];
+		const jobs = async (ids: string[]) => {
+			const rows = await prisma.job.findMany({ where: { threadId: { in: ids } }, select: { threadId: true, status: true } });
+			return ids.map((id) => rows.find((r) => r.threadId === id)?.status);
+		};
+		app.start();
+		try {
+			const first = await queuedRun("raise one");
+			await vi.waitFor(async () => expect(await jobs([first])).toEqual(["running"]), { timeout: 15_000, interval: 100 });
+			const second = await queuedRun("raise two");
+			await app.tick();
+			expect(await jobs([first, second])).toEqual(["running", "pending"]);
+
+			await store({ concurrency: { total: 2 } });
+
+			await vi.waitFor(async () => expect(await jobs([first, second])).toEqual(["running", "running"]), {
+				timeout: 15_000,
+				interval: 100,
+			});
+		} finally {
+			releaseRun("raise ", pl.fakeState);
+			await app.stop();
+		}
+	}, 40_000);
+
 	it("PRISMALENS_HARNESS decides every job's agent, whatever the job names", async () => {
 		await store({ concurrency: { perAgent: { "claude-code": 1 } } });
 		process.env.PRISMALENS_HARNESS = "claude-code";
