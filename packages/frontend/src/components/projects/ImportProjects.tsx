@@ -623,7 +623,7 @@ function Row({
 									aria-label={names.get(a.agent) ?? a.agent}
 									className="flex"
 								>
-									<AgentMark id={a.agent} size="title" />
+									<AgentMark id={a.agent} size="page" />
 								</span>
 							</Hint>
 						))}

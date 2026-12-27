@@ -97,7 +97,8 @@ vi.mock("./AddProjectFlow", () => ({
 
 beforeEach(() => {
 	h.navigate.mockClear();
-	h.toast.mockClear();
+	h.toast.mockReset().mockReturnValue({ dismiss: () => {} });
+	sendFeedbackTo(h.toast);
 	h.flow = null;
 	h.stale = false;
 });
@@ -317,9 +318,9 @@ describe("ProjectList as a Settings page", () => {
 		await closeBy(p, "flow-imported");
 		expect(flowOpen(p)).toBe(false);
 		expect(h.navigate).toHaveBeenCalledExactlyOnceWith(replaced);
-		expect(h.toast).toHaveBeenCalledExactlyOnceWith({
-			title: "Added 2 projects",
-		});
+		expect(h.toast.mock.calls.map(([t]) => t.title)).toEqual([
+			"Added 2 projects",
+		]);
 	});
 
 	it("opens the project's own page once it is added", async () => {
