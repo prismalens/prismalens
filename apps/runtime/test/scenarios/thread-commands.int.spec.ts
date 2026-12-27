@@ -144,7 +144,7 @@ async function heldTurn(accessLevel = "full-access", scripts = true) {
 	const key = `command-${randomUUID()}`;
 	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `fake-session:report-held ${key}`, accessLevel },
+		body: { subject: { kind: "none" }, text: `fake-session:held-first-turn ${key}`, accessLevel },
 	});
 	await eventually(
 		async () => (await db()).threadEvent.findMany({ where: { threadId: id } }),
@@ -500,7 +500,7 @@ describe("A command passes the approval gate", () => {
 
 	it("Given a thread with no project whose empty folder went with its turn, When the card is approved, Then the command runs in that folder and exits 0", async () => {
 		const turn = await heldTurn("supervised", false);
-		await startCall(turn.id, "node -p process.cwd()");
+		await startCall(turn.id, 'node -p "process.cwd()"');
 		const [card] = await cards(turn.id);
 		turn.release();
 		await eventually(async () => existsSync(turn.folder), (there) => !there, "the folder to go", WAIT_MS);

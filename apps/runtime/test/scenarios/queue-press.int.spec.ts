@@ -228,7 +228,7 @@ describe("an id that is taken", () => {
 		{ may: "only view and answer", scopes: ["threads:read"], status: 403, sent: 0 },
 		{ may: "start threads", scopes: ["threads:read", "threads:operate"], status: 202, sent: 1 },
 	])("answers $status to a paired device that may $may and sends a scheduled run's waiting message now", async ({ scopes, status, sent }) => {
-		const t = await working();
+		const t = await working("copilot");
 		const [messageId, key] = [randomUUID(), word()];
 		await post(t.id, `later ${key}`, messageId);
 		const db = await pl.prisma();

@@ -147,7 +147,8 @@ export function runHook(
 			}
 			resolve({
 				status: status ?? (code === 0 ? "ok" : "failed"),
-				exitCode: code,
+				// A stopped script has no code of its own: Windows would report the killer's 1.
+				exitCode: status ? null : code,
 				output,
 			});
 		};

@@ -34,5 +34,6 @@ export const API_ROUTE_OPTIONS = {
  * `{"name":"PrismaLens API",...}` instead of the dashboard. The root belongs to
  * the SPA; the service info lives at `/api`, which is where `AppController`'s
  * own `docs` field always pointed anyway.
+ * The path under `health` is excluded by its own entry: `health` matches only itself.
  */
-export const API_GLOBAL_PREFIX_EXCLUDE = ["health"];
+export const API_GLOBAL_PREFIX_EXCLUDE = ["health", "health/*path"];

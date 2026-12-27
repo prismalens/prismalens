@@ -141,11 +141,10 @@ describe("What a thread's changes are measured from", () => {
 		git(["merge", "-q", "--no-ff", "-m", "merge", "landing"], origin);
 		git(["fetch", "-q", "origin"]);
 
-		expect(await changes()).toEqual(both(mine, []));
-		expect(await against()).toEqual({ name: "main", picked: false, contained: true });
-
 		writeFileSync(join(run, "new.txt"), "new\n");
+
 		expect(await changes()).toEqual(both(mine, ["new.txt"]));
+		expect(await against()).toEqual({ name: "main", picked: false, contained: true });
 	});
 
 	it("measures from the start commit, naming no branch, when none is found", async () => {

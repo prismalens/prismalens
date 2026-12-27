@@ -331,7 +331,7 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 		);
 		await expect(page.getByTestId("state-problem")).toHaveCount(0);
 		await expect(page.getByTestId("state-not-found")).toHaveCount(0);
-		// The panel's tabs keep an empty announcer mounted; only one with words is an alert.
+		// The panel's tabs keep an empty announcer mounted; only one with words reports anything.
 		await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(
 			0,
 		);

@@ -6,8 +6,6 @@ import {
 	type AgentLimits,
 	LIMIT_WINDOWS,
 	type LimitWindow,
-	type ModelIdentity,
-	type ModelPrice,
 	type ModelPrices,
 	type UsageBucket,
 	type UsageLimits,
@@ -31,7 +29,14 @@ import {
 	readsBeforeRun,
 	recordLimitRead,
 } from "./limit-reads.js";
-import { estimateCost, matchPrice, readPrices, writePrices } from "./prices.js";
+import { listPriceAt, readPriceList } from "./price-list.js";
+import {
+	estimateCost,
+	matchPrice,
+	pricedAs,
+	readPrices,
+	writePrices,
+} from "./prices.js";
 import {
 	advanceContext,
 	type TurnContext,
@@ -72,12 +77,10 @@ export class UsageService {
 	): Promise<UsageSummary> {
 		const span = RANGE_SPAN[query.range];
 		const since = new Date(now.getTime() - span.ms);
-		const scoped = !!(query.project || query.agent);
+		// The agent filter reads each turn's own agent: a thread can change agent between turns.
+		const scoped = !!query.project;
 		const threads = await this.prisma.thread.findMany({
-			where: {
-				...(query.project ? { repositoryId: query.project } : {}),
-				...(query.agent ? { harness: query.agent } : {}),
-			},
+			where: query.project ? { repositoryId: query.project } : {},
 			select: { id: true, harness: true, updatedAt: true },
 		});
 		const byId = new Map(threads.map((t) => [t.id, t]));
@@ -97,6 +100,8 @@ export class UsageService {
 		});
 		const contexts = await this.turnContexts(events);
 		const prices = (await readPrices(this.prisma)).prices;
+		const builtIn = await readPriceList(this.prisma);
+		let builtInUsed = false;
 
 		const keys = bucketKeys(since, now, span.step);
 		const totals = emptyBucket();
@@ -122,11 +127,23 @@ export class UsageService {
 				thread?.harness ?? null,
 			);
 			const agent = identity.agent.value;
+			if (query.agent && agent !== query.agent) continue;
 			const model = identity.model.value ?? "unknown";
 			const key = bucketKey(e.createdAt, span.step);
 			seenThreads.add(e.threadId);
 			if (agent) reporting.add(agent);
-			const estimate = this.estimate(prices, usage, identity);
+			let estimate: number | null = null;
+			if (!usage.cost) {
+				const yours = matchPrice(prices, identity)?.perMillion;
+				const as = pricedAs(identity);
+				const listed =
+					!yours && as
+						? listPriceAt(builtIn, as.agent, as.model, e.createdAt)
+						: null;
+				if (listed) builtInUsed = true;
+				const price = yours ?? listed;
+				if (price) estimate = estimateCost(usage, price);
+			}
 			addTurn(totals, usage, estimate);
 			const day = days.get(key);
 			if (day) addTurn(day, usage, estimate);
@@ -147,7 +164,12 @@ export class UsageService {
 
 		const ran = new Set(
 			threads
-				.filter((t) => t.harness && t.updatedAt >= since)
+				.filter(
+					(t) =>
+						t.harness &&
+						t.updatedAt >= since &&
+						(!query.agent || t.harness === query.agent),
+				)
 				.map((t) => t.harness as string),
 		);
 		const modelRows: UsageModel[] = [...models.entries()]
@@ -175,6 +197,7 @@ export class UsageService {
 			projects: projects.map((p) => ({ id: p.id, name: p.fullName })),
 			agents: await this.agentsThatRan(),
 			silentAgents: [...ran].filter((a) => !reporting.has(a)).sort(),
+			...(builtInUsed ? { pricesFrom: builtIn.readAt } : {}),
 		};
 	}
 
@@ -386,17 +409,6 @@ export class UsageService {
 			out.set(t, at.ctx);
 		}
 		return out;
-	}
-
-	/** The person's price over a turn with no reported cost, by the one match rule; else null. */
-	private estimate(
-		prices: readonly ModelPrice[],
-		usage: NonNullable<ReturnType<typeof readTurnUsage>>,
-		identity: ModelIdentity,
-	): number | null {
-		if (usage.cost || !prices.length) return null;
-		const price = matchPrice(prices, identity);
-		return price ? estimateCost(usage, price) : null;
 	}
 
 	private async agentsThatRan(): Promise<string[]> {
