@@ -80,12 +80,11 @@ export class RepositoriesController {
 	}
 
 	/** `GET /repositories/{id}/picture`: the picture a person chose for its sign. */
-	@Access("view")
-	@Get("repositories/:id/picture")
-	async picture(
-		@Param("id", ParseUUIDPipe) id: string,
-		@Res() res: Response,
-	): Promise<void> {
+	@Plain("GET", "/repositories/:id/picture", (req, res) => [
+		uuid(req.params.id),
+		res,
+	])
+	async picture(id: string, res: Response): Promise<void> {
 		const repo = await this.repositoriesService.findById(id);
 		const found = repo && pictureOf(readSign(repo.overrides).picture);
 		if (!found) {

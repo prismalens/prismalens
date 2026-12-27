@@ -64,6 +64,7 @@ function isDisposedResponse(error: unknown): boolean {
 
 /** Fetch the real response and hand it to `rewrite` for `route.fulfill()`. */
 async function rewriteJsonResponse(
+	page: Page,
 	route: Route,
 	rewrite: (body: Record<string, unknown>) => Record<string, unknown>,
 ): Promise<void> {
@@ -102,7 +103,7 @@ export async function serveAsRunning(
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(threadId)}`,
 		(route) =>
-			rewriteJsonResponse(route, (body) => ({
+			rewriteJsonResponse(page, route, (body) => ({
 				...body,
 				status: "running",
 			})),
@@ -124,7 +125,7 @@ export async function serveThreadAs(
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(threadId)}`,
 		(route) =>
-			rewriteJsonResponse(route, (body) => ({ ...body, ...overrides })),
+			rewriteJsonResponse(page, route, (body) => ({ ...body, ...overrides })),
 	);
 }
 
