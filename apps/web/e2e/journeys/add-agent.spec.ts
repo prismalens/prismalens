@@ -236,16 +236,23 @@ test.describe("Add agent (#907)", () => {
 		await openAddAgent(page);
 		await page.getByTestId("add-agent-tile-local").click();
 		await page.getByTestId("add-agent-command").fill("/usr/bin/node");
+		await page.getByTestId("add-agent-args").fill("agent.mjs | tee log");
+		await page.getByTestId("add-agent-next").click();
+		await expect(page.getByTestId("add-agent-error")).toHaveText(
+			"Arguments can't hold shell operators.",
+		);
+		expect(patches).toEqual([]);
+
 		await page
 			.getByTestId("add-agent-args")
-			.fill('agent.mjs --name "my agent" a|b');
+			.fill('agent.mjs --name "my agent"');
 		await page.getByTestId("add-agent-next").click();
 		await expect
 			.poll(() => patches.at(-1))
 			.toEqual({
 				localAgent: {
 					command: "/usr/bin/node",
-					args: ["agent.mjs", "--name", "my agent", "a|b"],
+					args: ["agent.mjs", "--name", "my agent"],
 				},
 			});
 		await expect(page.getByTestId("add-agent-signin")).toBeVisible();

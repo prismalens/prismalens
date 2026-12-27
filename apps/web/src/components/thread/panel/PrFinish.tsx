@@ -23,9 +23,6 @@ const labels = {
 	ready: "Ready for review",
 };
 
-const UNCONFIRMED =
-	"The host has not confirmed this change. Check the result before trying again.";
-
 export function PrFinish({
 	pr,
 	id,
@@ -49,7 +46,6 @@ export function PrFinish({
 	});
 	const [pending, confirm] = useState<PrFinishInput>();
 	const key = pending?.confirmKey;
-	const [direct, setDirect] = useState(false);
 	const action = pending?.action ?? offer;
 	const client = useQueryClient();
 	const write = useMutation({
@@ -78,26 +74,10 @@ export function PrFinish({
 	const submit = async () => {
 		if (!pending) return;
 		const result = await write.mutateAsync(pending);
-		if (result.state === "uncertain") throw new Error(UNCONFIRMED);
-	};
-	// Asked only where a press can merge, or readies a draft; auto-merge otherwise acts at once.
-	const asks = (next: PrFinishInput["action"]) =>
-		next === "enable"
-			? pr.mergeState !== "blocked" && pr.review !== "review_required"
-			: next !== "disable";
-	const press = (input: PrFinishInput) => {
-		confirm(input);
-		setDirect(!asks(input.action));
-		// A failure or an unconfirmed answer opens the dialog, which holds the same key.
-		if (asks(input.action)) return;
-		write.mutate(input, {
-			// No dialog closes to clear it, and the next offer needs its button.
-			onSuccess: (result) => {
-				if (result.state !== "confirmed") return;
-				confirm(undefined);
-				write.reset();
-			},
-		});
+		if (result.state === "uncertain")
+			throw new Error(
+				"The host has not confirmed this change. Check the result before trying again.",
+			);
 	};
 	return (
 		<div className="flex flex-wrap items-center gap-2 py-2">
@@ -127,7 +107,7 @@ export function PrFinish({
 				size="sm"
 				disabled={write.isPending || write.data?.state === "confirmed"}
 				onClick={() =>
-					press({
+					confirm({
 						id,
 						prId: pr.id,
 						headSha,
@@ -142,10 +122,7 @@ export function PrFinish({
 				{labels[action]}
 			</Button>
 			<Confirm
-				open={!!key && (!direct || write.isError || uncertain)}
-				error={
-					direct ? (write.error ?? (uncertain ? UNCONFIRMED : null)) : null
-				}
+				open={!!key}
 				onOpenChange={(open) => {
 					if (!open) {
 						confirm(undefined);

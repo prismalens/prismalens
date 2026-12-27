@@ -548,12 +548,12 @@ const USES: Use[] = [
 		),
 		api: {
 			"threads.settlePreview": j(
-				'{"wakes":1,"watches":0,"running":1,"commands":0,"worktrees":[]}',
+				'{"wakes":1,"watches":0,"running":0,"worktrees":[]}',
 			),
 		},
 		route: "threads.settle",
 		result: { ids: ["t-1"], previous: [], undoUntil: null, ended: null },
-		sends: { id: "t-1", settled: true, stopRunning: true },
+		sends: { id: "t-1", settled: true },
 		opener: opens,
 	},
 	{
@@ -630,16 +630,21 @@ const USES: Use[] = [
 		opener: () => tid("host-delete-token"),
 	},
 	{
+		name: "settings/AgentDetail custom model",
+		file: "components/settings/AgentDetail.tsx",
+		mount: () => <ModelsSection agent={harness() as never} />,
+		api: agentApi(harness(), { customModels: { "claude-code": ["gw-a"] } }),
+		route: UPDATE,
+		sends: { customModels: { "claude-code": [] } },
+		opener: () => tid("custom-model-remove"),
+	},
+	{
 		name: "settings/AgentDetail local agent",
 		file: "components/settings/AgentDetail.tsx",
 		mount: () => <RuntimeFields id={"local" as never} />,
-		// A missing program could not be saved again, so this removal asks.
-		api: agentApi(
-			harness({ id: "local", label: "Local agent", installed: false }),
-			{
-				localAgent: { command: "/bin/acp", args: [] },
-			},
-		),
+		api: agentApi(harness({ id: "local", label: "Local agent" }), {
+			localAgent: { command: "/bin/acp", args: [] },
+		}),
 		route: UPDATE,
 		sends: { localAgent: null },
 		opener: () => buttonNamed("Remove local agent"),
@@ -911,14 +916,15 @@ describe("removing a custom model while another settings save is pending", () =>
 		await act(async () => input.form?.requestSubmit());
 		await wait();
 		expect(sent).toEqual([["gw-a", "gw-b", "gw-c"]]);
-		const remove = () => tid("custom-model-remove") as HTMLButtonElement;
-		expect(remove().disabled).toBe(true);
-		await press(remove());
+		await press(tid("custom-model-remove"));
+		expect(ok()?.hasAttribute("disabled")).toBe(true);
+		await press(ok());
 		expect(sent.length).toBe(1);
 		await act(async () => release());
-		await until(() => !remove().disabled);
-		await press(remove());
+		await until(() => ok()?.hasAttribute("disabled") === false);
+		await press(ok());
 		expect(sent[1]).toEqual(["gw-b", "gw-c"]);
+		expect(dialog()).toBeNull();
 	});
 });
 

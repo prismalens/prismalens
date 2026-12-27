@@ -13,12 +13,12 @@ import { Button } from "@/components/ui/button";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
 import { useHost } from "@/lib/host/session";
 import {
+	endsNothing,
 	holdCount,
 	holdWords,
 	SETTLE_HOLDS,
 	type SettleHold,
 	settleEndsLine,
-	stopsNothing,
 } from "@/lib/settle-holds";
 import { settleConfirm } from "@/lib/settle-summary";
 
@@ -79,8 +79,8 @@ export interface SettledNow {
 }
 
 /**
- * Settle from a thread's menu (#1101 category 20). It asks only when live work would stop;
- * otherwise it settles at once and the page's own line offers Undo.
+ * Settle from a thread's menu (#1101 category 20): what it ends first, then Settle. With
+ * nothing to end it settles at once, as a row does; the page's own line offers Undo.
  */
 export function SettleDialog({
 	thread,
@@ -132,7 +132,7 @@ export function SettleDialog({
 	};
 	// Only a fresh preview may skip the confirm: a cached one can miss a watch armed since.
 	const quiet =
-		!!preview.data && !preview.isFetching && stopsNothing(preview.data);
+		!!preview.data && !preview.isFetching && endsNothing(preview.data);
 	const fired = useRef(false);
 	useEffect(() => {
 		if (!quiet || fired.current) return;

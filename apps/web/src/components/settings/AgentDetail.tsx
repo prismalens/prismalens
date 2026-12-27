@@ -14,7 +14,6 @@ import {
 	RUNTIME_HOST_ONLY,
 } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
 	ArrowDown,
@@ -78,15 +77,13 @@ import {
 	protocolRefusal,
 	signInNext,
 } from "@/lib/failure-words";
-import { confirmed } from "@/lib/feedback";
-import { useHost } from "@/lib/host/session";
 import { stopCause } from "@/lib/stop-causes";
 import { cn } from "@/lib/utils";
 import { AgentInstances, instanceState } from "./AgentInstances";
 import { AccountButtons, UpdateButton, useAgentCtx } from "./AgentLines";
 import { AgentLoadout } from "./AgentLoadout";
 import { AgentProgram } from "./AgentProgram";
-import { CheckTimes } from "./agent-checks";
+import { CheckTimes, safeCheck, UNSAFE_CHECK_HINT } from "./agent-checks";
 import { EnvVarNotes, envStateWord } from "./agent-env";
 import { CustomModelDialog } from "./CustomModelDialog";
 import { SignInButton } from "./SignInButton";
@@ -177,14 +174,17 @@ export function errorText(error: unknown): string | null {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/** Check; on an agent with no safe check its hint says the session may run the agent's own code (#1180 R1). */
 function CheckButton({
+	safe,
 	pending,
 	onCheck,
 }: {
+	safe: boolean;
 	pending: boolean;
 	onCheck: () => void;
 }) {
-	return (
+	const button = (
 		<Button
 			variant="secondary"
 			size="sm"
@@ -195,6 +195,7 @@ function CheckButton({
 			{pending ? "Checking" : "Check"}
 		</Button>
 	);
+	return safe ? button : <Hint label={UNSAFE_CHECK_HINT}>{button}</Hint>;
 }
 
 export function AgentDetail({ id }: { id: HarnessId }) {
@@ -263,6 +264,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 							<UpdateButton agent={agent} />
 							{!agent.replacementNotice && (
 								<CheckButton
+									safe={safeCheck(id)}
 									pending={checking}
 									onCheck={() => check.mutate({ id })}
 								/>
@@ -558,6 +560,7 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 	);
 	const [draft, setDraft] = useState("");
 	const [refusal, setRefusal] = useState<string | null>(null);
+	const [removing, setRemoving] = useState<string | null>(null);
 	// One star per agent: PrismaLens's model for it (#907).
 	const starred = (m: string) => models[id] === m;
 	const starButton = (model: string) => (
@@ -582,35 +585,8 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 		</button>
 	);
 	// Its own mutation: a removal waits for `update`, whose reply holds the list it filters.
-	const removal = useUpdateHarnessSettings();
+	const removal = useUpdateHarnessSettings("The Remove dialog shows it");
 	const edit = useUpdateHarnessSettings("The model's dialog shows it");
-	const { orpc } = useHost();
-	const queryClient = useQueryClient();
-	const remove = (model: string) => {
-		const at = stored.findIndex((m) => idOf(m) === model);
-		const entry = stored[at];
-		if (entry === undefined) return;
-		const undo = () => {
-			// The list as it is now, so a later change survives the Undo.
-			const latest =
-				queryClient.getQueryData(
-					orpc.settings.harnesses.getSettings.queryKey({ input: {} }),
-				)?.customModels?.[id] ?? [];
-			const rest = latest.filter((m) => idOf(m) !== model);
-			removal.mutate({
-				customModels: { [id]: rest.toSpliced(at, 0, entry) },
-			});
-		};
-		const kept = stored.filter((m) => idOf(m) !== model);
-		void removal.mutateAsync({ customModels: { [id]: kept } }).then(
-			() =>
-				confirmed({
-					what: `Removed ${model}`,
-					action: { label: "Undo", onClick: undo },
-				}),
-			() => {},
-		);
-	};
 	const setHidden = (next: string[]) =>
 		update.mutate({ hiddenModels: { [id]: next.length ? next : null } });
 	const add = (e: FormEvent) => {
@@ -754,8 +730,7 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 											variant="ghost"
 											size="icon"
 											aria-label={`Remove ${name}`}
-											disabled={update.isPending || removal.isPending}
-											onClick={() => remove(m.id)}
+											onClick={() => setRemoving(m.id)}
 											data-testid="custom-model-remove"
 										>
 											<X className="size-3.5" />
@@ -860,6 +835,21 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 					})
 				}
 			/>
+			<Confirm
+				open={removing !== null}
+				onOpenChange={(open) => !open && setRemoving(null)}
+				title="Remove this custom model?"
+				description={`${removing ?? ""} leaves the ${agent.label} picker. A run already set to it keeps it until you pick another.`}
+				confirmLabel="Remove"
+				isLoading={update.isPending}
+				onConfirm={() =>
+					removal.mutateAsync({
+						customModels: {
+							[id]: stored.filter((m) => idOf(m) !== removing),
+						},
+					})
+				}
+			/>
 		</SettingGroup>
 	);
 }
@@ -940,20 +930,13 @@ function PathField({
 	);
 }
 
-// Quoted and escaped runs stay as they are; a bare operator or `#` is escaped.
-const SHELL_TEXT =
-	/("(?:\\[\s\S]|[^"\\])*"|'[^']*'|\$'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|\$\{[^}]*\}|\$[*@#?$!-])|([|&;()<>#])/g;
-
-/** Arguments as one line, parsed with shell-quote; operators and globs are plain text. */
-export function parseArgs(text: string): string[] {
-	const literal = text.replace(
-		SHELL_TEXT,
-		(_, kept, operator) => kept ?? `\\${operator}`,
-	);
+/** Arguments as one line, parsed with shell-quote; an operator or glob is refused. */
+export function parseArgs(text: string): string[] | string {
 	// `$NAME` stays as written: nothing here expands it, and no shell runs later.
-	return parse(literal, (key) => `$${key}`).flatMap((t) =>
-		typeof t === "string" ? [t] : "pattern" in t ? [t.pattern] : [],
-	);
+	const tokens = parse(text, (key) => `$${key}`);
+	if (tokens.some((t) => typeof t !== "string"))
+		return "Arguments can't hold shell operators.";
+	return tokens as string[];
 }
 
 /** Binary path and config directory; for the local agent, its command and arguments (#907 decision 8). */
@@ -964,7 +947,6 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 		"The field or the Remove dialog shows it",
 	);
 	const canEdit = useCanEditRuntime();
-	const removal = useUpdateHarnessSettings();
 	const [removing, setRemoving] = useState(false);
 	const agent = data?.harnesses.find((h) => h.id === id);
 	// The promise, not `mutate`'s callbacks: a second field's save drops those of the first.
@@ -984,22 +966,6 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 			save(
 				{ localAgent: { command, args: next.args ?? local?.args ?? [] } },
 				done,
-			);
-		};
-		// Saving a command checks its program, so a missing one could not be put back: ask.
-		const removeLocal = () => {
-			if (!local) return;
-			if (!agent.installed) return setRemoving(true);
-			void removal.mutateAsync({ localAgent: null }).then(
-				() =>
-					confirmed({
-						what: "Removed the local agent",
-						action: {
-							label: "Undo",
-							onClick: () => removal.mutate({ localAgent: local }),
-						},
-					}),
-				() => {},
 			);
 		};
 		return (
@@ -1022,7 +988,11 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 					value={local ? quote(local.args) : ""}
 					placeholder="--acp"
 					testId="runtime-args"
-					onSave={(v, done) => saveLocal({ args: parseArgs(v ?? "") }, done)}
+					onSave={(v, done) => {
+						const args = parseArgs(v ?? "");
+						if (typeof args === "string") return done.onError(new Error(args));
+						saveLocal({ args }, done);
+					}}
 				/>
 				{local && canEdit && (
 					<SettingRow
@@ -1033,8 +1003,7 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 						<Button
 							variant="secondary"
 							size="sm"
-							disabled={removal.isPending}
-							onClick={removeLocal}
+							onClick={() => setRemoving(true)}
 						>
 							Remove local agent
 						</Button>

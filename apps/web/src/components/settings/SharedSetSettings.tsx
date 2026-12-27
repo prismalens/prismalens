@@ -508,7 +508,7 @@ function TypedServer({
 	const ready =
 		NAME.test(name) &&
 		recipients.length > 0 &&
-		(stdio ? !!command.trim() : !!url);
+		(stdio ? !!command.trim() && typeof args !== "string" : !!url);
 	useLayoutEffect(() => onState({ ready, approve }));
 	const approve = () =>
 		onApprove({
@@ -517,7 +517,7 @@ function TypedServer({
 				? {
 						type: "stdio",
 						command: command.trim(),
-						args,
+						args: typeof args === "string" ? [] : args,
 						env: [],
 					}
 				: { type: "http", url: url?.url ?? "", query: [], headers: [] },
@@ -558,6 +558,9 @@ function TypedServer({
 						className="h-8"
 						data-testid="share-typed-args"
 					/>
+					{typeof args === "string" && (
+						<p className="text-meta text-danger">{args}</p>
+					)}
 				</>
 			) : (
 				<>

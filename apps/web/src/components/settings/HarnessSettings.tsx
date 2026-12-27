@@ -25,7 +25,13 @@ import {
 import { AddAgentDialog } from "./AddAgentDialog";
 import { agentState, testedHint, versionText } from "./AgentDetail";
 import { UpdateAllButton, useAgentListCtx } from "./AgentLines";
-import { CheckAllButton, CheckEveryRow, CheckTimes } from "./agent-checks";
+import {
+	CheckAllButton,
+	CheckEveryRow,
+	CheckTimes,
+	safeCheck,
+	UNSAFE_CHECK_HINT,
+} from "./agent-checks";
 import {
 	ColdResumeRow,
 	CompactIdleRow,
@@ -520,16 +526,18 @@ function AgentRow({
 						</Button>
 					)}
 					{harness.installed && (
-						<Button
-							variant="secondary"
-							size="sm"
-							className="relative z-10"
-							onClick={() => checkHarness.mutate({ id: harnessId })}
-							disabled={checking}
-							data-testid={`harness-check-${harness.id}`}
-						>
-							{checking ? "Checking" : "Check"}
-						</Button>
+						<Hint label={UNSAFE_CHECK_HINT} when={!safeCheck(harnessId)}>
+							<Button
+								variant="secondary"
+								size="sm"
+								className="relative z-10"
+								onClick={() => checkHarness.mutate({ id: harnessId })}
+								disabled={checking}
+								data-testid={`harness-check-${harness.id}`}
+							>
+								{checking ? "Checking" : "Check"}
+							</Button>
+						</Hint>
 					)}
 					<ChevronRight className="size-4 text-text-3" aria-hidden />
 				</span>

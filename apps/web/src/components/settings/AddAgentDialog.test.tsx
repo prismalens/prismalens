@@ -519,16 +519,22 @@ describe("Add agent steps (#907)", () => {
 		expect((q("add-agent-next") as HTMLButtonElement).disabled).toBe(false);
 	});
 
-	it("saves a local command's arguments parsed, operators as text", async () => {
+	it("refuses shell operators in a local command's arguments, and saves it parsed", async () => {
 		await render();
 		await click("add-agent-tile-local");
 		await typeInto("add-agent-command", "/usr/bin/node");
-		await typeInto("add-agent-args", 'agent.mjs --name "my agent" a|b');
+		await typeInto("add-agent-args", "agent.mjs | tee log");
+		await click("add-agent-next");
+		expect(q("add-agent-error")?.textContent).toBe(
+			"Arguments can't hold shell operators.",
+		);
+		expect(mutateAsync).not.toHaveBeenCalled();
+		await typeInto("add-agent-args", 'agent.mjs --name "my agent"');
 		await click("add-agent-next");
 		expect(mutateAsync).toHaveBeenCalledWith({
 			localAgent: {
 				command: "/usr/bin/node",
-				args: ["agent.mjs", "--name", "my agent", "a|b"],
+				args: ["agent.mjs", "--name", "my agent"],
 			},
 		});
 	});
