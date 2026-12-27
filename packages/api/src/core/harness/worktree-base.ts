@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { MACHINE_CREDENTIAL } from "./git-credential.js";
 import { gitEnv } from "./git-env.js";
 import {
 	GIT_LS_REMOTE_TIMEOUT_MS,
@@ -49,7 +48,7 @@ export async function worktreeBase(
 	const { signal } = opts;
 	const git = localGit(repo, signal);
 	const picked = await remoteOf(git);
-	if (!picked.remote)
+	if ("why" in picked)
 		return { ...(await ownDefault(git)), fallback: picked.why };
 	const { remote } = picked;
 	let fallback: BaseFallback = "not_fetched";
@@ -85,14 +84,14 @@ function localGit(repo: string, signal?: AbortSignal): Git {
 /** The one remote, the one git is told to prefer, or `origin`; several others are never guessed among. */
 async function remoteOf(
 	git: Git,
-): Promise<{ remote: string } | { remote: null; why: BaseFallback }> {
+): Promise<{ remote: string } | { why: BaseFallback }> {
 	const remotes = ((await git("remote")) ?? "").split(/\r?\n/).filter(Boolean);
 	const [only] = remotes;
-	if (!only) return { remote: null, why: "no_remote" };
+	if (!only) return { why: "no_remote" };
 	if (remotes.length === 1) return { remote: only };
 	const preferred = await git("config", "--get", "checkout.defaultRemote");
 	const remote = [preferred, "origin"].find((r) => r && remotes.includes(r));
-	return remote ? { remote } : { remote: null, why: "remote_unclear" };
+	return remote ? { remote } : { why: "remote_unclear" };
 }
 
 async function fetchDefault(
@@ -100,12 +99,11 @@ async function fetchDefault(
 	remote: string,
 	signal?: AbortSignal,
 ): Promise<WorktreeBase | BaseFallback> {
-	const url = (await localGit(repo, signal)("remote", "get-url", remote)) ?? "";
-	const env = await remoteGitEnv(MACHINE_CREDENTIAL.envInput(url), repo);
+	const env = await remoteGitEnv({ source: "machine" }, repo);
 	const ask = (args: string[], timeoutMs: number) =>
 		spawnGit(args, {
 			cwd: repo,
-			env: env as Record<string, string>,
+			env,
 			timeoutMs,
 			...(signal ? { signal } : {}),
 		});

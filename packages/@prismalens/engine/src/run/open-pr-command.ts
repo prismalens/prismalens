@@ -150,7 +150,8 @@ function inDouble(from: string, win: boolean): Quoted | null {
 		const closes = `\n${doc[1]}\n`;
 		// From the line break that opened it: the text itself may be empty.
 		const at = from.indexOf(closes, body - 1);
-		const after = at < 0 ? null : /^\s*\)"/.exec(from.slice(at + closes.length));
+		const after =
+			at < 0 ? null : /^\s*\)"/.exec(from.slice(at + closes.length));
 		return after
 			? {
 					text: from.slice(body, Math.max(body, at)),
