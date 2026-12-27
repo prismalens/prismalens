@@ -23,6 +23,7 @@ import {
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { defaultSpec, ownTextHash } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import {
@@ -38,16 +39,22 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, "../../..");
 const CLI = join(ROOT, "scripts/fakes/conditions/fake-code-host.mjs");
 
-const argOf = (name: string) => {
-	const i = process.argv.indexOf(name);
-	return i > -1 ? process.argv[i + 1] : undefined;
-};
-const url = (argOf("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-const out = argOf("--out") ?? join(process.cwd(), "pr-subscriptions-proof");
-const SHOTS = process.argv.includes("--shots")
-	? (argOf("--shots-dir") ?? join(out, "shots"))
+const { values: options } = parseArgs({
+	options: {
+		url: { type: "string" },
+		out: { type: "string" },
+		shots: { type: "boolean" },
+		"shots-dir": { type: "string" },
+		only: { type: "string" },
+		"pr-base": { type: "string" },
+	},
+});
+const url = (options.url ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+const out = options.out ?? join(process.cwd(), "pr-subscriptions-proof");
+const SHOTS = options.shots
+	? (options["shots-dir"] ?? join(out, "shots"))
 	: null;
-const only = new Set((argOf("--only") ?? "").split(",").filter(Boolean));
+const only = new Set((options.only ?? "").split(",").filter(Boolean));
 const PRS = join(stateDir("fake-code-host"), "prs");
 
 /** The first PR number free of earlier runs on this sim, so a rerun never meets an old cursor. */
@@ -60,7 +67,7 @@ function freeBase(): number {
 		: [];
 	return taken.length ? Math.max(...taken) + 1 : 7;
 }
-const BASE = Number(argOf("--pr-base") ?? freeBase());
+const BASE = Number(options["pr-base"] ?? freeBase());
 
 interface Result {
 	step: string;

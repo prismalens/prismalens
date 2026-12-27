@@ -255,6 +255,7 @@ describe("readWorktreeChanges (#1020)", () => {
 		git(["add", "-A"], run);
 		git(["commit", "-q", "-m", "keys"], run);
 		const head = git(["rev-parse", "HEAD"], run);
+		git(["update-ref", "refs/heads/main", head], src);
 		write(run, { "b.key": "plain b, edited\n", "src/retry.ts": "changed\n" });
 
 		const repo = await changes(run, head);
@@ -363,6 +364,8 @@ describe("readWorktreeChanges (#1020)", () => {
 		});
 		const fresh = join(root, "pl-run-3");
 		git(["worktree", "add", "-q", "--detach", fresh, base], src);
+		// With no base branch to measure from, only the start commit is left.
+		git(["branch", "-m", "main", "trunk"], src);
 		expect(
 			(await read(ws(fresh, "f".repeat(40)))).repos[0],
 		).toMatchObject({ reason: "commit-gone" });

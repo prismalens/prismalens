@@ -90,3 +90,20 @@ describe("usage pure helpers", () => {
 		expect(freshBucket.cost.unpricedTurns).toBe(1);
 	});
 });
+
+describe("readTurnUsage", () => {
+	it("keeps the identity a turn recorded", () => {
+		const identity = {
+			agent: { value: "codex", source: "reported" },
+			model: { value: "gpt-5", source: "reported" },
+		};
+		expect(
+			readTurnUsage(
+				JSON.stringify({
+					kind: "turn_usage",
+					usage: { inputTokens: 5, identity },
+				}),
+			),
+		).toEqual({ inputTokens: 5, identity });
+	});
+});

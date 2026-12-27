@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs as parseOptions } from "node:util";
 import { installPluginDeps } from "./agent-locks.mjs";
 import { agentPins } from "./agent-pins.mjs";
 import {
@@ -246,13 +247,20 @@ function engineScript(script, args, env, live = false) {
 
 /** @param {string[]} argv */
 export function parseArgs(argv) {
-	const [harness, cloneArg] = argv;
-	const flag = (/** @type {string} */ name) => {
-		const at = argv.indexOf(name);
-		return at > -1 ? argv[at + 1] : undefined;
-	};
-	const repeat = Number(flag("--repeat") ?? 1);
-	const only = flag("--only");
+	const { values, positionals } = parseOptions({
+		args: argv,
+		strict: false,
+		options: {
+			repeat: { type: "string" },
+			only: { type: "string" },
+			rows: { type: "string" },
+			require: { type: "boolean" },
+			journal: { type: "boolean" },
+		},
+	});
+	const [harness, cloneArg] = positionals;
+	const repeat = Number(values.repeat ?? 1);
+	const { only } = values;
 	if (
 		!AGENTS.includes(harness ?? "") ||
 		!cloneArg ||
@@ -267,10 +275,10 @@ export function parseArgs(argv) {
 		repeat,
 		admission: only !== "matrix",
 		matrix: only !== "admission",
-		rows: flag("--rows"),
+		rows: values.rows,
 		// A named row that is missing or n/a for this agent fails, rather than being skipped.
-		require: argv.includes("--require"),
-		journal: argv.includes("--journal"),
+		require: values.require === true,
+		journal: values.journal === true,
 	};
 }
 

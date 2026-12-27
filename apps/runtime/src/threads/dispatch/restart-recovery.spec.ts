@@ -51,7 +51,7 @@ describe("notResumedReason (#981)", () => {
 			notResumedReason(
 				input({ lastActivityAt: new Date(NOW.getTime() - 50 * 60 * min) }),
 			),
-		).toMatch(/^PrismaLens was off for 2 days, and a run resumes on its own only within a day/);
+		).toMatch(/^PrismaLens was off for 2 days; a run resumes only within a day\.$/);
 		expect(notResumedReason(input({ preflight: "Codex isn't signed in." }))).toBe(
 			"Codex isn't signed in.",
 		);
