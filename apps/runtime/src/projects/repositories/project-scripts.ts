@@ -145,12 +145,11 @@ function metaOf(metadata: string | null | undefined): Record<string, unknown> {
 /** What `metadata.scripts` holds, in the person's order; a malformed entry is skipped. */
 function readStored(metadata: string | null | undefined): Stored[] {
 	const list = metaOf(metadata).scripts;
-	return (Array.isArray(list) ? list : [])
-		.flatMap((s: unknown): Stored[] => {
-			const id = (s as { id?: unknown } | null)?.id;
-			const { data } = ProjectScriptInputSchema.safeParse(s);
-			return data && typeof id === "string" ? [{ ...data, id }] : [];
-		});
+	return (Array.isArray(list) ? list : []).flatMap((s: unknown): Stored[] => {
+		const id = (s as { id?: unknown } | null)?.id;
+		const { data } = ProjectScriptInputSchema.safeParse(s);
+		return data && typeof id === "string" ? [{ ...data, id }] : [];
+	});
 }
 
 const WINDOWS = process.platform === "win32";

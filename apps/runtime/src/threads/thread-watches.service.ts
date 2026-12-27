@@ -202,9 +202,7 @@ export class ThreadWatchesService implements WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<
-		{ at: string; replaced: boolean } | { error: string; silent?: true }
-	> {
+	): Promise<{ at: string; replaced: boolean } | { error: string }> {
 		const thread = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: { id: true },

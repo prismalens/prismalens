@@ -7,9 +7,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
-import {
-	SCRIPT_MOMENTS,
-} from "./project-script-values.js";
+import { SCRIPT_MOMENTS } from "./project-script-values.js";
 import { ScriptFolderSchema } from "./run-workspace.js";
 import { runnableCommand } from "./terminal-values.js";
 

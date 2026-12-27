@@ -19,6 +19,7 @@ import {
 	type PullRequest,
 } from "@prismalens/wire";
 import { z } from "zod";
+import * as clock from "../../../host/clock.js";
 import {
 	type AskedCall,
 	defineHarnessTool,
@@ -114,9 +115,7 @@ export interface WatchesData {
 		runId: string,
 		delaySeconds: number,
 		reason: string,
-	): Promise<
-		{ at: string; replaced: boolean } | { error: string; silent?: true }
-	>;
+	): Promise<{ at: string; replaced: boolean } | { error: string }>;
 	link(
 		runId: string,
 		url: string,
@@ -170,7 +169,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 					.int()
 					.min(1)
 					.refine(
-						(s) => !Number.isNaN(new Date(Date.now() + s * 1000).getTime()),
+						(s) => !Number.isNaN(new Date(clock.now() + s * 1000).getTime()),
 						"That time is past the last date there is.",
 					),
 				reason: z.string().trim().min(1).max(500),
