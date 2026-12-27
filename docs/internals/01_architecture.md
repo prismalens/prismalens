@@ -4,14 +4,14 @@ PrismaLens is one local backend with several ways in. The backend owns the work:
 
 ## The parts
 
-- **Backend** (`packages/api`, NestJS). Runs threads and everything around them. `pl up` starts it; the desktop app starts the same backend and opens a window on it.
-- **UI** (`packages/frontend`, TanStack Start). Shows threads and projects and sends what the user does to the backend.
-- **CLI and desktop** (`packages/cli`, `packages/desktop`). Thin launchers that start or attach to the local backend; desktop adds a window, tray, notifications and updates.
-- **Engine** (`packages/@prismalens/engine`). Runs one turn over ACP, enforces permission review, redacts secrets and fences untrusted text.
-- **Agent host** (`packages/@prismalens/agent-host`). Starts an agent over ACP with its permission level, environment and workspace. Agents without native ACP run through a pinned adapter from `packages/@prismalens/agent-adapters`.
-- **Providers** (`packages/@prismalens/providers`). One description per agent and per code host: what it is, how to reach it, what it can do.
-- **Contracts** (`packages/@prismalens/contracts`). The typed shapes the backend and its clients share.
-- **Database** (`packages/@prismalens/database`). Prisma on SQLite, one database per home.
+- **Backend** (`apps/runtime`, NestJS). Runs threads and everything around them. `pl up` starts it; the desktop app starts the same backend and opens a window on it.
+- **UI** (`apps/web`, TanStack Router). Shows threads and projects and sends what the user does to the backend.
+- **CLI and desktop** (`apps/runtime/src/cli`, `apps/desktop`). Thin launchers that start or attach to the local backend; desktop adds a window, tray, notifications and updates.
+- **Engine** (`apps/runtime/src/agents/engine`). Runs one turn over ACP, enforces permission review, redacts secrets and fences untrusted text.
+- **Agent host** (`packages/agent-host`). Starts an agent over ACP with its permission level, environment and workspace. Agents without native ACP run through a pinned adapter from `packages/agent-adapters`.
+- **Providers** (`packages/wire/src/providers`). One description per agent and per code host: what it is, how to reach it, what it can do.
+- **Contracts** (`packages/wire`). The typed shapes the backend and its clients share.
+- **Database** (`apps/runtime/src/store`). Prisma on SQLite, one database per home.
 
 ## How it fits together
 
