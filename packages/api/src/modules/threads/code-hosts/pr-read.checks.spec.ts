@@ -177,3 +177,100 @@ describe("gitlab adapter: manual and optional-cancelled summary counts", () => {
 		expect(got.checks).not.toHaveProperty("skipped");
 	});
 });
+
+describe("github adapter: a run replaced by a newer run of its workflow", () => {
+	type Conclusion = "success" | "failure" | "cancelled";
+	const job = (id: number, workflowRun: number, name: string, conclusion: Conclusion) => ({
+		id,
+		name,
+		status: "completed",
+		conclusion,
+		head_sha: GH_SHA,
+		html_url: `https://github.com/cli/cli/actions/runs/${workflowRun}/job/${id}`,
+		app: { id: 15368, slug: "github-actions", name: "GitHub Actions" },
+	});
+	const wf = (id: number, workflowId: number, event = "pull_request") => ({
+		id,
+		workflow_id: workflowId,
+		event,
+	});
+	const read = async (jobs: ReturnType<typeof job>[], workflowRuns: FakeRoute) => {
+		const f = CONTRACT_FIXTURES.github;
+		const host = fakeHost({
+			...githubRoutes(),
+			[`/repos/cli/cli/commits/${GH_SHA}/check-runs?per_page=100`]: {
+				body: { total_count: jobs.length, check_runs: jobs },
+			},
+			[`/repos/cli/cli/actions/runs?head_sha=${GH_SHA}&per_page=100`]: workflowRuns,
+		});
+		const got = await github.read(req(host.impl, f.apiBase), f.repo, f.number, {});
+		return {
+			checks: got.checks,
+			ids: got.detail.checkRuns?.map((r) => r.id),
+			calls: host.calls,
+		};
+	};
+	const runsOf = (...w: ReturnType<typeof wf>[]) => ({ body: { workflow_runs: w } });
+	const sameWorkflow = runsOf(wf(10, 1), wf(20, 1));
+
+	it("does not count a cancelled run that a newer passing run replaced", async () => {
+		const got = await read(
+			[job(2, 20, "build", "success"), job(1, 10, "build", "cancelled")],
+			sameWorkflow,
+		);
+		expect(got.checks).toEqual({ state: "passing", total: 1, failed: 0, pending: 0 });
+		expect(got.ids).toEqual(["2"]);
+	});
+
+	it.each(["failure", "cancelled"] as const)(
+		"keeps reading failing when the newest run ends in %s",
+		async (conclusion) => {
+			const got = await read(
+				[job(1, 10, "build", "success"), job(2, 20, "build", conclusion)],
+				sameWorkflow,
+			);
+			expect(got.checks).toMatchObject({ state: "failing", total: 1, failed: 1 });
+			expect(got.ids).toEqual(["2"]);
+		},
+	);
+
+	it.each([
+		["two workflows", runsOf(wf(10, 1), wf(20, 2))],
+		["two events of one workflow", runsOf(wf(10, 1, "push"), wf(20, 1))],
+	])("counts a same-named check from each of %s", async (_case, workflowRuns) => {
+		const got = await read(
+			[job(1, 10, "build", "failure"), job(2, 20, "build", "success")],
+			workflowRuns,
+		);
+		expect(got.checks).toEqual({ state: "failing", total: 2, failed: 1, pending: 0 });
+		expect(got.ids).toEqual(["1", "2"]);
+	});
+
+	it("keeps same-named jobs of one workflow run", async () => {
+		const got = await read(
+			[
+				job(1, 10, "build", "cancelled"),
+				job(2, 20, "build", "failure"),
+				job(3, 20, "build", "success"),
+			],
+			sameWorkflow,
+		);
+		expect(got.ids).toEqual(["2", "3"]);
+	});
+
+	it("counts every run when the host refuses the workflow runs", async () => {
+		const got = await read(
+			[job(1, 10, "build", "cancelled"), job(2, 20, "build", "success")],
+			{ status: 403 },
+		);
+		expect(got.checks).toMatchObject({ state: "failing", total: 2, failed: 1 });
+	});
+
+	it("does not ask for workflow runs when no check name spans two of them", async () => {
+		const got = await read(
+			[job(1, 10, "build", "success"), job(2, 20, "lint", "success")],
+			sameWorkflow,
+		);
+		expect(got.calls.filter((c) => c.url.includes("/actions/runs?"))).toEqual([]);
+	});
+});
