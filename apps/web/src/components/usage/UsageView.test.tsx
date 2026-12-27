@@ -301,3 +301,45 @@ it("keeps Limits open when its last row goes, and stops offering it once left", 
 	await tab("usage-tab-tokens");
 	expect(tabs()).toEqual(["Tokens", "Cost"]);
 });
+
+it("the line under the report claims no missing cost for an agent whose turns are priced", async () => {
+	const model = (agent: string, estimate: number | null) => ({
+		...none,
+		turns: 1,
+		cost: {
+			...none.cost,
+			unpricedTurns: 1,
+			estimate,
+			estimatedTurns: estimate === null ? 0 : 1,
+		},
+		model: `${agent}-model`,
+		agent,
+		days: [],
+	});
+	await open({
+		"usage.summary": {
+			range: "7d",
+			since: "2026-11-19T00:00:00.000Z",
+			until: "2026-11-26T00:00:00.000Z",
+			step: "day",
+			totals: { ...none, turns: 4 },
+			threads: 4,
+			days: [],
+			models: [model("codex", 6.4), model("opencode", 1), model("grok", null)],
+			projects: [],
+			agents: ["codex", "opencode", "grok"],
+			silentAgents: [],
+		},
+	});
+	const gaps = () =>
+		[...document.body.querySelectorAll('[data-testid="usage-gap"]')].map(
+			(g) => [g.getAttribute("data-agent"), g.textContent],
+		);
+	await waitForUi(() =>
+		expect(gaps()).toEqual([
+			["codex", "No limits"],
+			["opencode", "No limits"],
+			["grok", "Tokens only"],
+		]),
+	);
+});
