@@ -130,7 +130,8 @@ describe("pl upgrade rolling back a service trial", () => {
 		});
 		expect(readFileSync(db(), "utf8")).toBe("old-db");
 		expect(actions()).toEqual(["start", "stop", "start"]);
-	});
+		// Waits out the real health watch, about 2 s.
+	}, 10_000);
 
 	it("ends rolled-back once /api/instance answers as 0.5.6 for this home", async () => {
 		const { health } = await settleLeftover("0.5.6");

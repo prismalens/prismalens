@@ -735,6 +735,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	private persisting: Promise<void> = Promise.resolve();
 	private readonly removedLocalAgents = new Removed<LocalAgent>();
 	private settingsWrites: Promise<void> = Promise.resolve();
+	private readonly concurrencyListeners: (() => void)[] = [];
 	private readonly sourceChoices = new Map<HarnessId, symbol>();
 
 	constructor(
@@ -1718,6 +1719,11 @@ export class HarnessService implements OnApplicationBootstrap {
 		};
 	}
 
+	/** Called once a new number of runs at once is stored, so threads waiting for a place can start. */
+	onConcurrencySet(listener: () => void): void {
+		this.concurrencyListeners.push(listener);
+	}
+
 	/**
 	 * `host`: the caller holds `admin:access`. Only then may it change what an
 	 * agent runs, else a paired phone could pick the program (#907 decision 11).
@@ -1980,6 +1986,8 @@ export class HarnessService implements OnApplicationBootstrap {
 		for (const id of turnedOn)
 			if (!changed.has(id) && checksInBackground(id))
 				void this.checkOnce(id, { requireIsolation: true });
+		if (patch.concurrency)
+			for (const listener of this.concurrencyListeners) listener();
 		return undo ? { ...settings, undo } : settings;
 	}
 
