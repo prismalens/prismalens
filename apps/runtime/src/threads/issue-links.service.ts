@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, Logger } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type {
 	IssueLink,
 	IssueLinkProblem,

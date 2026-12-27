@@ -19,8 +19,8 @@ const { AdmissionService } = await built(
 );
 
 let app;
-const create = NestFactory.create.bind(NestFactory);
-NestFactory.create = async (...args) => {
+const create = NestFactory.createApplicationContext.bind(NestFactory);
+NestFactory.createApplicationContext = async (...args) => {
 	app = await create(...args);
 	const key = "preview.connected-apps";
 	await app.get(PrismaService).setting.upsert({

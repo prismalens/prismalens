@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import { type RunWorkspaceRepo, RunWorkspaceSchema } from "@prismalens/wire";
 import { gitEnv } from "../agents/harness/git-env.js";
 import { outsideRepository, spawnGit } from "../agents/harness/git-spawn.js";

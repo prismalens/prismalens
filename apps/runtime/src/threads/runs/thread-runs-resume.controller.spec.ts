@@ -8,7 +8,6 @@ import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { ThreadFactory } from "../../../test/factories/thread.factory.js";
 import { HarnessService } from "../../agents/harness/harness.service.js";
 import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
-import { MutationThrottleGuard } from "../../transport/throttle/mutation-throttle.guard.js";
 import { DispatchService } from "../dispatch/dispatch.service.js";
 import { SessionLifecycleService } from "../../automation/wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
@@ -47,8 +46,6 @@ describe("ThreadRunsController.resume on a scheduled run (#1334 L3)", () => {
 				{ provide: SessionLifecycleService, useValue: sessions },
 			],
 		})
-			.overrideGuard(MutationThrottleGuard)
-			.useValue({ canActivate: () => true })
 			.compile();
 		const procs = module.get(ThreadRunsController).threadRuns() as unknown as {
 			resume: { "~orpc": { handler: Resume } };

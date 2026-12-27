@@ -3,7 +3,7 @@
 
 /** What a person can do when a thread's repositories did not open, or its worktrees were deleted. */
 import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	type RunWorkspaceRepo,
 	ThreadJobDataSchema,

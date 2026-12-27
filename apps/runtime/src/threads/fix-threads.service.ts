@@ -6,7 +6,7 @@
  * previewed with every word it sends and where it runs, then started exactly as previewed.
  */
 import { Injectable } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	AccessLevelSchema,
 	FIX_BATCH_MAX,
