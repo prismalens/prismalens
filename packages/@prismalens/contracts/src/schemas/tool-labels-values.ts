@@ -110,8 +110,8 @@ export const PL_TOOL_FACES = {
 		label: { step: "Proposed a change" },
 	},
 	pl_project_add: {
-		kind: "file",
-		label: { step: "Added a project" },
+		kind: "ask",
+		label: { step: "Asked to add a project" },
 	},
 	pl_run_status: {
 		kind: "lookup",
