@@ -17,7 +17,7 @@ import {
 	useState,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { modelName, useAgentChoice } from "@/components/agent/agent-choice";
+import { modelNamer, useAgentChoice } from "@/components/agent/agent-choice";
 import {
 	type AutoDecision,
 	decidedForYou,
@@ -116,7 +116,7 @@ function useItems(run: LiveThreadRun) {
 						}
 					: {}),
 				nodes: hasTranscriptNode,
-				modelName: (m) => modelName(harness, m) ?? m,
+				modelName: modelNamer(harness),
 				agentName: (h) => harnesses.find((x) => x.id === h)?.label ?? h,
 				run: inv
 					? {

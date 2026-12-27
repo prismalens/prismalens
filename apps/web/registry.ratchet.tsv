@@ -137,8 +137,8 @@ src/lib/restart-notice.ts	time-handmade	1
 src/lib/shortcuts.ts	as-never	1
 src/lib/thread-groups.ts	time-handmade	4
 src/lib/thread-status.ts	time-handmade	2
-src/registry/conditions/agent.conditions.ts	G4-debt	12
-src/registry/conditions/agent.conditions.ts	G4-uncased	3
+src/registry/conditions/agent.conditions.ts	G4-debt	8
+src/registry/conditions/agent.conditions.ts	G4-uncased	2
 src/registry/conditions/away.conditions.ts	G4-debt	3
 src/registry/conditions/away.conditions.ts	G4-uncased	1
 src/registry/conditions/budget.conditions.ts	G4-debt	3
