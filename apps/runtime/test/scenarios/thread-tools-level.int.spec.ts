@@ -76,3 +76,23 @@ describe("Stopping another thread follows the thread's level", () => {
 		expect(await asksOf(me)).toBe(1);
 	});
 });
+
+describe("A started thread reports back to its starter", () => {
+	const started = async (level: string) => {
+		const starter = await other();
+		const me = await thread("Started", { repositoryId: shared, status: "running", accessLevel: level, parentId: starter });
+		return { starter, me };
+	};
+	const send = (from: string, to: string, requestId: string) =>
+		call(from, "pl_thread_send", { to, text: "The pool is exhausted.", requestId });
+
+	it.each(BELOW_FULL)("Given %s, Then `starter`, its link and its id are each sent with no ask, and another thread asks", async (level) => {
+		const { starter, me } = await started(level);
+		for (const [to, requestId] of [["starter", "by-name"], [`/threads/${starter}`, "by-link"], [starter, "by-id"]] as const)
+			expect((await send(me, to, requestId)).value).toMatchObject({ status: "queued", link: `/threads/${starter}` });
+		expect(await asksOf(me)).toBe(0);
+
+		expect((await send(me, await other(), "elsewhere")).value).toMatchObject({ status: "pending_approval" });
+		expect(await asksOf(me)).toBe(1);
+	});
+});
