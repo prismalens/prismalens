@@ -198,16 +198,6 @@ const STATES = [
 	inThread({ id: "j5", name: "Read the log", recurrence: null, next: null }),
 ];
 
-// --- Projects -------------------------------------------------------------
-
-const access = (p: Partial<GitAccess>): GitAccess => ({
-	state: "ready",
-	host: "github.com",
-	account: "dana",
-	via: "gh",
-	...p,
-});
-
 const SENT = [
 	["Checkout errors are down to 3; all from one old client.", -60],
 	[null, -180],
