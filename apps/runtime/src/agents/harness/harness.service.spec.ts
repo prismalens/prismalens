@@ -1060,8 +1060,8 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		const { svc } = runtimeService();
 		const rows = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`V${i}`, "x"]));
 		const saved = await svc.updateSettings({ env: { codex: rows } });
-		const stored = saved.agents.find((a) => a.id === "codex")?.envVars.filter((v) => v.state === "set");
-		expect(stored?.map((v) => v.name).sort()).toEqual(Object.keys(rows).sort());
+		const stored = saved.envNames?.codex;
+		expect(stored).toEqual(Object.keys(rows).sort());
 	});
 
 	it("holds the config folder and Environment rows; the host's own env reaches the run through the floor (#916)", async () => {
