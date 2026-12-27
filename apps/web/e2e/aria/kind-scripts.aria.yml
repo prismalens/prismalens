@@ -1,4 +1,4 @@
-- 'heading "Project scripts: stored ones the owner changes, then detected; then none" [level=2]'
+- 'heading "The Project tab''s scripts: stored ones the owner changes, then detected; then none" [level=2]'
 - region "acme/shop":
   - heading "acme/shop" [level=3]
   - paragraph:

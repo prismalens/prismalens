@@ -71,7 +71,7 @@
   - listitem:
     - link /Schedule \d+/:
       - /url: /schedules/s-many-12
-    - text: "Skipped: the previous run was still going"
+    - text: "Skipped: the last message has no answer yet"
     - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
   - listitem:
     - link /Schedule \d+/:
