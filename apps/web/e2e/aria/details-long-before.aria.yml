@@ -4,7 +4,7 @@
     - note: orders-and-fulfilment-service-platform
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"

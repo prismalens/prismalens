@@ -222,7 +222,12 @@ export function UsagePanel({
 /** One short line per agent in scope whose usage data is partial or absent (sheet §7). */
 function AgentGaps({ summary }: { summary: UsageSummary }) {
 	const silent = new Set(summary.silentAgents);
-	const rows = summary.agents.filter((a) => silent.has(a) || agentGap(a));
+	const priced = new Set(
+		summary.models.filter((m) => m.cost.estimate !== null).map((m) => m.agent),
+	);
+	const rows = summary.agents.filter(
+		(a) => silent.has(a) || agentGap(a, priced.has(a)),
+	);
 	if (rows.length === 0) return null;
 	return (
 		<ul className="flex flex-wrap gap-x-4 gap-y-1" data-testid="usage-gaps">
@@ -235,7 +240,7 @@ function AgentGaps({ summary }: { summary: UsageSummary }) {
 					<span className="text-meta text-text-2" {...fact("agent")}>
 						{agentName(a)}
 					</span>
-					<AgentGap agent={a} silent={silent.has(a)} />
+					<AgentGap agent={a} silent={silent.has(a)} priced={priced.has(a)} />
 				</li>
 			))}
 		</ul>

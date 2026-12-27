@@ -525,6 +525,8 @@ function WaitingRow({
 				className={cn(
 					UNDER_MESSAGE,
 					other && !here ? "pl-[18px]" : "justify-end",
+					// On a phone what holds the line takes its own row, so it reads in full.
+					held && !here && "max-md:flex-wrap",
 				)}
 			>
 				{here ? (
@@ -566,10 +568,17 @@ function WaitingRow({
 								<span
 									role="status"
 									dir="auto"
-									className="flex min-w-0 px-1 text-text-1"
+									className={cn(
+										"flex min-w-0 px-1 text-text-1 max-md:basis-full",
+										!other && "max-md:justify-end",
+									)}
 									data-testid="line-held"
 								>
-									<Text overflow="truncate" told>
+									<Text
+										overflow="truncate"
+										told
+										className="max-md:break-words max-md:whitespace-normal"
+									>
 										{capital(heldBecause(held.paused))}
 									</Text>
 								</span>

@@ -6,13 +6,21 @@ import { describe, expect, it, vi } from "vitest";
 import { proposeTools } from "./propose.js";
 import { ThreadStartInput, type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
 
-const ctx = { runId: "run-1", signal: new AbortController().signal };
+// The gateway's level gate, letting each call through.
+const ctx: Parameters<typeof executeTool>[2] = {
+	runId: "run-1",
+	signal: new AbortController().signal,
+	byLevel: async (tool, input, run) => tool.run(input, run),
+};
 
 function tools() {
 	const data = {
 		start: vi.fn(async () => ({ value: { status: "pending_approval" } })),
 		send: vi.fn(async () => ({ value: { status: "queued" } })),
 		rewind: vi.fn(async () => ({ value: { status: "pending_approval" } })),
+		toStarter: vi.fn(async () => false),
+		askStart: vi.fn(async () => ({ title: "Start a thread" })),
+		askRewind: vi.fn(async () => ({ title: "Edit a thread's message" })),
 	} satisfies ThreadTreeData;
 	const byName = Object.fromEntries(threadTreeTools(data).map((t) => [t.name, t]));
 	return { data, byName };
@@ -43,29 +51,29 @@ describe("the thread tools (#1101 cat 10, 2cc93e1ad)", () => {
 		expect(ThreadStartInput.safeParse({ ...base, role: "db" }).data).not.toHaveProperty("role");
 	});
 
-	it("marks pl_thread_send a record tool", () => {
+	it("marks each of them an act tool, asked about by the thread's level", () => {
 		const { byName } = tools();
-		expect(byName.pl_thread_send?.effect).toBe("record");
+		expect(Object.values(byName).map((t) => t.effect)).toEqual(["act", "act", "act"]);
 	});
 });
 
 describe("pl_propose_action (#1024 spec F)", () => {
-	const change = { kind: "setting", key: "children", value: 3 };
+	const change = { kind: "schedule", name: "Check", brief: "Check the pool.", cron: "0 9 * * 1", timezone: "UTC" };
 
 	it("records a card and answers its id without changing anything", async () => {
 		const propose = vi.fn(async () => ({
 			id: "p1",
 			threadId: "run-1",
-			kind: "setting" as const,
+			kind: "schedule" as const,
 			change: change as never,
 			why: "w",
 			state: "open" as const,
 			createdAt: "2026-01-01T00:00:00.000Z",
 		}));
 		const [tool] = proposeTools({ propose });
-		const out = resultValue((await executeTool(tool as never, { change, why: "fewer at once" }, ctx)).output);
+		const out = resultValue((await executeTool(tool as never, { change, why: "it ran out twice" }, ctx)).output);
 		expect(out).toMatchObject({ proposalId: "p1", state: "open" });
-		expect(propose).toHaveBeenCalledWith("run-1", change, "fewer at once");
+		expect(propose).toHaveBeenCalledWith("run-1", change, "it ran out twice");
 	});
 
 	it("answers limit_reached when the thread already holds too many open cards", async () => {

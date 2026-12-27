@@ -145,6 +145,7 @@ import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { isStopped } from "@/lib/stopped-items";
 import { deriveSubagents } from "@/lib/subagents";
+import { terminalStore } from "@/lib/terminal/store";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { deriveTranscript, firstToGo, onceEach } from "@/lib/thread-events";
 import { threadLogin } from "@/lib/thread-login";
@@ -1330,6 +1331,9 @@ export function ThreadPage({ id }: { id: string }) {
 			toast({ title: result.message });
 		}
 	};
+	const hasTerminal = panes.tools.some(
+		(t) => t.id === "terminal" && !t.unavailable,
+	);
 	const card = useDetailsCard({
 		sendTurn,
 		execute,
@@ -1339,7 +1343,7 @@ export function ThreadPage({ id }: { id: string }) {
 		context: context.data,
 		workspace,
 		pulls: pulls.data,
-		terminal: panes.tools.some((t) => t.id === "terminal" && !t.unavailable),
+		terminal: hasTerminal,
 		openPr: (pr) =>
 			openPanel({
 				panel: "pull-requests",
@@ -1387,6 +1391,7 @@ export function ThreadPage({ id }: { id: string }) {
 					id: repo.data.id,
 					name: repo.data.fullName,
 					iconUrl: repo.data.iconUrl ?? null,
+					sign: repo.data.sign ?? null,
 					plain: repo.data.plain,
 				}
 			: context.data?.kind === "project"
@@ -1399,8 +1404,7 @@ export function ThreadPage({ id }: { id: string }) {
 			? HARNESS_REGISTRY[inv.harness as HarnessId]?.autoCompactPercent
 			: null,
 		first: firstTurn,
-		// The API can't start a terminal on a script yet, so the box lists them without Play.
-		terminal: null,
+		terminal: hasTerminal ? terminalStore : null,
 		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
 		onOpenPr: (prId) =>
 			openPanel({ panel: "pull-requests", section: `pull-requests:${prId}` }),
@@ -1552,7 +1556,6 @@ export function ThreadPage({ id }: { id: string }) {
 					<SubagentsTab
 						threadId={id}
 						live={run.isActive}
-						isHost={!!context.data?.machine.isHost}
 						harness={inv.harness ?? null}
 						onOpen={openSubagent}
 					/>

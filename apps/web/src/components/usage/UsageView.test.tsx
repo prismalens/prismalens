@@ -5,7 +5,7 @@
 import type { AgentLimits } from "@prismalens/wire";
 import type { ReactNode } from "react";
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { UsageView } from "./UsageView";
@@ -28,6 +28,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
 		</a>
 	),
 }));
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 const none = {
 	turns: 0,
@@ -300,4 +304,49 @@ it("keeps Limits open when its last row goes, and stops offering it once left", 
 	expect(q("usage-limits")?.textContent).toBe("No limits to show");
 	await tab("usage-tab-tokens");
 	expect(tabs()).toEqual(["Tokens", "Cost"]);
+});
+
+it("the line under the report claims no missing cost for an agent whose turns are priced", async () => {
+	// happy-dom lays nothing out, and the chart warns when it measures no size.
+	for (const side of ["clientWidth", "clientHeight"] as const)
+		vi.spyOn(HTMLElement.prototype, side, "get").mockReturnValue(300);
+	const model = (agent: string, estimate: number | null) => ({
+		...none,
+		turns: 1,
+		cost: {
+			...none.cost,
+			unpricedTurns: 1,
+			estimate,
+			estimatedTurns: estimate === null ? 0 : 1,
+		},
+		model: `${agent}-model`,
+		agent,
+		days: [],
+	});
+	await open({
+		"usage.summary": {
+			range: "7d",
+			since: "2026-11-19T00:00:00.000Z",
+			until: "2026-11-26T00:00:00.000Z",
+			step: "day",
+			totals: { ...none, turns: 4 },
+			threads: 4,
+			days: [],
+			models: [model("codex", 6.4), model("opencode", 1), model("grok", null)],
+			projects: [],
+			agents: ["codex", "opencode", "grok"],
+			silentAgents: [],
+		},
+	});
+	const gaps = () =>
+		[...document.body.querySelectorAll('[data-testid="usage-gap"]')].map(
+			(g) => [g.getAttribute("data-agent"), g.textContent],
+		);
+	await waitForUi(() =>
+		expect(gaps()).toEqual([
+			["codex", "No limits"],
+			["opencode", "No limits"],
+			["grok", "Tokens only"],
+		]),
+	);
 });

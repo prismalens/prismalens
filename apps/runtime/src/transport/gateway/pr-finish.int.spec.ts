@@ -40,7 +40,7 @@ async function body(res: Response): Promise<RpcBody> {
 }
 
 function gateway(watches: Partial<WatchesData>) {
-	const http = { httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "::", family: "IPv6", port: 3001 }) }) } };
+	const http = { server: { address: () => ({ address: "::", family: "IPv6", port: 3001 }) } };
 	const moduleRef = { get: (token: unknown) => (token === THREAD_WATCHES ? watches : null) };
 	const prisma = {
 		threadMessage: { count: async () => 0 },

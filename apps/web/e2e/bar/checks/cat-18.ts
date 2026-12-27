@@ -12,7 +12,6 @@ const SETTINGS_PAGES = [
 	{ tab: "general", label: "General" },
 	{ tab: "models", label: "Models" },
 	{ tab: "permissions", label: "Permissions" },
-	{ tab: "organizer", label: "Agent-started threads" },
 	{ tab: "agent", label: "Agents" },
 	{ tab: "appearance", label: "Appearance" },
 	{ tab: "notifications", label: "Notifications" },
@@ -301,8 +300,8 @@ export default defineChecks([
 				await pairedPage.goto(`/pair#${token}`);
 				await pairedPage.waitForURL(/\/(new|threads)/);
 
-				// Navigate paired device to organizer settings (Agent-started threads)
-				await pairedPage.goto("/settings?tab=organizer");
+				// Navigate paired device to a page with a host-only row
+				await pairedPage.goto("/settings?tab=browser");
 				await expect(pairedPage.getByTestId("settings-title")).toBeVisible({
 					timeout: 30_000,
 				});
@@ -330,7 +329,7 @@ export default defineChecks([
 				}
 
 				// The control on host-only row is disabled on paired device
-				const startTrigger = pairedPage.getByTestId("agent-threads-start");
+				const startTrigger = pairedPage.getByTestId("agent-browser");
 				await expect(startTrigger).toBeVisible();
 				const isDisabled = await startTrigger.isDisabled();
 				if (!isDisabled) {
@@ -338,8 +337,8 @@ export default defineChecks([
 				}
 
 				// On the host machine (page), verify the row is not locked and is editable
-				await open("/settings?tab=organizer");
-				const hostTrigger = page.getByTestId("agent-threads-start");
+				await open("/settings?tab=browser");
+				const hostTrigger = page.getByTestId("agent-browser");
 				await expect(hostTrigger).toBeVisible();
 				if ((await page.getByTestId("host-only").count()) > 0) {
 					fails.push("host-only note shown on the host device itself");

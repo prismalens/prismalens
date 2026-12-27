@@ -83,15 +83,7 @@ describe("ThreadStartedCard (#1101 cat 10)", () => {
 					unread: 0,
 				},
 			],
-			allowance: null,
 			chainId: ROOT,
-			limits: {
-				agentsStartThreads: "ask",
-				perStarter: 4,
-				total: 10,
-				turnsPerDay: 200,
-				pairPerDay: 20,
-			},
 		};
 		await act(async () => {
 			root.render(
@@ -187,11 +179,9 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 		expect(
 			container.querySelector('[data-testid="tree-message-expand"]'),
 		).toBeNull();
-		expect(container.querySelector('[data-testid="message-held"]')).toBeNull();
 	});
 
-	// The held mark became the pair cap's notice under the message (fix: transcript text, #1101 cat 10).
-	it("shows the pair cap's notice under a held message, and names an old event's peer by its role", async () => {
+	it("names an old event's peer by its role", async () => {
 		await act(async () => {
 			root.render(
 				<ThreadMessageCard
@@ -204,7 +194,6 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 							peerLink: `/threads/${WORKER}`,
 							peerRole: "db",
 							mode: "queue",
-							held: true,
 							text: "one more",
 							ts: "2026-11-12T04:05:00Z",
 						} as never
@@ -213,15 +202,7 @@ describe("ThreadMessageCard (#1101 cat 10)", () => {
 			);
 		});
 		const card = container.querySelector('[data-testid="tree-message"]');
-		expect(card?.getAttribute("data-held")).toBe("true");
-		expect(
-			card?.querySelector("div > div > span:nth-child(2)")?.textContent,
-		).toBe("db");
-		expect(
-			container.querySelector('[data-testid="message-held"]')?.textContent,
-		).toBe(
-			"Message loop stopped. This message woke nothing: these two threads reached today's message cap",
-		);
+		expect(card?.textContent).toContain("From db");
 	});
 });
 

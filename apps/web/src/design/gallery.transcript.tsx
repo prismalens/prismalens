@@ -169,7 +169,6 @@ const STARTED: Extract<CanonicalEvent, { kind: "thread_started" }> = {
 
 const message = (
 	direction: "sent" | "received",
-	held = false,
 ): Extract<CanonicalEvent, { kind: "thread_message" }> => ({
 	kind: "thread_message",
 	...base,
@@ -180,7 +179,6 @@ const message = (
 	peerLink: STARTED.link,
 	type: "message",
 	mode: "queue",
-	...(held ? { held: true } : {}),
 	text:
 		direction === "sent"
 			? "Check whether orders_created_at still exists on the primary."
@@ -1396,16 +1394,6 @@ export const transcriptGallery: GallerySection[] = [
 					})),
 				}}
 			/>
-		),
-	},
-	{
-		id: "pair-cap",
-		title: "Pair cap reached: held on both threads, woke nothing",
-		render: () => (
-			<div className="flex flex-col gap-2">
-				<ThreadMessageCard event={message("sent", true)} />
-				<ThreadMessageCard event={message("received", true)} />
-			</div>
 		),
 	},
 	{

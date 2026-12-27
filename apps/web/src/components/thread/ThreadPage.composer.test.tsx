@@ -578,6 +578,9 @@ vi.mock("./diff/DiffSurface", () => ({
 	DiffSurface: () => null,
 	preloadDiffParts: async () => {},
 }));
+vi.mock("@/components/shared/use-folder-opener", () => ({
+	useFolderOpener: () => undefined,
+}));
 vi.mock("./SubagentPane", () => ({
 	SubagentPane: () => <div data-testid="subagent-pane" />,
 }));

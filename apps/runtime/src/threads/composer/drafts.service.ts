@@ -8,7 +8,7 @@ import {
 	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 } from "@nestjs/common";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import {
 	type ComposerDraft,
 	DRAFT_FILE_ORPHAN_AFTER_MS,

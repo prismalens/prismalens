@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter, once } from "node:events";
-import { ORPCError } from "@orpc/nest";
+import { ORPCError } from "@orpc/server";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 
 // Hold the agent across runtime resolution and process cleanup, including cancelled runs.

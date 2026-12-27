@@ -244,11 +244,16 @@ describe("API startup with full detail requested", { timeout: BOOT_MS + 30_000 }
 		expect(run.records.filter((r) => r.msg === late.msg)).toEqual([late]);
 		const framework = run.records.filter((r) => FRAMEWORK.test(r.context ?? ""));
 
-		expect(framework.length).toBeGreaterThan(50);
 		expect([...new Set(framework.map((r) => r.level))]).toEqual([DEBUG]);
 		expect(
-			run.records.filter((r) => r.context === "RouterExplorer").length,
-		).toBeGreaterThan(100);
+			framework.map((r) => `${r.context}: ${r.msg}`),
+		).toEqual(
+			expect.arrayContaining([
+				"NestFactory: Starting Nest application...",
+				"InstanceLoader: AppModule dependencies initialized",
+				"InstanceLoader: ThreadsModule dependencies initialized",
+			]),
+		);
 	});
 
 	it("debug with a verbose electron console sends them to stderr, never stdout", async () => {

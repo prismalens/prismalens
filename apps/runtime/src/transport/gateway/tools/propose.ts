@@ -41,7 +41,7 @@ export function proposeTools(data: ProposalsData): HarnessTool[] {
 					return fail(
 						"invalid_input",
 						r.error,
-						"Propose a value inside the setting's range, or none.",
+						"Propose another change, or none.",
 					);
 				if ("error" in r)
 					return fail(
