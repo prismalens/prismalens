@@ -6,14 +6,10 @@
  * (#673 w21 ruling 2026-10-10). Files only: managed, MDM and in-memory values
  * are not seen, and every answer names the file it read. Never throws.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import {
-	type AccessLevel,
-	type HarnessId,
-	mergeConfigPatch,
-} from "@prismalens/wire/config/harness";
+import { join } from "node:path";
+import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
 import type { LocalDefault } from "@prismalens/wire/schemas";
 import { type ParseError, parse as parseJsonc } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
