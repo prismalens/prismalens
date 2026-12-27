@@ -180,7 +180,8 @@ function Commands({ threadId }: { threadId: string }) {
 	const [asking, setAsking] = useState<RunningCommand | null>(null);
 	const all = [...(list.data?.commands ?? [])].reverse();
 	const newest = all[0];
-	const unread = list.isError && !list.data;
+	// A read with no data loses `isError` while it tries again; the count keeps the chip still.
+	const unread = !list.data && list.errorUpdateCount > 0;
 	return (
 		<>
 			{unread ? (

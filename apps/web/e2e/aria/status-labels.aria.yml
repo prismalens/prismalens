@@ -2,7 +2,7 @@
   - listitem: Working No reason
   - listitem: /Working , Working, quiet for \d+ min Working, quiet for \d+ min/
   - listitem: "/Waiting , Watching PR #\\d+ checks Watching PR #\\d+ checks/"
-  - listitem: /Waiting , At \d+:\d+ AM, Monday through Friday Cron 0 9 \* \* 1-5/
+  - listitem: /Waiting , At \d+:\d+ AM, Monday through Friday At \d+:\d+ AM, Monday through Friday/
   - listitem: Limited , Usage limit Usage limit
   - listitem: Blocked , API key rejected API key rejected
   - listitem: Blocked , No disk space left for its worktree No disk space left for its worktree

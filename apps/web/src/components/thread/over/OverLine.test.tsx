@@ -3,6 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import { NO_CHECKS } from "@prismalens/wire";
+import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
@@ -108,6 +109,39 @@ it("shows nothing when nothing goes on", async () => {
 });
 
 describe("running commands", () => {
+	it("that could not be read keep saying so while the next read is under way", async () => {
+		let release = () => {};
+		let reads = 0;
+		const app = await renderWithApp(
+			line({}, async () => {}),
+			{
+				queryClient: new QueryClient({
+					defaultOptions: { queries: { retry: false } },
+				}),
+				api: {
+					"threads.commands": async () => {
+						reads++;
+						if (reads > 1)
+							await new Promise<void>((done) => {
+								release = done;
+							});
+						throw new Error("down");
+					},
+				},
+			},
+		);
+		await settle();
+		const says = () => chip("commands")?.getAttribute("aria-label");
+		expect(says()).toBe("Running commands didn't load");
+		await act(async () => {
+			void app.queryClient.refetchQueries();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(reads).toBe(2);
+		expect(says()).toBe("Running commands didn't load");
+		await act(async () => release());
+	});
+
 	it("show the newest and count the others; the press gives each whole, with its reason", async () => {
 		await show(
 			{},
@@ -212,7 +246,7 @@ describe("tools that did not connect", () => {
 			(_text: string) => new Promise<void>((done) => (sent = done)),
 		);
 		await show(none, { send });
-		expect(chip("tools")?.textContent).toBe("Tools not connectedReconnect");
+		expect(chip("tools")?.textContent).toBe("Tools not connected Reconnect");
 		await press(chip("tools"));
 		await press(chip("tools"));
 		expect(send.mock.calls).toEqual([
