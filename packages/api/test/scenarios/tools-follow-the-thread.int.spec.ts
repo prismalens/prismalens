@@ -163,6 +163,8 @@ function inputFor(tool: string, run: Seeded) {
 			return { threads: ["starter"], reason: "coverage", requestId: "cov-stop" };
 		case "pl_propose_action":
 			return { change: { kind: "setting", key: "children", value: 3 }, why: "coverage" };
+		case "pl_project_add":
+			return { source: pl.workspace, why: "coverage" };
 		case "pl_ask_user":
 			return { questions: [{ question: "Restart the cart?", options: [{ label: "Yes" }, { label: "No" }] }] };
 		case "pl_wakeup_schedule":
@@ -298,6 +300,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			g.revoke(run.id);
 			expect(Object.entries(answers).filter(([, a]) => a === "not_found")).toEqual([]);
 			expect(answers).toMatchObject({
+				pl_project_add: "ok",
 				...(subject !== "none" && {
 					pl_thread_read: "ok",
 				}),
