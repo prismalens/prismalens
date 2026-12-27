@@ -228,7 +228,7 @@ export const PL_TOOL_DEFS = [
 		rule: "level",
 		title: "Message a thread",
 		describe: withRules(
-			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. It may answer `pending_approval`: then the user is asked first. Do not poll for a reply. `steer` stops what the receiver does now and goes first; use it only when that work is wrong or no longer needed. The result says when it waits in line instead. `requestId` is your key: a retry with it is not sent twice.",
+			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Unless `to` is your starter, it may answer `pending_approval`: then the user is asked first. Do not poll for a reply. `steer` stops what the receiver does now and goes first; use it only when that work is wrong or no longer needed. The result says when it waits in line instead. `requestId` is your key: a retry with it is not sent twice.",
 			"status updates, or threads you cannot read.",
 		),
 		outside: {

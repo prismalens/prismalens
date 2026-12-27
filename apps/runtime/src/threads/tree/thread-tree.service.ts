@@ -50,6 +50,7 @@ import type {
 	ThreadMessage as ThreadMessageRow,
 } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
 import { committedHeads } from "../committed-heads.js";
 import {
 	DispatchService,
@@ -64,7 +65,6 @@ import {
 } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { fixOf, startedVia } from "../started-via.js";
-import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
 import { isGrouped, ROOTS_PROJECT } from "../thread-roots.js";
 import { ThreadStatusService } from "../thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads.service.js";
@@ -344,11 +344,12 @@ export class ThreadTreeService
 		);
 		threadRuns.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
+			eachCall: true,
 			check: (caller) => this.startRefusal(caller),
 			run: (caller, args, actionId) =>
 				this.startThread(
 					caller,
-					(args as LevelArgs).input as StartArgs,
+					(args as LevelArgs<StartArgs>).input,
 					actionId,
 				),
 			already: async (_caller, _args, actionId) =>
@@ -366,6 +367,7 @@ export class ThreadTreeService
 	/** The edit an agent asked for, bound to what it was shown (#1193 R11). */
 	private rewindExecutor(): void {
 		this.actions.register("pl_thread_rewind", {
+			eachCall: true,
 			check: (caller, args) => this.rewindRefusal(caller, boundOf(args)),
 			run: (caller, args, actionId) =>
 				this.rewindThread(caller, boundOf(args), actionId),
@@ -783,6 +785,13 @@ export class ThreadTreeService
 		return id ? this.row(id) : null;
 	}
 
+	/** Whether `to` is the thread that directly started `selfId`, however it is named. */
+	async isStarterOf(selfId: string, to: string): Promise<boolean> {
+		const self = await this.row(selfId);
+		if (!self?.parentId) return false;
+		return (await this.resolve(selfId, to))?.id === self.parentId;
+	}
+
 	// ---------- pl_thread_start ----------
 
 	/** Why the caller can't start a thread now, asked about or not. */
@@ -882,37 +891,36 @@ export class ThreadTreeService
 				(use && agent === use.harness ? use.model : undefined) ??
 				(agent === starter.harness ? starter.model : undefined);
 			const started = await this.threads.start(
-					{
-						subject,
-						text: firstPrompt(caller, args.brief),
-						accessLevel: access,
-						...(agent ? { harness: agent as never } : {}),
-						...(model ? { model } : {}),
-						...((args.effort ?? starter.effort)
-							? { effort: args.effort ?? starter.effort }
-							: {}),
+				{
+					subject,
+					text: firstPrompt(caller, args.brief),
+					accessLevel: access,
+					...(agent ? { harness: agent as never } : {}),
+					...(model ? { model } : {}),
+					...((args.effort ?? starter.effort)
+						? { effort: args.effort ?? starter.effort }
+						: {}),
+				},
+				{
+					parentId: callerId,
+					rootId: this.chainOf(caller),
+					role: null,
+					depth: caller.depth + 1,
+					title: args.title,
+					actionId,
+					origin: {
+						kind: "thread",
+						id: caller.id,
+						name: nameOf(caller).slice(0, 200),
+						link: threadLink(caller),
 					},
-					{
-						parentId: callerId,
-						rootId: this.chainOf(caller),
-						role: null,
-						depth: caller.depth + 1,
-						title: args.title,
-						actionId,
-						origin: {
-							kind: "thread",
-							id: caller.id,
-							name: nameOf(caller).slice(0, 200),
-							link: threadLink(caller),
-						},
-						...(pins
-							? {
-									at: (r) =>
-										typeof pins === "string" ? pins : pins.get(r.url),
-								}
-							: {}),
-					},
-				);
+					...(pins
+						? {
+								at: (r) => (typeof pins === "string" ? pins : pins.get(r.url)),
+							}
+						: {}),
+				},
+			);
 			startedId = started.threadId;
 			queued = started.queued;
 			const made = (await this.row(startedId)) as Row;
@@ -1436,6 +1444,8 @@ export class ThreadTreeService
 			const wake =
 				!live &&
 				list.some((n) => noticeWakes(n.requestId)) &&
+				// Nothing but the person wakes what they stopped; the notice waits.
+				!(await this.dispatch.stoppedByPerson?.(starter)) &&
 				clock.now() - (this.woken.get(starter) ?? 0) >= WAKE_GAP_MS;
 			if (!live && !wake) continue;
 			const status = await this.statusLine(starter);

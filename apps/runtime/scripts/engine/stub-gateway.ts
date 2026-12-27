@@ -177,6 +177,7 @@ export async function startStubGateway(
 					: null,
 		},
 		tree: {
+			toStarter: async () => false,
 			start: async () => ({
 				value: {
 					status: "started",

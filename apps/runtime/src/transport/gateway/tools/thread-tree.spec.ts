@@ -6,13 +6,19 @@ import { describe, expect, it, vi } from "vitest";
 import { proposeTools } from "./propose.js";
 import { ThreadStartInput, type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
 
-const ctx = { runId: "run-1", signal: new AbortController().signal };
+// The gateway's level gate, letting each call through.
+const ctx: Parameters<typeof executeTool>[2] = {
+	runId: "run-1",
+	signal: new AbortController().signal,
+	byLevel: async (tool, input, run) => tool.run(input, run),
+};
 
 function tools() {
 	const data = {
 		start: vi.fn(async () => ({ value: { status: "pending_approval" } })),
 		send: vi.fn(async () => ({ value: { status: "queued" } })),
 		rewind: vi.fn(async () => ({ value: { status: "pending_approval" } })),
+		toStarter: vi.fn(async () => false),
 		askStart: vi.fn(async () => ({ title: "Start a thread" })),
 		askRewind: vi.fn(async () => ({ title: "Edit a thread's message" })),
 	} satisfies ThreadTreeData;

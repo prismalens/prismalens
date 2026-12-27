@@ -6,7 +6,8 @@
  * call does. Real SQLite, approvals and gateway; no agent runs.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "./support/scenario-app.js";
+import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/wire/thread-paths";
 import { threadKit } from "./support/thread-kit.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // a booted app with real SQLite, on a loaded machine (#1154)
@@ -73,6 +74,67 @@ describe("Stopping another thread follows the thread's level", () => {
 		const id = await other();
 		expect((await stop(me, id)).value).toMatchObject({ status: "pending_approval" });
 		expect(await statusOf(id)).toBe("running");
+		expect(await asksOf(me)).toBe(1);
+	});
+});
+
+describe("Two identical calls made on purpose", () => {
+	const approveAll = async (from: string) => {
+		const rows = await (await pl.prisma()).pendingAction.findMany({ where: { callerId: from, state: "pending" } });
+		for (const row of rows)
+			await pl.api(`${threadPath(from)}/asks/${row.askId}`, {
+				method: "POST",
+				body: { askId: row.askId, answer: { kind: "permission", decision: "approve" } },
+			});
+		await eventually(
+			async () => (await pl.prisma()).pendingAction.count({ where: { callerId: from, state: "done" } }),
+			(n) => n === rows.length,
+			"the approved calls to run",
+			15_000,
+		);
+	};
+	const same = { title: "Fix the retry loop", brief: "Fix the retry loop in the checkout.", workspace: { kind: "same_project_fresh" } };
+
+	it.each(BELOW_FULL)("Given %s, Then two starts open two cards and start two threads, and a retry opens none", async (level) => {
+		const me = await caller(level);
+		await call(me, "pl_thread_start", { ...same, requestId: "one" });
+		await call(me, "pl_thread_start", { ...same, requestId: "two" });
+		await call(me, "pl_thread_start", { ...same, requestId: "two" });
+		expect(await asksOf(me)).toBe(2);
+
+		await approveAll(me);
+
+		expect(await startedBy(me)).toBe(2);
+	});
+
+	it("Given two identical messages, Then each has its own card and both are sent", async () => {
+		const me = await caller("supervised");
+		const to = await other();
+		for (const requestId of ["one", "two"]) await call(me, "pl_thread_send", { to, text: "Again.", requestId });
+		expect(await asksOf(me)).toBe(2);
+
+		await approveAll(me);
+
+		expect(await (await pl.prisma()).threadMessage.count({ where: { fromId: me, toId: to } })).toBe(2);
+	});
+});
+
+describe("A started thread reports back to its starter", () => {
+	const started = async (level: string) => {
+		const starter = await other();
+		const me = await thread("Started", { repositoryId: shared, status: "running", accessLevel: level, parentId: starter });
+		return { starter, me };
+	};
+	const send = (from: string, to: string, requestId: string) =>
+		call(from, "pl_thread_send", { to, text: "The pool is exhausted.", requestId });
+
+	it.each(BELOW_FULL)("Given %s, Then `starter`, its link and its id are each sent with no ask, and another thread asks", async (level) => {
+		const { starter, me } = await started(level);
+		for (const [to, requestId] of [["starter", "by-name"], [`/threads/${starter}`, "by-link"], [starter, "by-id"]] as const)
+			expect((await send(me, to, requestId)).value).toMatchObject({ status: "queued", link: `/threads/${starter}` });
+		expect(await asksOf(me)).toBe(0);
+
+		expect((await send(me, await other(), "elsewhere")).value).toMatchObject({ status: "pending_approval" });
 		expect(await asksOf(me)).toBe(1);
 	});
 });

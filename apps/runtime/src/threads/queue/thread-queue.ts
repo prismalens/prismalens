@@ -342,16 +342,48 @@ export class ThreadQueue {
 		if (await this.waits(threadId, tx)) return true;
 		const row = await tx.thread.findUnique({
 			where: { id: threadId },
-			select: { status: true, pausedAt: true },
+			select: { status: true, pausedAt: true, pausedCause: true },
 		});
 		if (!row) return false;
 		const live = isWorkflowLive(row.status);
 		if (!live && row.pausedAt && sender !== "person") return true;
-		if (!on) return false;
+		if (!on) {
+			// The person's Stop: held only once another thread writes, so wakes and Resume see no hold.
+			if (
+				live ||
+				row.pausedCause !== "stop" ||
+				(sender !== "thread" && sender !== "child")
+			)
+				return false;
+			await holdLine(tx, threadId, { kind: "person" }, "stop");
+			return true;
+		}
 		if (live) return true;
 		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
 		return !!(await tx.job.count({
 			where: { threadId: threadId, status: "running" },
+		}));
+	}
+
+	/** Notes a person's Stop that holds nothing: `pausedCause` with no `pausedAt`, until Continue or a new turn. */
+	async markStopped(tx: QueueTx, threadId: string): Promise<void> {
+		await tx.thread.updateMany({
+			where: { id: threadId, pausedAt: null },
+			data: { pausedCause: "stop" },
+		});
+	}
+
+	async forgetStop(tx: QueueTx, threadId: string): Promise<void> {
+		await tx.thread.updateMany({
+			where: { id: threadId, pausedAt: null, pausedCause: "stop" },
+			data: { pausedCause: null },
+		});
+	}
+
+	/** Whether only the person may wake this thread. */
+	async stoppedByPerson(threadId: string): Promise<boolean> {
+		return !!(await this.prisma.thread.count({
+			where: { id: threadId, pausedAt: null, pausedCause: "stop" },
 		}));
 	}
 
@@ -1350,7 +1382,13 @@ export class ThreadQueue {
 		since?: Date,
 		tx: QueueTx = this.prisma,
 	): Promise<boolean> {
-		return this.unpause(tx, threadId, since ? { pausedAt: since } : {});
+		const lifted = await this.unpause(
+			tx,
+			threadId,
+			since ? { pausedAt: since } : {},
+		);
+		if (!since) await this.forgetStop(tx, threadId);
+		return lifted;
 	}
 
 	async pauseOf(

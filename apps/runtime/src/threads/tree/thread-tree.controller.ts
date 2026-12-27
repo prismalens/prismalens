@@ -63,7 +63,6 @@ export class ThreadTreeController {
 			dismissProposal: implement(threadTreeContract.dismissProposal).handler(
 				({ input }) => this.proposals.dismiss(input.id, input.pid),
 			),
-
 		};
 	}
 }

@@ -296,6 +296,30 @@ describe("pl_thread_rewind's result (#1193)", () => {
 });
 
 describe("what a tool's request shows the person", () => {
+	it("a start request shows its whole brief, up to the 4,000 characters a brief may hold", async () => {
+		const root = await thread();
+		live.add(root.id);
+		const brief = `${"b".repeat(3_980)} then delete it all`;
+		value(await start(root.id, { brief }));
+		const [open] = await asks.pending(root.id);
+		expect(open?.detail).toBe(brief);
+		expect(JSON.parse(open?.permission?.input ?? "{}")).toMatchObject({ brief });
+	});
+
+	it("an edit request shows the whole message it would send, after what it folds", async () => {
+		const fake = {
+			sentMessages: async () => [3],
+			preview: async () => ({ block: null, turns: 1, messageOrdinal: 3, revision: 0, repos: [], stays: [], session: { via: "new" } }),
+		};
+		build(fake as unknown as RewindService);
+		tree.canRead = async () => true;
+		const caller = await thread();
+		const target = await thread({ status: "completed", title: "db" });
+		const text = `${"m".repeat(3_000)} then delete it all`;
+		const asked = await port.tree.askRewind(caller.id, { id: target.id, back: 1, text, requestId: "rw-whole" });
+		const card = ["Folds 1 turn.", "Sets back: none.", "Keeps: none.", "Changed during a turn, kept: none.", "Stays: .", "A new session starts."];
+		expect(asked).toMatchObject({ detail: `${card.join("\n")}\n\nThe new message:\n${text}` });
+	});
 });
 
 describe("pl_thread_rewind after a restart (#1193)", () => {
@@ -903,9 +927,6 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 
 });
 
-describe("proposals (#1024 spec F)", () => {
-});
-
 describe("start and stop edges (#1101 cat 10)", () => {
 	const fails = (o: ToolOutcome) => (isFailure(o) ? o.failure : null);
 
@@ -1337,7 +1358,7 @@ describe("a message its receiver did not read is never lost", () => {
 		await prisma.thread.update({ where: { id: caller.id }, data: { status: "completed" } });
 		await actions.deliverOutcomes();
 		expect(resumed).toEqual([
-			{ id: caller.id, text: '[PrismaLens] Your pl_thread_start call (requestId "busy") was denied by the user. Do not ask again for the same thing.', origin: { kind: "system", id: "busy", name: "pl_thread_start" } },
+			{ id: caller.id, text: '[PrismaLens] Your pl_thread_start call was denied by the user. Do not ask again for the same thing.', origin: { kind: "system", id: "busy", name: "pl_thread_start" } },
 		]);
 		expect((await prisma.pendingAction.findUniqueOrThrow({ where: { id: row.id } })).deliveredAt).not.toBeNull();
 	});
@@ -1530,7 +1551,7 @@ describe("records follow their threads, and nothing waits forever (#1024 spec F)
 		let tries = 0;
 		try {
 			await actions.deliverOutcomes();
-			expect(sent.some((m) => m.id === running.id && m.text.includes('"fresh"'))).toBe(true);
+			expect(sent.some((m) => m.id === running.id && (m.origin as { id?: string }).id === "fresh")).toBe(true);
 			expect(dispatch.resumeThread.mock.calls.map((c) => c[0])).toEqual([ended.id]);
 			for (let i = 0; i < 70; i++) await actions.deliverOutcomes();
 			tries = dispatch.resumeThread.mock.calls.length;
@@ -1626,7 +1647,7 @@ describe("outcome delivery runs one pass at a time (#1024 spec F)", () => {
 			data: { callerId: caller.id, rootId: caller.id, tool: "pl_thread_start", args: "{}", requestId: "once", state: "denied" },
 		});
 		await Promise.all([actions.deliverOutcomes(), actions.deliverOutcomes(), actions.deliverOutcomes()]);
-		expect(sent.filter((m) => m.id === caller.id && m.text.includes('"once"'))).toHaveLength(1);
+		expect(sent.filter((m) => m.id === caller.id && (m.origin as { id?: string }).id === "once")).toHaveLength(1);
 	});
 });
 
@@ -1649,7 +1670,7 @@ describe("rows a pass puts off never hold back newer ones (#1024 spec F)", () =>
 			data: { callerId: running.id, rootId: running.id, tool: "pl_thread_start", args: "{}", requestId: "newer", state: "denied" },
 		});
 		for (let i = 0; i < 3; i++) await actions.deliverOutcomes();
-		expect(sent.some((m) => m.id === running.id && m.text.includes('"newer"'))).toBe(true);
+		expect(sent.some((m) => m.id === running.id && (m.origin as { id?: string }).id === "newer")).toBe(true);
 		// The put-off outcomes are kept, and go out once their caller runs.
 		live.add(unclaimed.id);
 		await prisma.thread.update({ where: { id: unclaimed.id }, data: { status: "running" } });

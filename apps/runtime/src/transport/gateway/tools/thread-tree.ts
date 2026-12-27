@@ -75,6 +75,8 @@ export interface ThreadTreeData {
 		runId: string,
 		input: z.output<typeof ThreadRewindInput>,
 	): Promise<ToolOutcome>;
+	/** Whether `to` names the thread that started this one. */
+	toStarter(runId: string, to: string): Promise<boolean>;
 	/** The approval card for a start, or why it can't run. */
 	askStart(
 		runId: string,
@@ -103,6 +105,8 @@ export function threadTreeTools(data: ThreadTreeData): HarnessTool[] {
 			group: "core",
 			serves: ANYWHERE,
 			input: ThreadSendInput,
+			// The starter asked for the report, so it needs nobody's word at any level.
+			unasked: (input, ctx) => data.toStarter(ctx.runId, input.to),
 			askFirst: async (input) => ({
 				title: `Message a thread: ${input.text.slice(0, 80)}`,
 				doing: "messaging a thread",

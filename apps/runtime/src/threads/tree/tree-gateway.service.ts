@@ -41,12 +41,13 @@ export class TreeGateway implements OnModuleInit {
 	}
 
 	onModuleInit(): void {
+		// The tree registers its own for a start and an edit, which a restart must not run twice.
 		for (const tool of this.gateway.tools)
-			// The tree registers its own for a start and an edit, which a restart must not run twice.
 			if (tool.rule === "level" && !OWN_EXECUTOR.has(tool.name))
 				this.actions.register(tool.name, {
 					check: async () => null,
 					takesGate: tool.takesGate,
+					eachCall: tool.name === "pl_thread_send",
 					run: (caller, args) =>
 						this.gateway.runAllowed(tool, caller, args as LevelArgs),
 					describe: (args) => withDoing((args as LevelArgs).asked),
@@ -64,6 +65,7 @@ export class TreeGateway implements OnModuleInit {
 			},
 			commands: commandsData(this.commands),
 			tree: {
+				toStarter: (runId, to) => this.tree.isStarterOf(runId, to),
 				askStart: async (runId, input) => {
 					// A retry answers as recorded, whatever would refuse it now.
 					if (!(await this.actions.recorded(runId, input.requestId))) {
