@@ -5,11 +5,12 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
-    - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
-    - 'button /PR #\d+, unit tests failed/'
-    - 'button /Watch PR #\d+/'
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
+      - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
+      - 'button /PR #\d+, unit tests failed/'
+      - 'button /Watch PR #\d+/'
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage

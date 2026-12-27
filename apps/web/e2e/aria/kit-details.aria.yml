@@ -6,17 +6,18 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-index. Its own worktree"
-    - 'button /PR #\d+, unit tests failed, and 1 more/': /#\d+ \+1/
-    - 'button /Watch PR #\d+/'
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+      - 'button /PR #\d+, unit tests failed, and 1 more/': /#\d+ \+1/
+      - 'button /Watch PR #\d+/'
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
   - region "Schedules":
     - heading "Schedules" [level=3]
-    - button "Watch the error rate next Nov 9"
+    - button /Watch the error rate next Nov 9, \d+/
     - button "Pause Watch the error rate"
   - region "Scripts":
     - heading "Scripts" [level=3]
@@ -33,22 +34,110 @@
   - region "Project":
     - note: No project
   - status
-- text: "On another computer: no Git step, no opener"
+- text: In the person's own folder
 - region "Details":
   - region "Project":
     - note: orders
-    - 'img "On another computer: build-box · Linux"'
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-index. Its own worktree"
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Your own folder"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Nothing changed, no pull request
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Create PR, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: Changes that could not be read
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button "Changes didn't load. Read again"
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
   - status
 - text: "Its folder was removed: nothing offers to act in it"
 - region "Details":
   - region "Project":
     - note: orders
     - img "The folder was removed"
-    - text: acme/orders
-    - note "fix/orders-index. The folder was removed"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. The folder was removed"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: On no branch
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Commit, and more Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "On no branch, at 9f3c2ab, from main. Its own worktree"
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: "On another computer: no Git step, no opener"
+- region "Details":
+  - region "Project":
+    - note: orders
+    - 'img "On another computer: build-box · Linux"'
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+  - status
+- text: While the agent works, Git steps wait in the menu, which says why
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link /Context \d+%/:
+      - /url: /settings?tab=usage
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"
@@ -60,23 +149,51 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-index. Its own worktree"
   - region "Scripts":
     - heading "Scripts" [level=3]
     - button "Add a script"
   - status
-- text: While the agent works, Git steps wait in the menu, which says why
+- text: Several repositories, each with an open pull request
 - region "Details":
   - region "Project":
     - note: orders
-    - button "Git steps"
+    - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+      - note "fix/orders-orders. Its own worktree"
+      - 'button /PR #\d+, Open/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/storefront":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-storefront. Its own worktree"
+      - 'button /PR #\d+, Checks running/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/payments":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-payments. Its own worktree"
+      - 'button /PR #\d+, Ready/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/mailer":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-mailer. Its own worktree"
+      - 'button /PR #\d+, 2 failing/'
+      - 'button /Watch PR #\d+/ [pressed]'
+    - group "acme/warehouse":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-warehouse. Its own worktree"
+      - 'button /PR #\d+, Merge conflict/'
+      - 'button /Watch PR #\d+/ [pressed]'
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
@@ -84,18 +201,54 @@
     - heading "Scripts" [level=3]
     - button "Add a script"
   - status
-- text: In the person's own folder
+- text: A draft, and pull requests that ended or could not be read
 - region "Details":
   - region "Project":
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-index. Your own folder"
+    - group "acme/orders":
+      - text: ""
+      - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
+      - note "fix/orders-orders. Its own worktree"
+      - 'button /PR #\d+, Draft/'
+      - 'button /Watch PR #\d+/'
+    - group "acme/storefront":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-storefront. Its own worktree"
+      - 'button /PR #\d+, Merged/'
+    - group "acme/payments":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-payments. Its own worktree"
+      - 'button /PR #\d+, Closed/'
+    - group "acme/mailer":
+      - text: ""
+      - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
+      - note "fix/orders-mailer. Its own worktree"
+      - 'button /PR #\d+, Unknown/'
+      - 'button /Watch PR #\d+/'
   - region "Context":
     - link /Context \d+%/:
+      - /url: /settings?tab=usage
+  - region "Scripts":
+    - heading "Scripts" [level=3]
+    - button "Add a script"
+  - status
+- text: "The first message: the context's first number is on its way"
+- region "Details":
+  - region "Project":
+    - note: orders
+    - button "Git steps"
+    - button "Open in VS Code"
+    - button "Open with"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
+  - region "Context":
+    - link "Context":
       - /url: /settings?tab=usage
   - region "Scripts":
     - heading "Scripts" [level=3]
@@ -112,140 +265,6 @@
     - heading "Scripts" [level=3]
     - button "Add a script"
   - status
-- text: On no branch
-- region "Details":
-  - region "Project":
-    - note: orders
-    - button "Commit, and more Git steps"
-    - button "Open in VS Code"
-    - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "On no branch, at 9f3c2ab, from main. Its own worktree"
-  - region "Scripts":
-    - heading "Scripts" [level=3]
-    - button "Add a script"
-  - status
-- text: Changes that could not be read
-- region "Details":
-  - region "Project":
-    - note: orders
-    - button "Commit, and more Git steps"
-    - button "Open in VS Code"
-    - button "Open with"
-    - text: acme/orders
-    - button "Changes didn't load. Read again"
-    - note "fix/orders-index. Its own worktree"
-  - region "Context":
-    - link /Context \d+%/:
-      - /url: /settings?tab=usage
-  - region "Scripts":
-    - heading "Scripts" [level=3]
-    - button "Add a script"
-  - status
-- text: Nothing changed, no pull request
-- region "Details":
-  - region "Project":
-    - note: orders
-    - button "Create PR, and more Git steps"
-    - button "Open in VS Code"
-    - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
-  - region "Context":
-    - link /Context \d+%/:
-      - /url: /settings?tab=usage
-  - region "Scripts":
-    - heading "Scripts" [level=3]
-    - button "Add a script"
-  - status
-- text: Several repositories, each with an open pull request
-- region "Details":
-  - region "Project":
-    - note: orders
-    - button "Commit, and more Git steps"
-    - button "Open in VS Code"
-    - button "Open with"
-    - text: acme/orders
-    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
-    - note "fix/orders-orders. Its own worktree"
-    - 'button /PR #\d+, Open/'
-    - 'button /Watch PR #\d+/'
-    - text: acme/storefront
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-storefront. Its own worktree"
-    - 'button /PR #\d+, Checks running/'
-    - 'button /Watch PR #\d+/'
-    - text: acme/payments
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-payments. Its own worktree"
-    - 'button /PR #\d+, Ready/'
-    - 'button /Watch PR #\d+/'
-    - text: acme/mailer
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-mailer. Its own worktree"
-    - 'button /PR #\d+, 2 failing/'
-    - 'button /Watch PR #\d+/ [pressed]'
-    - text: acme/warehouse
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-warehouse. Its own worktree"
-    - 'button /PR #\d+, Merge conflict/'
-    - 'button /Watch PR #\d+/ [pressed]'
-  - region "Context":
-    - link /Context \d+%/:
-      - /url: /settings?tab=usage
-  - region "Scripts":
-    - heading "Scripts" [level=3]
-    - button "Add a script"
-  - status
-- text: A draft, and pull requests that ended or could not be read
-- region "Details":
-  - region "Project":
-    - note: orders
-    - button "Commit, and more Git steps"
-    - button "Open in VS Code"
-    - button "Open with"
-    - text: acme/orders
-    - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
-    - note "fix/orders-orders. Its own worktree"
-    - 'button /PR #\d+, Draft/'
-    - 'button /Watch PR #\d+/'
-    - text: acme/storefront
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-storefront. Its own worktree"
-    - 'button /PR #\d+, Merged/'
-    - text: acme/payments
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-payments. Its own worktree"
-    - 'button /PR #\d+, Closed/'
-    - text: acme/mailer
-    - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
-    - note "fix/orders-mailer. Its own worktree"
-    - 'button /PR #\d+, Unknown/'
-    - 'button /Watch PR #\d+/'
-  - region "Context":
-    - link /Context \d+%/:
-      - /url: /settings?tab=usage
-  - region "Scripts":
-    - heading "Scripts" [level=3]
-    - button "Add a script"
-  - status
-- text: "The first message: the context's first number is on its way"
-- region "Details":
-  - region "Project":
-    - note: orders
-    - button "Git steps"
-    - button "Open in VS Code"
-    - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
-  - region "Context":
-    - link "Context":
-      - /url: /settings?tab=usage
-  - region "Scripts":
-    - heading "Scripts" [level=3]
-    - button "Add a script"
-  - status
 - text: Near where the agent compacts by itself
 - region "Details":
   - region "Project":
@@ -253,8 +272,9 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
@@ -269,8 +289,9 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
@@ -285,8 +306,9 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
@@ -305,8 +327,9 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
@@ -323,8 +346,9 @@
   - region "Project":
     - note: orders
     - 'img "On another computer: build-box · Linux"'
-    - text: acme/orders
-    - note "fix/orders-index. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "fix/orders-index. Its own worktree"
   - region "Scripts":
     - heading "Scripts" [level=3]
     - text: Dev server Tests
@@ -344,8 +368,9 @@
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
+    - group "acme/orders":
+      - text: ""
+      - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
@@ -360,11 +385,12 @@
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
     - button "Open with"
-    - text: acme/orders
-    - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
-    - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
-    - 'button /PR #\d+, unit tests failed/'
-    - 'button /Watch PR #\d+/'
+    - group "acme/orders":
+      - text: ""
+      - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/
+      - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
+      - 'button /PR #\d+, unit tests failed/'
+      - 'button /Watch PR #\d+/'
   - region "Context":
     - link /Context \d+%/:
       - /url: /settings?tab=usage
