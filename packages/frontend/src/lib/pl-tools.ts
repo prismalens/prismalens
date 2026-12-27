@@ -38,7 +38,15 @@ function threadSubject(v: unknown): string | null {
 	const t = str(v, 200);
 	if (!t) return null;
 	if (t.toLowerCase() === "starter") return "its starter";
-	return /[0-9a-f]{8}-[0-9a-f-]{27}/i.test(t) ? "a thread" : t;
+	return /[0-9a-f]{8}-[0-9a-f-]{27}|^[0-9a-f]{8}$/i.test(t) ? "a thread" : t;
+}
+
+/** What a stop or a wait names: one thread, several, or a set from a list. */
+function threadsSubject(i: Input): string | null {
+	const named = Array.isArray(i.threads) ? i.threads : [];
+	if (named.length > 1) return `${named.length} threads`;
+	if (named.length === 1) return threadSubject(named[0]);
+	return typeof i.set === "string" ? "a set of threads" : null;
 }
 
 /**
@@ -64,8 +72,10 @@ const subPr = (i: Input) => prSubject({ prId: i.pr });
 const SUBJECT: Partial<Record<PlToolName, (i: Input) => string | null>> = {
 	pl_thread_start: (i) => quoted(str(i.title)),
 	pl_thread_send: (i) => threadSubject(i.to),
-	pl_thread_cancel: (i) => threadSubject(i.id),
-	pl_thread_read: (i) => str(i.threadId),
+	// `id` and `threadId`: what calls recorded before these tools named threads alike.
+	pl_thread_stop: (i) => threadsSubject(i) ?? threadSubject(i.id),
+	pl_thread_wait: threadsSubject,
+	pl_thread_read: (i) => threadSubject(i.thread ?? i.threadId),
 	pl_thread_title: (i) => quoted(str(i.title)),
 	pl_pr_create: prSubject,
 	pl_pr_update: (i) => prSubject(asInput(i.change)),

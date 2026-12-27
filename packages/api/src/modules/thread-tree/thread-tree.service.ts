@@ -85,6 +85,7 @@ import { TreeSettings } from "./tree-settings.service.js";
 import {
 	NOT_AGENT_STARTED,
 	TREE_BRANCH,
+	threadIdOf,
 	threadLink,
 	treeMessageText,
 } from "./tree-text.js";
@@ -257,7 +258,7 @@ function rewindBlockFailure(block: RewindBlock | null): Failure | null {
 	const next: Record<RewindBlock, string> = {
 		"view-only": "Tell the user; this device cannot edit.",
 		"not-yours": "Pick a message the user sent; pass a larger `back`.",
-		running: "Stop it first with pl_thread_cancel.",
+		running: "Stop it first with pl_thread_stop.",
 		queued: "Wait until its queued messages are sent, then call again.",
 	};
 	return fail("invalid_input", REWIND_BLOCK_WORDS[block], next[block]);
@@ -314,8 +315,10 @@ export class ThreadTreeService
 	/** Turns that ended without reading a message they had taken, per message. */
 	private readonly unread = new Map<string, number>();
 	private draining: Promise<void> = Promise.resolve();
-	/** Set by the gateway binding; until then only linked threads are readable. */
+	/** Set by the thread tools; until then only linked threads are readable. */
 	canRead: CanRead = (a, b) => this.linked(a, b);
+	/** Set by the thread tools: tells each thread about the ones it waits for. */
+	sweepWaits: () => Promise<void> = async () => {};
 	/** Started threads that ended after this were not yet looked at; the first tick reads the last hour. */
 	private stoppedTo = new Date(clock.now() - 60 * 60_000);
 	/** When each starter was last woken for a stop notice. */
@@ -367,23 +370,6 @@ export class ThreadTreeService
 				`started ${(value as { link: string }).link}. Nothing comes back by itself: it messages you only if its brief asks it to.`,
 		});
 		this.rewindExecutor();
-		actions.register("pl_thread_cancel", {
-			check: (caller, args) =>
-				this.cancelRefusal(caller, (args as { id: string }).id),
-			run: (caller, args) =>
-				this.cancelThread(caller, args as { id: string; reason: string }),
-			// A stop that landed before a crash leaves its target ended; the rerun only reports it.
-			already: async (caller, args) => {
-				const target = await this.resolve(caller, (args as { id: string }).id);
-				return !!target && isWorkflowTerminal(target.status);
-			},
-			describe: (args) => {
-				const a = args as { id: string; reason: string };
-				return { title: "Stop a thread", detail: a.reason };
-			},
-			done: (_args, value) =>
-				`${(value as { link: string }).link} was asked to stop.`,
-		});
 	}
 
 	/** The edit an agent asked for, bound to what it was shown (#1193 R11). */
@@ -567,6 +553,7 @@ export class ThreadTreeService
 			try {
 				await this.sweepCancelled();
 				await this.sweepStops();
+				await this.sweepWaits();
 				await this.drain();
 				await this.actions.deliverOutcomes();
 				await this.settleAllowances();
@@ -814,7 +801,7 @@ export class ThreadTreeService
 			const self = await this.row(selfId);
 			return self?.parentId ? this.row(self.parentId) : null;
 		}
-		const id = key.match(/[0-9a-f]{8}-[0-9a-f-]{27}/i)?.[0];
+		const id = threadIdOf(key);
 		return id ? this.row(id) : null;
 	}
 
@@ -1202,7 +1189,7 @@ export class ThreadTreeService
 		};
 	}
 
-	/** Whether this sender may stop the receiver's turn, as `pl_thread_cancel` decides it without asking the user. */
+	/** Whether this sender may stop the receiver's turn, as `pl_thread_stop` decides it without asking the user. */
 	private async mayCutIn(m: ThreadMessageRow): Promise<boolean> {
 		if (!(await this.dispatch.usesLine?.())) return true;
 		const started = await this.prisma.thread.count({
@@ -1502,6 +1489,35 @@ export class ThreadTreeService
 		this.stoppedTo = now;
 	}
 
+	/** `starter` heard of these threads by its own wait, so no stop notice or status line repeats them. */
+	async told(starter: string, ids: readonly string[]): Promise<void> {
+		const started = await this.prisma.thread.findMany({
+			where: { id: { in: [...ids] }, parentId: starter, ...AGENT_ROLE },
+			select: ROW,
+		});
+		for (const r of started) {
+			this.mark(starter, r);
+			const reason = stopReasonOf(r);
+			if (!reason) continue;
+			const requestId = noticeKey(reason, r.completedAt ?? r.updatedAt);
+			const heard = { state: "delivered", deliveredAt: clock.date() };
+			// Written as delivered when it is not there yet: the stop sweep then finds it done.
+			await this.prisma.threadMessage.upsert({
+				where: { fromId_requestId: { fromId: r.id, requestId } },
+				create: {
+					rootId: this.chainOf(r),
+					fromId: r.id,
+					toId: starter,
+					type: NOTICE,
+					text: noticeLine(r, reason),
+					requestId,
+					...heard,
+				},
+				update: heard,
+			});
+		}
+	}
+
 	/**
 	 * One notice per starter for every stop queued for it: at a running starter's next pause;
 	 * an idle one is woken only for a crash, error, provider failure or interruption, once a minute.
@@ -1646,78 +1662,6 @@ export class ThreadTreeService
 			where: { rootId: this.chainOf(row) },
 		});
 		return true;
-	}
-
-	// ---------- pl_thread_cancel ----------
-
-	/** Any thread the user could stop from its page, if this one can read it (#1101 cat 10). */
-	private async cancelRefusal(
-		callerId: string,
-		id: string,
-	): Promise<Failure | null> {
-		const target = await this.resolve(callerId, id);
-		if (!target && isStarter(id)) return NO_STARTER();
-		if (!target || !(await this.canRead(callerId, target.id)))
-			return fail(
-				"not_found",
-				`No thread "${id}" that this thread can read.`,
-				"Pass a link from pl_thread_list, or `starter`.",
-			);
-		if (target.id === callerId)
-			return fail(
-				"invalid_input",
-				"A thread can't stop itself.",
-				"End your turn instead.",
-			);
-		if (isWorkflowTerminal(target.status))
-			return fail(
-				"invalid_input",
-				`${threadLink(target)} has already ended.`,
-				"Nothing to cancel; continue.",
-			);
-		return null;
-	}
-
-	private async cancelThread(
-		callerId: string,
-		args: { id: string; reason: string },
-	): Promise<ToolOutcome> {
-		const target = (await this.resolve(callerId, args.id)) as Row;
-		const caller = await this.row(callerId);
-		await this.stop(
-			target.id,
-			`Stopped by ${caller ? nameOf(caller) : "a thread"}: ${cap(args.reason, 200)}`,
-			{
-				kind: "thread",
-				id: callerId,
-				...(caller ? { name: nameOf(caller) } : {}),
-			},
-		);
-		await this.actions.cancelFor(target.id);
-		return { value: { status: "stopping", link: threadLink(target) } };
-	}
-
-	/** Stops a thread as the Stop button does. */
-	private async stop(
-		id: string,
-		why: string,
-		by: MessageOrigin,
-	): Promise<void> {
-		const row = await this.row(id);
-		if (!row || isWorkflowTerminal(row.status)) return;
-		await this.dispatch.holdLine(id, by);
-		if (
-			row.status === "pending" &&
-			(await this.dispatch.cancelPendingJob(id))
-		) {
-			await this.threadRuns.cancelPending(id);
-			return;
-		}
-		await this.threadRuns.markStopRequested(id);
-		if ((await this.dispatch.requestCancel(id)) === 0) {
-			await this.dispatch.cancelOrphanedRun(id);
-			await this.threadRuns.cancelPending(id);
-		}
 	}
 }
 

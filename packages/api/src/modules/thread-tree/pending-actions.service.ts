@@ -100,7 +100,18 @@ const ALLOW_ONCE = {
 } as const;
 const DENY = { optionId: "deny", name: "Deny", kind: "reject_once" } as const;
 
+/** What a call asks for, whatever key it carries. */
+const sameCall = ({ requestId: _, ...input }: Record<string, unknown>) =>
+	JSON.stringify(input);
+
 const logger = new Logger({ context: "PendingActions" });
+
+export const requestIdConflict = (requestId: string) =>
+	fail(
+		"request_id_conflict",
+		`requestId "${requestId}" was already used for another call.`,
+		"Use a new requestId for a new call.",
+	);
 
 /**
  * PrismaLens's own approval for `act` tools (#1024 spec F, decision 1). The call returns at
@@ -140,7 +151,7 @@ export class PendingActionsService {
 				"Continue without it.",
 			);
 		const seen = await this.byRequest(call.callerId, call.requestId);
-		if (seen) return this.answerFor(seen);
+		if (seen) return this.replayFor(seen, call);
 		const { agentsStartThreads } = await this.settings.get();
 		const allowed =
 			agentsStartThreads === "allow" || (await this.allowanceOn(call.rootId));
@@ -175,7 +186,17 @@ export class PendingActionsService {
 	 * waits gets the same card; one that now means something else, a newer commit, replaces it.
 	 */
 	ask(call: AskUserCall & { rootId: string }): Promise<ToolOutcome> {
+		const { requestId } = call.args.input;
 		return this.serial(`ask:${call.runId}`, async () => {
+			if (typeof requestId === "string") {
+				const seen = await this.answered(
+					call.runId,
+					call.tool,
+					requestId,
+					call.args.input,
+				);
+				if (seen) return seen;
+			}
 			const executor = this.executors.get(plToolName(call.tool));
 			if (!executor || !this.asks)
 				return fail(
@@ -188,8 +209,7 @@ export class PendingActionsService {
 			});
 			for (const row of waiting) {
 				const was = JSON.parse(row.args) as LevelArgs;
-				if (JSON.stringify(was.input) !== JSON.stringify(call.args.input))
-					continue;
+				if (sameCall(was.input) !== sameCall(call.args.input)) continue;
 				// The pins decide: a fact on the card, such as a check that ended, asks nothing new.
 				// A row with no ask never got its card, so nobody could answer it.
 				if (
@@ -206,7 +226,7 @@ export class PendingActionsService {
 					rootId: call.rootId,
 					tool: call.tool,
 					args: call.args,
-					requestId: randomUUID(),
+					requestId: typeof requestId === "string" ? requestId : randomUUID(),
 				},
 				executor,
 				this.asks,
@@ -307,7 +327,7 @@ export class PendingActionsService {
 			if (!isDuplicate(e)) throw e;
 			const raced = await this.byRequest(call.callerId, call.requestId);
 			if (!raced) throw e;
-			return { answer: this.answerFor(raced) };
+			return { answer: this.replayFor(raced, call) };
 		}
 	}
 
@@ -322,7 +342,7 @@ export class PendingActionsService {
 		executor: ActExecutor,
 	): Promise<ToolOutcome> {
 		const seen = await this.byRequest(call.callerId, call.requestId);
-		if (seen) return this.answerFor(seen);
+		if (seen) return this.replayFor(seen, call);
 		const refused = await executor.check(call.callerId, call.args);
 		if (refused) return refused;
 		const created = await this.createRow(call, "approved");
@@ -333,6 +353,13 @@ export class PendingActionsService {
 			data: { deliveredAt: clock.date() },
 		});
 		return ran;
+	}
+
+	/** A row another tool wrote under the same requestId is not this call's answer. */
+	private replayFor(row: PendingAction, call: GateCall): ToolOutcome {
+		return plToolName(row.tool) === plToolName(call.tool)
+			? this.answerFor(row)
+			: requestIdConflict(call.requestId);
 	}
 
 	/** What a call answers for a row it already wrote: a retry gets the same thing. */
@@ -377,6 +404,21 @@ export class PendingActionsService {
 	): Promise<ToolOutcome | null> {
 		const seen = await this.byRequest(callerId, requestId);
 		return seen ? this.answerFor(seen) : null;
+	}
+
+	/** {@link recorded} for a tool that asks by level: its key with another call is refused. */
+	async answered(
+		callerId: string,
+		tool: string,
+		requestId: string,
+		input: unknown,
+	): Promise<ToolOutcome | null> {
+		const seen = await this.byRequest(callerId, requestId);
+		if (!seen) return null;
+		const was = (JSON.parse(seen.args) as Partial<LevelArgs>).input;
+		return seen.tool === tool && JSON.stringify(was) === JSON.stringify(input)
+			? this.answerFor(seen)
+			: requestIdConflict(requestId);
 	}
 
 	private byRequest(callerId: string, requestId: string) {

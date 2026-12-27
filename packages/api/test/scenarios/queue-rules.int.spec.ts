@@ -116,8 +116,8 @@ async function agent(to: string) {
 		send: (text: string, requestId: string = randomUUID()) => tool("pl_thread_send", { to, text, mode: "queue", requestId }),
 		from,
 		stop: async () => {
-			const answer = await tool("pl_thread_cancel", { id: to, reason: "new orders", requestId: randomUUID() });
-			expect(answer.value.status).toBe("stopping");
+			const answer = await tool("pl_thread_stop", { threads: [to], requestId: randomUUID() });
+			expect(answer.text).toContain("1 stopped.");
 		},
 	};
 }
