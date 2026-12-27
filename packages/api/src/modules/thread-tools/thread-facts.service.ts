@@ -25,7 +25,10 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { threadIdOf, threadLink } from "../thread-tree/tree-text.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
-import { ThreadStatusService } from "../threads/thread-status.service.js";
+import {
+	ThreadStatusService,
+	turnStartOf,
+} from "../threads/thread-status.service.js";
 import { ThreadsService } from "../threads/threads.service.js";
 import type { ThreadCaller, ThreadTarget } from "./caller.js";
 import { levelOf } from "./level.js";
@@ -316,7 +319,13 @@ export class ThreadFacts {
 			}),
 			this.prisma.job.findMany({
 				where: { investigationId: { in: ids } },
-				select: { investigationId: true, claimedAt: true, finishedAt: true },
+				select: {
+					investigationId: true,
+					status: true,
+					runAt: true,
+					claimedAt: true,
+					finishedAt: true,
+				},
 			}),
 		]);
 		// Ordered newest first, so the oldest open ask is the one kept: how long the user has been waited for.
@@ -339,7 +348,7 @@ export class ThreadFacts {
 					info,
 					since: quiet
 						? quietAt
-						: sinceOf(row, info, askedAt.get(row.id), ran.get(row.id)),
+						: sinceOf(row, info, askedAt.get(row.id), ran.get(row.id), now),
 					why:
 						[
 							whyOf(row, info, now, step),
@@ -489,12 +498,22 @@ function sinceOf(
 	row: ThreadRow,
 	info: ThreadStatusInfo,
 	askedAt: Date | undefined,
-	job: { claimedAt: Date | null; finishedAt: Date | null } | undefined,
+	job:
+		| {
+				status: string;
+				runAt: Date;
+				claimedAt: Date | null;
+				finishedAt: Date | null;
+		  }
+		| undefined,
+	now: Date,
 ): Date | null {
 	if (info.status === "approval" || info.status === "question")
 		return askedAt ?? row.awaitingApprovalAt ?? activityOf(row);
 	if (info.status === "working") {
-		return job?.claimedAt ?? row.startedAt ?? row.createdAt;
+		// `startedAt` is the first turn's: a queued message counts from when it was queued.
+		const turn = job ? turnStartOf(job, now) : null;
+		return turn ?? job?.claimedAt ?? row.startedAt ?? row.createdAt;
 	}
 	// A stopped follow-up puts back the end of the turn before it, so the job says when this one ended.
 	const ends = [row.completedAt, job?.finishedAt].filter((d) => !!d);
