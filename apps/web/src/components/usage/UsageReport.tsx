@@ -40,7 +40,7 @@ const listPrices = (from: string | undefined) =>
 	`Estimated at list prices${from ? ` from ${formatDate(from)}` : ""}, not a bill`;
 
 const KEY =
-	"inline-flex items-center gap-1.5 text-body text-text-2 tabular-nums";
+	"inline-flex items-baseline gap-1.5 text-body text-text-2 tabular-nums";
 
 function Headline({
 	summary,

@@ -42,7 +42,7 @@ export function CostSwatch({ of }: { of: CostSource }) {
 			aria-hidden
 			data-cost-source={of}
 			className={cn(
-				"size-2.5 shrink-0 rounded-[2px]",
+				"size-2.5 shrink-0 self-center rounded-[2px]",
 				of === "reported"
 					? "bg-accent"
 					: "border border-accent bg-[repeating-linear-gradient(135deg,var(--accent)_0_1.5px,transparent_1.5px_4px)]",
@@ -135,7 +135,7 @@ export function UsageChart({
 						}
 					/>
 					<Tooltip
-						cursor={{ fill: "var(--surface-3)" }}
+						cursor={{ fill: "var(--surface-3)", stroke: "none" }}
 						isAnimationActive={false}
 						content={({ active, payload }) => {
 							const p = payload?.[0]?.payload as Point | undefined;
