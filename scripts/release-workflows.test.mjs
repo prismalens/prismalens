@@ -862,7 +862,7 @@ test("the api's floors are checked only once every api part's report is there", 
 	for (const lost of parts)
 		assert.throws(
 			() => merge(parts.filter((p) => p !== lost)),
-			{ message: `::error::no test report from ${lost}\n` },
+			{ message: new RegExp(`^::error::no test report from ${lost}\\n`) },
 			lost,
 		);
 });
