@@ -257,7 +257,7 @@ const sameButText = (id: SavedCommandId, s: ProjectScriptInput) =>
 	s.moments?.length === 1 &&
 	s.moments[0] === SAVED_COMMAND_SCRIPTS[id].moment;
 
-/** The project with one edit to its scripts, every other value kept; null when the id is unknown or the list is full. */
+/** The project with one edit to its scripts, every other value kept; null when the id is unknown. */
 export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
 	const list = readStored(now.metadata);
 	const save = (scripts: Stored[], overrides = now.overrides): Kept => ({
@@ -296,8 +296,7 @@ export function writeScripts(now: Kept, edit: ScriptEdit): Kept | null {
 
 /** What one removal took: a stored script and its place, or what a saved command was set to here. */
 export type RemovedScript =
-	| { script: Stored; at: number }
-	| { command: SavedCommandId; was: unknown };
+	{ script: Stored; at: number } | { command: SavedCommandId; was: unknown };
 
 /** What `remove` of `scriptId` takes from the project as it is now. */
 export function takenScript(now: Kept, scriptId: string): RemovedScript | null {

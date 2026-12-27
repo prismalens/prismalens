@@ -10,6 +10,7 @@ import { LIVE_CURSOR_HEADER } from "@prismalens/wire";
 import compression from "compression";
 import cors from "cors";
 import type { Express, NextFunction, Request, Response } from "express";
+import { clearKept, completePendingRestore } from "../cli/upgrade-trial.js";
 import { InstanceIdentity } from "../host/access/instance-identity.js";
 import {
 	buildPairingUrl,
@@ -19,7 +20,6 @@ import {
 	STARTUP_LINK_LABEL,
 } from "../host/auth/index.js";
 import {
-	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,
 	ensureAppDataDir,
 	getConfig,
@@ -34,7 +34,10 @@ import { Logger } from "../host/logger/index.js";
 import { LoggerService } from "../host/logger/integrations/nestjs/index.js";
 import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { API_GLOBAL_PREFIX } from "../shared/constants/routes.js";
-import { isEaddrinuseError } from "../shared/utils/listen-error.js";
+import {
+	isEaddrinuseError,
+	portTakenText,
+} from "../shared/utils/listen-error.js";
 import { resolveServiceVersion } from "../shared/utils/service-version.js";
 import { MigrationError, runMigrations } from "../store/migrator/index.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
@@ -51,6 +54,7 @@ import {
 } from "../transport/middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "../transport/middlewares/slow-request.middleware.js";
 import { TerminalService } from "../transport/terminal/terminal.service.js";
+import { activateUpdate, takeWorkspace } from "./activation.js";
 import { AppModule } from "./app.module.js";
 
 // Set service info for all loggers
@@ -108,20 +112,16 @@ async function bootstrap() {
 	// workspace held can reach the owner instead of guessing; see the two known
 	// gaps documented on `acquireWorkspaceLock`.
 	// The marker is written first, even when PRISMALENS_PORT skips its port; `pl pair` reads its id (#763).
-	const port = resolvePort(process.env, ensureAppDataDir());
+	const home = ensureAppDataDir();
+	const port = resolvePort(process.env, home);
 	const host = getConfig().PRISMALENS_HOST;
 	try {
-		acquireWorkspaceLock(ensureAppDataDir(), {
-			port,
-			host,
-			installOwner: updateOwner(),
-		});
+		await takeWorkspace(home, { port, host, installOwner: updateOwner() });
 	} catch (error) {
 		if (!(error instanceof WorkspaceLockedError)) throw error;
 		await exitWithError(
 			logger,
-			serviceOwnsWorkspace(ensureAppDataDir()) &&
-				process.env.PRISMALENS_SERVICE !== "1"
+			serviceOwnsWorkspace(home) && process.env.PRISMALENS_SERVICE !== "1"
 				? `${error.message} A background service runs on this workspace: see \`pl service status\`.`
 				: error.message,
 		);
@@ -133,10 +133,17 @@ async function bootstrap() {
 	 * and is applied programmatically (#335). A current database is a no-op.
 	 */
 	const migrationStart = performance.now();
+	let backupFile: string | null = null;
 	try {
+		// A rollback cut short finishes first (#766).
+		if (completePendingRestore(home))
+			logger.warn(
+				"Finished restoring the database from an interrupted upgrade rollback.",
+			);
 		const migration = await runMigrations({
 			log: (message) => logger.debug(message),
 		});
+		backupFile = migration.backupFile;
 		if (migration.status === "applied") {
 			logger.info(
 				`Database migrated: ${migration.applied.join(", ")}${
@@ -188,6 +195,26 @@ async function bootstrap() {
 		await exitWithError(logger, refusal);
 	}
 
+	// Building the services starts agents, schedules, recovery and cleanup, so an update commits first.
+	const version = resolveServiceVersion();
+	let updated = false;
+	try {
+		updated = await activateUpdate(home, version, backupFile);
+	} catch (error) {
+		await exitWithError(logger, `Startup failed: ${errorMessage(error)}`);
+	}
+	// The reason goes last: `pl upgrade` quotes the last error a version printed.
+	const failStart = (reason: string) =>
+		exitWithError(
+			logger,
+			...(updated
+				? [
+						`PrismaLens ${version} is installed and your data is kept, but it couldn't start. Fix the problem below, then start it again.`,
+					]
+				: []),
+			reason,
+		);
+
 	const nestStart = performance.now();
 	// Nest builds the services; `serveHttp` answers requests.
 	const app = await NestFactory.createApplicationContext(AppModule, {
@@ -196,7 +223,7 @@ async function bootstrap() {
 		logger: new LoggerService(),
 		abortOnError: false,
 	}).catch((error: unknown) =>
-		exitWithError(logger, `Startup failed: ${errorMessage(error)}`),
+		failStart(`Startup failed: ${errorMessage(error)}`),
 	);
 
 	const configService = app.get(ConfigService);
@@ -207,8 +234,7 @@ async function bootstrap() {
 	// Refused before anything reads it: a wildcard with credentials is a
 	// vulnerability, not a configuration.
 	if (corsOrigins?.trim() === "*") {
-		await exitWithError(
-			logger,
+		await failStart(
 			'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. ' +
 				'Use specific origins like "https://example.com,https://app.example.com"',
 		);
@@ -360,13 +386,18 @@ async function bootstrap() {
 			});
 		});
 	} catch (error: unknown) {
-		if (isEaddrinuseError(error)) {
-			await exitWithError(
-				logger,
-				`Port ${port} on ${host} is already in use. Specify a different port with --port or PRISMALENS_PORT.`,
-			);
-		}
-		throw error;
+		await failStart(
+			isEaddrinuseError(error)
+				? portTakenText(port, host)
+				: `Startup failed: ${errorMessage(error)}`,
+		);
+	}
+	try {
+		clearKept(home, version);
+	} catch (error) {
+		logger.warn(
+			`Couldn't update the last update's record: ${errorMessage(error)}`,
+		);
 	}
 
 	const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;

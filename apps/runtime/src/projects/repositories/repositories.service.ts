@@ -64,7 +64,6 @@ import {
 	type RemovedScript,
 	restoreScript,
 	type ScriptEdit,
-	storedScripts,
 	takenScript,
 	writeScripts,
 } from "./project-scripts.js";
@@ -587,13 +586,7 @@ export class RepositoriesService {
 	private edited(repo: Repository, edit: ScriptEdit) {
 		const next = writeScripts(repo, edit);
 		if (next) return next;
-		throw edit.op === "remove" ||
-			(edit.op === "update" &&
-				storedScripts(repo, settingsFor(null)).every(
-					(s) => s.id !== edit.scriptId,
-				))
-			? new NotFoundException("Script not found")
-			: new BadRequestException("This project holds 50 scripts already");
+		throw new NotFoundException("Script not found");
 	}
 
 	/** Writes what `change` makes of the project's scripts, computed again after a lost race. */

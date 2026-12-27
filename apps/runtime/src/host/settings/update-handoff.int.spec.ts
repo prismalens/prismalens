@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { commitUpdate, readOutcome } from "../../cli/upgrade-trial.js";
 import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "../config/index.js";
 import { completePendingRestore } from "../../store/migrator/index.js";
 import { tmpdir } from "node:os";
@@ -172,6 +173,55 @@ describe("runHandoff", () => {
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.5.1", "bin"));
 		expect(readFileSync(join(root, "data", "receipt"), "utf8")).toContain("version=0.5.1");
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+	});
+
+	const PORT_TAKEN = "Port 3999 on 127.0.0.1 is already in use.";
+	it.each([
+		["runs but doesn't answer", "terminal", false, ["0.6.0"], "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s", "pl up"],
+		["found its port taken", "terminal", true, ["0.6.0", "0.6.0"], "0.6.0 exited before it was ready", "pl up"],
+		["found its port taken as a service", "systemd", false, [], "0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s", "pl service restart"],
+	] as const)("keeps a new version that committed and then %s, and says so with the reason", async (_how, mode, exits, versions, what, next) => {
+		const log = mode === "terminal" ? cfg.logPath : join(cfg.workspaceDir, "logs", "service.log");
+		mkdirSync(dirname(log), { recursive: true });
+		writeFileSync(log, "ERROR: an earlier version's trouble\n");
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		writeFileSync(join(cfg.workspaceDir, "state", "update", "handoff.json"), JSON.stringify(cfg));
+		writeFileSync(join(cfg.workspaceDir, "state", "update", "result.json"), "{}\n");
+		const { d, launched, ran } = deps(() => null, exits);
+		let started = false;
+		const result = await runHandoff(
+			{ ...cfg, mode },
+			{
+				...d,
+				health: async () => {
+					if (!started) {
+						started = true;
+						commitUpdate(cfg.workspaceDir, "0.6.0");
+						writeFileSync(log, `ERROR: ${PORT_TAKEN} {"context":"Bootstrap"}\n`, { flag: "a" });
+					}
+					return null;
+				},
+			},
+		);
+		const why = `${what}: ${PORT_TAKEN} (full log: ${log})`;
+		expect(result).toMatchObject({
+			result: "failed",
+			reason: `0.6.0 is installed and your data is kept, but it isn't answering: ${why}. Once that is fixed, run: ${next}`,
+		});
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
+		// What `pl service status` reads.
+		expect(readOutcome(cfg.workspaceDir)).toMatchObject({ from: "0.5.1", to: "0.6.0", result: "committed", startedAt: "1000", reason: why });
+		expect(ran).toEqual([]);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+		expect(launched).toEqual(versions.map((v) => join(cfg.runtimeRoot, v)));
+	});
+
+	it("never quotes an error the log already held", async () => {
+		writeFileSync(cfg.logPath, "ERROR: an earlier version's trouble\n");
+		const { d } = deps(() => null, true);
+		const result = await runHandoff(cfg, d);
+		expect(result.reason).toBe(`0.6.0 exited before it was ready (full log: ${cfg.logPath})`);
 	});
 
 	it("a throwing launch of the new version fails the handoff without polling health, then restarts the previous version", async () => {

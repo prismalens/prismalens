@@ -27,7 +27,14 @@ const stop = () => {
 
 Object.defineProperty(process, "platform", { value: platform });
 
-const { existsSync, readdirSync, readFileSync, statSync, writeFileSync } = fs;
+const {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} = fs;
 // An unpacked app, so smoke-desktop gets as far as launching it on a checkout with no release build.
 const release = fileURLToPath(new URL("../../release", import.meta.url));
 const unpacked = join(release, "win-unpacked");
@@ -60,7 +67,11 @@ fs.cpSync = (from, to) => {
 	note("cpSync", from, to);
 	stop();
 };
-fs.rmSync = (path) => note("rmSync", path);
+// The script removing its own run root is not a change to an install.
+fs.rmSync = (path, ...rest) =>
+	/[\\/]prismalens-test-[A-Za-z0-9]{6}(\.lock)?$/.test(String(path))
+		? rmSync(path, ...rest)
+		: note("rmSync", path);
 
 // With FAKE_NO_UNINSTALL_KEY the account is fresh: listing the Uninstall key without Test-Path
 // first fails as PowerShell does, and a script that tests first prints nothing.

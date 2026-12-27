@@ -342,28 +342,6 @@ describe("RepositoriesService editScripts (#1176)", () => {
 		).rejects.toThrow("Repository not found");
 	});
 
-	it("throws BadRequestException when adding to a repository with 50 scripts", async () => {
-		const scripts = Array.from({ length: 50 }, (_, i) => ({
-			id: `id-${i}`,
-			name: `s-${i}`,
-			command: `echo ${i}`,
-		}));
-		const prisma = makePrisma({
-			id: REPO_ID,
-			metadata: JSON.stringify({ scripts }),
-		});
-		const svc = new RepositoriesService(
-			prisma as never,
-			{} as never,
-			{} as never,
-			{} as never,
-		);
-
-		await expect(
-			svc.editScripts(REPO_ID, { op: "add", name: "new", command: "echo new" }),
-		).rejects.toThrow("This project holds 50 scripts already");
-	});
-
 	it("throws NotFoundException when updating or removing an unknown script id", async () => {
 		const prisma = makePrisma({
 			id: REPO_ID,

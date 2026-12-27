@@ -504,7 +504,7 @@ test("a diff touching only packages/ leaves the installer test off", () => {
 	assert.deepEqual(
 		{ ...p, affected: p.affected.sort() },
 		{
-			affected: ["@prismalens/desktop", "@prismalens/frontend", "prismalens"],
+			affected: ["@prismalens/desktop", "prismalens"],
 			skip: false,
 			code: true,
 			e2e: true,
