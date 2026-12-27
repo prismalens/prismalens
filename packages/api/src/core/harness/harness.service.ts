@@ -428,7 +428,7 @@ function subagentLimitFields(depth: unknown, concurrency: unknown) {
 	};
 }
 
-/** Keeps only registry ids with a non-empty string; anything else in the stored JSON is dropped (models, efforts and modes alike). */
+/** Keeps only registry ids with a non-empty string; anything else in the stored JSON is dropped (models and efforts alike). */
 function cleanModels(raw: unknown): Partial<Record<HarnessId, string>> {
 	const out: Partial<Record<HarnessId, string>> = {};
 	if (!raw || typeof raw !== "object") return out;
@@ -443,16 +443,26 @@ function cleanModels(raw: unknown): Partial<Record<HarnessId, string>> {
 	return out;
 }
 
-/** One axis per harness: a value this build knows survives, any other string reads as Ask always (#673 w21). */
+/** Every agent at Ask always: the stored levels are lost, and the default could be wider than them. */
+const lostLevels = () =>
+	Object.fromEntries(HARNESS_IDS.map((id) => [id, UNREAD_ACCESS_LEVEL]));
+
+/** One axis per harness: a value this build knows survives, null is none, anything else reads as Ask always (#673 w21). */
 function cleanAxis(
 	axis: Axis,
 	raw: unknown,
 ): Partial<Record<HarnessId, string>> {
-	const out = cleanModels(raw);
-	// The person chose a level this version can't read: the default could be wider than it.
-	for (const id of Object.keys(out) as HarnessId[])
-		if (!AXIS_VALUES[axis].includes(out[id] ?? ""))
-			out[id] = UNREAD_ACCESS_LEVEL;
+	const out: Partial<Record<HarnessId, string>> = {};
+	if (raw === undefined || raw === null) return out;
+	if (typeof raw !== "object" || Array.isArray(raw)) return lostLevels();
+	for (const [id, stored] of Object.entries(raw)) {
+		if (!HARNESS_IDS.includes(id as HarnessId)) continue;
+		if (stored === undefined || stored === null) continue;
+		const value = typeof stored === "string" ? stored.trim() : "";
+		out[id as HarnessId] = AXIS_VALUES[axis].includes(value)
+			? value
+			: UNREAD_ACCESS_LEVEL;
+	}
 	return out;
 }
 
@@ -1673,13 +1683,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				...nonEmpty("threadTitles", cleanThreadTitles(parsed.threadTitles)),
 			};
 		} catch {
-			// The levels in it are lost, so no agent takes the default, which could be wider.
-			return {
-				harness: "auto",
-				accessLevels: Object.fromEntries(
-					HARNESS_IDS.map((id) => [id, UNREAD_ACCESS_LEVEL]),
-				),
-			};
+			return { harness: "auto", accessLevels: lostLevels() };
 		}
 	}
 

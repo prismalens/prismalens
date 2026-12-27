@@ -78,8 +78,11 @@ export function levelRowLine(h: HarnessStatus, level: AccessLevel): string {
 export function permissionLine(
 	h: HarnessStatus,
 	set: AccessLevel | undefined,
+	settingsUnread = false,
 ): string {
 	if (set) return `${ACCESS_LEVEL_LABEL[set]}, set here.`;
+	if (settingsUnread)
+		return `${ACCESS_LEVEL_LABEL[UNREAD_ACCESS_LEVEL]}, until PrismaLens can read your settings.`;
 	const fallback = `${ACCESS_LEVEL_LABEL[DEFAULT_ACCESS_LEVEL]}, PrismaLens's pick.`;
 	const facts = agentFacts(h.id);
 	if (facts?.noLevelReason) return `${fallback} ${facts.noLevelReason}`;

@@ -175,6 +175,36 @@ describe("HarnessService", () => {
 				accessLevels: { codex: "auto", opencode: "supervised" },
 			});
 		});
+
+		it("reads a stored level of any other type as Ask always, and null as no level", async () => {
+			mockPrismaService.setting.findUnique.mockResolvedValue(
+				settingRow({
+					harness: "auto",
+					accessLevels: { codex: { level: "supervised" }, opencode: 3, grok: "", "claude-code": null, cursor: "auto" },
+				}),
+			);
+			await expect(service().getSettings()).resolves.toEqual({
+				harness: "auto",
+				accessLevels: { codex: "supervised", opencode: "supervised", grok: "supervised", cursor: "auto" },
+			});
+		});
+
+		it.each([["full-access"], [["auto"]], [1]])("reads every agent as Ask always when the stored levels are %j, not a map", async (accessLevels) => {
+			mockPrismaService.setting.findUnique.mockResolvedValue(settingRow({ harness: "auto", accessLevels }));
+			await expect(service().getSettings()).resolves.toEqual({
+				harness: "auto",
+				accessLevels: {
+					opencode: "supervised",
+					"claude-code": "supervised",
+					codex: "supervised",
+					cursor: "supervised",
+					copilot: "supervised",
+					grok: "supervised",
+					antigravity: "supervised",
+					local: "supervised",
+				},
+			});
+		});
 	});
 
 	describe("updateSettings", () => {

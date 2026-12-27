@@ -129,22 +129,24 @@ function claude(
 		env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"),
 		"settings.json",
 	);
-	const isString = (v: unknown) => typeof v === "string";
 	const key = ["permissions", "defaultMode"];
 	const managed = claudeManagedFiles(managedDir);
-	const found =
-		claudeSettingAt(managed, key, isString) ??
-		claudeSettingAt([user], key, isString);
+	const found = claudeSettingAt(managed, key) ?? claudeSettingAt([user], key);
 	if (!found) {
 		const broken = [...managed, user].find((f) => isBroken(f, JSON.parse));
 		return broken ? unread(shown(broken, home)) : NONE;
 	}
-	const value = found.value as string;
+	const { value } = found;
 	const file = shown(found.file, home);
+	if (typeof value !== "string") return unread(file);
 	const id = CLAUDE_ALIASES[value.toLowerCase()];
-	return {
-		permission: { level: (id && CLAUDE_LEVEL[id]) || null, file, value },
-	};
+	const level = (id && CLAUDE_LEVEL[id]) || null;
+	// A managed file wins over this value, and may name a narrower level.
+	const broken = level
+		? undefined
+		: managed.find((f) => isBroken(f, JSON.parse));
+	if (broken) return unread(shown(broken, home));
+	return { permission: { level, file, value } };
 }
 
 const CODEX_LEVEL: Record<string, AccessLevel> = {
@@ -174,13 +176,16 @@ function codex(
 		typeof profileName === "string"
 			? at(config, "profiles", profileName)
 			: undefined;
-	const pick = (k: string): string | undefined => {
-		const v = at(profile, k) ?? config[k];
-		return typeof v === "string" ? v : undefined;
-	};
+	const pick = (k: string): unknown => at(profile, k) ?? config[k];
 	const sandbox = pick("sandbox_mode");
-	if (!sandbox) return NONE;
 	const approval = pick("approval_policy");
+	if (sandbox === undefined) return NONE;
+	if (
+		typeof sandbox !== "string" ||
+		!sandbox ||
+		(approval !== undefined && typeof approval !== "string")
+	)
+		return unread(shown(path, home));
 	const asks = approval === undefined || approval === "on-request";
 	const permission: Permission = {
 		level: asks ? (CODEX_LEVEL[sandbox] ?? null) : null,

@@ -114,6 +114,17 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		]);
 	});
 
+	it("Settings not read: Ask always, whatever the agent's file names", () => {
+		const h = mockHarness("claude-code", {
+			localDefault: {
+				permission: { level: "full-access", file: "~/.claude/settings.json", value: "bypassPermissions" },
+			},
+		});
+		expect(permissionLine(h, undefined, true)).toBe(
+			"Ask always, until PrismaLens can read your settings.",
+		);
+	});
+
 	it("no level picked here or in the agent's file: the level used and whose pick it is", () => {
 		expect(permissionLine(mockHarness("claude-code"), undefined)).toBe(
 			"Full access, PrismaLens's pick.",

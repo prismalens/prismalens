@@ -333,8 +333,13 @@ async function runJobInternal(
 				);
 				return cancelledResult(data);
 			}
+			// One that ran before levels were stored, or stored one unknown here, asked for everything.
 			if (current !== LATE)
-				held = AccessLevelSchema.safeParse(current?.accessLevel).data ?? null;
+				held =
+					AccessLevelSchema.safeParse(current?.accessLevel).data ??
+					(current?.accessLevel || current?.startedAt
+						? UNREAD_ACCESS_LEVEL
+						: null);
 		} catch (e) {
 			logger.warn(
 				"Could not check thread status before run — cancellation will not be honoured",

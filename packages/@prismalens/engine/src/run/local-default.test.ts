@@ -236,6 +236,50 @@ approval_policy = "on-request"
 			expect(debugMsgs.some((m) => m.includes(join(".codex", "config.toml")))).toBe(true);
 		});
 
+		it.each([[0], [null], [false], [["plan"]], [{}]])("reads a Claude defaultMode of %j as unread, in the user's file or the managed one", (defaultMode) => {
+			const home = tmp("claude-type");
+			const user = join(home, ".claude", "settings.json");
+			const managedDir = join(home, "managed");
+			const read = () => localDefault("claude-code", { HOME: home }, { claudeManagedDir: managedDir });
+			const unread = (file: string) => ({
+				permission: { level: null, file: shown(file, home), value: "", unread: true },
+			});
+
+			write(user, JSON.stringify({ permissions: { defaultMode } }));
+			expect(read()).toEqual(unread(user));
+
+			write(user, JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
+			const managed = write(join(managedDir, "managed-settings.json"), JSON.stringify({ permissions: { defaultMode } }));
+			expect(read()).toEqual(unread(managed));
+		});
+
+		it.each([
+			"sandbox_mode = 0",
+			'sandbox_mode = ""',
+			'sandbox_mode = ["read-only"]',
+			'sandbox_mode = "danger-full-access"\napproval_policy = false',
+			'profile = "mine"\nsandbox_mode = "danger-full-access"\n[profiles.mine]\nsandbox_mode = 0',
+		])("reads a Codex setting of a type it does not know as unread: %j", (toml) => {
+			const home = tmp("codex-type");
+			const file = write(join(home, ".codex", "config.toml"), toml);
+			expect(localDefault("codex", { HOME: home })).toEqual({
+				permission: { level: null, file: shown(file, home), value: "", unread: true },
+			});
+		});
+
+		it("names the managed file it could not parse when the user's own value matches no level", () => {
+			const home = tmp("managed-broken");
+			const user = write(join(home, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: "plan" } }));
+			const managedDir = join(home, "managed");
+			const read = () => localDefault("claude-code", { HOME: home }, { claudeManagedDir: managedDir });
+			expect(read()).toEqual({ permission: { level: null, file: shown(user, home), value: "plan" } });
+
+			const managed = write(join(managedDir, "managed-settings.json"), "{ invalid json ");
+			expect(read()).toEqual({
+				permission: { level: null, file: shown(managed, home), value: "", unread: true },
+			});
+		});
+
 		it("reads an absent file as naming no level", () => {
 			const home = tmp("no-files");
 			expect([

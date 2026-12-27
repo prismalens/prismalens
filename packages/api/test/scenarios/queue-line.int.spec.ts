@@ -456,6 +456,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 
 	it("says a question asked by the agent's own permission prompt is open, and leaves the turn running", async () => {
 		const { id } = await asked("ask", "claude-code", "permission_ask", "supervised");
+		expect((await pl.api<{ accessLevel: string }>(threadPath(id))).accessLevel).toBe("supervised");
 		const b = word();
 
 		const answer = await (await agent(id))(`now ${b}`, "steer");

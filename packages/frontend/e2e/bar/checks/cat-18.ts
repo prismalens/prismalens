@@ -396,6 +396,11 @@ export default defineChecks([
 			await expect(select).toBeVisible();
 			const original = (await select.innerText()).trim();
 			const row = page.getByTestId("permissions-agent-codex");
+			/** Going back to Full access asks first, from Reset and from the list alike. */
+			const confirmed = async () => {
+				if (original === "Full access")
+					await page.getByTestId("permissions-full-access-confirm-ok").click();
+			};
 
 			// At its default, the row's menu has no Reset.
 			await row.click({ button: "right", position: { x: 4, y: 4 } });
@@ -424,6 +429,7 @@ export default defineChecks([
 					if (!after.includes(id))
 						fails.push(`a changed row's menu lacks ${id} (${after})`);
 				await page.getByTestId("menu-reset").click();
+				await confirmed();
 				await expect(select).toHaveText(original, { timeout: 10_000 });
 			} finally {
 				if ((await select.innerText()).trim() !== original) {
@@ -431,6 +437,7 @@ export default defineChecks([
 					await page
 						.getByRole("option", { name: original, exact: true })
 						.click();
+					await confirmed();
 				}
 			}
 			return verdict(
