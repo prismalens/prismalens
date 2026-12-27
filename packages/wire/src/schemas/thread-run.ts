@@ -1389,6 +1389,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			outcome: z.enum(PERMISSION_ASK_OUTCOMES),
 			/** The standing allowance that answered it. */
 			allowanceId: z.string().optional(),
+			/** The person's words for a no, as they typed them. */
+			reason: z.string().optional(),
 			/** On an ask the level answered, which never showed a card: what it was. */
 			title: z.string().optional(),
 			toolKind: z.string().nullable().optional(),

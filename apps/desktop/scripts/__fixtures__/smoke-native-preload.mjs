@@ -9,6 +9,8 @@ import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+// The run root's lock addon loads for the real OS, before the platform is faked.
+import "fs-native-extensions";
 
 const platform = process.env.FAKE_PLATFORM;
 const record = process.env.FAKE_RECORD;

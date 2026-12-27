@@ -316,10 +316,15 @@ jobs:
           TURBO_SCM_BASE: HEAD^1
           AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
           PACKAGES: ${{ needs.changes.outputs.packages }}
+          API: ${{ needs.changes.outputs.api }}
         # A warning scripts/warnings/unit.json does not name fails the step (#1372).
         run: |
           if [ "$PACKAGES" = "false" ]; then
             echo "the plan's units are the affected packages, and none but the api is one"; exit 0
+          fi
+          # Web tests read the API's source and build, an edge --affected cannot see.
+          if [ -n "$AFFECTED" ] && [ "$API" = "true" ]; then
+            node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter=@prismalens/frontend
           fi
           node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!prismalens' $AFFECTED
 
@@ -698,7 +703,7 @@ jobs:
       # The launcher's .cmd shim is started through cmd.exe only on Windows.
       - name: Launcher mirror tests on Windows
         if: matrix.part == 'scripts'
-        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/journeys/targets/packed.test.mjs
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/lib/run-root.test.mjs scripts/journeys/targets/packed.test.mjs
 
       - name: Pester
         if: matrix.part == 'pester'

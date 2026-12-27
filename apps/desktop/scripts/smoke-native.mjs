@@ -16,16 +16,16 @@ import {
 	cpSync,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
 	readFileSync,
 	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
+import { ownRunRoot } from "../../../scripts/lib/run-root.mjs";
 import { resolveWindowsPowerShell } from "../../runtime/src/host/config/utils/windows-powershell.ts";
 import {
 	checkTraySmoke,
@@ -44,7 +44,7 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(here, "../package.json"), "utf8"));
 const version = pkg.version;
 const base = version.split("-")[0];
-const scratch = mkdtempSync(join(tmpdir(), "pl-native-"));
+const scratch = ownRunRoot().root;
 const workspace = join(scratch, "workspace");
 const lifecycleWorkspace = join(scratch, "lifecycle");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
