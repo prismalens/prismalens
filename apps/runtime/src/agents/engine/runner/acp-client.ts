@@ -49,7 +49,7 @@ import {
 	type ElicitationAsk,
 	type ElicitationParams,
 	elicitationAsk,
-	elicitationContent,
+	elicitationReply,
 } from "../run/elicitation.js";
 import type { GatewayCall } from "../run/gateway.js";
 import {
@@ -100,6 +100,8 @@ export type AcpStreamItem =
 			allowed: boolean;
 			outcome: PermissionAskOutcome;
 			why?: string;
+			/** The person's own words with a refusal. */
+			reason?: string;
 			warn?: string;
 			/** The standing allowance that answered it. */
 			allowanceId?: string;
@@ -2387,17 +2389,7 @@ export class AcpSession {
 		const finish = (closed: HeldOutcome) => {
 			this.asks.delete(controller);
 			this.askSessions.delete(controller);
-			const content =
-				"answer" in closed && closed.outcome === "answered"
-					? elicitationContent(ask, closed.answer)
-					: null;
-			reply(
-				content
-					? { action: "accept", content }
-					: closed.outcome === "stopped" || closed.outcome === "restarted"
-						? { action: "cancel" }
-						: { action: "decline" },
-			);
+			reply(elicitationReply(ask, closed, params));
 			this.push({ kind: "elicit_closed", askId, closed });
 		};
 		let held: ReturnType<NonNullable<AcpSessionConfig["elicit"]>>;
@@ -2469,7 +2461,10 @@ export class AcpSession {
 						? decision.warn
 							? { warn: decision.warn }
 							: {}
-						: { why: decision.why }),
+						: {
+								why: decision.why,
+								...(decision.reason ? { reason: decision.reason } : {}),
+							}),
 					...("allowanceId" in decision && decision.allowanceId
 						? { allowanceId: decision.allowanceId }
 						: {}),
