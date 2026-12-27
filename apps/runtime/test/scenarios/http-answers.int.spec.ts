@@ -163,6 +163,8 @@ describe("The server's own answers", () => {
 				body: JSON.stringify({ token: "none" }),
 				signedOut: true,
 			});
+		// The app's own sign-in used this route, so its one-second window is let run out first.
+		await new Promise((done) => setTimeout(done, 1_100));
 		const all = await Promise.all(Array.from({ length: 11 }, link));
 		const refused = all.filter((r) => r.status === 429);
 		expect(all.filter((r) => r.status === 400)).toHaveLength(10);
