@@ -3,6 +3,7 @@
 
 import {
 	type LimitWindow,
+	type UsageCost,
 	type UsageTokens,
 	type UsageWindow,
 	usageWindowState,
@@ -57,6 +58,17 @@ export function formatCost(amount: number | null, currency = "USD"): string {
 	if (amount > 0 && amount < 0.01) return `<${money.format(0.01)}`;
 	return money.format(amount);
 }
+
+/** Reported cost plus the estimate of turns that reported none; null when there is neither. */
+export function costTotal({ amount, estimate }: UsageCost): number | null {
+	return amount === null && estimate === null
+		? null
+		: (amount ?? 0) + (estimate ?? 0);
+}
+
+/** The turns neither an agent nor a price put a cost on, so no total holds them. */
+export const costlessTurns = (cost: UsageCost) =>
+	cost.unpricedTurns - cost.estimatedTurns;
 
 /** `part / whole`, 0 when the whole is 0. */
 export function share(part: number, whole: number): number {
