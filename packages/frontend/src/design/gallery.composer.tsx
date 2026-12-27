@@ -259,6 +259,7 @@ const APPROVAL = ask({
 			{ optionId: "d", name: "Deny", kind: "reject_once" },
 		],
 		identity: "h1",
+		says: "Restart the API so it takes the new pool size",
 	},
 });
 /** Raw MCP tool ids the agent names its asks by: the dock reads them as words (#1105). */
