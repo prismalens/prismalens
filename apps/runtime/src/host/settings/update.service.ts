@@ -144,6 +144,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		phase: "idle",
 		version: this.version,
 	};
+	private quietSince = clock.now();
 	private nextAgentSweep = clock.now() + 3_600_000;
 	/** Install when idle, chosen on About; held in memory, so a restart drops it. */
 	private idleFor: string | null = null;
@@ -723,7 +724,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		return true;
 	}
 
-	/** About's "Install automatically when idle": the same install, on the first tick with no run live. */
+	/** About's "Install automatically when idle": the same install, once quiet for 15 minutes. */
 	async autoInstallTick(): Promise<boolean> {
 		const now = this.now();
 		if (this.agents && now >= this.nextAgentSweep) {
@@ -753,7 +754,10 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				.catch((error) =>
 					this.logger.warn(`Could not apply agent updates: ${String(error)}`),
 				);
-		if (await this.live().catch(() => true)) return false;
+		if (await this.live().catch(() => true)) {
+			this.quietSince = now;
+			return false;
+		}
 		if (this.idleFor) return this.installHeld(this.idleFor);
 		const blocked = (settings: StoredPrefs) =>
 			autoInstallBlockedBy({
@@ -762,7 +766,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				available: this.about.build !== null,
 				checkDisabled: !checksOnFor(settings, this.env),
 				live: false,
+				quietSince: this.quietSince,
 				installing: this.inProgress() || this.status.phase === "failed",
+				now,
 			});
 		if (
 			!prefs ||
@@ -777,7 +783,10 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		if (update.check !== "checked" || !update.available || !update.latest)
 			return false;
 		const latestPrefs = await this.tickPrefs();
-		if (await this.live().catch(() => true)) return false;
+		if (await this.live().catch(() => true)) {
+			this.quietSince = this.now();
+			return false;
+		}
 		if (
 			updateChannel?.current !== this.selectedChannel() ||
 			!latestPrefs ||

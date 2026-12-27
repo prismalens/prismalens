@@ -83,8 +83,6 @@ export class AgentSetupError extends Error {
 const isAgent = (id: string): id is HarnessId =>
 	(HARNESS_IDS as readonly string[]).includes(id);
 
-/** `SharedSetSchema` holds at most this many servers. */
-
 const sourceChanged = () =>
 	new AgentSetupError(
 		"BAD_REQUEST",

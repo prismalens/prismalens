@@ -234,6 +234,7 @@ export {
 	writeCache,
 } from "./utils/update-check.js";
 export {
+	AUTO_INSTALL_QUIET_MS,
 	type AutoInstallFacts,
 	autoInstallBlockedBy,
 	installerArgv,

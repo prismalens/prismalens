@@ -112,6 +112,9 @@ export async function releaseNotesFor(
 	return fresh;
 }
 
+/** How long with no live run before an automatic install starts. */
+export const AUTO_INSTALL_QUIET_MS = 15 * 60 * 1000;
+
 export interface AutoInstallFacts {
 	preference: "notify" | "idle";
 	channel: InstallChannel;
@@ -121,11 +124,14 @@ export interface AutoInstallFacts {
 	checkDisabled: boolean;
 	/** A run is live now. */
 	live: boolean;
+	/** Epoch millis since which no run has been live. */
+	quietSince: number;
 	/** An install is already under way or draining. */
 	installing: boolean;
+	now: number;
 }
 
-/** The guards #724's button has; null means install now. */
+/** The guards #724's button has, plus the quiet window; null means install now. */
 export function autoInstallBlockedBy(
 	facts: AutoInstallFacts,
 ):
@@ -134,6 +140,7 @@ export function autoInstallBlockedBy(
 	| "no_update"
 	| "disabled"
 	| "busy"
+	| "quiet_window"
 	| "installing"
 	| null {
 	if (facts.preference !== "idle") return "preference";
@@ -142,6 +149,8 @@ export function autoInstallBlockedBy(
 	if (!facts.available) return "no_update";
 	if (facts.installing) return "installing";
 	if (facts.live) return "busy";
+	if (facts.now - facts.quietSince < AUTO_INSTALL_QUIET_MS)
+		return "quiet_window";
 	return null;
 }
 

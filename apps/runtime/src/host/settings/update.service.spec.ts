@@ -324,7 +324,7 @@ describe("UpdateService.install with turns running", () => {
 		expect(installer).not.toHaveBeenCalled();
 	});
 
-	it("holds an Install when idle, then installs on the very next tick once the runs end, without Install when idle on", async () => {
+	it("holds an Install when idle, then installs on the very next tick once the runs end, without 15 quiet minutes or Install when idle on", async () => {
 		let running = 1;
 		const { s, installer } = service({ running: () => running });
 		await s.install(NEXT, true, "idle");
@@ -587,10 +587,14 @@ describe("autoInstallTick", () => {
 		expect(s.getStatus()).toMatchObject({ phase: "restarting", version: NEXT });
 	});
 
-	it("installs only with Install when idle on, on the first tick with no run live", async () => {
+	it("installs only with Install when idle on, and after 15 quiet minutes", async () => {
 		const { s, installer } = service({});
+		let now = Date.now();
+		s.now = () => now;
 		expect(await s.autoInstallTick()).toBe(false);
 		await s.setPrefs({ autoInstall: "idle" }, true);
+		expect(await s.autoInstallTick()).toBe(false);
+		now += 16 * 60_000;
 		expect(await s.autoInstallTick()).toBe(true);
 		expect(installer).toHaveBeenCalledOnce();
 		await settled(s);
@@ -599,19 +603,23 @@ describe("autoInstallTick", () => {
 	it("never installs on its own from a copy with no build stamp", async () => {
 		const { s, installer } = service({ build: null });
 		await s.setPrefs({ autoInstall: "idle" }, true);
+		const now = Date.now() + 16 * 60_000;
+		s.now = () => now;
 		expect(await s.autoInstallTick()).toBe(false);
 		expect(s.getStatus().phase).toBe("idle");
 		expect(installer).not.toHaveBeenCalled();
 	});
 
-	it("waits while a run is live and installs on the first tick after", async () => {
+	it("restarts the quiet window whenever a run is live", async () => {
 		let live = 1;
 		const { s } = service({ running: () => live });
 		await s.setPrefs({ autoInstall: "idle" }, true);
+		let now = Date.now() + 60 * 60_000;
+		s.now = () => now;
 		expect(await s.autoInstallTick()).toBe(false);
 		live = 0;
-		expect(await s.autoInstallTick()).toBe(true);
-		await settled(s);
+		now += 5 * 60_000;
+		expect(await s.autoInstallTick()).toBe(false);
 	});
 });
 
@@ -713,7 +721,7 @@ describe("autoInstallTick and managed agent releases", () => {
 		expect(refresh.mock.calls).toEqual([[]]);
 	});
 
-	it("skips refresh when reading preferences fails during live work", async () => {
+	it("skips refresh and restarts the quiet window when reading preferences fails during live work", async () => {
 		let live = 1;
 		const refresh = vi.fn(async () => {});
 		const { s, installer } = service({ agents: { refresh, sweep: async () => {} }, running: () => live });
@@ -728,8 +736,11 @@ describe("autoInstallTick and managed agent releases", () => {
 			expect(warn.mock.calls).toEqual([["Could not read update preferences: Error: database unavailable"]]);
 			live = 0;
 			now += 5 * 60_000;
+			expect(await s.autoInstallTick()).toBe(false);
+			expect(installer).not.toHaveBeenCalled();
+			expect(refresh.mock.calls).toEqual([[]]);
+			now += 11 * 60_000;
 			expect(await s.autoInstallTick()).toBe(true);
-			expect(installer).toHaveBeenCalledOnce();
 			await settled(s);
 		} finally {
 			warn.mockRestore();
