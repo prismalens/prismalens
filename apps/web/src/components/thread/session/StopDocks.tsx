@@ -510,23 +510,25 @@ export function GoneDock({
 					) : (
 						<span className="[overflow-wrap:anywhere]">
 							<span className="block">{whatComesBack(gone)}</span>
-							New worktree{gone.length > 1 && "s"}:{" "}
-							{named.map(startsAt).join("; ")}
-							{more ? (
-								<>
-									{"; "}
-									<button
-										type="button"
-										className="underline underline-offset-2 hover:text-text-1"
-										onClick={() => setAll(true)}
-										data-testid="gone-dock-more"
-									>
-										{more} more
-									</button>
-								</>
-							) : (
-								"."
-							)}
+							<span className="block">
+								New worktree{gone.length > 1 && "s"}:{" "}
+								{named.map(startsAt).join("; ")}
+								{more ? (
+									<>
+										{"; "}
+										<button
+											type="button"
+											className="underline underline-offset-2 hover:text-text-1"
+											onClick={() => setAll(true)}
+											data-testid="gone-dock-more"
+										>
+											{more} more
+										</button>
+									</>
+								) : (
+									"."
+								)}
+							</span>
 						</span>
 					)
 				}

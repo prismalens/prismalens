@@ -562,15 +562,16 @@ describe("HarnessSettings signed-out row (w8-9)", () => {
 
 describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 	// 2ef62511e moves setting explanations behind Help (?) popovers.
-	it("lists a level select for each agent that can run, with PrismaLens's pick and the agent's note", async () => {
+	it("lists a level select for each agent that can run, and no line where the level is PrismaLens's own", async () => {
 		await act(async () => {
 			root.render(<PermissionsSettings />);
 		});
 		const row = container.querySelector(
 			'[data-testid="permissions-agent-claude-code"]',
 		);
-		expect(row?.textContent).toContain("PrismaLens's pick");
-		expect(row?.textContent).toMatch(/your Claude Code settings/i);
+		expect(row?.textContent).not.toContain("PrismaLens's pick");
+		expect(row?.textContent).not.toMatch(/your Claude Code settings/i);
+		expect(row?.querySelector('[data-testid="help"]')).not.toBeNull();
 		expect(
 			container.querySelector(
 				'[data-testid="permissions-agent-claude-code-select"]',
@@ -640,7 +641,7 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		expect(container.querySelector(".text-warn")).toBeNull();
 	});
 
-	it("reads Auto, set here, and offers Reset when a level is saved", async () => {
+	it("offers Reset, with no line of its own, when a level is saved", async () => {
 		mockChoice = {
 			...mockChoice,
 			axes: {
@@ -653,7 +654,7 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		const row = container.querySelector(
 			'[data-testid="permissions-agent-claude-code"]',
 		);
-		expect(row?.textContent).toContain("Set here");
+		expect(row?.textContent).not.toContain("Set here");
 		const reset = container.querySelector<HTMLButtonElement>(
 			'[data-testid="permissions-agent-claude-code-reset"]',
 		);
@@ -725,7 +726,7 @@ describe("Permissions → Default per agent, the level in force", () => {
 		}
 	});
 
-	it("says a stored level held only by answering the agent's asks applies when it asks", async () => {
+	it("leaves out how a level is held where the agent asks about every tool", async () => {
 		mockChoice = {
 			...mockChoice,
 			axes: { accessLevels: { opencode: "auto" } },
@@ -733,10 +734,8 @@ describe("Permissions → Default per agent, the level in force", () => {
 		await act(async () => {
 			root.render(<PermissionsSettings />);
 		});
-		expect(rowText("opencode")).toContain("Auto applies when this agent asks.");
-		expect(rowText("claude-code")).not.toContain(
-			"applies when this agent asks",
-		);
+		expect(rowText("opencode")).toMatch(/^OpenCode/);
+		expect(rowText("opencode")).not.toContain("when");
 	});
 });
 

@@ -12,12 +12,12 @@
 - textbox "Location":
   - /placeholder: /home/sam/.prismalens/worktrees
 - button "Browse"
-- text: "Branch prefix Project override. App: None, so pl/ Starts each branch name: feat makes feat/fix-login. Empty uses pl."
+- text: "Branch prefix Overrides app: None, so pl/ Starts each branch name: feat makes feat/fix-login. Empty uses pl."
 - button "Reset"
 - textbox "Branch prefix":
   - /placeholder: pl
   - text: feat
-- text: "Setup command Project override. App: macOS and Linux: pnpm install; Windows: pnpm install Runs before the agent starts. Cancelled after 5 minutes with no output."
+- text: "Setup command Overrides app: macOS and Linux: pnpm install; Windows: pnpm install Runs before the agent starts. Cancelled after 5 minutes with no output."
 - button "Reset"
 - textbox "Setup command on macOS and Linux":
   - /placeholder: macOS and Linux, e.g. pnpm install

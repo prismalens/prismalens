@@ -568,10 +568,7 @@ export default defineChecks([
 				fails.push(`kept line reads "${kept}"`);
 			if (!session) fails.push("no session line");
 			const print = await read("rewind-small-print");
-			if (
-				!/may not be in the backup/.test(print) ||
-				!/byte-for-byte/.test(print)
-			)
+			if (!/may be lost/.test(print) || !/Line endings may change/.test(print))
 				fails.push("the small print lacks R4 or R5");
 			await page.getByRole("button", { name: "Cancel" }).last().click();
 			await expect(dialog).toBeHidden();

@@ -22,4 +22,4 @@
   - checkbox "Codex" [checked]
   - text: Codex
 - paragraph: Shared as shown to every agent you pick.
-- paragraph: Starts in each thread's folder and may read config there. A script named relative to that folder is not sent; give its full path.
+- paragraph: Runs in each thread's folder. Give a script its full path.

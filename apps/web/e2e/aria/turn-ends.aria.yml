@@ -3,49 +3,49 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Claude Code does not take the model gpt-5\\.2\\. Pick another model\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code does not take gpt-5\\.2\\. Pick another model\\./"
       - group: The agent's error
 - text: "Failed: Your credit balance is too low to access the Anthropic API."
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Claude Code is out of credit on its API account\\. Add credit on the provider's billing page, then try again\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code is out of API credit\\. Add credit, then try again\\./"
       - group: The provider's error
 - text: "Failed: spend_limit_exceeded: workspace spend limit reached"
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Your organization's spend cap was reached\\. Raise the cap on the provider's limits page, or switch to another agent\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Spend cap reached\\. Raise it at the provider, or switch agents\\./"
       - group: The provider's error
 - text: "/Failed: \\d+ authentication_error: invalid x-api-key/"
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Claude Code's API key was rejected\\. Update the key in the agent's settings, then try again\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code's API key was rejected\\. Update it, then try again\\./"
       - group: The provider's error
 - text: "/Failed: \\d+ overloaded_error: Overloaded/"
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: The model provider was busy\\. Try again in a minute, or pick another model\\./"
+      - paragraph: "/Failed at \\d+:\\d+: The model provider was busy\\. Try again in a minute\\./"
       - group: The provider's error
 - text: "/Failed: \\d+ rate_limit_error: Number of requests exceeded/"
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: The model provider limited the request rate\\. Try again in a minute, or pick another model\\./"
+      - paragraph: "/Failed at \\d+:\\d+: The provider limited the request rate\\. Try again in a minute\\./"
       - group: The provider's error
 - text: "Failed: OAuth token has expired. Please log in again."
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Claude Code's sign-in has expired\\. Sign in to Claude Code again, then start a new run\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code's sign-in has expired\\. Sign in again, then retry\\./"
       - group: The agent's error
 - text: "Failed: Not logged in · Please run /login"
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Claude Code is not signed in to its model provider\\. Sign in with its own CLI, then retry\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code isn't signed in\\. Sign in with its CLI, then retry\\./"
       - group: The agent's error
 - text: "/Failed: Request timed out after \\d+ ms/"
 - log:
@@ -56,13 +56,13 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: There was no disk space left for the thread's worktree, so the agent never started\\. Free some space, then send the message again\\./"
+      - paragraph: "/Failed at \\d+:\\d+: No disk space for its worktree\\. Free some, then send again\\./"
       - group: What PrismaLens recorded
 - text: Failed with no reason
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: The agent's session ended without giving a reason\\. Retry runs it again from here\\./"
+      - paragraph: "/Failed at \\d+:\\d+: The session ended without a reason\\. Retry runs it again\\./"
 - text: "Failed: Segmentation fault in worker 3"
 - log:
   - list:
@@ -72,7 +72,7 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Blocked at \\d+:\\d+: Claude Code is out of credit on its API account\\. Add credit on the provider's billing page, then try again\\./"
+      - paragraph: "/Blocked at \\d+:\\d+: Claude Code is out of API credit\\. Add credit, then try again\\./"
       - group: The provider's error
 - text: Stopped by you
 - log:

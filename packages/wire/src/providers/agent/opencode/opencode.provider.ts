@@ -173,7 +173,7 @@ export const opencode = defineAgent({
 			],
 		},
 		noLevelReason: "OpenCode has per-tool rules, not one permission level.",
-		ownSettingsNote: () => "Your OpenCode rules still apply.",
+		ownSettingsNote: "Your OpenCode rules still apply.",
 		// opencode.ai/docs/permissions: object rules merge, so the user's own patterns stay (#673 w21).
 		permissionRulesNote:
 			"The permission level sets each tool's default rule; your other rules stay.",

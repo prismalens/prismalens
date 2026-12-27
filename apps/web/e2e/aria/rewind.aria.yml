@@ -6,8 +6,8 @@
   - listitem: "Keeps 1 file: README.md (you changed it)"
   - listitem: "Stays: the PR comment it posted"
   - listitem: The agent's session is cut back to this message.
-- paragraph: If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.
-- paragraph: Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.
+- paragraph: A save made while files are being replaced may be lost.
+- paragraph: Line endings may change.
 - text: "Cancel · Rewind and send Edit: files changed during a turn Rewind and send the edit?"
 - list:
   - listitem: Folds 2 turns after this message. You can show or restore them.
@@ -19,23 +19,23 @@
     - text: Set these back too
   - listitem: "Stays: the PR comment it posted, 2 commits on the branch"
   - listitem: The agent's session is cut back to this message.
-- paragraph: If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.
-- paragraph: Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.
+- paragraph: A save made while files are being replaced may be lost.
+- paragraph: Line endings may change.
 - text: "Cancel · Rewind and send Edit: conversation only Rewind conversation and send the edit?"
 - list:
   - listitem: Folds 2 turns after this message. You can show or restore them.
   - listitem: checkout-api works in your own checkout, so its files stay
   - listitem: "Stays: the PR comment it posted"
-  - listitem: "A new session starts with the conversation up to this message. It can't cut the session: the turn before ended in a tool call."
-- paragraph: If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.
-- paragraph: Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.
+  - listitem: A new session starts with the conversation up to this message.
+- paragraph: A save made while files are being replaced may be lost.
+- paragraph: Line endings may change.
 - text: Cancel · Rewind conversation and send Undo an edit Undo this edit?
 - list:
-  - listitem: Brings back the 2 turns the edit folded, and sets the files back to how they were before it.
+  - listitem: Brings back the 2 turns the edit folded, and the files as they were.
   - listitem: The edited message and what followed it fold instead.
   - listitem: Files you changed since stay.
-- paragraph: If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.
-- paragraph: Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.
+- paragraph: A save made while files are being replaced may be lost.
+- paragraph: Line endings may change.
 - text: Cancel · Undo edit The fold row Edited · 2 turns folded · 1 file set back
 - button "Show"
 - button "Undo"
@@ -53,6 +53,6 @@
     - checkbox "Restore src/pool.test.ts too"
     - text: src/pool.test.ts
     - button "Show backup"
-- paragraph: If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.
-- paragraph: Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.
+- paragraph: A save made while files are being replaced may be lost.
+- paragraph: Line endings may change.
 - text: Cancel · Restore

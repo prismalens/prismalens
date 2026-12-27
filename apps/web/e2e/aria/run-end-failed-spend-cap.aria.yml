@@ -2,5 +2,5 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Your organization's spend cap was reached\\. Raise the cap on the provider's limits page, or switch to another agent\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Spend cap reached\\. Raise it at the provider, or switch agents\\./"
       - group: The provider's error

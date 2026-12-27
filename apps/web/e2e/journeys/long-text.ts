@@ -11,21 +11,13 @@ export interface LongText {
 	why: "over 90 characters" | "two or more sentences over 72 characters";
 }
 
-/** Text past the limit for good cause: a warning of lost work, or a path the person must act on. */
+/** Text past the limit for good cause: a path the person must act on. */
 export interface LongTextException {
 	text: string;
 	reason: string;
 }
 
 export const LONG_TEXT_EXCEPTIONS: readonly LongTextException[] = [
-	{
-		text: "If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.",
-		reason: "lost work, in the words agreed in #1193",
-	},
-	{
-		text: "Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.",
-		reason: "changed files, in the words agreed in #1193",
-	},
 	{
 		text: "Claude Code's ACP adapter at /usr/local/bin/claude-code-acp (0.9.1) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter.",
 		reason: "the path to update",

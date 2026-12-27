@@ -2,5 +2,5 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Claude Code is not signed in to its model provider\\. Sign in with its own CLI, then retry\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code isn't signed in\\. Sign in with its CLI, then retry\\./"
       - group: The agent's error

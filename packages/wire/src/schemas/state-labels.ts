@@ -40,15 +40,12 @@ export const ACCESS_LEVEL_LABEL: Record<AccessLevel, string> = {
 	"full-access": "Full access",
 };
 
-/** What a level does on any agent, one line of 10-15 words (#831 w6-12); engine `levelPolicy` is the behaviour. */
+/** What a level does on any agent, one short line; engine `levelPolicy` is the behaviour. */
 export const ACCESS_LEVEL_LINE: Record<AccessLevel, string> = {
-	supervised:
-		"Reads and searches run; every other action the agent asks about waits for you.",
-	"auto-edits":
-		"Reads and file changes are approved and logged; every other ask waits for you.",
-	auto: "The agent's reviewer or PrismaLens's rules pass routine actions; the rest waits for you.",
-	"full-access":
-		"Every ask is approved and logged; the agent can do anything your user can.",
+	supervised: "Asks before anything but reading.",
+	"auto-edits": "Reads and edits files in its folder, asks for the rest.",
+	auto: "Does routine work, asks for the rest.",
+	"full-access": "Runs commands and edits files without asking.",
 };
 
 /** A mode whose sandbox no check proved here; the operator's wording (#811, build-handoff ruling 3). */

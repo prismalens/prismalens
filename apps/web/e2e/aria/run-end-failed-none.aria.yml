@@ -2,4 +2,4 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: The agent's session ended without giving a reason\\. Retry runs it again from here\\./"
+      - paragraph: "/Failed at \\d+:\\d+: The session ended without a reason\\. Retry runs it again\\./"

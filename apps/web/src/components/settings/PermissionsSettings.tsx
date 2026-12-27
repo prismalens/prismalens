@@ -19,11 +19,11 @@ import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Loading, Problem } from "@/components/shared/State";
 import {
+	agentHelp,
 	agentNote,
 	asksLine,
 	inForceLine,
 	levelsOffered,
-	noLevelsHelp,
 	permissionLine,
 } from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
@@ -160,7 +160,8 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const set = axes.accessLevels[id];
 	const value = set ?? defaultAccessOf(harness, axes).level.level;
 	const note = agentNote(harness);
-	const noLevels = noLevelsHelp(harness);
+	const help = agentHelp(harness);
+	const from = permissionLine(harness, set, axes.unread);
 	const held = inForceLine(harness, value);
 	const asks = asksLine(harness, value);
 	const offered = levelsOffered(harness);
@@ -171,23 +172,25 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 				<span className="flex items-center gap-2 pb-1">
 					<AgentMark id={harness.id} size="title" />
 					{harness.label}
-					{noLevels && <Help about={harness.label} text={noLevels} />}
+					{help && <Help about={harness.label} text={help} />}
 				</span>
 			}
 			description={
-				<>
-					{permissionLine(harness, set, axes.unread)}
-					{note && <span className="block text-text-3">{note}</span>}
-					{held && (
-						<span
-							className="block text-text-3"
-							data-testid={`permissions-held-${harness.id}`}
-						>
-							{held}
-						</span>
-					)}
-					{asks && <span className="block text-text-3">{asks}</span>}
-				</>
+				(from || note || held || asks) && (
+					<>
+						{from}
+						{note && <span className="block text-text-3">{note}</span>}
+						{held && (
+							<span
+								className="block text-text-3"
+								data-testid={`permissions-held-${harness.id}`}
+							>
+								{held}
+							</span>
+						)}
+						{asks && <span className="block text-text-3">{asks}</span>}
+					</>
+				)
 			}
 			testId={`permissions-agent-${harness.id}`}
 			changed={!!set}

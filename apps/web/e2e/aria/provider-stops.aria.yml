@@ -46,32 +46,77 @@
   - link "Open Anthropic limits":
     - /url: https://platform.claude.com/settings/limits
   - button "Switch agent"
+- text: Its worktree was deleted
+- region "Its folder is gone":
+  - text: "Its folder is gone Commits come back; uncommitted changes don't. New worktree: api from prismalens/3f2a at 1a2b3c4."
+  - button "Continue in a new worktree"
+  - button "Stop"
+- text: Deleted, with no branch or commit found
+- region "Its folder is gone":
+  - text: "Its folder is gone Later commits and uncommitted changes are lost. New worktree: api from 1a2b3c4, where this thread started."
+  - button "Continue in a new worktree"
+  - button "Stop"
+- text: Several deleted, one without its later commits
+- region "Its folder is gone":
+  - text: "Its folder is gone Uncommitted changes are lost, and later commits in lib. New worktrees: api from prismalens/3f2a at 1a2b3c4; web from prismalens/3f2a at 1a2b3c4;"
+  - button "1 more"
+  - button "Continue in a new worktree"
+  - button "Stop"
+- text: Its worktree is on a drive that does not answer
+- region "Its folder is gone":
+  - text: Can't reach its folder Reconnect the drive, then check again.
+  - button "Check again"
+  - button "Stop"
+- text: A repository did not open
+- region "A repository could not be opened":
+  - text: Couldn't open web its setup command ended with exit code 1
+  - button "Try again"
+  - 'button "Start without it: web"'
+- text: No disk space for its worktrees
+- region "No disk space left for its worktree":
+  - text: ""
+  - button "Free space"
+  - button "Try again"
+- text: Paused by a stop
+- region "2 schedules and 1 pull request watch paused":
+  - text: ""
+  - button "Resume"
 - text: Interrupted by restart
 - region "Interrupted by restart":
   - text: Interrupted by restart Its last command may or may not have finished.
   - button "Resume"
 - text: Interrupted by its agent's exit, not resumed
 - region "Interrupted by agent exit":
-  - text: "Interrupted by agent exit Not resumed: Claude Code exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying."
+  - text: "Interrupted by agent exit Not resumed: Claude Code exited 3 times in a row."
   - button "Resume"
 - text: Interrupted by restart, not resumed
 - region "Interrupted by restart":
-  - text: "/Interrupted by restart Not resumed: PrismaLens was off for \\d+ hours, and a run resumes on its own only within a day of stopping\\./"
+  - text: "/Interrupted by restart Not resumed: PrismaLens was off for \\d+ hours; a run resumes only within a day\\./"
   - button "Resume"
 - text: "Interrupted: sign-in needed"
 - 'region "Interrupted: sign-in needed"':
-  - text: "Interrupted: sign-in needed Not resumed: Claude Code needs you to sign in again before it can reopen this thread's conversation."
+  - text: "Interrupted: sign-in needed Not resumed: Claude Code needs you to sign in again."
   - button "Sign in"
   - button "Resume"
 - text: "Interrupted: the conversation didn't reopen"
 - 'region "Interrupted: the conversation didn''t reopen"':
-  - text: "Interrupted: the conversation didn't reopen Not resumed: Claude Code could not reopen this thread's conversation (\"Internal error\"). Resume tries again."
+  - text: "Interrupted: the conversation didn't reopen Not resumed: Claude Code could not reopen the conversation (\"Internal error\")."
   - button "Resume"
 - text: "Interrupted: the provider refused the message"
 - 'region "Interrupted: the provider refused the message"':
-  - text: "/Interrupted: the provider refused the message Not resumed: Claude Code's model provider refused the message \\(\"Provider refused request \\(\\d+\\): bad message\"\\)\\. Resume sends it again, or carry on without it\\./"
+  - text: "/Interrupted: the provider refused the message Not resumed: The provider said \"Provider refused request \\(\\d+\\): bad message\"\\./"
   - button "Resume"
   - button "Carry on without it"
+- text: Settled, still open
+- region "Settled":
+  - text: /Settled after 7 quiet days, Dec \d+, \d+ Ended 2 pull request watches and 1 wake/
+  - button "Reopen"
+- region "Settled":
+  - text: Settled by
+  - link "“Release notes draft for the next version, with every fix since the last one”":
+    - /url: /threads/t-2
+  - text: /\d+:\d+/
+  - button "Reopen"
 - text: Incoming messages during a limit
 - list:
   - listitem:

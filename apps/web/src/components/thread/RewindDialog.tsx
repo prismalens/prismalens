@@ -24,10 +24,10 @@ import {
 	useRewindPreview,
 } from "./use-rewind";
 
-/** The accepted residuals, worded as the operator ruled (#1193 seam 3, R4 and R5). */
+/** The accepted residuals (#1193 seam 3, R4 and R5), in the operator's short words. */
 export const REWIND_SMALL_PRINT = [
-	"If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.",
-	"Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.",
+	"A save made while files are being replaced may be lost.",
+	"Line endings may change.",
 ];
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

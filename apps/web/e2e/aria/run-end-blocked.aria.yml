@@ -2,5 +2,5 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Blocked at \\d+:\\d+: Claude Code is out of credit on its API account\\. Add credit on the provider's billing page, then try again\\./"
+      - paragraph: "/Blocked at \\d+:\\d+: Claude Code is out of API credit\\. Add credit, then try again\\./"
       - group: The provider's error

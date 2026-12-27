@@ -11,7 +11,9 @@ import {
 } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import {
+	agentHelp,
 	agentNote,
+	levelLine,
 	levelTag,
 	levelIcon,
 	levelRowLine,
@@ -88,15 +90,15 @@ describe("levelTag (#907: never \"Default\")", () => {
 });
 
 describe("permissionLine variants (§1 Settings lines)", () => {
-	it("operator set: set here", () => {
-		expect(permissionLine(mockHarness("claude-code"), "supervised")).toBe("Set here");
-		expect(permissionLine(mockHarness("codex"), "full-access")).toBe("Set here");
+	it("operator set: no line, since Reset marks it", () => {
+		expect(permissionLine(mockHarness("claude-code"), "supervised")).toBeNull();
+		expect(permissionLine(mockHarness("codex"), "full-access")).toBeNull();
 	});
 
-	it("an agent without levels: PrismaLens's pick on the row, the reason only behind its help", () => {
+	it("an agent without levels: no line on the row, the reason only behind its help", () => {
 		const ids = ["grok", "opencode", "copilot", "claude-code"] as const;
 		expect(ids.map((id) => permissionLine(mockHarness(id), undefined))).toEqual(
-			ids.map(() => "PrismaLens's pick"),
+			ids.map(() => null),
 		);
 		expect(ids.map((id) => !!noLevelsHelp(mockHarness(id)))).toEqual([true, true, true, false]);
 	});
@@ -122,13 +124,9 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		);
 	});
 
-	it("no level picked here or in the agent's file: whose pick it is", () => {
-		expect(permissionLine(mockHarness("claude-code"), undefined)).toBe(
-			"PrismaLens's pick",
-		);
-		expect(permissionLine(mockHarness("codex"), undefined)).toBe(
-			"PrismaLens's pick",
-		);
+	it("no level picked here or in the agent's file: no line", () => {
+		expect(permissionLine(mockHarness("claude-code"), undefined)).toBeNull();
+		expect(permissionLine(mockHarness("codex"), undefined)).toBeNull();
 	});
 
 	it("mapped: 'From <file> (\"<value>\")'", () => {
@@ -154,7 +152,7 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`PrismaLens's pick: "auto_edit" in ~/.codex/config.toml has no level here`,
+			`"auto_edit" in ~/.codex/config.toml has no level here`,
 		);
 	});
 
@@ -165,7 +163,7 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`PrismaLens's pick: "dontAsk" in ~/.claude/settings.json has no level here`,
+			`"dontAsk" in ~/.claude/settings.json has no level here`,
 		);
 	});
 
@@ -186,9 +184,29 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 	});
 });
 
-describe("agentNote variants (the four agent notes)", () => {
-	it("Claude Code agent note", () => {
-		expect(agentNote(mockHarness("claude-code"))).toMatch(/Claude Code settings/);
+describe("agentHelp and agentNote", () => {
+	it("what the agent's own settings decide is behind its help, not on the row", () => {
+		const ids = ["claude-code", "opencode", "grok", "codex"] as const;
+		expect(ids.map((id) => agentHelp(mockHarness(id)))).toEqual([
+			"Your Claude Code settings still apply.",
+			"OpenCode has per-tool rules, not one permission level. Your OpenCode rules still apply.",
+			"Grok Build has no modes.",
+			undefined,
+		]);
+		expect(ids.map((id) => agentNote(mockHarness(id)))).toEqual([null, null, null, null]);
+	});
+
+	it("an agent with no modes says it decides when to ask, at every level but Full access", () => {
+		const line = (id: HarnessId) =>
+			(["supervised", "full-access"] as const).map((l) => levelLine(mockHarness(id), l));
+		expect(line("grok")).toEqual([
+			"Asks before anything but reading. Grok Build itself decides when to ask.",
+			"Runs commands and edits files without asking.",
+		]);
+		expect(line("opencode")).toEqual([
+			"Asks before anything but reading.",
+			"Runs commands and edits files without asking.",
+		]);
 	});
 
 	it("Codex agent note when checked.modes lacks workspace-write", () => {
@@ -228,15 +246,6 @@ describe("agentNote variants (the four agent notes)", () => {
 			},
 		});
 		expect(agentNote(codexWithWorkspaceWrite)).toBeNull();
-	});
-
-	it("OpenCode agent note", () => {
-		expect(agentNote(mockHarness("opencode"))).toMatch(/OpenCode rules/);
-	});
-
-
-	it("Grok Build has no agent note", () => {
-		expect(agentNote(mockHarness("grok"))).toBeNull();
 	});
 
 	it("Antigravity and Cursor have no agent note (#1252)", () => {

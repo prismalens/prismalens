@@ -16,7 +16,7 @@
   - listitem:
     - button "Bisect the deploy"
     - text: /Done Since \d+:\d+/
-    - paragraph: "/Found it: 3f2a1c9 changes DB_POOL_SIZE from \\d+ to 5, which the checkout pods read at start\\./"
+    - paragraph: "/Found it: 3f2a1c9 cut DB_POOL_SIZE from \\d+ to 5, which the checkout pods read at start\\./"
   - listitem:
     - button "Review changes"
     - text: Idle When PrismaLens starts

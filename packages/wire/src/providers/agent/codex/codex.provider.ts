@@ -160,7 +160,7 @@ export const codex = defineAgent({
 			],
 			trust: { path: "{$CODEX_HOME|~/.codex}/config.toml", gate: "agent" },
 		},
-		ownSettingsNote: (c) =>
+		levelNote: (c) =>
 			c?.modes && !offers(c, "workspace-write")
 				? "With this Codex, Ask always still lets it edit files in the copy."
 				: null,

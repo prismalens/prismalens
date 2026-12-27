@@ -284,7 +284,7 @@ describe("ShareServerForm", () => {
 			from: { ...stdioSource, revision: "rev-docs" },
 		});
 		expect(text("share-form")).toContain(
-			"Starts in each thread's folder and may read config there.",
+			"Runs in each thread's folder. Give a script its full path.",
 		);
 		expect(text("share-form")).toContain(
 			"Shared as shown to every agent you pick.",

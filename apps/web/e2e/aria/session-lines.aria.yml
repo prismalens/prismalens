@@ -44,6 +44,16 @@
   - list:
     - listitem:
       - button "PrismaLens left out the refused message"
+- text: "PrismaLens wrote: action_refused"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens told the agent its action was refused"
+- text: "PrismaLens wrote: subagents_done"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens told the agent its sub-agents finished"
 - text: Same session, with What it got
 - log:
   - list:
@@ -68,7 +78,7 @@
 - text: Another agent took over
 - log:
   - list:
-    - listitem: /Codex, GPT-6\.2, took over from Claude Code at \d+:\d+, in a fresh session\. It got a summary of \d+ turns\./
+    - listitem: /Codex, GPT-6\.2, took over from Claude Code at \d+:\d+ with a summary of \d+ turns\./
 - text: A model taken, an effort refused
 - log:
   - list:

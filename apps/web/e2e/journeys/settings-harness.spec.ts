@@ -1265,8 +1265,8 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			accessLevels: { "claude-code": "auto-edits" },
 		});
 		await expect(
-			page.getByTestId("permissions-agent-claude-code"),
-		).toContainText("Set here");
+			page.getByTestId("permissions-agent-claude-code-reset"),
+		).toBeVisible();
 
 		await select.click();
 		await expect(page.getByRole("option")).toHaveCount(4);
@@ -1324,11 +1324,11 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 
 		// Every agent that can run has its own row, each line in its own words.
 		const row = (id: string) => page.getByTestId(`permissions-agent-${id}`);
-		await expect(row("opencode")).toContainText("PrismaLens's pick");
-		await expect(row("opencode")).toContainText(/your OpenCode rules/i);
 		// Why it has no level of its own waits behind its "?".
 		await row("opencode").getByTestId("help").click();
-		await expect(page.getByText(/per-tool rules/)).toBeVisible();
+		await expect(
+			page.getByText(/per-tool rules.*Your OpenCode rules still apply/),
+		).toBeVisible();
 		await page.keyboard.press("Escape");
 		// Codex without workspace-write in its checked modes.
 		await expect(row("codex")).toContainText(/Ask always .*edit files/);
@@ -1336,10 +1336,8 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await expect(row("claude-code")).toContainText(
 			'From ~/.claude/settings.json ("acceptEdits")',
 		);
-		await expect(row("claude-code")).toContainText(
-			/your Claude Code settings/i,
-		);
-		await expect(row("grok")).toContainText("PrismaLens's pick");
+		// PrismaLens's own level needs no word.
+		await expect(row("grok")).not.toContainText("PrismaLens");
 	});
 });
 

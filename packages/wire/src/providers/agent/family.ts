@@ -218,8 +218,10 @@ export interface AgentFacts {
 	loadoutReport?: "claude-sdk-init" | "codex-app-server";
 	/** Why it has no single permission level, where it has modes but they are not levels. */
 	noLevelReason?: string;
-	/** What its own settings still decide, under the Settings rows (#673 w21); null, nothing to say. */
-	ownSettingsNote?: (checked: CheckedModes) => string | null;
+	/** What its own settings still decide, behind the "?" of its Permissions row (#673 w21). */
+	ownSettingsNote?: string;
+	/** Where a level does more than its line says, shown on the row; null, nothing to say. */
+	levelNote?: (checked: CheckedModes) => string | null;
 	/** One line on how a level becomes its permission rules (#673 w21). */
 	permissionRulesNote?: string;
 	/** The provider that makes and bills its models, by its models.dev id (`providerFacts`). */

@@ -2,5 +2,5 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: Claude Code's sign-in has expired\\. Sign in to Claude Code again, then start a new run\\./"
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code's sign-in has expired\\. Sign in again, then retry\\./"
       - group: The agent's error

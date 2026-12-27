@@ -165,7 +165,7 @@ export const claudeCode = defineAgent({
 				},
 			],
 		},
-		ownSettingsNote: () => "Your Claude Code settings still apply.",
+		ownSettingsNote: "Your Claude Code settings still apply.",
 		channel: channelOf(pin),
 		...testedOf(pin),
 		install:

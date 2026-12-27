@@ -72,23 +72,22 @@ export function levelRowLine(h: HarnessStatus, level: AccessLevel): string {
 	);
 }
 
-/** Whose pick the level beside it is: yours, the agent's own settings file or PrismaLens (#673 w21). */
+/** Where an unset level comes from when it is not PrismaLens's own; null when there is nothing to add (#673 w21). */
 export function permissionLine(
 	h: HarnessStatus,
 	set: AccessLevel | undefined,
 	settingsUnread = false,
-): string {
-	if (set) return "Set here";
+): string | null {
+	if (set) return null;
 	if (settingsUnread) return "PrismaLens could not read your settings";
-	const fallback = "PrismaLens's pick";
 	const local = h.localDefault?.permission;
-	if (!local || noLevelsHelp(h)) return fallback;
+	if (!local || noLevelsHelp(h)) return null;
 	if (local.unread) return `PrismaLens could not read ${local.file}`;
 	if (local.level) return `From ${local.file} ("${local.value}")`;
-	return `${fallback}: "${local.value}" in ${local.file} has no level here`;
+	return `"${local.value}" in ${local.file} has no level here`;
 }
 
-/** Why the agent has no level of its own, for the "?" beside its name. */
+/** Why the agent has no level of its own. */
 export function noLevelsHelp(h: HarnessStatus): string | undefined {
 	const facts = agentFacts(h.id);
 	if (facts?.noLevelReason) return facts.noLevelReason;
@@ -97,14 +96,20 @@ export function noLevelsHelp(h: HarnessStatus): string | undefined {
 		: undefined;
 }
 
-/** What each agent's own settings still decide, under the Settings rows (#673 w21). */
-export function agentNote(h: HarnessStatus): string | null {
-	const note = agentFacts(h.id)?.ownSettingsNote;
-	return note ? note(h.checked ? { modes: h.checked.modes } : null) : null;
+/** The "?" beside the agent's name: why it has no levels, and what its own settings still decide. */
+export function agentHelp(h: HarnessStatus): string | undefined {
+	return (
+		[noLevelsHelp(h), agentFacts(h.id)?.ownSettingsNote]
+			.filter(Boolean)
+			.join(" ") || undefined
+	);
 }
 
-/** The row note on a level the agent holds only by PrismaLens answering its asks. */
-export const ASKS_NOTE = "Applies when this agent asks.";
+/** Where this agent does more at a level than the level's line says. */
+export function agentNote(h: HarnessStatus): string | null {
+	const note = agentFacts(h.id)?.levelNote;
+	return note ? note(h.checked ? { modes: h.checked.modes } : null) : null;
+}
 
 const offeredModes = (h: HarnessStatus) => h.checked?.modes ?? null;
 
@@ -148,28 +153,27 @@ export function inForceLine(
 		: `${lacks}, nor any narrower level, so a run stops before it starts.`;
 }
 
-/** Settings' line on a level held only by answering the agent's asks; null when its own mode holds it. */
+/** On a level that asks, for an agent with no modes: only what it asks about can wait for you. */
 export function asksLine(
 	h: HarnessStatus | undefined,
 	level: AccessLevel,
 ): string | null {
 	const held = levelHeld(h, level);
-	return held?.enforcement === "asks"
-		? `${ACCESS_LEVEL_LABEL[held.level]} applies when this agent asks.`
+	return h &&
+		held?.enforcement === "asks" &&
+		held.level !== "full-access" &&
+		agentFacts(h.id)?.modeMechanism === "none"
+		? `${h.label} itself decides when to ask.`
 		: null;
 }
 
-/** A level's row words, with {@link ASKS_NOTE} where only answered asks hold it. */
+/** A level's row words, and where the agent itself decides what to ask. */
 export function levelLine(
 	h: HarnessStatus | undefined,
 	level: AccessLevel,
 ): string {
-	const asks =
-		levelHeld(h, level)?.enforcement === "asks" ||
-		(!!h &&
-			!!HARNESS_REGISTRY[harnessId(h)] &&
-			resolveAccess(harnessId(h), level).enforcement === "asks");
+	const asks = asksLine(h, level);
 	return asks
-		? `${ACCESS_LEVEL_LINE[level]} ${ASKS_NOTE}`
+		? `${ACCESS_LEVEL_LINE[level]} ${asks}`
 		: ACCESS_LEVEL_LINE[level];
 }

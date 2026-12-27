@@ -2,5 +2,5 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: The model provider limited the request rate\\. Try again in a minute, or pick another model\\./"
+      - paragraph: "/Failed at \\d+:\\d+: The provider limited the request rate\\. Try again in a minute\\./"
       - group: The provider's error
