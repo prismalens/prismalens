@@ -41,6 +41,7 @@ import { lazyPart } from "@/lib/lazy";
 import { accountLink, stopMode, stopStrip } from "@/lib/provider-stop";
 import { notResumedReason } from "@/lib/restart";
 import { stopCause } from "@/lib/stop-causes";
+import { useDraftText } from "@/lib/thread-drafts";
 import { threadLogin } from "@/lib/thread-login";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
@@ -64,6 +65,13 @@ const LimitDock = lazyPart(
 		);
 	},
 );
+
+/** The box's text, read here so that typing redraws this dock and not the page. */
+function LimitDockWithDraft(
+	props: Omit<ComponentProps<typeof LimitDock>, "draft">,
+) {
+	return <LimitDock {...props} draft={useDraftText(props.snoozeKey ?? null)} />;
+}
 
 /** The note a switch to another model sends: the same session picks its turn up. */
 const SWITCH_NOTE = "Continue where you left off.";
@@ -137,10 +145,9 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	// No reset brings a deleted folder back, so its dock goes in place of the limit's.
 	const folderGone = inv?.endReason === "folder_gone";
 	const stopDock = limit && !folderGone && (
-		<LimitDock
+		<LimitDockWithDraft
 			limit={limit}
 			snoozeKey={threadId ?? undefined}
-			draft={ctx.draft}
 			pending={pending}
 			onDontResume={() => autoResume.mutate(autoResumeBody.dontResume())}
 			onSendAtReset={(m) => autoResume.mutate(autoResumeBody.sendAtReset(m))}

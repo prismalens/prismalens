@@ -86,12 +86,12 @@ src/components/terminal/TerminalPanel.tsx	biome-ignore	1
 src/components/thread/BrowserMark.tsx	biome-ignore	1
 src/components/thread/Composer.tsx	biome-ignore	4
 src/components/thread/Composer.tsx	chip-kind-handmade	6
+src/components/thread/LiveTranscript.tsx	biome-ignore	1
 src/components/thread/RunDock.tsx	L12	1
 src/components/thread/RunDock.tsx	L7	1
 src/components/thread/RunDock.tsx	biome-ignore	1
 src/components/thread/SubagentPane.tsx	L12	1
 src/components/thread/ThreadPage.tsx	L7	1
-src/components/thread/ThreadPage.tsx	biome-ignore	1
 src/components/thread/Transcript.tsx	L7	1
 src/components/thread/Transcript.tsx	biome-ignore	1
 src/components/thread/WindowedTranscript.tsx	L5	1
@@ -137,8 +137,8 @@ src/lib/restart-notice.ts	time-handmade	1
 src/lib/shortcuts.ts	as-never	1
 src/lib/thread-groups.ts	time-handmade	4
 src/lib/thread-status.ts	time-handmade	2
-src/registry/conditions/agent.conditions.ts	G4-debt	12
-src/registry/conditions/agent.conditions.ts	G4-uncased	3
+src/registry/conditions/agent.conditions.ts	G4-debt	8
+src/registry/conditions/agent.conditions.ts	G4-uncased	2
 src/registry/conditions/away.conditions.ts	G4-debt	3
 src/registry/conditions/away.conditions.ts	G4-uncased	1
 src/registry/conditions/budget.conditions.ts	G4-debt	3
