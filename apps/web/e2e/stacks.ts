@@ -12,10 +12,10 @@ import {
 	resolve,
 } from "node:path";
 import { HARNESS_REGISTRY } from "@prismalens/wire/config/harness";
-import { resolveOnPath } from "../../runtime/dist/src/host/config/harness-selection.js";
 import systemTools from "../../../scripts/system-tools.json" with {
 	type: "json",
 };
+import { resolveOnPath } from "../../runtime/dist/src/host/config/harness-selection.js";
 
 /** One API + one Vite on their own ports and workspace, owned by one Playwright worker. */
 export interface Stack {
