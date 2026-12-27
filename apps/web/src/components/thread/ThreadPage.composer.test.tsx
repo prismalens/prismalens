@@ -302,6 +302,8 @@ vi.mock("./BrowserMark", () => ({
 	},
 }));
 // Loads after the first content and reads the host itself; its own tests cover it.
+vi.mock("./box/DetailsBox", () => ({ DetailsBox: () => null }));
+vi.mock("./box/DetailsButton", () => ({ DetailsButton: () => null }));
 vi.mock("./over/OverLine", () => ({ OverLine: () => null }));
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
@@ -1658,7 +1660,7 @@ it("a sub-agent opened from the transcript is named in the address, and another 
 		panel: "sub-agents",
 		section: "sub-agent:sub-1",
 	});
-	expect(q("subagent-pane")).not.toBeNull();
+	await waitForUi(() => expect(q("subagent-pane")).not.toBeNull());
 	panelState.search = {
 		panel: "pull-requests",
 		section: "pull-requests:pr-1",
@@ -1673,7 +1675,7 @@ it("an address that names a sub-agent shows it and stays as it is", async () => 
 	panelState.subagents = [SUB];
 	navigate.mockClear();
 	await render();
-	expect(q("subagent-pane")).not.toBeNull();
+	await waitForUi(() => expect(q("subagent-pane")).not.toBeNull());
 	expect(navigate).not.toHaveBeenCalled();
 });
 
