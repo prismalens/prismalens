@@ -41,8 +41,8 @@ export class TreeGateway implements OnModuleInit {
 	}
 
 	onModuleInit(): void {
+		// The tree registers its own for a start and an edit, which a restart must not run twice.
 		for (const tool of this.gateway.tools)
-			// The tree registers its own for a start and an edit, which a restart must not run twice.
 			if (tool.rule === "level" && !OWN_EXECUTOR.has(tool.name))
 				this.actions.register(tool.name, {
 					check: async () => null,

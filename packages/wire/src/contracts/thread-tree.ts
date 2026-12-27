@@ -77,5 +77,4 @@ export const threadTreeContract = {
 		.meta({ access: "operate" })
 		.input(ProposalIdSchema)
 		.output(ProposalSchema),
-
 };

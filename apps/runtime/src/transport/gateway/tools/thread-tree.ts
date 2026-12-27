@@ -75,9 +75,9 @@ export interface ThreadTreeData {
 		runId: string,
 		input: z.output<typeof ThreadRewindInput>,
 	): Promise<ToolOutcome>;
-	/** The approval card for a start, or why it can't run. */
 	/** Whether `to` names the thread that started this one. */
 	toStarter(runId: string, to: string): Promise<boolean>;
+	/** The approval card for a start, or why it can't run. */
 	askStart(
 		runId: string,
 		input: z.output<typeof ThreadStartInput>,

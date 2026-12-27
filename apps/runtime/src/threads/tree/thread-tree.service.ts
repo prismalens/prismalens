@@ -50,6 +50,8 @@ import type {
 	ThreadMessage as ThreadMessageRow,
 } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
+import { ThreadStartInput } from "../../transport/gateway/tools/thread-tree.js";
 import { committedHeads } from "../committed-heads.js";
 import {
 	DispatchService,
@@ -64,8 +66,6 @@ import {
 } from "../runs/thread-runs.service.js";
 import { isSettled } from "../settled.js";
 import { fixOf, startedVia } from "../started-via.js";
-import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
-import { ThreadStartInput } from "../../transport/gateway/tools/thread-tree.js";
 import { isGrouped, ROOTS_PROJECT } from "../thread-roots.js";
 import { ThreadStatusService } from "../thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads.service.js";
@@ -890,37 +890,36 @@ export class ThreadTreeService
 				(use && agent === use.harness ? use.model : undefined) ??
 				(agent === starter.harness ? starter.model : undefined);
 			const started = await this.threads.start(
-					{
-						subject,
-						text: firstPrompt(caller, args.brief),
-						accessLevel: access,
-						...(agent ? { harness: agent as never } : {}),
-						...(model ? { model } : {}),
-						...((args.effort ?? starter.effort)
-							? { effort: args.effort ?? starter.effort }
-							: {}),
+				{
+					subject,
+					text: firstPrompt(caller, args.brief),
+					accessLevel: access,
+					...(agent ? { harness: agent as never } : {}),
+					...(model ? { model } : {}),
+					...((args.effort ?? starter.effort)
+						? { effort: args.effort ?? starter.effort }
+						: {}),
+				},
+				{
+					parentId: callerId,
+					rootId: this.chainOf(caller),
+					role: null,
+					depth: caller.depth + 1,
+					title: args.title,
+					actionId,
+					origin: {
+						kind: "thread",
+						id: caller.id,
+						name: nameOf(caller).slice(0, 200),
+						link: threadLink(caller),
 					},
-					{
-						parentId: callerId,
-						rootId: this.chainOf(caller),
-						role: null,
-						depth: caller.depth + 1,
-						title: args.title,
-						actionId,
-						origin: {
-							kind: "thread",
-							id: caller.id,
-							name: nameOf(caller).slice(0, 200),
-							link: threadLink(caller),
-						},
-						...(pins
-							? {
-									at: (r) =>
-										typeof pins === "string" ? pins : pins.get(r.url),
-								}
-							: {}),
-					},
-				);
+					...(pins
+						? {
+								at: (r) => (typeof pins === "string" ? pins : pins.get(r.url)),
+							}
+						: {}),
+				},
+			);
 			startedId = started.threadId;
 			queued = started.queued;
 			const made = (await this.row(startedId)) as Row;
