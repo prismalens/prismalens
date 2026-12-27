@@ -783,6 +783,13 @@ export class ThreadTreeService
 		return id ? this.row(id) : null;
 	}
 
+	/** Whether `to` is the thread that directly started `selfId`, however it is named. */
+	async isStarterOf(selfId: string, to: string): Promise<boolean> {
+		const self = await this.row(selfId);
+		if (!self?.parentId) return false;
+		return (await this.resolve(selfId, to))?.id === self.parentId;
+	}
+
 	// ---------- pl_thread_start ----------
 
 	/** Why the caller can't start a thread now, asked about or not. */

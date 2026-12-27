@@ -64,6 +64,7 @@ export class TreeGateway implements OnModuleInit {
 			},
 			commands: commandsData(this.commands),
 			tree: {
+				toStarter: (runId, to) => this.tree.isStarterOf(runId, to),
 				askStart: async (runId, input) => {
 					// A retry answers as recorded, whatever would refuse it now.
 					if (!(await this.actions.recorded(runId, input.requestId))) {

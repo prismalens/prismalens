@@ -13,6 +13,7 @@ function tools() {
 		start: vi.fn(async () => ({ value: { status: "pending_approval" } })),
 		send: vi.fn(async () => ({ value: { status: "queued" } })),
 		rewind: vi.fn(async () => ({ value: { status: "pending_approval" } })),
+		toStarter: vi.fn(async () => false),
 		askStart: vi.fn(async () => ({ title: "Start a thread" })),
 		askRewind: vi.fn(async () => ({ title: "Edit a thread's message" })),
 	} satisfies ThreadTreeData;

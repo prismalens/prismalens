@@ -659,6 +659,8 @@ export class GatewayService {
 				this.treePort ? this.treePort.tree.start(runId, input) : NO_TREE(),
 			send: async (runId, input) =>
 				this.treePort ? this.treePort.tree.send(runId, input) : NO_TREE(),
+			toStarter: async (runId, to) =>
+				!!(await this.treePort?.tree.toStarter(runId, to)),
 			askStart: async (runId, input) =>
 				this.treePort ? this.treePort.tree.askStart(runId, input) : NO_TREE(),
 			askRewind: async (runId, input) =>
