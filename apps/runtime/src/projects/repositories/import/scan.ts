@@ -48,7 +48,6 @@ export const SCAN_DEADLINE_MS = 5_000;
 /** The readers' share of the deadline; the rest probes the folders they found. */
 export const READER_SHARE = 0.6;
 export const VOLUME_TIMEOUT_MS = 3_000;
-export const LIST_MAX = 200;
 export const PRECHECK_MAX = 10;
 export const PRECHECK_DAYS = 30;
 
@@ -273,17 +272,15 @@ export class ProjectScanner {
 		const candidates = merge(found, raw, P, isAdded, d.now(), (p) =>
 			tildePath(p, d.home, P, d.platform),
 		);
-		const kept = candidates.slice(0, LIST_MAX);
 		const agents: ImportAgentLine[] = d.agents.map((a) =>
-			agentLine(a, results.get(a.id), cutShort.has(a.id), kept),
+			agentLine(a, results.get(a.id), cutShort.has(a.id), candidates),
 		);
 		return {
-			candidates: kept,
+			candidates,
 			agents,
 			dropped: {
 				otherDrives: dropped["other-drive"],
 				notInTime: dropped.timeout + late.length,
-				overLimit: Math.max(0, candidates.length - LIST_MAX),
 			},
 		};
 	}
