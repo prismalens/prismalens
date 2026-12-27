@@ -283,3 +283,70 @@ describe("PrView finish: no merge offered", () => {
 		expect(app?.calls).not.toContain("threads.prFinish");
 	});
 });
+
+describe("PrView finish: auto-merge acts at once", () => {
+	const pending = {
+		state: "pending" as const,
+		total: 3,
+		failed: 0,
+		pending: 1,
+	};
+	const auto = { ...mergeable, canAutoMerge: true };
+
+	it.each([
+		["Disable auto-merge", "disable", { ...auto, autoMerge: true }],
+		[
+			"Enable auto-merge",
+			"enable",
+			{ ...auto, autoMerge: false, checks: pending, mergeState: "blocked" },
+		],
+	] satisfies [string, string, PullRequestView][])(
+		"%s posts once with no dialog",
+		async (label, action, pr) => {
+			const sent: Record<string, unknown>[] = [];
+			await show(pr, {
+				"threads.prFinish": (req: ApiRequest) => {
+					sent.push(body(req));
+					return { state: "confirmed" };
+				},
+			});
+			await act(async () => button(label)?.click());
+			await settle();
+			expect(dialog()).toBeNull();
+			// Ready for the next press, so the change can be taken back.
+			expect(button(label)?.disabled).toBe(false);
+			expect(sent).toEqual([
+				{
+					id: THREAD,
+					prId: "pr-1",
+					headSha: HEAD,
+					baseRef: "main",
+					account: "you",
+					action,
+					method: "squash",
+					confirmKey: expect.stringMatching(UUID),
+				},
+			]);
+		},
+	);
+
+	it("a refused press opens the dialog with the reason, and its button retries the same key", async () => {
+		const keys: string[] = [];
+		await show(
+			{ ...auto, autoMerge: true },
+			{
+				"threads.prFinish": (req: ApiRequest) => {
+					keys.push(String(body(req).confirmKey));
+					if (keys.length === 1) throw new Error("The host refused this");
+					return { state: "confirmed" };
+				},
+			},
+		);
+		await act(async () => button("Disable auto-merge")?.click());
+		await settle();
+		expect(dialog()?.textContent).toContain("The host refused this");
+		await confirm();
+		expect(keys).toEqual([keys[0], keys[0]]);
+		expect(dialog()).toBeNull();
+	});
+});
