@@ -246,7 +246,7 @@ describe("tools that did not connect", () => {
 			(_text: string) => new Promise<void>((done) => (sent = done)),
 		);
 		await show(none, { send });
-		expect(chip("tools")?.textContent).toBe("Tools not connectedReconnect");
+		expect(chip("tools")?.textContent).toBe("Tools not connected Reconnect");
 		await press(chip("tools"));
 		await press(chip("tools"));
 		expect(send.mock.calls).toEqual([
