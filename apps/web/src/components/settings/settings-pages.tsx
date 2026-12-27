@@ -49,9 +49,6 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 			<m.PermissionsSettings />
 		)),
 	),
-	organizer: page(() =>
-		import("./AgentThreadsSettings").then((m) => () => <m.OrganizerSettings />),
-	),
 	shortcuts: page(() =>
 		import("./ShortcutsSettings").then((m) => () => <m.ShortcutsSettings />),
 	),

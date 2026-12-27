@@ -53,21 +53,13 @@ afterEach(async () => {
 const LINKS = (over: Partial<ThreadLinks> = {}): ThreadLinks => ({
 	startedBy: null,
 	started: [],
-	allowance: null,
 	chainId: "t1",
-	limits: {
-		agentsStartThreads: "ask",
-		perStarter: 4,
-		total: 10,
-		turnsPerDay: 200,
-		pairPerDay: 20,
-	},
 	...over,
 });
 
 // fd1fac924 replaced the indented tree with who started it and a flat started list.
 describe("StartedSection (#1101 cat 10)", () => {
-	it("links the starter with its started-by mark, lists the started threads flat, and counts the running ones against the per-starter cap", async () => {
+	it("links the starter with its started-by mark, and lists the started threads flat", async () => {
 		const links = LINKS({
 			startedBy: {
 				id: "s1",
@@ -95,7 +87,7 @@ describe("StartedSection (#1101 cat 10)", () => {
 			],
 		});
 		await act(async () => {
-			root.render(<StartedSection links={links} isHost={true} />);
+			root.render(<StartedSection links={links} />);
 		});
 		const by = container.querySelector(
 			'[data-testid="thread-links-started-by"]',
@@ -114,41 +106,5 @@ describe("StartedSection (#1101 cat 10)", () => {
 		expect(
 			container.querySelector('[data-testid="thread-tree-node"]'),
 		).toBeNull();
-		expect(
-			container.querySelector('[data-testid="thread-tree-limits"]')
-				?.textContent,
-		).toContain("1 of 4 running");
-	});
-
-	it("shows Agents may start threads here and Revoke button only when isHost is true and click calls onRevoke", async () => {
-		const onRevoke = vi.fn();
-		const links = LINKS({
-			allowance: { grantedAt: "2026-11-10T12:00:00.000Z" },
-		});
-		await act(async () => {
-			root.render(
-				<StartedSection links={links} isHost={true} onRevoke={onRevoke} />,
-			);
-		});
-		const allowanceEl = container.querySelector(
-			'[data-testid="thread-tree-allowance"]',
-		);
-		expect(allowanceEl?.textContent).toContain("Agents may start threads here");
-		const revokeBtn = allowanceEl?.querySelector("button");
-		expect(revokeBtn?.textContent).toBe("Revoke");
-		await act(async () => {
-			revokeBtn?.click();
-		});
-		expect(onRevoke).toHaveBeenCalledTimes(1);
-		await act(async () => {
-			root.render(
-				<StartedSection links={links} isHost={false} onRevoke={onRevoke} />,
-			);
-		});
-		const noHostAllowance = container.querySelector(
-			'[data-testid="thread-tree-allowance"]',
-		);
-		expect(noHostAllowance?.textContent).toBe("Agents may start threads here");
-		expect(noHostAllowance?.querySelector("button")).toBeNull();
 	});
 });

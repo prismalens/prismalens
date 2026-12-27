@@ -537,11 +537,8 @@ describe("pl_thread_list", () => {
 });
 
 describe("pl_catalog", () => {
-	it("Given a project thread, Then it names its own project and no other, the agents, the levels up to its own, and the room left", async () => {
+	it("Given a project thread, Then it names its own project and no other, the agents, the levels up to its own, and the threads running", async () => {
 		const own = await project("catalog");
-		await (await pl.prisma()).setting.create({
-			data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 1000, pairPerDay: 20 }) },
-		});
 		const caller = await thread("Caller", { repositoryId: own, status: "running", accessLevel: "auto-edits" });
 		await thread("Started", { repositoryId: own, parentId: caller, status: "running" });
 		const out = await call(caller, "pl_catalog");
@@ -550,7 +547,7 @@ describe("pl_catalog", () => {
 		expect(lines.filter((l) => l.includes(": id "))).toHaveLength(1);
 		expect(lines[1]).toContain(`: id ${own}`);
 		expect(lines).toContain("Permission levels you may give a thread: supervised, auto-edits.");
-		expect(lines).toContain("Threads running: 1 of 4, so 3 more may start now.");
+		expect(lines).toContain("Threads running: 1.");
 		expect(lines.find((l) => l.startsWith("- claude-code ("))).toContain("; models ");
 	});
 

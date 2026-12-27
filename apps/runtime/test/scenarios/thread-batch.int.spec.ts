@@ -361,10 +361,8 @@ describe("delete", () => {
 	});
 
 	it("refuses a message to a deleted thread and its agent's starts, until Undo", async () => {
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		await (await db()).setting.create({ data: { key: "threads.tree", value } });
-		const gone = await thread({ status: "running" });
-		const kept = await thread({ status: "running" });
+		const gone = await thread({ status: "running", accessLevel: "full-access" });
+		const kept = await thread({ status: "running", accessLevel: "full-access" });
 		const result = await run("delete", [gone.id]);
 		const start = async (id: string) =>
 			(await toolClient(pl, id))("pl_thread_start", { title: "Sub", brief: "Find why the pool is exhausted and report the cause.", workspace: { kind: "same_project_fresh" }, requestId: randomUUID() });

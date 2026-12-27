@@ -20,8 +20,6 @@ const preview = (on: boolean) => pl.api("/previews/message-queue", { method: "PU
 beforeAll(async () => {
 	await pl.boot();
 	await preview(true);
-	const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, turnsPerDay: 10_000, pairPerDay: 1_000 });
-	await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
 }, 120_000);
 
 afterAll(async () => {

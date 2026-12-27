@@ -167,11 +167,11 @@ export const settingsGallery: GallerySection[] = [
 		title: "Settings rows: changed with Reset, host-only",
 		render: () => (
 			<div className="max-w-[42rem]">
-				<SettingGroup title="Agent-started threads">
+				<SettingGroup title="Runs">
 					<Pool>
 						<SettingRow
-							label="Messages per pair"
-							description="Between two threads in 24 hours; past it they stay unread"
+							label="Runs at once"
+							description="How many runs work at the same time, in total and per agent"
 							changed
 							onReset={noop}
 						>
@@ -180,14 +180,14 @@ export const settingsGallery: GallerySection[] = [
 							</Button>
 						</SettingRow>
 						<SettingRow
-							label="A day"
-							description="Thread starts and messages agents send in 24 hours"
+							label="When you stop a turn"
+							description="Whether a turn's running sub-agents stop with it or finish"
 							changed
 							onReset={noop}
 							locked="Only the computer running PrismaLens can change this."
 						>
 							<Button variant="secondary" size="sm" disabled>
-								500
+								Stop them too
 							</Button>
 						</SettingRow>
 					</Pool>

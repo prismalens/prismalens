@@ -15,7 +15,6 @@ import { ThreadTreeController } from "./thread-tree.controller.js";
 import { ThreadTreeService } from "./thread-tree.service.js";
 import { TreeGateway } from "./tree-gateway.service.js";
 import { TreeIo } from "./tree-io.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
 
 /** Threads that start threads (#1024 spec F); DispatchModule is global. */
 @Module({
@@ -30,13 +29,12 @@ import { TreeSettings } from "./tree-settings.service.js";
 	],
 	controllers: [ThreadTreeController],
 	providers: [
-		TreeSettings,
 		TreeIo,
 		PendingActionsService,
 		ThreadTreeService,
 		ProposalsService,
 		TreeGateway,
 	],
-	exports: [ThreadTreeService, PendingActionsService, TreeIo, TreeSettings],
+	exports: [ThreadTreeService, PendingActionsService, TreeIo],
 })
 export class ThreadTreeModule {}

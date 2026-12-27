@@ -1427,7 +1427,6 @@ export function ThreadPage({ id }: { id: string }) {
 					<SubagentsTab
 						threadId={id}
 						live={run.isActive}
-						isHost={!!context.data?.machine.isHost}
 						harness={inv.harness ?? null}
 						onOpen={openSubagent}
 					/>
