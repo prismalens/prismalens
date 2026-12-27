@@ -10,6 +10,7 @@ import type { CanonicalEvent } from "@prismalens/wire/schemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESTART_NOTE } from "./handoff.js";
 import { createSteerChannel, runThread } from "./run-thread.js";
+import { readJsonl } from "./__fixtures__/read-jsonl.js";
 
 type Options = Parameters<typeof runThread>[0];
 
@@ -207,10 +208,7 @@ describe("Stop while the agent starts", () => {
 		const running = run(mode, { signal: stop.signal, initTimeoutMs: 20_000 }, { ...env, FAKE_RECORD_METHODS: record });
 		const received = () =>
 			existsSync(record)
-				? readFileSync(record, "utf8")
-						.trim()
-						.split("\n")
-						.map((l) => (JSON.parse(l) as { method: string }).method)
+				? readJsonl<{ method: string }>(record).map((l) => l.method)
 				: [];
 		await vi.waitFor(() => expect(received().at(-1)).toBe(method), { timeout: 15_000, interval: 50 });
 		const stoppedAt = Date.now();

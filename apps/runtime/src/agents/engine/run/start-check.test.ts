@@ -14,6 +14,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FAKE_AGENT_PATH } from "../../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { checkStart } from "./start-check.js";
+import { readJsonl } from "./__fixtures__/read-jsonl.js";
 
 const ACTION = "experimental.tool.auto";
 const OURS = [
@@ -74,10 +75,7 @@ function setup(env: Record<string, string> = {}) {
 	};
 	const entries = (): Entry[] =>
 		existsSync(log)
-			? readFileSync(log, "utf8")
-					.trim()
-					.split("\n")
-					.map((l) => JSON.parse(l) as Entry)
+			? readJsonl<Entry>(log)
 			: [];
 	return { root, file, dir, check, run, entries };
 }
