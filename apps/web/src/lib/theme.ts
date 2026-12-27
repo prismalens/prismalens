@@ -2,16 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Theme persistence — a cookie, read and written on the CLIENT.
- *
- * This used to be a pair of `createServerFn` handlers. They are DELETED, not
- * ported: `pl up` ships a static SPA served by the NestJS API (issue #237), and
- * a server function needs a TanStack Start server that does not exist in that
- * shape — calling one would hit Nest and 404.
- *
- * The job those handlers actually did was avoiding a flash of the wrong theme.
- * That is now the inline pre-paint script in `__root.tsx`, which reads this
- * same cookie and stamps the class on <html> before first paint.
+ * The theme, kept in a cookie. `head-scripts.ts` reads the same cookie from the HTML and stamps
+ * the class on <html> before anything is drawn, so no load flashes the wrong theme.
  */
 
 export type Theme = "light" | "dark";
@@ -23,7 +15,7 @@ export const DEFAULT_THEME: Theme = "dark";
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
-/** Read a cookie value from `document.cookie`; null when absent or prerendering. */
+/** Read a cookie value from `document.cookie`; null when absent. */
 export function readCookie(name: string): string | null {
 	if (typeof document === "undefined") return null;
 	for (const part of document.cookie.split(";")) {
