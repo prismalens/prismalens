@@ -16,15 +16,10 @@ import { renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { ProjectPage } from "./ProjectPage";
 
-vi.mock("@/components/settings/SourceDisplaySettings", () => ({
-	PrDefaults: () => null,
+vi.mock("./ProjectSettings", () => ({
+	ProjectSettingsSection: () => null,
 }));
-vi.mock("./ProjectIdentity", () => ({
-	ProjectIdentity: () => null,
-	RemoveProjectSection: () => null,
-}));
-vi.mock("./ProjectSettings", () => ({ ProjectSettingsSection: () => null }));
-vi.mock("./ProjectRepositories", () => ({ ProjectRepositories: () => null }));
+vi.mock("./ProjectFolders", () => ({ ProjectFolders: () => null }));
 vi.mock("./RemoveProject", () => ({ RemoveProject: () => null }));
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -68,18 +63,12 @@ async function page(missing: boolean) {
 				syncBranch: "main",
 				syncHead: null,
 			},
-			"sources.gitAccess": {
-				state: "local",
-				host: null,
-				account: null,
-				via: null,
-				fix: null,
-			},
-			// The settings section is not drawn here, so its read may stay open.
+			"threads.byProject": { projects: [] },
+			// The head reads it for the folder, which no test here opens.
 			"projectSettings.get": () => new Promise(() => {}),
-			"repositories.runBase": { branch: "main", head: null },
 			"repositories.list": { data: [], total: 0 },
 			"sources.hostImages": { enabled: false },
+			"terminal.availability": { available: false, reason: "not-host" },
 			"operator.whoami": { via: "local", scopes: [], reason: null },
 		},
 	});

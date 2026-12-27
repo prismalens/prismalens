@@ -119,10 +119,6 @@ vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
 // Each section has its own tests; this page's tests read only the page (#1180).
 vi.mock("./SharedSetOffer", () => ({ SharedSetOffer: () => null }));
 vi.mock("./SharedSetSettings", () => ({ SharedSetSettings: () => null }));
-vi.mock("./AgentThreadsSettings", () => ({
-	AgentThreadsGroup: () => null,
-	ThreadCapRows: () => null,
-}));
 vi.mock("@/lib/api/hooks", () => ({
 	useHarnesses: () => ({
 		data: {

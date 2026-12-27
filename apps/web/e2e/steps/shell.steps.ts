@@ -49,7 +49,7 @@ Given("I start a chat for the thread list", async ({ page, unique }) => {
 });
 
 Then(
-	"the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door",
+	"the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Schedules door",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
 		// The list has its own search at full width, so Search's icon is the rail's.
@@ -66,7 +66,7 @@ Then(
 			await expect(icon).toHaveAccessibleName(name);
 			await expect(icon).toHaveText("");
 		}
-		// Projects and Triggers are Settings pages, not doors.
+		// Projects and Schedules are Settings pages, not doors.
 		await expect(sidebar.getByTestId("nav-automation")).toHaveCount(0);
 		await expect(sidebar.getByTestId("nav-projects")).toHaveCount(0);
 		// At full width the list sits in the sidebar; its rail door opens it only when folded.
@@ -87,27 +87,26 @@ Then("the sidebar lists my chat", async ({ page }) => {
 	).toBeVisible();
 });
 
-/** Triggers is a Settings page: the Settings door, then its Triggers entry. */
-async function openTriggers(page: Page) {
+/** Schedules is a Settings page: the Settings door, then its Schedules entry. */
+async function openSchedules(page: Page) {
 	await page.getByTestId("sidebar").getByTestId("nav-settings").click();
 	await page.getByTestId("settings-nav-triggers").click();
 	await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 }
 
-When("I open Triggers", async ({ page }) => {
-	await openTriggers(page);
+When("I open Schedules", async ({ page }) => {
+	await openSchedules(page);
 });
 
 Then(
-	"Triggers is current, the page offers schedules, and the sidebar is put away",
+	"Schedules is current, the page offers a new schedule, and the sidebar is put away",
 	async ({ page }) => {
 		await expect(page.getByTestId("settings-nav-triggers")).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
-		await expect(
-			page.getByRole("heading", { name: "Schedules", level: 2 }),
-		).toBeVisible();
+		await expect(page.getByTestId("settings-title")).toHaveText("Schedules");
+		await expect(page.getByTestId("new-schedule")).toBeVisible();
 		await expect(page.getByTestId("sidebar")).toBeHidden();
 	},
 );
@@ -237,7 +236,7 @@ When("I open the app", async ({ page }) => {
 });
 
 Then(
-	"the top strip shows Menu and New as icons, and the menu holds Search and Settings, with no Home, Triggers or Projects row",
+	"the top strip shows Menu and New as icons, and the menu holds Search and Settings, with no Home, Schedules or Projects row",
 	async ({ page }) => {
 		// The phone's bar is Menu and New; the doors sit in the menu's drawer (PhoneStrip, #1020).
 		const strip = page.getByTestId("topbar");
@@ -250,7 +249,7 @@ Then(
 			"Search threads",
 		);
 		await expect(menu.getByTestId("menu-settings")).toHaveText("Settings");
-		// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
+		// Home is the strip's New and the mark; Projects and Schedules are Settings pages.
 		for (const slug of ["new", "automation", "projects"]) {
 			await expect(menu.getByTestId(`menu-${slug}`)).toHaveCount(0);
 		}

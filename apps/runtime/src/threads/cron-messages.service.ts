@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ORPCError } from "@orpc/server";
 import type { ScheduleMessage, ScheduleMessagePage } from "@prismalens/wire";
 import type { CronWakeJob } from "../automation/cron/cron.service.js";
+import {
+	type HistoryQuery,
+	historyPage,
+} from "../automation/schedules/history-page.js";
 import { OPEN_FIRES } from "../automation/wakes/stop-pause.js";
 import type { WakesService } from "../automation/wakes/wakes.service.js";
 import type { PrismaService } from "../store/prisma/prisma.service.js";
@@ -58,22 +61,22 @@ export class CronMessagesService {
 	async list(
 		threadId: string,
 		jobId: string,
-		limit: number,
-		cursor?: string,
+		query: HistoryQuery,
 	): Promise<ScheduleMessagePage> {
-		const before = cursor ? new Date(cursor) : null;
-		if (before && Number.isNaN(before.getTime()))
-			throw new ORPCError("BAD_REQUEST", { message: "Not a page cursor." });
 		const [fires, p, wake] = await Promise.all([
 			this.prisma.cronFire.findMany({
 				where: {
 					threadId: threadId,
 					jobId,
 					OR: [{ wakeId: { not: null } }, { outcome: { in: OPEN_FIRES } }],
-					...(before ? { dueAt: { lt: before } } : {}),
 				},
-				orderBy: { dueAt: "desc" },
-				select: { dueAt: true, lastDueAt: true, outcome: true, wakeId: true },
+				select: {
+					id: true,
+					dueAt: true,
+					lastDueAt: true,
+					outcome: true,
+					wakeId: true,
+				},
 			}),
 			this.window.projection(threadId),
 			this.wakes.latest(threadId, "cron"),
@@ -90,13 +93,15 @@ export class CronMessagesService {
 			const id = f.wakeId ?? (open && f.dueAt <= carried ? wake?.id : null);
 			const at = id ? places.get(id) : undefined;
 			if (at === null || (at === undefined && !open)) return [];
-			return [{ ...f, at }];
+			const entry = at === undefined ? null : p.entries[at];
+			const shown = entry?.ts ?? f.lastDueAt.toISOString();
+			return [{ id: f.id, at: new Date(shown), shown, place: at, entry }];
 		});
-		const page = held.slice(0, limit).map((f) => {
-			const reply = f.at === undefined ? null : replyAt(p, f.at);
+		const listed = historyPage(held, query);
+		const page = listed.page.map((f) => {
+			const reply = f.place === undefined ? null : replyAt(p, f.place);
 			return {
-				fire: f,
-				entry: f.at === undefined ? null : p.entries[f.at],
+				...f,
 				reply: reply === null ? null : (p.entries[reply] ?? null),
 			};
 		});
@@ -115,18 +120,16 @@ export class CronMessagesService {
 			}
 		return {
 			messages: page.map(
-				({ fire, entry, reply }): ScheduleMessage => ({
+				({ entry, shown, reply }): ScheduleMessage => ({
 					threadId,
 					title: null,
 					key: entry?.key ?? null,
-					at: entry?.ts ?? fire.lastDueAt.toISOString(),
+					at: shown,
 					reply: reply ? (texts.get(reply.key) ?? null) : null,
 				}),
 			),
-			nextCursor:
-				held.length > limit
-					? (page.at(-1)?.fire.dueAt.toISOString() ?? null)
-					: null,
+			nextCursor: listed.nextCursor,
+			older: listed.older,
 		};
 	}
 }

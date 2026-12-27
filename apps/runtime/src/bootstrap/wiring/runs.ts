@@ -139,6 +139,7 @@ export function buildRuns(
 		harness,
 		runtimeLifecycle,
 		sessions,
+		cron,
 	);
 	const asks = new AsksService(prisma, dispatch, threadRuns, bus);
 	const toolAsks: ToolAsksService = new ToolAsksService(

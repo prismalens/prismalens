@@ -133,7 +133,7 @@ export function ThreadsStoppedCard({
 /**
  * A message between threads (sheet §2, no fill): a header line naming the peer as a link
  * and the time, then the text under a 2 px bar that clamps and expands. Received reads
- * at full strength; sent reads quieter. Past the pair cap it is held, with its mark.
+ * at full strength; sent reads quieter.
  */
 export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
 	const [open, setOpen] = useState(false);
@@ -143,13 +143,11 @@ export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
 	const peerName = event.peerTitle ?? event.peerRole ?? "a thread";
 	const body = event.text;
 	const long = body.length > CLAMP_CHARS || body.includes("\n");
-	const held = event.held === true;
 	return (
 		<div
 			className="flex min-w-0 flex-col gap-1"
 			data-testid="tree-message"
 			data-direction={event.direction}
-			data-held={held || undefined}
 		>
 			<p
 				className={cn(
@@ -167,9 +165,7 @@ export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
 					)}
 					{event.mode === "steer" && !event.outcome ? " · steered" : ""}
 				</span>
-				{sent && event.outcome && !held && (
-					<MessageOutcome outcome={event.outcome} />
-				)}
+				{sent && event.outcome && <MessageOutcome outcome={event.outcome} />}
 				<span className="ml-auto shrink-0 tabular-nums">
 					{formatClock(event.ts)}
 				</span>
@@ -184,7 +180,7 @@ export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
 					<p
 						className={cn(
 							"text-body whitespace-pre-wrap [overflow-wrap:anywhere]",
-							sent || held ? "text-text-2" : "text-text-1",
+							sent ? "text-text-2" : "text-text-1",
 							!open && "line-clamp-3",
 						)}
 					>
@@ -203,7 +199,6 @@ export function ThreadMessageCard({ event }: { event: Ev<"thread_message"> }) {
 					)}
 				</div>
 			)}
-			{held && <PairCapNotice direction={event.direction} />}
 		</div>
 	);
 }
@@ -227,30 +222,5 @@ function MessageOutcome({
 			/>
 			{look.word}
 		</span>
-	);
-}
-
-/** The pair cap stopped a message loop: its notice, under the first message it held (#1101 cat 10). */
-function PairCapNotice({
-	direction,
-}: {
-	direction: "sent" | "received";
-}): ReactNode {
-	const look = markLook("pairCap", direction);
-	return (
-		<p
-			role="status"
-			className="flex min-w-0 items-start gap-1.5 py-1 text-meta text-text-2"
-			data-testid="message-held"
-		>
-			<look.icon
-				aria-hidden
-				className={cn("mt-px size-3.5 shrink-0 stroke-[1.75]", look.className)}
-			/>
-			<span className="min-w-0">
-				<span className="font-medium text-text-1">{look.label}.</span>{" "}
-				{look.word}
-			</span>
-		</p>
 	);
 }

@@ -21,6 +21,8 @@ import { UsageChart, type UsageMeasure } from "./UsageChart";
 import {
 	agentName,
 	bucketLabel,
+	costlessTurns,
+	costTotal,
 	countOf,
 	formatCost,
 	formatShare,
@@ -41,20 +43,25 @@ function Headline({
 	measure: UsageMeasure;
 }) {
 	const { totals } = summary;
+	const total = costTotal(totals.cost);
 	const value =
 		measure === "tokens"
 			? formatTokens(totals.tokens.total)
-			: formatCost(totals.cost.amount, totals.cost.currency);
-	const unpriced = totals.cost.unpricedTurns;
+			: formatCost(total, totals.cost.currency);
+	const unpriced = costlessTurns(totals.cost);
+	const costHint =
+		totals.cost.estimate === null
+			? ESTIMATE
+			: "Estimate: reported costs, plus prices for turns that reported none";
 	return (
 		<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-			<Hint label={measure === "cost" ? ESTIMATE : "Tokens in range"}>
+			<Hint label={measure === "cost" ? costHint : "Tokens in range"}>
 				<span
 					className="text-display text-text-1 tabular-nums"
 					data-testid="usage-headline"
 					{...fact(measure === "cost" ? "cost" : "usage")}
 				>
-					{measure === "cost" && totals.cost.amount !== null ? "≈ " : ""}
+					{measure === "cost" && total !== null ? "≈ " : ""}
 					{value}
 				</span>
 			</Hint>
@@ -64,7 +71,7 @@ function Headline({
 			</span>
 			{measure === "cost" && totals.cost.estimate !== null && (
 				<Hint
-					label={`Your prices, over ${countOf(totals.cost.estimatedTurns, "unpriced turn")}`}
+					label={`Your prices or list prices, over ${countOf(totals.cost.estimatedTurns, "turn")} with no reported cost`}
 				>
 					<span
 						className="text-body text-text-2 tabular-nums"
@@ -78,7 +85,7 @@ function Headline({
 			{measure === "cost" && unpriced > 0 && (
 				<Hint
 					label={
-						totals.cost.amount === null
+						total === null
 							? "No turn reported a cost"
 							: "The total leaves these turns out"
 					}
@@ -108,7 +115,7 @@ function TokenCells({
 	const part =
 		measure === "tokens"
 			? share(bucket.tokens.total, whole.tokens.total)
-			: share(bucket.cost.amount ?? 0, whole.cost.amount ?? 0);
+			: share(costTotal(bucket.cost) ?? 0, costTotal(whole.cost) ?? 0);
 	const num = "text-right tabular-nums";
 	return (
 		<>
@@ -138,7 +145,7 @@ function TokenCells({
 						</span>
 					</Hint>
 				) : (
-					formatCost(bucket.cost.amount, bucket.cost.currency)
+					formatCost(costTotal(bucket.cost), bucket.cost.currency)
 				)}
 			</TableCell>
 		</>

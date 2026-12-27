@@ -13,7 +13,6 @@ export type SettingsTab =
 	| "triggers"
 	| "models"
 	| "permissions"
-	| "organizer"
 	| "agent"
 	| "appearance"
 	| "notifications"
@@ -58,12 +57,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "agent", label: "Agents", under: "Agents and limits" },
 	{ tab: "models", label: "Models", under: "Agents and limits" },
 	{ tab: "permissions", label: "Permissions", under: "Agents and limits" },
-	{ tab: "organizer", label: "Limits", under: "Agents and limits" },
 	{ tab: "projects", label: "Projects", under: "Projects and Git" },
 	{ tab: "runs", label: "Runs", under: "Projects and Git" },
 	{ tab: "pullRequests", label: "Pull requests", under: "Projects and Git" },
 	{ tab: "gitHosts", label: "Git hosts", under: "Projects and Git" },
-	{ tab: "triggers", label: "Triggers", under: "Projects and Git" },
+	{ tab: "triggers", label: "Schedules", under: "Projects and Git" },
 	{ tab: "browser", label: "Browser", under: "Projects and Git" },
 	{ tab: "usage", label: "Usage", under: "Usage and about" },
 	{ tab: "telemetry", label: "Usage data", under: "Usage and about" },

@@ -11,7 +11,7 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
-import { bucketLabel, formatCost, formatTokens } from "./usage-math";
+import { bucketLabel, costTotal, formatCost, formatTokens } from "./usage-math";
 
 export type UsageMeasure = "tokens" | "cost";
 
@@ -41,13 +41,13 @@ export function UsageChart({
 	const points: Point[] = days.map((d) => ({
 		key: d.day,
 		label: bucketLabel(d.day, step),
-		value: measure === "tokens" ? d.tokens.total : (d.cost.amount ?? 0),
+		value: measure === "tokens" ? d.tokens.total : (costTotal(d.cost) ?? 0),
 		text:
 			measure === "tokens"
 				? `${formatTokens(d.tokens.total)} tokens`
 				: d.turns === 0
 					? "Nothing reported"
-					: formatCost(d.cost.amount, d.cost.currency),
+					: formatCost(costTotal(d.cost), d.cost.currency),
 	}));
 	const currency = days[0]?.cost.currency ?? "USD";
 	return (

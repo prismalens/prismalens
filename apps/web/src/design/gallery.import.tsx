@@ -108,7 +108,7 @@ const SCAN: ProjectImportScan = {
 			cutShort: false,
 		},
 	],
-	dropped: { otherDrives: 2, notInTime: 0, overLimit: 0 },
+	dropped: { otherDrives: 2, notInTime: 0 },
 };
 
 /** Realistic worst values: a long folder name, non-Latin text, a deep Windows path, every agent on one row. */
@@ -127,7 +127,7 @@ const WORST: ProjectImportScan = {
 		row("x", 3, [B]),
 	],
 	agents: SCAN.agents,
-	dropped: { otherDrives: 12, notInTime: 3, overLimit: 148 },
+	dropped: { otherDrives: 12, notInTime: 3 },
 };
 
 /** Past the filter's threshold: the box shows, and checked rows hide behind it. */
@@ -159,7 +159,7 @@ const EMPTY: ProjectImportScan = {
 			cutShort: false,
 		},
 	],
-	dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+	dropped: { otherDrives: 0, notInTime: 0 },
 };
 
 const RESULTS: ProjectImportResult["results"] = [

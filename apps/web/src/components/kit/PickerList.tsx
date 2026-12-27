@@ -74,6 +74,7 @@ export function PickerList({
 	actions,
 	emptyText,
 	searchPlaceholder,
+	onQuery,
 	listTestId,
 	pick,
 	rail,
@@ -87,6 +88,8 @@ export function PickerList({
 	actions?: PickerOption[];
 	emptyText: string;
 	searchPlaceholder?: string;
+	/** The caller searches; the rows then show unfiltered. */
+	onQuery?: (query: string) => void;
 	listTestId?: string;
 	pick: (o: PickerOption) => void;
 	rail?: PickerRail;
@@ -117,7 +120,8 @@ export function PickerList({
 		[query, search, tileOptions],
 	);
 	const groups = Array.from(new Set(options.map((o) => o.group ?? "")));
-	const searchable = always || !!rail || options.length >= SEARCH_FROM;
+	const searchable =
+		always || !!onQuery || !!rail || options.length >= SEARCH_FROM;
 	const toList = () => focusHome(root.current);
 	const activeRow = options.find((o) => rowValue(o) === highlighted);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
@@ -159,7 +163,7 @@ export function PickerList({
 				e.preventDefault();
 				target.focus();
 			}}
-			shouldFilter={!rail?.search}
+			shouldFilter={!rail?.search && !onQuery}
 			filter={(_, search, keywords) =>
 				keywords?.some((k) => k.toLowerCase().includes(search.toLowerCase()))
 					? 1
@@ -169,7 +173,7 @@ export function PickerList({
 			{searchable && (
 				<>
 					<Listbox.Search
-						onValueChange={rail?.search ? setQuery : undefined}
+						onValueChange={rail?.search ? setQuery : onQuery}
 						onKeyDown={(e) => {
 							// Edge search → rail: Left at the start of the search, as Right came from it.
 							if (!rail || e.key !== "ArrowLeft" || !plainKey(e)) return;

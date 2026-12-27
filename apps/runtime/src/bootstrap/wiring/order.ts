@@ -20,6 +20,7 @@ export async function startServices(s: Services): Promise<void> {
 	await s.remoteBranches.onModuleInit();
 	await s.pullRequests.onModuleInit();
 	await s.threadLifecycle.onModuleInit();
+	await s.repositories.onModuleInit();
 	await s.prSubscriptions.onModuleInit();
 	await s.threadBatch.onModuleInit();
 	await s.treeGateway.onModuleInit();

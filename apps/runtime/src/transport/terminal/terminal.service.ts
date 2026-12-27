@@ -49,6 +49,7 @@ export class TerminalService {
 		thread: string | null;
 		project: string | null;
 		script?: string | null;
+		member?: string | null;
 	}): Promise<string | null | "missing"> {
 		const at = place.thread
 			? await this.threadPlace(place.thread)
@@ -59,7 +60,8 @@ export class TerminalService {
 			at?.repo && place.script
 				? storedScripts(at.repo).find((s) => s.id === place.script)?.folder
 				: undefined;
-		const base = folder?.memberId ? at?.member(folder.memberId) : at?.dir;
+		const memberId = folder?.memberId ?? place.member;
+		const base = memberId ? at?.member(memberId) : at?.dir;
 		const dir = base && folder?.path ? join(base, folder.path) : base;
 		if (dir && (await isDirectory(dir))) return dir;
 		return place.script ? "missing" : null;

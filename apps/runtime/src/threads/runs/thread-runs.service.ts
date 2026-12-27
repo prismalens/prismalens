@@ -1043,6 +1043,14 @@ export class ThreadRunsService {
 				await tx.attachment.deleteMany({ where: { threadId: id } });
 				await tx.pushOutbox.deleteMany({ where: { threadId: id } });
 				await leaveChain(tx, id);
+				// An agent's schedules go with its thread; a person's stay, with nothing waiting.
+				await tx.cronJob.deleteMany({
+					where: { threadId: id, createdBy: { not: "user" } },
+				});
+				await tx.cronJob.updateMany({
+					where: { threadId: id },
+					data: { pendingSince: null },
+				});
 				await tx.thread.delete({ where: { id } });
 			});
 			removeAttachmentFiles(files.map((f) => f.id));

@@ -20,7 +20,9 @@ import {
 	pickNativeFolder,
 	systemDialogDeps,
 } from "./native-folder-dialog.js";
+import { placeOf } from "./project-place.js";
 import { projectScripts } from "./project-scripts.js";
+import { pictureOf, readSign } from "./project-sign.js";
 import type { RepositoriesService } from "./repositories.service.js";
 import type { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
@@ -48,6 +50,10 @@ export class RepositoriesController {
 	static readonly http: HttpFace<RepositoriesController> = {
 		routes: {
 			icon: plain("GET", "/repositories/:id/icon", (req, res) => [
+				uuid(req.params.id),
+				res,
+			]),
+			picture: plain("GET", "/repositories/:id/picture", (req, res) => [
 				uuid(req.params.id),
 				res,
 			]),
@@ -81,6 +87,17 @@ export class RepositoriesController {
 		sendImage(res, found.bytes, found.type, 3600);
 	}
 
+	/** `GET /repositories/{id}/picture`: the picture a person chose for its sign. */
+	async picture(id: string, res: Response): Promise<void> {
+		const repo = await this.repositoriesService.findById(id);
+		const found = repo && pictureOf(readSign(repo.overrides).picture);
+		if (!found) {
+			res.status(404).end();
+			return;
+		}
+		sendImage(res, found.bytes, found.type, 31_536_000);
+	}
+
 	repositories() {
 		return {
 			// POST /repositories/source - Folder or URL from the service form
@@ -96,7 +113,10 @@ export class RepositoriesController {
 			browseFolders: implement(repositoriesContract.browseFolders).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request);
-					return browseFolders(input.path);
+					const got = await browseFolders(input.path);
+					return got.ok
+						? { ...got, place: await placeOf(got.root ?? got.path) }
+						: got;
 				},
 			),
 

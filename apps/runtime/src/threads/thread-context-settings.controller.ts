@@ -27,8 +27,8 @@ export class ThreadContextSettingsController {
 
 	editors() {
 		return {
-			list: implement(settingsContract.editors.list).handler(() => ({
-				editors: detectEditors(),
+			list: implement(settingsContract.editors.list).handler(async () => ({
+				editors: await detectEditors(),
 			})),
 		};
 	}

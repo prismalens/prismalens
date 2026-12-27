@@ -355,7 +355,7 @@ export class GitCredentialService {
 			};
 		const root = "https://" + host + "/";
 		const target = url === root ? undefined : url;
-		const path = cliPath(cli);
+		const path = await cliPath(cli);
 		const base = { host, cli: path ? cli : undefined };
 		const anonymous = new GitCredential(
 			isSshUrl(url) ? SSH : PUBLIC,
@@ -533,7 +533,14 @@ export class GitCredentialService {
 		const host = urlHost(url);
 		if (!host || !cli || isSshUrl(url))
 			return this.withCredential(ref, fn, signal);
-		const choices = await this.choices(ref, url, host, cli, cliPath(cli), true);
+		const choices = await this.choices(
+			ref,
+			url,
+			host,
+			cli,
+			await cliPath(cli),
+			true,
+		);
 		const key = [ref.sourceKind, ref.url, ref.pick].join("\0");
 		const cached = this.checks.get(key);
 		const recent =

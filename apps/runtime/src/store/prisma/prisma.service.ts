@@ -35,7 +35,7 @@ const SHOWN: Record<string, object> = {
 	Thread: SHOWN_THREAD,
 	Schedule: SHOWN_THREAD,
 	ThreadWake: BY_THREAD,
-	CronJob: BY_THREAD,
+	CronJob: { OR: [{ threadId: null }, BY_THREAD] },
 	PrSubscription: BY_THREAD,
 	AttentionEvent: BY_THREAD,
 };

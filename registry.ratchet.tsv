@@ -10,7 +10,6 @@ apps/runtime/src/host/config/harness-selection.ts	agent-id-handmade	2
 apps/runtime/src/host/settings/settings.service.ts	as-never	2
 apps/runtime/src/integrations/templates/git-host-token.ts	L9	1
 apps/runtime/src/integrations/templates/github.ts	L9	1
-apps/runtime/src/projects/run-workspaces/editors.ts	L9	1
 apps/runtime/src/threads/code-hosts/__fixtures__/github.contract.ts	L9	1
 apps/runtime/src/threads/code-hosts/__fixtures__/gitlab.contract.ts	L9	1
 apps/runtime/src/threads/dispatch/dispatch.service.ts	as-never	1
@@ -31,4 +30,5 @@ packages/wire/src/contracts/threads.ts	L9	1
 packages/wire/src/providers/registry.ts	biome-ignore	1
 packages/wire/src/registry/ratchet.ts	biome-ignore	2
 packages/wire/src/schemas/evidence-blob-values.ts	biome-ignore	1
+packages/wire/src/schemas/folder-app-values.ts	L9	1
 packages/wire/src/schemas/pr-subscription.ts	biome-ignore	1

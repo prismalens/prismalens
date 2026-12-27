@@ -21,10 +21,9 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Filter threads by who started them, status or project | Filter on the Threads heading | 1 |
 | Rename, stop or settle a thread, and undo a settle | Sidebar row on hover, then its button | 2 |
 | See what waits for approval | Sidebar Needs you; phone strip "N waiting" | 1 |
-| Schedules | Settings, Triggers (New schedule there) | 2 |
+| Schedules | Settings, Schedules (New schedule there) | 2 |
 | Settle quiet threads after some days; the editor files open in | Settings, General | 2 |
 | Cold conversations and resume after a limit | Settings, Agents | 2 |
-| Whether agents start threads | Settings, Agent-started threads | 2 |
 | Pull request status and images from the git host | Settings, Git hosts and Pull requests | 2 |
 | Settings | Sidebar foot Settings; phone menu | 1 |
 | Try an unfinished feature | Settings, Previews, when a build lists one | 2 |
@@ -43,7 +42,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Open a path, PR, thread or page the agent named | The link in the agent's message | 1 |
 | Save a page an agent made as an HTML file | Save on the page's card, or in its larger view | 1 to 2 |
 | Message a thread an agent started | Its row in the thread list, or in the Sub-agents tab, then its own box | 2 |
-| Apply or dismiss an agent's proposal; revoke "Agents may start threads here" | The proposal card in the transcript; the Sub-agents tab (host only) | 1 to 2 |
+| Apply or dismiss an agent's proposal | The proposal card in the transcript | 1 to 2 |
 | Start git in a plain folder | Project page, Start git here (host only) | 1 |
 | Stop a running thread or resume an interrupted turn | Stop in the message box or Resume above it | 1 |
 | A step's command, output and file | The folded tool line, then the step | 2 |

@@ -548,12 +548,12 @@ const USES: Use[] = [
 		),
 		api: {
 			"threads.settlePreview": j(
-				'{"wakes":1,"watches":0,"running":0,"worktrees":[]}',
+				'{"wakes":1,"watches":0,"running":1,"commands":0,"worktrees":[]}',
 			),
 		},
 		route: "threads.settle",
 		result: { ids: ["t-1"], previous: [], undoUntil: null, ended: null },
-		sends: { id: "t-1", settled: true },
+		sends: { id: "t-1", settled: true, stopRunning: true },
 		opener: opens,
 	},
 	{
@@ -630,21 +630,16 @@ const USES: Use[] = [
 		opener: () => tid("host-delete-token"),
 	},
 	{
-		name: "settings/AgentDetail custom model",
-		file: "components/settings/AgentDetail.tsx",
-		mount: () => <ModelsSection agent={harness() as never} />,
-		api: agentApi(harness(), { customModels: { "claude-code": ["gw-a"] } }),
-		route: UPDATE,
-		sends: { customModels: { "claude-code": [] } },
-		opener: () => tid("custom-model-remove"),
-	},
-	{
 		name: "settings/AgentDetail local agent",
 		file: "components/settings/AgentDetail.tsx",
 		mount: () => <RuntimeFields id={"local" as never} />,
-		api: agentApi(harness({ id: "local", label: "Local agent" }), {
-			localAgent: { command: "/bin/acp", args: [] },
-		}),
+		// A missing program could not be saved again, so this removal asks.
+		api: agentApi(
+			harness({ id: "local", label: "Local agent", installed: false }),
+			{
+				localAgent: { command: "/bin/acp", args: [] },
+			},
+		),
 		route: UPDATE,
 		sends: { localAgent: null },
 		opener: () => buttonNamed("Remove local agent"),
@@ -758,14 +753,20 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove"),
 	},
 	{
-		name: "routes/schedules/$id",
-		file: "routes/_authenticated/schedules/$id.tsx",
+		name: "schedules/ScheduleDialogs delete, on the schedule's page",
+		file: "components/schedules/ScheduleDialogs.tsx",
 		mount: routePage(ScheduleRoute),
 		api: {
 			...chrome,
-			"schedules.get": j(
-				'{"schedule":{"id":"id-1","name":"Check","enabled":true,"subject":"none","description":"Daily","recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"missedPolicy":"skip"},"canEdit":true,"hostName":"host","ticks":[],"nextCursor":null}',
+			"schedules.list": j(
+				'{"canEdit":true,"schedules":[{"id":"id-1","name":"Check","brief":"Look","repositoryId":null,"repositoryName":null,"recurrence":{"type":"interval","everyMinutes":60,"anchorAt":"2026-11-10T00:00:00.000Z"},"description":"Every hour","enabled":true,"pausedReason":null,"nextRunAt":"2027-03-03T09:00:00.000Z","lastTick":null,"waitsFor":null,"harness":"opencode","model":null,"effort":null,"accessLevel":null}],"inThreads":[]}',
 			),
+			"schedules.messages": { messages: [], nextCursor: null },
+			"settings.harnesses.getHarnesses": {
+				harnesses: [],
+				instances: [],
+				selection: { harness: "opencode" },
+			},
 		},
 		route: "schedules.remove",
 		sends: { id: "id-1" },
@@ -916,15 +917,14 @@ describe("removing a custom model while another settings save is pending", () =>
 		await act(async () => input.form?.requestSubmit());
 		await wait();
 		expect(sent).toEqual([["gw-a", "gw-b", "gw-c"]]);
-		await press(tid("custom-model-remove"));
-		expect(ok()?.hasAttribute("disabled")).toBe(true);
-		await press(ok());
+		const remove = () => tid("custom-model-remove") as HTMLButtonElement;
+		expect(remove().disabled).toBe(true);
+		await press(remove());
 		expect(sent.length).toBe(1);
 		await act(async () => release());
-		await until(() => ok()?.hasAttribute("disabled") === false);
-		await press(ok());
+		await until(() => !remove().disabled);
+		await press(remove());
 		expect(sent[1]).toEqual(["gw-b", "gw-c"]);
-		expect(dialog()).toBeNull();
 	});
 });
 

@@ -28,8 +28,9 @@ const RadioGroupItem = React.forwardRef<
 	return (
 		<RadioGroupPrimitive.Item
 			ref={ref}
+			// The touch minimums in tokens.css are unlayered; the circle stays 16 px and its ::after takes the tap.
 			className={cn(
-				"aspect-square h-4 w-4 rounded-full border border-accent text-accent shadow disabled:cursor-not-allowed disabled:opacity-50",
+				"aspect-square h-4 w-4 min-h-4! min-w-4! shrink-0 rounded-full border border-accent text-accent shadow disabled:cursor-not-allowed disabled:opacity-50",
 				className,
 			)}
 			{...props}

@@ -217,6 +217,15 @@ export class ThreadsController {
 			})),
 
 			// GET /threads/feed - Every thread in its section (#1020)
+			byProject: implement(threadsContract.byProject).handler(({ context }) =>
+				sharedRead(
+					"byProject",
+					{},
+					() => this.threads.byProject(),
+					context.request,
+				),
+			),
+
 			feed: implement(threadsContract.feed).handler(({ input, context }) =>
 				sharedRead(
 					"feed",
@@ -457,12 +466,7 @@ export class ThreadsController {
 			),
 			cronMessages: implement(threadsContract.cronMessages).handler(
 				({ input }) =>
-					this.need(this.cronSent).list(
-						input.id,
-						input.jobId,
-						input.limit,
-						input.cursor,
-					),
+					this.need(this.cronSent).list(input.id, input.jobId, input),
 			),
 			scheduled: implement(threadsContract.scheduled).handler(({ input }) =>
 				this.cronJobs.scheduled(input.id),

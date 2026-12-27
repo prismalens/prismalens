@@ -37,10 +37,9 @@ export const Route = createFileRoute("/_authenticated/settings/")({
 /** What a page is for, behind the ? beside its heading. */
 const INTRO: Partial<Record<SettingsTab, string>> = {
 	projects: "Where your code lives.",
-	triggers: "What starts threads.",
+	triggers: "Messages sent by themselves, at the times you pick.",
 	models: "The agent and model each kind of thread starts on.",
 	permissions: "What an agent may do before it asks you.",
-	organizer: "What threads agents start may do, and how many.",
 	shortcuts:
 		"Remaps are kept on this instance, so every device you pair reads them.",
 	browser: "The browser beside a thread, which you and its agent share.",
@@ -102,6 +101,7 @@ function SettingsPage() {
 			title={LABEL.get(tab) ?? "Settings"}
 			intro={INTRO[tab]}
 			wide={tab === "usage"}
+			lane={tab === "projects"}
 		>
 			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
 			{open === "waiting" ? (

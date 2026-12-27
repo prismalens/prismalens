@@ -446,7 +446,6 @@
 				"!apps/runtime/src/projects/repositories/start-git.ts",
 				"!apps/runtime/src/projects/run-workspaces/clean-storage.ts",
 				"!apps/runtime/src/projects/run-workspaces/disk-usage.ts",
-				"!apps/runtime/src/projects/run-workspaces/editors.ts",
 				"!apps/runtime/src/transport/terminal/pty.ts",
 				"!apps/runtime/src/threads/thread-lifecycle.service.ts",
 				"!apps/runtime/src/bootstrap/run-warning.ts",

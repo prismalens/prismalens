@@ -222,7 +222,6 @@ export function ContextMeter({
 								placeholder="What to keep (optional)"
 								aria-label="What to keep"
 								rows={2}
-								maxLength={2000}
 								data-testid="context-meter-focus"
 							/>
 						)}

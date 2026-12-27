@@ -8,6 +8,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
 import { SCRIPT_MOMENTS } from "./project-script-values.js";
+import { ProjectSignSchema } from "./project-sign.js";
 import { ScriptFolderSchema } from "./run-workspace.js";
 import { runnableCommand } from "./terminal-values.js";
 
@@ -154,6 +155,24 @@ export const RemoveProjectSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
+/** What stands behind a project or a repository on this computer, read from its folder's git files. */
+export const PLACE_STATES = ["here", "gone", "away", "unknown"] as const;
+export const ProjectPlaceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** `away`: the drive that holds it is not connected. `unknown`: it did not answer in time. */
+		state: z.enum(PLACE_STATES),
+		/** The branch checked out; null when detached, without git, or for a git URL. */
+		branch: z.string().nullable(),
+		/** Git without a first commit. */
+		empty: z.boolean().optional(),
+		/** `origin`, else the first remote, as `owner/repository` on its host; absent when never pushed. */
+		remote: z
+			.object({ host: z.string(), name: z.string(), url: z.string() })
+			.optional(),
+	}),
+);
+export type ProjectPlace = z.infer<typeof ProjectPlaceSchema>;
+
 export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
@@ -189,6 +208,10 @@ export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 		iconSource: IconSourceSchema.optional(),
 		/** A GitHub repo's custom social preview, through the image proxy. */
 		previewUrl: z.string().optional(),
+		sign: ProjectSignSchema.optional(),
+		place: ProjectPlaceSchema.optional(),
+		/** How many repositories it opens as a set; absent for one repository or a plain folder. */
+		repositories: z.number().int().optional(),
 	}),
 );
 
@@ -246,6 +269,10 @@ export const BrowseFoldersResultSchema = /* @__PURE__ */ lazySchema(() =>
 			path: z.string(),
 			parent: z.string().nullable(),
 			git: z.boolean(),
+			/** The repository around it, when that is a folder above. */
+			root: z.string().optional(),
+			/** Where the listed folder, or the repository around it, stands. */
+			place: ProjectPlaceSchema.optional(),
 			entries: z.array(FolderEntrySchema),
 			/** More folders than FOLDER_LIST_MAX, or the read ran out of time part way. */
 			truncated: z.boolean(),

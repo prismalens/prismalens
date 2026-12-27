@@ -44,7 +44,6 @@ import {
 	HardDrive,
 	History,
 	Hourglass,
-	Inbox,
 	KeyRound,
 	Layers,
 	LightbulbOff,
@@ -57,7 +56,6 @@ import {
 	MessageSquareDiff,
 	Moon,
 	OctagonAlert,
-	PauseCircle,
 	Pencil,
 	Puzzle,
 	RefreshCw,
@@ -457,31 +455,12 @@ export const MARKS = {
 			waiting: "warn",
 		},
 	}),
-	/** The cap on messages between two threads stopped a loop: later ones wait unread (#1101 cat 10). */
-	pairCap: defineMark({
-		id: "pairCap",
-		icon: PauseCircle,
-		label: "Message loop stopped",
-		words: {
-			sent: "This message and later ones stay unread: these two threads reached today's message cap",
-			received:
-				"This message woke nothing: these two threads reached today's message cap",
-		},
-		tones: { sent: "warn", received: "warn" },
-	}),
 	/** Threads that changed while the reader was away: a count, quiet until opened. */
 	away: defineMark({
 		id: "away",
 		icon: History,
 		label: "Changed while you were away",
 		tones: { any: "muted" },
-	}),
-	/** A schedule's runs nobody has opened yet: a count, accent until read (#1101 cat 22). */
-	unreadRuns: defineMark({
-		id: "unreadRuns",
-		icon: Inbox,
-		label: "Unread runs",
-		tones: { any: "info" },
 	}),
 	/** An open ask: loudest on the row, and it lifts a parent into needs-you. */
 	ask: defineMark({
