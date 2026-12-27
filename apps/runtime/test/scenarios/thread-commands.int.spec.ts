@@ -144,7 +144,7 @@ async function heldTurn(accessLevel = "full-access", scripts = true) {
 	const key = `command-${randomUUID()}`;
 	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `fake-session:report-held ${key}`, accessLevel },
+		body: { subject: { kind: "none" }, text: `fake-session:held-first-turn ${key}`, accessLevel },
 	});
 	await eventually(
 		async () => (await db()).threadEvent.findMany({ where: { threadId: id } }),
