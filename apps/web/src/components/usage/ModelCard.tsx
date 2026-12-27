@@ -18,7 +18,9 @@ import { UsageChart } from "./UsageChart";
 import {
 	agentName,
 	cacheHitRate,
+	costlessTurns,
 	costPerMillion,
+	costTotal,
 	countOf,
 	formatCost,
 	formatShare,
@@ -58,14 +60,16 @@ export function ModelCardBody({
 }) {
 	const { tokens, cost } = model;
 	const hit = cacheHitRate(tokens);
-	const perMillion = costPerMillion(cost.amount, tokens.total);
+	const total = costTotal(cost);
+	const costless = costlessTurns(cost);
+	const perMillion = costPerMillion(total, tokens.total);
 	return (
 		<div className="grid min-w-0 gap-4" data-testid="usage-model-card">
 			<dl>
 				<Fact
 					id="cost"
 					label="Cost, estimate"
-					value={formatCost(cost.amount, cost.currency)}
+					value={formatCost(total, cost.currency)}
 				/>
 				{cost.estimate !== null && (
 					<Fact
@@ -93,10 +97,10 @@ export function ModelCardBody({
 				<Fact label="Cache write" value={formatTokens(tokens.cacheWrite)} />
 				<Fact label="Total tokens" value={formatTokens(tokens.total)} />
 			</dl>
-			{cost.unpricedTurns > 0 && cost.amount !== null && (
+			{costless > 0 && total !== null && (
 				<p className="text-meta text-text-3">
-					{countOf(cost.unpricedTurns, "turn")} reported no cost, so the
-					estimate leaves them out.
+					{countOf(costless, "turn")} reported no cost, so the estimate leaves
+					them out.
 				</p>
 			)}
 			{cost.unpricedTurns > 0 && model.agent && (
@@ -170,8 +174,10 @@ export function ModelCard({
 								) : (
 									""
 								)}
-								{countOf(model.turns, "turn")}. Cost is an estimate, from what
-								the agent reported.
+								{countOf(model.turns, "turn")}. Cost is an estimate,{" "}
+								{model.cost.estimate === null
+									? "from what the agent reported."
+									: "partly from prices per token."}
 							</DialogDescription>
 						</DialogHeader>
 						<ModelCardBody model={model} step={step} />
