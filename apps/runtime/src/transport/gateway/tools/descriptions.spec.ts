@@ -39,7 +39,7 @@ it("a connected app is told which tools only look: starting, messaging and stopp
 		pl_thread_stop: acts,
 	});
 	const inside = tools.find((t) => t.name === "pl_thread_send");
-	expect(annotationsFor(inside?.effect ?? "act")).toEqual(looks);
+	expect(annotationsFor(inside?.effect ?? "read")).toEqual(acts);
 });
 
 describe("every tool description follows the checklist (#1024 spec F, decision 6)", () => {
