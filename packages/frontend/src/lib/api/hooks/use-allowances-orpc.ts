@@ -12,6 +12,7 @@ export const useAllowances = () =>
 export function useSetAllowanceEverywhere() {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["allowances", "setEverywhere"],
 		mutationFn: (set: { id: string; everywhere: boolean }) =>
 			client.allowances.setEverywhere(set),
 		onSuccess: (list) =>
@@ -25,6 +26,7 @@ export function useSetAllowanceEverywhere() {
 export function useRemoveAllowance() {
 	const queryClient = useQueryClient();
 	return useMutation({
+		mutationKey: ["allowances", "remove"],
 		mutationFn: (id: string) => client.allowances.remove({ id }),
 		onSuccess: (left) =>
 			queryClient.setQueryData(

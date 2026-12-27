@@ -1937,6 +1937,8 @@ export function deriveTranscript(
 					key,
 					tone: "stale",
 					text: messageEndLine(event.message, event.ts, event.failure),
+					// A cut in a later turn keeps this end (#1334 L3).
+					at: event.ts,
 					// Without PrismaLens's own notice, which the bar above the box says.
 					...(isStopMessage(event.message)
 						? {}

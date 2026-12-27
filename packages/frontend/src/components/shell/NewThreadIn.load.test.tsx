@@ -30,6 +30,7 @@ it("says the list did not load when its code can't, and Retry loads it", async (
 		<NewThreadIn trigger={<button type="button">New</button>} />,
 		{
 			api: {
+				"sources.hostImages": { enabled: false },
 				"repositories.list": {
 					data: [{ id: "r1", fullName: "acme/api" }],
 					total: 1,

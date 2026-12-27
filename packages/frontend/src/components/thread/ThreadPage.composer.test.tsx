@@ -369,6 +369,11 @@ vi.mock("@/components/attention/thread-follow", () => ({
 	useThreadFollow: () => ({ follow: null, choose: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useThreadCommands: () => ({
+		list: { data: { commands: [] }, isError: false, refetch: vi.fn() },
+		stop: vi.fn(),
+	}),
+	useThreadJobs: () => ({ list: { data: undefined, isError: false } }),
 	useScheduledItems: () => ({
 		items: [],
 		stopped: 0,
@@ -449,7 +454,13 @@ vi.mock("./git/GitOutcome", async (importOriginal) => {
 });
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
+	useWatchPullRequest: () => ({ wants: () => undefined, set: vi.fn() }),
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+}));
+
+// The folder menu reads the host's apps, which this page test has no client for.
+vi.mock("@/components/shared/use-folder-opener", () => ({
+	useFolderOpener: () => null,
 }));
 
 vi.mock("@/hooks/use-page-title", () => ({

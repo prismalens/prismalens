@@ -14,7 +14,7 @@ import { lazyPart } from "@/lib/lazy";
 const Pending = () => (
 	<span
 		aria-hidden
-		className="size-4 shrink-0 rounded-[4px] bg-surface-3"
+		className="size-3.5 shrink-0 rounded-[4px] bg-surface-3"
 		data-testid="project-mark-pending"
 	/>
 );

@@ -41,7 +41,7 @@ export function AlwaysLine({ allowed }: { allowed: Allowance }) {
 				<CircleCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
 				{allowed.kind === "exact" ? (
 					<span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-						<span className="shrink-0">{words}</span>
+						<span className="shrink-0">{words}</span>{" "}
 						<button
 							type="button"
 							aria-expanded={whole}

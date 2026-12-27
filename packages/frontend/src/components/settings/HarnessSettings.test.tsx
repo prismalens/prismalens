@@ -97,6 +97,7 @@ const managed = vi.hoisted(() => ({
 vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
 	useAllowances: () => ({ data: [] }),
 	useRemoveAllowance: () => ({ mutate: vi.fn(), isPending: false }),
+	useSetAllowanceEverywhere: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
 	useManagedJobs: () => managed.jobs,

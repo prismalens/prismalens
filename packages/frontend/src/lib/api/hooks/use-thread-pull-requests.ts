@@ -33,6 +33,7 @@ export function usePanelPullRequests(
 export function useWatchPullRequest(threadId: string) {
 	const queryClient = useQueryClient();
 	const change = useMutation({
+		mutationKey: ["threads", "watchPullRequest", threadId],
 		mutationFn: ({ prId, on }: { prId: string; on: boolean }) =>
 			(on
 				? orpc.threads.watchPullRequest

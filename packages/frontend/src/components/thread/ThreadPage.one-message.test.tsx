@@ -32,6 +32,7 @@ vi.mock("./Composer", () => ({
 const h = vi.hoisted(() => ({ operates: true, stopped: 0, resume: vi.fn() }));
 
 vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useThreadJobs: () => ({ list: { data: undefined, isError: false } }),
 	useScheduledItems: () => ({
 		items: [],
 		stopped: h.stopped,
@@ -265,6 +266,7 @@ vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
+	useWatchPullRequest: () => ({ wants: () => undefined, set: vi.fn() }),
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
 }));
 

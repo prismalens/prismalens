@@ -13,6 +13,10 @@ import { useDetailsCard } from "../panel/use-details-card";
 import { GitButton } from "./BoxGit";
 
 vi.mock("@/lib/api/orpc-client", () => ({ orpc: {} }));
+// The folder menu reads the host's apps, which this test has no client for.
+vi.mock("@/components/shared/use-folder-opener", () => ({
+	useFolderOpener: () => null,
+}));
 vi.mock("../panel/GitDialog", () => ({
 	GitDialog: (p: { action: string }) => (
 		<div data-testid="dialog">{p.action}</div>

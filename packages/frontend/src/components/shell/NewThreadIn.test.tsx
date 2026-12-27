@@ -47,6 +47,7 @@ const serve = (rows: typeof REPOS) =>
 		/>,
 		{
 			api: {
+				"sources.hostImages": { enabled: false },
 				"repositories.list": { data: rows, total: rows.length },
 			},
 		},
@@ -155,6 +156,7 @@ describe("New thread asks which project first", () => {
 			<NewThreadIn trigger={<button type="button">New</button>} />,
 			{
 				api: {
+					"sources.hostImages": { enabled: false },
 					"repositories.list": () => {
 						throw new Error("offline");
 					},
