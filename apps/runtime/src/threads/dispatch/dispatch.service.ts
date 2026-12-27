@@ -3078,7 +3078,8 @@ export class DispatchService
 			if (stop.root !== undefined && rootOf(job, id) !== stop.root) return null;
 			if (queue) {
 				await queue.takeBackJobs(tx, [id]);
-				if (on || (await queue.waits(id, tx)))
+				// The person's Stop holds an empty line too, or another thread's message would resume this one.
+				if (on || !stop.by || (await queue.waits(id, tx)))
 					await queue.pause(id, by, "stop", tx);
 			}
 			// With the check, so no message the run takes on next is the one marked.
