@@ -16,11 +16,11 @@ export function ThemeToggle() {
 				variant="ghost"
 				size="icon"
 				onClick={() => setTheme(next)}
-				// One name in both themes: the prerendered shell is dark, so a theme-dependent name fails hydration.
+				// One name in both themes: boot-frame.html is drawn before the theme is known.
 				aria-label="Switch theme"
 				data-testid="theme-toggle"
 			>
-				{/* CSS picks the icon: the prerendered shell cannot know the cookie. */}
+				{/* CSS picks the icon: boot-frame.html cannot know the cookie. */}
 				<Sun className="size-4 dark:hidden" />
 				<Moon className="hidden size-4 dark:block" />
 			</Button>

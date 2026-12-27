@@ -12,7 +12,8 @@ export const core = define.area({
 		"apps/web/src/routes/__root.tsx",
 		"apps/web/src/routes/_authenticated.tsx",
 		"apps/web/src/router.tsx",
-		"apps/web/src/client.tsx",
+		"apps/web/index.html",
+		"apps/web/src/main.tsx",
 		"apps/web/src/routeTree.gen.ts",
 		"apps/web/src/app.css",
 		"apps/web/src/styles",
@@ -34,5 +35,18 @@ export const core = define.area({
 		"apps/runtime/src/middlewares",
 		"apps/runtime/src/shared",
 		"apps/runtime/src/modules/openapi",
+	],
+	data: ["operator.whoami", "threads.feed", "live.changes"],
+	words: { status: ["approval", "question", "failed", "working"] },
+	why: {
+		line: "One frame, one kit and one server core stand behind every page, so a fault here shows everywhere.",
+		issue: 1101,
+	},
+	tests: [
+		"src/components/Sidebar.test.tsx",
+		"src/components/shell/boot-frame.test.tsx",
+		"src/routes/_authenticated/places.routes.test.ts",
+		"src/lib/chunk-load.test.ts",
+		"e2e/features/shell.feature",
 	],
 });

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { composePage } from "@/lib/compose-pending";
-import { APPLICATION_SELECTOR, takesKeys } from "@/lib/takes-keys";
+import { composePage } from "./compose-pending";
+import { APPLICATION_SELECTOR, takesKeys } from "./takes-keys";
 
 /**
  * The prerendered shell shows the page before React runs, so a shortcut pressed then
