@@ -36,11 +36,6 @@ export interface WaitInput {
 	cursor?: string;
 }
 
-export const WAITED_AT_ONCE = 50;
-/** Threads looked through for the ones a caller started and has not settled. */
-const STARTED_LOOKED_AT = 200;
-/** A wait with no news for this long is dropped. */
-export const WAIT_KEPT_MS = 7 * 24 * 60 * 60_000;
 /** Refused reopens of an ended waiter before its waits are dropped. */
 const REOPEN_TRIES = 30;
 /** A thread goes quiet with no write, so its state is read again at least this often. */
@@ -106,7 +101,7 @@ export class ThreadWaits {
 			};
 		}
 		const started = await this.facts.of(
-			await this.facts.rows(caller, await caller.mine(), STARTED_LOOKED_AT),
+			await this.facts.rows(caller, await caller.mine()),
 		);
 		const open = started.filter((f) => !f.settled);
 		if (!open.length)
@@ -115,15 +110,7 @@ export class ThreadWaits {
 				"You started no thread that is still open.",
 				"Name the threads to wait for in `threads`.",
 			);
-		return {
-			ids: open.slice(0, WAITED_AT_ONCE).map((f) => f.row.id),
-			notes:
-				open.length > WAITED_AT_ONCE
-					? [
-							`Only the ${WAITED_AT_ONCE} with the newest activity are waited for; name the others.`,
-						]
-					: [],
-		};
+		return { ids: open.map((f) => f.row.id), notes: [] };
 	}
 
 	// ---------- a run ----------
@@ -205,19 +192,10 @@ export class ThreadWaits {
 		});
 		let left = false;
 		const byWaiter = new Map<string, Map<string, Date>>();
-		const old: string[] = [];
 		for (const w of waits) {
-			if (now - w.createdAt.getTime() >= WAIT_KEPT_MS) {
-				old.push(w.waiterId);
-				continue;
-			}
 			const its = byWaiter.get(w.waiterId) ?? new Map<string, Date>();
 			byWaiter.set(w.waiterId, its.set(w.targetId, w.createdAt));
 		}
-		if (old.length)
-			await this.prisma.threadWait.deleteMany({
-				where: { createdAt: { lte: new Date(now - WAIT_KEPT_MS) } },
-			});
 		for (const [waiter, its] of byWaiter)
 			try {
 				if (!(await this.tell(waiter, its))) left = true;
