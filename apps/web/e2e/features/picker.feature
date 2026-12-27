@@ -36,10 +36,10 @@ Feature: Agent and model picker
     Then the run asks for Codex, "gpt-5.6" and "high", and keeps them on the run
 
   Scenario: One model has one name, and a training tier says so
-    Given OpenCode offers "Claude Sonnet 5.5" and "DeepSeek V4.1 Flash (free)"
+    Given OpenCode offers "Claude Sonnet 5.5" and "MiMo V2.6 Flash (free)"
     When I choose "Claude Sonnet 5.5"
     Then the picker's chip, the Settings row and the box on Home all read "Claude Sonnet 5.5"
-    And "DeepSeek V4.1 Flash (free)" carries the warning "Trains on your prompts" and the picker ticks one model by its name, with no Default row
+    And "MiMo V2.6 Flash (free)" carries the warning "Trains on your prompts" and the picker ticks one model by its name, with no Default row
 
   Scenario: Rows carry their maker's mark, each tile holds its agent's models, Starred holds favourites across agents
     Then every row on an agent's tile carries a mark, and each tile shows only its agent's models

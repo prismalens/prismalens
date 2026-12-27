@@ -15,6 +15,8 @@ import {
 	CancelSubagentResultSchema,
 	CancelSubagentSchema,
 	CanonicalEventSchema,
+	ChangesBasesQuerySchema,
+	ChangesBasesSchema,
 	CompactThreadSchema,
 	EditQueuedMessageSchema,
 	EventFullInputSchema,
@@ -45,6 +47,7 @@ import {
 	SendThreadMessageResultSchema,
 	SendThreadMessageSchema,
 	SetAutoResumeSchema,
+	SetChangesBaseSchema,
 	SUBAGENT_EVENTS_MAX,
 	SubagentEventsInputSchema,
 	ThreadEventsPageSchema,
@@ -569,18 +572,47 @@ export const threadRunsContract = {
 		.output(RunDiffSchema),
 
 	/**
-	 * The run's live workspace against the commit it started at (#1020)
+	 * The run's live workspace against the last commit it shares with its base branch (#1020)
 	 * GET /threads/:id/changes
 	 */
 	getChanges: oc
 		.route({
 			method: "GET",
 			path: "/threads/{id}/changes",
-			summary: "Diff a run's live workspace against the commit it started at",
+			summary: "Diff a run's live workspace against its base branch",
 			tags: ["threadRuns"],
 		})
 		.input(WorktreeChangesQuerySchema)
 		.output(WorktreeChangesSchema),
+
+	/**
+	 * The branches the changes can be measured from
+	 * GET /threads/:id/changes/bases?repo=&query=
+	 */
+	getChangesBases: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/changes/bases",
+			summary: "List the branches a thread's changes can be measured from",
+			tags: ["threadRuns"],
+		})
+		.input(ChangesBasesQuerySchema)
+		.output(ChangesBasesSchema),
+
+	/**
+	 * Measure the thread's changes from another branch, kept with the thread
+	 * PUT /threads/:id/changes/base
+	 */
+	setChangesBase: oc
+		.route({
+			method: "PUT",
+			path: "/threads/{id}/changes/base",
+			summary: "Choose the branch a thread's changes are measured from",
+			tags: ["threadRuns"],
+		})
+		.meta({ access: "operate" })
+		.input(SetChangesBaseSchema)
+		.output(z.object({ branch: z.string().nullable() })),
 
 	/**
 	 * One file's text at a commit the Changes tab showed (#1101 category 16)

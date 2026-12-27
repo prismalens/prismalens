@@ -26,6 +26,7 @@ import {
 	resolve,
 } from "node:path";
 import {
+	type ChangesAgainst,
 	type DiffScope,
 	isSafeRepoPath,
 	type KeepWhy,
@@ -51,7 +52,7 @@ import {
 	worktreeRoots,
 } from "../../agents/harness/run-worktree.js";
 import * as clock from "../../host/clock.js";
-import { threadBase } from "./thread-base.js";
+import { changesBase } from "./changes-base.js";
 import {
 	baseEnv,
 	linkedPath,
@@ -149,6 +150,8 @@ interface Ends {
 	to: string;
 	turn: number | null;
 	live: boolean;
+	/** `all`: the branch `from` came from, null when none is known. */
+	against?: ChangesAgainst | null;
 }
 
 /** The scope's two commits; null when the run has no snapshot for it. */
@@ -163,8 +166,13 @@ async function endsOf(
 	if (scope === "uncommitted")
 		return { from: head, to: now, turn: null, live: false };
 	if (scope === "all") {
-		const from = await threadBase(store.root, store.repo, head, baseEnv());
-		return { from, to: now, turn: null, live: false };
+		const { commit, against } = await changesBase(
+			store.root,
+			store.repo,
+			head,
+			baseEnv(),
+		);
+		return { from: commit, to: now, turn: null, live: false, against };
 	}
 	const turns = known.turns ?? (await turnSnapshots(store));
 	if (scope === "turn") {
@@ -357,6 +365,7 @@ async function repoScoped(
 				to,
 				turn: ends.turn,
 				live: ends.live,
+				...(ends.against === undefined ? {} : { against: ends.against }),
 				states: Object.fromEntries(states),
 				outside: [...outside],
 				skipped,

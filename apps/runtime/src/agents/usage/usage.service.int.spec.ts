@@ -3,6 +3,7 @@
 
 import { rmSync } from "node:fs";
 import type { ModelPrice } from "@prismalens/wire";
+import { BUNDLED_MODEL_CATALOGUE } from "@prismalens/wire/config/harness";
 import type { LimitRead } from "../engine/index.js";
 import {
 	afterAll,
@@ -15,6 +16,7 @@ import {
 	vi,
 } from "vitest";
 import { harnessLimitSource } from "./limit-reads.js";
+import { storePriceList } from "./price-list.js";
 import { readQuota, UsageService } from "./usage.service.js";
 import { readTurnUsage } from "./usage.js";
 
@@ -970,7 +972,9 @@ describe("API estimates for unpriced turns (#1180)", () => {
 	): ModelPrice => ({ agent, provider, model, perMillion: { input, output } });
 
 	beforeEach(async () => {
-		await prisma.setting.deleteMany({ where: { key: "USAGE_PRICES" } });
+		await prisma.setting.deleteMany({
+			where: { key: { in: ["USAGE_PRICES", "MODEL_PRICES"] } },
+		});
 	});
 
 	async function turn(
@@ -1109,6 +1113,62 @@ describe("API estimates for unpriced turns (#1180)", () => {
 		expect(
 			(await summary()).models.map((m) => [m.agent, m.model, m.cost.estimate]),
 		).toEqual([["claude-code", "claude-sonnet-5-5", 3]]);
+	});
+
+	it("estimates a turn you gave no price by the built-in list and says when it was read, and a model it lacks has none", async () => {
+		await storePriceList(prisma, {
+			readAt: "2026-11-26T09:00:00Z",
+			agents: {
+				codex: {
+					"listed-model": [
+						{ from: "2026-11-01T00:00:00Z", input: 5, output: 30 },
+						{ from: "2026-11-26T11:59:59.500Z", input: 50, output: 300 },
+					],
+				},
+			},
+		});
+		await turn("codex", {
+			model: "listed-model",
+			inputTokens: 1_000_000,
+			outputTokens: 100_000,
+		});
+		await turn("codex", { model: "not-a-listed-model", inputTokens: 1_000 });
+		const s = await summary();
+		expect(s.models.map((m) => [m.model, m.cost.estimate])).toEqual([
+			["listed-model", 8],
+			["not-a-listed-model", null],
+		]);
+		expect(s.pricesFrom).toBe(BUNDLED_MODEL_CATALOGUE.updatedAt);
+	});
+
+	it("uses your price over the built-in one, and then names no date", async () => {
+		await storePriceList(prisma, {
+			readAt: "2026-11-26T09:00:00Z",
+			agents: {
+				codex: {
+					"listed-model": [
+						{ from: "2026-11-01T00:00:00Z", input: 5, output: 30 },
+					],
+				},
+			},
+		});
+		await new UsageService(prisma).setPrices({
+			prices: [price("codex", null, "listed-model", 2, 2)],
+		});
+		await turn("codex", { model: "listed-model", inputTokens: 1_000_000 });
+		const s = await summary();
+		expect([s.totals.cost.estimate, "pricesFrom" in s]).toEqual([2, false]);
+	});
+
+	it("filters by the agent that ran each turn, not the agent the thread has now", async () => {
+		await turn("codex", { inputTokens: 1_000 }, [opened("claude-sonnet-5-5")]);
+		const tokens = async (agent: string) =>
+			(
+				await new UsageService(prisma).summary({ range: "24h", agent }, NOW)
+			).totals.tokens.input;
+		expect([await tokens("claude-code"), await tokens("codex")]).toEqual([
+			1_000, 0,
+		]);
 	});
 
 	it("prices no turn by a model that an opening with none replaced", async () => {

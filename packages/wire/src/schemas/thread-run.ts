@@ -203,6 +203,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
 		from: z.string().optional(),
+		/** The branch the person measures its changes from; absent is automatic. */
+		changesBase: z.string().optional(),
 		/** Where its worktree started; absent for a URL, a run from before or a pinned follow-up. */
 		base: WorktreeBaseSchema.optional(),
 		/** Which credential cloned it (#673); absent on a run from before. */

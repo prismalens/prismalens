@@ -161,7 +161,7 @@ export type DiffScope = z.infer<typeof DiffScopeSchema>;
 export const WorktreeChangesQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		/** Absent: the run's workspace against the commit it started at, read from disk (#1020). */
+		/** Absent: the run's workspace against its base, read from disk (#1020). */
 		scope: DiffScopeSchema.optional(),
 		/** `scope=turn`: the turn's first event seq. */
 		turn: z
@@ -208,6 +208,48 @@ export const RevertBlockSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RevertBlock = z.infer<typeof RevertBlockSchema>;
 
+/** The branch a thread's changes are measured from: from the last commit HEAD shares with it. */
+export const ChangesAgainstSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		name: z.string(),
+		/** The person chose it; else it was found. */
+		picked: z.boolean(),
+		/** Every commit made in the thread is in it already. */
+		contained: z.boolean(),
+		/** The branch the person chose, when it can no longer be used and `name` stands in. */
+		gone: z.string().optional(),
+	}),
+);
+export type ChangesAgainst = z.infer<typeof ChangesAgainstSchema>;
+
+/** The branches a thread's changes can be measured from. */
+export const ChangesBasesQuerySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		repo: z.string().min(1),
+		query: z.string().max(200).optional(),
+	}),
+);
+export const ChangesBasesSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** The one used when none is picked. */
+		automatic: z.string().nullable(),
+		/** Newest first, without the branch checked out here; `remote`: there is no local one. */
+		branches: z.array(z.object({ name: z.string(), remote: z.boolean() })),
+		more: z.boolean(),
+	}),
+);
+export type ChangesBases = z.infer<typeof ChangesBasesSchema>;
+
+export const SetChangesBaseSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		repo: z.string().min(1),
+		/** Null goes back to the automatic one. */
+		branch: z.string().min(1).max(255).nullable(),
+	}),
+);
+
 export const ScopedDiffSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		scope: DiffScopeSchema,
@@ -233,6 +275,8 @@ export const ScopedDiffSchema = /* @__PURE__ */ lazySchema(() =>
 		redo: z.string().optional(),
 		/** `turn`: the revert that undid this turn, until its own undo brings the changes back; on the run's first repository. */
 		undone: z.string().optional(),
+		/** `all` and `outside`: the branch `from` came from; null when none is known, so `from` is the start commit. */
+		against: ChangesAgainstSchema.nullable().optional(),
 	}),
 );
 export type ScopedDiff = z.infer<typeof ScopedDiffSchema>;
@@ -242,7 +286,7 @@ export const WorktreeRepoChangesSchema = /* @__PURE__ */ lazySchema(() =>
 		z.object({
 			state: z.literal("ok"),
 			repo: z.string(),
-			/** The commit the server recorded when it made the workspace. */
+			/** The commit the changes are measured from. */
 			base: CommitShaSchema,
 			branch: z.string().nullable(),
 			files: z.array(WorktreeFileSchema),
@@ -282,7 +326,7 @@ export const WorktreeRepoChangesSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type WorktreeRepoChanges = z.infer<typeof WorktreeRepoChangesSchema>;
 
-/** The run's workspace against the commit it started at; no repos when it recorded no code. */
+/** The run's workspace against its base; no repos when it recorded no code. */
 export const WorktreeChangesSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		repos: z.array(WorktreeRepoChangesSchema),

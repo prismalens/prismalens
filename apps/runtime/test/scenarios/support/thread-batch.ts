@@ -6,7 +6,10 @@ import type {
 	ThreadBatchResult,
 	ThreadFeed,
 } from "@prismalens/wire";
+import type { Prisma } from "../../../src/store/index.js";
 import type { ScenarioApp } from "./scenario-app.js";
+
+export type ThreadData = Partial<Prisma.ThreadUncheckedCreateInput>;
 
 /** The batch routes and stored-thread fixtures the thread batch specs share (#1334 L16). */
 export function batchHelpers(pl: ScenarioApp) {
@@ -38,7 +41,7 @@ export function batchHelpers(pl: ScenarioApp) {
 		apply((await count(action, { ids })).batchId);
 
 	/** A stored thread with no run behind it. */
-	const thread = async (data: Record<string, unknown> = {}) =>
+	const thread = async (data: ThreadData = {}) =>
 		(await db()).thread.create({
 			data: {
 				status: "completed",
@@ -46,7 +49,7 @@ export function batchHelpers(pl: ScenarioApp) {
 				harness: "claude-code",
 				lastTurnOutcome: "answered",
 				...data,
-			} as never,
+			},
 		});
 	const row = async (id: string) =>
 		(await db()).thread.findUnique({ where: { id } });

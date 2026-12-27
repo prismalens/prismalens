@@ -573,6 +573,10 @@ vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
 }));
 
+vi.mock("./diff/DiffSurface", () => ({
+	DiffSurface: () => null,
+	preloadDiffParts: async () => {},
+}));
 vi.mock("./SubagentPane", () => ({
 	SubagentPane: () => <div data-testid="subagent-pane" />,
 }));

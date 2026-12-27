@@ -259,14 +259,16 @@ jobs:
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
-    # The limits replay is the api's long pole, so it runs beside the rest of the api's suite; `test-coverage` holds the floors.
+    # The limits replay is the api's long pole, so it runs beside the rest, itself in two shards; `test-coverage` holds the floors.
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: packages
-          - part: api
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts
+          - part: api-1
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
+          - part: api-2
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
           - part: api-replay
             vitest: test/scenarios/limits-replay.int.spec.ts
     steps:
@@ -301,6 +303,7 @@ jobs:
       # From here the user's home, its data folders and OS temp are empty sentinel folders (fslayout1 §2.3).
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
+        id: sentinel
         run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
 
       # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
@@ -353,16 +356,17 @@ jobs:
           node scripts/warnings-gate.mjs unit --log apps/runtime/unit-output.log
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.part != 'packages' && needs.changes.outputs.draft != 'true'
+        if: matrix.part != 'packages' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.api != 'false'
         with:
           name: api-blob-${{ matrix.part }}
           path: apps/runtime/.vitest/blob/
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
       # Anything a test left outside its harness home fails here; a seeded escape in each root must too.
       - name: Home sentinel
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sentinel.outcome == 'success' }}
         run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
       # The PR's added lines no test runs, in the job summary and inline on the diff; never fails.
@@ -411,7 +415,12 @@ jobs:
 
       - name: Merge the shards and check the floors
         working-directory: apps/runtime
-        run: pnpm exec vitest run --merge-reports --coverage
+        # Vitest merges whatever it finds, so a part that never arrived has to fail here.
+        run: |
+          for part in api-1 api-2 api-replay; do
+            [ -s ".vitest/blob/$part.json" ] || { echo "::error::no test report from $part" >&2; exit 1; }
+          done
+          pnpm exec vitest run --merge-reports --coverage
 
       - name: Changed-line coverage
         if: github.event_name == 'pull_request'
@@ -430,8 +439,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: api
-            vitest: --exclude test/scenarios/limits-replay.int.spec.ts
+          - part: api-1
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=1/2
+          - part: api-2
+            vitest: --exclude test/scenarios/limits-replay.int.spec.ts --shard=2/2
           - part: api-replay
             vitest: test/scenarios/limits-replay.int.spec.ts
     steps:
@@ -487,13 +498,12 @@ jobs:
           SELECT: ${{ matrix.vitest }}
         # A real browser has no coherent clock here: faked, it takes over 20 s to start; exempted
         # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. Every spec that
-        # launches one has "browser" in its name and runs on the real clock only. So do the unit
-        # project and the logger: they read real files' times and wait on worker threads.
+        # launches one has "browser" in its name and runs on the real clock only. So does the
+        # unit project: its tests read real files' times and wait on worker threads.
         run: >-
           LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
-          pnpm exec vitest run --project small --project medium $SELECT
-          --exclude 'src/host/logger/**' --exclude 'test/scenarios/*browser*.int.spec.ts'
-          --exclude 'src/host/browser/*.int.spec.ts'
+          pnpm exec vitest run $SELECT --exclude 'test/scenarios/*browser*.int.spec.ts'
+          --exclude 'src/host/browser/*.int.spec.ts' --project small --project medium
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball
   # (prismalens — the @prismalens/* closure is bundled into it, issue #193) and
@@ -672,6 +682,7 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
       - name: Point the home and temp at the sentinel
+        id: sentinel
         run: node scripts/home-sentinel.mjs env "$env:RUNNER_TEMP\home-sentinel" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # The release gate's shortcut and desktop-smoke steps are Windows-only tests, skipped in `lint`.
@@ -704,7 +715,7 @@ jobs:
           try { Invoke-Pester scripts/install -Output Detailed -CI } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 
       - name: Home sentinel
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sentinel.outcome == 'success' }}
         run: node scripts/home-sentinel.mjs prove "$env:RUNNER_TEMP\home-sentinel"
 
   lint:
@@ -771,13 +782,14 @@ jobs:
 
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
+        id: sentinel
         run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
 
       - name: Script tests
         run: node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'
 
       - name: Home sentinel
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.sentinel.outcome == 'success' }}
         run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
