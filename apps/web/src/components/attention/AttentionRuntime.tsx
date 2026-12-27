@@ -21,6 +21,7 @@ import {
 	useTabFocused,
 	useUnreadAttention,
 } from "@/lib/attention/use-attention";
+import { HOME_API, hostFetch } from "@/lib/host/device-key";
 import { useHost } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 import { ownError } from "@/lib/save-errors";
@@ -263,10 +264,9 @@ export function AttentionRuntime() {
 			native.current = null;
 			void ownError(
 				"Quiet: the page is leaving",
-				fetch("/api/attention/delivery", {
+				hostFetch(HOME_API, "/api/attention/delivery", {
 					method: "POST",
 					headers: { "content-type": "application/json" },
-					credentials: "include",
 					keepalive: true,
 					body: JSON.stringify({
 						id,

@@ -6,6 +6,7 @@ import { useContext } from "react";
 import { client, homeReads, orpc } from "@/lib/api/orpc-client";
 import type { ReadCursor } from "@/lib/api/read-cursor";
 import { saveErrors } from "@/lib/save-errors";
+import { HOME_API } from "./device-key";
 import type { HostApi } from "./host-api";
 
 /** The server this page was loaded from. */
@@ -45,7 +46,7 @@ function homeSession(queryClient: QueryClient): HostSession {
 	return {
 		id: HOME,
 		epoch: "",
-		base: "/api",
+		...HOME_API,
 		queryClient,
 		get client() {
 			return client;
@@ -57,7 +58,6 @@ function homeSession(queryClient: QueryClient): HostSession {
 			return homeReads;
 		},
 		signal: new AbortController().signal,
-		key: (name) => name,
 	};
 }
 

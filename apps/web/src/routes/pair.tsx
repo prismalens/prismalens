@@ -21,6 +21,7 @@ import { TitleBarStrip } from "@/components/TitleBarStrip";
 import { operatorQueryOptions, useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { pairingName } from "@/lib/device-name";
+import { deviceKey, storeDeviceKey } from "@/lib/host/device-key";
 import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { storeTerminalKey, terminalKey } from "@/lib/terminal/key";
@@ -31,7 +32,8 @@ export const Route = createFileRoute("/pair")({
 });
 
 function PairPage() {
-	const { client, orpc } = useHost();
+	const host = useHost();
+	const { client, orpc } = host;
 	usePageTitle("Pair this device");
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
@@ -59,6 +61,7 @@ function PairPage() {
 			meta: { ownError: "The pairing page says why" },
 		}),
 		onSuccess: async (data) => {
+			storeDeviceKey(host, data.deviceKey);
 			if (data.terminalKey) storeTerminalKey(data.terminalKey);
 			await queryClient.invalidateQueries({
 				queryKey: operatorQueryOptions(queryClient).queryKey,
@@ -71,32 +74,42 @@ function PairPage() {
 		// Keyed on the token, so a new link pasted after a failed one is redeemed.
 		if (!token || operator.isPending || attempted.current === token) return;
 		attempted.current = token;
-		// `pl up` prints a fresh link on every start. A browser that already
-		// holds this machine's session leaves it unused rather than pairing twice.
-		if (operator.managesPairing) {
-			// A host browser paired before the terminal existed, or that lost its
-			// key, spends this link on the key instead of pairing again (#931).
-			if (!terminalKey()) {
-				void ownError(
-					"Quiet: a terminal asks for the key itself",
-					client.terminal.claimKey({ token }),
-				)
-					.then(({ key }) => storeTerminalKey(key))
-					.catch(() => {})
-					.finally(() => navigate({ to: "/" }));
-				return;
-			}
-			navigate({ to: "/" });
-			return;
-		}
 		void (async () => {
+			// `pl up` prints a fresh link on every start. A browser that already
+			// holds this machine's session leaves it unused rather than pairing twice.
+			if (operator.managesPairing) {
+				// One that lacks either key spends the link on both (#931).
+				if (!terminalKey() || !deviceKey(host))
+					await ownError(
+						"Quiet: a device still without its key pairs with this link",
+						client.terminal.claimKey({ token }),
+					).then(
+						(keys) => {
+							storeTerminalKey(keys.key);
+							storeDeviceKey(host, keys.deviceKey);
+						},
+						() => {},
+					);
+				if (deviceKey(host)) {
+					navigate({ to: "/" });
+					return;
+				}
+			}
 			const name =
 				typeof navigator === "undefined"
 					? undefined
 					: await pairingName(navigator);
 			redeem.mutate({ token, name });
 		})();
-	}, [token, operator.isPending, operator.managesPairing, navigate, redeem]);
+	}, [
+		token,
+		operator.isPending,
+		operator.managesPairing,
+		navigate,
+		redeem,
+		client,
+		host,
+	]);
 
 	return (
 		<PairView token={token} operatorReason={operator.reason} redeem={redeem} />

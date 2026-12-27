@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import type { IncomingMessage } from "node:http";
 import { promisify } from "node:util";
 import type { Plugin } from "vite";
+import { DEVICE_KEY_ITEM } from "./src/lib/host/device-key-item.ts";
 
 const run = promisify(execFile);
 const RETRY_AFTER_FAILURE_MS = 10_000;
@@ -36,6 +37,18 @@ export async function isPaired(
 	return body.via !== null;
 }
 
+interface DevDevice {
+	cookies: string[];
+	key: string;
+}
+
+/** Leaves the device's key in this origin's storage, then opens the page that was asked for. */
+export function keepKeyPage(key: string, url: string): string {
+	const text = (value: string) =>
+		JSON.stringify(value).replaceAll("<", "\\u003c");
+	return `<!doctype html><script>localStorage.setItem(${text(DEVICE_KEY_ITEM)},${text(key)});location.replace(${text(url)})</script>`;
+}
+
 /**
  * `vite dev` only: pair the browser as this machine's host with no link to
  * find. The device is minted and redeemed through the real API,
@@ -43,10 +56,10 @@ export async function isPaired(
  * which pairs itself (e2e/pair.setup.ts).
  */
 export function devPair(options: { apiOrigin: string }): Plugin {
-	let inflight: Promise<string[]> | null = null;
+	let inflight: Promise<DevDevice> | null = null;
 	let failedAt = 0;
 
-	async function pair(): Promise<string[]> {
+	async function pair(): Promise<DevDevice> {
 		const { stdout } = await run(
 			"pnpm",
 			["--silent", "--filter", "prismalens", "cli", "pair", "--operator"],
@@ -60,7 +73,8 @@ export function devPair(options: { apiOrigin: string }): Plugin {
 			body: JSON.stringify({ token, name: "dev browser" }),
 		});
 		if (!res.ok) throw new Error(`redeem ${res.status}: ${await res.text()}`);
-		return res.headers.getSetCookie();
+		const { deviceKey } = (await res.json()) as { deviceKey: string };
+		return { cookies: res.headers.getSetCookie(), key: deviceKey };
 	}
 
 	return {
@@ -84,11 +98,10 @@ export function devPair(options: { apiOrigin: string }): Plugin {
 					inflight ??= pair().finally(() => {
 						inflight = null;
 					});
-					const cookies = await inflight;
-					res.statusCode = 302;
+					const { cookies, key } = await inflight;
 					for (const c of cookies) res.appendHeader("set-cookie", c);
-					res.setHeader("location", req.url ?? "/");
-					res.end();
+					res.setHeader("content-type", "text/html; charset=utf-8");
+					res.end(keepKeyPage(key, req.url ?? "/"));
 				} catch (error) {
 					failedAt = Date.now();
 					server.config.logger.warn(

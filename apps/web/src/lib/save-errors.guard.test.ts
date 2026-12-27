@@ -28,7 +28,7 @@ const isReason = (text: string) => text.trim().split(/\s+/).length >= 3;
 
 /** What a file does that would leave a failed save unsaid. */
 function unsaid(name: string, text: string): string[] {
-	if (!/\b(orpc|client|fetch|QueryClient|useMutation|ownError)\b/.test(text)) return [];
+	if (!/\b(orpc|client|fetch|hostFetch|QueryClient|useMutation|ownError)\b/.test(text)) return [];
 	const file = ts.createSourceFile(
 		name,
 		text,
@@ -106,7 +106,7 @@ function unsaid(name: string, text: string): string[] {
 			const procedure = /^(?:orpc\.(.+)\.call|client\.(.+))$/.exec(path);
 			const id = procedure?.[1] ?? procedure?.[2];
 			const raw =
-				/(^|\.)fetch$/.test(path) &&
+				/(^|\.)(fetch|hostFetch)$/.test(path) &&
 				/method:"(POST|PUT|PATCH|DELETE)"/.test(plain(node));
 			if (((id && writes.has(id)) || raw) && !covered(node))
 				say(node, `${id ?? "fetch"} outside a mutation`);
@@ -155,6 +155,7 @@ describe("the check itself", () => {
 			"a save with no name, so no retry clears its failure",
 		],
 		['fetch("/api/x", { method: "PUT" })', "fetch outside a mutation"],
+		['hostFetch(at, "/api/x", { method: "PUT" })', "fetch outside a mutation"],
 		["new QueryClient()", "a query client without saveErrors()"],
 		[
 			"new QueryClient({ mutationCache: new MutationCache() })",

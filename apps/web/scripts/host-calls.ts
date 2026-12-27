@@ -4,6 +4,8 @@
 /**
  * A call through the module's own `client` or `orpc` always reaches the page's server, even in a
  * thread of a paired host. A query key names no host, so building one there is fine.
+ *
+ * A `fetch` that writes carries no device key, so the server refuses it: `hostFetch` sends one.
  */
 import { globSync, readFileSync } from "node:fs";
 import ts from "typescript";
@@ -46,13 +48,34 @@ function shadowed(id: ts.Identifier): boolean {
 }
 
 const calls: string[] = [];
+const keyless: string[] = [];
 for (const file of globSync("src/**/*.{ts,tsx}")) {
 	const name = file.replaceAll("\\", "/");
 	if (/\.test\.|^src\/test\/|^src\/lib\/host\//.test(name) || HOME_ONLY[name])
 		continue;
 	const text = readFileSync(file, "utf8");
-	if (!text.includes("/orpc-client")) continue;
+	const own = text.includes("/orpc-client");
+	if (!own && !/\bfetch\(/.test(text)) continue;
 	const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+	const reads = (options: ts.Expression | undefined) =>
+		!options ||
+		(ts.isObjectLiteralExpression(options) &&
+			options.properties.every(
+				(p) => p.name !== undefined && p.name.getText() !== "method",
+			));
+	const writes = (n: ts.Node): void => {
+		if (
+			ts.isCallExpression(n) &&
+			/^((window|globalThis|self)\.)?fetch$/.test(n.expression.getText()) &&
+			!reads(n.arguments[1])
+		) {
+			const { line } = source.getLineAndCharacterOfPosition(n.getStart());
+			keyless.push(`${name}:${line + 1}`);
+		}
+		ts.forEachChild(n, writes);
+	};
+	writes(source);
+	if (!own) continue;
 	const mine = new Set<string>();
 	for (const s of source.statements)
 		if (
@@ -92,6 +115,12 @@ for (const file of globSync("src/**/*.{ts,tsx}")) {
 if (calls.length) {
 	console.error(
 		`These always call the page's own server. Take \`client\` or \`orpc\` from \`useHost()\`, or from \`hostSession(host)\` outside a component:\n${calls.join("\n")}`,
+	);
+	process.exit(1);
+}
+if (keyless.length) {
+	console.error(
+		`These may write without this device's key. Send them with \`hostFetch\` (src/lib/host/device-key.ts):\n${keyless.join("\n")}`,
 	);
 	process.exit(1);
 }

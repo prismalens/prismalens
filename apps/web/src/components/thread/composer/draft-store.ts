@@ -13,6 +13,7 @@ import {
 } from "@prismalens/wire";
 import { createStore, del, get, keys, set } from "idb-keyval";
 import { readStored, writeStored } from "@/hooks/use-persisted-state";
+import { hostFetch } from "@/lib/host/device-key";
 import { type AnyHost, hostSession } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 
@@ -154,13 +155,16 @@ export function keepaliveSave(
 	try {
 		void ownError(
 			"Quiet: the page is leaving, and this browser keeps the draft",
-			fetch(`${hostSession(host).base}/drafts/${encodeURIComponent(scope)}`, {
-				method: "PUT",
-				body: json,
-				headers: { "content-type": "application/json" },
-				credentials: "include",
-				keepalive: true,
-			}),
+			hostFetch(
+				hostSession(host),
+				`${hostSession(host).base}/drafts/${encodeURIComponent(scope)}`,
+				{
+					method: "PUT",
+					body: json,
+					headers: { "content-type": "application/json" },
+					keepalive: true,
+				},
+			),
 		).catch(() => {});
 		return true;
 	} catch {

@@ -9,6 +9,7 @@ import {
 	attachmentKind,
 	MAX_ATTACHMENTS_PER_MESSAGE,
 } from "@prismalens/wire";
+import { hostFetch, type KeyedHost } from "@/lib/host/device-key";
 import { type AnyHost, hostSession } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { uploadProblem } from "./send-problems";
@@ -104,8 +105,10 @@ export function uploadThreadAttachment(
 	file: File,
 	signal?: AbortSignal,
 ): Promise<Attachment> {
-	const { base } = hostSession(host);
+	const session = hostSession(host);
+	const { base } = session;
 	return uploadTo(
+		session,
 		"runId" in owner
 			? `${base}/threads/${owner.runId}/attachments`
 			: `${base}/threads/drafts/${owner.draftKey}/attachments`,
@@ -115,6 +118,7 @@ export function uploadThreadAttachment(
 }
 
 async function uploadTo(
+	host: KeyedHost,
 	url: string,
 	file: File,
 	signal?: AbortSignal,
@@ -123,12 +127,7 @@ async function uploadTo(
 	body.append("file", file, file.name);
 	const res = await ownError(
 		"The file's chip says why",
-		fetch(url, {
-			method: "POST",
-			body,
-			credentials: "include",
-			signal,
-		}),
+		hostFetch(host, url, { method: "POST", body, signal }),
 	);
 	const data = (await res.json().catch(() => ({}))) as
 		| Attachment

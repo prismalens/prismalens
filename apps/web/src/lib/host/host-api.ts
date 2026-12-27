@@ -10,6 +10,7 @@ import type { Contract } from "@prismalens/wire";
 import routes from "@prismalens/wire/contract.min.json";
 import { LIVE_CURSOR_HEADER, type ReadCursor } from "@/lib/api/read-cursor";
 import { afterFirstPaint, takeEarly } from "@/lib/first-paint";
+import { hostFetch, type KeyedHost } from "./device-key";
 
 /** The server could not be reached. */
 export class ConnectionError extends Error {
@@ -19,16 +20,14 @@ export class ConnectionError extends Error {
 	}
 }
 
-export interface HostApiOptions {
-	/** The host's API root on this origin, e.g. `/api`. */
-	base: string;
+export interface HostApiOptions extends KeyedHost {
 	reads: ReadCursor;
 	/** Ends every call in flight when the host is closed. */
 	signal?: AbortSignal;
 }
 
 /** One host's API client and query options, each bound to that host's address. */
-export function createHostApi({ base, reads, signal }: HostApiOptions) {
+export function createHostApi({ base, key, reads, signal }: HostApiOptions) {
 	// Node tests have no page to be relative to.
 	const origin =
 		typeof window === "undefined" ? "http://localhost" : window.location.origin;
@@ -36,9 +35,8 @@ export function createHostApi({ base, reads, signal }: HostApiOptions) {
 	const send = (input: RequestInfo | URL, init?: RequestInit) => {
 		const own =
 			init?.signal ?? (input instanceof Request ? input.signal : null);
-		return fetch(input, {
+		return hostFetch({ base, key }, input, {
 			...init,
-			credentials: "include",
 			...(signal && {
 				signal: own ? AbortSignal.any([own, signal]) : signal,
 			}),
@@ -61,9 +59,11 @@ export function createHostApi({ base, reads, signal }: HostApiOptions) {
 				const read = () => afterFirstPaint(at, () => send(input, init));
 				let response = await (early ?? read());
 				// The HTML's answer predates the change stream this page joined since: ask again.
+				// It carries no device key either, so a route that takes one refused it.
 				if (
 					early &&
-					reads.beforeJoin(response.headers.get(LIVE_CURSOR_HEADER), true)
+					(response.status === 403 ||
+						reads.beforeJoin(response.headers.get(LIVE_CURSOR_HEADER), true))
 				)
 					response = await read();
 				signal?.throwIfAborted();

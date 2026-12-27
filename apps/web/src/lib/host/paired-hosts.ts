@@ -21,13 +21,14 @@ export function openHost(at: HostAddress): HostSession {
 	closeHost(at.id);
 	const end = new AbortController();
 	const reads = createReadCursor();
+	const key = (name: string) => `${name}@${at.id}`;
 	const session: HostSession = {
 		...at,
-		...createHostApi({ base: at.base, reads, signal: end.signal }),
+		...createHostApi({ base: at.base, key, reads, signal: end.signal }),
 		queryClient: createHostQueryClient(),
 		reads,
 		signal: end.signal,
-		key: (name) => `${name}@${at.id}`,
+		key,
 	};
 	claimClient(session);
 	open.set(at.id, { session, end });
