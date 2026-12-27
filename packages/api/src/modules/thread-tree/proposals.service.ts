@@ -60,6 +60,8 @@ export const AGENT_SHARE =
 export class ProposalsService implements OnApplicationBootstrap {
 	/** Cards whose change is running in this process now; any other `applying` card was cut off. */
 	private readonly applyingNow = new Set<string>();
+	/** The last card being filed per thread: the next waits, so one change asked twice at once is one card. */
+	private readonly filing = new Map<string, Promise<unknown>>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -112,6 +114,24 @@ export class ProposalsService implements OnApplicationBootstrap {
 				if (!failure) throw e;
 				return { error: (e as Error).message, failure };
 			}
+		}
+		const filed = (this.filing.get(threadId) ?? Promise.resolve())
+			.catch(() => undefined)
+			.then(() => this.file(threadId, change, why));
+		this.filing.set(threadId, filed);
+		try {
+			return await filed;
+		} finally {
+			if (this.filing.get(threadId) === filed) this.filing.delete(threadId);
+		}
+	}
+
+	private async file(
+		threadId: string,
+		change: ProposalChange,
+		why: string,
+	): Promise<Proposal | { error: string }> {
+		if (change.kind === "project_add") {
 			// The same call made again gets the card already open.
 			const same = await this.prisma.proposal.findFirst({
 				where: {
