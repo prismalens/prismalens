@@ -330,9 +330,7 @@ export function restoreScript(now: Kept, taken: RemovedScript): Kept | null {
 			: { ...others, [taken.command]: taken.was };
 	return {
 		metadata: now.metadata,
-		overrides: Object.keys(overrides).length
-			? JSON.stringify(overrides)
-			: null,
+		overrides: Object.keys(overrides).length ? JSON.stringify(overrides) : null,
 	};
 }
 
