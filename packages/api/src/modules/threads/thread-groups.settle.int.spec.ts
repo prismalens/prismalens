@@ -42,7 +42,7 @@ async function group(name: string, parentGroupId: string | null = null): Promise
 /** One quiet, seen thread in the status `facts` give it, created `minute` minutes after a fixed time. */
 async function threadIn(groupId: string | null, title: string, minute: number, facts: Facts = {}): Promise<string> {
 	const prisma = await pl.prisma();
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
 			kind: "chat",
 			status: "completed",
@@ -89,7 +89,7 @@ async function threadIn(groupId: string | null, title: string, minute: number, f
 	}
 	if (facts.wake)
 		await prisma.threadWake.create({
-			data: { investigationId: id, kind: "limit", at: at(minute), reason: "wake", state: "pending", payload: "{}", ...facts.wake },
+			data: { threadId: id, kind: "limit", at: at(minute), reason: "wake", state: "pending", payload: "{}", ...facts.wake },
 		});
 	return id;
 }
@@ -101,12 +101,12 @@ async function feedOf(groupId: string) {
 
 async function row(id: string) {
 	const prisma = await pl.prisma();
-	return prisma.investigation.findUniqueOrThrow({ where: { id } });
+	return prisma.thread.findUniqueOrThrow({ where: { id } });
 }
 
 async function rowsOf(ids: string[]) {
 	const prisma = await pl.prisma();
-	return prisma.investigation.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } });
+	return prisma.thread.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } });
 }
 
 const settleGroup = (id: string) => pl.api<SettleGroupResponse>(`/thread-groups/${id}/settle`, { method: "POST" });
@@ -161,10 +161,10 @@ describe("Settle finished", () => {
 			elsewhere: await threadIn(null, "elsewhere", 24),
 		};
 		const owingPr = await prisma.pullRequest.create({
-			data: { investigationId: t.owes, host: "github", url: "https://github.com/acme/repo/pull/9002", repo: "acme/repo", number: 9002, source: "branch", state: "open" },
+			data: { threadId: t.owes, host: "github", url: "https://github.com/acme/repo/pull/9002", repo: "acme/repo", number: 9002, source: "branch", state: "open" },
 		});
 		await prisma.prSubscription.create({
-			data: { investigationId: t.owes, prId: owingPr.id, url: owingPr.url, createdBy: "auto", state: "active", spec: "{}", since: at(20) },
+			data: { threadId: t.owes, prId: owingPr.id, url: owingPr.url, createdBy: "auto", state: "active", spec: "{}", since: at(20) },
 		});
 		const shown = [...(await feedOf(g)), ...(await feedOf(n))];
 		expect(Object.fromEntries(shown.map((r) => [r.title, r.state?.status]))).toEqual({
@@ -240,8 +240,8 @@ describe("Settle finished", () => {
 		const prisma = await pl.prisma();
 
 		const res = await settleGroup(g);
-		await prisma.investigation.update({ where: { id: t.past }, data: { teardownAt: new Date(Date.now() - 1_000) } });
-		await prisma.investigation.update({ where: { id: t.cleared }, data: { teardownAt: null } });
+		await prisma.thread.update({ where: { id: t.past }, data: { teardownAt: new Date(Date.now() - 1_000) } });
+		await prisma.thread.update({ where: { id: t.cleared }, data: { teardownAt: null } });
 		const settledAt = (await rowsOf(Object.values(t))).map((r) => r.settledAt?.getTime());
 		const undone = await unsettleGroup(res.settled as string);
 
@@ -291,12 +291,12 @@ describe("Settle finished", () => {
 		const t: Ids = { stays: await threadIn(g, "stays", 10), reopened: await threadIn(g, "reopened", 11) };
 		expect((await settleGroup(g)).ids.slice().sort()).toEqual(Object.values(t).sort());
 		for (const [title, id] of Object.entries(t))
-			await prisma.cronJob.create({ data: { investigationId: id, name: `job of ${title}`, schedule: "0 * * * *", prompt: "done", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") } });
+			await prisma.cronJob.create({ data: { threadId: id, name: `job of ${title}`, schedule: "0 * * * *", prompt: "done", recurring: true, nextAt: new Date("2099-01-01T00:00:00.000Z") } });
 		await pl.api<SettleResponse>(`/threads/${t.reopened}/settle`, { method: "POST", body: { settled: false } });
 		await pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!.teardownDue(new Date(Date.now() + 60 * 60_000));
 
-		const crons = await prisma.cronJob.findMany({ where: { investigationId: { in: Object.values(t) } }, select: { investigationId: true } });
-		expect(crons).toEqual([{ investigationId: t.reopened }]);
+		const crons = await prisma.cronJob.findMany({ where: { threadId: { in: Object.values(t) } }, select: { threadId: true } });
+		expect(crons).toEqual([{ threadId: t.reopened }]);
 	});
 });
 
@@ -319,13 +319,13 @@ describe("A settle whose write fails or whose threads change under it", () => {
 	});
 
 	const races: Array<[string, "changed" | "pinned", (id: string, g: string) => Promise<unknown>]> = [
-		["a run starts", "changed", async (id) => (await pl.prisma()).investigation.update({ where: { id }, data: { status: "running" } })],
-		["it is pinned", "pinned", async (id) => (await pl.prisma()).investigation.update({ where: { id }, data: { pinnedAt: at(30) } })],
-		["it leaves the group", "changed", async (id) => (await pl.prisma()).investigation.update({ where: { id }, data: { groupId: null } })],
+		["a run starts", "changed", async (id) => (await pl.prisma()).thread.update({ where: { id }, data: { status: "running" } })],
+		["it is pinned", "pinned", async (id) => (await pl.prisma()).thread.update({ where: { id }, data: { pinnedAt: at(30) } })],
+		["it leaves the group", "changed", async (id) => (await pl.prisma()).thread.update({ where: { id }, data: { groupId: null } })],
 		[
 			"a wake is set",
 			"changed",
-			async (id) => (await pl.prisma()).threadWake.create({ data: { investigationId: id, kind: "agent", at: at(9000), reason: "later", payload: "{}", state: "pending" } }),
+			async (id) => (await pl.prisma()).threadWake.create({ data: { threadId: id, kind: "agent", at: at(9000), reason: "later", payload: "{}", state: "pending" } }),
 		],
 		[
 			"its pull request starts failing checks",
@@ -333,7 +333,7 @@ describe("A settle whose write fails or whose threads change under it", () => {
 			async (id) =>
 				(await pl.prisma()).pullRequest.create({
 					data: {
-						investigationId: id,
+						threadId: id,
 						host: "github",
 						url: `https://github.com/acme/repo/pull/${randomUUID().slice(0, 4)}`,
 						repo: "acme/repo",

@@ -202,7 +202,7 @@ export async function executeTool(
 			outcome = fail(
 				"internal",
 				`${tool.name} failed inside PrismaLens.`,
-				"Do not retry this call; continue the investigation without it.",
+				"Do not retry this call; continue the thread without it.",
 			);
 		} finally {
 			clearTimeout(timer);

@@ -51,7 +51,7 @@ describe("state semantics", () => {
 
 describe("latestRun (#673: runs as threads)", () => {
 	const thread = {
-		investigations: [
+		threadRuns: [
 			{ id: "chat-new", kind: "chat", createdAt: "2026-10-07T12:00:00Z" },
 			{ id: "inv", kind: "report", createdAt: "2026-10-07T10:00:00Z" },
 			{ id: "legacy", createdAt: "2026-10-07T09:00:00Z" },
@@ -65,7 +65,7 @@ describe("latestRun (#673: runs as threads)", () => {
 	it("filters by kind, and a row without one is a chat", () => {
 		expect(latestRun(thread, { kind: "chat" })?.id).toBe("chat-new");
 		const reportNewest = {
-			investigations: [
+			threadRuns: [
 				{ id: "old-report", kind: "report", createdAt: "2026-10-07T12:00:00Z" },
 				{ id: "older-chat", kind: "chat", createdAt: "2026-10-07T10:00:00Z" },
 			],
@@ -73,10 +73,10 @@ describe("latestRun (#673: runs as threads)", () => {
 		expect(latestRun(reportNewest, { kind: "chat" })?.id).toBe("older-chat");
 		expect(
 			latestRun(
-				{ investigations: [thread.investigations[2]] },
+				{ threadRuns: [thread.threadRuns[2]] },
 				{ kind: "chat" },
 			)?.id,
 		).toBe("legacy");
-		expect(latestRun({ investigations: [] }, { kind: "chat" })).toBeNull();
+		expect(latestRun({ threadRuns: [] }, { kind: "chat" })).toBeNull();
 	});
 });

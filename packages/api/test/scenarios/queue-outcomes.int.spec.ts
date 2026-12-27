@@ -60,7 +60,7 @@ const arrives = (key: string, times = 1) =>
 	);
 
 const quiet = () => new Promise((r) => setTimeout(r, 2_000));
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const becomes = (id: string, status: string) =>
 	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 30_000);
 
@@ -92,7 +92,7 @@ const eventsOf = async (id: string) => (await pl.api<{ events: Stored[] }>(`${th
 
 async function start(session = "queue-outcomes", harness = "opencode") {
 	const key = word();
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness },
 	});
@@ -353,7 +353,7 @@ describe("a device that may only read", () => {
 		await rows(m.id);
 		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
 			label: "phone",
-			scopes: ["investigate:read"] as never,
+			scopes: ["threads:read"] as never,
 		});
 		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
 			method: "POST",
@@ -422,7 +422,7 @@ async function restartMidTurn() {
 }
 async function pullIn(id: string) {
 	const db = await pl.prisma();
-	await db.job.updateMany({ where: { investigationId: id, status: "pending" }, data: { runAt: new Date() } });
+	await db.job.updateMany({ where: { threadId: id, status: "pending" }, data: { runAt: new Date() } });
 	await pl.tick();
 }
 
@@ -488,7 +488,7 @@ describe("a usage limit that cuts the turn before any sign", () => {
 		await post(t.id, { text: `From the queue ${key}` });
 		await arrives(key);
 		await eventually(
-			() => pl.investigation(t.id),
+			() => pl.thread(t.id),
 			(i) => (i as { endReason?: string }).endReason === "limited",
 			"the turn to meet the limit",
 			20_000,
@@ -712,7 +712,7 @@ describe("Retry says what it sends", () => {
 		await arrives(key);
 		await pl.stopRecorded(t.id, 30_000);
 		const stored = async () =>
-			(await pl.prisma()).queueItem.findMany({ where: { investigationId: t.id }, include: { attempts: true } });
+			(await pl.prisma()).queueItem.findMany({ where: { threadId: t.id }, include: { attempts: true } });
 		const before = await stored();
 
 		await says(t.id);
@@ -734,7 +734,7 @@ describe("the message Retry sends again, on the line of a failed thread", () => 
 	const stored = async (id: string) => {
 		const prisma = await pl.prisma();
 		return {
-			items: await prisma.queueItem.findMany({ where: { investigationId: id }, orderBy: { ordinal: "asc" } }),
+			items: await prisma.queueItem.findMany({ where: { threadId: id }, orderBy: { ordinal: "asc" } }),
 			attempts: await prisma.queueAttempt.count(),
 			events: await eventsOf(id),
 		};

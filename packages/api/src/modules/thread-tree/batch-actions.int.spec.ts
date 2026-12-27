@@ -62,8 +62,8 @@ const settled = (callerId: string, state: string) =>
 	eventually(() => actionState(callerId), (s) => s === state, `the action to be ${state}`);
 
 /** A job whose stored payload is what says who waits on the run. */
-const job = async (investigationId: string, payload: object) =>
-	(await db()).job.create({ data: { investigationId, payload: JSON.stringify(payload), status: "succeeded" } });
+const job = async (threadId: string, payload: object) =>
+	(await db()).job.create({ data: { threadId, payload: JSON.stringify(payload), status: "succeeded" } });
 
 describe.each(ACTIONS)("pl_thread_batch %s", (action) => {
 	it.each(["supervised", "auto-edits", "auto"])("opens one Allow once or Deny card at %s, despite the allow setting and a chain allowance", async (level) => {
@@ -161,7 +161,7 @@ describe("pl_thread_batch delete of threads with waiting messages", () => {
 		const t = await target("delete");
 		for (const item of items)
 			await (await db()).queueItem.create({
-				data: { id: randomUUID(), investigationId: t.id, senderKind: "person", text: "and the logs", ...item },
+				data: { id: randomUUID(), threadId: t.id, senderKind: "person", text: "and the logs", ...item },
 			});
 		await call(me.id, { action: "delete", threads: [`/threads/${t.id}`] });
 		const [card] = await asks(me.id);
@@ -217,7 +217,7 @@ describe("pl_thread_batch targets", () => {
 		const args = { action: "archive", threads: [t.id], reason: "asked", requestId: "same" };
 		const first = await tool("pl_thread_batch", args);
 		expect(await changed("archive", t.id)).toBe(true);
-		await (await db()).investigation.update({ where: { id: t.id }, data: { archivedAt: null } });
+		await (await db()).thread.update({ where: { id: t.id }, data: { archivedAt: null } });
 
 		expect(await tool("pl_thread_batch", args)).toEqual(first);
 		expect(await changed("archive", t.id)).toBe(false);

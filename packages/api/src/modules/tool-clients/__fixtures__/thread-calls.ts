@@ -86,9 +86,9 @@ export async function limit(
 /** A thread no agent works in: at rest unless the data says otherwise. */
 export async function thread(
 	title: string,
-	data: Partial<Prisma.InvestigationUncheckedCreateInput> = {},
+	data: Partial<Prisma.ThreadUncheckedCreateInput> = {},
 ): Promise<string> {
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
 			kind: "chat",
 			status: "completed",
@@ -111,15 +111,15 @@ export async function thread(
 
 /** Names the turn a thread runs now; a second call gives it a newer one. */
 export async function turn(id: string, turnId: string): Promise<void> {
-	const payload = JSON.stringify({ investigationId: id, turn: { id: turnId } });
-	await prisma.investigation.update({
+	const payload = JSON.stringify({ threadId: id, turn: { id: turnId } });
+	await prisma.thread.update({
 		where: { id },
 		data: { status: "running", completedAt: null },
 	});
 	await prisma.job.upsert({
-		where: { investigationId: id },
+		where: { threadId: id },
 		create: {
-			investigationId: id,
+			threadId: id,
 			payload,
 			status: "running",
 			claimedAt: date(),
@@ -131,7 +131,7 @@ export async function turn(id: string, turnId: string): Promise<void> {
 /** A thread whose turn runs with no agent behind it: a stop ends it at once. */
 export async function runningThread(
 	title: string,
-	data: Partial<Prisma.InvestigationUncheckedCreateInput> = {},
+	data: Partial<Prisma.ThreadUncheckedCreateInput> = {},
 ): Promise<string> {
 	const id = await thread(title, data);
 	await turn(id, `turn-${id}`);
@@ -139,7 +139,7 @@ export async function runningThread(
 }
 
 export const statusOf = async (id: string) =>
-	(await prisma.investigation.findUniqueOrThrow({ where: { id } })).status;
+	(await prisma.thread.findUniqueOrThrow({ where: { id } })).status;
 
 /** The whole ids of the threads an answer links to, in its order. */
 export const linkedIn = (text: string) =>

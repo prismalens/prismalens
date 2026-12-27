@@ -61,10 +61,10 @@ const workspaceOf = (...repos: ReturnType<typeof repoAt>[]) => ({
 });
 
 const thread = (workspace: object) =>
-	prisma.investigation.create({
+	prisma.thread.create({
 		data: { status: "completed", kind: "chat", workspace: JSON.stringify(workspace), createdAt: OLD, updatedAt: OLD },
 	});
-const read = (id: string) => prisma.investigation.findUniqueOrThrow({ where: { id } });
+const read = (id: string) => prisma.thread.findUniqueOrThrow({ where: { id } });
 const stored = async (id: string) => JSON.parse((await read(id)).workspace as string);
 
 describe("recordBranches", () => {
@@ -118,7 +118,7 @@ describe("recordBranches", () => {
 	/** The real database, with `write` run once between the first read of the row and what follows it. */
 	function writingAfterFirstRead(write: () => Promise<unknown>) {
 		let written = false;
-		const investigation = new Proxy(prisma.investigation, {
+		const thread = new Proxy(prisma.thread, {
 			get(target, key) {
 				const real = Reflect.get(target, key);
 				if (typeof real !== "function") return real;
@@ -135,7 +135,7 @@ describe("recordBranches", () => {
 		});
 		return new Proxy(prisma, {
 			get(target, key) {
-				if (key === "investigation") return investigation;
+				if (key === "thread") return thread;
 				const real = Reflect.get(target, key);
 				return typeof real === "function" ? real.bind(target) : real;
 			},
@@ -148,7 +148,7 @@ describe("recordBranches", () => {
 		const replacement = JSON.stringify(workspaceOf(repoAt("next", join(root, "next"))));
 		let installed: unknown;
 		const db = writingAfterFirstRead(async () => {
-			installed = await prisma.investigation.update({
+			installed = await prisma.thread.update({
 				where: { id },
 				data: { workspace: replacement, updatedAt: NEWER },
 			});
@@ -164,7 +164,7 @@ describe("recordBranches", () => {
 		const a = repoAt("a", checkout("a", "pl/walk5-notes"));
 		const { id } = await thread(workspaceOf(a));
 		const db = writingAfterFirstRead(() =>
-			prisma.investigation.update({ where: { id }, data: { status: "failed", updatedAt: NEWER } }),
+			prisma.thread.update({ where: { id }, data: { status: "failed", updatedAt: NEWER } }),
 		);
 
 		await recordBranches(db, id);

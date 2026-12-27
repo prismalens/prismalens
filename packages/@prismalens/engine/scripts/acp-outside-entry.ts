@@ -27,7 +27,7 @@ import {
 	type Row,
 	startScriptedModel,
 } from "../../../../scripts/fakes/scripted-model.mjs";
-import { runInvestigation } from "../src/run/investigate.js";
+import { runThread } from "../src/run/run-thread.js";
 import { answerPolicy, CONTEXT, ROW_RUN_ID } from "./acp-scenarios.js";
 
 const PL_TOOL = "pl_run_status";
@@ -189,7 +189,7 @@ export async function runOutsideEntryRow(
 			const hitsFrom = hits.length;
 			const events: CanonicalEvent[] = [];
 			const brief = `[row:${row.row}] ${ask}`;
-			for await (const ev of runInvestigation({
+			for await (const ev of runThread({
 				harness,
 				runId: ROW_RUN_ID,
 				context: CONTEXT,

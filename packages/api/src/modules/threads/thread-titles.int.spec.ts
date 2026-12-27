@@ -21,19 +21,19 @@ afterAll(async () => {
 }, 60_000);
 
 const PROMPT =
-	"Investigate why the checkout service returns intermittent gateway timeouts whenever traffic spikes after the nightly deploy and list every suspicious change. Then compare the pool settings. Do not change anything yet.";
+	"Repeat why the checkout service returns intermittent gateway timeouts whenever traffic spikes after the nightly deploy and list every suspicious change. Then compare the pool settings. Do not change anything yet.";
 
 const titleOfStarted = async (text: string) => {
 	const res = await pl.fetchAs("POST", "/threads", { subject: { kind: "none" }, text });
-	const body = (await res.json()) as { investigationId: string };
+	const body = (await res.json()) as { threadId: string };
 	expect(res.status).toBe(200);
-	const row = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: body.investigationId } });
+	const row = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id: body.threadId } });
 	return row.title;
 };
 
 describe("the fallback title of a long prompt", () => {
 	it("is cut at a whole word and ends with an ellipsis inside the default 50 characters", async () => {
-		expect(await titleOfStarted(PROMPT)).toBe("Investigate why the checkout service returns…");
+		expect(await titleOfStarted(PROMPT)).toBe("Repeat why the checkout service returns…");
 	});
 
 	it("reads the first sentence after its markdown marks are gone", async () => {
@@ -41,8 +41,8 @@ describe("the fallback title of a long prompt", () => {
 	});
 
 	it.each([
-		[30, "Investigate why the checkout…"],
-		[80, "Investigate why the checkout service returns intermittent gateway timeouts…"],
+		[30, "Repeat why the checkout…"],
+		[80, "Repeat why the checkout service returns intermittent gateway timeouts…"],
 	])("stays inside a configured length of %i, ellipsis included", async (maxLength, title) => {
 		const { HarnessService } = await import("../../core/harness/harness.service.js");
 		const harness = pl.resolve<InstanceType<typeof HarnessService>>(HarnessService)!;

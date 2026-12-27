@@ -27,7 +27,7 @@ import {
 	unreachableReason,
 } from "./worktree-gone.js";
 
-type Db = Pick<PrismaService, "investigation" | "threadRoot">;
+type Db = Pick<PrismaService, "thread" | "threadRoot">;
 
 export function parseWorkspace(
 	json: string | null | undefined,
@@ -65,7 +65,7 @@ export function worktreePorts(
 		},
 		worktreesKept: async (id, dirs) => {
 			await removalsStored();
-			await db.investigation.updateMany({
+			await db.thread.updateMany({
 				where: { id },
 				data: { keptWorktrees: JSON.stringify(dirs) },
 			});
@@ -86,7 +86,7 @@ const RECORD_TRIES = 5;
  * its row once the folder is gone. The recorded `branch` stays: a rebuild starts from it.
  */
 export async function recordBranches(
-	db: Pick<PrismaService, "investigation">,
+	db: Pick<PrismaService, "thread">,
 	id: string,
 	seen?: readonly { dir: string; branch: string | null }[],
 ): Promise<void> {
@@ -97,7 +97,7 @@ export async function recordBranches(
 		return read;
 	};
 	for (let tried = 0; tried < RECORD_TRIES; tried++) {
-		const row = await db.investigation.findUnique({
+		const row = await db.thread.findUnique({
 			where: { id },
 			select: { workspace: true, updatedAt: true },
 		});
@@ -115,7 +115,7 @@ export async function recordBranches(
 		const workspace = JSON.stringify({ ...ws, repos });
 		if (workspace === JSON.stringify(ws)) return;
 		// Only over the row just read, and never as activity: that would unsettle the thread.
-		const { count } = await db.investigation.updateMany({
+		const { count } = await db.thread.updateMany({
 			where: { id, workspace: row.workspace, updatedAt: row.updatedAt },
 			data: { workspace, updatedAt: row.updatedAt },
 		});
@@ -126,7 +126,7 @@ export async function recordBranches(
 
 export async function keptWorktrees(db: Db, id: string): Promise<string[]> {
 	await removalsStored();
-	const row = await db.investigation.findUnique({
+	const row = await db.thread.findUnique({
 		where: { id },
 		select: { keptWorktrees: true },
 	});
@@ -135,7 +135,7 @@ export async function keptWorktrees(db: Db, id: string): Promise<string[]> {
 
 /** An ended thread reads Blocked until the person continues it or stops it; a live one is left alone. */
 async function markGone(db: Db, id: string, reason: string): Promise<boolean> {
-	const { count } = await db.investigation.updateMany({
+	const { count } = await db.thread.updateMany({
 		where: { id, status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
 		data: { ...GONE, status: "failed", error: reason },
 	});
@@ -150,7 +150,7 @@ export async function worktreeRefusal(
 	db: Db,
 	id: string,
 ): Promise<{ gone: boolean; message: string } | null> {
-	const row = await db.investigation.findUnique({
+	const row = await db.thread.findUnique({
 		where: { id },
 		select: { workspace: true },
 	});
@@ -169,17 +169,17 @@ export async function worktreeRefusal(
 
 /** The person's checkouts this thread works in: from its workspace, else its first turn's leases. */
 export async function recordedCheckouts(
-	db: Pick<PrismaService, "investigation" | "checkoutLease">,
+	db: Pick<PrismaService, "thread" | "checkoutLease">,
 	id: string,
 ): Promise<string[]> {
-	const inv = await db.investigation.findUnique({
+	const inv = await db.thread.findUnique({
 		where: { id },
 		select: { workspace: true },
 	});
 	const ws = parseWorkspace(inv?.workspace);
 	if (ws) return borrowedPaths(ws);
 	const held = await db.checkoutLease.findMany({
-		where: { investigationId: id },
+		where: { threadId: id },
 		orderBy: { takenAt: "asc" },
 		select: { canonicalPath: true },
 	});

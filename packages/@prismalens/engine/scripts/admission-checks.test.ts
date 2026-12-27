@@ -435,7 +435,7 @@ describe("admissionExit (#848): the gate's truth table", () => {
 
 describe("firstPromptEchoLine (R11, #1085)", () => {
 	const marker = "R11-PROMPT-1";
-	const reply = `I checked the prior session's state: you said "${marker} investigate", so I will continue.`;
+	const reply = `I checked the prior session's state: you said "${marker} run-thread", so I will continue.`;
 
 	it("fails a scripted run whose reply carries the first prompt as new text", () => {
 		expect(firstPromptEchoLine({ live: false, reply, marker, path: "load, 0 replayed updates dropped" })).toBe(

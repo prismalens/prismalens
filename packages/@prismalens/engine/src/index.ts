@@ -15,7 +15,6 @@ export * from "./run/fence.js";
 export * from "./run/gateway.js";
 export * from "./run/handoff.js";
 export * from "./run/harness-doctor.js";
-export * from "./run/investigate.js";
 export * from "./run/limits-read.js";
 export * from "./run/local-default.js";
 export * from "./run/mid-turn.js";
@@ -29,6 +28,7 @@ export {
 export * from "./run/permission.js";
 export * from "./run/prompt.js";
 export * from "./run/provider-failure.js";
+export * from "./run/run-thread.js";
 export * from "./run/sandbox-check.js";
 export * from "./run/sdk-init.js";
 export * from "./run/shared-set.js";

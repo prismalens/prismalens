@@ -8,7 +8,7 @@ import {
 	chipText,
 	type MessageEdit,
 } from "@prismalens/contracts";
-import type { AttachmentView } from "./investigation-events";
+import type { AttachmentView } from "./thread-events";
 
 type MessageWords = Pick<
 	MessageEdit,

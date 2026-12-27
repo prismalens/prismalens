@@ -70,13 +70,13 @@ import {
 	type GitRepoRef,
 } from "../integrations/git-credential.service.js";
 import { sourceRequestFn } from "../integrations/source-request.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
 import {
 	branchOfDir,
 	gitDirOf,
 	setRemoteHead,
 	workspaceBranches,
-} from "../investigations/remote-heads.js";
+} from "../thread-runs/remote-heads.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { twgReads } from "./code-hosts/bitbucket.js";
 import { hostPlain } from "./code-hosts/common.js";
 import { codeHost } from "./code-hosts/registry.js";
@@ -341,7 +341,7 @@ export class PullRequestsService implements OnModuleInit {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly credentials: GitCredentialService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		@Optional() @Inject(PR_FETCH) private readonly fetchImpl?: typeof fetch,
 		@Optional() private readonly images?: ImagesService,
 		@Optional() @Inject(EVENT_BUS) private readonly bus?: EventBus,
@@ -357,14 +357,14 @@ export class PullRequestsService implements OnModuleInit {
 		this.dispatch?.onRunSettled(async (id) => {
 			await this.settleMerged(id);
 		});
-		this.investigations.onEventsAppended((id, events) =>
+		this.threadRuns.onEventsAppended((id, events) =>
 			this.readAgentEvents(id, events),
 		);
 	}
 
 	/** The agent's text names PRs, and its plan replaces the stored one; neither calls a host. */
 	async readAgentEvents(
-		investigationId: string,
+		threadId: string,
 		events: CanonicalEvent[],
 	): Promise<void> {
 		const texts: string[] = [];
@@ -377,8 +377,8 @@ export class PullRequestsService implements OnModuleInit {
 		if (plan) {
 			const parsed = AgentPlanSchema.safeParse(plan);
 			if (parsed.success)
-				await this.prisma.investigation.updateMany({
-					where: { id: investigationId },
+				await this.prisma.thread.updateMany({
+					where: { id: threadId },
 					data: { agentPlan: JSON.stringify(parsed.data) },
 				});
 		}
@@ -387,19 +387,19 @@ export class PullRequestsService implements OnModuleInit {
 		const remotes = await this.remotes();
 		for (const pr of urls) {
 			const remote = trustedRemote(pr, remotes);
-			if (remote) await this.store(investigationId, pr, remote, "agent");
+			if (remote) await this.store(threadId, pr, remote, "agent");
 		}
 	}
 
 	/** A URL the user pasted: refused unless it is a PR on a configured repository. */
 	async linkFromUser(
-		investigationId: string,
+		threadId: string,
 		url: string,
 		/** `agent` when its `pl_pr_link` tool asked (#1024 spec B). */
 		source: "user" | "agent" = "user",
 		selected?: Remote & { openedHere?: boolean },
 	): Promise<PullRequest> {
-		await this.requireThread(investigationId);
+		await this.requireThread(threadId);
 		const pr = parsePrUrl(url);
 		if (!pr)
 			throw new ORPCError("BAD_REQUEST", {
@@ -413,7 +413,7 @@ export class PullRequestsService implements OnModuleInit {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `That ${prHostTerms(pr.shape).changeRequest} is not on a repository PrismaLens knows. Add the repository first.`,
 			});
-		const row = await this.store(investigationId, pr, remote, source);
+		const row = await this.store(threadId, pr, remote, source);
 		if (selected?.openedHere)
 			await this.withPrRow(row.id, (now) =>
 				this.prisma.pullRequest.update({
@@ -428,9 +428,9 @@ export class PullRequestsService implements OnModuleInit {
 		return this.view(fresh ?? row);
 	}
 
-	async unlink(investigationId: string, prId: string): Promise<boolean> {
+	async unlink(threadId: string, prId: string): Promise<boolean> {
 		const { count } = await this.prisma.pullRequest.deleteMany({
-			where: { id: prId, investigationId },
+			where: { id: prId, threadId },
 		});
 		if (count > 0) this.failedAt.delete(prId);
 		return count > 0;
@@ -441,13 +441,13 @@ export class PullRequestsService implements OnModuleInit {
 	 * looked up when it has one; `force` skips the 60 s cache (ETags still apply).
 	 */
 	async list(
-		investigationId: string,
+		threadId: string,
 		opts: { force?: boolean } = {},
 	): Promise<ThreadPullRequests> {
-		const run = await this.requireThread(investigationId);
+		const run = await this.requireThread(threadId);
 		const { prStatus } = await readThreadContextSettings(this.prisma);
 		if (prStatus) await this.lookUpBranch(run, opts.force ?? false);
-		let rows = await this.rows(investigationId);
+		let rows = await this.rows(threadId);
 		if (prStatus) rows = await this.refreshRows(rows, opts.force ?? false);
 		return {
 			pullRequests: rows.map((r) => this.view(r)),
@@ -456,8 +456,8 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/** Stored state only, never a host call: what a list row or a context read shows. */
-	async stored(investigationId: string): Promise<PullRequest[]> {
-		return (await this.rows(investigationId)).map((r) => this.view(r));
+	async stored(threadId: string): Promise<PullRequest[]> {
+		return (await this.rows(threadId)).map((r) => this.view(r));
 	}
 
 	/** Each thread's PRs for its feed row, those still open first, so a newer merged one hides none. */
@@ -465,27 +465,27 @@ export class PullRequestsService implements OnModuleInit {
 		const out = new Map<string, ThreadRowPr>();
 		if (!ids.length) return out;
 		const rows = await this.prisma.pullRequest.findMany({
-			where: { investigationId: { in: ids } },
+			where: { threadId: { in: ids } },
 			orderBy: { createdAt: "desc" },
 		});
 		const counts = new Map<string, number>();
 		for (const r of rows)
-			counts.set(r.investigationId, (counts.get(r.investigationId) ?? 0) + 1);
+			counts.set(r.threadId, (counts.get(r.threadId) ?? 0) + 1);
 		const views = rows.map((r) => ({ r, v: pullRequestView(r) }));
 		const ended = ({ v }: (typeof views)[number]) =>
 			v.tone === "merged" || v.tone === "closed" ? 1 : 0;
 		for (const { r, v } of views.sort((a, b) => ended(a) - ended(b))) {
-			const kept = out.get(r.investigationId);
+			const kept = out.get(r.threadId);
 			const item = { number: v.number, tone: v.tone, title: v.title };
 			if (kept) {
 				if (kept.stack && kept.stack.length < PR_STACK_MAX)
 					kept.stack.push(item);
 				continue;
 			}
-			out.set(r.investigationId, {
+			out.set(r.threadId, {
 				number: v.number,
 				tone: v.tone,
-				count: counts.get(r.investigationId) ?? 1,
+				count: counts.get(r.threadId) ?? 1,
 				title: v.title,
 				checks: v.checks,
 				stack: [item],
@@ -494,15 +494,15 @@ export class PullRequestsService implements OnModuleInit {
 		return out;
 	}
 
-	private rows(investigationId: string): Promise<PullRequestRow[]> {
+	private rows(threadId: string): Promise<PullRequestRow[]> {
 		return this.prisma.pullRequest.findMany({
-			where: { investigationId },
+			where: { threadId },
 			orderBy: { createdAt: "asc" },
 		});
 	}
 
 	private async requireThread(id: string) {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id },
 			select: {
 				id: true,
@@ -520,25 +520,25 @@ export class PullRequestsService implements OnModuleInit {
 
 	/** Queued per thread and URL: a branch lookup can find a PR while the action that opened it links it. */
 	private store(
-		investigationId: string,
+		threadId: string,
 		pr: PrUrl,
 		remote: Remote,
 		source: PrSource,
 	): Promise<PullRequestRow> {
-		return this.rowQueue(`link:${investigationId}:${pr.url}`, () =>
-			this.storeOnce(investigationId, pr, remote, source),
+		return this.rowQueue(`link:${threadId}:${pr.url}`, () =>
+			this.storeOnce(threadId, pr, remote, source),
 		);
 	}
 
 	/** Stores the PR once per thread; a first link also lands in the conversation. */
 	private async storeOnce(
-		investigationId: string,
+		threadId: string,
 		pr: PrUrl,
 		remote: Remote,
 		source: PrSource,
 	): Promise<PullRequestRow> {
 		let existing = await this.prisma.pullRequest.findUnique({
-			where: { investigationId_url: { investigationId, url: pr.url } },
+			where: { threadId_url: { threadId, url: pr.url } },
 		});
 		if (existing?.host === "other" && pr.shape === "bitbucket")
 			existing = await this.prisma.pullRequest.update({
@@ -547,9 +547,9 @@ export class PullRequestsService implements OnModuleInit {
 			});
 		if (
 			existing &&
-			(await this.prisma.investigationEvent.findFirst({
+			(await this.prisma.threadEvent.findFirst({
 				where: {
-					investigationId,
+					threadId,
 					branchId: LINKS_BRANCH,
 					event: { contains: existing.id },
 				},
@@ -561,7 +561,7 @@ export class PullRequestsService implements OnModuleInit {
 			existing ??
 			(await this.prisma.pullRequest.create({
 				data: {
-					investigationId,
+					threadId,
 					repositoryId: remote.repositoryId,
 					host: pr.shape,
 					repo: pr.repo,
@@ -570,11 +570,11 @@ export class PullRequestsService implements OnModuleInit {
 					source,
 				},
 			}));
-		const seq = (await this.investigations.lastEventSeq(investigationId)) + 1;
-		await this.investigations.appendEvents(investigationId, [
+		const seq = (await this.threadRuns.lastEventSeq(threadId)) + 1;
+		await this.threadRuns.appendEvents(threadId, [
 			{
 				kind: "pull_request_linked",
-				runId: investigationId,
+				runId: threadId,
 				branchId: LINKS_BRANCH,
 				path: [],
 				label: null,
@@ -593,11 +593,11 @@ export class PullRequestsService implements OnModuleInit {
 	 * host failed to answer, so the watch can back off instead of asking again.
 	 */
 	async refreshForWatch(
-		investigationId: string,
+		threadId: string,
 	): Promise<{ pullRequests: PullRequest[]; failed: boolean }> {
 		const failures: string[] = [];
 		const rows = await this.refreshRows(
-			await this.rows(investigationId),
+			await this.rows(threadId),
 			true,
 			failures,
 		);
@@ -676,7 +676,7 @@ export class PullRequestsService implements OnModuleInit {
 				);
 				answered?.add(row.id);
 				if (read.state === "merged" || read.state === "closed")
-					await this.settleMerged(row.investigationId);
+					await this.settleMerged(row.threadId);
 			} catch (e) {
 				this.logger.warn(
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
@@ -772,7 +772,7 @@ export class PullRequestsService implements OnModuleInit {
 				}),
 			);
 		if (read.state === "merged" || read.state === "closed")
-			for (const row of rows) await this.settleMerged(row.investigationId);
+			for (const row of rows) await this.settleMerged(row.threadId);
 		const viewer = detail.account ?? null;
 		const own = rows.flatMap(
 			(r) =>
@@ -795,7 +795,7 @@ export class PullRequestsService implements OnModuleInit {
 		repo: string,
 		head: HeadRead,
 	): Promise<void> {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { workspace: true },
 		});
@@ -828,7 +828,7 @@ export class PullRequestsService implements OnModuleInit {
 		threadId: string,
 		opts: { live?: boolean } = {},
 	): Promise<ThreadBranch[]> {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { workspace: true },
 		});
@@ -911,7 +911,7 @@ export class PullRequestsService implements OnModuleInit {
 		prId: string,
 	): Promise<{ pr: PullRequest; answered: boolean } | null> {
 		const row = await this.prisma.pullRequest.findFirst({
-			where: { id: prId, investigationId: threadId },
+			where: { id: prId, threadId: threadId },
 		});
 		if (!row) return null;
 		const answered = new Set<string>();
@@ -922,7 +922,7 @@ export class PullRequestsService implements OnModuleInit {
 	/** A stored PR as a read shows it, or null when the thread has no such PR. */
 	async one(threadId: string, prId: string): Promise<PullRequest | null> {
 		const row = await this.prisma.pullRequest.findFirst({
-			where: { id: prId, investigationId: threadId },
+			where: { id: prId, threadId: threadId },
 		});
 		return row ? this.view(row) : null;
 	}
@@ -1102,7 +1102,7 @@ export class PullRequestsService implements OnModuleInit {
 		},
 	) {
 		const row = await this.prisma.pullRequest.findFirst({
-			where: { id: input.prId, investigationId: input.id },
+			where: { id: input.prId, threadId: input.id },
 		});
 		const pr = row && parsePrUrl(row.url);
 		const remote = pr && linkedRemote(pr, await this.remotes(), row);
@@ -1154,7 +1154,7 @@ export class PullRequestsService implements OnModuleInit {
 
 	async replyReview(input: PrReviewReplyInput): Promise<PrReviewReply> {
 		const row = await this.prisma.pullRequest.findFirst({
-			where: { id: input.prId, investigationId: input.id },
+			where: { id: input.prId, threadId: input.id },
 		});
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: "Pull request not found" });
@@ -1255,7 +1255,7 @@ export class PullRequestsService implements OnModuleInit {
 				}),
 			);
 			const where = thread.line ? `${thread.path}:${thread.line}` : thread.path;
-			const seq = (await this.investigations.lastEventSeq(input.id)) + 1;
+			const seq = (await this.threadRuns.lastEventSeq(input.id)) + 1;
 			const event: CanonicalEvent = {
 				kind: "pr_status",
 				runId: input.id,
@@ -1273,7 +1273,7 @@ export class PullRequestsService implements OnModuleInit {
 				phase: "noted",
 				...(url ? { link: url } : {}),
 			};
-			await this.investigations.appendEvents(input.id, [event]);
+			await this.threadRuns.appendEvents(input.id, [event]);
 			// The open transcript hears it live, as it hears the PR watch.
 			this.bus?.publish<RelayMessage>(runEventsTopic(input.id), {
 				kind: "event",
@@ -1288,15 +1288,11 @@ export class PullRequestsService implements OnModuleInit {
 	 * panel and the fix message never wait on the host twice. A host failure is not kept.
 	 */
 	async checkLog(
-		investigationId: string,
+		threadId: string,
 		prId: string,
 		runId: string,
 	): Promise<PrCheckLog> {
-		const { row, detail, run } = await this.checkRun(
-			investigationId,
-			prId,
-			runId,
-		);
+		const { row, detail, run } = await this.checkRun(threadId, prId, runId);
 		const headSha = run.headSha ?? row.headSha ?? null;
 		// A refusal tied to a credential or a setting is read again, never served from the row.
 		const kept = detail.checkLogs?.find(
@@ -1333,11 +1329,11 @@ export class PullRequestsService implements OnModuleInit {
 	 * parity). Read on each ask and never stored: a full log is too large for the row.
 	 */
 	async checkLogFull(
-		investigationId: string,
+		threadId: string,
 		prId: string,
 		runId: string,
 	): Promise<PrCheckFullLog> {
-		const { row, run } = await this.checkRun(investigationId, prId, runId);
+		const { row, run } = await this.checkRun(threadId, prId, runId);
 		const read = await this.readLog(row, run, LOG_FULL);
 		return {
 			runId,
@@ -1364,7 +1360,7 @@ export class PullRequestsService implements OnModuleInit {
 			account,
 			confirmKey: key,
 		} = input;
-		const where = { id: prId, investigationId: id };
+		const where = { id: prId, threadId: id };
 		const link = await this.prisma.pullRequest.findFirst({ where });
 		if (!link)
 			throw new ORPCError("NOT_FOUND", { message: "Pull request not found." });
@@ -1544,7 +1540,7 @@ export class PullRequestsService implements OnModuleInit {
 			!effectivePrSettings(settings, owner.repositoryId ?? undefined).prSettle
 		)
 			return;
-		const thread = await this.prisma.investigation.findUnique({
+		const thread = await this.prisma.thread.findUnique({
 			where: { id },
 		});
 		if (
@@ -1553,7 +1549,7 @@ export class PullRequestsService implements OnModuleInit {
 			!["completed", "failed", "cancelled"].includes(thread.status)
 		)
 			return;
-		const changed = await this.prisma.investigation.updateMany({
+		const changed = await this.prisma.thread.updateMany({
 			where: {
 				id,
 				status: thread.status,
@@ -1576,7 +1572,7 @@ export class PullRequestsService implements OnModuleInit {
 			for (const r of rows.filter((r) => parseDetail(r.detail).settlePending)) {
 				await this.rowQueue(r.id, async () => {
 					const current = await this.prisma.pullRequest.findFirst({
-						where: { id: r.id, investigationId: id },
+						where: { id: r.id, threadId: id },
 					});
 					if (current)
 						await this.prisma.pullRequest.update({
@@ -1600,7 +1596,7 @@ export class PullRequestsService implements OnModuleInit {
 	async rerunCheck(input: PrRerunInput): Promise<PrRerunResult> {
 		// The ledger answers first: once the poll replaces the re-run job, its run id is gone (#1176).
 		const stored = await this.prisma.pullRequest.findFirst({
-			where: { id: input.prId, investigationId: input.id },
+			where: { id: input.prId, threadId: input.id },
 		});
 		const prior = parseDetail(stored?.detail).reruns?.find(
 			(e) => e.confirmKey === input.confirmKey && e.state !== "failed",
@@ -1687,9 +1683,9 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/** The files a PR changes, read live and kept 60 s per head commit, never stored (#1176 D14). */
-	async files(investigationId: string, prId: string): Promise<PrFiles> {
+	async files(threadId: string, prId: string): Promise<PrFiles> {
 		const row = await this.prisma.pullRequest.findFirst({
-			where: { id: prId, investigationId },
+			where: { id: prId, threadId },
 		});
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: "Pull request not found" });
@@ -1759,9 +1755,9 @@ export class PullRequestsService implements OnModuleInit {
 		return { ok: true, at: entry.at, already: true };
 	}
 
-	private async checkRun(investigationId: string, prId: string, runId: string) {
+	private async checkRun(threadId: string, prId: string, runId: string) {
 		const row = await this.prisma.pullRequest.findFirst({
-			where: { id: prId, investigationId },
+			where: { id: prId, threadId },
 		});
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: "Pull request not found" });

@@ -43,7 +43,7 @@ async function seed() {
 	// A minute apart, each newer than the one before it, so the order a drag starts from is never a tie.
 	const thread = async (minute: number, pinnedAt: Date | null = null) =>
 		(
-			await prisma.investigation.create({
+			await prisma.thread.create({
 				data: {
 					kind: "chat",
 					status: "completed",
@@ -74,7 +74,7 @@ async function groupNow(id: string) {
 /** One stored field of the group's four threads: the two unpinned, then the two pinned. */
 async function fieldOf(s: Seeded, field: "groupId" | "listPosition" | "pinPosition" | "settledAt") {
 	const prisma = await pl.prisma();
-	const rows = await prisma.investigation.findMany({ where: { id: { in: [s.a, s.b, s.pinned, s.pinnedToo] } } });
+	const rows = await prisma.thread.findMany({ where: { id: { in: [s.a, s.b, s.pinned, s.pinnedToo] } } });
 	return [s.a, s.b, s.pinned, s.pinnedToo].map((id) => rows.find((r) => r.id === id)?.[field]);
 }
 
@@ -149,7 +149,7 @@ async function stored() {
 	const prisma = await pl.prisma();
 	return [
 		await prisma.threadGroup.findMany({ orderBy: { id: "asc" } }),
-		await prisma.investigation.findMany({
+		await prisma.thread.findMany({
 			orderBy: { id: "asc" },
 			select: { id: true, groupId: true, listPosition: true, pinPosition: true, settledAt: true },
 		}),

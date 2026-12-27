@@ -6,7 +6,7 @@
  * title and description, the gateway the access level, and the UI every label and kind.
  */
 import type { PreviewId } from "@prismalens/config/previews";
-import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
+import { ARTIFACT_HTML_CHARS, plToolName } from "./thread-run-values.js";
 import {
 	humanizeTool,
 	PL_TOOL_FACES,

@@ -109,7 +109,7 @@ describe("statusReason (#1101 category 2)", () => {
 		expect(reason("harness exceeded its wall clock (1800 s)")).toBe(
 			"The run hit its time limit",
 		);
-		expect(reason("investigation produced no evidence: no tool ran")).toBe(
+		expect(reason("thread produced no evidence: no tool ran")).toBe(
 			"The agent finished without running a single check, so there is no report",
 		);
 		expect(

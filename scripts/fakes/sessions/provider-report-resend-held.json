@@ -72,7 +72,7 @@
 					"waitForRelease": true
 				},
 				{
-					"say": "Back on the investigation.\n"
+					"say": "Back on the thread.\n"
 				},
 				{
 					"report": {

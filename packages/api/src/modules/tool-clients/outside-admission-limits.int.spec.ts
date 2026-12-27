@@ -93,7 +93,7 @@ describe("four turns at once", () => {
 
 	it("leave out a turn the person set off in the app's own thread", async () => {
 		const mine = await restingThread();
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id: mine },
 			data: { toolClientId: app.clientId },
 		});
@@ -131,7 +131,7 @@ describe("the level a thread starts at", () => {
 			body: { accessLevels: { "claude-code": level } },
 		});
 	const levels = async (threadId: string) => [
-		(await prisma.investigation.findUniqueOrThrow({ where: { id: threadId } }))
+		(await prisma.thread.findUniqueOrThrow({ where: { id: threadId } }))
 			.accessLevel,
 		(await queuedTurn(threadId))?.accessLevel,
 	];
@@ -172,7 +172,7 @@ describe("where a thread works", () => {
 			data: { workIn: "worktree" },
 		});
 		const id = threadOf(await startAs(app, { projectId, workIn: "checkout" }));
-		expect(await prisma.checkoutLease.count({ where: { investigationId: id } })).toBe(1);
+		expect(await prisma.checkoutLease.count({ where: { threadId: id } })).toBe(1);
 		expect(
 			(await prisma.repository.findUniqueOrThrow({ where: { id: projectId } }))
 				.workIn,
@@ -244,7 +244,7 @@ describe("an agent that can't take a turn", () => {
 		});
 		try {
 			const threadId = await restingThread();
-			await prisma.investigation.update({
+			await prisma.thread.update({
 				where: { id: threadId },
 				data: { harness: "opencode" },
 			});

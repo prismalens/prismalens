@@ -6,7 +6,7 @@ import {
 	AttachmentRefSchema,
 	briefAsChat,
 	type CanonicalEvent,
-	type InvestigationJobData,
+	type ThreadJobData,
 } from "@prismalens/contracts";
 import {
 	createAskChannel,
@@ -18,13 +18,11 @@ import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import type { TurnTakes } from "../queue/run-queue.js";
 import type { JobRunner, RunningJob, RunSink } from "./dispatcher.js";
-import runInvestigationJob, {
-	type InvestigationResult,
-} from "./investigation-run.js";
 import type { ClaimedJob } from "./job-store.js";
 import { fromPerson } from "./message-origin.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
+import runThreadJob, { type ThreadResult } from "./thread-run.js";
 
 const logger = new Logger({ context: "InProcessRunner" });
 
@@ -70,9 +68,9 @@ async function recordUnread(
 export function createInProcessRunner(ports: RunPorts): JobRunner {
 	return (job: ClaimedJob, sink: RunSink): RunningJob => {
 		// Parse BEFORE running. A malformed payload is a permanent fault.
-		let payload: InvestigationJobData;
+		let payload: ThreadJobData;
 		try {
-			payload = briefAsChat(JSON.parse(job.payload)) as InvestigationJobData;
+			payload = briefAsChat(JSON.parse(job.payload)) as ThreadJobData;
 		} catch (error) {
 			throw new Error(
 				`Job ${job.id} has an unparseable payload: ${
@@ -90,7 +88,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		let takes: TurnTakes = null;
 		const again = payload.again ?? payload.resume?.messageId;
 		const queue = ports.queue?.({
-			threadId: job.investigationId,
+			threadId: job.threadId,
 			jobId: job.id,
 			signal: controller.signal,
 			...(again ? { again: { id: again, opens: !!payload.again } } : {}),
@@ -113,7 +111,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		const asks = createAskChannel({
 			onChange: (since) => {
 				ports
-					.markAwaitingApproval(job.investigationId, since)
+					.markAwaitingApproval(job.threadId, since)
 					.catch((e) => logger.warn("Could not record the waiting ask", e));
 			},
 		});
@@ -130,10 +128,10 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		};
 
 		let finished = false;
-		const done = runInvestigationJob(
+		const done = runThreadJob(
 			{
 				id: job.id,
-				investigationId: job.investigationId,
+				threadId: job.threadId,
 				attempts: job.attempts,
 			},
 			payload,
@@ -142,9 +140,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 				emit: async (event) =>
 					sink.onEvent(
 						event.kind === "error"
-							? await ports
-									.signed(job.investigationId, event)
-									.catch(() => event)
+							? await ports.signed(job.threadId, event).catch(() => event)
 							: event,
 					),
 				streamDone: () => closeStream(),
@@ -176,13 +172,12 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 				asks.close();
 				const unread = steer.close();
 				if (unread.length)
-					await recordUnread(ports, sink, job.investigationId, unread).catch(
-						(e) =>
-							logger.warn("Could not record the messages a run never read", e),
+					await recordUnread(ports, sink, job.threadId, unread).catch((e) =>
+						logger.warn("Could not record the messages a run never read", e),
 					);
 			})
 			.then(
-				(result: InvestigationResult) => {
+				(result: ThreadResult) => {
 					closeStream();
 					const outcome =
 						result.errorType === "cancelled"

@@ -45,7 +45,7 @@ export function RunFileTree({
 	const many = workspace.repos.length > 1;
 	const all = useQueries({
 		queries: workspace.repos.map((r) => ({
-			...orpc.investigations.getTree.queryOptions({
+			...orpc.threadRuns.getTree.queryOptions({
 				input: { id: runId, sha: r.head, recursive: "true" as const },
 			}),
 			enabled: mode === "all",

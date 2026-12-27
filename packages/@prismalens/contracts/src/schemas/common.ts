@@ -12,7 +12,7 @@ import { lazySchema } from "../lazy-schema.js";
 // ENUMS - Mirroring Prisma schema enums
 // =============================================================================
 
-// Investigation & Workflow
+// Thread & Workflow
 export const WorkflowStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["pending", "running", "completed", "failed", "cancelled"]),
 );

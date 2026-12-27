@@ -840,7 +840,7 @@ const checks = defineChecks([
 					await route.fulfill({
 						contentType: "application/json",
 						json: {
-							investigationId: "00000000-0000-4000-8000-000000000099",
+							threadId: "00000000-0000-4000-8000-000000000099",
 							jobId: null,
 							queued: false,
 						},

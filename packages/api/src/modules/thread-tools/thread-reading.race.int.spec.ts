@@ -57,16 +57,16 @@ afterAll(async () => {
 beforeEach(async () => {
 	const data = { kind: "chat", harness: "claude-code" };
 	caller = (
-		await prisma.investigation.create({ data: { ...data, status: "running" } })
+		await prisma.thread.create({ data: { ...data, status: "running" } })
 	).id;
 	target = (
-		await prisma.investigation.create({
+		await prisma.thread.create({
 			data: { ...data, status: "completed", parentId: caller },
 		})
 	).id;
-	await prisma.investigationEvent.create({
+	await prisma.threadEvent.create({
 		data: {
-			investigationId: target,
+			threadId: target,
 			seq: 0,
 			branchId: "run",
 			event: JSON.stringify({
@@ -96,9 +96,9 @@ function reopening<T extends object>(client: T, seen: string[]): T {
 						(tx: object) => work(reopening(tx, seen)),
 						options,
 					);
-			if (key !== "investigation")
+			if (key !== "thread")
 				return typeof value === "function" ? value.bind(real) : value;
-			const rows = value as typeof prisma.investigation;
+			const rows = value as typeof prisma.thread;
 			return new Proxy(rows, {
 				get(delegate, method) {
 					const run = Reflect.get(delegate, method) as (
@@ -158,7 +158,7 @@ const told = (text: string) => ({
 });
 
 const statusNow = async () =>
-	(await prisma.investigation.findUniqueOrThrow({ where: { id: target } }))
+	(await prisma.thread.findUniqueOrThrow({ where: { id: target } }))
 		.status;
 
 describe("reading a linked thread that is reopened during the read", () => {
@@ -227,7 +227,7 @@ async function whileLocked<T>(work: () => Promise<T>): Promise<T> {
 }
 
 const setStatus = (status: string) =>
-	prisma.investigation.update({ where: { id: target }, data: { status } });
+	prisma.thread.update({ where: { id: target }, data: { status } });
 
 // A transaction that waits for the lock gives up only after the whole busy timeout.
 describe(

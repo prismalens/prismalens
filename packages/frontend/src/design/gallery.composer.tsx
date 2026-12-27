@@ -16,11 +16,6 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import type { ComponentProps, ReactNode } from "react";
 import { PromptInputSubmit } from "@/components/ai/prompt-input";
-import { UnsureList } from "@/components/investigation/UnsureList";
-import {
-	type HeldLine,
-	WaitingList,
-} from "@/components/investigation/WaitingList";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { AskActionCard } from "@/components/shared/AskActionCard";
 import { AskDock } from "@/components/thread/composer/AskDock";
@@ -44,9 +39,11 @@ import type {
 	ThreadFind,
 } from "@/components/thread/find/use-thread-find";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
+import { UnsureList } from "@/components/thread/UnsureList";
 import type { EditPlace } from "@/components/thread/use-message-edit";
-import type { UnsureRow, WaitingMessage } from "@/lib/investigation-events";
+import { type HeldLine, WaitingList } from "@/components/thread/WaitingList";
 import { sendWords } from "@/lib/line-words";
+import type { UnsureRow, WaitingMessage } from "@/lib/thread-events";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 

@@ -11,8 +11,8 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveHtml } from "@/lib/download";
-import { deriveTranscript } from "@/lib/investigation-events";
 import { NO_FETCH } from "@/lib/static-page";
+import { deriveTranscript } from "@/lib/thread-events";
 import { ArtifactCard } from "./ArtifactCard";
 
 vi.mock("@/components/shared/Hint", () => ({

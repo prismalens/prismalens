@@ -21,9 +21,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 
 /** Sees runs and answers their asks. */
-export const READ_SCOPE = "investigate:read";
+export const READ_SCOPE = "threads:read";
 /** Starts, continues and stops runs; opted into when the link is made. */
-export const OPERATE_SCOPE = "investigate:operate";
+export const OPERATE_SCOPE = "threads:operate";
 
 /** What a paired device may do at most. Minting links and revoking devices are not on it. */
 export const DEVICE_SCOPES = [READ_SCOPE, OPERATE_SCOPE] as const;

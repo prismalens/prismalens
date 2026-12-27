@@ -12,7 +12,7 @@ import { PagePane, rememberPageOpener } from "./PagePane";
 const eventFull = vi.fn();
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
-		investigations: {
+		threadRuns: {
 			eventFull: {
 				queryOptions: ({ input }: { input: unknown }) => ({
 					queryKey: ["eventFull", input],

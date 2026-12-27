@@ -3,7 +3,7 @@
 
 import * as clock from "../clock.js";
 import type { PromptPart } from "../runner/acp-client.js";
-import type { MidTurnPort, SteerLine } from "./investigate.js";
+import type { MidTurnPort, SteerLine } from "./run-thread.js";
 
 /**
  * A message that enters a turn while the agent works. An agent cuts off the words it writes for one,

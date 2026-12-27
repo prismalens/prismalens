@@ -116,7 +116,7 @@ test("a restart notice naming a long thread title keeps a 320px phone page its o
 							resumed: [],
 							skipped: [
 								{
-									investigationId: "thread-long",
+									threadId: "thread-long",
 									title,
 									reason: "harness_missing",
 								},

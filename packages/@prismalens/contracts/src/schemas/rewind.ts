@@ -7,17 +7,17 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { REWIND_BLOCKS } from "./rewind-values.js";
 import {
 	type CanonicalEvent,
 	RewindKeptSchema,
 	RewindPathSchema,
-} from "./investigation.js";
+} from "./thread.js";
 import {
 	KEEP_WHYS,
 	MESSAGE_TEXT_MAX,
 	REWIND_PATHS_MAX,
-} from "./investigation-values.js";
-import { REWIND_BLOCKS } from "./rewind-values.js";
+} from "./thread-run-values.js";
 
 export const RewindPreviewInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

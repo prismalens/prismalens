@@ -11,7 +11,7 @@ export function useSubagentEvents(
 	enabled = true,
 ) {
 	return useQuery({
-		...orpc.investigations.subagentEvents.queryOptions({
+		...orpc.threadRuns.subagentEvents.queryOptions({
 			input: { id, sessionId },
 		}),
 		enabled: enabled && !!id && !!sessionId,

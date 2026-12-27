@@ -5,7 +5,7 @@ import { ALWAYS_ALLOW_MAX } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { allowedAsks, withAsk } from "./allowed-asks.js";
 
 describe("a schedule's remembered asks (#1020 R33)", () => {
@@ -30,7 +30,7 @@ describe("a schedule's remembered asks (#1020 R33)", () => {
 	});
 });
 
-describe("InvestigationsService.rememberAsk (#1020 R33)", () => {
+describe("ThreadRunsService.rememberAsk (#1020 R33)", () => {
 	function service(run: { scheduleId: string | null } | null, events: unknown[]) {
 		const tx = {
 			schedule: {
@@ -39,10 +39,10 @@ describe("InvestigationsService.rememberAsk (#1020 R33)", () => {
 			},
 		};
 		const prisma = {
-			investigation: { findUnique: vi.fn(async () => run) },
+			thread: { findUnique: vi.fn(async () => run) },
 			$transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
 		};
-		const svc = new InvestigationsService(
+		const svc = new ThreadRunsService(
 			prisma as unknown as PrismaService,
 			{} as SettingsService,
 		);

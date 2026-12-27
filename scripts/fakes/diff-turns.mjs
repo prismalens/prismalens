@@ -125,7 +125,7 @@ async function main() {
 		method: "POST",
 		body: { source },
 	});
-	const { investigationId: id } = await api("/threads", {
+	const { threadId: id } = await api("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: project.id },

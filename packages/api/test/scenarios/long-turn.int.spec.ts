@@ -73,15 +73,15 @@ async function personThread(
 	text: string,
 	accessLevel?: "supervised",
 ): Promise<string> {
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text, ...(accessLevel ? { accessLevel } : {}) },
 	});
-	return started.investigationId;
+	return started.threadId;
 }
 
 async function status(id: string): Promise<string> {
-	return (await pl.investigation(id)).status;
+	return (await pl.thread(id)).status;
 }
 
 /** Past `minutes` of timers: what a launcher kill, a prompt timeout or an ask window would do. */
@@ -108,7 +108,7 @@ describe("A thread a person started has no turn clock (#1334)", () => {
 		await pass(60);
 		releaseRun(hold, pl.fakeState);
 		const done = await until(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => !live(i.status),
 			"the turn to end",
 		);
@@ -130,7 +130,7 @@ describe("A thread a person started has no turn clock (#1334)", () => {
 
 		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 		const stopped = await until(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => !live(i.status),
 			"Stop to end the turn",
 		);
@@ -167,7 +167,7 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 		expect(answered).toEqual({ outcome: "approved" });
 
 		const done = await until(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => !live(i.status),
 			"the turn to complete",
 		);
@@ -192,7 +192,7 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 
 		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 		const stopped = await until(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => !live(i.status),
 			"Stop to end the thread",
 		);
@@ -212,7 +212,7 @@ describe("A scheduled run has no turn clock either", { timeout: 30_000 }, () => 
 		expect(await status(id)).toBe("running");
 
 		releaseRun(hold, pl.fakeState);
-		const done = await until(() => pl.investigation(id), (i) => !live(i.status), "the turn to complete");
+		const done = await until(() => pl.thread(id), (i) => !live(i.status), "the turn to complete");
 		expect(done.status).toBe("completed");
 		expect(kinds(await eventsOf(id), "error")).toEqual([]);
 	});

@@ -16,7 +16,7 @@ import {
 } from "vitest";
 import { ToastLayer } from "@/components/ui/toast-layer";
 import type { SendEnvelope } from "@/lib/composer-send";
-import type { WaitingMessage } from "@/lib/investigation-events";
+import type { WaitingMessage } from "@/lib/thread-events";
 import { type ApiMap, renderWithApp } from "@/test/render";
 import { waitForUi } from "@/test/wait-for-ui";
 import { type MessageEditing, useMessageEdit } from "./use-message-edit";
@@ -50,16 +50,16 @@ const record = (route: string, answer: unknown) => (req: { body: unknown }) => {
 	return answer;
 };
 const api = (over: ApiMap = {}): ApiMap => ({
-	"investigations.openEdit": record("open", {
+	"threadRuns.openEdit": record("open", {
 		editId: EDIT,
 		text: "check the pool",
 		attachments: [],
 		quotes: [],
 		references: [],
 	}),
-	"investigations.keepEdit": record("keep", { state: "kept" }),
-	"investigations.cancelEdit": record("cancel", { state: "queued" }),
-	"investigations.editMessage": record("save", { state: "edited" }),
+	"threadRuns.keepEdit": record("keep", { state: "kept" }),
+	"threadRuns.cancelEdit": record("cancel", { state: "queued" }),
+	"threadRuns.editMessage": record("save", { state: "edited" }),
 	...over,
 });
 
@@ -110,7 +110,7 @@ describe("opening a waiting message", () => {
 			text: "the quoted line",
 		};
 		await mount({
-			"investigations.openEdit": {
+			"threadRuns.openEdit": {
 				editId: EDIT,
 				text: "look at this",
 				attachments: [file],
@@ -129,7 +129,7 @@ describe("opening a waiting message", () => {
 
 	it("says it is too late once the agent has it, and leaves the box alone", async () => {
 		await mount({
-			"investigations.openEdit": refusal("ALREADY_DELIVERED"),
+			"threadRuns.openEdit": refusal("ALREADY_DELIVERED"),
 		});
 
 		await act(async () => editing.start(waiting()));
@@ -236,7 +236,7 @@ describe("saving an edit", () => {
 		["EDIT_MOVED", "Edited on another device. Your words are still here."],
 		["ALREADY_DELIVERED", "Too late, the agent has it"],
 	])("gives the words back with the reason on %s", async (code, why) => {
-		await mount({ "investigations.editMessage": refusal(code) });
+		await mount({ "threadRuns.editMessage": refusal(code) });
 		await opened();
 
 		await act(() => editing.save(words("check the cache"), false));
@@ -247,7 +247,7 @@ describe("saving an edit", () => {
 
 	it("keeps the box open when the save fails for another reason", async () => {
 		await mount({
-			"investigations.editMessage": () => {
+			"threadRuns.editMessage": () => {
 				throw new Error("The server is off.");
 			},
 		});

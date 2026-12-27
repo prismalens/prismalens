@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { clearReceipt } from "../../src/infrastructure/dispatch/harness-receipt.js";
-import { runDirFor } from "../../src/infrastructure/dispatch/investigation-run.js";
+import { runDirFor } from "../../src/infrastructure/dispatch/thread-run.js";
 import {
 	caller,
 	everything,
@@ -96,7 +96,7 @@ describe("a turn the agent had taken when PrismaLens went down", () => {
 		}
 		expect((await row(persons)).status).toBe("pending");
 		await prisma.job.updateMany({
-			where: { investigationId: persons, status: "pending" },
+			where: { threadId: persons, status: "pending" },
 			data: { runAt: new Date() },
 		});
 		await dispatching(true);

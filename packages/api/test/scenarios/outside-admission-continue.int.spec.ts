@@ -11,7 +11,7 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { receiptAt, writeReceipt } from "../../src/infrastructure/dispatch/harness-receipt.js";
-import { runDirFor } from "../../src/infrastructure/dispatch/investigation-run.js";
+import { runDirFor } from "../../src/infrastructure/dispatch/thread-run.js";
 import { ThreadTreeService } from "../../src/modules/thread-tree/thread-tree.service.js";
 import {
 	admission,
@@ -86,8 +86,8 @@ const retryNow = (id: string) =>
 
 const eventsOf = async (id: string) =>
 	(
-		await prisma.investigationEvent.findMany({
-			where: { investigationId: id },
+		await prisma.threadEvent.findMany({
+			where: { threadId: id },
 			orderBy: { seq: "asc" },
 		})
 	).map((e) => JSON.parse(e.event) as Record<string, unknown>);
@@ -126,7 +126,7 @@ const wakesAt = async (due: Date) => (await pl.sessions()).process(due);
 const limitWakes = async (id: string) =>
 	(
 		await prisma.threadWake.findMany({
-			where: { investigationId: id, kind: "limit" },
+			where: { threadId: id, kind: "limit" },
 			orderBy: { createdAt: "asc" },
 		})
 	).map((w) => w.state);
@@ -261,7 +261,7 @@ describe("an app's turn stopped at a usage limit", () => {
 		mkdirSync(dir, { recursive: true });
 		writeReceipt(dir, spawnSync(process.execPath, ["-e", ""]).pid);
 		const at = new Date();
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id },
 			data: {
 				status: "failed",
@@ -341,7 +341,7 @@ describe("messages of threads that waited while the person's thread was at its l
 		const { clientId } = await newApp();
 		const from = async (title: string, toolClientId: string | null) =>
 			(
-				await prisma.investigation.create({
+				await prisma.thread.create({
 					data: { kind: "chat", status: "completed", title, accessLevel: "auto", toolClientId },
 				})
 			).id;
@@ -352,7 +352,7 @@ describe("messages of threads that waited while the person's thread was at its l
 				{ rootId: persons, fromId: persons, toId: id, type: "message", text: "waited-person-words", requestId: "w2" },
 			],
 		});
-		await prisma.investigation.update({ where: { id }, data: { accessLevel: "full-access" } });
+		await prisma.thread.update({ where: { id }, data: { accessLevel: "full-access" } });
 		await wakesAt(due);
 		await ended(id);
 		await eventually(

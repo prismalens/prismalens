@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { WorktreeChanges } from "@prismalens/contracts";
-import { readWorktreeChanges } from "../investigations/worktree-changes.js";
+import { readWorktreeChanges } from "../thread-runs/worktree-changes.js";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { LinksService, parsePathRef } from "./links.service.js";
 
-vi.mock("../investigations/worktree-changes.js", () => ({
+vi.mock("../thread-runs/worktree-changes.js", () => ({
 	readWorktreeChanges: vi.fn(async () => ({ repos: [] })),
 }));
 
@@ -47,7 +47,7 @@ const workspace = {
 };
 
 const artifactEvent = {
-	investigationId: RUN,
+	threadId: RUN,
 	event: JSON.stringify({
 		kind: "artifact_published",
 		runId: RUN,
@@ -62,7 +62,7 @@ const artifactEvent = {
 
 function service(extra: { id: string; workspace: string; title: string; status: string }[] = []) {
 	const db = fakeDb({
-		investigations: [
+		threadRuns: [
 			{ id: RUN, workspace: JSON.stringify(workspace), title: "Cart", status: "completed" },
 			{ id: OTHER, workspace: null, title: "Earlier", status: "running" },
 			{
@@ -73,7 +73,7 @@ function service(extra: { id: string; workspace: string; title: string; status: 
 			},
 			...extra,
 		],
-		events: [artifactEvent, { investigationId: RUN, event: "not json" }],
+		events: [artifactEvent, { threadId: RUN, event: "not json" }],
 	});
 	return { db, svc: new LinksService(db as never) };
 }
@@ -131,7 +131,7 @@ describe("LinksService.resolve (#1024 decision 4)", () => {
 		const { svc, db } = service();
 		await db.pullRequest.create({
 			data: {
-				investigationId: RUN,
+				threadId: RUN,
 				host: "github",
 				repo: "acme/cart",
 				url: "https://github.com/acme/cart/pull/7",

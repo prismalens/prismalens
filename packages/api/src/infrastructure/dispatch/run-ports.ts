@@ -3,7 +3,7 @@
 
 import type { HarnessSelection } from "@prismalens/config";
 /**
- * What one investigation run needs from the API, as functions, so the run is
+ * What one thread run needs from the API, as functions, so the run is
  * testable without NestJS. Wired in dispatch.service.ts.
  */
 import type {
@@ -28,7 +28,7 @@ import type {
 import type {
 	GatewayEntry,
 	QueuePort,
-	RunInvestigationOptions,
+	RunThreadOptions,
 } from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
 import type { SetRun } from "../../core/harness/agent-setup.service.js";
@@ -37,7 +37,7 @@ import type {
 	RepoSource,
 	Snapshot,
 } from "../../core/harness/repo-source.service.js";
-import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
+import type { InternalThreadResultDto } from "../../modules/thread-runs/dto/index.js";
 import type { TurnTakes } from "../queue/run-queue.js";
 
 export interface TurnInputWrite {
@@ -85,7 +85,7 @@ export interface RunPorts {
 		onTakes?: (takes: TurnTakes) => void;
 	}): QueuePort;
 	/** The run's agent has exited: its checkout lease goes (#1024). */
-	releaseLease?(investigationId: string): Promise<void>;
+	releaseLease?(threadId: string): Promise<void>;
 	/** Why one repository stopped the thread's start; null clears every earlier one. */
 	rootFailed?(
 		id: string,
@@ -99,7 +99,7 @@ export interface RunPorts {
 	keptWorktrees?(id: string): Promise<string[]>;
 	/** An ended thread's worktree is gone: it reads Blocked until the person continues or stops. */
 	worktreeGone?(id: string, reason: string): Promise<void>;
-	findInvestigation(id: string): Promise<{
+	findThread(id: string): Promise<{
 		id: string;
 		status: string;
 		harness: string | null;
@@ -258,7 +258,7 @@ export interface RunPorts {
 		harness: HarnessId,
 		cwd: string,
 		run: SetRun,
-	): Promise<RunInvestigationOptions["shared"] | null>;
+	): Promise<RunThreadOptions["shared"] | null>;
 	/**
 	 * The scope's newest run started after this one, with its `Run #N` and
 	 * the commits it looked at; null when there is none, or it kept no workspace (#673 w27).
@@ -278,12 +278,9 @@ export interface RunPorts {
 	/** Store what one prompt sent the agent, redacted (#1166). */
 	recordTurnInput?(id: string, input: TurnInputWrite): Promise<void>;
 	/** False when the row refused the result; the same rule as `updateStatus`. */
-	writeResult(
-		id: string,
-		dto: InternalInvestigationResultDto,
-	): Promise<boolean>;
+	writeResult(id: string, dto: InternalThreadResultDto): Promise<boolean>;
 	/** The agent a run resolved at start, so the dispatcher counts it there (#1334 L10). */
-	startedOn?(investigationId: string, harness: string): void;
+	startedOn?(threadId: string, harness: string): void;
 	/** Detect-and-report verdict plus the model and effort: the run's own, else Settings', per field (#673 w52). */
 	resolveHarness(requested?: RunChoice): Promise<{
 		selection: HarnessSelection;

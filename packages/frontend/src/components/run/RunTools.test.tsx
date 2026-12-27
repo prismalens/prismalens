@@ -176,7 +176,7 @@ describe("RunStrip tools and retry", () => {
 				<RunStrip
 					state="working"
 					label="Run 1"
-					detail="Investigating"
+					detail="Reading"
 					tools={{
 						text: "Ran without PrismaLens tools",
 						title: "Did not reach the model",
@@ -194,7 +194,7 @@ describe("RunStrip tools and retry", () => {
 				<RunStrip
 					state="working"
 					label="Run 1"
-					detail="Investigating"
+					detail="Reading"
 					tools={null}
 				/>,
 			);

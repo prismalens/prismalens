@@ -58,7 +58,7 @@ const carrying = (file: string, key: string) => wired(file).filter((p) => p.some
 const got = (what: () => unknown[], label: string) =>
 	eventually(async () => what().length, (n) => n >= 1, `the agent to get ${label}`, 20_000);
 const quiet = (ms = 2_000) => new Promise((r) => setTimeout(r, ms));
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const becomes = (id: string, status: string) =>
 	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 30_000);
 const lineOf = (id: string) => pl.api<ThreadLine>(`${threadPath(id)}/line`);
@@ -103,7 +103,7 @@ describe.each(AGENTS)("a message with files while $agent works", ({ harness, ses
 		cap("images", images);
 		cap("noImages", !images);
 		const key = word();
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness, accessLevel: "full-access" },
 		});
@@ -181,7 +181,7 @@ describe.each(AGENTS)("a message with files while $agent works", ({ harness, ses
 		const file = await upload(t.id, "picture");
 		const key = word();
 		const { messageId } = await post(t.id, { text: `alpha ${key}`, attachments: [file.id] });
-		const { attachmentsDir } = await import("../../src/modules/investigations/attachments.service.js");
+		const { attachmentsDir } = await import("../../src/modules/thread-runs/attachments.service.js");
 		rmSync(join(attachmentsDir(), file.id));
 
 		await pressNow(t.id, messageId);
@@ -211,7 +211,7 @@ describe("a Stop after OpenCode took a message with files", () => {
 
 	it("leaves the kept row, with its files", async () => {
 		const start = word();
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-opencode ${start}`, harness: "opencode", accessLevel: "full-access" },
 		});

@@ -3,7 +3,7 @@
 
 import { type CanonicalEvent, CanonicalEventSchema, HARNESS_DATA_NOTE } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { deriveTranscript } from "./investigation-events";
+import { deriveTranscript } from "./thread-events";
 import {
 	gatewayNode,
 	matchGateway,
@@ -229,7 +229,7 @@ describe("turnFolds (#1020)", () => {
 			...opening(77),
 			said("second", 77),
 			...work("b", 80),
-			{ kind: "error", message: "investigation cancelled", ts: at(85) },
+			{ kind: "error", message: "thread cancelled", ts: at(85) },
 		].map((step, n) =>
 			CanonicalEventSchema.parse({
 				runId: "11111111-1111-4111-8111-111111111111",

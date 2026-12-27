@@ -58,7 +58,7 @@ describe("RunWorkspacesService.sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { OR?: unknown } }) => {
 					if (where.OR) return [{ id: "live" }];
@@ -119,7 +119,7 @@ describe("RunWorkspacesService.sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
 				// Stored, and neither live nor interrupted: only the saved override can keep it.
 				findMany: async ({ where }: { where: { id?: unknown } }) => (where.id ? [{ id: "kept" }] : []),
@@ -165,7 +165,7 @@ describe("RunWorkspacesService: a folder kept only for loose files", () => {
 			},
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { OR?: unknown } }) =>
 					where.OR ? [] : [{ id: "loose", title: "Notes" }],
@@ -209,7 +209,7 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 			},
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { OR?: { status?: { in: string[] } }[] } }) =>
 					!where.OR || where.OR.some((o) => o.status?.in.includes(status)) ? [{ id: "scratch", title: "Notes" }] : [],
@@ -255,7 +255,7 @@ describe("RunWorkspacesService.record", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			threadRoot: { findMany: async () => [] },
-			investigation: {
+			thread: {
 				findMany: async () => [],
 				findUnique: async () => ({ ...thread, status: "completed", endReason: null }),
 				updateMany: async ({ data }: { data: { keptWorktrees: string } }) => {

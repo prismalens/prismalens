@@ -6,29 +6,29 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquarePlus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import {
-	Transcript,
-	type TranscriptLinks,
-} from "@/components/investigation/Transcript";
-import {
-	type TranscriptWindow,
-	wholeWindow,
-} from "@/components/investigation/WindowedTranscript";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Surface } from "@/components/kit/Surface";
 import { deriveSteps } from "@/components/run/run-steps";
 import { MutationError } from "@/components/shared/MutationError";
 import { Empty, Loading, Problem } from "@/components/shared/State";
+import {
+	Transcript,
+	type TranscriptLinks,
+} from "@/components/thread/Transcript";
+import {
+	type TranscriptWindow,
+	wholeWindow,
+} from "@/components/thread/WindowedTranscript";
 import { Button } from "@/components/ui/button";
 import { useSubagentEvents } from "@/lib/api/hooks/use-subagent-events";
 import { useContinueSubagent } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
-import { deriveTranscript } from "@/lib/investigation-events";
 import {
 	SUBAGENT_WORD,
 	type SubagentView,
 	subagentEvents,
 } from "@/lib/subagents";
+import { deriveTranscript } from "@/lib/thread-events";
 import { SubagentMark } from "./SubagentNode";
 
 /**
@@ -58,7 +58,7 @@ export function SubagentPane({
 }) {
 	const agent = "parent" in given ? given : summaryView(given);
 	const cancel = useMutation(
-		orpc.investigations.cancelSubagent.mutationOptions({
+		orpc.threadRuns.cancelSubagent.mutationOptions({
 			meta: { ownError: "The line under Cancel" },
 		}),
 	);
@@ -119,11 +119,11 @@ export function SubagentPane({
 		target: `${runId}:${agent.sessionId}`,
 		onContinue: async () => {
 			if (cancel.isError) cancel.reset();
-			const { investigationId } = await continued.mutateAsync({
+			const { threadId } = await continued.mutateAsync({
 				id: runId,
 				sessionId: agent.sessionId,
 			});
-			await navigate({ to: "/threads/$id", params: { id: investigationId } });
+			await navigate({ to: "/threads/$id", params: { id: threadId } });
 		},
 		facts: {},
 	};

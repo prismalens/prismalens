@@ -6,14 +6,14 @@ import { formatClock } from "./format-time";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 
 describe("end-line sentences (#673 w59, DESIGN §3)", () => {
-	it("a stopped reportless investigation offers both verbs when its session reopens", () => {
+	it("a stopped reportless thread offers both verbs when its session reopens", () => {
 		expect(endHint({ kind: "report", status: "cancelled", continuable: true })).toBe(
 			"Continue to finish the report, or ask about what it found.",
 		);
 		expect(endHint({ kind: "report", status: "cancelled", continuable: false })).toBeNull();
 	});
 
-	it("a failed reportless investigation: try again when continuable, else a new run", () => {
+	it("a failed reportless thread: try again when continuable, else a new run", () => {
 		expect(endHint({ kind: "report", status: "failed", continuable: true })).toBe(
 			"Retry the run, or ask about the failure.",
 		);
@@ -26,8 +26,8 @@ describe("end-line sentences (#673 w59, DESIGN §3)", () => {
 	});
 
 	it("a follow-up's own end: a stop at its time, else the agent's sentence", () => {
-		expect(isStopMessage("investigation cancelled")).toBe(true);
-		expect(messageEndLine("investigation cancelled", "2026-10-08T17:40:00Z")).toMatch(/^Stopped by you at \d{1,2}:\d{2}/);
+		expect(isStopMessage("thread cancelled")).toBe(true);
+		expect(messageEndLine("thread cancelled", "2026-10-08T17:40:00Z")).toMatch(/^Stopped by you at \d{1,2}:\d{2}/);
 		expect(messageEndLine("the agent crashed.", null)).toBe("The agent stopped: the agent crashed. Reply to try again.");
 	});
 });

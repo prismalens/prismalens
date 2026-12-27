@@ -360,7 +360,7 @@ export async function demo(app, agent, host, repositoryId) {
 	let threadId;
 	agent.gateway?.startRun();
 	try {
-		const { investigationId: id } = await app.api("/threads", {
+		const { threadId: id } = await app.api("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "project", repositoryId },

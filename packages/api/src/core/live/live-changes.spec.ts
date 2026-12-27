@@ -28,10 +28,10 @@ describe("LiveChanges (walk f27)", () => {
 			live.noteWrite("Schedule", "create");
 			live.noteWrite("Repository", "create");
 			live.noteWrite("ScheduleTick", "create");
-			live.noteWrite("Investigation", "update");
+			live.noteWrite("Thread", "update");
 		});
 		expect(change?.topics.sort()).toEqual([
-			"investigations",
+			"threadRuns",
 			"projects",
 			"schedules",
 		]);
@@ -75,9 +75,9 @@ describe("LiveChanges (walk f27)", () => {
 					if ("topics" in change) seen.push(change.topics);
 				}
 			})();
-			live.noteWrite("InvestigationEvent", "create");
+			live.noteWrite("ThreadEvent", "create");
 			await vi.advanceTimersByTimeAsync(10);
-			live.noteWrite("InvestigationEvent", "create");
+			live.noteWrite("ThreadEvent", "create");
 			live.noteWrite("Schedule", "create");
 			await vi.advanceTimersByTimeAsync(10);
 			expect(seen).toEqual([["schedules"]]);
@@ -107,13 +107,13 @@ describe("LiveChanges (walk f27)", () => {
 		live.noteWrite("Schedule", "create");
 		await vi.advanceTimersByTimeAsync(5);
 		await first;
-		for (const model of ["Repository", "Schedule", "Investigation", "Repository"]) {
+		for (const model of ["Repository", "Schedule", "Thread", "Repository"]) {
 			live.noteWrite(model, "update");
 			await vi.advanceTimersByTimeAsync(5);
 		}
 		const { value } = await stream.next();
 		expect(value && "topics" in value ? value.topics.sort() : []).toEqual([
-			"investigations",
+			"threadRuns",
 			"projects",
 			"schedules",
 		]);
@@ -148,7 +148,7 @@ describe("LiveChanges (walk f27)", () => {
 	});
 });
 
-describe("Investigation classification (#1181)", () => {
+describe("Thread classification (#1181)", () => {
 	it("{lastActivityAt} (+updatedAt) sends nothing", async () => {
 		const live = new LiveChanges(10, 20);
 		let sent = false;
@@ -156,7 +156,7 @@ describe("Investigation classification (#1181)", () => {
 		const reader = (async () => {
 			for await (const _ of live.subscribe(controller.signal)) sent = true;
 		})();
-		live.noteWrite("Investigation", "update", {
+		live.noteWrite("Thread", "update", {
 			where: { id: "inv-1" },
 			data: { lastActivityAt: new Date(), updatedAt: new Date() },
 		});
@@ -175,7 +175,7 @@ describe("Investigation classification (#1181)", () => {
 				if ("topics" in change) seen.push(change.topics.sort());
 			}
 		})();
-		live.noteWrite("Investigation", "update", {
+		live.noteWrite("Thread", "update", {
 			where: { id: "inv-1" },
 			data: { lastVisitedAt: new Date() },
 		});
@@ -188,50 +188,50 @@ describe("Investigation classification (#1181)", () => {
 	it("{usage, lastActivityAt} with where.id sends no list topic but detail: [id] on that thread's edge", async () => {
 		const live = new LiveChanges(10, 20);
 		const change = await firstChange(live, () => {
-			live.noteWrite("Investigation", "update", {
+			live.noteWrite("Thread", "update", {
 				where: { id: "inv-1" },
 				data: { usage: 100, lastActivityAt: new Date() },
 			});
 		});
-		expect(change?.topics).not.toContain("investigations");
+		expect(change?.topics).not.toContain("threadRuns");
 		expect(change?.detail).toEqual(["inv-1"]);
 	});
 
-	it("{usage} without a string where.id sends unscoped investigations", async () => {
+	it("{usage} without a string where.id sends unscoped threadRuns", async () => {
 		const live = new LiveChanges(10, 20);
 		const change = await firstChange(live, () => {
-			live.noteWrite("Investigation", "updateMany", {
+			live.noteWrite("Thread", "updateMany", {
 				where: {},
 				data: { usage: 100 },
 			});
 		});
-		expect(change?.topics).toEqual(["investigations"]);
+		expect(change?.topics).toEqual(["threadRuns"]);
 		expect(change?.scope).toBeUndefined();
 	});
 
-	it("any other key sends investigations scoped to where.id", async () => {
+	it("any other key sends threadRuns scoped to where.id", async () => {
 		const live = new LiveChanges(10, 20);
 		const change = await firstChange(live, () => {
-			live.noteWrite("Investigation", "update", {
+			live.noteWrite("Thread", "update", {
 				where: { id: "inv-1" },
 				data: { title: "New title" },
 			});
 		});
-		expect(change?.topics).toEqual(["investigations"]);
+		expect(change?.topics).toEqual(["threadRuns"]);
 		expect(change?.scope).toEqual(["inv-1"]);
 	});
 });
 
-describe("InvestigationEvent create classification (#1181)", () => {
+describe("ThreadEvent create classification (#1181)", () => {
 	it("agent_step produces activity and leading-edge scoped threads hint", async () => {
 		const live = new LiveChanges(10, 20, 10_000, 20);
 		const change = await firstChange(live, () => {
 			live.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					branchId: "run",
 					event: JSON.stringify({
 						kind: "agent_step",
@@ -257,22 +257,22 @@ describe("InvestigationEvent create classification (#1181)", () => {
 		const live1 = new LiveChanges(10, 20, 10_000, 20);
 		const change1 = await firstChange(live1, () => {
 			live1.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-order-1",
+					threadId: "inv-order-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "newer text" }),
 					createdAt: "2026-11-18T00:00:02.000Z",
 				},
 			);
 			live1.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-order-1",
+					threadId: "inv-order-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "older text" }),
 					createdAt: "2026-11-18T00:00:01.000Z",
@@ -290,22 +290,22 @@ describe("InvestigationEvent create classification (#1181)", () => {
 		const live2 = new LiveChanges(10, 20, 10_000, 20);
 		const change2 = await firstChange(live2, () => {
 			live2.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-order-2",
+					threadId: "inv-order-2",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step" }),
 					createdAt: "2026-11-18T00:00:02.000Z",
 				},
 			);
 			live2.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-order-2",
+					threadId: "inv-order-2",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "older text" }),
 					createdAt: "2026-11-18T00:00:01.000Z",
@@ -326,11 +326,11 @@ describe("InvestigationEvent create classification (#1181)", () => {
 			const live = new LiveChanges(10, 20);
 			const change = await firstChange(live, () => {
 				live.noteWrite(
-					"InvestigationEvent",
+					"ThreadEvent",
 					"create",
 					{},
 					{
-						investigationId: "inv-1",
+						threadId: "inv-1",
 						branchId,
 						event: JSON.stringify({
 							kind: "agent_step",
@@ -351,11 +351,11 @@ describe("InvestigationEvent create classification (#1181)", () => {
 			const live = new LiveChanges(10, 20);
 			const change = await firstChange(live, () => {
 				live.noteWrite(
-					"InvestigationEvent",
+					"ThreadEvent",
 					"create",
 					{},
 					{
-						investigationId: "inv-1",
+						threadId: "inv-1",
 						branchId: "run",
 						event: JSON.stringify({ kind, text: "Can I run this?" }),
 						createdAt: "2026-11-18T00:00:00.000Z",
@@ -394,11 +394,11 @@ describe("Edges and topicVersion (#1181)", () => {
 
 			// First activity -> leading edge now
 			live.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "step 1" }),
 					createdAt: "2026-11-18T00:00:00.000Z",
@@ -411,11 +411,11 @@ describe("Edges and topicVersion (#1181)", () => {
 			// More activity within 10s
 			await vi.advanceTimersByTimeAsync(2_000);
 			live.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "step 2" }),
 					createdAt: "2026-11-18T00:00:02.000Z",
@@ -436,11 +436,11 @@ describe("Edges and topicVersion (#1181)", () => {
 			expect(seen).toHaveLength(3);
 			// Pruned: next activity is leading edge again
 			live.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "step 3" }),
 					createdAt: "2026-11-18T00:00:20.000Z",
@@ -468,11 +468,11 @@ describe("Edges and topicVersion (#1181)", () => {
 
 			// Leading edge from initial activity
 			live.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "step 1" }),
 					createdAt: "2026-11-18T00:00:00.000Z",
@@ -483,7 +483,7 @@ describe("Edges and topicVersion (#1181)", () => {
 
 			// Usage write within 10s arms trailing edge
 			await vi.advanceTimersByTimeAsync(2_000);
-			live.noteWrite("Investigation", "update", {
+			live.noteWrite("Thread", "update", {
 				where: { id: "inv-1" },
 				data: { usage: 42, lastActivityAt: new Date() },
 			});
@@ -519,11 +519,11 @@ describe("Edges and topicVersion (#1181)", () => {
 			// First activity starts leading edge -> calls noteTopic("threads") -> bumps version
 			const v1 = live.topicVersion;
 			live.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "step 1" }),
 					createdAt: "2026-11-18T00:00:00.000Z",
@@ -536,11 +536,11 @@ describe("Edges and topicVersion (#1181)", () => {
 			// Subsequent activity alone within 10s does NOT bump topicVersion
 			const v2 = live.topicVersion;
 			live.noteWrite(
-				"InvestigationEvent",
+				"ThreadEvent",
 				"create",
 				{},
 				{
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					branchId: "run",
 					event: JSON.stringify({ kind: "agent_step", text: "step 2" }),
 					createdAt: "2026-11-18T00:00:01.000Z",
@@ -662,11 +662,11 @@ describe("Replay and cursors (#1181)", () => {
 		const change = await firstChange(live, () => {
 			void live.afterCommit(async () => {
 				live.noteWrite(
-					"InvestigationEvent",
+					"ThreadEvent",
 					"create",
 					{},
 					{
-						investigationId: "inv-tx",
+						threadId: "inv-tx",
 						branchId: "run",
 						event: JSON.stringify({
 							kind: "agent_step",

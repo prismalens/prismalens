@@ -25,7 +25,7 @@ async function captureStart(
 				status: 200,
 				contentType: "application/json",
 				body: JSON.stringify({
-					investigationId: threadId,
+					threadId: threadId,
 					jobId: "job-1",
 					queued: true,
 				}),
@@ -83,7 +83,7 @@ async function serveThread(
 			route.fulfill({
 				status: 200,
 				contentType: "application/json",
-				body: JSON.stringify({ investigation: row, job: null }),
+				body: JSON.stringify({ thread: row, job: null }),
 			}),
 	);
 	await page.route(

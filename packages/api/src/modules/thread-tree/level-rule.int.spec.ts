@@ -35,8 +35,8 @@ const { TreeGateway } = await import("./tree-gateway.service.js");
 const { TreeIo } = await import("./tree-io.service.js");
 const { TreeSettings } = await import("./tree-settings.service.js");
 const { ProposalsService } = await import("./proposals.service.js");
-const { InvestigationsController } = await import("../investigations/investigations.controller.js");
-const { InvestigationsService } = await import("../investigations/investigations.service.js");
+const { ThreadRunsController } = await import("../thread-runs/threadRuns.controller.js");
+const { ThreadRunsService } = await import("../thread-runs/threadRuns.service.js");
 const { tryExclusive } = await import("../threads/thread-gate.js");
 
 const SERVER = "prismalens-abcdefgh23";
@@ -94,7 +94,7 @@ const watches = {
 	}),
 };
 // Where the undo went before it was gated, so this spec also describes that code.
-vi.mock("../investigations/turn-revert.js", () => ({
+vi.mock("../thread-runs/turn-revert.js", () => ({
 	queueRevert: async (_id: string, turn?: number) => {
 		ran.push(["undo", turn]);
 		return { value: { turn, message: "queued, runs when this turn ends" } };
@@ -192,7 +192,7 @@ function start() {
 			return "queued";
 		},
 	};
-	const investigations = {
+	const threadRuns = {
 		lastEventSeq: async () => 0,
 		appendEvents: async () => ({ inserted: 1, duplicates: 0 }),
 		allEvents: async () => [],
@@ -200,25 +200,25 @@ function start() {
 	};
 	const bus = { publish: async () => {} };
 	settings = new TreeSettings(prisma);
-	asks = new AsksService(prisma, dispatch as never, investigations as never, bus as never);
-	const io = new TreeIo(prisma, dispatch as never, investigations as never, { isActive: () => false, emit: () => {} } as never);
+	asks = new AsksService(prisma, dispatch as never, threadRuns as never, bus as never);
+	const io = new TreeIo(prisma, dispatch as never, threadRuns as never, { isActive: () => false, emit: () => {} } as never);
 	actions = new PendingActionsService(prisma, settings, io, asks);
-	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, investigations as never, settings, actions, io);
+	tree = new ThreadTreeService(prisma, {} as never, dispatch as never, threadRuns as never, settings, actions, io);
 	const http = {
 		httpAdapter: { getHttpServer: () => ({ address: () => ({ address: "127.0.0.1", family: "IPv4", port: 3001 }) }) },
 	};
 	gateway = new GatewayService(prisma, http as never, modules as never);
 	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
 	new TreeGateway(gateway, tree, actions, proposals, settings).onModuleInit();
-	const controller = new InvestigationsController(new InvestigationsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
+	const controller = new ThreadRunsController(new ThreadRunsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
 	stop = async (id) => {
-		const { cancel } = controller.investigations() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;
-		await cancel?.["~orpc"].handler({ input: { id }, context: { request: { operator: { device: { id: "dev", scopes: ["investigate:operate"] } } } } });
+		const { cancel } = controller.threadRuns() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;
+		await cancel?.["~orpc"].handler({ input: { id }, context: { request: { operator: { device: { id: "dev", scopes: ["threads:operate"] } } } } });
 	};
 }
 
 async function thread(accessLevel: string | null) {
-	return (await prisma.investigation.create({ data: { status: "running", kind: "chat", title: "Fix the pool", accessLevel } })).id;
+	return (await prisma.thread.create({ data: { status: "running", kind: "chat", title: "Fix the pool", accessLevel } })).id;
 }
 
 const REPOS = [{ name: "shop", dir: "C:/work/shop" }] as never;
@@ -306,9 +306,9 @@ afterAll(async () => {
 	rmSync(env.root, { recursive: true, force: true });
 });
 beforeEach(async () => {
-	for (const m of ["pendingAction", "toolAsk", "treeAllowance", "investigationEvent", "setting"] as const)
+	for (const m of ["pendingAction", "toolAsk", "treeAllowance", "threadEvent", "setting"] as const)
 		await (prisma[m] as unknown as { deleteMany: () => Promise<unknown> }).deleteMany();
-	await prisma.investigation.deleteMany();
+	await prisma.thread.deleteMany();
 	ran.length = 0;
 	heard.length = 0;
 	about.length = 0;
@@ -413,7 +413,7 @@ describe("what decides is the thread's stored level", () => {
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
 		expect(ran).toEqual([]);
-		await prisma.investigation.update({ where: { id }, data: { accessLevel: "full-access" } });
+		await prisma.thread.update({ where: { id }, data: { accessLevel: "full-access" } });
 		await call("pl_turn_revert", { turn: 3 });
 		expect(ran).toEqual([["undo", 3]]);
 	});
@@ -421,7 +421,7 @@ describe("what decides is the thread's stored level", () => {
 	it("a thread that is gone runs nothing", async () => {
 		const id = await thread("full-access");
 		const { call } = await run(id, direct);
-		await prisma.investigation.delete({ where: { id } });
+		await prisma.thread.delete({ where: { id } });
 		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ isError: true, body: { error: "run_ended" } });
 		expect(ran).toEqual([]);
 	});
@@ -429,7 +429,7 @@ describe("what decides is the thread's stored level", () => {
 	it("a level that can't be read runs nothing and opens no card", async () => {
 		const id = await thread("full-access");
 		const { call } = await run(id, direct);
-		const read = vi.spyOn(prisma.investigation, "findUnique").mockRejectedValueOnce(new Error("disk I/O error"));
+		const read = vi.spyOn(prisma.thread, "findUnique").mockRejectedValueOnce(new Error("disk I/O error"));
 		const out = await call("pl_pr_finish", MERGE);
 		read.mockRestore();
 		expect(out).toMatchObject({ isError: true, body: { error: "internal" } });
@@ -537,7 +537,7 @@ describe("the card", () => {
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
 		await stop(id);
-		await prisma.investigation.update({ where: { id }, data: state });
+		await prisma.thread.update({ where: { id }, data: state });
 		await answer(id, "approve");
 		expect(ran).toEqual([]);
 		expect(heard).toEqual([]);
@@ -548,7 +548,7 @@ describe("the card", () => {
 		const id = await thread("supervised");
 		const { call } = await run(id, direct);
 		await call("pl_pr_finish", MERGE);
-		await prisma.investigation.update({ where: { id }, data: { status: "completed", lastTurnOutcome: "answered" } });
+		await prisma.thread.update({ where: { id }, data: { status: "completed", lastTurnOutcome: "answered" } });
 		await answer(id, "approve");
 		expect(ran).toEqual([["finish", MERGE]]);
 	});

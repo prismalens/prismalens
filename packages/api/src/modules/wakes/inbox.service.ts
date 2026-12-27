@@ -30,8 +30,8 @@ import type { OutgoingMessage } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { batchOf } from "../../infrastructure/dispatch/message-origin.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
-import { StreamRelayService } from "../investigations/stream-relay.service.js";
+import { StreamRelayService } from "../thread-runs/stream-relay.service.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { NOTICE } from "../thread-tree/stop-notices.js";
 import { TREE_BRANCH, treeMessageText } from "../thread-tree/tree-text.js";
 import { registryFacts } from "./session.js";
@@ -104,15 +104,15 @@ export class InboxService implements OnModuleInit {
 
 	constructor(
 		private readonly prisma: PrismaService,
-		@Inject(forwardRef(() => InvestigationsService))
-		private readonly investigations: InvestigationsService,
+		@Inject(forwardRef(() => ThreadRunsService))
+		private readonly threadRuns: ThreadRunsService,
 		@Optional()
 		@Inject(forwardRef(() => StreamRelayService))
 		private readonly relay?: StreamRelayService,
 	) {}
 
 	onModuleInit(): void {
-		this.investigations.onEventsAppended(async (id, events) => {
+		this.threadRuns.onEventsAppended(async (id, events) => {
 			await this.markDelivered(id, events);
 			// Not left to its wake, which a Stop or a settle may end first.
 			if (events.some((e) => SAYS_REMOVED.has(e.kind)))
@@ -128,13 +128,13 @@ export class InboxService implements OnModuleInit {
 	async providerStop(
 		threadId: string,
 	): Promise<Pick<RunFailure, "mode" | "window"> | null> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { status: true, endReason: true },
 		});
 		if (row?.status !== "failed") return null;
 		const wake = await this.prisma.threadWake.findFirst({
-			where: { investigationId: threadId, kind: "limit" },
+			where: { threadId: threadId, kind: "limit" },
 			orderBy: { createdAt: "desc" },
 			select: { state: true, payload: true },
 		});
@@ -143,10 +143,10 @@ export class InboxService implements OnModuleInit {
 			wake?.state === "pending" ||
 			(wake?.state === "skipped" &&
 				(payload.gaveUp === true || payload.blocked === true));
-		const last = await this.prisma.investigationEvent.findFirst({
+		const last = await this.prisma.threadEvent.findFirst({
 			where: {
 				foldedBy: null,
-				investigationId: threadId,
+				threadId: threadId,
 				event: { contains: '"kind":"error"' },
 			},
 			orderBy: { seq: "desc" },
@@ -183,7 +183,7 @@ export class InboxService implements OnModuleInit {
 	async waitReason(threadId: string): Promise<WaitReason> {
 		const stop = await this.providerStop(threadId);
 		if (stop) return { failure: stop };
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { status: true },
 		});
@@ -211,7 +211,7 @@ export class InboxService implements OnModuleInit {
 	/** Records one state of an incoming message on the thread; never throws. False when it wasn't stored. */
 	async record(threadId: string, entry: InboundEntry): Promise<boolean> {
 		const harness = (
-			await this.prisma.investigation.findUnique({
+			await this.prisma.thread.findUnique({
 				where: { id: threadId },
 				select: { harness: true },
 			})
@@ -250,9 +250,9 @@ export class InboxService implements OnModuleInit {
 					branchId: TREE_BRANCH,
 					path: [],
 					ts: clock.date().toISOString(),
-					seq: (await this.investigations.lastEventSeq(threadId)) + 1,
+					seq: (await this.threadRuns.lastEventSeq(threadId)) + 1,
 				} as CanonicalEvent;
-				const { inserted } = await this.investigations.appendEvents(threadId, [
+				const { inserted } = await this.threadRuns.appendEvents(threadId, [
 					event,
 				]);
 				if (!inserted) continue;
@@ -300,7 +300,7 @@ export class InboxService implements OnModuleInit {
 		if (!waiting.length) return;
 		const gone = new Set(
 			(
-				await this.investigations.allEvents(threadId, ["message_withdrawn"])
+				await this.threadRuns.allEvents(threadId, ["message_withdrawn"])
 			).flatMap((e) => (e.kind === "message_withdrawn" ? [e.messageId] : [])),
 		);
 		for (const [id] of waiting)
@@ -309,10 +309,10 @@ export class InboxService implements OnModuleInit {
 
 	/** Each message's latest state on this thread. */
 	private async latest(threadId: string): Promise<Map<string, Inbound>> {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: threadId,
+				threadId: threadId,
 				event: { contains: '"kind":"message_inbound"' },
 			},
 			orderBy: { seq: "asc" },

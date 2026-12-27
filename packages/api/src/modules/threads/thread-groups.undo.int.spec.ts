@@ -33,7 +33,7 @@ async function seed(groupId: string | null, rows: Row[]): Promise<Record<string,
 	const prisma = await pl.prisma();
 	const ids: Record<string, string> = {};
 	for (const [title, minute, place, over] of rows) {
-		const row = await prisma.investigation.create({
+		const row = await prisma.thread.create({
 			data: {
 				kind: "chat",
 				status: "completed",
@@ -61,12 +61,12 @@ async function order(list: string): Promise<string[]> {
 
 async function snapshot(ids: string[]) {
 	const prisma = await pl.prisma();
-	return prisma.investigation.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } });
+	return prisma.thread.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } });
 }
 
 async function places(ids: Record<string, string>): Promise<Record<string, number | null>> {
 	const prisma = await pl.prisma();
-	const rows = await prisma.investigation.findMany({ where: { id: { in: Object.values(ids) } } });
+	const rows = await prisma.thread.findMany({ where: { id: { in: Object.values(ids) } } });
 	return Object.fromEntries(Object.entries(ids).map(([title, id]) => [title, rows.find((r) => r.id === id)?.listPosition ?? null]));
 }
 
@@ -170,24 +170,24 @@ describe("A drag while an agent works in the list", () => {
 		for (let i = 0; i < count; i++) {
 			seq += 1;
 			last = at(1000 + seq);
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: {
-					investigationId: id,
+					threadId: id,
 					seq,
 					branchId: "run",
 					createdAt: last,
 					event: JSON.stringify({ kind: "operator_message", text: `step ${seq}`, mode: "queue", delivered: true, resumed: [] }),
 				},
 			});
-			await prisma.investigation.update({ where: { id }, data: { lastActivityAt: last } });
+			await prisma.thread.update({ where: { id }, data: { lastActivityAt: last } });
 		}
 		return last;
 	}
 
 	async function running(id: string) {
 		const prisma = await pl.prisma();
-		const row = await prisma.investigation.findUniqueOrThrow({ where: { id } });
-		const events = await prisma.investigationEvent.count({ where: { investigationId: id } });
+		const row = await prisma.thread.findUniqueOrThrow({ where: { id } });
+		const events = await prisma.threadEvent.count({ where: { threadId: id } });
 		return { status: row.status, place: row.listPosition, lastActivityAt: row.lastActivityAt, ordinal: row.eventOrdinal, events };
 	}
 
@@ -229,7 +229,7 @@ describe("A drop on a screen that is out of date", () => {
 		const g = await group("stale settled");
 		const t = await seed(g, [["A", 40, 1], ["B", 30, 2], ["C", 20, 3], ["D", 10, 4]]);
 		const prisma = await pl.prisma();
-		await prisma.investigation.update({ where: { id: t.B }, data: { settledAt: at(5000) } });
+		await prisma.thread.update({ where: { id: t.B }, data: { settledAt: at(5000) } });
 		expect(await order(g)).toEqual(["A", "C", "D", "B"]);
 
 		await expectStale(t, { threadIds: [t.D], groupId: g, beforeId: t.B });
@@ -240,7 +240,7 @@ describe("A drop on a screen that is out of date", () => {
 		const g = await group("stale archived");
 		const t = await seed(g, [["A", 40, 1], ["B", 30, 2], ["C", 20, 3], ["D", 10, 4]]);
 		const prisma = await pl.prisma();
-		await prisma.investigation.update({ where: { id: t.B }, data: { archivedAt: at(5000) } });
+		await prisma.thread.update({ where: { id: t.B }, data: { archivedAt: at(5000) } });
 		expect(await order(g)).toEqual(["A", "C", "D"]);
 
 		await expectStale(t, { threadIds: [t.D], groupId: g, afterId: t.B });
@@ -255,7 +255,7 @@ describe("A drop on a screen that is out of date", () => {
 			["P3", 20, null, { pinnedAt: at(10), pinPosition: 3 }],
 		]);
 		const prisma = await pl.prisma();
-		await prisma.investigation.update({ where: { id: t.P2 }, data: { pinnedAt: null } });
+		await prisma.thread.update({ where: { id: t.P2 }, data: { pinnedAt: null } });
 
 		await expectStale(t, { threadId: t.P3, beforeId: t.P2 }, "/thread-groups/pin-order");
 	});

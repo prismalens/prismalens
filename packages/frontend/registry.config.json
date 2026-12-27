@@ -101,12 +101,12 @@
 		},
 		{
 			"rule": "link-state-handmade",
-			"fix": "Read a linked thread's status from linkStates in components/investigation/transcript/link-states.ts; never key a second map on ThreadNodeState",
+			"fix": "Read a linked thread's status from linkStates in components/thread/transcript/link-states.ts; never key a second map on ThreadNodeState",
 			"patterns": ["Record<\\s*ThreadNodeState\\b"],
 			"allow": [
 				"*.test.ts",
 				"*.test.tsx",
-				"src/components/investigation/transcript/link-states.ts"
+				"src/components/thread/transcript/link-states.ts"
 			]
 		},
 		{

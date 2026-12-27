@@ -25,7 +25,7 @@ vi.mock("@tanstack/react-query", () => ({ useQueries: () => [] }));
 
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
-		investigations: {
+		threadRuns: {
 			getTree: { queryOptions: () => ({ queryKey: ["tree"] }) },
 		},
 	},

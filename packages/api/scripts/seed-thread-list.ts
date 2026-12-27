@@ -214,7 +214,7 @@ const SPECS: Spec[] = [
 	},
 	{
 		key: "D",
-		title: "Investigate latency regression",
+		title: "Repeat latency regression",
 		ago: 33,
 		say: "Automatic updates paused after 12 turns today.",
 		paused: true,
@@ -486,7 +486,7 @@ function askOf(threadId: string, s: Spec, at: Date): PendingAsk {
 /** The record's `ask_opened`, as AsksService commits it beside the row. */
 function askOpened(ask: PendingAsk, seq: number, at: Date) {
 	return {
-		investigationId: ask.threadId,
+		threadId: ask.threadId,
 		seq,
 		branchId: "asks",
 		createdAt: at,
@@ -531,7 +531,7 @@ async function main(): Promise<void> {
 		const at = new Date(now - s.ago * MIN);
 		const status = s.status ?? (s.limit ? "failed" : "completed");
 		const by = startedBy.get(s.key);
-		await prisma.investigation.create({
+		await prisma.thread.create({
 			data: {
 				id: id(s.key),
 				kind: "chat",
@@ -578,7 +578,7 @@ async function main(): Promise<void> {
 		});
 		const runId = randomUUID();
 		const base = { runId, branchId: "main", path: [] as string[] };
-		await prisma.investigationEvent.createMany({
+		await prisma.threadEvent.createMany({
 			data: [
 				{
 					kind: "operator_message",
@@ -588,7 +588,7 @@ async function main(): Promise<void> {
 				},
 				{ kind: "agent_step", text: s.say, toolCalls: [] },
 			].map((e, seq) => ({
-				investigationId: id(s.key),
+				threadId: id(s.key),
 				seq,
 				branchId: "main",
 				createdAt: at,
@@ -606,7 +606,7 @@ async function main(): Promise<void> {
 					openedAt: at,
 				},
 			});
-			await prisma.investigationEvent.create({
+			await prisma.threadEvent.create({
 				data: askOpened(ask, 2, at),
 			});
 		}
@@ -616,7 +616,7 @@ async function main(): Promise<void> {
 			await prisma.pullRequest.create({
 				data: {
 					id: prId,
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					host: "github",
 					repo: "acme/checkout",
 					url: `https://github.com/acme/checkout/pull/${s.prWatch.number}`,
@@ -646,7 +646,7 @@ async function main(): Promise<void> {
 				await prisma.prWatch.create({
 					data: {
 						prId,
-						investigationId: id(s.key),
+						threadId: id(s.key),
 						until: "checks_done",
 						expiresAt: new Date(now + 24 * 60 * MIN),
 					},
@@ -655,7 +655,7 @@ async function main(): Promise<void> {
 		if (s.cron)
 			await prisma.cronJob.create({
 				data: {
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					name: "Check the nightly run",
 					schedule: s.cron,
 					prompt: "Check the nightly run.",
@@ -665,7 +665,7 @@ async function main(): Promise<void> {
 		if (s.wakeIn)
 			await prisma.threadWake.create({
 				data: {
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					kind: "agent",
 					at: new Date(now + s.wakeIn * MIN),
 					reason: "Look again",
@@ -674,7 +674,7 @@ async function main(): Promise<void> {
 		if (s.limit)
 			await prisma.threadWake.create({
 				data: {
-					investigationId: id(s.key),
+					threadId: id(s.key),
 					kind: "limit",
 					at: new Date(now + 47 * MIN),
 					reason: s.say,

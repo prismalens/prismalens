@@ -27,8 +27,8 @@ import type { OwnError } from "@/lib/save-errors";
 import { statusWithAsks } from "@/lib/thread-status";
 import { hintComing, refresh, useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
-import { useAnsweredHere } from "./use-investigations-orpc";
 import { harnessKeys } from "./use-settings-orpc";
+import { useAnsweredHere } from "./use-thread-runs-orpc";
 
 export type ThreadFeedInput = Partial<ThreadFeedQuery>;
 
@@ -84,7 +84,7 @@ export function useThreadRootActions() {
 	const settled = () =>
 		Promise.all([
 			queryClient.invalidateQueries({ queryKey: threadKeys.all() }),
-			queryClient.invalidateQueries({ queryKey: orpc.investigations.key() }),
+			queryClient.invalidateQueries({ queryKey: orpc.threadRuns.key() }),
 		]);
 	return {
 		startAgain: useMutation({
@@ -312,7 +312,7 @@ export const threadMenuMutations = {
 				Promise.all([
 					refreshThreads(queryClient),
 					queryClient.invalidateQueries({
-						queryKey: orpc.investigations.line.key(),
+						queryKey: orpc.threadRuns.line.key(),
 					}),
 				]),
 		}),

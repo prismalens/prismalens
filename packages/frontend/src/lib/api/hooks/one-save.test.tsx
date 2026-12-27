@@ -15,9 +15,9 @@ import {
 	useRevealSharedServerRow,
 } from "./use-agent-setup-orpc";
 import { useUpdateThreadContextSettings } from "./use-app-settings-orpc";
-import { useCompactThread } from "./use-investigations-orpc";
 import { useSetRepositoryCredential } from "./use-repositories-orpc";
 import { useCompactSession } from "./use-session-orpc";
+import { useCompactThread } from "./use-thread-runs-orpc";
 import { useSettleThread } from "./use-threads-orpc";
 
 const REFUSAL = "This device can view and answer, not change this.";
@@ -61,7 +61,7 @@ async function open(route: string) {
 it.each([
 	{
 		what: "a compaction refused at the meter, then done from the box",
-		route: "investigations.compact",
+		route: "threadRuns.compact",
 		first: (h: All) => h.meter.mutateAsync("the tests"),
 		other: (h: All) => h.otherMeter.mutateAsync(undefined),
 		again: (h: All) => h.box.mutateAsync({ id: "t1" }),

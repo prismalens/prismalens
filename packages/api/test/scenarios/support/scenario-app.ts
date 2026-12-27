@@ -22,7 +22,7 @@ process.env.PRISMALENS_HOME = DATA_DIR;
 const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
 const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 
-export interface Investigation {
+export interface Thread {
 	id: string;
 	/** Null for a scheduled check no finding linked yet (#979). */
 	status: string;
@@ -228,14 +228,11 @@ export class ScenarioApp {
 		text: string,
 		accessLevel: "supervised" | "auto" = "supervised",
 	): Promise<string> {
-		const { investigationId } = await this.api<{ investigationId: string }>(
-			"/threads",
-			{
-				method: "POST",
-				body: { subject: { kind: "none" }, text, accessLevel },
-			},
-		);
-		return investigationId;
+		const { threadId } = await this.api<{ threadId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text, accessLevel },
+		});
+		return threadId;
 	}
 
 	async api<T>(
@@ -423,14 +420,14 @@ export class ScenarioApp {
 	}
 
 	/** A run that ended limited or blocked, once its wake and stop events exist: the lifecycle listener writes them just after the row is terminal. */
-	async stopRecorded(id: string, timeoutMs = 30_000): Promise<Investigation> {
+	async stopRecorded(id: string, timeoutMs = 30_000): Promise<Thread> {
 		const stopped = await eventually(
-			() => this.investigation(id),
+			() => this.thread(id),
 			(i) => !["pending", "running"].includes(i.status),
 			"the run to stop",
 			timeoutMs,
 		);
-		const { endReason } = stopped as Investigation & { endReason?: string };
+		const { endReason } = stopped as Thread & { endReason?: string };
 		if (endReason !== "limited" && endReason !== "blocked") return stopped;
 		await eventually(
 			async () => ({
@@ -454,11 +451,11 @@ export class ScenarioApp {
 		return stopped;
 	}
 
-	async investigation(id: string): Promise<Investigation> {
-		const body = await this.api<
-			{ investigation?: Investigation } & Investigation
-		>(`${threadPath(id)}`);
-		return body.investigation ?? body;
+	async thread(id: string): Promise<Thread> {
+		const body = await this.api<{ thread?: Thread } & Thread>(
+			`${threadPath(id)}`,
+		);
+		return body.thread ?? body;
 	}
 }
 

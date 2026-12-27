@@ -6,7 +6,7 @@ import type {
 	PermissionAskOutcome,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { unfence } from "@/components/investigation/Transcript";
+import { unfence } from "@/components/thread/Transcript";
 import {
 	deriveTranscript,
 	fileVerb,
@@ -14,7 +14,7 @@ import {
 	summarizeTools,
 	unmatchedPending,
 	type TranscriptItem,
-} from "./investigation-events";
+} from "./thread-events";
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
 const T0 = Date.parse("2026-09-30T14:27:00Z");
@@ -336,7 +336,7 @@ describe("deriveTranscript", () => {
 		expect(chatOps[0]).toMatchObject({ state: "started" });
 
 		const resumedEvent: CanonicalEvent = {
-			...operator(0, "Continue investigation"),
+			...operator(0, "Continue thread"),
 			resumed: [{ name: "repo", head: "3b7e0d" }],
 		} as CanonicalEvent;
 		const resumedItems = deriveTranscript([resumedEvent], { run: ended });
@@ -437,7 +437,7 @@ describe("deriveTranscript", () => {
 		const cancelled: CanonicalEvent = {
 			kind: "error",
 			...base(40),
-			message: "investigation cancelled",
+			message: "thread cancelled",
 		} as CanonicalEvent;
 		const items = deriveTranscript([step(0, "Working."), cancelled], {
 			run: { status: "cancelled", live: false, completedAt: at(49) },
@@ -681,9 +681,9 @@ describe("unfence", () => {
 });
 
 
-describe("an Ask on a stopped reportless investigation (#804 OBJ-028)", () => {
+describe("an Ask on a stopped reportless thread (#804 OBJ-028)", () => {
 	const stop = (s: number): CanonicalEvent =>
-		({ kind: "error", ...base(s), message: "investigation cancelled" }) as CanonicalEvent;
+		({ kind: "error", ...base(s), message: "thread cancelled" }) as CanonicalEvent;
 	const failure = (s: number, message: string): CanonicalEvent =>
 		({ kind: "error", ...base(s), message }) as CanonicalEvent;
 	const stopped = {
@@ -757,8 +757,8 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 		// A and B both become mode now and then answered once the agent answers.
 		const items = deriveTranscript(
 			[
-				operator(0, "Investigate cache issue"),
-				step(1, "Starting investigation."),
+				operator(0, "Repeat cache issue"),
+				step(1, "Starting thread."),
 				operator(2, "Message A", "queue", true),
 				operator(2, "Message B", "now", true),
 				step(3, "Answering both messages."),
@@ -786,8 +786,8 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 		// Agent prose between A and B leaves A in mode queue.
 		const items = deriveTranscript(
 			[
-				operator(0, "Investigate cache issue"),
-				step(1, "Starting investigation."),
+				operator(0, "Repeat cache issue"),
+				step(1, "Starting thread."),
 				operator(2, "Message A", "queue", true),
 				step(3, "Intermediate prose."),
 				operator(4, "Message B", "now", true),
@@ -842,7 +842,7 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 		const items = deriveTranscript(
 			[
 				operator(0, "Initial brief"),
-				step(1, "Starting investigation."),
+				step(1, "Starting thread."),
 				operator(2, "Message A", "queue", false),
 				operator(3, "Message B", "now", true),
 			],

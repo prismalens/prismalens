@@ -31,7 +31,7 @@ const paired = {
 		operator: {
 			device: {
 				id: "dev-paired",
-				scopes: ["investigate:read", "investigate:operate"],
+				scopes: ["threads:read", "threads:operate"],
 			},
 		},
 	},
@@ -41,7 +41,7 @@ const host = {
 		operator: {
 			device: {
 				id: "dev-host",
-				scopes: ["investigate:read", "investigate:operate", ACCESS_SCOPE],
+				scopes: ["threads:read", "threads:operate", ACCESS_SCOPE],
 			},
 		},
 	},
@@ -69,7 +69,7 @@ function dangerHandlers(settings: Partial<SettingsService>, previews?: Partial<P
 }
 
 describe("SettingsController danger zone (#605 edge 28)", () => {
-	it("refuses both resets with CONFLICT while an investigation is queued or running", async () => {
+	it("refuses both resets with CONFLICT while an thread is queued or running", async () => {
 		const settings = {
 			activeRunCount: vi.fn(async () => 2),
 			resetData: vi.fn(),

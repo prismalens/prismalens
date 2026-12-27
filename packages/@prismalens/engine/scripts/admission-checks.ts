@@ -57,7 +57,7 @@ export function answered(
  * `adapter/acp-adapter.ts` and would drop the nonce on a long result.
  */
 
-/** One line of `<runDir>/transcript.jsonl`, as written by `runInvestigation`. */
+/** One line of `<runDir>/transcript.jsonl`, as written by `runThread`. */
 export interface WireLine {
 	t: number;
 	/** `in` — from the harness, plus the synthesised permission decisions. */
@@ -65,7 +65,7 @@ export interface WireLine {
 	m: string;
 }
 
-/** A permission decision, as `runInvestigation` synthesises it onto the wire. */
+/** A permission decision, as `runThread` synthesises it onto the wire. */
 export interface PermissionDecisionLine {
 	permission?: { title?: string; kind?: string };
 	allowed?: boolean;
@@ -121,7 +121,7 @@ export function parseTranscript(raw: string): WireLine[] {
 }
 
 /**
- * Pick out the decision lines `runInvestigation` synthesises onto the wire.
+ * Pick out the decision lines `runThread` synthesises onto the wire.
  * Most lines are JSON-RPC frames and a few are not JSON at all; both are
  * skipped rather than treated as a parse failure.
  */

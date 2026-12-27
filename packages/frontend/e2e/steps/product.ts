@@ -36,12 +36,12 @@ async function json<T>(res: {
 }
 
 export async function startChat(page: Page, text: string, harness?: string) {
-	const { investigationId } = await json<{ investigationId: string }>(
+	const { threadId } = await json<{ threadId: string }>(
 		await page.request.post("/api/threads", {
 			data: { subject: { kind: "none" }, text, harness },
 		}),
 	);
-	return investigationId;
+	return threadId;
 }
 
 export async function waitForRun(

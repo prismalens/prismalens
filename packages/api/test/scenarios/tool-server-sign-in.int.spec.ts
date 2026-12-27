@@ -161,7 +161,7 @@ async function run(start: (text: string) => Promise<string>, session = "live") {
 		id,
 		end: async () => {
 			releaseRun(hold, pl.fakeState);
-			await eventually(async () => (await pl.investigation(id)).status, (s) => !["pending", "queued", "running"].includes(s), "the run to end", 40_000);
+			await eventually(async () => (await pl.thread(id)).status, (s) => !["pending", "queued", "running"].includes(s), "the run to end", 40_000);
 		},
 	};
 }

@@ -37,7 +37,7 @@ afterAll(async () => {
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ["Date"], now: NOW });
 	await prisma.toolClient.deleteMany({});
-	await prisma.investigation.deleteMany({});
+	await prisma.thread.deleteMany({});
 	await prisma.repository.deleteMany({});
 });
 
@@ -67,7 +67,7 @@ const project = async (name: string, removedAt: Date | null = null) =>
 	(await prisma.repository.create({ data: { fullName: `org/${name}`, url: `/${name}`, removedAt } })).id;
 
 const thread = async (toolClientId: string | null = null) =>
-	(await prisma.investigation.create({ data: { toolClientId } })).id;
+	(await prisma.thread.create({ data: { toolClientId } })).id;
 
 const row = (id: string) => prisma.toolClient.findUniqueOrThrow({ where: { id } });
 
@@ -377,7 +377,7 @@ describe("setRemoved", () => {
 		await service.turnOff(app.id, "disconnected", "person");
 		expect(await service.setRemoved(app.id, true)).toBe(true);
 		expect((await row(app.id)).removedAt).toEqual(NOW);
-		const kept = () => prisma.investigation.findUniqueOrThrow({ where: { id: t } });
+		const kept = () => prisma.thread.findUniqueOrThrow({ where: { id: t } });
 		expect((await kept()).toolClientId).toBe(app.id);
 		expect(await service.setRemoved(app.id, false)).toBe(true);
 		expect((await row(app.id)).removedAt).toBeNull();

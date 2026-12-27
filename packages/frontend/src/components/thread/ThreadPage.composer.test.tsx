@@ -140,11 +140,9 @@ vi.mock("@/lib/person-settings", async (importOriginal) => ({
 	writePersonSetting: (key: string, value: string) =>
 		localStorage.setItem(key, value),
 }));
-vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
+vi.mock("@/components/thread/Transcript", async (importOriginal) => {
 	const actual =
-		await importOriginal<
-			typeof import("@/components/investigation/Transcript")
-		>();
+		await importOriginal<typeof import("@/components/thread/Transcript")>();
 	return {
 		...actual,
 		Transcript: (props: Parameters<typeof actual.Transcript>[0]) => {
@@ -181,7 +179,7 @@ vi.mock("./slots", () => ({
 
 const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
-	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
+	vi.fn().mockResolvedValue({ threadId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, and what the page handed its parts. */
@@ -193,9 +191,9 @@ const panelState = vi.hoisted(() => ({
 	startedBy: undefined as Record<string, unknown> | undefined,
 }));
 const invState = vi.hoisted(() => ({
-	investigation: {
+	thread: {
 		id: "inv-1",
-		title: "Thread Investigation",
+		title: "Thread Thread",
 		status: "running" as const,
 		kind: "chat",
 		harness: "claude-code",
@@ -232,11 +230,9 @@ const invState = vi.hoisted(() => ({
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", async (original) => ({
-	...(await original<
-		typeof import("@/components/investigation/useInvestigationRun")
-	>()),
-	useInvestigationRun: () => ({
+vi.mock("@/components/thread/useThreadRun", async (original) => ({
+	...(await original<typeof import("@/components/thread/useThreadRun")>()),
+	useThreadRun: () => ({
 		...invState,
 		sendMessage,
 	}),
@@ -278,7 +274,7 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
 	usePreview: () => h.previewOn,
 }));
 
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
 		mutate: (sent: unknown) => {
@@ -289,7 +285,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	}),
 	useAnswerSecret: () => ({ mutate: vi.fn(), isPending: false }),
 	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
-	useResumeInvestigation: () => ({
+	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
 	}),
@@ -490,19 +486,19 @@ vi.mock("./RewindDialog", () => ({
 }));
 
 // The parent line reads the thread tree; it sits outside the transcript since #1101.
-vi.mock("@/components/investigation/transcript/ChildCards", () => ({
+vi.mock("@/components/thread/transcript/ChildCards", () => ({
 	ParentBar: () => null,
 }));
 
-vi.mock("@/components/investigation/RunDock", () => ({
+vi.mock("@/components/thread/RunDock", () => ({
 	RunDock: (props: { asks: unknown[] }) =>
 		props.asks.length ? <div data-testid="run-dock" /> : null,
 }));
 
 // The real list, with its edit handle kept for the cases that open an edit.
-vi.mock("@/components/investigation/WaitingList", async (original) => {
+vi.mock("@/components/thread/WaitingList", async (original) => {
 	const actual =
-		await original<typeof import("@/components/investigation/WaitingList")>();
+		await original<typeof import("@/components/thread/WaitingList")>();
 	return {
 		...actual,
 		WaitingList: (props: Parameters<typeof actual.WaitingList>[0]) => {
@@ -629,7 +625,7 @@ const said = (seq: number, text: string) =>
 		delivered: true,
 	}) as CanonicalEvent;
 
-const base = { ...invState.investigation };
+const base = { ...invState.thread };
 
 beforeAll(async () => {
 	await import("./Composer");
@@ -659,7 +655,7 @@ beforeEach(() => {
 	invState.events = [];
 	invState.isActive = true;
 	invState.takesNow = false;
-	invState.investigation = { ...base };
+	invState.thread = { ...base };
 	delete (invState as { window?: unknown }).window;
 	delete (invState as { retrySends?: unknown }).retrySends;
 	container = document.createElement("div");
@@ -686,7 +682,7 @@ async function render() {
 
 function finished(over: Record<string, unknown> = {}) {
 	invState.isActive = false;
-	invState.investigation = {
+	invState.thread = {
 		...base,
 		status: "completed",
 		completedAt: "2026-10-11T16:10:00.000Z",
@@ -1248,7 +1244,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			{ to?: object; fields?: object },
 		];
 		expect(text).toBe("fix it");
-		// useInvestigationRun spreads `to` and `fields` into the message body.
+		// useThreadRun spreads `to` and `fields` into the message body.
 		const { draftScope: _scope, ...sent } = {
 			...options.to,
 			...options.fields,
@@ -1275,7 +1271,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	)(
 		"on a finished %s thread sends a pick of %s and reads %s",
 		async (agent, level, name, modes) => {
-			const own = invState.investigation;
+			const own = invState.thread;
 			h.agents = [
 				{
 					id: agent,
@@ -1290,8 +1286,8 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			];
 			try {
 				finished();
-				invState.investigation = {
-					...invState.investigation,
+				invState.thread = {
+					...invState.thread,
 					harness: agent,
 					accessLevel: level === "auto-edits" ? "supervised" : "auto-edits",
 				};
@@ -1316,7 +1312,7 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 				expect({ ...options.to, ...options.fields }.accessLevel).toBe(level);
 			} finally {
 				h.agents = [];
-				invState.investigation = own;
+				invState.thread = own;
 			}
 		},
 	);
@@ -2530,7 +2526,7 @@ describe("a message the agent went on after", () => {
 	async function open(over: object = {}) {
 		h.realTranscript = true;
 		invState.isActive = false;
-		invState.investigation = { ...base, status: "completed" as never };
+		invState.thread = { ...base, status: "completed" as never };
 		invState.events = [said(1, "Read the retry code"), sent(over)];
 		await render();
 		const row = [
@@ -2620,7 +2616,7 @@ describe("a message the agent went on after", () => {
 	it("offers no Send again on another thread's message", async () => {
 		h.realTranscript = true;
 		invState.isActive = false;
-		invState.investigation = { ...base, status: "completed" as never };
+		invState.thread = { ...base, status: "completed" as never };
 		invState.events = [
 			said(1, "Read the retry code"),
 			sent({

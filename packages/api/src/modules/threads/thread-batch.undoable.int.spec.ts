@@ -25,7 +25,7 @@ afterEach(() => {
 
 async function thread(title: string): Promise<string> {
 	const prisma = await pl.prisma();
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
 			kind: "chat",
 			status: "completed",

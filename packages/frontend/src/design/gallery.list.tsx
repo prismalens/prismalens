@@ -243,7 +243,7 @@ const FX: Fx[] = [
 	},
 	{
 		n: 25,
-		title: "Investigate latency regression",
+		title: "Repeat latency regression",
 		state: st("blocked", { paused: true }),
 		ago: 33,
 		say: "Automatic updates paused.",

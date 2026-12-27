@@ -50,7 +50,7 @@ const got = (key: string) =>
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
 const becomes = (id: string, status: string) =>
 	eventually(
-		async () => (await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } })).status,
+		async () => (await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).status,
 		(s) => s === status,
 		`thread ${id} to be ${status}`,
 		20_000,
@@ -66,7 +66,7 @@ const post = (id: string, text: string, messageId: string, mode: "queue" | "now"
 /** A thread whose first turn is still running. */
 async function working(harness = "opencode") {
 	const key = word();
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${key}`, harness },
 	});
@@ -232,10 +232,10 @@ describe("an id that is taken", () => {
 		const schedule = await db.schedule.create({
 			data: { name: "nightly", brief: "Look.", recurrence: "{}", harness: "opencode", bindingsHash: "h", enabled: false },
 		});
-		await db.investigation.update({ where: { id: t.id }, data: { scheduleId: schedule.id } });
+		await db.thread.update({ where: { id: t.id }, data: { scheduleId: schedule.id } });
 		const link = await createPairingLink(prismaPairingStore(db), {
 			label: "phone",
-			scopes: ["investigate:read", "investigate:operate"] as never,
+			scopes: ["threads:read", "threads:operate"] as never,
 		});
 		const headers = { "content-type": "application/json", origin: pl.url };
 		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
@@ -339,16 +339,16 @@ describe("the same id again with the preview off", () => {
 	/** The agent went on working: `count` more steps than the thread's record had. */
 	async function worked(id: string, count: number) {
 		const db = await pl.prisma();
-		const last = await db.investigationEvent.findFirstOrThrow({
-			where: { investigationId: id },
+		const last = await db.threadEvent.findFirstOrThrow({
+			where: { threadId: id },
 			orderBy: { ordinal: "desc" },
 		});
 		const step = { kind: "agent_step", runId: id, branchId: last.branchId, path: [], label: null };
-		await db.investigationEvent.createMany({
+		await db.threadEvent.createMany({
 			data: Array.from({ length: count }, (_, n) => {
 				const seq = last.seq + 1 + n;
 				const event = { ...step, seq, ts: new Date().toISOString(), text: `step ${n}` };
-				return { investigationId: id, branchId: last.branchId, seq, event: JSON.stringify(event) };
+				return { threadId: id, branchId: last.branchId, seq, event: JSON.stringify(event) };
 			}),
 		});
 	}

@@ -9,7 +9,7 @@ import { useOperator } from "@/hooks/use-operator";
 import {
 	useAnswerAsk,
 	useAnsweredHere,
-} from "@/lib/api/hooks/use-investigations-orpc";
+} from "@/lib/api/hooks/use-thread-runs-orpc";
 import { useAskError } from "@/lib/ask-errors";
 import { setAskPicks, useAskPicks } from "@/lib/ask-picks";
 import { cn } from "@/lib/utils";

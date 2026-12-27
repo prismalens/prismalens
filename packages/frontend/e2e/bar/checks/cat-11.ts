@@ -161,7 +161,7 @@ export default defineChecks([
 			// 1. Completed compaction with tokens before and after and focus instruction echoed
 			const runId = await startChat(
 				page,
-				"Investigate latency fake-session:compact",
+				"Repeat latency fake-session:compact",
 				"claude-code",
 			);
 
@@ -219,7 +219,7 @@ export default defineChecks([
 			// 2. Failed compaction offers Retry
 			const failRunId = await startChat(
 				page,
-				"Investigate timeout fake-session:limit-follow-up",
+				"Repeat timeout fake-session:limit-follow-up",
 				"claude-code",
 			);
 
@@ -302,7 +302,7 @@ export default defineChecks([
 			// Create a thread with an agent that can compact (fake-session:compact)
 			const runId = await startChat(
 				page,
-				"Investigate latency fake-session:compact",
+				"Repeat latency fake-session:compact",
 				"claude-code",
 			);
 

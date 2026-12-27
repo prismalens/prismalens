@@ -40,7 +40,7 @@ export function buildOpenApiSpec(
 		},
 		servers,
 		tags: [
-			{ name: "investigations", description: "AI-powered investigations" },
+			{ name: "threadRuns", description: "AI-powered threadRuns" },
 			{ name: "integrations", description: "External integrations" },
 			{
 				name: "threads",

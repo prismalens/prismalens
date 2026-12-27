@@ -20,7 +20,7 @@ describe("cron seams (#1024 surface F)", () => {
 
 	it("Given a thread that is gone, When pl_cron_create runs, Then it is refused as invalid input with next 'Finish without a cron job.'", async () => {
 		const svc = new CronService(
-			{ investigation: { findUnique: vi.fn().mockResolvedValue(null) } } as never,
+			{ thread: { findUnique: vi.fn().mockResolvedValue(null) } } as never,
 			{} as never,
 		);
 		expect(await svc.create("gone", { schedule: "0 9 * * *", prompt: "Check", recurring: true }, NOW)).toEqual({
@@ -35,7 +35,7 @@ describe("cron seams (#1024 surface F)", () => {
 		expect(
 			cronView({
 				id: "j1",
-				investigationId: "t1",
+				threadId: "t1",
 				name: "once",
 				schedule: "0 9 * * *",
 				prompt: "Check",

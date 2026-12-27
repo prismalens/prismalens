@@ -109,7 +109,7 @@ export function composeRestartMessage(f: RestartFacts): string {
 				? `You were answering: "${question}". Answer it.`
 				: question
 					? `You were acting on: "${question}". Carry on with it.`
-					: "Continue the investigation from your last step.",
+					: "Continue the thread from your last step.",
 	);
 	return parts.join(" ");
 }

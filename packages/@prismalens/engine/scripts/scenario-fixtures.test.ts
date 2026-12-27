@@ -89,7 +89,7 @@ describe("committed scenario fixtures hold only our text (#914)", () => {
 	it("lets a match name a few words of our brief, never a copied system prompt", () => {
 		const fixture = {
 			fixtures: [
-				{ match: { systemMessage: "LIVE investigation" }, response: { systemMessage: "x" } },
+				{ match: { systemMessage: "LIVE thread" }, response: { systemMessage: "x" } },
 				{ match: { systemMessage: "x".repeat(81) } },
 			],
 		};

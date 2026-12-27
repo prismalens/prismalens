@@ -8,7 +8,7 @@ import { sanitizeUntrustedLine } from "@prismalens/engine";
 import { fail, type ToolOutcome } from "@prismalens/integrations/harness";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
+import { ThreadSearchService } from "../thread-runs/thread-window/thread-search.service.js";
 import { NOT_AGENT_STARTED } from "../thread-tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
 import type { ThreadSets } from "./kept.js";
@@ -155,8 +155,8 @@ export class ThreadListing {
 	private async scope(
 		caller: ThreadCaller,
 		input: ListInput,
-	): Promise<Prisma.InvestigationWhereInput> {
-		const and: Prisma.InvestigationWhereInput[] = [];
+	): Promise<Prisma.ThreadWhereInput> {
+		const and: Prisma.ThreadWhereInput[] = [];
 		if (!input.archived) and.push({ archivedAt: null });
 		if (input.project) and.push({ repositoryId: input.project });
 		if (input.startedBy === "me") and.push(await caller.mine());

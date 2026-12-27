@@ -15,7 +15,7 @@
 				}
 			},
 			{
-				"say": "Mode switch was refused, proceeding with investigation.\n\n"
+				"say": "Mode switch was refused, proceeding with thread.\n\n"
 			},
 			{
 				"report": {

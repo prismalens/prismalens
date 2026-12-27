@@ -25,7 +25,7 @@ import { isDeepStrictEqual } from "node:util";
 import { versionOf } from "@prismalens/agent-host";
 import type { AccessLevel } from "@prismalens/config/harness";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { runInvestigation } from "../src/run/investigate.js";
+import { runThread } from "../src/run/run-thread.js";
 
 const [binary, only] = process.argv.slice(2);
 if (!binary) {
@@ -250,11 +250,11 @@ async function play(name: string, s: Scenario): Promise<string | null> {
 		let sessionId: string | undefined;
 		const run = async (
 			n: number,
-			said: Pick<Parameters<typeof runInvestigation>[0], "brief" | "resume">,
+			said: Pick<Parameters<typeof runThread>[0], "brief" | "resume">,
 		) => {
 			const runDir = join(dir, `run-${n}`);
 			mkdirSync(runDir);
-			for await (const event of runInvestigation({
+			for await (const event of runThread({
 				...said,
 				runId: randomUUID(),
 				harness: "opencode",

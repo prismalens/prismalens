@@ -9,14 +9,14 @@ import { PL_TOOLS } from "@prismalens/contracts";
 describe("plLabel (#1101)", () => {
 	it("maps plLabel with running, done, and failed states with subject", () => {
 		expect(
-			plLabel("pl_thread_start", { title: "Investigate DB leak" }, "running"),
-		).toBe("Starting thread “Investigate DB leak”");
+			plLabel("pl_thread_start", { title: "Repeat DB leak" }, "running"),
+		).toBe("Starting thread “Repeat DB leak”");
 		expect(
-			plLabel("pl_thread_start", { title: "Investigate DB leak" }, "done"),
-		).toBe("Started thread “Investigate DB leak”");
+			plLabel("pl_thread_start", { title: "Repeat DB leak" }, "done"),
+		).toBe("Started thread “Repeat DB leak”");
 		expect(
-			plLabel("pl_thread_start", { title: "Investigate DB leak" }, "failed"),
-		).toBe("Started thread “Investigate DB leak”");
+			plLabel("pl_thread_start", { title: "Repeat DB leak" }, "failed"),
+		).toBe("Started thread “Repeat DB leak”");
 	});
 
 	it("maps plLabel with running, done, and failed states without subject", () => {

@@ -59,7 +59,7 @@ export const THREAD_ROW = {
 	error: true,
 	cutTurnId: true,
 } as const;
-export type ThreadRow = Prisma.InvestigationGetPayload<{
+export type ThreadRow = Prisma.ThreadGetPayload<{
 	select: typeof THREAD_ROW;
 }>;
 
@@ -81,7 +81,7 @@ interface OpenStep {
 }
 
 /** Hidden from every list: side questions, and the threads of a project the user removed. */
-export const LISTED: Prisma.InvestigationWhereInput = {
+export const LISTED: Prisma.ThreadWhereInput = {
 	deleteAt: null,
 	AND: [
 		{ OR: [{ role: null }, { role: { not: SIDE_QUESTION } }] },
@@ -221,10 +221,10 @@ export class ThreadFacts {
 	/** The rows this caller may know of now, newest activity first. */
 	async rows(
 		caller: ThreadCaller,
-		where: Prisma.InvestigationWhereInput,
+		where: Prisma.ThreadWhereInput,
 		take: number,
 	): Promise<ThreadRow[]> {
-		const found = await this.prisma.investigation.findMany({
+		const found = await this.prisma.thread.findMany({
 			where: { AND: [LISTED, await caller.visible(), where] },
 			orderBy: [
 				{ lastActivityAt: { sort: "desc", nulls: "last" } },
@@ -315,13 +315,13 @@ export class ThreadFacts {
 				select: { threadId: true, openedAt: true },
 			}),
 			this.prisma.job.findMany({
-				where: { investigationId: { in: ids } },
-				select: { investigationId: true, claimedAt: true, finishedAt: true },
+				where: { threadId: { in: ids } },
+				select: { threadId: true, claimedAt: true, finishedAt: true },
 			}),
 		]);
 		// Ordered newest first, so the oldest open ask is the one kept: how long the user has been waited for.
 		const askedAt = new Map(asked.map((a) => [a.threadId, a.openedAt]));
-		const ran = new Map(jobs.map((j) => [j.investigationId, j]));
+		const ran = new Map(jobs.map((j) => [j.threadId, j]));
 		const settled = await this.threads.settledOf(active, statuses, now);
 		return Promise.all(
 			rows.map(async (row) => {
@@ -385,7 +385,7 @@ export class ThreadFacts {
 	async among(
 		caller: ThreadCaller,
 		ids: readonly string[],
-		where: Prisma.InvestigationWhereInput = {},
+		where: Prisma.ThreadWhereInput = {},
 	): Promise<ThreadRow[]> {
 		const out: ThreadRow[] = [];
 		for (let i = 0; i < ids.length; i += IDS_AT_ONCE) {
@@ -434,7 +434,7 @@ export class ThreadFacts {
 	}
 
 	private async branches(ids: string[]): Promise<Map<string, string[]>> {
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { id: { in: ids } },
 			select: { id: true, workspace: true },
 		});
@@ -454,10 +454,10 @@ export class ThreadFacts {
 	/** Each thread's newest pull request, as last stored. */
 	private async pullRequests(ids: string[]): Promise<Map<string, string[]>> {
 		const rows = await this.prisma.pullRequest.findMany({
-			where: { investigationId: { in: ids } },
+			where: { threadId: { in: ids } },
 			orderBy: { createdAt: "asc" },
 			select: {
-				investigationId: true,
+				threadId: true,
 				number: true,
 				state: true,
 				checks: true,
@@ -467,7 +467,7 @@ export class ThreadFacts {
 			rows.map((r) => {
 				const checks = PrChecksSchema.safeParse(safeParseJsonObject(r.checks));
 				return [
-					r.investigationId,
+					r.threadId,
 					[
 						`PR #${r.number} ${r.state}${checks.success ? `, checks ${checks.data.state}` : ""}`,
 					],

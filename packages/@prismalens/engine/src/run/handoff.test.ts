@@ -758,7 +758,7 @@ describe("buildHandoff: carried and omitted count what the note holds", () => {
 	});
 });
 
-describe("buildHandoff: a plain chat never speaks of alerts, investigations or reports", () => {
+describe("buildHandoff: a plain chat never speaks of alerts, threadRuns or reports", () => {
 	const chat = [
 		said(1, "rename the flag"),
 		reply(2, "renamed"),
@@ -777,7 +777,7 @@ describe("buildHandoff: a plain chat never speaks of alerts, investigations or r
 	])("$name: note, transcript, carried and omitted", ({ o }) => {
 		const h = hand(chat, o);
 		const spoken = [own(h.text), own(h.transcript), h.carried, h.omitted ?? ""];
-		expect(spoken.join("\n").match(/.*(alert|investigation|report).*/gi)).toBeNull();
+		expect(spoken.join("\n").match(/.*(alert|thread|report).*/gi)).toBeNull();
 	});
 
 	it("opens as taking over a thread and has no report section", () => {

@@ -18,7 +18,7 @@ import type { OnceCall, Room, ThreadCaller } from "./caller.js";
 import { levelOf } from "./level.js";
 
 /** Threads an agent started, not a person's fork or side question. */
-export const AGENT_STARTED_ROLE: Prisma.InvestigationWhereInput = {
+export const AGENT_STARTED_ROLE: Prisma.ThreadWhereInput = {
 	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
 };
 const LIVE = { in: [...LIVE_WORKFLOW_STATUSES] as string[] };
@@ -42,8 +42,8 @@ export class InsideCallers {
 	) {}
 
 	/** The threads a run may read, message and stop: its project's, and those linked to it by a start or a message. */
-	async readable(runId: string): Promise<Prisma.InvestigationWhereInput> {
-		const self = await this.prisma.investigation.findUnique({
+	async readable(runId: string): Promise<Prisma.ThreadWhereInput> {
+		const self = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: { repositoryId: true, parentId: true },
 		});
@@ -65,7 +65,7 @@ export class InsideCallers {
 	}
 
 	async canRead(runId: string, threadId: string): Promise<boolean> {
-		return !!(await this.prisma.investigation.count({
+		return !!(await this.prisma.thread.count({
 			where: { AND: [{ id: threadId }, await this.readable(runId)] },
 		}));
 	}
@@ -99,7 +99,7 @@ export class InsideCallers {
 	}
 
 	private async self(runId: string) {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: {
 				repositoryId: true,
@@ -117,10 +117,10 @@ export class InsideCallers {
 		if (s.agentsStartThreads === "never")
 			return { running: 0, limit: 0, off: true };
 		const [mine, all] = await Promise.all([
-			this.prisma.investigation.count({
+			this.prisma.thread.count({
 				where: { parentId: runId, ...AGENT_STARTED_ROLE, status: LIVE },
 			}),
-			this.prisma.investigation.count({
+			this.prisma.thread.count({
 				where: { parentId: { not: null }, ...AGENT_STARTED_ROLE, status: LIVE },
 			}),
 		]);

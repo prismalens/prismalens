@@ -73,7 +73,7 @@ const gets = (keys: string[], expected: string[][]) =>
 	).then((s) => expect(s).toEqual(expected));
 
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const statusOf = async (id: string) => (await pl.investigation(id)).status;
+const statusOf = async (id: string) => (await pl.thread(id)).status;
 const completes = (id: string) =>
 	eventually(() => statusOf(id), (s) => s === "completed", `thread ${id} to complete`, 20_000);
 
@@ -87,7 +87,7 @@ const stop = (id: string) => pl.api(`${threadPath(id)}/cancel`, { method: "POST"
 
 /** A thread whose first turn is held on `key`. */
 async function held(key = word(), harness = "opencode") {
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${key}`, harness },
 	});
@@ -232,9 +232,9 @@ describe("two messages at once to an idle thread", () => {
 // A send inside the closing window may itself wait up to 30 s for the job to close.
 describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 	it.each(["before", "during", "after"] as const)("%s the write that ends it is sent once, by one turn", async (when) => {
-		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
-		const investigations = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService) as InstanceType<
-			typeof InvestigationsService
+		const { ThreadRunsService } = await import("../../src/modules/thread-runs/threadRuns.service.js");
+		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
+			typeof ThreadRunsService
 		>;
 		const id = await idle();
 		const [a, b] = [word(), word()];
@@ -252,12 +252,12 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 			);
 			return arrival;
 		};
-		const { lineGoesOn } = investigations;
-		const settle = investigations.settleFollowUp.bind(investigations);
+		const { lineGoesOn } = threadRuns;
+		const settle = threadRuns.settleFollowUp.bind(threadRuns);
 		const spy =
 			when === "during"
 				? undefined
-				: vi.spyOn(investigations, "settleFollowUp").mockImplementation(async (...args) => {
+				: vi.spyOn(threadRuns, "settleFollowUp").mockImplementation(async (...args) => {
 						if (args[0] !== id) return settle(...args);
 						if (when === "before") await arrive();
 						const applied = await settle(...args);
@@ -267,7 +267,7 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 					});
 		// Asked inside the write's own transaction, so the message lands while it is open.
 		if (when === "during")
-			investigations.lineGoesOn = async (tx, thread) => {
+			threadRuns.lineGoesOn = async (tx, thread) => {
 				if (thread === id) void arrive();
 				return lineGoesOn(tx, thread);
 			};
@@ -286,24 +286,24 @@ describe("a message that arrives as the run ends", { timeout: 90_000 }, () => {
 			expect(await statusOf(id)).toBe("completed");
 		} finally {
 			spy?.mockRestore();
-			investigations.lineGoesOn = lineGoesOn;
+			threadRuns.lineGoesOn = lineGoesOn;
 		}
 	});
 });
 
 describe("a message that no longer goes when the run it waited for ends", { timeout: 90_000 }, () => {
 	it.each(["removed", "opened for editing"])("%s right after the run's end is written: the thread completes", async (how) => {
-		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
-		const investigations = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService) as InstanceType<
-			typeof InvestigationsService
+		const { ThreadRunsService } = await import("../../src/modules/thread-runs/threadRuns.service.js");
+		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
+			typeof ThreadRunsService
 		>;
 		const id = await idle();
 		const [a, b] = [word(), word()];
 		await say(id, `first ${a}`);
 		await gets([a], [[a]]);
-		const settle = investigations.settleFollowUp.bind(investigations);
+		const settle = threadRuns.settleFollowUp.bind(threadRuns);
 		let left = "";
-		const spy = vi.spyOn(investigations, "settleFollowUp").mockImplementation(async (...args) => {
+		const spy = vi.spyOn(threadRuns, "settleFollowUp").mockImplementation(async (...args) => {
 			if (args[0] !== id || left) return settle(...args);
 			// Stored after the run last looked for a message, so the run ends with this one waiting.
 			const { messageId } = await say(id, `second ${b}`);
@@ -321,8 +321,8 @@ describe("a message that no longer goes when the run it waited for ends", { time
 
 			expect(left).toBe("pending");
 			const db = await pl.prisma();
-			const { completedAt } = await db.investigation.findUniqueOrThrow({ where: { id } });
-			const { finishedAt } = await db.job.findUniqueOrThrow({ where: { investigationId: id } });
+			const { completedAt } = await db.thread.findUniqueOrThrow({ where: { id } });
+			const { finishedAt } = await db.job.findUniqueOrThrow({ where: { threadId: id } });
 			expect(finishedAt).not.toBeNull();
 			expect(completedAt).toEqual(finishedAt);
 			expect(sent(b)).toEqual([]);
@@ -351,17 +351,17 @@ describe("while the line still holds something", () => {
 			).length;
 		await say(child, `more ${next}`);
 
-		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
-		const investigations = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService) as InstanceType<
-			typeof InvestigationsService
+		const { ThreadRunsService } = await import("../../src/modules/thread-runs/threadRuns.service.js");
+		const threadRuns = pl.resolve<InstanceType<typeof ThreadRunsService>>(ThreadRunsService) as InstanceType<
+			typeof ThreadRunsService
 		>;
 		// What each of the runs' own writes left the child at, read before anything else could move it.
 		const left: string[] = [];
 		const spies = (["writeResultWithRelations", "updateStatusInternal", "settleFollowUp"] as const).map((name) => {
-			const write = (investigations[name] as (...args: unknown[]) => Promise<unknown>).bind(investigations);
-			return vi.spyOn(investigations, name).mockImplementation((async (...args: unknown[]) => {
+			const write = (threadRuns[name] as (...args: unknown[]) => Promise<unknown>).bind(threadRuns);
+			return vi.spyOn(threadRuns, name).mockImplementation((async (...args: unknown[]) => {
 				const written = await write(...args);
-				if (args[0] === child) left.push((await prisma.investigation.findUniqueOrThrow({ where: { id: child } })).status);
+				if (args[0] === child) left.push((await prisma.thread.findUniqueOrThrow({ where: { id: child } })).status);
 				return written;
 			}) as never);
 		});
@@ -444,7 +444,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 
 	async function asked(session: string, harness: string, event: string) {
 		const hold = word();
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Ask me fake-session:${session} ${hold}`, harness },
 		});
@@ -526,7 +526,7 @@ describe("who sent a waiting message before the others", () => {
 	}
 	/** Who the record says sent the message carrying `key` now; null for nobody. */
 	async function nowByOf(threadId: string, key: string) {
-		const rows = await (await pl.prisma()).investigationEvent.findMany({ where: { investigationId: threadId } });
+		const rows = await (await pl.prisma()).threadEvent.findMany({ where: { threadId: threadId } });
 		const said = rows
 			.map((r) => JSON.parse(r.event) as { kind: string; text?: string; nowBy?: { kind: string; id?: string } })
 			.filter((e) => e.kind === "operator_message" && e.text?.includes(key));

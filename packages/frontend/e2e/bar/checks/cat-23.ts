@@ -97,7 +97,7 @@ export default defineChecks([
 			// A thread this check makes, so its draft never lands on a shared sim thread.
 			const runId = await startChat(
 				page,
-				"Investigate latency fake-session:compact",
+				"Repeat latency fake-session:compact",
 				"claude-code",
 			);
 			await open(`/threads/${runId}`);

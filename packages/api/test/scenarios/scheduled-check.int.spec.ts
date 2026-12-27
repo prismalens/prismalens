@@ -64,16 +64,16 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		expect(runNowTick?.run?.status).toBe("completed");
 
 		const runId = runNowTick!.run!.id;
-		const investigation = await pl.investigation(runId);
-		expect(investigation.triggerType).toBe("scheduled");
+		const thread = await pl.thread(runId);
+		expect(thread.triggerType).toBe("scheduled");
 
 		const { prisma } = await import("@prismalens/database");
-		const job = await prisma.job.findUnique({ where: { investigationId: runId } });
+		const job = await prisma.job.findUnique({ where: { threadId: runId } });
 		expect(job).not.toBeNull();
 		const payload = JSON.parse(job!.payload);
 		expect(payload.startedBy).toBe("schedule");
 
-		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
+		const row = await prisma.thread.findUniqueOrThrow({ where: { id: runId } });
 		expect(row.overlay).toBeNull();
 	}, 60_000);
 

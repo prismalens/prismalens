@@ -151,7 +151,7 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 	/** The context of a thread working in `dir`, stored as cut from `head` on `branch`. */
 	const contextIn = async (dir: string, head: string, branch: string) => {
 		const prisma = {
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async () => ({
 					id: RUN_A,
 					title: "Payment timeout",
@@ -187,7 +187,7 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 				findMany: vi.fn(async () => []),
 			},
 			schedule: { findUnique: vi.fn(async () => null) },
-			investigationEvent: {
+			threadEvent: {
 				findFirst: vi.fn(async () => null),
 				findMany: vi.fn(async () => []),
 			},

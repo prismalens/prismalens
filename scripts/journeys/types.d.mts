@@ -10,7 +10,7 @@ export interface Target {
 	readonly baseUrl: string;
 	/** A scratch directory the journey builds fixtures in; removed by `cleanup()`. */
 	workDir: string;
-	/** A checkout to investigate instead of the built-in fixture repo. */
+	/** A checkout to run-thread instead of the built-in fixture repo. */
 	repo?: string;
 	/** The app's data directory, read only to explain a stalled run. */
 	workspace?: string;
@@ -32,7 +32,7 @@ export interface Target {
 export interface JourneyContext {
 	log(message: string): void;
 	/** The runs a journey started, so a failure or a recording can name them. */
-	investigations: string[];
+	threadRuns: string[];
 }
 
 export interface Journey {

@@ -81,7 +81,7 @@ async function pushedProject(name: string): Promise<string> {
 }
 
 async function threadInWorktree(projectId: string) {
-	const { investigationId: id } = await pl.api<{ investigationId: string }>(
+	const { threadId: id } = await pl.api<{ threadId: string }>(
 		"/threads",
 		{
 			method: "POST",
@@ -173,8 +173,8 @@ describe("a sign-in its vendor keeps to people", () => {
 			threadOf(await sendAs(app, id, { text: "By the app" }));
 			await ended(id);
 			expect(promptsWith("By the app")).toEqual([]);
-			const events = await prisma.investigationEvent.findMany({
-				where: { investigationId: id },
+			const events = await prisma.threadEvent.findMany({
+				where: { threadId: id },
 			});
 			const refusals = events.filter((e) => e.event.includes(BARRED));
 			expect(refusals).toHaveLength(1);

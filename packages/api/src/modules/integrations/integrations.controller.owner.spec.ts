@@ -16,7 +16,7 @@ const pairedRequest = {
 	operator: {
 		device: {
 			id: "dev-paired",
-			scopes: ["investigate:read", "investigate:operate"],
+			scopes: ["threads:read", "threads:operate"],
 		},
 	},
 };
@@ -25,7 +25,7 @@ const ownerRequest = {
 	operator: {
 		device: {
 			id: "dev-owner",
-			scopes: ["investigate:read", "investigate:operate", ACCESS_SCOPE],
+			scopes: ["threads:read", "threads:operate", ACCESS_SCOPE],
 		},
 	},
 };

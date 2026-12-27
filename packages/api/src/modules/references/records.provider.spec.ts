@@ -17,7 +17,7 @@ const base = { runId: RUN, branchId: BRANCH, path: [], label: null, ts: "2026-11
 function prisma() {
 	const ev = (e: Record<string, unknown>) => ({ event: JSON.stringify({ ...base, ...e }) });
 	return {
-		investigation: {
+		thread: {
 			findMany: vi.fn(async () => [{ id: RUN, title: "Checkout slow", status: "running", kind: "chat", updatedAt: new Date(base.ts) }]),
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === RUN
@@ -42,14 +42,14 @@ function prisma() {
 		},
 		attachment: {
 			findMany: vi.fn(async () => [{ id: ATT, name: "app.log", mimeType: "text/plain" }]),
-			findUnique: vi.fn(async () => ({ id: ATT, name: "app.log", mimeType: "text/plain", size: 20, investigationId: RUN })),
+			findUnique: vi.fn(async () => ({ id: ATT, name: "app.log", mimeType: "text/plain", size: 20, threadId: RUN })),
 		},
 		pullRequest: {
 			findMany: vi.fn(async ({ where }: { where?: { number?: number } }) => [
-				{ repositoryId: null, repo: "acme/shop", number: 331, title: "Roll back the pool change", state: "open", url: "https://example.test/acme/shop/pull/331", investigationId: RUN },
+				{ repositoryId: null, repo: "acme/shop", number: 331, title: "Roll back the pool change", state: "open", url: "https://example.test/acme/shop/pull/331", threadId: RUN },
 			].filter((pr) => where?.number === undefined || pr.number === where.number)),
 		},
-		investigationEvent: {
+		threadEvent: {
 			findMany: vi.fn(async () => [
 				ev({
 					kind: "artifact_published",
@@ -111,7 +111,7 @@ describe("RecordsProvider (#1024)", () => {
 				return unrelated.slice(0, 50);
 			},
 		);
-		const p = new RecordsProvider({ ...p0, investigation: { ...p0.investigation, findMany } } as never);
+		const p = new RecordsProvider({ ...p0, thread: { ...p0.thread, findMany } } as never);
 
 		const hits = await p.search("pdw", { threadId: RUN, root: null, kinds: ["thread"], limit: 50 });
 

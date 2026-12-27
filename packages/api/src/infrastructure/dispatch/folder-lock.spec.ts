@@ -20,7 +20,7 @@ function db(
 ) {
 	return {
 		repository: { findUnique: vi.fn(async () => repo) },
-		investigation: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => live) },
+		thread: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => live) },
 		checkoutLease: { findMany: vi.fn(async () => []) },
 	};
 }
@@ -40,7 +40,7 @@ describe("one live run per plain folder (#1020)", () => {
 			{ repository: { url: join(at("notes"), "sub") } },
 		]);
 		expect(await folderBusy(d as never, "repo-1", "self")).toBe(true);
-		expect(d.investigation.findMany).toHaveBeenCalledWith(
+		expect(d.thread.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
 				where: expect.objectContaining({
 					id: { not: "self" },
@@ -80,7 +80,7 @@ describe("one live run per plain folder (#1020)", () => {
 			{ repository: { url: at("shop") } },
 		]);
 		expect(await folderBusy(repo as never, "repo-2")).toBe(false);
-		expect(repo.investigation.findMany).not.toHaveBeenCalled();
+		expect(repo.thread.findMany).not.toHaveBeenCalled();
 		expect(await folderBusy(db(null, []) as never, "gone")).toBe(false);
 	});
 

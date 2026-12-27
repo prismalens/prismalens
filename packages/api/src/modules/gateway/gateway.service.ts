@@ -42,9 +42,9 @@ import * as clock from "../../core/clock.js";
 import { PreviewsService } from "../../core/previews/previews.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import { attachmentsDir } from "../investigations/attachments.service.js";
-import { workspaceBranches } from "../investigations/remote-heads.js";
 import { Citations } from "../references/citations.js";
+import { attachmentsDir } from "../thread-runs/attachments.service.js";
+import { workspaceBranches } from "../thread-runs/remote-heads.js";
 import { setAgentTitle } from "../threads/thread-titles.js";
 import { jsonMcpHandler } from "./json-mcp-handler.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
@@ -255,7 +255,7 @@ export class GatewayService {
 	 * holds now, the same for every agent. No stored level asks.
 	 */
 	private readonly byLevel: LevelGate = async (tool, input, ctx) => {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: ctx.runId },
 			select: { accessLevel: true },
 		});
@@ -427,13 +427,13 @@ export class GatewayService {
 		runId: string,
 	): Promise<{ member: boolean; actsOff: boolean }> {
 		const actsOff = this.treePort ? await this.treePort.actsOff() : true;
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: { parentId: true },
 		});
 		if (!row || row.parentId) return { member: !!row, actsOff };
 		const [started, messages] = await Promise.all([
-			this.prisma.investigation.count({ where: { parentId: runId } }),
+			this.prisma.thread.count({ where: { parentId: runId } }),
 			this.prisma.threadMessage.count({
 				where: { OR: [{ fromId: runId }, { toId: runId }] },
 			}),
@@ -623,10 +623,7 @@ export class GatewayService {
 		},
 		watches: {
 			queueRevert: async (id, turn) =>
-				(await import("../investigations/turn-revert.js")).queueRevert(
-					id,
-					turn,
-				),
+				(await import("../thread-runs/turn-revert.js")).queueRevert(id, turn),
 			toOpen: async (id, input) =>
 				(await this.watches()?.toOpen?.(id, input)) ?? NO_ACTIONS,
 			toFinish: async (id, prId) =>
@@ -734,7 +731,7 @@ export class GatewayService {
 	};
 
 	private attachmentOwner(runId: string) {
-		return this.prisma.investigation.findUnique({
+		return this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: { id: true },
 		});
@@ -745,7 +742,7 @@ export class GatewayService {
 	): Promise<{ attachments: AttachmentItem[] } | null> {
 		if (!(await this.attachmentOwner(runId))) return null;
 		const rows = await this.prisma.attachment.findMany({
-			where: { investigationId: runId },
+			where: { threadId: runId },
 			orderBy: { createdAt: "desc" },
 			take: ATTACHMENTS_LISTED,
 			select: {
@@ -770,7 +767,7 @@ export class GatewayService {
 	private async attachmentOf(runId: string, id: string) {
 		if (!(await this.attachmentOwner(runId))) return null;
 		const row = await this.prisma.attachment.findFirst({
-			where: { id, investigationId: runId },
+			where: { id, threadId: runId },
 			select: { id: true, name: true, mimeType: true, size: true },
 		});
 		if (!row) return null;
@@ -786,7 +783,7 @@ export class GatewayService {
 	}
 
 	private async runStatus(runId: string): Promise<RunStatusView | null> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: {
 				status: true,

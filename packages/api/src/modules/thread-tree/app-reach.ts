@@ -6,7 +6,7 @@ import type { Prisma } from "@prismalens/database";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import { levelOf } from "../thread-tools/level.js";
 
-type Tables = "investigation" | "toolClient" | "toolClientRequest";
+type Tables = "thread" | "toolClient" | "toolClientRequest";
 type Db = Pick<PrismaService, Tables> | Pick<Prisma.TransactionClient, Tables>;
 
 const rank = (level: AccessLevel) => ACCESS_LEVELS.indexOf(level);
@@ -22,11 +22,11 @@ export async function raisesApp(
 	toId: string,
 ): Promise<boolean> {
 	const [sender, receiver] = await Promise.all([
-		db.investigation.findUnique({
+		db.thread.findUnique({
 			where: { id: from.fromId },
 			select: { accessLevel: true },
 		}),
-		db.investigation.findUnique({
+		db.thread.findUnique({
 			where: { id: toId },
 			select: { accessLevel: true },
 		}),
@@ -51,17 +51,16 @@ async function limitsBehind(
 	let at: string | null = fromId;
 	while (at && !ids.has(at)) {
 		ids.add(at);
-		const row: { parentId: string | null } | null =
-			await db.investigation.findUnique({
-				where: { id: at },
-				select: { parentId: true },
-			});
+		const row: { parentId: string | null } | null = await db.thread.findUnique({
+			where: { id: at },
+			select: { parentId: true },
+		});
 		at = row?.parentId ?? null;
 	}
 	ids.add(rootId);
 	const chain = { in: [...ids] };
 	const [started, asked] = await Promise.all([
-		db.investigation.findMany({
+		db.thread.findMany({
 			where: { id: chain, toolClientId: { not: null } },
 			select: { toolClientId: true },
 		}),

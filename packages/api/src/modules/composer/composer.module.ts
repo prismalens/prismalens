@@ -3,7 +3,6 @@
 
 import { Module } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
 import { MessagesProvider } from "../references/citations.js";
 import { REFERENCE_PROVIDERS } from "../references/reference-provider.js";
 import { ReferencesService } from "../references/references.service.js";
@@ -12,6 +11,7 @@ import {
 	WorkItemsProvider,
 	type WorkItemsSource,
 } from "../references/work-items.provider.js";
+import { ThreadSearchService } from "../thread-runs/thread-window/thread-search.service.js";
 import {
 	DraftsController,
 	ReferencesController,
@@ -29,7 +29,7 @@ import { DraftsService } from "./drafts.service.js";
 			provide: REFERENCE_PROVIDERS,
 			inject: [ModuleRef],
 			useFactory: (refs: ModuleRef) => [
-				// Message text across threads under `#`; the investigations module depends on this one (#1195).
+				// Message text across threads under `#`; the threadRuns module depends on this one (#1195).
 				new MessagesProvider(() => {
 					try {
 						return refs.get(ThreadSearchService, { strict: false });

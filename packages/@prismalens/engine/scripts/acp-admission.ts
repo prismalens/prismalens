@@ -24,14 +24,14 @@ import {
 } from "@prismalens/config/harness";
 import type {
 	CanonicalEvent,
-	InvestigationContext,
+	ThreadRunContext,
 } from "@prismalens/contracts/schemas";
 import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
 import { createProcessLauncher } from "../src/launch/process.js";
 import type { HarnessChild, HarnessLauncher } from "../src/launch/types.js";
 import { buildHandoff } from "../src/run/handoff.js";
-import { prepareRunEnv, runInvestigation } from "../src/run/investigate.js";
 import { denyAllPolicy, optionOf } from "../src/run/permission.js";
+import { prepareRunEnv, runThread } from "../src/run/run-thread.js";
 import { AcpSession, type ReopenPath } from "../src/runner/acp-client.js";
 import {
 	admissionBrief,
@@ -96,7 +96,7 @@ const timeoutMs = Number(
 	process.env.PRISMALENS_ADMISSION_TIMEOUT_MS ?? 600_000,
 );
 
-const context: InvestigationContext = {
+const context: ThreadRunContext = {
 	thread: { subject: "none" },
 };
 const recall =
@@ -142,7 +142,7 @@ try {
 	// Auto leaves `node -p` to a person (it can run anything), so the script approves that one command.
 	const before = stub?.count() ?? 0;
 	turns.first.ran = true;
-	for await (const ev of runInvestigation({
+	for await (const ev of runThread({
 		...gatewayOpt,
 		runId: "00000000-0000-4000-8000-000000000001",
 		context,
@@ -175,7 +175,7 @@ try {
 	removeCwdProbe();
 }
 
-// `runInvestigation` catches a failed `session.open()` and YIELDS an error event
+// `runThread` catches a failed `session.open()` and YIELDS an error event
 // rather than throwing, and `launcher.spawn()` runs before the first `onWire`
 // write. So a launcher that never starts completes this loop normally with no
 // transcript on disk; reading it unguarded replaced the report below with an
@@ -270,7 +270,7 @@ const r5 = await (async (): Promise<string> => {
 	const before = stub?.count() ?? 0;
 	const requestsBefore = stub?.requests() ?? 0;
 	turns.followUp.ran = true;
-	for await (const ev of runInvestigation({
+	for await (const ev of runThread({
 		...gatewayOpt,
 		runId: "00000000-0000-4000-8000-000000000001",
 		context,
@@ -360,7 +360,7 @@ console.log(`R10 resume streams no history: ${r10}`);
  * process by the engine's own reopen path. The next model request must carry the first prompt
  * (on `fresh`, the handoff does), and no event from before the kill may come back as new.
  */
-const R11_PROMPT_1 = "R11-PROMPT-1 investigate";
+const R11_PROMPT_1 = "R11-PROMPT-1 run-thread";
 const R11_MARKER = "44011";
 const r11Pids = (): number[] => {
 	const out =
@@ -466,7 +466,7 @@ const r11 = await (async (): Promise<string> => {
 		let newId = "";
 		let reopenedAs: { path: ReopenPath; replayed: number } | null = null;
 		const after: CanonicalEvent[] = [];
-		for await (const ev of runInvestigation({
+		for await (const ev of runThread({
 			runId: "00000000-0000-4000-8000-000000000011",
 			context,
 			kind: "chat" as const,
@@ -651,7 +651,7 @@ async function reopensAfterFailedTurn(): Promise<string> {
 	};
 	try {
 		const first: CanonicalEvent[] = [];
-		for await (const ev of runInvestigation({
+		for await (const ev of runThread({
 			...common,
 			env: { ...process.env, ANTHROPIC_BASE_URL: proxy.url },
 			onSession: (s) => {
@@ -678,7 +678,7 @@ async function reopensAfterFailedTurn(): Promise<string> {
 			return "fail (harness does not advertise loadSession)";
 		// Reopened straight to the endpoint, as a continued run is.
 		const followUp: CanonicalEvent[] = [];
-		for await (const ev of runInvestigation({
+		for await (const ev of runThread({
 			...common,
 			env: process.env,
 			resume: {

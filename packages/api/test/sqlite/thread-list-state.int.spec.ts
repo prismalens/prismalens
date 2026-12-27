@@ -26,7 +26,7 @@ afterAll(async () => {
 
 async function thread(title: string, endedAt: Date): Promise<string> {
 	const prisma = await pl.prisma();
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
 			kind: "chat",
 			status: "completed",
@@ -90,7 +90,7 @@ describe("Thread list state on SQLite (#1020)", () => {
 	it("Given an old thread, When it is visited, settled and undone, Then its updatedAt and feed place stay put", async () => {
 		const id = await thread("Old read state", new Date(Date.now() - 5 * DAY_MS));
 		const prisma = await pl.prisma();
-		const before = (await prisma.investigation.findUniqueOrThrow({ where: { id } }))
+		const before = (await prisma.thread.findUniqueOrThrow({ where: { id } }))
 			.updatedAt;
 		await pl.api(`/threads/${id}/visit`, { method: "POST", body: {} });
 		await pl.api(`/threads/${id}/settle`, {
@@ -101,7 +101,7 @@ describe("Thread list state on SQLite (#1020)", () => {
 			method: "POST",
 			body: { settled: false },
 		});
-		const after = await prisma.investigation.findUniqueOrThrow({ where: { id } });
+		const after = await prisma.thread.findUniqueOrThrow({ where: { id } });
 		expect(after.lastVisitedAt).not.toBeNull();
 		expect(after.updatedAt.getTime()).toBe(before.getTime());
 	});
@@ -204,9 +204,9 @@ describe("Thread list state on SQLite (#1020)", () => {
 		const prisma = await pl.prisma();
 		const old = new Date(Date.now() - 2 * DAY_MS);
 		const id = await thread("raise the cap to 80% now", old);
-		await prisma.investigation.update({ where: { id }, data: { updatedAt: old } });
+		await prisma.thread.update({ where: { id }, data: { updatedAt: old } });
 		const now = Date.now();
-		await prisma.investigation.createMany({
+		await prisma.thread.createMany({
 			data: Array.from({ length: 501 }, (_, i) => ({
 				kind: "chat",
 				status: "completed",
@@ -220,12 +220,12 @@ describe("Thread list state on SQLite (#1020)", () => {
 
 	it("Given pinned threads older than every page, and one older than the newest 500, When two pages are read, Then the first page holds each pinned one, and one pinned between two pages leaves no thread out", async () => {
 		const prisma = await pl.prisma();
-		await prisma.investigation.updateMany({ data: { pinnedAt: null } });
+		await prisma.thread.updateMany({ data: { pinnedAt: null } });
 		const now = Date.now();
 		const pinnedAt = new Date(now);
 		const quiet = async (title: string, at: Date) => {
 			const id = await thread(title, at);
-			await prisma.investigation.update({
+			await prisma.thread.update({
 				where: { id },
 				data: { lastVisitedAt: at, updatedAt: at, autoSettle: "never", pinnedAt },
 			});
@@ -234,7 +234,7 @@ describe("Thread list state on SQLite (#1020)", () => {
 		// The 501 rows above are newer than the last one; 60 more put the first past a page.
 		const near = await quiet("Pinned past the page", new Date(now - 60_000));
 		const far = await quiet("Pinned past the cap", new Date(now - 9 * DAY_MS));
-		await prisma.investigation.createMany({
+		await prisma.thread.createMany({
 			data: Array.from({ length: 60 }, (_, i) => ({
 				kind: "chat",
 				status: "completed",
@@ -270,7 +270,7 @@ describe("Thread list state on SQLite (#1020)", () => {
 		const prisma = await pl.prisma();
 		const old = new Date(Date.now() - 2 * DAY_MS);
 		const id = await thread("Open, far down", old);
-		await prisma.investigation.update({ where: { id }, data: { updatedAt: old } });
+		await prisma.thread.update({ where: { id }, data: { updatedAt: old } });
 		const feed = await pl.api<ThreadFeed>(`/threads/feed?id=${id}`);
 		expect(feed.units.flatMap((u) => u.threads.map((t) => t.title))).toEqual([
 			"Open, far down",

@@ -15,7 +15,7 @@ const STARTED = new Date("2026-10-28T09:14:00").toISOString();
 const STOPPED = new Date("2026-10-28T08:52:00").toISOString();
 
 const ref = (n: number, title: string) => ({
-	investigationId: `run-${n}`,
+	threadId: `run-${n}`,
 	title,
 });
 
@@ -52,11 +52,11 @@ vi.mock("@tanstack/react-router", () => ({
 		children: React.ReactNode;
 		onClick?: () => void;
 		params?: { id: string };
-		search?: { investigation?: string };
+		search?: { thread?: string };
 		to?: string;
 	}) => (
 		<a
-			href={`/run/${rest.search?.investigation}`}
+			href={`/run/${rest.search?.thread}`}
 			data-to={rest.to}
 			data-id={rest.params?.id}
 			onClick={onClick}

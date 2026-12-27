@@ -237,7 +237,7 @@ describe("threadSession", () => {
 		const row: SessionRow = { ...baseRow, status: "running" };
 		const wake = {
 			id: "wake-1",
-			investigationId: "inv-1",
+			threadId: "inv-1",
 			kind: "limit",
 			at: new Date("2026-11-12T13:02:00Z"),
 			reason: "limit",
@@ -263,7 +263,7 @@ describe("threadSession", () => {
 		const row: SessionRow = { ...baseRow, status: "failed" };
 		const wake = {
 			id: "wake-2",
-			investigationId: "inv-2",
+			threadId: "inv-2",
 			kind: "limit",
 			at: new Date("2026-11-12T13:02:00Z"),
 			reason: "limit",

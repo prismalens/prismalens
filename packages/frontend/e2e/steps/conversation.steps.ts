@@ -44,8 +44,8 @@ async function runOn(
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await res.json()) as {
+		threadId: string;
 	};
 	w(page).chat = { id, title: name };
 }

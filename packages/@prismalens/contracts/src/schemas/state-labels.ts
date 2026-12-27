@@ -10,13 +10,13 @@
 import type { AccessLevel } from "@prismalens/config/harness";
 import type { z } from "zod";
 import type { WorkflowStatus } from "./common.js";
-import type { RunFidelity } from "./investigation.js";
 import type {
-	InvestigationKind,
 	LiveTurn,
 	RunState,
+	ThreadKind,
 	TurnOutcome,
 } from "./state-semantics.js";
+import type { RunFidelity } from "./thread.js";
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
 	pending: "Pending",
@@ -84,7 +84,7 @@ const CHAT_STATE_LABEL: Record<RunState, string> = {
 };
 
 export function runStateLabel(
-	kind: InvestigationKind | string | null | undefined,
+	kind: ThreadKind | string | null | undefined,
 	state: RunState,
 ): string {
 	return (kind === "chat" ? CHAT_STATE_LABEL : RUN_STATE_LABEL)[state];
@@ -95,7 +95,7 @@ export const LIVE_TURN_LABEL: Record<LiveTurn, string> = {
 	answer: "Working on an answer",
 };
 
-/** `Last message: …` on an investigation whose follow-up did not answer. */
+/** `Last message: …` on an thread whose follow-up did not answer. */
 export const TURN_OUTCOME_LABEL: Record<TurnOutcome, string> = {
 	answered: "answered",
 	stopped: "stopped by you",

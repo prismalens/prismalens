@@ -6,7 +6,7 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `u
 
 ## Judgement rules
 
-1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "investigation" for a run.
+1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "thread" for a run.
 2. **A count comes before the name it counts**, so truncation cuts the name.
 3. **One thing calls for attention.** What waits for you tops the list, marked on its row and counted in the tab's title. Colour marks only state.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.

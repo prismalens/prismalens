@@ -132,10 +132,10 @@ import { readLoginShellEnv } from "./login-shell-path.js";
 import { appMenuTemplate } from "./menu.js";
 import {
 	createNotifier,
-	type InvestigationSummary,
 	oneAtATime,
 	reveal,
 	runningCount,
+	type ThreadRunSummary,
 } from "./notifications.js";
 import { createUpdateSession, openUpdateOffer } from "./offer.js";
 import { readOwnHome } from "./own-home.js";
@@ -1988,7 +1988,7 @@ function startPolling(): void {
 			}
 			smokeControl?.emit({ kind: "tick", status: res.status });
 			if (!res.ok) return;
-			const body = (await res.json()) as { data: InvestigationSummary[] };
+			const body = (await res.json()) as { data: ThreadRunSummary[] };
 			const current = body.data;
 			// A missed poll says nothing about the visible notification or the session.
 			await deliver().catch(() => {});

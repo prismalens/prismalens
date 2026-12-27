@@ -204,7 +204,7 @@ export function FileDiffPane({
 
 	const loadFiles = useCallback(async () => {
 		const read = async (commit: string) => {
-			const r = await orpc.investigations.getChangesFile.call({
+			const r = await orpc.threadRuns.getChangesFile.call({
 				id: runId,
 				repo: repo.repo,
 				commit,

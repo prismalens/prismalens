@@ -53,16 +53,16 @@ async function running(title: string, data: Record<string, unknown> = {}): Promi
 	return id;
 }
 async function turn(id: string, turnId: string): Promise<void> {
-	const payload = JSON.stringify({ investigationId: id, turn: { id: turnId } });
+	const payload = JSON.stringify({ threadId: id, turn: { id: turnId } });
 	await (await pl.prisma()).job.upsert({
-		where: { investigationId: id },
-		create: { investigationId: id, payload, status: "running", claimedAt: new Date() },
+		where: { threadId: id },
+		create: { threadId: id, payload, status: "running", claimedAt: new Date() },
 		update: { payload },
 	});
 }
 const caller = (accessLevel = "supervised") => running("Caller", { accessLevel });
 const statusOf = async (id: string) =>
-	(await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } })).status;
+	(await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } })).status;
 const stop = (from: string, args: Record<string, unknown>) =>
 	call(from, "pl_thread_stop", { requestId: `stop-${randomUUID()}`, ...args });
 const lineOf = (text: string, id: string) =>

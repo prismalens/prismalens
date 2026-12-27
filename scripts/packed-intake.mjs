@@ -14,7 +14,7 @@
  *   of that tarball from a local release mirror (#717).
  *
  * Env: PACKED_INTAKE_PORT (default 3102). PACKED_INTAKE_REPO: a git checkout to
- * investigate; "fixture" or unset is the small built-in repo (#876).
+ * run-thread; "fixture" or unset is the small built-in repo (#876).
  * PRISMALENS_HARNESS_MODEL (optional, the model id set on the harness).
  * PACKED_INTAKE_AGENT: "live" (default) is the live target, the harness on PATH;
  * "fake" is the packed target, the scripted ACP agent (scripts/fakes/sessions) on PATH
@@ -47,7 +47,7 @@ async function saveEvents(
 	try {
 		const events = await eventsOf(app, id);
 		mkdirSync(dirname(resolve(out)), { recursive: true });
-		const body = JSON.stringify({ investigationId: id, events }, null, 2);
+		const body = JSON.stringify({ threadId: id, events }, null, 2);
 		writeFileSync(resolve(out), `${body}\n`);
 		log(`saved ${events.length} events to ${out}`);
 	} catch (error) {

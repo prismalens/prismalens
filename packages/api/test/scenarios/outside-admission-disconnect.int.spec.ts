@@ -176,7 +176,7 @@ describe("Disconnect with turns no agent has taken", () => {
 		const id = await restingThread();
 		const endedNote =
 			"Settling ended 1 cron job (nightly check). Re-arm what you still need.";
-		await prisma.investigation.update({ where: { id }, data: { endedNote } });
+		await prisma.thread.update({ where: { id }, data: { endedNote } });
 		await dispatching(false);
 		threadOf(await sendAs(gone, id));
 		expect((await queuedTurn(id))?.resume?.text).toContain(endedNote);
@@ -191,7 +191,7 @@ describe("Disconnect with turns no agent has taken", () => {
 		const gone = await newApp();
 		const id = await restingThread();
 		const turnId = randomUUID();
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id },
 			data: {
 				status: "failed",

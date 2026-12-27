@@ -128,11 +128,11 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 		it("chipText for command", () => {
 			const cmd: ChipAttrs = {
 				chip: "command",
-				name: "investigate",
+				name: "run-thread",
 				source: "app",
 				group: "Run",
 			};
-			expect(chipText(cmd)).toBe("/investigate");
+			expect(chipText(cmd)).toBe("/run-thread");
 		});
 
 		it("chipText for quote", () => {

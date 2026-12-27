@@ -15,8 +15,8 @@ import {
 	treeOf,
 	writeReceipt,
 } from "../../infrastructure/dispatch/harness-receipt.js";
-import { runDirFor } from "../../infrastructure/dispatch/investigation-run.js";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
+import { runDirFor } from "../../infrastructure/dispatch/thread-run.js";
 
 /** What the wrapper wrote as its command ended. */
 export interface CommandResult {

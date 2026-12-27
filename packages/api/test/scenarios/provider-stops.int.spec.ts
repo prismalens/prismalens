@@ -3,7 +3,7 @@
 
 import { PrismaJobStore } from "../../src/infrastructure/dispatch/job-store.js";
 import { liveChanges } from "../../src/core/live/live-changes.js";
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
@@ -57,7 +57,7 @@ type Event = { kind: string; [k: string]: unknown };
 
 /** `harness` where a test names the agent: Auto leaves one that an earlier test's account stop hit. */
 async function startThread(sessionName: string, text = "Please inspect books", harness?: HarnessId): Promise<string> {
-	const res = await pl.api<{ investigationId: string }>("/threads", {
+	const res = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },
@@ -65,10 +65,10 @@ async function startThread(sessionName: string, text = "Please inspect books", h
 			...(harness ? { harness } : {}),
 		},
 	});
-	return res.investigationId;
+	return res.threadId;
 }
 
-async function waitForStop(id: string, timeoutMs = 30_000): Promise<Investigation> {
+async function waitForStop(id: string, timeoutMs = 30_000): Promise<Thread> {
 	return pl.stopRecorded(id, timeoutMs);
 }
 
@@ -121,7 +121,7 @@ function promptsWith(marker: string): string[] {
 }
 
 async function row(id: string) {
-	return (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+	return (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 }
 
 describe("An agent that exits mid-turn (#1334 L3-05)", () => {
@@ -204,7 +204,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect(promptsWith(marker)[0]).not.toContain(EXIT_WARNING);
 		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
 		// The same turn, counted once: a continuation would carry a new id and `from`.
-		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: id } });
+		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { threadId: id } });
 		expect((JSON.parse(job.payload) as { turn: unknown }).turn).toEqual({
 			id: expect.stringMatching(/^[0-9a-f-]{36}$/),
 			retries: 1,
@@ -337,7 +337,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	}
 
 	async function startPoisonThread(mark: string) {
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "none" },
@@ -571,7 +571,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const queued = `PL-B-queued-${tag}-${Date.now()}`;
 		const now = `PL-POISON-C-now-${tag}-${Date.now()}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:provider-poison-held ${hold}` },
 		});
@@ -591,7 +591,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	it("Resume of a refused first message sends the job's own message again exactly as first sent, as a new turn, with no provider note", async () => {
 		const poison = `PL-POISON-first-${Date.now()}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
 		});
@@ -670,11 +670,11 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			method: "POST",
 			body: { source: pl.localRepo(name) },
 		});
-		const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "project", repositoryId: project.id }, text, accessLevel: "supervised" },
 		});
-		return investigationId;
+		return threadId;
 	}
 
 	it("skip: true on a project thread whose first prompt was refused returns 409 with the exact message, and sets nothing aside", async () => {
@@ -770,7 +770,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		// The enqueue is the last step of the admission, after the marker insert; no compensating delete can run.
 		const enqueue = vi.spyOn(PrismaJobStore.prototype, "enqueue").mockRejectedValueOnce(new Error("job enqueue failed"));
 		const prisma = await pl.prisma();
-		const cleanup = vi.spyOn(prisma.investigationEvent, "deleteMany").mockRejectedValue(new Error("process died before cleanup"));
+		const cleanup = vi.spyOn(prisma.threadEvent, "deleteMany").mockRejectedValue(new Error("process died before cleanup"));
 		try {
 			const res = await pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId: cut.cutTurnId, skip: true });
 			expect(res.status).toBeGreaterThanOrEqual(400);
@@ -799,7 +799,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const mark = `PL-MARK-recover${Date.now()}`;
 		const poison = `PL-POISON-recover-${Date.now()}`;
 		const hold = "Reply in one line that you are ready";
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:provider-skip-held` },
 		});
@@ -955,7 +955,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	it.each(TURNS)("a follow-up sent while the first turn's job is still running returns 202 resumed, reaches the agent once on the same job and ends completed ($arm)", async ({ start }) => {
 		const { id, hold } = await start("job-finishing");
 		const prisma = await pl.prisma();
-		const jobRow = () => prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
+		const jobRow = () => prisma.job.findUniqueOrThrow({ where: { threadId: id } });
 		const old = await jobRow();
 		const followUp = `PL-FOLLOWUP-job-finishing-${Date.now()}`;
 
@@ -984,7 +984,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 				armed &&
 				model === "Job" &&
 				operation.startsWith("find") &&
-				(query as { where?: { investigationId?: string } }).where?.investigationId === id &&
+				(query as { where?: { threadId?: string } }).where?.threadId === id &&
 				(result as { status?: string } | null)?.status === "running"
 			) {
 				observedRunning = true;
@@ -1040,7 +1040,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	}, 40_000);
 
 	it("two tabs' skips sent together: the one that loses gets 409 This turn is already resuming, not the stale-tab message", async () => {
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Remember PL-MARK-twotab${Date.now()} fake-session:provider-skip-cancel` },
 		});
@@ -1084,7 +1084,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	const textOf = (blocks: Block[]) => blocks.map((b) => b.text ?? "").join("");
 
 	async function startOn(fixture: string, mark: string) {
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:${fixture}` },
 		});
@@ -1116,7 +1116,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const mark = `PL-MARK-cmdbatch${Date.now()}`;
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const cmd = `/explain PL-POISON-C-cmdbatch-${Date.now()}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:provider-poison-held ${hold}` },
 		});
@@ -1226,7 +1226,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const body = "PL-FILE-BODY-chat pods: 3\n";
 		const draftKey = randomUUID();
 		const file = await pl.upload(`/threads/drafts/${draftKey}/attachments`, body, "notes");
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: {
 				subject: { kind: "none" },
@@ -1462,7 +1462,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	it("a batch of three queued messages and a Now message, each valid alone with seven 8,000-character quotes, goes again whole after a refusal: every message with its own quote text (CodeRabbit review 6290763397)", async () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Remember PL-MARK-cap${Date.now()} fake-session:provider-poison-held ${hold}` },
 		});
@@ -1547,7 +1547,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	it("skip: true on a first message refused again on Resume returns 409 with the exact message and sets nothing aside", async () => {
 		const poison = `PL-POISON-firstagain-${Date.now()}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
 		});
@@ -1594,7 +1594,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	it("a chat thread's first message refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
 		const poison = `PL-POISON-rerun-${Date.now()}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
 		});
@@ -1651,7 +1651,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	it("Resume of a later prompt queued while the first turn was held, with an image and a reference (CodeRabbit r4882022172), sends the image and the reference's composed text again", async () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Remember PL-MARK-heldimage${Date.now()} fake-session:provider-poison-held-images ${hold}` },
 		});
@@ -1717,7 +1717,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 			const now = Date.now();
 			await (await pl.sessions()).process(new Date(now + 24 * 60 * 60_000));
 
-			const afterBoot = await pl.investigation(id);
+			const afterBoot = await pl.thread(id);
 			expect(afterBoot).toMatchObject({ status: "failed", endReason: "blocked" });
 			expect((await session(id)).limit).toMatchObject({ mode, autoResume: true });
 			expect((await session(id)).limit?.nextAttemptAt).toBeUndefined();
@@ -1728,7 +1728,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 			await pl.api(`${threadPath(id)}/retry-now`, { method: "POST" });
 
 			const completed = await eventually(
-				() => pl.investigation(id),
+				() => pl.thread(id),
 				(i) => i.status === "completed",
 				"the thread to complete after retry-now",
 				30_000,
@@ -1790,7 +1790,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		await sessions.process(processTime);
 
 		const completed = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the thread to complete",
 			30_000,
@@ -1811,7 +1811,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 	it("api-rate-limit-short: completes with no usage_limit, one provider_retry that waits then succeeds on try 2, and turn_usage", async () => {
 		const id = await startThread("api-rate-limit-short");
 		const completed = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the thread to complete",
 			30_000,
@@ -1845,7 +1845,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 	it("api-overloaded: completes with overloaded provider_retry waits for tries 2 and 3, and try 3 succeeding", async () => {
 		const id = await startThread("api-overloaded");
 		const completed = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the thread to complete",
 			30_000,
@@ -1886,7 +1886,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		// retry-now resumes it once and it completes
 		await pl.api(`${threadPath(id)}/retry-now`, { method: "POST" });
 		const completed = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the thread to complete after retry-now",
 			30_000,
@@ -1899,7 +1899,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 	it("provider-drop: completes after one overloaded provider_retry that waits then succeeds on try 2", async () => {
 		const id = await startThread("provider-drop");
 		const completed = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the thread to complete",
 			30_000,
@@ -1959,7 +1959,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		await sessions.process(processTime);
 
 		const completed = await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the thread to complete",
 			30_000,
@@ -1992,7 +1992,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		// An unresolved service makes the spy throw, which fails the test.
 		const dispatch = pl.resolve<DispatchService>(DispatchService);
 		const crash = vi
-			.spyOn(dispatch!, "resumeInvestigation")
+			.spyOn(dispatch!, "resumeThread")
 			.mockRejectedValueOnce(new Error("crash before admission"));
 
 		const processTime = new Date(nextAttemptTs + 1000);
@@ -2000,14 +2000,14 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		await sessions.process(processTime);
 		expect(crash).toHaveBeenCalledTimes(1);
 		expect((await events(id)).filter((e) => e.kind === "resumed")).toHaveLength(1);
-		expect((await pl.investigation(id)).status).toBe("failed");
+		expect((await pl.thread(id)).status).toBe("failed");
 		crash.mockRestore();
 
 		// Next process resumes
 		await sessions.process(processTime);
 
 		await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"resumed run to complete",
 			30_000,
@@ -2047,7 +2047,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 		await sessions.process(new Date(nextAttemptTs + 1000));
 
 		await eventually(
-			() => pl.investigation(id),
+			() => pl.thread(id),
 			(i) => i.status === "completed",
 			"the thread to complete",
 			30_000,
@@ -2087,7 +2087,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 			"the resumed turn input to be recorded",
 			30_000,
 		);
-		expect((await pl.investigation(id)).status).toBe("running");
+		expect((await pl.thread(id)).status).toBe("running");
 
 		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
 		await pl.stop();

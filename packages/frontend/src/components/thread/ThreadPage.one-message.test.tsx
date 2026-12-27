@@ -59,7 +59,7 @@ vi.mock("./slots", () => ({
 
 const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
-	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
+	vi.fn().mockResolvedValue({ threadId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the thread's context and the panel's tabs as the page holds them. */
@@ -70,9 +70,9 @@ const panelState = vi.hoisted(() => ({
 	tab: null as string | null,
 }));
 const invState = vi.hoisted(() => ({
-	investigation: {
+	thread: {
 		id: "inv-1",
-		title: "Thread Investigation",
+		title: "Thread Thread",
 		status: "running" as const,
 		kind: "chat",
 		harness: "mock-harness",
@@ -111,8 +111,8 @@ const invState = vi.hoisted(() => ({
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", () => ({
-	useInvestigationRun: () => ({
+vi.mock("@/components/thread/useThreadRun", () => ({
+	useThreadRun: () => ({
 		...invState,
 		sendMessage,
 	}),
@@ -148,7 +148,7 @@ vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
 	usePreview: () => true,
 }));
 
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useSendMessageAgain: () => ({ mutate: vi.fn(), isPending: false }),
 	useDismissMessage: () => ({ mutate: vi.fn(), isPending: false }),
@@ -177,7 +177,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
-	useResumeInvestigation: () => ({
+	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
 	}),
@@ -293,7 +293,7 @@ vi.mock("./RewindDialog", () => ({
 }));
 
 // The parent line reads the thread tree; it sits outside the transcript since #1101.
-vi.mock("@/components/investigation/transcript/ChildCards", () => ({
+vi.mock("@/components/thread/transcript/ChildCards", () => ({
 	ParentBar: () => null,
 }));
 
@@ -340,7 +340,7 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const base = { ...invState.investigation };
+const base = { ...invState.thread };
 const TEXT = "check the pool";
 /** Every element that can hold a message on the page. */
 const PLACES = [
@@ -427,10 +427,10 @@ const listed = (source: Source, messageId = "m-1") => ({
 });
 
 /** Draws the page and says which places hold the message, and how often its words show. */
-async function drawn(state: object, investigation: object = {}) {
+async function drawn(state: object, thread: object = {}) {
 	Object.assign(invState, {
 		...state,
-		investigation: { ...base, ...investigation },
+		thread: { ...base, ...thread },
 	});
 	const app = await renderWithApp(<ThreadPage id="inv-1" />);
 	await act(async () => {

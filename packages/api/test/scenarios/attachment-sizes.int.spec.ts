@@ -42,7 +42,7 @@ const picture = (threadId: string, bytes = png(31, 17)) =>
 describe("a picture sent in a message", () => {
 	it("carries its size on the waiting row and then on the message in the conversation", async () => {
 		const key = `w-${randomUUID().slice(0, 8)}`;
-		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
 			body: { subject: { kind: "none" }, text: `Look fake-session:queue-held ${key}`, harness: "opencode" },
 		});
@@ -68,17 +68,17 @@ describe.each(["operator_message", "message_queued"] as const)("a stored %s whos
 	/** A thread holding one message and its file as an older build left them. */
 	async function stored(keepsFile = true) {
 		const prisma = await pl.prisma();
-		const { id } = await prisma.investigation.create({ data: { kind: "chat", status: "completed", title: "from before" } });
-		const { attachmentsDir } = await import("../../src/modules/investigations/attachments.service.js");
+		const { id } = await prisma.thread.create({ data: { kind: "chat", status: "completed", title: "from before" } });
+		const { attachmentsDir } = await import("../../src/modules/thread-runs/attachments.service.js");
 		// Written behind the app's back: nothing of an upload is remembered.
 		const file = { id: randomUUID() };
 		mkdirSync(attachmentsDir(), { recursive: true });
 		if (keepsFile) writeFileSync(join(attachmentsDir(), file.id), png(31, 17));
-		await prisma.attachment.create({ data: { id: file.id, investigationId: id, name: "chart.png", mimeType: "image/png", size: png(31, 17).length, sha256: "0".repeat(64) } });
+		await prisma.attachment.create({ data: { id: file.id, threadId: id, name: "chart.png", mimeType: "image/png", size: png(31, 17).length, sha256: "0".repeat(64) } });
 		const ref = { id: file.id, name: "chart.png", mimeType: "image/png", size: png(31, 17).length };
 		const base = { runId: id, branchId: "run", path: [], ts: "2026-10-11T00:00:00.000Z", seq: 1, attachments: [ref], text: "an older chart" };
 		const event = kind === "operator_message" ? { ...base, kind, mode: "queue", delivered: true } : { ...base, kind, messageId: randomUUID() };
-		await prisma.investigationEvent.create({ data: { investigationId: id, seq: 1, branchId: "run", event: JSON.stringify(event) } });
+		await prisma.threadEvent.create({ data: { threadId: id, seq: 1, branchId: "run", event: JSON.stringify(event) } });
 		return { id, file: file.id };
 	}
 	const reads = [

@@ -53,10 +53,10 @@ async function project(statuses: string[] = ["completed"]) {
 	const folder = pl.localRepo(name);
 	const added = await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: folder } });
 	const prisma = await pl.prisma();
-	const threads: Awaited<ReturnType<typeof prisma.investigation.create>>[] = [];
+	const threads: Awaited<ReturnType<typeof prisma.thread.create>>[] = [];
 	for (const [i, status] of statuses.entries())
 		threads.push(
-			await prisma.investigation.create({
+			await prisma.thread.create({
 				data: { kind: "chat", status, title: `${name} thread ${i}`, repositoryId: added.id },
 			}),
 		);
@@ -72,18 +72,18 @@ async function project(statuses: string[] = ["completed"]) {
 	});
 	const first = threads[0]!;
 	const wake = await prisma.threadWake.create({
-		data: { investigationId: first.id, kind: "agent", at: new Date("2026-07-01T09:00:00Z"), reason: "r" },
+		data: { threadId: first.id, kind: "agent", at: new Date("2026-07-01T09:00:00Z"), reason: "r" },
 	});
 	const cron = await prisma.cronJob.create({
 		// A job with no nextAt is expired, and a cron tick deletes it mid-test.
-		data: { investigationId: first.id, name: "c", schedule: "0 9 * * *", prompt: "p", nextAt: new Date(Date.now() + 365 * 86_400_000) },
+		data: { threadId: first.id, name: "c", schedule: "0 9 * * *", prompt: "p", nextAt: new Date(Date.now() + 365 * 86_400_000) },
 	});
 	const attention = await prisma.attentionEvent.create({
-		data: { investigationId: first.id, kind: "finished", ordinal: 1, generation: 1, notify: true },
+		data: { threadId: first.id, kind: "finished", ordinal: 1, generation: 1, notify: true },
 	});
 	const pr = await prisma.pullRequest.create({
 		data: {
-			investigationId: first.id,
+			threadId: first.id,
 			host: "github",
 			repo: "o/r",
 			url: `https://github.com/o/r/pull/${seq}`,
@@ -92,7 +92,7 @@ async function project(statuses: string[] = ["completed"]) {
 		},
 	});
 	const subscription = await prisma.prSubscription.create({
-		data: { investigationId: first.id, prId: pr.id, url: pr.url, createdBy: "user", spec: "{}" },
+		data: { threadId: first.id, prId: pr.id, url: pr.url, createdBy: "user", spec: "{}" },
 	});
 	return { id: added.id, folder, threads, schedule, wake, cron, attention, subscription };
 }
@@ -119,7 +119,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			expect(r.status).toBe(409);
 			expect(r.body).toMatchObject({ code: "CONFLICT", data: { reason: "running", running: 2 } });
 			expect(await removedAt(p.id)).toBeNull();
-			const statuses = (await (await pl.prisma()).investigation.findMany({ where: { repositoryId: p.id }, orderBy: { title: "asc" } })).map((t) => t.status);
+			const statuses = (await (await pl.prisma()).thread.findMany({ where: { repositoryId: p.id }, orderBy: { title: "asc" } })).map((t) => t.status);
 			expect(statuses).toEqual(["running", "pending", "completed"]);
 		});
 	});
@@ -149,14 +149,14 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const ids = p.threads.slice(0, 2).map((t) => t.id).sort();
 			expect(order).toEqual([`stop:${ids.join(",")}:shown`, `end:${ids.join(",")}:shown`]);
 			expect(await removedAt(p.id)).toBeInstanceOf(Date);
-			const live = await (await pl.prisma()).withRemoved.investigation.count({
+			const live = await (await pl.prisma()).withRemoved.thread.count({
 				where: { repositoryId: p.id, status: { in: ["pending", "running"] } },
 			});
 			expect(live).toBe(0);
 		});
 
 		it("with stopRunning ends the real process a thread's run left running, and hides the project", async () => {
-			const { runDirFor } = await import("../../src/infrastructure/dispatch/investigation-run.js");
+			const { runDirFor } = await import("../../src/infrastructure/dispatch/thread-run.js");
 			const { writeReceipt, recordLeftovers, stampOf } = await import("../../src/infrastructure/dispatch/harness-receipt.js");
 			const p = await project(["running"]);
 			const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], {
@@ -235,7 +235,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const p = await pl.prisma();
 			const id = (w: World) => ({
 				Repository: w.id,
-				Investigation: w.threads.map((t) => t.id),
+				Thread: w.threads.map((t) => t.id),
 				Schedule: w.schedule.id,
 				ThreadWake: w.wake.id,
 				CronJob: w.cron.id,
@@ -248,7 +248,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 
 		it.each([
 			["repository", "Repository", 1],
-			["investigation", "Investigation", 2],
+			["thread", "Thread", 2],
 			["schedule", "Schedule", 1],
 			["threadWake", "ThreadWake", 1],
 			["cronJob", "CronJob", 1],
@@ -273,11 +273,11 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 		it("findUnique by id still returns the removed project, a thread and a schedule; withRemoved sees all of them", async () => {
 			const p = await pl.prisma();
 			expect((await p.repository.findUnique({ where: { id: gone.id } }))?.removedAt).toBeInstanceOf(Date);
-			expect((await p.investigation.findUnique({ where: { id: gone.threads[0]!.id } }))?.repositoryId).toBe(gone.id);
+			expect((await p.thread.findUnique({ where: { id: gone.threads[0]!.id } }))?.repositoryId).toBe(gone.id);
 			expect((await p.schedule.findUnique({ where: { id: gone.schedule.id } }))?.repositoryId).toBe(gone.id);
 			const all = p.withRemoved;
 			expect((await all.repository.findMany({ where: { id: { in: [gone.id, kept.id] } } })).map((r) => r.id).sort()).toEqual([gone.id, kept.id].sort());
-			expect(await all.investigation.count({ where: { repositoryId: gone.id } })).toBe(2);
+			expect(await all.thread.count({ where: { repositoryId: gone.id } })).toBe(2);
 			expect(await all.schedule.count({ where: { repositoryId: gone.id } })).toBe(1);
 		});
 
@@ -290,7 +290,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 
 		it("Remove never deletes a row, the folder or its .git", async () => {
 			const p = await pl.prisma();
-			expect(await p.withRemoved.investigation.count({ where: { repositoryId: gone.id } })).toBe(2);
+			expect(await p.withRemoved.thread.count({ where: { repositoryId: gone.id } })).toBe(2);
 			expect(await p.withRemoved.schedule.count({ where: { repositoryId: gone.id } })).toBe(1);
 			expect(existsSync(join(gone.folder, ".git"))).toBe(true);
 			expect(existsSync(join(gone.folder, "README.md"))).toBe(true);
@@ -301,9 +301,9 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const p = await pl.prisma();
 			for (const [w, label] of [[gone, "gone"], [kept, "kept"]] as const) {
 				const t = w.threads[0]!;
-				await p.investigationEvent.create({
+				await p.threadEvent.create({
 					data: {
-						investigationId: t.id,
+						threadId: t.id,
 						seq: 0,
 						branchId: "main",
 						event: JSON.stringify({
@@ -330,17 +330,17 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			);
 			expect(r.status).toBe(404);
 			expect(r.body).toMatchObject({ code: "NOT_FOUND", message: "Project not found" });
-			expect(await (await pl.prisma()).withRemoved.investigation.count({ where: { repositoryId: gone.id } })).toBe(2);
+			expect(await (await pl.prisma()).withRemoved.thread.count({ where: { repositoryId: gone.id } })).toBe(2);
 		});
 
 		it("a follow-up to a removed project's thread is NOT_FOUND 'Thread <id> not found' and starts nothing", async () => {
 			const prisma = await pl.prisma();
 			const thread = gone.threads[0]!;
-			await prisma.withRemoved.investigation.update({ where: { id: thread.id }, data: { workspace: gone.folder } });
+			await prisma.withRemoved.thread.update({ where: { id: thread.id }, data: { workspace: gone.folder } });
 			const r = await refused(pl.api(`/threads/${thread.id}/messages`, { method: "POST", body: { text: "hello" } }));
 			expect(r.status).toBe(404);
 			expect(r.body).toMatchObject({ code: "NOT_FOUND", message: `Thread ${thread.id} not found` });
-			const after = await prisma.withRemoved.investigation.findUniqueOrThrow({ where: { id: thread.id } });
+			const after = await prisma.withRemoved.thread.findUniqueOrThrow({ where: { id: thread.id } });
 			expect(after.status).toBe("completed");
 		});
 
@@ -349,7 +349,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			expect(again.id).toBe(gone.id);
 			expect(await removedAt(gone.id)).toBeNull();
 			const p = await pl.prisma();
-			expect((await p.investigation.findMany({ where: { repositoryId: gone.id } })).map((t) => t.id).sort()).toEqual(gone.threads.map((t) => t.id).sort());
+			expect((await p.thread.findMany({ where: { repositoryId: gone.id } })).map((t) => t.id).sort()).toEqual(gone.threads.map((t) => t.id).sort());
 			expect((await p.schedule.findMany({ where: { repositoryId: gone.id } })).map((s) => s.id)).toEqual([gone.schedule.id]);
 			expect(await pl.api(`/repositories/${gone.id}/removal`)).toEqual({ threads: 2, running: 0, schedules: 1 });
 		});
@@ -376,9 +376,9 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const ticks = (scheduleId: string) => p.withRemoved.schedule.findUniqueOrThrow({ where: { id: scheduleId }, include: { ticks: true } });
 			expect((await ticks(gone.schedule.id)).ticks).toEqual([]);
 			expect((await ticks(gone.schedule.id)).nextRunAt).toEqual(due);
-			expect(await p.withRemoved.investigation.count({ where: { scheduleId: gone.schedule.id } })).toBe(0);
+			expect(await p.withRemoved.thread.count({ where: { scheduleId: gone.schedule.id } })).toBe(0);
 			expect((await ticks(kept.schedule.id)).ticks.map((t: { outcome: string }) => t.outcome)).toEqual(["started"]);
-			expect(await p.investigation.count({ where: { scheduleId: kept.schedule.id } })).toBe(1);
+			expect(await p.thread.count({ where: { scheduleId: kept.schedule.id } })).toBe(1);
 		});
 	});
 });
@@ -391,7 +391,7 @@ describe("a thread that starts while Remove stops the others", () => {
 		const realEnd = life.endProcesses.bind(life);
 		const end = vi.spyOn(life, "endProcesses").mockImplementation(async (ids) => {
 			const ended = await realEnd(ids);
-			await prisma.investigation.create({
+			await prisma.thread.create({
 				data: { kind: "chat", status: "pending", title: "late", repositoryId: p.id },
 			});
 			return ended;

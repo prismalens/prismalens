@@ -54,7 +54,7 @@ afterAll(closeOwnerApp);
 beforeEach(async () => {
 	await clean();
 	await prisma.job.deleteMany({});
-	await prisma.investigation.deleteMany({});
+	await prisma.thread.deleteMany({});
 });
 
 const startOf = (over: object = {}) => ({

@@ -122,8 +122,8 @@ describe("the turns an app set off", () => {
 		const app = await newApp({}, "Stops");
 		const [plain, waking] = [await takenTurn(app, "stops-1"), await takenTurn(app, "stops-2")];
 		// The Stop ends a wake the agent asked for itself; an idle compaction stays.
-		const wake = (investigationId: string, kind: string) => ({
-			investigationId,
+		const wake = (threadId: string, kind: string) => ({
+			threadId,
 			kind,
 			at: new Date(Date.now() + 60 * 60_000),
 			reason: "Look again",
@@ -277,7 +277,7 @@ describe("a message queued for a thread at rest", () => {
 		const app = await newApp({}, "Stuck");
 		const id = await personsThread("stuck resting");
 		const other = await personsThread("stuck other");
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id },
 			data: { endedNote: "Settling ended 1 cron job (nightly check)." },
 		});
@@ -388,9 +388,9 @@ describe("a message queued for a thread at rest", () => {
 			expect(await standing(id)).toEqual(before);
 			expect(promptsWith(`${tag}-words`)).toEqual([]);
 			expect(
-				await prisma.investigationEvent.count({
+				await prisma.threadEvent.count({
 					where: {
-						investigationId: id,
+						threadId: id,
 						event: { contains: "The app that asked for this may no longer do it." },
 					},
 				}),

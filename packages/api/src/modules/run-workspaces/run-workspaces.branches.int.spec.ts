@@ -54,14 +54,14 @@ async function removeAfter(...args: string[]) {
 	execFileSync("git", ["init", "-q", "-b", "main", repo]);
 	git(repo, "commit", "-q", "--allow-empty", "-m", "a");
 	const head = git(repo, "rev-parse", "HEAD");
-	const { id } = await prisma.investigation.create({ data: { status: "completed", kind: "chat" } });
+	const { id } = await prisma.thread.create({ data: { status: "completed", kind: "chat" } });
 	const dir = runWorktreeDir(id);
 	await bindRun(id, {});
 	await addRunWorktree(repo, dir, head, id);
 	await releaseWorktreesIn(dir);
 	unbindRun(id);
 	const recorded = { name: "repo", dir, sourceKind: "folder", url: repo, subPath: null, connectionId: null, head, branch: "main" };
-	await prisma.investigation.update({
+	await prisma.thread.update({
 		where: { id },
 		data: { workspace: JSON.stringify({ layout: "single", cwd: dir, repos: [recorded] }) },
 	});
@@ -71,7 +71,7 @@ async function removeAfter(...args: string[]) {
 	expect((await removeKeptWorkspace(dir)).removed).toBe(true);
 	await removalsStored();
 
-	const row = await prisma.investigation.findUniqueOrThrow({ where: { id } });
+	const row = await prisma.thread.findUniqueOrThrow({ where: { id } });
 	return { recorded, repos: JSON.parse(row.workspace as string).repos, dir };
 }
 

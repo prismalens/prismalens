@@ -247,7 +247,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 				}),
 				threadRow({
 					id: threadId,
-					title: "Checkout latency investigation",
+					title: "Checkout latency thread",
 					section: hasNewActivity ? "working" : "settled",
 					status: hasNewActivity ? "running" : "completed",
 					completedAt: hasNewActivity ? null : ago(60 * MIN),
@@ -271,7 +271,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(rows).toHaveCount(2);
 		await expect(rows.nth(0)).toHaveAttribute("data-id", threadId);
 		await expect(rows.nth(0)).toHaveAttribute("data-state", "working");
-		await expect(rows.nth(0)).toContainText("Checkout latency investigation");
+		await expect(rows.nth(0)).toContainText("Checkout latency thread");
 	});
 
 	test("3. The palette narrows by typing and holds no filters; the sidebar's search keeps the rows that hold every word, in place, and clearing it restores them", async ({
@@ -288,7 +288,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			}),
 			threadRow({
 				id: id(302),
-				title: "Beta investigation on repo two",
+				title: "Beta thread on repo two",
 				kind: "report",
 				lastActivityAt: ago(60 * MIN),
 			}),
@@ -323,12 +323,12 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		const titles = page.getByTestId("thread-list").getByTestId("thread-row");
 		await expect(titles).toHaveText([
 			"Alpha chat on repo one",
-			"Beta investigation on repo two",
+			"Beta thread on repo two",
 			"Gamma scheduled check",
 		]);
 		const search = page.getByTestId("list-search");
 		await search.fill("repo TWO");
-		await expect(titles).toHaveText(["Beta investigation on repo two"]);
+		await expect(titles).toHaveText(["Beta thread on repo two"]);
 		// A state is a word the row holds, so it narrows the list too.
 		await search.fill("working");
 		await expect(titles).toHaveText(["Alpha chat on repo one"]);

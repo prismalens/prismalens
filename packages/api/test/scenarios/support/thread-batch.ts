@@ -39,7 +39,7 @@ export function batchHelpers(pl: ScenarioApp) {
 
 	/** A stored thread with no run behind it. */
 	const thread = async (data: Record<string, unknown> = {}) =>
-		(await db()).investigation.create({
+		(await db()).thread.create({
 			data: {
 				kind: "chat",
 				status: "completed",
@@ -50,7 +50,7 @@ export function batchHelpers(pl: ScenarioApp) {
 			} as never,
 		});
 	const row = async (id: string) =>
-		(await db()).investigation.findUnique({ where: { id } });
+		(await db()).thread.findUnique({ where: { id } });
 	const feedIds = async () =>
 		(await pl.api<ThreadFeed>("/threads/feed?limit=100")).units
 			.flatMap((u) => u.threads)
@@ -68,8 +68,8 @@ export function batchHelpers(pl: ScenarioApp) {
 		await prisma.attachment.deleteMany();
 		await prisma.composerDraft.deleteMany();
 		await prisma.setting.deleteMany({ where: { key: "threads.tree" } });
-		await prisma.investigation.updateMany({ data: { parentId: null } });
-		await prisma.investigation.deleteMany();
+		await prisma.thread.updateMany({ data: { parentId: null } });
+		await prisma.thread.deleteMany();
 	};
 
 	return { db, send, ok, count, apply, undo, run, thread, row, feedIds, clear };

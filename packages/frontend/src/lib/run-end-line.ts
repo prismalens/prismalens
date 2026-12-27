@@ -14,13 +14,13 @@ import { stoppedWords } from "./stopped-by";
 export interface EndLineRun {
 	kind?: string | null;
 	status: string;
-	/** A reportless stopped or failed investigation whose session reopens. */
+	/** A reportless stopped or failed thread whose session reopens. */
 	continuable?: boolean;
 }
 
 /** A Stop's own end: of a running turn, or of a follow-up that hadn't started. */
 export function isStopMessage(message: string): boolean {
-	return /^(investigation cancelled|stopped before the follow-up started|stopped; no run held the follow-up)/i.test(
+	return /^(thread cancelled|stopped before the follow-up started|stopped; no run held the follow-up)/i.test(
 		message,
 	);
 }
@@ -47,7 +47,7 @@ export function endHint(run: EndLineRun): string | null {
 
 /**
  * How a message ended when the thread's standing did not change with it: a
- * follow-up on a reported investigation, or a chat's turn.
+ * follow-up on a reported thread, or a chat's turn.
  */
 export function messageEndLine(
 	message: string,

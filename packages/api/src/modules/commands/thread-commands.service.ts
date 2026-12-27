@@ -10,9 +10,9 @@ import {
 import { ORPCError } from "@orpc/server";
 import { hostNameReaches } from "@prismalens/agent-host";
 import {
-	type InvestigationJobData,
 	type RunningCommand,
 	RunWorkspaceSchema,
+	type ThreadJobData,
 } from "@prismalens/contracts";
 import type { ThreadCommand } from "@prismalens/database";
 import { prismalensLaunchPolicy } from "@prismalens/engine";
@@ -28,7 +28,7 @@ import {
 	isScratchOf,
 	makeScratch,
 	startedByOf,
-} from "../../infrastructure/dispatch/investigation-run.js";
+} from "../../infrastructure/dispatch/thread-run.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import type { CommandView } from "../gateway/tools/commands.js";
 import {
@@ -82,7 +82,7 @@ export class ThreadCommandsService
 		});
 		for (const row of rows) {
 			this.watch(row);
-			const dir = commandDir(row.investigationId, row.id);
+			const dir = commandDir(row.threadId, row.id);
 			const running = await isRunning(dir, true).catch(() => true);
 			if (!running) await this.ended(row.id, WHILE_OFF);
 		}
@@ -96,7 +96,7 @@ export class ThreadCommandsService
 
 	/** The folder a thread's commands run in, or null when it has none; `start` makes a scratch folder again. */
 	async folderOf(threadId: string): Promise<string | null> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { workspace: true },
 		});
@@ -127,7 +127,7 @@ export class ThreadCommandsService
 		if (before) return before;
 		const env = await this.envFor(threadId);
 		const row = await this.prisma.threadCommand.create({
-			data: { investigationId: threadId, actionId, ...input },
+			data: { threadId: threadId, actionId, ...input },
 		});
 		holdWorkspace(threadId, row.id);
 		try {
@@ -152,7 +152,7 @@ export class ThreadCommandsService
 	async read(threadId: string, id?: string): Promise<CommandView[]> {
 		await this.look();
 		const rows = await this.prisma.threadCommand.findMany({
-			where: { investigationId: threadId, ...(id ? { id } : {}) },
+			where: { threadId: threadId, ...(id ? { id } : {}) },
 			orderBy: { startedAt: "desc" },
 			take: LISTED,
 		});
@@ -161,7 +161,7 @@ export class ThreadCommandsService
 
 	running(threadIds: readonly string[]): Promise<number> {
 		return this.prisma.threadCommand.count({
-			where: { investigationId: { in: [...threadIds] }, state: "running" },
+			where: { threadId: { in: [...threadIds] }, state: "running" },
 		});
 	}
 
@@ -169,7 +169,7 @@ export class ThreadCommandsService
 	async listRunning(threadId: string): Promise<RunningCommand[]> {
 		await this.look();
 		const rows = await this.prisma.threadCommand.findMany({
-			where: { investigationId: threadId, state: "running" },
+			where: { threadId: threadId, state: "running" },
 			orderBy: { startedAt: "asc" },
 		});
 		return rows.map((r) => ({
@@ -184,7 +184,7 @@ export class ThreadCommandsService
 	async stopForUser(threadId: string, id: string): Promise<boolean> {
 		if (await this.stop([threadId], id)) return true;
 		const row = await this.prisma.threadCommand.findFirst({
-			where: { id, investigationId: threadId },
+			where: { id, threadId: threadId },
 			select: { state: true },
 		});
 		if (!row)
@@ -202,7 +202,7 @@ export class ThreadCommandsService
 	async stop(threadIds: readonly string[], id?: string): Promise<number> {
 		const rows = await this.prisma.threadCommand.findMany({
 			where: {
-				investigationId: { in: [...threadIds] },
+				threadId: { in: [...threadIds] },
 				state: "running",
 				...(id ? { id } : {}),
 			},
@@ -220,22 +220,22 @@ export class ThreadCommandsService
 	}
 
 	private async endNow(row: ThreadCommand): Promise<boolean> {
-		const dir = commandDir(row.investigationId, row.id);
+		const dir = commandDir(row.threadId, row.id);
 		const result = await readResult(dir);
 		if (result) {
-			await this.finished(row.id, row.investigationId, result);
+			await this.finished(row.id, row.threadId, result);
 			return false;
 		}
 		if (!(await killCommand(dir))) {
 			this.logger.warn(`Command ${row.id} could not be ended`);
 			return false;
 		}
-		await this.close(row.id, row.investigationId, { state: "stopped" });
+		await this.close(row.id, row.threadId, { state: "stopped" });
 		return true;
 	}
 
-	private watch(row: Pick<ThreadCommand, "id" | "investigationId">): void {
-		const threadId = row.investigationId;
+	private watch(row: Pick<ThreadCommand, "id" | "threadId">): void {
+		const threadId = row.threadId;
 		holdWorkspace(threadId, row.id);
 		this.watched.set(row.id, { threadId, dir: commandDir(threadId, row.id) });
 		if (this.timer) return;
@@ -344,7 +344,7 @@ export class ThreadCommandsService
 		const [settings, job] = await Promise.all([
 			this.harness.getSettings(),
 			this.prisma.job.findUnique({
-				where: { investigationId: threadId },
+				where: { threadId: threadId },
 				select: { payload: true },
 			}),
 		]);
@@ -354,7 +354,7 @@ export class ThreadCommandsService
 			unattendedGithub: settings.unattendedGithub === true,
 			// A job that cannot be read is treated as nobody's, which gets the least.
 			startedBy: data
-				? startedByOf(data as unknown as InvestigationJobData)
+				? startedByOf(data as unknown as ThreadJobData)
 				: "schedule",
 		});
 		return Object.fromEntries(

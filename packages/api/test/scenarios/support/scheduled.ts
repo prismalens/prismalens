@@ -130,7 +130,7 @@ export function scheduledKit(pl: ScenarioApp) {
 		call<{ resumed: number }>("POST", `/threads/${threadId}/scheduled/resume`);
 
 	const row = async (id: string) =>
-		(await db()).investigation.findUniqueOrThrow({ where: { id } });
+		(await db()).thread.findUniqueOrThrow({ where: { id } });
 
 	const ended = (id: string) =>
 		eventually(
@@ -141,8 +141,8 @@ export function scheduledKit(pl: ScenarioApp) {
 		);
 
 	async function events(id: string): Promise<CanonicalEvent[]> {
-		const rows = await (await db()).investigationEvent.findMany({
-			where: { investigationId: id },
+		const rows = await (await db()).threadEvent.findMany({
+			where: { threadId: id },
 			orderBy: [{ seq: "asc" }, { branchId: "asc" }],
 		});
 		return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
@@ -232,7 +232,7 @@ export function scheduledKit(pl: ScenarioApp) {
 	) {
 		return (await db()).cronJob.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				name,
 				prompt: `prompt of ${name}`,
 				schedule: "0 * * * *",

@@ -89,7 +89,7 @@ export function FileView({
 	const commit = r?.state === "ok" ? r.scoped?.to : undefined;
 	const changed = r?.state === "ok" && r.files.some((f) => f.path === path);
 	const file = useQuery({
-		...orpc.investigations.getChangesFile.queryOptions({
+		...orpc.threadRuns.getChangesFile.queryOptions({
 			input: { id: runId, repo, commit: commit ?? "", path },
 		}),
 		enabled: !!commit,

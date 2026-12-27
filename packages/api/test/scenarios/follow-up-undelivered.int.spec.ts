@@ -14,7 +14,7 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 240_000 }); // one answered turn, a second process and one failed open (#1154)
 
@@ -49,14 +49,14 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Investigation & { liveTurn?: string | null };
+type Thread = Thread & { liveTurn?: string | null };
 const thread = (id: string) => pl.api<Thread>(threadPath(id));
 const settled = (t: Thread) => !["pending", "running"].includes(t.status) && !t.liveTurn;
 
 /** The thread's events as the database holds them. */
 async function stored(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).investigationEvent.findMany({
-		where: { investigationId: id },
+	const rows = await (await pl.prisma()).threadEvent.findMany({
+		where: { threadId: id },
 		orderBy: { seq: "asc" },
 	});
 	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
@@ -75,7 +75,7 @@ function reopens(): string[] {
 
 /** A thread with one answered turn, and how many events it holds. */
 async function answeredThread(): Promise<{ id: string; before: number }> {
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: "hello", harness: "claude-code" },
 	});
@@ -120,7 +120,7 @@ describe("a follow-up whose run ends while its session opens", () => {
 		await eventually(() => thread(id), settled, "the stopped follow-up", STEP_MS);
 
 		const after = await gained(id, before);
-		expect(after.errors).toEqual(["investigation cancelled"]);
+		expect(after.errors).toEqual(["thread cancelled"]);
 		expect(after.inputs).toEqual([]);
 		expect(after.rows).toEqual([row("Why the pool? STOP-5512")]);
 		expect(after.order).toEqual(["operator_message", "error"]);
@@ -222,7 +222,7 @@ async function cutWhileOpening(text: string, how: "killed" | "quit"): Promise<Cu
 async function startAgain(id: string): Promise<void> {
 	await pl.boot();
 	await (await pl.prisma()).job.updateMany({
-		where: { investigationId: id, status: "pending" },
+		where: { threadId: id, status: "pending" },
 		data: { runAt: new Date() },
 	});
 	await pl.tick();

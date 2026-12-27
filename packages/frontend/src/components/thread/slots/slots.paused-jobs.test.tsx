@@ -26,7 +26,7 @@ const choice = vi.hoisted(() => ({
 	harnesses: [] as unknown[],
 	instances: [] as unknown[],
 }));
-const investigation = vi.hoisted(() => ({
+const thread = vi.hoisted(() => ({
 	data: {
 		id: "inv-1",
 		harness: "opencode",
@@ -45,9 +45,9 @@ vi.mock("@/components/agent/agent-choice", () => ({
 	useAgentChoice: () => choice,
 	agentCurrentModel: () => null,
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
-	useInvestigation: () => investigation,
-	useResumeInvestigation: () => resume,
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
+	useThread: () => thread,
+	useResumeThread: () => resume,
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadRoots: () => roots,
@@ -112,7 +112,7 @@ afterEach(async () => {
 
 const jobsDock = async (lineHeld: boolean) => {
 	h.stopped = 1;
-	investigation.data.status = "cancelled";
+	thread.data.status = "cancelled";
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);

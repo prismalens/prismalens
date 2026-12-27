@@ -27,8 +27,8 @@ import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
-import { stopThread } from "../investigations/stop-thread.js";
+import { stopThread } from "../thread-runs/stop-thread.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { AGENT_STARTED } from "../thread-tree/tree-text.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
@@ -86,8 +86,8 @@ const ROW = {
 	settleEnds: true,
 	lastActivityAt: true,
 	updatedAt: true,
-} satisfies Prisma.InvestigationSelect;
-type Row = Prisma.InvestigationGetPayload<{ select: typeof ROW }>;
+} satisfies Prisma.ThreadSelect;
+type Row = Prisma.ThreadGetPayload<{ select: typeof ROW }>;
 
 function chunks<T>(list: readonly T[], size = CHUNK): T[][] {
 	const out: T[][] = [];
@@ -114,7 +114,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		private readonly prisma: PrismaService,
 		private readonly threads: ThreadsService,
 		private readonly lifecycle: ThreadLifecycleService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		private readonly dispatch: DispatchService,
 	) {}
 
@@ -159,7 +159,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			action === "stop" && filter?.startedBy
 				? await this.prisma.subagentSession.findMany({
 						where: {
-							investigationId: filter.startedBy,
+							threadId: filter.startedBy,
 							state: "running",
 							canCancel: true,
 						},
@@ -207,7 +207,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		for (const part of chunks(ids)) {
 			const { _count } = await this.prisma.queueItem.aggregate({
 				where: {
-					investigationId: { in: part },
+					threadId: { in: part },
 					state: "waiting",
 					kind: "message",
 				},
@@ -223,7 +223,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		let n = 0;
 		for (const part of chunks(ids))
 			n += await this.prisma.subagentSession.count({
-				where: { investigationId: { in: part } },
+				where: { threadId: { in: part } },
 			});
 		return n;
 	}
@@ -233,7 +233,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		parentId: string,
 		{ startedBy: _s, ...rest }: NonNullable<CountThreadBatch["filter"]>,
 	): Promise<string[]> {
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { ...AGENT_STARTED, parentId },
 			select: { id: true },
 		});
@@ -247,7 +247,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		const out: Row[] = [];
 		for (const part of chunks(ids))
 			out.push(
-				...(await this.prisma.investigation.findMany({
+				...(await this.prisma.thread.findMany({
 					where: { id: { in: part } },
 					select: ROW,
 				})),
@@ -261,7 +261,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		const out: Row[] = [];
 		for (const part of chunks([...seen]))
 			out.push(
-				...(await this.prisma.investigation.findMany({
+				...(await this.prisma.thread.findMany({
 					where: { parentId: { in: part }, role: SIDE_QUESTION },
 					select: ROW,
 				})),
@@ -275,7 +275,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 	): Promise<ThreadBatchCount["worktrees"]> {
 		const out: ThreadBatchCount["worktrees"] = [];
 		for (const part of chunks(ids)) {
-			const rows = await this.prisma.investigation.findMany({
+			const rows = await this.prisma.thread.findMany({
 				where: { id: { in: part }, workspace: { not: null } },
 				select: { id: true, workspace: true },
 			});
@@ -390,7 +390,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				continue;
 			}
 			await this.each(item, () =>
-				stopThread(this.investigations, this.dispatch, row, by),
+				stopThread(this.threadRuns, this.dispatch, row, by),
 			);
 		}
 	}
@@ -453,7 +453,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		byThread: string | null,
 	): Promise<Extract<SettledBy, { by: "thread" | "person" }>> {
 		if (!byThread) return { by: "person" };
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: byThread },
 			select: { title: true },
 		});
@@ -535,8 +535,8 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 	private async write(
 		writes: readonly [Item, Row][],
 		change: (row: Row) => {
-			where: Prisma.InvestigationWhereInput;
-			data: Prisma.InvestigationUpdateManyMutationInput;
+			where: Prisma.ThreadWhereInput;
+			data: Prisma.ThreadUpdateManyMutationInput;
 		},
 		lost = "It changed meanwhile.",
 	): Promise<void> {
@@ -545,7 +545,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				const counts: number[] = [];
 				for (const [, row] of part) {
 					const { where, data } = change(row);
-					const { count } = await tx.investigation.updateMany({
+					const { count } = await tx.thread.updateMany({
 						where,
 						data: { ...data, updatedAt: row.updatedAt },
 					});
@@ -690,7 +690,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		await this.prisma.threadBatch.deleteMany({
 			where: { createdAt: { lt: new Date(now.getTime() - KEEP_BATCHES_MS) } },
 		});
-		const due = await this.prisma.investigation.findMany({
+		const due = await this.prisma.thread.findMany({
 			where: { deleteAt: { lte: now } },
 			select: { id: true },
 		});
@@ -711,7 +711,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 				await this.lifecycle.endProcesses([id]);
 				// Releases its folders by their own guards: unsaved work stays on disk.
 				await this.lifecycle.endThread([id]);
-				await this.investigations.delete(id);
+				await this.threadRuns.delete(id);
 			} catch (e) {
 				this.logger.warn(`Kept deleted thread ${id} for now: ${String(e)}`);
 			}

@@ -4,7 +4,7 @@
 import { partsOf } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LIMIT_RESET_NOTE } from "../../src/modules/wakes/session.js";
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 72_000 }); // slowest test 23996 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -23,18 +23,18 @@ afterAll(async () => {
 type Event = { kind: string; [k: string]: unknown };
 type Session = { limit?: { mode?: string; nextAttemptAt?: string } };
 
-const finished = (i: Investigation) => !["pending", "running"].includes(i.status);
+const finished = (i: Thread) => !["pending", "running"].includes(i.status);
 
 async function startThread(sessionName: string, text: string): Promise<string> {
-	const res = await pl.api<{ investigationId: string }>("/threads", {
+	const res = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `${text} fake-session:${sessionName}` },
 	});
-	return res.investigationId;
+	return res.threadId;
 }
 
 const waitForStop = (id: string, timeoutMs: number) =>
-	eventually(() => pl.investigation(id), finished, "the run to stop", timeoutMs);
+	eventually(() => pl.thread(id), finished, "the run to stop", timeoutMs);
 const events = async (id: string) =>
 	(await pl.api<{ events: Event[] }>(`${threadPath(id)}/events?limit=200`)).events;
 /** Imported once the app runs: its module reads the config, which must see the scenario workspace first. */
@@ -102,7 +102,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			const queued = async () =>
 				(await pl.prisma()).threadMessage.findMany({ where: { toId: id }, orderBy: { createdAt: "asc" } });
 			expect((await queued()).map((m) => [m.id, m.state])).toEqual(waiting.map((e) => [e.messageId, "queued"]));
-			expect(await pl.investigation(id)).toMatchObject({ status: "failed", endReason: "limited" });
+			expect(await pl.thread(id)).toMatchObject({ status: "failed", endReason: "limited" });
 			expect((await events(id)).filter((e) => e.kind === "resumed")).toHaveLength(0);
 			expect(await reports(id)).toEqual([]);
 			expect((await session(id)).limit).toMatchObject({ mode: "usage_limit" });
@@ -110,7 +110,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			if (restart) {
 				await pl.stop();
 				await pl.boot();
-				expect(await pl.investigation(id)).toMatchObject({ status: "failed", endReason: "limited" });
+				expect(await pl.thread(id)).toMatchObject({ status: "failed", endReason: "limited" });
 				expect((await queued()).map((m) => m.state)).toEqual(["queued", "queued", "queued"]);
 			}
 
@@ -119,7 +119,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			const sessions = await pl.sessions();
 			await sessions.process(resumeAt);
 			await sessions.process(resumeAt);
-			await eventually(() => pl.investigation(id), (i) => i.status === "completed", "the resumed starter to finish", 60_000);
+			await eventually(() => pl.thread(id), (i) => i.status === "completed", "the resumed starter to finish", 60_000);
 
 			const all = await events(id);
 			expect(all.filter((e) => e.kind === "resumed")).toHaveLength(1);

@@ -29,16 +29,16 @@ export async function runJourneys(
 ) {
 	for (const journey of list) {
 		/** @type {string[]} */
-		const investigations = [];
-		started.set(journey.name, investigations);
+		const threadRuns = [];
+		started.set(journey.name, threadRuns);
 		log(`[journey] ${journey.name} on ${target.name} (${target.agent} agent)`);
 		try {
 			await journey.run(target, {
 				log: (message) => log(`[${journey.name}] ${message}`),
-				investigations,
+				threadRuns,
 			});
 		} catch (error) {
-			await explainStall(target, investigations, log);
+			await explainStall(target, threadRuns, log);
 			const why = error instanceof Error ? error.message : String(error);
 			throw new Error(
 				`journey ${journey.name} failed on ${target.name}: ${why}`,

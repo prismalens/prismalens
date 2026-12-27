@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { InvestigationsService } from "../../modules/investigations/investigations.service.js";
+import { ThreadRunsService } from "../../modules/thread-runs/threadRuns.service.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { ResetInProgressError, SettingsService } from "./settings.service.js";
 
@@ -36,14 +36,14 @@ const quiet = (isResetting = false): SettingsStub => ({
 	resetSince: () => isResetting,
 });
 
-function investigations(options: {
+function threadRuns(options: {
 	settings: SettingsStub;
 	transaction?: () => Promise<unknown>;
 }) {
 	const prisma = prismaWith(
 		(options.transaction ?? (async () => ({}))) as never,
 	);
-	return new InvestigationsService(
+	return new ThreadRunsService(
 		prisma,
 		options.settings as SettingsService,
 	);
@@ -59,7 +59,7 @@ describe("the resetting flag", () => {
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
 					threadBatch: { deleteMany: vi.fn() },
-					investigation: { deleteMany: vi.fn(), count: async () => 0 },
+					thread: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
 					attachment: { deleteMany: vi.fn() },
 				});
@@ -81,7 +81,7 @@ describe("the resetting flag", () => {
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
 					threadBatch: { deleteMany: vi.fn() },
-					investigation: { deleteMany: vi.fn(), count: async () => 0 },
+					thread: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
 					attachment: { deleteMany: vi.fn() },
 				});
@@ -119,7 +119,7 @@ describe("the resetting flag", () => {
 describe("creating a run while a reset is in progress", () => {
 	it("is refused before the transaction is even opened", async () => {
 		const transaction = vi.fn();
-		const service = investigations({
+		const service = threadRuns({
 			settings: quiet(true),
 			transaction: transaction as never,
 		});
@@ -132,14 +132,14 @@ describe("creating a run while a reset is in progress", () => {
 
 	it("starts normally once the reset has finished", async () => {
 		let resetting = true;
-		const service = investigations({
+		const service = threadRuns({
 			settings: {
 				isResetting: () => resetting,
 				resetGeneration: () => 0,
 				resetSince: () => resetting,
 			},
 			transaction: async () => ({
-				investigation: { id: "inv-1" },
+				thread: { id: "inv-1" },
 				created: true,
 			}),
 		});
@@ -162,7 +162,7 @@ describe("creating a run while a reset is in progress", () => {
 		// A reset that started and finished while the create was in flight:
 		// `isResetting()` is false again by now, but the generation moved.
 		let generation = 0;
-		const service = investigations({
+		const service = threadRuns({
 			settings: {
 				isResetting: () => false,
 				resetGeneration: () => generation,
@@ -183,7 +183,7 @@ describe("creating a run while a reset is in progress", () => {
 
 	// A well-formed but stale project ID also causes P2003 (#662).
 	it("re-throws a foreign key violation when no reset happened", async () => {
-		const service = investigations({
+		const service = threadRuns({
 			settings: quiet(false),
 			transaction: async () => {
 				throw Object.assign(new Error("Foreign key constraint violated"), {
@@ -200,7 +200,7 @@ describe("creating a run while a reset is in progress", () => {
 	});
 
 	it("does not swallow an unrelated database error", async () => {
-		const service = investigations({
+		const service = threadRuns({
 			settings: quiet(false),
 			transaction: async () => {
 				throw Object.assign(new Error("unique constraint"), { code: "P2002" });
@@ -220,13 +220,13 @@ describe("a status update that lands after a reset", () => {
 	 * that must not happen is the dispatcher crashing on it.
 	 */
 	it("returns null instead of throwing when the row no longer exists", async () => {
-		const service = investigations({
+		const service = threadRuns({
 			settings: quiet(false),
 		});
 		// The guarded write matches no row, as it does once the reset deleted it; "failed"
 		// runs it inside a transaction that gets this same double.
 		const prisma = {
-			investigation: {
+			thread: {
 				count: async () => 0,
 				updateMany: async () => ({ count: 0 }),
 			},

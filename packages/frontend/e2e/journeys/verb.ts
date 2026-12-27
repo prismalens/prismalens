@@ -23,7 +23,7 @@ export async function pickAction(
 }
 
 /**
- * A draft's Investigate button. A draft with nothing to read, or
+ * A draft's Repeat button. A draft with nothing to read, or
  * with a report already, opens on Ask (#673 w59), so the action is picked first.
  */
 export async function investigateButton(page: Page): Promise<Locator> {
@@ -31,6 +31,6 @@ export async function investigateButton(page: Page): Promise<Locator> {
 	const mode = page.getByTestId("composer-mode");
 	// A blocked box takes no text, so there is nothing to pick until it opens.
 	const open = await page.getByTestId("composer-input").isEnabled();
-	if (open && (await mode.count())) await pickAction(page, "investigate");
+	if (open && (await mode.count())) await pickAction(page, "run-thread");
 	return page.getByTestId("composer-send");
 }

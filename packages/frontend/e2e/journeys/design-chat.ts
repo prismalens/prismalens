@@ -34,10 +34,10 @@ export async function designChat(
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	const { investigationId } = (await started.json()) as {
-		investigationId: string;
+	const { threadId } = (await started.json()) as {
+		threadId: string;
 	};
-	const path = threadPath(investigationId);
+	const path = threadPath(threadId);
 	if (status) await waitForChat(page, path, status);
 	return path;
 }

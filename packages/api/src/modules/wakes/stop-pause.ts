@@ -55,7 +55,7 @@ export async function pauseForStop(
 	stopping.add(threadId);
 	await prisma.$transaction(async (tx) => {
 		if (by) await pauseLine(tx, threadId, by, now);
-		const live = { investigationId: threadId, stoppedAt: null };
+		const live = { threadId: threadId, stoppedAt: null };
 		await tx.cronJob.updateMany({ where: live, data: { stoppedAt: now } });
 		await tx.threadWait.deleteMany({ where: { waiterId: threadId } });
 		await tx.prSubscription.updateMany({
@@ -63,7 +63,7 @@ export async function pauseForStop(
 			data: { stoppedAt: now },
 		});
 		await tx.cronFire.updateMany({
-			where: { investigationId: threadId, outcome: { in: OPEN_FIRES } },
+			where: { threadId: threadId, outcome: { in: OPEN_FIRES } },
 			data: { outcome: "held", heldBy: "stop" },
 		});
 		const wakes = await tx.threadWake.findMany({
@@ -94,7 +94,7 @@ async function pauseLine(
 	if (
 		!on &&
 		!(await tx.queueItem.count({
-			where: { investigationId: threadId, state: "waiting" },
+			where: { threadId: threadId, state: "waiting" },
 		}))
 	)
 		return;

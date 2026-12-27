@@ -71,19 +71,19 @@ export class UsageService {
 		const since = new Date(now.getTime() - span.ms);
 		// The agent filter reads each turn's own agent: a thread can change agent between turns.
 		const scoped = !!query.project;
-		const threads = await this.prisma.investigation.findMany({
+		const threads = await this.prisma.thread.findMany({
 			where: query.project ? { repositoryId: query.project } : {},
 			select: { id: true, harness: true, updatedAt: true },
 		});
 		const byId = new Map(threads.map((t) => [t.id, t]));
-		const events = await this.prisma.investigationEvent.findMany({
+		const events = await this.prisma.threadEvent.findMany({
 			where: {
 				createdAt: { gte: since },
 				event: { contains: '"kind":"turn_usage"' },
-				...(scoped ? { investigationId: { in: [...byId.keys()] } } : {}),
+				...(scoped ? { threadId: { in: [...byId.keys()] } } : {}),
 			},
 			select: {
-				investigationId: true,
+				threadId: true,
 				event: true,
 				createdAt: true,
 				ordinal: true,
@@ -109,7 +109,7 @@ export class UsageService {
 		for (const e of events) {
 			const usage = readTurnUsage(e.event);
 			if (!usage) continue;
-			const thread = byId.get(e.investigationId);
+			const thread = byId.get(e.threadId);
 			// The row and the estimate read one identity, so a price lands on its own row.
 			const identity = turnIdentity(
 				usage,
@@ -120,7 +120,7 @@ export class UsageService {
 			if (query.agent && agent !== query.agent) continue;
 			const model = identity.model.value ?? "unknown";
 			const key = bucketKey(e.createdAt, span.step);
-			seenThreads.add(e.investigationId);
+			seenThreads.add(e.threadId);
 			if (agent) reporting.add(agent);
 			const estimate = this.estimate(prices, usage, identity);
 			addTurn(totals, usage, estimate);
@@ -184,19 +184,19 @@ export class UsageService {
 	 * runs' `agent_quota`, merged per window within one account (#1171, #1180), or why none.
 	 */
 	async limits(): Promise<UsageLimits> {
-		const events = await this.prisma.investigationEvent.findMany({
+		const events = await this.prisma.threadEvent.findMany({
 			where: { event: { contains: '"kind":"agent_quota"' } },
 			select: {
 				event: true,
 				createdAt: true,
-				investigation: { select: { harness: true } },
+				thread: { select: { harness: true } },
 			},
 			orderBy: { createdAt: "desc" },
 			take: QUOTA_EVENTS,
 		});
 		const byAgent = new Map<string, Map<string, RunWindow>>();
 		for (const e of events) {
-			const agent = e.investigation.harness;
+			const agent = e.thread.harness;
 			if (!agent) continue;
 			const w = readQuota(e.event, e.createdAt);
 			if (!w) continue;
@@ -347,34 +347,34 @@ export class UsageService {
 	}
 
 	/** Each turn's context from its thread's earlier session openings and model switches. */
-	private async turnContexts<
-		E extends { investigationId: string; ordinal: number },
-	>(turns: readonly E[]): Promise<Map<E, TurnContext>> {
-		const ids = [...new Set(turns.map((t) => t.investigationId))];
+	private async turnContexts<E extends { threadId: string; ordinal: number }>(
+		turns: readonly E[],
+	): Promise<Map<E, TurnContext>> {
+		const ids = [...new Set(turns.map((t) => t.threadId))];
 		const out = new Map<E, TurnContext>();
 		if (!ids.length) return out;
-		const marks = await this.prisma.investigationEvent.findMany({
+		const marks = await this.prisma.threadEvent.findMany({
 			where: {
-				investigationId: { in: ids },
+				threadId: { in: ids },
 				OR: [
 					{ event: { contains: '"kind":"session_opened"' } },
 					{ event: { contains: '"kind":"session_config"' } },
 				],
 			},
-			select: { investigationId: true, event: true, ordinal: true },
+			select: { threadId: true, event: true, ordinal: true },
 			orderBy: { ordinal: "asc" },
 		});
 		const byThread = new Map<string, typeof marks>();
 		for (const m of marks) {
-			const list = byThread.get(m.investigationId) ?? [];
+			const list = byThread.get(m.threadId) ?? [];
 			list.push(m);
-			byThread.set(m.investigationId, list);
+			byThread.set(m.threadId, list);
 		}
 		const sorted = [...turns].sort((a, b) => a.ordinal - b.ordinal);
 		const cursor = new Map<string, { i: number; ctx: TurnContext }>();
 		for (const t of sorted) {
-			const list = byThread.get(t.investigationId) ?? [];
-			const at = cursor.get(t.investigationId) ?? {
+			const list = byThread.get(t.threadId) ?? [];
+			const at = cursor.get(t.threadId) ?? {
 				i: 0,
 				ctx: { harness: null, model: null },
 			};
@@ -382,7 +382,7 @@ export class UsageService {
 				at.ctx = advanceContext(at.ctx, m.event);
 				at.i += 1;
 			}
-			cursor.set(t.investigationId, at);
+			cursor.set(t.threadId, at);
 			out.set(t, at.ctx);
 		}
 		return out;
@@ -400,7 +400,7 @@ export class UsageService {
 	}
 
 	private async agentsThatRan(): Promise<string[]> {
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { harness: { not: null } },
 			distinct: ["harness"],
 			select: { harness: true },

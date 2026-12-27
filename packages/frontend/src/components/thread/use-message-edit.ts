@@ -8,16 +8,13 @@ import {
 	useEditQueuedMessage,
 	useKeepMessageEdit,
 	useOpenMessageEdit,
-} from "@/lib/api/hooks/use-investigations-orpc";
+} from "@/lib/api/hooks/use-thread-runs-orpc";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { type SendEnvelope, uploadEach } from "@/lib/composer-send";
 import { failed } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
-import type {
-	AttachmentView,
-	WaitingMessage,
-} from "@/lib/investigation-events";
 import { type MessageDoc, messageDoc } from "@/lib/message-doc";
+import type { AttachmentView, WaitingMessage } from "@/lib/thread-events";
 
 /** Unfinished words are stored this long after the last change. */
 const KEEP_AFTER_MS = 500;

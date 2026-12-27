@@ -56,7 +56,7 @@ function usePageAt(o: {
 			rowKey(e.branchId, e.seq) === o.pageKey,
 	);
 	const query = useQuery({
-		...orpc.investigations.eventFull.queryOptions({
+		...orpc.threadRuns.eventFull.queryOptions({
 			input: { id: o.threadId, gen: o.gen ?? 0, key: o.pageKey },
 		}),
 		enabled: !loaded && o.gen !== undefined,

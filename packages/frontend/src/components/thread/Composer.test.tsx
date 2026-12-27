@@ -359,14 +359,14 @@ describe("the one composer (#1020)", () => {
 	});
 
 	it("shows a top row, and a / menu of app actions that Enter runs", async () => {
-		const investigate = vi.fn();
+		const run-thread = vi.fn();
 		const note = vi.fn();
 		const onSend = vi.fn();
 		await render({
 			onSend,
 			top: <div data-testid="top-row">subject</div>,
 			slash: [
-				{ id: "investigate", label: "Investigate", run: investigate },
+				{ id: "run-thread", label: "Repeat", run: run-thread },
 				{ id: "note", label: "Note", run: note },
 			],
 		});
@@ -377,12 +377,12 @@ describe("the one composer (#1020)", () => {
 		const group = q("composer-menu-group");
 		expect(group?.getAttribute("data-group")).toBe("Commands");
 		expect(
-			container.querySelector('[data-ref="command:investigate"]'),
+			container.querySelector('[data-ref="command:repeat"]'),
 		).not.toBeNull();
 		expect(container.querySelector('[data-ref="command:note"]')).not.toBeNull();
 		const box = await type("/no");
 		expect(
-			container.querySelector('[data-ref="command:investigate"]'),
+			container.querySelector('[data-ref="command:repeat"]'),
 		).toBeNull();
 		expect(container.querySelector('[data-ref="command:note"]')).not.toBeNull();
 		await act(async () => {

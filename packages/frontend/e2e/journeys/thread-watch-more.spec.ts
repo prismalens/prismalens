@@ -110,7 +110,7 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 	);
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/status`,
-		(route) => route.fulfill(json({ investigation: row(), job: null })),
+		(route) => route.fulfill(json({ thread: row(), job: null })),
 	);
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/events`,
@@ -356,7 +356,7 @@ test.describe("#1020 S2 — watch a thread work (more journeys)", () => {
 			title: xssPayload,
 			changes: CHANGED_WITH_UNTRACKED,
 			events: [
-				operator(0, "Investigate security issue"),
+				operator(0, "Repeat security issue"),
 				{
 					kind: "agent_step",
 					...base(5),

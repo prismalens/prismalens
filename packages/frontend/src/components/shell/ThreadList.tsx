@@ -116,7 +116,7 @@ export function useThreadListModel(
 function useStops(): ReadonlyMap<string, number> {
 	const requests = useMutationState({
 		filters: {
-			mutationKey: orpc.investigations.cancel.mutationKey(),
+			mutationKey: orpc.threadRuns.cancel.mutationKey(),
 			predicate: (m) => m.state.status !== "error",
 		},
 		select: (m) => ({

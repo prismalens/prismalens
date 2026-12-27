@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 import { CRON_LIMIT_DEFAULTS } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { runDirFor } from "../../infrastructure/dispatch/investigation-run.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { runDirFor } from "../../infrastructure/dispatch/thread-run.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { UsageService } from "../usage/usage.service.js";
 import { lastPersonMessageAt } from "./person-clock.js";
 import { ThreadWatchesService } from "./thread-watches.service.js";
@@ -33,7 +33,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	const prisma = await pl.prisma();
-	await prisma.investigation.deleteMany();
+	await prisma.thread.deleteMany();
 	await prisma.setting.deleteMany({ where: { key: "threads.list" } });
 });
 
@@ -41,7 +41,7 @@ const ago = (days: number) => new Date(Date.now() - days * DAY);
 
 async function thread(over: Record<string, unknown> = {}) {
 	const id = randomUUID();
-	await (await pl.prisma()).investigation.create({
+	await (await pl.prisma()).thread.create({
 		data: {
 			id,
 			kind: "chat",
@@ -56,7 +56,7 @@ async function thread(over: Record<string, unknown> = {}) {
 	return id;
 }
 
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 
 /** One MCP call as the thread's agent; the tool's JSON answer. */
 async function tool(threadId: string, name: string, args: Record<string, unknown>) {
@@ -90,9 +90,9 @@ const cron = (id: string, schedule: string, prompt: string) =>
 	tool(id, "pl_cron_create", { schedule, prompt, recurring: true });
 
 async function operatorMessage(id: string, seq: number, at: Date, messageId: string) {
-	await (await pl.prisma()).investigationEvent.create({
+	await (await pl.prisma()).threadEvent.create({
 		data: {
-			investigationId: id,
+			threadId: id,
 			branchId: "main",
 			seq,
 			event: JSON.stringify({ kind: "operator_message", ts: at.toISOString(), messageId, text: "hello" }),
@@ -112,7 +112,7 @@ describe("pl_wakeup_schedule (#1334 L10)", () => {
 
 		expect(answers).toEqual([[false, false], ...Array.from({ length: 13 }, () => [false, true])]);
 		const pending = await (await pl.prisma()).threadWake.findMany({
-			where: { investigationId: id, kind: "agent", state: "pending" },
+			where: { threadId: id, kind: "agent", state: "pending" },
 		});
 		expect(pending.map((w) => w.reason)).toEqual(["The wake you scheduled (pl_wakeup_schedule) is due: re-time 14"]);
 	});
@@ -123,8 +123,8 @@ describe("pl_wakeup_schedule (#1334 L10)", () => {
 		expect(await wake(id, "later")).toEqual({ isError: true, body: SILENT });
 		expect(await cron(id, "0 4 * * *", "nightly")).toEqual({ isError: true, body: SILENT });
 		const prisma = await pl.prisma();
-		expect(await prisma.threadWake.count({ where: { investigationId: id } })).toBe(0);
-		expect(await prisma.cronJob.count({ where: { investigationId: id } })).toBe(0);
+		expect(await prisma.threadWake.count({ where: { threadId: id } })).toBe(0);
+		expect(await prisma.cronJob.count({ where: { threadId: id } })).toBe(0);
 	});
 });
 
@@ -146,7 +146,7 @@ describe("when the person last wrote (#1334 L10)", () => {
 		const id = await thread({ createdAt: ago(40) });
 		const prisma = await pl.prisma();
 		const sent = await prisma.threadWake.create({
-			data: { investigationId: id, kind: "cron", at: ago(1), reason: "fire", payload: "{}", state: "done" },
+			data: { threadId: id, kind: "cron", at: ago(1), reason: "fire", payload: "{}", state: "done" },
 		});
 		const person = ago(2);
 		await operatorMessage(id, 1, ago(20), "m-old");
@@ -171,7 +171,7 @@ describe("when the person last wrote (#1334 L10)", () => {
 		await prisma.threadWake.createMany({
 			data: wakeIds.map((wakeId) => ({
 				id: wakeId,
-				investigationId: id,
+				threadId: id,
 				kind: "cron",
 				at: ago(1),
 				reason: "fire",
@@ -199,21 +199,21 @@ describe("when the person last wrote (#1334 L10)", () => {
 /** The app's database, with a person's send stamping the thread just before the fallback write lands. */
 async function racingPrisma(threadId: string) {
 	const real = await pl.prisma();
-	const person = pl.resolve<InvestigationsService>(InvestigationsService)!;
+	const person = pl.resolve<ThreadRunsService>(ThreadRunsService)!;
 	const race: { stamp: Date | null } = { stamp: null };
 	const prisma = {
-		investigation: {
-			findUnique: real.investigation.findUnique.bind(real.investigation),
-			updateMany: async (args: Parameters<typeof real.investigation.updateMany>[0]) => {
+		thread: {
+			findUnique: real.thread.findUnique.bind(real.thread),
+			updateMany: async (args: Parameters<typeof real.thread.updateMany>[0]) => {
 				if (!race.stamp) {
 					await person.personSpoke(threadId);
 					race.stamp = (await row(threadId)).lastPersonMessageAt;
 				}
-				return real.investigation.updateMany(args);
+				return real.thread.updateMany(args);
 			},
 		},
 		threadWake: real.threadWake,
-		investigationEvent: real.investigationEvent,
+		threadEvent: real.threadEvent,
 		prDelivery: real.prDelivery,
 	};
 	return { prisma, race };
@@ -301,13 +301,13 @@ describe("cron limits are settings (#1334 L10)", () => {
 			},
 		});
 		expect((await cron(id, "*/5 * * * *", "close enough")).isError).toBe(false);
-		const [first] = await prisma.cronJob.findMany({ where: { investigationId: id } });
+		const [first] = await prisma.cronJob.findMany({ where: { threadId: id } });
 		expect(first!.expiresAt!.getTime() - first!.createdAt.getTime()).toBeGreaterThan(30 * DAY - 1000);
 		expect(first!.expiresAt!.getTime() - first!.createdAt.getTime()).toBeLessThan(30 * DAY + 1000);
 
 		await prisma.cronJob.createMany({
 			data: Array.from({ length: 48 }, (_, i) => ({
-				investigationId: id,
+				threadId: id,
 				name: `seeded ${i}`,
 				schedule: "0 4 * * *",
 				prompt: "p",
@@ -324,7 +324,7 @@ describe("cron limits are settings (#1334 L10)", () => {
 				next: "Delete one with `pl_cron_delete`.",
 			},
 		});
-		expect(await prisma.cronJob.count({ where: { investigationId: id } })).toBe(50);
+		expect(await prisma.cronJob.count({ where: { threadId: id } })).toBe(50);
 	});
 
 	it("applies changed settings on the next pl_cron_create", async () => {
@@ -351,7 +351,7 @@ describe("cron limits are settings (#1334 L10)", () => {
 			},
 		});
 		const second = await (await pl.prisma()).cronJob.findFirstOrThrow({
-			where: { investigationId: id, prompt: "second" },
+			where: { threadId: id, prompt: "second" },
 		});
 		const lived = second.expiresAt!.getTime() - second.createdAt.getTime();
 		expect(lived > 2 * DAY - 1000 && lived < 2 * DAY + 1000).toBe(true);
@@ -363,9 +363,9 @@ describe("pl_usage_read (#1334 L10)", () => {
 		const prisma = await pl.prisma();
 		const claude = await thread({ harness: "claude-code" });
 		const codex = await thread({ harness: "codex" });
-		const add = (investigationId: string, seq: number, event: unknown, createdAt = new Date()) =>
-			prisma.investigationEvent.create({
-				data: { investigationId, branchId: "main", seq, createdAt, event: JSON.stringify(event) },
+		const add = (threadId: string, seq: number, event: unknown, createdAt = new Date()) =>
+			prisma.threadEvent.create({
+				data: { threadId, branchId: "main", seq, createdAt, event: JSON.stringify(event) },
 			});
 		const turn = (model: string, input: number) => ({
 			kind: "turn_usage",

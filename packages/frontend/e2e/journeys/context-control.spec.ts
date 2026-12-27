@@ -12,15 +12,15 @@ test("phone context control retains its accessible Keep name", async ({
 	const started = await page.request.post("/api/threads", {
 		data: {
 			subject: { kind: "none" },
-			text: "Investigate latency fake-session:compact",
+			text: "Repeat latency fake-session:compact",
 			harness: "claude-code",
 		},
 	});
 	expect(started.ok(), await started.text()).toBe(true);
-	const { investigationId } = (await started.json()) as {
-		investigationId: string;
+	const { threadId } = (await started.json()) as {
+		threadId: string;
 	};
-	await page.goto(`/threads/${investigationId}`);
+	await page.goto(`/threads/${threadId}`);
 	const control = page.getByTestId("context-control");
 	await expect(control).toBeVisible({ timeout: 45_000 });
 	const named = page.getByRole("button", { name: /Keep/ });

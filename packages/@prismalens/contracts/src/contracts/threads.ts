@@ -20,7 +20,6 @@ import {
 	GetAttachmentSchema,
 	GitCommandSchema,
 	GitResultSchema,
-	InvestigationRefusalSchema,
 	LinkPullRequestSchema,
 	ListCronFiresSchema,
 	OpenedThreadSchema,
@@ -78,6 +77,7 @@ import {
 	ThreadListQuerySchema,
 	ThreadListSchema,
 	ThreadPullRequestsSchema,
+	ThreadRefusalSchema,
 	ThreadRootsSchema,
 	ThreadScheduledSchema,
 	ThreadSettingsSchema,
@@ -122,7 +122,7 @@ export const threadsContract = {
 		.output(StartThreadResponseSchema)
 		.errors({
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The thread cannot be started",
 			},
 		}),
@@ -337,7 +337,7 @@ export const threadsContract = {
 		.output(ForkThreadResponseSchema)
 		.errors({
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The child thread cannot be started",
 			},
 		}),
@@ -790,7 +790,7 @@ export const threadsContract = {
 		.errors({
 			CONFLICT: { message: "It changed; review again" },
 			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
+				data: ThreadRefusalSchema,
 				message: "The thread cannot be started",
 			},
 		}),

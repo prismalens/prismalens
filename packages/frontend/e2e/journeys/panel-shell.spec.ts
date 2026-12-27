@@ -7,9 +7,9 @@ import { test } from "../steps/fixtures";
 import {
 	forgetPanelWidth,
 	hideQueryDevtools,
-	INVESTIGATION_ID,
 	installStreamDouble,
 	serveChat,
+	THREAD_ID,
 } from "./live-stream-fixtures";
 import { openFromList } from "./panel-tabs";
 import {
@@ -19,7 +19,7 @@ import {
 } from "./thread-watch-fixtures";
 
 // The shared panel layout (#973): the page, a right panel beside it, a frame that never scrolls.
-const RUN_URL = `/threads/${INVESTIGATION_ID}`;
+const RUN_URL = `/threads/${THREAD_ID}`;
 
 async function openRun(page: Page, width: number, height = 800) {
 	await forgetPanelWidth(page);

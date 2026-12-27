@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { AttachmentsService, attachmentsDir } from "../investigations/attachments.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { AttachmentsService, attachmentsDir } from "../thread-runs/attachments.service.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
 
 vi.setConfig({ testTimeout: 25_000 }); // slowest test 8167 ms on CI; 3x, rounded up to the second
@@ -45,7 +45,7 @@ const FILES = [
 async function failedChat(): Promise<{ parentId: string; uploaded: string[] }> {
 	const prisma = await pl.prisma();
 	const attachments = pl.resolve<AttachmentsService>(AttachmentsService)!;
-	const { id } = await prisma.investigation.create({
+	const { id } = await prisma.thread.create({
 		data: { kind: "chat", status: "failed", title: "refused first", model: "old" },
 	});
 	const refs: { id: string }[] = [];
@@ -53,9 +53,9 @@ async function failedChat(): Promise<{ parentId: string; uploaded: string[] }> {
 		const stored = await attachments.uploadForRun(id, new File([bytes], name, { type: "text/plain" }));
 		refs.push({ ...stored, ...(at === undefined ? {} : { at }) });
 	}
-	await prisma.investigationEvent.create({
+	await prisma.threadEvent.create({
 		data: {
-			investigationId: id,
+			threadId: id,
 			seq: 1,
 			branchId: "run",
 			event: JSON.stringify({
@@ -91,20 +91,20 @@ describe("retrying a failed chat's first message", () => {
 		const second = await retry(parentId);
 		expect(await jobMessageId()).toBe(pressedOnce);
 
-		const childId = first.investigationId;
-		expect(second.investigationId).toBe(childId);
+		const childId = first.threadId;
+		expect(second.threadId).toBe(childId);
 		expect(second.jobId).toBe(first.jobId);
-		expect(await prisma.investigation.findMany({ where: { parentId }, select: { id: true } })).toEqual([
+		expect(await prisma.thread.findMany({ where: { parentId }, select: { id: true } })).toEqual([
 			{ id: childId },
 		]);
-		expect(await prisma.job.findMany({ select: { id: true, investigationId: true } })).toEqual([
-			{ id: first.jobId, investigationId: childId },
+		expect(await prisma.job.findMany({ select: { id: true, threadId: true } })).toEqual([
+			{ id: first.jobId, threadId: childId },
 		]);
 
-		expect(await pl.resolve<InvestigationsService>(InvestigationsService)!.delete(parentId)).toBe(true);
-		expect(await prisma.investigation.findUnique({ where: { id: parentId } })).toBeNull();
+		expect(await pl.resolve<ThreadRunsService>(ThreadRunsService)!.delete(parentId)).toBe(true);
+		expect(await prisma.thread.findUnique({ where: { id: parentId } })).toBeNull();
 
-		const claimed = await prisma.attachment.findMany({ where: { investigationId: childId } });
+		const claimed = await prisma.attachment.findMany({ where: { threadId: childId } });
 		expect(claimed.map((a) => a.name).sort()).toEqual(["first.txt", "second.txt"]);
 		const copies = FILES.map(({ name, bytes, at }) => {
 			const { id } = claimed.find((a) => a.name === name)!;
@@ -113,7 +113,7 @@ describe("retrying a failed chat's first message", () => {
 			return { id, name, mimeType: "text/plain", size, path, ...(at === undefined ? {} : { at }) };
 		});
 		expect(copies.filter((c) => uploaded.includes(c.id))).toEqual([]);
-		const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: childId } });
+		const job = await prisma.job.findUniqueOrThrow({ where: { threadId: childId } });
 		const payload = JSON.parse(job.payload) as { model: string; chat: unknown };
 		expect(payload.model).toBe("new");
 		expect(payload.chat).toStrictEqual({ text: TEXT, attachments: copies, messageId: pressedOnce });

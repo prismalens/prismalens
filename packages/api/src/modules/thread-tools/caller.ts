@@ -92,9 +92,9 @@ export interface ThreadCaller {
 	/** `run:<id>` or `app:<id>`; a set or cursor belongs to the caller that got it. */
 	id: string;
 	/** The threads it may know of, read again at each use. */
-	visible(): Promise<Prisma.InvestigationWhereInput>;
+	visible(): Promise<Prisma.ThreadWhereInput>;
 	/** The threads it started. */
-	mine(): Promise<Prisma.InvestigationWhereInput>;
+	mine(): Promise<Prisma.ThreadWhereInput>;
 	/** The projects it may know of. */
 	projects(): Promise<Prisma.RepositoryWhereInput>;
 	/** Only some projects: figures counted over all of them are left out. */

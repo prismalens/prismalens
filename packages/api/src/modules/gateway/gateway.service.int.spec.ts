@@ -13,7 +13,7 @@ import {
 } from "@prismalens/contracts/schemas";
 import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "@prismalens/integrations/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import runInvestigationJob from "../../infrastructure/dispatch/investigation-run.js";
+import runThreadJob from "../../infrastructure/dispatch/thread-run.js";
 import type { RunPorts } from "../../infrastructure/dispatch/run-ports.js";
 import { GatewayService } from "./gateway.service.js";
 
@@ -26,7 +26,7 @@ const NAME = "prismalens-abcdefgh23";
 const EMPTY = {
 	connection: { findMany: async () => [] },
 	setting: { findUnique: async () => null },
-	investigation: { findUnique: async () => null },
+	thread: { findUnique: async () => null },
 };
 
 function gateway(
@@ -45,11 +45,11 @@ function gateway(
 
 /** A thread with no start or message links unless a test gives it some (2cc93e1ad). */
 function withNoLinks(prisma: Record<string, unknown>): Record<string, unknown> {
-	const investigation = (prisma.investigation ?? {}) as Record<string, unknown>;
+	const thread = (prisma.thread ?? {}) as Record<string, unknown>;
 	return {
 		threadMessage: { count: async () => 0 },
 		...prisma,
-		investigation: { count: async () => 0, ...investigation },
+		thread: { count: async () => 0, ...thread },
 	};
 }
 
@@ -205,8 +205,8 @@ describe("gateway bearer (#848)", () => {
 			},
 		) as unknown as RunPorts;
 		await expect(
-			runInvestigationJob(
-				{ id: "j1", investigationId: RUN_A, attempts: 1 },
+			runThreadJob(
+				{ id: "j1", threadId: RUN_A, attempts: 1 },
 				{ threadId: RUN_A } as never,
 				{
 					emit: () => {},
@@ -394,7 +394,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		"pl_incident_get",
 		"pl_timeline_read",
 		"pl_incidents_similar",
-		"pl_investigations_search",
+		"pl_threadRuns_search",
 		"prometheus_query",
 		"loki_query_range",
 		"alertmanager_alerts",
@@ -437,7 +437,7 @@ describe("gateway views, search and the call record (#848)", () => {
 	it("onCall carries what replay needs: id, input, the text the agent got, timing and schema", async () => {
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => ({ id: RUN_A }) },
+			thread: { findUnique: async () => ({ id: RUN_A }) },
 			attachment: { findMany: async () => [] },
 		});
 		const a = await leased(g, RUN_A);
@@ -479,7 +479,7 @@ describe("gateway views, search and the call record (#848)", () => {
 		const findMany = vi.fn(async () => []);
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => ({ id: RUN_A }) },
+			thread: { findUnique: async () => ({ id: RUN_A }) },
 			attachment: { findMany },
 		});
 		g.toolSearch = () => true;
@@ -631,7 +631,7 @@ describe("read tools for the coding agent (#848)", () => {
 	};
 	type AttachmentRow = {
 		id: string;
-		investigationId: string;
+		threadId: string;
 		name: string;
 		mimeType: string;
 		size: number;
@@ -640,7 +640,7 @@ describe("read tools for the coding agent (#848)", () => {
 	const attachmentRows: AttachmentRow[] = [
 		{
 			id: "att-2",
-			investigationId: RUN_A,
+			threadId: RUN_A,
 			name: "graph.png",
 			mimeType: "image/png",
 			size: 4_000,
@@ -648,7 +648,7 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-1",
-			investigationId: RUN_A,
+			threadId: RUN_A,
 			name: "app.log",
 			mimeType: "text/plain",
 			size: 20,
@@ -656,7 +656,7 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-big",
-			investigationId: RUN_A,
+			threadId: RUN_A,
 			name: "big.log",
 			mimeType: "text/plain",
 			size: 32_004,
@@ -664,7 +664,7 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-other",
-			investigationId: FINISHED,
+			threadId: FINISHED,
 			name: "other.log",
 			mimeType: "text/plain",
 			size: 14,
@@ -678,10 +678,10 @@ describe("read tools for the coding agent (#848)", () => {
 			$queryRaw: vi.fn(async () => []),
 			attachment: {
 				findMany: vi.fn(async ({ where, orderBy }: {
-					where: { investigationId: string };
+					where: { threadId: string };
 					orderBy?: { createdAt: "asc" | "desc" };
 				}) => {
-					const rows = attachmentRows.filter((a) => a.investigationId === where.investigationId);
+					const rows = attachmentRows.filter((a) => a.threadId === where.threadId);
 					if (!orderBy?.createdAt) return rows;
 					const direction = orderBy.createdAt === "desc" ? -1 : 1;
 					return rows.sort((a, b) => direction * (a.createdAt.getTime() - b.createdAt.getTime()));
@@ -690,14 +690,14 @@ describe("read tools for the coding agent (#848)", () => {
 					async ({
 						where,
 					}: {
-						where: { id: string; investigationId: string };
+						where: { id: string; threadId: string };
 					}) =>
 						attachmentRows.find(
-							(a) => a.id === where.id && a.investigationId === where.investigationId,
+							(a) => a.id === where.id && a.threadId === where.threadId,
 						) ?? null,
 				),
 			},
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 					where.id === RUN_A
 						? "run" in over
@@ -708,7 +708,7 @@ describe("read tools for the coding agent (#848)", () => {
 				findMany: vi.fn(async () => [rows[FINISHED], rows[LIVE]]),
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
-			investigationEvent: {
+			threadEvent: {
 				findMany: vi.fn(async () => [
 					{ event: JSON.stringify({ kind: "tool_result", text: "ignored" }) },
 					...Array.from({ length: 30 }, (_, i) => ({
@@ -780,7 +780,7 @@ describe("read tools for the coding agent (#848)", () => {
 				title: "Checkout\n pool   too small",
 			});
 			expect(out.value).toEqual({ done: true });
-			expect(m.investigation.updateMany).toHaveBeenCalledWith({
+			expect(m.thread.updateMany).toHaveBeenCalledWith({
 				where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
 				data: { title: "Checkout pool too small", titleSetBy: "agent" },
 			});
@@ -788,10 +788,10 @@ describe("read tools for the coding agent (#848)", () => {
 
 		it("leaves the user's name when they renamed it, with the same answer to the agent", async () => {
 			const m = mocks({ run: { title: "My name for it" } });
-			m.investigation.updateMany.mockResolvedValue({ count: 0 });
+			m.thread.updateMany.mockResolvedValue({ count: 0 });
 			const out = await use(m, "pl_thread_title", { title: "Checkout pool too small" });
 			expect(out.value).toEqual({ done: true });
-			expect(m.investigation.updateMany.mock.calls).toEqual([
+			expect(m.thread.updateMany.mock.calls).toEqual([
 				[
 					{
 						where: { id: RUN_A, OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
@@ -817,10 +817,10 @@ describe("read tools for the coding agent (#848)", () => {
 			const m = mocks();
 			const long = await use(m, "pl_thread_title", { title: "one two three four five six seven eight" });
 			expect(long.value).toEqual(failure("invalid_input"));
-			expect(m.investigation.updateMany).not.toHaveBeenCalled();
+			expect(m.thread.updateMany).not.toHaveBeenCalled();
 			const one = await use(m, "pl_thread_title", { title: "Pool" });
 			expect(one.value).toEqual({ done: true });
-			expect(m.investigation.updateMany).toHaveBeenCalledWith(
+			expect(m.thread.updateMany).toHaveBeenCalledWith(
 				expect.objectContaining({ data: { title: "Pool", titleSetBy: "agent" } }),
 			);
 		});
@@ -1101,7 +1101,7 @@ describe("read tools for the coding agent (#848)", () => {
 				const m = mocks();
 				m.attachment.findFirst.mockResolvedValueOnce({
 					id: "att-1",
-					investigationId: RUN_A,
+					threadId: RUN_A,
 					name: "f",
 					mimeType,
 					size: 20,

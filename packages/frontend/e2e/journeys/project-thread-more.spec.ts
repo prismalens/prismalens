@@ -88,7 +88,7 @@ async function serveThread(
 			route.fulfill({
 				status: 200,
 				contentType: "application/json",
-				body: JSON.stringify({ investigation: row(), job: null }),
+				body: JSON.stringify({ thread: row(), job: null }),
 			}),
 	);
 	await page.route(
@@ -157,7 +157,7 @@ test.describe("#1020 — project thread journeys", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						investigationId: THREAD_ID,
+						threadId: THREAD_ID,
 						jobId: "job-more-2",
 						queued: true,
 					}),
@@ -190,7 +190,7 @@ test.describe("#1020 — project thread journeys", () => {
 		// The agent produces transcript events
 		const ev = eventFactory("main");
 		const step1 = ev.agentStep(
-			"investigate",
+			"run-thread",
 			"Checking index efficiency on orders table",
 		);
 		const step2 = ev.agentStep(
@@ -243,7 +243,7 @@ test.describe("#1020 — project thread journeys", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						investigationId: THREAD_ID,
+						threadId: THREAD_ID,
 						jobId: "job-more-3",
 						queued: true,
 					}),

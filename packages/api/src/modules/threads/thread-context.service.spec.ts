@@ -36,7 +36,7 @@ const run = (over: Record<string, unknown> = {}) => ({
 
 function service(row: ReturnType<typeof run>, opts: { schedule?: unknown } = {}) {
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async () => row),
 			findMany: vi.fn(async () => [
 				{
@@ -52,7 +52,7 @@ function service(row: ReturnType<typeof run>, opts: { schedule?: unknown } = {})
 			]),
 		},
 		schedule: { findUnique: vi.fn(async () => opts.schedule ?? null) },
-		investigationEvent: {
+		threadEvent: {
 			findFirst: vi.fn(async () => null),
 			findMany: vi.fn(async () => [{ event: "{" }]),
 		},
@@ -184,7 +184,7 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 
 	it("404s a thread that does not exist", async () => {
 		const { svc, prisma } = service(run());
-		prisma.investigation.findUnique.mockResolvedValueOnce(null as never);
+		prisma.thread.findUnique.mockResolvedValueOnce(null as never);
 		await expect(svc.context(RUN, false)).rejects.toThrow(/Thread not found/);
 	});
 

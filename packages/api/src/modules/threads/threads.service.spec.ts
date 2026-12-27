@@ -19,7 +19,7 @@ const TX = {
 			updatedAt: row().updatedAt,
 		})),
 	},
-	investigation: {
+	thread: {
 		findFirst: vi.fn(async () => null),
 		findMany: vi.fn(async (): Promise<unknown[]> => []),
 	},
@@ -58,14 +58,14 @@ describe("ThreadsService (#1020)", () => {
 		repository: { findUnique: ReturnType<typeof vi.fn> };
 		threadWake: { updateMany: ReturnType<typeof vi.fn> };
 		prWatch: { deleteMany: ReturnType<typeof vi.fn> };
-		investigation: {
+		thread: {
 			findMany: ReturnType<typeof vi.fn>;
 			findUnique: ReturnType<typeof vi.fn>;
 			updateMany: ReturnType<typeof vi.fn>;
 		};
 	};
 	let compose: ReturnType<typeof vi.fn>;
-	let investigations: { startOrGet: ReturnType<typeof vi.fn> };
+	let threadRuns: { startOrGet: ReturnType<typeof vi.fn> };
 	let dispatch: {
 		threadRunOf: ReturnType<typeof vi.fn>;
 		enqueueThreadJob: ReturnType<typeof vi.fn>;
@@ -91,7 +91,7 @@ describe("ThreadsService (#1020)", () => {
 	const service = () =>
 		new ThreadsService(
 			prisma as never,
-			investigations as never,
+			threadRuns as never,
 			dispatch as never,
 			harness as never,
 			attachments as never,
@@ -130,17 +130,17 @@ describe("ThreadsService (#1020)", () => {
 					updatedAt: row().updatedAt,
 				})),
 			},
-			investigation: {
+			thread: {
 				findMany: vi.fn(async () => [row()]),
 				findUnique: vi.fn(async () => ({ updatedAt: row().updatedAt })),
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
 		};
-		investigations = {
+		threadRuns = {
 			startOrGet: vi.fn(
 				async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
 					await dto.onCreate?.(TX, RUN);
-					return { investigation: { id: RUN }, created: true };
+					return { thread: { id: RUN }, created: true };
 				},
 			),
 		};
@@ -174,8 +174,8 @@ describe("ThreadsService (#1020)", () => {
 			draftKey: DRAFT,
 			attachments: ["f1"],
 		});
-		expect(out).toEqual({ investigationId: RUN, jobId: "job-1", queued: true });
-		expect(investigations.startOrGet).toHaveBeenCalledWith(
+		expect(out).toEqual({ threadId: RUN, jobId: "job-1", queued: true });
+		expect(threadRuns.startOrGet).toHaveBeenCalledWith(
 			expect.objectContaining({
 				repositoryId: REPO,
 				kind: "chat",
@@ -215,7 +215,7 @@ describe("ThreadsService (#1020)", () => {
 	});
 
 	it("runs a side question's job tool-free and a fork's job with tools (#1101 sheet §2)", async () => {
-		Object.assign(TX.investigation, { update: vi.fn(async () => ({})) });
+		Object.assign(TX.thread, { update: vi.fn(async () => ({})) });
 		const place = (role: string) => ({
 			parentId: REPO,
 			rootId: REPO,
@@ -238,7 +238,7 @@ describe("ThreadsService (#1020)", () => {
 	});
 
 	it("queues a person's fork and side question as person-started, an agent's child not, each in an agent worktree", async () => {
-		Object.assign(TX.investigation, { update: vi.fn(async () => ({})) });
+		Object.assign(TX.thread, { update: vi.fn(async () => ({})) });
 		const caller = { kind: "thread" as const, id: REPO, name: "Repo chat", link: `/threads/${REPO}` };
 		const place = (role: string | null, rootId: string | null) => ({
 			parentId: REPO,
@@ -288,7 +288,7 @@ describe("ThreadsService (#1020)", () => {
 			url: "/code/notes",
 			updatedAt: row().updatedAt,
 		});
-		TX.investigation.findMany.mockResolvedValueOnce([
+		TX.thread.findMany.mockResolvedValueOnce([
 			{ repository: { url: "/code/notes" } },
 		]);
 		await expect(
@@ -298,7 +298,7 @@ describe("ThreadsService (#1020)", () => {
 				harness: "claude-code",
 			}),
 		).rejects.toMatchObject({ code: "CONFLICT" });
-		expect(TX.investigation.findMany).toHaveBeenCalledWith(
+		expect(TX.thread.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
 				where: expect.objectContaining({ id: { not: RUN } }),
 			}),
@@ -313,7 +313,7 @@ describe("ThreadsService (#1020)", () => {
 			text: "hi",
 			place: "schedules",
 		});
-		expect(investigations.startOrGet).toHaveBeenLastCalledWith(
+		expect(threadRuns.startOrGet).toHaveBeenLastCalledWith(
 			expect.objectContaining({ helperPlace: "schedules" }),
 		);
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
@@ -326,7 +326,7 @@ describe("ThreadsService (#1020)", () => {
 			place: "schedules",
 		});
 		expect(
-			investigations.startOrGet.mock.lastCall?.[0].helperPlace,
+			threadRuns.startOrGet.mock.lastCall?.[0].helperPlace,
 		).toBeUndefined();
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: REPO,
@@ -364,7 +364,7 @@ describe("ThreadsService (#1020)", () => {
 		await expect(
 			service().start({ subject: { kind: "none" }, text: "x" }),
 		).rejects.toThrow(/Sign in first/);
-		expect(investigations.startOrGet).not.toHaveBeenCalled();
+		expect(threadRuns.startOrGet).not.toHaveBeenCalled();
 	});
 
 	it("claims the draft inside the run's create, so a lost race leaves no run and no job", async () => {
@@ -383,11 +383,11 @@ describe("ThreadsService (#1020)", () => {
 
 	it("does not enter onCreate when threadRunOf rejects", async () => {
 		const onCreate = vi.fn();
-		investigations.startOrGet.mockImplementationOnce(
+		threadRuns.startOrGet.mockImplementationOnce(
 			async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
 				onCreate();
 				await dto.onCreate?.(TX, RUN);
-				return { investigation: { id: RUN }, created: true };
+				return { thread: { id: RUN }, created: true };
 			},
 		);
 		dispatch.threadRunOf.mockRejectedValueOnce(new Error("disk gone"));
@@ -425,7 +425,7 @@ describe("ThreadsService (#1020)", () => {
 		const withDrafts = (c: typeof consume) =>
 			new ThreadsService(
 				prisma as never,
-				investigations as never,
+				threadRuns as never,
 				dispatch as never,
 				harness as never,
 				attachments as never,
@@ -456,7 +456,7 @@ describe("ThreadsService (#1020)", () => {
 	it("post-commit failures in tombstone, cite, or relay (startAdmitted) do not fail the send (#1024)", async () => {
 		const svc = new ThreadsService(
 			prisma as never,
-			investigations as never,
+			threadRuns as never,
 			dispatch as never,
 			harness as never,
 			attachments as never,
@@ -487,23 +487,23 @@ describe("ThreadsService (#1020)", () => {
 	});
 
 	it("visit retries a lost race, then refuses with CONFLICT rather than report an unwritten visit", async () => {
-		prisma.investigation.updateMany
+		prisma.thread.updateMany
 			.mockResolvedValueOnce({ count: 0 })
 			.mockResolvedValueOnce({ count: 1 });
 		await expect(service().visit(RUN)).resolves.toHaveProperty("lastVisitedAt");
-		expect(prisma.investigation.updateMany).toHaveBeenCalledTimes(2);
+		expect(prisma.thread.updateMany).toHaveBeenCalledTimes(2);
 
-		prisma.investigation.updateMany.mockReset();
-		prisma.investigation.updateMany.mockResolvedValue({ count: 0 });
+		prisma.thread.updateMany.mockReset();
+		prisma.thread.updateMany.mockResolvedValue({ count: 0 });
 		await expect(service().visit(RUN)).rejects.toMatchObject({
 			code: "CONFLICT",
 		});
-		expect(prisma.investigation.updateMany).toHaveBeenCalledTimes(3);
+		expect(prisma.thread.updateMany).toHaveBeenCalledTimes(3);
 	});
 
 	it("lists a project's own threads, never its schedules'", async () => {
 		const rows = await service().list({ repositoryId: REPO, limit: 10 });
-		expect(prisma.investigation.findMany).toHaveBeenCalledWith(
+		expect(prisma.thread.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
 				where: { deleteAt: null, scheduleId: null, repositoryId: REPO },
 				take: 10,
@@ -521,7 +521,7 @@ describe("ThreadsService (#1020)", () => {
 	it("a run admitted after the preview refuses the settle until stopRunning is confirmed, and is stopped when it is", async () => {
 		const updatedAt = new Date("2026-11-03T00:00:00Z");
 		const updateMany = vi.fn(async () => ({ count: 1 }));
-		Object.assign(prisma.investigation, {
+		Object.assign(prisma.thread, {
 			findUnique: vi.fn(async () => ({ id: "a", updatedAt, settledAt: null })),
 			updateMany,
 			findMany: vi.fn(async () => [
@@ -551,7 +551,7 @@ describe("ThreadsService (#1020)", () => {
 			settledAt: null,
 		}));
 		const updateMany = vi.fn(async () => ({ count: 1 }));
-		Object.assign(prisma.investigation, {
+		Object.assign(prisma.thread, {
 			findUnique,
 			updateMany,
 			findMany: vi.fn(async () => [
@@ -617,7 +617,7 @@ describe("ThreadsService (#1020)", () => {
 describe("ThreadsController (#1020)", () => {
 	it("routes each call to the thread service or the attachment store", async () => {
 		const threads = {
-			start: vi.fn(async () => ({ investigationId: RUN })),
+			start: vi.fn(async () => ({ threadId: RUN })),
 			list: vi.fn(async () => []),
 			groupIdOf: vi.fn(async () => null),
 		};
@@ -645,7 +645,7 @@ describe("ThreadsController (#1020)", () => {
 				context: {
 					request: {
 						operator: {
-							device: { scopes: ["investigate:read", "investigate:operate"] },
+							device: { scopes: ["threads:read", "threads:operate"] },
 						},
 					},
 				},
@@ -668,7 +668,7 @@ describe("ThreadsController (#1020)", () => {
 describe("ThreadsController.start", () => {
 	const answer = async (groupIdOf: () => Promise<string | null>) => {
 		const routes = new ThreadsController(
-			{ start: vi.fn(async () => ({ investigationId: RUN })), groupIdOf } as never,
+			{ start: vi.fn(async () => ({ threadId: RUN })), groupIdOf } as never,
 			{} as never,
 			{} as never,
 			{} as never,
@@ -680,17 +680,17 @@ describe("ThreadsController.start", () => {
 		const { handler } = (routes.start as unknown as { "~orpc": { handler: (o: unknown) => Promise<unknown> } })["~orpc"];
 		return handler({
 			input: { subject: { kind: "none" }, text: "x" },
-			context: { request: { operator: { device: { scopes: ["investigate:operate"] } } } },
+			context: { request: { operator: { device: { scopes: ["threads:operate"] } } } },
 		});
 	};
 
 	it("answers the started thread with its group, and without a group when reading it fails", async () => {
-		expect(await answer(async () => "g1")).toStrictEqual({ investigationId: RUN, groupId: "g1" });
+		expect(await answer(async () => "g1")).toStrictEqual({ threadId: RUN, groupId: "g1" });
 		expect(
 			await answer(async () => {
 				throw new Error("database is locked");
 			}),
-		).toStrictEqual({ investigationId: RUN });
+		).toStrictEqual({ threadId: RUN });
 	});
 });
 
@@ -724,7 +724,7 @@ describe("ThreadsService.settle (#1020)", () => {
 			liveCount: vi.fn(async () => 0),
 		};
 		const db = {
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 					settledAt.has(where.id)
 						? {
@@ -800,13 +800,13 @@ describe("ThreadsService.settle (#1020)", () => {
 	it("leaves a thread another request settled since, when putting the earlier ones back", async () => {
 		const { svc, settledAt, db } = build();
 		const newer = new Date("2026-11-04T00:00:00Z");
-		const real = db.investigation.updateMany.getMockImplementation() as (
+		const real = db.thread.updateMany.getMockImplementation() as (
 			args: {
 				where: { id: string | { in: string[] } };
 				data: { settledAt?: Date | null; teardownAt?: Date | null };
 			},
 		) => Promise<{ count: number }>;
-		db.investigation.updateMany.mockImplementation(async (args) => {
+		db.thread.updateMany.mockImplementation(async (args) => {
 			if (args.where.id === B) settledAt.set(A, newer);
 			return real(args);
 		});
@@ -836,7 +836,7 @@ describe("ThreadsService.settle (#1020)", () => {
 				{ id: B, settledAt: null },
 			]),
 		).rejects.toMatchObject({ code: "CONFLICT" });
-		expect(db.investigation.updateMany.mock.calls.filter(([args]) => args.where.id === A)).toHaveLength(2);
+		expect(db.thread.updateMany.mock.calls.filter(([args]) => args.where.id === A)).toHaveLength(2);
 		expect([settledAt.get(A), actionId.get(A)]).toEqual([stamp, "the-settle"]);
 	});
 
@@ -876,7 +876,7 @@ describe("ThreadsService.settle (#1020)", () => {
 	it("Undo after the named thread teardown ran throws CONFLICT Already ended", async () => {
 		const { svc, db } = build();
 		const past = new Date("2026-11-01T00:00:00Z");
-		db.investigation.findMany.mockResolvedValueOnce([
+		db.thread.findMany.mockResolvedValueOnce([
 			{
 				id: A,
 				settledAt: stamp,

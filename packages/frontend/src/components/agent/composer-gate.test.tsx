@@ -27,7 +27,7 @@ import { NewThread } from "@/components/thread/NewThread";
 
 const h = vi.hoisted(() => ({
 	harness: {} as unknown,
-	start: vi.fn(async () => ({ investigationId: "run-1" })),
+	start: vi.fn(async () => ({ threadId: "run-1" })),
 }));
 
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
@@ -71,7 +71,7 @@ vi.mock("@/lib/api/orpc-client", () => {
 	const dummy = { queryOptions: () => ({}), mutationOptions: () => ({}) };
 	return {
 		orpc: {
-			investigations: { handoff: dummy, compact: dummy },
+			threadRuns: { handoff: dummy, compact: dummy },
 			threads: { statuses: dummy },
 			references: { search: dummy, use: dummy, resolve: dummy },
 			drafts: { get: dummy, put: dummy, delete: dummy, attachments: dummy },
@@ -99,7 +99,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
 		mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
 	}),
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useCompactThread: () => ({ mutate: vi.fn() }),
 }));
 

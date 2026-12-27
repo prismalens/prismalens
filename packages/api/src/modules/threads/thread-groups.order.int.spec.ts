@@ -34,7 +34,7 @@ async function seed(groupId: string | null, rows: Row[]): Promise<Ids> {
 	const prisma = await pl.prisma();
 	const ids: Ids = {};
 	for (const [title, minute, place, over] of rows) {
-		const row = await prisma.investigation.create({
+		const row = await prisma.thread.create({
 			data: {
 				kind: "chat",
 				status: "completed",
@@ -67,7 +67,7 @@ async function order(list: string): Promise<string[]> {
 async function rowsOf(ids: Ids) {
 	const prisma = await pl.prisma();
 	// One read by id each: a list read leaves out a removed project's threads.
-	return Promise.all(Object.values(ids).sort().map((id) => prisma.investigation.findUniqueOrThrow({ where: { id } })));
+	return Promise.all(Object.values(ids).sort().map((id) => prisma.thread.findUniqueOrThrow({ where: { id } })));
 }
 
 async function places(ids: Ids): Promise<Record<string, number | null>> {
@@ -274,14 +274,14 @@ describe("What a move leaves alone", () => {
 		const g = await group("settled keeps place");
 		const t = await seed(g, [["A", 40, 1], ["B", 30, 2], ["C", 20, 3], ["D", 10, 4]]);
 		const prisma = await pl.prisma();
-		await prisma.investigation.update({ where: { id: t.B }, data: { settledAt: at(5000) } });
+		await prisma.thread.update({ where: { id: t.B }, data: { settledAt: at(5000) } });
 		expect(await order(g)).toEqual(["A", "C", "D", "B"]);
 
 		await drag([t.D], g, { afterId: t.A });
 		expect(await order(g)).toEqual(["A", "D", "C", "B"]);
 		expect((await places(t)).B).toBe(2);
 
-		await prisma.investigation.update({ where: { id: t.B }, data: { settledAt: null } });
+		await prisma.thread.update({ where: { id: t.B }, data: { settledAt: null } });
 		expect(await order(g)).toEqual(["A", "D", "B", "C"]);
 		expect(await places(t)).toEqual({ A: 1, B: 2, C: 3, D: 1.5 });
 	});
@@ -431,7 +431,7 @@ describe("Stale neighbours the other tests do not cover", () => {
 		const h = await group("neighbour went to");
 		const t = await seed(g, [["A", 40, 1], ["B", 30, 2], ["C", 20, 3]]);
 		const prisma = await pl.prisma();
-		await prisma.investigation.update({ where: { id: t.B }, data: { groupId: h } });
+		await prisma.thread.update({ where: { id: t.B }, data: { groupId: h } });
 		const before = await rowsOf(t);
 
 		expect(await refusal("/thread-groups/assign", { threadIds: [t.C], groupId: g, beforeId: t.B })).toEqual({ status: 409, reason: "stale" });

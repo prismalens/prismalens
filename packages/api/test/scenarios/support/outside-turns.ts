@@ -14,7 +14,7 @@ import {
 	bootOwnerApp,
 	pl,
 } from "../../../src/modules/tool-clients/__fixtures__/owner.js";
-import { eventually, type Investigation } from "./scenario-app.js";
+import { eventually, type Thread } from "./scenario-app.js";
 
 const STEP = 40_000;
 
@@ -52,7 +52,7 @@ export function promptsWith(words: string): string[] {
 }
 
 export const row = (id: string) =>
-	prisma.investigation.findUniqueOrThrow({ where: { id } });
+	prisma.thread.findUniqueOrThrow({ where: { id } });
 
 /** The thread once its turn has ended, whichever way. */
 export const ended = (id: string) =>
@@ -73,8 +73,8 @@ export const heldAtTool = (id: string, words: string) =>
 	eventually(
 		async () => ({
 			taken: promptsWith(words).length,
-			tools: await prisma.investigationEvent.count({
-				where: { investigationId: id, event: { contains: "toolu_live" } },
+			tools: await prisma.threadEvent.count({
+				where: { threadId: id, event: { contains: "toolu_live" } },
 			}),
 		}),
 		(r) => r.taken > 0 && r.tools > 1,
@@ -93,7 +93,7 @@ export const say = (id: string, text: string) =>
 	pl.fetchAs("POST", `${threadPath(id)}/messages`, { text });
 
 export const threadView = (id: string) =>
-	pl.api<Investigation & { cut?: { turnId: string } | null }>(threadPath(id));
+	pl.api<Thread & { cut?: { turnId: string } | null }>(threadPath(id));
 
 /** Stops PrismaLens with whatever runs cut off, and starts it again: with dispatch paused, or handing out work as a normal start does. */
 export async function restart({ pauseDispatch = true } = {}): Promise<void> {

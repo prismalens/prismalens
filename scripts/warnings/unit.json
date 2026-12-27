@@ -17,7 +17,7 @@
 			"ref": "#1334"
 		},
 		{
-			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|lib/api/hooks/use-investigation-events\\.window\\.test\\.tsx|components/investigation/transcript/nodes\\.rewind\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx|components/settings/AgentDetail\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
+			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|lib/api/hooks/use-thread-events\\.window\\.test\\.tsx|components/thread/transcript/nodes\\.rewind\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx|components/settings/AgentDetail\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
 			"why": "these frontend tests let a state update land after their last await",
 			"ref": "#1392"
 		},
@@ -52,12 +52,12 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] Job failed: Couldn't open b: (it has no branch or commit (gone-branch|no-such-ref)|the disk refused)",
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: Couldn't open b: (it has no branch or commit (gone-branch|no-such-ref)|the disk refused)",
 			"why": "thread-roots.int.spec fails a start on purpose: a branch that does not exist, and a disk that refuses",
 			"ref": "#1671"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] Job failed: no agent can run this thread$",
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: no agent can run this thread$",
 			"why": "gateway.service.int.spec fails a run before its agent starts, to show the bearer is revoked",
 			"ref": "#1680"
 		},
@@ -72,12 +72,12 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[DispatchService\\] (Could not record the ended follow-up in the conversation: SQLITE_BUSY|Failed \\d+ investigation\\(s\\) left running by a previous process|Denied the asks of \\d+ run\\(s\\) left waiting|\\S+ had \\d+ live runs; keeping the newest|Could not re-check recoveries left pending|Could not refuse recovery)",
+			"match": "^nest: \\[DispatchService\\] (Could not record the ended follow-up in the conversation: SQLITE_BUSY|Failed \\d+ thread\\(s\\) left running by a previous process|Denied the asks of \\d+ run\\(s\\) left waiting|\\S+ had \\d+ live runs; keeping the newest|Could not re-check recoveries left pending|Could not refuse recovery)",
 			"why": "the restart and recovery specs seed runs a previous process left behind",
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
+			"match": "^pino: \\[ThreadProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
 			"why": "a spec stops a turn while its start snapshot runs and the stop aborts it; seen once in a parallel run of the dispatch and threads specs on Windows, not reproduced in four reruns",
 			"ref": "#1392"
 		},
@@ -112,7 +112,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[InvestigationsService\\] (Status write \"\\w+\" for investigation \\S+ skipped|Follow-up end \"\\w+\" for investigation \\S+ skipped|Result write for investigation \\S+ skipped|Failed to write result for investigation|PrismaClientKnownRequestError:)",
+			"match": "^nest: \\[ThreadRunsService\\] (Status write \"\\w+\" for thread \\S+ skipped|Follow-up end \"\\w+\" for thread \\S+ skipped|Result write for thread \\S+ skipped|Failed to write result for thread|PrismaClientKnownRequestError:)",
 			"why": "the stale-write specs write to rows that are gone or stopped",
 			"ref": "#1392"
 		},
@@ -147,7 +147,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[StreamRelayService\\] (Cleaning up idle buffer for investigation )",
+			"match": "^nest: \\[StreamRelayService\\] (Cleaning up idle buffer for thread )",
 			"why": "the idle-relay spec waits past the relay's idle limit",
 			"ref": "#1392"
 		},
@@ -167,12 +167,12 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] (Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|Could not record the thread's branches$|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
+			"match": "^pino: \\[ThreadProcessor\\] (Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|Could not record the thread's branches$|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[InvestigationProcessor\\] Could not read the PrismaLens set$",
+			"match": "^pino: \\[ThreadProcessor\\] Could not read the PrismaLens set$",
 			"why": "a run still reading the set when its spec's database closes gets Prisma's 'Transaction not found' (seen once, api-2); a teardown race",
 			"ref": "#1392"
 		},
@@ -182,7 +182,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[PrismaInvestigationStore\\] (Durable event flush failed for |Durable event record for investigation \\S+ dropped)",
+			"match": "^pino: \\[PrismaThreadStore\\] (Durable event flush failed for |Durable event record for thread \\S+ dropped)",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},

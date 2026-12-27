@@ -127,7 +127,7 @@ banner() {
 		"          ${ink}╱──────────╲${r}        ${vio}▀▆▄▂${r}" \
 		"" \
 		"   ${bold}${ind}Prisma${ink}Lens${r}  ${dim}$1${r}" \
-		"   ${dim}AI root-cause investigation, in your terminal${r}" \
+		"   ${dim}AI root-cause thread, in your terminal${r}" \
 		"" >&2
 }
 step() { printf '  %s•%s %s\n' "$dim" "$r" "$1" >&2; }

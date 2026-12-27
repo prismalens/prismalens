@@ -39,7 +39,7 @@ describe("a fix that messages the thread's agent", () => {
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
 				"operator.whoami": { via: "local", scopes: [], reason: null },
-				"investigations.message": (r) => {
+				"threadRuns.message": (r) => {
 					sent.push(r.body);
 					return { state: "queued" };
 				},
@@ -76,7 +76,7 @@ describe("a fix that messages the thread's agent", () => {
 				{
 					api: {
 						"operator.whoami": { via: "local", scopes: [], reason: null },
-						"investigations.message": (r) => {
+						"threadRuns.message": (r) => {
 							sent.push(r.body);
 							return { state: "queued" };
 						},
@@ -106,7 +106,7 @@ describe("a fix that messages the thread's agent", () => {
 			{
 				api: {
 					"operator.whoami": { via: "local", scopes: [], reason: null },
-					"investigations.message": (r) => {
+					"threadRuns.message": (r) => {
 						sent.push(r.body as { text?: string });
 						return { state: "queued" };
 					},
@@ -127,7 +127,7 @@ describe("a fix that messages the thread's agent", () => {
 		await renderWithApp(<RowFix node={node({}, "failed")} id="needs.retry" />, {
 			api: {
 				"operator.whoami": { via: "local", scopes: [], reason: null },
-				"investigations.message": () => {
+				"threadRuns.message": () => {
 					throw new Error("offline");
 				},
 			},

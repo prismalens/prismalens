@@ -6,14 +6,14 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThreadMessageCard } from "@/components/investigation/transcript/ThreadCards";
-import { deriveTranscript } from "./investigation-events";
+import { ThreadMessageCard } from "@/components/thread/transcript/ThreadCards";
+import { deriveTranscript } from "./thread-events";
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({ data: null }),
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
-	useCancelInvestigation: () => ({ mutate: vi.fn() }),
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
+	useCancelThread: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/components/kit/Surface", () => ({
 	Surface: ({ children }: { children: ReactNode }) => children,
@@ -147,7 +147,7 @@ describe("the sender's card after the user changes a waiting message", () => {
 				"thread_message_changed",
 			]);
 			const { ThreadMessageChangedNode } = await import(
-				"@/components/investigation/transcript/TreeNodes"
+				"@/components/thread/transcript/TreeNodes"
 			);
 			const Node = ThreadMessageChangedNode as unknown as (p: {
 				event: CanonicalEvent;

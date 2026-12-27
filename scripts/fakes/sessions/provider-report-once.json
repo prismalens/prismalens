@@ -51,7 +51,7 @@
 					},
 					"onlyOnce": true
 				},
-				{ "say": "Back on the investigation.\n" },
+				{ "say": "Back on the thread.\n" },
 				{
 					"report": {
 						"summary": "The p99 rise follows d37d888, which dropped the index the book list query uses.",

@@ -30,19 +30,19 @@ interface Entry {
 /** The latest agent words of a side thread, polled while it works. */
 function useSideAnswer(childId: string | null) {
 	const status = useQuery({
-		...orpc.investigations.getStatus.queryOptions({
+		...orpc.threadRuns.getStatus.queryOptions({
 			input: { id: childId ?? "" },
 		}),
 		enabled: !!childId,
 		refetchInterval: (q) =>
-			q.state.data && !isWorkflowLive(q.state.data.investigation.status)
+			q.state.data && !isWorkflowLive(q.state.data.thread.status)
 				? false
 				: 1500,
 	});
-	const st = status.data?.investigation.status;
+	const st = status.data?.thread.status;
 	const live = !st || isWorkflowLive(st);
 	const events = useQuery({
-		...orpc.investigations.getEvents.queryOptions({
+		...orpc.threadRuns.getEvents.queryOptions({
 			input: { id: childId ?? "", limit: 200 },
 		}),
 		enabled: !!childId,
@@ -108,9 +108,7 @@ export function AsideHost({ threadId }: { threadId: string }) {
 				{
 					onSuccess: (r) =>
 						setEntries((all) =>
-							all.map((e) =>
-								e.id === id ? { ...e, childId: r.investigationId } : e,
-							),
+							all.map((e) => (e.id === id ? { ...e, childId: r.threadId } : e)),
 						),
 					onError: (err) =>
 						setEntries((all) =>

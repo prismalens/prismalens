@@ -12,7 +12,7 @@ import type { WindowChange } from "./window-store";
 
 vi.mock("@/lib/api/orpc-client", () => ({
 	client: {
-		investigations: {
+		threadRuns: {
 			getEvents: vi.fn(),
 			openWindow: vi.fn(),
 			windowPage: vi.fn(),
@@ -46,10 +46,10 @@ vi.mock("@/lib/thread-schemas-load", async (actual) => {
 
 import { client } from "@/lib/api/orpc-client";
 
-const mockedOpenWindow = vi.mocked(client.investigations.openWindow);
-const mockedGetEvents = vi.mocked(client.investigations.getEvents);
-const mockedWindowPage = vi.mocked(client.investigations.windowPage);
-const mockedWindowIndex = vi.mocked(client.investigations.windowIndex);
+const mockedOpenWindow = vi.mocked(client.threadRuns.openWindow);
+const mockedGetEvents = vi.mocked(client.threadRuns.getEvents);
+const mockedWindowPage = vi.mocked(client.threadRuns.windowPage);
+const mockedWindowIndex = vi.mocked(client.threadRuns.windowIndex);
 
 function makeStepEvent(seq: number): CanonicalEvent {
 	return {

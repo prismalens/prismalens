@@ -94,12 +94,8 @@ export function utcMidnightTimestamp(date: Date): string {
 }
 
 export const INTEGRATION_KINDS = ["github", "slack", "other"] as const;
-export const INVESTIGATION_TRIGGERS = ["manual", "chat", "other"] as const;
-export const INVESTIGATION_STATES = [
-	"completed",
-	"failed",
-	"cancelled",
-] as const;
+export const THREAD_TRIGGERS = ["manual", "chat", "other"] as const;
+export const THREAD_RUN_STATES = ["completed", "failed", "cancelled"] as const;
 export const DURATION_BUCKETS = ["<1m", "1-5m", "5-15m", ">15m"] as const;
 /**
  * A closed vocabulary for why a run ended badly. Derived from the error by
@@ -121,7 +117,7 @@ export const ERROR_CLASSES = [
 export function triggerFor(
 	triggerType?: string | null,
 	kind?: string | null,
-): InvestigationTrigger {
+): ThreadTrigger {
 	// A chat run is started by a person's message, whatever its trigger row says (#673).
 	if (kind === "chat") return "chat";
 	if (triggerType === "manual") return "manual";
@@ -146,8 +142,8 @@ export function integrationKindFor(
 }
 
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
-export type InvestigationTrigger = (typeof INVESTIGATION_TRIGGERS)[number];
-export type InvestigationState = (typeof INVESTIGATION_STATES)[number];
+export type ThreadTrigger = (typeof THREAD_TRIGGERS)[number];
+export type ThreadRunState = (typeof THREAD_RUN_STATES)[number];
 export type DurationBucket = (typeof DURATION_BUCKETS)[number];
 export type ErrorClass = (typeof ERROR_CLASSES)[number];
 
@@ -157,10 +153,10 @@ export interface TelemetryEventProps extends Record<TelemetryEvent, object> {
 	integration_configured: { kind: IntegrationKind };
 	run_started: {
 		harness: (typeof HARNESS_IDS)[number] | null;
-		trigger: InvestigationTrigger;
+		trigger: ThreadTrigger;
 	};
 	run_finished: {
-		state: InvestigationState;
+		state: ThreadRunState;
 		duration_bucket: DurationBucket;
 		error_class: ErrorClass;
 	};
@@ -178,8 +174,8 @@ export const ALLOWED_PROPERTY_VALUES: Record<
 > = {
 	kind: INTEGRATION_KINDS,
 	harness: [...HARNESS_IDS, null],
-	trigger: INVESTIGATION_TRIGGERS,
-	state: INVESTIGATION_STATES,
+	trigger: THREAD_TRIGGERS,
+	state: THREAD_RUN_STATES,
 	duration_bucket: DURATION_BUCKETS,
 	error_class: ERROR_CLASSES,
 	run_mode: RUN_MODES,
@@ -240,7 +236,7 @@ export function durationBucket(ms: number): DurationBucket {
  * and discarded; only the class is ever sent.
  */
 export function classifyError(
-	state: InvestigationState,
+	state: ThreadRunState,
 	error?: string | null,
 ): ErrorClass {
 	if (state === "cancelled") return "cancelled";
@@ -532,14 +528,14 @@ export class TelemetryService
 		};
 	}
 
-	/** Report a terminal state once per investigation. */
+	/** Report a terminal state once per thread. */
 	async captureFinished(
-		investigationId: string,
-		state: InvestigationState,
+		threadId: string,
+		state: ThreadRunState,
 		options: { startedAt?: Date | null; error?: string | null } = {},
 	): Promise<void> {
 		const startedAt = options.startedAt?.getTime();
-		await this.onceAndSend(`finished:${investigationId}`, "run_finished", {
+		await this.onceAndSend(`finished:${threadId}`, "run_finished", {
 			state,
 			duration_bucket: durationBucket(
 				startedAt ? clock.now() - startedAt : Number.NaN,

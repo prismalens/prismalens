@@ -25,7 +25,7 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 	subject: "none",
 	status: "completed",
 	kind: "chat",
-	title: "Initial investigation thread",
+	title: "Initial thread thread",
 	accessLevel: null,
 	harness: null,
 	model: null,
@@ -138,7 +138,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						investigation: {
+						thread: {
 							id: THREAD_ID,
 							status: "completed",
 							title,

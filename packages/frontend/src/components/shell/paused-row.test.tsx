@@ -63,7 +63,7 @@ const may = (scopes: string[]) => ({
 	scopes,
 	reason: null,
 });
-const api = (resumed: string[], scopes = ["investigate:operate"]): ApiMap => ({
+const api = (resumed: string[], scopes = ["threads:operate"]): ApiMap => ({
 	"operator.whoami": may(scopes),
 	"threads.resumeScheduled": (r) => {
 		resumed.push(r.params.id ?? "");
@@ -197,7 +197,7 @@ describe("the card a stopped row opens", () => {
 	it("offers no Continue to a device that may not operate", async () => {
 		const app = await renderWithApp(
 			<Peek node={node(thread("p", held(1)), "done")} now={NOW} titled />,
-			{ api: api([], ["investigate:read"]) },
+			{ api: api([], ["threads:read"]) },
 		);
 		await vi.waitFor(() => expect(app.calls).toContain("operator.whoami"));
 		await act(async () => {});
@@ -250,11 +250,7 @@ describe("Continue in a stopped thread's menu", () => {
 
 	it("lets the line go on", async () => {
 		const resumed: string[] = [];
-		const app = await menu(
-			thread("m", held(1)),
-			["investigate:operate"],
-			resumed,
-		);
+		const app = await menu(thread("m", held(1)), ["threads:operate"], resumed);
 		await waitForUi(() => expect(items()).toHaveLength(1));
 		await press(items()[0]);
 		await vi.waitFor(() => expect(resumed).toEqual(["m"]));
@@ -262,8 +258,8 @@ describe("Continue in a stopped thread's menu", () => {
 	});
 
 	it.each<[string, ThreadRow, string[]]>([
-		["nothing waits", thread("m", held(0)), ["investigate:operate"]],
-		["nothing is paused", thread("m"), ["investigate:operate"]],
+		["nothing waits", thread("m", held(0)), ["threads:operate"]],
+		["nothing is paused", thread("m"), ["threads:operate"]],
 		["the device may not operate", thread("m", held(1)), []],
 	])("is absent when %s", async (_name, t, scopes) => {
 		const app = await menu(t, scopes, []);

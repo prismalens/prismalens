@@ -35,8 +35,8 @@ test.describe(() => {
 			},
 		});
 		expect(res.status(), await res.text()).toBe(200);
-		const { investigationId: id } = (await res.json()) as {
-			investigationId: string;
+		const { threadId: id } = (await res.json()) as {
+			threadId: string;
 		};
 		await visit(page, threadPath(id));
 
@@ -121,8 +121,8 @@ for (const [where, use] of [
 				},
 			});
 			expect(res.status(), await res.text()).toBe(200);
-			const { investigationId: id } = (await res.json()) as {
-				investigationId: string;
+			const { threadId: id } = (await res.json()) as {
+				threadId: string;
 			};
 			const read = async (card: Locator, approve: string, decline: string) => {
 				const buttons = [card.getByTestId(approve), card.getByTestId(decline)];

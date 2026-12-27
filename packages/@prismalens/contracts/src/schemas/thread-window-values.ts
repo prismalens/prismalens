@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Zod-free, so the shell reads these without loading a schema (#1130).
-import type { CanonicalEvent, InterruptCause } from "./investigation.js";
 import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
+// Zod-free, so the shell reads these without loading a schema (#1130).
+import type { CanonicalEvent, InterruptCause } from "./thread.js";
 import { isOwnStop } from "./thread-stops-values.js";
 import {
 	withoutReadWholeLine,
@@ -69,7 +69,7 @@ const AUTH_FAILURE =
 	/\b(api[ _-]?key|unauthori[sz]ed|authentication|invalid (?:x-)?api|401|revoked|credentials?)\b/i;
 
 /** The error a Stop records: the turn ended as asked, so it is no break on the rail (#1101 cat 2). */
-const STOP_ERROR = /^investigation cancelled/i;
+const STOP_ERROR = /^thread cancelled/i;
 
 export function preview(text: string): string {
 	const flat = text.replace(/\s+/g, " ").trim();

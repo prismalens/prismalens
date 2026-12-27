@@ -60,7 +60,7 @@ const kill = (pid: number) => {
 };
 
 async function commandDir(threadId: string, id: string) {
-	const { runDirFor } = await import("../../src/infrastructure/dispatch/investigation-run.js");
+	const { runDirFor } = await import("../../src/infrastructure/dispatch/thread-run.js");
 	return join(runDirFor(threadId), "commands", id);
 }
 async function receiptPid(dir: string) {
@@ -103,7 +103,7 @@ const startCall = (threadId: string, command: string, requestId: string = random
 	tool(threadId, "pl_command_start", { command, reason: "a long check", requestId });
 const read = async (threadId: string, id: string) => (await tool(threadId, "pl_command_read", { id })).value;
 const rows = async (threadId: string) =>
-	(await db()).threadCommand.findMany({ where: { investigationId: threadId } });
+	(await db()).threadCommand.findMany({ where: { threadId: threadId } });
 const stateOf = async (id: string) => (await db()).threadCommand.findUnique({ where: { id } }).then((r) => r?.state);
 
 async function track(threadId: string, id: string) {
@@ -138,12 +138,12 @@ const gone = (pids: number[]) =>
 /** A real thread held mid-turn at Full access; `release` lets the turn close. */
 async function heldTurn(accessLevel = "full-access", scripts = true) {
 	const key = `command-${randomUUID()}`;
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `fake-session:report-held ${key}`, accessLevel },
 	});
 	await eventually(
-		async () => (await db()).investigationEvent.findMany({ where: { investigationId: id } }),
+		async () => (await db()).threadEvent.findMany({ where: { threadId: id } }),
 		(es) => es.some((e) => (JSON.parse(e.event) as { kind: string }).kind === "turn_input"),
 		"the turn to begin",
 		WAIT_MS,
@@ -208,7 +208,7 @@ describe("A command outlives the turn and PrismaLens", () => {
 		const turn = await heldTurn();
 		const cmd = await waiting(turn.id, turn.folder);
 		turn.release();
-		await eventually(() => pl.investigation(turn.id), (i) => i.status === "completed", "the turn to end", WAIT_MS);
+		await eventually(() => pl.thread(turn.id), (i) => i.status === "completed", "the turn to end", WAIT_MS);
 		expect([(await read(turn.id, cmd.id)).state, cmd.pids.map(alive)]).toEqual(["running", [true, true]]);
 		await restart();
 		expect([(await read(turn.id, cmd.id)).state, cmd.pids.map(alive)]).toEqual(["running", [true, true]]);

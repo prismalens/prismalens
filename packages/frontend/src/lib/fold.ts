@@ -4,7 +4,7 @@
 import { EVENT_FOLD, type FoldClass } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
 import { formatClock, formatDayClock } from "./format-time";
-import type { OperatorState, TranscriptItem } from "./investigation-events";
+import type { OperatorState, TranscriptItem } from "./thread-events";
 
 /** How one transcript item kind folds (#1101 category 12 item 6). */
 export interface FoldView {

@@ -3,7 +3,7 @@
 
 import type { RewindBlock } from "@prismalens/contracts";
 import { createContext, type ReactNode, useContext, useState } from "react";
-import type { MessageEdit } from "@/components/investigation/message.actions";
+import type { MessageEdit } from "@/components/thread/message.actions";
 import { Button } from "@/components/ui/button";
 
 /** What the page lets a transcript do with a sent message (#1193). */

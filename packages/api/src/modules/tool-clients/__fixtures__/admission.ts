@@ -95,7 +95,7 @@ export const setLimits = async (
 export async function asNew(...apps: Caller[]): Promise<void> {
 	const turns = { status: { in: ["pending", "running"] } };
 	await prisma.job.updateMany({ where: turns, data: { status: "cancelled" } });
-	await prisma.investigation.updateMany({
+	await prisma.thread.updateMany({
 		where: turns,
 		data: { status: "cancelled", liveTurn: null, completedAt: date() },
 	});
@@ -110,7 +110,7 @@ export async function restingThread(
 	accessLevel: AccessLevel | string | null = "supervised",
 	repositoryId: string | null = null,
 ): Promise<string> {
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
 			kind: "chat",
 			status: "completed",
@@ -150,7 +150,7 @@ export async function activityOf(who: Caller) {
 /** Every thread, turn, request and `started`/`sent` line there is: equal before and after a call that left nothing. */
 export async function everything() {
 	const [threads, jobs, requests, lines] = await Promise.all([
-		prisma.investigation.findMany({
+		prisma.thread.findMany({
 			orderBy: { id: "asc" },
 			select: {
 				id: true,
@@ -165,7 +165,7 @@ export async function everything() {
 		}),
 		prisma.job.findMany({
 			orderBy: { id: "asc" },
-			select: { investigationId: true, status: true, payload: true },
+			select: { threadId: true, status: true, payload: true },
 		}),
 		prisma.toolClientRequest.findMany({ orderBy: { id: "asc" } }),
 		prisma.toolClientEvent.findMany({
@@ -179,7 +179,7 @@ export async function everything() {
 /** The turn waiting for an agent in a thread, or null. */
 export async function queuedTurn(threadId: string) {
 	const job = await prisma.job.findUnique({
-		where: { investigationId: threadId },
+		where: { threadId: threadId },
 	});
 	return job?.status === "pending"
 		? (JSON.parse(job.payload) as {

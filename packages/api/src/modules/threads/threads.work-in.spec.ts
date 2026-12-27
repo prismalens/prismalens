@@ -56,7 +56,7 @@ const TX = {
 		),
 		update: vi.fn(async (): Promise<Record<string, unknown>> => ({})),
 	},
-	investigation: { findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
+	thread: { findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
 	checkoutLease: { findMany: vi.fn(async () => []) },
 };
 
@@ -106,7 +106,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		startOrGet = vi.fn(
 			async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
 				await dto.onCreate?.(TX, RUN);
-				return { investigation: { id: RUN }, created: true };
+				return { thread: { id: RUN }, created: true };
 			},
 		);
 		settings = null;
@@ -326,7 +326,7 @@ describe("Work in: an existing worktree of the project", () => {
 				startOrGet: vi.fn(
 					async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
 						await dto.onCreate?.(TX, RUN);
-						return { investigation: { id: RUN }, created: true };
+						return { thread: { id: RUN }, created: true };
 					},
 				),
 			} as never,

@@ -14,7 +14,7 @@ import {
 	releaseRun,
 	setFakeCapability,
 } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
-import { type MidTurnPort, type QueuePort, runInvestigation, type SteerLine } from "./investigate.js";
+import { type MidTurnPort, type QueuePort, runThread, type SteerLine } from "./run-thread.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -156,7 +156,7 @@ function setup({ turn = working(), codex = false, version, steering, caps = [], 
 	running.push(abort);
 	let over = false;
 	const done = (async () => {
-		for await (const event of runInvestigation({
+		for await (const event of runThread({
 			runId: "11111111-1111-4111-8111-111111111111",
 			context: { mode: "project-chat" },
 			harness: opencode ? "opencode" : codex ? "codex" : "claude-code",

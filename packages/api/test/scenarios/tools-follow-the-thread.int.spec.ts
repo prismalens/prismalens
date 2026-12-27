@@ -15,7 +15,7 @@ import {
 } from "@prismalens/contracts";
 import { isFailure, servedTo } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { threadSubject } from "../../src/modules/investigations/run-scope.js";
+import { threadSubject } from "../../src/modules/thread-runs/run-scope.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
@@ -53,7 +53,7 @@ async function thread(subject: Record<string, string>, text: string, file?: stri
 	const attachments = file
 		? [(await pl.upload(`/threads/drafts/${draftKey}/attachments`, file, "notes")).id]
 		: [];
-	const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject,
@@ -61,8 +61,8 @@ async function thread(subject: Record<string, string>, text: string, file?: stri
 			...(file ? { attachments, draftKey } : {}),
 		},
 	});
-	await settled(investigationId);
-	return { id: investigationId, file: attachments[0] };
+	await settled(threadId);
+	return { id: threadId, file: attachments[0] };
 }
 
 beforeAll(async () => {
@@ -118,8 +118,8 @@ beforeAll(async () => {
 	// pl_citation_read answers only for a message the user cited into the thread (#1195): each run sends one.
 	for (const run of runs.values()) {
 		const source = run.other ?? p2.id;
-		const rows = await (await pl.prisma()).investigationEvent.findMany({
-			where: { investigationId: source },
+		const rows = await (await pl.prisma()).threadEvent.findMany({
+			where: { threadId: source },
 			orderBy: { ordinal: "asc" },
 			select: { branchId: true, seq: true, event: true },
 		});
@@ -235,7 +235,7 @@ const REWIND_CARD = [
 
 /**
  * What pl_thread_rewind answers each subject: a card on an earlier thread a person wrote in;
- * a refusal for an investigation nobody messaged, and for a thread nobody started.
+ * a refusal for an thread nobody messaged, and for a thread nobody started.
  */
 const REWIND = {
 	project: { answer: "ok", cards: [REWIND_CARD] },
@@ -262,7 +262,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			const g = await pl.gateway();
 			const run = runs.get(subject);
 			if (!run) throw new Error(`no ${subject} run was seeded`);
-			const row = await (await pl.prisma()).investigation.findUniqueOrThrow({
+			const row = await (await pl.prisma()).thread.findUniqueOrThrow({
 				where: { id: run.id },
 			});
 			expect(threadSubject(row)).toBe(subject);
@@ -270,7 +270,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			const prisma = await pl.prisma();
 			const pr = await prisma.pullRequest.create({
 				data: {
-					investigationId: run.id,
+					threadId: run.id,
 					host: "github",
 					repo: "acme/cart",
 					number: 1,
@@ -283,7 +283,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			run.prId = pr.id;
 			const command = await prisma.threadCommand.create({
 				data: {
-					investigationId: run.id,
+					threadId: run.id,
 					actionId: `cov-${run.id}`,
 					command: "node --version",
 					reason: "Check the runtime",
@@ -295,7 +295,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			run.commandId = command.id;
 			await prisma.prSubscription.create({
 				data: {
-					investigationId: run.id,
+					threadId: run.id,
 					prId: pr.id,
 					url: pr.url,
 					createdBy: "agent",
@@ -356,7 +356,7 @@ describe("First lease of a project thread with no saved workspace (git actions)"
 		const g = await pl.gateway();
 		const run = runs.get("project");
 		if (!run) throw new Error("no project run was seeded");
-		await (await pl.prisma()).investigation.update({
+		await (await pl.prisma()).thread.update({
 			where: { id: run.id },
 			data: { workspace: null },
 		});

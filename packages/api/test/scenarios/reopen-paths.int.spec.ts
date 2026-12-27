@@ -9,7 +9,7 @@ import {
 	setFakeCapability,
 	setFakeOpenError,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { eventually, type Thread, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 60_000 }); // two short fake turns and a reopen; 6x a 10 s run (#1154)
@@ -37,7 +37,7 @@ afterAll(async () => {
 	await pl.dispose();
 });
 
-type Thread = Investigation & {
+type Thread = Thread & {
 	acpSessionId?: string | null;
 	error?: string | null;
 	cut?: { turnId: string; cause: string } | null;
@@ -50,7 +50,7 @@ interface Open {
 }
 
 const thread = (id: string) => pl.api<Thread>(`${threadPath(id)}`);
-const done = (i: Investigation) => !["pending", "running"].includes(i.status);
+const done = (i: Thread) => !["pending", "running"].includes(i.status);
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
 	const page = await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`);
@@ -81,11 +81,11 @@ const openings = (events: CanonicalEvent[]) =>
  * the last open.
  */
 async function turnOne(): Promise<{ id: string; original: string }> {
-	const started = await pl.api<{ investigationId: string }>("/threads", {
+	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: SEED },
 	});
-	const id = started.investigationId;
+	const id = started.threadId;
 	const first = await eventually(() => thread(id), done, "turn 1", STEP_MS);
 	expect(first.status).toBe("completed");
 	const original = first.acpSessionId as string;

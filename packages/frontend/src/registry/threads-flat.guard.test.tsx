@@ -33,10 +33,10 @@ vi.mock("@/components/shell/ThreadMenu", () => ({
 	ThreadContextMenu: ({ children }: { children?: ReactNode }) => children,
 	ThreadMenu: () => null,
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: vi.fn(), isPending: false }),
 	useAnsweredHere: () => [],
-	useResumeInvestigation: () => ({ mutate: vi.fn(), isPending: false }),
+	useResumeThread: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/lib/api/hooks/use-settings-orpc", () => ({
 	useHarnesses: () => ({ data: undefined }),

@@ -10,7 +10,7 @@ import {
 	type PendingMessage,
 	shareItems,
 	type TranscriptItem,
-} from "./investigation-events";
+} from "./thread-events";
 
 type Opts = NonNullable<Parameters<typeof deriveTranscript>[1]>;
 
@@ -217,7 +217,7 @@ function randomRun(seed: number, length: number): CanonicalEvent[] {
 		} else if (roll < 0.94) {
 			out.push({ kind: "branch_done", ...base(gap), reason: "submitted" });
 		} else {
-			out.push({ kind: "error", ...base(gap), message: r.pick(["boom", "investigation cancelled"]) });
+			out.push({ kind: "error", ...base(gap), message: r.pick(["boom", "thread cancelled"]) });
 		}
 	}
 	return out;

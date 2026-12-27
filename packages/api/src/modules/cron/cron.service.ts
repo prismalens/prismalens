@@ -248,7 +248,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		// Counted and written in one transaction, so two creates at the limit admit only one.
 		return this.prisma.$transaction(async (tx) => {
 			const count = await tx.cronJob.count({
-				where: { investigationId: threadId },
+				where: { threadId: threadId },
 			});
 			if (count >= limits.jobs)
 				return {
@@ -270,7 +270,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				};
 			const row = await tx.cronJob.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					name: input.name ?? input.prompt.slice(0, 40),
 					schedule: input.schedule.trim(),
 					prompt: input.prompt,
@@ -289,7 +289,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	async list(threadId: string): Promise<CronJob[]> {
 		const rows = await this.prisma.cronJob.findMany({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			orderBy: { createdAt: "asc" },
 		});
 		return rows.map(cronView);
@@ -297,7 +297,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	async remove(threadId: string, jobId: string): Promise<boolean> {
 		const { count } = await this.prisma.cronJob.deleteMany({
-			where: { id: jobId, investigationId: threadId },
+			where: { id: jobId, threadId: threadId },
 		});
 		if (count) await this.sync(threadId, clock.date());
 		return count > 0;
@@ -325,7 +325,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		if (why) throw new ORPCError("BAD_REQUEST", { message: why });
 		await this.prisma.$transaction(async (tx) => {
 			let job = await tx.cronJob.findFirst({
-				where: { id: jobId, investigationId: threadId },
+				where: { id: jobId, threadId: threadId },
 			});
 			if (!job) return;
 			if (paused === true && !job.pausedAt) {
@@ -402,7 +402,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			throw new ORPCError("BAD_REQUEST", { message: "Not a page cursor." });
 		const rows = await this.prisma.cronFire.findMany({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				jobId,
 				...(before ? { dueAt: { lt: before } } : {}),
 			},
@@ -423,19 +423,19 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	async scheduled(threadId: string): Promise<ThreadScheduled> {
 		const [jobs, wakes, subs] = await Promise.all([
 			this.prisma.cronJob.findMany({
-				where: { investigationId: threadId },
+				where: { threadId: threadId },
 				orderBy: { createdAt: "asc" },
 			}),
 			this.prisma.threadWake.findMany({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					state: "pending",
 					kind: { in: ["agent", "pr_watch"] },
 				},
 			}),
 			this.prisma.prSubscription.findMany({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					state: { in: [...LIVE_SUB_STATES] },
 				},
 				orderBy: { createdAt: "asc" },
@@ -502,7 +502,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	): Promise<{ resumed: number }> {
 		const now = clock.date();
 		const resumed = await this.prisma.$transaction(async (tx) => {
-			const { count } = await tx.investigation.updateMany({
+			const { count } = await tx.thread.updateMany({
 				where: {
 					id: threadId,
 					pausedAt: since ? new Date(since) : { not: null },
@@ -515,7 +515,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				},
 			});
 			if (since && !count) return null;
-			const where = { investigationId: threadId, stoppedAt: { not: null } };
+			const where = { threadId: threadId, stoppedAt: { not: null } };
 			const jobs = await tx.cronJob.findMany({ where });
 			for (const job of jobs)
 				if (!job.pausedAt) await this.catchUp(tx, job, now);
@@ -534,7 +534,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				data: { stoppedAt: null },
 			});
 			await tx.cronFire.updateMany({
-				where: { investigationId: threadId, outcome: "held", heldBy: "stop" },
+				where: { threadId: threadId, outcome: "held", heldBy: "stop" },
 				data: { outcome: "waiting", heldBy: null },
 			});
 			return back + subs.count + wakes.count;
@@ -584,7 +584,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		},
 	): Promise<CronFireRow> {
 		const data = {
-			investigationId: job.investigationId,
+			threadId: job.threadId,
 			jobName: job.name,
 			lastDueAt: fire.lastDueAt ?? fire.dueAt,
 			count: fire.count ?? 1,
@@ -635,7 +635,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	private async job(threadId: string, jobId: string): Promise<CronJobRow> {
 		const row = await this.prisma.cronJob.findFirst({
-			where: { id: jobId, investigationId: threadId },
+			where: { id: jobId, threadId: threadId },
 		});
 		if (!row)
 			throw new ORPCError("NOT_FOUND", {
@@ -645,7 +645,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private async openThread(threadId: string): Promise<void> {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id: threadId },
 			select: { settledAt: true, lastActivityAt: true, updatedAt: true },
 		});
@@ -701,33 +701,30 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			}
 	}
 
-	private async pass(now: Date, investigationId?: string): Promise<void> {
+	private async pass(now: Date, threadId?: string): Promise<void> {
 		const waiting = await this.prisma.cronJob.findMany({
 			where: {
-				investigationId,
+				threadId,
 				nextAt: { lte: now },
 				pendingSince: { not: null },
 			},
-			select: { investigationId: true },
-			distinct: ["investigationId"],
+			select: { threadId: true },
+			distinct: ["threadId"],
 		});
 		// First, or a time that comes due as its last message ends counts as skipped.
 		for (const w of waiting)
 			await this.prisma.$transaction(async (tx) =>
-				this.clearCarried(
-					await this.wakes.latest(w.investigationId, "cron", tx),
-					tx,
-				),
+				this.clearCarried(await this.wakes.latest(w.threadId, "cron", tx), tx),
 			);
 		const due = await this.prisma.cronJob.findMany({
 			where: {
-				investigationId,
+				threadId,
 				nextAt: { lte: now },
 				pausedAt: null,
 				stoppedAt: null,
 			},
 			include: {
-				investigation: {
+				thread: {
 					select: {
 						status: true,
 						settledAt: true,
@@ -740,19 +737,19 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		const threads = new Set<string>();
 		for (const job of due) {
 			// A settled thread's jobs wait for its teardown, or for Undo.
-			if (isSettled(job.investigation)) continue;
-			await this.fire(job, now, !isWorkflowTerminal(job.investigation.status));
-			threads.add(job.investigationId);
+			if (isSettled(job.thread)) continue;
+			await this.fire(job, now, !isWorkflowTerminal(job.thread.status));
+			threads.add(job.threadId);
 		}
 		const pending = await this.prisma.cronJob.findMany({
 			where: {
-				investigationId,
+				threadId,
 				OR: [{ pendingSince: { not: null } }, { nextAt: null }],
 			},
-			select: { investigationId: true },
-			distinct: ["investigationId"],
+			select: { threadId: true },
+			distinct: ["threadId"],
 		});
-		for (const p of pending) threads.add(p.investigationId);
+		for (const p of pending) threads.add(p.threadId);
 		for (const id of threads)
 			await this.sync(id, now).catch((e: unknown) =>
 				this.logger.warn(`Cron for ${id} waits: ${String(e)}`),
@@ -825,18 +822,18 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			await this.clearCarried(wake, tx);
 			// A one-shot or expired job is gone once its last fire was delivered.
 			await tx.cronJob.deleteMany({
-				where: { investigationId: threadId, nextAt: null, pendingSince: null },
+				where: { threadId: threadId, nextAt: null, pendingSince: null },
 			});
 			const sent =
 				wake?.state === "pending" && wake.payload.sentTo !== undefined;
 			// A fire whose job is gone goes out only inside a message already sent.
 			const left = await tx.cronJob.findMany({
-				where: { investigationId: threadId, pendingSince: { not: null } },
+				where: { threadId: threadId, pendingSince: { not: null } },
 				select: { id: true },
 			});
 			await tx.cronFire.updateMany({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					outcome: { in: OPEN_FIRES },
 					jobId: {
 						notIn: [
@@ -851,7 +848,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			// Jobs due in one pass share their `pendingSince`.
 			const pending = await tx.cronJob.findMany({
 				where: {
-					investigationId: threadId,
+					threadId: threadId,
 					pendingSince: { not: null },
 					stoppedAt: null,
 				},

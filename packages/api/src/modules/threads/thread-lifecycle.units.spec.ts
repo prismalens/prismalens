@@ -9,11 +9,11 @@ import { endedLine, endedNote } from "./settled.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
 
-function lifecycle(prisma: Record<string, unknown>, dispatch: Record<string, unknown> = {}, investigations: Record<string, unknown> = {}) {
+function lifecycle(prisma: Record<string, unknown>, dispatch: Record<string, unknown> = {}, threadRuns: Record<string, unknown> = {}) {
 	return new ThreadLifecycleService(
 		prisma as never,
 		dispatch as never,
-		investigations as never,
+		threadRuns as never,
 		{ publish: vi.fn() } as never,
 	);
 }
@@ -27,7 +27,7 @@ afterEach(() => {
 describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 	it("Given no thread, Then its block is empty; Given a thread, Then the block is that thread alone", async () => {
 		const findUnique = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "t1" });
-		const svc = lifecycle({ investigation: { findUnique } });
+		const svc = lifecycle({ thread: { findUnique } });
 		expect(await svc.block("gone")).toEqual([]);
 		expect(await svc.block("t1")).toEqual(["t1"]);
 	});
@@ -43,17 +43,17 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 			requestCancel: vi.fn(async (id: string) => (id === "held" ? 1 : 0)),
 			cancelOrphanedRun: vi.fn().mockResolvedValue(undefined),
 		};
-		const investigations = {
+		const threadRuns = {
 			cancelPending: vi.fn().mockResolvedValue(null),
 			markStopRequested: vi.fn().mockResolvedValue(undefined),
 		};
 		const findMany = vi.fn().mockResolvedValueOnce(live).mockResolvedValue([]);
-		const svc = lifecycle({ investigation: { findMany } }, dispatch, investigations);
+		const svc = lifecycle({ thread: { findMany } }, dispatch, threadRuns);
 		expect(await svc.stopRunning(["pending", "held", "orphan"])).toBe(3);
 		expect(dispatch.cancelPendingJob).toHaveBeenCalledWith("pending");
-		expect(investigations.markStopRequested.mock.calls.map((c) => c[0])).toEqual(["held", "orphan"]);
+		expect(threadRuns.markStopRequested.mock.calls.map((c) => c[0])).toEqual(["held", "orphan"]);
 		expect(dispatch.cancelOrphanedRun.mock.calls.map((c) => c[0])).toEqual(["orphan"]);
-		expect(investigations.cancelPending.mock.calls).toEqual([
+		expect(threadRuns.cancelPending.mock.calls).toEqual([
 			["pending"],
 			["orphan"],
 		]);
@@ -66,8 +66,8 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 			.mockResolvedValueOnce([{ id: "held" }])
 			.mockResolvedValueOnce([]);
 		const dispatch = { requestCancel: vi.fn().mockResolvedValue(1) };
-		const investigations = { markStopRequested: vi.fn().mockResolvedValue(undefined) };
-		const svc = lifecycle({ investigation: { findMany } }, dispatch, investigations);
+		const threadRuns = { markStopRequested: vi.fn().mockResolvedValue(undefined) };
+		const svc = lifecycle({ thread: { findMany } }, dispatch, threadRuns);
 
 		expect(await onFakeTime(svc.stopRunning(["held"]))).toBe(1);
 
@@ -89,11 +89,11 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 			requestCancel: vi.fn().mockResolvedValue(0),
 			cancelOrphanedRun: vi.fn().mockResolvedValue(undefined),
 		};
-		const investigations = {
+		const threadRuns = {
 			cancelPending: vi.fn().mockResolvedValue(null),
 			markStopRequested: vi.fn().mockResolvedValue(undefined),
 		};
-		const svc = lifecycle({ investigation: { findMany } }, dispatch, investigations);
+		const svc = lifecycle({ thread: { findMany } }, dispatch, threadRuns);
 		svc.stopWaitMs = 0;
 
 		await expect(svc.stopRunning(["queued", "orphan"])).rejects.toMatchObject({
@@ -112,8 +112,8 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 			.mockResolvedValueOnce([{ id: "slow", status: "running" }])
 			.mockResolvedValue([{ id: "slow" }]);
 		const dispatch = { requestCancel: vi.fn().mockResolvedValue(1) };
-		const investigations = { markStopRequested: vi.fn().mockResolvedValue(undefined) };
-		const svc = lifecycle({ investigation: { findMany } }, dispatch, investigations);
+		const threadRuns = { markStopRequested: vi.fn().mockResolvedValue(undefined) };
+		const svc = lifecycle({ thread: { findMany } }, dispatch, threadRuns);
 		svc.stopWaitMs = 0;
 
 		await expect(svc.stopRunning(["slow"])).rejects.toMatchObject({
@@ -141,7 +141,7 @@ describe("ThreadLifecycleService seams (#1024 surface F)", () => {
 		];
 		const count = vi.fn().mockResolvedValue(0);
 		const svc = lifecycle({
-			investigation: {
+			thread: {
 				findUnique: vi.fn().mockResolvedValue({}),
 				findMany: vi.fn(async (q: { where: { parentId?: unknown } }) => (q.where.parentId ? [] : rows)),
 				count,

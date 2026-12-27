@@ -122,7 +122,7 @@ export class AgentInstanceService {
 				if (!row) return false;
 				const named = `"agentInstance":${JSON.stringify(id)}`;
 				const [runs, schedules, sessions, queued] = await Promise.all([
-					tx.investigation.findMany({
+					tx.thread.findMany({
 						where: {
 							agentInstance: id,
 							status: { in: ["pending", "running"] },
@@ -133,7 +133,7 @@ export class AgentInstanceService {
 						where: { agentInstance: id },
 						select: { name: true },
 					}),
-					tx.investigation.findMany({
+					tx.thread.findMany({
 						where: {
 							agentInstance: id,
 							status: { notIn: ["pending", "running"] },
@@ -147,16 +147,14 @@ export class AgentInstanceService {
 							status: { in: ["pending", "running"] },
 							payload: { contains: named },
 						},
-						select: { investigationId: true },
+						select: { threadId: true },
 					}),
 				]);
 				const counted = new Set(runs.map((r) => r.id));
-				const switching = await tx.investigation.findMany({
+				const switching = await tx.thread.findMany({
 					where: {
 						id: {
-							in: queued
-								.map((j) => j.investigationId)
-								.filter((i) => !counted.has(i)),
+							in: queued.map((j) => j.threadId).filter((i) => !counted.has(i)),
 						},
 					},
 					select: { id: true, title: true },

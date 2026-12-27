@@ -676,12 +676,12 @@ test.describe
 			);
 			await shot(page, "a15-fork");
 			const child = async (mode: "fork" | "side") => {
-				const started = await ok<{ investigationId: string }>(
+				const started = await ok<{ threadId: string }>(
 					"POST",
 					`/threads/${thread}/fork`,
 					{ id: thread, mode, text: `A ${mode} from the fixture thread.` },
 				);
-				const id = started.investigationId;
+				const id = started.threadId;
 				const sent = await waitSent(id, "<<<PREVIOUS SESSION");
 				return {
 					via: (await links(id)).startedBy?.via,

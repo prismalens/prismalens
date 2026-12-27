@@ -57,7 +57,7 @@ async function cutAndSettled() {
 	const id = await restingThread();
 	const cutTurnId = randomUUID();
 	const at = new Date();
-	await prisma.investigation.update({
+	await prisma.thread.update({
 		where: { id },
 		data: {
 			status: "failed",
@@ -90,14 +90,14 @@ async function standing(id: string) {
 /** Every row a cancel writes, whole. */
 const stored = async (id: string) => ({
 	thread: await row(id),
-	job: await prisma.job.findUnique({ where: { investigationId: id } }),
+	job: await prisma.job.findUnique({ where: { threadId: id } }),
 	lines: await linesOf(id),
 });
 
 const linesOf = async (id: string) =>
 	(
-		await prisma.investigationEvent.findMany({
-			where: { investigationId: id },
+		await prisma.threadEvent.findMany({
+			where: { threadId: id },
 			orderBy: { seq: "asc" },
 		})
 	).map((e) => JSON.parse(e.event) as Record<string, unknown>);

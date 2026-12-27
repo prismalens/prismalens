@@ -45,7 +45,7 @@ import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { stepText } from "../../core/live/step-text.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { ThreadWindowService } from "../investigations/thread-window/thread-window.service.js";
+import { ThreadWindowService } from "../thread-runs/thread-window/thread-window.service.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
@@ -145,18 +145,18 @@ export class AttentionService
 	async delivery(scope: string, client: DeliveryClient) {
 		const prefs = await this.prefs();
 		const rows = await this.prisma.attentionEvent.findMany({
-			where: { readAt: null, investigation: LISTED },
+			where: { readAt: null, thread: LISTED },
 			select: {
 				id: true,
 				createdAt: true,
-				investigationId: true,
+				threadId: true,
 				status: true,
 				kind: true,
 				detail: true,
 				resetsAt: true,
 				notify: true,
 				silenced: true,
-				investigation: {
+				thread: {
 					select: {
 						attention: { select: { follow: true } },
 						agentInstance: true,
@@ -170,24 +170,21 @@ export class AttentionService
 		const signals: AttentionSignal[] = [];
 		for (const row of rows.reverse()) {
 			// A thread can be deleted between the event and relation reads.
-			if (!row.investigation) continue;
+			if (!row.thread) continue;
 			const kind = AttentionKindSchema.safeParse(row.kind);
 			if (!kind.success) continue;
 			signals.push({
 				occurredAt: row.createdAt.getTime(),
 				id: row.id,
-				threadId: row.investigationId,
+				threadId: row.threadId,
 				kind: kind.data,
 				readAt: null,
 				detail: row.detail,
 				resetsAt: row.resetsAt?.toISOString() ?? null,
 				notify: row.notify,
 				silenced: row.silenced,
-				thread: { follow: row.investigation.attention?.follow ?? null },
-				account:
-					row.investigation.agentInstance ??
-					row.investigation.harness ??
-					undefined,
+				thread: { follow: row.thread.attention?.follow ?? null },
+				account: row.thread.agentInstance ?? row.thread.harness ?? undefined,
 			});
 		}
 		// A single scan can fill the page. UUID order cannot tell a hidden sibling from a later arrival.
@@ -200,7 +197,7 @@ export class AttentionService
 				? await this.prisma.attentionEvent.findMany({
 						where: {
 							readAt: null,
-							investigation: LISTED,
+							thread: LISTED,
 							createdAt: oldest.createdAt,
 							id: { lt: oldest.id },
 						},
@@ -270,7 +267,7 @@ export class AttentionService
 			for await (const change of liveChanges.subscribe(this.stop.signal))
 				if (
 					"reset" in change ||
-					change.topics.includes("investigations") ||
+					change.topics.includes("threadRuns") ||
 					change.topics.includes("threads") ||
 					change.activity?.length
 				)
@@ -316,7 +313,7 @@ export class AttentionService
 		});
 		const pending = new Set(asked.map((a) => a.threadId));
 		const unreadAsk = { kind: "needs_you", readAt: null };
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: {
 				...LISTED,
 				OR: [
@@ -359,10 +356,10 @@ export class AttentionService
 		const reads = new Map(
 			(
 				await this.prisma.threadRead.findMany({
-					where: { investigationId: { in: rows.map((r) => r.id) } },
-					select: { investigationId: true, generation: true, ordinal: true },
+					where: { threadId: { in: rows.map((r) => r.id) } },
+					select: { threadId: true, generation: true, ordinal: true },
 				})
-			).map((r) => [r.investigationId, r]),
+			).map((r) => [r.threadId, r]),
 		);
 		// The scan's writes go in one transaction, not three per row: 500 new threads were ~1500 fsyncs (#1154).
 		const marks: Prisma.PrismaPromise<unknown>[] = [];
@@ -402,9 +399,9 @@ export class AttentionService
 			});
 			marks.push(
 				this.prisma.threadAttention.upsert({
-					where: { investigationId: row.id },
+					where: { threadId: row.id },
 					create: {
-						investigationId: row.id,
+						threadId: row.id,
 						lastStatus: next,
 						turnEndedAt: ended,
 					},
@@ -412,7 +409,7 @@ export class AttentionService
 				}),
 				this.prisma.attentionEvent.updateMany({
 					where: {
-						investigationId: row.id,
+						threadId: row.id,
 						readAt: null,
 						kind: {
 							in: staleKinds(next).filter((k) => {
@@ -490,11 +487,11 @@ export class AttentionService
 			where: {
 				readAt: null,
 				kind: { in: READ_BY_POSITION },
-				...(ids ? { investigationId: { in: ids } } : {}),
+				...(ids ? { threadId: { in: ids } } : {}),
 			},
 			select: {
 				id: true,
-				investigationId: true,
+				threadId: true,
 				ordinal: true,
 				generation: true,
 			},
@@ -504,17 +501,17 @@ export class AttentionService
 			(
 				await this.prisma.threadRead.findMany({
 					where: {
-						investigationId: {
-							in: [...new Set(unread.map((e) => e.investigationId))],
+						threadId: {
+							in: [...new Set(unread.map((e) => e.threadId))],
 						},
 					},
-					select: { investigationId: true, generation: true, ordinal: true },
+					select: { threadId: true, generation: true, ordinal: true },
 				})
-			).map((r) => [r.investigationId, r]),
+			).map((r) => [r.threadId, r]),
 		);
 		const covered = unread
 			.filter((e) => {
-				const read = reads.get(e.investigationId);
+				const read = reads.get(e.threadId);
 				return (
 					!!read &&
 					read.generation === e.generation &&
@@ -614,7 +611,7 @@ export class AttentionService
 						? row.triggerType
 						: null;
 		return {
-			investigationId: row.id,
+			threadId: row.id,
 			kind,
 			status: next,
 			detail,
@@ -638,10 +635,10 @@ export class AttentionService
 			const ask = PendingAskSchema.safeParse(JSON.parse(tool.ask));
 			if (ask.success) return ask.data.title;
 		}
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: id,
+				threadId: id,
 				OR: [
 					{ event: { contains: '"kind":"permission_' } },
 					{ event: { contains: '"kind":"ask_' } },
@@ -664,7 +661,7 @@ export class AttentionService
 		const rows = await this.prisma.attentionEvent.findMany({
 			where: {
 				...(input.filter === "unread" ? { readAt: null } : {}),
-				investigation: LISTED,
+				thread: LISTED,
 			},
 			orderBy: { createdAt: "desc" },
 			take: input.limit,
@@ -672,8 +669,8 @@ export class AttentionService
 		// Threads, not events: the list draws one row per thread, so its count matches it (#1193).
 		const unread = (
 			await this.prisma.attentionEvent.groupBy({
-				by: ["investigationId"],
-				where: { readAt: null, investigation: LISTED },
+				by: ["threadId"],
+				where: { readAt: null, thread: LISTED },
 			})
 		).length;
 		return { events: await this.views(rows), unread };
@@ -691,7 +688,7 @@ export class AttentionService
 	private async views(
 		rows: Array<{
 			id: string;
-			investigationId: string;
+			threadId: string;
 			kind: string;
 			detail: string | null;
 			resetsAt: Date | null;
@@ -703,18 +700,18 @@ export class AttentionService
 		}>,
 	): Promise<AttentionEvent[]> {
 		const threads = new Map(
-			(
-				await this.threads([...new Set(rows.map((r) => r.investigationId))])
-			).map((t) => [t.id, t]),
+			(await this.threads([...new Set(rows.map((r) => r.threadId))])).map(
+				(t) => [t.id, t],
+			),
 		);
 		const out: AttentionEvent[] = [];
 		for (const r of rows) {
-			const thread = threads.get(r.investigationId);
+			const thread = threads.get(r.threadId);
 			const kind = AttentionKindSchema.safeParse(r.kind);
 			if (!thread || !kind.success) continue;
 			out.push({
 				id: r.id,
-				threadId: r.investigationId,
+				threadId: r.threadId,
 				kind: kind.data,
 				detail: r.detail,
 				resetsAt: r.resetsAt?.toISOString() ?? null,
@@ -732,7 +729,7 @@ export class AttentionService
 	/** What a card or a notification says about each thread. */
 	async threads(ids: string[], now = clock.date()): Promise<AttentionThread[]> {
 		if (!ids.length) return [];
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { id: { in: ids } },
 			select: THREAD_SELECT,
 		});
@@ -745,7 +742,7 @@ export class AttentionService
 		];
 		const starterTitles = new Map(
 			(
-				await this.prisma.investigation.findMany({
+				await this.prisma.thread.findMany({
 					where: { id: { in: starterIds } },
 					select: { id: true, title: true },
 				})
@@ -789,24 +786,24 @@ export class AttentionService
 	private async answers(ids: string[]): Promise<Map<string, string>> {
 		const found = await Promise.all(
 			ids.map((id) =>
-				this.prisma.investigationEvent.findFirst({
+				this.prisma.threadEvent.findFirst({
 					where: {
 						foldedBy: null,
-						investigationId: id,
+						threadId: id,
 						AND: [
 							{ event: { contains: '"kind":"agent_step"' } },
 							{ NOT: { event: { contains: '"text":""' } } },
 						],
 					},
 					orderBy: { seq: "desc" },
-					select: { investigationId: true, event: true },
+					select: { threadId: true, event: true },
 				}),
 			),
 		);
 		const out = new Map<string, string>();
 		for (const e of found) {
 			const text = e ? reportSummary(stepText(e.event)) : null;
-			if (e && text) out.set(e.investigationId, text);
+			if (e && text) out.set(e.threadId, text);
 		}
 		return out;
 	}
@@ -822,7 +819,7 @@ export class AttentionService
 		},
 	): Promise<{ key: string | null; count: number; readAt: Date | null }> {
 		const read = await this.prisma.threadRead.findUnique({
-			where: { investigationId: id },
+			where: { threadId: id },
 		});
 		if (!read) return { key: null, count: 0, readAt: null };
 		const after = read.generation === p.gen ? read.ordinal : -1;
@@ -858,14 +855,14 @@ export class AttentionService
 		const at = parseEventKey(key);
 		if (!at) return false;
 		const [thread, event] = await Promise.all([
-			this.prisma.investigation.findUnique({
+			this.prisma.thread.findUnique({
 				where: { id },
 				select: { eventGeneration: true, eventOrdinal: true },
 			}),
-			this.prisma.investigationEvent.findFirst({
+			this.prisma.threadEvent.findFirst({
 				where: {
 					foldedBy: null,
-					investigationId: id,
+					threadId: id,
 					branchId: at.branchId,
 					seq: at.seq,
 				},
@@ -875,14 +872,14 @@ export class AttentionService
 		if (!thread || !event) return false;
 		const gen = thread.eventGeneration;
 		const read = await this.prisma.threadRead.findUnique({
-			where: { investigationId: id },
+			where: { threadId: id },
 		});
 		if (read && read.generation === gen && read.ordinal >= event.ordinal)
 			return false;
 		await this.prisma.threadRead.upsert({
-			where: { investigationId: id },
+			where: { threadId: id },
 			create: {
-				investigationId: id,
+				threadId: id,
 				generation: gen,
 				ordinal: event.ordinal,
 				readAt: now,
@@ -892,7 +889,7 @@ export class AttentionService
 		const tail = event.ordinal >= thread.eventOrdinal;
 		const marked = await this.prisma.attentionEvent.updateMany({
 			where: {
-				investigationId: id,
+				threadId: id,
 				readAt: null,
 				kind: { in: READ_BY_POSITION },
 				generation: gen,
@@ -901,12 +898,12 @@ export class AttentionService
 			data: { readAt: now },
 		});
 		if (tail) {
-			const row = await this.prisma.investigation.findUnique({
+			const row = await this.prisma.thread.findUnique({
 				where: { id },
 				select: { updatedAt: true },
 			});
 			if (row)
-				await this.prisma.investigation.updateMany({
+				await this.prisma.thread.updateMany({
 					where: { id, updatedAt: row.updatedAt },
 					data: { lastVisitedAt: now, updatedAt: row.updatedAt },
 				});
@@ -981,14 +978,14 @@ export class AttentionService
 		id: string,
 		follow: "watch" | "mute" | null,
 	): Promise<{ follow: "watch" | "mute" | null } | null> {
-		const thread = await this.prisma.investigation.findUnique({
+		const thread = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { id: true },
 		});
 		if (!thread) return null;
 		await this.prisma.threadAttention.upsert({
-			where: { investigationId: id },
-			create: { investigationId: id, follow },
+			where: { threadId: id },
+			create: { threadId: id, follow },
 			update: { follow },
 		});
 		liveChanges.noteTopic("attention");

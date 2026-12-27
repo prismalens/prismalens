@@ -26,7 +26,7 @@ function makeEvent(over: Partial<AttentionEvent> = {}): AttentionEvent {
 		silenced: false,
 		thread: {
 			id: "thread-1",
-			title: "Investigation 1",
+			title: "Thread 1",
 			kind: "chat",
 			startedBy: null,
 			answer: null,

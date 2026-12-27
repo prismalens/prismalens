@@ -141,7 +141,7 @@ export const DraftChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 		fast: z.boolean().optional(),
 		accessLevel: AccessLevelSchema.optional(),
 		agentMode: AgentModeIdSchema.nullable().optional(),
-		verb: z.enum(["investigate", "ask"]).optional(),
+		verb: z.enum(["run-thread", "ask"]).optional(),
 	}),
 );
 export type DraftChoice = z.infer<typeof DraftChoiceSchema>;

@@ -3,8 +3,8 @@
 
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { messageCtx } from "@/components/investigation/message.actions";
 import { Hint } from "@/components/shared/Hint";
+import { messageCtx } from "@/components/thread/message.actions";
 import { surfaceEntries } from "./registry";
 import { Surface } from "./Surface";
 

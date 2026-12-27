@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
-	type InvestigationJobData,
+	type ThreadJobData,
 	type RunWorkspace,
 	type RunWorkspaceSettings,
 } from "@prismalens/contracts";
@@ -31,13 +31,13 @@ import {
 	setRunWorkspaceSource,
 	unbindRun,
 } from "../../core/harness/run-worktree.js";
-import runInvestigationJob, {
+import runThreadJob, {
 	logWorkspaceSetup,
 	rebuildWorkspace,
 	releaseSettledWorkspace,
 	runDirFor,
 	sweepRunWorkspaces,
-} from "./investigation-run.js";
+} from "./thread-run.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
 
@@ -454,18 +454,18 @@ describe("a folder PrismaLens cannot take up", () => {
 
 describe("the app closed during a turn", () => {
 	/** A whole turn of the thread, as the job runner starts it. */
-	async function turn(ws: RunWorkspace, resume: Partial<NonNullable<InvestigationJobData["resume"]>>, signal: AbortSignal) {
+	async function turn(ws: RunWorkspace, resume: Partial<NonNullable<ThreadJobData["resume"]>>, signal: AbortSignal) {
 		const row = { id: ID, status: "pending", harness: "opencode", model: "opencode/m", acpSessionId: "ses_1", workspace: JSON.stringify(ws) };
-		return runInvestigationJob(
-			{ id: `job-${ID}`, investigationId: ID, attempts: 1 },
+		return runThreadJob(
+			{ id: `job-${ID}`, threadId: ID, attempts: 1 },
 			{
 				threadId: ID,
 				resume: { text: "go on", mode: "queue", restore: { status: "completed", completedAt: null, error: null }, ...resume },
-			} as InvestigationJobData,
+			} as ThreadJobData,
 			{ emit: vi.fn(), streamDone: vi.fn(), signal } as never,
 			{
 				...ports(),
-				findInvestigation: async () => row,
+				findThread: async () => row,
 				updateStatus: async () => true,
 				followUpStatus: async () => {},
 				initLiveTurn: async () => {},

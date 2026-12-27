@@ -4,14 +4,14 @@
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
 import { BROWSER_HOST } from "../gateway/tools/index.js";
-import { InvestigationsModule } from "../investigations/investigations.module.js";
+import { ThreadRunsModule } from "../thread-runs/threadRuns.module.js";
 import { BrowserController } from "./browser.controller.js";
 import { BrowserHostService } from "./browser-host.service.js";
 import { DesktopBrowser } from "./desktop-browser.js";
 
 /** The host browser beside each thread (#1061); the gateway reaches it through BROWSER_HOST. */
 @Module({
-	imports: [PrismaModule, InvestigationsModule],
+	imports: [PrismaModule, ThreadRunsModule],
 	controllers: [BrowserController],
 	providers: [
 		BrowserHostService,

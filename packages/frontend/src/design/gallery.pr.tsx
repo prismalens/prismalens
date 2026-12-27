@@ -12,7 +12,6 @@ import {
 	prHostTerms,
 	type Schedule,
 } from "@prismalens/contracts";
-import { PrStatusNode } from "@/components/investigation/transcript/PrStatusNode";
 import { ListGrid } from "@/components/kit/ListCard";
 import { ScheduleRow } from "@/components/schedules/SchedulesSection";
 import { Problem } from "@/components/shared/State";
@@ -36,6 +35,7 @@ import {
 } from "@/components/thread/panel/PullRequests";
 import { checkFixMessage } from "@/components/thread/panel/pr-fix";
 import { ThreadPrChip } from "@/components/thread/ThreadPrChip";
+import { PrStatusNode } from "@/components/thread/transcript/PrStatusNode";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";
 

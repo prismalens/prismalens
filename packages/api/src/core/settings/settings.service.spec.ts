@@ -42,7 +42,7 @@ describe("SettingsService (#1066)", () => {
 		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
 		const tx = {
 			job: { count: vi.fn(async () => 0) },
-			investigation: { ...del(), count: vi.fn(async () => 0) },
+			thread: { ...del(), count: vi.fn(async () => 0) },
 			prDelivery: del(), prOwnWrite: del(), threadBatch: del(),
 			attachment: del(), connection: del(),
 			integration: del(), setting: del(),
@@ -62,7 +62,7 @@ describe("SettingsService (#1066)", () => {
 	it("factoryReset runs against a transaction without session, account, verification or user,", async () => {
 		const fakeTx = {
 			job: { count: vi.fn(async () => 0) },
-			investigation: {
+			thread: {
 				count: vi.fn(async () => 0),
 				deleteMany: vi.fn(async () => ({ count: 0 })),
 			},
@@ -102,7 +102,7 @@ describe("SettingsService (#1066)", () => {
 	it("resetData also deletes the own-write ledger, which no relation reaches (#1179)", async () => {
 		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
 		const fakeTx = {
-			investigation: { ...del(), count: vi.fn(async () => 0) },
+			thread: { ...del(), count: vi.fn(async () => 0) },
 			job: { count: vi.fn(async () => 0) },
 			prDelivery: del(),
 			prOwnWrite: del(),
@@ -123,7 +123,7 @@ describe("SettingsService (#1066)", () => {
 		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
 		const fakeTx = {
 			// Cancel marks the run at once; its job unwinds after (#1372).
-			investigation: { ...del(), count: vi.fn(async () => 0) },
+			thread: { ...del(), count: vi.fn(async () => 0) },
 			job: { count: vi.fn(async () => 1) },
 		};
 		const prisma = {
@@ -141,20 +141,20 @@ describe("SettingsService (#1066)", () => {
 		expect(fakeTx.job.count).toHaveBeenCalledWith({
 			where: { status: { in: ["pending", "running"] } },
 		});
-		expect(fakeTx.investigation.deleteMany).not.toHaveBeenCalled();
-		expect(fakeTx.investigation.deleteMany).not.toHaveBeenCalled();
+		expect(fakeTx.thread.deleteMany).not.toHaveBeenCalled();
+		expect(fakeTx.thread.deleteMany).not.toHaveBeenCalled();
 	});
 
 	it("resetData and factoryReset refuse while this process still runs a job the database already shows cancelled, and delete nothing", async () => {
 		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
 		const fakeTx = {
 			// A cancel with no receiver marks the job cancelled while its run still unwinds (#1372).
-			investigation: { ...del(), count: vi.fn(async () => 0) },
+			thread: { ...del(), count: vi.fn(async () => 0) },
 			job: { count: vi.fn(async () => 0) },
 		};
 		const prisma = {
 			agentInstance: { findMany: vi.fn(async () => []) },
-			investigation: fakeTx.investigation,
+			thread: fakeTx.thread,
 			job: fakeTx.job,
 			$transaction: vi.fn(
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
@@ -173,7 +173,7 @@ describe("SettingsService (#1066)", () => {
 		expect(moduleRef.get).toHaveBeenCalledWith(RUNS_IN_FLIGHT, {
 			strict: false,
 		});
-		expect(fakeTx.investigation.deleteMany).not.toHaveBeenCalled();
-		expect(fakeTx.investigation.deleteMany).not.toHaveBeenCalled();
+		expect(fakeTx.thread.deleteMany).not.toHaveBeenCalled();
+		expect(fakeTx.thread.deleteMany).not.toHaveBeenCalled();
 	});
 });

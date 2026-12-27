@@ -20,10 +20,10 @@ import {
 import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
-	InvestigationEventsPage,
-	InvestigationWithRelations,
 	PullRequest,
 	ThreadAsks,
+	ThreadEventsPage,
+	ThreadWithRelations,
 } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import {
@@ -123,10 +123,7 @@ async function readPermissionReply(page: Page, option: string) {
 	await expect(receipt).toHaveCount(1);
 }
 
-async function runOf(
-	page: Page,
-	id: string,
-): Promise<InvestigationWithRelations> {
+async function runOf(page: Page, id: string): Promise<ThreadWithRelations> {
 	const res = await page.request.get(`/api${threadPath(id)}`, {
 		maxRetries: 2,
 		timeout: 25_000,
@@ -155,7 +152,7 @@ async function storedReplyCount(page: Page, id: string, message: string) {
 		timeout: 25_000,
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	const { events }: InvestigationEventsPage = await res.json();
+	const { events }: ThreadEventsPage = await res.json();
 	return events.filter(
 		(event) => event.kind === "agent_step" && event.text === message,
 	).length;
@@ -599,12 +596,12 @@ for (const agentId of HARNESS_IDS) {
 							timeout: 30_000,
 						});
 						expect(res.status(), await res.text()).toBe(200);
-						const { investigationId } = (await res.json()) as {
-							investigationId: string;
+						const { threadId } = (await res.json()) as {
+							threadId: string;
 						};
-						await finished(page, investigationId);
-						expect((await runOf(page, investigationId)).harness).toBe("cursor");
-						await page.goto(`/threads/${investigationId}`);
+						await finished(page, threadId);
+						expect((await runOf(page, threadId)).harness).toBe("cursor");
+						await page.goto(`/threads/${threadId}`);
 						await expect(
 							page.getByTestId("transcript-operator").filter({ hasText: text }),
 						).toHaveCount(1);

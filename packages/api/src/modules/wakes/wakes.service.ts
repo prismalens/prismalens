@@ -10,7 +10,7 @@ export type WakeState = "pending" | "done" | "skipped" | "cancelled";
 
 export interface Wake {
 	id: string;
-	investigationId: string;
+	threadId: string;
 	kind: WakeKind;
 	at: Date;
 	reason: string;
@@ -70,18 +70,18 @@ export class WakesService {
 			kind === "limit" && (payload.blocked === true || payload.gaveUp === true);
 		const write = async (tx: Pick<PrismaService, "threadWake">) => {
 			await tx.threadWake.updateMany({
-				where: { investigationId: threadId, kind, state: "pending" },
+				where: { threadId: threadId, kind, state: "pending" },
 				data: { state: "cancelled", doneAt: clock.date() },
 			});
 			// `latest` goes by creation: two in one millisecond, or a clock set back, must not tie or invert.
 			const prior = await tx.threadWake.findFirst({
-				where: { investigationId: threadId, kind },
+				where: { threadId: threadId, kind },
 				orderBy: { createdAt: "desc" },
 				select: { createdAt: true },
 			});
 			const row = await tx.threadWake.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					kind,
 					createdAt: new Date(
 						Math.max(clock.now(), (prior?.createdAt.getTime() ?? 0) + 1),
@@ -115,7 +115,7 @@ export class WakesService {
 	/** Cancels the thread's pending wake of this kind; answers how many it cancelled. */
 	async cancelKind(threadId: string, kind: WakeKind): Promise<number> {
 		const { count } = await this.prisma.threadWake.updateMany({
-			where: { investigationId: threadId, kind, state: "pending" },
+			where: { threadId: threadId, kind, state: "pending" },
 			data: { state: "cancelled", doneAt: clock.date() },
 		});
 		return count;
@@ -127,7 +127,7 @@ export class WakesService {
 	 */
 	async retireStopped(threadId: string): Promise<number> {
 		const { count } = await this.prisma.threadWake.updateMany({
-			where: { investigationId: threadId, kind: "limit", state: "skipped" },
+			where: { threadId: threadId, kind: "limit", state: "skipped" },
 			data: { state: "cancelled" },
 		});
 		return count;
@@ -217,7 +217,7 @@ export class WakesService {
 		db: Pick<PrismaService, "threadWake"> = this.prisma,
 	): Promise<Wake | null> {
 		const row = await db.threadWake.findFirst({
-			where: { investigationId: threadId, kind },
+			where: { threadId: threadId, kind },
 			orderBy: { createdAt: "desc" },
 		});
 		return row ? toWake(row) : null;

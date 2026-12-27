@@ -18,8 +18,8 @@ import {
 	DispatchService,
 	turnIdOf,
 } from "../../infrastructure/dispatch/dispatch.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
-import { stopThread } from "../investigations/stop-thread.js";
+import { stopThread } from "../thread-runs/stop-thread.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { PendingActionsService } from "../thread-tree/pending-actions.service.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import type { ThreadCaller } from "./caller.js";
@@ -68,7 +68,7 @@ export class ThreadStopping {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly facts: ThreadFacts,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		private readonly dispatch: DispatchService,
 		private readonly actions: PendingActionsService,
 	) {}
@@ -199,7 +199,7 @@ export class ThreadStopping {
 					why: "not running",
 				});
 		const running = rows.filter((r) => isWorkflowLive(r.status));
-		const mine = await this.prisma.investigation.findMany({
+		const mine = await this.prisma.thread.findMany({
 			where: {
 				AND: [{ id: { in: running.map((r) => r.id) } }, await caller.mine()],
 			},
@@ -217,14 +217,11 @@ export class ThreadStopping {
 		rows: readonly { id: string }[],
 	): Promise<Record<string, string>> {
 		const jobs = await this.prisma.job.findMany({
-			where: { investigationId: { in: rows.map((r) => r.id) } },
-			select: { investigationId: true, payload: true },
+			where: { threadId: { in: rows.map((r) => r.id) } },
+			select: { threadId: true, payload: true },
 		});
 		const of = new Map(
-			jobs.map((j) => [
-				j.investigationId,
-				turnIdOf(j.payload, j.investigationId),
-			]),
+			jobs.map((j) => [j.threadId, turnIdOf(j.payload, j.threadId)]),
 		);
 		return Object.fromEntries(rows.map((r) => [r.id, of.get(r.id) ?? "none"]));
 	}
@@ -283,12 +280,7 @@ export class ThreadStopping {
 				});
 				continue;
 			}
-			const heard = await stopThread(
-				this.investigations,
-				this.dispatch,
-				row,
-				by,
-			);
+			const heard = await stopThread(this.threadRuns, this.dispatch, row, by);
 			await caller.noteStopped?.(row.id);
 			await this.actions.cancelFor(row.id);
 			done.push(row.id);
@@ -347,7 +339,7 @@ export class ThreadStopping {
 		const until = clock.now() + CONFIRM_MS;
 		for (;;) {
 			const rows = ids.length
-				? await this.prisma.investigation.findMany({
+				? await this.prisma.thread.findMany({
 						where: { id: { in: ids } },
 						select: { id: true, status: true },
 					})

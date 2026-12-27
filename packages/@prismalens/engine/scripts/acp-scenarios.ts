@@ -22,8 +22,8 @@ import { compareVersions, resolveWindowsPowerShell } from "@prismalens/config";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import {
 	type CanonicalEvent,
-	type InvestigationContext,
 	plToolName,
+	type ThreadRunContext,
 } from "@prismalens/contracts/schemas";
 import type {
 	Expectation,
@@ -32,15 +32,15 @@ import type {
 } from "../../../../scripts/fakes/scripted-model.mjs";
 import { removeAgentDir } from "../../../../scripts/lib/agent-dir.mjs";
 import {
-	isCancelledError,
-	prepareRunEnv,
-	runInvestigation,
-} from "../src/run/investigate.js";
-import {
 	deny,
 	optionOf,
 	type PermissionPolicy,
 } from "../src/run/permission.js";
+import {
+	isCancelledError,
+	prepareRunEnv,
+	runThread,
+} from "../src/run/run-thread.js";
 import { AcpSession } from "../src/runner/acp-client.js";
 import {
 	answered,
@@ -52,7 +52,7 @@ import { startStubGateway } from "./stub-gateway.js";
 export const ROW_RUN_ID = "00000000-0000-4000-8000-0000000000a1";
 const DEFAULT_PROMPT_MS = 120_000;
 
-export const CONTEXT: InvestigationContext = {
+export const CONTEXT: ThreadRunContext = {
 	thread: { subject: "none" },
 };
 
@@ -264,7 +264,7 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 				? null
 				: await startStubGateway({ harness: base.harness });
 		try {
-			for await (const ev of runInvestigation({
+			for await (const ev of runThread({
 				harness: base.harness,
 				runId: ROW_RUN_ID,
 				context: CONTEXT,

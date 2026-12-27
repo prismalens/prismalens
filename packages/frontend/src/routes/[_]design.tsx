@@ -9,11 +9,11 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
-import { Transcript } from "@/components/investigation/Transcript";
 import { RunStrip } from "@/components/run/RunStrip";
 import { Ring } from "@/components/shared/Ring";
 import { Blank, Empty, Loading, Problem } from "@/components/shared/State";
 import { StateWord } from "@/components/shared/StateWord";
+import { Transcript } from "@/components/thread/Transcript";
 import { appGallery } from "@/design/gallery.app";
 import { attentionGallery } from "@/design/gallery.attention";
 import { blocksGallery } from "@/design/gallery.blocks";
@@ -31,8 +31,8 @@ import { stableGallery } from "@/design/gallery.stable";
 import { transcriptGallery } from "@/design/gallery.transcript";
 import { usageGallery } from "@/design/gallery.usage";
 import { pseudoLocalise } from "@/design/pseudo-loc";
-import type { TranscriptItem } from "@/lib/investigation-events";
 import { Yielding } from "@/lib/lazy";
+import type { TranscriptItem } from "@/lib/thread-events";
 
 export const Route = createFileRoute("/_design")({
 	beforeLoad: () => {
@@ -142,7 +142,7 @@ function Sections() {
 				<div className="flex flex-col gap-2 rounded-pool bg-surface-1">
 					{(
 						[
-							["working", "Run 1 investigating", "Reading worker/consumer.py"],
+							["working", "Run 1 working", "Reading worker/consumer.py"],
 							["done", "Run 1 concluded", "Likely cause found, 2m ago"],
 							["failed", "Run 1 failed", "The agent is not signed in."],
 						] as const

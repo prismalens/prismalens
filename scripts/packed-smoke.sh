@@ -9,7 +9,7 @@
 # the published layout, engines mismatches.
 #
 # Since #237 this is also the `pl up` gate: the tarball carries the NestJS API,
-# the forked investigation child and the built SPA, so the smoke boots the whole
+# the forked thread child and the built SPA, so the smoke boots the whole
 # application from the INSTALLED package and drives it over HTTP. A boot log
 # without the `PrismaLens API running` ready record means it never listened, so
 # that record is asserted FIRST and hard, before any HTTP assertion.
@@ -190,7 +190,7 @@ mkdir -p "$UP_DIR"
 UP_LOG="$UP_DIR/up.log"
 PORT=${PRISMALENS_SMOKE_PORT:-3931}
 
-# `pl up` FORKS a child per investigation, and this smoke starts one. Killing
+# `pl up` FORKS a child per thread, and this smoke starts one. Killing
 # only the parent orphans it, which then holds the port and the scratch dir. So
 # run the whole thing in its own process group and kill the group.
 if command -v setsid >/dev/null 2>&1; then
@@ -476,7 +476,7 @@ const json = (path, init) =>
 		? ok("authenticated GET /api/thread-records 200")
 		: bad("authenticated GET /api/thread-records", `status ${threads.status}`);
 
-	// --- unrunnable investigation refused server-side (#520) ------------------
+	// --- unrunnable thread refused server-side (#520) ------------------
 	// Only the refusal: starting a run needs a harness binary on PATH, and this
 	// gate asserts the opposite (a runnable machine fails its clean-machine
 	// precondition), so both cannot share one `pl up`. The run path is covered

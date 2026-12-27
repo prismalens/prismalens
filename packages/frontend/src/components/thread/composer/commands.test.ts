@@ -30,9 +30,9 @@ describe("menuResult (#1024)", () => {
 		expect(offered?.hits.map((h) => h.ref.label)).toEqual(["/report"]);
 	});
 
-	it("lists the page's investigate action first, drops unoffered server app page actions, and keeps agent hits", () => {
+	it("lists the page's run-thread action first, drops unoffered server app page actions, and keeps agent hits", () => {
 		const local: LocalCommand[] = [
-			{ id: "investigate", label: "Investigate", detail: "A run." },
+			{ id: "run-thread", label: "Repeat", detail: "A run." },
 		];
 		const data: ReferenceSearchResult = {
 			hits: [
@@ -53,7 +53,7 @@ describe("menuResult (#1024)", () => {
 
 		const result = menuResult(data, { trigger: "/", query: "" }, local);
 		expect(result?.hits.map((h) => h.ref.id)).toEqual([
-			"investigate",
+			"run-thread",
 			"agent:review",
 		]);
 	});
@@ -77,10 +77,10 @@ describe("menu secondaries (sheet §0.3, #1101)", () => {
 
 	it("shows a page action with no detail by its name alone, never its label again", () => {
 		const result = menuResult(undefined, { trigger: "/", query: "" }, [
-			{ id: "investigate", label: "Investigate" },
+			{ id: "run-thread", label: "Repeat" },
 		]);
 		expect(result?.hits).toHaveLength(1);
-		expect(result?.hits[0]?.ref.label).toBe("/investigate");
+		expect(result?.hits[0]?.ref.label).toBe("/run-thread");
 		expect(result?.hits[0]?.detail).toBeUndefined();
 	});
 });

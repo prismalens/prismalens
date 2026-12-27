@@ -303,7 +303,7 @@ const NO_REASON: FailureWords = {
 	next: "Retry runs it again from here.",
 };
 
-/** A failed investigation's error as a sentence an operator can act on (#743). */
+/** A failed thread's error as a sentence an operator can act on (#743). */
 export function failureWords(
 	error: string | null | undefined,
 	agent = "the agent",

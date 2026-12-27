@@ -17,7 +17,7 @@ import {
 	vi,
 } from "vitest";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import {
 	activityOf,
 	asNew,
@@ -200,11 +200,11 @@ describe("a request id used again", () => {
 
 /**
  * Runs `change` between a call's own checks and the transaction that queues its turn. A start's
- * last awaited public call there is `InvestigationsService.startOrGet`, a send's `DispatchService.afterRestart`.
+ * last awaited public call there is `ThreadRunsService.startOrGet`, a send's `DispatchService.afterRestart`.
  */
 function justBefore(tool: "start" | "send", change: () => Promise<void>) {
 	if (tool === "start") {
-		const service = resolved<InvestigationsService>(InvestigationsService);
+		const service = resolved<ThreadRunsService>(ThreadRunsService);
 		const real = service.startOrGet.bind(service);
 		return vi.spyOn(service, "startOrGet").mockImplementationOnce(async (dto) => {
 			await change();
@@ -271,7 +271,7 @@ describe("limits the person changes after the call began", () => {
 	it("refuse a send with above_level when the thread's own level is raised past the app's limit", async () => {
 		const threadId = await restingThread("auto");
 		const raise = async () => {
-			await prisma.investigation.update({
+			await prisma.thread.update({
 				where: { id: threadId },
 				data: { accessLevel: "full-access" },
 			});
@@ -317,7 +317,7 @@ describe("a settled thread nothing was ever recorded in", () => {
 			body: { settled: true },
 		});
 		const { settledAt, lastActivityAt } =
-			await prisma.investigation.findUniqueOrThrow({ where: { id: threadId } });
+			await prisma.thread.findUniqueOrThrow({ where: { id: threadId } });
 		expect([settledAt, lastActivityAt]).toEqual([expect.any(Date), null]);
 		// The send comes later than the settling, so its own time can't pass for the thread's last change.
 		advance(1_000);

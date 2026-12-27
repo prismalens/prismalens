@@ -62,7 +62,7 @@ const HEADING = "[From the user. Sent while you work]";
 const got = (what: () => string[], label: string, times = 1) =>
 	eventually(async () => what().length, (n) => n >= times, `the agent to get ${label}`, 20_000);
 const quiet = (ms = 2_000) => new Promise((r) => setTimeout(r, ms));
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const becomes = (id: string, status: string) =>
 	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 30_000);
 
@@ -84,7 +84,7 @@ const shown = async (id: string, text: string) =>
 /** A thread whose command runs, and takes messages. */
 async function working(session = "queue-steer", options: { takes?: boolean } = {}) {
 	const key = word();
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness: "claude-code", accessLevel: "full-access" },
 	});
@@ -466,7 +466,7 @@ describe("a thread's first message, no sign of reading it, across an app restart
 		try {
 			const key = word();
 			const text = `Look at the pool fake-session:queue-held ${key}`;
-			const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 				method: "POST",
 				body: { subject: { kind: "none" }, text, harness: "opencode" },
 			});

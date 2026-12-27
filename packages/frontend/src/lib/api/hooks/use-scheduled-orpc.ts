@@ -22,7 +22,7 @@ export function useResumeLine(threadId: string, ownError?: OwnError) {
 				queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
 				queryClient.invalidateQueries({ queryKey: orpc.prSubscriptions.key() }),
 				queryClient.invalidateQueries({
-					queryKey: orpc.investigations.line.key(),
+					queryKey: orpc.threadRuns.line.key(),
 				}),
 			]),
 	});

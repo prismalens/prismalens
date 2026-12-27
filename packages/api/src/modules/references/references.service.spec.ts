@@ -34,7 +34,7 @@ function prisma(over: Record<string, unknown> = {}) {
 		},
 	};
 	return {
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => threads[where.id] ?? null),
 			findMany: vi.fn(async () => []),
 		},
@@ -42,7 +42,7 @@ function prisma(over: Record<string, unknown> = {}) {
 		schedule: { findMany: vi.fn(async () => []) },
 		attachment: { findMany: vi.fn(async () => []) },
 		pullRequest: { findMany: vi.fn(async () => []) },
-		investigationEvent: { findMany: vi.fn(async () => []) },
+		threadEvent: { findMany: vi.fn(async () => []) },
 		referenceUse: { findMany: vi.fn(async () => []), upsert: vi.fn(async () => ({})) },
 		setting: { findUnique: vi.fn(async () => null) },
 		...over,
@@ -163,7 +163,7 @@ describe("ReferencesService (#1024)", () => {
 		writeFileSync(join(root, "pool.test.ts"), "");
 		try {
 			const db = prisma();
-			(db.investigation.findUnique as ReturnType<typeof vi.fn>).mockImplementation(
+			(db.thread.findUnique as ReturnType<typeof vi.fn>).mockImplementation(
 				async () => ({
 					id: RUN,
 					repositoryId: null,
@@ -172,7 +172,7 @@ describe("ReferencesService (#1024)", () => {
 					agentCommands: null,
 				}),
 			);
-			db.investigationEvent.findMany.mockResolvedValue([
+			db.threadEvent.findMany.mockResolvedValue([
 				{
 					event: JSON.stringify({
 						kind: "agent_step",
@@ -226,8 +226,8 @@ describe("ReferencesService (#1024)", () => {
 			createdAt: new Date(2026, 10, 1),
 		}));
 		const db = prisma();
-		db.investigation.findMany.mockResolvedValue(rows as never);
-		db.investigationEvent.findMany.mockResolvedValue([
+		db.thread.findMany.mockResolvedValue(rows as never);
+		db.threadEvent.findMany.mockResolvedValue([
 			{
 				event: JSON.stringify({
 					kind: "harness_tool_call",
@@ -256,7 +256,7 @@ describe("ReferencesService (#1024)", () => {
 
 	it("reports unavailable with FILE_LIST_TIMED_OUT when file lister times out (#1066)", async () => {
 		const db = prisma({
-			investigation: {
+			thread: {
 				findUnique: vi.fn(async () => ({
 					id: RUN,
 					repositoryId: null,

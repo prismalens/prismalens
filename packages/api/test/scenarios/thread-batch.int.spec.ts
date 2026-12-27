@@ -201,7 +201,7 @@ describe("stop with filter.startedBy", () => {
 		const side = await thread({ parentId: starter.id, role: "side question", status: "running" });
 		const grandchild = await child(live.id, { status: "running" });
 		for (const [sessionId, canCancel, state] of [["sub-yes", true, "running"], ["sub-no", false, "running"], ["sub-over", true, "completed"]] as const)
-			await (await db()).subagentSession.create({ data: { investigationId: starter.id, sessionId, title: sessionId, task: "t", state, canCancel } });
+			await (await db()).subagentSession.create({ data: { threadId: starter.id, sessionId, title: sessionId, task: "t", state, canCancel } });
 		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
 		const cancel = vi.spyOn(pl.resolve<InstanceType<typeof DispatchService>>(DispatchService)!, "cancelSubagent").mockReturnValue(true);
 		try {
@@ -239,7 +239,7 @@ describe("stop, archive and settle outcomes", () => {
 		const a = await thread({ status: "running" });
 		const b = await thread({ status: "running" });
 		const counted = await count("stop", { ids: [a.id, b.id] });
-		await (await db()).investigation.update({ where: { id: a.id }, data: { status: "completed" } });
+		await (await db()).thread.update({ where: { id: a.id }, data: { status: "completed" } });
 
 		const result = await apply(counted.batchId);
 
@@ -296,7 +296,7 @@ describe("stop, archive and settle outcomes", () => {
 
 describe("delete", () => {
 	it("hides the threads and their side questions at once but removes nothing, and purges them after the deadline", async () => {
-		const { attachmentsDir } = await import("../../src/modules/investigations/attachments.service.js");
+		const { attachmentsDir } = await import("../../src/modules/thread-runs/attachments.service.js");
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const root = await thread();
 		const own = await child(root.id);
@@ -307,26 +307,26 @@ describe("delete", () => {
 		const runningId = await pl.startChat(`Look into books fake-session:live ${hold}`);
 		try {
 			await eventually(() => status(runningId), (s) => s === "running", "the held run", 20_000);
-			await (await db()).investigation.update({ where: { id: runningId }, data: { parentId: deep.id, rootId: root.id, depth: 3 } });
+			await (await db()).thread.update({ where: { id: runningId }, data: { parentId: deep.id, rootId: root.id, depth: 3 } });
 			const folder = join(pl.workspace, `kept-${hold}`);
 			mkdirSync(folder);
 			writeFileSync(join(folder, "f.txt"), "x");
 			const prisma = await db();
-			await prisma.investigation.update({ where: { id: own.id }, data: { workspace: workspace("in_place", folder) } });
-			await prisma.investigationEvent.create({ data: { investigationId: own.id, seq: 0, branchId: "run", event: JSON.stringify({ kind: "agent_step", text: "Done." }) } });
-			const file = await prisma.attachment.create({ data: { investigationId: own.id, name: "a.txt", mimeType: "text/plain", size: 1, sha256: "x" } });
+			await prisma.thread.update({ where: { id: own.id }, data: { workspace: workspace("in_place", folder) } });
+			await prisma.threadEvent.create({ data: { threadId: own.id, seq: 0, branchId: "run", event: JSON.stringify({ kind: "agent_step", text: "Done." }) } });
+			const file = await prisma.attachment.create({ data: { threadId: own.id, name: "a.txt", mimeType: "text/plain", size: 1, sha256: "x" } });
 			mkdirSync(attachmentsDir(), { recursive: true });
 			writeFileSync(join(attachmentsDir(), file.id), "x");
-			await prisma.job.create({ data: { investigationId: own.id, payload: "{}", status: "succeeded" } });
+			await prisma.job.create({ data: { threadId: own.id, payload: "{}", status: "succeeded" } });
 			await prisma.toolAsk.create({ data: { askId: randomUUID(), threadId: own.id, ask: "{}", status: "closed" } });
 			await prisma.composerDraft.create({ data: { scope: `thread:${own.id}`, body: "{}" } });
 			const all = [root.id, own.id, deep.id, fork.id, side.id, runningId];
 			const left = async () => ({
-				threads: await prisma.investigation.count({ where: { id: { in: all } } }),
-				events: await prisma.investigationEvent.count({ where: { investigationId: own.id } }),
-				attachments: await prisma.attachment.count({ where: { investigationId: own.id } }),
+				threads: await prisma.thread.count({ where: { id: { in: all } } }),
+				events: await prisma.threadEvent.count({ where: { threadId: own.id } }),
+				attachments: await prisma.attachment.count({ where: { threadId: own.id } }),
 				file: existsSync(join(attachmentsDir(), file.id)),
-				jobs: await prisma.job.count({ where: { investigationId: own.id } }),
+				jobs: await prisma.job.count({ where: { threadId: own.id } }),
 				asks: await prisma.toolAsk.count({ where: { threadId: own.id } }),
 				drafts: await prisma.composerDraft.count({ where: { scope: `thread:${own.id}` } }),
 				folder: existsSync(join(folder, "f.txt")),
@@ -351,7 +351,7 @@ describe("delete", () => {
 			await batches.purge(new Date(deadline + 1));
 
 			expect(await left()).toEqual({ threads: 0, events: 0, attachments: 0, file: false, jobs: 0, asks: 0, drafts: 0, folder: true });
-			expect(await prisma.investigation.count({ where: { OR: [{ rootId: root.id }, { parentId: { in: all } }] } })).toBe(0);
+			expect(await prisma.thread.count({ where: { OR: [{ rootId: root.id }, { parentId: { in: all } }] } })).toBe(0);
 			expect(await feedIds()).toEqual([bystander.id]);
 		} finally {
 			releaseRun(hold, pl.fakeState);
@@ -368,7 +368,7 @@ describe("delete", () => {
 		const result = await run("delete", [gone.id]);
 		const start = async (id: string) =>
 			(await toolClient(pl, id))("pl_thread_start", { title: "Sub", brief: "Find why the pool is exhausted and report the cause.", workspace: { kind: "same_project_fresh" }, requestId: randomUUID() });
-		const total = async () => (await db()).investigation.count();
+		const total = async () => (await db()).thread.count();
 
 		const message = await send(`${threadPath(gone.id)}/messages`, { text: "hello" });
 		const refused = await start(gone.id);
@@ -418,11 +418,11 @@ describe("delete", () => {
 	it("archives and then deletes 2,000 threads in one call each, with 2,000 outcomes", async () => {
 		const prisma = await db();
 		const ids = Array.from({ length: 2_000 }, () => randomUUID());
-		await prisma.investigation.createMany({ data: ids.map((id) => ({ id, kind: "chat", status: "completed", title: "bulk", lastTurnOutcome: "answered" })) });
+		await prisma.thread.createMany({ data: ids.map((id) => ({ id, kind: "chat", status: "completed", title: "bulk", lastTurnOutcome: "answered" })) });
 
 		const archived = await run("archive", ids);
 		expect([archived.outcomes.length, archived.done]).toEqual([2_000, 2_000]);
-		expect(await prisma.investigation.count({ where: { archivedAt: { not: null } } })).toBe(2_000);
+		expect(await prisma.thread.count({ where: { archivedAt: { not: null } } })).toBe(2_000);
 		const deleted = await run("delete", ids);
 
 		expect([deleted.outcomes.length, deleted.done]).toEqual([2_000, 2_000]);
@@ -438,9 +438,9 @@ describe("a deleted thread while Undo is open", () => {
 		(await thread({ title: "lists-mark gone", ...data })).id,
 		(await thread({ title: "lists-mark kept", ...data })).id,
 	] as const;
-	const unreadEvent = async (investigationId: string) =>
+	const unreadEvent = async (threadId: string) =>
 		(await (await db()).attentionEvent.create({
-			data: { investigationId, kind: "finished", status: "completed", ordinal: 1, generation: 0, notify: true },
+			data: { threadId, kind: "finished", status: "completed", ordinal: 1, generation: 0, notify: true },
 		})).id;
 	const unique = (ids: string[]) => [...new Set(ids)].sort();
 
@@ -505,9 +505,9 @@ describe("a deleted thread while Undo is open", () => {
 
 	it("is not a message search hit and is not counted in its total", async () => {
 		const [gone, kept] = await pair();
-		for (const investigationId of [gone, kept])
-			await (await db()).investigationEvent.create({
-				data: { investigationId, seq: 0, branchId: "run", event: JSON.stringify({ kind: "agent_step", text: "The zebrafish pool drained." }) },
+		for (const threadId of [gone, kept])
+			await (await db()).threadEvent.create({
+				data: { threadId, seq: 0, branchId: "run", event: JSON.stringify({ kind: "agent_step", text: "The zebrafish pool drained." }) },
 			});
 		const search = async () => {
 			const found = await pl.api<SearchMessages>("/threads/search-messages?q=zebrafish");
@@ -543,7 +543,7 @@ describe("a deleted thread while Undo is open", () => {
 		const out = await executeTool(tool, args, { runId, signal: new AbortController().signal });
 		// The answer names each thread by the first eight characters of its id.
 		const short = [...out.output.matchAll(/^- ([0-9a-f]{8}) "/gm)].map((m) => m[1] as string);
-		const rows = await (await pl.prisma()).investigation.findMany({ select: { id: true } });
+		const rows = await (await pl.prisma()).thread.findMany({ select: { id: true } });
 		return unique(short.map((s) => rows.filter((r) => r.id.startsWith(s))).flatMap((r) => (r.length === 1 && r[0] ? [r[0].id] : [])));
 	};
 
@@ -620,7 +620,7 @@ describe("what a count says about messages still waiting", () => {
 		const prisma = await db();
 		for (const item of items)
 			await prisma.queueItem.create({
-				data: { id: randomUUID(), investigationId: threadId, senderKind: "person", text: "and the logs", ...item },
+				data: { id: randomUUID(), threadId: threadId, senderKind: "person", text: "and the logs", ...item },
 			});
 	}
 	const gone = [{ state: "handed_over" }, { state: "read" }, { state: "taken_back" }];

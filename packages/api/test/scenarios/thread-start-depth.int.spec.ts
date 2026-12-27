@@ -35,11 +35,11 @@ beforeEach(async () => {
 	await setTree();
 });
 
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 
 const ends = async (id: string) => {
 	await eventually(
-		() => pl.investigation(id),
+		() => pl.thread(id),
 		(i) => i.status === "completed",
 		`thread ${id} to be completed`,
 		WAIT_MS,
@@ -81,7 +81,7 @@ describe("Threads an agent starts reach three deep", () => {
 		const refused = await call(three, "pl_thread_start", startArgs());
 		expect(refused.value.error).toBe("limit_reached");
 		const db = await pl.prisma();
-		expect(await db.investigation.count({ where: { parentId: three } })).toBe(0);
+		expect(await db.thread.count({ where: { parentId: three } })).toBe(0);
 		expect(await db.pendingAction.count({ where: { callerId: three } })).toBe(0);
 	});
 
@@ -89,7 +89,7 @@ describe("Threads an agent starts reach three deep", () => {
 		const root = await idleStarter();
 		const two = await start(await start(root));
 		await ends(two);
-		const { investigationId: fork } = await pl.api<{ investigationId: string }>(`${threadPath(two)}/fork`, {
+		const { threadId: fork } = await pl.api<{ threadId: string }>(`${threadPath(two)}/fork`, {
 			method: "POST",
 			body: { mode: "fork", text: "Try the replica." },
 		});

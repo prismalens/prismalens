@@ -9,7 +9,7 @@
 export type ComposerMode = "draft" | "live" | "continue" | "resume" | "ended";
 
 export type ComposerKeyAction =
-	"investigate" | "queue" | "now" | "stop" | "blur" | null;
+	"run-thread" | "queue" | "now" | "stop" | "blur" | null;
 
 export interface ComposerKey {
 	key: string;
@@ -38,7 +38,7 @@ export function composerKeyAction(
 	if (e.isComposing) return null;
 	if (e.key === "Escape") return turnInFlight ? "stop" : "blur";
 	if (e.key !== "Enter" || e.shiftKey || e.altKey) return null;
-	if (!talksToSession(mode)) return "investigate";
+	if (!talksToSession(mode)) return "run-thread";
 	return e.ctrlKey || e.metaKey ? "now" : "queue";
 }
 

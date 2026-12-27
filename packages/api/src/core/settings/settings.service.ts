@@ -3,7 +3,7 @@
 
 import { Injectable, Optional } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { removeAllAttachmentFiles } from "../../modules/investigations/attachments.service.js";
+import { removeAllAttachmentFiles } from "../../modules/thread-runs/attachments.service.js";
 import { removeInstanceDirs } from "../harness/agent-instance.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
@@ -18,13 +18,13 @@ export class ActiveRunsError extends Error {
 	}
 }
 
-type LiveRunCounts = Pick<PrismaService, "investigation" | "job">;
+type LiveRunCounts = Pick<PrismaService, "thread" | "job">;
 
 /** Runs still live: a cancelled run's job keeps writing until it unwinds, so it counts too (#1372). */
 async function liveRuns(db: LiveRunCounts): Promise<number> {
 	const where = { status: { in: ["pending", "running"] } };
 	const [runs, jobs] = await Promise.all([
-		db.investigation.count({ where }),
+		db.thread.count({ where }),
 		db.job.count({ where }),
 	]);
 	return Math.max(runs, jobs);
@@ -65,7 +65,7 @@ export class SettingsService {
 	 * What is left is ordering: a create that commits *after* the reset commits
 	 * lands on a row the reset just deleted, and fails on the foreign
 	 * key (Prisma P2003) rather than telling anyone why. This flag closes that
-	 * window at the front — `investigations.service.ts::startOrGet` refuses
+	 * window at the front — `threadRuns.service.ts::startOrGet` refuses
 	 * while it is set — and the P2003 mapping there covers the create that was
 	 * already in flight when it went up.
 	 *
@@ -112,7 +112,7 @@ export class SettingsService {
 	// DANGER ZONE OPERATIONS
 	// =============================================================================
 
-	/** Investigations queued or running; a reset under them deletes rows a run is still writing (#605 edge 28). */
+	/** Threads queued or running; a reset under them deletes rows a run is still writing (#605 edge 28). */
 	async activeRunCount(): Promise<number> {
 		return Math.max(await liveRuns(this.prisma), this.runsInFlight());
 	}
@@ -138,7 +138,7 @@ export class SettingsService {
 			await tx.prDelivery.deleteMany({});
 			// No relation reaches it: it holds PR URLs, account names and text hashes (#1179).
 			await tx.prOwnWrite.deleteMany({});
-			await tx.investigation.deleteMany({});
+			await tx.thread.deleteMany({});
 			await tx.threadBatch.deleteMany({});
 			await tx.attachment.deleteMany({});
 		});
@@ -160,7 +160,7 @@ export class SettingsService {
 			await tx.prDelivery.deleteMany({});
 			// No relation reaches it: it holds PR URLs, account names and text hashes (#1179).
 			await tx.prOwnWrite.deleteMany({});
-			await tx.investigation.deleteMany({});
+			await tx.thread.deleteMany({});
 			await tx.threadBatch.deleteMany({});
 			await tx.attachment.deleteMany({});
 			// Integrations

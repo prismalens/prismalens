@@ -26,12 +26,12 @@ const events = async (id: string) =>
 describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 	it("Given pl_wakeup_schedule, When its time comes after the run ended, Then the thread resumes and the agent hears its own reason", async () => {
 		const runId = await pl.startChat("RolloutSlow fake-session:wakeup");
-		await eventually(async () => (await pl.investigation(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
+		await eventually(async () => (await pl.thread(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
 
 		const scheduled = (await events(runId)).find((e) => e.kind === "wake_scheduled");
 		expect(scheduled).toMatchObject({ wakeKind: "agent", reason: "Check the rollout of revision 42" });
 		const db = await pl.prisma();
-		const [wake] = await db.threadWake.findMany({ where: { investigationId: runId, kind: "agent", state: "pending" } });
+		const [wake] = await db.threadWake.findMany({ where: { threadId: runId, kind: "agent", state: "pending" } });
 		expect(wake?.at.getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
 		// Its time comes: the lifecycle pass takes the thread up again.
 		await db.threadWake.update({ where: { id: wake?.id ?? "" }, data: { at: new Date(Date.now() - 1000) } });
@@ -50,9 +50,9 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 
 	it("Given a thread with its agent's wake pending, When the user settles it, Then the wake waits out Undo's window and is then cancelled; a wake left on a settled thread is cancelled too, and one a Stop holds stays pending", async () => {
 		const runId = await pl.startChat("SettledSlow fake-session:wakeup");
-		await eventually(async () => (await pl.investigation(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
+		await eventually(async () => (await pl.thread(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
 		const db = await pl.prisma();
-		const pending = () => db.threadWake.findMany({ where: { investigationId: runId, kind: "agent", state: "pending" } });
+		const pending = () => db.threadWake.findMany({ where: { threadId: runId, kind: "agent", state: "pending" } });
 		expect(await pending()).toHaveLength(1);
 
 		const settled = (await pl.api(`/threads/${runId}/settle`, { method: "POST", body: { settled: true } })) as {
@@ -71,12 +71,12 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 			["completed", null, "cancelled"],
 			["cancelled", new Date(), "pending"],
 		] as const) {
-			await db.investigation.update({
+			await db.thread.update({
 				where: { id: runId },
 				data: { status, ...(stoppedAt ? { settledAt: null } : {}) },
 			});
 			const wake = await db.threadWake.create({
-				data: { investigationId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "stale", payload: "{}", stoppedAt },
+				data: { threadId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "stale", payload: "{}", stoppedAt },
 			});
 			const before = (await events(runId)).length;
 			await (await pl.sessions()).process();
@@ -88,7 +88,7 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 
 	it("Given a settled thread the user reopens, When its agent schedules a wake, Then the wake takes the thread up again", async () => {
 		const runId = await pl.startChat("ReopenedSlow fake-session:wakeup");
-		await eventually(async () => (await pl.investigation(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
+		await eventually(async () => (await pl.thread(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
 		await pl.api(`/threads/${runId}/settle`, { method: "POST", body: { settled: true } });
 		// The user reopens it with a message: new activity after the settle.
 		await pl.api(`${threadPath(runId)}/messages`, { method: "POST", body: { text: "Look again please", mode: "queue" } });
@@ -98,10 +98,10 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 			"the reopened thread answers",
 			60_000,
 		);
-		await eventually(async () => (await pl.investigation(runId)).status, (s) => s === "completed", "the follow-up ends", 60_000);
+		await eventually(async () => (await pl.thread(runId)).status, (s) => s === "completed", "the follow-up ends", 60_000);
 		const db = await pl.prisma();
 		const wake = await db.threadWake.create({
-			data: { investigationId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "Check after the reopen", payload: "{}" },
+			data: { threadId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "Check after the reopen", payload: "{}" },
 		});
 		await (await pl.sessions()).process();
 		await pl.tick();

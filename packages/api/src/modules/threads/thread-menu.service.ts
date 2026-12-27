@@ -18,14 +18,14 @@ import {
 	retryAttachments,
 	undeliveredFirstMessage,
 } from "@prismalens/contracts";
-import type { Investigation } from "@prismalens/database";
+import type { Thread } from "@prismalens/database";
 import { buildFreshSummary, type Handoff } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { AttachmentsService } from "../investigations/attachments.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { AttachmentsService } from "../thread-runs/attachments.service.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { committedHeads } from "./committed-heads.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { subagentNote, subagentRecord } from "./subagent-record.js";
@@ -42,13 +42,13 @@ export class ThreadMenuService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly threads: ThreadsService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 		private readonly attachments: AttachmentsService,
 	) {}
 
 	/** What a fork or side question of this thread carries, as its box says (#1176 D13). */
 	async forkPreview(id: string): Promise<ForkPreview> {
-		const parent = await this.prisma.investigation.findUnique({
+		const parent = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { id: true, harness: true },
 		});
@@ -72,7 +72,7 @@ export class ThreadMenuService {
 						.label
 				: null;
 		return buildFreshSummary({
-			events: await this.investigations.allEvents(parent.id),
+			events: await this.threadRuns.allEvents(parent.id),
 			from,
 			budgetChars: FORK_SUMMARY_CHARS,
 			opening: `You are starting from a conversation ${from ?? "an agent"} had in another thread. A summary of it follows; that thread is unchanged.`,
@@ -87,7 +87,7 @@ export class ThreadMenuService {
 	/** Archive hides a thread from the list; a running one is stopped or settled first. */
 	async archive(id: string, on: boolean) {
 		if (on) {
-			const row = await this.prisma.investigation.findUnique({
+			const row = await this.prisma.thread.findUnique({
 				where: { id },
 				select: { status: true },
 			});
@@ -102,14 +102,14 @@ export class ThreadMenuService {
 	/** "Continue as thread" (#1334 L8): a new idle thread that holds a sub-agent's stored record as its own. */
 	async continueSubagent(id: string, sessionId: string) {
 		const [parent, agent] = await Promise.all([
-			this.prisma.investigation.findUnique({ where: { id } }),
-			this.investigations.subagent(id, sessionId),
+			this.prisma.thread.findUnique({ where: { id } }),
+			this.threadRuns.subagent(id, sessionId),
 		]);
 		if (!parent || !agent)
 			throw new ORPCError("NOT_FOUND", { message: "No such sub-agent" });
 		const [{ events, capped }, { result, cut }] = await Promise.all([
-			this.investigations.subagentEvents(id, sessionId),
-			this.investigations.subagentReturn(id, sessionId),
+			this.threadRuns.subagentEvents(id, sessionId),
+			this.threadRuns.subagentReturn(id, sessionId),
 		]);
 		const work = {
 			parent: { id, title: parent.title },
@@ -121,13 +121,13 @@ export class ThreadMenuService {
 				RunWorkspaceSchema.safeParse(safeParseJsonObject(parent.workspace)).data
 					?.cwd ?? null,
 		};
-		const { investigationId } = await this.startFrom(parent, "fork", "", {
+		const { threadId } = await this.startFrom(parent, "fork", "", {
 			title: agent.title,
 			carry: subagentNote(work),
 			holding: subagentRecord(work),
 		});
 		liveChanges.noteTopic("threads");
-		return { investigationId };
+		return { threadId };
 	}
 
 	private async flag(
@@ -137,12 +137,12 @@ export class ThreadMenuService {
 	) {
 		const at = on ? clock.date() : null;
 		// The row's own updatedAt orders the list; a flag never moves it (#1020).
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { updatedAt: true },
 		});
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
-		await this.prisma.investigation.update({
+		await this.prisma.thread.update({
 			where: { id },
 			data: { [field]: at, updatedAt: row.updatedAt },
 		});
@@ -152,12 +152,12 @@ export class ThreadMenuService {
 
 	/** Auto-settle: never keeps a quiet thread out of Settled; `default` follows the setting (#1334 L2). */
 	async setAutoSettle(id: string, mode: AutoSettle) {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id },
 			select: { updatedAt: true },
 		});
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
-		await this.prisma.investigation.update({
+		await this.prisma.thread.update({
 			where: { id },
 			data: { autoSettle: mode, updatedAt: row.updatedAt },
 		});
@@ -167,7 +167,7 @@ export class ThreadMenuService {
 
 	/** Keep as thread: a side question becomes a fork, listed as a sibling marked forked-from. */
 	async keep(id: string) {
-		const kept = await this.prisma.investigation.updateMany({
+		const kept = await this.prisma.thread.updateMany({
 			where: { id, role: SIDE_QUESTION },
 			data: { role: FORK_ROLE.fork },
 		});
@@ -181,25 +181,22 @@ export class ThreadMenuService {
 
 	// A fork claims a new draft. Its files must survive deletion of the failed thread.
 	private async retryOpening(id: string, text: string) {
-		const first = undeliveredFirstMessage(
-			await this.investigations.allEvents(id),
-		);
+		const first = undeliveredFirstMessage(await this.threadRuns.allEvents(id));
 		if (!first || first.text !== text)
 			throw new ORPCError("CONFLICT", {
 				message: "This message has changed. Reload the thread.",
 			});
 		// The durable opening row identifies one retry across tabs and lost responses.
-		const { id: attemptId } =
-			await this.prisma.investigationEvent.findUniqueOrThrow({
-				where: {
-					investigationId_branchId_seq: {
-						investigationId: id,
-						branchId: first.branchId,
-						seq: first.seq,
-					},
+		const { id: attemptId } = await this.prisma.threadEvent.findUniqueOrThrow({
+			where: {
+				threadId_branchId_seq: {
+					threadId: id,
+					branchId: first.branchId,
+					seq: first.seq,
 				},
-				select: { id: true },
-			});
+			},
+			select: { id: true },
+		});
 		const accepted = await this.threads.admitted(attemptId);
 		if (accepted) return { accepted };
 		const { attachments: files, attachmentsAt } = retryAttachments(
@@ -233,7 +230,7 @@ export class ThreadMenuService {
 		choice: RunChoice = {},
 		retryFirst = false,
 	) {
-		const parent = await this.prisma.investigation.findUnique({
+		const parent = await this.prisma.thread.findUnique({
 			where: { id },
 		});
 		if (!parent)
@@ -261,7 +258,7 @@ export class ThreadMenuService {
 
 	/** Starts a thread beside `parent`, on its project, agent and level unless `choice` says otherwise. */
 	private async startFrom(
-		parent: Investigation,
+		parent: Thread,
 		mode: "fork" | "side",
 		text: string,
 		from: {

@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { homeTree } from "@prismalens/config";
+import { describe, expect, it, vi } from "vitest";
+import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import type { SettingsService } from "../../core/settings/settings.service.js";
+import type { InternalThreadResultDto } from "./dto/index.js";
+import { ThreadRunsService } from "./threadRuns.service.js";
+
+function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
+	// The guarded write honours the WHERE the way SQLite would (#673 w59).
+	const refuses = (where: { stopRequestedAt?: null }) =>
+		"stopRequestedAt" in where && stopRequestedAt !== null;
+	const tx = {
+		thread: {
+			count: vi.fn(async () => 0),
+			updateMany: vi.fn(async ({ where }: { where: { stopRequestedAt?: null } }) => ({
+				count: refuses(where) ? 0 : 1,
+			})),
+		},
+		pushOutbox: { create: vi.fn() },
+	};
+	const prisma = {
+		thread: {
+			findUnique: vi.fn(async () => ({
+				status: "running",
+				kind,
+			})),
+			findMany: vi.fn(async () => []),
+			count: vi.fn(async () => 0),
+			updateMany: vi.fn(async ({ where }: { where: { stopRequestedAt?: null } }) => ({
+				count: refuses(where) ? 0 : 1,
+			})),
+		},
+		$transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) =>
+			fn(tx),
+		),
+	};
+	const service = new ThreadRunsService(
+		prisma as unknown as PrismaService,
+		{} as SettingsService,
+	);
+	vi.spyOn(service, "findById").mockResolvedValue(null);
+	return { service, tx, prisma };
+}
+
+describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () => {
+	it("the status write skips once stopRequestedAt is set and says so", async () => {
+		const { service, prisma, tx } = serviceWith("report", new Date());
+		const findUnique = vi.mocked(prisma.thread.findUnique);
+		findUnique.mockClear();
+
+		expect(
+			await service.updateStatusInternal("inv-1", "failed", undefined, "boom"),
+		).toBeNull();
+		// A failure owes a push, so it writes in a transaction (#859); a refused one owes none.
+		expect(tx.pushOutbox.create).not.toHaveBeenCalled();
+		expect(tx.thread.updateMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: expect.objectContaining({
+					stopRequestedAt: null,
+					NOT: { status: "cancelled" },
+				}),
+				data: expect.objectContaining({ liveTurn: null, stopRequestedAt: null }),
+			}),
+		);
+		expect(findUnique).not.toHaveBeenCalled();
+	});
+
+	it("a cancelled write is never refused by the stop guard", async () => {
+		const { service, prisma } = serviceWith("report", new Date());
+
+		await service.updateStatusInternal("inv-1", "cancelled", undefined, "Thread cancelled");
+
+		const [[args]] = vi.mocked(prisma.thread.updateMany).mock.calls as unknown as [
+			[{ where: Record<string, unknown> }],
+		];
+		expect(args.where).not.toHaveProperty("stopRequestedAt");
+	});
+
+	it("the result write skips and answers null", async () => {
+		const { service, tx } = serviceWith("chat", new Date());
+
+		const written = await service.writeResultWithRelations("inv-1", {
+			status: "completed",
+			summary: "s",
+		} as InternalThreadResultDto);
+
+		expect(written).toBeNull();
+		expect(tx.thread.updateMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: expect.objectContaining({ stopRequestedAt: null }),
+			}),
+		);
+	});
+});
+
+describe("runs as threads (#673)", () => {
+	it("a chat that completes is written completed", async () => {
+		const { service, tx } = serviceWith("chat");
+
+		await service.writeResultWithRelations("inv-1", {
+			status: "completed",
+		} as InternalThreadResultDto);
+
+		expect(tx.thread.updateMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				data: expect.objectContaining({ status: "completed" }),
+			}),
+		);
+	});
+});
+
+describe("admission per subject (#1020)", () => {
+	function admitting(live: unknown) {
+		const tx = {
+			thread: {
+				findFirst: vi.fn(async () => live),
+				create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: "new", ...data })),
+			},
+		};
+		const prisma = {
+			$transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
+		};
+		const settings = {
+			isResetting: () => false,
+			resetGeneration: () => 0,
+			resetSince: () => false,
+		};
+		const service = new ThreadRunsService(
+			prisma as unknown as PrismaService,
+			settings as unknown as SettingsService,
+		);
+		return { service, tx };
+	}
+
+	it("two project threads on one project never collide: no live lookup, a new run each time", async () => {
+		const { service, tx } = admitting({ id: "busy" });
+
+		const a = await service.startOrGet({ repositoryId: "repo-1", kind: "chat" });
+
+		expect(a.created).toBe(true);
+		expect(tx.thread.findFirst).not.toHaveBeenCalled();
+		expect(tx.thread.create).toHaveBeenCalledWith({
+			data: expect.objectContaining({ repositoryId: "repo-1", kind: "chat", liveTurn: "answer" }),
+		});
+	});
+
+	it("runs onCreate inside the create's transaction, and a throw there leaves no run behind", async () => {
+		const { service, tx } = admitting(null);
+		const onCreate = vi.fn(async () => {});
+		await service.startOrGet({ repositoryId: "repo-1", kind: "chat", onCreate });
+		expect(onCreate).toHaveBeenCalledWith(tx, "new");
+
+		const failing = admitting(null);
+		await expect(
+			failing.service.startOrGet({
+				kind: "chat",
+				onCreate: async () => {
+					throw new Error("claimed elsewhere");
+				},
+			}),
+		).rejects.toThrow(/claimed elsewhere/);
+	});
+
+	it("a schedule still admits one live run", async () => {
+		const { service, tx } = admitting({ id: "busy" });
+
+		const got = await service.startOrGet({ scheduleId: "sch-1", kind: "chat" });
+
+		expect(got).toEqual({ thread: { id: "busy" }, created: false });
+		expect(tx.thread.findFirst).toHaveBeenCalledWith(
+			expect.objectContaining({ where: expect.objectContaining({ scheduleId: "sch-1" }) }),
+		);
+		expect(tx.thread.create).not.toHaveBeenCalled();
+	});
+});
+
+describe("subagentEvents (#1176 D16)", () => {
+	it("filters by lane (path includes sessionId) and respects its cap", async () => {
+		const { service, prisma } = serviceWith();
+		const validRunId = "11111111-1111-4111-8111-111111111111";
+		const sessionId = "sub-123";
+		const otherSessionId = "other-456";
+
+		// Create mock events: matching lane, non-matching lane, invalid json, non-matching kind
+		const rows = [
+			{
+				event: JSON.stringify({
+					kind: "agent_step",
+					runId: validRunId,
+					branchId: "run",
+					path: [sessionId],
+					seq: 1,
+					label: null,
+					ts: "2026-11-18T00:00:01.000Z",
+					text: "step in lane",
+					toolCalls: [],
+				}),
+			},
+			{
+				event: JSON.stringify({
+					kind: "agent_step",
+					runId: validRunId,
+					branchId: "run",
+					path: [otherSessionId],
+					seq: 2,
+					label: null,
+					ts: "2026-11-18T00:00:02.000Z",
+					text: "step in other lane",
+					toolCalls: [],
+				}),
+			},
+			{
+				event: "invalid-json",
+			},
+			{
+				event: JSON.stringify({
+					kind: "tool_result",
+					runId: validRunId,
+					branchId: "run",
+					path: [sessionId, "nested"],
+					seq: 3,
+					label: null,
+					ts: "2026-11-18T00:00:03.000Z",
+					result: {
+						name: "bash",
+						toolCallId: "c1",
+						source: "ls",
+						ok: true,
+						error: null,
+						preview: "ok",
+					},
+				}),
+			},
+		];
+
+		(prisma as any).threadEvent = {
+			findMany: vi.fn(async () => rows),
+		};
+
+		const res = await service.subagentEvents(validRunId, sessionId);
+		expect(res.capped).toBe(false);
+		expect(res.events).toHaveLength(2);
+		expect(res.events[0]?.kind).toBe("agent_step");
+		expect(res.events[1]?.kind).toBe("tool_result");
+
+		// Test cap: generate SUBAGENT_EVENTS_MAX + 5 events
+		const manyRows = Array.from({ length: 2005 }, (_, i) => ({
+			event: JSON.stringify({
+				kind: "agent_step",
+				runId: validRunId,
+				branchId: "run",
+				path: [sessionId],
+				seq: i + 1,
+				label: null,
+				ts: "2026-11-18T00:00:01.000Z",
+				text: `step ${i}`,
+				toolCalls: [],
+			}),
+		}));
+
+		(prisma as any).threadEvent.findMany.mockResolvedValueOnce(manyRows);
+		const cappedRes = await service.subagentEvents(validRunId, sessionId);
+		expect(cappedRes.capped).toBe(true);
+		expect(cappedRes.events).toHaveLength(2000);
+	});
+});
+
+describe("delete (#1487)", () => {
+	function threadFolders(id: string) {
+		return [homeTree.dataRuns(id), join(homeTree.snapshots(), id)];
+	}
+	const present = (id: string) => threadFolders(id).map((folder) => existsSync(join(folder, "x")));
+	type Tables = { threads: Set<string>; deliveries: Set<string> };
+
+	/** Only a committed transaction changes the tables. */
+	function deleting(ids: string[], commitFails = false) {
+		for (const folder of ids.flatMap(threadFolders)) {
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(join(folder, "x"), "x");
+		}
+		const rows: Tables = { threads: new Set(ids), deliveries: new Set(ids) };
+		const filesAtCommit: boolean[][] = [];
+		const untracked = { deleteMany: async () => ({ count: 0 }) };
+		const writer = (tables: Tables) => ({
+			job: untracked,
+			toolAsk: untracked,
+			composerDraft: untracked,
+			attachment: untracked,
+			pushOutbox: untracked,
+			$executeRaw: async () => 0,
+			prDelivery: {
+				deleteMany: async ({ where }: { where: { threadId: string } }) => {
+					tables.deliveries.delete(where.threadId);
+				},
+			},
+			thread: {
+				delete: async ({ where }: { where: { id: string } }) => {
+					if (!tables.threads.delete(where.id)) throw new Error("Record to delete does not exist");
+				},
+			},
+		});
+		const prisma = {
+			attachment: { findMany: async () => [] },
+			$transaction: async (run: (tx: ReturnType<typeof writer>) => Promise<void>) => {
+				const draft = { threads: new Set(rows.threads), deliveries: new Set(rows.deliveries) };
+				await run(writer(draft));
+				filesAtCommit.push(...ids.map(present));
+				if (commitFails) throw new Error("database is locked");
+				Object.assign(rows, draft);
+			},
+		};
+		const service = new ThreadRunsService(
+			prisma as unknown as PrismaService,
+			{} as SettingsService,
+		);
+		return { service, rows, filesAtCommit };
+	}
+	const stored = (rows: Tables) => ({ threads: [...rows.threads], deliveries: [...rows.deliveries] });
+
+	it("deletes the asked thread's rows and no other's, and removes its files only after the commit", async () => {
+		const { service, rows, filesAtCommit } = deleting(["gone", "other"]);
+
+		expect(await service.delete("gone")).toBe(true);
+
+		expect(stored(rows)).toEqual({ threads: ["other"], deliveries: ["other"] });
+		expect(filesAtCommit).toEqual([[true, true], [true, true]]);
+		expect(threadFolders("gone").map((folder) => existsSync(folder))).toEqual([false, false]);
+		expect(present("other")).toEqual([true, true]);
+	});
+
+	it("keeps the rows and the files when the commit fails", async () => {
+		const { service, rows } = deleting(["stays"], true);
+
+		expect(await service.delete("stays")).toBe(false);
+
+		expect(stored(rows)).toEqual({ threads: ["stays"], deliveries: ["stays"] });
+		expect(present("stays")).toEqual([true, true]);
+	});
+});

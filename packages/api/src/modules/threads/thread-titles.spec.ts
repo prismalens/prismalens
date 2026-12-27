@@ -73,14 +73,14 @@ describe("joiner-only text is no title (review of #1040)", () => {
 		expect(agentTitle(`${zwj} ${zwj} ${zwj}`)).toMatchObject({ error: expect.any(String) });
 		expect(agentTitle(`Fix ${zwj} the ${zwnj} page`)).toEqual({ title: "Fix the page" });
 		expect(agentTitle(`Fix ${zwj} ${zwnj} page`)).toEqual({ title: "Fix page" });
-		const db = { investigation: { updateMany: vi.fn() } };
+		const db = { thread: { updateMany: vi.fn() } };
 		await expect(renameThread(db as never, "t1", zwj)).rejects.toMatchObject({ code: "BAD_REQUEST" });
-		expect(db.investigation.updateMany).not.toHaveBeenCalled();
+		expect(db.thread.updateMany).not.toHaveBeenCalled();
 	});
 });
 
 const prisma = () => ({
-	investigation: {
+	thread: {
 		updateMany: vi.fn(async () => ({ count: 1 })),
 		findUnique: vi.fn(async () => ({ title: "Named by hand" })),
 	},
@@ -119,7 +119,7 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 			title: "Retry loop in checkout",
 			kept: false,
 		});
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: { id: "run-1", OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }] },
 			data: { title: "Retry loop in checkout", titleSetBy: "agent" },
 		});
@@ -127,7 +127,7 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 
 	it("leaves a thread the user named, and says what it is called", async () => {
 		const db = prisma();
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		expect(await setAgentTitle(db as never, "run-1", "Retry loop in checkout")).toEqual({
 			title: "Named by hand",
 			kept: true,
@@ -140,11 +140,11 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 			id: "t-1",
 			title: "Checkout retries",
 		});
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: { id: "t-1" },
 			data: { title: "Checkout retries", titleSetBy: "user" },
 		});
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		await expect(renameThread(db as never, "nope", "x")).rejects.toMatchObject({
 			code: "NOT_FOUND",
 		});
@@ -157,14 +157,14 @@ describe("setAgentTitle and renameThread (#1020)", () => {
 describe("instantTitle (#1101)", () => {
 	it("takes the first sentence of a multi-sentence brief", () => {
 		expect(
-			instantTitle("Investigate payment webhook failures. Check database connection pool.", 80),
-		).toBe("Investigate payment webhook failures");
+			instantTitle("Repeat payment webhook failures. Check database connection pool.", 80),
+		).toBe("Repeat payment webhook failures");
 	});
 
 	it("takes the first non-empty line of multi-line text", () => {
 		expect(
 			instantTitle("\n\n  \nInvestigate payment webhook failures\nSecond line details", 80),
-		).toBe("Investigate payment webhook failures");
+		).toBe("Repeat payment webhook failures");
 	});
 
 	it("cuts a clipped title at a word, the ellipsis inside the max length", () => {
@@ -175,12 +175,12 @@ describe("instantTitle (#1101)", () => {
 
 	it("drops trailing periods", () => {
 		expect(
-			instantTitle("Investigate payment webhook failures.", 80),
-		).toBe("Investigate payment webhook failures");
+			instantTitle("Repeat payment webhook failures.", 80),
+		).toBe("Repeat payment webhook failures");
 	});
 
 	it("is never empty for text with words", () => {
-		expect(instantTitle("Investigate", 80)).toBe("Investigate");
+		expect(instantTitle("Repeat", 80)).toBe("Repeat");
 	});
 });
 
@@ -256,7 +256,7 @@ describe("setGeneratedTitle (#1101)", () => {
 	// Deliberately changed by e1c1235096: data.titleSetBy is "generated"
 	it("unforced write needs titleSetBy null and title equal to expected, returning false if rename landed meanwhile", async () => {
 		const db = {
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
 		};
@@ -265,7 +265,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			force: false,
 		});
 		expect(success).toBe(true);
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: {
 				id: "run-1",
 				title: "Instant Title",
@@ -277,7 +277,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			},
 		});
 
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		const failed = await setGeneratedTitle(db as never, "run-1", "Generated Title", {
 			title: "Instant Title",
 			force: false,
@@ -288,7 +288,7 @@ describe("setGeneratedTitle (#1101)", () => {
 	// Deliberately changed by e1c1235096: data.titleSetBy is "generated"; forced where has OR [{titleSetBy:null},{titleSetBy:{not:"user"}}]
 	it("forced write ignores titleSetBy but still needs the expected title", async () => {
 		const db = {
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
 		};
@@ -297,7 +297,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			force: true,
 		});
 		expect(success).toBe(true);
-		expect(db.investigation.updateMany).toHaveBeenCalledWith({
+		expect(db.thread.updateMany).toHaveBeenCalledWith({
 			where: {
 				id: "run-1",
 				title: "User Title",
@@ -309,7 +309,7 @@ describe("setGeneratedTitle (#1101)", () => {
 			},
 		});
 
-		db.investigation.updateMany.mockResolvedValue({ count: 0 });
+		db.thread.updateMany.mockResolvedValue({ count: 0 });
 		const failed = await setGeneratedTitle(db as never, "run-1", "Forced Title", {
 			title: "Old Title",
 			force: true,
@@ -349,7 +349,7 @@ describe("title precedence, length and filler rules (#1101)", () => {
 
 		return {
 			row,
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
 					if (matchArm(where)) {
 						if (typeof data.title === "string") row.title = data.title;
@@ -426,12 +426,12 @@ describe("title precedence, length and filler rules (#1101)", () => {
 		const res = await setAgentTitle(
 			db as never,
 			"run-1",
-			"Investigate the nightly orders export job timeouts since Tuesday",
+			"Repeat the nightly orders export job timeouts since Tuesday",
 		);
 		expect(res.title.length).toBeLessThanOrEqual(50);
-		expect(res.title).toBe("Investigate the nightly orders export job timeouts");
+		expect(res.title).toBe("Repeat the nightly orders export job timeouts");
 		expect(db.row.title.length).toBeLessThanOrEqual(50);
-		expect(db.row.title).toBe("Investigate the nightly orders export job timeouts");
+		expect(db.row.title).toBe("Repeat the nightly orders export job timeouts");
 	});
 
 	it("instantTitle strips filler repeatedly and cuts at a word", () => {

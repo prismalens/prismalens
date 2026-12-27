@@ -30,7 +30,7 @@ const refusal = async (res: Response) => {
 };
 
 async function idle(): Promise<string> {
-	const made = await (await pl.prisma()).investigation.create({
+	const made = await (await pl.prisma()).thread.create({
 		data: { kind: "chat", status: "completed", harness: "claude-code", title: "managed", lastTurnOutcome: "answered" },
 	});
 	return made.id;
@@ -96,7 +96,7 @@ describe("PATCH a job", () => {
 describe("POST a job", () => {
 	it("is the user's own, and works after 7 silent days though the agent's tool is still refused", async () => {
 		const id = await idle();
-		await (await pl.prisma()).investigation.update({ where: { id }, data: { lastPersonMessageAt: new Date(Date.now() - 8 * DAY) } });
+		await (await pl.prisma()).thread.update({ where: { id }, data: { lastPersonMessageAt: new Date(Date.now() - 8 * DAY) } });
 
 		const made = await kit.call<CronJob>("POST", `/threads/${id}/cron`, create);
 
@@ -114,7 +114,7 @@ describe("POST a job", () => {
 		const res = await kit.send("POST", `/threads/${id}/cron`, create);
 
 		expect(res.status).toBe(409);
-		expect(await (await pl.prisma()).cronJob.count({ where: { investigationId: id } })).toBe(0);
+		expect(await (await pl.prisma()).cronJob.count({ where: { threadId: id } })).toBe(0);
 	});
 
 	it("refuses past the limit with 409 and the limit's message, while Run now still works there", async () => {
@@ -176,14 +176,14 @@ describe("GET scheduled", () => {
 		const mid = await kit.job(id, "mid", { nextAt: hour(2) });
 		const paused = await kit.job(id, "paused", { nextAt: hour(1), pausedAt: new Date() });
 		const wake = await prisma.threadWake.create({
-			data: { investigationId: id, kind: "agent", at: hour(1), reason: "look again", payload: "{}" },
+			data: { threadId: id, kind: "agent", at: hour(1), reason: "look again", payload: "{}" },
 		});
 		const url = "https://github.com/acme/shop/pull/1";
 		const pr = await prisma.pullRequest.create({
-			data: { investigationId: id, host: "github", url, repo: "acme/shop", number: 1, title: "t", source: "branch", state: "open", headSha: "c1" },
+			data: { threadId: id, host: "github", url, repo: "acme/shop", number: 1, title: "t", source: "branch", state: "open", headSha: "c1" },
 		});
 		const sub = await prisma.prSubscription.create({
-			data: { investigationId: id, prId: pr.id, url, createdBy: "user", state: "active", spec: JSON.stringify(defaultSpec("user")), since: new Date() },
+			data: { threadId: id, prId: pr.id, url, createdBy: "user", state: "active", spec: JSON.stringify(defaultSpec("user")), since: new Date() },
 		});
 		const label = (i: Awaited<ReturnType<typeof kit.scheduled>>["items"][number]) =>
 			i.type === "cron" ? i.job.id : i.type === "wake" ? i.id : i.subscriptionId;
@@ -232,6 +232,6 @@ describe("A view-only device", () => {
 
 		const { VIEW_ONLY } = await import("../../src/core/auth/owner.js");
 		expect(await refusal(res)).toEqual({ status: 403, code: "FORBIDDEN", message: VIEW_ONLY });
-		expect(await (await pl.prisma()).cronJob.findMany({ where: { investigationId: id } })).toEqual([before]);
+		expect(await (await pl.prisma()).cronJob.findMany({ where: { threadId: id } })).toEqual([before]);
 	});
 });

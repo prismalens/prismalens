@@ -24,10 +24,10 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
-	INVESTIGATION_ID,
 	installStreamDouble,
 	RUN_ID,
 	serveChat,
+	THREAD_ID,
 } from "./live-stream-fixtures";
 
 const TITLE = "Pool état 01h05";
@@ -71,7 +71,7 @@ async function serveArtifact(page: Page, html: string): Promise<void> {
 
 async function openThread(page: Page, html: string): Promise<void> {
 	await serveArtifact(page, html);
-	await page.goto(threadPath(INVESTIGATION_ID));
+	await page.goto(threadPath(THREAD_ID));
 	await expect(page.getByTestId("artifact-frame")).toBeVisible();
 }
 

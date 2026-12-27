@@ -155,7 +155,7 @@ describe("Fire history", () => {
 		const at = (i: number) => new Date(base + i * MINUTE);
 		await (await pl.prisma()).cronFire.createMany({
 			data: Array.from({ length: count }, (_, i) => ({
-				investigationId: threadId,
+				threadId: threadId,
 				jobId: job.id,
 				jobName: job.name,
 				dueAt: at(i),

@@ -111,11 +111,11 @@ export default defineChecks([
 			if (!res.ok()) {
 				throw new Error(`failed to create test thread: ${await res.text()}`);
 			}
-			const { investigationId } = (await res.json()) as {
-				investigationId: string;
+			const { threadId } = (await res.json()) as {
+				threadId: string;
 			};
 
-			await open(`/threads/${investigationId}`);
+			await open(`/threads/${threadId}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 
 			const menuBtn = page

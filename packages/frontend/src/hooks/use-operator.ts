@@ -29,7 +29,7 @@ export function useOperator() {
 		via: query.data?.via ?? null,
 		managesPairing: query.data?.scopes.includes("admin:access") ?? false,
 		/** It may send, stop and resume; a view-only device may not. */
-		operates: query.data?.scopes.includes("investigate:operate") ?? false,
+		operates: query.data?.scopes.includes("threads:operate") ?? false,
 		reason: query.data?.reason ?? null,
 	};
 }

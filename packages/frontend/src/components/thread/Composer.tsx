@@ -86,7 +86,6 @@ import {
 import { levelHeld, levelsOffered } from "@/lib/access-levels";
 import { agentFacts as factsOf } from "@/lib/agent-facts";
 import { ratingNotice } from "@/lib/agent-rating";
-import { useCompactThread } from "@/lib/api/hooks/use-investigations-orpc";
 import {
 	useComposerClient,
 	useHitStatuses,
@@ -94,6 +93,7 @@ import {
 	useReferenceUse,
 	useResolveLinks,
 } from "@/lib/api/hooks/use-references-orpc";
+import { useCompactThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import {
 	attachRefusal,
 	downscaleImage,
@@ -227,7 +227,7 @@ export interface ComposerMode {
 	onClear?: () => void;
 }
 
-/** One thing the box's Send can do: Ask, Investigate, Note, Continue Run 2, Message. */
+/** One thing the box's Send can do: Ask, Repeat, Note, Continue Run 2, Message. */
 export interface ComposerAction {
 	id: string;
 	label: string;
@@ -373,7 +373,7 @@ export interface ComposerProps {
 	/** The message goes to no agent (a note): no agent chips. */
 	agentless?: boolean;
 	noRun?: boolean;
-	/** Send works on an empty box (an investigation's brief is optional). */
+	/** Send works on an empty box (an thread's brief is optional). */
 	emptySend?: boolean;
 	sendLabel?: string;
 	/** The run cannot take a message: one way on instead of the box, with the server's reason. */
@@ -2131,7 +2131,7 @@ export function Composer({
 							onClick={ended.onRecheck}
 							data-testid="composer-recheck"
 						>
-							Investigate again
+							Repeat again
 						</Button>
 					)}
 					<Button

@@ -22,7 +22,7 @@ afterAll(async () => {
 });
 
 const thread = async () =>
-	(await prisma.investigation.create({ data: { kind: "chat", status: "running", title: "A thread", harness: "claude-code" } })).id;
+	(await prisma.thread.create({ data: { kind: "chat", status: "running", title: "A thread", harness: "claude-code" } })).id;
 type AddInput = Parameters<ThreadQueue["add"]>[1];
 const put = async (threadId: string, text: string, over: Partial<AddInput> = {}) =>
 	(await prisma.$transaction((tx) => queue.add(tx, { threadId, text, sender: { kind: "person" }, ...over }))).item;
@@ -58,7 +58,7 @@ describe("runQueue", () => {
 		const id = await thread();
 		const sender = { kind: "thread", id, name: "A thread", link: `/threads/${id}` } as const;
 		await put(t, "use the new token", { sender });
-		await prisma.investigation.update({ where: { id }, data: { title: "Renamed since" } });
+		await prisma.thread.update({ where: { id }, data: { title: "Renamed since" } });
 
 		expect((await portFor(t).claim())?.origin).toEqual(sender);
 	});

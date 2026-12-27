@@ -33,7 +33,7 @@ async function captureStart(page: Page): Promise<Record<string, unknown>[]> {
 				status: 200,
 				contentType: "application/json",
 				body: JSON.stringify({
-					investigationId: THREAD_ID,
+					threadId: THREAD_ID,
 					jobId: "job-list-1",
 					queued: true,
 				}),
@@ -225,8 +225,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("composer-input")).toBeVisible();
 	});
 
-	// Report, Investigate and Note belong to no new thread, on any subject.
-	test("b2. Home's slash commands never offer Report, Investigate or Note, with or without a project", async ({
+	// Report, Repeat and Note belong to no new thread, on any subject.
+	test("b2. Home's slash commands never offer Report, Repeat or Note, with or without a project", async ({
 		page,
 	}) => {
 		const projectId = await addProject(page);

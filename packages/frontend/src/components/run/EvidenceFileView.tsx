@@ -76,7 +76,7 @@ export function EvidenceFileView({
 	backRef?: React.Ref<HTMLButtonElement>;
 }) {
 	const query = useQuery({
-		...orpc.investigations.getBlob.queryOptions({
+		...orpc.threadRuns.getBlob.queryOptions({
 			input: { id: runId, sha: file.sha, path: file.path },
 		}),
 		staleTime: Number.POSITIVE_INFINITY,

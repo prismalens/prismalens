@@ -232,7 +232,7 @@ export async function serveWatchThread(
 	);
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/status`,
-		(route) => route.fulfill(json({ investigation: row(), job: null })),
+		(route) => route.fulfill(json({ thread: row(), job: null })),
 	);
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/events`,

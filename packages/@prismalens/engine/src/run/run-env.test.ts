@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GATEWAY_RUN_FILE } from "@prismalens/config/harness";
 import { describe, expect, it } from "vitest";
-import { prepareRunEnv } from "./investigate.js";
+import { prepareRunEnv } from "./run-thread.js";
 
 const gateway = {
 	url: "http://127.0.0.1:3001/api/mcp/runs/r1",

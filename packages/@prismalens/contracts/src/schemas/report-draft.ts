@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { MODEL_REPORT_KEYS } from "./investigation-values.js";
+import { MODEL_REPORT_KEYS } from "./thread-run-values.js";
 
 const REPORT_KEYS: ReadonlySet<string> = new Set(MODEL_REPORT_KEYS);
 

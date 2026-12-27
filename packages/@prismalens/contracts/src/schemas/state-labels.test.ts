@@ -30,7 +30,7 @@ describe("runStateLabel covers every kind × state (#673 w59)", () => {
 		expect(runStateLabel("chat", state as RunState)).toBe(chat);
 	});
 
-	it("reads a row without a kind as an investigation", () => {
+	it("reads a row without a kind as an thread", () => {
 		expect(runStateLabel(undefined, "done")).toBe("Done");
 		expect(runStateLabel(null, "failed")).toBe("Failed");
 	});

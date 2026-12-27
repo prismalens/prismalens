@@ -38,9 +38,9 @@ export function threadKit(pl: ScenarioApp) {
 
 	async function thread(
 		title: string | null,
-		data: Partial<Prisma.InvestigationUncheckedCreateInput> = {},
+		data: Partial<Prisma.ThreadUncheckedCreateInput> = {},
 	): Promise<string> {
-		const row = await (await pl.prisma()).investigation.create({
+		const row = await (await pl.prisma()).thread.create({
 			data: {
 				kind: "chat",
 				status: "completed",
@@ -54,10 +54,8 @@ export function threadKit(pl: ScenarioApp) {
 		return row.id;
 	}
 
-	const set = async (
-		id: string,
-		data: Prisma.InvestigationUncheckedUpdateInput,
-	) => (await pl.prisma()).investigation.update({ where: { id }, data });
+	const set = async (id: string, data: Prisma.ThreadUncheckedUpdateInput) =>
+		(await pl.prisma()).thread.update({ where: { id }, data });
 
 	/** Events as the engine stores them, one per seq on a branch. */
 	async function events(
@@ -72,9 +70,9 @@ export function threadKit(pl: ScenarioApp) {
 		const db = await pl.prisma();
 		for (const r of rows) {
 			const branchId = r.branchId ?? "run";
-			await db.investigationEvent.create({
+			await db.threadEvent.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					seq: r.seq,
 					branchId,
 					foldedBy: r.foldedBy ?? null,

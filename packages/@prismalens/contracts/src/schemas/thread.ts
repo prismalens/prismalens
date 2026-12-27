@@ -16,23 +16,23 @@ import {
 } from "./composer.js";
 import { CRON_LIMIT_RANGES } from "./cron-values.js";
 import { GitStateSchema } from "./git-state.js";
-import {
-	AttachmentIdsSchema,
-	AttachmentPlacesSchema,
-	HelperPlaceSchema,
-	InvestigationSchema,
-	RunChoiceSchema,
-} from "./investigation.js";
-import {
-	EMPTY_MESSAGE,
-	hasMessage,
-	MESSAGE_TEXT_MAX,
-} from "./investigation-values.js";
 import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
 import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
+import {
+	AttachmentIdsSchema,
+	AttachmentPlacesSchema,
+	HelperPlaceSchema,
+	RunChoiceSchema,
+	ThreadRecordSchema,
+} from "./thread.js";
 import { RetrySendsSchema } from "./thread-line.js";
+import {
+	EMPTY_MESSAGE,
+	hasMessage,
+	MESSAGE_TEXT_MAX,
+} from "./thread-run-values.js";
 import {
 	SettledBySchema,
 	SettleEndsSchema,
@@ -168,7 +168,7 @@ export type StartThreadInput = z.infer<typeof StartThreadSchema>;
 
 export const StartThreadResponseSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		investigationId: z.string().uuid(),
+		threadId: z.string().uuid(),
 		jobId: z.string().nullable(),
 		queued: z.boolean(),
 		/** The group the thread is in now; only starting a thread answers it. */
@@ -185,7 +185,7 @@ export const ThreadListQuerySchema = /* @__PURE__ */ lazySchema(() =>
 
 export const ThreadListSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		data: z.array(InvestigationSchema),
+		data: z.array(ThreadRecordSchema),
 	}),
 );
 
@@ -256,7 +256,7 @@ export const AutoSettleResponseSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
-	InvestigationSchema.extend({
+	ThreadRecordSchema.extend({
 		section: ThreadSectionSchema,
 		lastActivityAt: DateStringSchema,
 		lastVisitedAt: DateStringSchema.nullable(),
@@ -505,7 +505,7 @@ export const ContinueSubagentSchema = /* @__PURE__ */ lazySchema(() =>
 export type ContinueSubagentInput = z.infer<typeof ContinueSubagentSchema>;
 /** A thread opened from another's work: nothing runs until its first message. */
 export const OpenedThreadSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({ investigationId: z.string().uuid() }),
+	z.object({ threadId: z.string().uuid() }),
 );
 
 /** `POST /threads/statuses`: the closed-set status of each named thread, for every surface (#1101 category 2). */

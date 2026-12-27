@@ -254,8 +254,8 @@ describe("RewindDialog binds a confirm to the preview the user saw (#1193)", () 
 						sent: false,
 						why: "The agent is out of credit.",
 					},
-					"investigations.get": null,
-					"investigations.getChanges": null,
+					"threadRuns.get": null,
+					"threadRuns.getChanges": null,
 				},
 			},
 		);

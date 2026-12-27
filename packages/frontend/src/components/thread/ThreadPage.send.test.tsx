@@ -23,8 +23,8 @@ import {
 } from "vitest";
 import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import { formatDate } from "@/lib/format-time";
-import type { AttachmentView } from "@/lib/investigation-events";
 import { terminalStore } from "@/lib/terminal/store";
+import type { AttachmentView } from "@/lib/thread-events";
 import type { ComposerReply } from "./Composer";
 import { panelSearchOf } from "./panel/panel-model";
 import type { ThreadPanelProps } from "./panel/ThreadPanel";
@@ -139,7 +139,7 @@ vi.mock("./slots", () => ({
 
 const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
-	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
+	vi.fn().mockResolvedValue({ threadId: "inv-fork" }),
 );
 const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the thread's context and the panel's tabs as the page holds them. */
@@ -149,9 +149,9 @@ const panelState = vi.hoisted(() => ({
 	tab: null as string | null,
 }));
 const invState = vi.hoisted(() => ({
-	investigation: {
+	thread: {
 		id: "inv-1",
-		title: "Thread Investigation",
+		title: "Thread Thread",
 		status: "running" as const,
 		kind: "chat",
 		harness: "mock-harness",
@@ -190,8 +190,8 @@ const invState = vi.hoisted(() => ({
 	stop: vi.fn(),
 }));
 
-vi.mock("@/components/investigation/useInvestigationRun", () => ({
-	useInvestigationRun: () => ({
+vi.mock("@/components/thread/useThreadRun", () => ({
+	useThreadRun: () => ({
 		...invState,
 		sendMessage,
 	}),
@@ -233,14 +233,14 @@ vi.mock("@/lib/feedback", async (importOriginal) => ({
 	confirmed: said,
 }));
 
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],
 	useAnswerAsk: () => ({
 		mutate: vi.fn(),
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
-	useResumeInvestigation: () => ({
+	useResumeThread: () => ({
 		mutate: vi.fn(),
 		isPending: false,
 	}),
@@ -382,7 +382,7 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("@/components/investigation/Transcript", () => ({
+vi.mock("@/components/thread/Transcript", () => ({
 	Transcript: (props: {
 		edit?: { send: (seq: number, text: string) => void };
 		items?: { kind: string; text?: string }[];
@@ -409,11 +409,11 @@ vi.mock("./RewindDialog", () => ({
 }));
 
 // The parent line reads the thread tree; it sits outside the transcript since #1101.
-vi.mock("@/components/investigation/transcript/ChildCards", () => ({
+vi.mock("@/components/thread/transcript/ChildCards", () => ({
 	ParentBar: () => null,
 }));
 
-vi.mock("@/components/investigation/RunDock", () => ({
+vi.mock("@/components/thread/RunDock", () => ({
 	RunDock: () => <div data-testid="run-dock" />,
 }));
 
@@ -498,11 +498,11 @@ afterEach(async () => {
 });
 
 it("gives the terminal the thread's folder once its workspace exists, and none before", async () => {
-	const { workspace } = invState.investigation;
-	invState.investigation.workspace = null;
+	const { workspace } = invState.thread;
+	invState.thread.workspace = null;
 	await act(async () => root.render(<ThreadPage id="inv-1" />));
 	expect(terminalStore.get().place).toEqual({ thread: "inv-1", soon: true });
-	invState.investigation.workspace = workspace;
+	invState.thread.workspace = workspace;
 	await act(async () => root.render(<ThreadPage key="again" id="inv-1" />));
 	expect(terminalStore.get().place).toEqual({
 		thread: "inv-1",
@@ -531,7 +531,7 @@ describe("ThreadPage send handling (#1024)", () => {
 	};
 	const draftScope: ComposerScope =
 		"thread:11111111-1111-1111-1111-111111111111";
-	const text = "Investigate the failure";
+	const text = "Repeat the failure";
 	const envelope: SendEnvelope = {
 		text,
 		attachments: [view],
@@ -806,15 +806,15 @@ describe("ThreadPage send handling (#1024)", () => {
 
 describe("ThreadPage pane tabs (#1199)", () => {
 	describe("Files tab on folder and unmapped workspaces", () => {
-		const defaultWorkspace = invState.investigation.workspace;
+		const defaultWorkspace = invState.thread.workspace;
 		afterEach(() => {
-			invState.investigation.workspace = defaultWorkspace;
+			invState.thread.workspace = defaultWorkspace;
 		});
 
 		it.each(["folder" as const, "unmapped" as const])(
 			"draws no tab on %s for an old thread address, and Files once ?panel=files asks",
 			async (layout) => {
-				invState.investigation.workspace = {
+				invState.thread.workspace = {
 					layout,
 					cwd: "/app/folder",
 					repos: [],
@@ -846,7 +846,7 @@ describe("ThreadPage pane tabs (#1199)", () => {
 		);
 
 		it("keeps the Files tab on a thread with no workspace and says there are none", async () => {
-			invState.investigation.workspace = null;
+			invState.thread.workspace = null;
 			panelState.search = { panel: "files" };
 			await act(async () => {
 				root.render(<ThreadPage id="inv-1" />);
@@ -901,7 +901,7 @@ describe("ThreadPage keeps an edit a rewind did not send (#1193)", () => {
 });
 
 describe("a thread you stopped reads Stopped in its header", () => {
-	const initial = invState.investigation.status;
+	const initial = invState.thread.status;
 	const width = window.innerWidth;
 	const viewport = (w: number) =>
 		(
@@ -910,14 +910,14 @@ describe("a thread you stopped reads Stopped in its header", () => {
 			}
 		).happyDOM.setViewport({ width: w });
 	afterEach(() => {
-		invState.investigation.status = initial;
+		invState.thread.status = initial;
 		invState.isActive = true;
 		threadStatuses.data = undefined;
 		viewport(width);
 	});
 
 	it("says Settled once you settle it", async () => {
-		(invState.investigation as { status: string }).status = "cancelled";
+		(invState.thread as { status: string }).status = "cancelled";
 		invState.isActive = false;
 		threadStatuses.data = {
 			statuses: {
@@ -937,7 +937,7 @@ describe("a thread you stopped reads Stopped in its header", () => {
 		["phone", 390],
 	])("says Stopped, not Done, at %s width", async (_name, w) => {
 		viewport(w);
-		(invState.investigation as { status: string }).status = "cancelled";
+		(invState.thread as { status: string }).status = "cancelled";
 		await act(async () => root.render(<ThreadPage id="inv-1" />));
 
 		const status = container.querySelector(
@@ -949,7 +949,7 @@ describe("a thread you stopped reads Stopped in its header", () => {
 
 describe("a settled thread says so on the message box", () => {
 	const DAY = formatDate("2026-12-16T10:00:00.000Z");
-	const initial = { ...invState.investigation };
+	const initial = { ...invState.thread };
 	const settled: SettledInfo = {
 		by: "merge",
 		pr: 418,
@@ -980,13 +980,13 @@ describe("a settled thread says so on the message box", () => {
 	};
 	const draw = () => act(async () => root.render(<ThreadPage id="inv-1" />));
 	beforeEach(() => {
-		(invState.investigation as { status: string }).status = "completed";
+		(invState.thread as { status: string }).status = "completed";
 		invState.isActive = false;
 		settleCall.mockReset().mockResolvedValue({});
 		answer(settled);
 	});
 	afterEach(() => {
-		Object.assign(invState.investigation, initial);
+		Object.assign(invState.thread, initial);
 		invState.isActive = true;
 		threadStatuses.data = undefined;
 		threadStatuses.dataUpdatedAt = 0;
@@ -1149,8 +1149,8 @@ describe("a send that turned out otherwise", () => {
 			isActive: working,
 			ended: !working,
 			resumable: !working,
-			investigation: {
-				...invState.investigation,
+			thread: {
+				...invState.thread,
 				status: working ? "running" : "completed",
 			},
 		});

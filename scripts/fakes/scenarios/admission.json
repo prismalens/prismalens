@@ -20,7 +20,7 @@
 		},
 		{
 			"match": {
-				"userMessage": "R11-PROMPT-1 investigate",
+				"userMessage": "R11-PROMPT-1 run-thread",
 				"hasToolResult": false
 			},
 			"response": {

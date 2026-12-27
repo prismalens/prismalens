@@ -93,7 +93,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 			}),
 		).rejects.toThrow(/409.*phone/s);
 		// The real send, naming the draft it came from.
-		const started = await pl.api<{ investigationId: string; queued: boolean }>(
+		const started = await pl.api<{ threadId: string; queued: boolean }>(
 			"/threads",
 			{
 				method: "POST",
@@ -207,7 +207,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 	it("Given an agent that advertises commands, When the composer types /, Then its commands are listed apart from PrismaLens's actions", async () => {
 		const run = await personRun("cmds", "commands");
 		await eventually(
-			() => pl.investigation(run.id),
+			() => pl.thread(run.id),
 			(i) => i.status === "completed" || i.status === "failed",
 			"the run finishes",
 			30_000,
@@ -236,7 +236,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 					new File([pdfWith(PDF_TEXT)], "runbook.pdf", { type: "application/pdf" }),
 				);
 				expect(file.mimeType).toBe("application/pdf");
-				const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+				const { threadId } = await pl.api<{ threadId: string }>("/threads", {
 					method: "POST",
 					body: {
 						subject: { kind: "none" },
@@ -248,7 +248,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 				});
 				const said = await eventually(
 					async () =>
-						(await events(investigationId))
+						(await events(threadId))
 							.flatMap((e) => (e.kind === "agent_step" ? [e.text] : []))
 							.join(""),
 					(t) => t.includes("runbook.pdf"),
@@ -266,7 +266,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 				const read = g.tools.find((t) => t.name === "pl_attachment_read");
 				if (!read) throw new Error("no pl_attachment_read");
 				const own = await read.run(read.input.parse({ id: uri }), {
-					runId: investigationId,
+					runId: threadId,
 					signal: new AbortController().signal,
 				});
 				expect(JSON.stringify(own)).toContain(PDF_TEXT);
@@ -285,7 +285,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 	it("Given a tool's approval on a finished thread, When PrismaLens restarts, Then it closes once as restarted and the host's late approval is refused", async () => {
 		const run = await personRun("held", "success");
 		await eventually(
-			() => pl.investigation(run.id),
+			() => pl.thread(run.id),
 			(i) => i.status === "completed" || i.status === "failed",
 			"the run ends",
 			30_000,

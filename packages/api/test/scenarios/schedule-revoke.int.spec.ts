@@ -32,7 +32,7 @@ const events = async (runId: string): Promise<CanonicalEvent[]> =>
 
 const finished = (runId: string) =>
 	eventually(
-		() => pl.investigation(runId),
+		() => pl.thread(runId),
 		(i) => !["pending", "running"].includes(i.status),
 		"the run to finish",
 		40_000,

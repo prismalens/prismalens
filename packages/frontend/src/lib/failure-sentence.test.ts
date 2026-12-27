@@ -107,7 +107,7 @@ describe("failureSentence", () => {
 	});
 
 	it("formats produced no evidence failure as PrismaLens finding (#673 w34)", () => {
-		const rawError = "investigation produced no evidence: no tool ran";
+		const rawError = "thread produced no evidence: no tool ran";
 		const result = failureSentence("OpenCode", rawError);
 		expect(result.said).toMatch(/^The agent finished without running/);
 		expect(result.words).toBeNull();

@@ -11,14 +11,14 @@ import {
 	eventFactory,
 	forgetPanelWidth,
 	hideQueryDevtools,
-	INVESTIGATION_ID,
 	RUN_ID,
 	serveChat,
+	THREAD_ID,
 } from "./live-stream-fixtures";
 import { openFromList, panelTab } from "./panel-tabs";
 
 const HEAD = "a".repeat(40);
-const RUN_URL = threadPath(INVESTIGATION_ID);
+const RUN_URL = threadPath(THREAD_ID);
 
 const workspace = {
 	layout: "single" as const,
@@ -122,7 +122,7 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 		(route) => route.fulfill({ json: { state: "ok", contents: content } }),
 	);
 	await page.route(
-		(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/tree`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/tree`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -418,7 +418,7 @@ test.describe("Thread panel navigation", () => {
 						tabs: [
 							{
 								id: "t1",
-								threadId: INVESTIGATION_ID,
+								threadId: THREAD_ID,
 								url: "https://status.example.invalid/d/x",
 								title: "Status",
 								loading: false,
@@ -555,7 +555,7 @@ test.describe("Thread panel navigation", () => {
 		const pageErrors: string[] = [];
 		page.on("pageerror", (e) => pageErrors.push(e.message));
 		await page.route(
-			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/browser`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/browser`,
 			(route) =>
 				route.fulfill({
 					status: 200,

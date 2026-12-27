@@ -23,15 +23,15 @@ import {
 	RepoFailedDock,
 } from "@/components/thread/session/StopDocks";
 import { useToast } from "@/hooks/use-toast";
-import {
-	useInvestigation,
-	useResumeInvestigation,
-} from "@/lib/api/hooks/use-investigations-orpc";
 import { useScheduledItems } from "@/lib/api/hooks/use-scheduled-orpc";
 import {
 	useRetryNow,
 	useSetAutoResume,
 } from "@/lib/api/hooks/use-session-orpc";
+import {
+	useResumeThread,
+	useThread,
+} from "@/lib/api/hooks/use-thread-runs-orpc";
 import {
 	useThreadRootActions,
 	useThreadRoots,
@@ -79,12 +79,12 @@ const TAKE_OVER_NOTE = "Take over from here and finish what I last asked for.";
 const SKIP_UNDO_MS = 5_000;
 export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const { threadId, live } = ctx;
-	const inv = useInvestigation(threadId ?? "").data;
+	const inv = useThread(threadId ?? "").data;
 	const { harnesses, instances } = useAgentChoice();
 	const navigate = useNavigate();
 	const autoResume = useSetAutoResume(threadId ?? "");
 	const retry = useRetryNow(threadId ?? "");
-	const resume = useResumeInvestigation("inline");
+	const resume = useResumeThread("inline");
 	const scheduled = useScheduledItems(live ? null : (threadId ?? null));
 	const hold = ctx.linePaused ?? null;
 	const [resumeError, setResumeError] = useState<string | null>(null);

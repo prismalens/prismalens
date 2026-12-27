@@ -19,7 +19,7 @@ import {
 } from "../../wakes/session-lifecycle.service.js";
 import { WakesService } from "../../wakes/wakes.service.js";
 import { InboxService } from "../../wakes/inbox.service.js";
-import { InvestigationsService } from "../../investigations/investigations.service.js";
+import { ThreadRunsService } from "../../thread-runs/threadRuns.service.js";
 import { interruptedTurn } from "../../wakes/session.js";
 import { isQuiet } from "./filter.js";
 import { endSubscriptions } from "./ends.js";
@@ -115,7 +115,7 @@ async function createThread(
 	status = "completed",
 	over: Record<string, unknown> = {},
 ): Promise<string> {
-	const row = await prisma.investigation.create({
+	const row = await prisma.thread.create({
 		data: {
 			kind: "chat",
 			status,
@@ -135,7 +135,7 @@ async function createPr(
 ) {
 	return prisma.pullRequest.create({
 		data: {
-			investigationId: threadId,
+			threadId: threadId,
 			host: "github",
 			repo: "acme/subs",
 			number: n,
@@ -156,7 +156,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub1 = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "user",
@@ -170,7 +170,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub2 = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -241,7 +241,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		await service.pollUrl(pr.url, [], t2, { force: true });
 
 		const deliveries = await prisma.prDelivery.findMany({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			include: { members: true },
 			orderBy: { id: "asc" },
 		});
@@ -280,7 +280,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub1 = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -291,7 +291,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub2 = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "user",
@@ -302,7 +302,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const delivery = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:102",
 				kind: "comment",
@@ -355,7 +355,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const subOnce = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -367,7 +367,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const subMulti = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -380,7 +380,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		// Delivery bundled for subOnce and subMulti
 		const d1 = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "k:103a",
 				kind: "check",
@@ -430,7 +430,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		// subOnce took no new members after its first bundle
 		const d2 = await prisma.prDelivery.findFirst({
-			where: { investigationId: threadId, dedupeKey: "ic:200" },
+			where: { threadId: threadId, dedupeKey: "ic:200" },
 			include: { members: true },
 		});
 		expect(d2).not.toBeNull();
@@ -475,16 +475,16 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const threadId = await createThread(prisma, "rebuild in line", "cancelled", { pausedAt: new Date(), pausedCause: "stop" });
 		const pr = await createPr(prisma, threadId, 114);
 		const sub = await prisma.prSubscription.create({
-			data: { investigationId: threadId, prId: pr.id, url: pr.url, createdBy: "agent", spec: JSON.stringify(defaultSpec("agent")), state: "active" },
+			data: { threadId: threadId, prId: pr.id, url: pr.url, createdBy: "agent", spec: JSON.stringify(defaultSpec("agent")), state: "active" },
 		});
 		const wakeId = await pl["app"]!.get(WakesService).schedule(threadId, "pr_status", new Date(), "FIRST and SECOND", { units: 2, summary: "2 new events", prEvents: [] });
 		await prisma.queueItem.create({
-			data: { id: wakeId, investigationId: threadId, senderKind: "pr", senderId: wakeId, text: "FIRST and SECOND", how: "after" },
+			data: { id: wakeId, threadId: threadId, senderKind: "pr", senderId: wakeId, text: "FIRST and SECOND", how: "after" },
 		});
 		const delivery = (body: string, member: boolean) =>
 			prisma.prDelivery.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					url: pr.url,
 					dedupeKey: `c:${body}`,
 					kind: "comment",
@@ -520,7 +520,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const del = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:104",
 				kind: "comment",
@@ -552,7 +552,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -563,7 +563,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const orig = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:105",
 				kind: "comment",
@@ -604,7 +604,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 	it("inbox merged only by supersedes chain", async () => {
 		const wakes = pl["app"]!.get(WakesService);
 		const inbox = pl["app"]!.get(InboxService);
-		const investigations = pl["app"]!.get(InvestigationsService);
+		const threadRuns = pl["app"]!.get(ThreadRunsService);
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "supersedes chain");
 
@@ -630,7 +630,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 			text: "Wake 1",
 		});
 
-		await investigations.appendEvents(threadId, [
+		await threadRuns.appendEvents(threadId, [
 			{
 				kind: "message_received",
 				runId: threadId,
@@ -662,7 +662,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -675,7 +675,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		for (let i = 1; i <= 3; i++) {
 			await prisma.prDelivery.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					url: pr.url,
 					dedupeKey: `c:106-${i}`,
 					kind: "comment",
@@ -690,7 +690,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		await service.bundle(threadId);
 
 		const wake = await prisma.threadWake.findFirst({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			orderBy: { createdAt: "desc" },
 		});
 		expect(wake).not.toBeNull();
@@ -703,11 +703,11 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const threadId = await createThread(prisma, "ping pong", "running");
 		const pr = await createPr(prisma, threadId, 107);
 		const service = pl["app"]!.get(PrSubscriptionsService);
-		const investigations = pl["app"]!.get(InvestigationsService);
+		const threadRuns = pl["app"]!.get(ThreadRunsService);
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -720,7 +720,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		// 1. Human comment arrives -> resets quiet count to 0
 		await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:107-human",
 				kind: "comment",
@@ -732,10 +732,10 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 		await service.bundle(threadId);
 		const wakeHuman = await prisma.threadWake.findFirstOrThrow({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			orderBy: { createdAt: "desc" },
 		});
-		await investigations.appendEvents(threadId, [
+		await threadRuns.appendEvents(threadId, [
 			{
 				kind: "message_received",
 				runId: threadId,
@@ -757,7 +757,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 		await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:107-bot",
 				kind: "comment",
@@ -769,10 +769,10 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 		await service.bundle(threadId);
 		const wakeBot = await prisma.threadWake.findFirstOrThrow({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			orderBy: { createdAt: "desc" },
 		});
-		await investigations.appendEvents(threadId, [
+		await threadRuns.appendEvents(threadId, [
 			{
 				kind: "message_received",
 				runId: threadId,
@@ -796,7 +796,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -809,7 +809,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		let del = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:108",
 				kind: "comment",
@@ -864,11 +864,11 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "release parked");
 		const pr = await createPr(prisma, threadId, 109);
-		const investigations = pl["app"]!.get(InvestigationsService);
+		const threadRuns = pl["app"]!.get(ThreadRunsService);
 
 		const p1 = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:109-1",
 				kind: "comment",
@@ -882,7 +882,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const p2 = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:109-2",
 				kind: "comment",
@@ -895,7 +895,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 
 		// release via releaseParkedPrDeliveries
-		const releasedCount = await investigations.releaseParkedPrDeliveries(threadId);
+		const releasedCount = await threadRuns.releaseParkedPrDeliveries(threadId);
 		expect(releasedCount).toBe(2);
 
 		const r1 = await prisma.prDelivery.findUnique({ where: { id: p1.id } });
@@ -919,7 +919,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -930,7 +930,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const del = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:110",
 				kind: "comment",
@@ -983,7 +983,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const pr = await createPr(prisma, threadId, 1101);
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -994,7 +994,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:1101-transitive",
 				kind: "comment",
@@ -1023,7 +1023,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1035,7 +1035,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		// Delivery 1 has a future retryAt (+10 min)
 		const d1 = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:111-1",
 				kind: "comment",
@@ -1050,7 +1050,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		// Delivery 2 is immediately ready
 		const d2 = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:111-2",
 				kind: "comment",
@@ -1193,7 +1193,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		// Migrated watch
 		const watch = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1219,17 +1219,17 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "person spoke");
 		const pr = await createPr(prisma, threadId, 113);
-		const investigations = pl["app"]!.get(InvestigationsService);
+		const threadRuns = pl["app"]!.get(ThreadRunsService);
 		const pause = JSON.stringify({ reason: "loop_guard", prId: pr.id, since: "2026-11-01T00:00:00.000Z" });
 
-		await prisma.investigation.update({
+		await prisma.thread.update({
 			where: { id: threadId },
 			data: { autoPause: pause, lastPersonMessageAt: null },
 		});
 
 		const parked = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:113",
 				kind: "comment",
@@ -1241,7 +1241,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 			},
 		});
 
-		let row = await prisma.investigation.findUnique({ where: { id: threadId } });
+		let row = await prisma.thread.findUnique({ where: { id: threadId } });
 		let del = await prisma.prDelivery.findUnique({ where: { id: parked.id } });
 		expect(row?.lastPersonMessageAt).toBeNull();
 		expect(row?.autoPause).toBe(pause);
@@ -1249,10 +1249,10 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(del?.state).toBe("parked");
 
 		const before = Date.now();
-		await investigations.personSpoke(threadId);
+		await threadRuns.personSpoke(threadId);
 		const after = Date.now();
 
-		row = await prisma.investigation.findUnique({ where: { id: threadId } });
+		row = await prisma.thread.findUnique({ where: { id: threadId } });
 		del = await prisma.prDelivery.findUnique({ where: { id: parked.id } });
 		expect(row?.autoPause).toBe(pause);
 		expect(row?.unitsReleasedAt).toBeNull();
@@ -1271,7 +1271,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const watch = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1294,7 +1294,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(expired?.endReason).toBe("expired");
 
 		const d = await prisma.prDelivery.findFirst({
-			where: { investigationId: threadId, dedupeKey: `legacy-watch:${watch.id}` },
+			where: { threadId: threadId, dedupeKey: `legacy-watch:${watch.id}` },
 		});
 		expect(d?.kind).toBe("legacy");
 		const payload = JSON.parse(d?.payload ?? "{}") as { lines?: string[] };
@@ -1309,7 +1309,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1377,7 +1377,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const base = defaultSpec("agent");
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1413,7 +1413,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const make = (checks: Record<string, unknown>) =>
 			prisma.prSubscription.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					prId: pr.id,
 					url: pr.url,
 					createdBy: "agent",
@@ -1451,7 +1451,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const pr = await createPr(prisma, threadId, 129);
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1461,7 +1461,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 		const del = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:129",
 				kind: "comment",
@@ -1497,7 +1497,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const service = pl["app"]!.get(PrSubscriptionsService);
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1562,7 +1562,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const service = pl["app"]!.get(PrSubscriptionsService);
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1573,7 +1573,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const queue = (dedupeKey: string, kind: string, payload: unknown) =>
 			prisma.prDelivery.create({
 				data: {
-					investigationId: threadId,
+					threadId: threadId,
 					url: pr.url,
 					dedupeKey,
 					kind,
@@ -1587,7 +1587,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		await queue("c:132-comment", "comment", { body: "still here" });
 		await service.bundle(threadId);
 		const wake = await prisma.threadWake.findFirstOrThrow({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 			orderBy: { createdAt: "desc" },
 		});
 		expect(wake.reason).toContain("the PR moved to bbbbbbb");
@@ -1599,7 +1599,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const pr = await createPr(prisma, threadId, 133);
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1609,7 +1609,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 		const del = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:133",
 				kind: "comment",
@@ -1661,7 +1661,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const pr = await createPr(prisma, threadId, 127);
 		await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:127-1",
 				kind: "comment",
@@ -1669,8 +1669,8 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 				occurredAt: new Date(),
 			},
 		});
-		expect(await pl["app"]!.get(InvestigationsService).delete(threadId)).toBe(true);
-		expect(await prisma.prDelivery.count({ where: { investigationId: threadId } })).toBe(0);
+		expect(await pl["app"]!.get(ThreadRunsService).delete(threadId)).toBe(true);
+		expect(await prisma.prDelivery.count({ where: { threadId: threadId } })).toBe(0);
 	});
 
 	it("D12 refusals: no lockout after comment_cap, lockout after loop_guard", async () => {
@@ -1682,7 +1682,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		// 1. comment_cap allows immediate subscription
 		await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1697,11 +1697,11 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		// 2. loop_guard causes limit_reached lockout
 		await prisma.prSubscription.deleteMany({
-			where: { investigationId: threadId },
+			where: { threadId: threadId },
 		});
 		await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1795,7 +1795,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1895,7 +1895,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -1970,7 +1970,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const threadId = await createThread(prisma, "gitlab approvals");
 		await prisma.pullRequest.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				host: "gitlab",
 				repo: "acme/gl",
 				number: 1,
@@ -2048,8 +2048,8 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		await (
 			sessions as unknown as { arrived: (w: unknown, r: unknown) => Promise<unknown> }
 		).arrived(wake, row);
-		const lines = await prisma.investigationEvent.count({
-			where: { investigationId: threadId, event: { contains: '"message_inbound"' } },
+		const lines = await prisma.threadEvent.count({
+			where: { threadId: threadId, event: { contains: '"message_inbound"' } },
 		});
 		expect(lines).toBe(0);
 	});
@@ -2057,11 +2057,11 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 	it("OBJ-029: a limit resume that compacts with a next_pause wake: exactly one operator_message line names the wake", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "obj-029 compaction");
-		const investigations = pl["app"]!.get(InvestigationsService);
+		const threadRuns = pl["app"]!.get(ThreadRunsService);
 		const sessions = await pl.sessions();
 
 		const wakeId = "11111111-1111-4111-8111-111111111111";
-		await investigations.appendEvents(threadId, [
+		await threadRuns.appendEvents(threadId, [
 			{
 				kind: "operator_message",
 				runId: threadId,
@@ -2089,7 +2089,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 			} as CanonicalEvent,
 		]);
 
-		const events = await investigations.allEvents(threadId);
+		const events = await threadRuns.allEvents(threadId);
 		const naming = events.filter(
 			(e) =>
 				e.kind === "operator_message" &&
@@ -2127,12 +2127,12 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const threadId = await createThread(prisma, `carrier folded ${folded}`);
 		const wakeId = "22222222-2222-4222-8222-222222222222";
 		const carrier = "33333333-3333-4333-8333-333333333333";
-		await pl["app"]!.get(InvestigationsService).appendEvents(threadId, [
+		await pl["app"]!.get(ThreadRunsService).appendEvents(threadId, [
 			line(threadId, 1, { kind: "message_queued", messageId: carrier, delivers: [wakeId] }),
 			line(threadId, 2, { kind: "operator_message", label: null, messageId: carrier, delivered: true }),
 		]);
 		expect(
-			(await prisma.investigationEvent.updateMany({ where: { investigationId: threadId, seq: 2 }, data: { foldedBy: folded ? "rewind-1" : null } })).count,
+			(await prisma.threadEvent.updateMany({ where: { threadId: threadId, seq: 2 }, data: { foldedBy: folded ? "rewind-1" : null } })).count,
 		).toBe(1);
 
 		expect(await (await pl.sessions()).wakeSeen(threadId, wakeId)).toBe(answer);
@@ -2140,22 +2140,22 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 	it("a read by kind leaves out an event that only names the kind inside a tool call's arguments", async () => {
 		const threadId = await createThread(await pl.prisma(), "nested kind");
-		const investigations = pl["app"]!.get(InvestigationsService);
+		const threadRuns = pl["app"]!.get(ThreadRunsService);
 		const step = line(threadId, 1, {
 			kind: "agent_step",
 			label: null,
 			toolCalls: [{ toolCallId: "call-1", name: "note", args: { kind: "operator_message" } }],
 		});
-		await investigations.appendEvents(threadId, [step, line(threadId, 2, { kind: "operator_message", label: null, delivered: true })]);
-		expect((await investigations.allEvents(threadId)).map((e) => e.kind)).toEqual(["agent_step", "operator_message"]);
-		expect((await investigations.allEvents(threadId, ["operator_message"])).map((e) => e.kind)).toEqual(["operator_message"]);
+		await threadRuns.appendEvents(threadId, [step, line(threadId, 2, { kind: "operator_message", label: null, delivered: true })]);
+		expect((await threadRuns.allEvents(threadId)).map((e) => e.kind)).toEqual(["agent_step", "operator_message"]);
+		expect((await threadRuns.allEvents(threadId, ["operator_message"])).map((e) => e.kind)).toEqual(["operator_message"]);
 	});
 
 	it("wakeSeen loads only the visible operator_message and message_queued rows", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "wake seen rows");
 		const wakeId = "44444444-4444-4444-8444-444444444444";
-		await pl["app"]!.get(InvestigationsService).appendEvents(threadId, [
+		await pl["app"]!.get(ThreadRunsService).appendEvents(threadId, [
 			line(threadId, 1, { kind: "message_queued", messageId: wakeId }),
 			line(threadId, 2, { kind: "operator_message", label: null, messageId: wakeId, delivered: true }),
 			line(threadId, 3, { kind: "operator_message", label: null, delivered: true }),
@@ -2163,10 +2163,10 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 			...Array.from({ length: 20 }, (_, i) => line(threadId, 5 + i, { kind: "agent_step" })),
 			line(threadId, 25, { kind: "thread_message" }),
 		]);
-		await prisma.investigationEvent.updateMany({ where: { investigationId: threadId, seq: 4 }, data: { foldedBy: "rewind-1" } });
-		expect(await prisma.investigationEvent.count({ where: { investigationId: threadId } })).toBe(25);
+		await prisma.threadEvent.updateMany({ where: { threadId: threadId, seq: 4 }, data: { foldedBy: "rewind-1" } });
+		expect(await prisma.threadEvent.count({ where: { threadId: threadId } })).toBe(25);
 
-		const delegate = prisma.investigationEvent;
+		const delegate = prisma.threadEvent;
 		const original = delegate.findMany;
 		const loaded: string[] = [];
 		delegate.findMany = (async (args: never) => {
@@ -2189,7 +2189,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const sub = await prisma.prSubscription.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "agent",
@@ -2200,7 +2200,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 
 		const del = await prisma.prDelivery.create({
 			data: {
-				investigationId: threadId,
+				threadId: threadId,
 				url: pr.url,
 				dedupeKey: "c:120",
 				kind: "comment",
@@ -2212,7 +2212,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		});
 
 		const service = pl.resolve<PrSubscriptionsService>(PrSubscriptionsService)!;
-		const wakes = () => prisma.threadWake.findMany({ where: { investigationId: threadId, kind: "pr_status" }, select: { state: true } });
+		const wakes = () => prisma.threadWake.findMany({ where: { threadId: threadId, kind: "pr_status" }, select: { state: true } });
 		const delivery = () => prisma.prDelivery.findUniqueOrThrow({ where: { id: del.id }, select: { state: true, resends: true } });
 		const later = new Date(Date.now() + 60 * 60_000);
 

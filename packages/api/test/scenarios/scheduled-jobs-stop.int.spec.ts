@@ -76,7 +76,7 @@ async function subscription(threadId: string, over: Record<string, unknown> = {}
 	const number = ++prNumber;
 	const pr = await prisma.pullRequest.create({
 		data: {
-			investigationId: threadId,
+			threadId: threadId,
 			repositoryId: "repo-shop",
 			host: "github",
 			url: `https://github.com/acme/shop/pull/${number}`,
@@ -90,7 +90,7 @@ async function subscription(threadId: string, over: Record<string, unknown> = {}
 	});
 	const sub = await prisma.prSubscription.create({
 		data: {
-			investigationId: threadId,
+			threadId: threadId,
 			prId: pr.id,
 			url: pr.url,
 			createdBy: "user",
@@ -111,7 +111,7 @@ const prPass = async (now: Date) =>
 
 async function agentWake(threadId: string, at: Date, over: Record<string, unknown> = {}) {
 	return (await pl.prisma()).threadWake.create({
-		data: { investigationId: threadId, kind: "agent", at, reason: "check revision 42", payload: "{}", ...over },
+		data: { threadId: threadId, kind: "agent", at, reason: "check revision 42", payload: "{}", ...over },
 	});
 }
 const wakeRow = async (id: string) => (await pl.prisma()).threadWake.findUniqueOrThrow({ where: { id } });
@@ -170,7 +170,7 @@ describe("Stop holds what the thread scheduled", () => {
 		const value = JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 });
 		await (await pl.prisma()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
 		// Linked threads can read each other.
-		await (await pl.prisma()).investigation.update({ where: { id }, data: { parentId: caller, rootId: caller, depth: 1 } });
+		await (await pl.prisma()).thread.update({ where: { id }, data: { parentId: caller, rootId: caller, depth: 1 } });
 		const s = await seeded(id);
 		const from = Date.now();
 
@@ -223,7 +223,7 @@ describe("Stop holds what the thread scheduled", () => {
 
 		const { pr } = await subscription(id);
 		await prPass(new Date());
-		const prWakes = await (await pl.prisma()).threadWake.findMany({ where: { investigationId: id, kind: "pr_status" } });
+		const prWakes = await (await pl.prisma()).threadWake.findMany({ where: { threadId: id, kind: "pr_status" } });
 		expect(prWakes.map((w) => (JSON.parse(w.payload ?? "{}") as { prEvents: { prId: string }[] }).prEvents.map((e) => e.prId))).toEqual([[pr.id]]);
 	});
 });
@@ -246,7 +246,7 @@ describe("Resume brings back only what the Stop held", () => {
 		// Two days pass under the Stop.
 		const prisma = await pl.prisma();
 		const onceDue = new Date(Date.now() - MINUTE);
-		await prisma.cronJob.updateMany({ where: { investigationId: id }, data: { stoppedAt: new Date(midnight(-2).getTime() - MINUTE) } });
+		await prisma.cronJob.updateMany({ where: { threadId: id }, data: { stoppedAt: new Date(midnight(-2).getTime() - MINUTE) } });
 		await prisma.cronJob.update({ where: { id: daily.id }, data: { nextAt: midnight(-2) } });
 		await prisma.cronJob.update({ where: { id: once.id }, data: { nextAt: onceDue } });
 		await prisma.threadWake.update({ where: { id: wake.id }, data: { at: onceDue } });
@@ -336,7 +336,7 @@ describe("Held items are not outstanding work", () => {
 		const at = new Date(Date.now() - 8 * DAY);
 		const quiet = async (title: string) =>
 			(
-				await prisma.investigation.create({
+				await prisma.thread.create({
 					data: { id: randomUUID(), kind: "chat", status: "completed", harness: "claude-code", title, lastTurnOutcome: "answered", createdAt: at, lastActivityAt: at, updatedAt: at, lastVisitedAt: new Date() },
 				})
 			).id;
@@ -362,6 +362,6 @@ describe("Held items are not outstanding work", () => {
 
 		await pl.resolve<ThreadLifecycleService>((await appModules()).ThreadLifecycleService)!.tick(new Date());
 
-		expect(await prisma.cronJob.findMany({ where: { investigationId: { in: [paused, stopped] } } })).toEqual([]);
+		expect(await prisma.cronJob.findMany({ where: { threadId: { in: [paused, stopped] } } })).toEqual([]);
 	});
 });

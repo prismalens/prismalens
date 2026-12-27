@@ -17,11 +17,11 @@ import {
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import { ThreadRunsService } from "../thread-runs/threadRuns.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { rewindFiles, snapshotTurn, storeOps, undoRewindFiles } from "../investigations/worktree-scopes.js";
-import { snapshotStores, storeGit } from "../investigations/worktree-snapshots.js";
-import { ToolAsksService } from "../investigations/tool-asks.service.js";
+import { rewindFiles, snapshotTurn, storeOps, undoRewindFiles } from "../thread-runs/worktree-scopes.js";
+import { snapshotStores, storeGit } from "../thread-runs/worktree-snapshots.js";
+import { ToolAsksService } from "../thread-runs/tool-asks.service.js";
 import { RewindService } from "./rewind.service.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
@@ -35,16 +35,16 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 	};
 	return { ...fs, lstat };
 });
-vi.mock("../investigations/worktree-scopes.js", async (importOriginal) => {
-	const m = await importOriginal<typeof import("../investigations/worktree-scopes.js")>();
+vi.mock("../thread-runs/worktree-scopes.js", async (importOriginal) => {
+	const m = await importOriginal<typeof import("../thread-runs/worktree-scopes.js")>();
 	return {
 		...m,
 		rewindFiles: vi.fn(m.rewindFiles),
 		undoRewindFiles: vi.fn(m.undoRewindFiles),
 	};
 });
-const actual = await vi.importActual<typeof import("../investigations/worktree-scopes.js")>(
-	"../investigations/worktree-scopes.js",
+const actual = await vi.importActual<typeof import("../thread-runs/worktree-scopes.js")>(
+	"../thread-runs/worktree-scopes.js",
 );
 
 // A test is a fixture of two real turns plus its rewind: 4-10 s here, over 60 s with 6 busy loops on 4 cores (#937).
@@ -78,7 +78,7 @@ const idle = (id: string, what: string) =>
 	);
 /** The session columns a rewind moves and an undo puts back. */
 const sessionsOf = async (id: string) =>
-	(await pl.prisma()).investigation.findUniqueOrThrow({
+	(await pl.prisma()).thread.findUniqueOrThrow({
 		where: { id },
 		select: { acpSessionId: true, agentSessions: true },
 	});
@@ -110,7 +110,7 @@ const read = (cwd: string, p: string) => readFileSync(join(cwd, p), "utf8");
 
 /** Turn 1, message 2 and its turn, then the hand edit. */
 async function fixture(): Promise<{ id: string; cwd: string }> {
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "project", repositoryId: projectId },
@@ -348,7 +348,7 @@ describe("RewindService (#1193)", () => {
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
 		try {
 			const { id } = await fixture();
-			const thread = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id }, select: { harness: true } });
+			const thread = await (await pl.prisma()).thread.findUniqueOrThrow({ where: { id }, select: { harness: true } });
 			expect(thread.harness).toBe("claude-code");
 			expect((await rewinds().preview(id, await seqOf(id, MESSAGE_2), true)).session).toEqual({ via: "fork", why: null });
 		} finally {
@@ -359,7 +359,7 @@ describe("RewindService (#1193)", () => {
 	it("the events reader pages past folded rows: it never returns one, keeps a same-seq group whole, and its cursors skip none", async () => {
 		const { id } = await fixture();
 		const prisma = await pl.prisma();
-		const { _max } = await prisma.investigationEvent.aggregate({ where: { investigationId: id }, _max: { seq: true } });
+		const { _max } = await prisma.threadEvent.aggregate({ where: { threadId: id }, _max: { seq: true } });
 		const base = _max.seq ?? 0;
 		const step = (seq: number, branchId: string, text: string) => ({
 			kind: "agent_step" as const,
@@ -381,8 +381,8 @@ describe("RewindService (#1193)", () => {
 			{ e: step(base + 4, "run", "z"), folded: null },
 		];
 		for (const r of rows)
-			await prisma.investigationEvent.create({
-				data: { investigationId: id, seq: r.e.seq, branchId: r.e.branchId, event: JSON.stringify(r.e), foldedBy: r.folded },
+			await prisma.threadEvent.create({
+				data: { threadId: id, seq: r.e.seq, branchId: r.e.branchId, event: JSON.stringify(r.e), foldedBy: r.folded },
 			});
 		const page = async (cursor: number) => {
 			const p: { events: CanonicalEvent[]; nextCursor?: number | null } = await pl.api(
@@ -420,7 +420,7 @@ describe("RewindService (#1193)", () => {
 	it("boot marks an operation that never committed: interrupted ref plus one rewind_interrupted event, and a second boot adds nothing", async () => {
 		const { id } = await fixture();
 		const prisma = await pl.prisma();
-		const row = await prisma.investigation.findUniqueOrThrow({ where: { id }, select: { workspace: true } });
+		const row = await prisma.thread.findUniqueOrThrow({ where: { id }, select: { workspace: true } });
 		const ws = RunWorkspaceSchema.parse(JSON.parse(row.workspace as string)) as RunWorkspace;
 		const repo = ws.repos[0]?.name as string;
 		const op = randomUUID();
@@ -492,11 +492,11 @@ describe("RewindService (#1193)", () => {
 		vi.mocked(rewindFiles).mockImplementationOnce(async (...a) => {
 			const r = await actual.rewindFiles(...a);
 			// An ask answered meanwhile commits on `asks` without the thread's admission.
-			const { _max } = await prisma.investigationEvent.aggregate({ where: { investigationId: id }, _max: { seq: true } });
+			const { _max } = await prisma.threadEvent.aggregate({ where: { threadId: id }, _max: { seq: true } });
 			const at = (_max.seq ?? 0) + 1;
-			const row = await prisma.investigationEvent.create({
+			const row = await prisma.threadEvent.create({
 				data: {
-					investigationId: id,
+					threadId: id,
 					seq: at,
 					branchId: "asks",
 					event: JSON.stringify({ kind: "error", runId: id, branchId: "asks", path: [], seq: at, ts: new Date(0).toISOString(), message: "late" }),
@@ -509,7 +509,7 @@ describe("RewindService (#1193)", () => {
 		const r = await rewindAt(id, seq);
 
 		expect(r).toEqual({ state: "refused", reason: "stale", paths: [] });
-		expect((await prisma.investigationEvent.findUniqueOrThrow({ where: { id: late } })).foldedBy).toBeNull();
+		expect((await prisma.threadEvent.findUniqueOrThrow({ where: { id: late } })).foldedBy).toBeNull();
 		expect((await visible(id)).some((e) => e.kind === "thread_rewound")).toBe(false);
 		expect(await interruptedOf(id)).toEqual([]);
 		expect(read(cwd, "src/app.txt")).toBe(APP_TURN_2);
@@ -595,7 +595,7 @@ describe("RewindService (#1193)", () => {
 
 	it("an Undo whose record fails deletes the agent's file it re-created, and a second Undo brings it back", async () => {
 		const { id, cwd } = await fixture();
-		const row = await (await pl.prisma()).investigation.findUniqueOrThrow({
+		const row = await (await pl.prisma()).thread.findUniqueOrThrow({
 			where: { id },
 			select: { workspace: true },
 		});
@@ -641,7 +641,7 @@ describe("RewindService (#1193)", () => {
 		const { id, cwd } = await fixture();
 		const r = doneOf(await rewindAt(id, await seqOf(id, MESSAGE_2)));
 		await idle(id, "the edited message's turn to end");
-		const failFind = failNextFromRewind((await pl.prisma()).investigationEvent, "findFirst", new Error("database is locked"));
+		const failFind = failNextFromRewind((await pl.prisma()).threadEvent, "findFirst", new Error("database is locked"));
 		vi.mocked(undoRewindFiles).mockImplementationOnce(async (...a) => {
 			const done = await actual.undoRewindFiles(...a);
 			failFind();
@@ -835,12 +835,12 @@ describe("RewindService (#1193)", () => {
 		const { id, cwd } = await fixture();
 		const seq = await seqOf(id, MESSAGE_2);
 		const prisma = await pl.prisma();
-		const row = await prisma.investigationEvent.findFirstOrThrow({
-			where: { investigationId: id, seq, event: { contains: '"kind":"operator_message"' } },
+		const row = await prisma.threadEvent.findFirstOrThrow({
+			where: { threadId: id, seq, event: { contains: '"kind":"operator_message"' } },
 			select: { id: true, event: true },
 		});
 		const attachments = [{ id: randomUUID(), name: "gone.txt", mimeType: "text/plain", size: 4 }];
-		await prisma.investigationEvent.update({
+		await prisma.threadEvent.update({
 			where: { id: row.id },
 			data: { event: JSON.stringify({ ...JSON.parse(row.event), attachments }) },
 		});

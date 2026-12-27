@@ -8,7 +8,7 @@ import {
 	type ThreadStopReason,
 } from "@prismalens/contracts";
 import { sanitizeUntrustedLine } from "@prismalens/engine";
-import { stoppedByOf } from "../investigations/stopped-by.js";
+import { stoppedByOf } from "../thread-runs/stopped-by.js";
 import { threadLink } from "./tree-text.js";
 
 /** The stored message type of a notice from PrismaLens; it counts against no cap. */

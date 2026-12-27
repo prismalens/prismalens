@@ -5,7 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TurnInputRef } from "@/lib/investigation-events";
+import type { TurnInputRef } from "@/lib/thread-events";
 import { TurnInputBody } from "./TurnInputBody";
 
 const queryState = vi.hoisted(() => ({
@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
-		investigations: {
+		threadRuns: {
 			turnInput: {
 				queryOptions: () => ({ queryKey: ["turnInput"] }),
 			},
@@ -91,7 +91,7 @@ describe("TurnInputBody (#1166)", () => {
 		queryState.isPending = false;
 		queryState.data = {
 			parts: [
-				{ type: "system", text: "You are investigating a failure." },
+				{ type: "system", text: "You are working a failure." },
 				{
 					type: "text",
 					text: "Continue from .prismalens-handoff/transcript.md",

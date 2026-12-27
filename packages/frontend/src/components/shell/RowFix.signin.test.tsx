@@ -17,9 +17,9 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: vi.fn(), isPending: false }),
-	useResumeInvestigation: () => ({ mutate: vi.fn(), isPending: false }),
+	useResumeThread: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => ({ mutate: vi.fn(), isPending: false }),

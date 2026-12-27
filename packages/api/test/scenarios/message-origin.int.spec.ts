@@ -55,11 +55,11 @@ const lifecycle = () =>
 	);
 
 const row = async (id: string) =>
-	(await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+	(await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).investigationEvent.findMany({
-		where: { investigationId: id },
+	const rows = await (await pl.prisma()).threadEvent.findMany({
+		where: { threadId: id },
 		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
 	});
 	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
@@ -115,7 +115,7 @@ const said = async (id: string, text: string) =>
 	);
 
 async function peer(title: string, parentId: string | null): Promise<string> {
-	const made = await (await pl.prisma()).investigation.create({
+	const made = await (await pl.prisma()).thread.create({
 		data: {
 			kind: "chat",
 			status: "completed",
@@ -152,7 +152,7 @@ async function cronJob(
 ) {
 	return (await pl.prisma()).cronJob.create({
 		data: {
-			investigationId: threadId,
+			threadId: threadId,
 			name,
 			prompt,
 			schedule: "0 0 1 1 *",
@@ -276,7 +276,7 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 		const id = await finishedThread();
 		const wake = await (await pl.prisma()).threadWake.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				kind: "agent",
 				at: new Date(Date.now() - 1000),
 				reason: "check revision 42",
@@ -297,7 +297,7 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 		const id = await finishedThread();
 		const wake = await (await pl.prisma()).threadWake.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				kind: "pr_watch",
 				at: new Date(Date.now() - 1000),
 				reason: "checks failed on the branch",
@@ -329,7 +329,7 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 
 	it("PrismaLens's own message has origin system", async () => {
 		const id = await finishedThread();
-		await (await dispatch()).resumeInvestigation(
+		await (await dispatch()).resumeThread(
 			id,
 			{ text: "the start was approved", origin: { kind: "system" } },
 			"queue",
@@ -389,7 +389,7 @@ describe("A cron job whose prompt is a slash command", () => {
 	/** Each cron wake the thread was given, oldest first: its state and the jobs it carried. */
 	async function cronWakes(id: string) {
 		const rows = await (await pl.prisma()).threadWake.findMany({
-			where: { investigationId: id, kind: "cron" },
+			where: { threadId: id, kind: "cron" },
 			orderBy: { createdAt: "asc" },
 		});
 		return rows.map((w) => ({
@@ -403,7 +403,7 @@ describe("A cron job whose prompt is a slash command", () => {
 	const jobsOf = async (id: string) =>
 		(
 			await (await pl.prisma()).cronJob.findMany({
-				where: { investigationId: id },
+				where: { threadId: id },
 				orderBy: { createdAt: "asc" },
 			})
 		).map((j) => ({ name: j.name, pendingSince: j.pendingSince, skipped: j.skipped }));
@@ -610,13 +610,13 @@ describe("Automated messages against what the person holds", () => {
 			const id = await finishedThread("auto");
 			const db = await pl.prisma();
 			const teardownAt = new Date(Date.now() + 86_400_000);
-			await db.investigation.update({
+			await db.thread.update({
 				where: { id },
 				data: { triggerType: "auto_critical", accessLevel: "auto", teardownAt },
 			});
 			const levelOfJob = async () =>
 				JSON.parse(
-					(await db.job.findUniqueOrThrow({ where: { investigationId: id } }))
+					(await db.job.findUniqueOrThrow({ where: { threadId: id } }))
 						.payload,
 				).accessLevel as string;
 

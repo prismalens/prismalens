@@ -8,14 +8,14 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { GitStateSchema } from "./git-state.js";
+import { PullRequestSchema } from "./pull-request.js";
+import { RecurrenceSchema } from "./schedule.js";
 import {
 	AgentPlanSchema,
 	HelperPlaceSchema,
 	RunUsageSchema,
 	SessionOpeningSchema,
-} from "./investigation.js";
-import { PullRequestSchema } from "./pull-request.js";
-import { RecurrenceSchema } from "./schedule.js";
+} from "./thread.js";
 import { RESOLVE_LINKS_MAX } from "./thread-context-values.js";
 import { UsageTokensSchema } from "./usage.js";
 

@@ -116,7 +116,7 @@ export async function allEvents(id: string): Promise<CanonicalEvent[]> {
 	const out: CanonicalEvent[] = [];
 	let cursor: number | undefined;
 	for (let n = 0; n < 50; n++) {
-		const page = await client.investigations.getEvents({
+		const page = await client.threadRuns.getEvents({
 			id,
 			limit: 200,
 			...(cursor !== undefined ? { cursor } : {}),

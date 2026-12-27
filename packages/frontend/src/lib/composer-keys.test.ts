@@ -26,10 +26,10 @@ describe("composerKeyAction", () => {
 	});
 
 	it("starts the run on Enter in a draft", () => {
-		expect(composerKeyAction(key("Enter"), "draft")).toBe("investigate");
-		expect(composerKeyAction(key("Enter"), "ended")).toBe("investigate");
+		expect(composerKeyAction(key("Enter"), "draft")).toBe("run-thread");
+		expect(composerKeyAction(key("Enter"), "ended")).toBe("run-thread");
 		expect(composerKeyAction(key("Enter", { ctrlKey: true }), "draft")).toBe(
-			"investigate",
+			"run-thread",
 		);
 	});
 

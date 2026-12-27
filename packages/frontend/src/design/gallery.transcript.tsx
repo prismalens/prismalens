@@ -10,17 +10,6 @@ import {
 	type StoppedBy,
 } from "@prismalens/contracts";
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
-import { Transcript } from "@/components/investigation/Transcript";
-import { TurnEnd, TurnVerdict } from "@/components/investigation/TurnEnd";
-import { CompactionDivider } from "@/components/investigation/transcript/CompactionDivider";
-import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
-import { TranscriptNode } from "@/components/investigation/transcript/registry";
-import {
-	ThreadMessageCard,
-	ThreadStartedCard,
-	ThreadsStoppedCard,
-} from "@/components/investigation/transcript/ThreadCards";
-import { RemoteFoldToggle } from "@/components/investigation/WindowedTranscript";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
 import type { RunStep } from "@/components/run/run-steps";
 import { StepCard } from "@/components/run/StepCard";
@@ -31,18 +20,29 @@ import {
 	ContextMeter,
 	ContextTable,
 } from "@/components/thread/session/ContextMeter";
+import { Transcript } from "@/components/thread/Transcript";
+import { TurnEnd, TurnVerdict } from "@/components/thread/TurnEnd";
+import { CompactionDivider } from "@/components/thread/transcript/CompactionDivider";
+import { InboundRowView } from "@/components/thread/transcript/InboundRow";
+import { TranscriptNode } from "@/components/thread/transcript/registry";
+import {
+	ThreadMessageCard,
+	ThreadStartedCard,
+	ThreadsStoppedCard,
+} from "@/components/thread/transcript/ThreadCards";
+import { RemoteFoldToggle } from "@/components/thread/WindowedTranscript";
 import { agentName } from "@/components/usage/usage-math";
 import { contextBreakdown } from "@/lib/context-breakdown";
 import { handoffRecord } from "@/lib/handoff-line";
 import type { InboundRow } from "@/lib/inbound-rows";
+import { sessionLine } from "@/lib/session-boundary";
+import { stoppedWords } from "@/lib/stopped-by";
+import type { SubagentView } from "@/lib/subagents";
 import {
 	sessionConfigLine,
 	type TranscriptItem,
 	type TurnInputRef,
-} from "@/lib/investigation-events";
-import { sessionLine } from "@/lib/session-boundary";
-import { stoppedWords } from "@/lib/stopped-by";
-import type { SubagentView } from "@/lib/subagents";
+} from "@/lib/thread-events";
 import { turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import type { GallerySection } from "./gallery";

@@ -7,7 +7,7 @@ import { prefetchWindow, takeWindow } from "./prefetch";
 const answers: Array<(v: unknown) => void> = [];
 vi.mock("@/lib/api/orpc-client", () => ({
 	client: {
-		investigations: {
+		threadRuns: {
 			openWindow: () =>
 				new Promise((done) => {
 					answers.push(done);

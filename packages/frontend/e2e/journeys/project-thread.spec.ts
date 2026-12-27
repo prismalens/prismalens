@@ -90,7 +90,7 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 			route.fulfill({
 				status: 200,
 				contentType: "application/json",
-				body: JSON.stringify({ investigation: row(), job: null }),
+				body: JSON.stringify({ thread: row(), job: null }),
 			}),
 	);
 	await page.route(
@@ -141,7 +141,7 @@ test.describe("#1020 — a project thread", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						investigationId: THREAD_ID,
+						threadId: THREAD_ID,
 						jobId: "job-1",
 						queued: true,
 					}),
@@ -296,7 +296,7 @@ test.describe("#1020 — a project thread", () => {
 							status: 200,
 							contentType: "application/json",
 							body: JSON.stringify({
-								investigationId: THREAD_ID,
+								threadId: THREAD_ID,
 								jobId: "job-1",
 								queued: true,
 							}),

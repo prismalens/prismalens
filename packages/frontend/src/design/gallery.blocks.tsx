@@ -3,13 +3,13 @@
 
 import type { ReactNode } from "react";
 import { MessageResponse } from "@/components/ai/message";
-import { errorDetailBlock } from "@/components/investigation/transcript.blocks";
 import { Block } from "@/components/kit/Block";
 import { BlockThread } from "@/components/kit/blocks";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { ToolLine } from "@/components/kit/ToolLine";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
 import { commandBlock, logTailBlock } from "@/components/run/step.blocks";
+import { errorDetailBlock } from "@/components/thread/transcript.blocks";
 
 const TABLE_MD = [
 	"| Pod | Restarts | Last exit |",
@@ -24,10 +24,6 @@ const LONG_DIFF_MD = [
 ].join("\n");
 
 import {
-	RewindRowsProvider,
-	rewindNodes,
-} from "@/components/investigation/transcript/nodes.rewind";
-import {
 	diffHunkBlock,
 	fileExcerptBlock,
 } from "@/components/thread/diff/file.blocks";
@@ -38,6 +34,10 @@ import {
 	RewindEditFacts,
 } from "@/components/thread/RewindDialog";
 import { ContextTable } from "@/components/thread/session/ContextMeter";
+import {
+	RewindRowsProvider,
+	rewindNodes,
+} from "@/components/thread/transcript/nodes.rewind";
 import { CommandChip } from "@/components/ui/command-chip";
 import type { GallerySection } from "./gallery";
 import { fixtureId } from "./gallery";

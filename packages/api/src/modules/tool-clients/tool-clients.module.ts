@@ -4,7 +4,7 @@
 import { Module, type NestModule } from "@nestjs/common";
 import { HarnessModule } from "../../core/harness/harness.module.js";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
-import { InvestigationsModule } from "../investigations/investigations.module.js";
+import { ThreadRunsModule } from "../thread-runs/threadRuns.module.js";
 import { ThreadToolsModule } from "../thread-tools/thread-tools.module.js";
 import { ThreadsModule } from "../threads/threads.module.js";
 import { ConnectedAppsService } from "./connected-apps.service.js";
@@ -22,7 +22,7 @@ import { ToolClientsService } from "./tool-clients.service.js";
 	imports: [
 		PrismaModule,
 		HarnessModule,
-		InvestigationsModule,
+		ThreadRunsModule,
 		ThreadsModule,
 		ThreadToolsModule,
 	],

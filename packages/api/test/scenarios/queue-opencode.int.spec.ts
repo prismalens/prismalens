@@ -56,7 +56,7 @@ const steers = (key: string) => wired("steers.jsonl").filter((t) => t.includes(k
 const got = (what: () => string[], label: string, times = 1) =>
 	eventually(async () => what().length, (n) => n >= times, `the agent to get ${label}`, 20_000);
 const quiet = (ms = 2_000) => new Promise((r) => setTimeout(r, ms));
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const becomes = (id: string, status: string) =>
 	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 30_000);
 
@@ -86,7 +86,7 @@ const SETTLED = { status: 409, code: "ALREADY_SETTLED", message: "This message w
 async function working(session = "queue-opencode", takes = true) {
 	const key = word();
 	const text = `Look at the pool fake-session:${session} ${key}`;
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text, harness: "opencode", accessLevel: "full-access" },
 	});

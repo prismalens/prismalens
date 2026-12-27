@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import type { CanonicalEvent } from "./investigation.js";
+import type { CanonicalEvent } from "./thread.js";
 import {
 	authorOf,
 	deliveryEnvelope,

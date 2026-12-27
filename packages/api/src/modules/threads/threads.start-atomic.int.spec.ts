@@ -75,10 +75,10 @@ beforeEach(async () => {
 	await healJobInsert();
 	await healEventInsert();
 	await prisma.job.deleteMany();
-	await prisma.investigation.deleteMany();
+	await prisma.thread.deleteMany();
 	await prisma.attachment.deleteMany();
 	await prisma.checkoutLease.deleteMany();
-	await prisma.investigationEvent.deleteMany();
+	await prisma.threadEvent.deleteMany();
 	await prisma.repository.updateMany({ data: { workIn: null } });
 	vi.restoreAllMocks();
 });
@@ -136,7 +136,7 @@ const CITED_TEXT = "The pool max is 5; raise it.";
 /** A finished thread with one agent message a draft can quote and cite. */
 async function sourceThread() {
 	const prisma = await pl.prisma();
-	const { id } = await prisma.investigation.create({
+	const { id } = await prisma.thread.create({
 		data: { kind: "chat", status: "completed", title: "Pool exhaustion", lastTurnOutcome: "answered" },
 	});
 	const events: CanonicalEvent[] = [
@@ -163,8 +163,8 @@ async function sourceThread() {
 		},
 	];
 	for (const e of events)
-		await prisma.investigationEvent.create({
-			data: { investigationId: id, seq: e.seq, branchId: "main", event: JSON.stringify(e) },
+		await prisma.threadEvent.create({
+			data: { threadId: id, seq: e.seq, branchId: "main", event: JSON.stringify(e) },
 		});
 	const quotes = [
 		{ source: { threadId: id, key: "main:1", seq: 1, kind: "transcript" }, text: CITED_TEXT },
@@ -182,10 +182,10 @@ const EMPTY = { threads: 0, jobs: 0, leases: 0, events: 0 };
 const counts = async () => {
 	const prisma = await pl.prisma();
 	return {
-		threads: await prisma.investigation.count(),
+		threads: await prisma.thread.count(),
 		jobs: await prisma.job.count(),
 		leases: await prisma.checkoutLease.count(),
-		events: await prisma.investigationEvent.count(),
+		events: await prisma.threadEvent.count(),
 	};
 };
 
@@ -202,7 +202,7 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		// No thread, job or lease; the file is still the draft's and the draft is untouched.
 		expect(await counts()).toEqual(EMPTY);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
-			investigationId: null,
+			threadId: null,
 			draftKey: seeded.draftKey,
 		});
 		expect(await pl.api<ComposerDraft>(`/drafts/${seeded.scope}`)).toMatchObject({
@@ -217,12 +217,12 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		const retried = await send(seeded.body);
 		expect(retried.status).toBe(200);
 		expect(retried.body).toMatchObject({ queued: true });
-		const threadId = retried.body.investigationId as string;
+		const threadId = retried.body.threadId as string;
 		const jobs = await prisma.job.findMany();
-		expect(jobs.map((j) => [j.investigationId, j.status])).toEqual([[threadId, "pending"]]);
+		expect(jobs.map((j) => [j.threadId, j.status])).toEqual([[threadId, "pending"]]);
 		expect(retried.body.jobId).toBe(jobs[0]?.id);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
-			investigationId: threadId,
+			threadId: threadId,
 		});
 		const { chat } = queued(jobs[0]?.payload ?? "{}");
 		expect(chat.text).toBe(seeded.body.text);
@@ -239,10 +239,10 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		const started = await send(seeded.body);
 		expect(started.status).toBe(200);
 		expect(started.body).toMatchObject({ queued: true });
-		const threadId = started.body.investigationId as string;
+		const threadId = started.body.threadId as string;
 		expect(await counts()).toMatchObject({ threads: 1, jobs: 1 });
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
-			investigationId: threadId,
+			threadId: threadId,
 		});
 		expect(await pl.api<ComposerDraft>(`/drafts/${seeded.scope}`)).toMatchObject({ text: "", generation: 1 });
 	});
@@ -298,11 +298,11 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		const lost = [a, b].filter((r) => r.status !== 200);
 		expect(wins).toHaveLength(1);
 		expect(lost).toHaveLength(1);
-		const winner = wins[0]?.body.investigationId as string;
+		const winner = wins[0]?.body.threadId as string;
 		expect(await counts()).toMatchObject({ threads: 1, jobs: 1 });
-		expect((await prisma.job.findFirstOrThrow()).investigationId).toBe(winner);
+		expect((await prisma.job.findFirstOrThrow()).threadId).toBe(winner);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
-			investigationId: winner,
+			threadId: winner,
 		});
 	});
 
@@ -313,14 +313,14 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		const [a, b] = await Promise.all([send(one.body), send(two.body)]);
 		expect([a.status, b.status]).toEqual([200, 200]);
 		expect([a.body.queued, b.body.queued]).toEqual([true, true]);
-		expect(a.body.investigationId).not.toBe(b.body.investigationId);
+		expect(a.body.threadId).not.toBe(b.body.threadId);
 		expect(await counts()).toMatchObject({ threads: 2, jobs: 2 });
 		for (const [seed, res] of [
 			[one, a],
 			[two, b],
 		] as const) {
 			expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seed.file.id } })).toMatchObject({
-				investigationId: res.body.investigationId,
+				threadId: res.body.threadId,
 			});
 		}
 	});
@@ -341,7 +341,7 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		expect(failed).toEqual({ status: 500, body: { message: "Internal server error", statusCode: 500 } });
 		expect(await counts()).toEqual(EMPTY);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
-			investigationId: null,
+			threadId: null,
 			draftKey: seeded.draftKey,
 		});
 		const retried = await send(seeded.body);
@@ -359,15 +359,15 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		expect(relay).toHaveBeenCalledTimes(1);
 		expect(started.status).toBe(200);
 		expect(started.body).toMatchObject({ queued: true });
-		const threadId = started.body.investigationId as string;
+		const threadId = started.body.threadId as string;
 		const prisma = await pl.prisma();
-		expect(await prisma.job.findMany({ where: { investigationId: threadId } })).toHaveLength(1);
+		expect(await prisma.job.findMany({ where: { threadId: threadId } })).toHaveLength(1);
 		// A restart: the loop starts again and claims the durable job.
 		const loop = await dispatcher();
 		loop.start();
 		try {
 			await eventually(
-				() => prisma.job.findMany({ where: { investigationId: threadId } }),
+				() => prisma.job.findMany({ where: { threadId: threadId } }),
 				(rows) => rows.length === 1 && rows[0]?.status !== "pending",
 				"the durable job claimed once",
 				30_000,
@@ -375,7 +375,7 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		} finally {
 			await loop.stop();
 		}
-		const jobs = await prisma.job.findMany({ where: { investigationId: threadId } });
+		const jobs = await prisma.job.findMany({ where: { threadId: threadId } });
 		expect(jobs).toHaveLength(1);
 		expect(jobs[0]?.id).toBe(started.body.jobId);
 		expect(jobs[0]?.attempts).toBe(1);
@@ -397,7 +397,7 @@ describe("Start: guards and context", () => {
 		expect(failed).toEqual({ status: 500, body: { message: "Internal server error", statusCode: 500 } });
 		expect(await counts()).toEqual(EMPTY);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
-			investigationId: null,
+			threadId: null,
 			draftKey: seeded.draftKey,
 		});
 		expect(await pl.api<ComposerDraft>(`/drafts/${seeded.scope}`)).toMatchObject({
@@ -426,8 +426,8 @@ describe("Start: guards and context", () => {
 		await healJobInsert();
 		const retried = await send(seeded.body);
 		expect(retried.body).toMatchObject({ queued: true });
-		const threadId = retried.body.investigationId as string;
-		const job = await prisma.job.findFirstOrThrow({ where: { investigationId: threadId } });
+		const threadId = retried.body.threadId as string;
+		const job = await prisma.job.findFirstOrThrow({ where: { threadId: threadId } });
 		expect(retried.body.jobId).toBe(job.id);
 		const { chat } = queued(job.payload);
 		expect(chat.context?.quotes).toMatchObject([
@@ -454,7 +454,7 @@ describe("Start: guards and context", () => {
 		expect(started.body).toMatchObject({ queued: true });
 		const job = await prisma.job.findFirstOrThrow();
 		expect(job.id).toBe(started.body.jobId);
-		expect(job.investigationId).toBe(started.body.investigationId);
+		expect(job.threadId).toBe(started.body.threadId);
 		expect(await prisma.messageCitation.count()).toBe(0);
 		const again = await send(seeded.body);
 		expect(again).toMatchObject({ status: 400, body: { code: "BAD_REQUEST", message: ATTACHMENT_GONE } });
@@ -551,9 +551,9 @@ describe("Start: an agent-started child", () => {
 		});
 		const repositoryId = await projectId();
 		const parent = (await send({ subject: { kind: "project", repositoryId }, text: "Parent thread" })).body
-			.investigationId as string;
+			.threadId as string;
 		await prisma.job.deleteMany();
-		await prisma.investigationEvent.deleteMany();
+		await prisma.threadEvent.deleteMany();
 		const before = await counts();
 		await failJobInsert();
 		const logs = takeLogs(
@@ -568,14 +568,14 @@ describe("Start: an agent-started child", () => {
 		expect(answer.text).toContain("pl_thread_start failed inside PrismaLens.");
 		expect(answer.text).toContain('"error": "internal"');
 		expect(await counts()).toEqual(before);
-		expect(await prisma.investigation.count({ where: { parentId: parent } })).toBe(0);
+		expect(await prisma.thread.count({ where: { parentId: parent } })).toBe(0);
 		await healJobInsert();
 		const retried = await startChild(parent);
 		expect(retried.isError).toBe(false);
-		const children = await prisma.investigation.findMany({ where: { parentId: parent } });
+		const children = await prisma.thread.findMany({ where: { parentId: parent } });
 		expect(children).toHaveLength(1);
 		expect(retried.text).toContain(`/threads/${children[0]?.id}`);
-		expect(await prisma.job.count({ where: { investigationId: children[0]?.id } })).toBe(1);
+		expect(await prisma.job.count({ where: { threadId: children[0]?.id } })).toBe(1);
 	});
 
 	it("a timeline failure after the child commits still reports it started, with one durable job", async () => {
@@ -587,7 +587,7 @@ describe("Start: an agent-started child", () => {
 		});
 		const repositoryId = await projectId();
 		const parent = (await send({ subject: { kind: "project", repositoryId }, text: "Parent thread" })).body
-			.investigationId as string;
+			.threadId as string;
 		await failEventInsert();
 		const logs = takeLogs(
 			Logger,
@@ -599,10 +599,10 @@ describe("Start: an agent-started child", () => {
 		expect(logs.taken).toHaveLength(1);
 		expect(logs.taken[0]).toContain("Foreign key constraint violated");
 		expect(answer.isError).toBe(false);
-		const children = await prisma.investigation.findMany({ where: { parentId: parent } });
+		const children = await prisma.thread.findMany({ where: { parentId: parent } });
 		expect(children).toHaveLength(1);
 		expect(answer.text).toContain(`/threads/${children[0]?.id}`);
-		expect(await prisma.job.count({ where: { investigationId: children[0]?.id } })).toBe(1);
+		expect(await prisma.job.count({ where: { threadId: children[0]?.id } })).toBe(1);
 	});
 });
 

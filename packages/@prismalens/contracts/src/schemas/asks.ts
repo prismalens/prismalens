@@ -4,7 +4,7 @@
 /**
  * One pending-ask shape for permission, question, input and secret asks, from the
  * agent, a sub-agent or a PrismaLens tool (#1024). Imports nothing from
- * investigation.ts, which builds its `ask_opened` / `ask_closed` events from it.
+ * thread.ts, which builds its `ask_opened` / `ask_closed` events from it.
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";

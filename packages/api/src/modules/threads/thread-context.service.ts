@@ -33,20 +33,20 @@ import {
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { originOf, supported } from "../integrations/git-access.js";
-import { workspaceGitState } from "../investigations/git-state.js";
-import { shownWorkspace } from "../investigations/investigations.controller.js";
-import { gitDirOf, workspaceBranches } from "../investigations/remote-heads.js";
-import { runScope, threadSubject } from "../investigations/run-scope.js";
-import {
-	baseEnv,
-	readWorktreeChanges,
-} from "../investigations/worktree-changes.js";
 import {
 	detectScripts,
 	storedScripts,
 } from "../repositories/project-scripts.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
+import { workspaceGitState } from "../thread-runs/git-state.js";
+import { gitDirOf, workspaceBranches } from "../thread-runs/remote-heads.js";
+import { runScope, threadSubject } from "../thread-runs/run-scope.js";
+import { shownWorkspace } from "../thread-runs/threadRuns.controller.js";
+import {
+	baseEnv,
+	readWorktreeChanges,
+} from "../thread-runs/worktree-changes.js";
 import { addTurn, emptyBucket, readTurnUsage } from "../usage/usage.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -188,7 +188,7 @@ export class ThreadContextService {
 		const wake = await this.prisma.threadWake.findFirst({
 			where: {
 				id: messageId,
-				investigationId: id,
+				threadId: id,
 				kind: { in: ["agent", "pr_watch", "pr_status", "cron"] },
 			},
 			select: { payload: true, reason: true },
@@ -200,7 +200,7 @@ export class ThreadContextService {
 	}
 
 	async context(id: string, isHost: boolean): Promise<ThreadContext> {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id },
 			include: {
 				repository: true,
@@ -233,7 +233,7 @@ export class ThreadContextService {
 			const s = await this.prisma.schedule.findUnique({
 				where: { id: run.scheduleId },
 			});
-			const last = await this.prisma.investigation.findMany({
+			const last = await this.prisma.thread.findMany({
 				where: { scheduleId: run.scheduleId },
 				orderBy: { createdAt: "desc" },
 				take: 5,
@@ -384,7 +384,7 @@ export class ThreadContextService {
 		scheduleId: string | null;
 		repositoryId: string | null;
 	}): Promise<ThreadContext["lineage"]> {
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: runScope(run),
 			orderBy: { createdAt: "asc" },
 			take: 50,
@@ -415,10 +415,10 @@ export class ThreadContextService {
 		id: string,
 		raw: string | null,
 	): Promise<ThreadContext["usage"]> {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId: id,
+				threadId: id,
 				event: { contains: '"kind":"turn_usage"' },
 			},
 			select: { event: true },
@@ -454,10 +454,10 @@ export class ThreadContextService {
 
 	/** The newest `session_opened`, by seq; null when the thread recorded none (#1176 D11). */
 	private async session(id: string): Promise<ThreadContext["session"]> {
-		const row = await this.prisma.investigationEvent.findFirst({
+		const row = await this.prisma.threadEvent.findFirst({
 			where: {
 				foldedBy: null,
-				investigationId: id,
+				threadId: id,
 				event: { contains: '"kind":"session_opened"' },
 			},
 			orderBy: { seq: "desc" },

@@ -154,7 +154,7 @@ describe("The person takes over a tab in the desktop window (#1411)", () => {
 
 describe("A later turn of the thread uses the tabs it left open (#1411)", () => {
 	const isLive = (status: string) => ["pending", "queued", "running"].includes(status);
-	const running = async (id: string) => isLive((await pl.investigation(id)).status);
+	const running = async (id: string) => isLive((await pl.thread(id)).status);
 
 	/** What the desktop was told about who is using this tab. */
 	const uses = (slot: string) =>
@@ -192,7 +192,7 @@ describe("A later turn of the thread uses the tabs it left open (#1411)", () => 
 		expect(uses(slot as string)).toStrictEqual([]);
 		const end = await heldTurn(id);
 		await eventually(async () => uses(slot as string), (u) => u.length > 0, "the tab to be in use");
-		const { status, error } = await pl.investigation(id);
+		const { status, error } = await pl.thread(id);
 		const seen = `status ${status}, error ${JSON.stringify(error)}, tab told ${JSON.stringify(uses(slot as string))}`;
 		expect(isLive(status), seen).toBe(true);
 		expect(uses(slot as string)).toStrictEqual([true]);

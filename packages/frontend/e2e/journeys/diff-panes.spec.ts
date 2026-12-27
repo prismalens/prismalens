@@ -190,7 +190,7 @@ async function serve(page: Page) {
 	);
 	await page.route(
 		(u) => u.pathname === `/api${threadPath(ID)}/status`,
-		(r) => r.fulfill(json({ investigation: row, job: null })),
+		(r) => r.fulfill(json({ thread: row, job: null })),
 	);
 	await page.route(
 		(u) => u.pathname === `/api${threadPath(ID)}/events`,

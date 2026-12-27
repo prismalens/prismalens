@@ -22,7 +22,7 @@ import {
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AsksService } from "../asks/asks.service.js";
-import { readWorktreeChanges } from "../investigations/worktree-changes.js";
+import { readWorktreeChanges } from "../thread-runs/worktree-changes.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { PullRequestsService } from "../threads/pull-requests.service.js";
 import type { ThreadCaller } from "./caller.js";
@@ -283,7 +283,7 @@ export class ThreadReading {
 		}
 		// Only an answer needs a transaction, which takes the database's one write lock.
 		return this.prisma.$transaction(async (tx) => {
-			const now = await tx.investigation.findUnique({
+			const now = await tx.thread.findUnique({
 				where: { id: row.id },
 				select: { status: true, eventsLost: true },
 			});
@@ -384,7 +384,7 @@ export class ThreadReading {
 		view: "messages" | "activity",
 	): Promise<ToolOutcome> {
 		const id = fact.row.id;
-		const head = await this.prisma.investigation.findUniqueOrThrow({
+		const head = await this.prisma.thread.findUniqueOrThrow({
 			where: { id },
 			select: { eventGeneration: true, eventsLost: true },
 		});
@@ -504,7 +504,7 @@ export class ThreadReading {
 		fact: ThreadFact,
 		maxChars: number,
 	): Promise<ToolOutcome> {
-		const stored = await this.prisma.investigation.findUnique({
+		const stored = await this.prisma.thread.findUnique({
 			where: { id: fact.row.id },
 			select: { workspace: true },
 		});

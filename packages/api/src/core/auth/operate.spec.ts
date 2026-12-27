@@ -5,7 +5,7 @@ import { ORPCError } from "@orpc/nest";
 import { ACCESS_SCOPE, OPERATE_SCOPE, READ_SCOPE } from "@prismalens/auth";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
-import { InvestigationsController } from "../../modules/investigations/investigations.controller.js";
+import { ThreadRunsController } from "../../modules/thread-runs/threadRuns.controller.js";
 import { ThreadsController } from "../../modules/threads/threads.controller.js";
 import {
 	isOwner,
@@ -78,7 +78,7 @@ describe("owner and operate checks", () => {
 
 	it("threads.continueSubagent refuses a view-only device FORBIDDEN before the service is called, and passes an operate device's ids to it", async () => {
 		const menu = {
-			continueSubagent: vi.fn(async () => ({ investigationId: "t2" })),
+			continueSubagent: vi.fn(async () => ({ threadId: "t2" })),
 		};
 		const controller = new ThreadsController(
 			{} as never,
@@ -127,11 +127,11 @@ describe("owner and operate checks", () => {
 		["withdrawMessage", [READ_SCOPE], VIEW_ONLY],
 		["updateStatus", [READ_SCOPE, OPERATE_SCOPE], OWNER_ONLY],
 	] as const)(
-		"investigations.%s refuses a device without the scope before reading the run",
+		"threadRuns.%s refuses a device without the scope before reading the run",
 		async (name, scopes, message) => {
-			const investigationsService = { findById: vi.fn() };
-			const controller = new InvestigationsController(
-				investigationsService as never,
+			const threadRunsService = { findById: vi.fn() };
+			const controller = new ThreadRunsController(
+				threadRunsService as never,
 				{} as never,
 				{} as never,
 				{} as never,
@@ -141,7 +141,7 @@ describe("owner and operate checks", () => {
 				{} as never,
 				{} as never,
 			);
-			const routes = controller.investigations() as Record<string, unknown>;
+			const routes = controller.threadRuns() as Record<string, unknown>;
 			// biome-ignore lint/suspicious/noExplicitAny: invoke procedure handler directly
 			const handler = (routes[name] as any)["~orpc"].handler;
 			await expect(
@@ -151,7 +151,7 @@ describe("owner and operate checks", () => {
 					errors: {},
 				}),
 			).rejects.toMatchObject({ code: "FORBIDDEN", message });
-			expect(investigationsService.findById).not.toHaveBeenCalled();
+			expect(threadRunsService.findById).not.toHaveBeenCalled();
 		},
 	);
 });

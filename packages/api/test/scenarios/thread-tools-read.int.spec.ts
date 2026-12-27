@@ -417,7 +417,7 @@ describe("pl_thread_read: changes", () => {
 		const done = await inShared("PR chat");
 		await (await pl.prisma()).pullRequest.create({
 			data: {
-				investigationId: done,
+				threadId: done,
 				host: "github",
 				repo: "acme/cart",
 				number: 7,
@@ -491,7 +491,7 @@ describe("pl_thread_list", () => {
 	it("Given more threads than one listing looks at, Then it says only the newest were looked at", async () => {
 		const own = await project("list-many");
 		const caller = await thread("Caller", { repositoryId: own, status: "running" });
-		await (await pl.prisma()).investigation.createMany({
+		await (await pl.prisma()).thread.createMany({
 			data: Array.from({ length: 1_001 }, (_, i) => ({ repositoryId: own, title: `Build ${i}`, kind: "chat", status: "completed" })),
 		});
 		const out = await call(caller, "pl_thread_list", { limit: 1 });

@@ -56,7 +56,7 @@ describe("RunWorkspacesService", () => {
 					findUnique: vi.fn(async () => null),
 				},
 			},
-			investigation: {
+			thread: {
 				updateMany: vi.fn(async () => ({ count: 0 })),
 				findMany: vi.fn(async () => []),
 				findUnique: vi.fn(async () => null),
@@ -197,7 +197,7 @@ describe("RunWorkspacesService", () => {
 			"../../core/harness/run-worktree.js" as any
 		);
 
-		mockPrisma.investigation.findMany.mockImplementation(
+		mockPrisma.thread.findMany.mockImplementation(
 			async ({ where }: any) => {
 				if (where?.OR?.[0]?.status?.in) {
 					return [{ id: "run-pending" }, { id: "run-running" }];
@@ -223,7 +223,7 @@ describe("RunWorkspacesService", () => {
 			"../../core/harness/run-worktree.js" as any
 		);
 		vi.mocked(sweepRunWorktrees).mockClear();
-		mockPrisma.investigation.findMany.mockImplementation(async ({ where }: any) =>
+		mockPrisma.thread.findMany.mockImplementation(async ({ where }: any) =>
 			where?.endReason === "interrupted" &&
 			where?.events?.none?.event?.contains === '"resumed":['
 				? [{ id: "run-cut" }]

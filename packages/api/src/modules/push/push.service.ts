@@ -138,7 +138,7 @@ export class PushService
 			const payload: PushPayload = {
 				id: row.id,
 				kind: row.kind as PushKind,
-				investigationId: row.investigationId,
+				threadId: row.threadId,
 				...(row.askId ? { askId: row.askId } : {}),
 			};
 			let retry = false;
@@ -254,8 +254,8 @@ export class PushService
 	): Promise<{ title: string; body: string; url: string }> {
 		const row = await this.prisma.pushOutbox.findUnique({ where: { id } });
 		if (!row) throw new PushNotFoundError("No such notification.");
-		const run = await this.prisma.investigation.findUnique({
-			where: { id: row.investigationId },
+		const run = await this.prisma.thread.findUnique({
+			where: { id: row.threadId },
 			select: { id: true, archivedAt: true },
 		});
 		const url =
@@ -273,16 +273,16 @@ export class PushService
 		return { title: "PrismaLens", body, url };
 	}
 
-	async askState(investigationId: string, askId: string) {
-		const run = await this.prisma.investigation.findUnique({
-			where: { id: investigationId },
+	async askState(threadId: string, askId: string) {
+		const run = await this.prisma.thread.findUnique({
+			where: { id: threadId },
 			select: { status: true },
 		});
 		if (!run) throw new PushNotFoundError("No such run.");
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
 				foldedBy: null,
-				investigationId,
+				threadId,
 				event: { contains: `"askId":${JSON.stringify(askId)}` },
 			},
 			orderBy: { seq: "asc" },

@@ -377,7 +377,7 @@ export class ReferencesService {
 	}
 
 	private async quoteSource(q: Quote): Promise<string> {
-		const t = await this.prisma.investigation.findUnique({
+		const t = await this.prisma.thread.findUnique({
 			where: { id: q.source.threadId },
 			select: { title: true },
 		});
@@ -522,7 +522,7 @@ export class ReferencesService {
 				}
 			: empty;
 		if (id) {
-			const run = await this.prisma.investigation.findUnique({
+			const run = await this.prisma.thread.findUnique({
 				where: { id },
 				select: {
 					id: true,
@@ -583,9 +583,9 @@ export class ReferencesService {
 		threadId: string,
 		root: string | null,
 	): Promise<Set<string>> {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await this.prisma.threadEvent.findMany({
 			where: {
-				investigationId: threadId,
+				threadId: threadId,
 				OR: [
 					{ event: { contains: '"kind":"agent_step"' } },
 					{ event: { contains: '"kind":"harness_tool_call"' } },

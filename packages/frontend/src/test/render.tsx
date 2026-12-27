@@ -23,7 +23,7 @@ export interface ApiRequest {
 /** A route's answer: a value, or a function of the request (a thrown or rejected error answers 500). */
 export type ApiFn = (req: ApiRequest) => unknown;
 export type ApiHandler = ApiFn | object | string | number | boolean | null;
-/** Keyed by procedure id, e.g. `investigations.get`. */
+/** Keyed by procedure id, e.g. `threadRuns.get`. */
 export type ApiMap = Record<string, ApiHandler>;
 
 /** A call the test did not map: it names the route so the missing key is obvious. */

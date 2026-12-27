@@ -780,17 +780,17 @@ export class AgentSetupService {
 		});
 		// The match is looked up by its fingerprint before any limit, so newer other setups never hide it.
 		const reports = (contains: string, take: number) =>
-			this.prisma.investigationEvent.findMany({
+			this.prisma.threadEvent.findMany({
 				where: {
 					event: { contains },
-					investigation: {
+					thread: {
 						harness: id,
 						repositoryId: input.repositoryId ?? null,
 					},
 				},
 				orderBy: { createdAt: "desc" },
 				take,
-				select: { event: true, createdAt: true, investigationId: true },
+				select: { event: true, createdAt: true, threadId: true },
 			});
 		const [matching, recent] = await Promise.all([
 			reports(`"fingerprint":${JSON.stringify(fingerprint)}`, 5),
@@ -813,7 +813,7 @@ export class AgentSetupService {
 			const data = parse(e);
 			if (data?.fingerprint !== fingerprint) continue;
 			const at = e.createdAt.toISOString();
-			report = { at, threadId: e.investigationId };
+			report = { at, threadId: e.threadId };
 			reported = data.items.map((i) => ({ ...i, reported: at }));
 			break;
 		}
@@ -822,7 +822,7 @@ export class AgentSetupService {
 				if (parse(e)) {
 					staleReport = {
 						at: e.createdAt.toISOString(),
-						threadId: e.investigationId,
+						threadId: e.threadId,
 					};
 					break;
 				}

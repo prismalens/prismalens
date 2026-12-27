@@ -24,7 +24,7 @@ import { HomeComposer } from "./HomeComposer";
 
 const h = vi.hoisted(() => ({
 	retry: vi.fn(),
-	startThread: vi.fn(async () => ({ investigationId: "t1" })),
+	startThread: vi.fn(async () => ({ threadId: "t1" })),
 	failure: null as RepositoriesFailure | null,
 }));
 

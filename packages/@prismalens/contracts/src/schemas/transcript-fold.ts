@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	CanonicalEvent,
-	MessageOrigin,
-	MessagePart,
-} from "./investigation.js";
+import type { CanonicalEvent, MessageOrigin, MessagePart } from "./thread.js";
 import { plToolFace } from "./tool-labels-values.js";
 
 export interface AskTime {

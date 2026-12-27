@@ -6,8 +6,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TOOL_LINE, ToolLineChevron, WRAPS } from "@/components/kit/ToolLine";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, Problem } from "@/components/shared/State";
-import type { TurnInputRef } from "@/lib/investigation-events";
 import { lazyPart } from "@/lib/lazy";
+import type { TurnInputRef } from "@/lib/thread-events";
 import { cn } from "@/lib/utils";
 
 const HEAD = "What the agent got";

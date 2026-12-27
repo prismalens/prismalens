@@ -5,7 +5,7 @@
 /**
  * A fresh packed home contains exactly the declared layout and nothing is written outside it.
  * Boots the installed tarball with the user's home and data folders pointed at an empty
- * sentinel, runs a manual investigation on a linked case and a chat, then restarts over a 9 MB service.log.
+ * sentinel, runs a manual thread on a linked case and a chat, then restarts over a 9 MB service.log.
  *
  * Usage: packed-layout.mjs <dir-with-tarball>   (PRISMALENS_TARBALL overrides)
  * Env: PACKED_INTAKE_AGENT=fake (CI) runs the scripted agent; "live" (default) runs the
@@ -40,7 +40,7 @@ const log = (/** @type {string} */ message) =>
 	console.log(`[packed-layout] ${message}`);
 
 async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
-	const { investigationId: id } = await app.api("/threads", {
+	const { threadId: id } = await app.api("/threads", {
 		method: "POST",
 		body: {
 			subject: { kind: "none" },

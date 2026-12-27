@@ -5,7 +5,7 @@
 import type { WorktreeChanges } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AskCard } from "@/components/investigation/RunDock";
+import { AskCard } from "@/components/thread/RunDock";
 import type { AskRecord } from "@/lib/run-asks";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import { WorktreeDiff } from "./WorktreeDiff";
@@ -18,7 +18,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
-		investigations: {
+		threadRuns: {
 			// The live refresh reads these keys as it loads.
 			getEvents: { key: () => ["getEvents"] },
 			getBlob: { key: () => ["getBlob"] },
@@ -53,7 +53,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 		},
 	},
 }));
-vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnswerAsk: () => ({
 		mutate: vi.fn(),
 		isPending: false,

@@ -8,11 +8,11 @@ import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/agent-host";
 import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
-	InvestigationJobDataSchema,
 	LIVE_WORKFLOW_STATUSES,
 	type MessageOrigin,
 	StartThreadSchema,
 	type StopResultSchema,
+	ThreadJobDataSchema,
 } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
 import type { z } from "zod";
@@ -36,11 +36,11 @@ import {
 	QUEUE_PREVIEW,
 	usesPass,
 } from "../../infrastructure/queue/thread-queue.js";
+import { stopThread } from "../thread-runs/stop-thread.js";
 import {
 	followUpBlockedReason,
-	InvestigationsService,
-} from "../investigations/investigations.service.js";
-import { stopThread } from "../investigations/stop-thread.js";
+	ThreadRunsService,
+} from "../thread-runs/threadRuns.service.js";
 import type {
 	Admitted,
 	BusyWhy,
@@ -84,7 +84,7 @@ async function heldFrom(
 	{ clientId }: AppCall,
 	threadId: string,
 ): Promise<BusyWhy | null> {
-	const row = await tx.investigation.findUniqueOrThrow({
+	const row = await tx.thread.findUniqueOrThrow({
 		where: { id: threadId },
 		select: {
 			pausedAt: true,
@@ -103,7 +103,7 @@ async function heldFrom(
 			: "stopped";
 	}
 	const waiting = await tx.queueItem.count({
-		where: { investigationId: threadId, state: "waiting" },
+		where: { threadId: threadId, state: "waiting" },
 	});
 	if (waiting) return "messages_wait";
 	const on = (await readPreview(tx, QUEUE_PREVIEW)) === "on";
@@ -133,7 +133,7 @@ export class OutsideAdmission {
 		private readonly threads: ThreadsService,
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
-		private readonly investigations: InvestigationsService,
+		private readonly threadRuns: ThreadRunsService,
 	) {
 		this.dispatch.appRefusal = turnRefusal;
 		this.dispatch.takeBackQueued = () => this.cancelQueued();
@@ -178,7 +178,7 @@ export class OutsideAdmission {
 				origin: await this.originOf(app),
 				admit: async (tx, id) => {
 					await admitIn(tx, request, id, target);
-					await tx.investigation.update({
+					await tx.thread.update({
 						where: { id },
 						data: {
 							toolClientId: app.clientId,
@@ -201,7 +201,7 @@ export class OutsideAdmission {
 			const { threadId } = args;
 			await this.prisma.$transaction(async (tx) => {
 				await decide(tx, app, "send", await targetOf(tx, threadId));
-				const row = await tx.investigation.findUniqueOrThrow({
+				const row = await tx.thread.findUniqueOrThrow({
 					where: { id: threadId },
 				});
 				if (isLive(row.status))
@@ -214,7 +214,7 @@ export class OutsideAdmission {
 				const blocked = followUpBlockedReason(row);
 				if (blocked) throw new Stopped({ code: "refused", message: blocked });
 			});
-			const resumed = await this.dispatch.resumeInvestigation(
+			const resumed = await this.dispatch.resumeThread(
 				threadId,
 				{ text: args.text, origin: await this.originOf(app) },
 				"queue",
@@ -225,7 +225,7 @@ export class OutsideAdmission {
 				{
 					admit: async (tx, level, before) => {
 						const target = await targetOf(tx, threadId);
-						const row = await tx.investigation.findUniqueOrThrow({
+						const row = await tx.thread.findUniqueOrThrow({
 							where: { id: threadId },
 							select: {
 								settledAt: true,
@@ -247,7 +247,7 @@ export class OutsideAdmission {
 						if (why) throw new Stopped({ code: "busy", why });
 						await usesPass(tx, threadId, { kind: "app", id: app.clientId });
 						// Its settling can still be undone, and would end what now runs.
-						await tx.investigation.update({
+						await tx.thread.update({
 							where: { id: threadId },
 							data: { teardownAt: null },
 						});
@@ -276,12 +276,11 @@ export class OutsideAdmission {
 		const ids = await this.taken(clientId);
 		await Promise.all(
 			ids.map(async (id) => {
-				const row = await this.prisma.investigation.findUnique({
+				const row = await this.prisma.thread.findUnique({
 					where: { id },
 					select: { id: true, status: true },
 				});
-				if (row)
-					await stopThread(this.investigations, this.dispatch, row, null);
+				if (row) await stopThread(this.threadRuns, this.dispatch, row, null);
 			}),
 		);
 		const until = now() + STOP_MS;
@@ -290,7 +289,7 @@ export class OutsideAdmission {
 			await sleep(STOP_LOOK_MS);
 			left = await this.taken(clientId);
 		}
-		const rows = await this.prisma.investigation.findMany({
+		const rows = await this.prisma.thread.findMany({
 			where: { id: { in: ids } },
 			select: {
 				id: true,
@@ -342,9 +341,9 @@ export class OutsideAdmission {
 	async cancelQueued(): Promise<void> {
 		const jobs = await this.prisma.job.findMany({
 			where: { status: "pending" },
-			select: { investigationId: true, payload: true },
+			select: { threadId: true, payload: true },
 		});
-		for (const { investigationId: id, payload } of jobs) {
+		for (const { threadId: id, payload } of jobs) {
 			const data = jobOf(payload);
 			const clientId = data && appOf(data);
 			if (!clientId || pressedByPerson(data.resume)) continue;
@@ -370,7 +369,7 @@ export class OutsideAdmission {
 	/** Finished requests of threads that rest, past their age. A key used again after that is new. */
 	async prune(): Promise<void> {
 		const oldest = new Date(date().getTime() - REQUEST_DAYS * 86_400_000);
-		const live = await this.prisma.investigation.findMany({
+		const live = await this.prisma.thread.findMany({
 			where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 			select: { id: true },
 		});
@@ -606,7 +605,7 @@ async function admitIn(
 
 /** The thread's project and stored level; one no list shows is refused as one that isn't there. */
 async function targetOf(tx: Tx, threadId: string): Promise<ToolClientTarget> {
-	const row = await tx.investigation.findFirst({
+	const row = await tx.thread.findFirst({
 		where: { AND: [{ id: threadId }, LISTED] },
 		select: { repositoryId: true, accessLevel: true },
 	});
@@ -634,12 +633,12 @@ async function turnRefusal(
 		orderBy: { createdAt: "desc" },
 		select: { signInId: true },
 	});
-	const thread = await tx.investigation.findUnique({
+	const thread = await tx.thread.findUnique({
 		where: { id: threadId },
 		select: { repositoryId: true, accessLevel: true },
 	});
 	const job = await tx.job.findUnique({
-		where: { investigationId: threadId },
+		where: { threadId: threadId },
 		select: { payload: true },
 	});
 	if (!client || !request || !thread) return APP_GONE;
@@ -667,12 +666,12 @@ async function putBack(
 	});
 	if (!request?.result) return;
 	const { settled, ...rest } = JSON.parse(request.result) as Rest;
-	const row = await tx.investigation.findUniqueOrThrow({
+	const row = await tx.thread.findUniqueOrThrow({
 		where: { id: threadId },
 		select: { settledAt: true },
 	});
 	const again = settled && row.settledAt?.toISOString() === settled.at;
-	await tx.investigation.update({
+	await tx.thread.update({
 		where: { id: threadId },
 		data: {
 			...rest,
@@ -694,18 +693,18 @@ async function runningOf(
 	except: string | null,
 	taken = false,
 ): Promise<string[]> {
-	const live = await tx.investigation.findMany({
+	const live = await tx.thread.findMany({
 		where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 		select: { id: true },
 	});
 	const jobs = await tx.job.findMany({
 		where: {
-			investigationId: { in: live.map((r) => r.id) },
+			threadId: { in: live.map((r) => r.id) },
 			...(taken ? { status: { not: "pending" } } : {}),
 		},
-		select: { investigationId: true, payload: true },
+		select: { threadId: true, payload: true },
 	});
-	return jobs.flatMap(({ investigationId: id, payload }) => {
+	return jobs.flatMap(({ threadId: id, payload }) => {
 		const data = id === except ? null : jobOf(payload);
 		return data && appOf(data) === clientId ? [id] : [];
 	});
@@ -713,7 +712,7 @@ async function runningOf(
 
 function jobOf(payload: string) {
 	try {
-		return InvestigationJobDataSchema.parse(JSON.parse(payload));
+		return ThreadJobDataSchema.parse(JSON.parse(payload));
 	} catch {
 		return null;
 	}

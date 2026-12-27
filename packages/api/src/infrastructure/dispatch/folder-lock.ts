@@ -11,7 +11,7 @@ export const FOLDER_BUSY = "A thread is already working in this folder.";
 
 type Db = Pick<
 	Prisma.TransactionClient,
-	"repository" | "investigation" | "checkoutLease"
+	"repository" | "thread" | "checkoutLease"
 >;
 
 const fold = (p: string) =>
@@ -164,7 +164,7 @@ export async function folderBusy(
 	// A thread that opens the folder's repositories works in those, never in the folder itself.
 	const opens =
 		selfId &&
-		(await db.investigation.findFirst({
+		(await db.thread.findFirst({
 			where: { id: selfId, roots: { some: {} } },
 			select: { id: true },
 		}));
@@ -177,7 +177,7 @@ export async function folderBusy(
  * borrowed checkout's lease (#1024), or a folder turning into a repo.
  */
 export async function busyAt(
-	db: Pick<Db, "investigation" | "checkoutLease">,
+	db: Pick<Db, "thread" | "checkoutLease">,
 	folder: string,
 	selfId?: string,
 ): Promise<boolean> {
@@ -205,7 +205,7 @@ export async function leaseNear(
 	selfId?: string,
 ): Promise<boolean> {
 	const held = await db.checkoutLease.findMany({
-		where: selfId ? { investigationId: { not: selfId } } : {},
+		where: selfId ? { threadId: { not: selfId } } : {},
 		select: { canonicalPath: true },
 	});
 	if (!held.length) return false;
@@ -221,11 +221,11 @@ export async function leaseNear(
 
 /** A live run of any plain folder nested with `folder`, or the same one, other than `selfId`. */
 export async function liveIn(
-	db: { investigation: Pick<Db["investigation"], "findMany"> },
+	db: { thread: Pick<Db["thread"], "findMany"> },
 	folder: string,
 	selfId?: string,
 ): Promise<boolean> {
-	const live = await db.investigation.findMany({
+	const live = await db.thread.findMany({
 		where: {
 			...(selfId ? { id: { not: selfId } } : {}),
 			status: { in: [...LIVE_WORKFLOW_STATUSES] },

@@ -50,7 +50,7 @@ async function events(id: string): Promise<Event[]> {
 }
 
 async function row(id: string) {
-	return (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+	return (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 }
 
 const settled = (r: { status: string; liveTurn: unknown; cutTurnId: string | null }) =>
@@ -88,11 +88,11 @@ function expectToolBeforeCut(evs: Event[]) {
 }
 
 async function startThread(session: string, text: string): Promise<string> {
-	const res = await pl.api<{ investigationId: string }>("/threads", {
+	const res = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `${text} fake-session:${session}` },
 	});
-	return res.investigationId;
+	return res.threadId;
 }
 
 /** A thread whose first turn completed, the next message not yet sent. */
@@ -323,7 +323,7 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 		await pl.api(`${threadPath(first.id)}/messages`, { method: "POST", body: { text } });
 		const cut = await eventually(() => row(first.id), (r) => settled(r), "the reopen to be refused", 25_000);
 		expect(cut.cutCause).toBe("sign_in");
-		await (await pl.prisma()).investigation.update({ where: { id: first.id }, data: { eventsLost: 3 } });
+		await (await pl.prisma()).thread.update({ where: { id: first.id }, data: { eventsLost: 3 } });
 
 		setFakeOpenError(null, pl.fakeState);
 		const res = await pl.fetchAs("POST", `${threadPath(first.id)}/resume`, { turnId: cut.cutTurnId });

@@ -166,7 +166,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			mode,
 			async (id) => {
 				if (isRunBound(id)) return { status: "running", endReason: null };
-				return this.prisma.investigation.findUnique({
+				return this.prisma.thread.findUnique({
 					where: { id },
 					select: { status: true, endReason: true },
 				});
@@ -288,7 +288,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private async liveIds(): Promise<Set<string>> {
-		const live = await this.prisma.investigation.findMany({
+		const live = await this.prisma.thread.findMany({
 			where: {
 				OR: [
 					{ status: { in: ["pending", "running"] } },
@@ -310,7 +310,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
 					hasRun: async (id) =>
-						!!(await this.prisma.investigation.findUnique({
+						!!(await this.prisma.thread.findUnique({
 							where: { id },
 							select: { id: true },
 						})),
@@ -444,7 +444,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 						await recordBranches(this.prisma, r.runId, [
 							{ dir: r.dir, branch: r.branch },
 						]);
-					const row = await this.prisma.investigation.findUnique({
+					const row = await this.prisma.thread.findUnique({
 						where: { id: r.runId },
 						select: { keptWorktrees: true },
 					});
@@ -452,7 +452,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					const left = readKept(row.keptWorktrees).filter(
 						(dir) => !sameCheckout(dir, r.dir),
 					);
-					await this.prisma.investigation.updateMany({
+					await this.prisma.thread.updateMany({
 						where: { id: r.runId },
 						data: { keptWorktrees: JSON.stringify(left) },
 					});
@@ -486,7 +486,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */
 	async listForRun(runId: string): Promise<KeptWorkspace[]> {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id: runId },
 			select: { status: true },
 		});
@@ -514,7 +514,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	/** The runs still stored: their "until resolved" means until removed. */
 	private async plainRuns(ids: string[]): Promise<Set<string>> {
 		if (!ids.length) return new Set();
-		const runs = await this.prisma.investigation.findMany({
+		const runs = await this.prisma.thread.findMany({
 			where: { id: { in: [...new Set(ids)] } },
 			select: { id: true },
 		});
@@ -534,7 +534,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			const runId = runIdOf(w.dir);
 			return runId ? [{ w, runId }] : [];
 		});
-		const runs = await this.prisma.investigation.findMany({
+		const runs = await this.prisma.thread.findMany({
 			where: { id: { in: [...new Set(found.map((f) => f.runId))] } },
 			select: {
 				id: true,
@@ -610,7 +610,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		line?: number;
 		editor?: EditorId | "system";
 	}): Promise<{ opened: boolean; editor: EditorId | "system" }> {
-		const run = await this.prisma.investigation.findUnique({
+		const run = await this.prisma.thread.findUnique({
 			where: { id: input.id },
 			select: { workspace: true },
 		});
@@ -670,9 +670,9 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
  * since, as `DispatchService.afterRestart` reads it. Neither sweep removes their workspaces (#981).
  */
 export async function interruptedRunIds(
-	prisma: Pick<PrismaService, "investigation">,
+	prisma: Pick<PrismaService, "thread">,
 ): Promise<Set<string>> {
-	const rows = await prisma.investigation.findMany({
+	const rows = await prisma.thread.findMany({
 		where: {
 			endReason: "interrupted",
 			events: { none: { event: { contains: '"resumed":[' } } },

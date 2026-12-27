@@ -144,7 +144,7 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 		});
 
 		// Create completed thread with workspace pointing to branch fix-bug
-		const thread = await prisma.investigation.create({
+		const thread = await prisma.thread.create({
 			data: {
 				kind: "chat",
 				status: "completed",
@@ -174,7 +174,7 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 		// Create PR, subscription and poll
 		const pr = await prisma.pullRequest.create({
 			data: {
-				investigationId: thread.id,
+				threadId: thread.id,
 				repositoryId: "repo-shop",
 				host: "github",
 				url: "https://github.com/acme/shop/pull/123",
@@ -189,7 +189,7 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 
 		await prisma.prSubscription.create({
 			data: {
-				investigationId: thread.id,
+				threadId: thread.id,
 				prId: pr.id,
 				url: pr.url,
 				createdBy: "user",
@@ -217,7 +217,7 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 
 		// Wake was scheduled 60s later
 		const wake1 = await prisma.threadWake.findFirst({
-			where: { investigationId: thread.id, kind: "pr_status", state: "pending" },
+			where: { threadId: thread.id, kind: "pr_status", state: "pending" },
 		});
 		expect(wake1).not.toBeNull();
 		expect(wake1?.payload).toContain("failing check");
@@ -266,7 +266,7 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 		const freshPrisma = await pl.prisma();
 		const wake2 = await freshPrisma.threadWake.findFirst({
 			where: {
-				investigationId: thread.id,
+				threadId: thread.id,
 				kind: "pr_status",
 				state: "pending",
 				id: { not: wake1!.id },

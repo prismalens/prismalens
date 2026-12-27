@@ -18,9 +18,9 @@ const echoed = (text: string) =>
 		toolCalls: [{ toolCallId: "c1", name: "shell", args: { command: `echo ${TOKEN}` } }],
 	}) as unknown as CanonicalEvent;
 
-vi.mock("./investigate.js", () => ({
+vi.mock("./run-thread.js", () => ({
 	isCancelledError: () => false,
-	async *runInvestigation() {
+	async *runThread() {
 		yield echoed(`token is ${TOKEN} and bearer ${BEARER}`);
 	},
 }));

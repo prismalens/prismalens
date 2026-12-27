@@ -8,10 +8,10 @@ import { CronModule } from "../cron/cron.module.js";
 import { THREAD_WATCHES } from "../gateway/tools/watches.js";
 import { ImagesModule } from "../images/images.module.js";
 import { IntegrationsModule } from "../integrations/integrations.module.js";
-import { InvestigationsModule } from "../investigations/investigations.module.js";
 import { WORK_ITEMS } from "../references/work-items.provider.js";
 import { RepositoriesModule } from "../repositories/repositories.module.js";
 import { RunWorkspacesModule } from "../run-workspaces/run-workspaces.module.js";
+import { ThreadRunsModule } from "../thread-runs/threadRuns.module.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { LinksService } from "./links.service.js";
@@ -37,7 +37,7 @@ import { ThreadsService } from "./threads.service.js";
 /** Project, service and no-subject threads (#1020); DispatchModule is global. */
 @Module({
 	imports: [
-		InvestigationsModule,
+		ThreadRunsModule,
 		HarnessModule,
 		IntegrationsModule,
 		RunWorkspacesModule,

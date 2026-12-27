@@ -134,7 +134,7 @@ describe("RunWorkspacesService.openInEditor", async () => {
 	const RUN = "11111111-1111-4111-8111-111111111111";
 	const svc = (workspace: unknown, editor = "system") =>
 		new RunWorkspacesService({
-			investigation: {
+			thread: {
 				findUnique: async ({ where }: { where: { id: string } }) =>
 					where.id === RUN
 						? { workspace: workspace ? JSON.stringify(workspace) : null }

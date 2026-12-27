@@ -41,11 +41,11 @@ async function dispatch(): Promise<DispatchService> {
 }
 
 const row = async (id: string) =>
-	(await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+	(await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const rows = await (await pl.prisma()).investigationEvent.findMany({
-		where: { investigationId: id },
+	const rows = await (await pl.prisma()).threadEvent.findMany({
+		where: { threadId: id },
 		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
 	});
 	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
@@ -82,7 +82,7 @@ async function finishedThread(): Promise<string> {
 
 async function payloadOf(id: string) {
 	const job = await (await pl.prisma()).job.findUniqueOrThrow({
-		where: { investigationId: id },
+		where: { threadId: id },
 	});
 	return JSON.parse(job.payload);
 }
@@ -92,7 +92,7 @@ async function oldShape(id: string, text: string): Promise<void> {
 	const { origin: _origin, resume, ...rest } = await payloadOf(id);
 	const { origin: _o, parts: _p, asSent: _s, ...kept } = resume ?? {};
 	await (await pl.prisma()).job.update({
-		where: { investigationId: id },
+		where: { threadId: id },
 		data: {
 			payload: JSON.stringify({
 				...rest,
@@ -111,8 +111,8 @@ async function oldShape(id: string, text: string): Promise<void> {
 /** Strips the sender from the thread's recorded messages and gives `from` the old envelope. */
 async function oldEvents(id: string, from: string, to: string): Promise<void> {
 	const db = await pl.prisma();
-	const rows = await db.investigationEvent.findMany({
-		where: { investigationId: id },
+	const rows = await db.threadEvent.findMany({
+		where: { threadId: id },
 	});
 	for (const r of rows) {
 		const event = JSON.parse(r.event);
@@ -120,8 +120,8 @@ async function oldEvents(id: string, from: string, to: string): Promise<void> {
 			continue;
 		const { origin: _o, parts: _p, ...kept } = event;
 		if (kept.text === from) kept.text = to;
-		await db.investigationEvent.updateMany({
-			where: { investigationId: id, seq: r.seq, branchId: r.branchId },
+		await db.threadEvent.updateMany({
+			where: { threadId: id, seq: r.seq, branchId: r.branchId },
 			data: { event: JSON.stringify(kept) },
 		});
 	}
@@ -135,7 +135,7 @@ async function restart(): Promise<void> {
 
 async function pullIn(id: string): Promise<void> {
 	await (await pl.prisma()).job.updateMany({
-		where: { investigationId: id, status: "pending" },
+		where: { threadId: id, status: "pending" },
 		data: { runAt: new Date() },
 	});
 	await pl.tick();
@@ -147,7 +147,7 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 	it("a pending job claimed after boot delivers once, headed as the other thread", async () => {
 		const id = await finishedThread();
 		(await pl.admission()).drain();
-		await (await dispatch()).resumeInvestigation(
+		await (await dispatch()).resumeThread(
 			id,
 			{ text: "upgrade-pending", origin: { kind: "system" } },
 			"queue",
@@ -224,7 +224,7 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 		expect(cut.cutCause).toBe("provider");
 		const { origin: _o, ...job } = await payloadOf(id);
 		await (await pl.prisma()).job.update({
-			where: { investigationId: id },
+			where: { threadId: id },
 			data: { payload: JSON.stringify(job) },
 		});
 		await oldEvents(id, poison, envelope(poison));
@@ -260,7 +260,7 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 		const since = new Date(Date.now() - 60_000);
 		const job = await db.cronJob.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				name: "nightly",
 				prompt: "upgrade-cron",
 				schedule: "0 0 1 1 *",
@@ -271,7 +271,7 @@ describe("Work stored before messages named their sender, after an upgrade", () 
 		});
 		const wake = await db.threadWake.create({
 			data: {
-				investigationId: id,
+				threadId: id,
 				kind: "cron",
 				at: new Date(Date.now() - 1000),
 				reason: "Scheduled: nightly\nupgrade-cron",

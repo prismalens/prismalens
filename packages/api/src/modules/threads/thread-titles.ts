@@ -9,7 +9,7 @@ import { ORPCError } from "@orpc/server";
 import { inlinePlain, THREAD_TITLE_MAX } from "@prismalens/contracts";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 
-type Db = Pick<PrismaService, "investigation">;
+type Db = Pick<PrismaService, "thread">;
 
 const MAX_WORDS = 7;
 
@@ -58,7 +58,7 @@ export async function setAgentTitle(
 	max: number = TITLE_LENGTH,
 ): Promise<{ title: string; kept: boolean }> {
 	const title = finishTitle(raw, max);
-	const { count } = await db.investigation.updateMany({
+	const { count } = await db.thread.updateMany({
 		where: {
 			id: runId,
 			OR: [{ titleSetBy: null }, { titleSetBy: { not: "user" } }],
@@ -66,7 +66,7 @@ export async function setAgentTitle(
 		data: { title, titleSetBy: "agent" },
 	});
 	if (count > 0) return { title, kept: false };
-	const row = await db.investigation.findUnique({
+	const row = await db.thread.findUnique({
 		where: { id: runId },
 		select: { title: true },
 	});
@@ -81,7 +81,7 @@ export async function renameThread(
 	const title = plainTitle(raw);
 	if (!title)
 		throw new ORPCError("BAD_REQUEST", { message: "A title needs text" });
-	const { count } = await db.investigation.updateMany({
+	const { count } = await db.thread.updateMany({
 		where: { id },
 		data: { title, titleSetBy: "user" },
 	});
@@ -183,7 +183,7 @@ export async function setGeneratedTitle(
 	title: string,
 	expected: { title: string | null; force: boolean },
 ): Promise<boolean> {
-	const { count } = await db.investigation.updateMany({
+	const { count } = await db.thread.updateMany({
 		where: {
 			id: runId,
 			title: expected.title,

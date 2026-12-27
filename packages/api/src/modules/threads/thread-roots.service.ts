@@ -5,8 +5,8 @@
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import {
-	InvestigationJobDataSchema,
 	type RunWorkspaceRepo,
+	ThreadJobDataSchema,
 	type ThreadRoots,
 } from "@prismalens/contracts";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -57,7 +57,7 @@ export class ThreadRootsService {
 	) {}
 
 	private async row(id: string) {
-		const row = await this.prisma.investigation.findUnique({
+		const row = await this.prisma.thread.findUnique({
 			where: { id },
 			select: ROW,
 		});
@@ -114,10 +114,10 @@ export class ThreadRootsService {
 				);
 			await this.dispatch.waitForFinish(id);
 			const job = await this.prisma.job.findUnique({
-				where: { investigationId: id },
+				where: { threadId: id },
 				select: { payload: true },
 			});
-			const saved = InvestigationJobDataSchema.safeParse(
+			const saved = ThreadJobDataSchema.safeParse(
 				JSON.parse(job?.payload ?? "null"),
 			).data;
 			if (!saved?.thread || saved.resume)
@@ -157,7 +157,7 @@ export class ThreadRootsService {
 			for (const path of checkouts) await this.dispatch.freeCheckout(path);
 			await this.prisma
 				.$transaction(async (tx) => {
-					const { count } = await tx.investigation.updateMany({
+					const { count } = await tx.thread.updateMany({
 						where: { id, status: "failed", endReason: row.endReason },
 						data: {
 							status: "pending",
@@ -204,7 +204,7 @@ export class ThreadRootsService {
 		}
 		const made = await Promise.all(gone.map(startOf));
 		const admitted = await this.dispatch
-			.resumeInvestigation(
+			.resumeThread(
 				id,
 				fromPerson("Continue in a new worktree."),
 				"now",
@@ -236,7 +236,7 @@ export class ThreadRootsService {
 		id: string,
 		status: "completed" | "cancelled",
 	): Promise<void> {
-		await this.prisma.investigation.updateMany({
+		await this.prisma.thread.updateMany({
 			where: { id, status: "failed", endReason: "folder_gone" },
 			data: { status, endReason: null, error: null },
 		});

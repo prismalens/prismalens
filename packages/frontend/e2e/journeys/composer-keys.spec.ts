@@ -190,7 +190,7 @@ test.describe("Composer key list (#1101 category 7)", () => {
 				await route.fulfill({
 					contentType: "application/json",
 					json: {
-						investigationId: "00000000-0000-4000-8000-000000000001",
+						threadId: "00000000-0000-4000-8000-000000000001",
 						jobId: null,
 						queued: false,
 					},

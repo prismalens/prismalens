@@ -59,7 +59,7 @@ const gets = (keys: string[], expected: string[][]) =>
 	).then((s) => expect(s).toEqual(expected));
 
 const quiet = () => new Promise((r) => setTimeout(r, 1_500));
-const row = async (id: string) => (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+const row = async (id: string) => (await pl.prisma()).thread.findUniqueOrThrow({ where: { id } });
 const becomes = (id: string, status: string) =>
 	eventually(async () => (await row(id)).status, (s) => s === status, `thread ${id} to be ${status}`, 20_000);
 
@@ -73,7 +73,7 @@ const resume = (id: string) => pl.api(`/threads/${id}/scheduled/resume`, { metho
 
 async function held(session = "queue-held") {
 	const key = word();
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
 		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:${session} ${key}`, harness: "opencode" },
 	});
@@ -323,7 +323,7 @@ describe("while something waits", () => {
 		await quiet();
 
 		expect(sent(t.a, t.b)).toEqual([]);
-		const left = await (await pl.prisma()).investigation.findUnique({ where: { id: t.id } });
+		const left = await (await pl.prisma()).thread.findUnique({ where: { id: t.id } });
 		expect(left === null || left.deleteAt !== null).toBe(true);
 	});
 });

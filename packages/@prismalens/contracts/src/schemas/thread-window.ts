@@ -8,14 +8,14 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { PendingAskSchema } from "./asks.js";
+import type { FailureMode } from "./provider-failure.js";
+import { failureLine } from "./provider-failure-values.js";
 import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	MessageOriginSchema,
 	MessagePartSchema,
-} from "./investigation.js";
-import type { FailureMode } from "./provider-failure.js";
-import { failureLine } from "./provider-failure-values.js";
+} from "./thread.js";
 import {
 	findOccurrences,
 	parseEventKey,

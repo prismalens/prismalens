@@ -186,9 +186,7 @@ async function boxLoaded(page: Page) {
 const shownFacts = (page: Page) =>
 	page.evaluate((places) => {
 		const thread = (href: string | null) =>
-			href
-				? /\/(?:threads|investigations)\/([^/?#]+)/.exec(href)?.[1]
-				: undefined;
+			href ? /\/(?:threads|threadRuns)\/([^/?#]+)/.exec(href)?.[1] : undefined;
 		const out: ShownFact[] = [];
 		for (const el of Array.from(
 			document.querySelectorAll<HTMLElement>("[data-fact]"),
@@ -1081,7 +1079,7 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 	});
 	try {
 		const project = await api("/repositories/source", { data: { source } });
-		const { investigationId: id } = await api("/threads", {
+		const { threadId: id } = await api("/threads", {
 			data: {
 				subject: { kind: "project", repositoryId: project.id },
 				text: "Tidy the retry helper",

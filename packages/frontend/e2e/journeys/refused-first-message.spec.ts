@@ -88,8 +88,8 @@ async function refusedThread(
 		},
 	});
 	expect(res.ok(), await res.text()).toBe(true);
-	const { investigationId: id } = (await res.json()) as {
-		investigationId: string;
+	const { threadId: id } = (await res.json()) as {
+		threadId: string;
 	};
 	await expect
 		.poll(async () => (await thread(page, id)).status, { timeout: 30_000 })

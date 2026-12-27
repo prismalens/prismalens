@@ -20,7 +20,7 @@ function portOf(baseUrl: string): string {
 	}
 }
 
-/** The server's state; investigations are counted on their own line. */
+/** The server's state; threadRuns are counted on their own line. */
 export function serverLabel(view: ServerView): string {
 	if (!view.ready) return "Server stopped";
 	if (view.connection)

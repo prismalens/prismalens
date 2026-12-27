@@ -99,7 +99,7 @@ function Banner([string]$what) {
 		"          ${ink}${slash}$($thin * 10)${bslash}${r}        ${vio}${high}${low3}${low2}${low1}${r}",
 		"",
 		"   ${bold}${ind}Prisma${ink}Lens${r}  ${dim}$what${r}",
-		"   ${dim}AI root-cause investigation, in your terminal${r}",
+		"   ${dim}AI root-cause thread, in your terminal${r}",
 		""
 	)
 	foreach ($l in $lines) { [Console]::Error.WriteLine($l) }

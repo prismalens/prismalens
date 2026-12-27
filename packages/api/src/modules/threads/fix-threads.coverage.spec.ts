@@ -63,7 +63,7 @@ const prAt = (id: string, url: string, repo: string): PullRequest =>
 interface Row {
 	id: string;
 	url: string;
-	investigationId: string;
+	threadId: string;
 }
 interface Child {
 	id: string;
@@ -89,7 +89,7 @@ function world(rows: Row[], prs: Record<string, PullRequest>) {
 					: null,
 			),
 		},
-		investigation: {
+		thread: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === THREAD_A || where.id === THREAD_B
 					? {
@@ -129,8 +129,8 @@ function world(rows: Row[], prs: Record<string, PullRequest>) {
 		},
 		job: {
 			findUnique: vi.fn(async ({ where }: any) =>
-				children.some((c) => c.id === where.investigationId)
-					? { id: `job-${where.investigationId}` }
+				children.some((c) => c.id === where.threadId)
+					? { id: `job-${where.threadId}` }
 					: null,
 			),
 		},
@@ -158,7 +158,7 @@ function world(rows: Row[], prs: Record<string, PullRequest>) {
 				completedAt: null,
 				scheduleId: null,
 			});
-			return { investigation: { id: "fix-child" } };
+			return { thread: { id: "fix-child" } };
 		}),
 	};
 	const service = new FixThreadsService(
@@ -190,8 +190,8 @@ describe("FixThreadsService.coverage after the starting thread unlinks the PR (#
 	it("control: while both threads link the PR, a fix started from A covers the check for B", async () => {
 		const w = world(
 			[
-				{ id: PR_A, url: LOWER_URL, investigationId: THREAD_A },
-				{ id: PR_B, url: LOWER_URL, investigationId: THREAD_B },
+				{ id: PR_A, url: LOWER_URL, threadId: THREAD_A },
+				{ id: PR_B, url: LOWER_URL, threadId: THREAD_B },
 			],
 			{
 				[PR_A]: prAt(PR_A, LOWER_URL, "prismalens/prismalens"),
@@ -207,8 +207,8 @@ describe("FixThreadsService.coverage after the starting thread unlinks the PR (#
 	it("after thread A unlinks the PR, B still sees the check covered by A's fix on the same head", async () => {
 		const w = world(
 			[
-				{ id: PR_A, url: LOWER_URL, investigationId: THREAD_A },
-				{ id: PR_B, url: LOWER_URL, investigationId: THREAD_B },
+				{ id: PR_A, url: LOWER_URL, threadId: THREAD_A },
+				{ id: PR_B, url: LOWER_URL, threadId: THREAD_B },
 			],
 			{
 				[PR_A]: prAt(PR_A, LOWER_URL, "prismalens/prismalens"),
@@ -225,8 +225,8 @@ describe("FixThreadsService.coverage after the starting thread unlinks the PR (#
 	it("after the unlink, a second Start from B on the same head is not offered a duplicate fix", async () => {
 		const w = world(
 			[
-				{ id: PR_A, url: LOWER_URL, investigationId: THREAD_A },
-				{ id: PR_B, url: LOWER_URL, investigationId: THREAD_B },
+				{ id: PR_A, url: LOWER_URL, threadId: THREAD_A },
+				{ id: PR_B, url: LOWER_URL, threadId: THREAD_B },
 			],
 			{
 				[PR_A]: prAt(PR_A, LOWER_URL, "prismalens/prismalens"),
@@ -246,8 +246,8 @@ describe("FixThreadsService.coverage with differently-cased GitHub addresses (#1
 	it("B linked as .../PrismaLens/PrismaLens/pull/10 sees the fix A started from .../prismalens/prismalens/pull/10", async () => {
 		const w = world(
 			[
-				{ id: PR_A, url: LOWER_URL, investigationId: THREAD_A },
-				{ id: PR_B, url: MIXED_URL, investigationId: THREAD_B },
+				{ id: PR_A, url: LOWER_URL, threadId: THREAD_A },
+				{ id: PR_B, url: MIXED_URL, threadId: THREAD_B },
 			],
 			{
 				[PR_A]: prAt(PR_A, LOWER_URL, "prismalens/prismalens"),
@@ -262,8 +262,8 @@ describe("FixThreadsService.coverage with differently-cased GitHub addresses (#1
 	it("the reverse: A linked mixed-case, B lower-case, A's fix still covers B", async () => {
 		const w = world(
 			[
-				{ id: PR_A, url: MIXED_URL, investigationId: THREAD_A },
-				{ id: PR_B, url: LOWER_URL, investigationId: THREAD_B },
+				{ id: PR_A, url: MIXED_URL, threadId: THREAD_A },
+				{ id: PR_B, url: LOWER_URL, threadId: THREAD_B },
 			],
 			{
 				[PR_A]: prAt(PR_A, MIXED_URL, "PrismaLens/PrismaLens"),

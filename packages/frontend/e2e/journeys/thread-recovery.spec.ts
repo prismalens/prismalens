@@ -5,13 +5,13 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
-	INVESTIGATION_ID,
 	installStreamDouble,
 	serveChat,
 	serveThreadContext,
+	THREAD_ID,
 } from "./live-stream-fixtures";
 
-const url = `/threads/${INVESTIGATION_ID}`;
+const url = `/threads/${THREAD_ID}`;
 
 test("Resume after restart names the interrupted turn and keeps the thread", async ({
 	page,
@@ -59,7 +59,7 @@ async function serveLiveChat(page: Page) {
 	}));
 	await page.route("**/api/threads/statuses", (route) =>
 		route.fulfill({
-			json: { statuses: { [INVESTIGATION_ID]: { status: "working" } } },
+			json: { statuses: { [THREAD_ID]: { status: "working" } } },
 		}),
 	);
 }
@@ -84,11 +84,11 @@ test("a failed plain chat shows Blocked with the rejected API key reason and no 
 		},
 	});
 	expect(started.status(), await started.text()).toBe(200);
-	const { investigationId } = (await started.json()) as {
-		investigationId: string;
+	const { threadId } = (await started.json()) as {
+		threadId: string;
 	};
 
-	await page.goto(`/threads/${investigationId}`);
+	await page.goto(`/threads/${threadId}`);
 	const dock = page.getByTestId("limit-dock");
 	await expect(dock).toHaveAttribute("data-state", "blocked", {
 		timeout: 30_000,
@@ -104,7 +104,7 @@ test("a failed plain chat shows Blocked with the rejected API key reason and no 
 
 test("a completed chat offers Reply without Stop", async ({ page }) => {
 	await serveChat(page);
-	await serveThreadContext(page, INVESTIGATION_ID, () => ({
+	await serveThreadContext(page, THREAD_ID, () => ({
 		title: "Check the worker",
 		cwd: "/work",
 		repos: [],

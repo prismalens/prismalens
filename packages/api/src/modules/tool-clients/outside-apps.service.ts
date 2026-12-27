@@ -17,7 +17,7 @@ import { liveChanges } from "../../core/live/live-changes.js";
 import { PreviewsService } from "../../core/previews/previews.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { liveReceipts } from "../../infrastructure/dispatch/investigation-run.js";
+import { liveReceipts } from "../../infrastructure/dispatch/thread-run.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { jsonMcpHandler } from "../gateway/json-mcp-handler.js";
 import type { ThreadCaller } from "../thread-tools/caller.js";

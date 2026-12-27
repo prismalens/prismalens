@@ -57,11 +57,11 @@ async function branches(layout: "in_place" | "single", dir: string) {
 		service: null,
 	};
 	const prisma = {
-		investigation: {
+		thread: {
 			findUnique: async () => row,
 			findMany: async () => [],
 		},
-		investigationEvent: {
+		threadEvent: {
 			findFirst: async () => null,
 			findMany: async () => [],
 		},

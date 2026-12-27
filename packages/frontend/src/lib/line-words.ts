@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { WaitingMessage } from "./investigation-events";
 import { isMac } from "./shortcuts";
+import type { WaitingMessage } from "./thread-events";
 
 /**
  * What sending now meets. `held`: a stop or failure holds the line. `limit`: the agent is at its

@@ -52,7 +52,7 @@ function setup(initial: Record<string, FakeRoute>) {
 				metadata: JSON.stringify({ credentialConnectionId: "conn-1" }),
 			},
 		],
-		investigations: [{ id: RUN, workspace: null, repositoryId: "repo-cli", agentPlan: null }],
+		threadRuns: [{ id: RUN, workspace: null, repositoryId: "repo-cli", agentPlan: null }],
 		settings: [],
 	});
 	const origFindUnique = db.pullRequest.findUnique;
@@ -83,7 +83,7 @@ function setup(initial: Record<string, FakeRoute>) {
 		return fakeHost(current).impl(input, init);
 	}) as typeof fetch;
 	const appended: CanonicalEvent[] = [];
-	Object.assign(db.investigationEvent, { findFirst: async () => null });
+	Object.assign(db.threadEvent, { findFirst: async () => null });
 	const svc = new PullRequestsService(
 		db as never,
 		{

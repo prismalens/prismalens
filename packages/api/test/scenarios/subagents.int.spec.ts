@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { type PermissionPolicy, runInvestigation } from "@prismalens/engine";
+import { type PermissionPolicy, runThread } from "@prismalens/engine";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { installFakeAgent } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 
@@ -38,7 +38,7 @@ async function run(
 ): Promise<CanonicalEvent[]> {
 	const events: CanonicalEvent[] = [];
 	let cancel: (id: string) => boolean = () => false;
-	for await (const ev of runInvestigation({
+	for await (const ev of runThread({
 		runId: "22222222-2222-4222-8222-222222222222",
 		context: {
 			thread: { subject: "none" },

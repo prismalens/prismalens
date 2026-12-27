@@ -9,14 +9,14 @@ import { test } from "../steps/fixtures";
 import { sidewaysFaults } from "../steps/product";
 import {
 	hideQueryDevtools,
-	INVESTIGATION_ID,
 	RUN_ID,
 	serveChat,
 	serveThreadWindow,
+	THREAD_ID,
 } from "./live-stream-fixtures";
 import { openFromList } from "./panel-tabs";
 
-const url = threadPath(INVESTIGATION_ID);
+const url = threadPath(THREAD_ID);
 function makeToolStepEvents(count: number, prose = true): CanonicalEvent[] {
 	const events: CanonicalEvent[] = [];
 	const base = (seq: number) => ({
@@ -151,7 +151,7 @@ test("the details box keeps the disconnected warning outside the summary's trans
 	page,
 }) => {
 	await serveChat(page);
-	await serveThreadWindow(page, INVESTIGATION_ID, () => makeToolStepEvents(2), {
+	await serveThreadWindow(page, THREAD_ID, () => makeToolStepEvents(2), {
 		first: false,
 	});
 	await page.goto(`${url}#item-2`);

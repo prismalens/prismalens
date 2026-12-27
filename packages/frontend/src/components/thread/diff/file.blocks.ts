@@ -39,8 +39,8 @@ export const fileExcerptBlock = define.block<FileExcerptData>({
 	marks: ["code"],
 	states: { default: "block-file-excerpt", phone: "block-file-excerpt" },
 	data: [
-		"investigations.getChangesFile",
-		"investigations.getBlob",
+		"threadRuns.getChangesFile",
+		"threadRuns.getBlob",
 		"runWorkspaces.openInEditor",
 		"src/components/thread/diff/use-scoped-changes.ts#useScopedChanges",
 	],
@@ -66,7 +66,7 @@ export const diffHunkBlock = define.block<DiffHunkData>({
 	marks: [],
 	states: { default: "block-diff-hunk", phone: "block-diff-hunk" },
 	data: [
-		"investigations.getChangesPatch",
+		"threadRuns.getChangesPatch",
 		"src/components/thread/diff/use-scoped-changes.ts#useFilePatch",
 	],
 	words: {},

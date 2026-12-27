@@ -97,7 +97,7 @@ if (!existsSync(bin)) {
 console.log(
 	`[pl-up-e2e] pl up on http://localhost:${PORT} (workspace ${workspace})`,
 );
-// Deliberately NOT `detached`. `pl up` forks an investigation child per run, so
+// Deliberately NOT `detached`. `pl up` forks an thread child per run, so
 // the children must be reachable by one kill — and they are, because this
 // wrapper is itself the group leader that Playwright spawns and then GROUP-kills
 // on teardown. Putting `pl up` in its own group instead makes Playwright's kill

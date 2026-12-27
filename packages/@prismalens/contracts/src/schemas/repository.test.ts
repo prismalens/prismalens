@@ -242,7 +242,7 @@ describe("thread-context schemas: ProjectScriptSchema & ProjectScriptsSchema (#1
 describe("thread-context schemas: tip, detached, pushable, suggestedBranch, machine.isOwner (#1176)", () => {
 	const baseThread = {
 		threadId: "t1",
-		title: "Investigate crash",
+		title: "Repeat crash",
 		machine: { hostName: "workstation", os: "linux" as const, isHost: true, isOwner: true },
 		agent: { harness: "claude-code", model: "opus", effort: "high" },
 		workspace: {

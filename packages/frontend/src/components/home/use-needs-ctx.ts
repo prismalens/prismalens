@@ -8,10 +8,10 @@ import type { NeedsCtx } from "@/components/home/needs.actions";
 import { causeOf, stopOf } from "@/components/home/needs-cause";
 import { useOperator } from "@/hooks/use-operator";
 import { agentFacts } from "@/lib/agent-facts";
-import { useResumeInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
 import { useResumeLine } from "@/lib/api/hooks/use-scheduled-orpc";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { useResumeThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { signInCommand } from "@/lib/failure-words";
 import { notice } from "@/lib/feedback";
@@ -26,13 +26,13 @@ import { heldLine } from "@/lib/thread-status";
 export function useNeedsCtx(node: ListNode): NeedsCtx {
 	const navigate = useNavigate();
 	const retry = useRetryNow(node.id);
-	const resume = useResumeInvestigation();
+	const resume = useResumeThread();
 	const line = useResumeLine(node.id);
 	const { operates } = useOperator();
 	const tell = useMutation({
 		meta: { ownError: "Its own toast names what failed" },
 		mutationFn: ({ text, retry }: { text: string; retry?: true }) =>
-			orpc.investigations.message.call({
+			orpc.threadRuns.message.call({
 				id: node.id,
 				text,
 				mode: "queue",

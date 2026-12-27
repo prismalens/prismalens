@@ -67,7 +67,7 @@ const time = (v: string | Date | null | undefined): number =>
 
 /**
  * What a run is doing, in the run's own words (#743). Kept apart from the
- * thread's lifecycle so "Investigating" never reads as "an agent is working".
+ * thread's lifecycle so "Reading" never reads as "an agent is working".
  */
 export type RunState =
 	"starting" | "working" | "stopping" | "stopped" | "failed" | "done";
@@ -96,8 +96,8 @@ export function isRunStateLive(state: RunState): boolean {
 }
 
 /** A run is a thread (#673): a scheduled run, or a chat a person's message started. */
-export const INVESTIGATION_KINDS = ["chat"] as const;
-export type InvestigationKind = (typeof INVESTIGATION_KINDS)[number];
+export const THREAD_KINDS = ["chat"] as const;
+export type ThreadKind = (typeof THREAD_KINDS)[number];
 
 /** What a live turn owes (#673 w59): a report, or an answer. */
 export const LIVE_TURNS = ["answer"] as const;
@@ -124,17 +124,17 @@ export type TurnOutcome = (typeof TURN_OUTCOMES)[number];
 
 /**
  * The thread's newest run, of `kind` when given. A row from before kinds
- * existed is an investigation. Chats have no report, so a consumer that wants
- * one asks for `investigation` (#673).
+ * existed is an thread. Chats have no report, so a consumer that wants
+ * one asks for `thread` (#673).
  */
 export function latestRun<
 	R extends { kind?: string | null; createdAt: string | Date },
 >(
-	thread: { investigations?: readonly R[] | null },
-	opts: { kind?: InvestigationKind } = {},
+	thread: { threadRuns?: readonly R[] | null },
+	opts: { kind?: ThreadKind } = {},
 ): R | null {
 	let newest: R | null = null;
-	for (const run of thread.investigations ?? []) {
+	for (const run of thread.threadRuns ?? []) {
 		if (opts.kind && (run.kind ?? "chat") !== opts.kind) continue;
 		if (!newest || time(run.createdAt) > time(newest.createdAt)) newest = run;
 	}

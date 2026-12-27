@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { WaitingMessage } from "@/lib/investigation-events";
+import type { WaitingMessage } from "@/lib/thread-events";
 
 /** A message that left the line keeps its place this long for the conversation to have it. */
 const CROSS_MS = 10_000;
