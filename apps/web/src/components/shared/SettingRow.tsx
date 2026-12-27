@@ -91,7 +91,7 @@ export function SettingRow({
 							// biome-ignore lint/a11y/noNoninteractiveTabindex: the label is focusable only to show its hint.
 							tabIndex={0}
 							aria-description={description}
-							className="min-w-0 cursor-help truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+							className="block w-fit max-w-full cursor-help truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
 							data-testid="setting-about"
 						>
 							{label}
@@ -126,7 +126,7 @@ export function SettingRow({
 			}
 			below={below}
 			stackOnPhone={!besideOnPhone}
-			topOnPhone={besideOnPhone}
+			topOnPhone={besideOnPhone && !!(shown || locked)}
 			wholeMeta={wholeDescription}
 			className={className}
 			testId={testId}
