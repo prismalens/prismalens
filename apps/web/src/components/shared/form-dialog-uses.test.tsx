@@ -125,6 +125,8 @@ interface Use {
 	queryClient?: () => QueryClient;
 	/** Drives the dialog to the step whose submit saves. */
 	fill?: () => Promise<void>;
+	/** The field the discard check types into, when the first one is replaced. */
+	field?: () => Field | null;
 	/** Whether a finished save closes it; a wizard step moves on instead. */
 	closes?: boolean;
 }
@@ -200,6 +202,8 @@ const USES: Use[] = [
 	{
 		name: "schedules/ScheduleForm",
 		file: "components/schedules/ScheduleForm.tsx",
+		// The message box swaps its stand-in for the editor on the first key.
+		field: () => tid("schedule-name") as Field | null,
 		mount: () => (
 			<Opener>
 				{(open, set) => (
@@ -393,8 +397,8 @@ describe.each(USES)("FormDialog in $name", (use) => {
 		await show(use);
 		await openIt();
 		await until(() => firstField() !== null);
-		const field = firstField();
-		await typeInto(field, "typed here");
+		const typedInto = use.field ?? firstField;
+		await typeInto(typedInto(), "typed here");
 		await key("Escape");
 		await until(() => discard() !== null);
 		expect(titled(discard())).toBe("Discard changes?");
@@ -402,7 +406,7 @@ describe.each(USES)("FormDialog in $name", (use) => {
 		await press(buttonNamed("Cancel", discard() ?? document));
 		await until(() => discard() === null);
 		expect(dialog()).not.toBeNull();
-		expect(firstField()?.value).toBe("typed here");
+		expect(typedInto()?.value).toBe("typed here");
 	});
 
 	it(`holds Escape and Cancel and sets aria-busy while its save is working @behaviour:form-dialog#held-while-working`, async () => {

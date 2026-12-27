@@ -450,7 +450,7 @@ describe("ScheduleForm (#979)", () => {
 
 	it("Duplicate keeps the source's effort, catch-up window, subject", async () => {
 		await render({
-			copyOf: { ...source, whenAsks: "wait" } as Schedule,
+			copyOf: source,
 		});
 		await send();
 		expect(create).toHaveBeenCalledWith(
@@ -459,7 +459,6 @@ describe("ScheduleForm (#979)", () => {
 				effort: "high",
 				catchUpMinutes: 90,
 				repositoryId: PROJECT,
-				whenAsks: "wait",
 			}),
 		);
 	});

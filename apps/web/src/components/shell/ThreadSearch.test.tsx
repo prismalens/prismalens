@@ -224,8 +224,8 @@ describe("the search palette (#1101 category 19)", () => {
 			"Add project",
 			"Go to Home",
 			"Go to Projects",
-			"Go to Schedules",
 			"Go to Settings",
+			"Go to Triggers",
 			"Use the light theme",
 		]);
 
@@ -475,7 +475,7 @@ describe("the palette's preview (#1101 category 19)", () => {
 	});
 });
 
-describe("the palette's Projects and Schedules go to Settings pages", () => {
+describe("the palette's Projects and Triggers go to Settings pages", () => {
 	const open = async () => {
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
@@ -500,7 +500,7 @@ describe("the palette's Projects and Schedules go to Settings pages", () => {
 		});
 	});
 
-	it("opens Settings → Projects from Go to Projects and Settings → Schedules from Go to Schedules", async () => {
+	it("opens Settings → Projects from Go to Projects and Settings → Triggers from Go to Triggers", async () => {
 		await open();
 		await type("go to");
 		await act(async () => row("Go to Projects").click());
@@ -508,7 +508,7 @@ describe("the palette's Projects and Schedules go to Settings pages", () => {
 			to: "/settings",
 			search: { tab: "projects" },
 		});
-		await act(async () => row("Go to Schedules").click());
+		await act(async () => row("Go to Triggers").click());
 		expect(h.navigate).toHaveBeenLastCalledWith({
 			to: "/settings",
 			search: { tab: "triggers" },
@@ -533,22 +533,16 @@ describe("the palette's Projects and Schedules go to Settings pages", () => {
 			(e) => e.textContent,
 		);
 
-	it("finds Go to Schedules by the old name automation, and not Go to Projects", async () => {
+	it("finds Go to Triggers by the old name automation, and not Go to Projects", async () => {
 		await open();
 		await type("automation");
-		expect(places()).toEqual(["Go to Schedules"]);
+		expect(places()).toEqual(["Go to Triggers"]);
 	});
 
-	it("finds Go to Projects by repositories, and not Go to Schedules", async () => {
+	it("finds Go to Projects by repositories, and not Go to Triggers", async () => {
 		await open();
 		await type("repositories");
 		expect(places()).toEqual(["Go to Projects"]);
-	});
-
-	it("finds Go to Schedules by the old name triggers", async () => {
-		await open();
-		await type("triggers");
-		expect(places()).toEqual(["Go to Schedules"]);
 	});
 
 	it.each([
@@ -573,10 +567,10 @@ describe("the palette's Projects and Schedules go to Settings pages", () => {
 		]);
 	});
 
-	it("finds Go to Schedules by its own name", async () => {
+	it("still finds a place by its own name", async () => {
 		await open();
-		await type("schedules");
-		expect(places()).toEqual(["Go to Schedules"]);
+		await type("triggers");
+		expect(places()).toEqual(["Go to Triggers"]);
 	});
 });
 
