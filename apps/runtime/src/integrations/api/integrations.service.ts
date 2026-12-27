@@ -6,6 +6,7 @@ import {
 	Injectable,
 	Logger,
 	NotFoundException,
+	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
 import {
@@ -105,7 +106,7 @@ function normalizedConfig(
 }
 
 @Injectable()
-export class IntegrationsService implements OnModuleInit {
+export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger(IntegrationsService.name);
 	private authManager!: AuthManager;
 	private authManagerInitialized = false;
@@ -118,6 +119,11 @@ export class IntegrationsService implements OnModuleInit {
 
 	onModuleInit(): void {
 		this.initAuthManager();
+	}
+
+	/** A provider that replaced a refresh token refuses the old one, so the new one is stored before the database closes. */
+	async onModuleDestroy(): Promise<void> {
+		await this.authManager.stop();
 	}
 
 	private initAuthManager(): void {

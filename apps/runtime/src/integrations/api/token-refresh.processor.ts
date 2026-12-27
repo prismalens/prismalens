@@ -54,6 +54,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger(TokenRefreshProcessor.name);
 	private timer: NodeJS.Timeout | null = null;
 	private running = false;
+	private stopped = false;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -70,6 +71,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 	}
 
 	onModuleDestroy() {
+		this.stopped = true;
 		if (this.timer) clock.clearInterval(this.timer);
 		this.timer = null;
 	}
@@ -126,6 +128,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 		let failed = 0;
 
 		for (const conn of expiringConnections) {
+			if (this.stopped) break;
 			try {
 				await this.integrationsService.resolveAccessToken(conn.id);
 				refreshed++;

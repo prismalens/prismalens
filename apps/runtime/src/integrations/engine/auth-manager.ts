@@ -44,6 +44,11 @@ export class AuthManager {
 		return this.refresher.getValidToken(connectionId);
 	}
 
+	/** Ends token refreshes; one already sent is stored first. */
+	stop(): Promise<void> {
+		return this.refresher.stop();
+	}
+
 	/**
 	 * Build the interpolation context from credentials + resolved token.
 	 * Merges template field defaults (lowest priority) → stored credentials → token (highest).
