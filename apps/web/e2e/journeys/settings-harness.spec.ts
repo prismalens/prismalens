@@ -1228,12 +1228,11 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await openPermissions(page);
 
 		const row = page.getByTestId("permissions-agent-claude-code");
-		await expect(row).toContainText(
-			'Auto, from ~/.claude/settings.json ("auto").',
-		);
-		await expect(row).toContainText(
-			"Your ~/.claude/settings.json allow and deny rules, hooks and sandbox apply",
-		);
+		await expect(row).toContainText('From ~/.claude/settings.json ("auto")');
+		await row.getByTestId("help").click();
+		await expect(
+			page.getByText("Your Claude Code settings still apply."),
+		).toBeVisible();
 		await expect(
 			page.getByTestId("permissions-agent-claude-code-select"),
 		).toHaveText("Auto");
