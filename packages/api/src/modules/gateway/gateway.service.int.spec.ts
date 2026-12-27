@@ -792,7 +792,8 @@ describe("read tools for the coding agent (#848)", () => {
 			const long = await use(m, "pl_thread_title", { title: "one two three four five six seven eight" });
 			expect(long.value).toEqual(failure("invalid_input"));
 			expect(m.thread.updateMany).not.toHaveBeenCalled();
-			await use(m, "pl_thread_title", { title: "Pool" });
+			const one = await use(m, "pl_thread_title", { title: "Pool" });
+			expect(one).toMatchObject({ isError: false, value: { done: true } });
 			expect(m.thread.updateMany).toHaveBeenCalledWith(
 				expect.objectContaining({ data: { title: "Pool", titleSetBy: "agent" } }),
 			);

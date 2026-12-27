@@ -37,7 +37,7 @@ export interface WaitInput {
 export const WAITED_AT_ONCE = 50;
 /** Threads looked through for the ones a caller started and has not settled. */
 const STARTED_LOOKED_AT = 200;
-/** A wait nobody ended is dropped after this. */
+/** A wait with no news for this long is dropped. */
 export const WAIT_KEPT_MS = 7 * 24 * 60 * 60_000;
 /** Refused reopens of an ended waiter before its waits are dropped. */
 const REOPEN_TRIES = 30;

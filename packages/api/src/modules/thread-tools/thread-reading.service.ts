@@ -397,7 +397,11 @@ export class ThreadReading {
 		let first: number | null = null;
 		let last: number | null = null;
 		let more = false;
-		const calls: Calls = new Map();
+		// Read newest first, a call's fullest record comes first; read forward, it is looked up.
+		const calls: Calls =
+			forward && view === "activity" && edge !== null
+				? await this.lastRecords(id, edge)
+				: new Map();
 		for (let seen = 0; seen < EVENTS_READ; seen += EVENTS_AT_ONCE) {
 			const rows = (await this.events(id, view, edge, forward)).map((r) => ({
 				ordinal: Number(r.ordinal),
@@ -468,6 +472,19 @@ export class ThreadReading {
 						]),
 			].join("\n"),
 		);
+	}
+
+	/** Where each tool call after `edge` was last recorded. */
+	private async lastRecords(id: string, edge: number): Promise<Calls> {
+		const rows = await this.prisma.$queryRaw<
+			{ call: string; ordinal: bigint | number }[]
+		>`
+			SELECT json_extract(c.value, '$.toolCallId') AS call, MAX(e.ordinal) AS ordinal
+			FROM thread_events e, json_each(e.event, '$.toolCalls') c
+			WHERE e.threadId = ${id} AND e.foldedBy IS NULL AND e.ordinal > ${edge}
+				AND json_extract(e.event, '$.kind') = 'agent_step'
+			GROUP BY call`;
+		return new Map(rows.map((r) => [r.call, Number(r.ordinal)]));
 	}
 
 	private events(

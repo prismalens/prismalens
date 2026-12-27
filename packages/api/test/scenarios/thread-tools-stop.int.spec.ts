@@ -273,7 +273,33 @@ describe("A thread stops one it did not start", () => {
 		const me = await caller("full-access");
 		const other = await running("Other");
 		expect((await stop(me, { threads: [other] })).text.split("\n")[0]).toBe("1 stopped.");
+		expect(await statusOf(other)).toBe("cancelled");
 		expect(await cards(me)).toEqual([]);
+	});
+});
+
+describe("A stop asked again", () => {
+	it("Given it failed after the turn was stopped, Then the retry leaves a newer turn running", async () => {
+		const me = await caller();
+		const child = await running("Child", { parentId: me });
+		const args = { threads: [child], requestId: "stop-failed-half-way" };
+		vi.spyOn(actions, "cancelFor").mockRejectedValueOnce(new Error("disk full"));
+		expect((await stop(me, args)).value).toMatchObject({ error: "internal" });
+		await set(child, { status: "running" });
+		await turn(child, "turn-next");
+		const again = await stop(me, args);
+		expect(lineOf(again.text, child)).toBe(
+			`- skipped · ${short(child)} "Child" /threads/${child} · that turn has ended and a newer one runs`,
+		);
+		expect(await statusOf(child)).toBe("running");
+	});
+
+	it("Given its requestId is then used to start a thread, Then that is a conflict, not the stop's answer", async () => {
+		const me = await caller();
+		const other = await running("Other");
+		await stop(me, { threads: [other], requestId: "shared-key" });
+		const start = await call(me, "pl_thread_start", { brief: "Fix the retry loop in the checkout.", title: "Fix it", requestId: "shared-key" });
+		expect(start.value).toMatchObject({ error: "request_id_conflict" });
 	});
 });
 

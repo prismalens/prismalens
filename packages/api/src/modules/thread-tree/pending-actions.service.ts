@@ -151,7 +151,7 @@ export class PendingActionsService {
 				"Continue without it.",
 			);
 		const seen = await this.byRequest(call.callerId, call.requestId);
-		if (seen) return this.answerFor(seen);
+		if (seen) return this.replayFor(seen, call);
 		const { agentsStartThreads } = await this.settings.get();
 		const allowed =
 			agentsStartThreads === "allow" || (await this.allowanceOn(call.rootId));
@@ -327,7 +327,7 @@ export class PendingActionsService {
 			if (!isDuplicate(e)) throw e;
 			const raced = await this.byRequest(call.callerId, call.requestId);
 			if (!raced) throw e;
-			return { answer: this.answerFor(raced) };
+			return { answer: this.replayFor(raced, call) };
 		}
 	}
 
@@ -342,7 +342,7 @@ export class PendingActionsService {
 		executor: ActExecutor,
 	): Promise<ToolOutcome> {
 		const seen = await this.byRequest(call.callerId, call.requestId);
-		if (seen) return this.answerFor(seen);
+		if (seen) return this.replayFor(seen, call);
 		const refused = await executor.check(call.callerId, call.args);
 		if (refused) return refused;
 		const created = await this.createRow(call, "approved");
@@ -353,6 +353,13 @@ export class PendingActionsService {
 			data: { deliveredAt: clock.date() },
 		});
 		return ran;
+	}
+
+	/** A row another tool wrote under the same requestId is not this call's answer. */
+	private replayFor(row: PendingAction, call: GateCall): ToolOutcome {
+		return plToolName(row.tool) === plToolName(call.tool)
+			? this.answerFor(row)
+			: requestIdConflict(call.requestId);
 	}
 
 	/** What a call answers for a row it already wrote: a retry gets the same thing. */

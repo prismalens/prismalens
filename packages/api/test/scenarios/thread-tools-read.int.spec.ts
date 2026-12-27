@@ -338,6 +338,19 @@ describe("pl_thread_read: messages, activity and pending", () => {
 		expect(on.slice(0, 2)).toEqual([ran, ""]);
 	});
 
+	it("Given a call recorded again more than one read of the record later, Then activity from a cursor names it once", async () => {
+		const done = await inShared("Long call");
+		const call = (seq: number, args: Record<string, unknown>) => ({ seq, text: "", toolCalls: [{ toolCallId: "t1", name: "ls", args }] });
+		await steps(done, [
+			{ seq: 1, text: "Listing." },
+			call(2, {}),
+			...Array.from({ length: 99 }, (_, i) => ({ seq: 3 + i, text: "" })),
+			call(102, { command: "ls" }),
+		]);
+		const on = bodyOf((await read(done, { view: "activity", after: "0.1" })).text);
+		expect(on.split("\n").filter((l) => l.includes(" ran ls "))).toEqual(['2026-12-01T10:00Z ran ls {"command":"ls"}']);
+	});
+
 	it("Given an open question and messages not taken yet, Then pending gives both and the link the user answers at", async () => {
 		const asking = await inShared("Asking chat");
 		const db = await pl.prisma();
@@ -527,7 +540,7 @@ describe("pl_catalog", () => {
 	it("Given a project thread, Then it names its own project and no other, the agents, the levels up to its own, and the room left", async () => {
 		const own = await project("catalog");
 		await (await pl.prisma()).setting.create({
-			data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 }) },
+			data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 1000, pairPerDay: 20 }) },
 		});
 		const caller = await thread("Caller", { repositoryId: own, status: "running", accessLevel: "auto-edits" });
 		await thread("Started", { repositoryId: own, parentId: caller, status: "running" });
@@ -537,7 +550,7 @@ describe("pl_catalog", () => {
 		expect(lines.filter((l) => l.includes(": id "))).toHaveLength(1);
 		expect(lines[1]).toContain(`: id ${own}`);
 		expect(lines).toContain("Permission levels you may give a thread: supervised, auto-edits.");
-		expect(out.text).toMatch(/\nThreads running: \d+ of \d+, so \d+ more may start now\./);
+		expect(lines).toContain("Threads running: 1 of 4, so 3 more may start now.");
 		expect(lines.find((l) => l.startsWith("- claude-code ("))).toContain("; models ");
 	});
 

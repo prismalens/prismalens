@@ -7,6 +7,7 @@
  * the thread tick; no agent runs, so what the waiter is sent is read at the dispatcher.
  */
 import { randomUUID } from "node:crypto";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { executeTool } from "@prismalens/integrations/harness";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
@@ -239,7 +240,7 @@ describe("A thread waits", () => {
 		expect(await waits(me)).toEqual([other]);
 	});
 
-	it("Given a thread it waits for is deleted, Then it is told that it can't be read, and the wait ends", async () => {
+	it("Given a thread it waits for leaves what it can read, Then it is told that it can't be read, and the wait ends", async () => {
 		const me = await running("Waiter");
 		const other = await running("Other", { parentId: me });
 		await call(me, "pl_thread_wait", { threads: [other] });
@@ -295,7 +296,7 @@ describe("A thread waits", () => {
 		const me = await running("Waiter");
 		const other = await running("Other");
 		await call(me, "pl_thread_wait", { threads: [other] });
-		await threadRuns.endAgentWakes(me);
+		await pl.api(`${threadPath(me)}/cancel`, { method: "POST" });
 		expect(await waits(me)).toEqual([]);
 		await end(other);
 		await tick();
@@ -367,8 +368,18 @@ describe("A connected app waits", () => {
 
 	it("Given nothing changes for the time a call is held, Then it answers with a cursor instead of hanging", async () => {
 		const a = await running("Alpha");
-		const call = wait(app(), { threads: [a] });
-		expect(await held(call)).toBe(true);
+		let looked = () => {};
+		const read = new Promise<void>((done) => {
+			looked = done;
+		});
+		const as = app({
+			check: async (_action, target) => {
+				if (target) looked();
+				return null;
+			},
+		});
+		const call = wait(as, { threads: [a] });
+		await read;
 		const later = Date.now() + 50_000;
 		vi.spyOn(Date, "now").mockImplementation(() => later);
 		await set(a, { title: "Alpha, renamed" });
@@ -381,8 +392,11 @@ describe("A connected app waits", () => {
 		const stop = new AbortController();
 		const call = wait(app(), { threads: [await running("Alpha")] }, stop.signal);
 		expect(await held(call)).toBe(true);
+		const from = performance.now();
 		stop.abort();
 		expect(JSON.parse((await call).join("\n"))).toMatchObject({ error: "timeout", message: "The wait was ended." });
+		// Well under the 10 s it looks again by itself.
+		expect(performance.now() - from).toBeLessThan(5_000);
 	});
 
 	it("Given the app loses its access mid-wait, Then the next look answers with the refusal and names no thread", async () => {
@@ -394,8 +408,10 @@ describe("A connected app waits", () => {
 		const call = wait(as, { threads: [a] });
 		expect(await held(call)).toBe(true);
 		off = true;
+		const from = performance.now();
 		await end(a);
 		const text = (await call).join("\n");
+		expect(performance.now() - from).toBeLessThan(5_000);
 		expect(JSON.parse(text)).toMatchObject({ error: "disabled", message: "This app is off." });
 		expect(text).not.toContain("Alpha");
 	});
