@@ -2,14 +2,24 @@
 	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
 	"allow": [
 		{
-			"match": "^nest: \\[ExceptionsHandler\\] Error: job enqueue failed$",
+			"match": "^pino: \\[ExceptionsHandler\\] job enqueue failed$",
 			"why": "provider-stops.int.spec makes a skip's job enqueue throw on purpose, to show its set-aside marker rolls back with the admission",
 			"ref": "#1334"
 		},
 		{
-			"match": "^nest: \\[ExceptionsHandler\\] Error: the commit failed$",
+			"match": "^pino: \\[ExceptionsHandler\\] the commit failed$",
 			"why": "thread-groups.live.int.spec and thread-groups.settle.int.spec fail a transaction before its commit on purpose, to show nothing is sent or kept",
 			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[ExceptionsHandler\\] Invalid `tx\\.prSubscription\\.updateMany\\(\\)` invocation in .+ Foreign key constraint violated on the foreign key$",
+			"why": "scheduled-jobs-stop.int.spec refuses a Stop's write with a trigger, to show the schedules stay as they were",
+			"ref": "#1334"
+		},
+		{
+			"match": "^pino: \\[ThreadProcessor\\] Job failed: Agent instance clunknowninstance\\d+ does not exist\\. Choose another agent in Settings → Agents\\.$",
+			"why": "agent-instance-refusal.int.spec and continue-subagent.int.spec run a thread on an agent that does not exist, to show the refusal",
+			"ref": "#1392"
 		},
 		{
 			"match": "^nest: \\[DispatchService\\] Could not settle run [0-9a-f-]{36} at boot: the disk went away$",
@@ -112,12 +122,12 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[ThreadRunsService\\] (Status write \"\\w+\" for thread \\S+ skipped|Follow-up end \"\\w+\" for thread \\S+ skipped|Result write for thread \\S+ skipped|Failed to write result for thread|PrismaClientKnownRequestError:)",
-			"why": "the stale-write specs write to rows that are gone or stopped",
+			"match": "^nest: \\[ThreadRunsService\\] (Status write \"\\w+\" for thread \\S+ skipped|Follow-up end \"\\w+\" for thread \\S+ skipped|Result write for thread \\S+ skipped|Failed to write result for thread|PrismaClientKnownRequestError:|Could not delete thread stays: Error: database is locked$)",
+			"why": "the stale-write specs write to rows that are gone or stopped, and a delete spec fails its commit",
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[PullRequestsService\\] (Could not read github\\.com \\S+: |Could not look up fix on github\\.com: )",
+			"match": "^nest: \\[PullRequestsService\\] (Could not read github\\.com \\S+: |Could not read files on \\S+: the git host answered 500$|Could not look up fix on github\\.com: )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
 		},
