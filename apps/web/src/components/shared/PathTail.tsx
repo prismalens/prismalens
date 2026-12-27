@@ -21,6 +21,7 @@ export function PathTail({
 		<span
 			dir="rtl"
 			title={path}
+			data-full-text=""
 			className={cn("block truncate text-left", className)}
 			data-testid={testId}
 		>

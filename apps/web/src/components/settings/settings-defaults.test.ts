@@ -3,7 +3,7 @@
 
 import {
 	BROWSER_SETTINGS_DEFAULTS,
-	CRON_LIMIT_DEFAULTS,
+	CRON_DEFAULTS,
 	DEFAULT_NOTIFY_PREFS,
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	DEFAULT_THREAD_CONTEXT_SETTINGS,
@@ -36,7 +36,7 @@ function stored(key: string, path: string | undefined): unknown {
 			return at(DEFAULT_THREAD_CONTEXT_SETTINGS, path);
 		case "threads.list":
 			return path.startsWith("cron.")
-				? at(CRON_LIMIT_DEFAULTS, path.slice("cron.".length))
+				? at(CRON_DEFAULTS, path.slice("cron.".length))
 				: NONE;
 		case "attention.prefs":
 			return at(DEFAULT_NOTIFY_PREFS, path);
@@ -71,7 +71,7 @@ describe("a setting's registered default", () => {
 		const ids = covered.map((c) => c.id);
 		const missing = [
 			"organizer.perStarter",
-			"organizer.cronJobs",
+			"organizer.cronExpiry",
 			"agent.runsAtOnce",
 			"agent.agentBrowser",
 			"models.titlesMaxLength",

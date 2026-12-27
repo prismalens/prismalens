@@ -425,3 +425,11 @@ describe("the terminal shown is in the folder of the page shown", () => {
 		},
 	);
 });
+
+describe("a terminal asked for in one repository of a project", () => {
+	it("starts its shell in that repository", async () => {
+		terminalStore.openProject("shop", "m2");
+		await show(<input aria-label="Message" />);
+		expect(shells).toEqual([{ at: "project=shop&member=m2", open: true }]);
+	});
+});

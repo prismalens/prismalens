@@ -932,7 +932,6 @@ export function SharedSetView({
 								readOnly={set.unreadable}
 								value={text}
 								onChange={(e) => setDraft(e.target.value)}
-								maxLength={32768}
 								aria-label="Instructions"
 								data-testid="shared-set-instructions-input"
 							/>

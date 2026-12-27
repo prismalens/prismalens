@@ -65,33 +65,6 @@ export const pairPerDay = define.setting({
 	sensitivity: "read",
 });
 
-/** A thread's cron limits (#1334 L10); a refusal names the one it hit. */
-export const cronJobs = define.setting({
-	id: "organizer.cronJobs",
-	page: "organizer",
-	label: "Schedules per thread",
-	sentence: "How many schedules one thread may have.",
-	also: "cron jobs repeated prompts limit recurring",
-	description: "How many schedules one thread may have, 1 to 200.",
-	default: { value: 50 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.list", path: "cron.jobs" },
-	sensitivity: "read",
-});
-
-export const cronMinGap = define.setting({
-	id: "organizer.cronMinGap",
-	page: "organizer",
-	label: "Least time between repeats",
-	sentence: "Minutes between two messages of one schedule.",
-	also: "cron gap interval minutes schedule",
-	description: "Least minutes between two messages of one schedule, 1 to 1440.",
-	default: { value: 5 },
-	scope: "server",
-	store: { kind: "settings", key: "threads.list", path: "cron.minGapMinutes" },
-	sensitivity: "read",
-});
-
 export const cronExpiry = define.setting({
 	id: "organizer.cronExpiry",
 	page: "organizer",
@@ -99,7 +72,7 @@ export const cronExpiry = define.setting({
 	sentence: "Days before a schedule an agent made switches off.",
 	also: "cron expiry expires days schedule",
 	description:
-		"Days before a schedule an agent made switches off, 1 to 365. Yours never do.",
+		"Days before a schedule an agent made switches off. Yours never do.",
 	default: { value: 30 },
 	scope: "server",
 	store: { kind: "settings", key: "threads.list", path: "cron.expiresDays" },
