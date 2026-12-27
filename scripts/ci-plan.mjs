@@ -72,11 +72,7 @@ export const TIER_PACKAGES = {
 	ship: ["prismalens", "@prismalens/frontend", "@prismalens/agent-adapters"],
 	sim: ["prismalens", "@prismalens/frontend"],
 	ownership: ["@prismalens/desktop"],
-	agents: [
-		"@prismalens/engine",
-		"@prismalens/agent-host",
-		"@prismalens/agent-adapters",
-	],
+	agents: ["@prismalens/agent-host", "@prismalens/agent-adapters"],
 };
 
 export const DRAFT_REASON =
@@ -107,6 +103,16 @@ const QUALIFICATION_INPUTS = [
 	/^packages\/wire\/src\/providers\/agent\/[^/]+\/pin\.json$/,
 	/^apps\/runtime\/(scripts\/engine|src\/agents\/engine\/(runner|adapter))\//,
 	/^packages\/agent-host\/src\/registry\/(agents\/|facts\.ts$)/,
+];
+
+/** The runtime holds the engine; an opt-in qualifies a change to it. */
+const ENGINE = /^apps\/runtime\/src\/agents\/engine\//;
+
+/** What the install-ownership proof exercises; the desktop app depends on the whole runtime. */
+const OWNERSHIP_INPUTS = [
+	/^apps\/desktop\//,
+	/^apps\/runtime\/(src\/(cli|host\/config)\/|bin\/|package\.json$)/,
+	/^packages\/wire\/(src\/(providers|config)\/|package\.json$)/,
 ];
 
 /** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
@@ -347,6 +353,7 @@ const owner = (
 const directlyChangesCli = (/** @type {string[]} */ files) =>
 	files.some(
 		(f) =>
+			/^(src\/cli\/|bin\/|package\.json$)/.test(f.slice(CLI.path.length + 1)) &&
 			f.startsWith(`${CLI.path}/`) &&
 			!/\.(md|spec\.[cm]?[jt]sx?|test\.[cm]?[jt]sx?)$/.test(f),
 	);
@@ -613,6 +620,12 @@ function planFull({
 	for (const [tier, names] of Object.entries(TIER_PACKAGES))
 		if (names.some((p) => affected.includes(p)))
 			need.add(/** @type {Tier} */ (tier));
+	if (
+		!fromOutside.has("ownership") &&
+		!files.some((f) => OWNERSHIP_INPUTS.some((p) => p.test(f)))
+	)
+		need.delete("ownership");
+	if (files.some((f) => ENGINE.test(f))) need.add("agents");
 	// A graph hit alone waits for an opt-in. Explicit proof inputs still qualify beside source changes.
 	if (
 		!fromOutside.has("agents") &&

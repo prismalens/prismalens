@@ -47,7 +47,7 @@ const turbo = [
 /** The workspace's packages as their own manifests declare them: name, path, and the workspace packages each uses. */
 function workspace() {
 	const found = [];
-	for (const base of ["packages", "packages/@prismalens"])
+	for (const base of ["apps", "packages"])
 		for (const entry of readdirSync(join(ROOT, base), {
 			withFileTypes: true,
 		})) {
@@ -90,7 +90,7 @@ function fixtureRepo() {
 		private: true,
 		packageManager: "pnpm@9.15.0",
 	});
-	write("pnpm-workspace.yaml", "packages:\n  - packages/*\n  - packages/*\n");
+	write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - packages/*\n");
 	write("turbo.json", { tasks: { build: {} } });
 	write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
 	for (const p of PACKAGES)
@@ -167,7 +167,7 @@ const NOTHING = [true, false, false, false, false, false];
 const EVERYTHING = [false, true, true, true, true, true];
 
 before(() => {
-	assert.ok(PACKAGES.length >= 12, "the workspace's packages were not found");
+	assert.ok(PACKAGES.length === 6, "the workspace's packages were not found");
 });
 
 test("turbo lists a changed package with its dependents, from the repo's own package graph", () => {
@@ -175,11 +175,9 @@ test("turbo lists a changed package with its dependents, from the repo's own pac
 	repos.push(repo.dir);
 	const { packages, affected } = repo.change(["packages/wire/src/a.ts"]);
 	assert.deepEqual(affected.sort(), [
-		"@prismalens/api",
-		"@prismalens/contracts",
-		"@prismalens/engine",
+		"@prismalens/desktop",
 		"@prismalens/frontend",
-		"@prismalens/integrations",
+		"@prismalens/wire",
 		"prismalens",
 	]);
 	assert.equal(packages.length, PACKAGES.length);
@@ -195,8 +193,8 @@ test("a frontend-only change turns on the browser suite and the build the sim sp
 test("an engine change turns on the browser suite and the intake, and not the agent legs", () => {
 	const p = planFor(["apps/runtime/src/agents/engine/run/run-thread.ts"]);
 	assert.deepEqual(p.affected.sort(), [
-		"@prismalens/api",
-		"@prismalens/engine",
+		"@prismalens/desktop",
+		"@prismalens/frontend",
 		"prismalens",
 	]);
 	assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
@@ -221,8 +219,8 @@ const legsFor = (
 	/** @type {string} */ file,
 	affected = [
 		"@prismalens/agent-host",
-		"@prismalens/api",
-		"@prismalens/engine",
+		"@prismalens/desktop",
+		"@prismalens/frontend",
 		"prismalens",
 	],
 ) => {
@@ -463,7 +461,7 @@ test("a change to the CLI's own sources turns the release proofs on; its tests a
 	for (const file of [
 		"apps/runtime/src/cli/service.ts",
 		"apps/runtime/src/cli/doctor.ts",
-		"apps/runtime/src/new-command.ts",
+		"apps/runtime/src/cli/new-command.ts",
 	])
 		assert.equal(planFor([file]).full, true, file);
 	for (const file of [
@@ -510,7 +508,7 @@ test("a diff touching only packages/ leaves the installer test off", () => {
 	assert.deepEqual(
 		{ ...p, affected: p.affected.sort() },
 		{
-			affected: ["@prismalens/api", "prismalens"],
+			affected: ["@prismalens/desktop", "@prismalens/frontend", "prismalens"],
 			skip: false,
 			code: true,
 			e2e: true,
@@ -1363,9 +1361,9 @@ test("proofs.yml is called only when one of its jobs would run on this PR", () =
 	);
 	// An agent change with code and no other proof leaves the legs to main, unless asked for.
 	const engine = {
-		files: ["apps/runtime/src/agents/engine/a.ts"],
+		files: ["packages/agent-host/src/a.ts"],
 		packages: PACKAGES,
-		affected: ["@prismalens/engine"],
+		affected: ["@prismalens/agent-host"],
 	};
 	assert.deepEqual(on(pr(engine)), ["code"]);
 	assert.equal(pr(engine).proofs, false, "ordinary");
