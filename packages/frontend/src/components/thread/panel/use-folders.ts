@@ -57,7 +57,8 @@ export function useFolders(o: {
 					sinceHeld<ThreadFolder>(client.getQueryData(queryKey), (since) =>
 						orpc.threadFiles.list.call({ ...at, ...since }, { signal }),
 					),
-				refetchInterval: every(live),
+				// Many open folders take turns, so a phone's connection stays free.
+				refetchInterval: Math.max(every(live), asked.length * 100),
 				retry: false,
 			};
 		}),

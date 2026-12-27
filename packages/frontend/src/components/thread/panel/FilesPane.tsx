@@ -61,6 +61,12 @@ function Files({
 	const intoFound = useRef<(() => void) | null>(null);
 	// The file shown last, so Back returns to its row.
 	const left = useRef<Place | null>(null);
+	const search = (text: string) => {
+		// The keyboard is in the field now, so no tree takes it back.
+		left.current = null;
+		memory.query = text;
+		setQuery(text);
+	};
 	const open = (at: Place) =>
 		onOpen({ repo: at.root, path: at.path, line: null, end: null });
 
@@ -99,18 +105,14 @@ function Files({
 				<Input
 					type="search"
 					value={query}
-					onChange={(e) => {
-						memory.query = e.target.value;
-						setQuery(e.target.value);
-					}}
+					onChange={(e) => search(e.target.value)}
 					onKeyDown={(e) => {
 						if (e.nativeEvent.isComposing) return;
 						if (e.key === "Escape" && query) {
 							// Clears the search first; the next Escape is the panel's.
 							e.preventDefault();
 							e.stopPropagation();
-							memory.query = "";
-							setQuery("");
+							search("");
 						}
 						if ((e.key === "ArrowDown" || e.key === "Enter") && q) {
 							e.preventDefault();
@@ -152,6 +154,7 @@ function Files({
 						found={files}
 						roots={roots}
 						marks={marks}
+						returning={left.current}
 						onOpen={open}
 						modelRef={intoFound}
 					/>

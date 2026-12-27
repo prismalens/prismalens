@@ -141,6 +141,15 @@ test("Files shows a plain folder as it is on disk, follows it, and keeps the pla
 		await page.keyboard.press("ArrowDown");
 		await found.press("Enter");
 		await expect(page.getByTestId("file-view-code")).toContainText("March");
+
+		await page.getByTestId("file-view-back").click();
+		await expect(found).toBeFocused();
+		await search.press("Escape");
+		await expect(row(page, "plans")).toBeVisible();
+		await expect(search).toBeFocused();
+		await search.fill("month");
+		await found.click();
+		await expect(page.getByTestId("file-view-code")).toContainText("March");
 	});
 
 	await test.step("The open file follows the disk, and says when it is deleted", async () => {

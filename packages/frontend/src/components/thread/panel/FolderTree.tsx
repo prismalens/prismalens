@@ -12,6 +12,7 @@ import {
 	useState,
 } from "react";
 import { Empty, Loading, Problem } from "@/components/shared/State";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
 	changesTo,
 	foldersAbove,
@@ -28,6 +29,7 @@ const TREE_STYLE = {
 	"--trees-border-color-override": "transparent",
 	"--trees-bg-override": "transparent",
 	"--trees-font-family-override": "var(--font-sans)",
+	"--trees-focus-ring-color-override": "var(--accent)",
 	"--trees-git-added-color-override": "var(--ok)",
 	"--trees-git-modified-color-override": "var(--warn)",
 } as CSSProperties;
@@ -84,6 +86,12 @@ function whenDrawn(ready: () => boolean): () => void {
 	frame = requestAnimationFrame(next);
 	return () => cancelAnimationFrame(frame);
 }
+
+/** Rows a finger can hit, where there is one. */
+const useRowSize = () =>
+	useMediaQuery("(pointer: coarse), (max-width: 767px)")
+		? ("relaxed" as const)
+		: ("compact" as const);
 
 /** What both trees do: a name for the tree, the marks, and a press or Enter on a file opens it. */
 function useTreeHost(
@@ -163,7 +171,7 @@ export function FolderTree({
 		initialSelectedPaths: back && rows.includes(back) ? [back] : [],
 		// A joined chain would split and join again as its folders are read.
 		flattenEmptyDirectories: false,
-		density: "compact",
+		density: useRowSize(),
 	});
 	const host = useRef<HTMLDivElement>(null);
 	useTreeHost(model, host, "Files", marks, (row) => {
@@ -210,7 +218,7 @@ export function FolderTree({
 
 	// Back where it was left, once every folder open then has its rows.
 	const placed = useRef(false);
-	const ready = disk.settled && open.every((f) => listed.has(f));
+	const ready = disk.settled;
 	useEffect(() => {
 		if (!ready || placed.current) return;
 		return whenDrawn(() => {
@@ -269,12 +277,15 @@ export function FoundTree({
 	found,
 	roots,
 	marks,
+	returning,
 	onOpen,
 	modelRef,
 }: {
 	found: readonly Place[];
 	roots: readonly string[];
 	marks: GitStatusEntry[];
+	/** The file just left: its row takes the focus. */
+	returning: Place | null;
 	onOpen: (at: Place) => void;
 	/** For the search field to move the keyboard into the results. */
 	modelRef: RefObject<(() => void) | null>;
@@ -284,12 +295,23 @@ export function FoundTree({
 		paths: rows,
 		initialExpansion: "open",
 		flattenEmptyDirectories: true,
-		density: "compact",
+		density: useRowSize(),
 	});
 	const host = useRef<HTMLDivElement>(null);
 	useTreeHost(model, host, "Files found", marks, (row) =>
 		onOpen(placeOfRow(roots, row)),
 	);
+	const back = useRef(returning && rowOf(roots, returning));
+	useEffect(() => {
+		const row = back.current;
+		if (!row) return;
+		if (model.getItem(row)) model.scrollToPath(row, { focus: false });
+		return whenDrawn(() => {
+			if (!treeOf(model)?.querySelector("[role=treeitem]")) return false;
+			focusRow(model, row);
+			return true;
+		});
+	}, [model]);
 	const key = rows.join("\0");
 	const builtFrom = useRef(key);
 	useEffect(() => {
