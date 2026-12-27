@@ -301,6 +301,8 @@ vi.mock("./BrowserMark", () => ({
 		return null;
 	},
 }));
+// Loads after the first content and reads the host itself; its own tests cover it.
+vi.mock("./over/OverLine", () => ({ OverLine: () => null }));
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
 }));
