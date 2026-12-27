@@ -7,8 +7,8 @@
  * (`hold`); it writes the file REACHED first. Every try for the home's lock adds a byte to LOCK_TRIES.
  */
 import fs from "node:fs";
-import { basename } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
+import { basename } from "node:path";
 
 const { COMMIT_AT, COMMIT_THEN, REACHED, RELEASE, LOCK_TRIES } = process.env;
 
