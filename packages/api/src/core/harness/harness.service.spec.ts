@@ -131,7 +131,7 @@ describe("HarnessService", () => {
 			});
 		});
 
-		it("falls back to auto when the stored value is not JSON", async () => {
+		it("falls back to auto, and every agent to Ask always, when the stored value is not JSON", async () => {
 			mockPrismaService.setting.findUnique.mockResolvedValue({
 				key: "HARNESS",
 				value: "{not json",
@@ -139,6 +139,16 @@ describe("HarnessService", () => {
 			});
 			await expect(service().getSettings()).resolves.toEqual({
 				harness: "auto",
+				accessLevels: {
+					opencode: "supervised",
+					"claude-code": "supervised",
+					codex: "supervised",
+					cursor: "supervised",
+					copilot: "supervised",
+					grok: "supervised",
+					antigravity: "supervised",
+					local: "supervised",
+				},
 			});
 		});
 
@@ -151,7 +161,7 @@ describe("HarnessService", () => {
 			});
 		});
 
-		it("drops a stored agentModes, run modes and any level this build does not know (#673 w21)", async () => {
+		it("drops a stored agentModes and run modes, and reads a level this build does not know as Ask always (#673 w21)", async () => {
 			mockPrismaService.setting.findUnique.mockResolvedValue(
 				settingRow({
 					harness: "auto",
@@ -162,7 +172,7 @@ describe("HarnessService", () => {
 			);
 			await expect(service().getSettings()).resolves.toEqual({
 				harness: "auto",
-				accessLevels: { codex: "auto" },
+				accessLevels: { codex: "auto", opencode: "supervised" },
 			});
 		});
 	});

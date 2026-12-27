@@ -12,6 +12,7 @@ import {
 	NO_MODE_KEY,
 	resolveAccess,
 	supportedLevels,
+	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/config/harness";
 import {
 	ACCESS_LEVEL_LABEL,
@@ -86,6 +87,8 @@ export function permissionLine(
 		return `${fallback} ${h.label} has no modes.`;
 	const local = h.localDefault?.permission;
 	if (!local) return fallback;
+	if (local.unread)
+		return `${ACCESS_LEVEL_LABEL[UNREAD_ACCESS_LEVEL]}, because PrismaLens could not read ${local.file}.`;
 	if (local.level)
 		return `${ACCESS_LEVEL_LABEL[local.level]}, from ${local.file} ("${local.value}").`;
 	if (local.reason)

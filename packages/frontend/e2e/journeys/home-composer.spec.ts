@@ -149,7 +149,7 @@ test.describe("Home on a new workspace", () => {
 		await page.keyboard.press("Tab");
 		await expect(page.getByTestId("speed-standard")).toBeFocused();
 		await page.keyboard.press("Tab");
-		await expect(page.getByTestId("access-level-supervised")).toBeFocused();
+		await expect(page.getByTestId("access-level-full-access")).toBeFocused();
 		await page.keyboard.press("Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(page.getByTestId("effort-chip")).toHaveCount(0);

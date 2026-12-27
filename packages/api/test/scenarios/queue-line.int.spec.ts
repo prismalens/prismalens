@@ -439,11 +439,11 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 		expect(sent(a, b)).toEqual([]);
 	});
 
-	async function asked(session: string, harness: string, event: string) {
+	async function asked(session: string, harness: string, event: string, accessLevel?: "supervised") {
 		const hold = word();
 		const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
-			body: { subject: { kind: "none" }, text: `Ask me fake-session:${session} ${hold}`, harness },
+			body: { subject: { kind: "none" }, text: `Ask me fake-session:${session} ${hold}`, harness, accessLevel },
 		});
 		const found = await eventually(
 			async () => (await pl.api<{ events: { kind: string; ask?: { askId: string } }[] }>(`${threadPath(id)}/events?limit=200`)).events,
@@ -455,7 +455,7 @@ describe("what a sending agent is told when its Send now stops nothing", () => {
 	}
 
 	it("says a question asked by the agent's own permission prompt is open, and leaves the turn running", async () => {
-		const { id } = await asked("ask", "claude-code", "permission_ask");
+		const { id } = await asked("ask", "claude-code", "permission_ask", "supervised");
 		const b = word();
 
 		const answer = await (await agent(id))(`now ${b}`, "steer");

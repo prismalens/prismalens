@@ -216,7 +216,7 @@ approval_policy = "on-request"
 			expect(localDefault("opencode", { HOME: home })).toEqual({ permission: null });
 		});
 
-		it("returns NONE and logs debug message on bad JSON and bad TOML", () => {
+		it("says a file it could not parse is unread, not that it names no level", () => {
 			const home = tmp("bad-files");
 			const debugMsgs: string[] = [];
 			const onDebug = (m: string) => debugMsgs.push(m);
@@ -225,11 +225,23 @@ approval_policy = "on-request"
 			write(join(home, ".codex", "config.toml"), "invalid toml == [");
 			write(join(home, ".config", "opencode", "opencode.json"), "{ bad json ");
 
-			expect(localDefault("claude-code", { HOME: home }, { claudeManagedDir: null, onDebug })).toEqual({ permission: null });
-			expect(localDefault("codex", { HOME: home }, { onDebug })).toEqual({ permission: null });
+			expect(localDefault("claude-code", { HOME: home }, { claudeManagedDir: null, onDebug })).toEqual({
+				permission: { level: null, file: shown(join(home, ".claude", "settings.json"), home), value: "", unread: true },
+			});
+			expect(localDefault("codex", { HOME: home }, { onDebug })).toEqual({
+				permission: { level: null, file: shown(join(home, ".codex", "config.toml"), home), value: "", unread: true },
+			});
 			expect(localDefault("opencode", { HOME: home }, { onDebug })).toEqual({ permission: null });
 
 			expect(debugMsgs.some((m) => m.includes(join(".codex", "config.toml")))).toBe(true);
+		});
+
+		it("reads an absent file as naming no level", () => {
+			const home = tmp("no-files");
+			expect([
+				localDefault("claude-code", { HOME: home }, { claudeManagedDir: join(home, "managed") }),
+				localDefault("codex", { HOME: home }),
+			]).toEqual([{ permission: null }, { permission: null }]);
 		});
 
 		it("returns null for grok, and for OpenCode whose permission default is not read", () => {

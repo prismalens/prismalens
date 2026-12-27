@@ -31,7 +31,8 @@ export const AgentModeIdSchema = /* @__PURE__ */ lazySchema(() =>
 /**
  * The agent's own permission default, read from the user's settings file.
  * Null: no file or no key; a null level: a value with no PrismaLens
- * equivalent, or with `reason`, one that cannot run here.
+ * equivalent, or with `reason`, one that cannot run here; `unread`: the file
+ * is there but could not be read.
  */
 export const LocalDefaultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -41,6 +42,7 @@ export const LocalDefaultSchema = /* @__PURE__ */ lazySchema(() =>
 				file: z.string(),
 				value: z.string(),
 				reason: z.string().optional(),
+				unread: z.literal(true).optional(),
 			})
 			.nullable(),
 	}),

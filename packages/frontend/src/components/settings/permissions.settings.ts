@@ -24,7 +24,7 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 	also: "permission access full access",
 	description:
 		"The permission level new threads on each agent start at. Full access lets the agent run any command and edit any file without asking. Kept per agent.",
-	default: { follows: "the agent's own, else Ask always" },
+	default: { follows: "the agent's own, else Full access" },
 	scope: "agent",
 	store: { kind: "settings", key: "HARNESS", path: "accessLevels" },
 	sensitivity: "read",

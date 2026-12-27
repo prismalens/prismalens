@@ -48,6 +48,7 @@ import {
 	refuseModel,
 	reservedEnvNames,
 	signInCommand,
+	UNREAD_ACCESS_LEVEL,
 	versionVsTested,
 } from "@prismalens/config/harness";
 import {
@@ -448,8 +449,10 @@ function cleanAxis(
 	raw: unknown,
 ): Partial<Record<HarnessId, string>> {
 	const out = cleanModels(raw);
+	// The person chose a level this version can't read: the default could be wider than it.
 	for (const id of Object.keys(out) as HarnessId[])
-		if (!AXIS_VALUES[axis].includes(out[id] ?? "")) delete out[id];
+		if (!AXIS_VALUES[axis].includes(out[id] ?? ""))
+			out[id] = UNREAD_ACCESS_LEVEL;
 	return out;
 }
 
@@ -1670,7 +1673,13 @@ export class HarnessService implements OnApplicationBootstrap {
 				...nonEmpty("threadTitles", cleanThreadTitles(parsed.threadTitles)),
 			};
 		} catch {
-			return { harness: "auto" };
+			// The levels in it are lost, so no agent takes the default, which could be wider.
+			return {
+				harness: "auto",
+				accessLevels: Object.fromEntries(
+					HARNESS_IDS.map((id) => [id, UNREAD_ACCESS_LEVEL]),
+				),
+			};
 		}
 	}
 

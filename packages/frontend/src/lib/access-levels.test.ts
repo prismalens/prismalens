@@ -92,15 +92,15 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		expect(permissionLine(mockHarness("codex"), "full-access")).toBe("Full access, set here.");
 	});
 
-	it("Grok Build: 'Ask always, PrismaLens's pick. Grok Build has no modes.'", () => {
+	it("Grok Build: 'Full access, PrismaLens's pick. Grok Build has no modes.'", () => {
 		expect(permissionLine(mockHarness("grok"), undefined)).toBe(
-			"Ask always, PrismaLens's pick. Grok Build has no modes.",
+			"Full access, PrismaLens's pick. Grok Build has no modes.",
 		);
 	});
 
-	it("opencode: 'Ask always, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.'", () => {
+	it("opencode: 'Full access, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.'", () => {
 		expect(permissionLine(mockHarness("opencode"), undefined)).toBe(
-			"Ask always, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.",
+			"Full access, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.",
 		);
 	});
 
@@ -109,17 +109,17 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			permissionLine(mockHarness("cursor"), undefined),
 			levelRowLine(mockHarness("cursor"), "full-access"),
 		]).toEqual([
-			"Ask always, PrismaLens's pick. Cursor's Agent, Plan and Ask modes are not permission levels.",
+			"Full access, PrismaLens's pick. Cursor's Agent, Plan and Ask modes are not permission levels.",
 			"Cursor (legacy)'s modes are not permission levels; PrismaLens approves whatever it asks.",
 		]);
 	});
 
 	it("no level picked here or in the agent's file: the level used and whose pick it is", () => {
 		expect(permissionLine(mockHarness("claude-code"), undefined)).toBe(
-			"Ask always, PrismaLens's pick.",
+			"Full access, PrismaLens's pick.",
 		);
 		expect(permissionLine(mockHarness("codex"), undefined)).toBe(
-			"Ask always, PrismaLens's pick.",
+			"Full access, PrismaLens's pick.",
 		);
 	});
 
@@ -146,7 +146,7 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`Ask always, PrismaLens's pick. Codex does not offer it here, so "auto_edit" cannot apply.`,
+			`Full access, PrismaLens's pick. Codex does not offer it here, so "auto_edit" cannot apply.`,
 		);
 	});
 
@@ -157,7 +157,23 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`Ask always, PrismaLens's pick. Your Claude Code setting "dontAsk" in ~/.claude/settings.json has no PrismaLens Permission.`,
+			`Full access, PrismaLens's pick. Your Claude Code setting "dontAsk" in ~/.claude/settings.json has no PrismaLens Permission.`,
+		);
+	});
+
+	it("the agent's file could not be read: Ask always, and which file", () => {
+		const h = mockHarness("claude-code", {
+			localDefault: {
+				permission: {
+					level: null,
+					file: "~/.claude/settings.json",
+					value: "",
+					unread: true,
+				},
+			},
+		});
+		expect(permissionLine(h, undefined)).toBe(
+			"Ask always, because PrismaLens could not read ~/.claude/settings.json.",
 		);
 	});
 });

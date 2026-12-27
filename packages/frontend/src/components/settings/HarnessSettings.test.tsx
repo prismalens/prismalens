@@ -550,7 +550,7 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		const row = container.querySelector(
 			'[data-testid="permissions-agent-claude-code"]',
 		);
-		expect(row?.textContent).toContain("Ask always, PrismaLens's pick.");
+		expect(row?.textContent).toContain("Full access, PrismaLens's pick.");
 		expect(row?.textContent).toContain(
 			"Your ~/.claude/settings.json allow and deny rules",
 		);

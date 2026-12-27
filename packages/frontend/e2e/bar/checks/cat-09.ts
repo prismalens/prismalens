@@ -137,7 +137,11 @@ export default defineChecks([
 			await page.keyboard.press("Escape");
 
 			// A running row says what it is doing: a write waiting on approval.
-			const askId = await createChatThread(page, "fake-session:ask test-9-3r");
+			const askId = await createChatThread(
+				page,
+				"fake-session:ask test-9-3r",
+				"supervised",
+			);
 			made.push(askId);
 			await waitForAsk(page, askId);
 			await open(`/threads/${askId}`);

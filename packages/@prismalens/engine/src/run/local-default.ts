@@ -33,6 +33,20 @@ export interface LocalDefaultOptions {
 
 type Permission = LocalDefault["permission"];
 const NONE: LocalDefault = { permission: null };
+const unread = (file: string): LocalDefault => ({
+	permission: { level: null, file, value: "", unread: true },
+});
+
+/** A settings file that is there but cannot be opened or parsed; absent is not broken. */
+function isBroken(path: string, parse: (text: string) => unknown): boolean {
+	try {
+		parse(readFileSync(path, "utf8"));
+		return false;
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException).code;
+		return code !== "ENOENT" && code !== "ENOTDIR";
+	}
+}
 
 /** `~/x` for a path under the home directory, so the line reads as the user wrote it. */
 export function shown(path: string, home: string): string {
@@ -117,10 +131,14 @@ function claude(
 	);
 	const isString = (v: unknown) => typeof v === "string";
 	const key = ["permissions", "defaultMode"];
+	const managed = claudeManagedFiles(managedDir);
 	const found =
-		claudeSettingAt(claudeManagedFiles(managedDir), key, isString) ??
+		claudeSettingAt(managed, key, isString) ??
 		claudeSettingAt([user], key, isString);
-	if (!found) return NONE;
+	if (!found) {
+		const broken = [...managed, user].find((f) => isBroken(f, JSON.parse));
+		return broken ? unread(shown(broken, home)) : NONE;
+	}
 	const value = found.value as string;
 	const file = shown(found.file, home);
 	const id = CLAUDE_ALIASES[value.toLowerCase()];
@@ -142,13 +160,14 @@ function codex(
 ): LocalDefault {
 	const path = join(env.CODEX_HOME ?? join(home, ".codex"), "config.toml");
 	const text = readText(path);
-	if (text === null) return NONE;
+	if (text === null)
+		return isBroken(path, String) ? unread(shown(path, home)) : NONE;
 	let config: Record<string, unknown>;
 	try {
 		config = parseToml(text) as Record<string, unknown>;
 	} catch {
 		onDebug?.(`could not parse ${path}`);
-		return NONE;
+		return unread(shown(path, home));
 	}
 	const profileName = config.profile;
 	const profile =
@@ -191,6 +210,6 @@ export function localDefault(
 		opts.onDebug?.(
 			`local default for ${harness}: ${err instanceof Error ? err.message : String(err)}`,
 		);
-		return NONE;
+		return unread("its settings file");
 	}
 }
