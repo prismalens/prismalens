@@ -29,7 +29,6 @@ import {
 } from "../agents/harness/run-worktree.js";
 import { addTurn, emptyBucket, readTurnUsage } from "../agents/usage/usage.js";
 import { originOf, supported } from "../integrations/api/git-access.js";
-import { liveChanges } from "../transport/live/live-changes.js";
 import {
 	detectScripts,
 	storedScripts,
@@ -38,6 +37,7 @@ import { shownFullName } from "../projects/repositories/serialize-repository.js"
 import { RunWorkspacesService } from "../projects/run-workspaces/run-workspaces.service.js";
 import { safeParseJsonObject } from "../shared/utils/json-utils.js";
 import { PrismaService } from "../store/prisma/prisma.service.js";
+import { liveChanges } from "../transport/live/live-changes.js";
 import { HeadWatch } from "./head-watch.js";
 import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";

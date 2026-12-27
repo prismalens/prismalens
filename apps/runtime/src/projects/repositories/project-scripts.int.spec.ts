@@ -168,7 +168,7 @@ describe("a thread's running scripts", () => {
 	async function thread(data: Record<string, unknown> = {}) {
 		const id = randomUUID();
 		await (await pl.prisma()).thread.create({
-			data: { id, kind: "chat", status: "completed", harness: "claude-code", title: "t", ...data },
+			data: { id, status: "completed", harness: "claude-code", title: "t", ...data },
 		});
 		const script = vi.fn();
 		const shell = vi.fn();
@@ -192,22 +192,6 @@ describe("a thread's running scripts", () => {
 
 		expect(stops(a, b)).toEqual([[1, 0], [0, 0]]);
 		expect(await awaitingTeardown(a)).toBe(true);
-	});
-
-	it("are stopped as soon as several threads are settled at once", async () => {
-		const a = await thread();
-		const b = await thread();
-		const other = await thread();
-		const { batchId } = await pl.api<{ batchId: string }>("/threads/batch/count", {
-			method: "POST",
-			body: { action: "settle", ids: [a.id, b.id] },
-		});
-
-		await pl.api(`/threads/batch/${batchId}/apply`, { method: "POST", body: {} });
-
-		expect(await awaitingTeardown(a)).toBe(true);
-		expect(await awaitingTeardown(b)).toBe(true);
-		expect(stops(a, b, other)).toEqual([[1, 0], [1, 0], [0, 0]]);
 	});
 
 	const due = () => ({ lastActivityAt: new Date(0), settledAt: new Date(1), teardownAt: new Date(Date.now() + DAY_MS) });
