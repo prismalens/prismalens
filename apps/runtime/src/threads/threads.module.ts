@@ -13,6 +13,7 @@ import { CronMessagesService } from "./cron-messages.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { ImagesModule } from "./images/images.module.js";
+import { IssueLinksService } from "./issue-links.service.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
@@ -22,6 +23,7 @@ import { WORK_ITEMS } from "./references/work-items.provider.js";
 import { RemoteBranchesService } from "./remote-branches.service.js";
 import { RewindService } from "./rewind.service.js";
 import { ThreadRunsModule } from "./runs/thread-runs.module.js";
+import { ThreadBatchService } from "./thread-batch.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadContextSettingsController } from "./thread-context-settings.controller.js";
 import { ThreadGroupsController } from "./thread-groups.controller.js";
@@ -57,6 +59,7 @@ import { ThreadsService } from "./threads.service.js";
 		GitActionsService,
 		ThreadsService,
 		PullRequestsService,
+		IssueLinksService,
 		ThreadContextService,
 		LinksService,
 		ThreadWatchesService,
@@ -68,6 +71,7 @@ import { ThreadsService } from "./threads.service.js";
 		ThreadGroupsService,
 		ThreadMenuService,
 		ThreadRootsService,
+		ThreadBatchService,
 		FixThreadsService,
 		RewindService,
 		{ provide: THREAD_WATCHES, useExisting: ThreadWatchesService },
@@ -80,6 +84,7 @@ import { ThreadsService } from "./threads.service.js";
 		PrFeedService,
 		PrSubscriptionsService,
 		ThreadLifecycleService,
+		ThreadBatchService,
 		ThreadStatusService,
 		RewindService,
 		THREAD_WATCHES,

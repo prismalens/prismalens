@@ -37,7 +37,7 @@ import * as clock from "../../host/clock.js";
 import { rm, rmSync } from "../../host/config/held-files.js";
 import { homeTree } from "../../host/config/index.js";
 import { inBatches } from "../../host/in-batches.js";
-import { threadBase } from "./thread-base.js";
+import { changesBase } from "./changes-base.js";
 import {
 	type FilterGit,
 	filteredBy,
@@ -590,7 +590,7 @@ async function repoChanges(
 		(r) => r.stdout.trim(),
 		() => repo.head,
 	);
-	const base = await threadBase(root, repo, head, baseEnv());
+	const { commit: base } = await changesBase(root, repo, head, baseEnv());
 	try {
 		return await withScratch(
 			root,
@@ -623,7 +623,7 @@ class CommitGone extends Error {}
 /** One repo's changes through its kept scratch GIT_DIR; `fresh` reads the head into its index first. */
 async function readRepo(
 	repo: Repo,
-	/** Where the changes are measured from: `threadBase`. */
+	/** Where the changes are measured from: `changesBase`. */
 	base: string,
 	root: string,
 	roots: readonly string[],
@@ -876,6 +876,17 @@ async function fingerprintOf(
 	return parts.join("\n");
 }
 
+/** The folders a workspace's repositories may sit in: a borrowed checkout's own (#1024), else ours. */
+export function changesRoots(
+	workspace: RunWorkspace | null,
+	roots?: readonly string[],
+): readonly string[] {
+	const borrowed = workspace ? borrowedPaths(workspace) : [];
+	return borrowed.length
+		? borrowed.map((path) => dirname(path))
+		: (roots ?? worktreeRoots());
+}
+
 /** Each recorded repo of the run, in the order the workspace lists them. */
 export async function readWorktreeChanges(
 	workspace: RunWorkspace | null,
@@ -886,11 +897,7 @@ export async function readWorktreeChanges(
 	} = {},
 ): Promise<WorktreeChanges> {
 	const repos: WorktreeRepoChanges[] = [];
-	// A borrowed checkout (#1024) is read where the user keeps it, against the HEAD it had at start.
-	const borrowed = workspace ? borrowedPaths(workspace) : [];
-	const roots = borrowed.length
-		? borrowed.map((path) => dirname(path))
-		: (opts.roots ?? worktreeRoots());
+	const roots = changesRoots(workspace, opts.roots);
 	const deadlineMs = opts.deadlineMs ?? READ_TIMEOUT_MS;
 	for (const repo of workspace?.repos ?? [])
 		repos.push(

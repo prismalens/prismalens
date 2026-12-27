@@ -16,6 +16,7 @@ import {
 } from "../../agents/engine/index.js";
 import * as clock from "../../host/clock.js";
 import { Logger } from "../../host/logger/index.js";
+import type { TurnTakes } from "../queue/run-queue.js";
 import type { JobRunner, RunningJob, RunSink } from "./dispatcher.js";
 import type { ClaimedJob } from "./job-store.js";
 import { fromPerson } from "./message-origin.js";
@@ -83,6 +84,8 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		/** Stops the run's turn for a Send now, once the run listens (#1334). */
 		let interrupt: ((turnId: number) => boolean) | null = null;
 		let turnNow: number | null = null;
+		/** What the turn takes while it works, so a Send now needn't stop it. */
+		let takes: TurnTakes = null;
 		const again = payload.again ?? payload.resume?.messageId;
 		const queue = ports.queue?.({
 			threadId: job.threadId,
@@ -92,6 +95,9 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			...(again ? { again: { id: again, opens: !!payload.again } } : {}),
 			onTurn: (turnId) => {
 				turnNow = turnId;
+			},
+			onTakes: (now) => {
+				takes = now;
 			},
 			onInterrupt: (stop) => {
 				interrupt = stop;
@@ -226,7 +232,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 				const asking = asks.pending().length > 0;
 				const stopped =
 					turnId !== undefined && !asking && (interrupt?.(turnId) ?? false);
-				return { turnId: turnNow, stopped, asking };
+				return { turnId: turnNow, stopped, asking, takes };
 			},
 			change: (messageId, text) => steer.change(messageId, text),
 			cancelSubagent: (sessionId) => stopSubagent?.(sessionId) ?? null,

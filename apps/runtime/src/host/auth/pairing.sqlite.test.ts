@@ -24,7 +24,7 @@ describe("device pairing on real migrated SQLite", () => {
 		execSync("pnpm exec prisma migrate deploy --config prisma.config.ts", {
 			cwd: resolve(
 				fileURLToPath(new URL(".", import.meta.url)),
-				"../../database",
+				"../../..",
 			),
 			env: {
 				...process.env,

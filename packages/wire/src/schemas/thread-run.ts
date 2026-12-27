@@ -33,6 +33,7 @@ import {
 	PR_DELIVERY_MODES,
 	PR_SUB_END_REASONS,
 } from "./pr-subscription-values.js";
+import { SCRIPT_MOMENTS } from "./project-script-values.js";
 import {
 	FailureModeSchema,
 	LimitWindowSchema,
@@ -52,6 +53,7 @@ import {
 	WorktreeBaseSchema,
 } from "./repository.js";
 import { RevertChangesResultSchema, RunComparisonSchema } from "./run-views.js";
+import { SCRIPT_RUN_STATUSES } from "./script-run-values.js";
 import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 import {
 	LIVE_TURNS,
@@ -201,6 +203,8 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
 		from: z.string().optional(),
+		/** The branch the person measures its changes from; absent is automatic. */
+		changesBase: z.string().optional(),
 		/** Where its worktree started; absent for a URL, a run from before or a pinned follow-up. */
 		base: WorktreeBaseSchema.optional(),
 		/** Which credential cloned it (#673); absent on a run from before. */
@@ -424,6 +428,7 @@ export const WAKE_KINDS = [
 	"pr_watch",
 	"pr_status",
 	"cron",
+	"command",
 ] as const;
 export type WakeKind = (typeof WAKE_KINDS)[number];
 
@@ -752,6 +757,9 @@ export const AttachmentRefSchema = /* @__PURE__ */ lazySchema(() =>
 		size: z.number().int().min(0),
 		/** Its offset into the message text; the agent and the transcript place it there (#1101). */
 		at: z.number().int().min(0).optional(),
+		/** A picture's own size, as it shows: its place is kept before it loads. */
+		width: z.number().int().min(1).optional(),
+		height: z.number().int().min(1).optional(),
 	}),
 );
 export type AttachmentRef = z.infer<typeof AttachmentRefSchema>;
@@ -777,6 +785,8 @@ export const SendThreadMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Only the constant `run` branch exists until fan-out lands (#280). */
 		branchId: z.string().min(1).optional(),
 		mode: OperatorMessageModeSchema.default("queue"),
+		/** With `now`: the person was told the work goes on, so where the turn takes no message it waits first instead. */
+		keepWork: z.boolean().optional(),
 		/** Uploaded with `POST /threads/{id}/attachments` first. */
 		attachments: AttachmentIdsSchema.optional(),
 		attachmentsAt: AttachmentPlacesSchema.optional(),
@@ -1101,6 +1111,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			waited: z
 				.object({ since: z.string(), edited: z.string().optional() })
 				.optional(),
+			/** PrismaLens's own words, there only to start the turn: the thread shows no message. */
+			hidden: z.literal(true).optional(),
 			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))
@@ -1111,6 +1123,10 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			attachments: z.array(AttachmentRefSchema).optional(),
 			quotes: z.array(QuoteSchema).optional(),
 			references: z.array(ReferenceRefSchema).optional(),
+			/** It entered the turn under way, which went on: it starts none of its own. */
+			midTurn: z.literal(true).optional(),
+			/** With `midTurn`: the agent went on after taking it, and can't say it read it. */
+			wentOn: z.literal(true).optional(),
 			/** The `message_queued` this delivers or gives up on; absent before #820. */
 			messageId: z.string().uuid().optional(),
 			/** Other queued messages this one carries, as a resume after a limit does (#1024). */
@@ -1626,6 +1642,23 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			text: z.string().max(500),
 		}),
 		z.object({
+			/** One of the project's scripts ran at a moment, however it ended (#1176). */
+			kind: z.literal("script_run"),
+			...StreamBaseShape,
+			moment: z.enum(SCRIPT_MOMENTS),
+			/** The same for scripts that ran together, and when another thread learns of them. */
+			batch: z.string().max(200),
+			name: z.string().max(200),
+			/** The checkout, when the thread has several. */
+			where: z.string().max(500).optional(),
+			status: z.enum(SCRIPT_RUN_STATUSES),
+			exitCode: z.number().nullable(),
+			/** The last lines it printed. */
+			output: z.string().max(5000),
+			/** Where more of its output is, when `output` is not all of it. */
+			file: z.string().max(4000).optional(),
+		}),
+		z.object({
 			/** Automatic updates stopped until a person acts (#1024 surface F). */
 			kind: z.literal("auto_paused"),
 			...StreamBaseShape,
@@ -1978,6 +2011,8 @@ export const ThreadJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			chat: z
 				.object({
 					text: z.string().max(MESSAGE_TEXT_MAX),
+					/** The stored message this is, so what became of it can be told. */
+					messageId: z.string().uuid().optional(),
 					attachments: z.array(JobAttachmentSchema).optional(),
 					context: JobMessageContextSchema.optional(),
 				})

@@ -7,29 +7,19 @@
  * Child processes, because SQLite's lock is the OS's and only a second process shows it.
  */
 
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { acquireBrowserLock, openHome } from "../index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const HOLDER = join(here, "__fixtures__", "browser-lock-holder.mjs");
-const PACKAGE_ROOT = resolve(here, "..", "..");
-// The built package, as a consumer loads it: Node cannot strip this package's TypeScript.
-const ENTRY_PATH = join(PACKAGE_ROOT, "dist", "index.js");
-const ENTRY = pathToFileURL(ENTRY_PATH).href;
+const ENTRY = pathToFileURL(join(here, "..", "index.ts")).href;
 
-beforeAll(() => {
-	if (existsSync(ENTRY_PATH)) return;
-	execFileSync("pnpm", ["run", "build"], {
-		cwd: PACKAGE_ROOT,
-		stdio: "inherit",
-		shell: process.platform === "win32",
-	});
-}, 180_000);
+vi.setConfig({ testTimeout: 30_000 }); // each test starts a Node process that compiles the sources
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -67,7 +57,7 @@ interface Holder {
 }
 
 function holder(home: string, mode: "hold" | "release" | "crash"): Holder {
-	const child = spawn(process.execPath, ["--expose-gc", HOLDER, ENTRY, home, mode], {
+	const child = spawn(process.execPath, ["--import", "tsx", "--expose-gc", HOLDER, ENTRY, home, mode], {
 		stdio: ["pipe", "pipe", "inherit"],
 	});
 	cleanups.push(() => child.kill("SIGKILL"));

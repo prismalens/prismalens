@@ -16,6 +16,7 @@ import {
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import { GitCredentialService } from "../../integrations/api/git-credential.service.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
+import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { serializeRepository } from "./serialize-repository.js";
 import { TelemetryService } from "../../host/telemetry/telemetry.service.js";
@@ -78,6 +79,7 @@ describe("RepositoriesService.addSource", () => {
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				RepositoriesService,
+				{ provide: RunWorkspacesService, useValue: { refreshProject: vi.fn() } },
 				{ provide: PrismaService, useValue: mockPrisma },
 				{ provide: RepoSourceService, useValue: mockRepoSource },
 				{ provide: GitCredentialService, useValue: mockGitCredentials },
@@ -355,6 +357,7 @@ describe("RepositoriesService.addSource", () => {
 			url: "https://github.com/acme/api.git",
 			subPath: null,
 			metadata,
+			overrides: null,
 		});
 		const first = JSON.stringify({ credentialConnectionId: "c1" });
 		const second = JSON.stringify({
@@ -375,7 +378,9 @@ describe("RepositoriesService.addSource", () => {
 		});
 
 		expect(mockPrisma.repository.updateMany).toHaveBeenLastCalledWith(
-			expect.objectContaining({ where: { id: "repo-1", metadata: second } }),
+			expect.objectContaining({
+				where: { id: "repo-1", metadata: second, overrides: null },
+			}),
 		);
 		expect(scripts.map((x) => x.name)).toEqual(["lint", "seed"]);
 	});

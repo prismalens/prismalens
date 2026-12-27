@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createPairingLink, prismaPairingStore } from "../../src/host/auth/index.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { installFakeAgent, releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -16,6 +16,8 @@ vi.setConfig({ testTimeout: 90_000 });
 const pl = new ScenarioApp();
 
 beforeAll(async () => {
+	// Copilot takes no message while it works, so sending one now stops its turn.
+	installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["copilot"], session: "success", stateDir: pl.fakeState });
 	await pl.boot();
 	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
 }, 120_000);
@@ -62,11 +64,11 @@ const post = (id: string, text: string, messageId: string, mode: "queue" | "now"
 	pl.api<Answer>(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode, messageId } });
 
 /** A thread whose first turn is still running. */
-async function working() {
+async function working(harness = "opencode") {
 	const key = word();
 	const { threadId: id } = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${key}`, harness: "opencode" },
+		body: { subject: { kind: "none" }, text: `Look at the pool fake-session:queue-held ${key}`, harness },
 	});
 	await got(key);
 	return { id, key };
@@ -169,7 +171,7 @@ describe("the same id again", () => {
 	});
 
 	it("with Send now while the first still waits: it goes now, once", async () => {
-		const t = await working();
+		const t = await working("copilot");
 		const [id, key] = [randomUUID(), word()];
 		const text = `now ${key}`;
 		await post(t.id, text, id);
@@ -281,7 +283,7 @@ describe("the same id sent to wait and to go now at the same moment", () => {
 		["queue", "now"],
 		["now", "queue"],
 	])("while a turn runs (%s first): one prompt, and it goes now rather than staying in line", async (one, two) => {
-		const t = await working();
+		const t = await working("copilot");
 		const [id, key] = [randomUUID(), word()];
 		const text = `now ${key}`;
 
