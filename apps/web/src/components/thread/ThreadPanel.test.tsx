@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {
 		threadRuns: {
+			get: { key: () => ["get"] },
+			getStatus: { key: () => ["status"] },
 			getEvents: { key: () => ["events"] },
 			getBlob: { key: () => ["blob"] },
 			getChanges: {

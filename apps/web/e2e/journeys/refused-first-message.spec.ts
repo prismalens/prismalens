@@ -117,7 +117,7 @@ test("A first message the model refused is still in the thread after a reload", 
 	).toBeVisible();
 	await expect(transcript.getByText(text)).toBeVisible();
 	// The row that sends it again counts its files and names them on hover.
-	await transcript.getByText("Files: 1").locator("..").hover();
+	await transcript.getByText("Files: 1").hover();
 	await expect(page.getByRole("tooltip")).toHaveText("latency.txt");
 });
 

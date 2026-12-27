@@ -229,10 +229,17 @@ vi.mock("@/lib/api/hooks/use-allowances-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-previews-orpc", () => ({
 	usePreview: () => preview.on,
 }));
-vi.mock("@/lib/feedback", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/lib/feedback")>()),
-	confirmed: said,
-}));
+vi.mock("@/lib/feedback", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/feedback")>();
+	return {
+		...actual,
+		// Heard, and still shown.
+		confirmed: (c: Parameters<typeof actual.confirmed>[0]) => {
+			said(c);
+			actual.confirmed(c);
+		},
+	};
+});
 
 vi.mock("@/lib/api/hooks/use-thread-runs-orpc", () => ({
 	useAnsweredHere: () => [],

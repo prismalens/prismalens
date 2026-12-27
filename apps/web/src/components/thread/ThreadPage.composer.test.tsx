@@ -27,6 +27,7 @@ import { compose } from "@/lib/compose";
 import type { SendInterceptor } from "@/lib/composer-send";
 import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
+import { feedbackScreen } from "@/test/feedback-screen";
 import { waitForUi } from "@/test/wait-for-ui";
 import { primeAside } from "./aside-bus";
 import { AskDock } from "./composer/AskDock";
@@ -2734,13 +2735,11 @@ describe("a message the agent went on after", () => {
 				options.onError(new Error(why)),
 		);
 		const row = await open();
-		h.toast.mockClear();
+		const screen = feedbackScreen();
 
 		await press(await menu(row));
 
-		expect(h.toast.mock.calls.map((c) => c[0])).toEqual([
-			{ title: "Not sent again", description: why, variant: "destructive" },
-		]);
+		expect(screen.shown()).toBe(`Not sent again: ${why}`);
 	});
 });
 
