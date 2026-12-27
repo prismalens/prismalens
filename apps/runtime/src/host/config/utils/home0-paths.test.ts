@@ -18,7 +18,7 @@ import * as config from "../index.js";
 
 const REPO_ROOT = resolve(
 	dirname(fileURLToPath(import.meta.url)),
-	"../../../../..",
+	"../../../../../..",
 );
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-paths-"));

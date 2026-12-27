@@ -1478,7 +1478,7 @@ describe("AcpSession authenticate (#1235)", () => {
 	// agent-host's fixture: session/new answers only after authenticate, and LOG records the method.
 	const GATE = join(
 		dirname(fileURLToPath(import.meta.url)),
-		"../../../agent-host/src/__fixtures__/method-gate.mjs",
+		"../../../../../../packages/agent-host/src/__fixtures__/method-gate.mjs",
 	);
 	const open = async (authenticate?: { methodId: string; unlisted?: boolean }) => {
 		const wire: string[] = [];

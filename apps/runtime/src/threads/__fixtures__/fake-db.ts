@@ -58,6 +58,7 @@ export function fakeDb(seed: {
 	prSubscriptions?: Row[];
 	pendingActions?: Row[];
 	queueItems?: Row[];
+	commands?: Row[];
 }) {
 	const prs: PullRequest[] = [];
 	const repositories = seed.repositories ?? [];
@@ -72,6 +73,7 @@ export function fakeDb(seed: {
 		prSubscriptions: seed.prSubscriptions ?? [],
 		pendingActions: seed.pendingActions ?? [],
 		queueItems: seed.queueItems ?? [],
+		commands: seed.commands ?? [],
 	};
 	const db = {
 		prs,
