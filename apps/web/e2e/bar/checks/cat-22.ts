@@ -86,11 +86,7 @@ export default defineChecks([
 		item: "22.3",
 		async run({ page, open, sim }) {
 			const fails: string[] = [];
-			const conditions = [
-				"host.restart",
-				"agent.message-loop",
-				"seed: long-thread",
-			];
+			const conditions = ["host.restart", "seed: long-thread"];
 			for (const c of conditions) {
 				try {
 					await open(sim.thread(c), "thread-page");

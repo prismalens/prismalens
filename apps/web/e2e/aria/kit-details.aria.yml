@@ -5,7 +5,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
@@ -40,7 +40,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
@@ -58,7 +58,7 @@
     - note: orders
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "fix/orders-index. Its own worktree"
@@ -75,7 +75,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button "Changes didn't load. Read again"
@@ -105,7 +105,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
@@ -130,7 +130,7 @@
     - note: orders
     - button "Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
@@ -148,7 +148,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button /\d+ lines added, 4 removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+\d+ −4/
@@ -163,7 +163,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
@@ -207,7 +207,7 @@
     - note: orders
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button "0 lines added, 4 removed. Since this thread started, at 9f3c2ab. Committed or not": −4
@@ -243,7 +243,7 @@
     - note: orders
     - button "Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "fix/orders-index. Its own worktree"
@@ -271,7 +271,7 @@
     - note: orders
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "fix/orders-index. Its own worktree"
@@ -288,7 +288,7 @@
     - note: orders
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "fix/orders-index. Its own worktree"
@@ -305,7 +305,7 @@
     - note: orders
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "fix/orders-index. Its own worktree"
@@ -326,7 +326,7 @@
     - note: orders
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "fix/orders-index. Its own worktree"
@@ -367,7 +367,7 @@
     - note: orders-and-fulfilment-service-platform
     - button "Create PR, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - note "feat/checkout-retries-with-exponential-backoff-and-jitter. Its own worktree"
@@ -384,7 +384,7 @@
     - note: orders-and-fulfilment-service-platform
     - button "Commit, and more Git steps"
     - button "Open in VS Code"
-    - button "Open with"
+    - button "Open in"
     - group "acme/orders":
       - text: ""
       - button /\d+ lines added, \d+ removed\. Since this thread started, at 9f3c2ab\. Committed or not/: /\+[\d,.]+[bkmBKM]+ −\d+/

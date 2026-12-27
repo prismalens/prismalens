@@ -177,6 +177,7 @@ export async function startStubGateway(
 					: null,
 		},
 		tree: {
+			toStarter: async () => false,
 			start: async () => ({
 				value: {
 					status: "started",
@@ -198,7 +199,7 @@ export async function startStubGateway(
 			propose: async (_runId: string, change: unknown, why: string) => ({
 				id: STUB_FACTS.proposal,
 				threadId: "stub",
-				kind: "setting",
+				kind: "schedule",
 				change,
 				why,
 				state: "open",

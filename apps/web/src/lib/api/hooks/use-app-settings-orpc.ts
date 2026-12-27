@@ -3,9 +3,7 @@
 
 import {
 	DEFAULT_THREAD_CONTEXT_SETTINGS,
-	THREAD_TREE_DEFAULTS,
 	type ThreadContextSettings,
-	type ThreadTreeSettings,
 } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useHost } from "@/lib/host/session";
@@ -47,32 +45,6 @@ export function useUpdateThreadContextSettings(ownError?: OwnError) {
 				const saved = await orpc.settings.threadContext.update.call({
 					...DEFAULT_THREAD_CONTEXT_SETTINGS,
 					...queryClient.getQueryData<ThreadContextSettings>(key),
-					...patch,
-				});
-				queryClient.setQueryData(key, saved);
-				return saved;
-			}),
-		onSuccess: (saved) => queryClient.setQueryData(key, saved),
-	});
-}
-
-/** Agent → "Agents may start threads", and its caps. */
-export function useTreeSettings() {
-	const { orpc } = useHost();
-	return useQuery(orpc.threadTree.getSettings.queryOptions({ input: {} }));
-}
-
-export function useUpdateTreeSettings() {
-	const { orpc } = useHost();
-	const queryClient = useQueryClient();
-	const key = orpc.threadTree.getSettings.queryKey({ input: {} });
-	return useMutation({
-		mutationKey: ["threadTree.updateSettings"],
-		mutationFn: (patch: Partial<ThreadTreeSettings>) =>
-			inOrder(async () => {
-				const saved = await orpc.threadTree.updateSettings.call({
-					...THREAD_TREE_DEFAULTS,
-					...queryClient.getQueryData<ThreadTreeSettings>(key),
 					...patch,
 				});
 				queryClient.setQueryData(key, saved);

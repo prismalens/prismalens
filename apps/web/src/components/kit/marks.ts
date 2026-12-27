@@ -56,7 +56,6 @@ import {
 	MessageSquareDiff,
 	Moon,
 	OctagonAlert,
-	PauseCircle,
 	Pencil,
 	Puzzle,
 	RefreshCw,
@@ -455,18 +454,6 @@ export const MARKS = {
 			reopened: "muted",
 			waiting: "warn",
 		},
-	}),
-	/** The cap on messages between two threads stopped a loop: later ones wait unread (#1101 cat 10). */
-	pairCap: defineMark({
-		id: "pairCap",
-		icon: PauseCircle,
-		label: "Message loop stopped",
-		words: {
-			sent: "This message and later ones stay unread: these two threads reached today's message cap",
-			received:
-				"This message woke nothing: these two threads reached today's message cap",
-		},
-		tones: { sent: "warn", received: "warn" },
 	}),
 	/** Threads that changed while the reader was away: a count, quiet until opened. */
 	away: defineMark({

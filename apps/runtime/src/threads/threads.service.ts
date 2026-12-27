@@ -30,7 +30,6 @@ import type {
 } from "@prismalens/wire";
 import {
 	AccessLevelSchema,
-	type AskKind,
 	AutoPauseSchema,
 	type CanonicalEvent,
 	CanonicalEventSchema,
@@ -39,6 +38,7 @@ import {
 	FailureModeSchema,
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
+	type PendingAsk,
 	PROJECT_PULLS_MAX,
 	pendingAsks,
 	placeAttachments,
@@ -80,7 +80,7 @@ import {
 import { ReferencesService } from "./references/references.service.js";
 import { AttachmentsService } from "./runs/attachments.service.js";
 import { workspaceCommits } from "./runs/branch-commits.js";
-import { workspaceGitState } from "./runs/git-state.js";
+import { newsOf, workspaceGitState } from "./runs/git-state.js";
 import { workspaceBranches } from "./runs/remote-heads.js";
 import { threadSubject } from "./runs/run-scope.js";
 import { ThreadRunsService } from "./runs/thread-runs.service.js";
@@ -166,8 +166,6 @@ export interface TreePlacement {
 	title: string;
 	/** The pending action that started it: a retried start finds this thread again. */
 	actionId: string;
-	/** Runs in the start's transaction before this thread is placed, so a cap never counts it; a throw leaves no thread. */
-	admit?: (tx: Prisma.TransactionClient) => Promise<void>;
 	/** Who wrote the opening message: the thread that started this one, or the person who forked it. */
 	origin: MessageOrigin;
 	/** The commit or ref each repo is checked out at; absent takes the default branch. */
@@ -292,6 +290,8 @@ export const LISTED = {
 	deleteAt: null,
 	OR: [{ role: null }, { role: { not: SIDE_QUESTION } }],
 };
+
+type WaitingAsk = Pick<PendingAsk, "askId" | "kind" | "title">;
 
 @Injectable()
 export class ThreadsService {
@@ -461,7 +461,6 @@ export class ThreadsService {
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
-				await tree?.admit?.(tx);
 				await app?.admit(tx, id);
 				if (repositoryId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
@@ -900,11 +899,15 @@ export class ThreadsService {
 						RunWorkspaceSchema.safeParse(safeParseJsonObject(t.row.workspace))
 							.data ?? null;
 					const live = t.section !== "settled" && !t.row.archivedAt;
-					const [branches, git, commits] = await Promise.all([
+					const [branches, state, commits] = await Promise.all([
 						workspaceBranches(ws, { folder: live }),
 						live ? workspaceGitState(ws) : null,
 						live ? workspaceCommits(ws) : null,
 					]);
+					const git =
+						state?.state === "gone"
+							? newsOf(state, await this.pullRequests.stored(t.id))
+							: state;
 					const branch = branches.find((b) => b !== null) ?? null;
 					return [t.id, { branch, git, commits }] as const;
 				}),
@@ -1263,10 +1266,8 @@ export class ThreadsService {
 	}
 
 	/** Each thread's newest waiting ask, from its ask events, legacy and new (#1024). */
-	private async waitingAsks(
-		ids: string[],
-	): Promise<Map<string, { kind: AskKind; title: string }>> {
-		const out = new Map<string, { kind: AskKind; title: string }>();
+	private async waitingAsks(ids: string[]): Promise<Map<string, WaitingAsk>> {
+		const out = new Map<string, WaitingAsk>();
 		if (ids.length === 0) return out;
 		const rows = await this.prisma.threadEvent.findMany({
 			where: {
@@ -1290,7 +1291,12 @@ export class ThreadsService {
 		}
 		for (const [id, events] of byThread) {
 			const newest = pendingAsks(id, events).at(-1);
-			if (newest) out.set(id, { kind: newest.kind, title: newest.title });
+			if (newest)
+				out.set(id, {
+					askId: newest.askId,
+					kind: newest.kind,
+					title: newest.title,
+				});
 		}
 		return out;
 	}
