@@ -11,11 +11,12 @@
   - list "Projects found":
     - listitem:
       - checkbox "billing-service ~/code/billing-service" [checked]
-      - text: billing-service ~/code/billing-service github.com/acme/billing-service
+      - text: billing-service acme/billing-service ~/code/billing-service
       - img "OpenCode"
       - img "Codex"
       - img "Antigravity"
-      - time: 9d ago
+      - time: 9d
+      - text: 9 conversations
   - paragraph:
     - text: /\d+ checked projects are hidden by the filter\./
     - button "Clear selection"
