@@ -244,6 +244,10 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.scheduleEvent;
 	}
 
+	get threadCommand() {
+		return db.threadCommand;
+	}
+
 	get threadWake() {
 		return db.threadWake;
 	}

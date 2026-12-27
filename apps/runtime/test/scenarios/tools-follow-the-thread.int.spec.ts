@@ -27,6 +27,7 @@ type Seeded = {
 	id: string;
 	other?: string;
 	file?: string;
+	commandId?: string;
 	cite?: { threadId: string; key: string };
 	/** The linked pull request the thread carries, for pl_pr_finish. */
 	prId?: string;
@@ -159,6 +160,10 @@ function inputFor(tool: string, run: Seeded) {
 			return { title: "Check the cart", brief: "Find why the cart fails and return the cause.", requestId: "cov-start" };
 		case "pl_thread_send":
 			return { to: "starter", text: "x", requestId: "cov-send" };
+		case "pl_command_start":
+			return { command: "node --version", reason: "Check the runtime", requestId: "cov-command" };
+		case "pl_command_stop":
+			return { id: run.commandId ?? "" };
 		case "pl_thread_stop":
 			return { threads: ["starter"], reason: "coverage", requestId: "cov-stop" };
 		case "pl_propose_action":
@@ -275,6 +280,18 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 				},
 			});
 			run.prId = pr.id;
+			const command = await prisma.threadCommand.create({
+				data: {
+					threadId: run.id,
+					actionId: `cov-${run.id}`,
+					command: "node --version",
+					reason: "Check the runtime",
+					cwd: "/work",
+					state: "exited",
+					exitCode: 0,
+				},
+			});
+			run.commandId = command.id;
 			await prisma.prSubscription.create({
 				data: {
 					threadId: run.id,

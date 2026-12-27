@@ -12,6 +12,7 @@ import {
 const emptyPreview: SettlePreview = {
 	running: 0,
 	watches: 0,
+	commands: 0,
 	worktrees: [],
 };
 

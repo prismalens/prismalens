@@ -211,8 +211,8 @@ describe("RunWorkspacesService: the scratch folder of a thread with no repositor
 			threadRoot: { findMany: async () => [] },
 			thread: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async ({ where }: { where: { status?: { in: string[] } } }) =>
-					!where.status || where.status.in.includes(status) ? [{ id: "scratch", title: "Notes" }] : [],
+				findMany: async ({ where }: { where: { OR?: { status?: { in: string[] } }[] } }) =>
+					!where.OR || where.OR[0]?.status?.in.includes(status) ? [{ id: "scratch", title: "Notes" }] : [],
 				findUnique: async () => ({ id: "scratch", status, endReason: null }),
 			},
 		};

@@ -12,6 +12,10 @@ import {
 	type ToolAccess,
 } from "@prismalens/wire/schemas";
 import { z } from "zod";
+import type {
+	ReviewedAction,
+	ThreadFolder,
+} from "../../agents/engine/index.js";
 
 /** At most 46 characters and never `__`, which agents use to join server and tool names. */
 export const HARNESS_TOOL_NAME = /^[a-z][a-z0-9_]{2,45}$/;
@@ -136,6 +140,12 @@ export interface ToolContext {
 	unasked?: true;
 }
 
+/** A call read as the action it takes, and where. */
+export interface ToolReading {
+	action: ReviewedAction;
+	folder: ThreadFolder;
+}
+
 /** What the approval card says and what it holds the call to. */
 export interface AskedCall {
 	title: string;
@@ -174,6 +184,8 @@ export interface HarnessTool<
 	runsAt?: "auto";
 	/** `rule: "level"`: true when this call needs nobody's word at any level, such as stopping a thread the run started. */
 	unasked?(input: z.output<S>, ctx: ToolContext): Promise<boolean>;
+	/** `rule: "level"`: what the call does, for the rules Auto answers a shell command by; without it Auto asks. */
+	reads?(input: z.output<S>, ctx: ToolContext): Promise<ToolReading | null>;
 	/** `rule: "level"`: checks the call before anyone is asked, and says what they are asked. */
 	askFirst?(input: z.output<S>, ctx: ToolContext): Promise<AskedCall | Failure>;
 	/** `rule: "level"`: one line for the agent once an allowed call ran. */

@@ -213,7 +213,7 @@ function start() {
 	};
 	gateway = new GatewayService(prisma, http as never, modules as never);
 	const proposals = new ProposalsService(prisma, io, settings, {} as never, {} as never);
-	new TreeGateway(gateway, tree, actions, proposals, settings).onModuleInit();
+	new TreeGateway(gateway, tree, actions, proposals, settings, {} as never).onModuleInit();
 	const controller = new ThreadRunsController(new ThreadRunsService(prisma, {} as never), dispatch as never, ...([] as unknown as [never, never, never, never, never, never, never]));
 	stop = async (id) => {
 		const { cancel } = controller.threadRuns() as unknown as Record<string, { "~orpc": { handler: (call: unknown) => Promise<unknown> } }>;

@@ -13,6 +13,7 @@ import {
 	Eye,
 	FolderGit2,
 	type LucideIcon,
+	SquareTerminal,
 } from "lucide-react";
 
 export type SettleHold = keyof SettlePreview;
@@ -30,6 +31,7 @@ export const SETTLE_HOLDS: Readonly<Record<SettleHold, SettleHoldView>> = {
 		one: "pull request watch",
 		many: "pull request watches",
 	},
+	commands: { Icon: SquareTerminal, one: "command", many: "commands" },
 	wakes: { Icon: AlarmClock, one: "wake", many: "wakes" },
 	worktrees: { Icon: FolderGit2, one: "worktree", many: "worktrees" },
 };

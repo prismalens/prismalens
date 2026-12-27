@@ -108,6 +108,7 @@ describe("ThreadsService (#1020)", () => {
 			preview: vi.fn(async () => ({
 				wakes: 0,
 				watches: 0,
+				commands: 0,
 				children: 0,
 				running: 0,
 				worktrees: [],
@@ -564,6 +565,7 @@ describe("ThreadsService (#1020)", () => {
 			ended: {
 				wakes: 0,
 				watches: 0,
+				commands: 0,
 				children: 0,
 				running: 0,
 				worktrees: [],
@@ -703,6 +705,7 @@ describe("ThreadsService.settle (#1020)", () => {
 			preview: vi.fn(async () => ({
 				wakes: 0,
 				watches: 0,
+				commands: 0,
 				children: 0,
 				running: 0,
 				worktrees: [],
@@ -833,6 +836,7 @@ describe("ThreadsService.settle (#1020)", () => {
 		lifecycle.preview.mockResolvedValueOnce({
 			wakes: 0,
 			watches: 0,
+			commands: 0,
 			children: 0,
 			running: 2,
 			worktrees: [],
@@ -848,6 +852,7 @@ describe("ThreadsService.settle (#1020)", () => {
 		lifecycle.preview.mockResolvedValueOnce({
 			wakes: 1,
 			watches: 0,
+			commands: 0,
 			children: 0,
 			running: 0,
 			worktrees: [],

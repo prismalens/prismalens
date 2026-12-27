@@ -10,6 +10,7 @@ import { CronService } from "../automation/cron/cron.service.js";
 import { isOwner, requireOperate, requireOwner } from "../host/access/owner.js";
 import { OPERATE_SCOPE } from "../host/auth/index.js";
 import { sharedRead } from "../transport/live/shared-read.js";
+import { ThreadCommandsService } from "./commands/thread-commands.service.js";
 import { CronMessagesService } from "./cron-messages.service.js";
 import { FollowUpRefused } from "./dispatch/dispatch.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
@@ -54,6 +55,7 @@ export class ThreadsController {
 		@Optional() private readonly gitActions?: GitActionsService,
 		@Optional() private readonly roots?: ThreadRootsService,
 		@Optional() private readonly cronSent?: CronMessagesService,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -439,6 +441,23 @@ export class ThreadsController {
 				({ input, context }) => {
 					requireOperate(context.request);
 					return this.resumeStopped(input.id, input.since);
+				},
+			),
+
+			commands: implement(threadsContract.commands).handler(
+				async ({ input }) => ({
+					commands: await this.need(this.commands).listRunning(input.id),
+				}),
+			),
+			stopCommand: implement(threadsContract.stopCommand).handler(
+				async ({ input, context }) => {
+					requireOperate(context.request);
+					return {
+						stopped: await this.need(this.commands).stopForUser(
+							input.id,
+							input.commandId,
+						),
+					};
 				},
 			),
 

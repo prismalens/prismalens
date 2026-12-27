@@ -1380,7 +1380,7 @@ export class ThreadsService {
 				data: { reason: "running", running: ended.running },
 			});
 		const ends =
-			ended.wakes + ended.watches + ended.running > 0 ||
+			ended.wakes + ended.watches + ended.commands + ended.running > 0 ||
 			ended.worktrees.some((w) => w.action === "remove");
 		// Ending jobs or worktrees takes the permission Stop takes.
 		if (ends && opts.operate === false)

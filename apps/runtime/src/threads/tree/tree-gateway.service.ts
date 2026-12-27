@@ -7,6 +7,8 @@ import {
 	GatewayService,
 	type LevelArgs,
 } from "../../transport/gateway/gateway.service.js";
+import { commandsData } from "../commands/command-tools.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeService } from "./thread-tree.service.js";
@@ -28,6 +30,7 @@ export class TreeGateway implements OnModuleInit {
 		private readonly actions: PendingActionsService,
 		private readonly proposals: ProposalsService,
 		private readonly settings: TreeSettings,
+		private readonly commands: ThreadCommandsService,
 	) {}
 
 	/** Where the caller's start chain began: one allowance covers the chain. */
@@ -59,6 +62,7 @@ export class TreeGateway implements OnModuleInit {
 				propose: (runId, change, why) =>
 					this.proposals.propose(runId, change, why),
 			},
+			commands: commandsData(this.commands),
 			tree: {
 				start: async (runId, input) => {
 					const rootId = await this.rootOf(runId);

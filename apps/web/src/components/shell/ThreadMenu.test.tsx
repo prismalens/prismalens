@@ -14,6 +14,7 @@ describe("ThreadMenu helpers (#1101 category 20)", () => {
 		const preview: SettlePreview = {
 			running: 0,
 			watches: 2,
+			commands: 0,
 			wakes: 0,
 			worktrees: [],
 		};
