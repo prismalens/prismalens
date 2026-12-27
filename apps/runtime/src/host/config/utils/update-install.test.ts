@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	AUTO_INSTALL_QUIET_MS,
 	type AutoInstallFacts,
 	autoInstallBlockedBy,
 	installerArgv,
@@ -81,16 +80,13 @@ describe("sanitiseReleaseNotes", () => {
 });
 
 describe("autoInstallBlockedBy", () => {
-	const now = 10 * AUTO_INSTALL_QUIET_MS;
 	const ready: AutoInstallFacts = {
 		preference: "idle",
 		channel: "installer",
 		available: true,
 		checkDisabled: false,
 		live: false,
-		quietSince: now - AUTO_INSTALL_QUIET_MS,
 		installing: false,
-		now,
 	};
 
 	it.each([
@@ -104,7 +100,6 @@ describe("autoInstallBlockedBy", () => {
 		[{ available: false }, "no_update"],
 		[{ installing: true }, "installing"],
 		[{ live: true }, "busy"],
-		[{ quietSince: now - AUTO_INSTALL_QUIET_MS + 1 }, "quiet_window"],
 	])("%o → %s", (change, expected) => {
 		expect(autoInstallBlockedBy({ ...ready, ...change })).toBe(expected);
 	});
