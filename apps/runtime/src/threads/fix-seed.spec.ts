@@ -4,13 +4,12 @@
 import { describe, expect, it } from "vitest";
 import {
 	capitalTerm,
-	FIX_BATCH_MAX,
 	FIX_EVIDENCE_MAX,
 	type FixRef,
-	MESSAGE_TEXT_MAX,
 	prHostTerms,
 	prLabel,
 } from "@prismalens/wire";
+import { FixThreadInputSchema } from "@prismalens/wire/schemas";
 import {
 	checkIdent,
 	fixActionId,
@@ -275,7 +274,7 @@ describe("fix-seed", () => {
 	});
 
 	describe("boundary limits (§4)", () => {
-		it("stays within both message and addendum caps when every field is at its maximum", () => {
+		it("keeps the addendum within its cap when every field is at its maximum", () => {
 			// 5 items, max field lengths, 200 log lines of 300 chars, 600-char comments
 			const maxCheck: SeedCheck = {
 				kind: "check",
@@ -308,8 +307,6 @@ describe("fix-seed", () => {
 				{ ...maxReview, id: "review-2" },
 				{ ...maxCheck, name: "check-3" },
 			];
-			expect(batchItems.length).toBe(FIX_BATCH_MAX);
-
 			const input = makeInput({
 				host: "gitlab",
 				number: 999999,
@@ -320,10 +317,8 @@ describe("fix-seed", () => {
 				items: batchItems,
 			});
 
-			const text = fixText(input);
 			const evidence = fixEvidence(input);
 
-			expect(text.length).toBeLessThanOrEqual(MESSAGE_TEXT_MAX);
 			expect(evidence.length).toBeLessThanOrEqual(FIX_EVIDENCE_MAX);
 		});
 	});
@@ -452,5 +447,16 @@ describe("fix-seed", () => {
 			);
 			expect(checkIdent({ name: "plain-check" })).toBe("status::plain-check");
 		});
+	});
+});
+
+describe("a fix batch", () => {
+	it("takes a sixth item and more", () => {
+		const items = Array.from({ length: 12 }, (_, i) => ({ kind: "check" as const, runId: String(9000 + i) }));
+		const prId = "00000000-0000-4000-8000-000000000001";
+
+		const parsed = FixThreadInputSchema.parse({ id: "00000000-0000-4000-8000-000000000002", prId, items });
+
+		expect(parsed.items).toHaveLength(12);
 	});
 });

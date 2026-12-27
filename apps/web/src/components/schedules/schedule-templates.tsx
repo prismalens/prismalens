@@ -10,18 +10,15 @@ import { useOperator } from "@/hooks/use-operator";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import { lazyPart, useOpenedOnce } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
-import type {
-	ScheduleDialog as Dialog,
-	SchedulePrefill,
-} from "./ScheduleDialog";
+import type { ScheduleForm as Dialog, SchedulePrefill } from "./ScheduleForm";
 
 // The dialog's code (its composer and pickers) loads on first open, at once: someone asked for it (#1101 category 12).
 const DialogPart = lazyPart(
-	() => import("./ScheduleDialog").then((m) => m.ScheduleDialog),
+	() => import("./ScheduleForm").then((m) => m.ScheduleForm),
 	null,
 	{ now: true },
 );
-function ScheduleDialog(props: ComponentProps<typeof Dialog>) {
+function ScheduleForm(props: ComponentProps<typeof Dialog>) {
 	return useOpenedOnce(props.open) ? <DialogPart {...props} /> : null;
 }
 
@@ -58,7 +55,7 @@ export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
 			name: "Re-check a PR",
 			subject,
 			brief: `Re-check the pull request ${prUrl ?? "(paste its link here)"}: its checks, open review threads and merge state. Say what blocks the merge and the next command.`,
-			when: { preset: "hours", everyHours: 1 },
+			when: { preset: "interval", everyMinutes: 60 },
 		}),
 	},
 ];
@@ -91,29 +88,29 @@ export function ScheduleTemplates({
 					/>
 				))}
 			</ListGrid>
-			<ScheduleDialog
+			<ScheduleForm
 				open={!!prefill}
 				onOpenChange={(o) => !o && setPrefill(null)}
 				prefill={prefill ?? undefined}
-				canSetHostZone
 			/>
 		</section>
 	);
 }
 
 /**
- * "Add scheduled task" from a thread (#1101 category 22 item 3): its subject, and a
- * re-check of its PR when it has one, else a follow-up on the thread. Host only.
+ * "Add scheduled task" from a thread (#1101 category 22 item 3): the form with this thread
+ * picked, and a re-check of its PR written when it has one. Host only.
  */
 export function AddScheduleFromThread({
-	title,
+	threadId,
 	subject,
 	prUrl,
 	className,
 	open: held,
 	onOpenChange,
 }: {
-	title: string | null;
+	threadId: string;
+	/** The thread's project, for a new thread each time instead. */
 	subject: ThreadStartSubject;
 	prUrl?: string;
 	className?: string;
@@ -133,12 +130,7 @@ export function AddScheduleFromThread({
 	) as ScheduleTemplate;
 	const prefill: SchedulePrefill = prUrl
 		? recheck.prefill(subject, prUrl)
-		: {
-				name: `Follow up: ${title ?? "thread"}`.slice(0, 120),
-				subject,
-				brief: `Follow up on the thread "${title ?? "untitled"}": check whether what it found still holds, and say what changed since.`,
-				when: { preset: "daily", time: "09:00" },
-			};
+		: { subject, brief: "" };
 	return (
 		<>
 			{held === undefined && (
@@ -157,11 +149,11 @@ export function AddScheduleFromThread({
 					</button>
 				</Hint>
 			)}
-			<ScheduleDialog
+			<ScheduleForm
 				open={open}
 				onOpenChange={setOpen}
-				prefill={open ? prefill : undefined}
-				canSetHostZone
+				threadId={threadId}
+				prefill={prefill}
 			/>
 		</>
 	);

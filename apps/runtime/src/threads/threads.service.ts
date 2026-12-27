@@ -37,7 +37,6 @@ import {
 	FAILURE_NEEDS_MS,
 	FailureModeSchema,
 	isWorkflowTerminal,
-	MESSAGE_ADDENDUM_MAX_CHARS,
 	type PendingAsk,
 	PROJECT_PULLS_MAX,
 	pendingAsks,
@@ -51,7 +50,7 @@ import {
 } from "@prismalens/wire";
 import { HarnessService } from "../agents/harness/harness.service.js";
 import { requireReadyHarness } from "../agents/harness/ready-harness.js";
-import { limitResetOf, nextTryOf } from "../automation/wakes/session.js";
+import { limitResetOf } from "../automation/wakes/session.js";
 import { VIEW_ONLY } from "../host/access/owner.js";
 import * as clock from "../host/clock.js";
 import { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
@@ -408,11 +407,6 @@ export class ThreadsService {
 		const addendum = tree?.carry
 			? [composed?.addendum, tree.carry].filter(Boolean).join("\n\n")
 			: undefined;
-		if (addendum && addendum.length > MESSAGE_ADDENDUM_MAX_CHARS)
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"The quotes and references leave no room for the carried context; remove some and try again.",
-			});
 		const context = addendum ? { ...composed, addendum } : composed;
 
 		const source = { ...ids, helperPlace: helperPlace ?? null };
@@ -1230,7 +1224,6 @@ export class ThreadsService {
 				gaveUp?: unknown;
 				blocked?: unknown;
 				noTime?: unknown;
-				maxAttempts?: unknown;
 			} = {};
 			try {
 				payload = JSON.parse(r.payload ?? "{}") as typeof payload;
@@ -1245,17 +1238,8 @@ export class ThreadsService {
 				payload as Record<string, unknown>,
 				r.thread.limitResetsAt,
 			);
-			const nextTry = nextTryOf(
-				{
-					state: r.state as "pending",
-					attempts: r.attempts,
-					payload: payload as Record<string, unknown>,
-				},
-				resetsAt,
-			);
 			out.set(r.threadId, {
 				resetsAt: resetsAt?.toISOString() ?? null,
-				...(nextTry ? { nextTry } : {}),
 				...(mode.success ? { mode: mode.data } : {}),
 				...(r.state === "pending" && r.thread.autoResume !== false
 					? { nextAttemptAt: r.at.toISOString() }

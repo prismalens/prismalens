@@ -482,7 +482,7 @@ describe("ModelChip", () => {
 					host.querySelector("[data-testid=agent-picker]") as HTMLButtonElement
 				).click(),
 			);
-			// The full explanation stays on ScheduleDialog.
+			// The full explanation stays on the schedule form.
 			expect(
 				Array.from(document.body.querySelectorAll("*"))
 					.filter((el) => el.children.length === 0)

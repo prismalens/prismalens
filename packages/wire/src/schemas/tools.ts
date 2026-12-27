@@ -147,7 +147,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Repeat a prompt on this thread",
 		describe: withRules(
-			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. \`skipIfBusy: true\` drops a fire that comes due while the thread is running; by default it waits. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
+			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, such as \`* * * * *\` for every minute. A recurring job of yours switches itself off after the number of days in Settings (30 unless changed). \`recurring: false\` fires once. \`skipIfBusy: true\` drops a fire that comes due while the thread is running; by default it waits. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
 			"one later check: use pl_wakeup_schedule. Not for starting new runs: that is a Schedule the user sets in Settings.",
 		),
 	}),
@@ -166,7 +166,7 @@ export const PL_TOOL_DEFS = [
 		title: "Delete a repeated prompt",
 		describe: withRules(
 			"Delete a cron job on this thread by its id from pl_cron_list; it never fires again. Returns `deleted: false` when no such job exists. Use it when the check no longer matters.",
-			"a wake: pl_wakeup_schedule replaces its own.",
+			"a wake: pl_wakeup_schedule makes those.",
 		),
 	}),
 	defineTool({
@@ -388,7 +388,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Wake this thread later",
 		describe: withRules(
-			"Have PrismaLens take this thread up again after `delaySeconds` (60 to 86,400). Use it when there is nothing to do until then, such as waiting for a deploy or a rollout. You hear `reason` as a message then; say in it what to check. A thread has one wake of its own: a new one replaces the last. If you are still working when it comes, it waits for your next pause.",
+			"Have PrismaLens take this thread up again after `delaySeconds` (1 or more). Use it when there is nothing to do until then, such as waiting for a deploy or a rollout. You hear `reason` as a message then; say in it what to check. Each call adds a wake. If you are still working when it comes, it waits for your next pause.",
 			"waiting on another thread: ask it to message you with pl_thread_send.",
 		),
 	}),

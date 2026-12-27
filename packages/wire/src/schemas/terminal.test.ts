@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { MAX_RUNNABLE_COMMAND_BYTES, runnableCommand } from "./terminal-values.js";
+import { runnableCommand } from "./terminal-values.js";
 
 describe("runnableCommand", () => {
 	it("accepts a plain one-line command", () => {
@@ -29,15 +29,9 @@ describe("runnableCommand", () => {
 		expect(runnableCommand(text)).toBe(false);
 	});
 
-	it("refuses blank and oversized text", () => {
+	it("refuses blank text and takes a long command", () => {
 		expect(runnableCommand("")).toBe(false);
 		expect(runnableCommand("   ")).toBe(false);
-		expect(runnableCommand("a".repeat(MAX_RUNNABLE_COMMAND_BYTES))).toBe(true);
-		expect(runnableCommand("a".repeat(MAX_RUNNABLE_COMMAND_BYTES + 1))).toBe(
-			false,
-		);
-		expect(runnableCommand("é".repeat(MAX_RUNNABLE_COMMAND_BYTES / 2 + 1))).toBe(
-			false,
-		);
+		expect(runnableCommand("é".repeat(10_000))).toBe(true);
 	});
 });

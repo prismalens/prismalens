@@ -162,6 +162,31 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 		});
 	});
 
+	it("writes a message of several lines as one, in the file and on the console, with its context", async () => {
+		process.env.PRISMALENS_HOME = testDir;
+		delete process.env.PRISMALENS_LOG_FILE_LOCATION;
+		process.env.PRISMALENS_LOG_CONSOLE = "quiet";
+		let shown = "";
+		vi.spyOn(process.stderr, "write").mockImplementation((str: unknown) => {
+			shown += String(str);
+			return true;
+		});
+
+		new Logger("RowTest").error(
+			"\nInvalid `row.update()` invocation in\n/app/rows.ts:4:2\n\n  4 row.update(\r\nwrite refused",
+		);
+		await Logger.flush();
+
+		const line =
+			"Invalid `row.update()` invocation in /app/rows.ts:4:2 4 row.update( write refused";
+		/ The new home announces its generated keys first.
+		expect(shown.slice(shown.indexOf("ERROR: "))).toBe(`ERROR: ${line} {"context":"RowTest"}\n`);
+		const file = await waitForFileContent(
+			join(testDir, "logs", "prismalens.1.log"),
+		);
+		expect((JSON.parse(file) as { msg: string }).msg).toBe(line);
+	});
+
 	describe("Redaction hook", () => {
 		it("redacts nested secrets at any depth", async () => {
 			process.env.PRISMALENS_HOME = testDir;

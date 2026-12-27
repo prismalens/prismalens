@@ -7,8 +7,6 @@ import {
 	type ComposerDoc,
 	type ComposerInline,
 	type ComposerScope,
-	DRAFT_PASTE_MAX_CHARS,
-	DRAFT_TEXT_MAX_CHARS,
 	docParts,
 	docText,
 	dropCommand,
@@ -117,7 +115,6 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { type AnyHost, hostSession, perHost } from "@/lib/host/session";
 import { whenIdle } from "@/lib/lazy";
 import { randomId } from "@/lib/random-id";
-import { textProblem } from "@/lib/send-problems";
 import { matches as matchesShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import {
@@ -241,8 +238,8 @@ export interface ComposerProps {
 	placeholder: string;
 	choice: ComposerChoice;
 	onChoice: (next: Partial<ComposerChoice> & { harnessId?: HarnessId }) => void;
-	/** A turn is running: the chips show its agent and level, read-only, until it ends. */
-	locked?: boolean;
+	/** The chips show the agent and level read-only: a turn is running, or the reason given. */
+	locked?: boolean | string;
 	/** The branch a new thread starts from, above the box; a follow-up's is in the status box. */
 	branch?: string | null;
 	/** The agent's asks, docked on the box. */
@@ -284,6 +281,7 @@ export interface ComposerProps {
 	sendRef?: MutableRefObject<(() => Promise<void>) | null>;
 	/** Access is shown read-only with this reason; the agent chips stay live. */
 	accessHint?: string;
+	/** A message saved for later: no Send, Enter is a new line and Mod+Enter saves the form it stands in. */
 	scheduled?: boolean;
 	/** The message goes to no agent (a note): no agent chips. */
 	agentless?: boolean;
@@ -731,7 +729,9 @@ export function Composer({
 	// A footer choice that can't change now says why, an open ask included (#1101 6 item 4).
 	// The agent picked is why nothing sends: another one can still be picked.
 	const lockedWhy = locked
-		? KEPT
+		? locked === true
+			? KEPT
+			: locked
 		: blocked && !blockedByAgent
 			? (blockedReason ?? null)
 			: null;
@@ -1246,12 +1246,11 @@ export function Composer({
 		const others = docParts(docNow.current).files.filter(
 			(f) => !f.refusal && !keyed.some((k) => k.key === f.key),
 		);
-		let count = others.length;
 		let bytes = others.reduce((n, f) => n + f.size, 0);
 		let why: string | null = null;
 		keyed.forEach(({ key }, i) => {
 			const file = ready[i] as File;
-			const no = attachRefusal(file, { count, bytes }, agentFacts);
+			const no = attachRefusal(file, { bytes }, agentFacts);
 			const cur = view();
 			if (no) {
 				why = no;
@@ -1268,7 +1267,6 @@ export function Composer({
 					);
 				return;
 			}
-			count++;
 			bytes += file.size;
 			if (file !== keyed[i]?.file) {
 				setFiles((m) => {
@@ -1408,7 +1406,7 @@ export function Composer({
 	const openControl = (part: "agent-picker" | "effort-chip") => {
 		const button = (id: string) =>
 			root.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-		if (locked) setHint(KEPT);
+		if (locked) setHint(lockedWhy);
 		else (button(part) ?? button("agent-picker"))?.click();
 	};
 
@@ -1490,8 +1488,6 @@ export function Composer({
 			const typed = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(sentText);
 			if (typed && runApp(typed[1] as string, (typed[2] ?? "").trim())) return;
 		}
-		const tooLong = textProblem(sentText);
-		if (tooLong) return setRefusal(tooLong);
 		setSending(true);
 		// Send by its button: the button goes dim or becomes Stop, and focus would fall to the page.
 		const at = document.activeElement;
@@ -1769,6 +1765,15 @@ export function Composer({
 		);
 		if (!key) return false;
 		e.stopPropagation();
+		if (scheduled && key !== "blur") {
+			const { hardBreak } = v.state.schema.nodes;
+			if (mod) root.current?.closest("form")?.requestSubmit();
+			else if (hardBreak)
+				v.dispatch(
+					v.state.tr.replaceSelectionWith(hardBreak.create()).scrollIntoView(),
+				);
+			return true;
+		}
 		if (key === "stop") onStop?.();
 		else if (key === "blur") v.dom.blur();
 		else void submit(key === "now");
@@ -1792,11 +1797,6 @@ export function Composer({
 			return true;
 		}
 		const plain = data.getData("text/plain");
-		// Past what a draft keeps inline, the paste is a file chip that uploads like one (#1101 category 7).
-		if (!noFiles && plain.length > DRAFT_PASTE_MAX_CHARS) {
-			void add([new File([plain], "pasted-text.txt", { type: "text/plain" })]);
-			return true;
-		}
 		const html = data.getData("text/html");
 		// Chips copied from a composer paste back as chips: the editor parses its own HTML.
 		if (!plain || html.includes("data-chip")) return false;
@@ -1878,10 +1878,6 @@ export function Composer({
 	const chipContext: ChipContextValue = {
 		files,
 		pasteAsText,
-		pasteRefusal: (text) =>
-			docText(doc).length + text.length > DRAFT_TEXT_MAX_CHARS
-				? `Over ${DRAFT_TEXT_MAX_CHARS.toLocaleString("en")} characters`
-				: null,
 	};
 
 	const action =
@@ -2109,6 +2105,7 @@ export function Composer({
 											doc={doc}
 											placeholder={placeholder}
 											autoFocus={autoFocus}
+											saved={scheduled}
 											onDoc={setDoc}
 											keyMode={keyMode}
 											onSendKey={(now) => void submit(now)}
@@ -2184,7 +2181,7 @@ export function Composer({
 									)}
 								</PromptInputTools>
 								<div className="ml-auto flex shrink-0 items-center gap-0.5">
-									{action}
+									{scheduled ? null : action}
 								</div>
 							</PromptInputFooter>
 						</PromptInput>
@@ -2294,6 +2291,7 @@ function EditorStandIn({
 	doc,
 	placeholder,
 	autoFocus,
+	saved,
 	onDoc,
 	keyMode,
 	onSendKey,
@@ -2303,6 +2301,8 @@ function EditorStandIn({
 	doc: ComposerDoc;
 	placeholder: string;
 	autoFocus?: boolean;
+	/** Text saved with a form: every key is the field's or the form's own. */
+	saved?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
 	keyMode: ComposerMode;
 	onSendKey: (now: boolean) => void;
@@ -2339,6 +2339,7 @@ function EditorStandIn({
 				onPointerDown={onEngage}
 				onKeyDown={(e) => {
 					onEngage();
+					if (saved) return;
 					const send = plainBoxSend(e.nativeEvent, e.currentTarget, keyMode);
 					if (!send) return;
 					e.preventDefault();

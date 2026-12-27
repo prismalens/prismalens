@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RecurrenceInput } from "@prismalens/wire";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { RecurrenceInput, ScheduleMessagePage } from "@prismalens/wire";
+import {
+	useInfiniteQuery,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { resolved } from "@/lib/feedback";
 import { useHost } from "@/lib/host/session";
 
 /** A schedule action's failure, shared by the list and the page: a retry from either clears it. */
-export const scheduleKey = (id: string, act: "enabled" | "run" | "older") =>
+export const scheduleKey = (id: string, act: "enabled" | "run") =>
 	`schedule:${id}:${act}`;
 
 /** Every device reads the same schedules; the `schedules` live topic refreshes them (#979). */
@@ -16,11 +21,37 @@ export function useSchedules() {
 	return useQuery(orpc.schedules.list.queryOptions({ input: {} }));
 }
 
-export function useSchedule(id: string) {
+/** Rows a schedule's history shows at first, and adds each time. */
+const SENT_PAGE = 10;
+
+/** The messages a schedule sent that still exist, newest first; `threadId` for one that messages that thread. */
+export function useSentMessages(id: string, threadId: string | null) {
 	const { orpc } = useHost();
-	return useQuery(
-		orpc.schedules.get.queryOptions({ input: { id, limit: 30 } }),
-	);
+	const page = {
+		initialPageParam: undefined as string | undefined,
+		getNextPageParam: (last: ScheduleMessagePage) =>
+			last.nextCursor ?? undefined,
+	};
+	const own = useInfiniteQuery({
+		...orpc.schedules.messages.infiniteOptions({
+			input: (cursor: string | undefined) => ({ id, cursor, limit: SENT_PAGE }),
+			...page,
+		}),
+		enabled: threadId === null,
+	});
+	const inThread = useInfiniteQuery({
+		...orpc.threads.cronMessages.infiniteOptions({
+			input: (cursor: string | undefined) => ({
+				id: threadId ?? "",
+				jobId: id,
+				cursor,
+				limit: SENT_PAGE,
+			}),
+			...page,
+		}),
+		enabled: threadId !== null,
+	});
+	return threadId === null ? own : inThread;
 }
 
 export function useSchedulePreview(recurrence: RecurrenceInput | null) {
@@ -31,6 +62,7 @@ export function useSchedulePreview(recurrence: RecurrenceInput | null) {
 		}),
 		enabled: recurrence !== null,
 		staleTime: 60_000,
+		placeholderData: (prev) => prev,
 	});
 }
 

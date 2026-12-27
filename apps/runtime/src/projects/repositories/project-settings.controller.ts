@@ -10,15 +10,13 @@ import {
 	requireOwner,
 } from "../../host/access/owner.js";
 import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
+import { Contract } from "../../transport/http/route.js";
 import { ProjectSettingsService } from "./project-settings.service.js";
 
 /** Setup and teardown run on the host, and its folders are the owner's to point at. */
 const OWNER = "Only the owner can change a project's settings.";
 const VIEW_ONLY = "This device can view and answer, not change projects.";
 
-@Throttled(writes)
 @Injectable()
 export class ProjectSettingsController {
 	constructor(private readonly service: ProjectSettingsService) {}

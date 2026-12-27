@@ -16,14 +16,9 @@ import {
 import { z } from "zod";
 import { WATCH_WORDS, watchMet } from "../watch-events.js";
 
-/** Ids kept per source, and the floor below which every id counts as seen. */
-const RECENT_MAX = 2000;
-const SEEN_REVIEWS_MAX = 500;
-const THREADS_MAX = 1000;
 const CHECKS_DONE_MAX = 5;
 /** A merge also emits `closed`; one this close to a `merged` is the same end (Q9). */
 const MERGE_CLOSE_MS = 10_000;
-const PAYLOAD_BODY_MAX = 4000;
 
 export const LIST_NAMES = [
 	"comments",
@@ -174,8 +169,6 @@ export interface EventPayload {
 	checks?: { state: "passing" | "failing"; failed: number; total: number };
 	threadUrl?: string;
 	title?: string;
-	/** Bot-authored, or agent-posted by a trusted account (D8); set at fan-out. */
-	quiet?: boolean;
 	/** A legacy watch's or feed's own lines (D20, D22). */
 	lines?: string[];
 }
@@ -222,10 +215,6 @@ function remember(c: PollCursor, source: string, id: number): void {
 	const r = c.recent[source] ?? [];
 	if (!r.includes(id)) r.push(id);
 	r.sort((a, b) => a - b);
-	if (r.length > RECENT_MAX) {
-		const dropped = r.splice(0, r.length - RECENT_MAX);
-		c.idFloor[source] = Math.max(c.idFloor[source] ?? -1, ...dropped);
-	}
 	c.recent[source] = r;
 }
 
@@ -259,7 +248,7 @@ function itemPayload(i: SnapItem): EventPayload {
 		...(i.bot ? { bot: true } : {}),
 		...(agentPosted(i.body) ? { agentPosted: true } : {}),
 		...(i.link ? { link: i.link } : {}),
-		...(i.body ? { body: i.body.slice(0, PAYLOAD_BODY_MAX) } : {}),
+		...(i.body ? { body: i.body } : {}),
 		...(i.verdict ? { verdict: i.verdict } : {}),
 		...(i.path ? { path: i.path.slice(0, 300) } : {}),
 		...(typeof i.line === "number" ? { line: i.line } : {}),
@@ -337,7 +326,6 @@ export function derive(
 			payload: itemPayload(i),
 		});
 	}
-	c.seenReviews = trimRecord(c.seenReviews, SEEN_REVIEWS_MAX);
 	if (snap.reviewsFull) c.reviewsFullAt = now.toISOString();
 
 	// Force-push, merge, close and reopen from the host's issue events, with their ids.
@@ -509,7 +497,6 @@ export function derive(
 				},
 			});
 		}
-		c.threads = trimRecord(c.threads, THREADS_MAX);
 	}
 
 	if (snap.conflicts === true && c.conflicts !== true) {

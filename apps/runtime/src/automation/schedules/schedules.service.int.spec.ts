@@ -155,11 +155,402 @@ describe("SchedulesService (#979)", () => {
 		});
 	});
 
-	describe("built-in jobs (#1215)", () => {
-		const builtInIds = async () => (await scheduler().list()).builtIns.map((b) => b.id);
+	describe("Undo of a removal", () => {
+		const at = new Date("2026-07-10T08:00:00Z");
+		const ENDED = { code: "UNDO_ENDED", status: 409, message: "It was removed too long ago to undo. Add it again." };
+		const rows = async (id: string) => ({
+			schedule: await prisma.schedule.findUnique({ where: { id } }),
+			ticks: await ticks(id),
+			roots: await prisma.scheduleRoot.findMany({ where: { scheduleId: id } }),
+		});
 
-		it("lists only the workspace sweep", async () => {
-			expect(await builtInIds()).toEqual(["workspace-sweep"]);
+		it("puts back the same row, run history, repositories and creator", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input(), "maker", at);
+			await s.evaluate(new Date("2026-07-10T09:00:05Z"));
+			await prisma.scheduleRoot.create({
+				data: { scheduleId: id, memberId: "m1", position: 0, name: "app", path: "/p/app", gitDir: "/p/app/.git", destination: "app", baseRef: "main" },
+			});
+			await prisma.schedule.update({ where: { id }, data: { alwaysAllow: JSON.stringify([{ kind: "command", identity: "h" }]) } });
+			const before = await rows(id);
+			const shown = await s.get(id, undefined, 10);
+			expect(before.ticks.map((t) => t.outcome)).toEqual(["started"]);
+
+			const removed = await s.remove(id, "host");
+			expect(await rows(id)).toEqual({ schedule: null, ticks: [], roots: [] });
+
+			const restored = await s.restore(removed.undo, "host");
+
+			expect(await rows(id)).toEqual(before);
+			expect(restored).toEqual(shown.schedule);
+			expect(await s.get(id, undefined, 10)).toEqual(shown);
+			const events = await prisma.scheduleEvent.findMany({ where: { scheduleId: id } });
+			expect(events.map((e) => [e.action, e.deviceId]).sort()).toEqual([
+				["created", "maker"],
+				["deleted", "host"],
+				["restored", "host"],
+			]);
+		});
+
+		it("brings a paused schedule back paused", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			await s.setEnabled(id, false, "host", at);
+			const before = await rows(id);
+			const { undo } = await s.remove(id, "host");
+
+			await s.restore(undo, "host");
+
+			expect(await rows(id)).toEqual(before);
+			expect(before.schedule?.enabled).toBe(false);
+		});
+
+		it("does not fire while removed, and a time that passed meanwhile is started late as a missed run is", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+
+			await s.evaluate(new Date("2026-07-10T09:00:05Z"));
+			expect([started, await prisma.thread.count(), await ticks(id)]).toEqual([[], 0, []]);
+
+			await s.restore(undo, "host");
+			await s.evaluate(new Date("2026-07-10T09:10:00Z"));
+
+			expect((await ticks(id)).map((t) => [t.scheduledFor.toISOString(), t.outcome])).toEqual([
+				["2026-07-10T09:00:00.000Z", "late_started"],
+			]);
+		});
+
+		it("refuses a second restore and changes nothing", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			await s.restore(undo, "host");
+			const before = await rows(id);
+
+			await expect(s.restore(undo, "host")).rejects.toMatchObject(ENDED);
+			expect(await rows(id)).toEqual(before);
+		});
+
+		it("refuses a restore once the time has ended", async () => {
+			const s = scheduler();
+			const { id } = await s.create(input({ repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000 + 1);
+			try {
+				await expect(s.restore(undo, "host")).rejects.toMatchObject(ENDED);
+			} finally {
+				later.mockRestore();
+			}
+			expect(await prisma.schedule.findMany()).toEqual([]);
+		});
+
+		it("refuses a restore into a project that was removed since", async () => {
+			const s = scheduler();
+			const repo = await prisma.repository.create({
+				data: { fullName: "org/gone", sourceKind: "url", url: "https://example.test/gone.git" },
+			});
+			const { id } = await s.create(input({ repositoryId: repo.id }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			await prisma.repository.update({ where: { id: repo.id }, data: { removedAt: at } });
+
+			await expect(s.restore(undo, "host")).rejects.toMatchObject({ code: "NOT_FOUND", message: "That project no longer exists." });
+			expect(await prisma.schedule.findMany()).toEqual([]);
+		});
+
+		it("refuses a restore whose login was removed since", async () => {
+			const s = new SchedulesService(
+				prisma,
+				{ startAdmitted: () => {} } as never,
+				{ ensureReady: ready, resolveInstance: async () => ({}) } as never,
+				lifecycle as never,
+			);
+			const login = await prisma.agentInstance.create({ data: { harness: "claude-code", label: "Spare" } });
+			const { id } = await s.create(input({ agentInstance: login.id, repositoryId: null }), "host", at);
+			const { undo } = await s.remove(id, "host");
+			await prisma.agentInstance.delete({ where: { id: login.id } });
+
+			await expect(s.restore(undo, "host")).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: `Agent instance ${login.id} does not exist. Choose another agent in Settings → Agents.`,
+			});
+			expect(await prisma.schedule.findMany()).toEqual([]);
+		});
+	});
+
+	describe("no number stops a schedule", () => {
+		const at = new Date("2026-07-10T08:00:00Z");
+
+		it("saves the 51st schedule and fires it", async () => {
+			const s = scheduler();
+			for (let i = 1; i <= 50; i++) await s.create(input({ name: `n${i}`, repositoryId: null }), "host", at);
+			const extra = await s.create(input({ name: "n51", repositoryId: null }), "host", at);
+			await s.evaluate(new Date("2026-07-10T09:00:05Z"));
+			expect((await ticks(extra.id)).map((t) => t.outcome)).toEqual(["started"]);
+			expect(await prisma.schedule.count()).toBe(51);
+		}, 30_000);
+
+		it("takes a 200 character name and a 10,000 character message, and saves both whole", async () => {
+			const { ScheduleInputSchema } = await import("@prismalens/wire");
+			const long = input({ name: "n".repeat(200), brief: "b".repeat(10_000), repositoryId: null });
+			const created = await scheduler().create(ScheduleInputSchema.parse(long), "host", at);
+			const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
+			expect([row.name, row.brief]).toEqual(["n".repeat(200), "b".repeat(10_000)]);
+		});
+
+		it.each([
+			["every minute, as a cron expression", { type: "cron" as const, expr: "* * * * *", timezone: "UTC" }, "2026-07-10T08:01:00.000Z"],
+			["every minute, as an interval", { type: "interval" as const, everyMinutes: 1, anchorAt: "2026-07-10T08:00:00.000Z" }, "2026-07-10T08:01:00.000Z"],
+			["every 30,000 minutes", { type: "interval" as const, everyMinutes: 30_000, anchorAt: "2026-07-10T08:00:00.000Z" }, "2026-07-31T04:00:00.000Z"],
+		])("saves a schedule that runs %s", async (_how, recurrence, next) => {
+			const { ScheduleInputSchema } = await import("@prismalens/wire");
+			const parsed = ScheduleInputSchema.parse(input({ recurrence, repositoryId: null }));
+			const created = await scheduler().create(parsed, "host", at);
+			expect(created.nextRunAt).toBe(next);
+		});
+
+		it.each([0, 1, 20_000])("takes a catch-up window of %i minutes", async (catchUpMinutes) => {
+			const { ScheduleInputSchema } = await import("@prismalens/wire");
+			expect(ScheduleInputSchema.parse(input({ catchUpMinutes })).catchUpMinutes).toBe(catchUpMinutes);
+		});
+
+		it("refuses an interval past the last date there is", async () => {
+			const recurrence = { type: "interval" as const, everyMinutes: 1e15, anchorAt: "2026-07-10T08:00:00.000Z" };
+			await expect(scheduler().create(input({ recurrence, repositoryId: null }), "host", at)).rejects.toThrow("This schedule never runs.");
+			expect(await prisma.schedule.count()).toBe(0);
+		});
+
+		it("fires 1,000 schedules due in one minute once each, in order, reading 100 at a time", async () => {
+			const first = await scheduler().create(input({ repositoryId: null }), "host", at);
+			const { id: _id, ...row } = await prisma.schedule.findUniqueOrThrow({ where: { id: first.id } });
+			await prisma.schedule.deleteMany();
+			const ids = Array.from({ length: 1_000 }, (_, i) => `load-${String(i).padStart(4, "0")}`);
+			await prisma.schedule.createMany({ data: ids.map((id) => ({ ...row, id })) });
+
+			const reads: [number | undefined, number][] = [];
+			const delegate = new Proxy(prisma.schedule, {
+				get: (target, key) =>
+					key === "findMany"
+						? async (args: { take?: number }) => {
+								const rows = await target.findMany(args);
+								reads.push([args.take, rows.length]);
+								return rows;
+							}
+						: Reflect.get(target, key),
+			});
+			const counted = new Proxy(prisma, {
+				get: (target, key) => {
+					if (key === "schedule") return delegate;
+					const value = Reflect.get(target, key);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			});
+			const s = new SchedulesService(
+				counted,
+				{ startAdmitted: (id: string) => started.push(id) } as never,
+				{ ensureReady: ready } as never,
+				lifecycle as never,
+			);
+			const due = new Date("2026-07-10T09:00:05Z");
+
+			await s.evaluate(due);
+
+			expect(reads).toEqual([...Array.from({ length: 10 }, () => [100, 100]), [100, 0]]);
+			const threads = await prisma.thread.findMany({ select: { id: true, scheduleId: true } });
+			const scheduleOf = new Map(threads.map((t) => [t.id, t.scheduleId]));
+			expect(started.map((id) => scheduleOf.get(id))).toEqual(ids);
+			await s.evaluate(due);
+			expect(await prisma.scheduleTick.count()).toBe(1_000);
+			expect(started.length).toBe(1_000);
+		}, 120_000);
+	});
+
+	describe("the list of every schedule", () => {
+		const threadJob = async (thread: Record<string, unknown>, job: Record<string, unknown> = {}) => {
+			const { id } = await prisma.thread.create({
+				data: { status: "completed", title: "Watch the deploy", harness: "claude-code", ...thread },
+			});
+			const row = await prisma.cronJob.create({
+				data: {
+					threadId: id,
+					name: "Deploy watch",
+					schedule: "0 9 * * *",
+					recurrence: JSON.stringify({ type: "cron", expr: "0 9 * * *", timezone: "UTC" }),
+					prompt: "Check the deploy.",
+					nextAt: new Date("2026-06-02T09:00:00Z"),
+					createdBy: "user",
+					createdAt: new Date("2026-06-01T08:00:00Z"),
+					...job,
+				},
+			});
+			return { threadId: id, jobId: row.id };
+		};
+		const listedJob = (id: string) => ({
+			id,
+			name: "Deploy watch",
+			schedule: "0 9 * * *",
+			recurrence: { type: "cron", expr: "0 9 * * *", timezone: "UTC" },
+			missedPolicy: "run_once",
+			prompt: "Check the deploy.",
+			recurring: true,
+			createdBy: "user",
+			skipIfBusy: false,
+			paused: null,
+			next: "2026-06-02T09:00:00.000Z",
+			expires: null,
+			pending: false,
+			lastFiredAt: null,
+			skipped: 0,
+			createdAt: "2026-06-01T08:00:00.000Z",
+		});
+
+		it("holds schedules and the threads' own schedules, and nothing else", async () => {
+			expect(await scheduler().list()).toStrictEqual({ schedules: [], inThreads: [] });
+		});
+
+		it("carries no unread count on a schedule", async () => {
+			const s = scheduler();
+			await s.create(input(), "host", new Date("2026-06-01T08:00:00Z"));
+			const { schedules } = await s.list();
+			expect(schedules.map((x) => [x.name, "unreadRuns" in x])).toEqual([["Morning check", false]]);
+		});
+
+		it("lists a thread's schedule with its times in words, its thread and its project, a settled thread too", async () => {
+			const inProject = await threadJob({ repositoryId: checkoutId });
+			const settled = await threadJob(
+				{ title: "Old notes", settledAt: new Date("2026-06-01T12:00:00Z") },
+				{ createdAt: new Date("2026-06-01T08:00:01Z") },
+			);
+			expect((await scheduler().list()).inThreads).toStrictEqual([
+				{
+					job: listedJob(inProject.jobId),
+					description: "Every day at 09:00",
+					threadId: inProject.threadId,
+					title: "Watch the deploy",
+					repositoryId: checkoutId,
+					repositoryName: "org/checkout",
+				},
+				{
+					job: { ...listedJob(settled.jobId), createdAt: "2026-06-01T08:00:01.000Z" },
+					description: "Every day at 09:00",
+					threadId: settled.threadId,
+					title: "Old notes",
+					repositoryId: null,
+					repositoryName: null,
+				},
+			]);
+		});
+
+		it("leaves out the schedule of a thread waiting for deletion", async () => {
+			const kept = await threadJob({});
+			await threadJob({ deleteAt: new Date("2026-06-03T00:00:00Z") });
+			expect((await scheduler().list()).inThreads.map((t) => t.threadId)).toEqual([kept.threadId]);
+		});
+
+		it("still lists a schedule whose stored times can't be read, with no recurrence and no words", async () => {
+			const bad = await threadJob({}, { recurrence: "not json" });
+			const listed = (await scheduler().list()).inThreads;
+			expect(listed.map((t) => [t.threadId, t.job.id, t.job.recurrence, t.job.next, t.description])).toEqual([
+				[bad.threadId, bad.jobId, null, null, null],
+			]);
+		});
+	});
+
+	describe("what a schedule waits for", () => {
+		const firstRun = async () => {
+			const s = scheduler();
+			const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+			await s.evaluate(new Date("2026-06-02T09:00:10Z"));
+			const run = await prisma.thread.findFirstOrThrow({ where: { scheduleId: created.id } });
+			return { s, id: created.id, threadId: run.id };
+		};
+		const waitsFor = async (s: ReturnType<typeof scheduler>) => (await s.list()).schedules.map((x) => x.waitsFor);
+		/** The thread as a run leaves it: its job over, so only the thread says where it stands. */
+		const leave = async (threadId: string, data: Record<string, unknown>, sent: boolean) => {
+			await prisma.job.updateMany({ data: { status: "failed" } });
+			await prisma.thread.update({ where: { id: threadId }, data: { title: "Run of the check", ...data } });
+			if (sent) await promptOut(threadId);
+		};
+
+		it.each([
+			["is still working", { status: "running" }, false, false],
+			["failed after the agent got the message", { status: "failed" }, true, true],
+			["failed by a usage limit", { status: "failed", endReason: "limited" }, false, false],
+		])("names the newest thread while it %s", async (_how, data, sent, failed) => {
+			const { s, threadId } = await firstRun();
+			await leave(threadId, data, sent);
+			expect(await waitsFor(s)).toEqual([{ threadId, title: "Run of the check", failed }]);
+		});
+
+		it.each([
+			["completed", { status: "completed" }, true],
+			["failed and was settled", { status: "failed", settledAt: new Date("2026-06-02T12:00:00Z") }, true],
+			["failed before any prompt went out", { status: "failed" }, false],
+		])("waits for nothing once the newest thread %s", async (_how, data, sent) => {
+			const { s, threadId } = await firstRun();
+			await leave(threadId, data, sent);
+			expect(await waitsFor(s)).toEqual([null]);
+		});
+
+		it("waits for nothing before its first thread", async () => {
+			const s = scheduler();
+			await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+			expect(await waitsFor(s)).toEqual([null]);
+		});
+
+		it("waits for nothing while an older thread works and the newest one is completed", async () => {
+			const { s, id, threadId } = await firstRun();
+			await leave(threadId, { status: "running", createdAt: new Date("2026-06-02T09:00:10Z") }, false);
+			await prisma.thread.create({
+				data: { status: "completed", title: "Newer", harness: "claude-code", scheduleId: id, createdAt: new Date("2026-06-03T09:00:10Z") },
+			});
+			expect(await waitsFor(s)).toEqual([null]);
+		});
+
+		it("waits for nothing while the schedule is switched off", async () => {
+			const { s, id, threadId } = await firstRun();
+			await leave(threadId, { status: "running" }, false);
+			await s.setEnabled(id, false, "host");
+			expect(await waitsFor(s)).toEqual([null]);
+		});
+	});
+
+	describe("saving a schedule that is switched off", () => {
+		const pausedByPrismaLens = async () => {
+			const s = scheduler();
+			const created = await s.create(input({ repositoryId: null }), "host", new Date("2026-06-02T08:00:00Z"));
+			await prisma.schedule.update({ where: { id: created.id }, data: { bindingsHash: "saved-on-something-else" } });
+			await s.evaluate(new Date("2026-06-02T09:00:05Z"));
+			const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
+			return { s, row };
+		};
+
+		it("says what the schedule runs on changed, when it is not a project's code", async () => {
+			const { row } = await pausedByPrismaLens();
+			expect([row.enabled, row.pausedReason]).toEqual([
+				false,
+				"What this schedule runs on changed since it was saved. Save it again to confirm.",
+			]);
+		});
+
+		it("switches on one PrismaLens switched off, clears the reason and sets the next time", async () => {
+			const { s, row } = await pausedByPrismaLens();
+			const saved = await s.update(row.id, row.revision, input({ repositoryId: null }), "host", new Date("2026-06-05T10:00:00Z"));
+			expect(saved).toMatchObject({ enabled: true, pausedReason: null, nextRunAt: "2026-06-06T09:00:00.000Z" });
+			expect(await prisma.schedule.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+				enabled: true,
+				pausedReason: null,
+				nextRunAt: new Date("2026-06-06T09:00:00Z"),
+			});
+		});
+
+		it("leaves one the person switched off switched off", async () => {
+			const s = scheduler();
+			const created = await s.create(input(), "host", new Date("2026-06-02T08:00:00Z"));
+			const off = await s.setEnabled(created.id, false, "host");
+			const saved = await s.update(off.id, off.revision, input({ name: "Renamed" }), "host", new Date("2026-06-05T10:00:00Z"));
+			expect(saved).toMatchObject({ name: "Renamed", enabled: false, pausedReason: null, nextRunAt: null });
+			expect((await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } })).enabled).toBe(false);
 		});
 	});
 
@@ -196,7 +587,7 @@ describe("SchedulesService (#979)", () => {
 			expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["skipped_bindings_changed"]);
 			const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
 			expect(row.enabled).toBe(false);
-			expect(row.pausedReason).toMatch(/^The project's code location changed/);
+			expect(row.pausedReason).toBe("The project's code location changed since this schedule was saved. Save it again to confirm.");
 			expect(await prisma.thread.count({ where: { scheduleId: created.id } })).toBe(0);
 		});
 
@@ -345,8 +736,11 @@ describe("SchedulesService (#979)", () => {
 				expect(await prisma.thread.count({ where: { scheduleId: created.id } })).toBe(0);
 				const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
 				expect(row).toMatchObject({ enabled: false });
-				expect(row.pausedReason).toMatch(/^The project's folder is not where it was saved/);
-				await expect(s.setEnabled(created.id, true, "host")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+				expect(row.pausedReason).toBe("The project's folder is not where it was saved. Save the schedule again to confirm.");
+				await expect(s.setEnabled(created.id, true, "host")).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+					message: "The project's folder is not where it was saved. Save the schedule again to confirm.",
+				});
 			} finally {
 				rmSync(base, { recursive: true, force: true });
 			}
@@ -755,6 +1149,54 @@ describe("SchedulesService (#979)", () => {
 		expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["started", "skipped_overlap"]);
 	});
 
+	/** A schedule for one time, an hour from now: a past one is refused against the real clock. */
+	const onceSoon = async () => {
+		const at = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 3_600_000);
+		const created = await scheduler().create(
+			input({ recurrence: { type: "once", at: at.toISOString() } }),
+			"host",
+		);
+		return { at, created, after: (ms: number) => new Date(at.getTime() + ms) };
+	};
+
+	it("runs a one-time schedule once and never again, also after a restart", async () => {
+		const { at, created, after } = await onceSoon();
+		expect([created.description, created.shape, created.nextRunAt]).toEqual(["Once", "once", at.toISOString()]);
+		const s = scheduler();
+
+		await s.evaluate(after(5_000));
+
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.scheduledFor])).toEqual([["started", at]]);
+		expect(await nextRunAt(created.id)).toBeNull();
+		await setThreads(created.id, { status: "completed" });
+		await s.evaluate(after(3_600_000));
+		// PrismaLens starts again, with a fresh scheduler.
+		await scheduler().evaluate(after(86_400_000));
+		expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["started"]);
+		expect(await prisma.job.count({ where: { kind: "scheduled" } })).toBe(1);
+		expect((await threads(created.id)).length).toBe(1);
+		expect(await nextRunAt(created.id)).toBeNull();
+	});
+
+	it("records a one-time schedule missed past its window, and leaves it no next time", async () => {
+		const { at, created, after } = await onceSoon();
+
+		await scheduler().evaluate(after(7 * 3_600_000));
+
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.scheduledFor])).toEqual([["missed_late", at]]);
+		expect(await nextRunAt(created.id)).toBeNull();
+		expect(await threads(created.id)).toEqual([]);
+	});
+
+	it("refuses a one-time schedule for a time that has passed", async () => {
+		const at = new Date(Date.now() - 60_000).toISOString();
+		await expect(scheduler().create(input({ recurrence: { type: "once", at } }), "host")).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: "That time has passed. Pick a later one.",
+		});
+		expect(await prisma.schedule.findMany()).toEqual([]);
+	});
+
 	it("moves a run in the spring gap to the first valid time, and runs a repeated hour once", async () => {
 		const s = scheduler();
 		const spring = await s.create(
@@ -853,7 +1295,7 @@ describe("SchedulesService (#979)", () => {
 		expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["skipped_bindings_changed"]);
 		const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
 		expect(row.enabled).toBe(false);
-		expect(row.pausedReason).toMatch(/project's code location changed/);
+		expect(row.pausedReason).toBe("The project's code location changed since this schedule was saved. Save it again to confirm.");
 	});
 
 	it("leaves a run waiting for a free slot however long, under the Skip policy too", async () => {
@@ -910,7 +1352,7 @@ describe("SchedulesService (#979)", () => {
 		});
 	});
 
-	it("unreadRuns counts finished run threads opened before finishing or never, ticks read unseen accordingly, and limit reads resetsAt with pending wake or null without", async () => {
+	it("ticks read a finished run unseen when it was opened before finishing or never, and limit reads resetsAt with pending wake or null without", async () => {
 		const s = scheduler();
 		const created = await s.create(input(), "host", new Date("2026-06-15T08:00:00Z"));
 
@@ -999,8 +1441,7 @@ describe("SchedulesService (#979)", () => {
 			},
 		});
 
-		const { schedule, ticks: tickList } = await s.get(created.id, undefined, 10);
-		expect(schedule.unreadRuns).toBe(2);
+		const { ticks: tickList } = await s.get(created.id, undefined, 10);
 
 		expect(tickList).toHaveLength(3);
 		expect(tickList[0]?.run?.id).toBe(inv3.id);

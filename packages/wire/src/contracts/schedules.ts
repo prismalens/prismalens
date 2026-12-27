@@ -23,6 +23,7 @@ import {
  * FORBIDDEN unless the caller is the host.
  */
 import { oc } from "./access.js";
+import { RESTORE_ERRORS, RestoreRemovedSchema } from "./restore.js";
 
 const OPERATE = { access: "operate", refusal: SCHEDULE_VIEW_ONLY } as const;
 
@@ -31,7 +32,7 @@ export const schedulesContract = {
 		.route({
 			method: "GET",
 			path: "/schedules",
-			summary: "List schedules and built-in jobs",
+			summary: "List every schedule, those of threads too",
 			tags: ["schedules"],
 		})
 		.input(z.object({}).optional())
@@ -121,5 +122,17 @@ export const schedulesContract = {
 		})
 		.meta(OPERATE)
 		.input(ScheduleIdSchema)
-		.output(z.object({ ok: z.literal(true) })),
+		.output(z.object({ ok: z.literal(true), undo: z.string().uuid() })),
+
+	restore: oc
+		.route({
+			method: "POST",
+			path: "/schedules/restore",
+			summary: "Put a deleted schedule back with its run history",
+			tags: ["schedules"],
+		})
+		.meta(OPERATE)
+		.input(RestoreRemovedSchema)
+		.output(ScheduleSchema)
+		.errors(RESTORE_ERRORS),
 };

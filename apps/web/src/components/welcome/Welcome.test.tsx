@@ -123,7 +123,7 @@ vi.mock("@/lib/api/hooks/use-project-import", () => ({
 					alreadyAdded: false,
 				})),
 				agents: [],
-				dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+				dropped: { otherDrives: 0, notInTime: 0 },
 			};
 			options.onSuccess(scanData);
 		},

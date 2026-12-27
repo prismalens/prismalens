@@ -31,10 +31,8 @@ function RetryNode({ event }: TranscriptNodeProps) {
 	const line = stopNodeLine(event, undefined, now) ?? "";
 	const count = retryCount(event);
 	const passed = retryPassed(event, now);
-	// Amber while a try is ahead, or when the last one ran out and the thread needs you.
-	const waiting =
-		event.phase !== "succeeded" &&
-		(!passed || event.attempt >= event.maxAttempts);
+	// Amber only while a try is ahead: PrismaLens goes on trying after this turn's last one.
+	const waiting = event.phase !== "succeeded" && !passed;
 	const look = markLook("limit", waiting ? "limited" : "any");
 	const Icon = look.icon;
 	return (

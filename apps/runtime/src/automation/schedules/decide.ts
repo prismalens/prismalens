@@ -31,8 +31,8 @@ export interface Decision {
 	/** Earlier due slots folded into this one; they never run. */
 	missedCount: number;
 	missedOverflow: boolean;
-	/** The schedule's next cursor. */
-	next: Date;
+	/** The schedule's next cursor; null once a one-time schedule is over. */
+	next: Date | null;
 }
 
 /** What one evaluation does with a schedule's due slots: at most one run, the rest counted (#979). */

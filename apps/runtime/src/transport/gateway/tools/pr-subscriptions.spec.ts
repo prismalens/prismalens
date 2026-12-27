@@ -166,22 +166,6 @@ describe("PR subscription tools (#1179 §3.3)", () => {
 			next: "Ask the user to turn it on, or carry on without a subscription.",
 		});
 
-		// limit_reached failure
-		const limited = tools({
-			subscribe: async () => ({
-				error: "limit_reached",
-				message: "This thread already has 5 active PR subscriptions.",
-				next: "End one with pl_pr_unsubscribe first, or carry on without this one.",
-			}),
-		});
-		const r3 = await limited.call("pl_pr_subscribe", { pr: "#7" });
-		expect(r3.isError).toBe(true);
-		expect(r3.body).toEqual({
-			error: "limit_reached",
-			message: "This thread already has 5 active PR subscriptions.",
-			next: "End one with pl_pr_unsubscribe first, or carry on without this one.",
-		});
-
 		// run_ended failure
 		const ended = tools({
 			subscribe: async () => ({

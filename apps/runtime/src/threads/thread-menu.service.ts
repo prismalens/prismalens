@@ -32,7 +32,7 @@ import { subagentNote, subagentRecord } from "./subagent-record.js";
 import { ThreadsService } from "./threads.service.js";
 
 const FORK_ROLE = { fork: "fork", side: SIDE_QUESTION } as const;
-/** About 8,000 tokens, under the message addendum's cap (#1176 D13). */
+/** About 8,000 tokens (#1176 D13). */
 const FORK_SUMMARY_CHARS = 32_000;
 const FORK_OMITTED = "earlier detail; it stays in the thread you came from";
 

@@ -1805,3 +1805,41 @@ describe("a run PrismaLens did not resume after two stops", () => {
 		]);
 	});
 });
+
+describe("a limit's first resume", () => {
+	const base = (seq: number) => ({
+		runId: "run-1",
+		branchId: "main",
+		path: [],
+		seq,
+		ts: `2026-01-05T10:0${seq}:00.000Z`,
+	});
+	const at = "2026-01-05T15:45:00.000Z";
+	const limit = { ...base(1), kind: "usage_limit", agent: "Codex" };
+	const nodes = (extra: object) =>
+		deriveTranscript(
+			[
+				limit,
+				{ ...base(2), kind: "resume_scheduled", wakeKind: "limit", at, ...extra },
+			] as unknown as CanonicalEvent[],
+			{ nodes: (kind) => kind === "usage_limit" || kind === "resume_scheduled" },
+		).flatMap((i) =>
+			i.kind === "node"
+				? [[i.event.kind, "resetsAt" in i.event ? i.event.resetsAt : undefined]]
+				: [],
+		);
+
+	it("gives the limit its time when the provider named it", () => {
+		expect(nodes({})).toEqual([["usage_limit", at]]);
+	});
+
+	it.each([
+		["our next try", { noReset: true }],
+		["an old record's next try", { nextTry: { n: 2, of: 7 } }],
+	])("stays its own line, with no reset on the limit, for %s", (_case, extra) => {
+		expect(nodes(extra)).toEqual([
+			["usage_limit", undefined],
+			["resume_scheduled", undefined],
+		]);
+	});
+});
