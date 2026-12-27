@@ -25,13 +25,18 @@ async function slide(page: Page, touch: boolean, to: "back" | "on") {
 		return;
 	}
 	const cdp = await page.context().newCDPSession(page);
-	await cdp.send("Input.synthesizeScrollGesture", {
-		x,
-		y,
-		// Positive scrolls left, so a finger going left (negative) brings the next one.
-		xDistance: -far,
-		gestureSourceType: "touch",
-	});
+	// Each point of the drag, as a finger reports it: the synthesized gesture sent no move here.
+	const touchAt = (
+		type: "touchStart" | "touchMove" | "touchEnd",
+		at?: number,
+	) =>
+		cdp.send("Input.dispatchTouchEvent", {
+			type,
+			touchPoints: at === undefined ? [] : [{ x: at, y }],
+		});
+	await touchAt("touchStart", x);
+	for (let i = 1; i <= 10; i++) await touchAt("touchMove", x - (far * i) / 10);
+	await touchAt("touchEnd");
 	await cdp.detach();
 }
 
