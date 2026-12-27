@@ -53,7 +53,10 @@ describe("gateway tool registry coverage (#1125)", () => {
 		const tools = [...gatewayTools(NO_DATA), ...browserTools(STUB_BROWSER_DATA)];
 		const level = tools.filter((t) => t.rule === "level");
 		expect(level.map((t) => t.name).sort()).toEqual(["pl_command_start", "pl_pr_create", "pl_pr_finish", "pl_thread_batch", "pl_thread_rewind", "pl_thread_send", "pl_thread_start", "pl_thread_stop", "pl_turn_revert"]);
-		for (const t of level) expect([typeof t.askFirst, typeof t.done, t.runsCode], t.name).toEqual(["function", "function", undefined]);
+		// These two have an executor of their own (tree-gateway.service.ts), which says how they ended.
+		const own = ["pl_thread_rewind", "pl_thread_start"];
+		expect(level.filter((t) => !t.done).map((t) => t.name).sort()).toEqual(own);
+		for (const t of level) expect([typeof t.askFirst, t.runsCode], t.name).toEqual(["function", undefined]);
 		expect(tools.filter((t) => t.askFirst && t.rule !== "level")).toEqual([]);
 	});
 

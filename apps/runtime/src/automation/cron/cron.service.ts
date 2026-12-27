@@ -189,8 +189,7 @@ function editData(
 					}),
 		...(times &&
 		columns &&
-		(columns.schedule !== job.schedule ||
-			columns.recurrence !== job.recurrence)
+		(columns.schedule !== job.schedule || columns.recurrence !== job.recurrence)
 			? {
 					...columns,
 					nextAt: nextOf(times, now),
@@ -488,7 +487,9 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		});
 	}
 
-	async removeDetached(job: Pick<CronJobRow, "id" | "threadId">): Promise<void> {
+	async removeDetached(
+		job: Pick<CronJobRow, "id" | "threadId">,
+	): Promise<void> {
 		await this.prisma.cronJob.deleteMany({ where: { id: job.id } });
 		if (job.threadId) await this.sync(job.threadId, clock.date());
 	}
@@ -915,11 +916,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	 * fire is skipped and counted. Missed windows collapse into this one fire, and are
 	 * recorded as one range.
 	 */
-	private async fire(
-		job: Bound,
-		now: Date,
-		running: boolean,
-	): Promise<void> {
+	private async fire(job: Bound, now: Date, running: boolean): Promise<void> {
 		const times = timesOf(job);
 		// Its times can't be read: it holds, and says so, until they are set again.
 		if (!job.nextAt || !times) return;

@@ -21,14 +21,19 @@ const pl = new ScenarioApp();
 beforeAll(async () => {
 	await pl.boot();
 	await pl.api("/previews/message-queue", { method: "PUT", body: { on: true } });
-	// A person's own number: the hundred threads wait in line behind it.
-	const harness = await import("../../src/agents/harness/harness.service.js");
-	await pl.resolve<HarnessService>(harness.HarnessService)!.updateSettings({ concurrency: { total: 10 } });
+	// The held thread takes the one place, so what comes after it waits in line.
+	await runAtOnce(1);
 }, 120_000);
 
 afterAll(async () => {
 	await pl.dispose();
 }, 120_000);
+
+/** A person's own number of runs at once. */
+async function runAtOnce(total: number) {
+	const harness = await import("../../src/agents/harness/harness.service.js");
+	await pl.resolve<HarnessService>(harness.HarnessService)!.updateSettings({ concurrency: { total } });
+}
 
 /** The wanted keys as the agent got them, in the order it was prompted. */
 function received(keys: Set<string>): string[] {
@@ -116,6 +121,7 @@ describe("under load", () => {
 
 		expect(after.rows.length).toBe(40);
 		expect(after.reads).toEqual(before.reads);
+		await runAtOnce(10);
 		const wanted = new Set(threadKeys);
 		await eventually(
 			async () => prisma.job.count({ where: { status: "succeeded" } }),
@@ -130,6 +136,8 @@ describe("under load", () => {
 		const wanted = new Set(messageKeys);
 
 		releaseRun(hold, pl.fakeState);
+		// The session holds each of its turns until a file names it; this one names them all.
+		releaseRun("load-m-", pl.fakeState);
 
 		await eventually(
 			async () => received(wanted),

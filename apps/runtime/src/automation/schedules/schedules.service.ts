@@ -373,9 +373,7 @@ export class SchedulesService
 					if (changed && mode === "run_now")
 						throw new ScheduleError(
 							"CONFLICT",
-							folder === "moved"
-								? FOLDER_MOVED
-								: bindingsChanged(subjectOf(s)),
+							folder === "moved" ? FOLDER_MOVED : bindingsChanged(subjectOf(s)),
 						);
 					// Another thread works in the folder: the time stays due, and a later pass takes it.
 					if (
@@ -420,9 +418,7 @@ export class SchedulesService
 					data: {
 						enabled: false,
 						pausedReason:
-							folder === "moved"
-								? FOLDER_MOVED
-								: bindingsChanged(subjectOf(s)),
+							folder === "moved" ? FOLDER_MOVED : bindingsChanged(subjectOf(s)),
 					},
 				});
 				await tx.scheduleEvent.create({

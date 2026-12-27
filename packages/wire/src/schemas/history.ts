@@ -21,7 +21,8 @@ export const historyQuery = () => ({
 	day: z.iso.date().optional(),
 });
 
-export const dayHasZone = (q: { tz?: string; day?: string }) => !q.day || !!q.tz;
+export const dayHasZone = (q: { tz?: string; day?: string }) =>
+	!q.day || !!q.tz;
 
 export const OlderMessagesSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

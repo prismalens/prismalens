@@ -72,6 +72,7 @@ function dispatch(enabled = true) {
 				auto: false,
 			}),
 			checkedOutcome: () => null,
+			onConcurrencySet: vi.fn(),
 			getSettings: vi.fn(async () => ({})),
 			effectiveChoice: vi.fn(async () => ({ accessLevel: "full" })),
 			resumeAfterRestart: vi.fn(async () => enabled),
