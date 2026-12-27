@@ -97,18 +97,12 @@ export async function httpRoutes(context: INestApplicationContext): Promise<Http
 		[...modules.values()].flatMap((m) => [...m.controllers.values()].map((c) => c.instance as object)),
 	);
 	const routes = (await Promise.all([...controllers].map(routesOf))).flat();
-	const seen = new Set<string>();
-	for (const r of routes) {
-		const key = `${r.method} ${r.root}${r.path}`;
-		if (seen.has(key)) throw new Error(`Two routes are ${r.method} ${r.path}`);
-		seen.add(key);
-	}
 	return routes.sort((a, b) => rank(a.path).localeCompare(rank(b.path)));
 }
 
 /**
  * Builds the app over `context` and puts it on its server. `before` adds what runs ahead of every
- * route. Closing `context` closes the server.
+ * route.
  */
 export async function serveHttp(
 	context: INestApplicationContext,
@@ -136,8 +130,5 @@ export async function serveHttp(
 
 	const host = context.get(HttpServerHost, { strict: false });
 	host.server.on("request", app);
-	// An application context has no server of its own: its `dispose` is where Nest's shutdown order
-	// closes one, after the before-shutdown hooks and ahead of the database's disconnect.
-	Object.assign(context, { dispose: () => host.close() });
 	return app;
 }

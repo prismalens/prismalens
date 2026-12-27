@@ -29,10 +29,27 @@ export const toExpressPath = (path: `/${string}`): string =>
 		.replace(/\/\{\+([^}]+)\}/g, "/*$1")
 		.replace(/\/\{([^}]+)\}/g, "/:$1");
 
+type Matched = ReturnType<typeof toStandardLazyRequest> & { params: Record<string, string> };
+
 export function serveProcedure(
 	procedure: AnyProcedure,
 	observe: NonNullable<StandardHandlerOptions<HttpContext>["clientInterceptors"]> = [],
 ): RequestHandler {
+	const handler = new StandardHandler<HttpContext>(
+		procedure,
+		// Express has already matched; its params ride on the request, which only `decode` reads.
+		{ init: () => {}, match: () => Promise.resolve({ path: [], procedure }) },
+		{
+			decode: (request, _, matched) => codec.decode(request, (request as Matched).params, matched),
+			encode: (output, matched) => codec.encode(output, matched),
+			encodeError: (error) => codec.encodeError(error),
+		},
+		{
+			clientInterceptors: [...observe, onError(logOrpcError)],
+			// What is not an ORPCError is answered by `errors.ts`.
+			plugins: [new RethrowHandlerPlugin({ filter: (error) => !(error instanceof ORPCError) })],
+		},
+	);
 	return async (req, res) => {
 		const params = Object.fromEntries(
 			Object.entries(req.params ?? {}).map(([name, value]) => [
@@ -40,26 +57,8 @@ export function serveProcedure(
 				Array.isArray(value) ? value.join("/") : value,
 			]),
 		);
-		const handler = new StandardHandler<HttpContext>(
-			procedure,
-			{
-				init: () => {},
-				match: () => Promise.resolve({ path: [], procedure, params }),
-			},
-			codec,
-			{
-				clientInterceptors: [...observe, onError(logOrpcError)],
-				// What is not an ORPCError is answered by `errors.ts`.
-				plugins: [
-					new RethrowHandlerPlugin({
-						filter: (error) => !(error instanceof ORPCError),
-					}),
-				],
-			},
-		);
-		const result = await handler.handle(toStandardLazyRequest(req, res), {
-			context: { request: req },
-		});
+		const request: Matched = Object.assign(toStandardLazyRequest(req, res), { params });
+		const result = await handler.handle(request, { context: { request: req } });
 		if (result.matched) await sendStandardResponse(res, result.response, {});
 	};
 }

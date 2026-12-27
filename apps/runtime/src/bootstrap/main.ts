@@ -201,8 +201,6 @@ async function bootstrap() {
 
 	const configService = app.get(ConfigService);
 
-	// Load encrypted LLM credentials from DB into process.env
-
 	const publicUrl = configService.get<string>("PRISMALENS_PUBLIC_URL");
 	const corsOrigins = configService.get<string>("PRISMALENS_CORS_ORIGIN");
 
@@ -216,9 +214,7 @@ async function bootstrap() {
 		);
 	}
 
-	// Host/Origin allowlist — DNS-rebinding defence. Runs before any guard,
-	// pipe, route or static asset sees the request; helmet ahead of it only
-	// sets response headers. See the middleware for the rules.
+	// Host/Origin allowlist, the DNS-rebinding defence: see the middleware for the rules.
 	const { hostnames: allowedHostnames, disabled: hostCheckDisabled } =
 		resolveAllowedHostnames({
 			allowedHosts: configService.get<string>("PRISMALENS_ALLOWED_HOSTS"),
@@ -237,9 +233,7 @@ async function bootstrap() {
 
 	const instance = app.get(InstanceIdentity);
 	const before = (app: Express) => {
-		// Security response headers. Registered first so every response carries
-		// them — including the allowlist's own 403s, which would otherwise leak
-		// `X-Powered-By` and ship without a CSP.
+		// First, so the allowlist's own 403s carry the security headers too.
 		app.use(createHelmetMiddleware({ https }));
 
 		// The UI and JSON compressed: on a phone link the bundle's bytes are the first wait (#1101 cat 12).
@@ -280,12 +274,8 @@ async function bootstrap() {
 			next();
 		});
 
-		// Cross-origin access to the API is OFF unless an operator asks for it.
-		// The app serves the SPA and the API from one origin, so the
-		// browser never makes a cross-origin call to these routes — in dev the Vite
-		// server proxies `/api` rather than fetching it cross-origin.
-		// Whatever is granted here is also on the Host/Origin allowlist above, or
-		// the grant would be 403'd before CORS ever ran.
+		// Off unless an operator asks: the app and API are one origin. An origin granted here is
+		// on the Host/Origin allowlist above too, or it would be 403'd before CORS ran.
 		if (corsOrigins) {
 			const allowedOrigins = corsOrigins
 				.split(",")
