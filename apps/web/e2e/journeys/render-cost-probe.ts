@@ -193,7 +193,7 @@ export async function installRenderCost(page: Page): Promise<void> {
 				),
 				causes: Object.entries(causes)
 					.sort((a, b) => b[1] - a[1])
-					.slice(0, 14) as [string, number][],
+					.slice(0, 40) as [string, number][],
 			}),
 		};
 		window.__renderCost = api;

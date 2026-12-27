@@ -90,7 +90,7 @@ import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { uploadThreadAttachment } from "@/lib/attachments";
-import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
+import { useOpeningRead } from "@/lib/attention/use-attention";
 import { onCompose } from "@/lib/compose";
 import {
 	envelopeOf,
@@ -359,11 +359,7 @@ function ThreadView({ id }: { id: string }) {
 	const [settling, setSettling] = useState(false);
 	// A phone's header keeps the title and folds its controls into ⋯ (#1101 category 5).
 	const phone = useMediaQuery(PHONE);
-	// Shared, so the router's own steps through a navigation redraw nothing.
-	const search = useSearch({
-		from: "/_authenticated/threads/$id",
-		structuralSharing: true,
-	});
+	const search = useSearch({ from: "/_authenticated/threads/$id" });
 	const navigate = useNavigate();
 	const panel = usePanel({
 		host,
