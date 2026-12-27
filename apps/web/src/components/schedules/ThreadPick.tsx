@@ -11,6 +11,7 @@ import {
 	useState,
 } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { fact } from "@/components/kit/fact";
 import { Listbox } from "@/components/kit/Listbox";
 import { KitPopover } from "@/components/kit/Popover";
 import { relTime } from "@/components/kit/rel-time";
@@ -80,7 +81,7 @@ export function ThreadPick({
 					status={shownStatus(row, statusFor(row.id, statusOf(row)).status)}
 				/>
 			)}
-			<span className="min-w-0 truncate">
+			<span className="min-w-0 truncate" {...fact("title")}>
 				{row ? titleOf(row) : value ? "Loading…" : "Pick a thread"}
 			</span>
 			<ChevronDown aria-hidden className="size-3.5 shrink-0 text-text-3" />
@@ -229,7 +230,9 @@ function ThreadList({
 							· {relTime(t.lastActivityAt, now, { past: true })}
 						</span>
 						{status !== "done" && status !== "settled" && (
-							<span className="shrink-0">· {statusWord(status)}</span>
+							<span className="shrink-0" {...fact("status")}>
+								· {statusWord(status)}
+							</span>
 						)}
 					</span>
 				</Listbox.Option>

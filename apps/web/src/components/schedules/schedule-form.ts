@@ -108,13 +108,13 @@ export function defaultWhen(timezone: string, now = new Date()): WhenForm {
 
 /** A stored recurrence back into the preset it came from; anything else opens as Cron. */
 export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
-	const clockOf = (at: string) =>
-		new Intl.DateTimeFormat("en-GB", {
-			timeZone: hostZone,
-			hour: "2-digit",
-			minute: "2-digit",
-			hourCycle: "h23",
-		}).format(new Date(at));
+	/** The wall clock in `hostZone`, as a time field holds it: HH:mm. */
+	const clockOf = (at: string) => {
+		const when = new Date(at);
+		return new Date(when.getTime() + zoneOffset(when, hostZone))
+			.toISOString()
+			.slice(11, 16);
+	};
 	if (r.type === "once")
 		return {
 			...defaultWhen(hostZone),

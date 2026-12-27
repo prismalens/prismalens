@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useRef } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { modelName } from "@/components/agent/agent-choice";
+import { fact } from "@/components/kit/fact";
 import { ContextMenu } from "@/components/kit/Menu";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
@@ -15,6 +16,7 @@ import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
+import { useRead } from "@/lib/api/read";
 import { cn } from "@/lib/utils";
 import { shortProject } from "./ProjectName";
 import { whenText } from "./schedule-time";
@@ -66,7 +68,9 @@ export function ScheduleRow({
 }) {
 	const acts = useScheduleActs(s);
 	const navigate = useNavigate();
-	const { data } = useHarnesses();
+	const harnesses = useRead("Agents", useHarnesses());
+	// Until they are read, the id and stored model stand for their names.
+	const data = harnesses.status === "ready" ? harnesses.data : undefined;
 	const on = s.state === "on";
 	const quiet = s.state === "off" || s.state === "sent";
 	const stuck = s.state === "stuck";
@@ -181,7 +185,7 @@ export function ScheduleRow({
 							<span className="-my-1 flex shrink-0">
 								<AgentMark id={s.agent.harness} className="size-3.5" />
 							</span>
-							<span className="truncate">
+							<span className="truncate" {...fact("model")}>
 								<span className="sr-only">
 									{agent?.label ?? s.agent.harness}{" "}
 								</span>

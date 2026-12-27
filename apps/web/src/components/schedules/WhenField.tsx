@@ -171,12 +171,10 @@ export function WhenField({
 				)}
 			</div>
 			{when.preset === "weekly" && (
-				// biome-ignore lint/a11y/useSemanticElements: a fieldset inside a fieldset would read "When" twice.
-				<div
-					role="group"
+				<fieldset
 					aria-label="Days"
 					aria-describedby={line}
-					className="grid grid-cols-7 gap-1 sm:flex"
+					className="m-0 grid min-w-0 grid-cols-7 gap-1 border-0 p-0 sm:flex"
 				>
 					{DAYS.map(([d, name]) => {
 						const on = when.days.includes(d);
@@ -204,7 +202,7 @@ export function WhenField({
 							</Press>
 						);
 					})}
-				</div>
+				</fieldset>
 			)}
 			<p
 				id={line}
