@@ -13,6 +13,7 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
+import { fact } from "@/components/kit/fact";
 import { cn } from "@/lib/utils";
 import {
 	bucketLabel,
@@ -146,6 +147,7 @@ export function UsageChart({
 										<div
 											key={l.text}
 											className="flex items-center gap-1.5 font-medium text-text-1 tabular-nums"
+											{...fact(measure === "cost" ? "cost" : "usage")}
 										>
 											{l.of && <CostSwatch of={l.of} />}
 											{l.text}
