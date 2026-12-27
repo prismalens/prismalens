@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { GitHostView, 
-	GitHostView,HostRepository, 
-	HostRepository,
-	Repository,} from "@prismalens/wire";
+import type { GitHostView, HostRepository, Repository } from "@prismalens/wire";
 import {
 	CODE_HOSTS,
 	codeHostFor,

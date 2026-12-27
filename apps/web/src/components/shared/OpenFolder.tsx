@@ -5,6 +5,7 @@ import { ChevronDown, Folder, SquareTerminal } from "lucide-react";
 import { AppMark } from "@/components/icons/app-marks";
 import { Menu } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { cn } from "@/lib/utils";
 import {
 	appEntries,
@@ -54,8 +55,7 @@ export function OpenFolder({
 			data-is="here"
 		>
 			<Hint label={note ?? label} meta={path} side="bottom">
-				<button
-					type="button"
+				<Press
 					aria-label={of ? `${label}: ${of}` : label}
 					aria-busy={read === "loading"}
 					data-read={read}
@@ -74,7 +74,7 @@ export function OpenFolder({
 						<Folder aria-hidden className="size-4" />
 					)}
 					{wide && "Open"}
-				</button>
+				</Press>
 			</Hint>
 			<Menu
 				label="Open in"
@@ -94,14 +94,13 @@ export function OpenFolder({
 						: []),
 				]}
 				trigger={
-					<button
-						type="button"
+					<Press
 						aria-label={of ? `Open ${of} in` : "Open in"}
 						className={cn(SPLIT, "w-6 text-text-3 touch:w-9", wide && "h-7")}
 						data-testid="details-open-with"
 					>
 						<ChevronDown aria-hidden className="size-3" />
-					</button>
+					</Press>
 				}
 			/>
 		</div>

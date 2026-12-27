@@ -580,7 +580,7 @@ function Row({
 				name={c.name}
 				sign={{ kind: "letter", tone: signToneFor(c.name, used) }}
 				images={false}
-				size="lg"
+				size="page"
 			/>
 			<label
 				htmlFor={disabled ? undefined : id}

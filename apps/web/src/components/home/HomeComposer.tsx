@@ -293,7 +293,7 @@ function SubjectPicker({
 	const signOf = (id: string) => {
 		const p = projects.find((x) => `project:${x.id}` === id);
 		return p ? (
-			<ProjectMark name={p.name} iconUrl={p.iconUrl} sign={p.sign} size="xs" />
+			<ProjectMark name={p.name} iconUrl={p.iconUrl} sign={p.sign} size="row" />
 		) : undefined;
 	};
 	const options: PickerOption[] = [

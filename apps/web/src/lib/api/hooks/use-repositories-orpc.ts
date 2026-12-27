@@ -215,6 +215,7 @@ export function useDeleteRepository() {
 
 /** Git in a project's plain folder (#1020): host only; the first commit stays the person's. */
 export function useStartGit(id: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.repositories.startGit.mutationOptions({

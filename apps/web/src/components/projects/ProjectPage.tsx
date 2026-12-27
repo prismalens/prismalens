@@ -10,6 +10,7 @@ import { BackMark, PageTop } from "@/components/settings/PageTop";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
 import { OpenFolder } from "@/components/shared/OpenFolder";
+import { Press } from "@/components/shared/Press";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -232,8 +233,7 @@ function ProjectName({
 		);
 	return (
 		<Hint label={p.fullName} meta="Press to rename">
-			<button
-				type="button"
+			<Press
 				onClick={() => setDraft(p.fullName)}
 				className="group/name -ml-1 flex min-w-0 items-center gap-1.5 rounded-control px-1 text-left outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-accent"
 				data-testid="project-rename"
@@ -243,7 +243,7 @@ function ProjectName({
 					aria-hidden
 					className="size-3.5 shrink-0 text-text-3 opacity-0 group-hover/name:opacity-100 group-focus-visible/name:opacity-100 max-md:hidden"
 				/>
-			</button>
+			</Press>
 		</Hint>
 	);
 }

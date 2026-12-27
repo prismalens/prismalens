@@ -22,6 +22,7 @@ import {
 import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
 import { MutationError } from "@/components/shared/MutationError";
 import { PathTail } from "@/components/shared/PathTail";
+import { Press } from "@/components/shared/Press";
 import {
 	PANEL_ROW,
 	SettingGroup,
@@ -483,15 +484,14 @@ function CopyIn({
 					data-testid="copy-in"
 				>
 					{path}
-					<button
-						type="button"
+					<Press
 						aria-label={`Don't copy ${path}`}
 						disabled={disabled}
 						onClick={() => onChange(value.filter((v) => v !== path))}
 						className="flex size-6 items-center justify-center rounded-control text-text-3 hover:text-text-1 touch:size-9"
 					>
 						<X aria-hidden className="size-3" />
-					</button>
+					</Press>
 				</span>
 			))}
 			<Input

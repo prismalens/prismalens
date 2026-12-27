@@ -88,8 +88,8 @@ const waysOf = (choices: readonly HostChoice[], agents: boolean): Way[] => [
 					label: "Your agents",
 					icon: (
 						<span className="flex h-5 items-center gap-1">
-							<AgentMark id="claude-code" className="size-4.5" />
-							<AgentMark id="codex" className="size-4.5" />
+							<AgentMark id="claude-code" size="title" />
+							<AgentMark id="codex" size="title" />
 						</span>
 					),
 					testId: "agents",

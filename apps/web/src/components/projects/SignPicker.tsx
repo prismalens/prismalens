@@ -12,6 +12,7 @@ import { ImagePlus } from "lucide-react";
 import { type DragEvent, useId, useRef, useState } from "react";
 import { KitPopover } from "@/components/kit/Popover";
 import { MutationError } from "@/components/shared/MutationError";
+import { Press } from "@/components/shared/Press";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import {
 	ProjectMarkView,
@@ -58,7 +59,7 @@ export function SignPicker({
 			name={p.fullName}
 			iconUrl={p.iconUrl}
 			sign={sign}
-			size="page"
+			size="title"
 		/>
 	);
 	return (
@@ -70,8 +71,7 @@ export function SignPicker({
 			open={open}
 			onOpenChange={onOpenChange}
 			trigger={
-				<button
-					type="button"
+				<Press
 					aria-label={`Change ${p.fullName}'s sign`}
 					className="shrink-0 rounded-[12px] outline-none focus-visible:ring-2 focus-visible:ring-accent"
 					onDragOver={(e) => e.preventDefault()}
@@ -82,14 +82,13 @@ export function SignPicker({
 					data-testid="project-sign"
 				>
 					{mark}
-				</button>
+				</Press>
 			}
 		>
 			<div className="flex flex-col gap-3 p-3" data-testid="sign-panel">
 				<div className="flex flex-wrap items-center gap-1.5">
 					{sign?.foundLogo && (
-						<button
-							type="button"
+						<Press
 							aria-label="The logo found in the repository"
 							aria-pressed={sign.kind === "logo"}
 							className={CELL}
@@ -99,12 +98,11 @@ export function SignPicker({
 							<ProjectMark
 								name={p.fullName}
 								iconUrl={sign.foundLogo}
-								size="sm"
+								size="page"
 							/>
-						</button>
+						</Press>
 					)}
-					<button
-						type="button"
+					<Press
 						aria-label="Its letter"
 						aria-pressed={sign?.kind === "letter"}
 						className={CELL}
@@ -114,10 +112,10 @@ export function SignPicker({
 						<ProjectMarkView
 							name={p.fullName}
 							sign={{ kind: "letter", tone }}
-							size="sm"
+							size="page"
 							images={false}
 						/>
-					</button>
+					</Press>
 					<Button
 						variant="secondary"
 						className="ml-auto"
@@ -141,9 +139,8 @@ export function SignPicker({
 				</div>
 				<fieldset aria-label="Colour" className="grid grid-cols-8 gap-0.5">
 					{SIGN_TONES.map((name, i) => (
-						<button
+						<Press
 							key={name}
-							type="button"
 							aria-label={name}
 							aria-pressed={
 								(sign?.kind === "letter" || sign?.kind === "icon") && tone === i
@@ -162,7 +159,7 @@ export function SignPicker({
 								className="sign-tone size-5 rounded-full"
 								style={toneStyle(i)}
 							/>
-						</button>
+						</Press>
 					))}
 				</fieldset>
 				<fieldset
@@ -172,9 +169,8 @@ export function SignPicker({
 					{SIGN_ICONS.map((icon) => {
 						const Icon = SIGN_ICON[icon];
 						return (
-							<button
+							<Press
 								key={icon}
-								type="button"
 								aria-label={icon}
 								aria-pressed={sign?.kind === "icon" && sign.icon === icon}
 								className={CELL}
@@ -182,7 +178,7 @@ export function SignPicker({
 								data-testid="sign-icon"
 							>
 								<Icon className="size-4" />
-							</button>
+							</Press>
 						);
 					})}
 				</fieldset>

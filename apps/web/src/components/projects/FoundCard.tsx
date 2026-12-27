@@ -10,6 +10,7 @@ import type {
 import { Folder, Folders, FolderX, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Status } from "@/components/kit/Status";
+import { MutationError } from "@/components/shared/MutationError";
 import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { Ring } from "@/components/shared/Ring";
 import { Swap } from "@/components/shared/Stay";
@@ -221,7 +222,7 @@ export function FoundCard({
 										: { kind: "letter", tone: f?.sign?.tone ?? tone }
 								}
 								images={false}
-								size="xl"
+								size="title"
 							/>
 						)}
 					</span>
@@ -234,13 +235,11 @@ export function FoundCard({
 							{f.name}
 						</span>
 					)}
-					<span
-						role="alert"
-						className="line-clamp-2 text-meta text-danger wrap-anywhere"
-						data-testid="add-project-error"
-					>
-						{error}
-					</span>
+					<MutationError
+						error={error}
+						className="wrap-anywhere"
+						testId="add-project-error"
+					/>
 				</span>
 			) : (
 				f && (

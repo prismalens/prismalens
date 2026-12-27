@@ -262,7 +262,7 @@ export function Palette({
 							name={r.fullName}
 							iconUrl={r.iconUrl}
 							sign={r.sign}
-							size="sm"
+							size="row"
 						/>
 					),
 					run: () => void navigate({ to: "/new", search: { project: r.id } }),

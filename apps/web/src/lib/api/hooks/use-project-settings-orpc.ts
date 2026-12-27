@@ -157,6 +157,7 @@ export function useOpenProjectFolder() {
 
 /** The sign shows at once in the page's own cache; every list reads it again. */
 export function useSetProjectSign() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.projectSettings.setSign.mutationOptions({
@@ -169,5 +170,6 @@ export function useSetProjectSign() {
 
 /** Each project's waits, works, pull requests and last use; the thread list's own live topic reads it again. */
 export function useProjectActivity() {
+	const { orpc } = useHost();
 	return useQuery(orpc.threads.byProject.queryOptions({ input: {} }));
 }

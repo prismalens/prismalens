@@ -19,6 +19,7 @@ import { KitPopover } from "@/components/kit/Popover";
 import { Status } from "@/components/kit/Status";
 import { hostKind } from "@/components/settings/source-words";
 import { Hint } from "@/components/shared/Hint";
+import { Press } from "@/components/shared/Press";
 import { Stay, Swap } from "@/components/shared/Stay";
 import { cn } from "@/lib/utils";
 
@@ -156,8 +157,7 @@ function Slot({
 		<span className="flex w-9 shrink-0 justify-start">
 			<Stay show={show}>
 				<Hint label={label}>
-					<button
-						type="button"
+					<Press
 						aria-label={label}
 						onClick={onPress}
 						className={cn(
@@ -168,7 +168,7 @@ function Slot({
 					>
 						{children}
 						{n > 1 && n}
-					</button>
+					</Press>
 				</Hint>
 			</Stay>
 		</span>
@@ -261,8 +261,7 @@ export function PullSlot({
 				dismiss="tab-out"
 				contentProps={{ onOpenAutoFocus: (e) => e.preventDefault() }}
 				trigger={
-					<button
-						type="button"
+					<Press
 						aria-label={says}
 						className={cn(
 							SMALL,
@@ -272,7 +271,7 @@ export function PullSlot({
 					>
 						<PullGlyph tone={first.tone} />
 						{n}
-					</button>
+					</Press>
 				}
 			>
 				{List && (
