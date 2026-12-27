@@ -446,12 +446,12 @@ export function DiffSurface({
 						/>
 					)}
 					<p
-						className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums @max-sm:order-last @max-sm:basis-full @max-sm:px-2"
+						className="m-0 min-w-0 flex-1 truncate text-meta text-text-2 tabular-nums @max-[25rem]:order-last @max-[25rem]:basis-full @max-[25rem]:px-2"
 						data-testid="diff-scope-named"
 					>
 						{ok && review && (
 							<>
-								<span className="@max-sm:hidden">{"· "}</span>
+								<span className="@max-[25rem]:hidden">{"· "}</span>
 								{ok.files.length} {ok.files.length === 1 ? "file" : "files"}{" "}
 								<span className="text-ok" data-testid="diff-total-add">
 									+{ok.additions}
