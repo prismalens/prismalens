@@ -47,7 +47,7 @@ const GRAPH = graphOf([
 	[`${FE}/registry/registry.gen.ts`, `${FE}/lib/entry-only.ts`],
 	[`${FE}/components/kit/Menu.tsx`, `${FE}/registry/registry.gen.ts`],
 	[`${API}/modules/threads/threads.service.ts`, `${API}/lib/tree.ts`],
-	[`${API}/core/settings/settings.module.ts`, `${API}/lib/tree.ts`],
+	[`${API}/bootstrap/build/host.ts`, `${API}/lib/tree.ts`],
 	[
 		`${FE}/components/settings/Form.tsx`,
 		"packages/wire/src/contracts/schedules.ts",
@@ -73,7 +73,7 @@ test("a changed file, in a workspace package too, reaches the areas whose roots 
 	);
 });
 
-test("a Nest module file, the route tree and the generated registry are wiring, not use, so an import through them reaches no area", () => {
+test("the API's build files, the route tree and the generated registry are wiring, not use, so an import through them reaches no area", () => {
 	assert.deepEqual(reach([`${API}/lib/tree.ts`]), {
 		areas: ["thread"],
 		specs: [],

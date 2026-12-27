@@ -17,11 +17,6 @@ const STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z /;
  * @type {[string, RegExp][]}
  */
 const LINE_PATTERNS = [
-	// Nest's ConsoleLogger: `[Nest] 123  - 12/08/2026, 4:53:36 PM    WARN [Context] message`.
-	[
-		"nest",
-		/^\[Nest\]\s+\d+\s+-\s+.*?\s(?:WARN|ERROR|FATAL)\s+(\[[^\]]+\]\s.*)$/,
-	],
 	// @prismalens/logger through pino-pretty: `WARN: message {"context":"Cron"}`.
 	["pino", /^(?:WARN|ERROR|FATAL): (.*?)(?:\s\{".*\})?$/],
 	// `(node:123) [DEP0190] DeprecationWarning: …` and Node's other process warnings.

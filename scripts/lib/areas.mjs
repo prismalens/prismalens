@@ -19,11 +19,11 @@ const MANIFEST = `${FRONTEND}/src/registry/registry.manifest.json`;
 /** A generated module, by its path or its import specifier: `routeTree.gen.ts`, `./registry.agent.gen.ts`, `@/registry/registry.gen`. */
 const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
 /**
- * Wiring, not use: a generated file (the route tree, a registry) imports every entry, and a Nest module
- * file imports the modules it injects from. Following either would make every file reach every area; a change to one reaches its own owners.
+ * Wiring, not use: a generated file (the route tree, a registry) imports every entry, and the API's build
+ * files import every service. Following either would make every file reach every area; a change to one reaches its own owners.
  */
 const wiring = (/** @type {string} */ f) =>
-	generated(f) || (f.startsWith(`${API}/src/`) && f.endsWith(".module.ts"));
+	generated(f) || f.startsWith(`${API}/src/bootstrap/build/`);
 /** Test files: they import sources, and no page or request loads them. */
 const TEST =
 	/\.(test|spec)\.[cm]?[jt]sx?$|^apps\/web\/src\/(test\/|test-setup\.ts$)|^apps\/runtime\/test\//;

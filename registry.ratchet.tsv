@@ -8,9 +8,7 @@ apps/runtime/src/agents/harness/harness.service.ts	agent-id-handmade	1
 apps/runtime/src/automation/wakes/session-lifecycle.service.ts	as-never	1
 apps/runtime/src/host/access/instance-identity.ts	biome-ignore	1
 apps/runtime/src/host/config/harness-selection.ts	agent-id-handmade	2
-apps/runtime/src/host/logger/integrations/nestjs/index.ts	biome-ignore	1
 apps/runtime/src/host/settings/settings.service.ts	as-never	2
-apps/runtime/src/integrations/api/token-refresh.processor.ts	biome-ignore	2
 apps/runtime/src/integrations/templates/git-host-token.ts	L9	1
 apps/runtime/src/integrations/templates/github.ts	L9	1
 apps/runtime/src/projects/run-workspaces/editors.ts	L9	1
