@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ActionId } from "@/components/kit/actions";
 import { useAppCommand } from "@/lib/app-commands";
+import { useHost } from "@/lib/host/session";
 import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
 import { TERMINAL_WHY } from "@/lib/terminal/why";
@@ -56,7 +56,10 @@ export function useThreadPanes(o: {
 	const [layout, setLayoutState] = useState<PaneLayout>(() =>
 		rememberedLayout(host, threadId),
 	);
-	useEffect(() => setLayoutState(rememberedLayout(host, threadId)), [host, threadId]);
+	useEffect(
+		() => setLayoutState(rememberedLayout(host, threadId)),
+		[host, threadId],
+	);
 	const setLayout = useCallback(
 		(next: (l: PaneLayout) => PaneLayout) =>
 			setLayoutState((l) => {

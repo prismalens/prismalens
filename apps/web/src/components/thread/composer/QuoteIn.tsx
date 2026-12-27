@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import { MessageSquare, SquarePen } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Problem } from "@/components/shared/State";
@@ -21,6 +20,7 @@ import {
 import { ToastAction } from "@/components/ui/toast";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import { notice } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { cn } from "@/lib/utils";
 import { holdForThread, openThreadAt, type QuoteChip } from "./quote";
 

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { useEffect, useRef, useState } from "react";
+import { useHost } from "@/lib/host/session";
 import { agentStepMessage } from "@/lib/thread-events";
 
 interface StreamState {

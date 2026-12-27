@@ -19,7 +19,10 @@ afterEach(() => {
 it("asks for the place you left, and for the first unseen event if that is gone", () => {
 	expect(threadLanding(host, "fresh")).toEqual({ position: "unread" });
 	keepThreadView(host, "left", { place });
-	expect(threadLanding(host, "left")).toEqual({ at: "main:7", position: "unread" });
+	expect(threadLanding(host, "left")).toEqual({
+		at: "main:7",
+		position: "unread",
+	});
 	window.location.hash = "#item-main:3";
 	expect(threadLanding(host, "left")).toEqual({ at: "main:3" });
 });

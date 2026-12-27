@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	QueryClient,
-	QueryClientContext,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientContext } from "@tanstack/react-query";
 import { useContext } from "react";
 import { client, homeReads, orpc } from "@/lib/api/orpc-client";
 import type { ReadCursor } from "@/lib/api/read-cursor";

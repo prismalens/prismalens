@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import type { PendingAsk } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -24,6 +23,7 @@ import { knownAccessLevel } from "@/lib/access-levels";
 import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
+import { useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 

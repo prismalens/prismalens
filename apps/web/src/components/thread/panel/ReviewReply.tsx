@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { perHost } from "@/lib/host/session";
 import type { PrReplyFailure, PrReviewThread } from "@prismalens/wire";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -11,6 +10,7 @@ import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { orpc } from "@/lib/api/orpc-client";
+import { perHost } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 import { ownError } from "@/lib/save-errors";
 import { pullThread } from "@/lib/thread-pull";

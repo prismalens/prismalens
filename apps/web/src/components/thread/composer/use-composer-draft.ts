@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AnyHost, perHost } from "@/lib/host/session";
 import {
 	type ComposerDoc,
 	type ComposerDraft,
@@ -16,13 +15,20 @@ import {
 	sameDoc,
 } from "@prismalens/wire";
 import type { QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import {
 	fetchServerDraft,
 	useSaveDraft,
 	useServerDraft,
 } from "@/lib/api/hooks/use-drafts-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { type AnyHost, perHost } from "@/lib/host/session";
 import {
 	type DraftContent,
 	isEmptyContent,
@@ -239,7 +245,8 @@ export function useComposerDraft({
 			const current = conflictCurrent(e);
 			if (!current) {
 				const why = refusalOf(e);
-				if (why && held.fresh.get(scope) === began) refuseScope(client, scope, c, why);
+				if (why && held.fresh.get(scope) === began)
+					refuseScope(client, scope, c, why);
 				return; // The journal keeps it for the next load.
 			}
 			// Another device sent this draft: saving again would bring its sent text back there (#1193).

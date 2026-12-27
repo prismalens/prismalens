@@ -10,7 +10,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import ts from "typescript";
-import { formatTsv, parseTsv } from "../../../tools/registry/src/ratchet.ts";
+import {
+	formatTsv,
+	parseTsv,
+} from "../../../packages/wire/src/registry/ratchet.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SELF = "scripts/shared-ui.ts";

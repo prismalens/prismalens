@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useHost } from "@/lib/host/session";
 import { Globe } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { KitPopover } from "@/components/kit/Popover";
@@ -11,6 +10,7 @@ import {
 	useBrowserSettings,
 	useBrowserStatus,
 } from "@/lib/api/hooks/use-browser-orpc";
+import { useHost } from "@/lib/host/session";
 import { cn } from "@/lib/utils";
 import { hasDesktopBrowser } from "./panel/panel-links";
 import { pickBrowserTab } from "./panel/thread-browser";

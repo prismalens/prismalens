@@ -3,13 +3,6 @@
 
 "use client";
 
-/**
- * A long thread read in windows (#1101 cat 12): one round trip opens it at the tail,
- * a linked item or a named position; pages load before and after as the reader
- * scrolls; a jump loads the page around its target; the stream resumes from a
- * commit cursor and reconnects without a reload; a cached window renders first.
- */
-import { useHost } from "@/lib/host/session";
 import type { CanonicalEvent } from "@prismalens/wire";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import {
@@ -26,6 +19,13 @@ import {
 	watchSilence,
 } from "@/lib/api/stream-liveness";
 import { firstContentOf, markFirstContent } from "@/lib/first-paint";
+/**
+ * A long thread read in windows (#1101 cat 12): one round trip opens it at the tail,
+ * a linked item or a named position; pages load before and after as the reader
+ * scrolls; a jump loads the page around its target; the stream resumes from a
+ * commit cursor and reconnects without a reload; a cached window renders first.
+ */
+import { useHost } from "@/lib/host/session";
 import {
 	loadThreadSchemas,
 	type ThreadSchemas,

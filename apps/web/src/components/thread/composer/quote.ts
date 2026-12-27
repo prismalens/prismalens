@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AnyHost, hostSession } from "@/lib/host/session";
 import type { Quote, ReferenceRef } from "@prismalens/wire";
 import type { HarnessId } from "@prismalens/wire/config/harness";
+import { type AnyHost, hostSession } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 
 /** A quote is cut here (#1024); the chip says so. */
@@ -140,7 +140,10 @@ export function holdForThread(host: AnyHost, threadId: string, q: QuoteChip) {
 			h.quote.source.threadId === q.quote.source.threadId &&
 			h.quote.source.key === q.quote.source.key;
 		if (held.some(same)) return;
-		sessionStorage.setItem(heldKey(host, threadId), JSON.stringify([...held, q]));
+		sessionStorage.setItem(
+			heldKey(host, threadId),
+			JSON.stringify([...held, q]),
+		);
 	} catch {
 		// No storage: the quote is lost, as a closed tab's would be.
 	}

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ThreadRow, ThreadUnit } from "@prismalens/wire";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	Activity,
 	act,
@@ -155,9 +155,7 @@ beforeEach(() => {
 	const page = createRoot(container);
 	root = {
 		render: (ui) =>
-			page.render(
-				createElement(QueryClientProvider, { client: host }, ui),
-			),
+			page.render(createElement(QueryClientProvider, { client: host }, ui)),
 		unmount: () => page.unmount(),
 	};
 });

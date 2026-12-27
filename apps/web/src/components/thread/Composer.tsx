@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AnyHost, hostSession, perHost } from "@/lib/host/session";
 import {
 	ACCESS_LEVEL_LABEL,
 	type ChipAttrs,
@@ -115,6 +114,7 @@ import {
 } from "@/lib/composer-send";
 import { openContextMeter } from "@/lib/context-meter";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { type AnyHost, hostSession, perHost } from "@/lib/host/session";
 import { whenIdle } from "@/lib/lazy";
 import { randomId } from "@/lib/random-id";
 import { textProblem } from "@/lib/send-problems";
@@ -980,7 +980,8 @@ export function Composer({
 				const file =
 					f.pasted !== undefined
 						? new File([f.pasted], f.name, { type: f.type })
-						: ((await keptFile(client, scope, f)) ?? (await draftFileBytes(client, scope, f)));
+						: ((await keptFile(client, scope, f)) ??
+							(await draftFileBytes(client, scope, f)));
 				return file ? ([f.key, chipFile(file)] as const) : null;
 			}),
 		).then((back) => {
@@ -1665,7 +1666,8 @@ export function Composer({
 		void Promise.all(
 			docParts(back).files.map(async (f) => {
 				const file =
-					sentFile(client, f.key) ?? (await sentFileBytes(client, f.key, f.name, f.type));
+					sentFile(client, f.key) ??
+					(await sentFileBytes(client, f.key, f.name, f.type));
 				return file ? ([f.key, chipFile(file)] as const) : null;
 			}),
 		).then((list) => {

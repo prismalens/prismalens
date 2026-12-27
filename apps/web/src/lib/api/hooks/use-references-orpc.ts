@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ReferenceSearchInput } from "@prismalens/wire";
-import {
-	type QueryClient,
-	useMutation,
-	useQuery,
-} from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useHost } from "@/lib/host/session";
 import { orpc } from "../orpc-client";
