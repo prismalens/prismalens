@@ -139,6 +139,25 @@ describe("Creating and editing over HTTP", () => {
 		}
 		expect(await (await pl.prisma()).cronJob.findMany({ where: { threadId: id } })).toEqual([before]);
 	});
+
+	it("takes times 4 minutes apart on POST and PATCH", async () => {
+		const id = await idle();
+		const kept = await kit.job(id, "kept");
+		const recurrence = { type: "cron", expr: "*/4 * * * *", timezone: "UTC" } as const;
+		const FOUR = 4 * MINUTE;
+		const due = () => new Date((Math.floor(Date.now() / FOUR) + 1) * FOUR).toISOString();
+
+		for (const save of [() => post(id, { recurrence }), () => patch(id, kept.id, { recurrence })]) {
+			// Two readings: the request may straddle a due time.
+			const first = due();
+			const saved = await save();
+			const nexts = [first, due()];
+
+			expect([saved.schedule, saved.recurrence]).toEqual(["*/4 * * * *", recurrence]);
+			expect(nexts).toContain(saved.next);
+			expect((await kit.jobRow(saved.id)).nextAt?.toISOString()).toBe(saved.next);
+		}
+	});
 });
 
 describe("A one-time job made to repeat", () => {
