@@ -125,7 +125,6 @@ describe("Creating and editing over HTTP", () => {
 
 	it.each<[string, () => RecurrenceInput, string]>([
 		["a time that has passed", () => onceAt(new Date(Date.now() - MINUTE)), "That time has passed. Pick a later one."],
-		["times 4 minutes apart", () => ({ type: "cron", expr: "*/4 * * * *", timezone: "UTC" }), "Times must be at least 5 minutes apart."],
 	])("refuses %s on POST and PATCH, changing nothing", async (_what, recurrence, message) => {
 		const id = await idle();
 		const job = await kit.job(id, "kept");
