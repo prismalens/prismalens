@@ -243,6 +243,16 @@ describe("deliverShared (#1180 §3.3)", () => {
 		const rel = relative(process.cwd(), bin);
 		expect(resolveCommand("docs", { PATH: rel }, "linux")).toBe(join(bin, "docs"));
 	});
+
+	it("on Windows takes the file it can start, not the extensionless script beside it", () => {
+		const bin = mkdtempSync(join(dir, "win-"));
+		for (const f of ["npx", "npx.cmd", "plain", "tool.cmd", "tool.cmd.cmd"])
+			writeFileSync(join(bin, f), "x");
+		const env = { PATH: bin, PATHEXT: ".cmd" };
+		expect(
+			["npx", "plain", "tool.cmd"].map((c) => resolveCommand(c, env, "win32")),
+		).toEqual([join(bin, "npx.cmd"), join(bin, "plain"), join(bin, "tool.cmd")]);
+	});
 });
 
 describe("a node script relative to the session's folder (#1180 §3.3)", () => {

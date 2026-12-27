@@ -14,12 +14,13 @@ import {
 	type PullRequest,
 	type RunWorkspace,
 } from "@prismalens/wire";
+import { LRUCache } from "lru-cache";
 import { workspaceRepoName } from "../../agents/harness/git-credential.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
 } from "../../agents/harness/git-spawn.js";
-import * as clock from "../../host/clock.js";
+import { expiresAfter } from "../../host/clock.js";
 import {
 	branchOfDir,
 	gitDirOf,
@@ -190,10 +191,10 @@ const GIT_LAYOUTS = new Set<RunWorkspace["layout"]>([
 	"multi",
 	"in_place",
 ]);
-const cache = new Map<
-	string,
-	{ at: number; state: Promise<GitState | null> }
->();
+const cache = new LRUCache<string, Promise<GitState | null>>({
+	max: 500,
+	...expiresAfter(TTL_MS),
+});
 onRemoteHead(() => cache.clear());
 
 export function forgetGitState() {
@@ -203,14 +204,13 @@ export function forgetGitState() {
 /** The workspace's worst state across its own repos, kept a few seconds per workspace. */
 export function workspaceGitState(
 	ws: RunWorkspace | null,
-	now = clock.now(),
 ): Promise<GitState | null> {
 	if (!ws || !GIT_LAYOUTS.has(ws.layout)) return Promise.resolve(null);
 	const key = JSON.stringify(
 		ws.repos.map((r, i) => [r.dir, workspaceRepoName(r, i)]),
 	);
-	const kept = cache.get(key);
-	if (kept && now - kept.at < TTL_MS) return kept.state;
+	const kept = cache.peek(key);
+	if (kept) return kept;
 	const state = Promise.all(
 		ws.repos.map(async (r, i) => {
 			const state = await readGitState(r.dir);
@@ -224,7 +224,6 @@ export function workspaceGitState(
 				.filter((s): s is GitState => !!s)
 				.sort((a, b) => RANK[a.state] - RANK[b.state])[0] ?? null,
 	);
-	cache.set(key, { at: now, state });
-	if (cache.size > 500) cache.delete(cache.keys().next().value as string);
+	cache.set(key, state);
 	return state;
 }

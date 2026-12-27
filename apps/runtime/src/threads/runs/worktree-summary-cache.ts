@@ -4,20 +4,15 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { WorktreeFile } from "@prismalens/wire";
+import { LRUCache } from "lru-cache";
 
 export function createWorktreeSummaryCache(capacity = 32) {
-	const entries = new Map<string, WorktreeFile[]>();
-	const keep = (key: string, files: WorktreeFile[]) => {
-		if (!entries.has(key) && entries.size >= capacity) {
-			const oldest = entries.keys().next().value;
-			if (oldest !== undefined) entries.delete(oldest);
-		}
-		entries.set(key, files);
-	};
+	// Read with `peek`, so the oldest written is evicted, not the least read.
+	const entries = new LRUCache<string, WorktreeFile[]>({ max: capacity });
 	const file = (gitDir: string) => join(gitDir, "pl-between.json");
 	return {
 		async get(gitDir: string, key: string) {
-			const hit = entries.get(key);
+			const hit = entries.peek(key);
 			if (hit) return hit.map((entry) => ({ ...entry }));
 			// The run's latest summary survives a server restart.
 			const kept = await readFile(file(gitDir), "utf8")
@@ -27,11 +22,11 @@ export function createWorktreeSummaryCache(capacity = 32) {
 				)
 				.catch(() => undefined);
 			if (kept?.key !== key || !kept.files) return undefined;
-			keep(key, kept.files);
+			entries.set(key, kept.files);
 			return kept.files.map((entry) => ({ ...entry }));
 		},
 		async set(gitDir: string, key: string, files: WorktreeFile[]) {
-			keep(
+			entries.set(
 				key,
 				files.map((entry) => ({ ...entry })),
 			);
