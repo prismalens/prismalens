@@ -18,6 +18,9 @@ catalogs:
     '@orpc/contract':
       specifier: ^1.17.3
       version: 1.17.3
+    '@orpc/openapi-client':
+      specifier: ^1.17.3
+      version: 1.17.3
     '@types/node':
       specifier: ^26.6.12
       version: 26.6.12
@@ -49,7 +52,6 @@ overrides:
   '@prisma/config>effect': ^3.22.1
   vite: ^8.3.3
   ws: '>=8.21.0'
-  multer: '>=2.5.0'
   solid-js: ^1.9.4
   '@hono/node-server': '>=1.19.13'
   js-yaml@5: ^5.2.2
@@ -242,24 +244,21 @@ importers:
       '@nestjs/event-emitter':
         specifier: ^12.0.3
         version: 12.0.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)
-      '@nestjs/platform-express':
-        specifier: ^12.6.3
-        version: 12.6.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(rxjs@7.8.2)
-      '@nestjs/serve-static':
-        specifier: ^12.1.1
-        version: 12.1.1(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(express@5.3.0)
       '@nestjs/throttler':
         specifier: ^6.8.0
         version: 6.8.0(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(reflect-metadata@0.2.2)
-      '@orpc/nest':
-        specifier: ^1.17.3
-        version: 1.17.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@opentelemetry/api@1.9.1)(express@5.3.0)(rxjs@7.8.2)(ws@8.23.2)
       '@orpc/openapi':
         specifier: ^1.17.3
         version: 1.17.3(@opentelemetry/api@1.9.1)(ws@8.23.2)
+      '@orpc/openapi-client':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.9.1)
       '@orpc/server':
         specifier: ^1.17.3
         version: 1.17.3(@opentelemetry/api@1.9.1)(ws@8.23.2)
+      '@orpc/standard-server-node':
+        specifier: ^1.17.3
+        version: 1.17.3(@opentelemetry/api@1.9.1)
       '@orpc/zod':
         specifier: ^1.17.3
         version: 1.17.3(@opentelemetry/api@1.9.1)(@orpc/contract@1.17.3(@opentelemetry/api@1.9.1))(@orpc/server@1.17.3(@opentelemetry/api@1.9.1)(ws@8.23.2))(ws@8.23.2)(zod@4.6.7)
@@ -290,18 +289,15 @@ importers:
       citty:
         specifier: ^0.2.2
         version: 0.2.2
-      class-transformer:
-        specifier: ^0.5.1
-        version: 0.5.1
-      class-validator:
-        specifier: ^0.15.1
-        version: 0.15.1
       compression:
         specifier: 1.8.2
         version: 1.8.2
       consola:
         specifier: ^3.4.2
         version: 3.4.2
+      cors:
+        specifier: ^2.8.6
+        version: 2.8.6
       croner:
         specifier: ^11.1.0
         version: 11.1.0
@@ -432,6 +428,9 @@ importers:
       '@types/compression':
         specifier: 1.8.1
         version: 1.8.1
+      '@types/cors':
+        specifier: ^2.8.19
+        version: 2.8.19
       '@types/express':
         specifier: ^5.0.6
         version: 5.0.6
@@ -2117,26 +2116,6 @@ packages:
       prettier:
         optional: true
 
-  '@nestjs/serve-static@12.1.1':
-    resolution: {integrity: sha512-6eY7bYx1pEyD9TPZkpniE0/nrhDHuWOCoBlJXCrO4SOqa/jJU0qweq3rj0v4VR3/w83mu/ddv8QXI/+m5d8I1w==}
-    engines: {node: ^20.19.0 || ^22.12.0 || >=23.0.0}
-    peerDependencies:
-      '@fastify/static': ^10.0.0
-      '@nestjs/common': ^12.0.0
-      '@nestjs/core': ^12.0.0
-      '@nestjs/platform-node': ^12.3.1
-      express: ^5.0.1
-      fastify: ^5.2.1
-    peerDependenciesMeta:
-      '@fastify/static':
-        optional: true
-      '@nestjs/platform-node':
-        optional: true
-      express:
-        optional: true
-      fastify:
-        optional: true
-
   '@nestjs/testing@12.7.4':
     resolution: {integrity: sha512-ArQIV99IWdI5i0rMbZQ95JxQx2u6ggzDc55k/AkT55f80/UtWxRIxO0a+fzy+TmhMPE+gZV+I9hy6nL/GeABaQ==}
     peerDependencies:
@@ -2223,20 +2202,6 @@ packages:
 
   '@orpc/json-schema@1.17.3':
     resolution: {integrity: sha512-QBqtB/GjzMansytoUr7UoVVq2O6Q/50Y2jeSQmIFIxb5w/uI7I7nVJNt4WavYROuhyU538UBgK5F0kFcReXoag==}
-
-  '@orpc/nest@1.17.3':
-    resolution: {integrity: sha512-GCB7VrhDwUtKW6URrRN1mKWgkccspgzOY9knLLMKdO+CeXLypjHoqCK3Ot4FGHLCwfM+xgqYWeuqygdwKiM+uA==}
-    peerDependencies:
-      '@nestjs/common': '>=11.0.0'
-      '@nestjs/core': '>=11.0.0'
-      express: '>=5.0.0'
-      fastify: '>=5.0.0'
-      rxjs: '>=7.0.0'
-    peerDependenciesMeta:
-      express:
-        optional: true
-      fastify:
-        optional: true
 
   '@orpc/openapi-client@1.17.3':
     resolution: {integrity: sha512-7ht9SPP1RglLyJ7hV3YJES66k9LypaGCsng+UiXTQm4k2fuiH/YVW+qnyIwcMt+S0PRV71cd62AdQpVVxpmOFw==}
@@ -4089,6 +4054,9 @@ packages:
 
   '@types/cookies@0.9.2':
     resolution: {integrity: sha512-1AvkDdZM2dbyFybL4fxpuNCaWyv//0AwsuUk2DWeXyM1/5ZKm6W3z6mQi24RZ4l2ucY+bkSHzbDVpySqPGuV8A==}
+
+  '@types/cors@2.8.19':
+    resolution: {integrity: sha512-mFNylyeyqN93lfe/9CSxOGREz8cpzAhH+E93xJ4xWQf62V8sQ/24reV2nyzUWM6H6Xji+GGHpkbLe7pVoUEskg==}
 
   '@types/culori@4.0.1':
     resolution: {integrity: sha512-43M51r/22CjhbOXyGT361GZ9vncSVQ39u62x5eJdBQFviI8zWp2X5jzqg7k4M6PVgDQAClpy2bUe2dtwEgEDVQ==}
@@ -10145,6 +10113,7 @@ snapshots:
       tslib: 2.9.1
     transitivePeerDependencies:
       - supports-color
+    optional: true
 
   '@nestjs/schematics@12.0.17(chokidar@5.0.0)(prettier@3.10.1)(typescript@5.9.3)':
     dependencies:
@@ -10171,14 +10140,6 @@ snapshots:
       prettier: 3.10.1
     transitivePeerDependencies:
       - chokidar
-
-  '@nestjs/serve-static@12.1.1(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(express@5.3.0)':
-    dependencies:
-      '@nestjs/common': 12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      path-to-regexp: 8.4.2
-    optionalDependencies:
-      express: 5.3.0
 
   '@nestjs/testing@12.7.4(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)':
     dependencies:
@@ -10291,28 +10252,6 @@ snapshots:
       - '@opentelemetry/api'
       - crossws
       - fastify
-      - ws
-
-  '@orpc/nest@1.17.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@opentelemetry/api@1.9.1)(express@5.3.0)(rxjs@7.8.2)(ws@8.23.2)':
-    dependencies:
-      '@nestjs/common': 12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@orpc/client': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/contract': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/openapi': 1.17.3(@opentelemetry/api@1.9.1)(ws@8.23.2)
-      '@orpc/openapi-client': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/server': 1.17.3(@opentelemetry/api@1.9.1)(ws@8.23.2)
-      '@orpc/shared': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/standard-server': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/standard-server-fastify': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/standard-server-fetch': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/standard-server-node': 1.17.3(@opentelemetry/api@1.9.1)
-      rxjs: 7.8.2
-    optionalDependencies:
-      express: 5.3.0
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-      - crossws
       - ws
 
   '@orpc/openapi-client@1.17.3(@opentelemetry/api@1.9.1)':
@@ -12296,6 +12235,10 @@ snapshots:
       '@types/keygrip': 1.0.6
       '@types/node': 26.6.12
 
+  '@types/cors@2.8.19':
+    dependencies:
+      '@types/node': 26.6.12
+
   '@types/culori@4.0.1': {}
 
   '@types/d3-array@3.0.3': {}
@@ -12532,7 +12475,8 @@ snapshots:
 
   '@types/use-sync-external-store@0.0.6': {}
 
-  '@types/validator@13.15.10': {}
+  '@types/validator@13.15.10':
+    optional: true
 
   '@types/web-push@3.6.4':
     dependencies:
@@ -12941,7 +12885,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  append-field@1.0.0: {}
+  append-field@1.0.0:
+    optional: true
 
   argparse@2.0.1: {}
 
@@ -13134,6 +13079,7 @@ snapshots:
   busboy@1.6.0:
     dependencies:
       streamsearch: 1.1.0
+    optional: true
 
   bytes@3.1.2: {}
 
@@ -13265,6 +13211,7 @@ snapshots:
       '@types/validator': 13.15.10
       libphonenumber-js: 1.13.8
       validator: 13.15.35
+    optional: true
 
   class-variance-authority@0.7.1:
     dependencies:
@@ -14968,7 +14915,8 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  libphonenumber-js@1.13.8: {}
+  libphonenumber-js@1.13.8:
+    optional: true
 
   lightningcss-android-arm64@1.33.0:
     optional: true
@@ -15282,7 +15230,8 @@ snapshots:
     dependencies:
       '@types/mdast': 4.0.4
 
-  media-typer@0.3.0: {}
+  media-typer@0.3.0:
+    optional: true
 
   media-typer@1.1.1: {}
 
@@ -15589,6 +15538,7 @@ snapshots:
       append-field: 1.0.0
       busboy: 1.6.0
       type-is: 1.6.18
+    optional: true
 
   mutation-server-protocol@0.4.1:
     dependencies:
@@ -16891,7 +16841,8 @@ snapshots:
 
   stdin-discarder@0.3.2: {}
 
-  streamsearch@1.1.0: {}
+  streamsearch@1.1.0:
+    optional: true
 
   string-width@4.2.3:
     dependencies:
@@ -17166,6 +17117,7 @@ snapshots:
     dependencies:
       media-typer: 0.3.0
       mime-types: 2.1.35
+    optional: true
 
   type-is@2.1.0:
     dependencies:
@@ -17345,7 +17297,8 @@ snapshots:
 
   validate-npm-package-name@8.0.0: {}
 
-  validator@13.15.35: {}
+  validator@13.15.35:
+    optional: true
 
   vary@1.1.2: {}
 
