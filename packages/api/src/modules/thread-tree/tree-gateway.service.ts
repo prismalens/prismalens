@@ -3,6 +3,7 @@
 
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { fail, isFailure } from "@prismalens/integrations/harness";
+import { withDoing } from "../asks/ask-action.js";
 import { GatewayService, type LevelArgs } from "../gateway/gateway.service.js";
 import { PendingActionsService } from "./pending-actions.service.js";
 import { ProposalsService } from "./proposals.service.js";
@@ -41,7 +42,7 @@ export class TreeGateway implements OnModuleInit {
 					takesGate: tool.takesGate,
 					run: (caller, args) =>
 						this.gateway.runAllowed(tool, caller, args as LevelArgs),
-					describe: (args) => (args as LevelArgs).asked,
+					describe: (args) => withDoing((args as LevelArgs).asked),
 					done: (_args, value) => tool.done?.(value) ?? "done.",
 				});
 		this.gateway.bindTree({

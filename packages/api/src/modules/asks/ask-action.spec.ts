@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { type AskAction, askActionDoing, askActionTitle } from "./ask-action.js";
+import { type AskAction, askActionDoing, askActionTitle, withDoing } from "./ask-action.js";
 
 const PR = { host: "github", number: 7 } as const;
 
@@ -19,5 +19,12 @@ describe("AskAction", () => {
 	] as [AskAction, string, string][])("%j reads as %s, then %s", (action, title, doing) => {
 		expect(askActionTitle(action)).toBe(title);
 		expect(askActionDoing(action)).toBe(doing);
+	});
+});
+
+describe("withDoing", () => {
+	it("words an approval stored with its action and no doing", () => {
+		const stored = { title: "Merge PR #7", action: { kind: "merge", host: "github", number: 7 } };
+		expect(withDoing<{ title: string; doing?: string }>(stored).doing).toBe("merging PR #7");
 	});
 });

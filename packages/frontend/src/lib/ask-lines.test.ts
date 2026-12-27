@@ -89,6 +89,14 @@ describe("ask-lines (#1101 category 8)", () => {
 		);
 	});
 
+	it("askHeading keeps a one-word operation beside a path", () => {
+		const ask = makeAsk({
+			title: "Delete",
+			permission: { command: "/tmp/a", options: [], toolKind: "delete" },
+		});
+		expect(askHeading(ask)).toBe("Delete");
+	});
+
 	// 3d891b694: an agent's ask offers Always only when the agent offered allow_always;
 	// PrismaLens's own tool asks still remember by identity.
 	it("alwaysLine", () => {

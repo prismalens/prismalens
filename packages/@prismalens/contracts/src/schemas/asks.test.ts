@@ -294,8 +294,12 @@ describe("an ask with a long title", () => {
 
 describe("an approval carries nothing worked out from its command", () => {
 	it("has the agent's reason and no action facts", () => {
-		const keys = Object.keys(AskPermissionSchema.shape);
-		expect(keys).toContain("says");
-		expect(keys).not.toContain("action");
+		const sent = { toolKind: "act", options: [], says: "List files" };
+		expect(
+			AskPermissionSchema.parse({
+				...sent,
+				action: { kind: "merge", host: "github", number: 7 },
+			}),
+		).toEqual(sent);
 	});
 });

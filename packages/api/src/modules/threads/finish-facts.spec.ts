@@ -51,8 +51,15 @@ describe("ThreadWatchesService.toFinish", () => {
 		["ready", "mark_ready"],
 	] as const)("names a call to %s as %s of the stored pull request", async (action, kind) => {
 		expect(await service(pr({ host: "gitlab", number: 12 })).toFinish(THREAD, { ...INPUT, action } as never)).toEqual({
-			action: { kind, host: "gitlab", number: 12 },
+			action: { kind, host: "gitlab", number: 12, repo: "acme/shop" },
 		});
+	});
+
+	it("reads an incomplete pull request from its host again before asking", async () => {
+		const prs = { one: vi.fn(async () => pr({ complete: false })), reread: vi.fn(async () => pr({ number: 7 })) };
+		const watches = new ThreadWatchesService({} as never, prs as never, {} as never, {} as never, {} as never);
+		await watches.toFinish(THREAD, INPUT as never);
+		expect(prs.reread.mock.calls).toEqual([[THREAD, PR_ID]]);
 	});
 
 	it("a pull request the thread does not have is refused before anyone is asked", async () => {

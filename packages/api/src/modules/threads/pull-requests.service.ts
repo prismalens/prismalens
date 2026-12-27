@@ -915,6 +915,16 @@ export class PullRequestsService implements OnModuleInit {
 		return row ? this.view(row) : null;
 	}
 
+	/** Reads one pull request from its host now; a host that fails leaves it stale. */
+	async reread(threadId: string, prId: string): Promise<PullRequest | null> {
+		const row = await this.prisma.pullRequest.findFirst({
+			where: { id: prId, threadId: threadId },
+		});
+		if (!row) return null;
+		const [read] = await this.refreshRows([row], true);
+		return this.view(read ?? row);
+	}
+
 	/** Runs `fn` with the row's current detail, one writer per row at a time (single API process). */
 	private withPrRow<T>(
 		prId: string,

@@ -182,7 +182,11 @@ export class ThreadWatchesService implements WatchesData {
 	}
 
 	async toFinish(id: string, input: Omit<PrFinishInput, "id">) {
-		const stored = await this.prs.one(id, input.prId);
+		let stored = await this.prs.one(id, input.prId);
+		// A failed read leaves it incomplete, which the approved finish would refuse.
+		if (stored?.complete === false)
+			stored =
+				(await within(PLACE_MS, this.prs.reread(id, input.prId))) ?? stored;
 		if (!stored)
 			return {
 				error: "not_found",
@@ -194,6 +198,7 @@ export class ThreadWatchesService implements WatchesData {
 				kind: FINISH_KINDS[input.action],
 				host: stored.host,
 				number: stored.number,
+				repo: stored.repo,
 			},
 		};
 	}

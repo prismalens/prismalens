@@ -48,7 +48,8 @@ export function askHeading(ask: PendingAsk): string | null {
 	if (p?.says) return p.says;
 	if (titleIsCommand(ask)) return null;
 	// Beside a command, a title of one word is only the tool's name.
-	if (p?.command && !/\s/.test(ask.title.trim())) return null;
+	if (p?.command && p.toolKind === "execute" && !/\s/.test(ask.title.trim()))
+		return null;
 	return ask.title;
 }
 
