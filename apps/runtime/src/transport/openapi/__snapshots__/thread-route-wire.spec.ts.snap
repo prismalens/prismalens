@@ -25,17 +25,17 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/events",
-    "f1e2994ec209e014808a5ed1bfa3366f42b83aa9dad59d449fda042cdbc37400",
+    "1c55d98076b433cd3e615f9ebef53d4dbb7ee4452dbb6be0575778adb319bedc",
   ],
   [
     "get",
     "/threads/{id}/window",
-    "accd423ef611145fc11d2fdc48011f08a126bca0ba53db9ef42b3608ef523784",
+    "37b63e85ecdeab54c57fd6b0dcb30c993189497f1f951f5fc1c1528c1d411c53",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-    "dafb092fc8f9d171738697e6f3b156004963aceeb6d08c96cbea38000a2fdc14",
+    "d6b82070a90506e25838dc764301b63034dd294b53f8a8f329361c638cee2bd4",
   ],
   [
     "get",
