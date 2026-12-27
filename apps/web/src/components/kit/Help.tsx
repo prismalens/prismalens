@@ -27,8 +27,7 @@ export function Help({
 					type="button"
 					aria-label={`About ${about.toLowerCase()}`}
 					// Its touch size must not make the label's line taller than the control beside it.
-					className="inline-flex size-6 dark
-touch:-my-2 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:text-text-1"
+					className="inline-flex size-6 touch:-my-2 shrink-0 items-center justify-center rounded-control text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:text-text-1"
 					data-testid="help"
 				>
 					<CircleHelp className="size-3.5" />
