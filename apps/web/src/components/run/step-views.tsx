@@ -11,8 +11,8 @@ import {
 } from "react";
 import { Block } from "@/components/kit/Block";
 import { commandPairs } from "@/components/kit/CommandText";
-import { drawable, PageFrame } from "@/components/run/ArtifactCard";
 import { artifactSourceBlock } from "@/components/run/artifact.blocks";
+import { DrawnPage } from "@/components/run/artifact-lazy";
 import {
 	commandBlock,
 	logTailBlock,
@@ -333,7 +333,6 @@ const TAB =
 /** An HTML page a step made, drawn as a page; no script in it ever runs. */
 export function PageView({ html, title }: { html: string; title: string }) {
 	const [code, setCode] = useState(false);
-	const page = useMemo(() => drawable(html), [html]);
 	return (
 		<Block spec={artifactSourceBlock} data={{ html }}>
 			{(chrome) => (
@@ -360,12 +359,7 @@ export function PageView({ html, title }: { html: string; title: string }) {
 					{code ? (
 						<Code text={html} lang="html" first={1} testId="step-page-code" />
 					) : (
-						<PageFrame
-							title={title}
-							page={page}
-							className="h-72"
-							testId="step-page"
-						/>
+						<DrawnPage html={html} title={title} />
 					)}
 				</Region>
 			)}

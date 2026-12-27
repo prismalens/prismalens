@@ -36,7 +36,7 @@ import { FormDialog } from "@/components/shared/FormDialog";
 import { Press } from "@/components/shared/Press";
 import { Composer } from "@/components/thread/Composer";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction } from "@/components/ui/toast-action";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAllRepositories } from "@/lib/api/hooks";
 import { useThreadSchedules } from "@/lib/api/hooks/use-scheduled-orpc";

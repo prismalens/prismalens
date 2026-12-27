@@ -199,7 +199,7 @@ export function useThreadCtx(
 		// Archived for good: the page's kept row must not bring it back into the list.
 		if (on)
 			void sent.then(
-				() => openRow.left(thread.id),
+				() => openRow.left(host, thread.id),
 				() => {},
 			);
 		const said = on

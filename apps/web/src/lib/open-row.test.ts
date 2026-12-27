@@ -1,10 +1,11 @@
+// @vitest-environment happy-dom
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow } from "@prismalens/wire";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it } from "vitest";
+import { renderHookWithAppSync } from "@/test/render";
 import { openRow, useKeptRow, withKeptRow } from "./open-row";
 import { threadList } from "./thread-list";
 
@@ -38,31 +39,29 @@ const settledB = row("b", "09", {
 	settledAt: "2026-11-12T12:00:00.000Z",
 });
 
-/** The row the list reads now. */
-function keptRow(): ThreadRow | null {
-	let row: ThreadRow | null = null;
-	const Probe = () => {
-		row = useKeptRow();
-		return null;
+/** A fresh host, and the row its list reads now. */
+function aHost() {
+	const queryClient = new QueryClient();
+	return {
+		host: queryClient,
+		keptRow: () =>
+			renderHookWithAppSync(useKeptRow, { queryClient }).result.current,
 	};
-	renderToStaticMarkup(createElement(Probe));
-	return row;
 }
 
 describe("the open thread's row once it is settled", () => {
-	afterEach(() => openRow.left("b"));
-
 	it("moves to the pinned ones when the person pins it, and back when they unpin it", () => {
+		const { host, keptRow } = aHost();
 		const others = [
 			row("a", "10"),
 			row("p", "08", { pinnedAt: "2026-11-01T10:00:00.000Z" }),
 		];
 		const drawn = (pinnedAt: string | null) => {
 			const now = { ...settledB, pinnedAt };
-			openRow.settled("b", now);
+			openRow.settled(host, "b", now);
 			return shape(withKeptRow(list(...others, now), keptRow()));
 		};
-		openRow.stands(row("b", "09"));
+		openRow.stands(host, row("b", "09"));
 		expect(drawn(null)).toEqual({
 			pinned: ["p"],
 			active: ["a", "b"],

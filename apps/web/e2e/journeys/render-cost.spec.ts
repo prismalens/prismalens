@@ -351,14 +351,9 @@ test.describe("what a stream, typing and switching redraw", () => {
 		}
 		await report(page, "d-threads");
 
-		for (const type of ["pull-requests", "sub-agents"])
-			await page.evaluate(async (t) => {
-				const at = "/src/components/thread/panel/open-tab.ts";
-				const m = (await import(/* @vite-ignore */ at)) as {
-					openTab(tab: { type: string }): boolean;
-				};
-				if (!m.openTab({ type: t })) throw new Error(`${t} did not open`);
-			}, type);
+		// An address that names two panes opens both as tabs.
+		await page.goto(`${threadPath(C)}?panel=sub-agents&split=pull-requests`);
+		await expect(lastStep(page)).toBeAttached({ timeout: 30_000 });
 		await expect(page.getByTestId("panel-tab-sub-agents")).toBeVisible();
 		await settled(page);
 		await page.waitForTimeout(500);
