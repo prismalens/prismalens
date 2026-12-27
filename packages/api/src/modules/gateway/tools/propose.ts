@@ -2,12 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	AgentProposalChangeSchema,
 	type Proposal,
 	type ProposalChange,
-	ProposalChangeSchema,
 } from "@prismalens/contracts/schemas";
 import {
 	defineHarnessTool,
+	type Failure,
 	fail,
 	type HarnessTool,
 	registered,
@@ -20,7 +21,7 @@ export interface ProposalsData {
 		runId: string,
 		change: ProposalChange,
 		why: string,
-	): Promise<Proposal | { error: string; invalid?: true }>;
+	): Promise<Proposal | { error: string; invalid?: true; failure?: Failure }>;
 }
 
 /** One card for any change an agent proposes; nothing changes until the user applies it (#1024). */
@@ -31,7 +32,7 @@ export function proposeTools(data: ProposalsData): HarnessTool[] {
 			group: "record",
 			serves: ANYWHERE,
 			input: z.object({
-				change: ProposalChangeSchema,
+				change: AgentProposalChangeSchema,
 				why: z.string().trim().min(1).max(1_000),
 			}),
 			run: async ({ change, why }, ctx) => {

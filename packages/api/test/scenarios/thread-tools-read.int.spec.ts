@@ -524,8 +524,9 @@ describe("pl_thread_list", () => {
 });
 
 describe("pl_catalog", () => {
-	it("Given a project thread, Then it names its own project and no other, the agents, the levels up to its own, and the room left", async () => {
+	it("Given a project thread, Then it names every project with its id, the agents, the levels up to its own, and the room left", async () => {
 		const own = await project("catalog");
+		const other = await project("catalog-other");
 		await (await pl.prisma()).setting.create({
 			data: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10, pairPerDay: 20 }) },
 		});
@@ -534,16 +535,17 @@ describe("pl_catalog", () => {
 		const out = await call(caller, "pl_catalog");
 		const lines = out.text.split("\n");
 		expect(lines.slice(0, 1)).toEqual(["Projects:"]);
-		expect(lines.filter((l) => l.includes(": id "))).toHaveLength(1);
-		expect(lines[1]).toContain(`: id ${own}`);
+		const rows = await (await pl.prisma()).repository.findMany();
+		expect(rows.map((r) => r.id)).toEqual(expect.arrayContaining([own, other]));
+		expect(lines.filter((l) => l.includes(": id ")).sort()).toEqual(rows.map((r) => `- ${r.fullName}: id ${r.id}${r.plain ? "; a plain folder with no git" : ""}`).sort());
 		expect(lines).toContain("Permission levels you may give a thread: supervised, auto-edits.");
 		expect(out.text).toMatch(/\nThreads running: \d+ of \d+, so \d+ more may start now\./);
 		expect(lines.find((l) => l.startsWith("- claude-code ("))).toContain("; models ");
 	});
 
-	it("Given a thread with no project, and an agent that is not installed, Then each is said plainly", async () => {
+	it("Given a thread with no project, Then it still names the projects, and an agent that is not installed is said plainly", async () => {
 		const bare = await thread("Bare", { status: "running" });
-		expect((await call(bare, "pl_catalog")).text.split("\n")[0]).toBe("This thread has no project.");
+		expect((await call(bare, "pl_catalog")).text).toContain(`: id ${shared}\n`);
 		const out = await call(bare, "pl_catalog", { agent: "nobody" });
 		expect(out.value).toMatchObject({ error: "not_found", message: 'No agent "nobody" is installed here.' });
 	});

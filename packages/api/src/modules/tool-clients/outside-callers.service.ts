@@ -42,6 +42,11 @@ const REFUSED: Record<Refusal, Failure> = {
 		"That needs a higher permission level than the user gave you.",
 		"pl_catalog names the levels you may use. The user can raise yours in PrismaLens.",
 	),
+	some_projects: fail(
+		"some_projects",
+		"Adding a project needs all projects, and the user limited you to some.",
+		"Tell the user: in PrismaLens, under Settings, Connected apps, they can set your projects to All projects, or add it themselves.",
+	),
 };
 
 const CONFLICT = fail(
@@ -89,7 +94,10 @@ export class OutsideCallers {
 			limited: async () => (await this.projects(app)) !== null,
 			check: async (action, target, threadId) => {
 				// Without a target the level is unknown, which `may` reads as full access.
-				const asked = target || action === "read" ? action : "organize";
+				const asked =
+					target || action === "read" || action === "add_project"
+						? action
+						: "organize";
 				const verdict = await this.clients.check(
 					clientId,
 					signInId,

@@ -83,7 +83,7 @@ describe("the tools an app is offered", () => {
 		{ name: "only looking", limits: { scope: "view" } },
 		{ name: "no project", limits: { projects: [] } },
 	] satisfies { name: string; limits: Partial<ToolClientLimits> }[])(
-		"are all seven when its limits allow $name, and only start, send and stop aren't read-only",
+		"are all eight when its limits allow $name, and only adding a project, start, send and stop aren't read-only",
 		async ({ limits }) => {
 			const app = await newApp(limits);
 			const tools = await toolsOf(app);
@@ -91,6 +91,7 @@ describe("the tools an app is offered", () => {
 				tools.map((t) => [t.name, t.annotations?.readOnlyHint]).sort(),
 			).toEqual([
 				["pl_catalog", true],
+				["pl_project_add", false],
 				["pl_thread_list", true],
 				["pl_thread_read", true],
 				["pl_thread_send", false],

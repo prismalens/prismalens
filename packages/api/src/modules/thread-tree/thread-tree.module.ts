@@ -37,6 +37,12 @@ import { TreeSettings } from "./tree-settings.service.js";
 		ProposalsService,
 		TreeGateway,
 	],
-	exports: [ThreadTreeService, PendingActionsService, TreeIo, TreeSettings],
+	exports: [
+		ThreadTreeService,
+		PendingActionsService,
+		ProposalsService,
+		TreeIo,
+		TreeSettings,
+	],
 })
 export class ThreadTreeModule {}

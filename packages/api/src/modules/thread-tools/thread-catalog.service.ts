@@ -94,8 +94,10 @@ export class ThreadCatalog {
 		caller: ThreadCaller,
 		query?: string,
 	): Promise<string[]> {
+		// A run is told of every project, so it can add one that isn't there; its threads stay as before.
+		const where = caller.audience === "inside" ? {} : await caller.projects();
 		const rows = await this.prisma.repository.findMany({
-			where: { AND: [{ removedAt: null }, await caller.projects()] },
+			where: { AND: [{ removedAt: null }, where] },
 			orderBy: { updatedAt: "desc" },
 			select: {
 				id: true,
@@ -110,13 +112,7 @@ export class ThreadCatalog {
 			.map((r) => ({ ...r, name: sanitizeUntrustedLine(shownFullName(r)) }))
 			.filter((r) => !words || r.name.toLowerCase().includes(words));
 		if (!named.length)
-			return [
-				words
-					? "No project has that in its name."
-					: caller.audience === "inside"
-						? "This thread has no project."
-						: "No projects.",
-			];
+			return [words ? "No project has that in its name." : "No projects."];
 		return [
 			"Projects:",
 			...named

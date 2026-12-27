@@ -181,6 +181,28 @@ const StopInput = z.object({
 	requestId: REQUEST_ID,
 });
 
+const SOURCE = z
+	.string()
+	.trim()
+	.min(1)
+	.max(1000)
+	.describe("The folder's full path, or the git address.");
+
+const ProjectAddInput = z.object({
+	source: SOURCE,
+	why: z
+		.string()
+		.trim()
+		.min(1)
+		.max(1_000)
+		.describe("Shown to the user on the card."),
+});
+/** An app adds it at once, so it gives a key instead of a reason. */
+const OutsideProjectAddInput = z.object({
+	source: SOURCE,
+	requestId: REQUEST_ID,
+});
+
 type StopContext = Pick<ToolContext, "approved" | "unasked" | "signal">;
 
 /** What the thread tools answer, for a run and for a connected app alike. */
@@ -228,6 +250,10 @@ export interface ThreadAnswers {
 		caller: ThreadCaller,
 		input: z.output<typeof StopInput>,
 	): Promise<AskedCall | Failure>;
+	addProject(
+		caller: ThreadCaller,
+		input: { source: string; why?: string; requestId?: string },
+	): Promise<ToolOutcome>;
 }
 
 export interface ThreadsData {
@@ -273,7 +299,8 @@ export function threadToolset(
 			| "pl_thread_wait"
 			| "pl_thread_start"
 			| "pl_thread_send"
-			| "pl_thread_stop",
+			| "pl_thread_stop"
+			| "pl_project_add",
 	) => {
 		const { rule, ...facts } = registered(name);
 		const outside = PL_TOOLS[name].outside;
@@ -318,6 +345,14 @@ export function threadToolset(
 			timeoutMs: WAIT_TIMEOUT_MS,
 			run: (input, ctx) =>
 				answer(ctx, (a, caller) => a.wait(caller, input, ctx.signal)),
+		}),
+		defineHarnessTool({
+			...named("pl_project_add"),
+			group: "core",
+			serves: ANYWHERE,
+			input: app ? OutsideProjectAddInput : ProjectAddInput,
+			run: (input, ctx) =>
+				answer(ctx, (a, caller) => a.addProject(caller, input)),
 		}),
 		...(app
 			? [

@@ -164,6 +164,8 @@ function inputFor(tool: string, run: Seeded) {
 			return { threads: ["starter"], reason: "coverage", requestId: "cov-stop" };
 		case "pl_propose_action":
 			return { change: { kind: "setting", key: "children", value: 3 }, why: "coverage" };
+		case "pl_project_add":
+			return { source: pl.workspace, why: "coverage" };
 		case "pl_ask_user":
 			return { questions: [{ question: "Restart the cart?", options: [{ label: "Yes" }, { label: "No" }] }] };
 		case "pl_wakeup_schedule":
@@ -321,6 +323,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 					pl_thread_read: "ok",
 				}),
 				pl_catalog: "ok",
+				pl_project_add: "ok",
 				pl_thread_list: "ok",
 				// No thread started this one, and it started none.
 				pl_thread_stop: "invalid_input",

@@ -20,12 +20,15 @@ const ASYNC = new Set([
 	"pl_thread_send",
 	"pl_thread_stop",
 	"pl_propose_action",
+	"pl_project_add",
 ]);
+/** For an app it answers once the project is added, so there is nothing to poll. */
+const WHEN_DONE = "pl_project_add outside";
 
 /** The same tools as a connected app reads them. */
 const outside = threadToolset(() => undefined, {} as ThreadCaller).map((t) => ({ ...t, name: `${t.name} outside` }));
 
-it("a connected app is told which tools only look: starting, messaging and stopping a thread are not among them", () => {
+it("a connected app is told which tools only look: adding a project, and starting, messaging and stopping a thread are not among them", () => {
 	const looks = { readOnlyHint: true, openWorldHint: false };
 	const acts = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 	expect(Object.fromEntries(outside.map((t) => [t.name.replace(" outside", ""), annotationsFor(t.effect, t.world, t.runsCode)]))).toEqual({
@@ -36,6 +39,7 @@ it("a connected app is told which tools only look: starting, messaging and stopp
 		pl_thread_start: acts,
 		pl_thread_send: acts,
 		pl_thread_stop: acts,
+		pl_project_add: acts,
 	});
 	const inside = tools.find((t) => t.name === "pl_thread_send");
 	expect(annotationsFor(inside?.effect ?? "act")).toEqual(looks);
@@ -51,7 +55,7 @@ describe("every tool description follows the checklist (#1024 spec F, decision 6
 			if ("requestId" in tool.input.shape)
 				expect(d, "its idempotency key").toMatch(/`requestId` is your key/);
 			// Browser tools act on the open web and answer when done, with no card of ours (79de724ca).
-			if (ASYNC.has(tool.name) || (tool.effect === "act" && tool.world !== "open")) {
+			if (ASYNC.has(tool.name) || (tool.effect === "act" && tool.world !== "open" && tool.name !== WHEN_DONE)) {
 				expect(d, "asynchronous").toMatch(/Asynchronous|never blocks/);
 				expect(d, "no polling").toMatch(/[Dd]o not poll/);
 			}
