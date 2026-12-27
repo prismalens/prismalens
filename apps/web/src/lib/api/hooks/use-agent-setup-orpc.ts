@@ -85,9 +85,16 @@ export function useRemoveSharedServer() {
 	const { orpc } = useHost();
 	const onSet = useSetChange();
 	return useMutation({
-		...orpc.settings.agentSetup.removeSharedServer.mutationOptions({
-			meta: { ownError: "The Remove dialog shows it" },
-		}),
+		...orpc.settings.agentSetup.removeSharedServer.mutationOptions(),
+		onSuccess: onSet,
+	});
+}
+
+export function useRestoreSharedServer() {
+	const { orpc } = useHost();
+	const onSet = useSetChange();
+	return useMutation({
+		...orpc.settings.agentSetup.restoreSharedServer.mutationOptions(),
 		onSuccess: onSet,
 	});
 }

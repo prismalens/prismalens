@@ -15,7 +15,6 @@ import {
 } from "@/components/schedules/ScheduleParts";
 import { whenText } from "@/components/schedules/schedule-time";
 import { useOlderTicks } from "@/components/schedules/use-older-ticks";
-import { Confirm } from "@/components/shared/Confirm";
 import { SectionTitle } from "@/components/shared/SettingRow";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
@@ -23,6 +22,7 @@ import { usePageTitle } from "@/hooks/use-page-title";
 import {
 	scheduleKey,
 	useDeleteSchedule,
+	useRestoreSchedule,
 	useRunScheduleNow,
 	useSchedule,
 	useSetScheduleEnabled,
@@ -31,7 +31,7 @@ import {
 	useThreadAskState,
 	useThreadStatuses,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { notice } from "@/lib/feedback";
+import { confirmed, notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { runStatusInfo } from "@/lib/thread-status";
 
@@ -66,9 +66,9 @@ function ScheduleHistoryPage({ id }: { id: string }) {
 		}),
 	);
 	const remove = useDeleteSchedule();
+	const restore = useRestoreSchedule();
 	const [editing, setEditing] = useState(false);
 	const [duplicating, setDuplicating] = useState(false);
-	const [deleting, setDeleting] = useState(false);
 	const older = useOlderTicks(id, (e) =>
 		notice({
 			key: scheduleKey(id, "older"),
@@ -110,7 +110,20 @@ function ScheduleHistoryPage({ id }: { id: string }) {
 		setEnabled: (enabled: boolean) => toggle.mutate({ id: s.id, enabled }),
 		edit: () => setEditing(true),
 		duplicate: () => setDuplicating(true),
-		remove: () => setDeleting(true),
+		remove: () =>
+			void remove.mutateAsync({ id: s.id }).then(
+				async ({ undo }) => {
+					confirmed({
+						what: `Removed ${s.name}`,
+						action: {
+							label: "Undo",
+							onClick: () => restore.mutate({ undo }),
+						},
+					});
+					await navigate({ to: "/schedules" });
+				},
+				() => {},
+			),
 		facts: {
 			is: {
 				enabled: s.enabled,
@@ -201,17 +214,6 @@ function ScheduleHistoryPage({ id }: { id: string }) {
 						onOpenChange={setDuplicating}
 						copyOf={s}
 						canSetHostZone
-					/>
-					<Confirm
-						open={deleting}
-						onOpenChange={setDeleting}
-						title={`Delete ${s.name}?`}
-						description="Its runs stay where they are. Nothing runs on this schedule again."
-						confirmLabel="Delete"
-						onConfirm={async () => {
-							await remove.mutateAsync({ id: s.id });
-							await navigate({ to: "/schedules" });
-						}}
 					/>
 				</>
 			)}

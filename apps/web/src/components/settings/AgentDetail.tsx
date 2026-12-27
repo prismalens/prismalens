@@ -70,6 +70,7 @@ import {
 	useCheckHarness,
 	useHarnesses,
 	useHarnessSettings,
+	useRestoreLocalAgent,
 	useUpdateHarnessSettings,
 } from "@/lib/api/hooks";
 import {
@@ -960,12 +961,10 @@ export function parseArgs(text: string): string[] {
 export function RuntimeFields({ id }: { id: HarnessId }) {
 	const { data } = useHarnesses();
 	const settings = useHarnessSettings().data;
-	const update = useUpdateHarnessSettings(
-		"The field or the Remove dialog shows it",
-	);
+	const update = useUpdateHarnessSettings("The field shows it");
 	const canEdit = useCanEditRuntime();
 	const removal = useUpdateHarnessSettings();
-	const [removing, setRemoving] = useState(false);
+	const restore = useRestoreLocalAgent();
 	const agent = data?.harnesses.find((h) => h.id === id);
 	// The promise, not `mutate`'s callbacks: a second field's save drops those of the first.
 	const save = (
@@ -986,22 +985,22 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 				done,
 			);
 		};
-		// Saving a command checks its program, so a missing one could not be put back: ask.
-		const removeLocal = () => {
-			if (!local) return;
-			if (!agent.installed) return setRemoving(true);
+		const removeLocal = () =>
 			void removal.mutateAsync({ localAgent: null }).then(
-				() =>
+				({ undo }) =>
 					confirmed({
 						what: "Removed the local agent",
-						action: {
-							label: "Undo",
-							onClick: () => removal.mutate({ localAgent: local }),
-						},
+						...(undo
+							? {
+									action: {
+										label: "Undo",
+										onClick: () => restore.mutate({ undo }),
+									},
+								}
+							: {}),
 					}),
 				() => {},
 			);
-		};
 		return (
 			<Pool>
 				<PathField
@@ -1038,14 +1037,6 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 						>
 							Remove local agent
 						</Button>
-						<Confirm
-							open={removing}
-							onOpenChange={setRemoving}
-							title="Remove the local agent?"
-							description="Its command and arguments are forgotten. Its variables stay until you remove them."
-							confirmLabel="Remove"
-							onConfirm={() => update.mutateAsync({ localAgent: null })}
-						/>
 					</SettingRow>
 				)}
 			</Pool>

@@ -61,6 +61,7 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 		},
 	}),
 	useDeleteSchedule: () => ({}),
+	useRestoreSchedule: () => ({}),
 	useRunScheduleNow: () => ({}),
 	useSetScheduleEnabled: () => ({}),
 }));
