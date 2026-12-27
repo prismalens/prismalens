@@ -2,13 +2,54 @@
 // Copyright 2026 Sumit Patel
 
 /** No data hooks here: the sidebar's first paint draws it, and the settings hooks pull zod (entry-budget.json). */
-import { useState } from "react";
+import type { ProjectSign, SignIcon } from "@prismalens/wire";
+import {
+	Bot,
+	Bug,
+	Cloud,
+	Database,
+	FlaskConical,
+	Gamepad2,
+	Heart,
+	type LucideIcon,
+	Music,
+	Package,
+	Palette,
+	Rocket,
+	Server,
+	ShoppingBag,
+	Wallet,
+} from "lucide-react";
+import { type CSSProperties, useState } from "react";
 import {
 	MARK_SIZE,
 	type MarkSize,
 	PROJECT_LETTER,
+	SIGN_SIZE,
 } from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
+
+export const SIGN_ICON: Record<SignIcon, LucideIcon> = {
+	wallet: Wallet,
+	bag: ShoppingBag,
+	rocket: Rocket,
+	database: Database,
+	server: Server,
+	cloud: Cloud,
+	bot: Bot,
+	package: Package,
+	flask: FlaskConical,
+	palette: Palette,
+	bug: Bug,
+	heart: Heart,
+	music: Music,
+	game: Gamepad2,
+};
+
+/** The hue behind each stored tone; `SIGN_TONES` in the contracts names them in this order. */
+const HUES = [350, 330, 283, 266, 236, 210, 122, 48];
+export const toneStyle = (tone: number) =>
+	({ "--sign-h": HUES[tone] ?? HUES[0] }) as CSSProperties;
 
 /** The letter a project's monogram shows: the first of its last path part. */
 export function monogramOf(name: string): string {
@@ -24,20 +65,29 @@ export function monogramOf(name: string): string {
 export type MarkProps = {
 	name: string;
 	iconUrl?: string | null;
+	/** What was chosen for it; without one it is its logo, else its letter on a plain tile. */
+	sign?: ProjectSign | null;
 	size: MarkSize;
+	/** Its folder can't be reached. A logo is never faded. */
+	dim?: boolean;
 };
 
 /** The mark with the setting already read: a list reads it once, not per row. */
 export function ProjectMarkView({
 	name,
 	iconUrl,
+	sign,
 	size,
+	dim = false,
 	images,
 }: MarkProps & { images: boolean }) {
 	const [failed, setFailed] = useState<string | null>(null);
-	const show = images && !!iconUrl && failed !== iconUrl;
+	// A picture the person chose is theirs, so "Images from the git host" doesn't hide it.
+	const show =
+		(images || sign?.kind === "picture") && !!iconUrl && failed !== iconUrl;
+	const { icon, emoji } = SIGN_SIZE[size];
 	const box = cn(
-		"flex shrink-0 items-center justify-center overflow-hidden",
+		"flex shrink-0 select-none items-center justify-center overflow-hidden leading-none",
 		MARK_SIZE[size],
 		PROJECT_LETTER[size],
 	);
@@ -47,6 +97,7 @@ export function ProjectMarkView({
 				src={iconUrl}
 				alt=""
 				aria-hidden
+				draggable={false}
 				loading="lazy"
 				referrerPolicy="no-referrer"
 				className={cn(box, "bg-surface-3 object-cover")}
@@ -55,14 +106,33 @@ export function ProjectMarkView({
 				data-mark="image"
 			/>
 		);
+	if (sign?.kind === "emoji")
+		return (
+			<span
+				aria-hidden
+				className={cn(box, "bg-surface-3", emoji)}
+				data-testid="project-mark"
+				data-mark="emoji"
+			>
+				{sign.emoji}
+			</span>
+		);
+	const Icon = sign?.kind === "icon" && sign.icon ? SIGN_ICON[sign.icon] : null;
 	return (
 		<span
 			aria-hidden
-			className={cn(box, "bg-surface-3 font-medium text-text-2")}
+			className={cn(
+				box,
+				sign
+					? "sign-tone font-semibold"
+					: "bg-surface-3 font-medium text-text-2",
+				dim && "opacity-45",
+			)}
+			{...(sign ? { style: toneStyle(sign.tone), "data-tone": sign.tone } : {})}
 			data-testid="project-mark"
-			data-mark="monogram"
+			data-mark={Icon ? "icon" : "monogram"}
 		>
-			{monogramOf(name)}
+			{Icon ? <Icon className={icon} /> : monogramOf(name)}
 		</span>
 	);
 }

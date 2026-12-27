@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MenuEntry } from "@/components/kit/Menu";
 import { entryOf, runAction } from "@/components/kit/registry";
+import type { FolderOpener } from "@/components/shared/folder-opener";
 import type { DetailsCtx } from "./details.actions";
 import "./details.actions";
 import "../box/details.surface";
@@ -12,6 +13,20 @@ type Row = Exclude<MenuEntry, { separator: true }>;
 const row = (e: MenuEntry | null): Row | null =>
 	e && !("separator" in e) ? e : null;
 
+const folderOf = (over: Partial<FolderOpener> = {}): FolderOpener => ({
+	apps: [
+		{ id: "vscode", label: "VS Code" },
+		{ id: "zed", label: "Zed" },
+		{ id: "system", label: "Files" },
+	],
+	current: "vscode",
+	owner: true,
+	open: vi.fn(),
+	openIn: vi.fn(),
+	terminal: vi.fn(),
+	...over,
+});
+
 function makeCtx(overrides: Partial<DetailsCtx> = {}): DetailsCtx {
 	return {
 		branch: "fix/a",
@@ -19,8 +34,7 @@ function makeCtx(overrides: Partial<DetailsCtx> = {}): DetailsCtx {
 		pr: { number: 12, repo: "owner/repo" },
 		ask: vi.fn(),
 		openPr: vi.fn(),
-		openFolder: vi.fn(),
-		openTerminal: vi.fn(),
+		folder: folderOf(),
 		facts: { is: {} },
 		...overrides,
 	};
@@ -36,6 +50,7 @@ describe("details actions (#1101)", () => {
 		expect(entryOf("details.markReady", emptyCtx)).toBeNull();
 		expect(entryOf("details.viewPr", emptyCtx)).toBeNull();
 		expect(entryOf("details.openFolder", emptyCtx)).toBeNull();
+		expect(entryOf("details.openIn", emptyCtx)).toBeNull();
 		expect(entryOf("details.openTerminal", emptyCtx)).toBeNull();
 
 		expect(
@@ -74,8 +89,11 @@ describe("details actions (#1101)", () => {
 		expect(
 			entryOf(
 				"details.openFolder",
-				makeCtx({ facts: { is: { folder: true } } }),
+				makeCtx({ facts: { is: { opens: true } } }),
 			),
+		).not.toBeNull();
+		expect(
+			entryOf("details.openIn", makeCtx({ facts: { is: { opens: true } } })),
 		).not.toBeNull();
 		expect(
 			entryOf(
@@ -200,74 +218,65 @@ describe("details actions (#1101)", () => {
 		expect(openPr).toHaveBeenCalledTimes(1);
 	});
 
-	it("runs details.openFolder and calls openFolder once", () => {
-		const openFolder = vi.fn();
+	it("runs details.openFolder and opens the folder once", () => {
+		const open = vi.fn();
 		const ctx = makeCtx({
-			openFolder,
-			facts: { is: { folder: true } },
+			folder: folderOf({ open }),
+			facts: { is: { opens: true } },
 		});
 		const entry = row(entryOf("details.openFolder", ctx));
+		expect(entry?.label).toBe("Open folder");
 		entry?.onSelect();
-		expect(openFolder).toHaveBeenCalledTimes(1);
+		expect(open).toHaveBeenCalledTimes(1);
 	});
 
-	it("runs details.openTerminal and calls openTerminal once", () => {
-		const openTerminal = vi.fn();
+	it("runs details.openTerminal and opens the terminal once", () => {
+		const terminal = vi.fn();
 		const ctx = makeCtx({
-			openTerminal,
+			folder: folderOf({ terminal }),
 			facts: { is: { terminal: true } },
 		});
 		const entry = row(entryOf("details.openTerminal", ctx));
+		expect(entry?.label).toBe("Open terminal here");
 		entry?.onSelect();
-		expect(openTerminal).toHaveBeenCalledTimes(1);
+		expect(terminal).toHaveBeenCalledTimes(1);
 	});
 
-	it("evaluates open-in choices with when, checked, and run (#1176)", () => {
+	it("lists every app under Open in, ticks the default and opens the pick (#1176)", () => {
 		const openIn = vi.fn();
+		const open = vi.fn();
 		const ctx = makeCtx({
-			openIn,
-			editor: {
-				current: "vscode",
-				label: (e) => (e === "system" ? "Files" : e.toUpperCase()),
-			},
-			facts: {
-				is: {
-					folder: true,
-					"has.vscode": true,
-					"has.zed": true,
-					notOwner: true,
-				},
-			},
+			folder: folderOf({ openIn, open }),
+			facts: { is: { opens: true } },
 		});
+		const entry = row(entryOf("details.openIn", ctx));
+		expect(entry?.label).toBe("Open in");
+		const apps = (entry?.items ?? []).map(row);
+		expect(apps.map((a) => [a?.label, a?.checked])).toEqual([
+			["VS Code", true],
+			["Zed", false],
+			["Files", false],
+		]);
 
-		const vs = row(entryOf("details.openIn.vscode", ctx));
-		expect(vs?.label).toBe("VSCODE");
-		expect(vs?.checked).toBe(true);
-		vs?.onSelect();
-		expect(openIn).toHaveBeenCalledWith("vscode");
+		apps[1]?.onSelect();
+		expect(openIn).toHaveBeenCalledExactlyOnceWith("zed");
 
-		const zed = row(entryOf("details.openIn.zed", ctx));
-		expect(zed?.label).toBe("ZED");
-		expect(zed?.checked).toBe(false);
+		// The row holds the choices and opens nothing itself.
+		entry?.onSelect();
+		expect(open).not.toHaveBeenCalled();
+		expect(openIn).toHaveBeenCalledTimes(1);
+	});
 
-		// Cursor is not installed in facts.is
-		expect(entryOf("details.openIn.cursor", ctx)).toBeNull();
-
-		// system uses folder fact and FILES_WORD/label
-		const sys = row(entryOf("details.openIn.system", ctx));
-		expect(sys?.label).toBe("Files");
-		expect(sys?.checked).toBe(false);
-
-		// Non-owner row
-		const ownerDef = row(entryOf("details.ownerDefault", ctx));
-		expect(ownerDef?.label).toBe("Default set by the owner");
-		expect(ownerDef?.disabled).toBe(true);
-
-		// For owner, ownerDefault is not shown
-		const ownerCtx = makeCtx({
-			facts: { is: { folder: true, notOwner: false } },
+	it("ends Open in with the owner's default, off, on another device (#1176)", () => {
+		const ctx = makeCtx({
+			folder: folderOf({ owner: false }),
+			facts: { is: { opens: true } },
 		});
-		expect(entryOf("details.ownerDefault", ownerCtx)).toBeNull();
+		const last = row(
+			(row(entryOf("details.openIn", ctx))?.items ?? []).at(-1) ?? null,
+		);
+		expect(last?.label).toBe("Default set by the owner");
+		expect(last?.disabled).toBe(true);
 	});
 
 	it("details.branchAndPush opens the dialog as branchAndPush when the branch is pushable (#1176) @behaviour:one-operation#shared", () => {
