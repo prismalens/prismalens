@@ -9,6 +9,7 @@ import {
 	projectAsks,
 } from "@prismalens/wire";
 import { type ReactNode, useMemo } from "react";
+import { fact } from "@/components/kit/fact";
 import { CodeRegion, POOL } from "@/components/run/EvidenceFileView";
 import { AskAnswers } from "@/components/shared/AskAnswers";
 import { AskHeading, AskWho } from "@/components/shared/AskCommand";
@@ -118,7 +119,11 @@ function WholeCommand({
 		[ask.askId, name, text],
 	);
 	return (
-		<div className="flex min-h-0 flex-1 flex-col" data-testid="command-pane">
+		<div
+			className="flex min-h-0 flex-1 flex-col"
+			data-testid="command-pane"
+			{...fact("cause")}
+		>
 			<div className="flex shrink-0 flex-col gap-1 px-3 pt-2.5 pb-2 empty:hidden">
 				<AskWho ask={ask} />
 				<AskHeading ask={ask} wide={60} testId="command-reason" />
