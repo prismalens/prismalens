@@ -33,6 +33,7 @@ import {
 	useSetAllowanceEverywhere,
 } from "@/lib/api/hooks/use-allowances-orpc";
 import { allowanceAnchor, allowanceLine } from "@/lib/ask-lines";
+import { cn } from "@/lib/utils";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 
 /** Settings → Permissions (#1101 cat 18): the ladder and each agent's default. */
@@ -165,18 +166,19 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const held = inForceLine(harness, value);
 	const asks = asksLine(harness, value);
 	const offered = levelsOffered(harness);
+	const lines = from || note || held || asks;
 	return (
 		<SettingRow
 			wholeDescription
 			label={
-				<span className="flex items-center gap-2 pb-1">
+				<span className={cn("flex items-center gap-2", lines && "pb-1")}>
 					<AgentMark id={harness.id} size="title" />
 					{harness.label}
 					{help && <Help about={harness.label} text={help} />}
 				</span>
 			}
 			description={
-				(from || note || held || asks) && (
+				lines && (
 					<>
 						{from}
 						{note && <span className="block text-text-3">{note}</span>}
