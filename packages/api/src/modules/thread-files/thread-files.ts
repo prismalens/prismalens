@@ -30,7 +30,14 @@ function stampOf(st: Stats): string | null {
 	return age > SETTLED_MS ? `${st.mtimeMs}:${st.size}` : null;
 }
 
-type Missing = { state: "unavailable"; reason: "gone" | "outside" };
+type Missing = {
+	state: "unavailable";
+	reason: "gone" | "outside" | "unreadable";
+};
+
+/** Only a missing file is `gone`: one the system refuses to open is still there. */
+const whyNot = (e: NodeJS.ErrnoException) =>
+	e.code === "ENOENT" || e.code === "ENOTDIR" ? "gone" : "unreadable";
 
 /** Where a path of one root is on disk; a link out of the thread's folder is never followed. */
 async function placeOf(
@@ -42,9 +49,12 @@ async function placeOf(
 	if (!dir) return { state: "unavailable", reason: "gone" };
 	const at = await existingInsideRoot(dir, path);
 	if (at) return at;
-	const there =
-		path && (await stat(join(dir, path)).catch(() => null)) !== null;
-	return { state: "unavailable", reason: there ? "outside" : "gone" };
+	const there = await stat(join(dir, path ?? "")).catch(whyNot);
+	const outside = path ? "outside" : "gone";
+	return {
+		state: "unavailable",
+		reason: typeof there === "string" ? there : outside,
+	};
 }
 
 /** What git and PrismaLens keep beside the person's files. */
@@ -82,12 +92,14 @@ export async function listThreadFolder(
 	if (ws.layout === "unmapped" && !path && typeof dir !== "string")
 		return { state: "ok", folders: [], files: [], stamp: null };
 	if (typeof dir !== "string") return dir;
-	const st = await stat(dir).catch(() => null);
-	if (!st?.isDirectory()) return { state: "unavailable", reason: "gone" };
+	const st = await stat(dir).catch(whyNot);
+	if (typeof st === "string") return { state: "unavailable", reason: st };
+	if (!st.isDirectory()) return { state: "unavailable", reason: "gone" };
 	const stamp = stampOf(st);
 	if (stamp && stamp === since) return { state: "same" };
-	const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
-	if (!entries) return { state: "unavailable", reason: "gone" };
+	const entries = await readdir(dir, { withFileTypes: true }).catch(whyNot);
+	if (typeof entries === "string")
+		return { state: "unavailable", reason: entries };
 	const folders: string[] = [];
 	const files: string[] = [];
 	await Promise.all(
@@ -108,15 +120,15 @@ export async function readThreadFile(
 	const at = await placeOf(ws, root, path);
 	if (typeof at !== "string") return at;
 	// Asked before opening: opening a pipe would wait for its writer.
-	const st = await stat(at).catch(() => null);
-	if (!st) return { state: "unavailable", reason: "gone" };
+	const st = await stat(at).catch(whyNot);
+	if (typeof st === "string") return { state: "unavailable", reason: st };
 	if (!st.isFile()) return { state: "unavailable", reason: "not-a-file" };
 	const stamp = stampOf(st);
 	if (stamp && stamp === since) return { state: "same" };
 	if (st.size > THREAD_FILE_MAX_BYTES)
 		return { state: "unavailable", reason: "too-large" };
-	const file = await open(at, "r").catch(() => null);
-	if (!file) return { state: "unavailable", reason: "gone" };
+	const file = await open(at, "r").catch(whyNot);
+	if (typeof file === "string") return { state: "unavailable", reason: file };
 	try {
 		const bytes = await file.readFile();
 		if (bytes.subarray(0, 8000).includes(0))

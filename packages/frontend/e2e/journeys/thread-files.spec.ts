@@ -77,6 +77,8 @@ test("Files shows a plain folder as it is on disk, follows it, and keeps the pla
 			]),
 		),
 	});
+	mkdirSync(join(dir, "hollow"));
+	mkdirSync(join(dir, "broken"));
 	await page.setViewportSize({ width: 1280, height: 800 });
 	const id = await threadIn(page, dir, "fake-session:success Look around");
 	await visit(page, `/threads/${id}?panel=files`);
@@ -88,6 +90,22 @@ test("Files shows a plain folder as it is on disk, follows it, and keeps the pla
 		const pane = page.getByTestId("files-pane");
 		await expect(pane.getByRole("button")).toHaveCount(0);
 		await expect(pane).not.toContainText(/commit|touched|[0-9a-f]{7}/i);
+	});
+
+	await test.step("An open folder with no rows says why: empty, or not read", async () => {
+		await page.route(/\/files\?.*path=broken/, (r) =>
+			r.fulfill({ status: 500, body: "{}" }),
+		);
+		await row(page, "hollow").click();
+		await expect(row(page, "hollow")).toContainText("Empty");
+		await row(page, "broken").click();
+		await expect(row(page, "broken")).toContainText("Did not load");
+		await page.unroute(/\/files\?.*path=broken/);
+		await expect(row(page, "broken")).toContainText("Empty", {
+			timeout: 20_000,
+		});
+		await row(page, "hollow").click();
+		await row(page, "broken").click();
 	});
 
 	await test.step("A file made on disk appears, a deleted one leaves, and the open folder and scroll stay", async () => {
@@ -149,7 +167,8 @@ test("Files shows a plain folder as it is on disk, follows it, and keeps the pla
 		await found.press("Enter");
 		await expect(page.getByTestId("file-view-code")).toContainText("March");
 
-		await page.getByTestId("file-view-back").click();
+		await expect(page.getByTestId("file-view-back")).toBeFocused();
+		await page.keyboard.press("Enter");
 		await expect(found).toBeFocused();
 		await search.press("Escape");
 		await expect(row(page, "plans")).toBeVisible();

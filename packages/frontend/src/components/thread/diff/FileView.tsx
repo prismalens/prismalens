@@ -36,6 +36,7 @@ import { fileLines } from "./file.blocks";
 const UNAVAILABLE = {
 	gone: "This file was deleted",
 	outside: "Links outside this folder",
+	unreadable: "This file can't be opened",
 	"not-a-file": "Not a file",
 	binary: "Binary file",
 	"too-large": "Too large to show",
@@ -53,6 +54,7 @@ export function FileView({
 	live,
 	onBack,
 	backLabel = "Files",
+	takesFocus = false,
 	onShowChanges,
 }: {
 	threadId: string;
@@ -63,6 +65,8 @@ export function FileView({
 	onBack: () => void;
 	/** The tab Back returns to. */
 	backLabel?: string;
+	/** Opened from a row that is gone now, so Back takes the keyboard. */
+	takesFocus?: boolean;
 	/** Set when the thread's diff has this file. */
 	onShowChanges?: () => void;
 }) {
@@ -76,6 +80,10 @@ export function FileView({
 		version.current = { text, n: version.current.n + 1 };
 	const { n } = version.current;
 	const view = useRef<CodeViewHandle<undefined, undefined>>(null);
+	const back = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (takesFocus) back.current?.focus({ preventScroll: true });
+	}, [takesFocus]);
 	const items = useMemo(() => {
 		if (text === null) return [];
 		const f: FileContents = {
@@ -119,6 +127,7 @@ export function FileView({
 				<>
 					<div className="flex shrink-0 items-center gap-1 px-2 py-1.5 shadow-[0_1px_0_var(--hairline)]">
 						<Button
+							ref={back}
 							variant="text"
 							size="sm"
 							onClick={onBack}

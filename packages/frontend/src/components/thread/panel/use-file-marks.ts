@@ -11,7 +11,7 @@ import { rowOf } from "./folder-tree-paths";
 
 /**
  * The files the agent changed, as marks on the tree's rows: from the thread's diff where a folder
- * has git history, else from the agent's own edits.
+ * has git history, else, and until a slow diff is read, from the agent's own edits.
  */
 export function useFileMarks(
 	threadId: string,
@@ -34,7 +34,7 @@ export function useFileMarks(
 		...orpc.threadFiles.edited.queryOptions({ input: { id: threadId } }),
 		refetchInterval: live ? 5000 : false,
 		retry: false,
-		enabled: loose && !(hasGit && changes.isPending),
+		enabled: loose,
 	});
 	return useMemo(() => {
 		const marks = new Map<string, GitStatusEntry["status"]>();

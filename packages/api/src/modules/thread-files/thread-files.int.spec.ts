@@ -2,7 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 /** The Files tab's reads, on real folders: what is on disk is what they answer. */
+import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
@@ -63,6 +65,39 @@ const repos = (
 		head: "a".repeat(40),
 		branch: "main",
 	})),
+});
+
+/** Takes reading away from everyone, as a protected folder or file is; answers how to give it back. */
+function lock(path: string): () => void {
+	const at = join(top, path);
+	if (process.platform !== "win32") {
+		chmodSync(at, 0o000);
+		return () => chmodSync(at, 0o700);
+	}
+	const icacls = (...a: string[]) => execFileSync("icacls", [at, ...a], { stdio: "pipe" });
+	icacls("/deny", "*S-1-1-0:(RD)");
+	return () => icacls("/remove:d", "*S-1-1-0");
+}
+/** Root reads whatever the permissions say. */
+const asRoot = process.getuid?.() === 0;
+
+describe("what the system does not let PrismaLens read", () => {
+	it.skipIf(asRoot)("says a folder and a file are unreadable, not deleted or empty (skipped as root: root reads both)", async () => {
+		write({ "locked/a.txt": "a", "secret.txt": "b" });
+		const unlock = [lock("locked"), lock("secret.txt")];
+		try {
+			expect(await listThreadFolder(folder(), { root: ".", path: "locked" })).toEqual({
+				state: "unavailable",
+				reason: "unreadable",
+			});
+			expect(await readThreadFile(folder(), { root: ".", path: "secret.txt" })).toEqual({
+				state: "unavailable",
+				reason: "unreadable",
+			});
+		} finally {
+			for (const undo of unlock) undo();
+		}
+	});
 });
 
 describe("listing a folder", () => {

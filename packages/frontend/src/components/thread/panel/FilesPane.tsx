@@ -68,8 +68,11 @@ function Files({
 		memory.query = text;
 		setQuery(text);
 	};
-	const open = (at: Place) =>
+	const fromRow = useRef(false);
+	const open = (at: Place) => {
+		fromRow.current = true;
 		onOpen({ repo: at.root, path: at.path, line: null, end: null });
+	};
 
 	if (viewing) {
 		const at = { root: viewing.repo, path: viewing.path };
@@ -83,7 +86,11 @@ function Files({
 				at={at}
 				line={viewing.line}
 				live={live}
-				onBack={onBack}
+				onBack={() => {
+					fromRow.current = false;
+					onBack();
+				}}
+				takesFocus={fromRow.current}
 				onShowChanges={
 					workspace.repos.some((r) => r.name === at.root) &&
 					marks.some((m) => m.path === row)

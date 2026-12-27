@@ -19,8 +19,11 @@ const at = {
 	since: z.string().optional(),
 };
 
-/** `gone`: not on disk. `outside`: a link that leads out of the thread's folder, never followed. */
-const why = ["gone", "outside"] as const;
+/**
+ * `gone`: not on disk. `outside`: a link that leads out of the thread's folder, never followed.
+ * `unreadable`: on disk, and the system does not let PrismaLens read it.
+ */
+const why = ["gone", "outside", "unreadable"] as const;
 
 export const ListThreadFolderSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ ...at, path: RepoPathSchema.optional() }),

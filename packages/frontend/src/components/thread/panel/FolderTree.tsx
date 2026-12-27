@@ -36,6 +36,20 @@ const TREE_STYLE = {
 	"--trees-git-modified-color-override": "var(--warn)",
 } as CSSProperties;
 
+/** Beside an open folder with no rows: why it has none. A failed read is asked again on its own. */
+const NOTE = {
+	loading: "Loading",
+	failed: "Did not load",
+	unreadable: "Can't be opened",
+	empty: "Empty",
+} as const;
+
+const GONE = {
+	gone: "This folder was deleted",
+	outside: "Links outside this folder",
+	unreadable: "This folder can't be opened",
+} as const;
+
 /** What a tree looked like when it was left; one per thread, until the page reloads. */
 export interface TreeMemory {
 	open: string[];
@@ -178,8 +192,23 @@ export function FolderTree({
 	const disk = useFolders({ threadId, roots, open, live });
 	const { listed } = disk;
 	const rows = useMemo(() => rowsOf(roots, listed), [roots, listed]);
+	// Most folders answer at once: only a slow one says it is loading.
+	const waiting = [...disk.notes.values()].includes("loading");
+	const [slow, setSlow] = useState(false);
+	useEffect(() => {
+		if (!waiting) return setSlow(false);
+		const t = window.setTimeout(() => setSlow(true), 400);
+		return () => window.clearTimeout(t);
+	}, [waiting]);
+	const notes = useRef({ of: disk.notes, slow });
+	notes.current = { of: disk.notes, slow };
 	const { model } = useFileTree({
 		paths: rows,
+		renderRowDecoration: ({ item }) => {
+			const note = notes.current.of.get(`${item.path.replace(/\/$/, "")}/`);
+			if (!note || (note === "loading" && !notes.current.slow)) return null;
+			return { text: NOTE[note] };
+		},
 		initialExpansion: "closed",
 		initialExpandedPaths: open.filter((f) => rows.includes(f)),
 		initialSelectedPaths: back && rows.includes(back) ? [back] : [],
@@ -192,6 +221,15 @@ export function FolderTree({
 		memory.at = row;
 		onOpen(placeOfRow(roots, row));
 	});
+
+	// The tree asks for a row's note only when it draws, and setting the marks draws it.
+	const said = [slow, ...disk.notes].join("\0");
+	const drawn = useRef(said);
+	useEffect(() => {
+		if (drawn.current === said) return;
+		drawn.current = said;
+		model.setGitStatus([...marks]);
+	}, [model, said, marks]);
 
 	const shown = useRef<ReadonlySet<string> | null>(null);
 	if (!shown.current) shown.current = new Set(rows);
@@ -267,7 +305,7 @@ export function FolderTree({
 			{empty && (
 				<Empty
 					className="px-3"
-					text={disk.gone ? "This folder was deleted" : "This folder is empty"}
+					text={disk.gone ? GONE[disk.gone] : "This folder is empty"}
 					testId={disk.gone ? "files-gone" : "files-empty"}
 				/>
 			)}

@@ -30,6 +30,18 @@ async function sinceHeld<T extends ThreadFolder | ThreadFile>(
 	throw new Error("Unchanged since an answer this page no longer has");
 }
 
+type FolderNote = "loading" | "failed" | "unreadable" | "empty";
+
+function noteOf(
+	data: Held<ThreadFolder> | undefined,
+	failed: boolean,
+): FolderNote | null {
+	if (!data) return failed ? "failed" : "loading";
+	if (data.state === "unavailable")
+		return data.reason === "gone" ? null : "unreadable";
+	return data.folders.length + data.files.length ? null : "empty";
+}
+
 /** The top of the tree and each folder open in it, as they are on disk, asked again on their own. */
 export function useFolders(o: {
 	threadId: string;
@@ -85,15 +97,22 @@ export function useFolders(o: {
 		});
 		seen.current = new Map(listed.current);
 	}
+	const notes = new Map<string, FolderNote>();
+	answers.forEach((a, i) => {
+		const note = noteOf(a.data, a.isError);
+		if (asked[i] && note) notes.set(asked[i], note);
+	});
 	const top = asked[0] === "" ? answers[0] : undefined;
 	return {
 		listed: seen.current,
+		/** Why an open folder shows no rows, by its row. */
+		notes,
 		/** Every folder asked for has answered. */
 		settled: answers.every((a) => !a.isPending),
 		loading: !!top?.isPending,
 		failed: !!top?.isError && !top.data,
 		retry: () => void top?.refetch(),
-		gone: top?.data?.state === "unavailable",
+		gone: top?.data?.state === "unavailable" ? top.data.reason : null,
 	};
 }
 
