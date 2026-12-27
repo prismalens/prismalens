@@ -22,7 +22,7 @@ import { momentScripts } from "../projects/repositories/project-scripts.js";
 import {
 	readMemberOverride,
 	readProjectOverride,
-} from "../projects/run-workspaces/run-workspaces.service.js";
+} from "../projects/run-workspaces/project-overrides.js";
 import type {
 	Prisma,
 	ProjectMember,
