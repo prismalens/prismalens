@@ -28,9 +28,10 @@ const TREE_STYLE = {
 	"--trees-fg-override": "var(--text-2)",
 	"--trees-selected-bg-override": "var(--surface-3)",
 	"--trees-border-color-override": "transparent",
-	"--trees-bg-override": "transparent",
+	// Opaque: a name too long for its row is cut by this colour drawn over it.
+	"--trees-bg-override": "var(--surface-1)",
 	"--trees-font-family-override": "var(--font-sans)",
-	"--trees-focus-ring-color-override": "var(--accent)",
+	"--trees-accent-override": "var(--accent)",
 	"--trees-git-added-color-override": "var(--ok)",
 	"--trees-git-modified-color-override": "var(--warn)",
 } as CSSProperties;
@@ -94,7 +95,7 @@ const useRowSize = () =>
 		? ("relaxed" as const)
 		: ("compact" as const);
 
-/** What both trees do: a name for the tree, the marks, and a press or Enter on a file opens it. */
+/** What both trees do: a name for the tree, the marks, and a row's whole path on hover, and a press or Enter on a file opens it. */
 function useTreeHost(
 	model: Model,
 	host: RefObject<HTMLDivElement | null>,
@@ -126,8 +127,19 @@ function useTreeHost(
 					return;
 				}
 		};
+		const onOver = (e: MouseEvent) => {
+			for (const n of e.composedPath())
+				if (n instanceof HTMLElement && n.dataset.itemPath) {
+					n.title = n.dataset.itemPath.replace(/\/$/, "");
+					return;
+				}
+		};
 		el?.addEventListener("click", onClick);
-		return () => el?.removeEventListener("click", onClick);
+		el?.addEventListener("mouseover", onOver);
+		return () => {
+			el?.removeEventListener("click", onClick);
+			el?.removeEventListener("mouseover", onOver);
+		};
 	}, [host]);
 }
 

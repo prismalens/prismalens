@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Block } from "@/components/kit/Block";
 import { CODE_STYLE, POOL } from "@/components/run/code-view";
 import { Hint } from "@/components/shared/Hint";
+import { PathTail } from "@/components/shared/PathTail";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { fileExcerptBlock } from "@/components/thread/diff/file.blocks";
@@ -126,8 +127,8 @@ export function FileView({
 							<ChevronLeft className="size-3.5" />
 							{backLabel}
 						</Button>
-						<span className="min-w-0 flex-1 truncate font-mono text-mono text-text-1">
-							{path}
+						<span className="flex min-w-0 flex-1 font-mono text-mono text-text-1">
+							<PathTail path={path} className="min-w-0" />
 							{line ? <span className="text-text-3">:{line}</span> : null}
 						</span>
 						{onShowChanges && (

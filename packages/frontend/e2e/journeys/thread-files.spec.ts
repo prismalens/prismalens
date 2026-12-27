@@ -93,6 +93,11 @@ test("Files shows a plain folder as it is on disk, follows it, and keeps the pla
 	await test.step("A file made on disk appears, a deleted one leaves, and the open folder and scroll stay", async () => {
 		await row(page, "plans").click();
 		await expect(row(page, "week.txt")).toBeVisible();
+		await row(page, "week.txt").hover();
+		await expect(row(page, "week.txt")).toHaveAttribute(
+			"title",
+			"plans/week.txt",
+		);
 		// Its 80 rows sort above `plans`, so they push that folder's files out of what is drawn.
 		await row(page, "many").click();
 		await expect(row(page, "part-00.txt")).toBeVisible();

@@ -120,6 +120,9 @@ function Files({
 							intoFound.current?.();
 						}
 					}}
+					className="text-[16px] md:text-body"
+					autoComplete="off"
+					spellCheck={false}
 					placeholder="Search files"
 					aria-label="Search files"
 					data-testid="files-search"
