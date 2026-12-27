@@ -15,7 +15,7 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import { QueryClientContext } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, FolderGit2, Layers, TriangleAlert } from "lucide-react";
 import {
 	type ReactNode,
