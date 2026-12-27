@@ -342,7 +342,7 @@ describe("messages of threads that waited while the person's thread was at its l
 		const from = async (title: string, toolClientId: string | null) =>
 			(
 				await prisma.thread.create({
-					data: { kind: "chat", status: "completed", title, accessLevel: "auto", toolClientId },
+					data: { status: "completed", title, accessLevel: "auto", toolClientId },
 				})
 			).id;
 		const [apps, persons] = [await from("apps", clientId), await from("persons", null)];

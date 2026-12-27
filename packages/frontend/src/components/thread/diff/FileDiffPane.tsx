@@ -39,8 +39,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ToastAction } from "@/components/ui/toast";
 import { orpc } from "@/lib/api/orpc-client";
-import { copyText } from "@/lib/clipboard";
+import { copyPath, copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
+import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { quoteOf, sendQuote, sendReference } from "../composer/quote";
 import {
@@ -49,7 +50,6 @@ import {
 	hunkLinesWord,
 	type Note,
 	type OkRepo,
-	openInEditor,
 	SEPARATOR_CSS,
 	SPLIT_MIN_PX,
 	type ViewStyle,
@@ -62,6 +62,7 @@ import { type PatchHunk, patchLines } from "./patch-lines";
 import {
 	filePatchOptions,
 	REVERT_BLOCK_WORDS,
+	revertKey,
 	revertOrSay,
 	revertToast,
 	useFilePatch,
@@ -149,7 +150,7 @@ export function FileDiffPane({
 	} | null>(null);
 	const [added, setAdded] = useState<DiffLineAnnotation<Note>[]>([]);
 	const revert = useRevert(runId);
-	const send = revertOrSay(revert, notice, "Not reverted");
+	const send = revertOrSay(runId, revert, notice, "Not reverted");
 	// A second press would be refused as stale, and its notice would replace the first one's Undo.
 	const reverting = useRef(false);
 	const canRevert = !!scoped && scoped.revert === null && status !== "link";
@@ -297,7 +298,7 @@ export function FileDiffPane({
 				});
 				if (chip && sendQuote(threadId, chip))
 					notice({ title: "Added to your message" });
-				else notice({ title: "Open the composer to add" });
+				else notice({ title: "Open the composer to add", variant: "neutral" });
 			},
 			copy: () =>
 				void copyText(textAt(side, n)).then(
@@ -324,40 +325,54 @@ export function FileDiffPane({
 						.then((p) => (p.state === "ok" ? p.at : undefined))
 						.catch(() => undefined)
 				: undefined);
-		const r = await send({
+		const input = {
 			repo: repo.repo,
 			scope,
 			...(scoped.turn !== null ? { turn: scoped.turn } : {}),
 			from: scoped.from,
 			target,
 			expect: { [path]: at ?? "absent" },
-		}).finally(() => {
+		};
+		const not = `Not reverted: ${label}`;
+		const r = await send(input, not).finally(() => {
 			reverting.current = false;
 		});
 		if (!r) return;
-		const said = revertToast(r, `Reverted ${label}`, "Not reverted");
+		const said = revertToast(
+			r,
+			`Reverted ${label}`,
+			not,
+			revertKey(runId, input),
+		);
 		// Undo is offered only for a revert that wrote something.
 		if (r.state === "refused" || !r.paths.length) {
 			notice(said);
 			return;
 		}
+		const back = {
+			repo: repo.repo,
+			scope,
+			from: scoped.from,
+			target: { kind: "undo" as const, revertId: r.revertId },
+			expect: {},
+		};
 		notice({
 			...said,
 			action: (
 				<ToastAction
 					altText="Undo the revert"
 					onClick={() =>
-						void send(
-							{
-								repo: repo.repo,
-								scope,
-								from: scoped.from,
-								target: { kind: "undo", revertId: r.revertId },
-								expect: {},
-							},
-							"Not undone",
-						).then(
-							(u) => u && notice(revertToast(u, "Revert undone", "Not undone")),
+						void send(back, `Not undone: ${label}`).then(
+							(u) =>
+								u &&
+								notice(
+									revertToast(
+										u,
+										"Revert undone",
+										`Not undone: ${label}`,
+										revertKey(runId, back),
+									),
+								),
 						)
 					}
 					data-testid="diff-undo-revert"
@@ -371,17 +386,13 @@ export function FileDiffPane({
 	const revertFile = () => void doRevert({ kind: "file", path }, path);
 
 	const editorPath = cwdPath(workspace, repo.repo, path);
-	const openEditor = (at?: number) =>
-		openInEditor(notice, runId, editorPath, at);
+	const openEditor = (at?: number) => openInEditor(runId, editorPath, at);
 
 	const file = repo.files.find((f) => f.path === path);
 	const fileCtx: DiffFileCtx = {
 		viewFile: () => onViewFile(),
 		openEditor: () => openEditor(line ?? undefined),
-		copyPath: () =>
-			void copyText(editorPath).then(
-				(ok) => ok && notice({ title: "Path copied" }),
-			),
+		copyPath: () => void copyPath(editorPath),
 		attach: () =>
 			sendReference(threadId, {
 				kind: "file",
@@ -389,7 +400,7 @@ export function FileDiffPane({
 				label: path.split("/").pop() ?? path,
 			})
 				? notice({ title: "Attached to your message" })
-				: notice({ title: "Open the composer to attach" }),
+				: notice({ title: "Open the composer to attach", variant: "neutral" }),
 		revert: () => revertFile(),
 		facts: {
 			is: { revertable: !!scoped && canRevert, busy: revert.isPending },
@@ -617,7 +628,10 @@ export function FileDiffPane({
 													if (!chip) return;
 													chip.quote = { ...chip.quote, comment: text };
 													if (!sendQuote(threadId, chip)) {
-														notice({ title: "Open the composer to comment" });
+														notice({
+															title: "Open the composer to comment",
+															variant: "neutral",
+														});
 														return;
 													}
 													setAdded((x) => [

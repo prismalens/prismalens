@@ -14,7 +14,7 @@ import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { useResumeThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { signInCommand } from "@/lib/failure-words";
-import { notice } from "@/lib/feedback";
+import { failedWith, notice, resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
@@ -38,12 +38,9 @@ export function useNeedsCtx(node: ListNode): NeedsCtx {
 				mode: "queue",
 				...(retry ? { retry } : {}),
 			}),
+		onSuccess: () => resolved(`message:${node.id}`),
 		onError: (e) =>
-			notice({
-				title: "Message not sent",
-				description: getErrorMessage(e),
-				variant: "destructive",
-			}),
+			failedWith(e, { key: `message:${node.id}`, what: "Message not sent" }),
 	});
 	const t = node.thread;
 	const cause = causeOf(node);

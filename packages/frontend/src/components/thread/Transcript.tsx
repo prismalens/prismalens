@@ -80,6 +80,7 @@ import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
+import { shortPath } from "@/lib/command-text";
 import { failureSentence } from "@/lib/failure-sentence";
 import { META_ROW, META_SENDER, META_STATE, timeBreak } from "@/lib/fold";
 import { formatClock, formatElapsed } from "@/lib/format-time";

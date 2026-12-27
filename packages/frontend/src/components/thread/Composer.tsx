@@ -717,7 +717,7 @@ export function Composer({
 		: state === "interrupted"
 			? "resume"
 			: given && given.face !== "send"
-				? "continue"
+				? "resume"
 				: "draft";
 	const blocked = !!blockedReason;
 	const parts = useMemo(() => docParts(doc), [doc]);
@@ -2442,7 +2442,7 @@ function EditorStandIn({
 	placeholder: string;
 	autoFocus?: boolean;
 	onDoc: (doc: ComposerDoc) => void;
-	keyMode: KeyMode;
+	keyMode: ComposerMode;
 	onSendKey: (now: boolean, repeat: boolean) => void;
 	onFocusChange: (focused: boolean) => void;
 	/** A key, a press or text in the box: the editor starts. */

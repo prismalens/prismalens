@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { TerminalAvailability } from "@prismalens/contracts";
+import {
+	HARNESS_DATA_NOTE,
+	type TerminalAvailability,
+} from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { terminalStore } from "@/lib/terminal/store";
-import type { RunStep } from "./run-steps";
+import { deriveSteps, type RunStep } from "./run-steps";
 import { StepCard } from "./StepCard";
 
 let availability: TerminalAvailability | undefined;
@@ -150,18 +153,56 @@ describe("A step's node on the spine (#1020)", () => {
 	});
 });
 
-describe("The PrismaLens data note (#1020)", () => {
-	it("shows on the step that carries it, as plain text, and not on the others", () => {
-		availability = undefined;
-		render(step({ dataNote: true, outcome: "<b>No page</b>" }), false);
-		expect(q("step-data-note")?.textContent).toMatch(/^PrismaLens data\./);
-		expect(q("step-outcome")?.innerHTML).toBe("&lt;b&gt;No page&lt;/b&gt;");
-		render(step({ outcome: "Done" }), false);
-		expect(q("step-data-note")).toBeNull();
-	});
-});
-
 describe("A PrismaLens tool's step header (#1020)", () => {
+	it.each([false, true])(
+		"shows its result without the line written for the agent, open: %s",
+		(open) => {
+			const at = {
+				runId: "00000000-0000-4000-8000-000000000001",
+				branchId: "main",
+				path: [],
+				ts: "2026-11-03T10:00:00Z",
+				label: null,
+			};
+			const name = "mcp__prismalens-1__artifact_publish";
+			const said = `${HARNESS_DATA_NOTE}\nPublished guide.md`;
+			const [published] = deriveSteps([
+				{
+					kind: "agent_step",
+					...at,
+					seq: 0,
+					text: "",
+					toolCalls: [{ toolCallId: "a", name, args: {} }],
+				},
+				{
+					kind: "tool_result",
+					...at,
+					seq: 1,
+					result: {
+						name,
+						toolCallId: "a",
+						source: name,
+						ok: true,
+						preview: said,
+					},
+				},
+				{
+					kind: "harness_tool_call",
+					...at,
+					seq: 2,
+					server: "prismalens-1",
+					name: "pl_artifact_publish",
+					at: at.ts,
+					turn: "first",
+					output: said,
+				},
+			]);
+			render(published as RunStep, open);
+			expect(container.textContent).toContain("Published guide.md");
+			expect(container.textContent).not.toContain("PrismaLens data.");
+		},
+	);
+
 	it("names the tool in plain words and keeps the raw call in the details", () => {
 		availability = undefined;
 		render(

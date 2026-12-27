@@ -90,7 +90,6 @@ export async function thread(
 ): Promise<string> {
 	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title,
 			harness: "claude-code",

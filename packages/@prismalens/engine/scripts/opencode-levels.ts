@@ -258,12 +258,11 @@ async function play(name: string, s: Scenario): Promise<string | null> {
 				...said,
 				runId: randomUUID(),
 				harness: "opencode",
-				context: { mode: "project-chat", thread: { subject: "none" } },
+				context: { thread: { subject: "none" } },
 				cwd: repo,
 				runDir,
 				hostEnv,
 				accessLevel: s.level,
-				...(s.unattended ? { unattended: true } : {}),
 				launch: {
 					command: binary as string,
 					args: [],

@@ -98,19 +98,6 @@ describe("pl_thread_read: result", () => {
 		expect(out.value.message).toContain(`"Two" (/threads/${b})`);
 	});
 
-	it.each([
-		["a fenced report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```', "The pool ran dry."],
-		["a cut-off report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool satu', "The pool ran dry."],
-		["only a bare report", '{"summary":"pool saturated","rootCause":"retries"}', NO_ANSWER],
-		["a fenced report between prose", 'Before.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```\n\nAfter.', "Before."],
-		["a cut-off report with its fields reordered", 'Answer.\n```json\n{"rootCause":null,"summary":"pool satu', "Answer."],
-		["a report with its fields reordered", 'The pool ran dry.\n{"rootCause":null,"summary":"pool saturated"}', "The pool ran dry."],
-	])("Given a saved report thread whose last reply is %s, Then the answer keeps only the prose, never the report", async (_name, text, prose) => {
-		const done = await inShared("Saved report", { kind: "report" });
-		await steps(done, [{ seq: 1, text }]);
-		expect(bodyOf((await read(done)).text)).toBe(prose);
-	});
-
 	it("Given a final step that only called a tool, Then it says there is no answer, not an earlier step's text", async () => {
 		const done = await inShared("Tool-only finish");
 		await steps(done, [
@@ -492,7 +479,7 @@ describe("pl_thread_list", () => {
 		const own = await project("list-many");
 		const caller = await thread("Caller", { repositoryId: own, status: "running" });
 		await (await pl.prisma()).thread.createMany({
-			data: Array.from({ length: 1_001 }, (_, i) => ({ repositoryId: own, title: `Build ${i}`, kind: "chat", status: "completed" })),
+			data: Array.from({ length: 1_001 }, (_, i) => ({ repositoryId: own, title: `Build ${i}`, status: "completed" })),
 		});
 		const out = await call(caller, "pl_thread_list", { limit: 1 });
 		expect(out.text.split("\n")[0]).toMatch(/^1000 threads; /);
@@ -601,8 +588,8 @@ describe("The thread tools are there in every kind of thread", () => {
 	)("Given a thread with %s run by %s, Then each tool is listed or found by search, and answers", async (_kind, agent, data) => {
 		const id = await thread("Any thread", { status: "running", harness: agent, ...(await data()) });
 		const g = await pl.gateway();
-		for (const attended of [true, false]) {
-			const lease = await g.lease(id, "prismalens-any", agent, undefined, { attended, agent });
+		{
+			const lease = await g.lease(id, "prismalens-any", agent);
 			const send = async (method: string, params: object) => {
 				const res = await fetch(lease?.url as string, {
 					method: "POST",

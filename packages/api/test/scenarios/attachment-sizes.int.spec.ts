@@ -68,7 +68,7 @@ describe.each(["operator_message", "message_queued"] as const)("a stored %s whos
 	/** A thread holding one message and its file as an older build left them. */
 	async function stored(keepsFile = true) {
 		const prisma = await pl.prisma();
-		const { id } = await prisma.thread.create({ data: { kind: "chat", status: "completed", title: "from before" } });
+		const { id } = await prisma.thread.create({ data: { status: "completed", title: "from before" } });
 		const { attachmentsDir } = await import("../../src/modules/thread-runs/attachments.service.js");
 		// Written behind the app's back: nothing of an upload is remembered.
 		const file = { id: randomUUID() };

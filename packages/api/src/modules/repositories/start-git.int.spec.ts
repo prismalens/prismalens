@@ -6,6 +6,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	renameSync,
 	rmSync,
@@ -199,8 +200,48 @@ describe("Start git here (#1020)", () => {
 	it("refuses a folder that is gone, and says when git took too long", async () => {
 		await expect(startGit(join(folder, "gone"))).rejects.toThrow(/gone or is a link/);
 		writeFileSync(join(folder, "a"), "1");
-		await expect(startGit(folder, { timeoutMs: 1 })).rejects.toThrow(/took too long/);
+		// `git add` waits on this filter, so the limit always passes before a commit is made.
+		writeFileSync(join(folder, ".gitattributes"), "* filter=hang\n");
+		const hang = () => void git("config", "filter.hang.clean", "sleep 2");
+		await expect(startGit(folder, { timeoutMs: 300, afterInit: hang })).rejects.toThrow(/took too long/);
 		expect(existsSync(join(folder, ".git"))).toBe(false);
+	});
+
+	it("keeps a commit someone made while git was starting, and counts git as started", async () => {
+		for (const n of ["a", "b", "c", "d"]) writeFileSync(join(folder, n), n);
+		await startGit(folder, {
+			maxFiles: 2,
+			afterInit: () => {
+				git("add", "a");
+				git("-c", "user.name=Bo", "-c", "user.email=bo@example.com", "commit", "-q", "-m", "Theirs");
+			},
+		});
+		expect(git("log", "--format=%an|%s")).toBe("Bo|Theirs");
+		expect(git("ls-files")).toBe("a");
+	});
+
+	it("keeps a commit made on another branch while git was starting", async () => {
+		for (const n of ["a", "b", "c", "d"]) writeFileSync(join(folder, n), n);
+		await startGit(folder, {
+			maxFiles: 2,
+			afterInit: () => {
+				git("checkout", "-q", "-b", "theirs");
+				git("add", "a");
+				git("-c", "user.name=Bo", "-c", "user.email=bo@example.com", "commit", "-q", "-m", "Theirs");
+				git("symbolic-ref", "HEAD", "refs/heads/main");
+			},
+		});
+		expect(git("log", "theirs", "--format=%an|%s")).toBe("Bo|Theirs");
+	});
+
+	it("leaves a .git it cannot read, and says so", async () => {
+		writeFileSync(join(folder, "a"), "1");
+		await expect(
+			startGit(folder, {
+				afterInit: () => writeFileSync(join(folder, ".git", "HEAD"), "not a ref"),
+			}),
+		).rejects.toThrow(/The \.git folder was left\./);
+		expect(readFileSync(join(folder, ".git", "HEAD"), "utf8")).toBe("not a ref");
 	});
 
 	it("a folder swapped for a link after init never has another repo's .git removed (#1020)", async () => {

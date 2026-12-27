@@ -31,7 +31,7 @@ const refusal = async (res: Response) => {
 
 async function idle(): Promise<string> {
 	const made = await (await pl.prisma()).thread.create({
-		data: { kind: "chat", status: "completed", harness: "claude-code", title: "managed", lastTurnOutcome: "answered" },
+		data: { status: "completed", harness: "claude-code", title: "managed", lastTurnOutcome: "answered" },
 	});
 	return made.id;
 }

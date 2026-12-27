@@ -93,7 +93,7 @@ export function SharedInstructionsView({
 					<Row
 						key={a.id}
 						testId={`shared-instructions-agent-${a.id}`}
-						lead={<AgentMark id={a.id} className="size-4" />}
+						lead={<AgentMark id={a.id} size="page" />}
 						label={a.label}
 						trailing={
 							<Switch

@@ -163,7 +163,7 @@ function AgentBadgeView({
 			className="shrink-0"
 			testId="mark-agent"
 		>
-			<AgentGlyph id={agent} className="size-3.5" />
+			<AgentGlyph id={agent} size="row" />
 		</Mark>
 	);
 }

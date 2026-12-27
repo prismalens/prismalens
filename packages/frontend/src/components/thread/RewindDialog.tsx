@@ -344,16 +344,20 @@ function OpenDialog({
 		onClose();
 	};
 
+	/** The notice's Undo and the transcript's dialog undo the same edit: either clears the other's failure. */
+	const undoKey = (rewindId: string) => `undo-edit:${threadId}:${rewindId}`;
 	const undoNow = (rewindId: string) =>
 		calls.undo.mutateAsync({ id: threadId, rewindId }).then(
 			(r) =>
 				notice(
 					r.state === "done"
 						? {
+								key: undoKey(rewindId),
 								title: "Edit undone",
 								description: `${plural(r.restored.length, "file")} restored, ${r.kept.length} kept`,
 							}
 						: {
+								key: undoKey(rewindId),
 								title: "Not undone",
 								description: rewindRefusalWords(r),
 								variant: "destructive",
@@ -361,6 +365,7 @@ function OpenDialog({
 				),
 			(e: unknown) =>
 				notice({
+					key: undoKey(rewindId),
 					title: "Not undone",
 					description: getErrorMessage(e),
 					variant: "destructive",
@@ -412,6 +417,7 @@ function OpenDialog({
 		});
 		if (r.state === "refused") throw new Refused(rewindRefusalWords(r));
 		notice({
+			key: undoKey(target.rewindId),
 			title: "Edit undone",
 			description: `${plural(r.restored.length, "file")} restored, ${r.kept.length} kept`,
 		});

@@ -270,7 +270,7 @@ describe("A thread waits", () => {
 		await call(me, "pl_thread_wait", { threads: [other] });
 		await end(other);
 		const real = vi.mocked(dispatch.sendMessage).getMockImplementation();
-		vi.mocked(dispatch.sendMessage).mockResolvedValue("conflict");
+		vi.mocked(dispatch.sendMessage).mockResolvedValue(null);
 		await tick();
 		expect(await waits(me)).toEqual([other]);
 		vi.mocked(dispatch.sendMessage).mockImplementation(real as never);

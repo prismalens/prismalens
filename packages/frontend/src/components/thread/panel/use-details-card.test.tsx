@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sendFeedbackTo } from "@/lib/feedback";
+import type { DetailsCtx } from "./details.actions";
 import { useDetailsCard } from "./use-details-card";
 
 const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
@@ -151,7 +152,12 @@ describe("useDetailsCard open failures (#1176)", () => {
 			out.current.ctx.opener?.open("vscode");
 		});
 		await vi.waitFor(() =>
-			expect(h.toast).toHaveBeenCalledWith({ title: "Opens only on the host" }),
+			expect(h.toast).toHaveBeenCalledWith(
+				expect.objectContaining({
+					title: "Opens only on the host",
+					variant: "destructive",
+				}),
+			),
 		);
 	});
 });

@@ -337,7 +337,7 @@ describe("Held items are not outstanding work", () => {
 		const quiet = async (title: string) =>
 			(
 				await prisma.thread.create({
-					data: { id: randomUUID(), kind: "chat", status: "completed", harness: "claude-code", title, lastTurnOutcome: "answered", createdAt: at, lastActivityAt: at, updatedAt: at, lastVisitedAt: new Date() },
+					data: { id: randomUUID(), status: "completed", harness: "claude-code", title, lastTurnOutcome: "answered", createdAt: at, lastActivityAt: at, updatedAt: at, lastVisitedAt: new Date() },
 				})
 			).id;
 		const stoppedAt = new Date(Date.now() - DAY);

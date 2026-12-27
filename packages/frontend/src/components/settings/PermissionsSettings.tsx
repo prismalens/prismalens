@@ -105,8 +105,8 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 		<SettingRow
 			wholeDescription
 			label={
-				<span className="flex items-center gap-2">
-					<AgentMark id={harness.id} className="size-4" />
+				<span className="flex items-center gap-2 pb-1">
+					<AgentMark id={harness.id} size="title" />
 					{harness.label}
 				</span>
 			}

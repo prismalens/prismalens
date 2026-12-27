@@ -7,6 +7,7 @@ import {
 	type CanonicalEvent,
 	callWork,
 	fileVerb,
+	HARNESS_DATA_NOTE,
 	humanizeTool,
 	plToolName,
 	type StreamToolResult,
@@ -56,8 +57,6 @@ export interface RunStep {
 	html?: string;
 	/** A PrismaLens tool's current name and its arguments as one line (#1101 cat 9). */
 	pl?: { name: string; args: string | null };
-	/** The run's first PrismaLens step: it shows the data note every result carries, once (#1020). */
-	dataNote?: boolean;
 	/** The call named a shell command, so it can be copied or staged in the terminal. */
 	shell?: boolean;
 	/** The shell command as it ran, for Copy and Run in terminal; `command` is display text. */
@@ -138,9 +137,12 @@ export function stepSubject(
 	return short.replace(lead, "");
 }
 
-/** A tool's output without the Markdown fences the agent wrapped it in. */
+/** A tool's output without the fences the agent wrapped it in, nor the line written for the agent. */
 export function unfence(text: string): string {
-	return text.replace(/```[\w-]*[ \t]*\n|```/g, "").trim();
+	return text
+		.replaceAll(HARNESS_DATA_NOTE, "")
+		.replace(/```[\w-]*[ \t]*\n|```/g, "")
+		.trim();
 }
 
 function describe(args: Record<string, unknown>): string | null {
@@ -199,7 +201,6 @@ export function deriveSteps(
 			}
 		}
 	}
-	const noted = order.find((id) => gateway.byCall.has(id));
 	return order.map((callId, i) => {
 		const call = calls.get(callId) as {
 			name: string;
@@ -256,7 +257,6 @@ export function deriveSteps(
 						pl: { name: plToolName(recorded.name), args: plArgsLine(plInput) },
 					}
 				: {}),
-			...(callId === noted ? { dataNote: true } : {}),
 			input: inputOf(call.name, call.args),
 			...htmlOf(call.args),
 			...fileOf(call.args),

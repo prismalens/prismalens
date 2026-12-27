@@ -25,7 +25,9 @@ import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { fileExcerptBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { orpc } from "@/lib/api/orpc-client";
+import { copyPath } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
+import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { ownError } from "@/lib/save-errors";
 import { sendReference } from "../composer/quote";
@@ -176,22 +178,7 @@ export function FileView({
 										size="icon"
 										aria-label="Open in editor"
 										onClick={() =>
-											void ownError(
-												"Its own toast names what failed",
-												orpc.runWorkspaces.openInEditor.call({
-													id: runId,
-													path: editorPath,
-													...(line ? { line } : {}),
-												}),
-											)
-												.then((x) =>
-													x.opened
-														? null
-														: notice({ title: "No editor opened" }),
-												)
-												.catch(() =>
-													notice({ title: "Opens only on the host" }),
-												)
+											openInEditor(runId, editorPath, line ?? undefined)
 										}
 										data-testid="file-view-editor"
 									>
@@ -203,11 +190,7 @@ export function FileView({
 										variant="text"
 										size="icon"
 										aria-label="Copy path"
-										onClick={() =>
-											void navigator.clipboard
-												.writeText(editorPath)
-												.then(() => notice({ title: "Path copied" }))
-										}
+										onClick={() => void copyPath(editorPath)}
 										data-testid="file-view-copy"
 									>
 										<Link2 className="size-3.5" />
@@ -225,7 +208,10 @@ export function FileView({
 												label: path.split("/").pop() ?? path,
 											})
 												? notice({ title: "Attached to your message" })
-												: notice({ title: "Open the composer to attach" })
+												: notice({
+														title: "Open the composer to attach",
+														variant: "neutral",
+													})
 										}
 										data-testid="file-view-attach"
 									>

@@ -54,7 +54,7 @@ export function RowBadges({ t }: { t: Pick<ThreadRow, "pr" | "harness"> }) {
 					{...fact("agent")}
 				>
 					{/* Never clipped, greyed or faded: brands forbid altering a mark, and OpenCode's minimum of 16 by 20 passes the slot. */}
-					<AgentMark id={t.harness} className="size-3" />
+					<AgentMark id={t.harness} size="row" />
 				</span>
 			)}
 		</>

@@ -3,12 +3,16 @@
 
 import { createContext, useContext } from "react";
 import { compose } from "@/lib/compose";
-import { notice } from "@/lib/feedback";
+import { failedWith } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 
-export const SendTurn = createContext<
-	((text: string) => Promise<unknown>) | null
->(null);
+/** A message to one thread; the page clears its failure when the thread takes the same words. */
+export const sendKey = (threadId: string | undefined, text: string) =>
+	`send:${threadId}:${text}`;
+
+/** `threadId` tells its failures from another thread's. */
+type Send = ((text: string) => Promise<unknown>) & { threadId?: string };
+export const SendTurn = createContext<Send | null>(null);
 
 const pending = new WeakMap<
 	NonNullable<React.ContextType<typeof SendTurn>>,
@@ -27,10 +31,9 @@ export function agentRequest(
 		const request = send(text)
 			.then(() => {})
 			.catch((error: unknown) => {
-				notice({
-					title: "Message not sent",
-					description: getErrorMessage(error),
-					variant: "destructive",
+				failedWith(error, {
+					key: sendKey(send.threadId, text),
+					what: "Message not sent",
 				});
 			})
 			.finally(() => requests.delete(text));

@@ -3,9 +3,8 @@
 
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { interruptedWhen } from "@prismalens/contracts";
-import { failed } from "./feedback";
+import { failedWith } from "./feedback";
 import { formatDayClock } from "./format-time";
-import { getErrorMessage } from "./get-error-message";
 
 type OperatorEvent = Extract<CanonicalEvent, { kind: "operator_message" }>;
 export type RestartVia = NonNullable<
@@ -63,12 +62,13 @@ export function resumedDetail(r: RestartVia): string {
 		: `Continued after ${interruptedWhen(r.cause)}`;
 }
 
+export const resumeKey = (id: string) => `resume:${id}`;
+
 /** A refused Resume (409: the run was not interrupted, or is live) says why and what to do (#981). */
-export function resumeFailed(error: unknown): void {
-	failed({
-		key: "resume",
+export function resumeFailed(error: unknown, { id }: { id: string }): void {
+	failedWith(error, {
+		key: resumeKey(id),
 		what: "Run not resumed",
-		why: getErrorMessage(error),
 		next: "Its thread shows whether it is still running.",
 	});
 }

@@ -20,6 +20,7 @@ import {
 	BrandMark,
 	brandMarkId as brandMarkOf,
 } from "@/components/icons/brand-marks";
+import { MARK_SIZE, type MarkSize } from "@/components/shared/mark-size";
 import { cn } from "@/lib/utils";
 
 export type WordTone = "ok" | "warn" | "danger" | "neutral";
@@ -125,25 +126,21 @@ export function CredentialChip({
 /** The kind's icon in its well. */
 export function KindIcon({
 	kind,
-	small,
-	className,
+	size,
 }: {
 	kind: string;
-	small?: boolean;
-	className?: string;
+	size: MarkSize;
 }): ReactNode {
-	const size = small ? "size-3.5" : "size-4";
-	const brand = <BrandMark id={kind} className={size} />;
 	return (
 		<span
 			aria-hidden
-			className={cn(
-				"grid shrink-0 place-items-center bg-well-in-pool text-text-2",
-				small ? "size-6 rounded-control" : "size-8 rounded-pool",
-				className,
-			)}
+			className="grid size-8 shrink-0 place-items-center rounded-pool bg-well-in-pool text-text-2"
 		>
-			{brandMarkOf(kind) ? brand : <GitBranch className={size} />}
+			{brandMarkOf(kind) ? (
+				<BrandMark id={kind} size={size} />
+			) : (
+				<GitBranch className={MARK_SIZE[size]} />
+			)}
 		</span>
 	);
 }

@@ -124,7 +124,6 @@ async function show(events: CanonicalEvent[]) {
 		{
 			run: {
 				id: RUN,
-				kind: "chat",
 				status: "completed",
 				live: false,
 				completedAt: events.at(-1)?.ts ?? null,
@@ -133,7 +132,7 @@ async function show(events: CanonicalEvent[]) {
 		},
 	);
 	const drawn = await renderWithApp(
-		<Transcript items={items} agent="Codex" chat />,
+		<Transcript items={items} agent="Codex" />,
 		{ api: { "previews.list": previews(false) } },
 	);
 	drawn.acknowledgeUnmocked();

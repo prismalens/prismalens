@@ -8,6 +8,7 @@ import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Switch } from "@/components/ui/switch";
 import { failedWith, resolved } from "@/lib/feedback";
+import { getErrorMessage } from "@/lib/get-error-message";
 
 /** Why a switch and what runs don't agree, and the way out. */
 const PROBLEM: Record<NonNullable<Preview["problem"]>, string> = {

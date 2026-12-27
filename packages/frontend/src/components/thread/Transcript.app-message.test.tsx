@@ -69,7 +69,6 @@ async function show(events: CanonicalEvent[], on = true) {
 	const items = deriveTranscript(events, {
 		run: {
 			id: RUN,
-			kind: "chat",
 			status: "completed",
 			live: false,
 			completedAt: events.at(-1)?.ts ?? null,
@@ -79,7 +78,6 @@ async function show(events: CanonicalEvent[], on = true) {
 		<Transcript
 			items={items}
 			agent="Codex"
-			chat
 			edit={{ block: null, send: () => {} }}
 		/>,
 		{ api: { "previews.list": previews(on) } },

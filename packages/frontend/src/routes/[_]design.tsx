@@ -184,7 +184,7 @@ function Sections() {
 					<Ring />
 					{["claude-code", "codex", "opencode", "cursor", "unknown"].map(
 						(id) => (
-							<AgentMark key={id} id={id} className="size-5" />
+							<AgentMark key={id} id={id} size="title" />
 						),
 					)}
 				</div>

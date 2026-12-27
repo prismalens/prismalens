@@ -199,7 +199,6 @@ export async function runOutsideEntryRow(
 				env: agent,
 				hostEnv: agent,
 				permission: answerPolicy("allow"),
-				kind: "chat",
 				brief,
 				sandboxCheck: async () => ({}),
 				initTimeoutMs: 60_000,

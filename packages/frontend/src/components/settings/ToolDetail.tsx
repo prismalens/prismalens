@@ -146,7 +146,7 @@ export function ToolDetailView({
 						<Row
 							key={a.id}
 							testId={`tool-agent-${a.id}`}
-							lead={<AgentMark id={a.id} className="size-4" />}
+							lead={<AgentMark id={a.id} size="page" />}
 							label={a.label}
 							trailing={
 								<Switch

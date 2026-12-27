@@ -7,7 +7,7 @@ import { failed } from "@/lib/feedback";
 export function notCopied(
 	text: string | null,
 	save: (() => void) | null,
-	key?: string,
+	key: string,
 ) {
 	failed({
 		key,

@@ -132,7 +132,7 @@ import {
 } from "@/lib/composer-send";
 import { desktopBridge } from "@/lib/desktop";
 import { type FileAt, readsOf, stepFile } from "@/lib/evidence-files";
-import { confirmed, failed } from "@/lib/feedback";
+import { confirmed, failed, resolved } from "@/lib/feedback";
 import {
 	firstContentOf,
 	later,
@@ -197,7 +197,7 @@ import { useDetailsCard } from "./panel/use-details-card";
 import { usePanel } from "./panel/use-panel";
 import { useThreadPanes } from "./panel/use-thread-panes";
 import { SettledLine } from "./SettledLine";
-import { SendTurn } from "./send-turn";
+import { SendTurn, sendKey } from "./send-turn";
 import {
 	FailedDock,
 	failedCause,
@@ -1110,6 +1110,8 @@ export function ThreadPage({ id }: { id: string }) {
 					key: `sent:${id}`,
 					what: taken === "queued" ? "Added to queue" : "Sent",
 				});
+			// However it was sent: from the box, or by a button that failed before.
+			resolved(sendKey(id, env.text));
 			// The chip's turn and the source's "Cited in" come from the rows this send kept (#1195).
 			if (env.quotes.length || env.references.length)
 				void queryClient?.invalidateQueries({
@@ -1277,9 +1279,12 @@ export function ThreadPage({ id }: { id: string }) {
 		});
 		openPanel({ panel: "changes" });
 	};
-	const sendTurn = useCallback(
-		(text: string) => forward(envelopeOf(text), false),
-		[forward],
+	const sendTurn = useMemo(
+		() =>
+			Object.assign((text: string) => forward(envelopeOf(text), false), {
+				threadId: id,
+			}),
+		[forward, id],
 	);
 	const [operation, setOperation] = useState<{
 		id: string;
@@ -2008,8 +2013,7 @@ export function ThreadPage({ id }: { id: string }) {
 		!startsFresh && run.ended && !run.resumable && state !== "interrupted"
 			? (run.resumeBlockedReason ?? "Can't continue")
 			: null;
-	const unsent =
-		inv.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
+	const unsent = undeliveredFirstMessage(run.events);
 	const retrySends = unsent ? "unread" : (run.retrySends ?? "again");
 	const canRetry =
 		failedTurn && !blocked && !inv.error?.startsWith(FIRST_MESSAGE_LOST);

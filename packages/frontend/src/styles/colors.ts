@@ -60,7 +60,7 @@ const ROLES: Record<Mode, Record<string, Recipe | Fixed | string>> = {
 		"surface-3": ["canvas", 0.935, 1.75],
 		"surface-4": ["canvas", 0.89, 2.25],
 		track: ["canvas", 0.87, 2.5],
-		// Held at 3:1 on every surface: it alone shows an off switch and an empty checkbox.
+		// Held at 3:1 on canvas, surface-2 and surface-3: it alone shows an off switch or empty checkbox.
 		"control-edge": ["canvas", 0.6, 2.5],
 		well: ["canvas", 0.943, 1.75],
 		sidebar: ["canvas", 0.96, 1.5],

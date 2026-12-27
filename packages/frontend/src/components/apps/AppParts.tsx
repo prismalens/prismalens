@@ -25,7 +25,7 @@ export function AppMark({
 			{kind === "other" ? (
 				<Plug aria-hidden className="size-[18px] text-text-2" />
 			) : (
-				<AgentMark id={kind} className="size-[18px]" />
+				<AgentMark id={kind} size="page" />
 			)}
 		</span>
 	);

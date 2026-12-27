@@ -112,7 +112,6 @@ export async function restingThread(
 ): Promise<string> {
 	const row = await prisma.thread.create({
 		data: {
-			kind: "chat",
 			status: "completed",
 			title: "The person's thread",
 			harness: "claude-code",

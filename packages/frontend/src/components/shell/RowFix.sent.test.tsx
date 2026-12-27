@@ -26,11 +26,8 @@ const fix = () =>
 const press = () => act(async () => fix()?.click());
 
 beforeEach(() => {
-	toast.mockReset();
-	sendFeedbackTo((t) => {
-		toast(t);
-		return { id: "t", dismiss: () => {}, update: () => {} };
-	});
+	toast.mockReset().mockReturnValue({ dismiss: () => {} });
+	sendFeedbackTo(toast);
 });
 
 describe("a fix that messages the thread's agent", () => {

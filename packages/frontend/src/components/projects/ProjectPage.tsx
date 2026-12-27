@@ -98,7 +98,9 @@ function LoadedProject({ project: p }: { project: Repository }) {
 						className="md:-mb-6"
 						title={p.fullName}
 						titleTestId="project-name"
-						mark={<ProjectMark name={p.fullName} iconUrl={p.iconUrl} />}
+						mark={
+							<ProjectMark name={p.fullName} iconUrl={p.iconUrl} size="title" />
+						}
 						back={
 							<Link to="/settings" search={{ tab: "projects" }}>
 								<BackMark />

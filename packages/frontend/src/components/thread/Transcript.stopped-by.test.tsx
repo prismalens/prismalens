@@ -94,7 +94,6 @@ async function show(
 		<Transcript
 			items={items}
 			agent="Codex"
-			chat
 			edit={{ block: null, send: () => {} }}
 		/>,
 		{ api: { "previews.list": previews(on) } },
@@ -154,11 +153,7 @@ describe("a stopped run's end line", () => {
 			[threadLink("another thread")],
 		],
 	])("names %s, when and after how long", async (_, by, on, words, linked) => {
-		const [row] = await show(
-			[ended(1, by)],
-			{ kind: "report", stoppedBy: by, ...timed },
-			on,
-		);
+		const [row] = await show([ended(1, by)], { stoppedBy: by, ...timed }, on);
 		expect(row?.textContent).toBe(
 			`${words} at ${formatClock(DONE)} after 42s.`,
 		);
@@ -170,7 +165,7 @@ describe("a stopped run's end line", () => {
 		["a cancelled run", "cancelled"],
 		["a chat's turns", "completed"],
 	])("in %s", (_, status) => {
-		const turns = { kind: "chat", status };
+		const turns = { status };
 		const words = (row: HTMLElement | undefined) =>
 			row?.textContent?.split(" at ")[0];
 
@@ -243,7 +238,6 @@ describe("a stopped run's end line", () => {
 		"of a run stopped in the queue names %s from its status",
 		async (_, by, words, linked) => {
 			const rows = await show([said(1)], {
-				kind: "report",
 				stoppedBy: by,
 				completedAt: DONE,
 			});
@@ -265,7 +259,6 @@ describe("a stopped run's end line", () => {
 		"reads %s as a stop by %s, not a failure",
 		async (message, _, by, words) => {
 			const [row] = await show([ended(1, by, message)], {
-				kind: "chat",
 				status: "completed",
 			});
 			expect(row?.textContent).toBe(
@@ -277,7 +270,6 @@ describe("a stopped run's end line", () => {
 
 	it("keeps a real failure marked Failed, with its next step and no author", async () => {
 		const [row] = await show([ended(1, app, "the agent crashed.")], {
-			kind: "chat",
 			status: "failed",
 			stoppedBy: app,
 		});
@@ -290,9 +282,7 @@ describe("a stopped run's end line", () => {
 
 	it("links an app the user renamed you, and never the user's own stop", async () => {
 		const you: StoppedBy = { by: "app", id: "app-1", name: "you" };
-		const rows = await show([said(1), ended(2, you), said(3), ended(4)], {
-			kind: "chat",
-		});
+		const rows = await show([said(1), ended(2, you), said(3), ended(4)], {});
 		expect(rows.map((r) => r.textContent?.split(" at ")[0])).toEqual([
 			"Stopped by you",
 			"Stopped by you",

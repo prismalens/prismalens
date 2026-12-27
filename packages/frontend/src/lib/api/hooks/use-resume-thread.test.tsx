@@ -6,10 +6,15 @@ import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { sendFeedbackTo } from "@/lib/feedback";
+import { feedbackScreen } from "@/test/feedback-screen";
 
 const toast = vi.hoisted(() => vi.fn());
 
-import { renderHookWithApp, renderWithApp } from "@/test/render";
+import {
+	type ApiRequest,
+	renderHookWithApp,
+	renderWithApp,
+} from "@/test/render";
 import { useResumeThread, useThread } from "./use-thread-runs-orpc";
 
 /** A run's Resume as the app shows it: only while the run holds a cut turn. */
@@ -97,4 +102,44 @@ it("a refused Resume says why in a toast even when the button that fired it is g
 			duration: Number.POSITIVE_INFINITY,
 		}),
 	);
+});
+
+it("a refused Resume stays said through another run's Resume, and clears once its own run resumes, inline too", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const screen = feedbackScreen();
+	let refuse = true;
+	const asked: unknown[] = [];
+	const { result } = await renderHookWithApp(
+		() => ({
+			home: useResumeThread(),
+			inline: useResumeThread("inline"),
+		}),
+		{
+			api: {
+				"threadRuns.resume": (req: ApiRequest) => {
+					asked.push([req.params.id, req.body]);
+					if (refuse) throw new Error("Offline.");
+					return {};
+				},
+			},
+		},
+	);
+	const said =
+		"Run not resumed: Offline. Its thread shows whether it is still running.";
+	const resume = (by: "home" | "inline", id: string) =>
+		act(async () => {
+			await result.current[by].mutateAsync({ id, turnId: "t" }).catch(() => {});
+		});
+	await resume("home", "run-1");
+	expect(screen.standing()).toBe(said);
+	refuse = false;
+	await resume("home", "run-2");
+	expect(screen.standing()).toBe(said);
+	await resume("inline", "run-1");
+	expect(screen.standing()).toBeNull();
+	expect(asked).toEqual([
+		["run-1", { turnId: "t" }],
+		["run-2", { turnId: "t" }],
+		["run-1", { turnId: "t" }],
+	]);
 });

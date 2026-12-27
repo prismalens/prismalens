@@ -17,6 +17,7 @@ import {
 	useState,
 } from "react";
 import { Hint } from "@/components/shared/Hint";
+import { MARK_SIZE } from "@/components/shared/mark-size";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { caretAt, composing, plainKey } from "./edges";
@@ -282,7 +283,10 @@ function TileFace({ tile, on }: { tile: PickerRailItem; on: boolean }) {
 		<>
 			{tile.mark ??
 				(tile.icon && (
-					<tile.icon aria-hidden className="size-4 shrink-0 stroke-[1.75]" />
+					<tile.icon
+						aria-hidden
+						className={cn("shrink-0 stroke-[1.75]", MARK_SIZE.row)}
+					/>
 				))}
 			{on && (
 				<span

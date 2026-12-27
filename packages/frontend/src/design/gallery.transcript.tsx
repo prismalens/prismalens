@@ -1596,7 +1596,7 @@ export const transcriptGallery: GallerySection[] = [
 							],
 						}),
 					],
-					{ chat: true, h: "h-[260px]" },
+					{ h: "h-[260px]" },
 				)}
 				{shot(
 					{ id: "message-long", title: "Twelve lines: clamped with Show more" },
