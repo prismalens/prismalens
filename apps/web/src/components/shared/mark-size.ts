@@ -22,6 +22,12 @@ export const PROJECT_LETTER: Record<MarkSize, string> = {
 	page: "rounded-[4px] text-[10px]",
 	title: "rounded-[5px] text-[11px]",
 };
+/** A project's chosen icon and emoji on its tile. */
+export const SIGN_SIZE: Record<MarkSize, { icon: string; emoji: string }> = {
+	row: { icon: "size-2.5", emoji: "text-[10px]" },
+	page: { icon: "size-3", emoji: "text-[11px]" },
+	title: { icon: "size-3.5", emoji: "text-[13px]" },
+};
 /** An agent's tile holds two letters, so they are smaller. */
 export const AGENT_LETTERS: Record<MarkSize, string> = {
 	row: "rounded-[4px] text-[9px]",

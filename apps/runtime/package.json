@@ -96,6 +96,7 @@
 		"fuzzysort": "4.0.2",
 		"helmet": "^9.0.0",
 		"ignore": "7.0.17",
+		"image-size": "2.4.0",
 		"ini": "7.0.0",
 		"jsonc-parser": "3.3.1",
 		"npm-install-checks": "9.0.0",

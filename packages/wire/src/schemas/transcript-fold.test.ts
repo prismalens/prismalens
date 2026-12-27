@@ -155,3 +155,13 @@ describe("authorOf after a restart", () => {
 		expect(authorOf({ text: "go", origin, via: { restart } })).toBe(author);
 	});
 });
+
+describe("what moves a turn's clock", () => {
+	it.each([
+		["agent_step", true],
+		["message_edited", false],
+		["thread_message_changed", false],
+	] as const)("%s: %s", (kind, moves) => {
+		expect(timesTurn({ kind } as CanonicalEvent)).toBe(moves);
+	});
+});

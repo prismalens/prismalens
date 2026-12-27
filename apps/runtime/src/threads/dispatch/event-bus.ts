@@ -7,6 +7,7 @@ import type {
 	JobMessageContext,
 } from "@prismalens/wire";
 import type { AskResult, OutgoingMessage } from "../../agents/engine/index.js";
+import type { TurnTakes } from "../queue/run-queue.js";
 
 /**
  * EventBus — the dispatch-layer fan-out seam that replaced Redis pub/sub.
@@ -129,7 +130,14 @@ export interface RunInterruptRequest {
 		turnId: number | null;
 		stopped: boolean;
 		asking: boolean;
+		/** What the turn takes from a message while it works. */
+		takes: TurnTakes;
 	}): void;
+}
+
+/** The thread's line changed: a run that works on it may take something from it. */
+export function threadLineTopic(threadId: string): string {
+	return `thread:line:${threadId}`;
 }
 
 export function runQueueTopic(threadId: string): string {

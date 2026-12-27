@@ -5,7 +5,7 @@
  * Holds a home's desktop browser lock in a real child process, so a test sees what
  * SQLite does across processes and after one dies without releasing.
  *
- * argv: <dist-entry> <home> <mode>
+ * argv: <entry module> <home> <mode>
  *   hold    prints `held`, or `busy` when the lock is taken, then keeps it until stdin closes.
  *           The release callback is dropped and garbage-collected first (run with --expose-gc),
  *           so only the lock itself keeps it held.

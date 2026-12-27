@@ -54,21 +54,34 @@ test("deprecated free models retain training independently of lifecycle status",
 	});
 });
 
-test("the naming mark in the sources is stamped on that model only", () => {
-	const model = (id) => ({ id, name: id, tool_call: true });
+test("the naming models keep their order, and a free model named as not training carries no mark", () => {
+	const model = (id) => ({
+		id,
+		name: id,
+		tool_call: true,
+		cost: { input: 0, output: 0 },
+	});
 	const api = {
 		provider: { name: "Provider", models: { a: model("a"), b: model("b") } },
 	};
 	const { catalogue } = build(
 		api,
-		{ alpha: { providers: ["provider"], naming: "b" } },
+		{
+			alpha: {
+				providers: ["provider"],
+				freeIsTraining: true,
+				notTraining: ["b"],
+				naming: ["b", "a"],
+			},
+		},
 		"2026-01-01",
 	);
+	assert.deepEqual(catalogue.harnesses.alpha.naming, ["b", "a"]);
 	assert.deepEqual(
-		catalogue.harnesses.alpha.models.map((m) => [m.id, m.naming]),
+		catalogue.harnesses.alpha.models.map((m) => [m.id, m.training]),
 		[
-			["a", undefined],
-			["b", true],
+			["a", true],
+			["b", undefined],
 		],
 	);
 });

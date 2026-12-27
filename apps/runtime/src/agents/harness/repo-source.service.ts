@@ -8,9 +8,9 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
 import {
-	type HookResult,
 	MIRROR_CLONED,
 	MIRROR_TIPS,
+	type SetupRun,
 } from "@prismalens/agent-host";
 import type { WorktreeBase } from "@prismalens/wire";
 import { rename, rmSync } from "../../host/config/held-files.js";
@@ -77,8 +77,8 @@ export interface Snapshot {
 	base?: WorktreeBase;
 	/** A folder's worktree: the lock reason naming this attempt (#918). */
 	lock?: string;
-	/** The setup command the run workspace settings name, when one ran (#925). */
-	setup?: HookResult;
+	/** What the setup and the scripts for a new worktree did, when any ran (#925). */
+	setup?: SetupRun;
 }
 
 /** git found no repository at or above the folder: it adds as a plain Folder project (#1020). */
@@ -284,7 +284,7 @@ export class RepoSourceService {
 		const commit = at ?? (tip as SourceCheck).head;
 		if (at && !(await this.hasCommit(repo, at, signal)))
 			throw new Error(`Commit ${at} could not be checked out from this source`);
-		let added: { lock: string; setup?: HookResult };
+		let added: { lock: string; setup?: SetupRun };
 		try {
 			added = await addRunWorktree(repo, dest, commit, runId ?? dest, signal, {
 				mirror,

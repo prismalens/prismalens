@@ -9,7 +9,7 @@
  * actually does with `exit` listeners on a signal — the behaviour this guards
  * against cannot be reproduced in-process.
  *
- * argv: <dist-entry> <workspaceDir> [--hang]
+ * argv: <entry module> <workspaceDir> [--hang]
  *   --hang never finishes its shutdown, so the test can send a second signal
  *   and watch the forced exit pre-empt it.
  */

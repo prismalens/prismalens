@@ -13,6 +13,9 @@ import { useDetailsCard } from "../panel/use-details-card";
 import { GitButton } from "./BoxGit";
 
 vi.mock("@/lib/api/orpc-client", () => ({ orpc: {} }));
+vi.mock("@/components/shared/use-folder-opener", () => ({
+	useFolderOpener: () => undefined,
+}));
 vi.mock("../panel/GitDialog", () => ({
 	GitDialog: (p: { action: string }) => (
 		<div data-testid="dialog">{p.action}</div>

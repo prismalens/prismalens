@@ -17,7 +17,7 @@ import { makerLetters } from "../packages/wire/src/config/providers/model-makers
 import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DIR = join(ROOT, "apps/runtime/src/host/config/providers");
+const DIR = join(ROOT, "packages/wire/src/config/providers");
 export const SOURCE = "https://models.dev/api.json";
 /** Older models drop out of the fallback list; an agent's own list still shows them. */
 const WINDOW_DAYS = 548;
@@ -49,14 +49,18 @@ export function build(api, sources, date) {
 					id,
 					name: m.name,
 					status: m.status === "deprecated" ? "legacy" : "current",
-					...(src.freeIsTraining && free ? { training: true } : {}),
+					...(src.freeIsTraining && free && !src.notTraining?.includes(id)
+						? { training: true }
+						: {}),
 					maker: maker(m.canonical_model_id?.split("/")[0] ?? provider),
-					...(id === src.naming ? { naming: true } : {}),
 				});
 			}
 		}
 		models.sort((a, b) => a.id.localeCompare(b.id));
-		harnesses[harness] = { models };
+		harnesses[harness] = {
+			...(src.naming ? { naming: src.naming } : {}),
+			models,
+		};
 	}
 	const providers = Object.fromEntries(
 		Object.keys(api)

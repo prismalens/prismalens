@@ -59,6 +59,12 @@ export const WaitingOnSchema = /* @__PURE__ */ lazySchema(() =>
 			nextAt: DateStringSchema.nullable(),
 		}),
 		z.object({ kind: z.literal("wake"), at: DateStringSchema }),
+		/** A command the agent left running; its end takes the thread up again. */
+		z.object({
+			kind: z.literal("command"),
+			command: z.string(),
+			since: DateStringSchema,
+		}),
 	]),
 );
 export type WaitingOn = z.infer<typeof WaitingOnSchema>;
