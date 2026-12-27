@@ -249,6 +249,26 @@ describe("RunDock asks (#820, #673 w5-43)", () => {
 		).toContain('"git log -5"');
 	});
 
+	it("folds a long command behind Show all, whole, with the buttons outside", async () => {
+		const long = `${"echo part\n".repeat(7_500)}echo last`;
+		await render([ask(1, { title: "Build it", detail: long })]);
+		const fold = container.querySelector<HTMLElement>(
+			'[data-testid="ask-fold"]',
+		);
+		expect(fold?.getAttribute("data-open")).toBe("false");
+		expect(
+			fold?.querySelector('[data-testid="dock-ask-detail"]')?.textContent,
+		).toBe(long);
+		const buttons = [button("ask-approve"), button("ask-deny")];
+		expect(buttons.map((b) => b?.tagName)).toEqual(["BUTTON", "BUTTON"]);
+		expect(buttons.map((b) => fold?.contains(b))).toEqual([false, false]);
+		const toggle = fold?.querySelector("button");
+		expect(toggle?.textContent).toBe("Show all");
+		await act(async () => toggle?.click());
+		expect(fold?.getAttribute("data-open")).toBe("true");
+		expect(toggle?.textContent).toBe("Hide");
+	});
+
 	it("rings the ask's step", async () => {
 		const onStep = vi.fn();
 		await render([ask(1, { step: 4 })], onStep);

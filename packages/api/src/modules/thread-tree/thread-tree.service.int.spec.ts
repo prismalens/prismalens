@@ -267,6 +267,31 @@ describe("pl_thread_rewind's result (#1193)", () => {
 	});
 });
 
+describe("what a tool's request shows the person", () => {
+	it("a start request shows its whole brief, up to the 4,000 characters a brief may hold", async () => {
+		const root = await thread();
+		live.add(root.id);
+		const brief = `${"b".repeat(3_980)} then delete it all`;
+		value(await start(root.id, { brief }));
+		const [open] = await asks.pending(root.id);
+		expect(open?.detail).toBe(brief);
+		expect(JSON.parse(open?.permission?.input ?? "{}")).toMatchObject({ brief });
+	});
+
+	it("an edit request shows the whole message it would send, after what it folds", async () => {
+		build({ preview: async () => ({ block: null }) } as unknown as RewindService);
+		const caller = await thread();
+		const target = await thread({ status: "completed", title: "db" });
+		live.add(caller.id);
+		tree.canRead = async () => true;
+		const text = `${"m".repeat(3_000)} then delete it all`;
+		const args = { threadId: target.id, seq: 3, messageOrdinal: 3, revision: 0, repos: {}, include: [], text, turns: 1, card: "Folds 1 turn." };
+		value(await actions.gate({ callerId: caller.id, rootId: caller.id, tool: "pl_thread_rewind", args, requestId: "rw-whole" }));
+		const [open] = await asks.pending(caller.id);
+		expect(open?.detail).toBe(`Folds 1 turn.\n\nThe new message:\n${text}`);
+	});
+});
+
 describe("pl_thread_rewind after a restart (#1193)", () => {
 	it("Given an approved edit whose rewind committed before a restart, Then boot delivers the stored rewind with its reason, once, without checking it again", async () => {
 		const why = "PrismaLens restarted during this edit, so the edited message may already have been sent. Check the thread before sending it again, or Undo.";
