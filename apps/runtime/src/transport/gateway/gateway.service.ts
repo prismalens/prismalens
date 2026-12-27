@@ -499,7 +499,7 @@ export class GatewayService {
 	private baseUrl(): string | null {
 		const server = this.http?.server;
 		const address = server?.address?.() as AddressInfo | string | null;
-		if (!address || typeof address === "string") return null;
+		if (!server || !address || typeof address === "string") return null;
 		const protocol = "setSecureContext" in server ? "https" : "http";
 		const wildcard = ["0.0.0.0", "::"].includes(address.address);
 		const host = wildcard

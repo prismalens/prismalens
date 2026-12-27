@@ -152,7 +152,7 @@ export async function serveHttp(
 			| "delete";
 		app[method](path, ...chain);
 	}
-	serveWebPage(app);
+	await serveWebPage(app);
 	app.use(noRoute);
 	app.use(answerError);
 
