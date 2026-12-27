@@ -51,7 +51,6 @@ import type {
 } from "../../store/index.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
 import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
-import { ThreadStartInput } from "../../transport/gateway/tools/thread-tree.js";
 import { committedHeads } from "../committed-heads.js";
 import {
 	DispatchService,
@@ -349,7 +348,7 @@ export class ThreadTreeService
 			run: (caller, args, actionId) =>
 				this.startThread(
 					caller,
-					ThreadStartInput.parse((args as LevelArgs).input),
+					(args as LevelArgs<StartArgs>).input,
 					actionId,
 				),
 			already: async (_caller, _args, actionId) =>

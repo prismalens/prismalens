@@ -342,12 +342,18 @@ export class ThreadQueue {
 		if (await this.waits(threadId, tx)) return true;
 		const row = await tx.thread.findUnique({
 			where: { id: threadId },
-			select: { status: true, pausedAt: true },
+			select: { status: true, pausedAt: true, stoppedBy: true, lastTurnOutcome: true },
 		});
 		if (!row) return false;
 		const live = isWorkflowLive(row.status);
 		if (!live && row.pausedAt && sender !== "person") return true;
-		if (!on) return false;
+		if (!on) {
+			// No thread restarts what the person stopped. Held here, not at the Stop, so wakes and Resume see no hold.
+			const stopped = !row.stoppedBy && (row.status === "cancelled" || row.lastTurnOutcome === "stopped");
+			if (live || !stopped || (sender !== "thread" && sender !== "child")) return false;
+			await holdLine(tx, threadId, { kind: "person" }, "stop");
+			return true;
+		}
 		if (live) return true;
 		// The last run said it ended while its job still closes: nothing can start yet, so the message waits.
 		return !!(await tx.job.count({

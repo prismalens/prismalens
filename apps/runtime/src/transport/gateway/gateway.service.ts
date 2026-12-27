@@ -123,8 +123,8 @@ export interface AskUserCall {
 	args: LevelArgs;
 	why: AskWhy;
 }
-export interface LevelArgs {
-	input: Record<string, unknown>;
+export interface LevelArgs<Input = Record<string, unknown>> {
+	input: Input;
 	asked: AskedCall;
 }
 

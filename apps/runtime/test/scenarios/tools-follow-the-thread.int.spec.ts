@@ -328,9 +328,9 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 				}),
 				pl_catalog: "ok",
 				pl_thread_list: "ok",
-				// No thread started this one; it has just started one itself.
+				// No thread started this one, and it had started none when it waited.
 				pl_thread_stop: "invalid_input",
-				pl_thread_wait: "ok",
+				pl_thread_wait: "invalid_input",
 				...(subject !== "schedule" && { pl_attachment_read: "ok" }),
 			});
 			expect(answers.pl_thread_rewind).toBe(REWIND[subject].answer);

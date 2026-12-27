@@ -6,7 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { proposeTools } from "./propose.js";
 import { ThreadStartInput, type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
 
-const ctx = { runId: "run-1", signal: new AbortController().signal };
+// The gateway's level gate, letting each call through.
+const ctx: Parameters<typeof executeTool>[2] = {
+	runId: "run-1",
+	signal: new AbortController().signal,
+	byLevel: async (tool, input, run) => tool.run(input, run),
+};
 
 function tools() {
 	const data = {
