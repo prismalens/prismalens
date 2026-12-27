@@ -1341,7 +1341,7 @@ export function ThreadPage({ id }: { id: string }) {
 		switch (tab.type) {
 			case "kind":
 				if (!context.data) return <Loading />;
-				return subject ? (
+				return context.data.kind === "project" ? (
 					<PanelStack>
 						<KindTab context={context.data} />
 					</PanelStack>

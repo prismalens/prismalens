@@ -2,8 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/wire";
-import type { AccessLevel, HarnessId } from "@prismalens/wire/config/harness";
+import {
+	ACCESS_LEVEL_LABEL,
+	ACCESS_LEVEL_LINE,
+	type HarnessStatus,
+} from "@prismalens/wire";
+import {
+	ACCESS_LEVELS,
+	type AccessLevel,
+	type HarnessId,
+} from "@prismalens/wire/config/harness";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -578,6 +586,20 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		expect(
 			container.querySelector('[data-testid="permissions-agent-codex"]'),
 		).toBeNull();
+	});
+
+	it("says on each level's row what that level does", async () => {
+		await act(async () => {
+			root.render(<PermissionsSettings />);
+		});
+		const line = (level: AccessLevel) =>
+			container.querySelector(`[data-testid="permissions-level-${level}"]`)
+				?.textContent;
+		expect(ACCESS_LEVELS.map(line)).toEqual(
+			ACCESS_LEVELS.map(
+				(level) => `${ACCESS_LEVEL_LABEL[level]}${ACCESS_LEVEL_LINE[level]}`,
+			),
+		);
 	});
 
 	it("saves Full access the moment it is picked, with no warning on any row", async () => {

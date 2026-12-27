@@ -49,7 +49,8 @@ export function PermissionsSettings() {
 						<SettingRow
 							key={level}
 							label={ACCESS_LEVEL_LABEL[level]}
-							description={ACCESS_LEVEL_LINE[level]}
+							// Not a plain string: a row moves that behind its "?".
+							description={<span>{ACCESS_LEVEL_LINE[level]}</span>}
 							wholeDescription
 							testId={`permissions-level-${level}`}
 						/>
