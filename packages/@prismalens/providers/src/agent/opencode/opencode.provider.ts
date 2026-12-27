@@ -93,7 +93,6 @@ export const opencode = defineAgent({
 		dottedMcpToolNames: true,
 		acpRegistryIds: ["opencode", "opencode-v2"],
 		usageReports: [],
-		settingsFile: "~/.config/opencode/opencode.json",
 		// opencode.ai/docs/{rules,skills,plugins,config}; Claude's files only where no AGENTS.md (#1180).
 		configLayout: {
 			instructions: [

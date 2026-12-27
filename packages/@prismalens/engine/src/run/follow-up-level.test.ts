@@ -42,7 +42,7 @@ const MODES = {
 async function turn(
 	at: "start" | "follow-up",
 	harness: keyof typeof MODES,
-	accessLevel: AccessLevel,
+	accessLevel: AccessLevel | undefined,
 ) {
 	const runDir = tmp("run");
 	const person: string[] = [];
@@ -58,7 +58,7 @@ async function turn(
 		},
 		cwd: tmp("clone"),
 		runDir,
-		accessLevel,
+		...(accessLevel ? { accessLevel } : {}),
 		...(at === "follow-up"
 			? {
 					resume: {
@@ -132,3 +132,15 @@ describe.each([
 		});
 	});
 });
+
+it.each(["opencode", "antigravity"] as const)(
+	"a follow-up on a thread with no stored level still asks for everything, on %s",
+	async (harness) => {
+		expect(await turn("follow-up", harness, undefined)).toEqual({
+			opened: ["ses_old"],
+			person: [EDIT, CURL],
+			setModes: [],
+			last: "branch_done",
+		});
+	},
+);

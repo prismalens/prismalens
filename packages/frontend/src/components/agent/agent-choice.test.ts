@@ -3,7 +3,7 @@
 
 import type { AgentInstance, HarnessStatus } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { chipModel, defaultModel, forLogin } from "./agent-choice";
+import { chipModel, defaultAccessOf, defaultModel, forLogin } from "./agent-choice";
 
 const models = (
 	source: "harness" | "catalogue",
@@ -97,4 +97,18 @@ describe("agent choice on a login", () => {
 		expect(onWork && chipModel(onWork, "")).toBe("OpenCode");
 	});
 
+});
+
+describe("defaultAccessOf", () => {
+	it("is Full access when nothing names a level, and Ask always until Settings is read", () => {
+		const level = (unread: boolean) =>
+			defaultAccessOf(external, { accessLevels: {}, unread }).level;
+		expect([level(false), level(true)]).toEqual([
+			{ level: "full-access", from: "prismalens" },
+			{ level: "supervised", from: "prismalens" },
+		]);
+		expect(
+			defaultAccessOf(undefined, { accessLevels: {}, unread: false }).level,
+		).toEqual({ level: "supervised", from: "prismalens" });
+	});
 });

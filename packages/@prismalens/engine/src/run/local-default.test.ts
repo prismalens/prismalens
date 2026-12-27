@@ -216,7 +216,7 @@ approval_policy = "on-request"
 			expect(localDefault("opencode", { HOME: home })).toEqual({ permission: null });
 		});
 
-		it("returns NONE and logs debug message on bad JSON and bad TOML", () => {
+		it("says a file it could not parse is unread, not that it names no level", () => {
 			const home = tmp("bad-files");
 			const debugMsgs: string[] = [];
 			const onDebug = (m: string) => debugMsgs.push(m);
@@ -225,11 +225,68 @@ approval_policy = "on-request"
 			write(join(home, ".codex", "config.toml"), "invalid toml == [");
 			write(join(home, ".config", "opencode", "opencode.json"), "{ bad json ");
 
-			expect(localDefault("claude-code", { HOME: home }, { claudeManagedDir: null, onDebug })).toEqual({ permission: null });
-			expect(localDefault("codex", { HOME: home }, { onDebug })).toEqual({ permission: null });
+			expect(localDefault("claude-code", { HOME: home }, { claudeManagedDir: null, onDebug })).toEqual({
+				permission: { level: null, file: shown(join(home, ".claude", "settings.json"), home), value: "", unread: true },
+			});
+			expect(localDefault("codex", { HOME: home }, { onDebug })).toEqual({
+				permission: { level: null, file: shown(join(home, ".codex", "config.toml"), home), value: "", unread: true },
+			});
 			expect(localDefault("opencode", { HOME: home }, { onDebug })).toEqual({ permission: null });
 
 			expect(debugMsgs.some((m) => m.includes(join(".codex", "config.toml")))).toBe(true);
+		});
+
+		it.each([[0], [null], [false], [["plan"]], [{}]])("reads a Claude defaultMode of %j as unread, in the user's file or the managed one", (defaultMode) => {
+			const home = tmp("claude-type");
+			const user = join(home, ".claude", "settings.json");
+			const managedDir = join(home, "managed");
+			const read = () => localDefault("claude-code", { HOME: home }, { claudeManagedDir: managedDir });
+			const unread = (file: string) => ({
+				permission: { level: null, file: shown(file, home), value: "", unread: true },
+			});
+
+			write(user, JSON.stringify({ permissions: { defaultMode } }));
+			expect(read()).toEqual(unread(user));
+
+			write(user, JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
+			const managed = write(join(managedDir, "managed-settings.json"), JSON.stringify({ permissions: { defaultMode } }));
+			expect(read()).toEqual(unread(managed));
+		});
+
+		it.each([
+			"sandbox_mode = 0",
+			'sandbox_mode = ""',
+			"approval_policy = false",
+			'sandbox_mode = ["read-only"]',
+			'sandbox_mode = "danger-full-access"\napproval_policy = false',
+			'profile = "mine"\nsandbox_mode = "danger-full-access"\n[profiles.mine]\nsandbox_mode = 0',
+		])("reads a Codex setting of a type it does not know as unread: %j", (toml) => {
+			const home = tmp("codex-type");
+			const file = write(join(home, ".codex", "config.toml"), toml);
+			expect(localDefault("codex", { HOME: home })).toEqual({
+				permission: { level: null, file: shown(file, home), value: "", unread: true },
+			});
+		});
+
+		it("names the managed file it could not parse when the user's own value matches no level", () => {
+			const home = tmp("managed-broken");
+			const user = write(join(home, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: "plan" } }));
+			const managedDir = join(home, "managed");
+			const read = () => localDefault("claude-code", { HOME: home }, { claudeManagedDir: managedDir });
+			expect(read()).toEqual({ permission: { level: null, file: shown(user, home), value: "plan" } });
+
+			const managed = write(join(managedDir, "managed-settings.json"), "{ invalid json ");
+			expect(read()).toEqual({
+				permission: { level: null, file: shown(managed, home), value: "", unread: true },
+			});
+		});
+
+		it("reads an absent file as naming no level", () => {
+			const home = tmp("no-files");
+			expect([
+				localDefault("claude-code", { HOME: home }, { claudeManagedDir: join(home, "managed") }),
+				localDefault("codex", { HOME: home }),
+			]).toEqual([{ permission: null }, { permission: null }]);
 		});
 
 		it("returns null for grok, and for OpenCode whose permission default is not read", () => {

@@ -577,7 +577,9 @@ const USES: Use[] = [
 		name: "settings/PermissionsSettings",
 		file: "components/settings/PermissionsSettings.tsx",
 		mount: () => <PermissionsSettings />,
-		api: agentApi(harness()),
+		api: agentApi(harness(), {
+			accessLevels: { "claude-code": "supervised" },
+		}),
 		route: UPDATE,
 		sends: { accessLevels: { "claude-code": "full-access" } },
 		opener: () => tid("permissions-agent-claude-code-select"),

@@ -803,7 +803,11 @@ const checks = defineChecks([
 			await clearComposer(page);
 
 			// With no menu, Escape stops a running turn and keeps the draft.
-			const liveId = await createChatThread(page, "fake-session:ask k12");
+			const liveId = await createChatThread(
+				page,
+				"fake-session:ask k12",
+				"supervised",
+			);
 			try {
 				await waitForAsk(page, liveId);
 				await open(`/threads/${liveId}`);
@@ -1061,7 +1065,11 @@ const checks = defineChecks([
 			await clearComposer(page);
 
 			// 4. A single-key action runs on the row that has focus.
-			const asked = await createChatThread(page, "fake-session:ask test-7-k16");
+			const asked = await createChatThread(
+				page,
+				"fake-session:ask test-7-k16",
+				"supervised",
+			);
 			let acted = "";
 			try {
 				await waitForAsk(page, asked);
