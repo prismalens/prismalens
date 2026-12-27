@@ -430,6 +430,7 @@ async function main() {
 					],
 					{
 						...agentEnv(args.harness, model, runHome, SCRIPTED_KEY, pluginTree),
+						PL_MATRIX_MODEL: model.url,
 						PL_MATRIX_SIGNED_OUT: JSON.stringify(overrides),
 						PL_MATRIX_WORKDIR: mkdtempSync(join(workdir, `run-${i + 1}-`)),
 					},

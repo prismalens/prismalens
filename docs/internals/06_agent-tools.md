@@ -2,6 +2,10 @@
 
 PrismaLens offers its own tools to every agent through one MCP server named `prismalens`, served per run by the backend. The tools are named `pl_*`. They let an agent read and add to PrismaLens records, such as threads, asks, schedules and pull request watches, and take actions the UI can also take, such as opening a pull request.
 
+## Connected apps
+
+The same tools also work the other way round. With the Connected apps preview on (it is off by default), an app on this computer that is not one of PrismaLens's runs can use threads: it signs in, the user allows it, and it is served the thread tools only. What it allowed limits it: whether it may only look or also start, message and stop threads, which projects, and the highest access level. What it starts or says carries its name, and its words approve nothing.
+
 ## Where it lives
 
 - **The list**: `packages/@prismalens/contracts/src/schemas/tools.ts` declares each tool's name, title, description and access level; `tool-labels-values.ts` holds how the UI shows it.

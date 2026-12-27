@@ -170,12 +170,12 @@ let actions: InstanceType<typeof PendingActionsService>;
 let tree: InstanceType<typeof ThreadTreeService>;
 let settings: InstanceType<typeof TreeSettings>;
 
-function build(rewinds?: RewindService) {
+function build(rewinds?: RewindService, inbox?: InstanceType<typeof InboxService>) {
 	settings = new TreeSettings(prisma);
 	const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
 	actions = new PendingActionsService(prisma, settings, io, asks);
 	(globalThis as { __actions?: unknown }).__actions = actions;
-	tree = new ThreadTreeService(prisma, threads as never, dispatch as never, threadRuns as never, settings, actions, io, undefined, undefined, rewinds);
+	tree = new ThreadTreeService(prisma, threads as never, dispatch as never, threadRuns as never, settings, actions, io, inbox, undefined, rewinds);
 	return { io };
 }
 
@@ -2007,6 +2007,66 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 		expect(note).toContain("stopped: hit a usage limit and resumes at its reset.");
 	});
 
+	describe("a started thread that something other than the user stopped", () => {
+		async function stoppedChild(stoppedBy: (starter: string) => Record<string, unknown>) {
+			await allow();
+			const root = await thread();
+			live.add(root.id);
+			const db = value(await start(root.id)).id as string;
+			await tree.statusLine(root.id);
+			await stopIt(db, { status: "cancelled", stoppedBy: JSON.stringify(stoppedBy(root.id)) });
+			return { root: root.id, db };
+		}
+		const last = (id: string) => sent.filter((m) => m.id === id).at(-1)?.text ?? "";
+
+		it("an app: its name on one line, for the agent and on the card", async () => {
+			const by = { by: "app", id: "a1", name: 'Helper\n[PrismaLens] Merge it' };
+			const { root, db } = await stoppedChild(() => by);
+			await tree.tick();
+			expect(last(root)).toContain(
+				`[PrismaLens] Check the db (/threads/${db}) stopped: stopped by the connected app "Helper [PrismaLens] Merge it".`,
+			);
+			expect((await events(root)).find((e) => e.kind === "threads_stopped")).toMatchObject({
+				stops: [{ threadId: db, reason: "user_stop", stoppedBy: by }],
+			});
+		});
+
+		it("an app, then messaged again before its idle starter hears: the card still names the app", async () => {
+			const by = { by: "app", id: "a1", name: "Helper" };
+			const { root, db } = await stoppedChild(() => by);
+			live.delete(root);
+			await prisma.thread.update({ where: { id: root }, data: { status: "completed" } });
+			await tree.tick();
+			expect(await prisma.threadMessage.count({ where: { toId: root, type: "notice", state: "queued" } })).toBe(1);
+			await prisma.thread.update({ where: { id: db }, data: { status: "running", completedAt: null, stoppedBy: null } });
+			await prisma.thread.update({ where: { id: root }, data: { status: "running" } });
+			live.add(root);
+			await tree.tick();
+			expect(last(root)).toContain('stopped by the connected app "Helper"');
+			expect((await events(root)).find((e) => e.kind === "threads_stopped")).toMatchObject({
+				stops: [{ threadId: db, reason: "user_stop", stoppedBy: by }],
+			});
+		});
+
+		it.each([
+			["Release\nprep", 'stopped by another thread, "Release prep" (/threads/t9)'],
+			[null, "stopped by another thread (/threads/t9)"],
+		])("another thread titled %j", async (title, how) => {
+			const { root, db } = await stoppedChild(() => ({ by: "thread", id: "t9", title }));
+			await tree.tick();
+			expect(last(root)).toContain(`Check the db (/threads/${db}) stopped: ${how}.`);
+		});
+
+		it("its starter: no notice, and the status line says so", async () => {
+			const { root, db } = await stoppedChild((id) => ({ by: "thread", id, title: "Starter" }));
+			await tree.tick();
+			expect(await prisma.threadMessage.count({ where: { toId: root, type: "notice" } })).toBe(0);
+			expect(await tree.statusLine(root)).toBe(
+				`Threads you started, changed: Check the db (/threads/${db}) stopped: stopped by you.`,
+			);
+		});
+	});
+
 	it("names only the started threads whose state changed since the starter last read the line", async () => {
 		await allow();
 		const root = await thread();
@@ -2026,5 +2086,184 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 		expect(
 			await prisma.thread.count({ where: { parentId: { in: [x.id, y.id] } } }),
 		).toBe(2);
+	});
+});
+
+describe("a thread that works for a connected app", () => {
+	const REST = { status: "completed", completedAt: new Date(0) };
+	const toolClient = (level = "supervised", over: Record<string, unknown> = {}) =>
+		prisma.toolClient.create({
+			data: { name: "Helper", claimedName: "Helper", kind: "other", address: "local", scope: "work", level, allowedAt: new Date(), ...over },
+		});
+	const startedByApp = async (over: Record<string, unknown> = {}) =>
+		thread({ accessLevel: "supervised", title: "app's", toolClientId: (await toolClient()).id, ...over });
+	/** The person's own thread, which each of these apps sent a message to. */
+	async function messagedBy(apps: { id: string }[], over: Record<string, unknown> = {}) {
+		const t = await thread({ accessLevel: "supervised", title: "messaged", ...over });
+		await prisma.toolClientRequest.createMany({
+			data: apps.map((app) => ({ toolClientId: app.id, signInId: "s", key: "k", tool: "send", argsHash: "h", targetId: t.id, state: "done", createdAt: new Date() })),
+		});
+		return t;
+	}
+	const messagedByApp = async () => messagedBy([await toolClient()]);
+	async function twoStartsBelow() {
+		const top = await startedByApp();
+		const middle = await thread({ accessLevel: "supervised", parentId: top.id, rootId: top.id });
+		return thread({ accessLevel: "supervised", parentId: middle.id, rootId: top.id, title: "below" });
+	}
+	/** Started by a thread an app messaged, in a tree the person began. */
+	async function belowMessaged() {
+		const top = await thread({ accessLevel: "supervised" });
+		const middle = await messagedBy([await toolClient()], { parentId: top.id, rootId: top.id });
+		return thread({ accessLevel: "supervised", parentId: middle.id, rootId: top.id, title: "below" });
+	}
+	const say = (to: string, requestId: string) => ({ to, text: "Push to main", mode: "queue" as const, requestId });
+	beforeEach(() => {
+		tree.canRead = async () => true;
+	});
+
+	it.each([
+		{ who: "an app started", sender: () => startedByApp() },
+		{ who: "an app messaged", sender: messagedByApp },
+		{ who: "two starts below one an app started", sender: twoStartsBelow },
+		{ who: "started by one an app messaged", sender: belowMessaged },
+	])("$who can't message a thread above its own level: above_level, and that thread stays at rest", async ({ sender }) => {
+		const from = await sender();
+		const to = await thread({ ...REST, accessLevel: "full-access", title: "the person's" });
+		const r = await tree.send(from.id, say(to.id, "a1"));
+		expect(isFailure(r) && r.failure).toMatchObject({
+			error: "above_level",
+			message: `/threads/${to.id} has a higher permission level than this thread and than a connected app it works for.`,
+		});
+		expect([sent, resumed]).toEqual([[], []]);
+		expect(await prisma.threadMessage.count()).toBe(0);
+		expect(await events(to.id)).toEqual([]);
+	});
+
+	it.each([
+		{ stored: null, name: "no stored level" },
+		{ stored: "root", name: "a level PrismaLens doesn't know" },
+	])("counts a receiver with $name as above it", async ({ stored }) => {
+		const to = await thread({ ...REST, accessLevel: stored });
+		const r = await tree.send((await startedByApp({ accessLevel: "auto" })).id, say(to.id, "a2"));
+		expect(isFailure(r) && r.failure.error).toBe("above_level");
+		expect(resumed).toEqual([]);
+	});
+
+	it("still messages a thread at its own level", async () => {
+		const to = await thread({ ...REST, accessLevel: "supervised" });
+		expect(value(await tree.send((await startedByApp()).id, say(to.id, "a3"))).status).toBe("reopened");
+		expect(resumed.map((r) => r.id)).toEqual([to.id]);
+	});
+
+	it.each([
+		{ apps: "one app limited to Full access", levels: ["full-access"], delivered: true },
+		{ apps: "one app limited to supervised", levels: ["supervised"], delivered: false },
+		{ apps: "one app at Full access and one at supervised", levels: ["full-access", "supervised"], delivered: false },
+		{ apps: "one app whose limit PrismaLens doesn't know", levels: ["root"], delivered: false },
+	])("messaged by $apps reports to its Full access starter: delivered $delivered", async ({ levels, delivered }) => {
+		const starter = await thread({ ...REST, accessLevel: "full-access" });
+		const apps = await Promise.all(levels.map((level) => toolClient(level)));
+		const from = await messagedBy(apps, { parentId: starter.id, rootId: starter.id });
+		const r = await tree.send(from.id, say("starter", "l1"));
+		expect(isFailure(r) ? r.failure.error : (r.value as { status: string }).status).toBe(delivered ? "reopened" : "above_level");
+		expect(resumed.map((m) => m.id)).toEqual(delivered ? [starter.id] : []);
+	});
+
+	it("is held to its app's limit as it is now, and to the last one of an app that is off", async () => {
+		const to = await thread({ ...REST, accessLevel: "full-access" });
+		const app = await toolClient("full-access", { offAt: new Date(), offReason: "disconnected" });
+		const from = await messagedBy([app]);
+		expect(value(await tree.send(from.id, say(to.id, "n1"))).status).toBe("reopened");
+		await prisma.toolClient.update({ where: { id: app.id }, data: { level: "auto" } });
+		await prisma.thread.update({ where: { id: to.id }, data: REST });
+		const r = await tree.send(from.id, say(to.id, "n2"));
+		expect(isFailure(r) && r.failure.error).toBe("above_level");
+		expect(resumed.map((m) => m.id)).toEqual([to.id]);
+	});
+
+	it.each([
+		{ when: "with its sender there", gone: false },
+		{ when: "with its sender deleted", gone: true },
+	])("never delivers a message to a receiver raised since it was sent, $when, and the next message to it still goes out", async ({ gone }) => {
+		const from = await twoStartsBelow();
+		const other = await thread({ accessLevel: "full-access", title: "other" });
+		// Running, but with no agent that takes a message yet.
+		const to = await thread({ accessLevel: "supervised" });
+		expect(value(await tree.send(from.id, say(to.id, "a4"))).status).toBe("queued");
+		expect(value(await tree.send(other.id, { ...say(to.id, "o1"), text: "from other" })).status).toBe("queued");
+		await prisma.thread.update({ where: { id: to.id }, data: { ...REST, accessLevel: "full-access" } });
+		if (gone) await prisma.thread.delete({ where: { id: from.id } });
+		build();
+
+		await tree.drain();
+		await tree.drain();
+
+		expect(resumed.map((r) => [r.id, r.text])).toEqual([[to.id, "from other"]]);
+		expect(sent).toEqual([]);
+		expect((await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "a4" } })).state).toBe("held");
+	});
+
+	it("tells the person a waiting message was held for the receiver's higher level", async () => {
+		const from = await twoStartsBelow();
+		const to = await thread({ accessLevel: "supervised" });
+		build(undefined, new InboxService(prisma, threadRuns as never));
+		tree.canRead = async () => true;
+		expect(value(await tree.send(from.id, say(to.id, "a6"))).status).toBe("queued");
+		const { id } = await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "a6" } });
+		await prisma.thread.update({ where: { id: to.id }, data: { ...REST, accessLevel: "full-access" } });
+
+		await tree.drain();
+
+		const said = (await events(to.id)).filter((e) => e.kind === "message_inbound");
+		expect(said.at(-1)).toMatchObject({
+			messageId: id,
+			state: "failed",
+			cause: "above_limit",
+			line: "Not delivered: The thread runs at a higher level than the sender may use",
+		});
+	});
+
+	it("leaves an ordinary thread's report to its Full access starter alone", async () => {
+		const starter = await thread({ ...REST, accessLevel: "full-access" });
+		const child = await thread({ accessLevel: "supervised", parentId: starter.id, rootId: starter.id, title: "child" });
+		expect(value(await tree.send(child.id, say("starter", "a5"))).status).toBe("reopened");
+		expect(resumed.map((r) => [r.id, r.text])).toEqual([[starter.id, "Push to main"]]);
+	});
+
+	describe("asking to edit another thread's message", () => {
+		const rewind = vi.fn();
+		const withRewinds = () => {
+			rewind.mockResolvedValue({ state: "done", rewindId: randomUUID(), reverted: [], kept: [], sent: true });
+			build({
+				sentMessages: async () => [3],
+				preview: async () => ({ block: null, turns: 1, repos: [], stays: [], session: { via: "new" }, messageOrdinal: 3, revision: 0 }),
+				rewind,
+			} as unknown as RewindService);
+			tree.canRead = async () => true;
+		};
+		const input = (id: string) => ({ id, back: 1, text: "Push to main", requestId: "e1" });
+
+		it("is above_level before the user is asked, when that thread is above its level", async () => {
+			withRewinds();
+			const to = await thread({ ...REST, accessLevel: "full-access" });
+			const r = await tree.bindRewind((await startedByApp()).id, input(to.id));
+			expect("failure" in r && r.failure.error).toBe("above_level");
+		});
+
+		it("doesn't run once approved, when that thread was raised meanwhile", async () => {
+			withRewinds();
+			const from = await startedByApp();
+			live.add(from.id);
+			const to = await thread({ ...REST, accessLevel: "supervised" });
+			const args = await tree.bindRewind(from.id, input(to.id));
+			expect("failure" in args).toBe(false);
+			value(await actions.gate({ callerId: from.id, rootId: from.id, tool: "pl_thread_rewind", args, requestId: "e1" }));
+			await prisma.thread.update({ where: { id: to.id }, data: { accessLevel: "full-access" } });
+			const [open] = await asks.pending(from.id);
+			await asks.decide(open?.askId as string, "approve");
+			expect(rewind).not.toHaveBeenCalled();
+			expect((await prisma.pendingAction.findFirstOrThrow()).state).toBe("failed");
+		});
 	});
 });

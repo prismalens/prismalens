@@ -100,6 +100,15 @@ describe("termsGate", () => {
 		]);
 	});
 
+	it("names who may not use the sign-in: connected apps for an app's turn, scheduled runs for a schedule's", () => {
+		const lead = (starter: "app" | "schedule") =>
+			termsGate(agent("claude-code"), { ANTHROPIC_API_KEY: "sk-sp-1" }, starter)?.refuse.split(" on ")[0];
+		expect([lead("app"), lead("schedule")]).toEqual([
+			"Connected apps can't use Claude Code",
+			"Scheduled runs can't use Claude Code",
+		]);
+	});
+
 	it("passes scheduled runs on every allowed path: Grok's own sign-in, Antigravity's Google sign-in, a Claude subscription", () => {
 		expect([
 			termsGate(agent("grok"), {}, "schedule", "grok.com"),

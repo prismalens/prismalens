@@ -16,7 +16,7 @@ import {
 	REWIND_BLOCK_WORDS,
 	type RewindBlock,
 	type RewindPreview,
-	STOP_REASONS,
+	type StoppedBy,
 	SUBAGENT_STATES,
 	type SubagentState,
 	type SubagentSummary,
@@ -66,6 +66,7 @@ import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
+import { raisesApp } from "./app-reach.js";
 import { changedLines, type MessageChangedEvent } from "./message-changes.js";
 import {
 	PendingActionsService,
@@ -79,6 +80,8 @@ import {
 	noticeReason,
 	noticeText,
 	noticeWakes,
+	stopHow,
+	stopperOf,
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
@@ -164,6 +167,7 @@ type Row = Pick<
 	| "autoPause"
 	| "error"
 	| "lastTurnOutcome"
+	| "stoppedBy"
 	| "triggerReason"
 >;
 
@@ -189,6 +193,7 @@ const ROW = {
 	error: true,
 	lastTurnOutcome: true,
 	triggerReason: true,
+	stoppedBy: true,
 } as const;
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
@@ -229,6 +234,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const nameOf = (row: { title: string | null }) =>
 	row.title?.trim() || "a thread";
+
+const ABOVE_APP = (to: Row) =>
+	fail(
+		"above_level",
+		`${threadLink(to)} has a higher permission level than this thread and than a connected app it works for.`,
+		"Tell the user; they can message it themselves.",
+	);
 
 const isStarter = (to: string) => to.trim().toLowerCase() === "starter";
 const NO_STARTER = () =>
@@ -459,7 +471,14 @@ export class ThreadTreeService
 				"A thread can't edit its own messages.",
 				"Say the corrected thing in your next message instead.",
 			);
-		return null;
+		const caller = await this.row(callerId);
+		const from = {
+			fromId: callerId,
+			rootId: caller ? this.chainOf(caller) : callerId,
+		};
+		return (await raisesApp(this.prisma, from, target.id))
+			? ABOVE_APP(target)
+			: null;
 	}
 
 	private async rewindRefusal(
@@ -1046,7 +1065,14 @@ export class ThreadTreeService
 				`No thread "${args.to}" that this thread can read.`,
 				"Pass a link from pl_thread_list, or `starter`.",
 			);
-		const s = await this.settings.get();
+		const [s, above] = await Promise.all([
+			this.settings.get(),
+			raisesApp(
+				this.prisma,
+				{ fromId: callerId, rootId: this.chainOf(self) },
+				to.id,
+			),
+		]);
 		// Counted and written in one transaction, so two sends at a cap admit only one.
 		const wrote = await this.prisma.$transaction(async (tx) => {
 			const seen = await tx.threadMessage.findUnique({
@@ -1055,6 +1081,7 @@ export class ThreadTreeService
 				},
 			});
 			if (seen) return { seen };
+			if (above) return { refused: ABOVE_APP(to) };
 			if (isSettled(to))
 				return {
 					refused: fail(
@@ -1140,6 +1167,7 @@ export class ThreadTreeService
 		const now = await this.prisma.threadMessage.findUniqueOrThrow({
 			where: { id: message.id },
 		});
+		if (now.state === "held") return ABOVE_APP(to);
 		// Recorded once delivery ran, so the sender's card says what happened, not a guess.
 		const waits = await this.lineWait(now);
 		await this.io.record(callerId, {
@@ -1352,6 +1380,15 @@ export class ThreadTreeService
 			select: { state: true },
 		});
 		if (fresh?.state !== "queued") return;
+		// The receiver may have been raised since it was sent. Held for good: a try each pass would wait forever.
+		if (await raisesApp(this.prisma, m, m.toId)) {
+			await this.prisma.threadMessage.updateMany({
+				where: { id: m.id, state: "queued" },
+				data: { state: "held" },
+			});
+			await this.inbox?.failed(m.toId, m.id, { cause: "above_limit" });
+			return;
+		}
 		const got = await this.io.deliver(m.toId, said, {
 			steer: m.mode === "steer" && (await this.mayCutIn(m)),
 			reopen: true,
@@ -1469,6 +1506,8 @@ export class ThreadTreeService
 		for (const r of ended) {
 			const reason = stopReasonOf(r);
 			if (!reason || !r.parentId) continue;
+			// Its own stop already told it.
+			if (stopperOf(r, reason)?.id === r.parentId) continue;
 			const line = noticeLine(r, reason);
 			await this.prisma.threadMessage
 				.create({
@@ -1478,6 +1517,7 @@ export class ThreadTreeService
 						toId: r.parentId,
 						type: NOTICE,
 						text: line,
+						stoppedBy: r.stoppedBy,
 						requestId: noticeKey(reason, r.completedAt ?? r.updatedAt),
 					},
 				})
@@ -1558,17 +1598,20 @@ export class ThreadTreeService
 					title: string | null;
 					link: string;
 					reason: ThreadStopReason;
+					stoppedBy?: StoppedBy;
 				}[] = [];
 				for (const n of list) {
 					const reason = noticeReason(n.requestId);
 					const from = await this.row(n.fromId);
-					if (reason && from)
-						stops.push({
-							threadId: from.id,
-							title: from.title,
-							link: threadLink(from),
-							reason,
-						});
+					if (!reason || !from) continue;
+					const stoppedBy = stopperOf(n, reason);
+					stops.push({
+						threadId: from.id,
+						title: from.title,
+						link: threadLink(from),
+						reason,
+						...(stoppedBy ? { stoppedBy } : {}),
+					});
 				}
 				if (stops.length)
 					await this.io.record(starter, { kind: "threads_stopped", stops });
@@ -1586,7 +1629,7 @@ export class ThreadTreeService
 		if (!isWorkflowTerminal(r.status))
 			return r.awaitingApprovalAt ? "waiting for the user" : "working";
 		const reason = stopReasonOf(r);
-		return reason ? `stopped: ${STOP_REASONS[reason].how}` : "done";
+		return reason ? `stopped: ${stopHow(r, reason, r.parentId)}` : "done";
 	}
 
 	private mark(starter: string, r: Row): void {
