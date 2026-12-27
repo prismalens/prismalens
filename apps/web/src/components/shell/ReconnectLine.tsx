@@ -72,7 +72,7 @@ export function ReconnectLine() {
 			data-testid="reconnect-line"
 		>
 			<span aria-hidden className="h-3 w-[3px] shrink-0 rounded-full bg-warn" />
-			Connection lost, retrying. What you see is as of {formatClock(asOf)}.
+			Connection lost, retrying. Last updated {formatClock(asOf)}.
 		</div>
 	);
 }

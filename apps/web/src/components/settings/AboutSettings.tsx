@@ -220,8 +220,8 @@ function StorageRow() {
 					<>
 						Storage
 						<p className="mt-0.5 text-meta font-normal text-text-2">
-							Remove caches, stale temporary files, excess backups and unused
-							clean worktrees. Keep threads and local changes.
+							Clears caches, old backups and unused worktrees, never threads or
+							changes.
 						</p>
 					</>
 				}
@@ -483,7 +483,7 @@ export function AboutSettings() {
 								) : update.available ? (
 									`You have ${about.version}`
 								) : update.checkedAt ? (
-									`Checked ${formatDateTime(update.checkedAt)}; the request carries nothing about this install`
+									`Checked ${formatDateTime(update.checkedAt)}, sending nothing about this install`
 								) : (
 									"PrismaLens asks GitHub once a day; the request carries nothing about this install"
 								)

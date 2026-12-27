@@ -149,12 +149,14 @@ export function useDesktopUpdate(about?: About) {
 					)}
 					{ready && (
 						<p className="text-body text-text-2">
-							Restart now, or quit when no threads are running. Either installs
-							the update.
+							Restart to install, or quit when no threads are running.
 						</p>
 					)}
 					{highlights && (
-						<div className="text-body text-text-2 wrap-anywhere [&_ul]:list-disc [&_ul]:pl-5">
+						<div
+							data-testid="update-highlights"
+							className="text-body text-text-2 wrap-anywhere [&_ul]:list-disc [&_ul]:pl-5"
+						>
 							<Markdown components={NOTES}>{highlights}</Markdown>
 						</div>
 					)}

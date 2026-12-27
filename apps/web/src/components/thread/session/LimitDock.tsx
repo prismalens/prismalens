@@ -152,7 +152,7 @@ export function LimitDock({
 	const queued = limit.message ?? null;
 	// PrismaLens can't change an account's cap or credit: the action names the page it opens.
 	const accountHint = cause.account
-		? `PrismaLens can't change this. ${cause.account.word} on your ${account?.vendor ?? "provider"} account, then send your message again.`
+		? `${cause.account.word} on your ${account?.vendor ?? "provider"} account, then send again.`
 		: "";
 	const elsewhere = !!cause.account && !account;
 	const act = (testId: string, label: string, onClick?: () => void) =>

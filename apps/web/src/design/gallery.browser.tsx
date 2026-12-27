@@ -178,14 +178,14 @@ export const browserGallery: GallerySection[] = [
 				<div className={box}>
 					<PaneUnavailable
 						title="Only the host can watch"
-						why="The browser may be signed in to your accounts, so its pages show only on the computer running PrismaLens."
+						why="It may be signed in to your accounts, so open it on that computer."
 						testId="gallery-browser-host-only"
 					/>
 				</div>
 				<div className={box} data-kit-state="browser-no-engine">
 					<PaneUnavailable
 						title="No browser engine found"
-						why="PrismaLens drives Chromium, Chrome or Edge on this computer, and found none. Install one, for example with npx playwright-core install chromium, then open this pane again."
+						why="Install Chromium, Chrome or Edge, then reopen this pane."
 						testId="gallery-browser-missing"
 					/>
 				</div>

@@ -16,7 +16,7 @@
 - switch "Sound"
 - text: This browser
 - button "About this browser"
-- text: This browser has no notifications here. On an iPhone or iPad, add PrismaLens to the Home Screen first.
+- text: On an iPhone or iPad, add PrismaLens to the Home Screen first.
 - 'img "Browser notifications: Not supported"'
 - text: Send a test
 - button "Test"

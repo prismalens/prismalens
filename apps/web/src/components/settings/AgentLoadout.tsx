@@ -166,7 +166,7 @@ export function AgentLoadoutView({
 			)}
 			{loadout.profile === "clean" && (
 				<p className="mb-2 text-meta text-text-3" data-testid="loadout-profile">
-					Clean profile. Skips your hooks and plugins.
+					Clean profile: skips your hooks and plugins.
 				</p>
 			)}
 			{LOADED_KINDS.map((kind) => {

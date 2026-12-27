@@ -17,7 +17,7 @@ describe("PairView revocation copy (f6)", () => {
 		);
 
 		expect(html).toContain(
-			"This device was revoked on the machine running PrismaLens. Ask for a new pairing link.",
+			"Ask for a new pairing link.",
 		);
 		expect(html).not.toContain("Nothing to pair");
 	});

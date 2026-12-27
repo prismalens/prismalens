@@ -186,15 +186,15 @@ describe("no Blocked line or stopNext line contains resume or sign in", () => {
 	it.each([
 		[
 			"out_of_credit",
-			"Nothing happens by itself. Add credit, then Try again. Your draft is kept.",
+			"Add credit, then Try again. Your draft is kept.",
 		],
 		[
 			"key_rejected",
-			"Nothing happens by itself. Update the key in the agent's settings, then Try again. Your draft is kept.",
+			"Update the key in the agent's settings, then Try again.",
 		],
 		[
 			"spend_cap",
-			"PrismaLens can't change this cap. Raise it on the provider's account, then send your message again. Your draft is kept.",
+			"PrismaLens can't change this cap. Raise it on the provider's account, then send again. Your draft is kept.",
 		],
 	] as const)("mode %s tells its own repair: %s", (mode, expected) => {
 		expect(

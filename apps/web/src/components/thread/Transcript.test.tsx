@@ -1509,7 +1509,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 	const handoff = (input: string): TranscriptItem => ({
 		kind: "divider",
 		key: "session-main-2",
-		text: "New session · OpenCode · handed off from Claude Code. It got the report.",
+		text: "New session · OpenCode · handed off from Claude Code with the report.",
 		session: {
 			how: "handoff",
 			cause: "follow_up",

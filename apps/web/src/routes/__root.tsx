@@ -109,8 +109,7 @@ function RootError({ error }: ErrorComponentProps) {
 					<ServerOff className="size-6 text-danger" />
 					<h1 className="text-title">PrismaLens is not answering</h1>
 					<p className="max-w-md text-center text-body text-text-2">
-						The page could not reach the PrismaLens server. Check that it is
-						running, then try again.
+						Check that it is running, then try again.
 					</p>
 					<Button onClick={() => window.location.reload()}>Try again</Button>
 				</div>

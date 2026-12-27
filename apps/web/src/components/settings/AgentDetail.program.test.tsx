@@ -485,7 +485,7 @@ describe("AgentDetail Program section updates", () => {
 		serve(row({ update: null, needsApp: "1.20.0" }));
 		const { container } = await show();
 		expect(plain(container.textContent)).toContain(
-			"OpenCode 1.20.0 needs a newer PrismaLens. Update PrismaLens first.",
+			"Update PrismaLens to use OpenCode 1.20.0.",
 		);
 		expect(updateButtons()).toEqual([]);
 	});
@@ -498,7 +498,7 @@ describe("AgentDetail Program section updates", () => {
 		});
 		const { container } = await show();
 		expect(plain(container.textContent)).toContain(
-			"1.20.0 is ready. It installs when this agent's runs end.",
+			"1.20.0 installs when this agent is idle.",
 		);
 		expect(plain(container.textContent)).not.toContain("is available");
 		await press(button("Cancel"));

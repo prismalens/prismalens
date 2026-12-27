@@ -15,7 +15,7 @@
   - listitem:
     - button "Ran rg -n \"index\" services/api"
     - note:
-      - text: This output contained an instruction aimed at the agent. The agent ignored it.
+      - text: The agent ignored an instruction in this output.
       - button "See details"
 - text: "PrismaLens tool rows: done and failed"
 - log:

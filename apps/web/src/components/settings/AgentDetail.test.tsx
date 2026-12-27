@@ -546,7 +546,7 @@ describe("AgentDetail header (#911)", () => {
 				?.textContent?.replace(/\s+/g, " ")
 				.trim(),
 		).toBe(
-			"A run sets each tool's default rule to match its permission level. Your other rules in opencode.json stay as they are.",
+			"The permission level sets each tool's default rule; your other rules stay.",
 		);
 		await act(async () => {
 			root.render(<AgentDetail id="claude-code" />);
@@ -1509,7 +1509,7 @@ describe("AgentDetail isolated instances (#1398)", () => {
 			await act(async () => check.click());
 			await vi.waitFor(() => {
 				expect(query("agent-instance-check-error-work", row)?.textContent).toBe(
-					"Check failed: boom. Try Check again.",
+					"Check failed: boom",
 				);
 			});
 			await act(async () => check.click());
@@ -1791,8 +1791,7 @@ describe("AgentDetail incompatible ACP protocol (#1489)", () => {
 });
 
 describe("AgentDetail shared sign-in (#1486)", () => {
-	const line =
-		"Shared with your Claude Code sign-in on this computer. Signing out here signs it out there too.";
+	const line = "Signing out here also signs out Claude Code on this computer.";
 	const claude = mockHarnesses[0] as HarnessStatus;
 
 	afterEach(() => {

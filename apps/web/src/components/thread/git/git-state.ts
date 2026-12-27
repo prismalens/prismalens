@@ -36,12 +36,12 @@ export const gitWord = (g: GitState) =>
 export function gitLine(g: GitState): string {
 	switch (g.state) {
 		case "conflict":
-			return `${g.op ? OP_WORD[g.op] : "A merge"} stopped on ${plural(g.count, "conflicting file")}: ${list(g.files, g.count)}. Ask the agent to resolve them, or open the files.`;
+			return `${g.op ? OP_WORD[g.op] : "A merge"} stopped on ${plural(g.count, "conflicting file")}: ${list(g.files, g.count)}.`;
 		case "rewritten":
-			return `${g.branch} was rewritten on ${where(g.remote, g.branch)}${split(g)}. Re-read the diff and the checks.`;
+			return `${g.branch} was rewritten on ${where(g.remote, g.branch)}${split(g)}; re-read the diff.`;
 		case "gone":
-			return `${g.branch} was deleted on ${where(g.upstream, g.branch)}. Restore it, or settle the thread.`;
+			return `${g.branch} was deleted on ${where(g.upstream, g.branch)}.`;
 		case "moved":
-			return `${g.branch} on ${where(g.remote, g.branch)} is at ${g.sha.slice(0, 7)}, a commit this worktree has not seen. Re-read the diff and the checks.`;
+			return `${g.branch} moved to ${g.sha.slice(0, 7)} on ${where(g.remote, g.branch)}; re-read the diff.`;
 	}
 }

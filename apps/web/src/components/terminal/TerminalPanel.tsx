@@ -309,8 +309,7 @@ function TabFooter({ tabId }: { tabId: number }) {
 				}}
 			/>
 			<span className="hidden whitespace-nowrap text-meta text-text-3 md:inline">
-				Not run yet. It runs in this shell's folder. Enter runs it, Esc discards
-				it.
+				Enter runs it here, Esc discards it.
 			</span>
 			<Button
 				type="button"
@@ -330,15 +329,15 @@ const UNAVAILABLE: Record<
 > = {
 	"not-host": {
 		title: "The terminal opens only on the host",
-		body: "This device is paired with the machine PrismaLens runs on. A terminal here would run commands on that machine, so PrismaLens opens one only in a browser or the desktop app on that machine itself. Every command in the app still has Copy, to run wherever you are signed in.",
+		body: "Its commands run on the host, so a paired device cannot open it.",
 	},
 	"no-key": {
 		title: "This browser can't open the terminal yet",
-		body: "The terminal opens in the browser you started PrismaLens with, or in the desktop app. To use this browser, run this on the host and open the link it prints here:",
+		body: "Run this on the host and open the link it prints here:",
 	},
 	unsupported: {
 		title: "The terminal isn't available on this machine",
-		body: "PrismaLens couldn't load its terminal module here. Every command in the app still has Copy.",
+		body: "PrismaLens couldn't load its terminal module here.",
 	},
 };
 

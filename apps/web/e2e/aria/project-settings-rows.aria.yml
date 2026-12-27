@@ -12,12 +12,12 @@
 - textbox "Location":
   - /placeholder: /home/sam/.prismalens/worktrees
 - button "Browse"
-- text: "Branch prefix Project override. App: None, so pl/ What a thread's branch name starts with: feat makes feat/fix-login. Empty uses pl."
+- text: "Branch prefix Project override. App: None, so pl/ Starts each branch name: feat makes feat/fix-login. Empty uses pl."
 - button "Reset"
 - textbox "Branch prefix":
   - /placeholder: pl
   - text: feat
-- text: "Setup command Project override. App: macOS and Linux: pnpm install; Windows: pnpm install Runs in the new workspace before the agent starts. Cancelled after 5 minutes with no output."
+- text: "Setup command Project override. App: macOS and Linux: pnpm install; Windows: pnpm install Runs before the agent starts. Cancelled after 5 minutes with no output."
 - button "Reset"
 - textbox "Setup command on macOS and Linux":
   - /placeholder: macOS and Linux, e.g. pnpm install
@@ -28,7 +28,7 @@
   - /placeholder: macOS and Linux, e.g. pnpm install
 - textbox "Teardown command on Windows":
   - /placeholder: Windows, e.g. pnpm install
-- text: Files to copy in From app Paths from the top of your folder, such as ignored .env files, copied into each workspace. A git URL has no folder to copy from.
+- text: Files to copy in From app Paths in your folder copied into each workspace, such as .env.
 - textbox "Files to copy in":
   - /placeholder: ".env\nconfig/local.json"
 - text: Submodules From app Whether to check out the repo's submodules.

@@ -195,8 +195,7 @@ export function RunFileTree({
 			{loading && <p className="px-3 text-meta text-text-3">Listing files</p>}
 			{mode === "all" && failed && (
 				<p className="px-3 text-meta text-text-2" data-testid="files-failed">
-					The files at this commit could not be listed. Files the run touched
-					are under Touched.
+					Couldn't list this commit's files. Try Touched.
 				</p>
 			)}
 			{truncated && (

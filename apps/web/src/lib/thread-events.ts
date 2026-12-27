@@ -1601,7 +1601,7 @@ export function deriveTranscript(
 					items.push({
 						kind: "line",
 						key: "reserved-name",
-						text: `${event.reservedBy} also defines an MCP server named prismalens. PrismaLens keeps that name for its own tools; rename yours there.`,
+						text: `${event.reservedBy} also names an MCP server prismalens; rename yours there.`,
 					});
 				break;
 			case "harness_tool_call": {
@@ -2091,7 +2091,7 @@ export function deriveTranscript(
 			{
 				kind: "empty",
 				key: "empty",
-				text: "No messages yet. Write below.",
+				text: "No messages yet",
 			},
 		];
 	}

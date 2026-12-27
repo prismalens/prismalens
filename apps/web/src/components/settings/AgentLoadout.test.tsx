@@ -377,7 +377,7 @@ describe("AgentLoadoutView", () => {
 			<AgentLoadoutView loadout={loadout({ profile: "clean" })} now={NOW} />,
 		);
 		expect(text(byId("loadout-profile"))).toBe(
-			"Clean profile. Skips your hooks and plugins.",
+			"Clean profile: skips your hooks and plugins.",
 		);
 	});
 });

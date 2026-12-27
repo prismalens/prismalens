@@ -165,8 +165,7 @@ export const claudeCode = defineAgent({
 				},
 			],
 		},
-		ownSettingsNote: () =>
-			"Your ~/.claude/settings.json allow and deny rules, hooks and sandbox apply, as in your terminal. The terminal's own default may be Auto on Claude Code 2.1.228 and later; PrismaLens reads the key, not that default.",
+		ownSettingsNote: () => "Your Claude Code settings still apply.",
 		channel: channelOf(pin),
 		...testedOf(pin),
 		install:

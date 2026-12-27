@@ -104,8 +104,8 @@ export function textProblem(text: string): string | null {
 /** An upload's refusal, naming the file and what to do (#1101 category 7). */
 export function uploadProblem(name: string, status: number, said?: string) {
 	if (status === 413)
-		return `${name} is over ${ATTACHMENT_MAX_BYTES / 1024 / 1024} MB. Remove its chip, or attach a smaller copy.`;
+		return `${name} is over ${ATTACHMENT_MAX_BYTES / 1024 / 1024} MB. Attach a smaller copy.`;
 	if (status === 0 || status >= 500)
-		return `${name} did not upload: PrismaLens did not answer. Check that it is running, then send again.`;
-	return `${name} was refused${said ? `: ${said.replace(/\.$/, "")}` : ""}. Remove its chip, or attach it again.`;
+		return `${name} did not upload. Check that PrismaLens is running.`;
+	return `${name} was refused${said ? `: ${said.replace(/\.$/, "")}` : ""}. Remove it or attach it again.`;
 }

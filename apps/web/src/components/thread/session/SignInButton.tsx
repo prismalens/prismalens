@@ -50,8 +50,7 @@ export function SignInButton({
 		>
 			<div className="flex flex-col gap-2 p-2.5" data-testid="sign-in-on-host">
 				<p className="text-body text-text-2">
-					Run this on the machine PrismaLens runs on. Once it is signed in,{" "}
-					{then} picks the thread up where it stopped.
+					Run this on the host, then press {then}.
 				</p>
 				<CommandChip command={login.command} wrap testId="sign-in-command" />
 			</div>

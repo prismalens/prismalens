@@ -155,7 +155,7 @@ export function unavailableSentence(
 		case "commit-gone":
 			return `Commit ${at} is no longer in the repository.`;
 		case "not-retained":
-			return `Not in the clone at ${at}. The path may have been created during the run, be untracked, or not exist.`;
+			return `Not in the clone at ${at}: untracked, new in the run, or missing.`;
 		case "not-a-file":
 			return `At ${at} this path is a folder or a submodule, not a file.`;
 	}

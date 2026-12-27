@@ -16,6 +16,7 @@ import {
 	levelIcon,
 	levelRowLine,
 	levelSandbox,
+	noLevelsHelp,
 	permissionLine,
 	levelModeId,
 	sandboxLine,
@@ -87,65 +88,61 @@ describe("levelTag (#907: never \"Default\")", () => {
 });
 
 describe("permissionLine variants (§1 Settings lines)", () => {
-	it("operator set: '<label>, set here.'", () => {
-		expect(permissionLine(mockHarness("claude-code"), "supervised")).toBe("Ask always, set here.");
-		expect(permissionLine(mockHarness("codex"), "full-access")).toBe("Full access, set here.");
+	it("operator set: set here", () => {
+		expect(permissionLine(mockHarness("claude-code"), "supervised")).toBe("Set here");
+		expect(permissionLine(mockHarness("codex"), "full-access")).toBe("Set here");
 	});
 
-	it("Grok Build: 'Full access, PrismaLens's pick. Grok Build has no modes.'", () => {
-		expect(permissionLine(mockHarness("grok"), undefined)).toBe(
-			"Full access, PrismaLens's pick. Grok Build has no modes.",
+	it("an agent without levels: PrismaLens's pick on the row, the reason only behind its help", () => {
+		const ids = ["grok", "opencode", "copilot", "claude-code"] as const;
+		expect(ids.map((id) => permissionLine(mockHarness(id), undefined))).toEqual(
+			ids.map(() => "PrismaLens's pick"),
 		);
-	});
-
-	it("opencode: 'Full access, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.'", () => {
-		expect(permissionLine(mockHarness("opencode"), undefined)).toBe(
-			"Full access, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.",
-		);
+		expect(ids.map((id) => !!noLevelsHelp(mockHarness(id)))).toEqual([true, true, true, false]);
 	});
 
 	it("cursor: its own modes are named as not levels, never as no modes (#1235)", () => {
 		expect([
-			permissionLine(mockHarness("cursor"), undefined),
+			noLevelsHelp(mockHarness("cursor")),
 			levelRowLine(mockHarness("cursor"), "full-access"),
 		]).toEqual([
-			"Full access, PrismaLens's pick. Cursor's Agent, Plan and Ask modes are not permission levels.",
+			"Cursor's Agent, Plan and Ask modes are not permission levels.",
 			"Cursor (legacy)'s modes are not permission levels; PrismaLens approves whatever it asks.",
 		]);
 	});
 
-	it("Settings not read: Ask always, whatever the agent's file names", () => {
+	it("Settings not read: says so, whatever the agent's file names", () => {
 		const h = mockHarness("claude-code", {
 			localDefault: {
 				permission: { level: "full-access", file: "~/.claude/settings.json", value: "bypassPermissions" },
 			},
 		});
 		expect(permissionLine(h, undefined, true)).toBe(
-			"Ask always, until PrismaLens can read your settings.",
+			"PrismaLens could not read your settings",
 		);
 	});
 
-	it("no level picked here or in the agent's file: the level used and whose pick it is", () => {
+	it("no level picked here or in the agent's file: whose pick it is", () => {
 		expect(permissionLine(mockHarness("claude-code"), undefined)).toBe(
-			"Full access, PrismaLens's pick.",
+			"PrismaLens's pick",
 		);
 		expect(permissionLine(mockHarness("codex"), undefined)).toBe(
-			"Full access, PrismaLens's pick.",
+			"PrismaLens's pick",
 		);
 	});
 
-	it("mapped: '<label>, from <file> (\"<value>\").'", () => {
+	it("mapped: 'From <file> (\"<value>\")'", () => {
 		const h = mockHarness("claude-code", {
 			localDefault: {
 				permission: { level: "auto", file: "~/.claude/settings.json", value: "auto" },
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			'Auto, from ~/.claude/settings.json ("auto").',
+			'From ~/.claude/settings.json ("auto")',
 		);
 	});
 
-	it("present, cannot run here (Codex reason): '<default label>, PrismaLens's pick. <reason>, so \"<value>\" cannot apply.'", () => {
+	it("present, cannot run here: names the value and its file", () => {
 		const h = mockHarness("codex", {
 			localDefault: {
 				permission: {
@@ -157,22 +154,22 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`Full access, PrismaLens's pick. Codex does not offer it here, so "auto_edit" cannot apply.`,
+			`PrismaLens's pick: "auto_edit" in ~/.codex/config.toml has no level here`,
 		);
 	});
 
-	it("present, no equivalent: '<default label>, PrismaLens's pick. No level matches \"<value>\" in <file>.'", () => {
+	it("present, no equivalent: names the value and its file", () => {
 		const h = mockHarness("claude-code", {
 			localDefault: {
 				permission: { level: null, file: "~/.claude/settings.json", value: "dontAsk" },
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`Full access, PrismaLens's pick. No level matches "dontAsk" in ~/.claude/settings.json.`,
+			`PrismaLens's pick: "dontAsk" in ~/.claude/settings.json has no level here`,
 		);
 	});
 
-	it("the agent's file could not be read: Ask always, and which file", () => {
+	it("the agent's file could not be read: which file", () => {
 		const h = mockHarness("claude-code", {
 			localDefault: {
 				permission: {
@@ -184,16 +181,14 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			"Ask always, because PrismaLens could not read ~/.claude/settings.json.",
+			"PrismaLens could not read ~/.claude/settings.json",
 		);
 	});
 });
 
 describe("agentNote variants (the four agent notes)", () => {
 	it("Claude Code agent note", () => {
-		expect(agentNote(mockHarness("claude-code"))).toBe(
-			"Your ~/.claude/settings.json allow and deny rules, hooks and sandbox apply, as in your terminal. The terminal's own default may be Auto on Claude Code 2.1.228 and later; PrismaLens reads the key, not that default.",
-		);
+		expect(agentNote(mockHarness("claude-code"))).toMatch(/Claude Code settings/);
 	});
 
 	it("Codex agent note when checked.modes lacks workspace-write", () => {
@@ -212,9 +207,7 @@ describe("agentNote variants (the four agent notes)", () => {
 				sandbox: null,
 			},
 		});
-		expect(agentNote(codexWithoutWorkspaceWrite)).toBe(
-			"This codex-acp runs Ask always and Auto-accept edits in the same mode, Ask for approval; edits inside the copy need no ask.",
-		);
+		expect(agentNote(codexWithoutWorkspaceWrite)).toMatch(/Ask always .*edit files/);
 
 		const codexWithWorkspaceWrite = mockHarness("codex", {
 			checked: {
@@ -238,9 +231,7 @@ describe("agentNote variants (the four agent notes)", () => {
 	});
 
 	it("OpenCode agent note", () => {
-		expect(agentNote(mockHarness("opencode"))).toBe(
-			"Your opencode.json rules stay; PrismaLens sets each tool's catch-all for the level.",
-		);
+		expect(agentNote(mockHarness("opencode"))).toMatch(/OpenCode rules/);
 	});
 
 

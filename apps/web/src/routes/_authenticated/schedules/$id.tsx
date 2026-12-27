@@ -152,8 +152,7 @@ function ScheduleHistoryPage({ id }: { id: string }) {
 						<SectionTitle>Runs</SectionTitle>
 						{ticks.length === 0 ? (
 							<p className="pt-2 text-body text-text-3">
-								No runs yet. The first is{" "}
-								{whenText(s.nextRunAt) || "when you resume it"}.
+								First run: {whenText(s.nextRunAt) || "when you resume it"}.
 							</p>
 						) : (
 							<div className="flex flex-col" data-testid="schedule-ticks">

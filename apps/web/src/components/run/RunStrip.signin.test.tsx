@@ -81,9 +81,7 @@ describe("RunStrip sign-in order, title and paired popover (#1334)", () => {
 		expect(
 			document.body.querySelector('[data-testid="sign-in-on-host"] p')
 				?.textContent,
-		).toBe(
-			"Run this on the machine PrismaLens runs on. Once it is signed in, Resume picks the thread up where it stopped.",
-		);
+		).toBe("Run this on the host, then press Resume.");
 	});
 
 	it("renders Sign in before Retry, sets the Retry title, and passes then=Retry to SignInButton when onResume is absent", async () => {
@@ -112,8 +110,6 @@ describe("RunStrip sign-in order, title and paired popover (#1334)", () => {
 		expect(
 			document.body.querySelector('[data-testid="sign-in-on-host"] p')
 				?.textContent,
-		).toBe(
-			"Run this on the machine PrismaLens runs on. Once it is signed in, Retry picks the thread up where it stopped.",
-		);
+		).toBe("Run this on the host, then press Retry.");
 	});
 });

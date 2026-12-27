@@ -223,8 +223,8 @@ function ProgramActions({
 				)}
 				{row?.needsApp && (
 					<p className="w-full">
-						{copyName(agent.label, { target, version: row.needsApp })} needs a
-						newer PrismaLens. Update PrismaLens first.
+						Update PrismaLens to use{" "}
+						{copyName(agent.label, { target, version: row.needsApp })}.
 					</p>
 				)}
 				{!cli && <span>Adapter</span>}

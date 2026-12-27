@@ -1954,8 +1954,7 @@ export function Composer({
 					data-testid="composer-no-session"
 				>
 					<span className="min-w-0 flex-1">
-						{ended.reason ??
-							"This run kept no agent session, so it can't continue. Start a new run."}
+						{ended.reason ?? "This run can't continue. Start a new run."}
 					</span>
 					<Button
 						variant="secondary"
@@ -1973,8 +1972,8 @@ export function Composer({
 		agentFacts.images === true
 			? "Attach files or a screenshot"
 			: agentFacts.images === false
-				? `${agentLabel} can't take images. Other files attach.`
-				: "Images: not checked yet. Other files attach.";
+				? `${agentLabel} can't take images, only other files.`
+				: "Attach files; images are not checked yet.";
 	const docked = !!dock;
 	return (
 		<DockLeadProvider

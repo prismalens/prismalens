@@ -253,7 +253,7 @@ it.each([
 		setRemaps(remap ? { [shortcut.id]: remap } : {});
 		await withFrame(platform, async (frame) => {
 			expect(frame.getAttribute("aria-description")).toBe(
-				"Your keys go to the page. Press Escape twice to leave.",
+				"Press Escape twice to leave the page.",
 			);
 		});
 	},

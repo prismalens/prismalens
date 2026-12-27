@@ -179,8 +179,7 @@ export function GitHostTokens({
 							aria-hidden
 						/>
 						<span className="min-w-0 wrap-anywhere">
-							Two tokens and a repository with no pin. Pick the token each one
-							clones with.
+							Pick the token each repository clones with.
 						</span>
 					</div>
 					<PickToken host={host} />

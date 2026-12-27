@@ -171,7 +171,7 @@ export function AgentRecoveryView({
 				</span>
 				<p className="min-w-0 flex-1 text-text-1" role="status">
 					{ready
-						? `${agent.label} is ready. Ask it anything above.`
+						? `${agent.label} is ready.`
 						: unchecked
 							? `${agent.label} has not been checked on this computer yet.`
 							: silent
@@ -210,7 +210,7 @@ export function AgentRecoveryView({
 					<>
 						<p className="text-text-2" data-testid="agent-recovery-verdict">
 							{unchecked
-								? "Press Check now. If it asks for a sign-in, run this in a terminal, then check again. "
+								? "If the check asks for a sign-in, run this in a terminal. "
 								: silent
 									? `${agent.checked?.detail} `
 									: agent.checked?.outcome === "sign-in-needed"

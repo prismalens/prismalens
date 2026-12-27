@@ -611,7 +611,7 @@ describe("AskDock (#1024)", () => {
 
 		const hostNotice = q("ask-dock-host");
 		expect(hostNotice.textContent).toBe(
-			"Only the computer running PrismaLens can answer this: a PrismaLens tool asked, and its answers stay on that computer.",
+			"Answer this on the computer running PrismaLens: one of its own tools asked.",
 		);
 		expect(
 			container.querySelector<HTMLButtonElement>(

@@ -91,7 +91,7 @@ it("Changes names both repositories and offers Restore files for a group interru
 	for (let i = 0; i < 100 && !restore(); i++)
 		await act(() => new Promise((done) => setTimeout(done, 0)));
 	expect(restore()?.parentElement?.textContent).toContain(
-		"An interrupted change may have left files partly restored in alpha, beta.",
+		"Files may be partly restored in alpha, beta.",
 	);
 	expect(restore()?.disabled).toBe(false);
 });

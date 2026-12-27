@@ -26,21 +26,21 @@ export interface FaultView {
 const FAULT_PLACES: Record<FaultPlace, FaultView> = {
 	app: {
 		title: "PrismaLens hit a problem",
-		line: "Your threads and drafts are kept, and running agents keep going. Reload to carry on.",
+		line: "Your threads and drafts are kept, and agents keep running.",
 		retry: "Reload",
 		home: true,
 		size: "page",
 	},
 	page: {
 		title: "This page stopped working",
-		line: "Nothing you saved is lost. Reload the page, or go home.",
+		line: "Nothing you saved is lost.",
 		retry: "Reload this page",
 		home: true,
 		size: "page",
 	},
 	thread: {
 		title: "This thread stopped showing",
-		line: "The thread is kept and its agent keeps running. Reload it, or go home.",
+		line: "The thread is kept and its agent keeps running.",
 		retry: "Reload this thread",
 		home: true,
 		size: "page",
@@ -61,7 +61,7 @@ const FAULT_PLACES: Record<FaultPlace, FaultView> = {
 	},
 	restarted: {
 		title: "Part of this page could not load",
-		line: "PrismaLens restarted or could not be reached. Your threads and drafts are kept; reload when it is back.",
+		line: "PrismaLens restarted or could not be reached. Your drafts are kept.",
 		retry: "Reload",
 		home: false,
 		size: "pane",

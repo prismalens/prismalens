@@ -1258,7 +1258,7 @@ describe("deriveTranscript: a quiet session and what the agent got (#1166)", () 
 			input(2, A),
 		]).filter((i) => i.kind === "operator");
 		expect(handoff[0]?.inputs).toEqual([ref(A)]);
-		expect(handoff[0]?.session).toBe("New session · claude-code · opus · handed off from opencode. It got the report.");
+		expect(handoff[0]?.session).toBe("New session · claude-code · opus · handed off from opencode with the report.");
 	});
 
 	it("keeps one input item for a turn no message started", () => {
@@ -1296,7 +1296,7 @@ describe("deriveTranscript: a quiet session and what the agent got (#1166)", () 
 		]);
 		const dividers = items.filter((i) => i.kind === "divider");
 		expect(dividers).toHaveLength(1);
-		expect(dividers[0]?.text).toBe("New session · opencode · handed off from claude-code. It got the report.");
+		expect(dividers[0]?.text).toBe("New session · opencode · handed off from claude-code with the report.");
 		expect(dividers[0]?.input).toBe("main-4");
 		expect(items.find((i) => i.kind === "operator" && i.key === "main-4")?.kind).toBe("operator");
 	});

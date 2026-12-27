@@ -31,7 +31,7 @@ describe("ask-refusal", () => {
 			);
 			expect(res).toEqual({
 				reason: "toolAsk",
-				text: "Only the computer running PrismaLens can answer this: a PrismaLens tool asked, and its answers stay on that computer.",
+				text: "Answer this on the computer running PrismaLens: one of its own tools asked.",
 			});
 		});
 
@@ -40,7 +40,7 @@ describe("ask-refusal", () => {
 				askRefusal({ kind: "secret", requiresHost: false }, false),
 			).toEqual({
 				reason: "secret",
-				text: "Only the computer running PrismaLens can answer this: a secret is typed on that computer, never sent from a paired device.",
+				text: "Type secrets on the computer running PrismaLens, never on a paired device.",
 			});
 		});
 	});

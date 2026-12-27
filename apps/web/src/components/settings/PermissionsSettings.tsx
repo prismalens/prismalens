@@ -13,6 +13,7 @@ import {
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
 import { ActionButton } from "@/components/kit/ActionButton";
+import { Help } from "@/components/kit/Help";
 import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
@@ -22,6 +23,7 @@ import {
 	asksLine,
 	inForceLine,
 	levelsOffered,
+	noLevelsHelp,
 	permissionLine,
 } from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
@@ -41,7 +43,6 @@ export function PermissionsSettings() {
 		<div data-testid="permissions-settings">
 			<SettingGroup
 				title={settingOf("permissions.permissionLevels").label}
-				description={settingOf("permissions.permissionLevels").sentence}
 				testId={settingOf("permissions.permissionLevels").anchor}
 			>
 				<Pool>
@@ -60,9 +61,6 @@ export function PermissionsSettings() {
 
 			<SettingGroup
 				title={settingOf("permissions.defaultPermissionPerAgent").label}
-				description={
-					settingOf("permissions.defaultPermissionPerAgent").sentence
-				}
 				testId={settingOf("permissions.defaultPermissionPerAgent").anchor}
 			>
 				{listed.length === 0 ? (
@@ -162,6 +160,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const set = axes.accessLevels[id];
 	const value = set ?? defaultAccessOf(harness, axes).level.level;
 	const note = agentNote(harness);
+	const noLevels = noLevelsHelp(harness);
 	const held = inForceLine(harness, value);
 	const asks = asksLine(harness, value);
 	const offered = levelsOffered(harness);
@@ -172,6 +171,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 				<span className="flex items-center gap-2 pb-1">
 					<AgentMark id={harness.id} size="title" />
 					{harness.label}
+					{noLevels && <Help about={harness.label} text={noLevels} />}
 				</span>
 			}
 			description={

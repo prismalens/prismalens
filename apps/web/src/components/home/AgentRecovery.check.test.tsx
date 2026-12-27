@@ -137,7 +137,7 @@ describe("AgentRecovery's Check again (#1239 (e) Done when 2)", () => {
 			["signIn", "Sign in"],
 			[{ id: "codex" }],
 			"ready",
-			"Codex is ready. Ask it anything above.",
+			"Codex is ready.",
 			null,
 		]);
 	});

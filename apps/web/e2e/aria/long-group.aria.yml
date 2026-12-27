@@ -17,7 +17,7 @@
           - button "Step 5"
         - listitem:
           - button "Step 6"
-          - note: This output contained an instruction aimed at the agent. The agent ignored it.
+          - note: The agent ignored an instruction in this output.
         - listitem:
           - button "Step 7"
         - listitem:

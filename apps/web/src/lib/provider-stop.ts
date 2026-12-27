@@ -164,13 +164,11 @@ export function stopStrip(
 export function stopNext(limit: ThreadStop): string {
 	const next = stopCause(stopMode(limit)).next;
 	if (next) return next;
-	if (limit.gaveUp)
-		return "Not trying again by itself. Retry now, or switch the agent or model.";
-	if (!limit.autoResume)
-		return "Auto-resume is off for this thread. Your draft is kept.";
+	if (limit.gaveUp) return "Retry now, or switch the agent or model.";
+	if (!limit.autoResume) return "Auto-resume is off. Your draft is kept.";
 	return limit.message
 		? "Picks up where it stopped, then sends your queued message."
-		: "Picks up where it stopped. Nothing is lost.";
+		: "Picks up where it stopped.";
 }
 
 /** The row's word and detail (#1101 category 2): Limited with its time, or Blocked with its cause. */

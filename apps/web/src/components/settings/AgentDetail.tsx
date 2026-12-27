@@ -276,8 +276,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 						{checked && <CheckTimes agent={agent} />}
 						{agent.readiness?.shared && (
 							<p>
-								Shared with your {agent.label} sign-in on this computer. Signing
-								out here signs it out there too.
+								Signing out here also signs out {agent.label} on this computer.
 							</p>
 						)}
 						{refusal ? (
@@ -520,7 +519,7 @@ export function modelsLine(
 		return `A run with no model picked uses the starred one, ${modelName(agent, starred) ?? starred}.`;
 	const current = agentCurrentModel(agent);
 	return current
-		? `Nothing starred: a run with no model picked uses ${current.name}, the model ${agent.label} reports.`
+		? `No star: runs use ${current.name}, ${agent.label}'s default.`
 		: "Star the model a run uses when none is picked.";
 }
 
@@ -782,7 +781,7 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 				<Row
 					testId="agent-model-add"
 					label="Add custom model"
-					meta="A model your endpoint serves that the agent does not list. PrismaLens never checks it."
+					meta="A model your endpoint serves. PrismaLens never checks it."
 					stackOnPhone
 					trailing={
 						<form onSubmit={add} className="flex items-center gap-2">
@@ -1084,7 +1083,7 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 		<>
 			<p className="mb-3 text-meta text-text-3" data-testid="env-intro">
 				{canEdit
-					? `Passed only to ${label}. A value set here is stored encrypted, never shown again, and wins over the one PrismaLens inherits from the environment it runs in.`
+					? `Encrypted, passed only to ${label}, and used over inherited values.`
 					: RUNTIME_HOST_ONLY}
 			</p>
 			<Pool>

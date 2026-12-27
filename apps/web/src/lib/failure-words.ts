@@ -171,7 +171,7 @@ const KNOWN: {
 		test: /\b529\b|overloaded/i,
 		words: {
 			what: "The model provider was busy.",
-			next: "Nothing is wrong with your setup. Try again in a minute, or pick another model.",
+			next: "Try again in a minute, or pick another model.",
 			plain: true,
 			cause: "overloaded",
 		},

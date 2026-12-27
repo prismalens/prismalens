@@ -79,7 +79,7 @@ export function InterruptedDock({
 				title={
 					notResumed
 						? `Not resumed: ${notResumed}`
-						: `${interruptedAt(cause)} while this run worked. Resume picks up where it stopped.`
+						: `${interruptedAt(cause)} while this run worked.`
 				}
 				detail={
 					error ? (
@@ -440,10 +440,10 @@ function whatComesBack(gone: ThreadRoots["gone"]): string {
 	const lost = gone.filter((g) => g.from === "start");
 	const folders = gone.length > 1 ? "folders" : "folder";
 	if (lost.length === gone.length)
-		return `Later commits were not found. Uncommitted changes in the deleted ${folders} don't come back.`;
-	const back = `committed work comes back. Uncommitted changes in the deleted ${folders} don't.`;
+		return `Later commits and uncommitted changes in the deleted ${folders} are lost.`;
+	const back = `commits come back; uncommitted changes in the deleted ${folders} don't.`;
 	return lost.length
-		? `Later commits were not found in ${lost.map((g) => g.name).join(", ")}. Other ${back}`
+		? `Later commits in ${lost.map((g) => g.name).join(", ")} are lost. Other ${back}`
 		: `C${back.slice(1)}`;
 }
 
@@ -508,7 +508,7 @@ export function GoneDock({
 					) : away ? (
 						"Reconnect the drive, then check again."
 					) : back ? (
-						"It is back. Continue to use it again."
+						"It is back."
 					) : (
 						<span className="[overflow-wrap:anywhere]">
 							{whatComesBack(gone)} New worktree{gone.length > 1 && "s"}:{" "}

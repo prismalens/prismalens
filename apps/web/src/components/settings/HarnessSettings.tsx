@@ -143,8 +143,7 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 					className="mb-4 text-body text-warn"
 					data-testid="harness-pinned-notice"
 				>
-					PRISMALENS_HARNESS decides which agent runs on this machine; unset it
-					to let the choice here take effect.
+					PRISMALENS_HARNESS sets the agent; unset it to choose here.
 				</p>
 			)}
 
@@ -169,7 +168,7 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 							className="text-body text-text-2"
 							data-testid="harness-none-available"
 						>
-							No agent can run. Add one to start threads.
+							No agent can run.
 						</p>
 						{addAgent}
 					</div>

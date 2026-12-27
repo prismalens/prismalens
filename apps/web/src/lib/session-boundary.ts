@@ -46,12 +46,12 @@ export function sessionHow(o: SessionOpening, names: SessionNames): string {
 				: "Session cut back to your edited message";
 		case "handoff":
 			if (o.cause === "rewind")
-				return `New session with the conversation up to your edited message${o.forkFailed ? ` (${o.forkFailed})` : ""}. It got ${o.carried ?? "the conversation"}.`;
+				return `New session from your edited message${o.forkFailed ? ` (${o.forkFailed})` : ""}, with ${o.carried ?? "the conversation"}.`;
 			if (o.lost && !o.returnFailed)
-				return `${a} no longer had its session, so the conversation was carried over. It got ${o.carried ?? "the conversation"}.`;
+				return `${a} no longer had its session, so a new one got ${o.carried ?? "the conversation"}.`;
 			return o.returnFailed
-				? `couldn't reopen its own session, so it got a full handoff. It got ${o.carried ?? "the conversation"}.`
-				: `handed off${o.from ? ` from ${names.agent(o.from)}` : ""}. It got ${o.carried ?? "the conversation"}.`;
+				? `couldn't reopen its own session, so a new one got ${o.carried ?? "the conversation"}.`
+				: `handed off${o.from ? ` from ${names.agent(o.from)}` : ""} with ${o.carried ?? "the conversation"}.`;
 		case "return":
 			return o.full === "stale"
 				? "it no longer held what it was last sent, so it got a full handoff"
@@ -61,7 +61,7 @@ export function sessionHow(o: SessionOpening, names: SessionNames): string {
 		case "summary":
 			return "started fresh with a summary";
 		case "load_broken":
-			return `${a} can't reload a session reliably, so the conversation was carried over. It got ${o.carried ?? "the conversation"}.`;
+			return `${a} can't reload a session reliably, so a new one got ${o.carried ?? "the conversation"}.`;
 	}
 }
 

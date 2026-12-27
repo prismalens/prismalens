@@ -133,7 +133,7 @@ describe("AgentRecoveryView beside its Sign in button (#1239 design round 3)", (
 			verdict(),
 			container.querySelector('[data-testid="sign-in-codex"]'),
 		]).toEqual([
-			"Press Check now. If it asks for a sign-in, run this in a terminal, then check again. ",
+			"If the check asks for a sign-in, run this in a terminal. ",
 			null,
 		]);
 	});

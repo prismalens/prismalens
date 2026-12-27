@@ -173,11 +173,10 @@ export const opencode = defineAgent({
 			],
 		},
 		noLevelReason: "OpenCode has per-tool rules, not one permission level.",
-		ownSettingsNote: () =>
-			"Your opencode.json rules stay; PrismaLens sets each tool's catch-all for the level.",
+		ownSettingsNote: () => "Your OpenCode rules still apply.",
 		// opencode.ai/docs/permissions: object rules merge, so the user's own patterns stay (#673 w21).
 		permissionRulesNote:
-			"A run sets each tool's default rule to match its permission level. Your other rules in opencode.json stay as they are.",
+			"The permission level sets each tool's default rule; your other rules stay.",
 		// npm only: the curl installer ships releases npm and the pin have not reached (#1013).
 		channel: channelOf(pin),
 		...testedOf(pin),

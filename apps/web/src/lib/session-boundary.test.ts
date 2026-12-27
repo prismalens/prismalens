@@ -35,12 +35,12 @@ describe("sessionLine (#1166)", () => {
 		);
 		expect(
 			sessionLine(open({ how: "handoff", harness: "opencode", model: null, from: "claude-code", carried: "the report" }), names),
-		).toBe("New session · OpenCode · handed off from Claude Code. It got the report.");
+		).toBe("New session · OpenCode · handed off from Claude Code with the report.");
 		expect(sessionLine(open({ how: "summary", cause: "compact" }), names)).toBe(
 			"New session · Claude Code · Opus 5.5 · started fresh with a summary · to compact",
 		);
 		expect(sessionLine(open({ how: "load_broken", carried: "1 message", cause: "idle_compact" }), names)).toBe(
-			"New session · Claude Code · Opus 5.5 · Claude Code can't reload a session reliably, so the conversation was carried over. It got 1 message. · to compact",
+			"New session · Claude Code · Opus 5.5 · Claude Code can't reload a session reliably, so a new one got 1 message. · to compact",
 		);
 	});
 
@@ -66,7 +66,7 @@ describe("sessionLine (#1166)", () => {
 				names,
 			),
 		).toBe(
-			"New session · Claude Code · Opus 5.5 · Claude Code no longer had its session, so the conversation was carried over. It got 1 message.",
+			"New session · Claude Code · Opus 5.5 · Claude Code no longer had its session, so a new one got 1 message.",
 		);
 	});
 });
@@ -133,12 +133,12 @@ describe("sessionNotice: what the conversation says of an opening", () => {
 		const said = lost.map((o) => sessionNotice(o, names, null));
 		expect(said).toEqual(lost.map((o) => sessionLine(o, names)));
 		expect(said).toEqual([
-			"New session · OpenCode · handed off from Claude Code. It got the report.",
+			"New session · OpenCode · handed off from Claude Code with the report.",
 			"New session · Claude Code · Opus 5.5 · started fresh with a summary · to compact",
-			"New session · Claude Code · Opus 5.5 · Claude Code can't reload a session reliably, so the conversation was carried over. It got 1 message. · to compact",
+			"New session · Claude Code · Opus 5.5 · Claude Code can't reload a session reliably, so a new one got 1 message. · to compact",
 			"Returned to Claude Code's own session · Opus 5.5 · it got only what it missed: 1 message",
 			"Returned to Claude Code's own session · Opus 5.5 · it no longer held what it was last sent, so it got a full handoff",
-			"New session · Claude Code · Opus 5.5 · Claude Code no longer had its session, so the conversation was carried over. It got 1 message.",
+			"New session · Claude Code · Opus 5.5 · Claude Code no longer had its session, so a new one got 1 message.",
 		]);
 	});
 });

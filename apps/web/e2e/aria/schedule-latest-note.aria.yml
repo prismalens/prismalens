@@ -5,4 +5,4 @@
   - link "Open the run":
     - /url: /threads/r6
   - button "Run now"
-- status: /This computer was asleep at \d+:\d+\. PrismaLens ran the check once when it woke, at \d+:\d+\./
+- status: /Ran at \d+:\d+: the computer was asleep at \d+:\d+\./

@@ -130,9 +130,7 @@ export function RepositoryList({
 			count={members.filter((m) => !m.ignored).length || undefined}
 			testId="project-repositories"
 			description={
-				several
-					? "Repositories inside this folder are included automatically. A new thread opens the ones you opened last, or all of them the first time. In your own checkouts, the agent may ask before it opens the other folders."
-					: "Repositories inside this folder are included automatically."
+				"Repositories inside this folder are included automatically."
 			}
 			actions={
 				edit && (

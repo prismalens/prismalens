@@ -892,7 +892,7 @@ export const barItems = defineClosed(
 		"18.1": {
 			category: "18",
 			mark: "checked",
-			text: "Search across Settings. Each row is a name, one plain sentence and a control. A changed row shows Reset.",
+			text: "Search across Settings. Each row has a name and a control. Add help when needed. A changed row shows Reset.",
 		},
 		"18.2": {
 			category: "18",

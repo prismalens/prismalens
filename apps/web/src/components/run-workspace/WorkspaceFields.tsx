@@ -330,22 +330,18 @@ export function FieldEditor({
 
 /** What each field is for, under its label. */
 export const HELP: Record<WorkspaceField, string> = {
-	method:
-		"A worktree, or a clone, of your folder. A git URL is cloned once, and each run then gets a worktree or a clone of that copy.",
+	method: "Each run gets a worktree or a clone of your folder.",
 	location: "The folder run workspaces are made in.",
 	retention:
-		"Changed means uncommitted edits, new files that are not ignored, or commits that exist nowhere else. Always remove deletes changed work too when a turn ends.",
+		"Changed: uncommitted or unpushed work. Always remove deletes it too.",
 	setup:
-		"Runs in the new workspace before the agent starts. Cancelled after 5 minutes with no output.",
-	teardown:
-		"Runs before a workspace is removed, for 60 seconds at most. Changes are checked again after it.",
-	copyIn:
-		"Paths from the top of your folder, such as ignored .env files, copied into each workspace. A git URL has no folder to copy from.",
+		"Runs before the agent starts. Cancelled after 5 minutes with no output.",
+	teardown: "Runs before a workspace is removed, for 60 seconds at most.",
+	copyIn: "Paths in your folder copied into each workspace, such as .env.",
 	submodules: "Whether to check out the repo's submodules.",
-	branch:
-		"A run reads the code at a commit; a named branch is there if you want to keep its work. A worktree of a git URL's copy is always detached.",
+	branch: "Name a branch to keep a run's work.",
 	branchPrefix:
-		"What a thread's branch name starts with: feat makes feat/fix-login. Empty uses pl.",
+		"Starts each branch name: feat makes feat/fix-login. Empty uses pl.",
 };
 
 /** Why a workspace was removed or kept, as the history and the run page say it. */

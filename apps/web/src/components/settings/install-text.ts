@@ -23,6 +23,6 @@ export function installText({ phase, version, outcome }: AgentInstallJob) {
 		return `${version} installed.${outcome.reason ? ` ${outcome.reason}` : ""}`;
 	if (outcome?.result === "cancelled") return `${version} download cancelled.`;
 	if (phase === "waiting")
-		return `${version} is ready. It installs when this agent's runs end.`;
+		return `${version} installs when this agent is idle.`;
 	return `${phase === "checking" ? "Checking" : phase === "cancelling" ? "Cancelling" : "Downloading"} ${version}…`;
 }

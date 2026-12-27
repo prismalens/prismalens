@@ -160,7 +160,7 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 		return (
 			<PaneUnavailable
 				title="Only the host can watch"
-				why="The browser may be signed in to your accounts, so its pages show only on the computer running PrismaLens."
+				why="Its browser may be signed in to your accounts, so open it there."
 				testId="browser-host-only"
 			/>
 		);
@@ -171,8 +171,8 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 				title="No browser engine found"
 				why={
 					desktop && !desktop.browser
-						? "Install Chromium, Chrome or Edge on the server, then open this pane again."
-						: "PrismaLens drives Chromium, Chrome or Edge on this computer, and found none. Install one, for example with npx playwright-core install chromium, then open this pane again."
+						? "Install Chromium, Chrome or Edge on the server, then reopen this pane."
+						: "Install Chromium, Chrome or Edge, then reopen this pane."
 				}
 				testId="browser-missing"
 			/>
@@ -450,12 +450,12 @@ function Live({
 function tabNotice(tab: BrowserTab, focused: boolean): string | null {
 	const out = focused ? ` ${LEAVE_HINT}` : "";
 	if (tab.guest?.refused)
-		return `Not opened: ${tab.guest.refused}. PrismaLens opens only http and https pages here.${out}`;
+		return `Not opened: ${tab.guest.refused}. Only http and https pages open here.${out}`;
 	if (tab.guest?.login)
-		return `This page asks for a browser login, which this panel does not answer. Open it in your browser.${out}`;
+		return `Open this page in your browser to sign in.${out}`;
 	if (focused) return LEAVE_HINT;
 	if (tab.guest?.temporary)
-		return `${tab.guest.temporary === "locked" ? "Profile in use elsewhere." : "Browser profile unavailable."} Sign-ins here won't be kept after you quit.`;
+		return `${tab.guest.temporary === "locked" ? "Profile in use elsewhere." : "Browser profile unavailable."} Sign-ins here won't be kept.`;
 	return tab.ownSignIns
 		? "This tab has its own sign-ins, apart from the desktop app's."
 		: null;

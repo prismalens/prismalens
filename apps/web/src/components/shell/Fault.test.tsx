@@ -41,7 +41,7 @@ it("a part that could not load after a restart says so with Reload, never its cr
 		"Part of this page could not load",
 	);
 	expect(notice?.querySelector("p")?.textContent).toBe(
-		"PrismaLens restarted or could not be reached. Your threads and drafts are kept; reload when it is back.",
+		"PrismaLens restarted or could not be reached. Your drafts are kept.",
 	);
 	const retry = container.querySelector<HTMLButtonElement>(
 		'[data-testid="fault-retry"]',

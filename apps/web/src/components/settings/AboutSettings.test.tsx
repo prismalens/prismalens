@@ -726,7 +726,7 @@ describe("AboutSettings storage", () => {
 	it("shows what Clear caches removes and keeps as visible text", async () => {
 		await render();
 		expect(storageRow().textContent).toContain(
-			"Remove caches, stale temporary files, excess backups and unused clean worktrees. Keep threads and local changes.",
+			"Clears caches, old backups and unused worktrees, never threads or changes.",
 		);
 	});
 

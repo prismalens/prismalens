@@ -145,11 +145,8 @@ describe("Settings, Previews", () => {
 
 	it.each([
 		["unreadable", "This switch couldn't be read, so the feature is off."],
-		["not_started", "This didn't start. Turn it off and on again."],
-		[
-			"not_stopped",
-			"Part of this is still running. Restart PrismaLens to stop it.",
-		],
+		["not_started", "Didn't start. Turn it off and on again."],
+		["not_stopped", "Still running in part. Restart PrismaLens to stop it."],
 	] as const)("says so when one is %s", async (problem, words) => {
 		await show([preview("groups", { problem })]);
 		expect(by("preview-problem-groups")?.textContent).toBe(words);

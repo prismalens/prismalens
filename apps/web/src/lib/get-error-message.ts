@@ -24,7 +24,7 @@ export function plainError(message: string): string {
 			m,
 		)
 	)
-		return "PrismaLens did not answer. Check that it is still running, then try again.";
+		return "PrismaLens did not answer. Check that it is running.";
 	if (
 		/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(m) ||
 		/^(http )?[45]\d\d\b/i.test(m) ||
@@ -32,9 +32,9 @@ export function plainError(message: string): string {
 			m,
 		)
 	)
-		return "PrismaLens could not finish that. Try again; if it keeps happening, restart it with pl up.";
+		return "PrismaLens could not finish that. Try again, or restart it with pl up.";
 	if (/^input validation failed\.?$/i.test(m))
-		return "PrismaLens did not accept what was sent. Check the text and files, then try again.";
+		return "PrismaLens did not accept that. Check the text and files.";
 	return message;
 }
 

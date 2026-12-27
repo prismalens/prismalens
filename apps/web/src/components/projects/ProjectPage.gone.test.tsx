@@ -155,7 +155,7 @@ describe("a project page whose folder is gone", () => {
 			"Folder is gone",
 		);
 		expect(p.byId("project-gone")?.querySelector("p")?.textContent).toBe(
-			"Nothing is at C:/work/shop. If it moved, show where it is now: its threads and settings stay.",
+			"Nothing is at C:/work/shop. Its threads and settings stay.",
 		);
 		expect(p.byId("project-go-new")).toBeNull();
 	});
@@ -192,7 +192,7 @@ describe("a project page whose folder is gone", () => {
 		const p = await page({ canEdit: false });
 		expect(p.byId("project-locate")).toBeNull();
 		expect(p.byId("project-gone")?.querySelector("p")?.textContent).toBe(
-			"Nothing is at C:/work/shop. If it moved, show where it is now: its threads and settings stay. Only the owner can do that.",
+			"Nothing is at C:/work/shop. Only the owner can locate it.",
 		);
 		expect(p.byId("project-gone-remove")?.textContent).toBe("Remove project");
 		expect(p.byId("remove-dialog")).toBeNull();

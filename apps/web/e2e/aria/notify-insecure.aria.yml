@@ -16,7 +16,7 @@
 - switch "Sound"
 - text: This browser
 - button "About this browser"
-- text: Browsers show notifications only on HTTPS or localhost. Open PrismaLens through localhost or an HTTPS address.
+- text: Open PrismaLens through localhost or an HTTPS address.
 - 'img "Browser notifications: Needs HTTPS"'
 - text: Send a test
 - button "Test"

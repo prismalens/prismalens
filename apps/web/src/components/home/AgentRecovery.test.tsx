@@ -99,7 +99,7 @@ describe("AgentRecoveryView (#1239 (e) Done when 2)", () => {
 		render(base, true);
 		expect(byId("agent-recovery")?.getAttribute("data-state")).toBe("ready");
 		expect(container.querySelector('[role="status"]')?.textContent).toBe(
-			"Codex is ready. Ask it anything above.",
+			"Codex is ready.",
 		);
 		expect(byId("agent-recovery-command")).toBeNull();
 	});

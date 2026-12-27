@@ -377,7 +377,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		});
 		await page.reload();
 		await expect(page.getByTestId("harness-none-available")).toHaveText(
-			"No agent can run. Add one to start threads.",
+			"No agent can run.",
 		);
 		await expect(registry.locator('[data-testid^="harness-row-"]')).toHaveCount(
 			0,
@@ -1266,7 +1266,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		});
 		await expect(
 			page.getByTestId("permissions-agent-claude-code"),
-		).toContainText("Auto-accept edits, set here.");
+		).toContainText("Set here");
 
 		await select.click();
 		await expect(page.getByRole("option")).toHaveCount(4);
@@ -1324,26 +1324,22 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 
 		// Every agent that can run has its own row, each line in its own words.
 		const row = (id: string) => page.getByTestId(`permissions-agent-${id}`);
-		await expect(row("opencode")).toContainText(
-			"Full access, PrismaLens's pick. OpenCode has per-tool rules, not one permission level.",
-		);
-		await expect(row("opencode")).toContainText(
-			"Your opencode.json rules stay; PrismaLens sets each tool's catch-all for the level.",
-		);
+		await expect(row("opencode")).toContainText("PrismaLens's pick");
+		await expect(row("opencode")).toContainText(/your OpenCode rules/i);
+		// Why it has no level of its own waits behind its "?".
+		await row("opencode").getByTestId("help").click();
+		await expect(page.getByText(/per-tool rules/)).toBeVisible();
+		await page.keyboard.press("Escape");
 		// Codex without workspace-write in its checked modes.
-		await expect(row("codex")).toContainText(
-			"This codex-acp runs Ask always and Auto-accept edits in the same mode, Ask for approval; edits inside the copy need no ask.",
-		);
+		await expect(row("codex")).toContainText(/Ask always .*edit files/);
 		// Claude Code maps its acceptEdits setting to Auto-accept edits.
 		await expect(row("claude-code")).toContainText(
-			'Auto-accept edits, from ~/.claude/settings.json ("acceptEdits").',
+			'From ~/.claude/settings.json ("acceptEdits")',
 		);
 		await expect(row("claude-code")).toContainText(
-			"Your ~/.claude/settings.json allow and deny rules, hooks and sandbox apply, as in your terminal.",
+			/your Claude Code settings/i,
 		);
-		await expect(row("grok")).toContainText(
-			"Full access, PrismaLens's pick. Grok Build has no modes.",
-		);
+		await expect(row("grok")).toContainText("PrismaLens's pick");
 	});
 });
 

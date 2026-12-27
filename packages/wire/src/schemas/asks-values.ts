@@ -9,9 +9,9 @@
  */
 export const ASK_REFUSAL = {
 	toolAsk:
-		"Only the computer running PrismaLens can answer this: a PrismaLens tool asked, and its answers stay on that computer.",
+		"Answer this on the computer running PrismaLens: one of its own tools asked.",
 	secret:
-		"Only the computer running PrismaLens can answer this: a secret is typed on that computer, never sent from a paired device.",
+		"Type secrets on the computer running PrismaLens, never on a paired device.",
 	run: "A run cannot answer an ask; you answer it, from the thread.",
 } as const;
 export type AskRefusalReason = keyof typeof ASK_REFUSAL;

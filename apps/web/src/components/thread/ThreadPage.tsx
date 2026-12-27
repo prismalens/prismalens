@@ -1356,7 +1356,7 @@ export function ThreadPage({ id }: { id: string }) {
 				return !workspace || workspace.layout === "folder" ? (
 					<PaneUnavailable
 						title="No diff for a folder"
-						why="A plain folder has no git history to compare. Files shows what it touched."
+						why="A plain folder has no git history. Files shows what it touched."
 						testId="changes-folder"
 					/>
 				) : (
@@ -1375,7 +1375,7 @@ export function ThreadPage({ id }: { id: string }) {
 				) : (
 					<PaneUnavailable
 						title="No files here"
-						why="This thread has no code worktree. Start a thread from a project to get one."
+						why="Start a thread from a project to work with files."
 						testId="files-none-here"
 					/>
 				);
@@ -1396,7 +1396,7 @@ export function ThreadPage({ id }: { id: string }) {
 					return context.data ? (
 						<PaneUnavailable
 							title="This pull request isn't on the thread any more"
-							why="It was unlinked. Close the tab, or open it on its host."
+							why="It was unlinked."
 							testId="pr-gone"
 						/>
 					) : (
@@ -1439,7 +1439,7 @@ export function ThreadPage({ id }: { id: string }) {
 					return startLinks.data && !run.isLoading ? (
 						<PaneUnavailable
 							title="This sub-agent isn't on the thread"
-							why="The thread keeps no record of it. Close the tab."
+							why="The thread keeps no record of it."
 							testId="subagent-gone"
 						/>
 					) : (

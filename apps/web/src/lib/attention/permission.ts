@@ -67,19 +67,19 @@ export function permissionWords(p: PermissionState): {
 			return {
 				word: "Blocked",
 				tone: "danger",
-				hint: "Blocked for this site. Open the site settings beside the address bar, allow notifications, then reload.",
+				hint: "Allow notifications in this site's browser settings, then reload.",
 			};
 		case "insecure":
 			return {
 				word: "Needs HTTPS",
 				tone: "danger",
-				hint: "Browsers show notifications only on HTTPS or localhost. Open PrismaLens through localhost or an HTTPS address.",
+				hint: "Open PrismaLens through localhost or an HTTPS address.",
 			};
 		case "unsupported":
 			return {
 				word: "Not supported",
 				tone: "quiet",
-				hint: "This browser has no notifications here. On an iPhone or iPad, add PrismaLens to the Home Screen first.",
+				hint: "On an iPhone or iPad, add PrismaLens to the Home Screen first.",
 			};
 	}
 }

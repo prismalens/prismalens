@@ -71,5 +71,4 @@ export function desktopBridge(): DesktopBridge | undefined {
 	return bridge;
 }
 
-export const LEAVE_HINT =
-	"Your keys go to the page. Press Escape twice to leave.";
+export const LEAVE_HINT = "Press Escape twice to leave the page.";

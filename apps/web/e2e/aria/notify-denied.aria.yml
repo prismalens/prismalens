@@ -16,7 +16,7 @@
 - switch "Sound"
 - text: This browser
 - button "About this browser"
-- text: Blocked for this site. Open the site settings beside the address bar, allow notifications, then reload.
+- text: Allow notifications in this site's browser settings, then reload.
 - 'img "Browser notifications: Blocked"'
 - text: Send a test
 - button "Test"

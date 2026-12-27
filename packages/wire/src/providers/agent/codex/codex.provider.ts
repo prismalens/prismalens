@@ -162,7 +162,7 @@ export const codex = defineAgent({
 		},
 		ownSettingsNote: (c) =>
 			c?.modes && !offers(c, "workspace-write")
-				? "This codex-acp runs Ask always and Auto-accept edits in the same mode, Ask for approval; edits inside the copy need no ask."
+				? "With this Codex, Ask always still lets it edit files in the copy."
 				: null,
 		channel: channelOf(pin),
 		...testedOf(pin),

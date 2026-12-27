@@ -392,7 +392,7 @@ describe("RunWorkspaceSettings, Git URLs (#925)", () => {
 		};
 		await act(async () => root.render(createElement(RunWorkspaceSettings)));
 
-		expect(container.textContent).toContain("Copies still in /data/repos");
+		expect(container.textContent).toContain("Copies in /data/repos");
 		expect(
 			container.querySelector('[data-testid="run-workspace-copies-save"]'),
 		).toBeNull();

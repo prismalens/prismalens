@@ -13,8 +13,8 @@ import { getErrorMessage } from "@/lib/get-error-message";
 /** Why a switch and what runs don't agree, and the way out. */
 const PROBLEM: Record<NonNullable<Preview["problem"]>, string> = {
 	unreadable: "This switch couldn't be read, so the feature is off.",
-	not_started: "This didn't start. Turn it off and on again.",
-	not_stopped: "Part of this is still running. Restart PrismaLens to stop it.",
+	not_started: "Didn't start. Turn it off and on again.",
+	not_stopped: "Still running in part. Restart PrismaLens to stop it.",
 };
 
 /** Settings, Previews: each unfinished feature with its switch. */

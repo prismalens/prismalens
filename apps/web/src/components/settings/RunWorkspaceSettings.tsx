@@ -134,8 +134,7 @@ export function RunWorkspaceSettings() {
 				description={
 					canEdit ? (
 						<>
-							Where a run's checkout of the code lives and what happens to it
-							afterwards. A{" "}
+							A{" "}
 							<Link
 								to="/settings"
 								search={{ tab: "projects" }}
@@ -299,7 +298,7 @@ function CopiesGroup({
 	return (
 		<SettingGroup
 			title="Git URLs"
-			description="A git URL is cloned once, into this folder, and fetched after that. Each run's workspace is a worktree or a clone of that copy, as Method says."
+			description="Each git URL is cloned here once, then fetched."
 			testId="run-workspace-copies"
 		>
 			<Pool>
@@ -307,8 +306,8 @@ function CopiesGroup({
 					label="Cloned copies"
 					meta={
 						copies.previous.length
-							? `New copies go here. Copies still in ${copies.previous.join(", ")} are used until no kept workspace needs them, then removed.`
-							: "Changing it clones each URL again on its next run; the old copies are removed once no kept workspace uses them."
+							? `Copies in ${copies.previous.join(", ")} go when no kept workspace uses them.`
+							: "Changing it clones each URL again on its next run."
 					}
 					stackOnPhone
 					below={

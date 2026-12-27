@@ -31,9 +31,10 @@ export function ProjectGone({
 				Folder is gone
 			</h2>
 			<p className="text-text-2 wrap-anywhere">
-				Nothing is at {path}. If it moved, show where it is now: its threads and
-				settings stay.
-				{!canLocate && " Only the owner can do that."}
+				Nothing is at {path}.{" "}
+				{canLocate
+					? "Its threads and settings stay."
+					: "Only the owner can locate it."}
 			</p>
 			<div className="flex flex-wrap items-center gap-2">
 				{canLocate && (

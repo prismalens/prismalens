@@ -8,8 +8,7 @@ import { test } from "../steps/fixtures";
 import { settled } from "./settled";
 import { textFaults } from "./text-faults";
 
-const PINNED =
-	"PRISMALENS_HARNESS decides which agent runs on this machine; unset it to let the choice here take effect.";
+const PINNED = "PRISMALENS_HARNESS sets the agent; unset it to choose here.";
 
 /** Every text run on the page in the warning or the danger colour. */
 const warnings = () =>

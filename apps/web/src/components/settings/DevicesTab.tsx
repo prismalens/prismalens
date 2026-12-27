@@ -103,7 +103,7 @@ export function DevicesTab() {
 					/>
 				)}
 				{devices.data?.devices.length === 0 && (
-					<Empty text="No device is paired. Only this machine can reach the instance." />
+					<Empty text="No paired devices" />
 				)}
 				{!!devices.data?.devices.length && (
 					<Pool>
@@ -329,11 +329,11 @@ function PushOptIn({
 	const setting = settingOf("devices.push");
 	const why =
 		support === "insecure"
-			? "Needs HTTPS: open PrismaLens at its tailnet address. On an iPhone, Add to Home Screen first."
+			? "Open the tailnet (HTTPS) address; on an iPhone, add it to the Home Screen."
 			: support === "unsupported"
-				? "This browser has no push. On an iPhone, Add to Home Screen first."
+				? "No push in this browser. On an iPhone, add it to the Home Screen."
 				: health?.state === "expired"
-					? "The push service dropped this device. Turn push on again."
+					? "Push stopped for this device. Turn it on again."
 					: health?.state === "failing"
 						? `The last push failed${health.lastError ? `: ${health.lastError}` : ""}.`
 						: "A push carries ids only; this device fetches the words from PrismaLens.";
@@ -434,7 +434,7 @@ function PairAnother() {
 									/>
 									<p className="min-h-4 text-meta text-text-3">
 										{LOOPBACK.test(origin) &&
-											"This address reaches only this machine. Use the tailnet address from pl up --tailscale-serve."}
+											"Only this machine reaches it. Use the address pl up --tailscale-serve prints."}
 									</p>
 								</div>
 							) : undefined

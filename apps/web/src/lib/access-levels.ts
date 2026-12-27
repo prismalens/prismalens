@@ -12,7 +12,6 @@ import {
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
-	DEFAULT_ACCESS_LEVEL,
 	HARNESS_REGISTRY,
 	type HarnessId,
 	type LevelInForce,
@@ -20,7 +19,6 @@ import {
 	NO_MODE_KEY,
 	resolveAccess,
 	supportedLevels,
-	UNREAD_ACCESS_LEVEL,
 } from "@prismalens/wire/config/harness";
 import { agentFacts } from "@/lib/agent-facts";
 
@@ -74,29 +72,29 @@ export function levelRowLine(h: HarnessStatus, level: AccessLevel): string {
 	);
 }
 
-/** The Settings line under Permission: set here, the agent's own settings file, or PrismaLens's pick (#673 w21). */
+/** Whose pick the level beside it is: yours, the agent's own settings file or PrismaLens (#673 w21). */
 export function permissionLine(
 	h: HarnessStatus,
 	set: AccessLevel | undefined,
 	settingsUnread = false,
 ): string {
-	if (set) return `${ACCESS_LEVEL_LABEL[set]}, set here.`;
-	if (settingsUnread)
-		return `${ACCESS_LEVEL_LABEL[UNREAD_ACCESS_LEVEL]}, until PrismaLens can read your settings.`;
-	const fallback = `${ACCESS_LEVEL_LABEL[DEFAULT_ACCESS_LEVEL]}, PrismaLens's pick.`;
-	const facts = agentFacts(h.id);
-	if (facts?.noLevelReason) return `${fallback} ${facts.noLevelReason}`;
-	if (facts?.modeMechanism === "none")
-		return `${fallback} ${h.label} has no modes.`;
+	if (set) return "Set here";
+	if (settingsUnread) return "PrismaLens could not read your settings";
+	const fallback = "PrismaLens's pick";
 	const local = h.localDefault?.permission;
-	if (!local) return fallback;
-	if (local.unread)
-		return `${ACCESS_LEVEL_LABEL[UNREAD_ACCESS_LEVEL]}, because PrismaLens could not read ${local.file}.`;
-	if (local.level)
-		return `${ACCESS_LEVEL_LABEL[local.level]}, from ${local.file} ("${local.value}").`;
-	if (local.reason)
-		return `${fallback} ${local.reason}, so "${local.value}" cannot apply.`;
-	return `${fallback} No level matches "${local.value}" in ${local.file}.`;
+	if (!local || noLevelsHelp(h)) return fallback;
+	if (local.unread) return `PrismaLens could not read ${local.file}`;
+	if (local.level) return `From ${local.file} ("${local.value}")`;
+	return `${fallback}: "${local.value}" in ${local.file} has no level here`;
+}
+
+/** Why the agent has no level of its own, for the "?" beside its name. */
+export function noLevelsHelp(h: HarnessStatus): string | undefined {
+	const facts = agentFacts(h.id);
+	if (facts?.noLevelReason) return facts.noLevelReason;
+	return facts?.modeMechanism === "none"
+		? `${h.label} has no modes.`
+		: undefined;
 }
 
 /** What each agent's own settings still decide, under the Settings rows (#673 w21). */

@@ -372,8 +372,7 @@ export function StepCard({
 							className="size-3.5 shrink-0 stroke-[1.75] text-danger"
 						/>
 						<span className="min-w-0 flex-1 text-text-1">
-							This output contained an instruction aimed at the agent. The agent
-							ignored it.
+							The agent ignored an instruction in this output.
 						</span>
 						{onSeeFlag && (
 							<Button

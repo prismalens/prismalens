@@ -135,8 +135,7 @@ export function PairView({
 			return (
 				<Shell title="Device revoked">
 					<p className="mt-2 text-body text-text-2">
-						This device was revoked on the machine running PrismaLens. Ask for a
-						new pairing link.
+						Ask for a new pairing link.
 					</p>
 					<GetANewOne />
 				</Shell>

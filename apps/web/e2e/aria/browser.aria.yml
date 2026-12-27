@@ -10,7 +10,7 @@
 - 'application "Page: Checkout latency"'
 - text: You have control
 - button "Hand back"
-- status: Profile in use elsewhere. Sign-ins here won't be kept after you quit.
+- status: Profile in use elsewhere. Sign-ins here won't be kept.
 - 'application "Page: Checkout latency"'
 - text: Agent is using this tab Clicked "Save note"
 - button "Take control"

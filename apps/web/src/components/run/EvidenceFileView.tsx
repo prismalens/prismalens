@@ -150,7 +150,7 @@ export function EvidenceFileView({
 					</span>
 				</span>
 				<span className="text-meta text-text-3">
-					{file.repo}, as cloned for this run. Read-only.
+					{file.repo}, read-only clone
 				</span>
 				{large && blob?.state === "ok" && (
 					<span
@@ -211,12 +211,11 @@ export function EvidenceFileView({
 					<code className="font-mono text-mono text-text-1">
 						{blob.content}
 					</code>
-					. Shown as text; PrismaLens does not follow it.
 				</Say>
 			) : blob.content === null ? (
 				<Say testId="evidence-file-omitted" reason={blob.omitted ?? undefined}>
 					{blob.omitted === "too-large"
-						? `Too large to show here (${sizeWord(blob.size)}). Files over 1 MB are named, not sent.`
+						? `Too large to show (${sizeWord(blob.size)}; the limit is 1 MB).`
 						: "This file is binary or not UTF-8 text, so it is not shown."}
 				</Say>
 			) : (

@@ -1004,7 +1004,7 @@ describe("what a tab says beside its page (#1411)", () => {
 			) ?? []),
 		].map((s) => s.textContent);
 		expect(room).toContain(
-			`Not opened: mailto:a@example.com. PrismaLens opens only http and https pages here. ${LEAVE_HINT}`,
+			`Not opened: mailto:a@example.com. Only http and https pages open here. ${LEAVE_HINT}`,
 		);
 	});
 
@@ -1017,12 +1017,12 @@ describe("what a tab says beside its page (#1411)", () => {
 		{
 			of: "a refused address",
 			state: { refused: "mailto:a@example.com" },
-			words: `Not opened: mailto:a@example.com. PrismaLens opens only http and https pages here. ${LEAVE_HINT}`,
+			words: `Not opened: mailto:a@example.com. Only http and https pages open here. ${LEAVE_HINT}`,
 		},
 		{
 			of: "a login request",
 			state: { login: true },
-			words: `This page asks for a browser login, which this panel does not answer. Open it in your browser. ${LEAVE_HINT}`,
+			words: `Open this page in your browser to sign in. ${LEAVE_HINT}`,
 		},
 	])(
 		"says the way out for $of while the page has the keys",

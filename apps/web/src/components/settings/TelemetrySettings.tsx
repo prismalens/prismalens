@@ -216,7 +216,7 @@ export function TelemetrySettings() {
 				count={sent.length || undefined}
 				testId="telemetry-recent"
 				className="mt-8"
-				description="The last 20 events exactly as sent, less the PostHog project key, kept in memory until PrismaLens restarts."
+				description="The last 20 events exactly as sent, without the PostHog project key."
 			>
 				{sent.length === 0 ? (
 					<Empty text="Nothing sent since PrismaLens started." />

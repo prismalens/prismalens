@@ -317,9 +317,7 @@ describe("InterruptedDock", () => {
 		expect(
 			document.body.querySelector('[data-testid="sign-in-on-host"] p')
 				?.textContent,
-		).toBe(
-			"Run this on the machine PrismaLens runs on. Once it is signed in, Resume picks the thread up where it stopped.",
-		);
+		).toBe("Run this on the host, then press Resume.");
 	});
 });
 
@@ -359,9 +357,7 @@ describe("SignInButton then (#1334)", () => {
 			expect(
 				document.body.querySelector('[data-testid="sign-in-on-host"] p')
 					?.textContent,
-			).toBe(
-				`Run this on the machine PrismaLens runs on. Once it is signed in, ${word} picks the thread up where it stopped.`,
-			);
+			).toBe(`Run this on the host, then press ${word}.`);
 		},
 	);
 });
@@ -1030,7 +1026,7 @@ describe("GoneDock", () => {
 			/>,
 		);
 		expect(container.textContent).toContain(
-			"Later commits were not found in lib. Other committed work comes back. Uncommitted changes in the deleted folders don't. New worktrees: api from fix/cart at 0123456; web from commit 0123456; 1 more",
+			"Later commits in lib are lost. Other commits come back; uncommitted changes in the deleted folders don't. New worktrees: api from fix/cart at 0123456; web from commit 0123456; 1 more",
 		);
 		await press("gone-dock", "1 more");
 		expect(container.textContent).toContain(
@@ -1057,7 +1053,7 @@ describe("GoneDock", () => {
 		);
 		expect(container.textContent).not.toContain("ommitted work comes back");
 		expect(container.textContent).toContain(
-			"Later commits were not found. Uncommitted changes in the deleted folder don't come back. New worktree: lib from 0123456, where this thread started.",
+			"Later commits and uncommitted changes in the deleted folder are lost. New worktree: lib from 0123456, where this thread started.",
 		);
 	});
 

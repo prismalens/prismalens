@@ -65,7 +65,7 @@ export function AgentInstances({ agent }: { agent: HarnessStatus }) {
 		<SettingGroup
 			title="Instances"
 			count={instances.length}
-			description={`Each instance signs in to ${agent.label} on its own, in its own folder. Your own login stays as it is.`}
+			description={`Each has its own ${agent.label} sign-in and folder.`}
 			testId="agent-instances"
 		>
 			{instances.map((i) => (
@@ -144,7 +144,7 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 						role="alert"
 						data-testid={`agent-instance-check-error-${i.id}`}
 					>
-						Check failed: {check.error.message}. Try Check again.
+						Check failed: {check.error.message}
 					</p>
 				) : i.checked?.lastTry ? (
 					<p

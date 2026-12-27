@@ -101,8 +101,8 @@ export function LatestNote({
 	if (note === "asleep")
 		return (
 			<Note tone="warn" icon={<Moon />}>
-				This computer was asleep at {clock(tick.scheduledFor)}. PrismaLens ran
-				the check once when it woke, at {clock(tick.decidedAt)}.
+				Ran at {clock(tick.decidedAt)}: the computer was asleep at{" "}
+				{clock(tick.scheduledFor)}.
 			</Note>
 		);
 	return null;

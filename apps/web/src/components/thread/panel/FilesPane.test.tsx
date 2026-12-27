@@ -104,7 +104,7 @@ describe("FilesPane mode", () => {
 		await act(async () => pane.one("files-mode-touched").click());
 		expect(pane.pressed()).toEqual(TOUCHED);
 		expect(pane.one("files-none").textContent).toBe(
-			"This run read no files. All files shows the code it was given.",
+			"This run read no files. All files has the rest.",
 		);
 	});
 });

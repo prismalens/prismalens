@@ -108,7 +108,7 @@ export function FilesPane({
 				files.touched.length === 0 &&
 				(!back || back === done) ? (
 				<p className="px-3 text-text-2" data-testid="files-none">
-					This run read no files. All files shows the code it was given.
+					This run read no files. All files has the rest.
 				</p>
 			) : (
 				<RunFileTree
