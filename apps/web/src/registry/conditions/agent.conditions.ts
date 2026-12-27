@@ -30,27 +30,6 @@ export const agentRunaway = define.condition({
 	},
 });
 
-export const agentMessageLoop = define.condition({
-	id: "agent.message-loop",
-	group: "real-life",
-	said: {
-		date: "2026-11-12",
-		quote: "Two threads messaging in a loop",
-		where: "#1101, Simulated conditions (bar text; no operator quote found)",
-	},
-	appliesTo: { walks: ["agent-starts-thread"], categories: ["10", "23", "17"] },
-	simulator: "fake.message-loop",
-	profile: { session: "message-loop" },
-	measure: [{ state: "both threads show the messages and Stop ends the loop" }],
-	verdict: "both",
-	ci: { debt: "climb" },
-	status: "active",
-	stage: {
-		run: "node scripts/fakes/failure-case.mjs message-loop --url {url} --stamp agent.message-loop",
-		live: "the thread Check the cache with a peer, which an agent started; both are stopped after 20 messages",
-	},
-});
-
 export const agentStalled = define.condition({
 	id: "agent.stalled",
 	group: "real-life",

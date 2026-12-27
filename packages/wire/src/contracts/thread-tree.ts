@@ -8,11 +8,10 @@ import {
 	SubagentsQuerySchema,
 	ThreadLinksSchema,
 	ThreadTreeIdSchema,
-	ThreadTreeSettingsSchema,
 } from "../schemas/index.js";
 /**
  * Threads that start threads (#1101 cat 10): who started a thread and what it started,
- * the cards an agent proposes, and the caps the user sets.
+ * and the cards an agent proposes.
  */
 import { oc } from "./access.js";
 
@@ -79,46 +78,4 @@ export const threadTreeContract = {
 		.input(ProposalIdSchema)
 		.output(ProposalSchema),
 
-	/**
-	 * Revoke "Allow for threads started from here" on this thread's chain. Host only.
-	 * DELETE /threads/:id/tree/allowance
-	 */
-	revokeAllowance: oc
-		.route({
-			method: "DELETE",
-			path: "/threads/{id}/tree/allowance",
-			summary: "Revoke a start chain's allowance",
-			tags: ["threads"],
-		})
-		.meta(OWNER)
-		.input(ThreadTreeIdSchema)
-		.output(ThreadLinksSchema),
-
-	/**
-	 * Agents may start threads, and the caps
-	 * GET /threads/tree-settings
-	 */
-	getSettings: oc
-		.route({
-			method: "GET",
-			path: "/threads/tree-settings",
-			summary: "Read the agent-started thread settings",
-			tags: ["threads"],
-		})
-		.output(ThreadTreeSettingsSchema),
-
-	/**
-	 * Host only: it changes what an agent may run.
-	 * PUT /threads/tree-settings
-	 */
-	updateSettings: oc
-		.route({
-			method: "PUT",
-			path: "/threads/tree-settings",
-			summary: "Change the agent-started thread settings",
-			tags: ["threads"],
-		})
-		.meta(OWNER)
-		.input(ThreadTreeSettingsSchema)
-		.output(ThreadTreeSettingsSchema),
 };

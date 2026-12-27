@@ -28,7 +28,34 @@ async function links(page: Page, id: string): Promise<Links> {
 	return (await res.json()) as Links;
 }
 
-const idOf = (path: string) => path.split("?")[0]?.split("/").pop() ?? "";
+/** A new thread that starts one and gets its report back by message (scripts/fakes/sessions/child-walk.json). */
+async function childWalk(page: Page) {
+	const { threadId: starterId } = await apiPost<{ threadId: string }>(
+		page,
+		"/threads",
+		{
+			subject: { kind: "none" },
+			text: "fake-session:child-walk Why do checkouts 502?",
+			harness: "claude-code",
+			// Full access, so the start runs with no card.
+			accessLevel: "full-access",
+		},
+	);
+	await expect
+		.poll(
+			async () =>
+				(await eventsOf(page, starterId)).some(
+					(e) => e.kind === "thread_message" && e.direction === "received",
+				),
+			{ timeout: 90_000, intervals: [1000] },
+		)
+		.toBe(true);
+	const child = (await links(page, starterId)).started[0];
+	if (!child) throw new Error("the child-walk thread started no thread");
+	await idle(page, child.id);
+	await idle(page, starterId);
+	return { starterId, child };
+}
 
 /** Wheels the transcript up until the locator shows, for rows near the start of a long thread. */
 async function scrollUpTo(page: Page, target: ReturnType<Page["getByTestId"]>) {
@@ -95,14 +122,10 @@ export default defineChecks([
 	},
 	{
 		item: "10.2",
-		async run({ page, open, sim }) {
+		async run({ page, open }) {
 			const fails: string[] = [];
-			const starterPath = sim.thread("agent.message-loop");
-			const starterId = idOf(starterPath);
-			const tree = await links(page, starterId);
-			const child = tree.started[0];
-			if (!child)
-				throw new Error("the sim's message-loop thread started no thread");
+			const { starterId, child } = await childWalk(page);
+			const starterPath = `/threads/${starterId}`;
 
 			// The starter shows a "Started thread X" row that links to the child.
 			await open(starterPath);
@@ -134,8 +157,9 @@ export default defineChecks([
 	},
 	{
 		item: "10.3",
-		async run({ page, open, sim }) {
-			await open(sim.thread("agent.message-loop"));
+		async run({ page, open }) {
+			const { starterId, child } = await childWalk(page);
+			await open(`/threads/${child.id}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			const messages = page.getByTestId("tree-message");
 			await expect(messages.first()).toBeVisible({ timeout: 15_000 });
@@ -146,28 +170,23 @@ export default defineChecks([
 				'[data-testid="tree-message"][data-direction="received"]',
 			);
 			const fails: string[] = [];
-			if ((await sent.count()) === 0) fails.push("no sent message card");
-			if ((await received.count()) === 0)
-				fails.push("no received message card");
+			const head = async (card: typeof sent) =>
+				(await card.first().locator("p").first().textContent())?.trim() ?? "";
+			await expect(sent.first()).toBeVisible({ timeout: 15_000 });
+			const sentHead = await head(sent);
+			if (!sentHead.startsWith("Messaged"))
+				fails.push(`a sent card reads "${sentHead}"`);
 
-			let sentHead = "";
-			let receivedHead = "";
-			let peer = "";
-			if (fails.length === 0) {
-				const head = async (card: typeof sent) =>
-					(await card.first().locator("p").first().textContent())?.trim() ?? "";
-				sentHead = await head(sent);
-				receivedHead = await head(received);
-				if (!sentHead.startsWith("Messaged"))
-					fails.push(`a sent card reads "${sentHead}"`);
-				if (!receivedHead.startsWith("From"))
-					fails.push(`a received card reads "${receivedHead}"`);
-				const link = received.first().locator('a[href*="/threads/"]').first();
-				peer = (await link.textContent())?.trim() ?? "";
-				if (!peer) fails.push("the sender's title is not a link");
-				if (!/\d{1,2}:\d{2}/.test(receivedHead))
-					fails.push(`the card shows no time: "${receivedHead}"`);
-			}
+			await open(`/threads/${starterId}`);
+			await expect(received.first()).toBeVisible({ timeout: 15_000 });
+			const receivedHead = await head(received);
+			if (!receivedHead.startsWith("From"))
+				fails.push(`a received card reads "${receivedHead}"`);
+			const link = received.first().locator('a[href*="/threads/"]').first();
+			const peer = (await link.textContent())?.trim() ?? "";
+			if (!peer) fails.push("the sender's title is not a link");
+			if (!/\d{1,2}:\d{2}/.test(receivedHead))
+				fails.push(`the card shows no time: "${receivedHead}"`);
 
 			// Text that is long enough to clamp opens and closes; the staged messages are short.
 			const expand = messages.getByTestId("tree-message-expand").first();
@@ -187,8 +206,9 @@ export default defineChecks([
 	},
 	{
 		item: "10.4",
-		async run({ page, open, sim }) {
-			await open(sim.thread("agent.message-loop"));
+		async run({ page, open }) {
+			const { child } = await childWalk(page);
+			await open(`/threads/${child.id}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			const sent = page.locator(
 				'[data-testid="tree-message"][data-direction="sent"]',

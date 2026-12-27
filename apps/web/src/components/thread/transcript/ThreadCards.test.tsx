@@ -83,15 +83,7 @@ describe("ThreadStartedCard (#1101 cat 10)", () => {
 					unread: 0,
 				},
 			],
-			allowance: null,
 			chainId: ROOT,
-			limits: {
-				agentsStartThreads: "ask",
-				perStarter: 4,
-				total: 10,
-				turnsPerDay: 200,
-				pairPerDay: 20,
-			},
 		};
 		await act(async () => {
 			root.render(

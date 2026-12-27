@@ -31,10 +31,6 @@ beforeEach(clear);
 const ACTIONS = ["stop", "settle", "archive", "delete"] as const;
 type Action = (typeof ACTIONS)[number];
 
-async function setting(agentsStartThreads: "allow" | "ask" | "never") {
-	const value = JSON.stringify({ agentsStartThreads, children: 4, perTree: 10, turnsPerDay: 200 });
-	await (await db()).setting.upsert({ where: { key: "threads.tree" }, create: { key: "threads.tree", value }, update: { value } });
-}
 
 const caller = (accessLevel: string, data: Record<string, unknown> = {}) =>
 	thread({ status: "running", title: "caller", accessLevel, repositoryId: project, ...data });
@@ -62,10 +58,8 @@ const settled = (callerId: string, state: string) =>
 	eventually(() => actionState(callerId), (s) => s === state, `the action to be ${state}`);
 
 describe.each(ACTIONS)("pl_thread_batch %s", (action) => {
-	it.each(["supervised", "auto-edits", "auto"])("opens one Allow once or Deny card at %s, despite the allow setting and a chain allowance", async (level) => {
-		await setting("allow");
+	it.each(["supervised", "auto-edits", "auto"])("opens one Allow once or Deny card at %s, with the target untouched", async (level) => {
 		const me = await caller(level);
-		await (await db()).treeAllowance.create({ data: { rootId: me.id, grantedBy: "host" } });
 		const t = await target(action);
 
 		const res = await call(me.id, { action, threads: [t.id] });
@@ -77,7 +71,6 @@ describe.each(ACTIONS)("pl_thread_batch %s", (action) => {
 	});
 
 	it("runs at once at full-access, with no card", async () => {
-		await setting("ask");
 		const me = await caller("full-access");
 		const t = await target(action);
 
@@ -118,18 +111,6 @@ describe("pl_thread_batch approval", () => {
 		expect(await changed("delete", t.id)).toBe(false);
 	});
 
-
-
-	it.each(["supervised", "full-access"])("is still shown and behaves the same at %s when agents may never start threads", async (level) => {
-		await setting("never");
-		const me = await caller(level);
-		const t = await target("archive");
-
-		const res = await call(me.id, { action: "archive", threads: [t.id] });
-
-		const full = level === "full-access";
-		expect([res.isError, (await asks(me.id)).length, await changed("archive", t.id)]).toEqual([false, full ? 0 : 1, full]);
-	});
 });
 
 describe("pl_thread_batch delete of threads with waiting messages", () => {

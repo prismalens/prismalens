@@ -9,7 +9,6 @@ import { requireOwner } from "../../host/access/owner.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
 import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeService } from "./thread-tree.service.js";
-import { TreeSettings } from "./tree-settings.service.js";
 
 /** A paired device and a run's bearer see the tree, never change what agents run. */
 const hostOnly = (request: Request | undefined) =>
@@ -20,7 +19,6 @@ export class ThreadTreeController {
 	constructor(
 		private readonly tree: ThreadTreeService,
 		private readonly proposals: ProposalsService,
-		private readonly settings: TreeSettings,
 	) {}
 
 	private async linksOf(id: string) {
@@ -66,28 +64,6 @@ export class ThreadTreeController {
 				({ input }) => this.proposals.dismiss(input.id, input.pid),
 			),
 
-			// DELETE /threads/:id/tree/allowance - Host only
-			revokeAllowance: implement(threadTreeContract.revokeAllowance).handler(
-				async ({ input, context }) => {
-					hostOnly(context?.request);
-					if (!(await this.tree.revokeAllowance(input.id)))
-						throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
-					return this.linksOf(input.id);
-				},
-			),
-
-			// GET /threads/tree-settings
-			getSettings: implement(threadTreeContract.getSettings).handler(() =>
-				this.settings.get(),
-			),
-
-			// PUT /threads/tree-settings - Host only
-			updateSettings: implement(threadTreeContract.updateSettings).handler(
-				async ({ input, context }) => {
-					hostOnly(context?.request);
-					return this.settings.set(input);
-				},
-			),
 		};
 	}
 }

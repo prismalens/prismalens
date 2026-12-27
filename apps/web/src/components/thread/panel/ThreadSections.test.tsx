@@ -53,15 +53,7 @@ afterEach(async () => {
 const LINKS = (over: Partial<ThreadLinks> = {}): ThreadLinks => ({
 	startedBy: null,
 	started: [],
-	allowance: null,
 	chainId: "t1",
-	limits: {
-		agentsStartThreads: "ask",
-		perStarter: 4,
-		total: 10,
-		turnsPerDay: 200,
-		pairPerDay: 20,
-	},
 	...over,
 });
 

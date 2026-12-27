@@ -544,13 +544,8 @@ describe("Start: a project whose saved choice changes during preflight", () => {
 describe("Start: an agent-started child", () => {
 	it("a job insertion failure leaves no child, no link and no started event on the parent", async () => {
 		const prisma = await pl.prisma();
-		await prisma.setting.upsert({
-			where: { key: "threads.tree" },
-			create: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 }) },
-			update: { value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 }) },
-		});
 		const repositoryId = await projectId();
-		const parent = (await send({ subject: { kind: "project", repositoryId }, text: "Parent thread" })).body
+		const parent = (await send({ subject: { kind: "project", repositoryId }, text: "Parent thread", accessLevel: "full-access" })).body
 			.threadId as string;
 		await prisma.job.deleteMany();
 		await prisma.threadEvent.deleteMany();
@@ -580,13 +575,8 @@ describe("Start: an agent-started child", () => {
 
 	it("a timeline failure after the child commits still reports it started, with one durable job", async () => {
 		const prisma = await pl.prisma();
-		await prisma.setting.upsert({
-			where: { key: "threads.tree" },
-			create: { key: "threads.tree", value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 }) },
-			update: { value: JSON.stringify({ agentsStartThreads: "allow", children: 4, perTree: 10 }) },
-		});
 		const repositoryId = await projectId();
-		const parent = (await send({ subject: { kind: "project", repositoryId }, text: "Parent thread" })).body
+		const parent = (await send({ subject: { kind: "project", repositoryId }, text: "Parent thread", accessLevel: "full-access" })).body
 			.threadId as string;
 		await failEventInsert();
 		const logs = takeLogs(

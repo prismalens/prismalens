@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { ASKS_PORT } from "../../src/threads/asks/asks.contract.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
-import { type ToolAnswer, toolClient } from "./support/tool-client.js";
+import { toolClient } from "./support/tool-client.js";
 import { threadPath } from "@prismalens/wire/thread-paths";
 
 vi.setConfig({ testTimeout: 56_000 }); // slowest test 18504 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -28,15 +28,6 @@ async function eventsOf(id: string): Promise<CanonicalEvent[]> {
 		orderBy: [{ seq: "asc" }, { branchId: "asc" }],
 	});
 	return rows.map((r) => JSON.parse(r.event) as CanonicalEvent);
-}
-
-async function setTree(agentsStartThreads: "ask" | "allow" | "never", pairPerDay = 20) {
-	const value = JSON.stringify({ agentsStartThreads, children: 4, perTree: 10, pairPerDay });
-	await (await pl.prisma()).setting.upsert({
-		where: { key: "threads.tree" },
-		create: { key: "threads.tree", value },
-		update: { value },
-	});
 }
 
 const heard = async (id: string) =>
@@ -62,10 +53,9 @@ let root = "";
 
 beforeAll(async () => {
 	await pl.boot();
-	await setTree("allow");
 	const started = await pl.api<{ threadId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: "fake-session:tree-parent Why is the db pool exhausted?" },
+		body: { subject: { kind: "none" }, text: "fake-session:tree-parent Why is the db pool exhausted?", accessLevel: "full-access" },
 	});
 	root = started.threadId;
 	// Both started threads report back, and the starter reopens for each message.
@@ -184,62 +174,12 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		expect(out.output).toContain("The pool is exhausted");
 	});
 
-	it("Given two threads messaging in a loop, Then the pair cap holds the rest unread, wakes nothing, and both show it", async () => {
-		await setTree("allow", 4);
-		const { threadId: looper } = await pl.api<{ threadId: string }>("/threads", {
-			method: "POST",
-			body: { subject: { kind: "none" }, text: "fake-session:message-loop Check the cache" },
-		});
-		const db = await pl.prisma();
-		const peer = await eventually(
-			() => db.thread.findFirst({ where: { parentId: looper } }),
-			(p) => !!p,
-			"the peer to start",
-			30_000,
-		);
-		const held = await eventually(
-			() => db.threadMessage.findMany({ where: { state: "held", OR: [{ fromId: looper }, { fromId: peer?.id }] } }),
-			(m) => m.length >= 1,
-			"a message held at the pair cap",
-			90_000,
-		);
-		expect(await db.threadMessage.count({ where: { state: { not: "held" }, OR: [{ fromId: looper }, { fromId: peer?.id }] } })).toBe(4);
-		const [first] = held;
-		const notice = (id: string) =>
-			eventsOf(id).then((es) => es.filter((e) => e.kind === "thread_message" && e.held === true));
-		// The held row lands before either end's notice, so each is read once it is written.
-		const directions = (id: string) => notice(id).then((es) => es.map((e) => (e as { direction: string }).direction));
-		expect(await eventually(() => directions(first?.fromId as string), (d) => d.includes("sent"), "the sender's held notice", 10_000)).toContain("sent");
-		expect(await eventually(() => directions(first?.toId as string), (d) => d.includes("received"), "the receiver's held notice", 10_000)).toContain("received");
-		// Nothing more is delivered once both have gone quiet.
-		await eventually(
-			async () => [(await pl.thread(looper)).status, (await pl.thread(peer?.id as string)).status],
-			(s) => s.every(finished),
-			"both to go quiet",
-			60_000,
-		);
-		expect(await db.threadMessage.count({ where: { state: "delivered", OR: [{ fromId: looper }, { fromId: peer?.id }] } })).toBe(4);
-		await setTree("allow");
-	}, 150_000);
-
-	it("Given Never, Then a new run's view offers no start or message tools, and still stop, wait and read", async () => {
-		await setTree("never");
-		const g = await pl.gateway();
-		const lease = await g.lease(root, "prismalens-tree", undefined, { subject: "none" });
-		expect(lease?.tools).not.toContain("pl_thread_start");
-		expect(lease?.tools).not.toContain("pl_thread_send");
-		expect(lease?.tools).toEqual(expect.arrayContaining(["pl_thread_read", "pl_thread_stop", "pl_thread_wait"]));
-		g.revoke(root);
-		await setTree("allow");
-	});
-
-	it("Given Ask each time, Then a start's host-only card outlives the caller's turn, and a later approval starts the thread and reopens the caller", async () => {
+	it("Given a Supervised caller, Then a start's card outlives the caller's turn, and a later approval starts the thread and reopens the caller", async () => {
 		expect(pl.resolve(ASKS_PORT)).toBeDefined();
-		await setTree("ask");
 		const hold = `tree-ask-${randomUUID()}`;
 		const { threadId: asker } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
-			body: { subject: { kind: "none" }, text: `fake-session:tree-ask ${hold}` },
+			body: { subject: { kind: "none" }, text: `fake-session:tree-ask ${hold}`, accessLevel: "supervised" },
 		});
 		const db = await pl.prisma();
 		const action = await eventually(
@@ -263,7 +203,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 			"the card recorded on the caller",
 			30_000,
 		);
-		expect(opened).toMatchObject({ ask: { requiresHost: true, source: { kind: "tool", tool: "pl_thread_start", requestId: "ask-cache" } } });
+		expect(opened).toMatchObject({ ask: { requiresHost: false, source: { kind: "tool", tool: "pl_thread_start", requestId: "ask-cache" } } });
 		await pl.api(`${threadPath(asker)}/asks/${action?.askId}`, {
 			method: "POST",
 			body: { askId: action?.askId, answer: { kind: "permission", decision: "approve" } },
@@ -284,18 +224,16 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 					(e) =>
 						e.kind === "operator_message" &&
 						e.origin?.kind === "system" &&
-						e.text.includes('pl_thread_start call (requestId "ask-cache") was approved'),
+						e.text.includes("pl_thread_start call was approved"),
 				),
 			"the outcome delivered to the reopened caller",
 			60_000,
 		);
-		await setTree("allow");
 	}, 120_000);
 });
 
 describe("A report its receiver's turn ended without reading", () => {
 	it("Given a starter whose turn fails with a report queued, Then the starter is reopened and reads that report once", async () => {
-		await setTree("allow");
 		const hold = `unread-${randomUUID()}`;
 		const { threadId: starter } = await pl.api<{ threadId: string }>("/threads", {
 			method: "POST",
@@ -310,7 +248,7 @@ describe("A report its receiver's turn ended without reading", () => {
 		);
 		const reporter = (
 			await db.thread.create({
-				data: { status: "completed", title: "Check the queue", harness: "claude-code", lastTurnOutcome: "answered", parentId: starter },
+				data: { status: "completed", title: "Check the queue", harness: "claude-code", lastTurnOutcome: "answered", parentId: starter, accessLevel: "full-access" },
 			})
 		).id;
 		const call = await toolClient(pl, reporter);
@@ -331,23 +269,17 @@ describe("A report its receiver's turn ended without reading", () => {
 	});
 });
 
-describe("Two calls that arrive together at one below a cap", () => {
-	// No dispatch: a started or woken thread stays queued, so only the two calls change the counts.
+describe("Two identical sends that arrive together", () => {
+	// No dispatch: the woken receiver stays as it is, so only the two calls write.
 	beforeAll(async () => {
 		(await pl.admission()).drain();
 	});
 
 	afterAll(async () => {
-		await setTree("allow");
 		(await pl.admission()).restore();
 	});
 
-	async function caps(over: Record<string, number>) {
-		const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, pairPerDay: 1000, turnsPerDay: 10_000, ...over });
-		await (await pl.prisma()).setting.update({ where: { key: "threads.tree" }, data: { value } });
-	}
-
-	async function thread(title: string, data: { parentId?: string; status?: string } = {}) {
+	async function thread(title: string, data: { parentId?: string; status?: string; accessLevel?: string }) {
 		return (
 			await (await pl.prisma()).thread.create({
 				data: { status: "completed", title, harness: "claude-code", lastTurnOutcome: "answered", ...data },
@@ -355,196 +287,21 @@ describe("Two calls that arrive together at one below a cap", () => {
 		).id;
 	}
 
-	/** A sender with its own two receivers, both linked to it as threads it started. */
-	async function trio() {
-		const from = await thread("race sender");
-		// Running receivers: a send stays queued for them and reopens nothing.
-		const a = await thread("race receiver a", { parentId: from, status: "running" });
-		const b = await thread("race receiver b", { parentId: from, status: "running" });
-		return { from, a, b, call: await toolClient(pl, from) };
-	}
-
-	const send = (to: string, requestId: string) => ({ to, text: `note ${requestId}`, mode: "queue", requestId });
-	const startArgs = (requestId: string) => ({ title: requestId, brief: "Check the cache settings for this service.", workspace: { kind: "same_project_fresh" }, requestId });
-
-	/** What the daily cap counts: agent starts, and messages neither held nor a stop notice, in 24 hours. */
-	async function usedToday() {
-		const db = await pl.prisma();
-		const since = new Date(Date.now() - 24 * 60 * 60_000);
-		const starts = await db.thread.count({
-			where: { parentId: { not: null }, createdAt: { gte: since }, OR: [{ role: null }, { role: { notIn: ["fork", "side_question"] } }] },
-		});
-		const messages = await db.threadMessage.count({ where: { createdAt: { gte: since }, state: { not: "held" }, type: "message" } });
-		return starts + messages;
-	}
-
-	/** Fills the day with old-news rows until exactly one more turn fits, and sets that cap. */
-	async function oneTurnLeft() {
-		const filler = await thread("race filler");
-		const peer = await thread("race filler peer");
-		const db = await pl.prisma();
-		do {
-			await db.threadMessage.create({
-				data: { rootId: filler, fromId: filler, toId: peer, type: "message", text: "filler", mode: "queue", state: "delivered", requestId: randomUUID() },
-			});
-		} while ((await usedToday()) < 9);
-		const limit = (await usedToday()) + 1;
-		await caps({ turnsPerDay: limit });
-		return limit;
-	}
-
-	const dailyRefusal = (limit: number) => ({
-		error: "limit_reached",
-		message: `Agents have started or messaged ${limit} threads in the last 24 hours, the daily cap.`,
-		next: "Finish with what you have; the cap is Settings → Agent-started threads → A day.",
-	});
-
-	const split = (answers: ToolAnswer[]) => ({
-		admitted: answers.filter((x) => !x.isError),
-		refused: answers.filter((x) => x.isError),
-	});
-
-	/** What a sender's messages were stored as, by request. */
-	const stored = async (fromId: string) =>
-		(await pl.prisma()).threadMessage.findMany({
-			where: { fromId },
-			orderBy: { requestId: "asc" },
-			select: { toId: true, text: true, mode: true, requestId: true, state: true },
-		});
-	const asStored = (to: string, requestId: string, state: string) => ({ toId: to, text: `note ${requestId}`, mode: "queue", requestId, state });
-
-	/** A started thread holds the start's title, its first letter raised, and its job the brief after the line naming its starter. */
-	async function expectStarted(id: string, parentId: string, title: string) {
-		const db = await pl.prisma();
-		expect(await db.thread.findUniqueOrThrow({ where: { id }, select: { title: true, parentId: true } })).toEqual({ title, parentId });
-		const job = JSON.parse((await db.job.findUniqueOrThrow({ where: { threadId: id } })).payload) as { chat: { text: string } };
-		expect(job.chat.text.split("\n\n")[1]).toBe("Check the cache settings for this service.");
-	}
-
-	it("pair cap: of two sends at one below it, one is queued and the other is held", async () => {
-		await caps({ pairPerDay: 2 });
-		const { from, a, call } = await trio();
-		expect((await call("pl_thread_send", send(a, "pair-0"))).value.status).toBe("queued");
-		const answers = await Promise.all([call("pl_thread_send", send(a, "pair-1")), call("pl_thread_send", send(a, "pair-2"))]);
-		expect(answers.map((x) => x.value.status).sort()).toEqual(["held", "queued"]);
-		expect(answers.find((x) => x.value.status === "held")?.value.note).toMatch(/have sent each other 2 messages in 24 hours, the cap\./);
-		expect(await stored(from)).toEqual([
-			asStored(a, "pair-0", "queued"),
-			asStored(a, "pair-1", answers[0]?.value.status as string),
-			asStored(a, "pair-2", answers[1]?.value.status as string),
-		]);
-	});
-
-	it("daily cap: of two sends at one below it, one is admitted and the other refused", async () => {
-		const { from, a, b, call } = await trio();
-		const limit = await oneTurnLeft();
-		const answers = await Promise.all([call("pl_thread_send", send(a, "day-a")), call("pl_thread_send", send(b, "day-b"))]);
-		const { admitted, refused } = split(answers);
-		expect(admitted).toHaveLength(1);
-		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
-		expect(await stored(from)).toEqual([answers[0]?.isError ? asStored(b, "day-b", "queued") : asStored(a, "day-a", "queued")]);
-		expect(await usedToday()).toBe(limit);
-	});
-
-	it("daily cap: of a start and a send at one below it, exactly one is admitted", async () => {
-		const { from, a, call } = await trio();
-		const limit = await oneTurnLeft();
-		// The overlap, made certain: the start, already past its cap check, reads its subject and goes on to
-		// write its thread only once the send has answered (or after 2 s, when the send waits for the start).
-		const delegate = (await pl.prisma()).thread;
-		const { findUniqueOrThrow } = delegate;
-		let release = () => {};
-		const sent = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		let reached = () => {};
-		const atWrite = new Promise<void>((resolve) => {
-			reached = resolve;
-		});
-		delegate.findUniqueOrThrow = (async (args: { where: { id?: string }; select?: { accessLevel?: boolean } }) => {
-			const row = await findUniqueOrThrow.call(delegate, args as never);
-			if (args.where.id === from && args.select?.accessLevel) {
-				reached();
-				await Promise.race([sent, new Promise((r) => setTimeout(r, 2_000))]);
-			}
-			return row;
-		}) as unknown as typeof findUniqueOrThrow;
-		let answers: ToolAnswer[];
-		try {
-			const starting = call("pl_thread_start", startArgs("day-start"));
-			// A start refused before its write never reaches the hold.
-			await Promise.race([atWrite, starting]);
-			const sending = call("pl_thread_send", send(a, "day-send")).finally(release);
-			answers = await Promise.all([starting, sending]);
-		} finally {
-			Object.assign(delegate, { findUniqueOrThrow });
-		}
-		const { admitted, refused } = split(answers);
-		expect(admitted).toHaveLength(1);
-		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
-		// The start is held until the send has answered, so the send takes the last turn.
-		expect(answers[0]?.isError).toBe(true);
-		expect(await stored(from)).toEqual([asStored(a, "day-send", "queued")]);
-		// Only its two receivers: the refused start left no thread behind.
-		expect(await (await pl.prisma()).thread.count({ where: { parentId: from } })).toBe(2);
-		expect(await usedToday()).toBe(limit);
-	});
-
-	it("duplicate requestId: two identical sends that fill the daily cap store one row and both get its id", async () => {
-		const { from, a, call } = await trio();
-		const limit = await oneTurnLeft();
-		// The overlap, made certain: the second call counts the day only once the first call's row is written
-		// (or after 2 s, for a send that counts and writes without this delegate).
-		const delegate = (await pl.prisma()).threadMessage;
-		const { count, create } = delegate;
-		let written = () => {};
-		const firstRow = new Promise<void>((resolve) => {
-			written = resolve;
-			setTimeout(resolve, 2_000);
-		});
-		let dayCounts = 0;
-		delegate.count = (async (args: { where?: { state?: unknown } }) => {
-			if (args?.where?.state && ++dayCounts === 2) await firstRow;
-			return count.call(delegate, args as never);
-		}) as unknown as typeof count;
-		delegate.create = (async (args: never) => {
-			const row = await create.call(delegate, args);
-			written();
-			return row;
-		}) as unknown as typeof create;
-		let answers: ToolAnswer[];
-		try {
-			answers = await Promise.all([call("pl_thread_send", send(a, "twice")), call("pl_thread_send", send(a, "twice"))]);
-		} finally {
-			Object.assign(delegate, { count, create });
-		}
-		const rows = await (await pl.prisma()).threadMessage.findMany({ where: { fromId: from } });
-		expect(rows).toHaveLength(1);
-		expect(await stored(from)).toEqual([asStored(a, "twice", "queued")]);
-		expect(await usedToday()).toBe(limit);
-		expect(answers.map((x) => ({ isError: x.isError, messageId: x.value.messageId }))).toEqual([
-			{ isError: false, messageId: rows[0]?.id },
-			{ isError: false, messageId: rows[0]?.id },
-		]);
-	});
-
-	it("children cap: of two starts at one below it, one starts and the other is refused", async () => {
-		await caps({ children: 2 });
-		const from = await thread("race starter");
-		await thread("already running", { parentId: from, status: "running" });
+	it("store one row, and both get its id", async () => {
+		const from = await thread("race sender", { accessLevel: "full-access" });
+		const to = await thread("race receiver", { parentId: from, status: "running" });
 		const call = await toolClient(pl, from);
-		const answers = await Promise.all([call("pl_thread_start", startArgs("child-1")), call("pl_thread_start", startArgs("child-2"))]);
-		const { admitted, refused } = split(answers);
-		expect(admitted).toHaveLength(1);
-		expect(refused.map((x) => x.value)).toEqual([
-			{
-				error: "limit_reached",
-				message: "This thread already has 2 running threads it started, the cap.",
-				next: "Wait for one to finish or cancel one; the cap is Settings → Agent-started threads → At once per starter.",
-			},
+		const args = { to, text: "note twice", mode: "queue", requestId: "twice" };
+		const answers = await Promise.all([call("pl_thread_send", args), call("pl_thread_send", args)]);
+		const rows = await (await pl.prisma()).threadMessage.findMany({
+			where: { fromId: from },
+			select: { id: true, toId: true, text: true, state: true },
+		});
+		expect(rows).toEqual([{ id: expect.any(String), toId: to, text: "note twice", state: "queued" }]);
+		expect(answers.map((x) => [x.isError, x.value.messageId])).toEqual([
+			[false, rows[0]?.id],
+			[false, rows[0]?.id],
 		]);
-		expect(await (await pl.prisma()).thread.count({ where: { parentId: from } })).toBe(2);
-		await expectStarted(admitted[0]?.value.id as string, from, answers[0]?.isError ? "Child-2" : "Child-1");
 	});
 });
 
