@@ -14,7 +14,7 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TURBO = join(ROOT, "node_modules/turbo/bin/turbo");
 const MARKER = join(ROOT, ".turbo", "sim-build.json");
 const INDEX = join(ROOT, "apps/web/dist/client/index.html");
-const API_MAIN = join(ROOT, "apps/runtime/dist/src/main.js");
+const API_MAIN = join(ROOT, "apps/runtime/dist/src/bootstrap/main.js");
 const FILTERS = ["--filter=@prismalens/frontend", "--filter=prismalens"];
 
 /** Runs turbo from the repo root; when `quiet`, its output shows only if it fails. */
