@@ -2,8 +2,16 @@
 	"opencode": {
 		"providers": ["opencode"],
 		"prefixed": true,
-		"freeIsTraining": true
+		"freeIsTraining": true,
+		"notTraining": [
+			"opencode/deepseek-v4.1-flash-free",
+			"opencode/hy4-flash-free"
+		],
+		"naming": ["opencode/deepseek-v4.1-flash-free", "opencode/hy4-flash-free"]
 	},
-	"claude-code": { "providers": ["anthropic"], "naming": "claude-haiku-5-5" },
-	"codex": { "providers": ["openai"], "naming": "gpt-6-luna" }
+	"claude-code": {
+		"providers": ["anthropic"],
+		"naming": ["claude-haiku-5-5"]
+	},
+	"codex": { "providers": ["openai"], "naming": ["gpt-6-luna"] }
 }

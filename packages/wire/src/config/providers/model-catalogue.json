@@ -4,6 +4,10 @@
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
+			"naming": [
+				"opencode/deepseek-v4.1-flash-free",
+				"opencode/hy4-flash-free"
+			],
 			"models": [
 				{
 					"id": "opencode/amazon-ergo-1.0",
@@ -176,7 +180,6 @@
 					"id": "opencode/deepseek-v4.1-flash-free",
 					"name": "DeepSeek V4.1 Flash 1214 Free",
 					"status": "current",
-					"training": true,
 					"maker": "deepseek"
 				},
 				{
@@ -559,7 +562,6 @@
 					"id": "opencode/hy4-flash-free",
 					"name": "Hy4 flash Free",
 					"status": "current",
-					"training": true,
 					"maker": "tencent"
 				},
 				{
@@ -985,6 +987,7 @@
 			]
 		},
 		"claude-code": {
+			"naming": ["claude-haiku-5-5"],
 			"models": [
 				{
 					"id": "claude-fable-5",
@@ -1020,8 +1023,7 @@
 					"id": "claude-haiku-5-5",
 					"name": "Claude Haiku 5.5",
 					"status": "current",
-					"maker": "anthropic",
-					"naming": true
+					"maker": "anthropic"
 				},
 				{
 					"id": "claude-opus-4-5",
@@ -1086,6 +1088,7 @@
 			]
 		},
 		"codex": {
+			"naming": ["gpt-6-luna"],
 			"models": [
 				{
 					"id": "gpt-5.1",
@@ -1187,8 +1190,7 @@
 					"id": "gpt-6-luna",
 					"name": "GPT-6 Luna",
 					"status": "current",
-					"maker": "openai",
-					"naming": true
+					"maker": "openai"
 				},
 				{
 					"id": "gpt-6-luna-healthcare",

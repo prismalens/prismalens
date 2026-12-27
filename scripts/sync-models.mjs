@@ -49,14 +49,18 @@ export function build(api, sources, date) {
 					id,
 					name: m.name,
 					status: m.status === "deprecated" ? "legacy" : "current",
-					...(src.freeIsTraining && free ? { training: true } : {}),
+					...(src.freeIsTraining && free && !src.notTraining?.includes(id)
+						? { training: true }
+						: {}),
 					maker: maker(m.canonical_model_id?.split("/")[0] ?? provider),
-					...(id === src.naming ? { naming: true } : {}),
 				});
 			}
 		}
 		models.sort((a, b) => a.id.localeCompare(b.id));
-		harnesses[harness] = { models };
+		harnesses[harness] = {
+			...(src.naming ? { naming: src.naming } : {}),
+			models,
+		};
 	}
 	const providers = Object.fromEntries(
 		Object.keys(api)
