@@ -121,6 +121,7 @@ import { RETRY_WORDS } from "@/lib/retry-words";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
+import { isStopped } from "@/lib/stopped-items";
 import { terminalStore } from "@/lib/terminal/store";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
 import { putDraftText } from "@/lib/thread-drafts";
@@ -1243,8 +1244,6 @@ function ThreadView({ id }: { id: string }) {
 						cwd={workspace?.cwd}
 						links={links}
 						onOpenSubagent={openSubagent}
-						queue={queue}
-						{...(operates ? { again: resendMessage } : {})}
 					/>
 				);
 			}
@@ -1926,6 +1925,8 @@ function ThreadView({ id }: { id: string }) {
 						rewind={rewind.open}
 						onOpenFile={openFile}
 						onOpenSubagent={openSubagent}
+						queue={queue}
+						{...(operates ? { again: resendMessage } : {})}
 					/>
 				</FaultBoundary>
 				<FaultBoundary place="panel">

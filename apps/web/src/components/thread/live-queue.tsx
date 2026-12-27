@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { undeliveredFirstMessage } from "@prismalens/wire";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import type { LiveThreadRun } from "@/components/thread/useThreadRun";
 import type { useScheduledItems } from "@/lib/api/hooks/use-scheduled-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { waitsWords } from "@/lib/line-words";
-import {
-	onceEach,
-	type TranscriptItem,
-	undeliveredFirstMessage,
-} from "@/lib/thread-events";
+import { onceEach, type TranscriptItem } from "@/lib/thread-events";
 import { useLineCrossing } from "./use-line-crossing";
 import type { MessageEditing } from "./use-message-edit";
 import { type HeldLine, WaitingList } from "./WaitingList";
