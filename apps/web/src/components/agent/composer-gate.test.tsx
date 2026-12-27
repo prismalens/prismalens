@@ -195,7 +195,7 @@ describe.each(composers)("$name's agent gate", ({ render, sent }) => {
 		h.harness = agent("signed-out", "sign-in-needed");
 		await render();
 		expect(q("composer-blocked")?.textContent).toBe(
-			"OpenCode is not signed in to its model provider. Sign in with its own CLI, then retry. Check it in Settings, Agent.",
+			"OpenCode isn't signed in. Sign in with its CLI, then retry. Check it in Settings, Agent.",
 		);
 		expect(q("composer-input")?.getAttribute("aria-disabled")).toBe("true");
 		expect(send().disabled).toBe(true);

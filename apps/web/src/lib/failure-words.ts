@@ -71,7 +71,7 @@ export function protocolRefusal(
 	const what = `${source}; this PrismaLens supports ${expected}.`;
 	let next = "Update PrismaLens.";
 	if (adapter && adapterPath) {
-		next = "Update or remove that adapter to use the one PrismaLens ships.";
+		next = "Update or remove that adapter.";
 	} else if (received && !adapter) {
 		if (Number(received) < Number(expected)) next = `Update ${name}.`;
 		else if (agent.tested?.version)
@@ -104,9 +104,9 @@ const KNOWN: {
 	{
 		test: LIFTED,
 		words: (_agent, _hint, error) => {
-			const [, name, rule, level, or] = LIFTED.exec(error) ?? [];
+			const [, name, rule, , or] = LIFTED.exec(error) ?? [];
 			return {
-				what: `Your own ${name} settings let tools run without asking, so ${level} can't hold.`,
+				what: `Your own ${name} settings let tools run without asking.`,
 				next: `Change ${rule}, ${or}`,
 				ours: true,
 				whole: true,
@@ -133,7 +133,7 @@ const KNOWN: {
 		words: (agent, _hint, error) => {
 			const m = REFUSED_MODEL.exec(error);
 			return {
-				what: `${cap(agent)} does not take the model ${m?.[1] ?? m?.[2]}.`,
+				what: `${cap(agent)} does not take ${m?.[1] ?? m?.[2]}.`,
 				next: "Pick another model.",
 				plain: true,
 			};
@@ -143,8 +143,8 @@ const KNOWN: {
 	{
 		test: /credit balance is too low|out of credit|billing_error|credit_balance_exhausted|insufficient_quota|check your plan and billing|\b402\b/i,
 		words: (agent) => ({
-			what: `${cap(agent)} is out of credit on its API account.`,
-			next: "Add credit on the provider's billing page, then try again.",
+			what: `${cap(agent)} is out of API credit.`,
+			next: "Add credit, then try again.",
 			plain: true,
 			cause: "out_of_credit",
 		}),
@@ -152,8 +152,8 @@ const KNOWN: {
 	{
 		test: /spend(ing)? (cap|limit)|spend_limit_exceeded|specified (workspace )?api usage limit/i,
 		words: {
-			what: "Your organization's spend cap was reached.",
-			next: "Raise the cap on the provider's limits page, or switch to another agent.",
+			what: "Spend cap reached.",
+			next: "Raise it at the provider, or switch agents.",
 			plain: true,
 			cause: "spend_cap",
 		},
@@ -162,7 +162,7 @@ const KNOWN: {
 		test: /invalid x-api-key|incorrect api key|invalid api key|api key not valid|api_key_invalid|authentication_error|reported as leaked|\b401\b/i,
 		words: (agent) => ({
 			what: `${cap(agent)}'s API key was rejected.`,
-			next: "Update the key in the agent's settings, then try again.",
+			next: "Update it, then try again.",
 			plain: true,
 			cause: "key_rejected",
 		}),
@@ -171,7 +171,7 @@ const KNOWN: {
 		test: /\b529\b|overloaded/i,
 		words: {
 			what: "The model provider was busy.",
-			next: "Try again in a minute, or pick another model.",
+			next: "Try again in a minute.",
 			plain: true,
 			cause: "overloaded",
 		},
@@ -179,8 +179,8 @@ const KNOWN: {
 	{
 		test: /\b429\b|rate.?limit/i,
 		words: {
-			what: "The model provider limited the request rate.",
-			next: "Try again in a minute, or pick another model.",
+			what: "The provider limited the request rate.",
+			next: "Try again in a minute.",
 			plain: true,
 			cause: "rate_limited",
 		},
@@ -189,7 +189,7 @@ const KNOWN: {
 		test: /failed to authenticate|oauth|session (has )?expired|token (has )?expired|log ?in again/i,
 		words: (agent) => ({
 			what: `${cap(agent)}'s sign-in has expired.`,
-			next: `Sign in to ${agent} again, then start a new run.`,
+			next: "Sign in again, then retry.",
 			plain: true,
 			signIn: true,
 		}),
@@ -209,8 +209,8 @@ const KNOWN: {
 		// PrismaLens's own stop before the agent ran (HostStopError, #1101 git.worktree-disk).
 		test: /^No disk space left to (check out|open)/i,
 		words: {
-			what: "There was no disk space left for the thread's worktree, so the agent never started.",
-			next: "Free some space, then send the message again.",
+			what: "No disk space for its worktree.",
+			next: "Free some, then send again.",
 			ours: true,
 			cause: "disk_full",
 		},
@@ -248,10 +248,10 @@ export function notSignedIn(agent: string, hint?: string): FailureWords {
 	// The agent's own sign-in command, e.g. `codex login`, when its settings name one.
 	const command = signInCommand(hint);
 	return {
-		what: `${cap(agent)} is not signed in to its model provider.`,
+		what: `${cap(agent)} isn't signed in.`,
 		next: command
 			? `Run ${command} in a terminal, then retry.`
-			: "Sign in with its own CLI, then retry.",
+			: "Sign in with its CLI, then retry.",
 		plain: true,
 		signIn: true,
 	};
@@ -268,7 +268,7 @@ export function signInNext(
 	const command = agent.signIn?.command ?? signInCommand(agent.loginHint);
 	return command
 		? `Run ${command} in a terminal, then ${then}.`
-		: `Sign in with its own CLI, then ${then}.`;
+		: `Sign in with its CLI, then ${then}.`;
 }
 
 /** The agent's sign-in command from its settings hint, e.g. `opencode auth login`; never an env key. */
@@ -283,8 +283,8 @@ export function failureLine(words: FailureWords): string {
 }
 
 const NO_REASON: FailureWords = {
-	what: "The agent's session ended without giving a reason.",
-	next: "Retry runs it again from here.",
+	what: "The session ended without a reason.",
+	next: "Retry runs it again.",
 };
 
 /** A failed thread's error as a sentence an operator can act on (#743). */

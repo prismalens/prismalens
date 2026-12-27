@@ -161,11 +161,7 @@ export function RewindEditFacts({
 			{stays.length > 0 && (
 				<Fact testid="rewind-stays">Stays: {stays.join(", ")}</Fact>
 			)}
-			<Fact testid="rewind-session">
-				{SESSION_WORDS[preview.session.via]}
-				{preview.session.why &&
-					` It can't cut the session: ${preview.session.why}.`}
-			</Fact>
+			<Fact testid="rewind-session">{SESSION_WORDS[preview.session.via]}</Fact>
 		</ul>
 	);
 }
@@ -463,7 +459,7 @@ function OpenDialog({
 					<ul data-testid="rewind-confirm" data-mode="undo">
 						<li>
 							Brings back the {plural(target.turns, "turn")} the edit folded,
-							and sets the files back to how they were before it.
+							and the files as they were.
 						</li>
 						<li>The edited message and what followed it fold instead.</li>
 						<li>Files you changed since stay.</li>

@@ -2,7 +2,7 @@
 - region "Set up OpenCode":
   - status: OpenCode has not been checked on this computer yet.
   - button "Close setup"
-  - paragraph: Press Check now. If it asks for a sign-in, run this in a terminal, then check again.
+  - paragraph: If the check asks for a sign-in, run this in a terminal.
   - code: opencode login
   - button "Copy command"
   - button "Check now"

@@ -207,7 +207,7 @@ function Origin({
 	own,
 	app,
 	help,
-	words: [inherits, overrides] = ["From app", "Project override. App"],
+	words: [inherits, overrides] = ["From app", "Overrides app"],
 }: {
 	own: boolean;
 	app: string;

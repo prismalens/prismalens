@@ -111,7 +111,7 @@ describe("the box's chips (#673)", () => {
 		});
 		// The same words a run that fails on sign-in shows (#831 w7-3).
 		expect(unreadyReason(codex)).toBe(
-			"Codex is not signed in to its model provider. Sign in with its own CLI, then retry.",
+			"Codex isn't signed in. Sign in with its CLI, then retry.",
 		);
 		expect(
 			unreadyReason({
@@ -119,7 +119,7 @@ describe("the box's chips (#673)", () => {
 				loginHint: "`codex login`, or `OPENAI_API_KEY` in env",
 			}),
 		).toBe(
-			"Codex is not signed in to its model provider. Run codex login in a terminal, then retry.",
+			"Codex isn't signed in. Run codex login in a terminal, then retry.",
 		);
 		expect(
 			unreadyReason(
@@ -146,7 +146,7 @@ describe("the box's chips (#673)", () => {
 			},
 		});
 		expect(unreadyLine(codex)).toBe(
-			"Codex is not signed in to its model provider. Sign in with its own CLI, then retry. Check it in Settings, Agent.",
+			"Codex isn't signed in. Sign in with its CLI, then retry. Check it in Settings, Agent.",
 		);
 		expect(unreadyLine(claude())).toBeNull();
 	});

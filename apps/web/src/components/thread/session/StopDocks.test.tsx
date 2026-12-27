@@ -714,7 +714,7 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 			runVersion: "0.9.0",
 			n: 2,
 			sentence:
-				"Claude Code's ACP adapter at /opt/adapters/claude-agent-acp (0.9.0) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+				"Claude Code's ACP adapter at /opt/adapters/claude-agent-acp (0.9.0) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter.",
 		},
 		{
 			name: "Codex, version unrecorded",
@@ -723,7 +723,7 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 			runVersion: undefined,
 			n: 0,
 			sentence:
-				"Codex's ACP adapter at /opt/adapters/codex-acp uses protocol 0; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+				"Codex's ACP adapter at /opt/adapters/codex-acp uses protocol 0; this PrismaLens supports 1. Update or remove that adapter.",
 		},
 	])(
 		"$name: a run on an adapter from PATH names the run's path, not the current check's",
@@ -827,7 +827,7 @@ describe("failedCause", () => {
 	// adab5e11c: a failure with no recorded error says what is known and what to do.
 	it("is the failure sentence, with Retry, when nothing was recorded", () => {
 		expect(failedCause("Claude Code", null, undefined)).toBe(
-			"The agent's session ended without giving a reason. Retry runs it again from here.",
+			"The session ended without a reason. Retry runs it again.",
 		);
 	});
 });
@@ -1026,7 +1026,7 @@ describe("GoneDock", () => {
 			/>,
 		);
 		expect(container.textContent).toContain(
-			"Later commits in lib are lost. Other commits come back; uncommitted changes in the deleted folders don't. New worktrees: api from fix/cart at 0123456; web from commit 0123456; 1 more",
+			"Uncommitted changes are lost, and later commits in lib.New worktrees: api from fix/cart at 0123456; web from commit 0123456; 1 more",
 		);
 		await press("gone-dock", "1 more");
 		expect(container.textContent).toContain(
@@ -1053,7 +1053,7 @@ describe("GoneDock", () => {
 		);
 		expect(container.textContent).not.toContain("ommitted work comes back");
 		expect(container.textContent).toContain(
-			"Later commits and uncommitted changes in the deleted folder are lost. New worktree: lib from 0123456, where this thread started.",
+			"Later commits and uncommitted changes are lost.New worktree: lib from 0123456, where this thread started.",
 		);
 	});
 

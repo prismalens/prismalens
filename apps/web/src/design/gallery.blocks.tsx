@@ -379,8 +379,8 @@ function Rewind() {
 					<DialogStill title="Undo this edit?" button="Undo edit">
 						<ul>
 							<li>
-								Brings back the 2 turns the edit folded, and sets the files back
-								to how they were before it.
+								Brings back the 2 turns the edit folded, and the files as they
+								were.
 							</li>
 							<li>The edited message and what followed it fold instead.</li>
 							<li>Files you changed since stay.</li>

@@ -24,7 +24,7 @@ describe("handoff-line helpers", () => {
 				omitted: null,
 			},
 		};
-		const expectedFull = `Codex, GPT-4, took over from Claude at ${formatClock(at)}, in a fresh session. It got the brief and report.`;
+		const expectedFull = `Codex, GPT-4, took over from Claude at ${formatClock(at)} with the brief and report.`;
 		expect(handoffRecord(viaFull, at, names)).toBe(expectedFull);
 
 		const viaMinimal = {
@@ -36,7 +36,7 @@ describe("handoff-line helpers", () => {
 				omitted: null,
 			},
 		};
-		const expectedMinimal = `Codex, took over at ${formatClock(at)}, in a fresh session. It got the brief and report.`;
+		const expectedMinimal = `Codex, took over at ${formatClock(at)} with the brief and report.`;
 		expect(handoffRecord(viaMinimal, at, names)).toBe(expectedMinimal);
 	});
 

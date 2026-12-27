@@ -81,10 +81,10 @@ export function LatestNote({
 		return (
 			<Note tone="bad" icon={<TriangleAlert />}>
 				<strong>The last run failed.</strong>{" "}
-				{tick.run.error ?? "The run stopped."}{" "}
-				{schedule.enabled && schedule.nextRunAt
-					? `The next run is still due ${whenText(schedule.nextRunAt)}.`
-					: ""}
+				{tick.run.error ?? "The run stopped."}
+				{schedule.enabled && schedule.nextRunAt && (
+					<div>Next run {whenText(schedule.nextRunAt)}</div>
+				)}
 				<div className="mt-2 flex flex-wrap gap-2">
 					<Button variant="secondary" asChild>
 						<Link {...threadLink(tick.run)}>Open the run</Link>

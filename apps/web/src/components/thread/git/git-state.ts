@@ -38,7 +38,7 @@ export function gitLine(g: GitState): string {
 		case "conflict":
 			return `${g.op ? OP_WORD[g.op] : "A merge"} stopped on ${plural(g.count, "conflicting file")}: ${list(g.files, g.count)}.`;
 		case "rewritten":
-			return `${g.branch} was rewritten on ${where(g.remote, g.branch)}${split(g)}; re-read the diff.`;
+			return `${g.branch} was rewritten on ${where(g.remote, g.branch)}${split(g)}.`;
 		case "gone":
 			return `${g.branch} was deleted on ${where(g.upstream, g.branch)}.`;
 		case "moved":

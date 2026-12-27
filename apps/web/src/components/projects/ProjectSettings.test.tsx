@@ -239,7 +239,7 @@ describe("where a project's value comes from", () => {
 
 	it("names the app's value and offers Reset on an overridden one", async () => {
 		const p = await open({ override: { branchPrefix: "feat" } });
-		expect(p.origin("branchPrefix")).toBe("Project override. App: app");
+		expect(p.origin("branchPrefix")).toBe("Overrides app: app");
 		expect(p.byId("project-setting-branchPrefix-reset")?.textContent).toBe(
 			"Reset",
 		);
@@ -248,7 +248,7 @@ describe("where a project's value comes from", () => {
 	it("counts an empty setup as an override and still names the app's command", async () => {
 		const p = await open({ override: { setup: {} } });
 		expect(p.origin("setup")).toBe(
-			"Project override. App: macOS and Linux: pnpm install",
+			"Overrides app: macOS and Linux: pnpm install",
 		);
 		expect(p.byId("project-setting-setup-reset")?.textContent).toBe("Reset");
 		expect(p.input("Setup command on macOS and Linux").value).toBe("");
@@ -265,7 +265,7 @@ describe("changing a project's settings", () => {
 		await p.settled();
 		expect(p.server.patches).toStrictEqual([{ revision: 7, reset: ["setup"] }]);
 		expect(p.origin("setup")).toBe("From app");
-		expect(p.origin("branchPrefix")).toBe("Project override. App: app");
+		expect(p.origin("branchPrefix")).toBe("Overrides app: app");
 	});
 
 	it("sends a typed branch prefix only on Save, with that key only", async () => {
@@ -398,9 +398,7 @@ describe("changing a project's settings", () => {
 		await p.reread();
 		expect(p.input("Branch prefix").value).toBe("next");
 		expect(p.input("Setup command on macOS and Linux").value).toBe("make");
-		expect(p.origin("setup")).toBe(
-			"Project override. App: macOS and Linux: npm ci",
-		);
+		expect(p.origin("setup")).toBe("Overrides app: macOS and Linux: npm ci");
 		expect(p.input("Teardown command on macOS and Linux").value).toBe(
 			"make clean",
 		);

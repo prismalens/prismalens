@@ -207,7 +207,7 @@ describe("NewThread instance readiness (#1398)", () => {
 		const reason = under();
 		await trySend("rename it");
 		expect([reason, startThread.mock.calls]).toEqual([
-			"Codex is not signed in to its model provider. Run codex login in a terminal, then retry. Check it in Settings, Agent.",
+			"Codex isn't signed in. Run codex login in a terminal, then retry. Check it in Settings, Agent.",
 			[],
 		]);
 	});
@@ -246,7 +246,7 @@ describe("NewThread beside a panel that explains the agent (#1239 design round 3
 		const reason = under();
 		await trySend("rename it");
 		expect([reason, startThread.mock.calls.length]).toEqual([
-			"Codex is not signed in to its model provider. Run codex login in a terminal, then retry. Check it in Settings, Agent.",
+			"Codex isn't signed in. Run codex login in a terminal, then retry. Check it in Settings, Agent.",
 			0,
 		]);
 	});

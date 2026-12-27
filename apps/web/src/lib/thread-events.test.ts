@@ -211,7 +211,7 @@ describe("deriveTranscript: handoff record", () => {
 		expect(lineItems[0]).toEqual({
 			kind: "line",
 			key: "handoff-main-1",
-			text: `Codex, GPT-6.1, took over from Claude Code at ${formatClock(ts)}, in a fresh session. It got your message and 2 replies.`,
+			text: `Codex, GPT-6.1, took over from Claude Code at ${formatClock(ts)} with your message and 2 replies.`,
 		});
 		expect(dividerItems).toHaveLength(0);
 	});
@@ -283,7 +283,7 @@ describe("deriveTranscript: handoff record", () => {
 		expect(lineItems[0]).toEqual({
 			kind: "line",
 			key: "handoff-main-1",
-			text: `Codex, took over at ${formatClock(ts)}, in a fresh session. It got your message.`,
+			text: `Codex, took over at ${formatClock(ts)} with your message.`,
 		});
 	});
 

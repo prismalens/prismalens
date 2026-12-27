@@ -1741,7 +1741,7 @@ describe("AgentDetail incompatible ACP protocol (#1489)", () => {
 			version: "0.9.0",
 			n: 2,
 			sentence:
-				"Claude Code's ACP adapter at /opt/adapters/claude-agent-acp (0.9.0) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+				"Claude Code's ACP adapter at /opt/adapters/claude-agent-acp (0.9.0) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter.",
 		},
 		{
 			id: "codex" as const,
@@ -1749,7 +1749,7 @@ describe("AgentDetail incompatible ACP protocol (#1489)", () => {
 			version: null,
 			n: 0,
 			sentence:
-				"Codex's ACP adapter at /opt/adapters/codex-acp uses protocol 0; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+				"Codex's ACP adapter at /opt/adapters/codex-acp uses protocol 0; this PrismaLens supports 1. Update or remove that adapter.",
 		},
 	])(
 		"$id's adapter from PATH (version $version) is named by path, to update or remove",

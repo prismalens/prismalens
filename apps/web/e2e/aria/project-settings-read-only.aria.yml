@@ -13,7 +13,7 @@
   - /placeholder: macOS and Linux, e.g. pnpm install
 - textbox "Setup command on Windows" [disabled]:
   - /placeholder: Windows, e.g. pnpm install
-- text: /Teardown command From app Runs before a workspace is removed, for \d+ seconds at most\. Changes are checked again after it\./
+- text: /Teardown command From app Runs before a workspace is removed, for \d+ seconds at most\./
 - textbox "Teardown command on macOS and Linux" [disabled]:
   - /placeholder: macOS and Linux, e.g. pnpm install
 - textbox "Teardown command on Windows" [disabled]:

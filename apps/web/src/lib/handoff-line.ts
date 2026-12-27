@@ -16,7 +16,7 @@ export function handoffRecord(
 ): string {
 	const model = via.model ? `, ${names.model(via.model)}` : "";
 	const from = via.handoff.from ? ` from ${names.agent(via.handoff.from)}` : "";
-	return `${names.agent(via.harness)}${model}, took over${from} at ${formatClock(at)}, in a fresh session. It got ${via.handoff.carried}.`;
+	return `${names.agent(via.harness)}${model}, took over${from} at ${formatClock(at)} with ${via.handoff.carried}.`;
 }
 
 /** True once a follow-up went to a fresh session: earlier usage was another session's (ruling 13). */

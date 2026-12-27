@@ -551,7 +551,7 @@ export const appGallery: GallerySection[] = [
 					<InterruptedDock
 						cause="agent_exit"
 						onResume={noop}
-						notResumed="Claude Code exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying."
+						notResumed="Claude Code exited 3 times in a row."
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
@@ -560,7 +560,7 @@ export const appGallery: GallerySection[] = [
 					</span>
 					<InterruptedDock
 						onResume={noop}
-						notResumed="PrismaLens was off for 26 hours, and a run resumes on its own only within a day of stopping."
+						notResumed="PrismaLens was off for 26 hours; a run resumes only within a day."
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
@@ -570,7 +570,7 @@ export const appGallery: GallerySection[] = [
 					<InterruptedDock
 						cause="sign_in"
 						onResume={noop}
-						notResumed="Claude Code needs you to sign in again before it can reopen this thread's conversation."
+						notResumed="Claude Code needs you to sign in again."
 						signIn={{ agent: "claude-code", command: "claude /login" }}
 					/>
 				</div>
@@ -581,7 +581,7 @@ export const appGallery: GallerySection[] = [
 					<InterruptedDock
 						cause="reopen"
 						onResume={noop}
-						notResumed={`Claude Code could not reopen this thread's conversation ("Internal error"). Resume tries again.`}
+						notResumed={`Claude Code could not reopen the conversation ("Internal error").`}
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
@@ -592,7 +592,7 @@ export const appGallery: GallerySection[] = [
 						cause="provider"
 						onResume={noop}
 						onSkip={noop}
-						notResumed={`Claude Code's model provider refused the message ("Provider refused request (400): bad message"). Resume sends it again, or carry on without it.`}
+						notResumed={`The provider said "Provider refused request (400): bad message".`}
 					/>
 				</div>
 				<div className="flex flex-col gap-1">

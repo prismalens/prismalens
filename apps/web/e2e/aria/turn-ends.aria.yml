@@ -27,7 +27,7 @@
 - log:
   - list:
     - listitem:
-      - paragraph: "/Failed at \\d+:\\d+: The model provider was busy\\. Nothing is wrong with your setup\\. Try again in a minute, or pick another model\\./"
+      - paragraph: "/Failed at \\d+:\\d+: The model provider was busy\\. Try again in a minute, or pick another model\\./"
       - group: The provider's error
 - text: "/Failed: \\d+ rate_limit_error: Number of requests exceeded/"
 - log:

@@ -438,13 +438,11 @@ const NAMED_MAX = 2;
 /** What a new worktree holds, saying first what it can't. */
 function whatComesBack(gone: ThreadRoots["gone"]): string {
 	const lost = gone.filter((g) => g.from === "start");
-	const folders = gone.length > 1 ? "folders" : "folder";
 	if (lost.length === gone.length)
-		return `Later commits and uncommitted changes in the deleted ${folders} are lost.`;
-	const back = `commits come back; uncommitted changes in the deleted ${folders} don't.`;
+		return "Later commits and uncommitted changes are lost.";
 	return lost.length
-		? `Later commits in ${lost.map((g) => g.name).join(", ")} are lost. Other ${back}`
-		: `C${back.slice(1)}`;
+		? `Uncommitted changes are lost, and later commits in ${lost.map((g) => g.name).join(", ")}.`
+		: "Commits come back; uncommitted changes don't.";
 }
 
 function CheckAgain({
@@ -511,7 +509,8 @@ export function GoneDock({
 						"It is back."
 					) : (
 						<span className="[overflow-wrap:anywhere]">
-							{whatComesBack(gone)} New worktree{gone.length > 1 && "s"}:{" "}
+							<span className="block">{whatComesBack(gone)}</span>
+							New worktree{gone.length > 1 && "s"}:{" "}
 							{named.map(startsAt).join("; ")}
 							{more ? (
 								<>

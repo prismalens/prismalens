@@ -7,12 +7,12 @@ import { failureSentence, failureStatusLine } from "./failure-sentence";
 describe("failureStatusLine", () => {
 	it("says an auth-required failure plainly, raw text kept as detail (#831 v5-39)", () => {
 		expect(failureStatusLine("Codex", "Authentication required")).toBe(
-			"Codex is not signed in to its model provider. Sign in with its own CLI, then retry.",
+			"Codex isn't signed in. Sign in with its CLI, then retry.",
 		);
 		expect(
 			failureSentence("Codex", "Internal error: auth_required"),
 		).toMatchObject({
-			said: "Codex is not signed in to its model provider.",
+			said: "Codex isn't signed in.",
 			detail: "Internal error: auth_required",
 		});
 	});
@@ -22,7 +22,7 @@ describe("failureStatusLine", () => {
 			'Codex answered "Error: 权限不足".',
 		);
 		const none = {
-			said: "The agent's session ended without giving a reason. Retry runs it again from here.",
+			said: "The session ended without a reason. Retry runs it again.",
 			words: null,
 		};
 		expect(failureSentence("Codex", "Error:")).toEqual(none);
@@ -62,9 +62,9 @@ describe("failureSentence", () => {
 				"harness exited early (code=1 signal=null): Not logged in. Run claude /login",
 			),
 		).toEqual({
-			said: "Claude Code is not signed in to its model provider.",
+			said: "Claude Code isn't signed in.",
 			words: null,
-			next: "Sign in with its own CLI, then retry.",
+			next: "Sign in with its CLI, then retry.",
 			detail: "Not logged in. Run claude /login",
 			// Each failure names who raised it (stop sources, #1101 cat 23).
 			source: "agent",
@@ -77,14 +77,14 @@ describe("failureSentence", () => {
 		).toMatchObject({
 			said: "Claude Code's sign-in has expired.",
 			words: null,
-			next: "Sign in to Claude Code again, then start a new run.",
+			next: "Sign in again, then retry.",
 		});
 	});
 
 	// $adab5e11c: a failure with no recorded error says what is known and what to do.
 	it("says what is known and offers Retry when nothing was recorded", () => {
 		expect(failureSentence("OpenCode", null)).toEqual({
-			said: "The agent's session ended without giving a reason. Retry runs it again from here.",
+			said: "The session ended without a reason. Retry runs it again.",
 			words: null,
 		});
 	});
@@ -101,7 +101,7 @@ describe("failureSentence", () => {
 			"}",
 		].join("\n");
 		expect(failureSentence("OpenCode", error)).toMatchObject({
-			said: "OpenCode is not signed in to its model provider.",
+			said: "OpenCode isn't signed in.",
 			detail: '"message": "not signed in to its provider"',
 		});
 	});
@@ -134,9 +134,9 @@ describe("failureSentence on PrismaLens's own notice", () => {
 		const notice =
 			"Not resumed: Codex isn't signed in on studio-mac. Sign in there, then resume.";
 		expect(failureSentence("OpenCode", notice)).toEqual({
-			said: "OpenCode is not signed in to its model provider.",
+			said: "OpenCode isn't signed in.",
 			words: null,
-			next: "Sign in with its own CLI, then retry.",
+			next: "Sign in with its CLI, then retry.",
 			detail: notice,
 			source: "agent",
 		});
