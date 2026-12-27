@@ -2,12 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	AgentProposalChangeSchema,
 	type Proposal,
 	type ProposalChange,
-	ProposalChangeSchema,
 } from "@prismalens/contracts/schemas";
 import {
 	defineHarnessTool,
+	type Failure,
 	fail,
 	type HarnessTool,
 	registered,
@@ -20,7 +21,7 @@ export interface ProposalsData {
 		runId: string,
 		change: ProposalChange,
 		why: string,
-	): Promise<Proposal | { error: string; invalid?: true }>;
+	): Promise<Proposal | { error: string; invalid?: true; failure?: Failure }>;
 }
 
 /** One card for any change an agent proposes; nothing changes until the user applies it (#1024). */
@@ -31,7 +32,7 @@ export function proposeTools(data: ProposalsData): HarnessTool[] {
 			group: "record",
 			serves: ANYWHERE,
 			input: z.object({
-				change: ProposalChangeSchema,
+				change: AgentProposalChangeSchema,
 				why: z.string().trim().min(1).max(1_000),
 			}),
 			run: async ({ change, why }, ctx) => {
@@ -53,6 +54,48 @@ export function proposeTools(data: ProposalsData): HarnessTool[] {
 						proposalId: r.id,
 						state: r.state,
 						next: "The user applies or dismisses it on the card; you hear nothing more unless they tell you.",
+					},
+				};
+			},
+		}),
+		defineHarnessTool({
+			...registered("pl_project_add"),
+			group: "core",
+			serves: ANYWHERE,
+			input: z.object({
+				source: z
+					.string()
+					.trim()
+					.min(1)
+					.max(1_000)
+					.describe("The folder's full path, or the git address."),
+				why: z
+					.string()
+					.trim()
+					.min(1)
+					.max(1_000)
+					.describe("Shown to the user on the card."),
+			}),
+			run: async ({ source, why }, ctx) => {
+				const r = await data.propose(
+					ctx.runId,
+					{ kind: "project_add", source },
+					why,
+				);
+				if ("failure" in r && r.failure) return r.failure;
+				if ("error" in r)
+					return r.invalid
+						? fail("invalid_input", r.error, "Name another folder or address.")
+						: fail(
+								"limit_reached",
+								r.error,
+								"Wait for the user to apply or dismiss the open cards before proposing more.",
+							);
+				return {
+					value: {
+						proposalId: r.id,
+						state: r.state,
+						next: "The project is added when the user clicks Apply on the card; you hear nothing more unless they tell you.",
 					},
 				};
 			},

@@ -182,7 +182,8 @@ const LIMITS: UsageLimits = {
 				},
 			],
 		},
-		{ agent: "codex", windows: [] },
+		{ agent: "codex", windows: [], empty: "no-run-yet", triedAt: at(-13) },
+		{ agent: "opencode", windows: [], empty: "not-reported" },
 	],
 };
 
@@ -286,7 +287,7 @@ export const usageGallery: GallerySection[] = [
 	},
 	{
 		id: "usage-limits",
-		title: "Usage: limits, one agent reports none",
+		title: "Usage: limits, and a read that failed",
 		render: () => panel("limits", WITH_DATA),
 	},
 	{

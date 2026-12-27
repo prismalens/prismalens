@@ -16,6 +16,7 @@ export type Edge =
 			to: "list";
 	  }
 	| { from: "search"; key: "ArrowLeft"; at: "caret-start"; to: "rail" }
+	| { from: "search"; key: "ArrowDown" | "Enter"; to: "results" }
 	| { from: "rail"; key: "ArrowRight"; to: "search" }
 	| { from: "rail-last"; key: "ArrowDown"; to: "rail-action" }
 	| { from: "rail-action"; key: "ArrowUp"; to: "rail-last" }
@@ -51,6 +52,11 @@ export function escapedHere(e: KeyboardEvent<HTMLElement>) {
 export function plainKey(e: KeyboardEvent, allowShift = false) {
 	if (composing(e)) return false;
 	return !(e.altKey || e.ctrlKey || e.metaKey || (!allowShift && e.shiftKey));
+}
+
+/** Edge search → results: Down or Enter in a search field whose results take the real focus. */
+export function intoResults(e: KeyboardEvent) {
+	return plainKey(e) && (e.key === "ArrowDown" || e.key === "Enter");
 }
 
 /**

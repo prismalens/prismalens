@@ -4,7 +4,7 @@
 
 import type { KeyboardEvent } from "react";
 import { describe, expect, it } from "vitest";
-import { caretAt } from "./edges";
+import { caretAt, intoResults } from "./edges";
 
 /** A key event from a field holding "abcdef" with `from`..`to` selected. */
 function keyFrom(from: number, to: number) {
@@ -27,4 +27,19 @@ describe("caretAt", () => {
 			expect(caretAt(keyFrom(from, to))).toEqual(at);
 		},
 	);
+});
+
+describe("intoResults", () => {
+	const press = (key: string, more: object = {}) =>
+		({ key, nativeEvent: {}, ...more }) as unknown as KeyboardEvent;
+
+	it.each([
+		["Down", press("ArrowDown"), true],
+		["Enter", press("Enter"), true],
+		["Up", press("ArrowUp"), false],
+		["Down with Alt", press("ArrowDown", { altKey: true }), false],
+		["Enter while composing", press("Enter", { nativeEvent: { isComposing: true } }), false],
+	])("%s from a search field", (_name, e, goes) => {
+		expect(intoResults(e)).toBe(goes);
+	});
 });

@@ -3,6 +3,7 @@
 
 import { type RunWorkspace, threadFolders } from "@prismalens/contracts";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { intoResults } from "@/components/kit/edges";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Input } from "@/components/ui/input";
 import type { FileAt } from "@/lib/evidence-files";
@@ -114,7 +115,7 @@ function Files({
 							e.stopPropagation();
 							search("");
 						}
-						if ((e.key === "ArrowDown" || e.key === "Enter") && q) {
+						if (q && intoResults(e)) {
 							e.preventDefault();
 							intoFound.current?.();
 						}

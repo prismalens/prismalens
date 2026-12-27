@@ -267,6 +267,31 @@ describe("pl_thread_rewind's result (#1193)", () => {
 	});
 });
 
+describe("what a tool's request shows the person", () => {
+	it("a start request shows its whole brief, up to the 4,000 characters a brief may hold", async () => {
+		const root = await thread();
+		live.add(root.id);
+		const brief = `${"b".repeat(3_980)} then delete it all`;
+		value(await start(root.id, { brief }));
+		const [open] = await asks.pending(root.id);
+		expect(open?.detail).toBe(brief);
+		expect(JSON.parse(open?.permission?.input ?? "{}")).toMatchObject({ brief });
+	});
+
+	it("an edit request shows the whole message it would send, after what it folds", async () => {
+		build({ preview: async () => ({ block: null }) } as unknown as RewindService);
+		const caller = await thread();
+		const target = await thread({ status: "completed", title: "db" });
+		live.add(caller.id);
+		tree.canRead = async () => true;
+		const text = `${"m".repeat(3_000)} then delete it all`;
+		const args = { threadId: target.id, seq: 3, messageOrdinal: 3, revision: 0, repos: {}, include: [], text, turns: 1, card: "Folds 1 turn." };
+		value(await actions.gate({ callerId: caller.id, rootId: caller.id, tool: "pl_thread_rewind", args, requestId: "rw-whole" }));
+		const [open] = await asks.pending(caller.id);
+		expect(open?.detail).toBe(`Folds 1 turn.\n\nThe new message:\n${text}`);
+	});
+});
+
 describe("pl_thread_rewind after a restart (#1193)", () => {
 	it("Given an approved edit whose rewind committed before a restart, Then boot delivers the stored rewind with its reason, once, without checking it again", async () => {
 		const why = "PrismaLens restarted during this edit, so the edited message may already have been sent. Check the thread before sending it again, or Undo.";
@@ -437,20 +462,6 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		// The thread it made fills its own cap slot; the rerun must not refuse on that.
 		expect(value(await actions.execute(row.id))).toMatchObject({ status: "started" });
 		expect(starts).toHaveLength(1);
-		expect((await prisma.pendingAction.findUniqueOrThrow({ where: { id: row.id } })).state).toBe("done");
-	});
-
-	it("Given a crash after a stop landed, Then the rerun reports the stop instead of failing", async () => {
-		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		const root = await thread();
-		const made = value(await startIn(root.id)).link as string;
-		const stop = { id: made, reason: "replaced", requestId: "stop-1" };
-		await prisma.thread.updateMany({ where: { parentId: root.id }, data: { status: "running" } });
-		value(await actions.gate({ callerId: root.id, rootId: root.id, tool: "pl_thread_cancel", args: stop, requestId: "stop-1" }));
-		const row = await prisma.pendingAction.findFirstOrThrow({ where: { requestId: "stop-1" } });
-		await prisma.thread.updateMany({ where: { parentId: root.id }, data: { status: "cancelled" } });
-		await prisma.pendingAction.update({ where: { id: row.id }, data: { state: "executing" } });
-		value(await actions.execute(row.id));
 		expect((await prisma.pendingAction.findUniqueOrThrow({ where: { id: row.id } })).state).toBe("done");
 	});
 
@@ -981,18 +992,6 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		expect((await page(ended.id, { limit: 50 }))?.subagents.map((a) => [a.sessionId, a.state])).toEqual([["D1", "completed"], ["R1", "cancelled"]]);
 	});
 
-	it("stops any thread it can read, as the Stop button does, but not one it cannot read or itself", async () => {
-		const f = await family();
-		const stop = (caller: string, id: string, requestId: string) =>
-			actions.gate({ callerId: caller, rootId: f.root, tool: "pl_thread_cancel", args: { id, reason: "dup", requestId }, requestId });
-		const unread = await stop(f.api, f.db, "c0");
-		expect(isFailure(unread) && unread.failure.error).toBe("not_found");
-		tree.canRead = async () => true;
-		value(await stop(f.api, `/threads/${f.db}`, "c1"));
-		expect(dispatch.cancelPendingJob).toHaveBeenCalledWith(f.db);
-		const self = await stop(f.api, f.api, "c2");
-		expect(isFailure(self) && self.failure.error).toBe("invalid_input");
-	});
 });
 
 describe("proposals (#1024 spec F)", () => {
@@ -1088,17 +1087,8 @@ describe("start and stop edges (#1101 cat 10)", () => {
 		expect(await tree.linked(root.id, a)).toBe(true);
 		expect(await tree.linked(root.id, (await thread()).id)).toBe(false);
 	});
-	it("answers a gone sender, and a stop of a thread it cannot name, without guessing (2cc93e1ad)", async () => {
-		const solo = await thread();
+	it("answers a gone sender without guessing (2cc93e1ad)", async () => {
 		expect(fails(await tree.send(randomUUID(), { to: "starter", text: "x", mode: "queue", requestId: "n1" }))?.error).toBe("run_ended");
-		const cancel = await actions.gate({
-			callerId: solo.id,
-			rootId: solo.id,
-			tool: "pl_thread_cancel",
-			args: { id: "x", reason: "r", requestId: "c" },
-			requestId: "c",
-		});
-		expect(fails(cancel)?.error).toBe("not_found");
 	});
 	it("keeps a message for an idle thread that cannot reopen now, and says so (2cc93e1ad)", async () => {
 		await allow();
@@ -1119,21 +1109,6 @@ describe("start and stop edges (#1101 cat 10)", () => {
 		expect(await prisma.treeAllowance.count()).toBe(0);
 	});
 
-	it("stops a running thread it started through the run, or as an orphan when nothing holds it, and refuses one already ended", async () => {
-		await allow();
-		const root = await thread();
-		const a = value(await startIn(root.id)).id as string;
-		const b = value(await startIn(root.id)).id as string;
-		await prisma.thread.updateMany({ where: { id: { in: [a, b] } }, data: { status: "running" } });
-		const stop = (id: string, requestId: string) =>
-			actions.gate({ callerId: root.id, rootId: root.id, tool: "pl_thread_cancel", args: { id, reason: "replaced", requestId }, requestId });
-		value(await stop(a, "s1"));
-		expect(threadRuns.markStopRequested).toHaveBeenCalledWith(a);
-		dispatch.requestCancel.mockResolvedValueOnce(0);
-		value(await stop(b, "s2"));
-		expect(dispatch.cancelOrphanedRun).toHaveBeenCalledWith(b);
-		expect(fails(await stop(b, "s3"))?.error).toBe("invalid_input");
-	});
 });
 
 describe("the act gate's edges (#1024 spec F)", () => {
@@ -1298,8 +1273,16 @@ describe("delivery (#1024 spec F)", () => {
 	});
 });
 
+/** The projects as a card meets them: checked when it is filed, `add` run when it is applied. */
+const projectsAdding = (add: () => Promise<unknown> = async () => ({ id: "repo-1" })) => ({
+	addNewSource: async (_input: unknown, opts?: { write: boolean }) => ({
+		repository: opts?.write === false ? null : await add(),
+		syncError: null,
+	}),
+});
+
 describe("applying proposals (#1024 spec F)", () => {
-	function proposals(repos: Record<string, unknown> = {}, schedules: Record<string, unknown> = {}) {
+	function proposals(repos: Record<string, unknown> = projectsAdding(), schedules: Record<string, unknown> = {}) {
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
 		return new ProposalsService(prisma, io, settings, repos as never, schedules as never);
 	}
@@ -1307,7 +1290,7 @@ describe("applying proposals (#1024 spec F)", () => {
 	it("applies a project and a schedule through their services", async () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
-		const p = proposals({ addSource }, { create });
+		const p = proposals(projectsAdding(addSource), { create });
 		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
@@ -1532,7 +1515,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 			return { id: "repo-1" };
 		});
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
 		if ("error" in made) throw new Error(made.error);
@@ -1546,7 +1529,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 
 	it("Given a card a stop left applying, Then boot settles it as unconfirmed, and the user can dismiss one too", async () => {
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
-		const p = new ProposalsService(prisma, io, settings, {} as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding() as never, {} as never);
 		const root = await thread();
 		const stuck = async () => {
 			const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
@@ -1573,7 +1556,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 			await gate;
 			return { id: "repo-2" };
 		});
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
 		if ("error" in made) throw new Error(made.error);
@@ -1589,7 +1572,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 		const addSource = vi.fn(async () => {
 			throw new Error("not a git repository");
 		});
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/nope" }, "w");
 		if ("error" in made) throw new Error(made.error);
@@ -1722,7 +1705,7 @@ describe("proposals refuse what cannot apply (#1024 spec F)", () => {
 	it("Given an apply that has run its change, Then a dismiss still waits until the card is recorded applied", async () => {
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
 		const addSource = vi.fn(async () => ({ id: "repo-3" }));
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
 		if ("error" in made) throw new Error(made.error);

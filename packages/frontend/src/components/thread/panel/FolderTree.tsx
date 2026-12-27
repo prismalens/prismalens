@@ -8,6 +8,7 @@ import {
 	type RefObject,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -163,7 +164,8 @@ export function FolderTree({
 	);
 	const [open, setOpen] = useState<string[]>(() => [...wanted.current]);
 	const disk = useFolders({ threadId, roots, open, live });
-	const rows = rowsOf(roots, disk.listed);
+	const { listed } = disk;
+	const rows = useMemo(() => rowsOf(roots, listed), [roots, listed]);
 	const { model } = useFileTree({
 		paths: rows,
 		initialExpansion: "closed",
@@ -181,8 +183,6 @@ export function FolderTree({
 
 	const shown = useRef<ReadonlySet<string> | null>(null);
 	if (!shown.current) shown.current = new Set(rows);
-	const { listed } = disk;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `rows` is `listed` spelled out.
 	useLayoutEffect(() => {
 		const isOpen = (row: string) => {
 			const item = model.getItem(row);
@@ -214,7 +214,7 @@ export function FolderTree({
 		};
 		note();
 		return model.subscribe(note);
-	}, [model, listed, memory]);
+	}, [model, rows, memory]);
 
 	// Back where it was left, once every folder open then has its rows.
 	const placed = useRef(false);
