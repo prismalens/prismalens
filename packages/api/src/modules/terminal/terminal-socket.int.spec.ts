@@ -371,7 +371,7 @@ describe("TerminalSocketServer", () => {
 		});
 		const { status } = await open(await ticketFor(), {}, "thread=t-42&project=p-7");
 		expect(status).toBe("open");
-		expect(folder).toHaveBeenCalledWith({ thread: "t-42", project: "p-7" });
+		expect(folder).toHaveBeenCalledWith({ thread: "t-42", project: "p-7", member: null });
 		expect(cwds).toEqual(["/repo/worktree-1"]);
 	});
 

@@ -298,7 +298,7 @@ describe("the level a message would run at", () => {
 		const before = await everything();
 		const spy = vi
 			.spyOn(resolved<DispatchService>(DispatchService), "followUpLevel")
-			.mockResolvedValueOnce("full-access");
+			.mockReturnValueOnce("full-access");
 		expect(await sendAs(app, threadId)).toEqual({ code: "above_level" });
 		expect(spy).toHaveBeenCalledTimes(1);
 		expect(await everything()).toEqual(before);

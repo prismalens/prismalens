@@ -213,7 +213,7 @@ describe("a later turn is not the app's", () => {
 		});
 		const data = { ...JSON.parse(payload), turn: { id: "cut-1" } };
 		expect(
-			await (dispatch as unknown as { rearmHeld: (...a: unknown[]) => Promise<boolean> }).rearmHeld(id, "answer", data, NOW, { cut: "cut-1" }),
+			await (dispatch as unknown as { rearmHeld: (...a: unknown[]) => Promise<boolean> }).rearmHeld(id, data, NOW, { cut: "cut-1" }),
 		).toBe(true);
 		expect((await row(id)).stoppedBy).toBeNull();
 		await personStops(id);

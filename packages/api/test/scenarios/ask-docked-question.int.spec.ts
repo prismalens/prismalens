@@ -151,6 +151,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		expect(opened.map((a) => [a.kind, a.title])).toEqual([["question", "Which environment is slow?"]]);
 		const feed = await pl.api<{ units: { threads: { id: string; waitingAsk?: unknown }[] }[] }>("/threads/feed");
 		expect(feed.units.flatMap((u) => u.threads).find((t) => t.id === runId)?.waitingAsk).toEqual({
+			askId: opened[0]?.askId,
 			kind: "question",
 			title: "Which environment is slow?",
 		});

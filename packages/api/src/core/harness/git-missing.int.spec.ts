@@ -58,7 +58,7 @@ describe.runIf(process.platform === "win32")("only a git.cmd on the PATH", () =>
 		const create = vi.fn(async ({ data }: { data: Record<string, unknown> }) => data);
 		const prisma = {
 			withRemoved: {
-				$transaction: (fn: (tx: unknown) => unknown) => fn({ repository: { findFirst: async () => null, create } }),
+				$transaction: (fn: (tx: unknown) => unknown) => fn({ repository: { findFirst: async () => null, findMany: async () => [], create } }),
 			},
 		};
 		const service = new RepositoriesService(prisma as never, new RepoSourceService(), {} as never, {} as never);

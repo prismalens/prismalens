@@ -21,7 +21,7 @@ afterAll(async () => {
 }, 60_000);
 
 const PROMPT =
-	"Repeat why the checkout service returns intermittent gateway timeouts whenever traffic spikes after the nightly deploy and list every suspicious change. Then compare the pool settings. Do not change anything yet.";
+	"Investigate why the checkout service returns intermittent gateway timeouts whenever traffic spikes after the nightly deploy and list every suspicious change. Then compare the pool settings. Do not change anything yet.";
 
 const titleOfStarted = async (text: string) => {
 	const res = await pl.fetchAs("POST", "/threads", { subject: { kind: "none" }, text });
@@ -33,7 +33,7 @@ const titleOfStarted = async (text: string) => {
 
 describe("the fallback title of a long prompt", () => {
 	it("is cut at a whole word and ends with an ellipsis inside the default 50 characters", async () => {
-		expect(await titleOfStarted(PROMPT)).toBe("Repeat why the checkout service returns…");
+		expect(await titleOfStarted(PROMPT)).toBe("Investigate why the checkout service returns…");
 	});
 
 	it("reads the first sentence after its markdown marks are gone", async () => {
@@ -41,8 +41,8 @@ describe("the fallback title of a long prompt", () => {
 	});
 
 	it.each([
-		[30, "Repeat why the checkout…"],
-		[80, "Repeat why the checkout service returns intermittent gateway timeouts…"],
+		[30, "Investigate why the checkout…"],
+		[80, "Investigate why the checkout service returns intermittent gateway timeouts…"],
 	])("stays inside a configured length of %i, ellipsis included", async (maxLength, title) => {
 		const { HarnessService } = await import("../../core/harness/harness.service.js");
 		const harness = pl.resolve<InstanceType<typeof HarnessService>>(HarnessService)!;

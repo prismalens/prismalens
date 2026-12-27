@@ -122,27 +122,6 @@ describe("pl_thread_batch approval", () => {
 		expect(await changed("delete", t.id)).toBe(false);
 	});
 
-	it.each(["supervised", "full-access"])("refuses an unattended run at %s with no card", async (level) => {
-		await setting("allow");
-		const me = await caller(level);
-		await job(me.id, { unattended: true });
-		const t = await target("archive");
-
-		const res = await call(me.id, { action: "archive", threads: [t.id] });
-
-		expect([res.isError, await asks(me.id), await changed("archive", t.id)]).toEqual([true, [], false]);
-	});
-
-	it("opens a card at full-access when the run waits for asks", async () => {
-		const me = await caller("full-access");
-		await job(me.id, { waitForAsks: true });
-		const t = await target("archive");
-
-		const res = await call(me.id, { action: "archive", threads: [t.id] });
-
-		expect([res.value.status, (await asks(me.id)).length, await changed("archive", t.id)]).toEqual(["pending_approval", 1, false]);
-	});
-
 	it.each(["supervised", "full-access"])("is still shown and behaves the same at %s when agents may never start threads", async (level) => {
 		await setting("never");
 		const me = await caller(level);

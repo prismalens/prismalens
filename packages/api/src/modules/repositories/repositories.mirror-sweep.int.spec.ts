@@ -68,6 +68,7 @@ function service(hooks: { validated?: () => Promise<void>; register: () => Promi
 	const tx = {
 		repository: {
 			findFirst: async () => null,
+			findMany: async () => [],
 			create: async ({ data }: { data: Record<string, unknown> }) => ({ id: "repo-1", ...data }),
 		},
 	};
