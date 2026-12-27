@@ -8,4 +8,4 @@
         - /url: /schedules/s2
       - switch "Daily digest on" [checked] [disabled]
       - paragraph: Check checkout's errors and deploys.
-      - text: /Every 2 h \. Next Thu 5 Nov, \d+:\d+ Claude Code Claude Code/
+      - text: /Every 2 hours \. Next Thu 5 Nov, \d+:\d+ Claude Code Claude Code/

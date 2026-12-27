@@ -10,7 +10,7 @@
       - button "Edit Daily digest"
       - switch "Daily digest on" [checked]
       - paragraph: Check checkout's errors and deploys.
-      - text: /Every 2 h \. Next Thu 5 Nov, \d+:\d+ Claude Code Claude Code/
+      - text: /Every 2 hours \. Next Thu 5 Nov, \d+:\d+ Claude Code Claude Code/
     - listitem:
       - link "Watch checkout":
         - /url: /schedules/s1
@@ -18,4 +18,4 @@
       - button "Edit Watch checkout"
       - switch "Watch checkout on" [checked]
       - paragraph: Check checkout's errors and deploys.
-      - text: /Every 2 h \. Next Thu 5 Nov, \d+:\d+ Claude Code Claude Code/
+      - text: /Every 2 hours \. Next Thu 5 Nov, \d+:\d+ Claude Code Claude Code/

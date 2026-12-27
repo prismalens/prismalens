@@ -9,12 +9,14 @@ import { AgentMark } from "@/components/agent/AgentMark";
 import { modelName } from "@/components/agent/agent-choice";
 import { ContextMenu } from "@/components/kit/Menu";
 import { surfaceEntries } from "@/components/kit/registry";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Press } from "@/components/shared/Press";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { cn } from "@/lib/utils";
+import { shortProject } from "./ProjectName";
 import { whenText } from "./schedule-time";
 import type { Scheduled } from "./scheduled";
 import { useScheduleActs } from "./use-schedule-acts";
@@ -150,6 +152,12 @@ export function ScheduleRow({
 				</div>
 				<Message text={s.message} quiet={quiet} />
 				<div className="col-span-2 mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-meta text-text-3 max-sm:pb-1.5">
+					{/* A stuck row stands outside its project's heading, so it names it. */}
+					{stuck && s.project.name && (
+						<Text overflow="truncate" className="min-w-0">
+							{shortProject(s.project.name)}
+						</Text>
+					)}
 					<span className="shrink-0">
 						<Hint label={words} when={on && !!words}>
 							<span className={cn("tabular-nums", !quiet && "text-text-1")}>

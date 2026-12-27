@@ -153,6 +153,15 @@ export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
 }
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAYS_OF = [
+	"Sundays",
+	"Mondays",
+	"Tuesdays",
+	"Wednesdays",
+	"Thursdays",
+	"Fridays",
+	"Saturdays",
+];
 
 const CRON_FIELDS: [string, number, number][] = [
 	["minute", 0, 59],
@@ -174,11 +183,6 @@ export function cronFault(expr: string): string | null {
 	return null;
 }
 
-/** "6 h" for whole hours, "15 min" for anything else. */
-export function shortSpan(minutes: number): string {
-	return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
-}
-
 /** "1 hour", "6 hours", "45 minutes": a span in words, never a fraction of an hour. */
 export function spanText(minutes: number): string {
 	if (minutes % 60 !== 0)
@@ -186,18 +190,25 @@ export function spanText(minutes: number): string {
 	return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
 }
 
-/** A recurrence as a card's few words (#1101 bar 22.1): "Weekdays 09:00", "Every 15 min"; null for a custom cron. */
+/** A recurrence as a row's words: "Every weekday at 09:00", "Every 30 minutes"; null for a custom cron. */
 export function cadenceText(r: RecurrenceInput): string | null {
 	if (r.type === "once") return "Once";
-	if (r.type === "interval") return `Every ${shortSpan(r.everyMinutes)}`;
+	if (r.type === "interval")
+		return r.everyMinutes === 60
+			? "Every hour"
+			: `Every ${spanText(r.everyMinutes)}`;
 	const f = formOf(r);
 	switch (f.preset) {
 		case "daily":
-			return `Daily ${f.time}`;
+			return `Every day at ${f.time}`;
 		case "weekdays":
-			return `Weekdays ${f.time}`;
-		case "weekly":
-			return `${f.days.map((d) => DAY[d]).join(", ")} ${f.time}`;
+			return `Every weekday at ${f.time}`;
+		case "weekly": {
+			const [day, ...more] = f.days;
+			return more.length || day === undefined
+				? `${f.days.map((d) => DAY[d]).join(", ")} at ${f.time}`
+				: `${DAYS_OF[day]} at ${f.time}`;
+		}
 		default:
 			return null;
 	}

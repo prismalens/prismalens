@@ -350,7 +350,10 @@ function Body(props: ScheduleFormProps) {
 			onSubmit={save}
 			testId="schedule-form"
 		>
-			<div ref={root} className="grid min-w-0 content-start gap-4">
+			<div
+				ref={root}
+				className="grid min-w-0 content-start gap-4 sm:min-h-[25.5rem]"
+			>
 				<Choice
 					label="Where it is sent"
 					first={coarse}

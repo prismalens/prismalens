@@ -44,7 +44,7 @@ export default defineChecks([
 				await expect(row).toBeVisible({ timeout: 20_000 });
 				const text = (await row.innerText()).replace(/\s+/g, " ").trim();
 				const fails: string[] = [];
-				if (!/Weekdays 09:00|Weekdays 9:00/i.test(text)) {
+				if (!/Every weekday at 0?9:00/i.test(text)) {
 					fails.push("the row does not state its cadence");
 				}
 				if (!text.includes("Next "))

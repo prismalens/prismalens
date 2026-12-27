@@ -74,9 +74,10 @@ describe("recurrenceOf (#979)", () => {
 describe("cadenceText (#1101 bar 22.1)", () => {
 	const cron = (expr: string) => ({ type: "cron" as const, expr, timezone: "UTC" });
 	it.each([
-		["0 9 * * 1-5", "Weekdays 09:00"],
-		["30 7 * * *", "Daily 07:30"],
-		["0 18 * * 1,3", "Mon, Wed 18:00"],
+		["0 9 * * 1-5", "Every weekday at 09:00"],
+		["30 7 * * *", "Every day at 07:30"],
+		["0 18 * * 1,3", "Mon, Wed at 18:00"],
+		["0 17 * * 5", "Fridays at 17:00"],
 		["*/5 * * * *", null],
 	])("%s reads %s", (expr, text) => {
 		expect(cadenceText(cron(expr))).toBe(text);
@@ -88,7 +89,7 @@ describe("cadenceText (#1101 bar 22.1)", () => {
 				everyMinutes: 360,
 				anchorAt: "2026-11-05T00:00:00.000Z",
 			}),
-		).toBe("Every 6 h");
+		).toBe("Every 6 hours");
 	});
 });
 

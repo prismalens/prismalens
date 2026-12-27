@@ -6,16 +6,19 @@ import { useState } from "react";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import { ScheduleForm } from "@/components/schedules/ScheduleForm";
 import { ScheduleTemplates } from "@/components/schedules/schedule-templates";
+import { PageActions } from "@/components/settings/PageTop";
 import { Press } from "@/components/shared/Press";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { HelperThread } from "@/components/thread/HelperThread";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAllRepositories } from "@/lib/api/hooks";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
 import { ProjectName } from "./ProjectName";
+
 import { ScheduleDialogs } from "./ScheduleDialogs";
 import { ScheduleRow } from "./ScheduleRow";
 import {
@@ -111,6 +114,17 @@ export function SchedulesList({
 			(s) => s.state !== "stuck" && (all || typed || s.state !== "sent"),
 		),
 	);
+	const wide = useMediaQuery("(min-width: 768px)");
+	const search = (
+		<Input
+			type="search"
+			aria-label="Search schedules"
+			placeholder="Name, project or thread"
+			value={query}
+			onChange={(e) => setQuery(e.target.value)}
+			className="max-md:h-11 md:order-first md:w-56"
+		/>
+	);
 	const rows = (label: string, of: Scheduled[]) => (
 		<ul aria-label={label} className="m-0 list-none p-0">
 			{of.map((s) => (
@@ -126,16 +140,8 @@ export function SchedulesList({
 	);
 	return (
 		<div className="grid gap-7" data-testid="schedule-list">
-			{list.length >= SEARCH_FROM && (
-				<Input
-					type="search"
-					aria-label="Search schedules"
-					placeholder="Name, project or thread"
-					value={query}
-					onChange={(e) => setQuery(e.target.value)}
-					className="max-sm:h-11"
-				/>
-			)}
+			{list.length >= SEARCH_FROM &&
+				(wide ? <PageActions>{search}</PageActions> : search)}
 			{typed && matching.length === 0 && (
 				<Empty testId="schedules-none-found" text="No schedule matches" />
 			)}

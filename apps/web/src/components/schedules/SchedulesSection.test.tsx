@@ -338,7 +338,7 @@ describe("one list of both kinds", () => {
 			["Cache work", "/threads/thread-of-j1"],
 		]);
 		expect(rowOf("Nudge").textContent).toContain("Nudge message");
-		expect(rowOf("Nudge").textContent).toContain("Daily 09:00");
+		expect(rowOf("Nudge").textContent).toContain("Every day at 09:00");
 		expect(rowOf("Report").textContent).toContain("opencode");
 	});
 
@@ -741,13 +741,13 @@ describe("a schedule row's cadence says how often it really runs", () => {
 	});
 
 	it.each([
-		[15, "Every 15 min"],
-		[90, "Every 90 min"],
-		[360, "Every 6 h"],
+		[15, "Every 15 minutes"],
+		[90, "Every 90 minutes"],
+		[360, "Every 6 hours"],
 	])("an interval of %i minutes reads %s", async (m, words) => {
 		const text = await listed(every(m), "ignored");
 		expect(text).toContain(words);
-		expect(text).not.toContain("Every 1 h");
+		expect(text).not.toContain("Every 1 hour");
 	});
 
 	it("a custom cron reads the server's description, not Custom", async () => {

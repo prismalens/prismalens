@@ -24,6 +24,8 @@ import { whenText } from "./schedule-time";
 import type { Scheduled } from "./scheduled";
 import { useScheduleActs } from "./use-schedule-acts";
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** One schedule of either kind: what it sends, where and when, and the messages it sent. */
 export function SchedulePage({
 	s,
@@ -220,7 +222,9 @@ function Facts({ s }: { s: Scheduled }) {
 					})}
 				</Fact>
 			)}
-			{s.next && <Fact term={once ? "Once" : "Next"}>{whenText(s.next)}</Fact>}
+			{s.next && (
+				<Fact term={once ? "Once" : "Next"}>{capital(whenText(s.next))}</Fact>
+			)}
 			{s.sent && (
 				<Fact term="Once">
 					<ThreadLink id={s.sent.threadId} className="font-normal">
