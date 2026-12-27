@@ -392,10 +392,11 @@ export class Citations {
 				rowKey(r.branchId, r.seq) === key ? " (the cited message)" : "";
 			if (e.kind === "operator_message" && !e.hidden && e.text.trim())
 				for (const p of partsOf(e)) {
+					const pr = p.origin.kind === "pr";
 					const author = authorOf(p);
 					const words = reply(p.text.trim(), mark);
 					lines.push(
-						`${ASKED[author]}${mark}:\n${author === "app" ? sentWords(p.origin, words) : words}`,
+						`${pr ? "Pull request update" : ASKED[author]}${mark}:\n${pr || author === "app" ? sentWords(p.origin, words) : words}`,
 					);
 				}
 			if (e.kind !== "agent_step") continue;
