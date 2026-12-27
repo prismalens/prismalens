@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { programOnPath } from "@prismalens/agent-host/path-lookup";
+import { LRUCache } from "lru-cache";
 import { gitEnv } from "../../agents/harness/git-env.js";
 import * as clock from "../../host/clock.js";
 
@@ -156,17 +157,22 @@ export function withFolders(files: string[], cap: number): FileList {
 
 /** The file list of one root, cached for FILE_LIST_TTL_MS (#1024). */
 export class FileLister {
-	private readonly cache = new Map<string, { at: number; list: FileList }>();
+	private readonly cache: LRUCache<string, FileList>;
 
 	constructor(
 		private readonly cap = FILE_LIST_CAP,
-		private readonly now: () => number = clock.now,
+		now: () => number = clock.now,
 		private readonly dirCap = DIR_WALK_CAP,
-	) {}
+	) {
+		this.cache = new LRUCache<string, FileList>({
+			max: 50,
+			...clock.expiresAfter(FILE_LIST_TTL_MS, now),
+		});
+	}
 
 	async list(root: string): Promise<FileList> {
-		const hit = this.cache.get(root);
-		if (hit && this.now() - hit.at < FILE_LIST_TTL_MS) return hit.list;
+		const hit = this.cache.peek(root);
+		if (hit) return hit;
 		const tracked = await gitFiles(root);
 		// Not cached: the next keystroke asks git again.
 		if (tracked === "timed-out")
@@ -177,11 +183,7 @@ export class FileLister {
 			...listed,
 			truncated: listed.truncated || !!walked?.truncated,
 		};
-		this.cache.set(root, { at: this.now(), list });
-		if (this.cache.size > 50) {
-			const first = this.cache.keys().next().value;
-			if (first) this.cache.delete(first);
-		}
+		this.cache.set(root, list);
 		return list;
 	}
 }
