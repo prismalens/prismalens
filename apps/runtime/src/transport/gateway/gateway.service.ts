@@ -46,6 +46,7 @@ import { Citations } from "../../threads/references/citations.js";
 import { attachmentsDir } from "../../threads/runs/attachments.service.js";
 import { workspaceBranches } from "../../threads/runs/remote-heads.js";
 import { setAgentTitle } from "../../threads/thread-titles.js";
+import { HttpServerHost } from "../http/server-host.js";
 import { jsonMcpHandler } from "./json-mcp-handler.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
@@ -69,7 +70,6 @@ import {
 	type UsageData,
 	type WatchesData,
 } from "./tools/index.js";
-import { HttpServerHost } from "../http/server-host.js";
 
 /** The route, under the global `api` prefix: one path per run. */
 export const GATEWAY_ROUTE = "mcp/runs/:runId";

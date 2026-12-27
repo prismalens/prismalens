@@ -3,8 +3,8 @@
 
 import { Injectable } from "@nestjs/common";
 import type { Response } from "express";
-import { ImagesService } from "./images.service.js";
 import { Plain } from "../../transport/http/route.js";
+import { ImagesService } from "./images.service.js";
 
 /** `GET /images/{key}`: a raw route, so `<img>` can load it (#1024 E). */
 @Injectable()

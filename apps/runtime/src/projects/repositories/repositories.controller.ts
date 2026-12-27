@@ -9,8 +9,11 @@ import type { Request, Response } from "express";
 import { settingsFor } from "../../agents/harness/run-worktree.js";
 import { isHostOwner, requireHostOwner } from "../../host/access/host.js";
 import { requireOperate, requireOwner } from "../../host/access/owner.js";
+import { implement } from "../../shared/utils/implement.js";
 import type { Repository as PrismaRepository } from "../../store/index.js";
 import { sendImage } from "../../threads/images/images.controller.js";
+import { Contract, Plain } from "../../transport/http/route.js";
+import { uuid } from "../../transport/http/uuid.js";
 import { browseFolders } from "./folder-browser.js";
 import {
 	type DialogDeps,
@@ -22,10 +25,6 @@ import { projectScripts } from "./project-scripts.js";
 import { RepositoriesService } from "./repositories.service.js";
 import { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
-import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
-import { uuid } from "../../transport/http/uuid.js";
-import { Plain } from "../../transport/http/route.js";
 
 const scriptOf = ({
 	name,
@@ -65,7 +64,10 @@ export class RepositoriesController {
 	}
 
 	/** `GET /repositories/{id}/icon`: the repo's own icon file, never any other path (#1024 E). */
-	@Plain("GET", "/repositories/:id/icon", (req, res) => [uuid(req.params.id), res])
+	@Plain("GET", "/repositories/:id/icon", (req, res) => [
+		uuid(req.params.id),
+		res,
+	])
 	async icon(id: string, res: Response): Promise<void> {
 		const found = await this.icons.file(id);
 		if (!found) {

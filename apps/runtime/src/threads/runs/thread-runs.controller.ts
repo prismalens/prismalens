@@ -3,8 +3,8 @@
 
 import { randomUUID } from "node:crypto";
 import { Injectable, Optional } from "@nestjs/common";
-import { ORPCError } from "@orpc/server";
 import type { Router } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import type {
 	AnswerAskResult,
 	JobMessageContext,
@@ -92,6 +92,9 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 }
 
 import * as clock from "../../host/clock.js";
+import { type HttpContext, implement } from "../../shared/utils/implement.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 import { canMeasureFrom, changesBases } from "./changes-base.js";
 import {
 	agentSessionsOf,
@@ -124,9 +127,6 @@ import {
 	revertChanges,
 	type ScopeContext,
 } from "./worktree-scopes.js";
-import { type HttpContext, implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
 
 /** Statuses a run cannot be cancelled from — it has already stopped. */
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set([

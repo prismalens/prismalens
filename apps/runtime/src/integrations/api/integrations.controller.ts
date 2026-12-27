@@ -12,8 +12,10 @@ import type {
 } from "@prismalens/wire/schemas";
 import { requireOwner } from "../../host/access/owner.js";
 import * as clock from "../../host/clock.js";
+import { implement } from "../../shared/utils/implement.js";
 import type { Connection, Integration } from "../../store/index.js";
 import { ImagesService } from "../../threads/images/images.service.js";
+import { Contract } from "../../transport/http/route.js";
 import {
 	type AuthTemplate,
 	getTemplate,
@@ -28,8 +30,6 @@ import type { ConnectionWithIntegration } from "./integrations.service.js";
 import { IntegrationsService } from "./integrations.service.js";
 import { shownError } from "./source-query.js";
 import { SourcesService } from "./sources.service.js";
-import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
 
 /** Git host credentials are instance-wide: only the owner sets them. */
 const CREDENTIALS_OWNER_ONLY =

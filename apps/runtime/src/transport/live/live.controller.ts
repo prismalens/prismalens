@@ -3,10 +3,10 @@
 
 import { Injectable } from "@nestjs/common";
 import { liveContract, STREAM_BEAT_MS } from "@prismalens/wire";
-import { withBeat } from "./beat.js";
-import { liveChanges } from "./live-changes.js";
 import { implement } from "../../shared/utils/implement.js";
 import { Contract } from "../http/route.js";
+import { withBeat } from "./beat.js";
+import { liveChanges } from "./live-changes.js";
 
 @Injectable()
 export class LiveController {

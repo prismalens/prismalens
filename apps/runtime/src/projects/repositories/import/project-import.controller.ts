@@ -5,10 +5,10 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { projectImportContract } from "@prismalens/wire";
 import { isHostOwner, requireHostOwner } from "../../../host/access/host.js";
-import { ProjectImportService } from "./project-import.service.js";
-import { ScanBusy } from "./scan.js";
 import { implement } from "../../../shared/utils/implement.js";
 import { Contract } from "../../../transport/http/route.js";
+import { ProjectImportService } from "./project-import.service.js";
+import { ScanBusy } from "./scan.js";
 
 /**
  * First-run import from the agents' history (#1239). Scan, commit and the card's setting

@@ -13,7 +13,10 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { type PushHealth, pairingContract } from "@prismalens/wire";
 import type { Request } from "express";
+import { implement } from "../../shared/utils/implement.js";
 import { PrismaService } from "../../store/prisma/prisma.service.js";
+import { Contract, Throttled } from "../../transport/http/route.js";
+import { writes } from "../../transport/http/throttle.js";
 import { issueTerminalKey } from "../../transport/terminal/terminal-key-issue.js";
 import {
 	buildPairingUrl,
@@ -31,9 +34,6 @@ import { deviceCookieHeader } from "./device-cookie.js";
 import { InstanceIdentity } from "./instance-identity.js";
 import { requireOwner } from "./owner.js";
 import { Public } from "./public.decorator.js";
-import { implement } from "../../shared/utils/implement.js";
-import { Contract, Throttled } from "../../transport/http/route.js";
-import { writes } from "../../transport/http/throttle.js";
 
 @Injectable()
 export class PairingController {

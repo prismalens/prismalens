@@ -9,6 +9,8 @@ import { ThreadNamerService } from "../agents/harness/thread-namer.service.js";
 import { CronService } from "../automation/cron/cron.service.js";
 import { isOwner, requireOperate, requireOwner } from "../host/access/owner.js";
 import { OPERATE_SCOPE } from "../host/auth/index.js";
+import { implement } from "../shared/utils/implement.js";
+import { Contract } from "../transport/http/route.js";
 import { sharedRead } from "../transport/live/shared-read.js";
 import { ThreadCommandsService } from "./commands/thread-commands.service.js";
 import { CronMessagesService } from "./cron-messages.service.js";
@@ -29,8 +31,6 @@ import { ThreadMenuService } from "./thread-menu.service.js";
 import { ThreadRootsService } from "./thread-roots.service.js";
 import { ThreadStatusService } from "./thread-status.service.js";
 import { ThreadsService } from "./threads.service.js";
-import { implement } from "../shared/utils/implement.js";
-import { Contract } from "../transport/http/route.js";
 
 /** The device may start, continue and stop runs: the host's session, or a device paired to. */
 function canOperate(request: unknown): boolean {

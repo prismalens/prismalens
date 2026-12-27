@@ -8,8 +8,8 @@ import type {
 	Response as ExpressResponse,
 } from "express";
 import { Public } from "../../host/access/public.decorator.js";
-import { GATEWAY_ROUTE, GatewayService } from "./gateway.service.js";
 import { Plain } from "../http/route.js";
+import { GATEWAY_ROUTE, GatewayService } from "./gateway.service.js";
 
 /**
  * The gateway's HTTP face. Public to the session guard on purpose: a device or

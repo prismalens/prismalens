@@ -17,7 +17,14 @@ const NOT_THE_PAGE = /^\/(?:api(?:\/.*)?|orpc\/.+|health(?:\/.*)?)$/i;
 function staticRoot(): string {
 	return (
 		process.env.PRISMALENS_STATIC_DIR ||
-		resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "public")
+		resolve(
+			dirname(fileURLToPath(import.meta.url)),
+			"..",
+			"..",
+			"..",
+			"..",
+			"public",
+		)
 	);
 }
 
@@ -39,7 +46,8 @@ export function serveWebPage(app: Express): void {
 		res.sendFile("index.html", { root }, (error) => {
 			if (!error) return;
 			if (res.headersSent) res.destroy();
-			else next(new NotFoundException(`Cannot ${req.method} ${req.originalUrl}`));
+			else
+				next(new NotFoundException(`Cannot ${req.method} ${req.originalUrl}`));
 		});
 	});
 }

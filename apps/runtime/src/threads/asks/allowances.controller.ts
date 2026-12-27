@@ -4,10 +4,10 @@
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import { allowancesContract } from "@prismalens/wire";
-import { AllowancesService } from "./allowances.service.js";
 import { implement } from "../../shared/utils/implement.js";
 import { Contract, Throttled } from "../../transport/http/route.js";
 import { writes } from "../../transport/http/throttle.js";
+import { AllowancesService } from "./allowances.service.js";
 
 @Throttled(writes)
 @Injectable()

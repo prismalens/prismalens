@@ -6,12 +6,12 @@ import { ORPCError } from "@orpc/server";
 import { threadTreeContract } from "@prismalens/wire";
 import type { Request } from "express";
 import { requireOwner } from "../../host/access/owner.js";
+import { implement } from "../../shared/utils/implement.js";
+import { Contract } from "../../transport/http/route.js";
 import { sharedRead } from "../../transport/live/shared-read.js";
 import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeService } from "./thread-tree.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
-import { implement } from "../../shared/utils/implement.js";
-import { Contract } from "../../transport/http/route.js";
 
 /** A paired device and a run's bearer see the tree, never change what agents run. */
 const hostOnly = (request: Request | undefined) =>

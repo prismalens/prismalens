@@ -40,7 +40,11 @@ export const Plain = (
 export const Throttled =
 	(rule: ThrottleRule) =>
 	(target: object, _key?: string | symbol, descriptor?: PropertyDescriptor) => {
-		Reflect.defineMetadata(THROTTLE, rule, (descriptor?.value ?? target) as object);
+		Reflect.defineMetadata(
+			THROTTLE,
+			rule,
+			(descriptor?.value ?? target) as object,
+		);
 	};
 
 export const sourceOf = (handler: object): RouteSource | undefined =>
