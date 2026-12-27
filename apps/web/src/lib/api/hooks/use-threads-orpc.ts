@@ -23,6 +23,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useReducer } from "react";
 import { useTabVisible } from "@/lib/attention/use-attention";
+import { type AnyHost, hostOf, hostSession, useHost } from "@/lib/host/session";
 import type { OwnError } from "@/lib/save-errors";
 import { statusWithAsks } from "@/lib/thread-status";
 import { hintComing, refresh, useLiveRefreshInterval } from "../live-refresh";
@@ -39,6 +40,7 @@ export const threadKeys = {
 
 /** A project's own threads, newest first. */
 export function useThreads(params: { repositoryId?: string }) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threads.list.queryOptions({ input: { ...params, limit: 50 } }),
 		enabled: !!params.repositoryId,
@@ -47,6 +49,7 @@ export function useThreads(params: { repositoryId?: string }) {
 
 /** The first message starts the thread's run. */
 export function useStartThread() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.start.mutationOptions({
@@ -70,6 +73,7 @@ export function useStartThread() {
 
 /** A thread's repositories and its deleted worktrees; read each second while they open. */
 export function useThreadRoots(id: string, enabled: boolean, opening = false) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threads.roots.queryOptions({ input: { id } }),
 		enabled,
@@ -80,6 +84,7 @@ export function useThreadRoots(id: string, enabled: boolean, opening = false) {
 
 /** The ways on from a start that failed or a worktree that was deleted. */
 export function useThreadRootActions() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const settled = () =>
 		Promise.all([
@@ -108,8 +113,8 @@ export function useThreadRootActions() {
 	};
 }
 
-const feedOptions = (input: ThreadFeedInput) =>
-	orpc.threads.feed.infiniteOptions({
+const feedOptions = (host: AnyHost, input: ThreadFeedInput) =>
+	hostSession(host).orpc.threads.feed.infiniteOptions({
 		input: (cursor: number) => ({ ...input, cursor }),
 		initialPageParam: 0,
 		getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -135,7 +140,7 @@ const onceEach = (
 /** Every thread in its section, a page of units at a time, refetched while anything is live. */
 export function useThreadFeed(input: ThreadFeedInput, enabled = true) {
 	return useInfiniteQuery({
-		...feedOptions(input),
+		...feedOptions(useHost(), input),
 		select: onceEach,
 		enabled,
 		refetchInterval: useLiveRefreshInterval(),
@@ -145,10 +150,12 @@ export function useThreadFeed(input: ThreadFeedInput, enabled = true) {
 
 /** When quiet threads settle on their own. */
 export function useThreadSettings() {
+	const { orpc } = useHost();
 	return useQuery(orpc.threads.getSettings.queryOptions({ input: {} }));
 }
 
 export function useUpdateThreadSettings(ownError?: OwnError) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.updateSettings.mutationOptions({ meta: { ownError } }),
@@ -164,6 +171,7 @@ export function useUpdateThreadSettings(ownError?: OwnError) {
 
 /** The user's name for a thread; the agent never renames it after this. */
 export function useRenameThread(ownError?: OwnError) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.rename.mutationOptions({ meta: { ownError } }),
@@ -178,6 +186,7 @@ export const settleKey = ({ id, settled }: SettleTarget) =>
 	`${settled ? "settle" : "unsettle"}:${id}`;
 
 export function useSettleThread(ownError?: OwnError) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.settle.mutationOptions({
@@ -194,6 +203,7 @@ export function useSettleThread(ownError?: OwnError) {
  * marks nothing until it is shown (#1101 category 3).
  */
 export function useVisitThread(id: string | null, ended: boolean) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const visible = useTabVisible();
 	const { mutate } = useMutation({
@@ -213,6 +223,7 @@ export function useVisitThread(id: string | null, ended: boolean) {
 
 /** Every open ask across threads, for answering from the list (#1101 category 8). */
 export function useThreadAsks(enabled = true) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threads.asks.queryOptions({ input: {} }),
 		enabled,
@@ -264,12 +275,12 @@ const refreshSettled = async (
 export const threadMenuMutations = {
 	pin: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
-			...orpc.threads.pin.mutationOptions(),
+			...hostOf(queryClient).orpc.threads.pin.mutationOptions(),
 			onSettled: () => refreshThreads(queryClient),
 		}),
 	archive: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
-			...orpc.threads.archive.mutationOptions({
+			...hostOf(queryClient).orpc.threads.archive.mutationOptions({
 				meta: { ownError: "The menu shows its own toast" },
 			}),
 			// Not awaited: a caller's Undo would wait for the whole list to load.
@@ -277,7 +288,7 @@ export const threadMenuMutations = {
 		}),
 	settle: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
-			...orpc.threads.settle.mutationOptions({
+			...hostOf(queryClient).orpc.threads.settle.mutationOptions({
 				meta: {
 					ownError: "The menu shows its own toast",
 					saves: (v) => settleKey(v as SettleTarget),
@@ -288,7 +299,7 @@ export const threadMenuMutations = {
 		}),
 	nameAgain: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
-			...orpc.threads.regenerateTitle.mutationOptions({
+			...hostOf(queryClient).orpc.threads.regenerateTitle.mutationOptions({
 				meta: { ownError: "The menu shows its own toast" },
 			}),
 			onSettled: () => refreshThreads(queryClient),
@@ -297,6 +308,7 @@ export const threadMenuMutations = {
 
 /** Fork here or Side question: a child thread under this one (#1101 category 20). */
 export function useForkThread() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.fork.mutationOptions({
@@ -308,6 +320,7 @@ export function useForkThread() {
 
 /** Continue as thread: a new idle thread holding a sub-agent's work. */
 export function useContinueSubagent() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.continueSubagent.mutationOptions({
@@ -319,6 +332,7 @@ export function useContinueSubagent() {
 
 /** Keep as thread: a side question becomes a listed fork. */
 export function useKeepAside() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.keep.mutationOptions(),
@@ -341,6 +355,7 @@ const rowIn = (
  * list. One the list's loaded pages do not hold is asked for by itself.
  */
 export function useFeedRow(id: string | null): ThreadRow | undefined {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	// Re-read when a feed page changes, so a settle or a pin shows in the header too.
 	const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -355,7 +370,7 @@ export function useFeedRow(id: string | null): ThreadRow | undefined {
 			}),
 		[queryClient],
 	);
-	const list = queryClient.getQueryData(feedOptions({}).queryKey);
+	const list = queryClient.getQueryData(feedOptions(queryClient, {}).queryKey);
 	const listed = rowIn(list, id);
 	const own = useThreadFeed(id ? { id } : {}, !!id && !!list && !listed);
 	const row = listed ?? rowIn(own.data, id);
@@ -371,6 +386,7 @@ export function useFeedRow(id: string | null): ThreadRow | undefined {
 
 /** The closed-set status of each named thread (#1101 category 2), refetched while anything is live. */
 export function useThreadStatuses(ids: readonly string[]) {
+	const { orpc } = useHost();
 	const sorted = Array.from(new Set(ids)).sort();
 	return useQuery({
 		...orpc.threads.statuses.queryOptions({ input: { ids: sorted } }),

@@ -9,8 +9,8 @@ import { MessageResponse } from "@/components/ai/message";
 import { Aside, type AsideEntry } from "@/components/kit/Aside";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { useForkThread, useKeepAside } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { randomId } from "@/lib/random-id";
 import { type Listener, listeners } from "./aside-bus";
 import { CarryLine } from "./CarryLine";
@@ -29,6 +29,7 @@ interface Entry {
 
 /** The latest agent words of a side thread, polled while it works. */
 function useSideAnswer(childId: string | null) {
+	const { orpc } = useHost();
 	const status = useQuery({
 		...orpc.threadRuns.getStatus.queryOptions({
 			input: { id: childId ?? "" },

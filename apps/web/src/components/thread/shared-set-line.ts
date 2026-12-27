@@ -8,7 +8,7 @@ import {
 	type SharedSet,
 } from "@prismalens/wire/schemas";
 import type { QueryClient } from "@tanstack/react-query";
-import { orpc } from "@/lib/api/orpc-client";
+import { hostOf } from "@/lib/host/session";
 import { type Agent, keepsSystemPrompt } from "./use-shared-set-line";
 
 export const SHARED_SET_COMPACT_LINE =
@@ -44,7 +44,9 @@ export async function sharedSetLineFor(
 	harness: Agent,
 ): Promise<{ line: string; detail: string } | null> {
 	const set = await client.ensureQueryData(
-		orpc.settings.agentSetup.sharedSet.queryOptions({ input: {} }),
+		hostOf(client).orpc.settings.agentSetup.sharedSet.queryOptions({
+			input: {},
+		}),
 	);
 	return sharedSetLine(events, harness, set);
 }

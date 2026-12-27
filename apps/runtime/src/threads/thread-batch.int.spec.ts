@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { batchHelpers } from "../../../test/scenarios/support/thread-batch.js";
+import { eventually, ScenarioApp } from "../../test/scenarios/support/scenario-app.js";
+import { batchHelpers } from "../../test/scenarios/support/thread-batch.js";
 import { ThreadBatchService } from "./thread-batch.service.js";
 
 vi.setConfig({ testTimeout: 30_000 });

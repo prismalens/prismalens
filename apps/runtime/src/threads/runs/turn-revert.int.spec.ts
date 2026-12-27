@@ -314,6 +314,49 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		expect(read("a.txt")).toBe(A2);
 	});
 
+	const idle = { runId, running: false, canWrite: true };
+	const undoneBy = async (turn: number) => {
+		const [repo] = (await readScopedChanges(ws, "turn", turn, idle)).repos;
+		if (repo?.state !== "ok") throw new Error(`turn ${turn} did not read`);
+		return repo.scoped?.undone;
+	};
+	const send = async (target: { kind: "turn"; seq: number } | { kind: "undo"; revertId: string }) => {
+		const r = await revertChanges(ws, { id: runId, repo: "repo", scope: "turn", from: "", target, expect: {} }, idle);
+		if (r.state !== "done") throw new Error(`expected done, got ${JSON.stringify(r)}`);
+		return r.revertId;
+	};
+
+	it("an undone turn reads as undone, and no other turn does, until Redo brings it back", async () => {
+		await turn(1, () => write("a.txt", A1));
+		await turn(2, () => write("a.txt", A2));
+		const id = await send({ kind: "turn", seq: 2 });
+		expect([await undoneBy(1), await undoneBy(2)]).toEqual([undefined, id]);
+
+		await send({ kind: "undo", revertId: id });
+		expect(read("a.txt")).toBe(A2);
+		expect(await undoneBy(2)).toBeUndefined();
+	});
+
+	it("a turn undone twice names the later undo", async () => {
+		await turn(1, () => write("a.txt", A1));
+		const first = await send({ kind: "turn", seq: 1 });
+		write("a.txt", A1); // put back by hand
+		const second = await send({ kind: "turn", seq: 1 });
+		expect(second).not.toBe(first);
+		expect(await undoneBy(1)).toBe(second);
+	});
+
+	it("a turn whose undo was refused does not read as undone", async () => {
+		await runningThird();
+		await call({});
+		write("a.txt", USER);
+		expect((await finishRevert(runId, RUNNING))?.result.state).toBe("refused");
+		const [repo] = (await readScopedChanges(ws, "turn", 2, { runId, running: false, canWrite: true })).repos;
+		if (repo?.state !== "ok") throw new Error("turn 2 did not read");
+		expect(repo.scoped?.turn).toBe(2);
+		expect(repo.scoped?.undone).toBeUndefined();
+	});
+
 	describe("an undo the user allowed", () => {
 		const recorded: Record<string, unknown>[] = [];
 		const service = (status: string, workspace: unknown = ws) => {
@@ -336,10 +379,8 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 		it("names the last completed turn before anyone is asked, and refuses one that is not there", async () => {
 			await runningThird();
 			const watches = service("running");
-			const files = [{ path: "a.txt", additions: 1, deletions: 1 }];
-			const changes = { total: 1, additions: 1, deletions: 1, files };
-			expect(await watches.toUndo(runId)).toEqual({ turn: 2, action: { kind: "undo_turn", seq: 2, turn: 2, changes } });
-			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1, action: { kind: "undo_turn", seq: 1, turn: 1, changes } });
+			expect(await watches.toUndo(runId)).toEqual({ turn: 2, action: { kind: "undo_turn", turn: 2 } });
+			expect(await watches.toUndo(runId, 1)).toEqual({ turn: 1, action: { kind: "undo_turn", turn: 1 } });
 			expect(await watches.toUndo(runId, 99)).toMatchObject({ error: "not_found" });
 			expect(read("a.txt")).toBe(A2);
 			expect(await finishRevert(runId, RUNNING)).toBeUndefined();
@@ -349,46 +390,14 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			await turn(5, () => write("a.txt", A1));
 			await turn(41, () => {
 				write("a.txt", A2);
-				writeFileSync(join(root, "logo.bin"), Buffer.from([0, 1, 2, 0]));
 			});
 			await snapshotTurn(ws, runId, "start", 60, sig);
 			activeTurns.set(runId, { ws, turnId: 60 });
 			write("later.txt", USER);
 			expect(await service("running").toUndo(runId)).toEqual({
 				turn: 41,
-				action: {
-					kind: "undo_turn",
-					seq: 41,
-					turn: 2,
-					changes: { total: 2, additions: 1, deletions: 1, files: [{ path: "a.txt", additions: 1, deletions: 1 }, { path: "logo.bin" }] },
-				},
+				action: { kind: "undo_turn", turn: 2 },
 			});
-		});
-
-		it("names each file's repository when the thread has two, and leaves the totals out when one can't be read", async () => {
-			const second = join(loc, `pl-${runId}-two`);
-			mkdirSync(second, { recursive: true });
-			const inSecond = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: second, encoding: "utf8" }).trim();
-			inSecond("init", "-q", "-b", "main");
-			writeFileSync(join(second, "b.txt"), A0);
-			inSecond("add", "-A");
-			inSecond("commit", "-q", "-m", "init");
-			const [first] = ws.repos;
-			ws.repos.push({ ...(first as (typeof ws.repos)[number]), name: "two", dir: second, url: second, head: inSecond("rev-parse", "HEAD") });
-			await turn(1, () => {
-				write("a.txt", A1);
-				writeFileSync(join(second, "b.txt"), A1);
-			});
-			await snapshotTurn(ws, runId, "start", 2, sig);
-			activeTurns.set(runId, { ws, turnId: 2 });
-			const watches = service("running");
-			const a = { path: "repo/a.txt", additions: 1, deletions: 1 };
-			expect(await watches.toUndo(runId)).toEqual({
-				turn: 1,
-				action: { kind: "undo_turn", seq: 1, turn: 1, changes: { total: 2, additions: 2, deletions: 2, files: [a, { ...a, path: "two/b.txt" }] } },
-			});
-			rmSync(second, { recursive: true, force: true, maxRetries: 5 });
-			expect(await watches.toUndo(runId)).toEqual({ turn: 1, action: { kind: "undo_turn", seq: 1, turn: 1, changes: { files: [a] } } });
 		});
 
 		it("runs at once when the turn has ended: the file is back and the thread shows the undo", async () => {
@@ -436,48 +445,5 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			expect(await service("completed", null).undoTurn(runId, 2)).toMatchObject({ error: "not_found" });
 			expect(read("a.txt")).toBe(A2);
 		});
-	});
-
-	const idle = { runId, running: false, canWrite: true };
-	const undoneBy = async (turn: number) => {
-		const [repo] = (await readScopedChanges(ws, "turn", turn, idle)).repos;
-		if (repo?.state !== "ok") throw new Error(`turn ${turn} did not read`);
-		return repo.scoped?.undone;
-	};
-	const send = async (target: { kind: "turn"; seq: number } | { kind: "undo"; revertId: string }) => {
-		const r = await revertChanges(ws, { id: runId, repo: "repo", scope: "turn", from: "", target, expect: {} }, idle);
-		if (r.state !== "done") throw new Error(`expected done, got ${JSON.stringify(r)}`);
-		return r.revertId;
-	};
-
-	it("an undone turn reads as undone, and no other turn does, until Redo brings it back", async () => {
-		await turn(1, () => write("a.txt", A1));
-		await turn(2, () => write("a.txt", A2));
-		const id = await send({ kind: "turn", seq: 2 });
-		expect([await undoneBy(1), await undoneBy(2)]).toEqual([undefined, id]);
-
-		await send({ kind: "undo", revertId: id });
-		expect(read("a.txt")).toBe(A2);
-		expect(await undoneBy(2)).toBeUndefined();
-	});
-
-	it("a turn undone twice names the later undo", async () => {
-		await turn(1, () => write("a.txt", A1));
-		const first = await send({ kind: "turn", seq: 1 });
-		write("a.txt", A1); // put back by hand
-		const second = await send({ kind: "turn", seq: 1 });
-		expect(second).not.toBe(first);
-		expect(await undoneBy(1)).toBe(second);
-	});
-
-	it("a turn whose undo was refused does not read as undone", async () => {
-		await runningThird();
-		await call({});
-		write("a.txt", USER);
-		expect((await finishRevert(runId, RUNNING))?.result.state).toBe("refused");
-		const [repo] = (await readScopedChanges(ws, "turn", 2, { runId, running: false, canWrite: true })).repos;
-		if (repo?.state !== "ok") throw new Error("turn 2 did not read");
-		expect(repo.scoped?.turn).toBe(2);
-		expect(repo.scoped?.undone).toBeUndefined();
 	});
 });

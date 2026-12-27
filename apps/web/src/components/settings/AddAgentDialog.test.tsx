@@ -187,7 +187,8 @@ vi.mock("@/lib/terminal/use-terminal-availability", () => ({
 vi.mock("@/components/terminal/TerminalView", () => ({
 	TerminalView: () => null,
 }));
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQueryClient: () => ({ isMutating: () => 0 }),
 }));
 vi.mock("@/components/agent/AgentPicker", () => ({

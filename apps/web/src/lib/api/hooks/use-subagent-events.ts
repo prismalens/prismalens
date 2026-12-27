@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useQuery } from "@tanstack/react-query";
-import { orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** One sub-agent's stored steps, read when the loaded window holds none of them (#1176 D16). */
 export function useSubagentEvents(
@@ -10,6 +10,7 @@ export function useSubagentEvents(
 	sessionId: string,
 	enabled = true,
 ) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.subagentEvents.queryOptions({
 			input: { id, sessionId },

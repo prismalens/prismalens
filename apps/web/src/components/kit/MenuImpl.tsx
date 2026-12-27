@@ -59,7 +59,10 @@ function Items({
 				data-danger={e.danger || undefined}
 				data-testid={testId}
 				aria-keyshortcuts={e.disabled ? undefined : ariaKeys(e.keys)}
-				onSelect={says ?? e.onSelect}
+				onSelect={(ev) => {
+					if (e.staysOpen) ev.preventDefault();
+					(says ?? e.onSelect)();
+				}}
 			>
 				<MenuRow entry={e} testId={testId} />
 			</Item>

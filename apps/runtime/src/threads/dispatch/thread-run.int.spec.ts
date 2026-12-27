@@ -3514,7 +3514,7 @@ describe("a project or no-subject thread (#1020)", () => {
 	});
 
 	it("a subfolder project starts the agent in its sub-path, and a link on the way is refused", async () => {
-		const sub = { ...thread, repos: [{ ...thread.repos[0], subPath: "apps/runtime" }] };
+		const sub = { ...thread, repos: [{ ...thread.repos[0], subPath: "packages/api" }] };
 		const ports = fakePorts({
 			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => {
 				mkdirSync(join(dest, "packages", "api"), { recursive: true });

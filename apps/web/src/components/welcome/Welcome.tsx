@@ -17,7 +17,6 @@ import {
 	useDismissImport,
 	useImportAvailability,
 } from "@/lib/api/hooks/use-project-import";
-import { orpc } from "@/lib/api/orpc-client";
 import { notice } from "@/lib/feedback";
 import { markFirstContent } from "@/lib/first-paint";
 import {
@@ -28,6 +27,7 @@ import {
 } from "@/lib/first-run";
 import { useFolderPicker } from "@/lib/folder-picker";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import type { ImportedAgent } from "@/lib/import-agent";
 
 /** `next`: where a redirected load was going. `skip`: leave at once (the desktop window was closed). */
@@ -104,6 +104,7 @@ export function WelcomeFrame({
  * arrives, then never again; the server keeps that per workspace. Every way out ends at a composer.
  */
 export function Welcome() {
+	const { orpc } = useHost();
 	usePageTitle("Welcome");
 	const navigate = useNavigate();
 	// Read here, not by the route, so the app's first paint never carries the parser.

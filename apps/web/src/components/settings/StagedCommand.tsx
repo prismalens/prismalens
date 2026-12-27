@@ -9,7 +9,7 @@ import { RunInTerminalSent } from "@/components/terminal/RunInTerminal";
 import { Button } from "@/components/ui/button";
 import { CommandChip } from "@/components/ui/command-chip";
 import { harnessKeys } from "@/lib/api/hooks";
-import { client } from "@/lib/api/orpc-client";
+import { hostOf } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { terminalStore, useTerminalState } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
@@ -32,7 +32,7 @@ export function recheckWith(
 			ids.map((id) =>
 				ownError(
 					"Quiet: the agent's row shows its last check",
-					client.settings.harnesses.checkHarness({
+					hostOf(queryClient).client.settings.harnesses.checkHarness({
 						id: id as HarnessId,
 						...(agentInstance ? { agentInstance } : {}),
 					}),

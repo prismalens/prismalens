@@ -11,7 +11,7 @@ import { REWIND_BLOCK_WORDS } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { threadRunKeys } from "@/lib/api/hooks/use-thread-runs-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** What the rewind dialog is showing: an edit to confirm, an undo, or an interrupted operation's restore. */
 export type RewindTarget =
@@ -21,6 +21,7 @@ export type RewindTarget =
 
 /** What editing message `seq` would undo, read fresh each time the dialog opens. */
 export function useRewindPreview(id: string, seq: number | null) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threads.rewindPreview.queryOptions({
 			input: { id, seq: seq ?? 0 },
@@ -32,6 +33,7 @@ export function useRewindPreview(id: string, seq: number | null) {
 }
 
 export function useRestorePreview(id: string, op: string | null) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threads.rewindRestorePreview.queryOptions({
 			input: { id, op: op ?? "" },
@@ -44,6 +46,7 @@ export function useRestorePreview(id: string, op: string | null) {
 
 /** The rewind, undo and restore calls; each reloads the thread's row and its changes after. */
 export function useRewindCalls(id: string) {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	const settled = () => {
 		void client.invalidateQueries({ queryKey: threadRunKeys.detail(id) });

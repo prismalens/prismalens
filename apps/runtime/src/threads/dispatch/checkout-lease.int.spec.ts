@@ -189,7 +189,7 @@ describe("checkout leases (#1024)", () => {
 			writeFileSync(join(dir, "ignored.txt"), "ignored\n");
 			const file = join(dir, "packages", "api", "a.txt");
 			rmSync(file);
-			git(dir, "checkout", "--", "apps/runtime/a.txt");
+			git(dir, "checkout", "--", "packages/api/a.txt");
 			expect(readFileSync(file, "utf8")).toBe("a\r\n");
 			expect(git(dir, "status", "--porcelain")).toBe("");
 			utimesSync(file, new Date(1), new Date(1));

@@ -468,7 +468,7 @@ describe("a projects hint (#1335)", () => {
 		const queryClient = new QueryClient({
 			defaultOptions: { queries: { staleTime: 60_000 } },
 		});
-		const projectsKey: readonly unknown[] = allRepositoriesOptions().queryKey;
+		const projectsKey: readonly unknown[] = allRepositoriesOptions(queryClient).queryKey;
 		const asksKey: readonly unknown[] = orpc.threads.asks.key({ input: {} });
 		const otherKey: readonly unknown[] = orpc.schedules.list.key({ input: {} });
 		const reads = () =>

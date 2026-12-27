@@ -2,11 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { useQuery } from "@tanstack/react-query";
-import { orpc } from "@/lib/api/orpc-client";
 import { useFollowThread } from "@/lib/attention/use-attention";
+import { useHost } from "@/lib/host/session";
 
 /** A thread's follow choice and its toggle: the button and the phone header menu share it. */
 export function useThreadFollow(threadId: string) {
+	const { orpc } = useHost();
 	const view = useQuery(
 		orpc.attention.threads.queryOptions({ input: { ids: [threadId] } }),
 	);

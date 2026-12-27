@@ -14,8 +14,6 @@ export interface GroupOption {
 	/** Its accessible name where `name` is cut short. */
 	fullName?: string;
 	icon?: LucideIcon;
-	/** The icon and word's colour while chosen, from its mark. */
-	onClass?: string;
 	/** Its tooltip; on an unavailable option, why it can't be picked. */
 	hint?: string;
 	/** It keeps its place, dimmed. */
@@ -143,8 +141,7 @@ export function OptionGroup({
 								data-testid={o.testId}
 								className={cn(
 									"flex min-w-0 items-center justify-center gap-1 rounded-control px-0.5 text-meta whitespace-nowrap text-text-2 focus-visible:outline-offset-0",
-									on && "bg-surface-4 font-medium",
-									on && (o.onClass ?? "text-text-1"),
+									on && "bg-surface-4 font-medium text-text-1",
 									off ? "cursor-default" : "hover:text-text-1",
 									o.unavailable && !on && "opacity-40",
 								)}

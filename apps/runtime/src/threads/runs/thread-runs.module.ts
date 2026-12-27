@@ -7,6 +7,8 @@ import { HarnessModule } from "../../agents/harness/harness.module.js";
 import { SettingsModule } from "../../host/settings/settings.module.js";
 import { IntegrationsModule } from "../../integrations/api/integrations.module.js";
 import { TOOL_ASKS } from "../../transport/gateway/tools/asks.js";
+import { AllowancesController } from "../asks/allowances.controller.js";
+import { AllowancesService } from "../asks/allowances.service.js";
 import { ASKS_PORT } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
 import { CommandsModule } from "../commands/commands.module.js";
@@ -29,13 +31,18 @@ import { ToolAsksService } from "./tool-asks.service.js";
 		ComposerModule,
 		CommandsModule,
 	],
-	controllers: [ThreadRunsController, ThreadStreamController],
+	controllers: [
+		ThreadRunsController,
+		ThreadStreamController,
+		AllowancesController,
+	],
 	providers: [
 		ThreadRunsService,
 		StreamRelayService,
 		AttachmentsService,
 		ThreadWindowService,
 		ThreadSearchService,
+		AllowancesService,
 		AsksService,
 		{ provide: ASKS_PORT, useExisting: AsksService },
 		ToolAsksService,

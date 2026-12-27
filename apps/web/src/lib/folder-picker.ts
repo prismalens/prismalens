@@ -3,8 +3,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { client, orpc } from "@/lib/api/orpc-client";
 import { desktopBridge } from "@/lib/desktop";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 
 /**
@@ -31,6 +31,7 @@ export interface FolderPicker {
  * `host` is whether the viewer may ask at all; the API refuses anyone else.
  */
 export function useFolderPicker(host: boolean): FolderPicker {
+	const { client, orpc } = useHost();
 	const bridge = desktopBridge()?.pickFolder;
 	const [refused, setRefused] = useState(false);
 	const asked = useQuery({

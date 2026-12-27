@@ -11,40 +11,21 @@
  * every Ctrl-C leaked a lock file, which is exactly what happened.
  */
 
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WORKSPACE_LOCK_FILE } from "./workspace-lock.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const HOLDER = join(here, "__fixtures__", "lock-holder.mjs");
-const PACKAGE_ROOT = resolve(here, "..", "..");
-/**
- * The holder imports the **built** module, the way a real consumer does. Node
- * cannot strip this package's TypeScript (it has runtime enums), and the built
- * artifact is the thing that actually ships, so it is the better subject.
- */
-const ENTRY_PATH = join(PACKAGE_ROOT, "dist", "utils", "workspace-lock.js");
-const ENTRY = pathToFileURL(ENTRY_PATH).href;
+const ENTRY = pathToFileURL(join(here, "workspace-lock.ts")).href;
 
 const isWindows = process.platform === "win32";
 
-/**
- * `turbo test` depends on `^build`, which builds this package's dependencies
- * but not this package, so `dist` may be absent on a cold checkout. Building it
- * here keeps the suite self-contained instead of silently skipping.
- */
-beforeAll(() => {
-	if (existsSync(ENTRY_PATH)) return;
-	execFileSync("pnpm", ["run", "build"], {
-		cwd: PACKAGE_ROOT,
-		stdio: "inherit",
-		shell: isWindows,
-	});
-}, 180_000);
+vi.setConfig({ testTimeout: 30_000 }); // each test starts a Node process that compiles the sources
 
 interface Holder {
 	pid: number;
@@ -56,7 +37,7 @@ interface Holder {
 
 async function startHolder(flags: string[] = []): Promise<Holder> {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-lock-sig-"));
-	const child = spawn(process.execPath, [HOLDER, ENTRY, workspace, ...flags], {
+	const child = spawn(process.execPath, ["--import", "tsx", HOLDER, ENTRY, workspace, ...flags], {
 		stdio: ["ignore", "pipe", "pipe"],
 	});
 	const exited = new Promise<{

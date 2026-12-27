@@ -9,7 +9,7 @@ import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { hintComing, useLiveRefreshInterval } from "@/lib/api/live-refresh";
-import { client, orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 
 export function useAttentionEvents(
@@ -17,6 +17,7 @@ export function useAttentionEvents(
 	limit = 50,
 	enabled = true,
 ) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.attention.events.queryOptions({ input: { filter, limit } }),
 		enabled,
@@ -34,11 +35,13 @@ export const useUnreadAttention = (enabled = true) =>
 const UNREAD_LIMIT = 200;
 
 export function useNotifyPrefs(): NotifyPrefs {
+	const { orpc } = useHost();
 	const q = useQuery(orpc.attention.prefs.queryOptions({ input: {} }));
 	return q.data ?? DEFAULT_NOTIFY_PREFS;
 }
 
 export function useSetNotifyPrefs() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.attention.setPrefs.mutationOptions({
@@ -53,6 +56,7 @@ export function useSetNotifyPrefs() {
 }
 
 export function useFollowThread() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.attention.follow.mutationOptions(),
@@ -67,6 +71,7 @@ export function useFollowThread() {
  * thread, the divider stays.
  */
 export function useOpeningRead(id: string) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.attention.threadRead.queryOptions({ input: { id } }),
 		staleTime: "static",
@@ -122,6 +127,7 @@ export function useReadAdvance(
 	lastOnScreen: string | null,
 	ready: boolean,
 ): void {
+	const { client, orpc } = useHost();
 	const visible = useTabVisible();
 	const queryClient = useQueryClient();
 	const sent = useRef<string | null>(null);

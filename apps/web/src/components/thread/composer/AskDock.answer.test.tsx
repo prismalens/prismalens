@@ -25,15 +25,6 @@ const merge = (askId: string): PendingAsk => ({
 		toolKind: "other",
 		options: [],
 		input: '{"action":"merge"}',
-		action: {
-			kind: "merge",
-			host: "github",
-			repository: "acme/shop",
-			number: 7,
-			url: "https://github.com/acme/shop/pull/7",
-			base: "main",
-			method: "squash",
-		},
 	},
 });
 
@@ -80,17 +71,8 @@ it("brings the card back with the reason when its answer does not go through, an
 
 	refuse = false;
 	await act(async () => q("ask-dock-allow")?.click());
-	await vi.waitFor(() => expect(q("ask-action")).toBeNull());
+	await vi.waitFor(() => expect(q("ask-dock")).toBeNull());
 	expect(document.querySelector('[role="alert"]')).toBeNull();
-});
-
-it("holds the exact input behind the action's mark", async () => {
-	await app(merge("ask-input"), () => ({ outcome: "answered" }));
-	await act(async () => {
-		q("ask-action-why")?.click();
-		await vi.dynamicImportSettled();
-	});
-	expect(q("ask-action-input")?.textContent).toBe('{"action":"merge"}');
 });
 
 it("tries an answer at once while the browser says it is offline, never holding it to act later", async () => {
@@ -99,7 +81,7 @@ it("tries an answer at once while the browser says it is offline, never holding 
 	onlineManager.setOnline(false);
 	await act(async () => q("ask-dock-allow")?.click());
 	await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
-	await vi.waitFor(() => expect(q("ask-action")).toBeNull());
+	await vi.waitFor(() => expect(q("ask-dock")).toBeNull());
 
 	await act(async () => {
 		onlineManager.setOnline(true);

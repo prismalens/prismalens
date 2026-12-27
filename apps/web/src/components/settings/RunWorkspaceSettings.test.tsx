@@ -49,7 +49,8 @@ vi.mock("@tanstack/react-router", () => ({
 		createElement("a", { href: "/" }, children),
 }));
 
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQueryClient: () => ({
 		setQueryData: vi.fn(),
 		invalidateQueries: vi.fn(),

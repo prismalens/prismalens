@@ -4,7 +4,7 @@
 import type { TurnInputPart } from "@prismalens/wire";
 import { useQuery } from "@tanstack/react-query";
 import { Problem } from "@/components/shared/State";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import type { TurnInputRef } from "@/lib/thread-events";
 
 /** The file a handoff or summary seed points the agent to; the engine's HANDOFF_TRANSCRIPT_PATH. */
@@ -12,6 +12,7 @@ const SEED_FILE = ".prismalens-handoff/transcript.md";
 
 /** What one prompt sent the agent (#1166); a body never changes once stored. */
 function useTurnInput(id: string, inputId: string, enabled: boolean) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.turnInput.queryOptions({ input: { id, inputId } }),
 		enabled,

@@ -14,11 +14,12 @@ import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Button } from "@/components/ui/button";
-import { orpc } from "@/lib/api/orpc-client";
 import { sizeWord } from "@/lib/evidence-files";
+import { useHost } from "@/lib/host/session";
 
 /** A finished run's kept workspaces (#925): where each is, why, and Open folder or Remove. */
 export function KeptWorkspaces({ runId }: { runId: string }) {
+	const { orpc } = useHost();
 	const options = orpc.runWorkspaces.listForRun.queryOptions({
 		input: { runId },
 	});
@@ -63,6 +64,7 @@ export function KeptWorkspaceRows({
 	/** Refetched once a Remove settles. */
 	refresh: QueryKey;
 }) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const [confirm, setConfirm] = useState<{ runId: string; dir: string } | null>(
 		null,

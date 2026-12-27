@@ -7,7 +7,6 @@ import type { RowDress } from "@/components/kit/menu-entries";
 import { Surface, SurfaceList, SurfaceMore } from "@/components/kit/Surface";
 import type { AppCtx } from "@/components/shell/app.actions";
 import { confirmed } from "@/lib/feedback";
-import type { PaneTool } from "./use-thread-panes";
 
 /** One type the panel can open. */
 export interface OpenRow {
@@ -95,55 +94,3 @@ export function PanelPlus({
 		</Surface>
 	);
 }
-
-export interface PanelOpenProps {
-	tools: readonly PaneTool[];
-	onOpen: (id: PaneTool["id"]) => void;
-}
-
-function useOpenRows({ tools, onOpen }: PanelOpenProps) {
-	const can = (id: PaneTool["id"]) =>
-		tools.some((t) => t.id === id && !t.unavailable);
-	const rows = tools.map(
-		({ id, label, action, unavailable }): OpenRow => ({
-			id,
-			name: label,
-			action,
-			unavailable,
-			run: () => onOpen(id),
-		}),
-	);
-	const ctx: AppCtx = {
-		facts: {
-			is: {
-				paneBrowser: can("browser"),
-				terminal: can("terminal"),
-				paneChanges: can("changes"),
-				paneFiles: can("files"),
-				panePulls: can("pull-requests"),
-				paneSubagents: can("sub-agents"),
-			},
-		},
-	};
-	return { ctx, rows };
-}
-
-export interface ThreadPlusProps extends PanelOpenProps {
-	/** The page holds this: the palette opens the menu too, with the panel closed. */
-	open?: boolean;
-	onOpenChange?: (open: boolean) => void;
-}
-
-/** The `+` of a thread's panel. */
-export const ThreadPlus = ({
-	open,
-	onOpenChange,
-	...props
-}: ThreadPlusProps) => (
-	<PanelPlus {...useOpenRows(props)} open={open} onOpenChange={onOpenChange} />
-);
-
-/** A thread's panel with nothing open in it. */
-export const ThreadEmpty = (props: PanelOpenProps) => (
-	<PanelEmpty {...useOpenRows(props)} />
-);

@@ -125,9 +125,7 @@ export function Facts({ schedule: s }: { schedule: Schedule }) {
 			]
 				.filter(Boolean)
 				.join(", "),
-			s.accessLevel
-				? `${ACCESS_LEVEL_LABEL[s.accessLevel]} access`
-				: "Your default access",
+			s.accessLevel ? ACCESS_LEVEL_LABEL[s.accessLevel] : "Your default access",
 		],
 		[
 			"If missed",

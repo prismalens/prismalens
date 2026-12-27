@@ -15,24 +15,10 @@ import {
 	type HarnessId,
 } from "@prismalens/wire/config/harness";
 import { QueryClientContext } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { ChevronLeft, FolderGit2, Layers, TriangleAlert } from "lucide-react";
 import {
-	Link,
-	useLocation,
-	useNavigate,
-	useSearch,
-} from "@tanstack/react-router";
-import {
-	ChevronLeft,
-	FileDiff,
-	FolderGit2,
-	Info,
-	Layers,
-	TriangleAlert,
-} from "lucide-react";
-import {
-	type ReactElement,
 	type ReactNode,
-	startTransition,
 	useCallback,
 	useContext,
 	useEffect,
@@ -48,15 +34,9 @@ import {
 import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
 import { BlockThread } from "@/components/kit/blocks";
-import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
+import { DetailsDock } from "@/components/kit/DetailsDock";
 import { dockFor } from "@/components/kit/details";
-import {
-	BOX_H,
-	DETAILS_LAYOUT,
-	detailsRows,
-} from "@/components/kit/details-registry";
 import { fact } from "@/components/kit/fact";
-import { KitPopover } from "@/components/kit/Popover";
 import {
 	Status,
 	type StatusKind,
@@ -99,6 +79,7 @@ import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
+import { useAllowances } from "@/lib/api/hooks/use-allowances-orpc";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
@@ -120,7 +101,8 @@ import {
 	useThreadStatuses,
 	useVisitThread,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+
+import { useRead } from "@/lib/api/read";
 import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
@@ -134,7 +116,7 @@ import {
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
-import { type FileAt, readsOf, stepFile } from "@/lib/evidence-files";
+import { type FileAt, stepFile } from "@/lib/evidence-files";
 import { resolved } from "@/lib/feedback";
 import {
 	firstContentOf,
@@ -144,6 +126,7 @@ import {
 } from "@/lib/first-paint";
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { temporaryTabs } from "@/lib/glances";
 import { useHost } from "@/lib/host/session";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import {
@@ -151,7 +134,7 @@ import {
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
-import { openAsksOf } from "@/lib/run-asks";
+import { openAsksOf, withAlways } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
@@ -161,8 +144,14 @@ import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
+import { cn } from "@/lib/utils";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import { BrowserMark } from "./BrowserMark";
+import { BoxStandIn } from "./box/BoxStandIn";
+import { useBoxPrefs } from "./box/box-prefs";
+import { awaitsContext } from "./box/box-readings";
+import type { DetailsBoxProps } from "./box/DetailsBox";
+import { DetailsButton } from "./box/DetailsButton";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
 import { decidedForYou } from "./composer/decided";
@@ -173,28 +162,20 @@ import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
+import { useOpenBox } from "./open-box";
 import { notOpenedLine, openingLine } from "./opening";
+import { OVER_ROOM } from "./over/room";
 import { ParentLink } from "./ParentLink";
-import { subagentOf, useTabHost } from "./panel/open-tab";
+import { useTabHost } from "./panel/open-tab";
 import { PanelStack } from "./panel/PanelStack";
 import type { PullRequestView } from "./panel/PullRequests";
+import type { DockTab } from "./panel/panel-layout";
 import { hasDesktopBrowser, hrefOf, placeOf } from "./panel/panel-links";
-import {
-	afterClose,
-	arrangeTabs,
-	movedOrder,
-	PANE_VIEW,
-	type PanelId,
-	type PanelSearch,
-	panelTabs,
-	rememberedTab,
-	rememberTab,
-	shownTab,
-} from "./panel/panel-model";
-import { searchOfTab } from "./panel/panel-places";
+import { KIND_TAB } from "./panel/panel-model";
+import type { TabRef } from "./panel/panel-places";
 import { openBeside } from "./panel/thread-browser";
-import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
+import { usePanel } from "./panel/use-panel";
 import { useThreadPanes } from "./panel/use-thread-panes";
 import { SettledLine } from "./SettledLine";
 import { SendTurn, sendKey } from "./send-turn";
@@ -205,7 +186,7 @@ import {
 	signInOf,
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
-import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
+import { headerPr, ThreadPrChip } from "./ThreadPrChip";
 import {
 	itemFromHash,
 	threadLanding,
@@ -254,6 +235,10 @@ const Composer = lazyPart(
 		/>
 	),
 );
+const DetailsBox = lazyPart(
+	() => import("./box/DetailsBox").then((m) => m.DetailsBox),
+	(p) => <BoxStandIn className={p.className} project={p.project} />,
+);
 const FollowButton = lazyPart(
 	() =>
 		import("@/components/attention/FollowButton").then((m) => m.FollowButton),
@@ -264,14 +249,14 @@ const RunDock = lazyPart(() =>
 	import("@/components/thread/RunDock").then((m) => m.RunDock),
 );
 const AsideHost = lazyPart(() => import("./aside").then((m) => m.AsideHost));
+const OverLine = lazyPart(
+	() => import("./over/OverLine").then((m) => m.OverLine),
+	null,
+	{ afterFirstContent: true },
+);
 /** How long the header waits for the list's status before it shows the run's own. */
 const STATUS_WAIT_MS = 1500;
 // A pane's own body draws only once the pane opens (#1130).
-const ThreadEmpty = lazyPart(
-	() => import("./panel/PanelOpen").then((m) => m.ThreadEmpty),
-	null,
-	{ now: true },
-);
 const PaneUnavailable = lazyPart(
 	() => import("./panel/PaneBodies").then((m) => m.PaneUnavailable),
 	null,
@@ -296,8 +281,8 @@ const ThreadMenu = lazyPart(
 
 // Panes that bring a diff, highlighting or a browser load when opened (#1101 category 12).
 // The panel's frame loads when the panel opens; the docked box is the first paint (#1176).
-const ThreadSidePanel = lazyPart(
-	() => import("./panel/ThreadSidePanel").then((m) => m.ThreadSidePanel),
+const ThreadPanel = lazyPart(
+	() => import("./panel/ThreadPanel").then((m) => m.ThreadPanel),
 	<Loading rows={3} />,
 	{ now: true },
 );
@@ -313,6 +298,11 @@ const SubagentsTab = lazyPart(
 );
 const KindTab = lazyPart(
 	() => import("./panel/KindTab").then((m) => m.KindTab),
+	<Loading />,
+	{ now: true },
+);
+const CommandPane = lazyPart(
+	() => import("./panel/CommandPane").then((m) => m.CommandPane),
 	<Loading />,
 	{ now: true },
 );
@@ -376,12 +366,11 @@ function backOf(inv: { repositoryId?: string | null }) {
  * shared composer. Its title is the user's first line, shown as plain text.
  */
 /** `#item-<seq>` or `#item-<branch>:<seq>`: the item a link opens the thread at (#1101 cat 12). */
-/** A link that opens this thread with one pane shown. */
-function paneLink(panel: string): string {
-	const url = new URL(window.location.href);
-	url.searchParams.set("panel", panel);
-	url.searchParams.delete("section");
-	url.hash = "";
+/** A link that opens this thread at one tab: it names the thing, not the view. */
+function tabLink(tab: TabRef): string {
+	const url = new URL(window.location.pathname, window.location.origin);
+	url.searchParams.set("panel", tab.type);
+	if (tab.key) url.searchParams.set("key", tab.key);
 	return url.toString();
 }
 
@@ -408,6 +397,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const afterFirst = useAfterFirstContent();
 	const transcriptWaits = !afterFirst && firstContentOf() === "diff";
 	const host = useHost();
+	const { orpc } = host;
 	const [landing] = useState(() => threadLanding(host, id));
 	// A link goes to its item; without one, a thread left mid-way reopens at that place.
 	const [linked] = useState(itemFromHash);
@@ -429,8 +419,15 @@ export function ThreadPage({ id }: { id: string }) {
 	const phone = useMediaQuery(PHONE);
 	const search = useSearch({ from: "/_authenticated/threads/$id" });
 	const navigate = useNavigate();
-	const panelOpen = !!search.panel;
-	const [browserOpened, setBrowserOpened] = useState(false);
+	const panel = usePanel({
+		host,
+		threadId: id,
+		search,
+		glances: temporaryTabs,
+	});
+	const panelOpen = panel.open;
+	const openPanel = panel.show;
+	const closePanel = panel.close;
 	const [openSteps, setOpenSteps] = useState(() => threadView(host, id).steps);
 	useEffect(
 		() => keepThreadView(host, id, { steps: openSteps }),
@@ -440,7 +437,6 @@ export function ThreadPage({ id }: { id: string }) {
 		(place: ReadingPlace | null) => keepThreadView(host, id, { place }),
 		[id],
 	);
-	const subagentId = subagentOf(search);
 	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
 	const [keptWhy, setKeptWhy] = useState<string | null>(null);
@@ -512,13 +508,6 @@ export function ThreadPage({ id }: { id: string }) {
 			!!context.data?.workspace?.repos.some((r) => r.branch),
 	);
 	const prLinks = pulls.prLinks;
-	const viewing = useMemo(() => {
-		if (!search.path) return null;
-		const f = fileFromParam(search.path, workspace);
-		return f
-			? { ...f, line: search.line ?? f.line, end: search.line ?? f.end }
-			: null;
-	}, [search.path, search.line, workspace]);
 
 	const items = useMemo(
 		() =>
@@ -572,52 +561,17 @@ export function ThreadPage({ id }: { id: string }) {
 			items.flatMap((i) => (i.kind === "operator" ? [i.text] : [])).reverse(),
 		[items],
 	);
+	const lastMessageAt =
+		items
+			.flatMap((i) =>
+				i.kind === "operator" && !i.system && !i.restart ? [i.at] : [],
+			)
+			.at(-1) ?? null;
 	const subagents = useMemo(
 		() => deriveSubagents(run.events, { ended: !run.isActive }),
 		[run.events, run.isActive],
 	);
 
-	// Opening pushes, so Back closes the panel; moving inside it replaces (#1024).
-	// A pane opens in a transition: its first render yields instead of blocking the click (#1130).
-	const openPanel = useCallback(
-		(next: PanelSearch) =>
-			startTransition(
-				() =>
-					void navigate({
-						to: ".",
-						search: (s: Record<string, unknown>) => ({
-							...s,
-							panel: undefined,
-							section: undefined,
-							path: undefined,
-							line: undefined,
-							scope: undefined,
-							turn: undefined,
-							view: undefined,
-							...next,
-						}),
-						replace: panelOpen,
-					}),
-			),
-		[navigate, panelOpen],
-	);
-	const closePanel = useCallback(() => {
-		void navigate({
-			to: ".",
-			search: (s: Record<string, unknown>) => ({
-				...s,
-				panel: undefined,
-				section: undefined,
-				path: undefined,
-				line: undefined,
-				scope: undefined,
-				turn: undefined,
-				view: undefined,
-				split: undefined,
-			}),
-			replace: true,
-		});
-	}, [navigate]);
 	const focusAfterPanel = useRef(false);
 	useEffect(() => {
 		if (!panelOpen && focusAfterPanel.current) {
@@ -632,18 +586,20 @@ export function ThreadPage({ id }: { id: string }) {
 			} else setFocusSignal((n) => n + 1);
 		});
 	}, [phone, panelOpen, closePanel, addToBox]);
+	const [fileBack, setFileBack] = useState<FileAt | null>(null);
 	const openFile = useCallback(
-		(f: FileAt) =>
-			openPanel({
-				panel: "files",
-				path: fileParam({ ...f, line: null, end: null }),
-				...(f.line ? { line: f.line } : {}),
-			}),
+		(f: FileAt) => {
+			const path = fileParam({ ...f, line: null, end: null });
+			openPanel(
+				{ panel: "files", path, ...(f.line ? { line: f.line } : {}) },
+				{ from: "list" },
+			);
+		},
 		[openPanel],
 	);
 	const openSubagent = useCallback(
 		(sessionId: string) =>
-			openPanel(searchOfTab({ type: "sub-agent", key: sessionId }) ?? {}),
+			openPanel({ panel: "sub-agents", section: `sub-agent:${sessionId}` }),
 		[openPanel],
 	);
 	const toggleStep = useCallback(
@@ -666,6 +622,15 @@ export function ThreadPage({ id }: { id: string }) {
 		setOpenSteps,
 		!!linked,
 	);
+	const allowed = useRead("Always allowed", useAllowances());
+	const answeredAsks = useMemo(
+		() =>
+			withAlways(
+				run.asks,
+				allowed.status === "ready" ? allowed.data : undefined,
+			),
+		[run.asks, allowed],
+	);
 	const steps = useMemo(
 		() => ({
 			all: run.steps,
@@ -673,7 +638,7 @@ export function ThreadPage({ id }: { id: string }) {
 			onToggle: toggleStep,
 			highlight: jumps.highlight,
 			flagged: new Set<number>(),
-			asks: run.asks,
+			asks: answeredAsks,
 			fileOf: fileOfStep,
 			onOpenFile: (s: RunStep) => {
 				const f = fileOfStep(s);
@@ -682,7 +647,7 @@ export function ThreadPage({ id }: { id: string }) {
 		}),
 		[
 			run.steps,
-			run.asks,
+			answeredAsks,
 			jumps.highlight,
 			openSteps,
 			toggleStep,
@@ -695,15 +660,10 @@ export function ThreadPage({ id }: { id: string }) {
 			runId: id,
 			workspace,
 			touched: touchedFiles(run.steps, workspace, []),
-			viewing,
 			onOpen: openFile,
-			onClose: () => openPanel({ panel: "changes" }),
-			backLabel: "Back to files",
-			reads: viewing ? readsOf(viewing, run.steps, workspace) : [],
-			codeHost: null,
 			stepFile: fileOfStep,
 		}),
-		[id, workspace, run.steps, viewing, fileOfStep, openFile, openPanel],
+		[id, workspace, run.steps, fileOfStep, openFile],
 	);
 
 	const { sendMessage } = run;
@@ -910,20 +870,27 @@ export function ThreadPage({ id }: { id: string }) {
 		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
-	const agentSaid = useMemo(() => {
-		for (let i = run.events.length - 1; i >= 0; i--) {
-			const e = run.events[i];
-			if (e?.kind === "agent_step" && e.text.trim()) return e.text.trim();
-		}
-		return undefined;
-	}, [run.events]);
+	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
+	const [areaW, setAreaW] = useState(0);
+	const areaRef = useCallback((el: HTMLDivElement | null) => {
+		if (!el || typeof ResizeObserver === "undefined") return;
+		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
+	}, []);
+	const boxShown = !phone && (areaW === 0 || dockFor(areaW) === "docked");
+	const oneMessage = recallable.length <= 1 && !win?.hasBefore;
+	const firstTurn = oneMessage && (run.isActive || !inv?.startedAt);
+	const { shows: boxShows } = useBoxPrefs();
+	const agent = inv?.harness ?? context.data?.agent.harness ?? null;
 	const slots = usePageSlots({
+		contextInBox:
+			boxShown &&
+			boxShows("context") &&
+			(!!inv?.usage?.size || awaitsContext(agent, firstTurn)),
 		page: "thread",
 		threadId: inv?.id ?? null,
 		live: run.isActive,
 		asks: openAsks,
 		decided,
-		agentSaid,
 		draft,
 		send: sendWith,
 	});
@@ -1103,8 +1070,7 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [forward, interceptors, run.events]);
 	const threadPath = `/threads/${id}`;
 	const showBrowser = useCallback(() => {
-		setBrowserOpened(true);
-		openPanel({ panel: "browser" });
+		openPanel({ panel: "browser" }, { from: "link" });
 	}, [openPanel]);
 	const links = useMemo(
 		() => ({
@@ -1118,7 +1084,7 @@ export function ThreadPage({ id }: { id: string }) {
 				);
 				switch (place.to) {
 					case "panel":
-						return openPanel(place.search);
+						return openPanel(place.search, { from: "link" });
 					case "thread":
 						return void navigate({
 							to: "/threads/$id",
@@ -1149,102 +1115,54 @@ export function ThreadPage({ id }: { id: string }) {
 			showBrowser,
 		],
 	);
-	// Only a project's git worktree keeps Changes and Files as standing tabs; elsewhere `+` adds them.
 	const projectCode =
 		!!workspace &&
 		workspace.layout !== "folder" &&
 		workspace.layout !== "unmapped";
-	const baseTabs = panelTabs({
-		kind: context.data?.kind ?? null,
-		changes: projectCode,
-		files: projectCode,
-		browser: browserOpened,
-	});
+	const subject = context.data ? KIND_TAB[context.data.kind] : null;
 	const panes = useThreadPanes({
-		threadId: id,
-		tabs: baseTabs,
+		subject,
 		workspace: projectCode,
 		folder: !!workspace,
-		desktopBrowser: hasDesktopBrowser(),
-		onOpen: (t) => openPanel({ panel: t }),
+		show: openPanel,
 	});
-	const isOpen = (p: PanelId) =>
-		panes.layout.opened.includes(p) || search.panel === p || search.split === p;
-	const tabs = arrangeTabs(
-		panelTabs({
-			kind: context.data?.kind ?? null,
-			pullRequests: isOpen("pull-requests"),
-			subagents: isOpen("sub-agents"),
-			changes: projectCode || panes.layout.opened.includes("changes"),
-			// A link naming Files opens it on any thread with a folder, though it is not a standing tab.
-			files:
-				projectCode ||
-				panes.layout.opened.includes("files") ||
-				(!!workspace && (search.panel === "files" || search.split === "files")),
-			browser: browserOpened || panes.layout.opened.includes("browser"),
-			newTab: search.panel === "new",
-		}),
-		panes.layout,
-		[search.panel, search.split],
-	);
-	// A tab asked for again (a link, a key, the pane menu) is no longer closed. Only a new ask
-	// counts: closing the shown tab leaves the URL naming it until the next tab's navigation lands.
-	const askedBefore = useRef<PanelId[]>([]);
-	useEffect(() => {
-		const asked = [search.panel, search.split].filter((p): p is PanelId => !!p);
-		const fresh = asked.filter((p) => !askedBefore.current.includes(p));
-		askedBefore.current = asked;
-		if (fresh.length)
-			panes.setLayout((l) => {
-				// A list opened from a row or a link keeps its tab once another one shows.
-				const lists = fresh.filter(
-					(p) =>
-						(p === "pull-requests" || p === "sub-agents") &&
-						!l.opened.includes(p),
-				);
-				return lists.length || l.closed.some((c) => fresh.includes(c))
-					? {
-							...l,
-							opened: [...l.opened, ...lists],
-							closed: l.closed.filter((c) => !fresh.includes(c)),
-						}
-					: l;
-			});
-	}, [search.panel, search.split, panes.setLayout]);
+	const shownTabs: TabRef[] = panelOpen
+		? panel.view.shown.flatMap((tabId) => {
+				const t = panel.view.tabs.find((x) => x.id === tabId);
+				return t ? { type: t.type, ...(t.key ? { key: t.key } : {}) } : [];
+			})
+		: [];
+	useTabHost({
+		threadId: id,
+		shown: shownTabs,
+		tools: panes.tools,
+		kind: !!subject,
+		show: openPanel,
+		openPane: panes.open,
+	});
 	const panelWidth = useRightPanelWidth();
 	useAppCommand(
 		"panelExpand",
 		() => panelWidth.setFull(!panelWidth.full),
 		panelOpen && panelWidth.can,
 	);
-	const tab = shownTab(tabs, search.panel);
+	useAppCommand(
+		"reopenTab",
+		() => {
+			panel.dock.undo();
+			if (!panelOpen) panel.toggle();
+		},
+		panel.view.closes.length > 0,
+	);
+	// `+` lives in the panel: asked for while it is closed, its empty page or its tabs open.
+	useAppCommand("paneAll", panel.toggle, !panelOpen);
 	// A diff landing on a thread with no diff to draw (no worktree, a plain folder) has the
 	// transcript as its first content; else the page waits out the hold (#1101 huge.binary).
 	const drawsDiff =
-		tab === "changes" && !!workspace && workspace.layout !== "folder";
+		search.panel === "changes" && !!workspace && workspace.layout !== "folder";
 	useEffect(() => {
 		if (diffLanding && inv && !drawsDiff) markFirstContent();
 	}, [diffLanding, inv, drawsDiff]);
-	const splitId =
-		search.split ??
-		(panes.layout.split !== tab ? panes.layout.split : null) ??
-		null;
-	const splitTab = splitId ? tabs.find((t) => t.id === splitId) : undefined;
-	useEffect(() => {
-		if (tab && search.panel) rememberTab(host, id, tab);
-	}, [id, tab, search.panel]);
-	// Too narrow to dock the box beside the transcript: the header's button opens it instead.
-	const [areaW, setAreaW] = useState(0);
-	const areaRef = useCallback((el: HTMLDivElement | null) => {
-		if (!el || typeof ResizeObserver === "undefined") return;
-		new ResizeObserver(([e]) => setAreaW(e.contentRect.width)).observe(el);
-	}, []);
-	const wide = areaW === 0 || dockFor(areaW) === "docked";
-	// The box is always there beside the transcript; this toggle opens and closes the panel (#1101 cat 21).
-	const toggleDetails = () =>
-		panelOpen
-			? closePanel()
-			: openPanel({ panel: shownTab(tabs, rememberedTab(host, id)) ?? "new" });
 	const startLinks = useThreadLinks(id, run.isActive);
 	useLinksFollowSubagents(
 		id,
@@ -1303,213 +1221,248 @@ export function ThreadPage({ id }: { id: string }) {
 			}),
 		openTerminal: () => panes.open("terminal"),
 	});
-	const detailRows = context.data
-		? detailsRows(
-				detailsOf({
-					context: context.data,
-					links: startLinks.data,
-					// Git trouble's step is the composer's strip; the box never says it twice.
-					actions: context.data.git ? undefined : card.actions,
-					folder: card.folder,
-					project: repo.data?.fullName ?? null,
-					source: workspace?.repos[0]?.url ?? null,
-					open: {
-						diff: workspace ? () => openPanel({ panel: "changes" }) : undefined,
-						// The PR row lands on that PR's checks, as the header chip does (#1101 category 15).
-						pr: () => {
-							const own = headerPr(context.data?.pullRequests ?? []);
-							openPanel({
-								panel: "pull-requests",
-								...(own ? { section: `pull-requests:${own.id}` } : {}),
-							});
-						},
-						startedBy: startLinks.data?.startedBy
-							? () => {
-									const by = startLinks.data?.startedBy;
-									if (by)
-										void navigate({
-											to: "/threads/$id",
-											params: { id: by.id },
-										});
-								}
-							: undefined,
-						kind: () => openPanel({ panel: "kind" }),
-						started: () => openPanel({ panel: "sub-agents" }),
-					},
-				}),
-			)
-		: null;
-	const boxLayout = DETAILS_LAYOUT.thread;
-	const counted = (context.data?.workspace?.repos ?? []).filter(
-		(r) => r.additions !== null && r.deletions !== null,
-	);
-	const phoneTotals = counted.length
-		? {
-				added: counted.reduce((n, r) => n + (r.additions ?? 0), 0),
-				removed: counted.reduce((n, r) => n + (r.deletions ?? 0), 0),
-			}
-		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
-	const boxShown = !phone && !panelOpen && wide;
-	// Held here, so the palette's "Open a tab" works with the panel closed.
-	const [choosing, setChoosing] = useState(false);
+	const box = useOpenBox({
+		asked: search.box,
+		docked: boxShown,
+		onLanded: () =>
+			void navigate({
+				to: ".",
+				search: (s: Record<string, unknown>) => ({ ...s, box: undefined }),
+				replace: true,
+			}),
+	});
+	// A schedule once had a panel tab, `panel=kind`; the box's row holds it.
+	const oldRuns = search.panel === "kind" && context.data?.kind === "schedule";
 	useEffect(() => {
-		if (!panelOpen) setChoosing(false);
-	}, [panelOpen]);
-	const prFocus = search.section?.startsWith("pull-requests:")
-		? search.section.slice("pull-requests:".length)
-		: undefined;
-	const viewedPr = prFocus
-		? (
-				(pulls.data?.pullRequests ??
-					context.data?.pullRequests ??
-					[]) as PullRequestView[]
-			).find((p) => p.id === prFocus)
-		: undefined;
-	const storedSubagent = startLinks.data?.subagents?.find(
-		(s) => s.sessionId === subagentId,
-	);
-	const viewedSubagent =
-		subagents.find((s) => s.sessionId === subagentId) ?? storedSubagent;
-	const onlyOne = viewedSubagent
-		? searchOfTab({ type: "sub-agent", key: viewedSubagent.sessionId })
-		: viewedPr && searchOfTab({ type: "pull-request", key: viewedPr.id });
-	useAppCommand("paneAll", () => {
-		const at = tab ?? "new";
-		// One pull request or sub-agent takes the tab row, which holds the +.
-		if (!panelOpen || onlyOne) openPanel({ panel: at });
-		if (panelOpen || at !== "new") setChoosing(true);
-	});
-	useTabHost({
+		if (!oldRuns) return;
+		panel.dock.close(
+			panel.dock.view().tabs.flatMap((t) => (t.type === "kind" ? [t.id] : [])),
+		);
+		void navigate({
+			to: ".",
+			search: (s: Record<string, unknown>) => ({
+				...s,
+				panel: undefined,
+				box: "scheduled" as const,
+			}),
+			replace: true,
+		});
+	}, [oldRuns, navigate, panel.dock]);
+	const boxProps: DetailsBoxProps = {
 		threadId: id,
-		search: !panelOpen
-			? {}
-			: (onlyOne ?? {
-					panel: tab ?? undefined,
-					split: splitTab?.id,
-					path: viewing ? search.path : undefined,
-				}),
-		tools: panes.tools,
-		kind: baseTabs.some((t) => t.id === "kind"),
-		openPanel,
-		openPane: panes.open,
-	});
-	const opener = {
-		tools: panes.tools,
-		onOpen: panes.open,
-		open: choosing,
-		onOpenChange: setChoosing,
+		live: run.isActive,
+		context: context.data,
+		failed: context.isError,
+		onRetry: () => void context.refetch(),
+		card,
+		project: repo.data
+			? {
+					id: repo.data.id,
+					name: repo.data.fullName,
+					iconUrl: repo.data.iconUrl ?? null,
+					plain: repo.data.plain,
+				}
+			: context.data?.kind === "project"
+				? context.data.project
+				: null,
+		lastMessageAt,
+		agent,
+		usage: inv?.usage,
+		autoAt: inv?.harness
+			? HARNESS_REGISTRY[inv.harness as HarnessId]?.autoCompactPercent
+			: null,
+		first: firstTurn,
+		// The API can't start a terminal on a script yet, so the box lists them without Play.
+		terminal: null,
+		...(workspace ? { onOpenDiff: () => openPanel({ panel: "changes" }) } : {}),
+		onOpenPr: (prId) =>
+			openPanel({ panel: "pull-requests", section: `pull-requests:${prId}` }),
+		onOpenSubagent: openSubagent,
+		onOpenSubagents: () => openPanel({ panel: "sub-agents" }),
+		subagentsListed: shownTabs.some((t) => t.type === "sub-agents"),
+		onDrawn: box.onDrawn,
 	};
 
-	/** Closes tabs from their menu; the shown one hands over to the next kept, or the panel closes. */
-	function closeTabs(ids: PanelId[]) {
-		const { panel: next, split } = afterClose({
-			tabs: tabs.map((t) => t.id),
-			shown: tab,
-			split: search.split,
-			closing: ids,
-		});
-		panes.setLayout((l) => ({
-			...l,
-			closed: [...l.closed, ...ids.filter((c) => !l.closed.includes(c))],
-			split:
-				l.split && (ids.includes(l.split) || l.split === next) ? null : l.split,
-		}));
-		if (!next) closePanel();
-		// `split` is passed even when undefined: the URL keeps a split the search leaves out.
-		else if (next !== tab || split !== search.split)
-			openPanel({ panel: next, split });
-	}
-
-	function tilePane(t: PanelId) {
-		// From the empty panel, the pane shown before it stays on top.
-		const others = tabs.map((x) => x.id).filter((x) => x !== t && x !== "new");
-		const before = tab === "new" ? rememberedTab(host, id) : tab;
-		const top = others.find((x) => x === before) ?? others[0];
-		if (!top) return panes.open(t);
-		panes.setLayout((l) => ({
-			...l,
-			split: t,
-			opened: l.opened.includes(t) ? l.opened : [...l.opened, t],
-		}));
-		openPanel({ panel: top, split: t });
-	}
-	// One renderer per pane, so a tiled pane shows the same body as its tab (#1101 category 21).
-	const paneBody = (at: PanelId | null) =>
-		at === "kind" && context.data ? (
-			<PanelStack>
-				<KindTab context={context.data} />
-			</PanelStack>
-		) : at === "changes" ? (
-			!workspace || workspace.layout === "folder" ? (
-				<PaneUnavailable
-					title="No diff for a folder"
-					why="A plain folder has no git history to compare. Files shows what it touched."
-					testId="changes-folder"
-				/>
-			) : (
-				<DiffSurface
+	const backToBox = () => setFocusSignal((n) => n + 1);
+	/** One tab's body: the thing itself, wherever its tab sits. */
+	const bodyOf = (tab: DockTab): ReactNode => {
+		if (!panelReady || !inv) return <Loading />;
+		const { search: at } = panel.placeOf(tab);
+		if (tab.type === "file") {
+			const file = tab.key ? fileFromParam(tab.key, workspace) : null;
+			if (!file || !workspace)
+				return (
+					<PaneUnavailable
+						title="This file can't be opened here"
+						why="The thread's folder doesn't hold its repository."
+						testId="file-gone"
+					/>
+				);
+			return (
+				<FileView
 					runId={id}
 					threadId={id}
-					live={run.isActive}
 					workspace={workspace}
-					search={at === tab ? search : { panel: "changes" }}
-					onSearch={(next) =>
-						openPanel({
-							...next,
-							panel: "changes",
-							...(search.split ? { split: search.split } : {}),
-						})
+					repo={file.repo}
+					path={file.path}
+					line={at.line ?? file.line}
+					live={run.isActive}
+					onBack={() => {
+						setFileBack({ ...file });
+						openPanel({ panel: "files" });
+					}}
+					backLabel="Files"
+					onShowChanges={() =>
+						openPanel(
+							{
+								panel: "changes",
+								path: `${file.repo}:${file.path}`,
+								...(at.line ? { line: at.line } : {}),
+							},
+							{ from: "link" },
+						)
 					}
 				/>
-			)
-		) : at === "files" ? (
-			<FilesPane files={files} onJump={() => {}}>
-				{workspace && at === tab && viewing ? (
-					<FileView
+			);
+		}
+		if (tab.type === "command")
+			return tab.key ? (
+				<CommandPane
+					key={tab.key}
+					threadId={id}
+					askId={tab.key}
+					asks={openAsks}
+					events={run.events}
+					inProject={!!inv.repositoryId}
+					onClose={closePanel}
+				/>
+			) : null;
+		switch (tab.type) {
+			case "kind":
+				if (!context.data) return <Loading />;
+				return context.data.kind === "project" ? (
+					<PanelStack>
+						<KindTab context={context.data} />
+					</PanelStack>
+				) : (
+					<PaneUnavailable
+						title="Nothing here"
+						why="This thread was not started from a project."
+						testId="kind-none-here"
+					/>
+				);
+			case "changes":
+				return !workspace || workspace.layout === "folder" ? (
+					<PaneUnavailable
+						title="No diff for a folder"
+						why="A plain folder has no git history to compare. Files shows what it touched."
+						testId="changes-folder"
+					/>
+				) : (
+					<DiffSurface
 						runId={id}
 						threadId={id}
-						workspace={workspace}
-						repo={viewing.repo}
-						path={viewing.path}
-						line={viewing.line}
 						live={run.isActive}
-						onBack={() => openPanel({ panel: "files" })}
-						backLabel="Files"
-						onShowChanges={() =>
-							openPanel({
-								panel: "changes",
-								path: `${viewing.repo}:${viewing.path}`,
-								...(viewing.line ? { line: viewing.line } : {}),
-							})
-						}
+						workspace={workspace}
+						search={at}
+						onSearch={(next) => panel.moveTo(tab.id, next)}
 					/>
-				) : null}
-			</FilesPane>
-		) : at === "browser" ? (
-			<ThreadBrowser threadId={id} />
-		) : at === "sub-agents" ? (
-			<SubagentsTab
-				threadId={id}
-				live={run.isActive}
-				isHost={!!context.data?.machine.isHost}
-				harness={inv?.harness ?? null}
-				onOpen={openSubagent}
-			/>
-		) : at === "new" ? (
-			<ThreadEmpty {...opener} />
-		) : (
-			<PullRequestsTab
-				prs={
-					(pulls.data?.pullRequests ?? context.data?.pullRequests) as
-						| PullRequestView[]
-						| undefined
-				}
-				failed={context.isError}
-				onRetry={() => void context.refetch()}
-				onOpen={openPrPanel}
-			/>
-		);
+				);
+			case "files":
+				return workspace ? (
+					<FilesPane files={files} back={fileBack} />
+				) : (
+					<PaneUnavailable
+						title="No files here"
+						why="This thread has no code worktree. Start a thread from a project to get one."
+						testId="files-none-here"
+					/>
+				);
+			case "browser":
+				return <ThreadBrowser threadId={id} />;
+			case "pull-requests":
+				return (
+					<PullRequestsTab
+						prs={context.data ? threadPrs : undefined}
+						failed={context.isError}
+						onRetry={() => void context.refetch()}
+						onOpen={openPrPanel}
+					/>
+				);
+			case "pull-request": {
+				const pr = threadPrs.find((p) => p.id === tab.key);
+				if (!pr)
+					return context.data ? (
+						<PaneUnavailable
+							title="This pull request isn't on the thread any more"
+							why="It was unlinked. Close the tab, or open it on its host."
+							testId="pr-gone"
+						/>
+					) : (
+						<Loading />
+					);
+				return (
+					<PrView
+						key={pr.id}
+						pr={pr}
+						initialTab="checks"
+						onAppend={(text) => {
+							addToBox({ kind: "text", text });
+							if (phone) {
+								focusAfterPanel.current = true;
+								closePanel();
+							} else backToBox();
+						}}
+						threadId={inv.id}
+						// Only a kept workspace has the diff a line opens in.
+						onOpenFile={workspace?.repos?.length ? openPrFile : undefined}
+						own={context.data?.ownPrIds?.includes(pr.id)}
+					/>
+				);
+			}
+			case "sub-agents":
+				return (
+					<SubagentsTab
+						threadId={id}
+						live={run.isActive}
+						isHost={!!context.data?.machine.isHost}
+						harness={inv.harness ?? null}
+						onOpen={openSubagent}
+					/>
+				);
+			case "sub-agent": {
+				const agent =
+					subagents.find((s) => s.sessionId === tab.key) ??
+					startLinks.data?.subagents?.find((s) => s.sessionId === tab.key);
+				if (!agent)
+					return startLinks.data && !run.isLoading ? (
+						<PaneUnavailable
+							title="This sub-agent isn't on the thread"
+							why="The thread keeps no record of it. Close the tab."
+							testId="subagent-gone"
+						/>
+					) : (
+						<Loading />
+					);
+				return (
+					<SubagentPane
+						key={agent.sessionId}
+						runId={inv.id}
+						agent={agent}
+						events={run.events}
+						live={run.isActive}
+						cwd={workspace?.cwd}
+						links={links}
+						onOpenSubagent={openSubagent}
+						fullFor={jumps.fullFor}
+					/>
+				);
+			}
+			default:
+				return null;
+		}
+	};
 
 	const answered = (run.error as { status?: number } | null)?.status;
 	const gone = answered === 404;
@@ -1518,12 +1471,24 @@ export function ThreadPage({ id }: { id: string }) {
 	const ready = !run.isLoading && !shut && !!inv;
 	useRightPanelControl({
 		open: panelOpen,
-		toggle: toggleDetails,
+		toggle: panel.toggle,
 		disabled: !ready,
 		controls: "thread-panel",
 	});
 	const back = inv ? backOf(inv) : backOf({});
 	const prs = context.data?.pullRequests ?? [];
+	const threadPrs = (pulls.data?.pullRequests ?? prs) as PullRequestView[];
+	// The window's own view is the live one; the stored list has those it never reached.
+	const threadSubagents = (startLinks.data?.subagents ?? []).map((s) => {
+		const live = subagents.find((v) => v.sessionId === s.sessionId);
+		return live ? { ...s, state: live.state } : s;
+	});
+	const knownSubagents = [
+		...threadSubagents,
+		...subagents.filter(
+			(v) => !threadSubagents.some((s) => s.sessionId === v.sessionId),
+		),
+	];
 	const chipPr = headerPr(prs);
 	// A thread with a PR fetches its view's code before the click (#1101 category 15 item 1).
 	useEffect(() => {
@@ -1536,30 +1501,15 @@ export function ThreadPage({ id }: { id: string }) {
 		if (!gitWorkspace || !queryClient) return;
 		onFirstContent(() => {
 			later(() =>
-				queryClient.prefetchQuery(scopedChangesOptions(id, "all", undefined)),
+				queryClient.prefetchQuery(
+					scopedChangesOptions(host, id, "all", undefined),
+				),
 			).done.catch(() => {});
 			void DiffParts.preload().catch(() => {});
 		});
 	}, [gitWorkspace, queryClient, id]);
 	const openPrPanel = (prId: string) =>
 		openPanel({ panel: "pull-requests", section: `pull-requests:${prId}` });
-	const cardRows = detailRows?.map((r) =>
-		r.id === "pr" && chipPr
-			? {
-					...r,
-					wrap: (row: ReactElement) => (
-						<PrSurface
-							pr={chipPr}
-							onOpen={openPrPanel}
-							onRefresh={() => void context.refetch()}
-							own={context.data?.ownPrIds?.includes(chipPr.id)}
-						>
-							{row}
-						</PrSurface>
-					),
-				}
-			: r,
-	);
 	// A review thread's path:line lands on that file and line in the diff (cp1 L6a item 1).
 	const openPrFile = (
 		pr: PullRequestView,
@@ -1571,11 +1521,14 @@ export function ThreadPage({ id }: { id: string }) {
 			repos.find((r) => r.name === pr.repo.split("/").pop()) ??
 			(repos.length === 1 ? repos[0] : undefined);
 		// The review's line in the diff: the Changes pane opens the whole file when the diff lacks it.
-		openPanel({
-			panel: "changes",
-			...(repo ? { path: `${repo.name}:${path}` } : {}),
-			...(repo && line ? { line } : {}),
-		});
+		openPanel(
+			{
+				panel: "changes",
+				...(repo ? { path: `${repo.name}:${path}` } : {}),
+				...(repo && line ? { line } : {}),
+			},
+			{ from: "link" },
+		);
 	};
 	const serverInfo = inv
 		? (statuses.data?.statuses[inv.id] ?? (feedRow ? statusOf(feedRow) : null))
@@ -1610,7 +1563,6 @@ export function ThreadPage({ id }: { id: string }) {
 			? "settled"
 			: statusInfo.status
 		: null;
-	const kindTab = baseTabs.find((t) => t.id === "kind");
 	const hasPane = (id: string) => panes.tools.some((t) => t.id === id);
 	const phoneControls = {
 		prLabel: chipPr ? `PR #${chipPr.number}` : "Pull request",
@@ -1621,7 +1573,7 @@ export function ThreadPage({ id }: { id: string }) {
 				section: `pull-requests:${chipPr.id}`,
 			}),
 		openPane: (t: "changes" | "files" | "browser" | "kind") => panes.open(t),
-		kindLabel: kindTab?.label ?? "Subject",
+		kindLabel: subject ?? "Subject",
 		kindIcon: context.data?.kind === "project" ? FolderGit2 : Layers,
 		find: openFind,
 	};
@@ -1631,7 +1583,7 @@ export function ThreadPage({ id }: { id: string }) {
 		paneChanges: hasPane("changes"),
 		paneFiles: hasPane("files"),
 		paneBrowser: hasPane("browser"),
-		paneKind: !!kindTab,
+		paneKind: !!subject,
 	};
 	// The feed answers long before the context on a slow link; its row carries the same state.
 	const git = (context.data ? context.data.git : feedRow?.git) ?? null;
@@ -1750,7 +1702,7 @@ export function ThreadPage({ id }: { id: string }) {
 				<ThreadPrChip
 					pr={chipPr}
 					more={prs.length - 1}
-					onOpen={openPrPanel}
+					onOpen={boxProps.onOpenPr}
 					onRefresh={() => void context.refetch()}
 					own={context.data?.ownPrIds?.includes(chipPr.id)}
 				/>
@@ -1801,7 +1753,7 @@ export function ThreadPage({ id }: { id: string }) {
 			{inv && (
 				<BrowserMark
 					threadId={inv.id}
-					shown={panelOpen && [tab, splitId].includes("browser")}
+					shown={shownTabs.some((t) => t.type === "browser")}
 					phone={phone}
 					onShow={showBrowser}
 				/>
@@ -1809,43 +1761,15 @@ export function ThreadPage({ id }: { id: string }) {
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />
 			)}
-			{!boxShown && detailRows && (
-				// Where the box isn't docked its facts ride the header: the change totals, the whole box on a press.
-				<KitPopover
-					family="picker"
-					align="end"
-					label="Details"
-					hint="Details"
-					trigger={
-						<button
-							type="button"
-							aria-label="Details"
-							className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 font-mono text-mono text-text-2 tabular-nums outline-none hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-surface-3 max-sm:h-auto max-sm:min-h-11"
-							data-testid="phone-facts"
-						>
-							{phone ? (
-								<FileDiff className="size-4 text-text-3" aria-hidden />
-							) : (
-								<Info className="size-3.5" aria-hidden />
-							)}
-							{phone && phoneTotals ? (
-								<span>
-									<span className="text-ok">+{phoneTotals.added}</span>{" "}
-									<span className="text-danger">−{phoneTotals.removed}</span>
-								</span>
-							) : null}
-						</button>
-					}
+			{!boxShown && inv && (
+				<DetailsButton
+					box={boxProps}
+					phone={phone}
+					open={box.open}
+					onOpenChange={box.setOpen}
 				>
-					{card.wrap(
-						<DetailsCard
-							rows={cardRows ?? []}
-							layout={boxLayout}
-							fit
-							className="bg-transparent p-0"
-						/>,
-					)}
-				</KitPopover>
+					<DetailsBox {...boxProps} />
+				</DetailsButton>
 			)}
 			{/* One ⋯ at every width; a phone also folds the header's own controls into it. */}
 			{inv && (
@@ -2197,7 +2121,10 @@ export function ThreadPage({ id }: { id: string }) {
 					}}
 				/>
 			)}
-			<div className="@container relative min-h-0 flex-1" ref={transcriptBox}>
+			<div
+				className={cn("@container relative min-h-0 flex-1", OVER_ROOM)}
+				ref={transcriptBox}
+			>
 				<FaultBoundary place="transcript">
 					{win?.index && settled && (
 						<TranscriptRail
@@ -2252,6 +2179,22 @@ export function ThreadPage({ id }: { id: string }) {
 							{run.isActive ? "Starting the agent" : "Nothing yet"}
 						</p>
 					)}
+				</FaultBoundary>
+				<FaultBoundary place="panel">
+					<OverLine
+						threadId={id}
+						live={run.isActive}
+						agent={inv.harness}
+						plan={context.data?.plan}
+						pulls={pulls.data?.pullRequests as PullRequestView[] | undefined}
+						toolConnections={win?.state?.toolConnections}
+						onOpenPr={(prId) =>
+							openPanel({
+								panel: "pull-requests",
+								section: `pull-requests:${prId}`,
+							})
+						}
+					/>
 				</FaultBoundary>
 			</div>
 			<div className="shrink-0 pt-2 pr-4 pb-3 pl-(--lane-pl) max-md:pb-[calc(0.75rem+var(--kb-inset,0px))]">
@@ -2406,8 +2349,7 @@ export function ThreadPage({ id }: { id: string }) {
 							// One short exchange has nothing to summarize; the control waits for a second message.
 							// A long first turn near the window counts too: the next send may need room.
 							inv.usage &&
-							(recallable.length > 1 ||
-								win?.hasBefore ||
+							(!oneMessage ||
 								(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size))
 								? {
 										used: inv.usage.used,
@@ -2466,12 +2408,13 @@ export function ThreadPage({ id }: { id: string }) {
 						<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
 							{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
 							<DetailsDock
-								off={phone || panelOpen}
-								button={false}
-								rows={cardRows ?? null}
-								layout={boxLayout}
-								height={BOX_H}
-								wrapCard={card.wrap}
+								docked={boxShown}
+								card={
+									<DetailsBox
+										{...boxProps}
+										className="outlined max-h-full rounded-dialog"
+									/>
+								}
 								className="pr-3"
 							>
 								{/* Under 54rem the centred lane leaves the turn marks no room, so it keeps them a gutter. */}
@@ -2490,109 +2433,19 @@ export function ThreadPage({ id }: { id: string }) {
 							onClose={closePanel}
 						>
 							<FaultBoundary place="panel">
-								<ThreadSidePanel
-									tabs={tabs}
-									tab={tab}
-									onTab={(t: PanelId) => openPanel({ panel: t })}
-									onClose={closePanel}
-									override={
-										viewedSubagent ? (
-											<SubagentPane
-												key={viewedSubagent.sessionId}
-												runId={inv.id}
-												agent={viewedSubagent}
-												events={run.events}
-												live={run.isActive}
-												cwd={workspace?.cwd}
-												links={links}
-												onOpenSubagent={openSubagent}
-												fullFor={jumps.fullFor}
-											/>
-										) : (
-											viewedPr && (
-												<PrView
-													key={viewedPr.id}
-													pr={viewedPr}
-													initialTab="checks"
-													onAppend={(text) => {
-														addToBox({ kind: "text", text });
-														if (phone && panelOpen) {
-															focusAfterPanel.current = true;
-															closePanel();
-														} else setFocusSignal((n) => n + 1);
-													}}
-													threadId={inv.id}
-													// Only a kept workspace has the diff a line opens in.
-													onOpenFile={
-														workspace?.repos?.length ? openPrFile : undefined
-													}
-													onBack={() => openPanel({ panel: "pull-requests" })}
-													own={context.data?.ownPrIds?.includes(viewedPr.id)}
-												/>
-											)
-										)
-									}
-									overrideLabel={
-										viewedSubagent
-											? "Sub-agent"
-											: viewedPr
-												? "Pull request"
-												: "Sub-agent"
-									}
-									opener={opener}
-									paneCtx={(p) => ({
-										show: () => openPanel({ panel: p }),
-										tile: () => tilePane(p),
-										close: closePanel,
-										closeTab: () => closeTabs([p]),
-										closeOthers: () => {
-											closeTabs(tabs.map((t) => t.id).filter((t) => t !== p));
-											if (p !== tab) openPanel({ panel: p });
-										},
-										move: (by) =>
-											panes.setLayout((l) => ({
-												...l,
-												order: movedOrder(
-													tabs.map((t) => t.id),
-													p,
-													by,
-												),
-											})),
-										widen: () => panelWidth.setFull(!panelWidth.full),
-										link: paneLink(p),
-										facts: {
-											is: {
-												others: tabs.length > 1,
-												first: tabs[0]?.id === p,
-												last: tabs.at(-1)?.id === p,
-												shown: p === tab,
-												tileable:
-													PANE_VIEW[p].tile && p !== tab && p !== splitTab?.id,
-												wide: panelWidth.full,
-												widenable: panelWidth.can,
-											},
-										},
-									})}
-									split={
-										splitTab
-											? {
-													label: splitTab.label,
-													content: panelReady ? (
-														paneBody(splitTab.id)
-													) : (
-														<Loading />
-													),
-													ratio: panes.layout.ratio,
-													onRatio: (ratio) =>
-														panes.setLayout((l) => ({ ...l, ratio })),
-													onClose: () => {
-														panes.setLayout((l) => ({ ...l, split: null }));
-														openPanel({ panel: tab ?? "new" });
-													},
-												}
-											: undefined
-									}
-									content={panelReady ? paneBody(tab) : <Loading />}
+								<ThreadPanel
+									panel={panel}
+									facts={{
+										prs: threadPrs,
+										subagents: knownSubagents,
+										subject,
+									}}
+									tools={panes.tools}
+									onOpenTool={panes.open}
+									body={bodyOf}
+									phone={phone}
+									linkOf={tabLink}
+									onLeave={backToBox}
 								/>
 							</FaultBoundary>
 						</RightPanel>

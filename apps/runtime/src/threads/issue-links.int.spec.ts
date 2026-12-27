@@ -70,7 +70,7 @@ beforeEach(async () => {
 	down = false;
 	signedIn = true;
 	const prisma = await pl.prisma();
-	thread = (await prisma.thread.create({ data: { kind: "chat", status: "completed", title: "t" } })).id;
+	thread = (await prisma.thread.create({ data: { status: "completed", title: "t" } })).id;
 });
 
 afterEach(() => vi.useRealTimers());
@@ -196,7 +196,7 @@ describe("Unlinking", () => {
 		const here = await link(GH_URL);
 		const first = thread;
 		const prisma = await pl.prisma();
-		thread = (await prisma.thread.create({ data: { kind: "chat", status: "completed", title: "other" } })).id;
+		thread = (await prisma.thread.create({ data: { status: "completed", title: "other" } })).id;
 		await link(GH_URL);
 		const remove = (id: string) => pl.api<{ removed: boolean }>(`/threads/${id}/issues/${here.id}`, { method: "DELETE" });
 		expect(await remove(thread)).toEqual({ removed: false });

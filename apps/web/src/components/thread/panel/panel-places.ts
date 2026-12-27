@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { PanelTabId } from "@/registry/registry.gen";
+import type { OpenAsk } from "./dock-tabs";
 import type { DiffScope, PanelId, PanelSearch } from "./panel-model";
 
 export interface PanelPlace {
@@ -32,6 +33,8 @@ export const PANEL_PLACES: { readonly [Id in PanelTabId]: PanelPlace } = {
 		pane: "sub-agents",
 		placeOf: (sessionId) => ({ section: `sub-agent:${sessionId}` }),
 	},
+	// The ask that wants to run it
+	command: { pane: "command", placeOf: (command) => ({ command }) },
 	kind: { pane: "kind" },
 };
 const PANEL_TAB_IDS = Object.keys(PANEL_PLACES) as PanelTabId[];
@@ -49,7 +52,11 @@ export interface TabParams {
 	turn?: number;
 }
 
-export type OpenTab = TabRef & { params?: TabParams };
+export type OpenTab = TabRef & {
+	params?: TabParams;
+	/** What was pressed: a list or a link may open a glance. */
+	from?: OpenAsk["from"];
+};
 
 /** The panel state that shows a tab; null for a terminal, or a type that needs a key and got none. */
 export function searchOfTab({

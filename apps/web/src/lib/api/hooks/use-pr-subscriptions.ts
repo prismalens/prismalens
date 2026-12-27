@@ -3,12 +3,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { useHost } from "@/lib/host/session";
 import type { OwnError } from "@/lib/save-errors";
 import { useLiveRefreshInterval } from "../live-refresh";
-import { orpc } from "../orpc-client";
 
 /** A thread's PR subscriptions, newest first; ended ones stay 7 days. */
 export function usePrSubscriptions(threadId: string | null, prId?: string) {
+	const { orpc } = useHost();
 	const refetchInterval = useLiveRefreshInterval();
 	return useQuery({
 		...orpc.prSubscriptions.list.queryOptions({
@@ -24,6 +25,7 @@ export function usePrSubscriptionActions(
 	threadId: string | null,
 	ownError?: OwnError,
 ) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const settle = useCallback(
 		() =>

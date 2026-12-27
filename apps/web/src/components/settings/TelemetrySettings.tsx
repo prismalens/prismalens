@@ -15,8 +15,8 @@ import { Empty } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
-import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 
 /** The one line on the first-run strip and the Settings row (#673 w45), from the registry. */
 const telemetrySummary = () => settingOf("telemetry.usageData").sentence;
@@ -32,6 +32,7 @@ export const TELEMETRY_NEVER_SENT =
 	"Never sent: repository names or URLs, prompts, anything a model wrote, API keys, hostnames, workspace paths, email addresses, names, or error messages. Each event is recorded with its date only, never the time of day. Every property is a fixed category, a range or a yes/no; there is no free-text field anywhere in what is sent.";
 
 export function useTelemetrySettings() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const query = useQuery(orpc.settings.telemetry.get.queryOptions());
 	const update = useMutation({

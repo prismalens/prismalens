@@ -40,8 +40,9 @@ export function createHostQueryClient(): QueryClient {
 					error instanceof ConnectionError &&
 					query.state.data === undefined &&
 					!hasConnected(queryClient) &&
-					queryClient.getQueryData(operatorQueryOptions().queryKey) ===
-						undefined,
+					queryClient.getQueryData(
+						operatorQueryOptions(queryClient).queryKey,
+					) === undefined,
 			},
 		},
 	});

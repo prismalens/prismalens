@@ -25,10 +25,10 @@ import {
 } from "@/components/ui/select";
 import { useOperator } from "@/hooks/use-operator";
 import { useAgentUpdates } from "@/lib/api/hooks/use-managed-agents";
-import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
 import { formatValue } from "@/lib/format-value";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { openOnHost } from "@/lib/open-on-host";
 import { ownError } from "@/lib/save-errors";
 import {
@@ -54,6 +54,7 @@ export { useAbout };
 
 /** Stable or nightly (#1024). Nightly is off where this copy's owner has none (#1239), and an env override can't be changed here. */
 function ReleaseChannelRow({ about }: { about: About }) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const save = useMutation({
 		...orpc.settings.update.prefs.mutationOptions({
@@ -185,6 +186,7 @@ export function resetCommand(about: About): string {
 }
 
 function StorageRow() {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	const options = orpc.runWorkspaces.orphans.queryOptions();
 	const orphans = useQuery({
@@ -274,6 +276,7 @@ function StorageRow() {
 
 /** Where everything is kept, Open folder on the host, and the command that starts over. */
 function WorkspaceRow({ about }: { about: About }) {
+	const { orpc } = useHost();
 	const { managesPairing: owner } = useOperator();
 	const open = () =>
 		void openOnHost(
