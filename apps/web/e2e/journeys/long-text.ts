@@ -77,6 +77,7 @@ export function longText(): LongText[] {
 		'[data-testid="pr-view-title"]',
 		// Release notes.
 		'[data-testid="about-release-notes"]',
+		'[data-testid="update-highlights"]',
 		// Inputs.
 		"input",
 		"textarea",
