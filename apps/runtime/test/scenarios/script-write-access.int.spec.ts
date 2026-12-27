@@ -34,7 +34,7 @@ beforeAll(async () => {
 	});
 	operator = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] as string;
 	const thread = await pl.startChat("hold");
-	const leased = await (await pl.gateway()).lease(thread, "prismalens-access", undefined, undefined, { subject: "none", attended: true });
+	const leased = await (await pl.gateway()).lease(thread, "prismalens-access", undefined, { subject: "none", attended: true });
 	if (!leased) throw new Error("no gateway lease");
 	lease = leased;
 }, 120_000);
