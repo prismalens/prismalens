@@ -222,14 +222,14 @@ export function FolderTree({
 		onOpen(placeOfRow(roots, row));
 	});
 
-	// The tree asks for a row's note only when it draws, and setting the marks draws it.
+	// The tree asks for a row's note only when it draws; setting its icons, unlike the same marks, draws it.
 	const said = [slow, ...disk.notes].join("\0");
 	const drawn = useRef(said);
 	useEffect(() => {
 		if (drawn.current === said) return;
 		drawn.current = said;
-		model.setGitStatus([...marks]);
-	}, [model, said, marks]);
+		model.setIcons("complete");
+	}, [model, said]);
 
 	const shown = useRef<ReadonlySet<string> | null>(null);
 	if (!shown.current) shown.current = new Set(rows);
