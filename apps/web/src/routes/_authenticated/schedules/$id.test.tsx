@@ -124,7 +124,6 @@ const inThread = (job: object = {}, over: object = {}) => ({
 const ROUTES = [
 	"schedules.runNow",
 	"schedules.setEnabled",
-	"schedules.remove",
 	"threads.runCron",
 	"threads.updateCron",
 	"threads.deleteCron",
@@ -158,6 +157,10 @@ async function draw(
 	);
 	const app = await mount({
 		...writes,
+		"schedules.remove": ({ params }: ApiRequest) => {
+			sent.push(["schedules.remove", { ...params }]);
+			return { ok: true, undo: "undo-1" };
+		},
 		"schedules.list": { canEdit, schedules, inThreads },
 		"schedules.messages": { messages: [], nextCursor: null },
 		"threads.cronMessages": { messages: [], nextCursor: null },
@@ -432,7 +435,6 @@ const KINDS = [
 		listed: { schedules: [fresh()] },
 		run: ["schedules.runNow", { id: "s1" }],
 		off: ["schedules.setEnabled", { id: "s1", enabled: false }],
-		remove: ["schedules.remove", { id: "s1" }],
 		edit: "edit new-thread s1",
 		menu: ["Duplicate", "Copy link", "Delete schedule"],
 	},
@@ -442,7 +444,6 @@ const KINDS = [
 		listed: { inThreads: [inThread()] },
 		run: ["threads.runCron", { id: "t1", jobId: "j1" }],
 		off: ["threads.updateCron", { id: "t1", jobId: "j1", paused: true }],
-		remove: ["threads.deleteCron", { id: "t1", jobId: "j1" }],
 		edit: "edit in-thread j1",
 		menu: ["Copy link", "Delete schedule"],
 	},
@@ -493,8 +494,31 @@ describe.each(KINDS)("the actions of $kind", (k) => {
 		copy.mockRestore();
 	});
 
-	it("Delete asks first, then removes it and goes to Schedules", async () => {
-		const app = await draw(k.id, k.listed);
+	it("an edit that moved it goes to the new schedule's page", async () => {
+		await draw(k.id, k.listed);
+		await click(buttons("Edit")[0]);
+		expect(h.navigate).not.toHaveBeenCalled();
+		await click(buttons("Moved")[0]);
+		expect(h.navigate.mock.calls).toEqual([
+			[{ to: "/schedules/$id", params: { id: "moved-1" }, replace: true }],
+		]);
+	});
+});
+
+describe("Delete", () => {
+	it("removes a schedule that starts new threads at once and goes to Schedules", async () => {
+		const app = await draw("s1", { schedules: [fresh()] });
+		await openMenu();
+		await click(item("Delete schedule"));
+		await waitForUi(() =>
+			expect(h.navigate.mock.calls).toEqual([[{ to: "/schedules" }]]),
+		);
+		expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+		expect(app.sent).toEqual([["schedules.remove", { id: "s1" }]]);
+	});
+
+	it("asks first for a thread's own schedule, then removes it and goes to Schedules", async () => {
+		const app = await draw("j1", { inThreads: [inThread()] });
 		await openMenu();
 		await click(item("Delete schedule"));
 		const asked = () => document.querySelector('[role="alertdialog"]');
@@ -509,16 +533,8 @@ describe.each(KINDS)("the actions of $kind", (k) => {
 		await waitForUi(() =>
 			expect(h.navigate.mock.calls).toEqual([[{ to: "/schedules" }]]),
 		);
-		expect(app.sent).toEqual([k.remove]);
-	});
-
-	it("an edit that moved it goes to the new schedule's page", async () => {
-		await draw(k.id, k.listed);
-		await click(buttons("Edit")[0]);
-		expect(h.navigate).not.toHaveBeenCalled();
-		await click(buttons("Moved")[0]);
-		expect(h.navigate.mock.calls).toEqual([
-			[{ to: "/schedules/$id", params: { id: "moved-1" }, replace: true }],
+		expect(app.sent).toEqual([
+			["threads.deleteCron", { id: "t1", jobId: "j1" }],
 		]);
 	});
 });

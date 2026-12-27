@@ -6,7 +6,7 @@ import { ScheduleForm } from "./ScheduleForm";
 import type { Scheduled } from "./scheduled";
 import { useScheduleActs } from "./use-schedule-acts";
 
-/** Edit, Duplicate and Delete for a schedule of either kind, from its row and its page. */
+/** Edit, Duplicate and the question before Delete, from a schedule's row and its page. */
 export function ScheduleDialogs({
 	s,
 	act,
@@ -31,11 +31,9 @@ export function ScheduleDialogs({
 				onOpenChange={onOpenChange}
 				title={`Delete ${s.name}?`}
 				description={
-					s.of.kind === "thread"
-						? s.thread
-							? "The messages it sent stay in the thread. It sends no more."
-							: "It sends no more."
-						: "The threads it started stay. It starts no more."
+					s.thread
+						? "The messages it sent stay in the thread. It sends no more."
+						: "It sends no more."
 				}
 				confirmLabel="Delete"
 				onConfirm={async () => {

@@ -166,7 +166,7 @@ export const scriptEdit = defineAction({
 
 export const scriptRemove = defineAction({
 	id: "details.removeScript",
-	label: "Remove…",
+	label: "Remove",
 	icon: Trash2,
 	when: (f) => !!f.is?.script && !!f.is.ownScript,
 	run: (c) => c.script?.remove(),

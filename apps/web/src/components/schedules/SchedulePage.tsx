@@ -57,7 +57,15 @@ export function SchedulePage({
 		setEnabled: acts.setEnabled,
 		edit: () => setAsked("edit"),
 		duplicate: () => setAsked("duplicate"),
-		remove: () => setAsked("delete"),
+		remove: () => {
+			if (acts.asksFirst) return setAsked("delete");
+			// The list drops it before the page is left; hold what the page shows until then.
+			onAsking(true);
+			acts.remove().then(
+				() => navigate({ to: "/schedules" }),
+				() => onAsking(false),
+			);
+		},
 		facts: {
 			is: {
 				enabled: on,
