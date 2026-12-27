@@ -1,0 +1,27 @@
+name: Zustand second look (scratch)
+on:
+  push:
+    branches: ["scratch/web-zustand-look"]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-web-zustand-look
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: git fetch -q --depth=1 origin f559fd84560a5c5dbf63ab47908b6c4cf72f2a6f && git checkout -q FETCH_HEAD -- apps/web
+      - run: rm -f $(git diff --name-only --diff-filter=A FETCH_HEAD HEAD -- apps/web) && git status --short
+      - run: pnpm build
+      - run: pnpm --filter @prismalens/frontend entry:budget || true
+      - run: cd apps/web && pnpm exec vitest run guards || true
+      - run: cd apps/web && pnpm exec playwright install --with-deps chromium && pnpm exec playwright test details-box --project=chromium --workers=2 --retries=0 --reporter=list
