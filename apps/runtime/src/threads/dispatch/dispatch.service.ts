@@ -163,7 +163,6 @@ import {
 } from "./message-origin.js";
 
 /** Settings → Agent → "Questions from agents wait for", in minutes (#1024). */
-export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../host/clock.js";
 import { readPreview } from "../../host/previews/preview-state.js";

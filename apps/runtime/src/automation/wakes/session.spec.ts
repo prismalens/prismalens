@@ -258,7 +258,7 @@ describe("threadSession", () => {
 		expect(session.limit).toBeUndefined();
 	});
 
-	it("shows mode, window, agent, and maxAttempts from the wake payload", () => {
+	it("shows mode, window, agent and attempts from the wake payload, and no ceiling", () => {
 		const row: SessionRow = { ...baseRow, status: "failed" };
 		const wake = {
 			id: "wake-2",
@@ -295,7 +295,6 @@ describe("threadSession", () => {
 			mode: "usage_limit",
 			window: "weekly",
 			agent: "Codex",
-			maxAttempts: 5,
 			attempts: 2,
 		});
 	});

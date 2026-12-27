@@ -205,7 +205,7 @@ export class ThreadWatchesService implements WatchesData {
 		delaySeconds: number,
 		reason: string,
 	): Promise<
-		{ at: string; replaced: boolean } | { error: string; silent?: true }
+		{ at: string } | { error: string; silent?: true }
 	> {
 		// No daily quota (#1334 L10): a wake chain stops only when no person writes for 7 days.
 		const spoke = await lastPersonMessageAt(this.prisma, runId);
@@ -215,8 +215,6 @@ export class ThreadWatchesService implements WatchesData {
 				error: `The user has not written in this thread for ${CRON_USER_QUIET_DAYS} days.`,
 				silent: true,
 			};
-		const replaced =
-			(await this.wakes.latest(runId, "agent"))?.state === "pending";
 		const at = new Date(clock.now() + delaySeconds * 1000);
 		// The agent hears this as a message when it wakes; the event keeps its own words.
 		const said = `The wake you scheduled (pl_wakeup_schedule) is due: ${reason}`;
@@ -228,9 +226,8 @@ export class ThreadWatchesService implements WatchesData {
 			wakeKind: "agent",
 			at: at.toISOString(),
 			reason,
-			...(replaced ? { replaced: true } : {}),
 		});
-		return { at: at.toISOString(), replaced };
+		return { at: at.toISOString() };
 	}
 
 	async updatePr(id: string, change: PrUpdate): Promise<ToolAnswer> {

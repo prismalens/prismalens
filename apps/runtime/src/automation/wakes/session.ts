@@ -11,7 +11,6 @@ import {
 	LIMIT_WINDOWS,
 	type LimitWindow,
 	type MessagePart,
-	PROVIDER_RETRY_ATTEMPTS,
 	partsOf,
 	type SaidMessage,
 	type SessionCacheState,
@@ -45,7 +44,6 @@ const NOTES = [LIMIT_RESET_NOTE, PROVIDER_BACK_NOTE, UNBLOCKED_NOTE];
 export const RESET_GRACE_MS = 2 * 60_000;
 /** With no reset time, a limit wake retries this often, this many times. */
 export const NO_TIME_RETRY_MS = 30 * 60_000;
-export const NO_TIME_ATTEMPTS = 6;
 /** An unknown cache is treated as cold after this long idle, for the resume prompt only. */
 export const UNKNOWN_IDLE_MS = 60 * 60_000;
 /** Idle compaction fires this long before the agent's cache expires. */
@@ -230,14 +228,9 @@ export function limitResumeText(
 	);
 }
 
-/** When a limit wake fires, and whether the retries are spent. */
-export function limitWakeAt(
-	resetsAt: Date | null,
-	attempts: number,
-	now: Date,
-): Date | null {
+/** When a limit wake fires: at the reset, else after the unknown-reset wait, however often it has tried. */
+export function limitWakeAt(resetsAt: Date | null, now: Date): Date {
 	if (resetsAt) return new Date(resetsAt.getTime() + RESET_GRACE_MS);
-	if (attempts > NO_TIME_ATTEMPTS) return null;
 	return new Date(now.getTime() + NO_TIME_RETRY_MS);
 }
 
@@ -271,8 +264,6 @@ export function threadSession(
 		resumeAfterLimit: boolean;
 		limitWake: Wake | null;
 		compaction?: "agent_command" | "summary" | "none";
-		/** Retries PrismaLens makes when the agent gave no reset time. */
-		maxAttempts?: number;
 	},
 ): ThreadSession {
 	const last = row.lastActivityAt ?? row.completedAt ?? row.updatedAt;
@@ -289,12 +280,7 @@ export function threadSession(
 			(wake.state === "skipped" && wake.payload.gaveUp === true));
 	const mode = modeOf(wake?.payload.mode);
 	const window = windowOf(wake?.payload.window);
-	const maxAttempts =
-		typeof wake?.payload.maxAttempts === "number"
-			? wake.payload.maxAttempts
-			: opts.maxAttempts;
 	const resetsAt = wake ? limitResetOf(wake.payload, row.limitResetsAt) : null;
-	const nextTry = wake ? nextTryOf(wake, resetsAt, opts.maxAttempts) : null;
 	const autoResume = row.autoResume ?? opts.resumeAfterLimit;
 	const message =
 		typeof wake?.payload.message === "string"
@@ -316,12 +302,10 @@ export function threadSession(
 							? { nextAttemptAt: wake.at.toISOString() }
 							: {}),
 						attempts: wake.attempts,
-						...(maxAttempts && !blocked ? { maxAttempts } : {}),
 						...(message ? { message } : {}),
 						...(wake.payload.gaveUp === true ? { gaveUp: true } : {}),
 						...(mode ? { mode } : {}),
 						...(window ? { window } : {}),
-						...(nextTry ? { nextTry } : {}),
 						...(opts.facts?.label ? { agent: opts.facts.label } : {}),
 					},
 				}
@@ -337,31 +321,6 @@ export function limitResetOf(
 	const { resetsAt } = payload;
 	if (resetsAt === undefined) return threadReset;
 	return typeof resetsAt === "string" ? new Date(resetsAt) : null;
-}
-
-/**
- * The try a pending wake makes when no reset is known, of the most it makes:
- * a usage limit counts retries after its first try, a provider retry counts tries.
- */
-export function nextTryOf(
-	wake: Pick<Wake, "state" | "attempts" | "payload">,
-	resetsAt: Date | null,
-	noTimeRetries = NO_TIME_ATTEMPTS,
-): { n: number; of: number } | null {
-	if (wake.state !== "pending" || resetsAt) return null;
-	const mode = wake.payload.mode;
-	if (mode === "rate_limited" || mode === "overloaded") {
-		const of =
-			typeof wake.payload.maxAttempts === "number"
-				? wake.payload.maxAttempts
-				: PROVIDER_RETRY_ATTEMPTS;
-		return { n: Math.min(wake.attempts, of), of };
-	}
-	if (wake.payload.noTime !== true) return null;
-	return {
-		n: Math.min(wake.attempts + 1, noTimeRetries + 1),
-		of: noTimeRetries + 1,
-	};
 }
 
 export function usedOf(raw: string | null | undefined): number | undefined {

@@ -47,7 +47,7 @@ import {
 } from "@prismalens/wire";
 import { HarnessService } from "../agents/harness/harness.service.js";
 import { requireReadyHarness } from "../agents/harness/ready-harness.js";
-import { limitResetOf, nextTryOf } from "../automation/wakes/session.js";
+import { limitResetOf } from "../automation/wakes/session.js";
 import { VIEW_ONLY } from "../host/access/owner.js";
 import * as clock from "../host/clock.js";
 import { ProjectSettingsService } from "../projects/repositories/project-settings.service.js";
@@ -1160,17 +1160,8 @@ export class ThreadsService {
 				payload as Record<string, unknown>,
 				r.thread.limitResetsAt,
 			);
-			const nextTry = nextTryOf(
-				{
-					state: r.state as "pending",
-					attempts: r.attempts,
-					payload: payload as Record<string, unknown>,
-				},
-				resetsAt,
-			);
 			out.set(r.threadId, {
 				resetsAt: resetsAt?.toISOString() ?? null,
-				...(nextTry ? { nextTry } : {}),
 				...(mode.success ? { mode: mode.data } : {}),
 				...(r.state === "pending" && r.thread.autoResume !== false
 					? { nextAttemptAt: r.at.toISOString() }
