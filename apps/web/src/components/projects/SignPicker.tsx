@@ -59,7 +59,7 @@ export function SignPicker({
 			name={p.fullName}
 			iconUrl={p.iconUrl}
 			sign={sign}
-			size="title"
+			size="head"
 		/>
 	);
 	return (
@@ -98,7 +98,7 @@ export function SignPicker({
 							<ProjectMark
 								name={p.fullName}
 								iconUrl={sign.foundLogo}
-								size="page"
+								size="title"
 							/>
 						</Press>
 					)}
@@ -112,7 +112,7 @@ export function SignPicker({
 						<ProjectMarkView
 							name={p.fullName}
 							sign={{ kind: "letter", tone }}
-							size="page"
+							size="title"
 							images={false}
 						/>
 					</Press>
