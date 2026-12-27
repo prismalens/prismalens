@@ -127,7 +127,10 @@ export class ResumableStream {
 		const held = this.buffered;
 		this.buffered = [];
 		for (const event of held) this.sendLive(event);
+		// The relay replays rows the cursor already covers: acked now, a lost connection can't leave them counted as unsaved.
+		await this.ackReplayed();
 		if (this.terminal) return this.finish(this.terminal);
+		if (this.closed) return;
 		this.tick = clock.setInterval(() => this.pull(), PULL_TICK_MS);
 		this.tick.unref?.();
 	}
