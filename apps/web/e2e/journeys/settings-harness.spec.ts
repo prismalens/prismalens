@@ -1453,3 +1453,88 @@ test.describe("Design evidence (#501/#609)", () => {
 		}
 	});
 });
+
+for (const theme of ["dark", "light"] as const)
+	for (const size of [
+		{ width: 1280, height: 900 },
+		{ width: 390, height: 844 },
+	]) {
+		const name = `${size.width}-${theme}`;
+		const dir = process.env.WEBSHOT_DIR ?? "design-shots";
+		const start = async (page: Page) => {
+			const url = test.info().project.use.baseURL ?? "http://localhost";
+			await page.context().addCookies([
+				{
+					name: "prismalens-theme",
+					value: theme,
+					url: `${new URL(url).origin}/`,
+				},
+			]);
+			await page.setViewportSize(size);
+		};
+		test(`DONE permissions ${name}`, async ({ page }) => {
+			await start(page);
+			await serveHarnesses(page, RUNNABLE, {
+				runnable: true,
+				harness: "claude-code",
+				pinned: false,
+				pinnedBy: null,
+				blockedReason: null,
+			});
+			await serveHarnessSettings(page, { harness: "claude-code", accessLevels: { codex: "supervised" } } as never, []);
+			await openPermissions(page);
+			await expect(page.getByTestId("permissions-agent-codex")).toBeVisible();
+			await page.waitForTimeout(500);
+			await page.screenshot({ path: `${dir}/permissions-${name}.png` });
+			await page
+				.getByTestId("permissions-agent-codex")
+				.scrollIntoViewIfNeeded();
+			await page.waitForTimeout(300);
+			await page.screenshot({ path: `${dir}/permissions-agents-${name}.png` });
+			await page.getByTestId("permissions-agent-claude-code-select").click();
+			await page.getByRole("option", { name: "Full access" }).click();
+			await page.waitForTimeout(300);
+			await page.screenshot({ path: `${dir}/permissions-picked-${name}.png` });
+		});
+		test(`WEBSHOT usage ${name}`, async ({ page }) => {
+			test.setTimeout(200_000);
+			await start(page);
+			await page.goto("/_design?lane=usage");
+			await expect(page.locator('[data-testid="design-gallery"][data-complete="true"]')).toBeVisible({ timeout: 90_000 });
+			console.log("STATES", (await page.locator("[data-kit-state]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.kitState))).filter((s) => s?.startsWith("usage")).join(" "));
+			for (const [id, title] of [["usage-cost-estimate", "Usage: reported cost beside an estimate at list prices"], ["usage-cost-estimate-only", "Usage: no agent reported a cost, all estimated"]] as const) {
+				const stage = page.locator("section").filter({ has: page.getByRole("heading", { name: title }) }).last();
+				await stage.waitFor({ timeout: 60_000 });
+				await stage.scrollIntoViewIfNeeded();
+				await page.waitForTimeout(400);
+				await stage.screenshot({ path: `${dir}/${id}-${name}.png` });
+				const chart = await stage.locator("figure").first().boundingBox();
+				if (!chart) throw new Error("no chart");
+				await page.mouse.move(chart.x + 48 + (chart.width - 48) * (6.5 / 8), chart.y + chart.height * 0.7);
+				await page.waitForTimeout(400);
+				await stage.screenshot({ path: `${dir}/${id}-tip-${name}.png` });
+				await page.mouse.move(0, 0);
+				await stage.getByTestId("usage-breakdown-by").getByRole("button", { name: "Day" }).click();
+				await page.waitForTimeout(300);
+				await stage.screenshot({ path: `${dir}/${id}-day-${name}.png` });
+				await stage.getByTestId("usage-breakdown-by").getByRole("button", { name: "Model" }).click();
+				{
+					await stage.getByTestId("usage-model-row").nth(id === "usage-cost-estimate-only" ? 0 : 1).click();
+					await page.getByRole("dialog").waitFor();
+					await page.waitForTimeout(500);
+					await page.screenshot({ path: `${dir}/${id}-card-${name}.png` });
+					await page.keyboard.press("Escape");
+				}
+			}
+		});
+		test(`WEBSHOT prices ${name}`, async ({ page }) => {
+			await start(page);
+			await page.goto("/settings?tab=usage");
+			await page.getByTestId("usage-tab-cost").click();
+			await page
+				.getByText("Using the built-in prices")
+				.scrollIntoViewIfNeeded({ timeout: 20_000 });
+			await page.waitForTimeout(300);
+			await page.screenshot({ path: `${dir}/usage-prices-${name}.png` });
+		});
+	}
