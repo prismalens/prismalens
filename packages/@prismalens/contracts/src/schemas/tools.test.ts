@@ -50,8 +50,9 @@ describe("tool registry guard tests (#1125)", () => {
 		expect(quiet("act")).toEqual([]);
 	});
 
-	it("adding a project is a record, as it only files a card for the user", () => {
+	it("registers adding a project as a record whose step says it was asked for", () => {
 		expect(plTool("pl_project_add")?.access).toBe("record");
+		expect(plTool("pl_project_add")?.label.step).toBe("Asked to add a project");
 	});
 
 	it("says who allows every tool that acts, and only those: merging, opening a pull request and undoing a turn follow the thread's level", () => {

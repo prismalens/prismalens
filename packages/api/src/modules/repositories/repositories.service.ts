@@ -104,6 +104,15 @@ function parseMetadata(metadata: string | null): Record<string, unknown> {
 	}
 }
 
+/** Only a path that isn't a folder is missing; one that can't be read says why. */
+async function requireFolder(path: string): Promise<void> {
+	const at = await stat(path).catch((e: NodeJS.ErrnoException) => {
+		if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
+		throw new BadRequestException(`Couldn't read ${path}: ${e.message}`);
+	});
+	if (!at?.isDirectory()) throw new NoSuchFolder(path);
+}
+
 @Injectable()
 export class RepositoriesService {
 	private readonly logger = new Logger(RepositoriesService.name);
@@ -148,12 +157,7 @@ export class RepositoriesService {
 		onlyNew?: { write: boolean },
 	): Promise<Added> {
 		let { kind, source } = classified;
-		if (
-			onlyNew &&
-			kind === "folder" &&
-			!(await stat(source).catch(() => null))?.isDirectory()
-		)
-			throw new NoSuchFolder(source);
+		if (onlyNew && kind === "folder") await requireFolder(source);
 		// A folder is saved as the disk names it, so an alias is the same project (#1020).
 		if (kind === "folder")
 			try {
@@ -173,13 +177,14 @@ export class RepositoriesService {
 				: null;
 
 		// Before the address is tried: one that is a project is that, reachable or not now.
-		if (
-			onlyNew &&
-			existing &&
-			!existing.removedAt &&
-			existing.subPath === subPath
-		)
-			throw new ProjectExists(existing);
+		if (onlyNew && existing) {
+			// One address may be several projects, by sub-path: the one asked for is looked up by both.
+			const same = await this.prisma.repository.findFirst({
+				where: { url: source, subPath },
+			});
+			if (same) throw new ProjectExists(same);
+		}
+		const dryRun = onlyNew?.write === false;
 
 		let sync: SyncFields;
 		let plain = false;
@@ -207,8 +212,10 @@ export class RepositoriesService {
 				source,
 				existing?.connectionId ?? null,
 				pickOf(existing?.metadata),
+				dryRun,
 			);
-			if (sync.syncError && supported(source))
+			// The dialog saves an unreadable address on a host it has no sign-in for; an agent is told first.
+			if (sync.syncError && (dryRun || supported(source)))
 				throw new BadRequestException(sync.syncError);
 		}
 
@@ -345,6 +352,7 @@ export class RepositoriesService {
 		url: string,
 		connectionId: string | null,
 		pick: string | null,
+		copyNothing = false,
 	): Promise<SyncFields> {
 		const sync: SyncFields = {
 			syncBranch: null,
@@ -354,8 +362,12 @@ export class RepositoriesService {
 		try {
 			const { result: check } = await this.gitCredentials.withAccess(
 				{ sourceKind: "url", url, connectionId, pick },
-				(credential) =>
-					this.repoSource.validate({ kind: "url", source: url, credential }),
+				async (credential) => {
+					const src = { kind: "url" as const, source: url, credential };
+					if (!copyNothing) return this.repoSource.validate(src);
+					await this.repoSource.reach(src);
+					return { branch: null, head: "" };
+				},
 			);
 			Object.assign(sync, {
 				syncBranch: check.branch,

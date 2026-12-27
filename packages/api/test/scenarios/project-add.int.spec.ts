@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 /** How a thread's agent adds a project: it files a card, and only the user's Apply adds it. */
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mirrorPathFor } from "../../src/core/harness/repo-source.service.js";
 import { fakeGitHost } from "./support/git-host.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 import { threadKit } from "./support/thread-kit.js";
@@ -126,6 +127,51 @@ describe("pl_project_add in a thread", () => {
 		expect(await cards()).toEqual([]);
 	});
 
+	it("Given an unreachable address on a host PrismaLens has no sign-in for, Then it is invalid_input with git's error, and no card", async () => {
+		const out = await add("http://127.0.0.1:1/acme/own-host.git");
+		expect([out.isError, out.value.error]).toEqual([true, "invalid_input"]);
+		expect(out.value.message).toContain("127.0.0.1");
+		expect(await cards()).toEqual([]);
+	});
+
+	it("Given a git address that is a project at its root and at a folder, and can't be reached now, Then it names the root project", async () => {
+		const url = host.url("both");
+		const db = await pl.prisma();
+		await db.repository.create({ data: { sourceKind: "url", url, subPath: "docs", fullName: "both/docs" } });
+		const root = await db.repository.create({ data: { sourceKind: "url", url, fullName: "both" } });
+		const out = await add(url);
+		expect([out.value.error, out.value.message]).toEqual(["invalid_input", `That is already the project "both" (id ${root.id}).`]);
+	});
+
+	it("Given a git address, Then asking copies nothing, and Apply does", async () => {
+		host.serve("no-copy", pl.localRepo("no-copy"));
+		const url = host.url("no-copy");
+		await add(url);
+		expect(existsSync(mirrorPathFor(url))).toBe(false);
+		await decide((await cards())[0]?.id, "apply");
+		expect(existsSync(mirrorPathFor(url))).toBe(true);
+	});
+
+	it("Given a folder that can't be read, Then it says so and not that it isn't there, and no card", async () => {
+		const [a, b] = [join(pl.workspace, "loop-a"), join(pl.workspace, "loop-b")];
+		mkdirSync(b);
+		symlinkSync(b, a, "junction");
+		rmSync(b, { recursive: true });
+		symlinkSync(a, b, "junction");
+		const out = await add(a);
+		expect([out.isError, out.value.error]).toEqual([true, "invalid_input"]);
+		expect(out.value.message).toMatch(/^Couldn't read .*loop-a: /);
+		expect(await cards()).toEqual([]);
+	});
+
+	it("Given the same source asked twice at once, Then one card is filed", async () => {
+		const source = pl.localRepo("at-once");
+		await call(caller, "pl_cron_list"); // one tool client for both calls
+		const [one, two] = await Promise.all([add(source), add(source)]);
+		expect((await cards()).length).toBe(1);
+		expect(two.value.proposalId).toBe(one.value.proposalId);
+	});
+
 	it("Given a network share, Then it is invalid_input that leaves it to the user, and no card", async () => {
 		const out = await add("\\\\host\\share\\repo");
 		expect([out.isError, out.value.error, out.value.message]).toEqual([
@@ -145,5 +191,7 @@ it("pl_propose_action takes no project_add change: it is invalid_input, and no c
 	expect(await cards()).toEqual([]);
 	const setting = await call(caller, "pl_propose_action", { change: { kind: "setting", key: "children", value: 3 }, why: WHY });
 	expect(setting.isError).toBe(false);
-	expect((await cards()).map((c) => c.kind)).toEqual(["setting"]);
+	expect(await cards()).toEqual([
+		{ id: expect.any(String), kind: "setting", change: { kind: "setting", key: "children", value: 3 }, why: WHY, state: "open" },
+	]);
 });
