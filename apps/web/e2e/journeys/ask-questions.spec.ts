@@ -15,9 +15,10 @@ async function slide(page: Page, touch: boolean, to: "back" | "on") {
 	const track = page.getByTestId("ask-dock-track");
 	const box = await track.boundingBox();
 	if (!box) throw new Error("the questions are not on screen");
-	const x = box.x + box.width / 2;
 	const y = box.y + box.height / 2;
 	const far = (to === "on" ? 1 : -1) * box.width * 0.8;
+	// From one edge toward the other: a finger that leaves the screen moves nothing.
+	const x = box.x + box.width * (to === "on" ? 0.9 : 0.1);
 	if (!touch) {
 		await page.mouse.move(x, y);
 		await page.mouse.wheel(far, 0);
