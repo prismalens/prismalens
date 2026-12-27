@@ -139,21 +139,7 @@ describe("limitLine", () => {
 		expect(limitLine(fixture, clock)).toBe("Usage limit reached · resumes 15:45");
 	});
 
-	it("an older record's maxAttempts is not shown: trying again at 16:10 (try 2)", () => {
-		const fixture: ThreadLimit = {
-			since: "2026-11-11T15:00:00.000Z",
-			attempts: 2,
-			maxAttempts: 6,
-			autoResume: true,
-			resetsAt: null,
-			nextAttemptAt: "2026-11-11T16:10:00.000Z",
-		};
-		expect(limitLine(fixture, clock)).toBe(
-			"Usage limit reached · trying again at 16:10 (try 2)",
-		);
-	});
-
-	it("retrying without maxAttempts gives Usage limit reached · trying again at 16:10 (try 2)", () => {
+	it("retrying gives Usage limit reached · trying again at 16:10 (try 2)", () => {
 		const fixture: ThreadLimit = {
 			since: "2026-11-11T15:00:00.000Z",
 			attempts: 2,

@@ -53,7 +53,6 @@ describe("stopLine", () => {
 			resetsAt: null,
 			nextAttemptAt: "2026-11-11T16:00:00.000Z",
 			attempts: 1,
-			maxAttempts: 6,
 			since: "2026-11-11T15:00:00.000Z",
 		};
 		expect(stopLine(limit, { clock, now: fixedNow })).toBe(
@@ -68,7 +67,6 @@ describe("stopLine", () => {
 			autoResume: true,
 			resetsAt: null,
 			attempts: 7,
-			maxAttempts: 6,
 			since: "2026-11-11T15:00:00.000Z",
 		};
 		expect(stopLine(limit, { clock, now: fixedNow })).toBe(
@@ -83,7 +81,6 @@ describe("stopLine", () => {
 			resetsAt: null,
 			nextAttemptAt: "2026-11-11T15:45:00.000Z",
 			attempts: 2,
-			maxAttempts: 5,
 			since: "2026-11-11T15:00:00.000Z",
 		};
 		expect(stopLine(limit, { clock, now: fixedNow })).toBe(
@@ -112,7 +109,6 @@ describe("stopLine", () => {
 			resetsAt: null,
 			nextAttemptAt: "2026-11-11T15:00:30.000Z",
 			attempts: 2,
-			maxAttempts: 5,
 			since: "2026-11-11T15:00:00.000Z",
 		};
 		expect(stopLine(limit, { clock, now: fixedNow })).toBe(
@@ -530,7 +526,7 @@ describe("stopNodeLine", () => {
 
 	it.each([
 		["our next try", { noReset: true }, "Next try 15:45", "Next try 15:45"],
-		["an old record's next try", { nextTry: true }, "Next try 15:45", "Next try 15:45"],
+		["an old record's next try", { nextTry: { n: 2, of: 7 } }, "Next try 15:45", "Next try 15:45"],
 		["a time the provider named", {}, "Resumes at 15:45", "Resumes 15:45"],
 		["a named time on a later try", { attempt: 3 }, "Resumes at 15:45", "Resumes 15:45"],
 	])("words %s", (_case, extra, line, mark) => {

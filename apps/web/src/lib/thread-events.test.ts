@@ -1835,7 +1835,7 @@ describe("a limit's first resume", () => {
 
 	it.each([
 		["our next try", { noReset: true }],
-		["an old record's next try", { nextTry: true }],
+		["an old record's next try", { nextTry: { n: 2, of: 7 } }],
 	])("stays its own line, with no reset on the limit, for %s", (_case, extra) => {
 		expect(nodes(extra)).toEqual([
 			["usage_limit", undefined],

@@ -232,9 +232,12 @@ export const retryPassed = (e: { at: string }, now: number) =>
 	Date.parse(e.at) <= now;
 
 /** A resume time that is only our next try; old events say it with `nextTry`. */
-export const isNextTry = (e: object) =>
-	("noReset" in e && e.noReset === true) ||
-	("nextTry" in e && Boolean(e.nextTry));
+export const isNextTry = (
+	e: Pick<
+		Extract<CanonicalEvent, { kind: "resume_scheduled" }>,
+		"noReset" | "nextTry"
+	>,
+) => e.noReset === true || e.nextTry !== undefined;
 
 /** A provider retry's counter, "Retry 3": the line leads with it so it reads at a glance. */
 export function retryCount(e: { attempt: number }): string {
