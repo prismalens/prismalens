@@ -79,7 +79,7 @@ function snapshot(d: Database.Database) {
 					.map(({ table: parent, from, to, on_delete, on_update }) => ({ parent, from, to, on_delete, on_update }))
 					.sort((a, b) => a.from.localeCompare(b.from)),
 				indexes: (d.pragma(`index_list("${table}")`) as Index[])
-					.map(({ name, unique, partial }) => ({ name, unique, partial, on: d.pragma(`index_info("${name}")`) }))
+					.map(({ name, unique, partial }) => ({ name, unique, partial, on: (d.pragma(`index_info("${name}")`) as { name: string }[]).map((c) => c.name) }))
 					.sort((a, b) => a.name.localeCompare(b.name)),
 			},
 		]),
