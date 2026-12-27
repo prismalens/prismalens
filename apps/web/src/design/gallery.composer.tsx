@@ -1022,6 +1022,7 @@ export const composerGallery: GallerySection[] = [
 					askId={LONG_COMMAND.askId}
 					asks={[LONG_COMMAND]}
 					events={[]}
+					inProject
 				/>
 			</div>
 		),

@@ -5,7 +5,7 @@
  * The words around an ask (#1101 category 8 items 2 and 6): the exact thing to
  * approve, the agent's reason, and what Always remembers. Agent text stays plain.
  */
-import type { PendingAsk } from "@prismalens/wire";
+import type { AskAllowance, PendingAsk } from "@prismalens/wire";
 import { relTime } from "@/components/kit/rel-time";
 import { shellLang } from "@/lib/highlight";
 
@@ -53,21 +53,44 @@ export function askHeading(ask: PendingAsk): string | null {
 	return ask.title;
 }
 
+const COVERS: Record<AskAllowance["kind"], (label: string) => string> = {
+	command: (label) => `Every ${label} command`,
+	exact: () => "This exact command",
+	file: (label) => `Edits to ${label}`,
+	tool: (label) => `Every ${label} call`,
+	site: (label) => `Every read from ${label}`,
+};
+export const allowanceLine = (a: Pick<AskAllowance, "kind" | "label">) =>
+	COVERS[a.kind](a.label);
+
+/** Where a yes counts, as a line ends. */
+export const ALWAYS_PLACE = {
+	project: "in this project",
+	thread: "in this thread",
+	everywhere: "in every project",
+} as const;
+
+/** Where Settings holds one Always allow; a link's hash lands on it. */
+export const allowanceAnchor = (id: string) => `allowance-${id}`;
+
 /**
- * What Always would remember; null when this ask offers no Always. An agent's ask takes
- * it only when the agent offered `allow_always` (ACP); PrismaLens's own tools remember by identity.
+ * What Always covers, in a few words; null when this ask offers no Always. PrismaLens holds an
+ * agent's, or the agent does when it offers one PrismaLens cannot name.
  */
-export function alwaysLine(ask: PendingAsk): string | null {
+export function alwaysCovers(
+	ask: PendingAsk,
+	inProject: boolean,
+): string | null {
 	const p = ask.permission;
 	if (!p || p.variant === "plan") return null;
-	if (ask.source.kind !== "tool")
-		return p.options.some((o) => o.kind === "allow_always")
-			? "Always allow lets the agent decide which future requests your approval covers in this session."
-			: null;
-	if (!p.identity) return null;
-	return p.pattern
-		? `Always allows ${p.pattern} in this thread from now on.`
-		: "Always allows this exact action in this thread from now on.";
+	if (ask.source.kind === "tool") {
+		if (!p.identity) return null;
+		return `${p.pattern ?? "This exact action"} in this thread`;
+	}
+	const offers = (kind: string) => p.options.some((o) => o.kind === kind);
+	if (p.allow && offers("allow_once"))
+		return `${allowanceLine(p.allow)} ${ALWAYS_PLACE[inProject ? "project" : "thread"]}`;
+	return offers("allow_always") ? "What the agent finds alike" : null;
 }
 
 /**

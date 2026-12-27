@@ -19,6 +19,7 @@ import {
 	setThreadOpener,
 } from "@/components/thread/composer/quote";
 import { useQuoteTarget } from "@/components/thread/composer/quote-target";
+import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useAnswerAsk, useThread } from "@/lib/api/hooks/use-thread-runs-orpc";
 import { askSubject } from "@/lib/ask-lines";
 import { askPicks } from "@/lib/ask-picks";
@@ -67,6 +68,7 @@ const QuotePopover = lazyPart(() =>
 export function useComposerSlots(ctx: SlotContext): LaneSlots {
 	const { threadId } = ctx;
 	const inv = useThread(threadId ?? "").data;
+	const project = useRepository(inv?.repositoryId ?? "").data?.fullName ?? null;
 	const { harnesses } = useAgentChoice();
 	const navigate = useNavigate();
 	const focusAsk = useRouterState({
@@ -185,6 +187,7 @@ export function useComposerSlots(ctx: SlotContext): LaneSlots {
 								asks={asks}
 								threadId={threadId}
 								agent={agent}
+								project={project}
 								focusAskId={typeof focusAsk === "string" ? focusAsk : null}
 								ended={!ctx.live}
 							/>

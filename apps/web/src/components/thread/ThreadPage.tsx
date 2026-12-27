@@ -80,6 +80,7 @@ import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
+import { useAllowances } from "@/lib/api/hooks/use-allowances-orpc";
 import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
@@ -102,6 +103,7 @@ import {
 	useVisitThread,
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
+import { useRead } from "@/lib/api/read";
 import { useAppCommand } from "@/lib/app-commands";
 import { declineHint } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
@@ -132,7 +134,7 @@ import {
 	type ReadingPlace,
 	threadView,
 } from "@/lib/reading-place";
-import { openAsksOf } from "@/lib/run-asks";
+import { openAsksOf, withAlways } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
@@ -676,6 +678,15 @@ export function ThreadPage({ id }: { id: string }) {
 		setOpenSteps,
 		!!linked,
 	);
+	const allowed = useRead("Always allowed", useAllowances());
+	const answeredAsks = useMemo(
+		() =>
+			withAlways(
+				run.asks,
+				allowed.status === "ready" ? allowed.data : undefined,
+			),
+		[run.asks, allowed],
+	);
 	const steps = useMemo(
 		() => ({
 			all: run.steps,
@@ -683,7 +694,7 @@ export function ThreadPage({ id }: { id: string }) {
 			onToggle: toggleStep,
 			highlight: jumps.highlight,
 			flagged: new Set<number>(),
-			asks: run.asks,
+			asks: answeredAsks,
 			fileOf: fileOfStep,
 			onOpenFile: (s: RunStep) => {
 				const f = fileOfStep(s);
@@ -692,7 +703,7 @@ export function ThreadPage({ id }: { id: string }) {
 		}),
 		[
 			run.steps,
-			run.asks,
+			answeredAsks,
 			jumps.highlight,
 			openSteps,
 			toggleStep,
@@ -1516,6 +1527,7 @@ export function ThreadPage({ id }: { id: string }) {
 				askId={search.command}
 				asks={openAsks}
 				events={run.events}
+				inProject={!!inv?.repositoryId}
 				onClose={closePanel}
 			/>
 		) : at === "browser" ? (

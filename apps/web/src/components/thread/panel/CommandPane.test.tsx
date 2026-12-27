@@ -121,6 +121,7 @@ const draw = async (asks: PendingAsk[], events: object[] = []) => {
 					askId="a1"
 					asks={asks}
 					events={events as never}
+					inProject
 					onClose={onClose}
 				/>
 			</TooltipProvider>,
@@ -187,14 +188,11 @@ const held = {
 	...ASK,
 	permission: {
 		...ASK.permission,
-		options: [
-			...(ASK.permission?.options ?? []),
-			{ optionId: "w", name: "Always Allow Bash(seed)", kind: "allow_always" },
-		],
+		allow: { kind: "exact", rule: "r", label: "echo step 0" },
 	},
 } as PendingAsk;
 
-it("offers Always allow between Decline and Approve where the agent can hold one", async () => {
+it("offers Always allow between Decline and Approve on an agent that offers only a single yes", async () => {
 	await draw([held]);
 	expect(
 		[...host.querySelectorAll("[data-ask-answers] button")].map(

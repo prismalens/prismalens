@@ -17,7 +17,12 @@ import { MutationError } from "@/components/shared/MutationError";
 import { useRowAsk } from "@/components/shell/RowAsk";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
-import { alwaysLine, askLang, askSubject, onceOffered } from "@/lib/ask-lines";
+import {
+	alwaysCovers,
+	askLang,
+	askSubject,
+	onceOffered,
+} from "@/lib/ask-lines";
 import { useMode } from "@/lib/providers/theme-provider";
 import { PaneUnavailable } from "./PaneBodies";
 
@@ -27,10 +32,13 @@ export function CommandPane({
 	askId,
 	asks,
 	events,
+	inProject,
 	onClose,
 }: {
 	threadId: string;
 	askId: string;
+	/** Whether the thread works in a project, where Always allow counts. */
+	inProject: boolean;
 	/** Closes the panel, which covers the thread on a phone. */
 	onClose?: () => void;
 	/** The asks still open. */
@@ -47,7 +55,7 @@ export function CommandPane({
 	const open = asks.some((a) => a.askId === askId);
 	return ask ? (
 		<WholeCommand ask={ask}>
-			{open && <Answers ask={ask} onClose={onClose} />}
+			{open && <Answers ask={ask} inProject={inProject} onClose={onClose} />}
 		</WholeCommand>
 	) : (
 		<PaneUnavailable
@@ -59,10 +67,18 @@ export function CommandPane({
 }
 
 /** The ask's answers, under the command they are about. */
-function Answers({ ask, onClose }: { ask: PendingAsk; onClose?: () => void }) {
+function Answers({
+	ask,
+	inProject,
+	onClose,
+}: {
+	ask: PendingAsk;
+	inProject: boolean;
+	onClose?: () => void;
+}) {
 	const state = useRowAsk({ ask, ended: false, accessLevel: null });
 	const phone = useMediaQuery(PHONE);
-	const covers = alwaysLine(ask);
+	const covers = alwaysCovers(ask, inProject);
 	if (!state.can || ask.kind !== "permission") return null;
 	const then = (answer: () => void) => () => {
 		answer();

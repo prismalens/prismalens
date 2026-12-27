@@ -1,0 +1,61 @@
+{
+	"description": "The same kind of command asked twice by an agent that offers no standing yes, then one that is not covered (packages/api/test/scenarios/ask-always.int.spec.ts).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"tool": {
+					"id": "cart-{{call}}",
+					"title": "`pnpm test cart`",
+					"kind": "execute",
+					"rawInput": {
+						"command": "pnpm test cart",
+						"description": "Run the cart tests"
+					},
+					"ask": true,
+					"permissionReceipt": true,
+					"permissionOptions": [
+						{ "optionId": "once", "name": "Allow once", "kind": "allow_once" },
+						{ "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+					],
+					"output": "4 passed"
+				}
+			},
+			{
+				"say": "The cart tests ran."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"tool": {
+				"id": "checkout-{{call}}",
+				"title": "`pnpm test checkout`",
+				"kind": "execute",
+				"rawInput": {
+					"command": "pnpm test checkout"
+				},
+				"ask": true,
+				"output": "9 passed"
+			}
+		},
+		{
+			"tool": {
+				"id": "publish-{{call}}",
+				"title": "`pnpm publish`",
+				"kind": "execute",
+				"rawInput": {
+					"command": "pnpm publish"
+				},
+				"ask": true,
+				"output": "published"
+			}
+		},
+		{
+			"say": "Both ran."
+		}
+	]
+}
