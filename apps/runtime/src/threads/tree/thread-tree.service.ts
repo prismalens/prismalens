@@ -65,6 +65,7 @@ import {
 import { isSettled } from "../settled.js";
 import { fixOf, startedVia } from "../started-via.js";
 import type { LevelArgs } from "../../transport/gateway/gateway.service.js";
+import { ThreadStartInput } from "../../transport/gateway/tools/thread-tree.js";
 import { isGrouped, ROOTS_PROJECT } from "../thread-roots.js";
 import { ThreadStatusService } from "../thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads.service.js";
@@ -348,7 +349,7 @@ export class ThreadTreeService
 			run: (caller, args, actionId) =>
 				this.startThread(
 					caller,
-					(args as LevelArgs).input as StartArgs,
+					ThreadStartInput.parse((args as LevelArgs).input),
 					actionId,
 				),
 			already: async (_caller, _args, actionId) =>
