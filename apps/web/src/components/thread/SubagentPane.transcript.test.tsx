@@ -3,6 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/wire";
+import { QueryClient } from "@tanstack/react-query";
 import {
 	createRootRoute,
 	createRouter,
@@ -134,6 +135,14 @@ const twoReads: CanonicalEvent[] = [
 	say(4, ["s1"], "Both agree."),
 ];
 
+/** One page has one query client, and what it folds is kept with it. */
+let queryClient: QueryClient;
+beforeEach(() => {
+	queryClient = new QueryClient({
+		defaultOptions: { queries: { retry: false } },
+	});
+});
+
 async function draw(shown = events, stored?: CanonicalEvent[]) {
 	const opened = { helper: vi.fn(), link: vi.fn() };
 	const router = createRouter({ routeTree: createRootRoute() });
@@ -150,6 +159,7 @@ async function draw(shown = events, stored?: CanonicalEvent[]) {
 			/>
 		</RouterContextProvider>,
 		{
+			queryClient,
 			api: {
 				...(stored && {
 					"threadRuns.subagentEvents": { events: stored, capped: false },
@@ -212,6 +222,7 @@ it("keeps its own folds, apart from the main conversation's under the same keys"
 					flagged: new Set(),
 				}}
 			/>,
+			{ queryClient },
 		);
 		return () =>
 			container.querySelector<HTMLElement>(
