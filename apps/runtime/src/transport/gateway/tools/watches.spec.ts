@@ -44,20 +44,20 @@ describe("the wake and PR tools (#1024 spec B)", () => {
 		expect(r.body).toEqual({ scheduled: "2026-01-01T01:00:00.000Z", replacedEarlier: false });
 	});
 
-	it("pl_wakeup_schedule answers disabled when the user has been silent, and run_ended for any other refusal", async () => {
-		const silent = tools({
-			wakeup: async () => ({
-				error: "The user has not written in this thread for 7 days.",
-				silent: true,
-			}),
-		});
-		const held = await silent.call("pl_wakeup_schedule", { delaySeconds: 60, reason: "again" });
-		expect(held.isError).toBe(true);
-		expect(held.body).toEqual({
-			error: "disabled",
-			message: "The user has not written in this thread for 7 days.",
-			next: "Ask the user to keep this running.",
-		});
+	it("pl_wakeup_schedule takes a delay of 1 second and of 30 days, and refuses 0", async () => {
+		const [wakeup] = watchTools(tools().data);
+		const takes = (delaySeconds: number) => wakeup?.input.safeParse({ delaySeconds, reason: "x" }).success;
+		expect([takes(1), takes(30 * 86_400), takes(0), takes(1e15)]).toEqual([true, true, false, false]);
+	});
+
+	it("pl_pr_subscribe takes a batching interval of 1 and of 1,000 minutes, and refuses 0", async () => {
+		const subscribe = watchTools(tools().data).find((t) => t.name === "pl_pr_subscribe");
+		const takes = (batchMinutes: number) =>
+			subscribe?.input.safeParse({ pr: "12", delivery: "batch", batchMinutes }).success;
+		expect([takes(1), takes(1_000), takes(0)]).toEqual([true, true, false]);
+	});
+
+	it("pl_wakeup_schedule answers run_ended when the wake is refused", async () => {
 		const ended = tools({ wakeup: async () => ({ error: "the thread has ended" }) });
 		const r = await ended.call("pl_wakeup_schedule", { delaySeconds: 60, reason: "again" });
 		expect(r.isError).toBe(true);
@@ -66,13 +66,6 @@ describe("the wake and PR tools (#1024 spec B)", () => {
 			message: "the thread has ended",
 			next: "Finish without a wake.",
 		});
-	});
-
-	it("pl_wakeup_schedule refuses a delay outside 60 to 86,400 seconds", async () => {
-		const { data, call } = tools();
-		expect((await call("pl_wakeup_schedule", { delaySeconds: 59, reason: "x" })).isError).toBe(true);
-		expect((await call("pl_wakeup_schedule", { delaySeconds: 86_401, reason: "x" })).isError).toBe(true);
-		expect(data.wakeup).not.toHaveBeenCalled();
 	});
 
 	it("pl_pr_link answers the PR's id and state, or invalid_input when it cannot link", async () => {

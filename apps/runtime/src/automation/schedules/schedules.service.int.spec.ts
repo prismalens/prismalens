@@ -155,6 +155,93 @@ describe("SchedulesService (#979)", () => {
 		});
 	});
 
+	describe("no number stops a schedule", () => {
+		const at = new Date("2026-07-10T08:00:00Z");
+
+		it("saves the 51st schedule and fires it", async () => {
+			const s = scheduler();
+			for (let i = 1; i <= 50; i++) await s.create(input({ name: `n${i}`, repositoryId: null }), "host", at);
+			const extra = await s.create(input({ name: "n51", repositoryId: null }), "host", at);
+			await s.evaluate(new Date("2026-07-10T09:00:05Z"));
+			expect((await ticks(extra.id)).map((t) => t.outcome)).toEqual(["started"]);
+			expect(await prisma.schedule.count()).toBe(51);
+		}, 30_000);
+
+		it("takes a 200 character name and a 10,000 character message, and saves both whole", async () => {
+			const { ScheduleInputSchema } = await import("@prismalens/wire");
+			const long = input({ name: "n".repeat(200), brief: "b".repeat(10_000), repositoryId: null });
+			const created = await scheduler().create(ScheduleInputSchema.parse(long), "host", at);
+			const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
+			expect([row.name, row.brief]).toEqual(["n".repeat(200), "b".repeat(10_000)]);
+		});
+
+		it.each([
+			["every minute, as a cron expression", { type: "cron" as const, expr: "* * * * *", timezone: "UTC" }, "2026-07-10T08:01:00.000Z"],
+			["every minute, as an interval", { type: "interval" as const, everyMinutes: 1, anchorAt: "2026-07-10T08:00:00.000Z" }, "2026-07-10T08:01:00.000Z"],
+			["every 30,000 minutes", { type: "interval" as const, everyMinutes: 30_000, anchorAt: "2026-07-10T08:00:00.000Z" }, "2026-07-31T04:00:00.000Z"],
+		])("saves a schedule that runs %s", async (_how, recurrence, next) => {
+			const { ScheduleInputSchema } = await import("@prismalens/wire");
+			const parsed = ScheduleInputSchema.parse(input({ recurrence, repositoryId: null }));
+			const created = await scheduler().create(parsed, "host", at);
+			expect(created.nextRunAt).toBe(next);
+		});
+
+		it.each([0, 1, 20_000])("takes a catch-up window of %i minutes", async (catchUpMinutes) => {
+			const { ScheduleInputSchema } = await import("@prismalens/wire");
+			expect(ScheduleInputSchema.parse(input({ catchUpMinutes })).catchUpMinutes).toBe(catchUpMinutes);
+		});
+
+		it("refuses an interval past the last date there is", async () => {
+			const recurrence = { type: "interval" as const, everyMinutes: 1e15, anchorAt: "2026-07-10T08:00:00.000Z" };
+			await expect(scheduler().create(input({ recurrence, repositoryId: null }), "host", at)).rejects.toThrow("This schedule never runs.");
+			expect(await prisma.schedule.count()).toBe(0);
+		});
+
+		it("fires 1,000 schedules due in one minute once each, in order, reading 100 at a time", async () => {
+			const first = await scheduler().create(input({ repositoryId: null }), "host", at);
+			const { id: _id, ...row } = await prisma.schedule.findUniqueOrThrow({ where: { id: first.id } });
+			await prisma.schedule.deleteMany();
+			const ids = Array.from({ length: 1_000 }, (_, i) => `load-${String(i).padStart(4, "0")}`);
+			await prisma.schedule.createMany({ data: ids.map((id) => ({ ...row, id })) });
+
+			const reads: [number | undefined, number][] = [];
+			const delegate = new Proxy(prisma.schedule, {
+				get: (target, key) =>
+					key === "findMany"
+						? async (args: { take?: number }) => {
+								const rows = await target.findMany(args);
+								reads.push([args.take, rows.length]);
+								return rows;
+							}
+						: Reflect.get(target, key),
+			});
+			const counted = new Proxy(prisma, {
+				get: (target, key) => {
+					if (key === "schedule") return delegate;
+					const value = Reflect.get(target, key);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			});
+			const s = new SchedulesService(
+				counted,
+				{ startAdmitted: (id: string) => started.push(id) } as never,
+				{ ensureReady: ready } as never,
+				lifecycle as never,
+			);
+			const due = new Date("2026-07-10T09:00:05Z");
+
+			await s.evaluate(due);
+
+			expect(reads).toEqual([...Array.from({ length: 10 }, () => [100, 100]), [100, 0]]);
+			const threads = await prisma.thread.findMany({ select: { id: true, scheduleId: true } });
+			const scheduleOf = new Map(threads.map((t) => [t.id, t.scheduleId]));
+			expect(started.map((id) => scheduleOf.get(id))).toEqual(ids);
+			await s.evaluate(due);
+			expect(await prisma.scheduleTick.count()).toBe(1_000);
+			expect(started.length).toBe(1_000);
+		}, 120_000);
+	});
+
 	describe("built-in jobs (#1215)", () => {
 		const builtInIds = async () => (await scheduler().list()).builtIns.map((b) => b.id);
 

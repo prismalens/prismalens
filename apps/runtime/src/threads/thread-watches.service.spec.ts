@@ -159,12 +159,9 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		const h = harness();
 		expect(await h.svc.link(THREAD, "https://github.com/acme/shop/pull/12")).toMatchObject({ pr: { id: "pr1" } });
 		expect(h.prSvc.linkFromUser).toHaveBeenCalledWith(THREAD, expect.any(String), "agent");
-		const [wakeup] = watchTools(h.svc);
  const link = watchTools(h.svc).find(t => t.name === "pl_pr_link");
 		const ctx = { runId: THREAD, signal: new AbortController().signal };
 		expect(await link?.run({ url: "https://example.com/other/pull/1" }, ctx)).toMatchObject({ failure: { error: "invalid_input" } });
-		expect(wakeup?.input.safeParse({ delaySeconds: 30, reason: "x" }).success).toBe(false);
-		expect(wakeup?.input.safeParse({ delaySeconds: 86_401, reason: "x" }).success).toBe(false);
 	});
 
 	it("accepts 13 wakes in a day, and each later one replaces the pending wake", async () => {
@@ -194,30 +191,10 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		]);
 	});
 
-	it("refuses a wake 8 days after the person last wrote, and accepts one at exactly 7 days", async () => {
-		const late = harness();
-		late.spoke.at = new Date(Date.now() - 8 * 24 * 60 * 60_000);
-		expect(await late.svc.wakeup(THREAD, 60, "late")).toEqual({
-			error: "The user has not written in this thread for 7 days.",
-			silent: true,
-		});
-		const [tool] = watchTools(late.svc);
-		expect(
-			await tool?.run(
-				{ delaySeconds: 60, reason: "late" },
-				{ runId: THREAD, signal: new AbortController().signal },
-			),
-		).toMatchObject({
-			failure: {
-				error: "disabled",
-				message: "The user has not written in this thread for 7 days.",
-				next: "Ask the user to keep this running.",
-			},
-		});
-
-		const edge = harness();
-		edge.spoke.at = new Date(Date.now() - 7 * 24 * 60 * 60_000);
-		const accepted = await edge.svc.wakeup(THREAD, 120, "on the day");
+	it("accepts a wake 30 days after the person last wrote", async () => {
+		const h = harness();
+		h.spoke.at = new Date(Date.now() - 30 * 24 * 60 * 60_000);
+		const accepted = await h.svc.wakeup(THREAD, 120, "still going");
 		expect(accepted).toMatchObject({ replaced: false });
 		expect(accepted).not.toHaveProperty("error");
 	});

@@ -72,8 +72,8 @@ describe("cron seams (#1024 surface F)", () => {
 	it("Given a refused create, When pl_cron_create runs, Then the tool fails with the service's code, message and next", async () => {
 		const create = cronTools({
 			create: vi.fn().mockResolvedValue({
-				error: "This thread already has 3 cron jobs.",
-				code: "limit_reached",
+				error: "A cron expression has five fields.",
+				code: "invalid_input",
 				next: "Delete one with `pl_cron_delete`.",
 			}),
 			list: vi.fn(),
@@ -86,8 +86,8 @@ describe("cron seams (#1024 surface F)", () => {
 		});
 		expect(r).toEqual({
 			failure: {
-				error: "limit_reached",
-				message: "This thread already has 3 cron jobs.",
+				error: "invalid_input",
+				message: "A cron expression has five fields.",
 				next: "Delete one with `pl_cron_delete`.",
 			},
 		});
