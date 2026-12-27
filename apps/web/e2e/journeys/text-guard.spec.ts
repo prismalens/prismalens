@@ -5,7 +5,7 @@
 /**
  * No words cut off with no way to read them (UIQ1): every gallery state and the kit's open
  * states at 375, 768 and 1280, plain and in stress mode (`?stress=1`, pseudo-localised),
- * held to `text-faults.ratchet.json`, which only shrinks.
+ * held to `text-faults.ratchet.json`, which only shrinks. Long explanations are held at none.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,6 +15,13 @@ import { test } from "../steps/fixtures";
 import { galleryComplete } from "../steps/gallery";
 import { visit } from "../steps/product";
 import { walkOpenStates } from "./gallery-walk";
+import {
+	judgeLongText,
+	LONG_TEXT_EXCEPTIONS,
+	type LongText,
+	longText,
+	longTextLine,
+} from "./long-text";
 import {
 	countFaults,
 	ratchetBreaks,
@@ -99,4 +106,31 @@ test("no gallery state cuts words off past the ratchet", async ({
 		over,
 		`New cut text (fix it, or use kit Text): ${examples.slice(0, 30).join("; ")}`,
 	).toEqual([]);
+});
+
+test("no gallery state explains past one sentence or 90 characters", async ({
+	page,
+}) => {
+	test.setTimeout(120_000);
+	page.setDefaultTimeout(8_000);
+	await page.clock.setFixedTime(new Date("2026-12-16T12:00:00Z"));
+	const seen = new Map<string, LongText>();
+	const at = async () => {
+		for (const f of await page.evaluate(longText))
+			if (!seen.has(f.text)) seen.set(f.text, f);
+	};
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await visit(page, "/_design", "design-gallery");
+	await galleryComplete(page);
+	await at();
+	await walkOpenStates(page, at, { wide: true, hints: false });
+	const { faults, stale } = judgeLongText(
+		[...seen.values()],
+		LONG_TEXT_EXCEPTIONS,
+	);
+	expect(
+		faults.map(longTextLine),
+		"Shorten it, or put the detail behind Help",
+	).toEqual([]);
+	expect(stale, "Remove these from LONG_TEXT_EXCEPTIONS").toEqual([]);
 });

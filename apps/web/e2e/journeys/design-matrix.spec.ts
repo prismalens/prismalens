@@ -27,6 +27,12 @@ import {
 import { designChat, fresh as it } from "./design-chat";
 import { WALK_STAGES, walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
+import {
+	judgeLongText,
+	LONG_TEXT_EXCEPTIONS,
+	longText,
+	longTextLine,
+} from "./long-text";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
 import { hoverShifts, measurePage, measureShape } from "./page-measure";
 import { type SlowLinkHandle, slowLink } from "./slow-link";
@@ -117,6 +123,8 @@ interface Measure {
 	sideways: string[];
 	/** The document or an open dialog scrolling as a whole (rule 20). */
 	windowScroll: string[];
+	/** Explanations past one sentence or 90 characters, less the listed warnings. */
+	longText: string[];
 	/** The viewport the state was measured at: the budget holds window scroll from 768 up. */
 	viewport: { width: number; height: number };
 	consoleErrors: string[];
@@ -340,6 +348,10 @@ async function measure(page: Page, errors: string[]): Promise<Measure> {
 		facts: await shownFacts(page),
 		sideways: await sidewaysFaults(page),
 		windowScroll: await windowScrollFaults(page),
+		longText: judgeLongText(
+			await page.evaluate(longText),
+			LONG_TEXT_EXCEPTIONS,
+		).faults.map(longTextLine),
 		viewport: page.viewportSize() ?? { width: 0, height: 0 },
 		consoleErrors: errors.splice(0),
 		axeOther,

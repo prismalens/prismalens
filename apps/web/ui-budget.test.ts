@@ -19,7 +19,13 @@ writeFileSync(join(dir, "matrix.json"), JSON.stringify({ report: { "empty-home-1
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** What rules 22 to 25 measure, all clean. */
-const shape = { rowHeights: [], hoverShifts: [], looks: {}, boxBlocks: [] };
+const shape = {
+	rowHeights: [],
+	hoverShifts: [],
+	looks: {},
+	boxBlocks: [],
+	longText: [],
+};
 
 /** The checker on a run in `from`, as if on `platform`. */
 const check = (platform: string, from = dir) =>

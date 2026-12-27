@@ -63,7 +63,7 @@ const budget = {
 	shape: Object.fromEntries(
 		Object.entries(over).filter(([, m]) => Object.keys(m).length > 0),
 	),
-	states: pick(([f]) => !SHAPE.includes(f)),
+	states: pick(([f]) => f !== "longText" && !SHAPE.includes(f)),
 };
 writeFileSync("ui-budget.json", `${JSON.stringify(budget, null, "\t")}\n`);
 console.log(

@@ -4,7 +4,7 @@
 /**
  * Holds a design-matrix run to ui-budget.json: `node scripts/check-ui-budget.mjs <dir>`.
  * Exit 1 when a state's count rises (contrast fails, small targets, clipped text,
- * sideways scroll, window scroll, console errors, other axe findings, visible controls, row
+ * sideways scroll, window scroll, long explanations, console errors, other axe findings, visible controls, row
  * heights, titles that move, states with two looks on one page or between pages), when the details box's frame differs, or when the
  * facts shown twice on one screen pass the ratchet's `measure/facts` row (#1101).
  */
@@ -35,6 +35,8 @@ if (!heldOn(budget, process.platform)) {
 const now = measures(dir);
 const fails = [];
 for (const [state, m] of Object.entries(now)) {
+	// Every state, listed or not, holds long explanations at 0.
+	if (m.longText > 0) fails.push(`${state} longText: 0 -> ${m.longText}`);
 	const ceiling = budget.states[state];
 	// Rule 20 holds every state, listed or not: no window may scroll whole.
 	if (!ceiling) {
@@ -43,7 +45,11 @@ for (const [state, m] of Object.entries(now)) {
 		continue;
 	}
 	for (const [field, value] of Object.entries(m))
-		if (!SHAPE.includes(field) && value > (ceiling[field] ?? 0))
+		if (
+			field !== "longText" &&
+			!SHAPE.includes(field) &&
+			value > (ceiling[field] ?? 0)
+		)
 			fails.push(`${state} ${field}: ${ceiling[field] ?? 0} -> ${value}`);
 }
 const missing = Object.keys(budget.states).filter((s) => !(s in now));

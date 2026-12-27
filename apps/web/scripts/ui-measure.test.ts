@@ -5,7 +5,13 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { boxFaults, lookFaults, measures, shapeFaults } from "./ui-measure.mjs";
+import {
+	boxFaults,
+	lookFaults,
+	measures,
+	shapeFaults,
+	unmeasured,
+} from "./ui-measure.mjs";
 
 const shot = (over: object) => ({
 	contrast: [],
@@ -93,5 +99,22 @@ describe("the constant-shape counts", () => {
 		).toEqual([
 			"chat box: agents, workspace, but one has workspace, code, agents",
 		]);
+	});
+});
+
+describe("the long explanation count", () => {
+	it("counts them in every state, the gallery and a phone included", () => {
+		const counts = run({
+			"design-gallery-390-dark": shot({ longText: ["a", "b"] }),
+			"home-1280-dark": shot({ longText: [] }),
+		}) as Record<string, { longText: number }>;
+		expect(counts["design-gallery-390-dark"]?.longText).toBe(2);
+		expect(counts["home-1280-dark"]?.longText).toBe(0);
+	});
+
+	it("names a run that did not measure them", () => {
+		const measured = { rowHeights: [], hoverShifts: [], looks: {}, boxBlocks: [] };
+		expect(unmeasured({ a: shot(measured) })).toEqual(["longText"]);
+		expect(unmeasured({ a: shot({ ...measured, longText: [] }) })).toEqual([]);
 	});
 });

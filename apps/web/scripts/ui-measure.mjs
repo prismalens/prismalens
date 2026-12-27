@@ -6,6 +6,7 @@
  * ui-budget.mjs (writes the ceilings) and check-ui-budget.mjs (holds a run to them).
  * The phone composer's chip row scrolls sideways on purpose, so it never counts.
  * Window scroll counts from the desktop shell's width up; a phone page scrolls its document.
+ * Long explanations count in every state and have no ceiling.
  */
 import { readFileSync } from "node:fs";
 
@@ -30,6 +31,7 @@ export function measures(dir) {
 				!state.startsWith("design-gallery")
 					? (m.windowScroll ?? []).length
 					: 0,
+			longText: (m.longText ?? []).length,
 			consoleErrors: state.startsWith("error-") ? m.consoleErrors.length : 0,
 			otherAxe: m.axeOther.length,
 			controls: m.controls ?? 0,
@@ -45,10 +47,10 @@ export function measures(dir) {
 /** Rules 22 to 24, held on every state: 0 unless ui-budget.json's `shape` lists more. */
 export const SHAPE = ["rowHeights", "hoverShifts", "stateLooks"];
 
-/** Rules 22 to 25's measurements that no shot of a run holds: it predates them, so it is not clean. */
+/** The measurements of rules 22 to 25 and long text that no shot of a run holds: it predates them, so it is not clean. */
 export function unmeasured(report) {
 	const shots = Object.values(report);
-	return ["rowHeights", "hoverShifts", "looks", "boxBlocks"].filter(
+	return ["rowHeights", "hoverShifts", "looks", "boxBlocks", "longText"].filter(
 		(f) => !shots.some((m) => f in m),
 	);
 }
