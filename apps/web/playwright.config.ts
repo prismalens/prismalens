@@ -10,6 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
 import { openHome } from "prismalens/host/config";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
+import { holdRunRoot, ownRunRoot } from "../../scripts/lib/run-root.mjs";
 import { seedOwnAdapters } from "./e2e/own-adapters";
 import { agentFreePath, type Stack, stackFor, workerCount } from "./e2e/stacks";
 
@@ -51,6 +52,18 @@ const BASIC_ONLY =
 	process.env.PRISMALENS_SIM_PREBUILT === "1" &&
 	process.env.PRISMALENS_E2E_BASIC_ONLY === "1";
 const PL_UP_PORT = process.env.PL_UP_PORT ?? "3100";
+// One run root per invocation holds the OS temp, the stacks and the install prefix. Its creator
+// removes it as it exits, after the servers; workers hold it. A caller's own paths are kept.
+if (process.env.PRISMALENS_TEST_ROOT)
+	holdRunRoot(process.env.PRISMALENS_TEST_ROOT);
+else {
+	const run = ownRunRoot();
+	Object.assign(process.env, run.env);
+	// Beside `tmp`, not in it: the servers' socket paths have a length limit.
+	process.env.PRISMALENS_E2E_ROOT ??= join(run.root, "e2e");
+	mkdirSync(process.env.PRISMALENS_E2E_ROOT, { recursive: true });
+	if (PL_UP) process.env.PL_UP_PREFIX ??= join(run.root, "up");
+}
 // `pl-up-e2e.mjs` installs into this prefix and runs its workspace under it;
 // the pl-up spec reads the same variable to pair with `pl pair --operator`.
 if (PL_UP) {
