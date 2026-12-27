@@ -512,11 +512,12 @@ export function DiffSurface({
 			)}
 			{search.view === "file" && search.path?.includes(":") ? (
 				<FileView
-					runId={runId}
 					threadId={threadId}
 					workspace={workspace}
-					repo={search.path.split(":")[0] as string}
-					path={search.path.slice(search.path.indexOf(":") + 1)}
+					at={{
+						root: search.path.split(":")[0] as string,
+						path: search.path.slice(search.path.indexOf(":") + 1),
+					}}
 					line={search.line ?? null}
 					live={live}
 					onBack={() => onSearch({ ...search, view: undefined })}

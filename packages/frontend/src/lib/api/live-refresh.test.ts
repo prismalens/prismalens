@@ -566,16 +566,12 @@ describe("change hints and immutable thread queries (#874)", () => {
 		const getStatusKey = orpc.threadRuns.getStatus.key({ input: { id } });
 		const listKey = orpc.threadRuns.list.key({ input: {} });
 		const getEventsKey = orpc.threadRuns.getEvents.key({ input: { id } });
-		const getBlobKey = orpc.threadRuns.getBlob.key({
-			input: { id, sha: "a".repeat(40), path: "src/a.ts" },
-		});
 		const schedulesListKey = orpc.schedules.list.key({ input: {} });
 
 		queryClient.setQueryData(getKey, { id });
 		queryClient.setQueryData(getStatusKey, { status: "running" });
 		queryClient.setQueryData(listKey, []);
 		queryClient.setQueryData(getEventsKey, []);
-		queryClient.setQueryData(getBlobKey, { content: "test" });
 		queryClient.setQueryData(schedulesListKey, []);
 
 		return {
@@ -583,7 +579,6 @@ describe("change hints and immutable thread queries (#874)", () => {
 			getStatusKey,
 			listKey,
 			getEventsKey,
-			getBlobKey,
 			schedulesListKey,
 		};
 	}
@@ -603,14 +598,13 @@ describe("change hints and immutable thread queries (#874)", () => {
 		);
 	});
 
-	it("does not invalidate getEvents and getBlob queries on threads topic", () => {
+	it("does not invalidate getEvents queries on threads topic", () => {
 		const queryClient = new QueryClient();
-		const { getEventsKey, getBlobKey } = seedQueries(queryClient);
+		const { getEventsKey } = seedQueries(queryClient);
 
 		invalidateTopics(queryClient, ["threadRuns"]);
 
 		expect(queryClient.getQueryState(getEventsKey)?.isInvalidated).toBe(false);
-		expect(queryClient.getQueryState(getBlobKey)?.isInvalidated).toBe(false);
 	});
 
 	it("does not refetch an active getEvents observer on threads topic", async () => {

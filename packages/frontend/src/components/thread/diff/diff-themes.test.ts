@@ -48,7 +48,7 @@ describe("diff themes", () => {
 		const viewers = files(SRC)
 			.filter((f) => readFileSync(f, "utf8").includes("@pierre/diffs"))
 			.flatMap(viewerOptions);
-		expect(viewers.length).toBeGreaterThanOrEqual(5);
+		expect(viewers.length).toBeGreaterThanOrEqual(4);
 		expect(viewers.filter((v) => !v.themed).map((v) => v.at)).toEqual([]);
 	}, 30_000);
 
@@ -58,7 +58,7 @@ describe("diff themes", () => {
 		vi.doMock("@pierre/diffs/worker/worker.js?worker", () => ({
 			default: class {},
 		}));
-		const { POOL } = await import("@/components/run/EvidenceFileView");
+		const { POOL } = await import("@/components/run/code-view");
 		const pooled = POOL.highlighterOptions.theme;
 		/** Each rule's foreground, keyed by the background it sets ("" for none). */
 		const rules = async (name: string) =>

@@ -123,7 +123,10 @@ export async function existingInsideRoot(
 			realpath(target),
 			realpath(root),
 		]);
-		return real === realRoot || real.startsWith(realRoot + sep) ? target : null;
+		return real === realRoot ||
+			real.startsWith(realRoot.endsWith(sep) ? realRoot : realRoot + sep)
+			? target
+			: null;
 	} catch {
 		return null;
 	}

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { isSafeRepoPath, type RunWorkspace } from "@prismalens/contracts";
-import type { RunStep } from "@/components/run/run-steps";
-import { type FileAt, locate } from "./evidence-files";
+import {
+	isSafeRepoPath,
+	type RunWorkspace,
+	threadFolders,
+} from "@prismalens/contracts";
+import type { FileAt } from "./evidence-files";
 
 export {
 	PANEL_TABS,
@@ -12,7 +15,7 @@ export {
 	panelTab,
 } from "./panel-search";
 
-/** `repo:path#L41-L44`: the file in the URL; the commit always comes from the run. */
+/** `repo:path#L41-L44`: the file in the URL. */
 export function fileParam(f: FileAt): string {
 	const range = f.line ? `#L${f.line}-L${f.end ?? f.line}` : "";
 	return `${f.repo}:${f.path}${range}`;
@@ -25,59 +28,11 @@ export function fileFromParam(
 	const m = /^([^:]+):([^#]+)(?:#L(\d+)(?:-L(\d+))?)?$/.exec(param);
 	if (!m) return null;
 	const [, name, path = "", a, b] = m;
-	const repo = ws?.repos.find((r) => r.name === name);
-	if (!repo || !isSafeRepoPath(path)) return null;
+	const at = ws && threadFolders(ws).find((f) => f.root === name);
+	if (!at || !isSafeRepoPath(path)) return null;
 	const line = a ? Number(a) : null;
 	const end = line === null ? null : Math.max(line, b ? Number(b) : line);
-	return { repo: repo.name, sha: repo.head, path, line, end };
-}
-
-const RANK: Record<string, number> = {
-	Cited: 4,
-	Edited: 3,
-	Wrote: 3,
-	Deleted: 3,
-	Moved: 3,
-	Read: 1,
-};
-
-export interface TouchedFile {
-	/** Where it sits in the tree: under its repo's name when the run has several. */
-	path: string;
-	mark: string;
-	file: FileAt;
-}
-
-/** Every file the run's steps named, once, by its strongest mark. */
-export function touchedFiles(
-	steps: readonly RunStep[],
-	ws: RunWorkspace | null | undefined,
-	cited: readonly FileAt[],
-): TouchedFile[] {
-	const many = (ws?.repos.length ?? 0) > 1;
-	const byKey = new Map<string, TouchedFile>();
-	const put = (file: FileAt, mark: string) => {
-		const key = `${file.repo}\0${file.path}`;
-		const had = byKey.get(key);
-		if (had && (RANK[had.mark] ?? 0) >= (RANK[mark] ?? 0)) return;
-		byKey.set(key, {
-			path: many ? `${file.repo}/${file.path}` : file.path,
-			mark,
-			file:
-				had && mark !== "Cited"
-					? { ...file, line: had.file.line, end: had.file.end }
-					: file,
-		});
-	};
-	for (const s of steps) {
-		if (s.kind !== "file" || !s.path) continue;
-		const f = locate(s.path, ws, s.line ?? null);
-		if (f) put(f, s.verb);
-	}
-	for (const f of cited) put(f, "Cited");
-	return Array.from(byKey.values()).sort((x, y) =>
-		x.path.localeCompare(y.path),
-	);
+	return { repo: at.root, path, line, end };
 }
 
 export interface PatchFile {

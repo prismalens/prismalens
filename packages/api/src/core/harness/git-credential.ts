@@ -9,6 +9,7 @@ import {
 	codeHostFor,
 	schemeOf,
 } from "@prismalens/config/code-hosts";
+import type { RunWorkspace } from "@prismalens/contracts";
 import type { GitCredentialDisplay } from "@prismalens/contracts/schemas";
 import type { GitSignIn } from "./git-env.js";
 
@@ -125,6 +126,16 @@ export function hiddenWorkspaceRepo(r: {
 		holdsRemoved(raw, r.name + "\0" + r.dir) ||
 		shownRepoName(r.sourceKind, r.name) !== r.name
 	);
+}
+
+/** Where a workspace's folders are, each by the name the app shows it under (`shownWorkspace`). */
+export function namedWorkspace(ws: RunWorkspace): RunWorkspace {
+	return {
+		...ws,
+		repos: ws.repos.map((r, i) =>
+			hiddenWorkspaceRepo(r) ? { ...r, name: `repo-${i + 1}` } : r,
+		),
+	};
 }
 
 export function workspaceRepoName(

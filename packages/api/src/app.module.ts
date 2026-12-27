@@ -80,6 +80,7 @@ import { PushModule } from "./modules/push/push.module.js";
 import { RepositoriesModule } from "./modules/repositories/repositories.module.js";
 import { SchedulesModule } from "./modules/schedules/schedules.module.js";
 import { TerminalModule } from "./modules/terminal/terminal.module.js";
+import { ThreadFilesModule } from "./modules/thread-files/thread-files.module.js";
 import { ThreadRunsModule } from "./modules/thread-runs/thread-runs.module.js";
 import { ThreadTreeModule } from "./modules/thread-tree/thread-tree.module.js";
 import { ThreadsModule } from "./modules/threads/threads.module.js";
@@ -168,6 +169,7 @@ import { resolveServiceVersion } from "./shared/utils/service-version.js";
 		RepositoriesModule, // Repository management
 		ImagesModule, // The one image proxy (#1024 E)
 		ThreadRunsModule, // AI thread (replaces AnalysisModule)
+		ThreadFilesModule, // the folder a thread works in, read from disk
 		TerminalModule, // host-only shells (#931)
 		ThreadsModule, // project, service and no-subject threads (#1020)
 		ThreadTreeModule, // threads that start threads (#1024)

@@ -134,16 +134,6 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   ],
   [
     "get",
-    "/threads/{id}/blob",
-    "3f1e49c2385044872354d81ca8f7fdc806b6c3bca9014c02aefe6007e33423fd",
-  ],
-  [
-    "get",
-    "/threads/{id}/tree",
-    "620b9916ea5cc8bc87fb550918576c6d7e0cb9a5f434c7a4af3de42d00b68662",
-  ],
-  [
-    "get",
     "/threads/{id}/diff",
     "b64e430283f005ab979d7dbc212eb0b443a88ae227d8f9843ec1018586025715",
   ],

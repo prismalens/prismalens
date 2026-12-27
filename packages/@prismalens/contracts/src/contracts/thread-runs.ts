@@ -19,8 +19,6 @@ import {
 	EditQueuedMessageSchema,
 	EventFullInputSchema,
 	EventFullSchema,
-	EvidenceBlobQuerySchema,
-	EvidenceBlobSchema,
 	GetThreadEventsSchema,
 	HandoffPreviewQuerySchema,
 	HandoffPreviewSchema,
@@ -38,8 +36,6 @@ import {
 	RevertChangesResultSchema,
 	RunDiffQuerySchema,
 	RunDiffSchema,
-	RunTreeQuerySchema,
-	RunTreeSchema,
 	SearchEventsInputSchema,
 	SearchEventsSchema,
 	SendThreadMessageResultSchema,
@@ -485,34 +481,6 @@ export const threadRunsContract = {
 		.meta({ access: "owner" })
 		.input(UpdateThreadStatusSchema)
 		.output(ThreadRecordSchema),
-
-	/**
-	 * A file the run read, at the commit it recorded: read-only, tracked blobs only
-	 * GET /threads/:id/blob?sha=&path=
-	 */
-	getBlob: oc
-		.route({
-			method: "GET",
-			path: "/threads/{id}/blob",
-			summary: "Read a file at the commit the run recorded",
-			tags: ["threadRuns"],
-		})
-		.input(EvidenceBlobQuerySchema)
-		.output(EvidenceBlobSchema),
-
-	/**
-	 * One directory of a commit the run recorded (#973)
-	 * GET /threads/:id/tree?sha=&prefix=
-	 */
-	getTree: oc
-		.route({
-			method: "GET",
-			path: "/threads/{id}/tree",
-			summary: "List one directory at a commit the run recorded",
-			tags: ["threadRuns"],
-		})
-		.input(RunTreeQuerySchema)
-		.output(RunTreeSchema),
 
 	/**
 	 * The diff of a commit pair the run recorded when it started (#973)

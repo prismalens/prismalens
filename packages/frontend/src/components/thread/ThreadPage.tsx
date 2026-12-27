@@ -78,7 +78,6 @@ import type {
 	ThreadPageControls,
 } from "@/components/shell/thread.actions";
 import { docksHere } from "@/components/thread/composer/decided";
-import type { EvidenceFiles } from "@/components/thread/panel/FilesPane";
 import { Transcript } from "@/components/thread/Transcript";
 import {
 	RewindRowsProvider,
@@ -134,7 +133,7 @@ import {
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
-import { type FileAt, readsOf, stepFile } from "@/lib/evidence-files";
+import { type FileAt, stepFile } from "@/lib/evidence-files";
 import { resolved } from "@/lib/feedback";
 import {
 	firstContentOf,
@@ -151,7 +150,7 @@ import {
 	threadView,
 } from "@/lib/reading-place";
 import { openAsksOf } from "@/lib/run-asks";
-import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
+import { fileFromParam, fileParam } from "@/lib/run-panel";
 import { settledWhy } from "@/lib/settled-words";
 import { deriveSubagents } from "@/lib/subagents";
 import { useThreadTerminalPlace } from "@/lib/terminal/thread-place";
@@ -338,11 +337,6 @@ const DiffParts = lazyPart(() =>
 		await m.preloadDiffParts();
 		return () => null;
 	}),
-);
-const FileView = lazyPart(
-	() => import("./diff/FileView").then((m) => m.FileView),
-	<Loading />,
-	{ now: true },
 );
 const PrView = lazyPart(
 	() => import("./panel/PrView").then((m) => m.PrView),
@@ -685,22 +679,6 @@ export function ThreadPage({ id }: { id: string }) {
 			openFile,
 		],
 	);
-	const files: EvidenceFiles = useMemo(
-		() => ({
-			runId: id,
-			workspace,
-			touched: touchedFiles(run.steps, workspace, []),
-			viewing,
-			onOpen: openFile,
-			onClose: () => openPanel({ panel: "changes" }),
-			backLabel: "Back to files",
-			reads: viewing ? readsOf(viewing, run.steps, workspace) : [],
-			codeHost: null,
-			stepFile: fileOfStep,
-		}),
-		[id, workspace, run.steps, viewing, fileOfStep, openFile, openPanel],
-	);
-
 	const { sendMessage } = run;
 	const sendWith = useCallback(
 		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
@@ -1439,7 +1417,7 @@ export function ThreadPage({ id }: { id: string }) {
 			!workspace || workspace.layout === "folder" ? (
 				<PaneUnavailable
 					title="No diff for a folder"
-					why="A plain folder has no git history to compare. Files shows what it touched."
+					why="A plain folder has no git history to compare. Files marks what the agent changed."
 					testId="changes-folder"
 				/>
 			) : (
@@ -1459,28 +1437,21 @@ export function ThreadPage({ id }: { id: string }) {
 				/>
 			)
 		) : at === "files" ? (
-			<FilesPane files={files} onJump={() => {}}>
-				{workspace && at === tab && viewing ? (
-					<FileView
-						runId={id}
-						threadId={id}
-						workspace={workspace}
-						repo={viewing.repo}
-						path={viewing.path}
-						line={viewing.line}
-						live={run.isActive}
-						onBack={() => openPanel({ panel: "files" })}
-						backLabel="Files"
-						onShowChanges={() =>
-							openPanel({
-								panel: "changes",
-								path: `${viewing.repo}:${viewing.path}`,
-								...(viewing.line ? { line: viewing.line } : {}),
-							})
-						}
-					/>
-				) : null}
-			</FilesPane>
+			<FilesPane
+				threadId={id}
+				workspace={workspace}
+				live={run.isActive}
+				viewing={at === tab ? viewing : null}
+				onOpen={openFile}
+				onBack={() => openPanel({ panel: "files" })}
+				onShowChanges={(f) =>
+					openPanel({
+						panel: "changes",
+						path: `${f.repo}:${f.path}`,
+						...(f.line ? { line: f.line } : {}),
+					})
+				}
+			/>
 		) : at === "browser" ? (
 			<ThreadBrowser threadId={id} />
 		) : at === "sub-agents" ? (

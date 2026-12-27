@@ -61,6 +61,7 @@ export {
 } from "./setup.js";
 export { sourcesContract } from "./sources.js";
 export { terminalContract } from "./terminal.js";
+export { threadFilesContract } from "./thread-files.js";
 export { ARRANGE_THREADS, threadGroupsContract } from "./thread-groups.js";
 export { threadRunsContract } from "./thread-runs.js";
 export { threadTreeContract } from "./thread-tree.js";
@@ -89,6 +90,7 @@ import { settingsContract } from "./settings.js";
 import { setupContract } from "./setup.js";
 import { sourcesContract } from "./sources.js";
 import { terminalContract } from "./terminal.js";
+import { threadFilesContract } from "./thread-files.js";
 import { threadGroupsContract } from "./thread-groups.js";
 import { threadRunsContract } from "./thread-runs.js";
 import { threadTreeContract } from "./thread-tree.js";
@@ -106,6 +108,7 @@ export type Contract = {
 	drafts: typeof draftsContract;
 	references: typeof referencesContract;
 	threadRuns: typeof threadRunsContract;
+	threadFiles: typeof threadFilesContract;
 	live: typeof liveContract;
 	previews: typeof previewsContract;
 	projectImport: typeof projectImportContract;
@@ -136,6 +139,7 @@ export const contract: Contract = {
 	drafts: draftsContract,
 	references: referencesContract,
 	threadRuns: threadRunsContract,
+	threadFiles: threadFilesContract,
 	live: liveContract,
 	previews: previewsContract,
 	projectImport: projectImportContract,

@@ -9,10 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunStrip } from "./RunStrip";
 import { toolsStatus, toolsWord, toolTurns, turnLine } from "./RunTools";
 
-vi.mock("@/components/run/EvidenceFileView", () => ({
-	EvidenceFileView: () => null,
-}));
-
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));

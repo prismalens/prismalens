@@ -1,134 +1,161 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { RunWorkspace } from "@prismalens/contracts";
-import { type ReactNode, useEffect, useState } from "react";
-import type { RunStep } from "@/components/run/run-steps";
-import { Loading } from "@/components/shared/State";
+import { type RunWorkspace, threadFolders } from "@prismalens/contracts";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { Empty, Loading, Problem } from "@/components/shared/State";
+import { Input } from "@/components/ui/input";
 import type { FileAt } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
-import type { TouchedFile } from "@/lib/run-panel";
-import { cn } from "@/lib/utils";
+import { FolderTree, FoundTree, treeMemory } from "./FolderTree";
+import { type Place, rowOf } from "./folder-tree-paths";
+import { useFileMarks } from "./use-file-marks";
+import { useFoundFiles } from "./use-folders";
 
-const RunFileTree = lazyPart(
-	() => import("@/components/run/RunFileTree").then((m) => m.RunFileTree),
-	<Loading />,
-);
-const EvidenceFileView = lazyPart(
-	() =>
-		import("@/components/run/EvidenceFileView").then((m) => m.EvidenceFileView),
-	<Loading />,
+const FileView = lazyPart(
+	() => import("../diff/FileView").then((m) => m.FileView),
+	<Loading className="px-3" />,
 );
 
-export type OpenFile = (f: FileAt) => void;
-
-/** What the Files tab needs to open a file the run read, and the one open now. */
-export interface EvidenceFiles {
-	runId: string;
+interface FilesPaneProps {
+	threadId: string;
+	/** Absent until the thread's first turn has its folder. */
 	workspace: RunWorkspace | null | undefined;
-	/** Files shown in the Touched tree. */
-	touched: TouchedFile[];
+	live: boolean;
 	viewing: FileAt | null;
-	onOpen: OpenFile;
-	onClose: () => void;
-	backLabel: string;
-	reads: number[];
-	codeHost: string | null;
-	/** The file a step read; null when it names none in the clone. */
-	stepFile: (s: RunStep) => FileAt | null;
+	onOpen: (f: FileAt) => void;
+	onBack: () => void;
+	onShowChanges: (f: FileAt) => void;
 }
 
-/**
- * The Files tab (#973): the tree beside the open file when the panel is wide
- * enough, else the tree, and the file in its place with Back.
- */
-export function FilesPane({
-	children,
-	files,
-	onJump,
-}: {
-	children?: ReactNode;
-	files: EvidenceFiles;
-	onJump: (n: number) => void;
-}) {
-	const [mode, setMode] = useState<"touched" | "all">("touched");
-	const { viewing, workspace } = files;
-	const [restore, setRestore] = useState<FileAt | null>(null);
-	useEffect(() => {
-		if (children && viewing) setRestore(viewing);
-	}, [children, viewing]);
-	if (children) return children;
+/** The Files tab: the folder the thread works in, as it is on disk now, or one file of it. */
+export function FilesPane({ workspace, ...props }: FilesPaneProps) {
+	if (workspace)
+		// Another thread's pane shares nothing with this one, its search included.
+		return <Files key={props.threadId} {...props} workspace={workspace} />;
+	return props.live ? (
+		<Loading className="px-3" />
+	) : (
+		<Empty className="px-3" text="No folder yet" testId="files-none" />
+	);
+}
+
+function Files({
+	threadId,
+	workspace,
+	live,
+	viewing,
+	onOpen,
+	onBack,
+	onShowChanges,
+}: FilesPaneProps & { workspace: RunWorkspace }) {
+	const names = threadFolders(workspace)
+		.map((f) => f.root)
+		.join("\0");
+	const roots = useMemo(() => names.split("\0"), [names]);
+	const marks = useFileMarks(threadId, workspace, roots, live);
+	const memory = treeMemory(threadId);
+	const [query, setQuery] = useState(memory.query);
+	const q = useDeferredValue(query.trim());
+	const found = useFoundFiles(threadId, q, live && !viewing);
+	const intoFound = useRef<(() => void) | null>(null);
+	// The file shown last, so Back returns to its row.
+	const left = useRef<Place | null>(null);
+	const open = (at: Place) =>
+		onOpen({ repo: at.root, path: at.path, line: null, end: null });
+
+	if (viewing) {
+		const at = { root: viewing.repo, path: viewing.path };
+		left.current = at;
+		const row = rowOf(roots, at);
+		return (
+			<FileView
+				key={row}
+				threadId={threadId}
+				workspace={workspace}
+				at={at}
+				line={viewing.line}
+				live={live}
+				onBack={onBack}
+				onShowChanges={
+					workspace.repos.some((r) => r.name === at.root) &&
+					marks.some((m) => m.path === row)
+						? () => onShowChanges(viewing)
+						: undefined
+				}
+			/>
+		);
+	}
+	const total = found.data?.total ?? 0;
+	const files = found.data?.files ?? [];
 	return (
-		<div className="flex min-h-0 flex-1 @container">
-			<div
-				id="run-files-tree"
-				tabIndex={-1}
-				className={cn(
-					"min-h-0 flex-col outline-none @2xl:flex @2xl:w-60 @2xl:shrink-0 @2xl:shadow-[1px_0_0_var(--hairline)]",
-					viewing ? "hidden" : "flex flex-1",
-				)}
-			>
-				<fieldset
-					aria-label="Show"
-					className="m-0 flex shrink-0 gap-1 border-0 px-3 pt-2.5 pb-1.5"
-				>
-					{(["touched", "all"] as const).map((m) => (
-						<button
-							key={m}
-							type="button"
-							aria-pressed={mode === m}
-							onClick={() => {
-								setRestore(null);
-								setMode(m);
-							}}
-							className={cn(
-								"h-6 rounded-[4px] px-2 text-meta transition-colors duration-(--dur-instant)",
-								mode === m
-									? "bg-surface-3 text-text-1"
-									: "text-text-2 hover:text-text-1",
-							)}
-							data-testid={`files-mode-${m}`}
-						>
-							{m === "touched" ? "Touched" : "All files"}
-						</button>
-					))}
-				</fieldset>
-				{!workspace || workspace.repos.length === 0 ? (
-					<p className="px-3 text-text-2">This run read no repository.</p>
-				) : mode === "touched" && files.touched.length === 0 && !restore ? (
-					<p className="px-3 text-text-2" data-testid="files-none">
-						This run read no files. All files shows the code it was given.
-					</p>
-				) : (
-					<RunFileTree
-						key={mode}
-						mode={mode}
-						runId={files.runId}
-						workspace={workspace}
-						touched={files.touched}
-						selected={viewing}
-						restore={restore}
-						onPick={(f) => files.onOpen(f)}
-					/>
-				)}
+		<div
+			className="flex min-h-0 flex-1 flex-col"
+			data-testid="files-pane"
+			id="run-files-tree"
+			tabIndex={-1}
+		>
+			<div className="shrink-0 px-3 pt-3 pb-1.5">
+				<Input
+					type="search"
+					value={query}
+					onChange={(e) => {
+						memory.query = e.target.value;
+						setQuery(e.target.value);
+					}}
+					onKeyDown={(e) => {
+						if (e.nativeEvent.isComposing) return;
+						if (e.key === "Escape" && query) {
+							// Clears the search first; the next Escape is the panel's.
+							e.preventDefault();
+							e.stopPropagation();
+							memory.query = "";
+							setQuery("");
+						}
+						if ((e.key === "ArrowDown" || e.key === "Enter") && q) {
+							e.preventDefault();
+							intoFound.current?.();
+						}
+					}}
+					placeholder="Search files"
+					aria-label="Search files"
+					data-testid="files-search"
+				/>
 			</div>
-			{viewing ? (
-				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-					<EvidenceFileView
-						key={`${viewing.sha}:${viewing.path}`}
-						runId={files.runId}
-						file={viewing}
-						onBack={files.onClose}
-						backLabel={files.backLabel}
-						reads={files.reads}
-						onJump={onJump}
-						codeHost={files.codeHost}
-					/>
-				</div>
+			{!q ? (
+				<FolderTree
+					threadId={threadId}
+					roots={roots}
+					live={live}
+					marks={marks}
+					returning={left.current}
+					onOpen={open}
+				/>
+			) : found.isError && !found.data ? (
+				<Problem
+					className="px-3"
+					text="The search did not finish."
+					onRetry={() => void found.refetch()}
+				/>
+			) : !found.data ? (
+				<Loading className="px-3" />
+			) : !files.length ? (
+				<Empty className="px-3" text="No files found" testId="files-no-match" />
 			) : (
-				<p className="hidden flex-1 px-4 pt-4 text-text-2 @2xl:block">
-					Pick a file to read it at the commit this run recorded.
-				</p>
+				<>
+					{total > files.length && (
+						<p className="shrink-0 px-3 pb-1 text-meta text-text-3">
+							Best {files.length} of {total.toLocaleString()}
+						</p>
+					)}
+					<FoundTree
+						found={files}
+						roots={roots}
+						marks={marks}
+						onOpen={open}
+						modelRef={intoFound}
+					/>
+				</>
 			)}
 		</div>
 	);

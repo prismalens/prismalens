@@ -26,11 +26,13 @@ import {
 	type RunWorkspaceSettings,
 	RunWorkspaceSettingsSchema,
 	resolveRunWorkspaceSettings,
+	threadFolders,
 	type WorkspaceRemoval,
 	WorkspaceRemovalSchema,
 } from "@prismalens/contracts";
 import { z } from "zod";
 import * as clock from "../../core/clock.js";
+import { namedWorkspace } from "../../core/harness/git-credential.js";
 import {
 	defaultMirrorRoot,
 	setMirrorLocations,
@@ -602,6 +604,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	async openInEditor(input: {
 		id: string;
 		path?: string;
+		root?: string;
 		line?: number;
 		editor?: EditorId | "system";
 	}): Promise<{ opened: boolean; editor: EditorId | "system" }> {
@@ -614,7 +617,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			: undefined;
 		if (!ws)
 			throw new RunWorkspaceNotFoundError("The run recorded no workspace");
-		const target = await existingInsideRoot(ws.cwd, input.path);
+		const dir = input.root
+			? threadFolders(namedWorkspace(ws)).find((f) => f.root === input.root)
+					?.dir
+			: ws.cwd;
+		const target = dir && (await existingInsideRoot(dir, input.path));
 		if (!target)
 			throw new RunWorkspaceNotFoundError("No such file in the workspace");
 		const editor =

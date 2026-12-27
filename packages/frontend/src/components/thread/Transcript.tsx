@@ -88,6 +88,7 @@ import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { shortPath } from "@/lib/command-text";
 import { chipData, fileChipData, placeReferences } from "@/lib/copy-chip";
+import type { FileAt } from "@/lib/evidence-files";
 import { sizeWord } from "@/lib/evidence-files";
 import { failureSentence } from "@/lib/failure-sentence";
 import {
@@ -205,7 +206,7 @@ export interface TranscriptSteps {
 	/** The run's asks, each on its step (#820). */
 	asks?: readonly AskRecord[];
 	/** A read step's file at the run's commit, and opening it. */
-	fileOf?: (s: RunStep) => { sha: string } | null;
+	fileOf?: (s: RunStep) => FileAt | null;
 	onOpenFile?: (s: RunStep) => void;
 }
 

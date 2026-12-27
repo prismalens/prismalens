@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Block } from "@/components/kit/Block";
 import { selectionIn } from "@/components/kit/block-composer";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
+import { CODE_STYLE, POOL } from "@/components/run/code-view";
 import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";

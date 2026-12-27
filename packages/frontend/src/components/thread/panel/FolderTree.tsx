@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { GitStatusEntry } from "@pierre/trees";
+import { FileTree, useFileTree } from "@pierre/trees/react";
+import {
+	type CSSProperties,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import { Empty, Loading, Problem } from "@/components/shared/State";
+import {
+	changesTo,
+	foldersAbove,
+	type Place,
+	placeOfRow,
+	rowOf,
+	rowsOf,
+} from "./folder-tree-paths";
+import { useFolders } from "./use-folders";
+
+const TREE_STYLE = {
+	"--trees-fg-override": "var(--text-2)",
+	"--trees-selected-bg-override": "var(--surface-3)",
+	"--trees-border-color-override": "transparent",
+	"--trees-bg-override": "transparent",
+	"--trees-font-family-override": "var(--font-sans)",
+	"--trees-git-added-color-override": "var(--ok)",
+	"--trees-git-modified-color-override": "var(--warn)",
+} as CSSProperties;
+
+/** What a tree looked like when it was left; one per thread, until the page reloads. */
+export interface TreeMemory {
+	open: string[];
+	scrollTop: number;
+	/** The file opened last, to come back to. */
+	at: string | null;
+	query: string;
+}
+const memories = new Map<string, TreeMemory>();
+export function treeMemory(threadId: string): TreeMemory {
+	const had = memories.get(threadId);
+	if (had) return had;
+	const fresh = { open: [], scrollTop: 0, at: null, query: "" };
+	memories.set(threadId, fresh);
+	return fresh;
+}
+
+type Model = ReturnType<typeof useFileTree>["model"];
+
+const treeOf = (model: Model) =>
+	model
+		.getFileTreeContainer()
+		?.shadowRoot?.querySelector<HTMLElement>("[role=tree]");
+const scrollerOf = (model: Model) =>
+	model
+		.getFileTreeContainer()
+		?.shadowRoot?.querySelector<HTMLElement>(
+			'[data-file-tree-virtualized-scroll="true"]',
+		);
+
+/** Moves the keyboard to a row, or to the first one. */
+export function focusRow(model: Model, row?: string) {
+	const tree = treeOf(model);
+	const at = row
+		? tree?.querySelector<HTMLElement>(
+				`[role=treeitem][data-item-path="${CSS.escape(row)}"]`,
+			)
+		: tree?.querySelector<HTMLElement>("[role=treeitem]");
+	if (!at && tree) tree.tabIndex = -1;
+	(at ?? tree)?.focus({ preventScroll: true });
+}
+
+/** Runs `ready` each frame until it answers true, for a second at most: the tree draws itself later. */
+function whenDrawn(ready: () => boolean): () => void {
+	let left = 60;
+	let frame = 0;
+	const next = () => {
+		if (!ready() && left-- > 0) frame = requestAnimationFrame(next);
+	};
+	frame = requestAnimationFrame(next);
+	return () => cancelAnimationFrame(frame);
+}
+
+/** What both trees do: a name for the tree, the marks, and a press or Enter on a file opens it. */
+function useTreeHost(
+	model: Model,
+	host: RefObject<HTMLDivElement | null>,
+	label: string,
+	marks: GitStatusEntry[],
+	onOpen: (row: string) => void,
+) {
+	useEffect(() => model.setGitStatus(marks), [model, marks]);
+	// The library's `role=tree` sits in an open shadow root and has no name of its own.
+	useEffect(
+		() =>
+			whenDrawn(() => {
+				const tree = treeOf(model);
+				tree?.setAttribute("aria-label", label);
+				return !!tree;
+			}),
+		[model, label],
+	);
+	const open = useRef(onOpen);
+	open.current = onOpen;
+	// A press, not a selection: the file already selected opens again too.
+	useEffect(() => {
+		const el = host.current;
+		const onClick = (e: MouseEvent) => {
+			for (const n of e.composedPath())
+				if (n instanceof HTMLElement && n.dataset.itemPath) {
+					const row = n.dataset.itemPath;
+					if (!row.endsWith("/")) open.current(row);
+					return;
+				}
+		};
+		el?.addEventListener("click", onClick);
+		return () => el?.removeEventListener("click", onClick);
+	}, [host]);
+}
+
+/** More changes than this at once rebuild the tree: one by one, thousands take seconds. */
+const REBUILD_OVER = 300;
+
+/**
+ * The thread's folder as it is on disk (one row per root when it has several). A folder is read
+ * when it is opened; what changes on disk changes only its own rows.
+ */
+export function FolderTree({
+	threadId,
+	roots,
+	live,
+	marks,
+	returning,
+	onOpen,
+}: {
+	threadId: string;
+	roots: readonly string[];
+	live: boolean;
+	marks: GitStatusEntry[];
+	/** The file just left: its row is shown and takes the focus. */
+	returning: Place | null;
+	onOpen: (at: Place) => void;
+}) {
+	const memory = treeMemory(threadId);
+	const back = returning ? rowOf(roots, returning) : null;
+	// A link opened it, not this tree: its folders open and it scrolls into view.
+	const reveal = useRef(back !== null && back !== memory.at);
+	/** Folders to open once their rows are here. */
+	const wanted = useRef(
+		new Set([...memory.open, ...(back ? foldersAbove(back) : [])]),
+	);
+	const [open, setOpen] = useState<string[]>(() => [...wanted.current]);
+	const disk = useFolders({ threadId, roots, open, live });
+	const rows = rowsOf(roots, disk.listed);
+	const { model } = useFileTree({
+		paths: rows,
+		initialExpansion: "closed",
+		initialExpandedPaths: open.filter((f) => rows.includes(f)),
+		initialSelectedPaths: back && rows.includes(back) ? [back] : [],
+		// A joined chain would split and join again as its folders are read.
+		flattenEmptyDirectories: false,
+		density: "compact",
+	});
+	const host = useRef<HTMLDivElement>(null);
+	useTreeHost(model, host, "Files", marks, (row) => {
+		memory.at = row;
+		onOpen(placeOfRow(roots, row));
+	});
+
+	const shown = useRef<ReadonlySet<string> | null>(null);
+	if (!shown.current) shown.current = new Set(rows);
+	const { listed } = disk;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `rows` is `listed` spelled out.
+	useLayoutEffect(() => {
+		const isOpen = (row: string) => {
+			const item = model.getItem(row);
+			return !!item && "isExpanded" in item && item.isExpanded();
+		};
+		const folders = rows.filter((r) => r.endsWith("/"));
+		const changes = changesTo(shown.current as ReadonlySet<string>, rows);
+		shown.current = new Set(rows);
+		if (changes.length > REBUILD_OVER)
+			model.resetPaths(rows, {
+				initialExpandedPaths: folders.filter(
+					(f) => isOpen(f) || wanted.current.has(f),
+				),
+			});
+		else if (changes.length) model.batch(changes);
+		for (const f of folders)
+			if (wanted.current.delete(f)) {
+				const item = model.getItem(f);
+				if (item && "expand" in item) item.expand();
+			}
+		const note = () => {
+			const next = [...folders.filter(isOpen), ...wanted.current];
+			memory.open = next;
+			setOpen((had) =>
+				had.length === next.length && had.every((f, i) => f === next[i])
+					? had
+					: next,
+			);
+		};
+		note();
+		return model.subscribe(note);
+	}, [model, listed, memory]);
+
+	// Back where it was left, once every folder open then has its rows.
+	const placed = useRef(false);
+	const ready = disk.settled && open.every((f) => listed.has(f));
+	useEffect(() => {
+		if (!ready || placed.current) return;
+		return whenDrawn(() => {
+			const scroller = scrollerOf(model);
+			if (!scroller) return false;
+			if (reveal.current && back && model.getItem(back))
+				model.scrollToPath(back, { focus: false });
+			else scroller.scrollTop = memory.scrollTop;
+			placed.current = true;
+			// The row is drawn a frame after the scroll that brings it in.
+			if (back) requestAnimationFrame(() => focusRow(model, back));
+			return true;
+		});
+	}, [model, ready, back, memory]);
+	useLayoutEffect(
+		() => () => {
+			const scroller = scrollerOf(model);
+			if (scroller && placed.current) memory.scrollTop = scroller.scrollTop;
+		},
+		[model, memory],
+	);
+
+	const empty = !rows.length && !disk.loading && !disk.failed;
+	return (
+		<>
+			{disk.loading && !rows.length && <Loading className="px-3" />}
+			{disk.failed && !rows.length && (
+				<Problem
+					className="px-3"
+					text="This folder did not load."
+					onRetry={disk.retry}
+				/>
+			)}
+			{empty && (
+				<Empty
+					className="px-3"
+					text={disk.gone ? "This folder was deleted" : "This folder is empty"}
+					testId={disk.gone ? "files-gone" : "files-empty"}
+				/>
+			)}
+			<div
+				ref={host}
+				className="min-h-0 flex-1 px-1"
+				style={TREE_STYLE}
+				hidden={!rows.length}
+				data-testid="files-tree"
+			>
+				<FileTree model={model} style={{ height: "100%" }} />
+			</div>
+		</>
+	);
+}
+
+/** The files a search found, each under its folders, all open. */
+export function FoundTree({
+	found,
+	roots,
+	marks,
+	onOpen,
+	modelRef,
+}: {
+	found: readonly Place[];
+	roots: readonly string[];
+	marks: GitStatusEntry[];
+	onOpen: (at: Place) => void;
+	/** For the search field to move the keyboard into the results. */
+	modelRef: RefObject<(() => void) | null>;
+}) {
+	const rows = found.map((f) => rowOf(roots, f));
+	const { model } = useFileTree({
+		paths: rows,
+		initialExpansion: "open",
+		flattenEmptyDirectories: true,
+		density: "compact",
+	});
+	const host = useRef<HTMLDivElement>(null);
+	useTreeHost(model, host, "Files found", marks, (row) =>
+		onOpen(placeOfRow(roots, row)),
+	);
+	const key = rows.join("\0");
+	const builtFrom = useRef(key);
+	useEffect(() => {
+		if (builtFrom.current === key) return;
+		builtFrom.current = key;
+		model.resetPaths(key ? key.split("\0") : []);
+	}, [model, key]);
+	useEffect(() => {
+		modelRef.current = () => focusRow(model);
+		return () => {
+			modelRef.current = null;
+		};
+	}, [model, modelRef]);
+	return (
+		<div
+			ref={host}
+			className="min-h-0 flex-1 px-1"
+			style={TREE_STYLE}
+			data-testid="files-found"
+		>
+			<FileTree model={model} style={{ height: "100%" }} />
+		</div>
+	);
+}

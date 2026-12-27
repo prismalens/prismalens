@@ -69,7 +69,7 @@ import { ReferencesService } from "../references/references.service.js";
 import { compactCommandOf, registryFacts } from "../wakes/session.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
+import { EvidenceRequestRefused } from "./evidence-blob.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
 export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
@@ -96,7 +96,7 @@ import {
 	sessionsOf,
 } from "./follow-up-route.js";
 import { threadSubject } from "./run-scope.js";
-import { readRunDiff, readRunTree } from "./run-views.js";
+import { readRunDiff } from "./run-views.js";
 import {
 	followUpBlockedReason,
 	ThreadRunsService,
@@ -1139,39 +1139,6 @@ export class ThreadRunsController {
 					);
 					return this.serializeThread(updated || thread);
 				},
-			),
-
-			// GET /threads/:id/blob - A file the run read, at its recorded commit
-			getBlob: implement(threadRunsContract.getBlob).handler(
-				async ({ input }) => {
-					const thread = await this.threadRunsService.findById(input.id);
-					if (!thread) {
-						throw new ORPCError("NOT_FOUND", {
-							message: `Thread ${input.id} not found`,
-						});
-					}
-					try {
-						return await readEvidenceBlob(
-							this.parseWorkspace(thread.workspace),
-							input.sha,
-							input.path,
-						);
-					} catch (error) {
-						if (error instanceof EvidenceRequestRefused)
-							throw new ORPCError("BAD_REQUEST", { message: error.message });
-						throw error;
-					}
-				},
-			),
-
-			// GET /threads/:id/tree - One directory at a recorded commit (#973)
-			getTree: implement(threadRunsContract.getTree).handler(
-				async ({ input }) =>
-					this.runView(input.id, (ws) =>
-						readRunTree(ws, input.sha, input.prefix, {
-							recursive: input.recursive === "true",
-						}),
-					),
 			),
 
 			// GET /threads/:id/diff - A commit pair recorded at run start (#973)

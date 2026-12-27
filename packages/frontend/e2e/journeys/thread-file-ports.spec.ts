@@ -116,32 +116,25 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 				},
 			}),
 	);
+	const files = `/api${threadPath(THREAD_ID)}/files`;
+	const folders: Record<string, { folders: string[]; files: string[] }> = {
+		"": { folders: ["src"], files: ["README.md"] },
+		src: { folders: ["payments"], files: [] },
+		"src/payments": { folders: [], files: ["client.ts", "other.ts"] },
+	};
 	await page.route(
-		(url) => url.pathname === `/api${RUN_URL}/changes/file`,
-		(route) => route.fulfill({ json: { state: "ok", contents: content } }),
+		(url) => url.pathname === files,
+		(route) => {
+			const at = new URL(route.request().url()).searchParams.get("path") ?? "";
+			return route.fulfill({
+				json: { state: "ok", ...folders[at], stamp: null },
+			});
+		},
 	);
 	await page.route(
-		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/tree`,
+		(url) => url.pathname === `${files}/content`,
 		(route) =>
-			route.fulfill({
-				status: 200,
-				contentType: "application/json",
-				body: JSON.stringify({
-					state: "ok",
-					repo: "repo",
-					sha: HEAD,
-					prefix: null,
-					entries: [
-						{ name: "README.md", path: "README.md", type: "file" },
-						{
-							name: "client.ts",
-							path: "src/payments/client.ts",
-							type: "file",
-						},
-					],
-					truncated: false,
-				}),
-			}),
+			route.fulfill({ json: { state: "ok", contents: content, stamp: null } }),
 	);
 	await page.goto(url);
 	await expect(page.getByTestId("transcript")).toBeVisible({ timeout: 15_000 });
@@ -214,90 +207,45 @@ test.describe("Panel views (#973)", () => {
 		await expect(sheet).toHaveCount(0);
 	});
 
-	test("Files lists what the run touched in a named tree", async ({ page }) => {
-		await setup(page);
-		await page.getByTestId("panel-toggle").click();
-
-		await page.getByTestId("panel-tab-files").click();
-		await expect(page).toHaveURL(/panel=files/);
-		await expect(
-			page
-				.getByRole("tree", { name: "Files this run touched" })
-				.getByRole("treeitem", { name: /client/ }),
-		).toHaveCount(1);
-		const tree = page.getByRole("tree", { name: "Files this run touched" });
-		await expect(tree).toBeVisible();
-		const item = tree.getByRole("treeitem", { name: /client\.\s?ts/ });
-		await expect(item).toBeVisible();
-		await item.click();
-		await expect(page.getByTestId("file-view-code")).toBeVisible();
-		await page.getByTestId("file-view-back").click();
-		await expect(tree).toBeVisible();
-		await expect(item).toBeFocused({ timeout: 2000 });
-	});
-
-	test("All files opens a folder by keyboard with its files already listed", async ({
+	test("Files opens a folder and a file by keyboard, and Back returns to that file's row", async ({
 		page,
 	}) => {
 		await setup(page);
 		await page.getByTestId("panel-toggle").click();
-
 		await page.getByTestId("panel-tab-files").click();
-		await page.getByTestId("files-mode-all").click();
-		const tree = page.getByRole("tree", { name: /All files at/ });
-		const folder = tree.getByRole("treeitem", { name: /src/ }).first();
-		await expect(folder).toBeVisible();
-		await folder.focus();
-		await page.keyboard.press("ArrowRight");
-		await expect(
-			tree.getByRole("treeitem", { name: /client\.\s?ts/ }),
-		).toBeVisible();
+		await expect(page).toHaveURL(/panel=files/);
+		const tree = page.getByRole("tree", { name: "Files", exact: true });
+		await tree.getByRole("treeitem", { name: "src" }).press("ArrowRight");
+		await tree.getByRole("treeitem", { name: "payments" }).press("ArrowRight");
+		const item = tree.getByRole("treeitem", { name: /client\.\s?ts/ });
+		await item.press("Enter");
+		await expect(page.getByTestId("file-view-code")).toBeVisible();
+		await expect(page).toHaveURL(/path=repo%3Asrc%2Fpayments%2Fclient\.ts/);
+		await page.getByTestId("file-view-back").click();
+		await expect(item).toBeFocused({ timeout: 2000 });
+
+		// The same row again: it is selected already, and still opens.
+		await item.click();
+		await expect(page.getByTestId("file-view-code")).toBeVisible();
 	});
-});
 
-test("Files back restores the nested file opened with Enter in All files", async ({
-	page,
-}) => {
-	await setup(page);
-	await page.getByTestId("panel-toggle").click();
-	await page.getByTestId("panel-tab-files").click();
-	const all = page.getByTestId("files-mode-all");
-	await all.click();
-	const tree = page.getByRole("tree", { name: /All files at/ });
-	await tree.getByRole("treeitem", { name: /src/ }).press("ArrowRight");
-	const item = tree.getByRole("treeitem", { name: /client\.\s?ts/ });
-	await item.press("Enter");
-	await expect(page.getByTestId("file-view-code")).toBeVisible();
-	await expect(page).toHaveURL(/path=repo%3Asrc%2Fpayments%2Fclient\.ts/);
-	await page.getByTestId("file-view-back").click();
-	await expect(all).toHaveAttribute("aria-pressed", "true");
-	await expect(item).toBeFocused({ timeout: 2000 });
-});
-
-test("Files back focuses the Touched tree when the open file leaves the list", async ({
-	page,
-}) => {
-	await setup(page, 1440, RUN_URL, 2);
-	await page.getByTestId("panel-toggle").click();
-	await page.getByTestId("panel-tab-files").click();
-	const tree = page.getByRole("tree", { name: "Files this run touched" });
-	const item = tree.getByRole("treeitem", { name: /client\.\s?ts/ });
-	await item.click();
-	await expect(page.getByTestId("file-view-code")).toBeVisible();
-
-	await serveChat(page, readEvent(2).slice(2), () => ({ workspace }));
-	await page.reload();
-	await expect(page.getByTestId("file-view-code")).toBeVisible();
-	await page.getByTestId("file-view-back").click();
-	await expect(page.getByTestId("files-mode-touched")).toHaveAttribute(
-		"aria-pressed",
-		"true",
-	);
-	await expect(
-		tree.getByRole("treeitem", { name: /client1\.\s?ts/ }),
-	).toBeVisible();
-	await expect(item).toHaveCount(0);
-	await expect(tree).toBeFocused({ timeout: 2000 });
+	test("a file opened from the transcript shows its folders open on Back", async ({
+		page,
+	}) => {
+		await setup(page);
+		const step1 = page.locator('[data-testid="step"][data-step="1"]');
+		if (!(await step1.getByTestId("step-body").isVisible()))
+			await step1.getByTestId("step-toggle").click();
+		await expect(page.locator("#open-step-1")).toHaveText("Open the file");
+		await page.locator("#open-step-1").click();
+		await expect(page.getByTestId("file-view-code")).toBeVisible();
+		await page.getByTestId("file-view-back").click();
+		await expect(
+			page
+				.getByRole("tree", { name: "Files", exact: true })
+				.getByRole("treeitem", { name: /client\.\s?ts/ }),
+		).toBeFocused({ timeout: 2000 });
+	});
 });
 
 test.describe("Thread panel navigation", () => {

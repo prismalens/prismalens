@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The panel's tree and diff reads (#973): real git on mkdtemp repos, as in
- * evidence-blob.spec, so each fence is what git did.
+ * The panel's diff read (#973): real git on mkdtemp repos, so each fence is what git did.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +11,7 @@ import { join } from "node:path";
 import type { RunComparison, RunWorkspace } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EvidenceRequestRefused } from "./evidence-blob.js";
-import { compareFor, readRunDiff, readRunTree } from "./run-views.js";
+import { compareFor, readRunDiff } from "./run-views.js";
 
 vi.setConfig({ testTimeout: 25_000 }); // slowest test 8040 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -85,75 +84,6 @@ beforeEach(() => {
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
-
-describe("readRunTree", () => {
-	it("lists one directory of the recorded commit, with each entry's kind", async () => {
-		const tree = await readRunTree(ws(c3), c3, undefined);
-		expect(tree).toMatchObject({ state: "ok", prefix: null, truncated: false });
-		if (tree.state !== "ok") return;
-		expect(tree.entries).toEqual([
-			{ name: "src", path: "src", type: "dir" },
-			{ name: "CHANGELOG.md", path: "CHANGELOG.md", type: "file" },
-			{ name: "README.md", path: "README.md", type: "file" },
-			{ name: "escape", path: "escape", type: "symlink" },
-		]);
-		const sub = await readRunTree(ws(c3), c3, "src/payments");
-		expect(sub.state === "ok" && sub.entries).toEqual([
-			{ name: "client.ts", path: "src/payments/client.ts", type: "file" },
-		]);
-	});
-
-	it("lists every file of the commit at once when asked, so a folder opened by keyboard has its contents", async () => {
-		const tree = await readRunTree(ws(c3), c3, undefined, { recursive: true });
-		expect(tree.state === "ok" && tree.entries.map((e) => e.path)).toEqual([
-			"CHANGELOG.md",
-			"README.md",
-			"escape",
-			"src/payments/client.ts",
-		]);
-	});
-
-	it("refuses a commit the run did not record", async () => {
-		await expect(readRunTree(ws(c3), c1, undefined)).rejects.toBeInstanceOf(
-			EvidenceRequestRefused,
-		);
-		await expect(readRunTree(ws(c3), "HEAD", undefined)).rejects.toBeInstanceOf(
-			EvidenceRequestRefused,
-		);
-	});
-
-	it.each([
-		"..",
-		"src/../..",
-		"/etc",
-		"C:/Windows",
-		"src\\payments",
-		"src\u0000x",
-		"",
-	])("refuses the prefix %j", async (prefix) => {
-		await expect(readRunTree(ws(c3), c3, prefix)).rejects.toBeInstanceOf(
-			EvidenceRequestRefused,
-		);
-	});
-
-	it("takes pathspec magic and option-looking names literally", async () => {
-		for (const prefix of [":(glob)*", "--all", "-r"]) {
-			const tree = await readRunTree(ws(c3), c3, prefix);
-			expect(tree).toMatchObject({ state: "unavailable", reason: "not-a-dir" });
-		}
-	});
-
-	it("never follows a symlink: listing through it is not a directory", async () => {
-		const tree = await readRunTree(ws(c3), c3, "escape");
-		expect(tree).toMatchObject({ state: "unavailable", reason: "not-a-dir" });
-	});
-
-	it("says when the source is gone", async () => {
-		rmSync(src, { recursive: true, force: true });
-		const tree = await readRunTree(ws(c3), c3, undefined);
-		expect(tree).toMatchObject({ state: "unavailable", reason: "source-removed" });
-	});
-});
 
 describe("compareFor", () => {
 	it("pairs the head's tag with the tag before it", async () => {
