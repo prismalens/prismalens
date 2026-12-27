@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ReactElement } from "react";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction } from "@/components/ui/toast-action";
 import { onToastsClosed, showing, toast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/get-error-message";
 

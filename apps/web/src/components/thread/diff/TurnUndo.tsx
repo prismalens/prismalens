@@ -5,7 +5,7 @@ import type { RevertChangesInput } from "@prismalens/wire";
 import { Redo2, Undo2 } from "lucide-react";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction } from "@/components/ui/toast-action";
 import { notice } from "@/lib/feedback";
 import {
 	REVERT_BLOCK_WORDS,

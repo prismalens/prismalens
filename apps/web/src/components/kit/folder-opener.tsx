@@ -9,8 +9,14 @@ import {
 	Lock,
 	SquareTerminal,
 } from "lucide-react";
-import { AppMark } from "@/components/icons/app-marks";
+import { lazyPart } from "@/lib/lazy";
 import type { MenuEntry } from "./menu-entries";
+
+/** The logos load with the first menu that shows them; the space is held. */
+const AppMark = lazyPart<{ id: FolderAppId }>(
+	() => import("@/components/icons/app-marks").then((m) => m.AppMark),
+	<span className="size-3.5 shrink-0" aria-hidden />,
+);
 
 /** Where a folder opens: an app on this computer, or its file manager. */
 export type AppChoice = FolderAppId | "system";
