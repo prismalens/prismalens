@@ -12,7 +12,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { client } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { chunkTerminalInput } from "@/lib/terminal/input";
 import { terminalKey } from "@/lib/terminal/key";
@@ -76,6 +76,7 @@ export function TerminalView({
 	tabId: number;
 	active: boolean;
 }) {
+	const { client } = useHost();
 	const host = useRef<HTMLDivElement>(null);
 	const term = useRef<Terminal | null>(null);
 	const fit = useRef<FitAddon | null>(null);

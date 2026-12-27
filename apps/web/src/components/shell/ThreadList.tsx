@@ -38,7 +38,7 @@ import {
 	useThreadAskState,
 	useThreadFeed,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+
 import { setNeedsCount } from "@/lib/attention/needs-count";
 import { useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
@@ -115,6 +115,7 @@ export function useThreadListModel(
 
 /** When each thread was asked to stop from this device, until that is refused. */
 function useStops(): ReadonlyMap<string, number> {
+	const { orpc } = useHost();
 	const requests = useMutationState({
 		filters: {
 			mutationKey: orpc.threadRuns.cancel.mutationKey(),

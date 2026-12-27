@@ -12,10 +12,11 @@ import {
 	useMemo,
 } from "react";
 import { Problem } from "@/components/shared/State";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 
 /** A thread's citations both ways (#1195); one request per thread, shared by its rows. */
 export function useCitations(threadId: string | undefined) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.references.citations.queryOptions({
 			input: { threadId: threadId ?? "" },

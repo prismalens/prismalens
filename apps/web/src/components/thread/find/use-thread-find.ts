@@ -13,7 +13,7 @@ import {
 	type SearchEvents,
 } from "@prismalens/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { client } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 
 const DEBOUNCE_MS = 200;
 
@@ -72,6 +72,7 @@ export function useThreadFind(
 		onGo: (key: string) => void;
 	},
 ) {
+	const { client } = useHost();
 	const [s, setS] = useState<FindState>({
 		open: false,
 		query: "",

@@ -12,7 +12,8 @@ let queryEnabled: boolean | undefined;
 const apiPick = vi.fn();
 let bridge: { pickFolder?: () => Promise<unknown> } | undefined;
 
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQuery: (o: { enabled: boolean }) => {
 		queryEnabled = o.enabled;
 		return { data: o.enabled ? available : undefined };

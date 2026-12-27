@@ -13,10 +13,10 @@ import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { SendTurn } from "@/components/thread/send-turn";
 import { Button } from "@/components/ui/button";
-import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { THREAD_LINES } from "@/lib/fold";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import {
 	type InboundRow,
 	type InboundTone,
@@ -44,6 +44,7 @@ const STATUS: Record<InboundTone, StatusKind> = {
  * who sent it, its time; the text quoted under it, retries under that. No box.
  */
 export function InboundRowView({ row }: { row: InboundRow }) {
+	const { orpc } = useHost();
 	const locale =
 		typeof navigator === "undefined" ? undefined : navigator.language;
 	const { tone, text } = inboundWords(row, locale);

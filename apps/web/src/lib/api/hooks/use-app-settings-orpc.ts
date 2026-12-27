@@ -8,8 +8,8 @@ import {
 	type ThreadTreeSettings,
 } from "@prismalens/wire";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHost } from "@/lib/host/session";
 import type { OwnError } from "@/lib/save-errors";
-import { orpc } from "../orpc-client";
 
 // The routes replace the whole record, so writes run one at a time, each from what the last saved.
 let writes: Promise<unknown> = Promise.resolve();
@@ -21,6 +21,7 @@ const inOrder = <T>(run: () => Promise<T>): Promise<T> => {
 
 /** The editors on this computer's PATH, for General → "Open files in". */
 export function useEditors() {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.settings.editors.list.queryOptions({ input: {} }),
 		staleTime: 60_000,
@@ -29,11 +30,13 @@ export function useEditors() {
 
 /** "Open files in" and "Show pull request status": one stored pair. */
 export function useThreadContextSettings() {
+	const { orpc } = useHost();
 	return useQuery(orpc.settings.threadContext.get.queryOptions({ input: {} }));
 }
 
 /** The route replaces both fields, so a change to one keeps the other as read. */
 export function useUpdateThreadContextSettings(ownError?: OwnError) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const key = orpc.settings.threadContext.get.queryKey({ input: {} });
 	return useMutation({
@@ -55,10 +58,12 @@ export function useUpdateThreadContextSettings(ownError?: OwnError) {
 
 /** Agent → "Agents may start threads", and its caps. */
 export function useTreeSettings() {
+	const { orpc } = useHost();
 	return useQuery(orpc.threadTree.getSettings.queryOptions({ input: {} }));
 }
 
 export function useUpdateTreeSettings() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const key = orpc.threadTree.getSettings.queryKey({ input: {} });
 	return useMutation({
@@ -78,6 +83,7 @@ export function useUpdateTreeSettings() {
 }
 
 export function useSetHostImages() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.sources.setHostImages.mutationOptions({
@@ -92,6 +98,7 @@ export function useSetHostImages() {
 
 /** The git hosts PrismaLens knows, for Add project's source switch. */
 export function useGitHosts(enabled = true) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.sources.gitHosts.queryOptions({ input: {} }),
 		enabled,
@@ -106,6 +113,7 @@ export function useHostRepositories(
 	search: string,
 	account?: string,
 ) {
+	const { orpc } = useHost();
 	const options = orpc.sources.hostRepositories.queryOptions({
 		input: { host: host ?? "", ...(search ? { search } : {}) },
 	});

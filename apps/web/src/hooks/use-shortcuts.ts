@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import {
 	currentRemaps,
 	onRemaps,
@@ -13,6 +13,7 @@ import {
 
 /** Loads the server's remaps into the registry; mounted once by the authenticated layout. */
 export function useShortcutRemapsLoader(): void {
+	const { orpc } = useHost();
 	const { data } = useQuery(
 		orpc.settings.shortcuts.get.queryOptions({ input: {} }),
 	);
@@ -30,6 +31,7 @@ export function useShortcutRows() {
 
 /** Remap one shortcut, or `null` to put its default back; the whole map is saved. */
 export function useRemapShortcut() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const key = orpc.settings.shortcuts.get.queryKey({ input: {} });
 	return useMutation({

@@ -21,7 +21,10 @@ vi.mock("@pierre/trees/react", () => ({
 	useFileTree: () => ({ model }),
 }));
 
-vi.mock("@tanstack/react-query", () => ({ useQueries: () => [] }));
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
+	useQueries: () => [],
+}));
 
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: {

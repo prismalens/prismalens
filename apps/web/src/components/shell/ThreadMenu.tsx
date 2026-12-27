@@ -27,9 +27,9 @@ import {
 	threadMenuMutations,
 	useRenameThread,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { client, orpc } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { type AnyHost, hostSession, useHost } from "@/lib/host/session";
 import { lazyPart } from "@/lib/lazy";
 import { openRow } from "@/lib/open-row";
 import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
@@ -91,7 +91,11 @@ export function transcriptText(events: readonly CanonicalEvent[]): string {
 	return lines.join("\n\n");
 }
 
-export async function allEvents(id: string): Promise<CanonicalEvent[]> {
+export async function allEvents(
+	host: AnyHost,
+	id: string,
+): Promise<CanonicalEvent[]> {
+	const { client } = hostSession(host);
 	const out: CanonicalEvent[] = [];
 	let cursor: number | undefined;
 	for (let n = 0; n < 50; n++) {
@@ -152,6 +156,8 @@ export function useThreadCtx(
 		scheduleFrom?: ScheduleFrom;
 	} = {},
 ) {
+	const host = useHost();
+	const { orpc } = host;
 	// Each dialog keeps the thread that opened it: the header's thread can change under it.
 	const [renaming, setRenaming] = useState<MenuThread | null>(null);
 	const [scheduling, setScheduling] = useState<{
@@ -282,10 +288,14 @@ export function useThreadCtx(
 		),
 		copyTranscript: done(() => {
 			// The pending copy keeps the click's permission while the transcript loads.
-			void copyPending(allEvents(thread.id).then(transcriptText), undefined, {
-				file: "transcript.txt",
-				source: `transcript:${thread.id}`,
-			}).then((ok) => ok && toast({ title: "Transcript copied" }));
+			void copyPending(
+				allEvents(host, thread.id).then(transcriptText),
+				undefined,
+				{
+					file: "transcript.txt",
+					source: `transcript:${thread.id}`,
+				},
+			).then((ok) => ok && toast({ title: "Transcript copied" }));
 		}),
 		copyLink: done(() => {
 			void copyText(threadUrl(thread)).then(

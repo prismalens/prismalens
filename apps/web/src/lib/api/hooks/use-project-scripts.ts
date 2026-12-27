@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { orpc } from "../orpc-client";
+import { useHost } from "@/lib/host/session";
 
 export type ScriptChange =
 	| { op: "add"; name: string; command: string }
@@ -11,6 +11,7 @@ export type ScriptChange =
 
 /** Add, change or remove a project's stored script (#1176); the panel and the project read it again. */
 export function useEditProjectScript(projectId: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		meta: { ownError: "The script's dialog shows it" },

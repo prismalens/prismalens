@@ -20,8 +20,8 @@ import { Row } from "@/components/shared/Row";
 import { TitleBarStrip } from "@/components/TitleBarStrip";
 import { operatorQueryOptions, useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { client, orpc } from "@/lib/api/orpc-client";
 import { pairingName } from "@/lib/device-name";
+import { useHost } from "@/lib/host/session";
 import { ownError } from "@/lib/save-errors";
 import { storeTerminalKey, terminalKey } from "@/lib/terminal/key";
 
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/pair")({
 });
 
 function PairPage() {
+	const { client, orpc } = useHost();
 	usePageTitle("Pair this device");
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
@@ -60,7 +61,7 @@ function PairPage() {
 		onSuccess: async (data) => {
 			if (data.terminalKey) storeTerminalKey(data.terminalKey);
 			await queryClient.invalidateQueries({
-				queryKey: operatorQueryOptions().queryKey,
+				queryKey: operatorQueryOptions(queryClient).queryKey,
 			});
 			navigate({ to: "/" });
 		},

@@ -23,8 +23,9 @@ import { SearchAddress } from "@/components/shell/SearchAddress";
 import { TitleBarStrip } from "@/components/TitleBarStrip";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toaster";
-import { ConnectionError, orpc } from "@/lib/api/orpc-client";
+import { ConnectionError } from "@/lib/api/orpc-client";
 import { desktopBridge } from "@/lib/desktop";
+import { hostOf } from "@/lib/host/session";
 import { useLateFonts } from "@/lib/late-fonts";
 import { ThemeProvider } from "@/lib/providers/theme-provider";
 import { useTitleRowEdges } from "@/lib/title-row";
@@ -44,7 +45,9 @@ function RootLayout() {
 				// Desktop can dismiss first run on the server while Welcome is open (#1520).
 				if (router.state.location.pathname === "/welcome") {
 					queryClient.removeQueries({
-						queryKey: orpc.projectImport.importAvailable.queryKey({
+						queryKey: hostOf(
+							queryClient,
+						).orpc.projectImport.importAvailable.queryKey({
 							input: {},
 						}),
 						exact: true,

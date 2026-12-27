@@ -38,9 +38,9 @@ import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ToastAction } from "@/components/ui/toast";
-import { orpc } from "@/lib/api/orpc-client";
 import { copyPath, copyText } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { quoteOf, sendQuote, sendReference } from "../composer/quote";
@@ -105,6 +105,7 @@ export function FileDiffPane({
 	style: ViewStyle;
 	wrap: boolean;
 }) {
+	const { orpc } = useHost();
 	const { theme } = useTheme();
 	const client = useQueryClient();
 	const scoped = repo.scoped;
@@ -321,7 +322,9 @@ export function FileDiffPane({
 			scoped.states[path] ??
 			(perFile && readable
 				? await client
-						.fetchQuery(filePatchOptions(runId, repo.repo, scoped, path))
+						.fetchQuery(
+							filePatchOptions(client, runId, repo.repo, scoped, path),
+						)
 						.then((p) => (p.state === "ok" ? p.at : undefined))
 						.catch(() => undefined)
 				: undefined);
@@ -386,7 +389,8 @@ export function FileDiffPane({
 	const revertFile = () => void doRevert({ kind: "file", path }, path);
 
 	const editorPath = cwdPath(workspace, repo.repo, path);
-	const openEditor = (at?: number) => openInEditor(runId, editorPath, at);
+	const openEditor = (at?: number) =>
+		openInEditor(client, runId, editorPath, at);
 
 	const file = repo.files.find((f) => f.path === path);
 	const fileCtx: DiffFileCtx = {

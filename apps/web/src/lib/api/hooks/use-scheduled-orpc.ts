@@ -2,12 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHost } from "@/lib/host/session";
 import { stoppedLine } from "../../stopped-items";
 import { useLiveRefreshInterval } from "../live-refresh";
-import { orpc } from "../orpc-client";
 
 /** What will start a turn on the thread by itself, and Resume for what a Stop paused; null reads nothing. */
 export function useScheduledItems(threadId: string | null) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const id = threadId ?? "";
 	const { data } = useQuery({
@@ -29,6 +30,7 @@ export function useScheduledItems(threadId: string | null) {
 
 /** The timed jobs a thread's agent or person set on it, and what a person does with one. */
 export function useThreadJobs(threadId: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const down = useLiveRefreshInterval() !== false;
 	const list = useQuery({
@@ -64,6 +66,7 @@ export function useThreadJobs(threadId: string) {
 
 /** The commands a thread's agent left running past its turn, and a person's Stop. */
 export function useThreadCommands(threadId: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const down = useLiveRefreshInterval() !== false;
 	const list = useQuery({

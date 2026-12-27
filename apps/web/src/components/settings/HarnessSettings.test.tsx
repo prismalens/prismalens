@@ -149,7 +149,8 @@ vi.mock("@/lib/api/hooks", () => ({
 }));
 
 // Permissions reads what each agent enforced; these tests have no runs.
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useQuery: () => ({ data: { rows: [] } }),
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));

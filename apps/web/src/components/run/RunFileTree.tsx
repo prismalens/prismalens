@@ -5,8 +5,8 @@ import { FileTree, useFileTree } from "@pierre/trees/react";
 import type { RunWorkspace } from "@prismalens/wire";
 import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useMemo, useRef } from "react";
-import { orpc } from "@/lib/api/orpc-client";
 import type { FileAt } from "@/lib/evidence-files";
+import { useHost } from "@/lib/host/session";
 import type { TouchedFile } from "@/lib/run-panel";
 
 const TREE_STYLE = {
@@ -42,6 +42,7 @@ export function RunFileTree({
 	restore?: FileAt | null;
 	onPick: (f: FileAt) => void;
 }) {
+	const { orpc } = useHost();
 	const many = workspace.repos.length > 1;
 	const all = useQueries({
 		queries: workspace.repos.map((r) => ({

@@ -24,9 +24,9 @@ import { Empty, Loading } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { fileExcerptBlock } from "@/components/thread/diff/file.blocks";
 import { Button } from "@/components/ui/button";
-import { orpc } from "@/lib/api/orpc-client";
 import { copyPath } from "@/lib/clipboard";
 import { notice } from "@/lib/feedback";
+import { useHost } from "@/lib/host/session";
 import { openInEditor } from "@/lib/open-on-host";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { sendReference } from "../composer/quote";
@@ -67,6 +67,8 @@ export function FileView({
 	backLabel?: string;
 	onShowChanges?: () => void;
 }) {
+	const host = useHost();
+	const { orpc } = host;
 	const { theme } = useTheme();
 	const now = useScopedChanges(runId, "uncommitted", undefined, live);
 	const latest = now.data?.repos.find((x) => x.repo === repo);
@@ -177,7 +179,7 @@ export function FileView({
 										size="icon"
 										aria-label="Open in editor"
 										onClick={() =>
-											openInEditor(runId, editorPath, line ?? undefined)
+											openInEditor(host, runId, editorPath, line ?? undefined)
 										}
 										data-testid="file-view-editor"
 									>

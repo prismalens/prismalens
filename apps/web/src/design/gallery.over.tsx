@@ -12,7 +12,7 @@ import {
 import type { threadOver } from "@/components/thread/over/over.surface";
 import { OVER_ROOM } from "@/components/thread/over/room";
 import type { PullRequestView } from "@/components/thread/panel/PullRequests";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { saveErrors } from "@/lib/save-errors";
 import { cn } from "@/lib/utils";
 import type { GallerySection } from "./gallery";
@@ -111,6 +111,7 @@ export const overCases: OverState[] = Object.values(CASES);
 
 /** The line on fixtures, over an empty message box, in the room the conversation keeps for it. */
 export function OverStage({ state }: { state: OverState }) {
+	const { orpc } = useHost();
 	const threadId = `over-${state.id}`;
 	const [client] = useState(() => {
 		const q = new QueryClient({

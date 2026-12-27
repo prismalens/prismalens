@@ -8,6 +8,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { useHost } from "@/lib/host/session";
 import { terminalStore } from "@/lib/terminal/store";
 import { orpc } from "../orpc-client";
 import { repositoryKeys } from "./use-repositories-orpc";
@@ -26,6 +27,7 @@ function keep(queryClient: QueryClient, next: ProjectSettings) {
 
 /** A project's settings, read again on open and focus so an app value is never an old one. */
 export function useProjectSettings(id: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useQuery({
 		...orpc.projectSettings.get.queryOptions({ input: { id } }),
@@ -44,6 +46,7 @@ export const SCAN_EVERY_MS = 60_000;
 
 /** Looks for repositories in the project's folder on open, on focus and each minute while visible. */
 export function useProjectScan(id: string, enabled: boolean) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useQuery({
 		queryKey: orpc.projectSettings.scan.queryKey({ input: { id } }),
@@ -61,6 +64,7 @@ export function useProjectScan(id: string, enabled: boolean) {
 }
 
 export function useUpdateProjectSettings(id: string) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.projectSettings.update.mutationOptions({
@@ -79,6 +83,7 @@ export function useUpdateProjectSettings(id: string) {
 }
 
 export function useLocateProject() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.projectSettings.locate.mutationOptions({
@@ -97,6 +102,7 @@ export function useLocateProject() {
 
 /** A repository from outside the project's folder joins it, or leaves it; its files stay either way. */
 export function useProjectMembers() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const onSuccess = (next: ProjectSettings) => keep(queryClient, next);
 	return {
@@ -126,6 +132,7 @@ export function useProjectMembers() {
 }
 
 export function useRenameProject() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.projectSettings.rename.mutationOptions({
@@ -140,6 +147,7 @@ export function useRenameProject() {
 }
 
 export function useOpenProjectFolder() {
+	const { orpc } = useHost();
 	return useMutation(
 		orpc.projectSettings.openFolder.mutationOptions({
 			meta: { ownError: "The line on the project's page" },

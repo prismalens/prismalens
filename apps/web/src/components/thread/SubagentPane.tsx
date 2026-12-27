@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useSubagentEvents } from "@/lib/api/hooks/use-subagent-events";
 import { useContinueSubagent } from "@/lib/api/hooks/use-threads-orpc";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import {
 	SUBAGENT_WORD,
 	type SubagentView,
@@ -56,6 +56,7 @@ export function SubagentPane({
 	onOpenSubagent?: (sessionId: string) => void;
 	fullFor?: TranscriptWindow["fullFor"];
 }) {
+	const { orpc } = useHost();
 	const agent = "parent" in given ? given : summaryView(given);
 	const cancel = useMutation(
 		orpc.threadRuns.cancelSubagent.mutationOptions({

@@ -21,7 +21,7 @@ import {
 import { DetailsButton } from "@/components/thread/box/DetailsButton";
 import type { threadDetails } from "@/components/thread/box/details.surface";
 import { useDetailsCard } from "@/components/thread/panel/use-details-card";
-import { orpc } from "@/lib/api/orpc-client";
+import { useHost } from "@/lib/host/session";
 import { saveErrors } from "@/lib/save-errors";
 import { createTerminalStore, scriptKey } from "@/lib/terminal/store";
 import type { GallerySection } from "./gallery";
@@ -506,6 +506,7 @@ export function BoxStage({
 	/** Behind its header button, as where it has no room beside the conversation. */
 	button?: boolean;
 }) {
+	const { orpc } = useHost();
 	const threadId = `box-${state.id}`;
 	const [client] = useState(() => {
 		const q = new QueryClient({

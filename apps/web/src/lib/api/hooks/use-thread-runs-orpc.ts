@@ -22,6 +22,7 @@ import { useRef } from "react";
 import { setAskError } from "@/lib/ask-errors";
 import { resolved } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { resumeFailed, resumeKey } from "@/lib/restart";
 import { orpc } from "../orpc-client";
 import { compactKey } from "./use-session-orpc";
@@ -45,6 +46,7 @@ export const threadRunKeys = {
 const THREAD_STALE_TIME = 30_000;
 
 export function useThreadRuns(params?: Partial<ThreadRunQuery>) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.list.queryOptions({
 			input: params ?? {},
@@ -57,6 +59,7 @@ export function useThreadRuns(params?: Partial<ThreadRunQuery>) {
  * Fetch a single thread by ID
  */
 export function useThread(id: string) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.get.queryOptions({
 			input: { id },
@@ -73,6 +76,7 @@ export function useThreadStatus(
 	id: string,
 	options?: { refetchInterval?: number },
 ) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.getStatus.queryOptions({
 			input: { id },
@@ -87,6 +91,7 @@ export function useThreadStatus(
  * Cancel a thread
  */
 export function useCancelThread() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 
 	return useMutation({
@@ -103,6 +108,7 @@ export function useResumeThread(
 	/** `inline`: the caller shows a refusal itself; else a notice says why. */
 	refusal: "toast" | "inline" = "toast",
 ) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const m = useMutation({
 		...orpc.threadRuns.resume.mutationOptions({
@@ -130,6 +136,7 @@ export function useResumeThread(
 
 /** What the last start did with the runs a stop cut off (#981); read once per load. */
 export function useRestartSummary() {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.restartSummary.queryOptions({ input: {} }),
 		staleTime: Number.POSITIVE_INFINITY,
@@ -139,6 +146,7 @@ export function useRestartSummary() {
 
 /** Send the operator's message to a live run (#743): 202 queued or sent, 409 once it ended. */
 export function useSendThreadMessage() {
+	const { orpc } = useHost();
 	return useMutation(
 		orpc.threadRuns.message.mutationOptions({
 			meta: { ownError: "The box keeps the text and says why" },
@@ -149,6 +157,7 @@ export function useSendThreadMessage() {
 /** The operator's Approve or Deny for the agent's ask (#673 w21): 409 once it no longer waits. */
 /** An answer leaves every list at once: the row, the count and the thread (#1101 cat 8 item 3). */
 export function useAnswerAsk() {
+	const { orpc } = useHost();
 	const client = useQueryClient();
 	const asksKey = orpc.threads.asks.queryKey({ input: {} });
 	return useMutation({
@@ -188,6 +197,7 @@ export interface AnsweredHere {
  * so the row, the dock, the phone card and the header agree on who answered (#1101 cat 8).
  */
 export function useAnsweredHere(): readonly AnsweredHere[] {
+	const { orpc } = useHost();
 	const all = useMutationState({
 		filters: { mutationKey: orpc.threadRuns.answerAsk.mutationKey() },
 		select: (m) => ({
@@ -214,6 +224,7 @@ export function useAnsweredHere(): readonly AnsweredHere[] {
 
 /** Hand a run the secret it asked for (#1024): write-only, the value never comes back. */
 export function useAnswerSecret() {
+	const { orpc } = useHost();
 	return useMutation({
 		...orpc.threadRuns.answerSecret.mutationOptions({
 			meta: { ownError: "The line on the ask's card" },
@@ -224,6 +235,7 @@ export function useAnswerSecret() {
 
 /** Change a queued message's text before the agent reads it (#1024). */
 export function useEditQueuedMessage() {
+	const { orpc } = useHost();
 	return useMutation(
 		orpc.threadRuns.editMessage.mutationOptions({
 			meta: { ownError: "The line under the queued message" },
@@ -233,6 +245,7 @@ export function useEditQueuedMessage() {
 
 /** Take back a queued message before the agent reads it (#1024). */
 export function useWithdrawQueuedMessage() {
+	const { orpc } = useHost();
 	return useMutation(
 		orpc.threadRuns.withdrawMessage.mutationOptions({
 			meta: { ownError: "The line under the queued message" },
@@ -242,6 +255,7 @@ export function useWithdrawQueuedMessage() {
 
 /** `/compact`: the agent's own compaction on a paused thread (#1024). */
 export function useCompactThread(client: QueryClient) {
+	const { orpc } = useHost();
 	return useMutation(
 		{
 			...orpc.threadRuns.compact.mutationOptions({
@@ -267,6 +281,7 @@ export function useHandoffPreview(
 	/** `null` asks for the agent's default, which a return can't put back on its own session (#1168). */
 	effort?: string | null,
 ) {
+	const { orpc } = useHost();
 	return useQuery({
 		...orpc.threadRuns.handoff.queryOptions({
 			input: {

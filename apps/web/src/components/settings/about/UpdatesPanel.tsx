@@ -27,6 +27,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import { copyPending } from "@/lib/clipboard";
 import { desktopBridge } from "@/lib/desktop";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useHost } from "@/lib/host/session";
 import { Markdown, type MarkdownComponents } from "@/lib/markdown-render";
 import { tellSaveError } from "@/lib/save-errors";
 import { CommandLine } from "../AboutSettings";
@@ -200,6 +201,7 @@ export function useDesktopUpdate(about?: About) {
 
 /** About → Updates: Notify me, Install when idle, or Never check. Host only. */
 export function UpdatesRow({ about }: { about: About }) {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const { managesPairing: host } = useOperator();
 	const save = useMutation({
@@ -301,6 +303,7 @@ export function UpdateAvailable({
 	/** Live runs, for the busy words; read from the sidebar's own feed when absent. */
 	liveRuns?: number;
 }) {
+	const { orpc } = useHost();
 	const counted = useLiveRunCount(about.update.install?.blockedBy === "busy");
 	const liveRuns = given ?? counted;
 	const queryClient = useQueryClient();
@@ -505,6 +508,7 @@ export function UpdateAvailable({
 
 /** Check now: `POST /settings/update/check`, its answer replacing About's. */
 export function CheckNowButton() {
+	const { orpc } = useHost();
 	const queryClient = useQueryClient();
 	const check = useMutation({
 		...orpc.settings.update.check.mutationOptions(),
@@ -527,6 +531,7 @@ export function CheckNowButton() {
 
 /** About → Help: copy the doctor's checks, on the host only. */
 export function CopyDiagnosticsRow() {
+	const { orpc } = useHost();
 	const { managesPairing: host } = useOperator();
 	const [copied, setCopied] = useState(false);
 	const diag = useQuery({
