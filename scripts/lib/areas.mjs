@@ -134,7 +134,11 @@ export function workspaceSources(root) {
 	const alias = {};
 	const packages = readdirSync(join(root, WORKSPACE))
 		.map((d) => `${WORKSPACE}/${d}`)
-		.filter((d) => existsSync(join(root, d, "src")));
+		.filter(
+			(d) =>
+				existsSync(join(root, d, "src")) &&
+				existsSync(join(root, d, "package.json")),
+		);
 	for (const dir of packages) {
 		const pkg = JSON.parse(
 			readFileSync(join(root, dir, "package.json"), "utf8"),
