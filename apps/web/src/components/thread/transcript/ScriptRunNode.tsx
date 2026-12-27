@@ -2,6 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { type CanonicalEvent, scriptOutcome } from "@prismalens/wire";
+import { OutputView } from "@/components/run/step-views";
+import { Press } from "@/components/shared/Press";
 import { useFold } from "@/components/thread/fold-state";
 import { cn } from "@/lib/utils";
 import type { TranscriptNodeProps } from "./types";
@@ -24,21 +26,20 @@ export function ScriptRunNode({ event }: TranscriptNodeProps) {
 						: ""}
 				</span>
 				{e.output.trim() ? (
-					<button
-						type="button"
+					<Press
 						onClick={toggle}
 						aria-expanded={open}
-						className="shrink-0 rounded-control text-text-2 outline-none hover:text-text-1 hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
+						className="shrink-0 rounded-control text-text-2 hover:text-text-1 hover:underline max-md:min-h-11"
 						data-testid="script-run-output"
 					>
 						Output
-					</button>
+					</Press>
 				) : null}
 			</div>
 			{open && e.output.trim() ? (
-				<pre className="m-0 mt-1.5 max-h-80 overflow-auto rounded-control bg-surface-1 px-3 py-2 font-mono text-mono whitespace-pre-wrap text-text-2 [overflow-wrap:anywhere]">
-					{e.output}
-				</pre>
+				<div className="mt-1.5">
+					<OutputView text={e.output} />
+				</div>
 			) : null}
 		</div>
 	);

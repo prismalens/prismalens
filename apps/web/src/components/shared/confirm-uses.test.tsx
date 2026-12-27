@@ -22,12 +22,16 @@ import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { PreviewsSettings } from "@/components/settings/PreviewsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
+import { ScheduleRows } from "@/components/thread/box/BoxSchedules";
+import { useKeptRows } from "@/components/thread/box/turn-rows";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
+import { OverLine } from "@/components/thread/over/OverLine";
 import { KindTab } from "@/components/thread/panel/KindTab";
 import { PrFinish } from "@/components/thread/panel/PrFinish";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
+import { useThreadJobs } from "@/lib/api/hooks/use-scheduled-orpc";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 
@@ -129,6 +133,8 @@ interface Use {
 	/** The control that opens it. */
 	opener: () => HTMLElement | null;
 	word?: string;
+	/** Brings the opener into view first. */
+	ready?: () => Promise<void>;
 	/** For an opener that is not a plain press, such as a select's option. */
 	open?: () => Promise<void>;
 }
@@ -267,7 +273,67 @@ const openMenu = async () => {
 	await press(tid("menu-delete"));
 };
 
+function Jobs() {
+	const actions = useThreadJobs(THREAD);
+	const kept = useKeptRows(actions.list.data?.jobs ?? [], "turn-1");
+	return (
+		<ScheduleRows actions={actions} context={projectContext} kept={kept} />
+	);
+}
+
 const USES: Use[] = [
+	{
+		name: "thread/box/BoxSchedules",
+		file: "components/thread/box/BoxSchedules.tsx",
+		mount: () => <Jobs />,
+		api: {
+			"threads.cron": j(
+				'{"jobs":[{"id":"j1","name":"Error rate","schedule":"*/30 * * * *","prompt":"Read the error rate","recurring":true,"createdBy":"agent","skipIfBusy":false,"paused":null,"next":"2099-11-05T09:00:00Z","expires":null,"pending":false,"lastFiredAt":null,"skipped":0,"createdAt":"2026-11-04T09:00:00Z"}]}',
+			),
+		},
+		route: "threads.deleteCron",
+		result: { removed: true },
+		sends: { id: THREAD, jobId: "j1" },
+		ready: async () => {
+			await until(() => tid("details-schedule") !== null);
+			await press(tid("details-schedule"));
+		},
+		opener: () => tid("details-job-delete"),
+		open: async () => {
+			await press(tid("details-job-delete"));
+			await until(() => dialog() !== null);
+		},
+	},
+	{
+		name: "thread/over/OverLine",
+		file: "components/thread/over/OverLine.tsx",
+		mount: () => (
+			<OverLine
+				threadId={THREAD}
+				live={false}
+				agent="claude-code"
+				plan={null}
+				pulls={[]}
+				toolConnections={undefined}
+				onOpenPr={() => {}}
+			/>
+		),
+		api: {
+			"threads.commands": j(
+				'{"commands":[{"id":"c1","command":"pnpm dev","reason":"Serves the app","startedAt":"2026-11-05T11:00:00Z"}]}',
+			),
+		},
+		route: "threads.stopCommand",
+		result: { stopped: true },
+		sends: { id: THREAD, commandId: "c1" },
+		opener: () => tid("over-commands"),
+		open: async () => {
+			await press(tid("over-commands"));
+			await until(() => tid("over-command-stop") !== null);
+			await press(tid("over-command-stop"));
+			await until(() => dialog() !== null);
+		},
+	},
 	{
 		name: "thread/GitOutcome abort merge",
 		file: "components/thread/git/GitOutcome.tsx",
@@ -735,6 +801,7 @@ async function show(use: Use) {
 	const app = await renderWithApp(use.mount(), {
 		api: { ...use.api, [use.route]: failing.handler },
 	});
+	await use.ready?.();
 	await until(() => use.opener() !== null);
 	return { app, ...failing };
 }

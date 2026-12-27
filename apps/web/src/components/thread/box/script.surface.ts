@@ -24,6 +24,7 @@ export const threadScript = defineSurface({
 	states: { default: "details-scripts", phone: "details-scripts" },
 	marks: [],
 	data: [],
+	words: {},
 	why: {
 		line: "A project's own command runs from the thread that needs it, and only a person's press runs it.",
 		issue: 1176,

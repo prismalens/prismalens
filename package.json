@@ -52,6 +52,7 @@
 		"@types/node": "catalog:",
 		"cross-spawn": "^8.0.0",
 		"dependency-cruiser": "18.9.1",
+		"diff": "9.0.0",
 		"publint": "^0.3.25",
 		"semver": "^7.8.6",
 		"tsx": "catalog:",

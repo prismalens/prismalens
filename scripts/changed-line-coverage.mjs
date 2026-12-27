@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parsePatch } from "diff";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** GitHub shows at most 10 notices per step; the summary carries the rest. */
@@ -20,18 +21,12 @@ const NOTICES = 10;
 /** Lines each file gains in a `git diff --unified=0`, by repo-relative path. */
 export function addedLines(diff) {
 	const added = new Map();
-	let file = null;
-	for (const line of diff.split("\n")) {
-		if (line.startsWith("+++ ")) {
-			file = line === "+++ /dev/null" ? null : line.slice(6);
-			continue;
-		}
-		const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
-		if (!hunk || !file) continue;
-		const start = Number(hunk[1]);
-		const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
+	for (const { newFileName, hunks } of parsePatch(diff)) {
+		if (!hunks.length || newFileName === "/dev/null") continue;
+		const file = newFileName.slice("b/".length);
 		const lines = added.get(file) ?? [];
-		for (let n = start; n < start + count; n++) lines.push(n);
+		for (const { newStart, newLines } of hunks)
+			for (let n = newStart; n < newStart + newLines; n++) lines.push(n);
 		added.set(file, lines);
 	}
 	return added;
@@ -119,7 +114,7 @@ export function notices(rows, max = NOTICES) {
 
 function lcovFiles() {
 	const found = [];
-	for (const parent of ["packages", "packages/@prismalens"]) {
+	for (const parent of ["apps", "packages"]) {
 		for (const name of readdirSync(join(ROOT, parent))) {
 			const dir = `${parent}/${name}`;
 			if (existsSync(join(ROOT, dir, "coverage/lcov.info"))) found.push(dir);

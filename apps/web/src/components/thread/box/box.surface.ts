@@ -40,6 +40,7 @@ export const threadBox = defineSurface({
 	states: { default: "details-full", phone: "details-full" },
 	marks: [],
 	data: ["src/components/thread/box/box-prefs.ts#useBoxPrefs"],
+	words: {},
 	why: {
 		line: "A person keeps the sections of the box they read, in the order they read them.",
 		issue: 1176,

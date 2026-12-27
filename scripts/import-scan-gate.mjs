@@ -35,6 +35,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { straceVerdict } from "./lib/strace-verdict.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,9 +58,12 @@ function die(msg) {
 }
 
 /** @param {string[]} argv */
-function parseArgs(argv) {
-	const i = argv.indexOf("--control");
-	const control = i >= 0 ? argv[i + 1] : undefined;
+function controlArg(argv) {
+	const { control } = parseArgs({
+		args: argv,
+		strict: false,
+		options: { control: { type: "string" } },
+	}).values;
 	if (control !== undefined && !["connect", "send", "open"].includes(control))
 		die(`--control takes connect, send or open, not ${control}`);
 	return { control };
@@ -386,7 +390,7 @@ async function attach(pid, out) {
 /** @param {NodeJS.ProcessEnv} env */
 async function main(env) {
 	if (process.platform !== "linux") die("the strace gate runs on Linux only");
-	const { control } = parseArgs(process.argv.slice(2));
+	const { control } = controlArg(process.argv.slice(2));
 	if (!existsSync(join(API, "dist/src/bootstrap/main.js")))
 		die(
 			"no built API at apps/runtime/dist: run `pnpm turbo run build --filter=prismalens...` first",

@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 import { threadPath } from "@prismalens/wire/thread-paths";
 import { deviceHeaders } from "../../../scripts/lib/device-headers.mjs";
 import { firstSlotAtOrAfter } from "../src/automation/schedules/recurrence.js";
@@ -57,10 +58,10 @@ async function clear(): Promise<void> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function arg(name: string): string | undefined {
-	const i = process.argv.indexOf(name);
-	return i > -1 ? process.argv[i + 1] : undefined;
-}
+const { values: options } = parseArgs({
+	strict: false,
+	options: { url: { type: "string" }, remote: { type: "boolean" } },
+});
 
 type Api = <T = unknown>(
 	path: string,
@@ -164,7 +165,7 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 	git("checkout", "-q", "main");
 	// --remote: the PR's repository as origin, so a review reply has a remote to write to;
 	// pair it with the sim's fake-code-host, or the PR watch calls the real host.
-	if (process.argv.includes("--remote"))
+	if (options.remote === true)
 		git("remote", "add", "origin", "https://github.com/acme/shop.git");
 	const project = await api<{ id: string }>("/repositories/source", {
 		method: "POST",
@@ -190,7 +191,7 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 			const cwd = run.workspace?.cwd;
 			if (!cwd) throw new Error("The thread has no worktree");
 			const file = join(cwd, "apps/runtime/src/orders/query.ts");
-			const remote = process.argv.includes("--remote");
+			const remote = options.remote === true;
 			// With a remote, the worktree sits on #412's head, so that PR is the thread's own (#1176 D5).
 			if (remote)
 				execFileSync("git", ["-C", cwd, "checkout", "-q", "fix/orders-index"]);
@@ -694,7 +695,7 @@ async function schedule(
 }
 
 export async function fixture(): Promise<void> {
-	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+	const url = String(options.url ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 	const workspace = process.env.PRISMALENS_HOME;
 	if (!workspace)
 		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
