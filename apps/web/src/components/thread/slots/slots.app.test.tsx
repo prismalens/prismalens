@@ -72,7 +72,7 @@ vi.mock("@/components/thread/session/SignInButton", () => ({
 	),
 }));
 // The Radix action needs its toast root; the test shows the action node on its own.
-vi.mock("@/components/ui/toast", () => ({
+vi.mock("@/components/ui/toast-action", () => ({
 	ToastAction: ({
 		children,
 		onClick,

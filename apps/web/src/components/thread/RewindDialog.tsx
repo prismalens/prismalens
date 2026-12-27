@@ -12,7 +12,7 @@ import { Confirm } from "@/components/shared/Confirm";
 import { useFilePatch } from "@/components/thread/diff/use-scoped-changes";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction } from "@/components/ui/toast-action";
 import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {

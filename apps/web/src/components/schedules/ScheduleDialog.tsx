@@ -42,7 +42,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { ToastAction } from "@/components/ui/toast";
+import { ToastAction } from "@/components/ui/toast-action";
 import { useAllRepositories } from "@/lib/api/hooks";
 import {
 	useCreateSchedule,
