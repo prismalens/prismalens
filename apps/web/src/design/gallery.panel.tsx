@@ -174,15 +174,7 @@ const LINKS: ThreadLinks = {
 			endedAt: "2026-11-05T11:02:48Z",
 		},
 	],
-	allowance: { grantedAt: "2026-11-05T11:00:00Z" },
 	chainId: "t0",
-	limits: {
-		agentsStartThreads: "ask",
-		perStarter: 4,
-		total: 10,
-		turnsPerDay: 200,
-		pairPerDay: 20,
-	},
 };
 
 const base = {
@@ -573,9 +565,7 @@ export const panelGallery: GallerySection[] = [
 					</p>
 					<StartedSection
 						links={LINKS}
-						isHost
 						harness="claude-code"
-						onRevoke={() => undefined}
 						onOpenSubagent={() => undefined}
 					/>
 				</div>
@@ -588,9 +578,7 @@ export const panelGallery: GallerySection[] = [
 							subagents: LINKS.subagents?.filter(
 								(s) => s.state === "completed",
 							),
-							allowance: null,
 						}}
-						isHost
 						harness="claude-code"
 					/>
 				</div>

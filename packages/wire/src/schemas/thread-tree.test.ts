@@ -3,67 +3,17 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	AgentProposalChangeSchema,
 	ProposalChangeSchema,
-	THREAD_TREE_DEFAULTS,
-	THREAD_TREE_RANGES,
 	ThreadLinksSchema,
-	ThreadTreeSettingsSchema,
 } from "./thread-tree.js";
 
-const setting = (key: string, value: string | number) => ({
-	kind: "setting" as const,
-	key,
-	value,
-});
+describe("a proposal to change an agent-started thread setting", () => {
+	const stored = { kind: "setting", key: "children", value: 3 };
 
-describe("a proposal to change a threads setting", () => {
-	it("takes every value the setting itself takes, bounds included", () => {
-		for (const [key, { min, max }] of Object.entries(THREAD_TREE_RANGES)) {
-			expect(ProposalChangeSchema.safeParse(setting(key, min)).success).toBe(true);
-			expect(ProposalChangeSchema.safeParse(setting(key, max)).success).toBe(true);
-		}
-		expect(ProposalChangeSchema.safeParse(setting("turnsPerDay", 200)).success).toBe(true);
-		expect(ProposalChangeSchema.safeParse(setting("pairPerDay", 200)).success).toBe(true);
-	});
-
-	it("refuses a value outside the setting's range, naming the range", () => {
-		const bad = ProposalChangeSchema.safeParse(setting("turnsPerDay", 10001));
-		expect(bad.success).toBe(false);
-		expect(bad.error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([
-			["value", "turnsPerDay takes a value from 10 to 10000."],
-		]);
-		const low = ProposalChangeSchema.safeParse(setting("children", 0));
-		expect(low.error?.issues.map((i) => i.message)).toEqual([
-			"children takes a value from 1 to 20.",
-		]);
-		const pair = ProposalChangeSchema.safeParse(setting("pairPerDay", 1001));
-		expect(pair.error?.issues.map((i) => i.message)).toEqual([
-			"pairPerDay takes a value from 2 to 1000.",
-		]);
-	});
-
-	it("still takes a word for agentsStartThreads", () => {
-		expect(
-			ProposalChangeSchema.safeParse(setting("agentsStartThreads", "ask")).success,
-		).toBe(true);
-	});
-
-	it("keeps the settings schema on the same ranges, defaults included", () => {
-		expect(THREAD_TREE_DEFAULTS.pairPerDay).toBe(200);
-		expect(THREAD_TREE_DEFAULTS.turnsPerDay).toBe(1000);
-		expect(ThreadTreeSettingsSchema.safeParse(THREAD_TREE_DEFAULTS).success).toBe(true);
-		const max = {
-			...THREAD_TREE_DEFAULTS,
-			turnsPerDay: THREAD_TREE_RANGES.turnsPerDay.max,
-			pairPerDay: THREAD_TREE_RANGES.pairPerDay.max,
-		};
-		expect(ThreadTreeSettingsSchema.safeParse(max).success).toBe(true);
-		expect(
-			ThreadTreeSettingsSchema.safeParse({
-				...THREAD_TREE_DEFAULTS,
-				pairPerDay: THREAD_TREE_RANGES.pairPerDay.max + 1,
-			}).success,
-		).toBe(false);
+	it("still reads as stored, and no agent can propose one", () => {
+		expect(ProposalChangeSchema.parse(stored)).toEqual(stored);
+		expect(AgentProposalChangeSchema.safeParse(stored).success).toBe(false);
 	});
 });
 
@@ -81,9 +31,7 @@ describe("a thread's links", () => {
 		started: [],
 		subagents: Array.from({ length: count }, (_, i) => subagent(i)),
 		subagentsTotal: total,
-		allowance: null,
 		chainId: "root",
-		limits: { agentsStartThreads: "ask", perStarter: 4, total: 10, turnsPerDay: 1000, pairPerDay: 200 },
 	});
 
 	it("takes more than 200 sub-agents, still running ones past the newest 200, and keeps their total", () => {

@@ -9,7 +9,6 @@ import {
 	DEFAULT_THREAD_CONTEXT_SETTINGS,
 	DISPATCH_CONCURRENCY_DEFAULT,
 	THREAD_TITLE_LENGTH,
-	THREAD_TREE_DEFAULTS,
 } from "@prismalens/wire";
 import { describe, expect, it } from "vitest";
 import { allSettings } from "@/components/kit/registry";
@@ -30,8 +29,6 @@ const NONE = Symbol("no constant");
 function stored(key: string, path: string | undefined): unknown {
 	if (path === undefined) return NONE;
 	switch (key) {
-		case "threads.tree":
-			return at(THREAD_TREE_DEFAULTS, path);
 		case "threads.context":
 			return at(DEFAULT_THREAD_CONTEXT_SETTINGS, path);
 		case "threads.list":
@@ -70,8 +67,7 @@ describe("a setting's registered default", () => {
 	it("covers the entries stored in rows the contracts hold a defaults constant for", () => {
 		const ids = covered.map((c) => c.id);
 		const missing = [
-			"organizer.perStarter",
-			"organizer.cronJobs",
+			"agent.cronJobs",
 			"agent.runsAtOnce",
 			"agent.agentBrowser",
 			"models.titlesMaxLength",

@@ -121,7 +121,6 @@ describe("bar items proved by the registry", () => {
 			tabs: [
 				"models",
 				"permissions",
-				"organizer",
 				"agent",
 				"appearance",
 				"notifications",
@@ -133,11 +132,6 @@ describe("bar items proved by the registry", () => {
 				"models.delegate",
 				"permissions.permissionLevels",
 				"permissions.defaultPermissionPerAgent",
-				"organizer.agentsMayStartThreads",
-				"organizer.perStarter",
-				"organizer.atOnce",
-				"organizer.perDay",
-				"organizer.pairPerDay",
 			],
 		};
 		expect({

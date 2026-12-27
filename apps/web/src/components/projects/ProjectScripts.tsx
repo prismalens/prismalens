@@ -224,7 +224,12 @@ function ScriptRow({
 						)}
 						{folder && <span className={cn("min-w-10", WRAP)}>{folder}</span>}
 						<code className="flex min-w-10 font-mono">
-							<Text overflow="truncate">{command}</Text>
+							<Text
+								overflow="truncate"
+								className="max-md:whitespace-normal max-md:wrap-anywhere"
+							>
+								{command}
+							</Text>
 						</code>
 					</span>
 				</span>

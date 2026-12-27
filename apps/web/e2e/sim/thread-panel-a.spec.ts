@@ -967,31 +967,27 @@ test.describe
 			await shot(page, "a24-subagent-pane");
 		});
 
-		test("A25 the box lists a running sub-agent, not the ended ones nor the threads its agent started", async ({
+		test("A25 the box lists the last message's sub-agents, not the threads its agent started", async ({
 			page,
 		}) => {
 			const l = await links();
 			expect(l.started.map((s) => s.id)).toContain(fixChild);
-			// Every stored sub-agent ended before the last message, so one is served as still running.
-			await page.route(`**/api/threads/${thread}/links`, async (route) => {
-				const response = await route.fetch();
-				const body = (await response.json()) as Links;
-				await route.fulfill({
-					response,
-					json: {
-						...body,
-						subagents: body.subagents?.map((s) =>
-							s.sessionId === "s-run" ? { ...s, state: "running" } : s,
-						),
-					},
-				});
-			});
 			await page.goto(`/threads/${thread}`);
 			const box = page.getByTestId("details-card");
 			const listed = box.locator('[data-block="subagents"] [data-subagent]');
-			await expect(listed).toHaveCount(1);
-			await expect(listed).toHaveAttribute("data-subagent", "running");
-			await expect(listed).toContainText("Search the logs");
+			// No turn runs, so the stored running one reads as cancelled.
+			await expect(listed).toHaveCount(4);
+			// They start at the same instant, so their order is not claimed.
+			for (const [title, state] of [
+				["Search the logs", "cancelled"],
+				["Read the schema", "failed"],
+				["List the indexes", "completed"],
+				["readiness check", "completed"],
+			] as const)
+				await expect(listed.filter({ hasText: title })).toHaveAttribute(
+					"data-subagent",
+					state,
+				);
 			await expect(box.locator(`a[href="/threads/${fixChild}"]`)).toHaveCount(
 				0,
 			);
