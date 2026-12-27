@@ -174,8 +174,17 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Propose a change to the user",
 		describe: withRules(
-			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, a scheduled prompt on this thread's project, or adding a project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
-			"changes you can make in your own workspace, or anything outside PrismaLens.",
+			"Put a card in front of the user for one change PrismaLens makes for them: an agent-started threads setting, or a scheduled prompt on this thread's project. Use it when the change needs the user's say. Nothing changes until they click Apply; the card shows `why`. Asynchronous: do not poll or ask again.",
+			"adding a project: use pl_project_add. Not for changes you can make in your own workspace, or anything outside PrismaLens.",
+		),
+	}),
+	defineTool({
+		name: "pl_project_add",
+		access: "record",
+		title: "Add a project",
+		describe: withRules(
+			"Add a project to PrismaLens from a folder on this computer or a git address. Use it when the user wants a folder or a repository as a project. `source` is the folder's full path or the address. A card asks the user, and the project is added when they click Apply; `why` shows on it. Asynchronous: do not poll or ask again.",
+			"changing anything about a project that is already there.",
 		),
 	}),
 	defineTool({

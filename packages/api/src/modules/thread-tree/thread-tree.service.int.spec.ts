@@ -1273,8 +1273,16 @@ describe("delivery (#1024 spec F)", () => {
 	});
 });
 
+/** The projects as a card meets them: checked when it is filed, `add` run when it is applied. */
+const projectsAdding = (add: () => Promise<unknown> = async () => ({ id: "repo-1" })) => ({
+	addNewSource: async (_input: unknown, opts?: { write: boolean }) => ({
+		repository: opts?.write === false ? null : await add(),
+		syncError: null,
+	}),
+});
+
 describe("applying proposals (#1024 spec F)", () => {
-	function proposals(repos: Record<string, unknown> = {}, schedules: Record<string, unknown> = {}) {
+	function proposals(repos: Record<string, unknown> = projectsAdding(), schedules: Record<string, unknown> = {}) {
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
 		return new ProposalsService(prisma, io, settings, repos as never, schedules as never);
 	}
@@ -1282,7 +1290,7 @@ describe("applying proposals (#1024 spec F)", () => {
 	it("applies a project and a schedule through their services", async () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
-		const p = proposals({ addSource }, { create });
+		const p = proposals(projectsAdding(addSource), { create });
 		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
@@ -1507,7 +1515,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 			return { id: "repo-1" };
 		});
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
 		if ("error" in made) throw new Error(made.error);
@@ -1521,7 +1529,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 
 	it("Given a card a stop left applying, Then boot settles it as unconfirmed, and the user can dismiss one too", async () => {
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
-		const p = new ProposalsService(prisma, io, settings, {} as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding() as never, {} as never);
 		const root = await thread();
 		const stuck = async () => {
 			const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
@@ -1548,7 +1556,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 			await gate;
 			return { id: "repo-2" };
 		});
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
 		if ("error" in made) throw new Error(made.error);
@@ -1564,7 +1572,7 @@ describe("proposals are claimed before they apply (#1024 spec F)", () => {
 		const addSource = vi.fn(async () => {
 			throw new Error("not a git repository");
 		});
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/nope" }, "w");
 		if ("error" in made) throw new Error(made.error);
@@ -1697,7 +1705,7 @@ describe("proposals refuse what cannot apply (#1024 spec F)", () => {
 	it("Given an apply that has run its change, Then a dismiss still waits until the card is recorded applied", async () => {
 		const io = new TreeIo(prisma, dispatch as never, threadRuns as never, relay as never);
 		const addSource = vi.fn(async () => ({ id: "repo-3" }));
-		const p = new ProposalsService(prisma, io, settings, { addSource } as never, {} as never);
+		const p = new ProposalsService(prisma, io, settings, projectsAdding(addSource) as never, {} as never);
 		const root = await thread();
 		const made = await p.propose(root.id, { kind: "project_add", source: "/code/shop" }, "w");
 		if ("error" in made) throw new Error(made.error);

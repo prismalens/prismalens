@@ -25,6 +25,7 @@ function setup(storedChange?: string) {
 				createdAt,
 				decidedAt: null,
 			})),
+			findFirst: vi.fn().mockResolvedValue(null),
 			findUnique: vi.fn().mockResolvedValue(
 				storedChange === undefined
 					? null
@@ -44,7 +45,12 @@ function setup(storedChange?: string) {
 		},
 	};
 	const io = { record: vi.fn().mockResolvedValue(undefined) };
-	const repositories = { addSource: vi.fn().mockResolvedValue({ id: "r-1" }) };
+	const repositories = {
+		addNewSource: vi.fn().mockResolvedValue({
+			repository: { id: "r-1" },
+			syncError: null,
+		}),
+	};
 	const service = new ProposalsService(
 		prisma as unknown as PrismaService,
 		io as unknown as TreeIo,
@@ -103,7 +109,7 @@ describe("ProposalsService refuses a network share an agent proposed", () => {
 		},
 	);
 
-	it("apply of a stored project_add on //host/share/repo rejects BAD_REQUEST AGENT_SHARE and calls addSource 0 times", async () => {
+	it("apply of a stored project_add on //host/share/repo rejects BAD_REQUEST AGENT_SHARE and calls addNewSource 0 times", async () => {
 		const { service, repositories } = setup(
 			JSON.stringify({ kind: "project_add", source: "//host/share/repo" }),
 		);
@@ -111,6 +117,6 @@ describe("ProposalsService refuses a network share an agent proposed", () => {
 			code: "BAD_REQUEST",
 			message: AGENT_SHARE,
 		});
-		expect(repositories.addSource).toHaveBeenCalledTimes(0);
+		expect(repositories.addNewSource).toHaveBeenCalledTimes(0);
 	});
 });

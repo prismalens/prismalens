@@ -20,6 +20,7 @@ const ASYNC = new Set([
 	"pl_thread_send",
 	"pl_thread_stop",
 	"pl_propose_action",
+	"pl_project_add",
 ]);
 
 /** The same tools as a connected app reads them. */
