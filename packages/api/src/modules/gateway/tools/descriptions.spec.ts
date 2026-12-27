@@ -19,6 +19,7 @@ const ASYNC = new Set([
 	"pl_thread_send",
 	"pl_thread_cancel",
 	"pl_propose_action",
+	"pl_project_add",
 ]);
 
 describe("every tool description follows the checklist (#1024 spec F, decision 6)", () => {
