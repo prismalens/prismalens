@@ -106,9 +106,9 @@ export const codex = {
 		midTurn: {
 			value: { since: "0.172.0", keeps: ["*"], tells: "went-on" },
 			via: "source",
-			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
+			verifiedAt: { cli: "0.180.0", adapter: "2.17.0" },
 			where:
-				"dist/index.js:55516 tryInjectSteeringRequest; ACP v1 is not told when it lands (:54222)",
+				"dist/index.js tryInjectSteeringRequest; emitLiveSteerUserMessage tells ACP v2 clients only",
 		},
 		subagentsOnStop: {
 			value: {
