@@ -188,7 +188,7 @@ describe("compose sends a cited message to the agent (#1195)", () => {
 		);
 	});
 
-	it("a message longer than the excerpt is cut there and says where the rest is", async () => {
+	it("a message of 20,000 characters is cited whole", async () => {
 		const out = await svc.compose(
 			{ references: [{ kind: "message", id: messageRefId(source, "main:5"), label: "long" }] },
 			{ threadId: citing },
@@ -196,7 +196,6 @@ describe("compose sends a cited message to the agent (#1195)", () => {
 		expect(out?.addendum).toContain(
 			`\n${LONG}\n<<<END CITED_MESSAGE>>>`,
 		);
-		expect(out?.addendum).not.toContain("TAIL");
 	});
 
 	it("a reference to a missing message is named as unreadable, and one to this thread's own adds nothing", async () => {

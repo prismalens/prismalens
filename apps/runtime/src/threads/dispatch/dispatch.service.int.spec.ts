@@ -172,6 +172,7 @@ function realDispatch(
 		{
 			resolveSelection,
 			checkedOutcome,
+			onConcurrencySet: vi.fn(),
 			getSettings: vi.fn(async () => ({})),
 			effectiveChoice: vi.fn(async () => ({ accessLevel: "supervised" })),
 			resolveInstance: vi.fn(async () => ({})),
@@ -1371,6 +1372,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			{
 				resolveSelection: async (asked: { harness?: string }) => ({ runnable: true, harness: asked.harness ?? "opencode", auto: false }),
 				checkedOutcome: () => null,
+				onConcurrencySet: vi.fn(),
 				getSettings: vi.fn(async () => ({})),
 				effectiveChoice: vi.fn(async () => ({ accessLevel: "full" })),
 				resumeAfterRestart: vi.fn(async () => opts.enabled ?? true),

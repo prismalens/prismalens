@@ -171,12 +171,9 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		const results: Awaited<ReturnType<typeof h.svc.wakeup>>[] = [];
 		for (let i = 0; i < 13; i++) results.push(await h.svc.wakeup(THREAD, 60, `again ${i}`));
 		expect(results.map((r) => ("error" in r ? r.error : "scheduled"))).toEqual(Array(13).fill("scheduled"));
-		expect(h.wakes.filter((w) => w.state === "pending")).toEqual([
-			expect.objectContaining({
-				kind: "agent",
-				reason: "The wake you scheduled (pl_wakeup_schedule) is due: again 12",
-			}),
-		]);
+		expect(h.wakes.filter((w) => w.state === "pending").map((w) => [w.kind, w.reason])).toEqual(
+			Array.from({ length: 13 }, (_, i) => ["agent", `The wake you scheduled (pl_wakeup_schedule) is due: again ${i}`]),
+		);
 	});
 
 	it("accepts a wake 30 days after the person last wrote", async () => {
