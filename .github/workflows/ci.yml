@@ -491,8 +491,8 @@ jobs:
         # project and the logger: they read real files' times and wait on worker threads.
         run: >-
           LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
-          pnpm exec vitest run --project small --project medium $SELECT
-          --exclude 'src/host/logger/**' --exclude 'test/scenarios/*browser*.int.spec.ts'
+          pnpm exec vitest run $SELECT --exclude 'src/host/logger/**' --project small --project medium
+          --exclude 'test/scenarios/*browser*.int.spec.ts'
           --exclude 'src/host/browser/*.int.spec.ts'
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball

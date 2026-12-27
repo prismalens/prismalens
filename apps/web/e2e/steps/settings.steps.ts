@@ -300,7 +300,7 @@ Then(
 		const rows = await groupRows(page, "OpenCode");
 		await expect(rows.filter({ hasText: "Claude Sonnet 5.5" })).toHaveCount(1);
 		await expect(
-			rows.filter({ hasText: "DeepSeek V4.1 Flash (free)" }),
+			rows.filter({ hasText: "MiMo V2.6 Flash (free)" }),
 		).toHaveCount(1);
 		// Every model by its real name; the word Default names none (#907).
 		await expect(picker(page)).not.toContainText(/\bDefault\b/);
@@ -576,7 +576,7 @@ Then(
 );
 
 Given(
-	/^OpenCode offers "Claude Sonnet 5\.5" and "DeepSeek V4\.1 Flash \(free\)"$/,
+	/^OpenCode offers "Claude Sonnet 5\.5" and "MiMo V2\.6 Flash \(free\)"$/,
 	async ({ page, agents }) => {
 		agents.install(["opencode"], "picker");
 		await check(page, "opencode");
@@ -611,14 +611,14 @@ Then(
 );
 
 Then(
-	/^"DeepSeek V4\.1 Flash \(free\)" carries the warning "(.+)" and the picker ticks one model by its name, with no Default row$/,
+	/^"MiMo V2\.6 Flash \(free\)" carries the warning "(.+)" and the picker ticks one model by its name, with no Default row$/,
 	async ({ page }, warning: string) => {
 		await page.getByTestId("home").getByTestId("agent-picker").click();
 		const free = await row(
 			page,
 			"OpenCode",
 			"opencode",
-			"opencode/deepseek-v4.1-flash-free",
+			"opencode/mimo-v2.6-flash-free",
 		);
 		await expect(free.getByLabel(warning)).toBeVisible();
 		// The tile shows one agent, so the chosen model is ticked once, by its one name.
