@@ -60,7 +60,6 @@ import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.j
 import {
 	projectScripts,
 	type ScriptEdit,
-	storedScripts,
 	writeScripts,
 } from "./project-scripts.js";
 import { StartGitRefused, startGit } from "./start-git.js";
@@ -537,14 +536,7 @@ export class RepositoriesService {
 			const repo = await this.prisma.repository.findUnique({ where: { id } });
 			if (!repo) throw new NotFoundException("Repository not found");
 			const next = writeScripts(repo, edit);
-			if (!next)
-				throw edit.op === "remove" ||
-					(edit.op === "update" &&
-						storedScripts(repo, settingsFor(null)).every(
-							(s) => s.id !== edit.scriptId,
-						))
-					? new NotFoundException("Script not found")
-					: new BadRequestException("This project holds 50 scripts already");
+			if (!next) throw new NotFoundException("Script not found");
 			const { count } = await this.prisma.repository.updateMany({
 				where: { id, metadata: repo.metadata, overrides: repo.overrides },
 				data: { ...next, settingsRevision: { increment: 1 } },
